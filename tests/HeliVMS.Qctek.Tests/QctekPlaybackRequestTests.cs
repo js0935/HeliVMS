@@ -90,4 +90,37 @@ public sealed class QctekPlaybackRequestTests
         Assert.NotNull(q);
         Assert.Equal(0, q!.ChannelIndex);
     }
+
+    [Fact]
+    public void 真機月曆查詢的頻道在年前面而不是被當成月份()
+    {
+        // 2026-11-22 實機捕獲：QCC 送的是 "GET_MONTH_DATE 1 2026 11"
+        // （頻道、年、月），不是寬鬆解析器假設的「年在前」。
+        // 原本 1 被當成 1 月、11 被當成 11 日、頻道歸 0，
+        // 查成「第 0 路 2026 年 1 月」→ 月曆全空、QCC 沒有日期可選，
+        // 回放清單與 OK 按鈕都是死的，兩邊日誌乾淨。
+        var q = QctekPlaybackRequest.Parse([1, 2026, 11]);
+
+        Assert.NotNull(q);
+        Assert.Equal(1, q!.ChannelIndex);
+        Assert.Equal(2026, q.Year);
+        Assert.Equal(11, q.Month);
+    }
+
+    [Fact]
+    public void 新版回放搜尋的六參數月曆查詢取第一個日期而不是被第二個年份覆蓋()
+    {
+        // 2026-11-22 重新打開回放搜尋對話框實捕：QCC 送
+        // "GET_MONTH_DATE 2026 11 1 2027 3 1"。
+        // REA 反編譯 QC_IPCAM_Aver.dll::dvrProxy_pb::GetMonthDate 確認六個 %u 是
+        // 兩個 __MONTH_DATE_CONDITION（u16 年、u8 月、u8 日）＝日期範圍〔起, 訖〕。
+        // 舊的寬鬆掃描讓第二個年份 2027 覆蓋 year → 查到沒有錄影的 2027/11 →
+        // 月曆全空、QCC 沒有日期可選，回放清單與 OK 都是死的，兩邊日誌乾淨。
+        var q = QctekPlaybackRequest.Parse([2026, 11, 1, 2027, 3, 1]);
+
+        Assert.NotNull(q);
+        Assert.Equal(2026, q!.Year);
+        Assert.Equal(11, q.Month);
+        Assert.Equal(1, q.Day);
+    }
 }

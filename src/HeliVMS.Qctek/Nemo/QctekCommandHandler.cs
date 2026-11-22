@@ -340,7 +340,7 @@ public static class QctekCommandHandler
 
     /// <summary>
     /// <c>GET_MONTH_DATE</c>：月曆查詢（哪些天有錄影）。回應為 NEMO 框
-    /// （payload 0x40："OK"＋位移 0x10 起 31 天旗標）。
+    /// （payload 0x40："OK"＋位移 0x10 起 12 個 u32 的 MONTHDAYSTATE 點陣圖）。
     /// </summary>
     private static byte[]? HandleMonthDate(QctekRequest request, IQctekDeviceContext context)
     {
@@ -355,18 +355,23 @@ public static class QctekCommandHandler
     }
 
     /// <summary>
-    /// <c>CATALOG</c>：某天的 32 天×24 小時矩陣查詢。回應為 NEMO 框（payload 0x314）。
+    /// <c>CATALOG</c>：某天的 32 天×24 小時矩陣查詢。回應為 NEMO 框（payload 0x314），
+    /// +0x10 是從查詢日到月底的天數、+0x14 起每天 24 byte 的小時遮罩。
     /// </summary>
     private static byte[]? HandleCatalog(QctekRequest request, IQctekDeviceContext context)
     {
         var query = QctekPlaybackRequest.Parse(ExtractNumbers(request.Command));
         if (query is null)
         {
-            return QctekReply.FramedBinary(QctekPlaybackPayloads.Catalog([], 0));
+            return QctekReply.FramedBinary(QctekPlaybackPayloads.Catalog([], 0, 0));
         }
 
         var hours = context.GetRecordingHourMatrix(query.ChannelIndex, query.Year, query.Month);
-        return QctekReply.FramedBinary(QctekPlaybackPayloads.Catalog(hours, query.Day));
+        var daysInMonth = query.Year is >= 1 and <= 9999 && query.Month is >= 1 and <= 12
+            ? DateTime.DaysInMonth(query.Year, query.Month)
+            : 0;
+        return QctekReply.FramedBinary(
+            QctekPlaybackPayloads.Catalog(hours, query.Day, daysInMonth));
     }
 
     /// <summary>

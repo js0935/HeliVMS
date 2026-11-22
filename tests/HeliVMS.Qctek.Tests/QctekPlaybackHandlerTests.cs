@@ -28,7 +28,13 @@ public sealed class QctekPlaybackHandlerTests
         public HeliVMS.Qctek.Live.IQctekLiveSource? CreateLiveSource(int channelIndex, int subStream) => null;
 
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month)
-            => MonthDays;
+        {
+            MonthDateQuery = (channelIndex, year, month);
+            // 只回答資料實際存在的月份：解析錯誤（例如被第二個年份 2027 覆蓋）時
+            // 回空月曆，讓「查到沒有錄影的月份」這個真正的缺陷被抓到，
+            // 而不是 stub 不論查什麼都回同一份旗標的假綠。
+            return year == 2026 && month == 11 ? MonthDays : new bool[31];
+        }
 
         public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month)
             => HourMatrix;
@@ -46,6 +52,7 @@ public sealed class QctekPlaybackHandlerTests
         public HeliVMS.Qctek.Live.IQctekLiveSource? CreatePlaybackSource(string filePath) => null;
 
         public bool[] MonthDays { get; set; } = new bool[31];
+        public (int Channel, int Year, int Month)? MonthDateQuery { get; private set; }
         public byte[] HourMatrix { get; set; } = new byte[768];
         public HeliVMS.Qctek.Live.QctekPlaybackSegment? Segment { get; set; }
     }
@@ -60,6 +67,10 @@ public sealed class QctekPlaybackHandlerTests
         return payload;
     }
 
+    /// <summary>QCC 把 0x30 bytes 當 12 個 MONTHDAYSTATE u32；day 是 1-based。</summary>
+    private static bool HasDay(byte[] payload, int day)
+        => (BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)) & (1u << (day - 1))) != 0;
+
     [Fact]
     public void 月曆查詢回0x40的framed回應且帶天旗標()
     {
@@ -70,9 +81,44 @@ public sealed class QctekPlaybackHandlerTests
         var payload = PayloadOf(wire);
         Assert.Equal(0x40, payload.Length);
         Assert.Equal("OK", Encoding.ASCII.GetString(payload, 0, 2));
-        Assert.Equal(1, payload[0x10 + 2]);
-        Assert.Equal(1, payload[0x10 + 16]);
-        Assert.Equal(0, payload[0x10 + 0]);
+        Assert.True(HasDay(payload, 3));
+        Assert.True(HasDay(payload, 17));
+        Assert.False(HasDay(payload, 1));
+    }
+
+    [Fact]
+    public void 月曆查詢問的是QCC指定的頻道與月份而不是一月()
+    {
+        // 實機 2026-11-22 捕獲的 QCC 命令是 "GET_MONTH_DATE 1 2026 11"。
+        // 只釘回應框長會是假綠：stub 不論查詢都回同一份月曆，
+        // 真正壞掉的是「拿 1 月去查」——月曆全空就沒有日期可點。
+        var context = new PlaybackContext { MonthDays = MakeDays(22) };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("GET_MONTH_DATE 1 2026 11"), context);
+
+        Assert.NotNull(context.MonthDateQuery);
+        Assert.Equal(1, context.MonthDateQuery!.Value.Channel);
+        Assert.Equal(2026, context.MonthDateQuery!.Value.Year);
+        Assert.Equal(11, context.MonthDateQuery!.Value.Month);
+        Assert.True(HasDay(PayloadOf(wire), 22));
+    }
+
+    [Fact]
+    public void 六參數月曆查詢問的是第一個日期的月份而不是第二個年份()
+    {
+        // 新版回放搜尋對話框實捕 "GET_MONTH_DATE 2026 11 1 2027 3 1"：
+        // 兩個 packed 日期（起 2026/11/1、訖 2027/3/1）。handler 必須用第一個日期，
+        // 否則查到 2027/11 → 空月曆 → QCC 選不了日期 → 回放永遠空白。
+        var context = new PlaybackContext { MonthDays = MakeDays(22) };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("GET_MONTH_DATE 2026 11 1 2027 3 1"), context);
+
+        Assert.NotNull(context.MonthDateQuery);
+        Assert.Equal(2026, context.MonthDateQuery!.Value.Year);
+        Assert.Equal(11, context.MonthDateQuery!.Value.Month);
+        Assert.True(HasDay(PayloadOf(wire), 22));
     }
 
     [Fact]
@@ -85,9 +131,10 @@ public sealed class QctekPlaybackHandlerTests
         var payload = PayloadOf(wire);
         Assert.Equal(0x314, payload.Length);
         Assert.Equal("OK", Encoding.ASCII.GetString(payload, 0, 2));
-        // 位移 0x10 是查詢的「日」（u32）。
-        Assert.Equal(10u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
-        Assert.Equal(42, payload[0x14 + (10 - 1) * 24 + 13]);
+        // 位移 0x10 是回傳的「天數」（從查詢日到月底）；QCC 的 callback 拿它當 u32 陣列長度，
+        // 索引 0 就是查詢日那一行。11 月有 30 天，所以 10 日回 21 天。
+        Assert.Equal(21u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
+        Assert.Equal(42, payload[0x14 + 13]);
     }
 
     [Fact]

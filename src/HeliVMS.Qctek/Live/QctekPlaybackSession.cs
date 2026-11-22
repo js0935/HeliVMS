@@ -1,22 +1,34 @@
 using System.Net.Sockets;
+using System.Text;
 using HeliVMS.Qctek.Nemo;
 
 namespace HeliVMS.Qctek.Live;
 
 /// <summary>
-/// QCC 遠端回放的通道：OPENFILE 授權成功後，從錄影檔讀幀包 FRAM（時戳＝錄影時刻），
-/// 同時輪詢 SEEKFILE／CLOSEFILE 文字命令。
+/// QCC 遠端回放的通道：OPENFILE 授權成功後，<b>每收到一格 READFILE 才回一格 FRAM</b>
+/// （時戳＝錄影時刻），直到 CLOSEFILE 或對端關閉。
 /// </summary>
 /// <remarks>
 /// <para>
-/// 幀流與 live 完全相同的 FRAM 格式（QCC 端直接重用
-/// <c>dvrProxy_live::readQCV8001frame</c>）；差異在時戳——回放的時戳是<b>錄影時刻</b>
-/// （過去的時間），QCC 的回放進度條靠它排程，與 live 的「寫出時牆鐘」刻意不同。
+/// 這是<b>一格一命令的 pull 協定</b>，不是「OPENSECOND 之後就無限推播」。REA 事證
+/// （<c>QC_IPCAM_Aver.dll</c>）：<c>dvrProxy_pb::ReadFile</c> 送出 <c>READFILE</c> 文字命令
+/// 並把 <c>this+0x28</c> 設成 1（pending）；<c>dvrProxy_pb::ProcessCallback</c> 在 state 9
+/// 把收到的每一格交給 <c>ReadFileResponseQCV8001</c>，後者解析出<b>一格</b> FRAM 才清掉
+/// pending。<c>SEEKFILE</c> 也設 state 9、等一格 FRAM；兩者都經由
+/// <c>PlayerProxy::ReadFile/SeekFile</c> 的 virtual call 觸發。
 /// </para>
 /// <para>
-/// SEEKFILE/CLOSEFILE 是文字命令（NUL 結尾），與幀流共用同一條連線——以
-/// <see cref="NetworkStream.DataAvailable"/> 輪詢，與 live 的 keepalive 同一模型。
-/// SEEKFILE 的秒數語意（相對/絕對）待真機抓包驗證，目前以「檔案起點的絕對秒」實作。
+/// 舊版在 OPENSECOND 之後用 tight loop 把整段檔案的 FRAM 全部推出去，完全不理 READFILE：
+/// QCC 的 QC_RM_Player 還在處理上一格時下一格就到了，
+/// <c>access_remote.cpp(L:75) program fail!</c>（frame slot 已被 lock）連續六發，接著
+/// <c>Unable to write data to the transport connection</c>——TCP 連得上、開檔回 OK、
+/// ffmpeg 也讀到檔案，兩邊日誌都沒有解碼錯誤，但畫面永遠不出來。改成一格一 READFILE
+/// 之後，節奏由 QCC 自己的取格速度決定，不必在這裡猜 fps 或插入與真機無關的 Sleep。
+/// </para>
+/// <para>
+/// SEEKFILE 的數字語意（相對／絕對）仍未定，不猜單位：維持「當日 00:00:00＋該數字秒」
+/// 的舊口徑，等真機抓包驗證再改。FRAM 格式與 live 完全相同（QCC 端共用
+/// <c>dvrProxy_live::readQCV8001frame</c>）。
 /// </para>
 /// <para>
 /// 時戳<b>不猜</b>：段與段的界線用段自己的長度（<see cref="QctekPlaybackSegment.DurationSeconds"/>），
@@ -28,7 +40,7 @@ namespace HeliVMS.Qctek.Live;
 /// </remarks>
 public static class QctekPlaybackSession
 {
-    /// <summary>主迴圈：從 <paramref name="first"/> 開始逐段輸出幀流，直到對端關閉或 CLOSEFILE。</summary>
+    /// <summary>主迴圈：一次處理一條文字命令；READFILE 回一格 FRAM，直到 CLOSEFILE／斷線。</summary>
     public static void RunSync(
         Stream stream,
         QctekPlaybackSegment first,
@@ -48,195 +60,220 @@ public static class QctekPlaybackSession
         var command = new NemoSessionLoop.FrameBuffer();
         var buffer = new byte[4096];
 
-        // 剛播完（或剛試過建立來源）的那一段。段尾推進點是「檔案最後一格的時刻」，
-        // 比索引的 end_time 晚了會再命中同一段（見 <see cref="FindNextSegment"/>）；
-        // SEEKFILE 之後清掉——跳轉回同一段是合法操作，不是重播 bug。
+        // 剛讀完（或剛試過建立來源）的那一段。段尾推進點是「檔案最後一格的時刻」，
+        // 比索引的 end_time 早幾十毫秒，FindNextSegment 會再找到同一段——那是重播 bug，
+        // 由 streamed 越過它；SEEKFILE 之後清掉，跳轉回同一段是合法操作。
         QctekPlaybackSegment? streamed = null;
+        FrameReader? reader = null;
+
+        // 段尾／來源失敗時，把「這一個 READFILE」留著問下一段：QCC 的 pending 旗標
+        // 只會在收到一格 FRAM 後清除，不回任何東西會讓它永遠等下去。
+        var pendingRead = false;
 
         try
         {
             while (true)
             {
-                // 1) 輪詢 SEEKFILE／CLOSEFILE（文字命令，NUL 結尾）。
-                while (network.DataAvailable)
+                var text = pendingRead
+                    ? "READFILE"
+                    : ReadCommand(network, command, buffer, log);
+                pendingRead = false;
+
+                if (text is null)
                 {
-                    var n = network.Read(buffer, 0, buffer.Length);
-                    if (n == 0)
-                    {
-                        Log(log, $"PB：對端關閉連線");
-                        return;
-                    }
-
-                    command.Append(buffer.AsSpan(0, n));
-                    while (TryTakeCommand(command, out var text))
-                    {
-                        log?.Invoke($"PB ← {text}");
-                        if (text.StartsWith("CLOSEFILE", StringComparison.Ordinal))
-                        {
-                            WriteOk(network);
-                            Log(log, "PB：CLOSEFILE");
-                            return;
-                        }
-
-                        if (text.StartsWith("SEEKFILE", StringComparison.Ordinal) &&
-                            TryParseSeekSeconds(text, out var seconds))
-                        {
-                            fromUtc = first.StartUtc.AddSeconds(seconds);
-                            streamed = null;
-                            log?.Invoke($"PB ← SEEKFILE {seconds}s");
-                        }
-                    }
+                    return; // 對端關閉（ReadCommand 已留原因是「連線結束」還是「對端關閉」）
                 }
 
-                // 2) 從 fromUtc 的段開始輸出幀流（段尾自動接下一段）。
-                var segment = FindNextSegment(context, first.ChannelIndex, fromUtc, streamed);
-                if (segment is null)
+                if (text.StartsWith("CLOSEFILE", StringComparison.Ordinal))
                 {
-                    Log(log, $"PB：{fromUtc:HH:mm:ss} 之後沒有錄影，結束回放");
+                    WriteOk(network);
+                    Log(log, "PB：CLOSEFILE");
                     return;
                 }
 
-                StreamSegment(
-                    network, context, segment, log,
-                    () => network.DataAvailable,
-                    () =>
-                    {
-                        var n = network.Read(buffer, 0, buffer.Length);
-                        if (n == 0)
-                        {
-                            return (string?)null;
-                        }
-
-                        command.Append(buffer.AsSpan(0, n));
-                        return TryTakeCommand(command, out var t) ? t : string.Empty;
-                    },
-                    out var nextFrom,
-                    out var seeked);
-
-                if (nextFrom is null)
+                if (text.StartsWith("SEEKFILE", StringComparison.Ordinal))
                 {
-                    return; // CLOSEFILE 或對端關閉
+                    if (TryParseSeekSeconds(text, out var seconds))
+                    {
+                        // 語意未定，沿用舊口徑：目前段的起點（第一段時就是 first.StartUtc）
+                        // 加該數字秒。不改成 ms、不改成「距目前播放頭」——那是猜。
+                        var seekBase = reader?.Segment.StartUtc ?? first.StartUtc;
+                        fromUtc = seekBase.AddSeconds(seconds);
+                        streamed = null;
+                        reader?.Dispose();
+                        reader = null;
+                        log?.Invoke($"PB ← SEEKFILE {seconds}s");
+                    }
+                    else
+                    {
+                        log?.Invoke($"PB ← {text}（讀不懂的 SEEKFILE，忽略）");
+                    }
+
+                    continue;
                 }
 
-                fromUtc = nextFrom.Value;
-                streamed = seeked ? null : segment;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log(log, $"PB：連線結束：{ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// 輸出一個段的幀流：ffmpeg 讀錄影檔 → AU → FRAM（時戳＝段起始＋檔案自己的封包時刻）；
-    /// 段讀完回下一個起點；途中偵測 SEEK/CLOSE 回控制訊號。
-    /// </summary>
-    private static DateTime? StreamSegment(
-        NetworkStream network,
-        IQctekDeviceContext context,
-        QctekPlaybackSegment segment,
-        Action<string>? log,
-        Func<bool> dataAvailable,
-        Func<string?> readCommand,
-        out DateTime? nextFrom,
-        out bool seeked)
-    {
-        nextFrom = null;
-        seeked = false;
-        var source = context.CreatePlaybackSource(segment.FilePath);
-        if (source is null)
-        {
-            log?.Invoke($"PB：錄影檔來源建立失敗（{segment.FilePath}）");
-
-            // 往前推進到這一段的結尾，不要回 segment.StartUtc：那會讓外層重新找到
-            // 同一段、再一次建立失敗，形成沒有輸出的忙迴圈（日誌每毫秒一行）。
-            // 索引 end_time 比檔案內容晚而再次命中同一段時，由外層的
-            // FindNextSegment 越過索引覆蓋範圍，這裡維持「檔案內容為準」。
-            nextFrom = SegmentEndOf(segment);
-            return nextFrom;
-        }
-
-        try
-        {
-            var output = source.Output;
-            var grouper = new QctekH264AccessUnitGrouper();
-            var buffer = new byte[64 * 1024];
-            var auIndex = 0L;
-
-            void Emit(List<QctekAccessUnit> units)
-            {
-                foreach (var unit in units)
+                if (!text.StartsWith("READFILE", StringComparison.Ordinal))
                 {
-                    var frameUtc = FrameInstant(segment, auIndex++);
+                    log?.Invoke($"PB ← {text}（未知命令，忽略）");
+                    continue;
+                }
+
+                log?.Invoke($"PB ← {text}");
+
+                // 1) 確保目前位置有可讀的段來源（跨段時在這裡換段，與命令同一個執行緒）。
+                if (reader is null)
+                {
+                    var segment = FindNextSegment(context, first.ChannelIndex, fromUtc, streamed);
+                    if (segment is null)
+                    {
+                        Log(log, $"PB：{fromUtc:HH:mm:ss} 之後沒有錄影，結束回放");
+                        return;
+                    }
+
+                    reader = FrameReader.TryCreate(context, segment, log);
+                    if (reader is null)
+                    {
+                        // ffmpeg 不在 PATH 或檔案被鎖住：往前推進到這一段的結尾，
+                        // 不要用同一個 fromUtc 無限重試（舊版曾每毫秒建立一次來源）。
+                        streamed = segment;
+                        fromUtc = SegmentEndOf(segment);
+                        pendingRead = true;
+                        continue;
+                    }
+                }
+
+                // 2) 一個 READFILE 只回一格：多給一格就會撞上 QCC 的 frame slot lock。
+                if (reader.TryNext(out var unit, out var frameUtc))
+                {
                     var packet = QctekLivePackets.Data(
-                        segment.ChannelIndex,
+                        first.ChannelIndex,
                         unit.Block1,
                         unit.Block2,
                         unit.Video,
                         new DateTimeOffset(frameUtc).ToUnixTimeSeconds(),
                         QctekTimestamps.MicrosecondOfSecond(frameUtc));
                     network.Write(packet, 0, packet.Length);
+                    continue;
                 }
+
+                // 3) 段讀完：記住它、推進到實際結尾，再用同一個 READFILE 取下一段第一格。
+                //    推進點以檔案內容為準（見 SegmentEndOf），索引段長可能是牆鐘壞值。
+                streamed = reader.Segment;
+                fromUtc = SegmentEndOf(reader.Segment);
+                reader.Dispose();
+                reader = null;
+                pendingRead = true;
             }
-
-            while (true)
-            {
-                // 命令優先：幀流中每個 AU 之間檢查一次 SEEK/CLOSE。
-                if (dataAvailable())
-                {
-                    var text = readCommand();
-                    if (text is null)
-                    {
-                        return null; // 對端關閉
-                    }
-
-                    if (text.Length > 0)
-                    {
-                        log?.Invoke($"PB ← {text}");
-                        if (text.StartsWith("CLOSEFILE", StringComparison.Ordinal))
-                        {
-                            WriteOk(network);
-                            Log(log, "PB：CLOSEFILE（幀流中）");
-                            return null;
-                        }
-
-                        if (text.StartsWith("SEEKFILE", StringComparison.Ordinal) &&
-                            TryParseSeekSeconds(text, out var seconds))
-                        {
-                            nextFrom = segment.StartUtc.AddSeconds(seconds);
-                            seeked = true; // 跳轉回同一段是合法操作，外層不得當成重播
-                            return nextFrom; // 重定位：回呼端以新時刻重找段
-                        }
-                    }
-                }
-
-                var count = output.Read(buffer, 0, buffer.Length);
-                if (count == 0)
-                {
-                    break; // 段讀完
-                }
-
-                Emit(grouper.Append(buffer.AsSpan(0, count)));
-            }
-
-            // 最後一個 AU 只看得到自己的第一個 slice，沒有「下一個 AU」能觸發分組完成；
-            // 不 Flush 就是每一段都少一格，而且沒有任何錯誤。
-            Emit(grouper.Flush());
-
-            // 段讀完：下一段從這一段的<b>實際</b>結尾開始（舊版硬寫 5 分鐘，分段設 60 秒時
-            // 每接一次就跳過四分鐘的錄影）。段長未知才退回 300 秒。
-            // 索引 end_time（段長＝探測的檔案長度）比檔案最後一格晚幾十毫秒（muxer
-            // 收尾開銷）而讓下一輪查找再次命中同一段時，由外層的 FindNextSegment
-            // 越過索引覆蓋範圍——推進點本身維持「檔案內容為準」，索引段長可能是
-            // 牆鐘壞值（實測 6853 秒），拿它推進會整段跳過後面的錄影。
-            nextFrom = SegmentEndOf(segment);
-            seeked = false;
-            return nextFrom;
+        }
+        catch (Exception ex)
+        {
+            Log(log, $"PB：連線結束：{ex.Message}");
         }
         finally
         {
-            DisposeQuietly(source);
+            reader?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 目前段的一格一取reader：ffmpeg 輸出 → AU 分組 → 待發佇列。一次 <see cref="TryNext"/>
+    /// 只交出一格；組不出新 AU 時才阻塞讀本機 ffmpeg 的輸出（QCC 那邊的 READFILE 節奏
+    /// 自然成為回放速度，不需要額外 pacing）。
+    /// </summary>
+    private sealed class FrameReader : IDisposable
+    {
+        private readonly IQctekLiveSource _source;
+        private readonly QctekH264AccessUnitGrouper _grouper = new();
+        private readonly Queue<QctekAccessUnit> _ready = new();
+        private readonly byte[] _buffer = new byte[64 * 1024];
+        private bool _ended;
+        private long _auIndex;
+
+        private FrameReader(QctekPlaybackSegment segment, IQctekLiveSource source)
+        {
+            Segment = segment;
+            _source = source;
+        }
+
+        public QctekPlaybackSegment Segment { get; }
+
+        public static FrameReader? TryCreate(
+            IQctekDeviceContext context, QctekPlaybackSegment segment, Action<string>? log)
+        {
+            var source = context.CreatePlaybackSource(segment.FilePath);
+            if (source is null)
+            {
+                log?.Invoke($"PB：錄影檔來源建立失敗（{segment.FilePath}）");
+                return null;
+            }
+
+            return new FrameReader(segment, source);
+        }
+
+        public bool TryNext(out QctekAccessUnit unit, out DateTime frameUtc)
+        {
+            while (_ready.Count == 0)
+            {
+                if (_ended)
+                {
+                    unit = null!;
+                    frameUtc = default;
+                    return false;
+                }
+
+                var count = _source.Output.Read(_buffer, 0, _buffer.Length);
+                if (count == 0)
+                {
+                    _ended = true;
+                    // 最後一格只看得到自己的第一個 slice，沒有「下一個 AU」能觸發分組完成；
+                    // 不 Flush 就是每一段都少一格，而且沒有任何錯誤。
+                    foreach (var last in _grouper.Flush())
+                    {
+                        _ready.Enqueue(last);
+                    }
+                }
+                else
+                {
+                    foreach (var completed in _grouper.Append(_buffer.AsSpan(0, count)))
+                    {
+                        _ready.Enqueue(completed);
+                    }
+                }
+            }
+
+            unit = _ready.Dequeue();
+            frameUtc = FrameInstant(Segment, _auIndex++);
+            return true;
+        }
+
+        public void Dispose() => DisposeQuietly(_source);
+    }
+
+    /// <summary>一直讀到一條 NUL 結尾的文字命令；對端關閉回 null。</summary>
+    private static string? ReadCommand(
+        NetworkStream network,
+        NemoSessionLoop.FrameBuffer command,
+        byte[] buffer,
+        Action<string>? log)
+    {
+        while (true)
+        {
+            var nul = command.Span.IndexOf((byte)0);
+            if (nul >= 0)
+            {
+                var text = Encoding.ASCII.GetString(command.Span[..nul]).TrimEnd('\r', '\n');
+                command.Consume(nul + 1);
+                return text;
+            }
+
+            var count = network.Read(buffer, 0, buffer.Length);
+            if (count == 0)
+            {
+                Log(log, "PB：對端關閉連線");
+                return null;
+            }
+
+            command.Append(buffer.AsSpan(0, count));
         }
     }
 
@@ -323,22 +360,6 @@ public static class QctekPlaybackSession
 
     /// <summary>合理的單段長度上限（小時合併檔約 3600 秒；再大的值只可能是索引壞掉）。</summary>
     private const double MaxSegmentSeconds = 3660;
-
-    /// <summary>從累積緩衝取一條 NUL 結尾的文字命令；不足時回 false。</summary>
-    private static bool TryTakeCommand(NemoSessionLoop.FrameBuffer buffer, out string text)
-    {
-        var span = buffer.Span;
-        var nul = span.IndexOf((byte)0);
-        if (nul < 0)
-        {
-            text = string.Empty;
-            return false;
-        }
-
-        text = System.Text.Encoding.ASCII.GetString(span[..nul]).TrimEnd('\r', '\n');
-        buffer.Consume(nul + 1);
-        return true;
-    }
 
     private static bool TryParseSeekSeconds(string text, out long seconds)
     {

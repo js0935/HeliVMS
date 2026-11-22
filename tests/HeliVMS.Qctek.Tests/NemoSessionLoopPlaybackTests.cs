@@ -58,9 +58,13 @@ public sealed class NemoSessionLoopPlaybackTests
             var ok = await ReadUntilNulAsync(wire, timeout.Token);
             Assert.StartsWith("OK ", ok, StringComparison.Ordinal);
 
-            // 關鍵：OK 之後同一條連線必須開始送回放影格（不是等下一條文字命令）。
+            // 關鍵：OK 之後同一條連線是回放通道，但 QCC 每送一格 READFILE 才拿到一格
+            // FRAM（dvrProxy_pb::ReadFile 設 pending，由 ReadFileResponseQCV8001 收到一格
+            // 後清除）——不是留在命令狀態機，也不是命令一到就自己無限推播。
             var frames = new List<Frame>();
+            await SendAsync(wire, "READFILE\0"u8.ToArray(), timeout.Token);
             frames.Add(await ReadFrameAsync(wire, timeout.Token));
+            await SendAsync(wire, "READFILE\0"u8.ToArray(), timeout.Token);
             frames.Add(await ReadFrameAsync(wire, timeout.Token));
 
             Assert.Equal(2, frames.Count);
@@ -129,14 +133,18 @@ public sealed class NemoSessionLoopPlaybackTests
                 timeout.Token);
             await ReadUntilNulAsync(wire, timeout.Token);
 
-            // A 兩格＋B 兩格。
-            var frames = new List<Frame>
+            // A 兩格＋B 兩格：pull 協定，每一格前都要由 QCC 送一筆 READFILE。
+            var frames = new List<Frame>();
+            for (var i = 0; i < 4; i++)
             {
-                await ReadFrameAsync(wire, timeout.Token),
-                await ReadFrameAsync(wire, timeout.Token),
-                await ReadFrameAsync(wire, timeout.Token),
-                await ReadFrameAsync(wire, timeout.Token),
-            };
+                await SendAsync(wire, "READFILE\0"u8.ToArray(), timeout.Token);
+                frames.Add(await ReadFrameAsync(wire, timeout.Token));
+            }
+
+            // 最後一段播完後再也找不到段，回放通道要自己結束。pull 協定下沒有命令就
+            // 什麼都不會發生，補一筆 READFILE 讓它走到「沒有錄影」而收斂。
+            await SendAsync(wire, "READFILE\0"u8.ToArray(), timeout.Token);
+
             Assert.Equal(
                 new DateTimeOffset(nextHour).ToUnixTimeSeconds(),
                 frames[2].UnixSeconds);

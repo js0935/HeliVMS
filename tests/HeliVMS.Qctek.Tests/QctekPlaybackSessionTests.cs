@@ -128,7 +128,7 @@ public sealed class QctekPlaybackSessionTests
 
     // ── 通道測試工具 ────────────────────────────────────────────────────────
 
-    /// <summary>真的跑一次回放通道（loopback TCP），讀回 <paramref name="expectedFrames"/> 個 FRAM。</summary>
+    /// <summary>真的跑一次回放通道（loopback TCP），每一格先用 READFILE 索取，讀回 <paramref name="expectedFrames"/> 個 FRAM。</summary>
     private static async Task<List<Frame>> PlayAsync(PlaybackContext context, int expectedFrames)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -147,12 +147,15 @@ public sealed class QctekPlaybackSessionTests
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(serverStream, context.Segments[0], context, null));
 
+            var wire = client.GetStream();
             var frames = new List<Frame>();
             while (frames.Count < expectedFrames)
             {
-                frames.Add(await ReadFrameAsync(client.GetStream(), timeout.Token));
+                await SendReadFileAsync(wire, timeout.Token);
+                frames.Add(await ReadFrameAsync(wire, timeout.Token));
             }
 
+            await SendCloseFileAsync(wire, timeout.Token);
             await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
             return frames;
         }
@@ -162,9 +165,16 @@ public sealed class QctekPlaybackSessionTests
         }
     }
 
+    /// <summary>送一筆 demand：<c>READFILE\0</c>。QCC 的 dvrProxy_pb::ReadFile 就是發這個命令等一格 FRAM。</summary>
+    private static Task SendReadFileAsync(Stream wire, CancellationToken ct)
+        => wire.WriteAsync("READFILE\0"u8.ToArray(), ct).AsTask();
+
+    private static Task SendCloseFileAsync(Stream wire, CancellationToken ct)
+        => wire.WriteAsync("CLOSEFILE\0"u8.ToArray(), ct).AsTask();
+
     /// <summary>
-    /// 真的跑一次回放通道，並把幀流<b>讀到對端關閉</b>為止——用來驗「最後一格有沒有送出去」：
-    /// 少送一格時迴圈不會報錯，只是少一幀，等固定幀數的版本會卡到逾時才紅。
+    /// 真的跑一次回放通道，每格先用 READFILE 索取，把幀流<b>讀到對端關閉</b>為止——用來驗
+    /// 「最後一格有沒有送出去」：少送一格時迴圈不會報錯，只是少一幀，等固定幀數的版本會卡到逾時才紅。
     /// </summary>
     private static async Task<List<Frame>> PlayToEndAsync(PlaybackContext context)
     {
@@ -196,14 +206,17 @@ public sealed class QctekPlaybackSessionTests
             var frames = new List<Frame>();
             try
             {
+                var wire = client.GetStream();
                 while (true)
                 {
-                    frames.Add(await ReadFrameAsync(client.GetStream(), timeout.Token));
+                    // pull 協定：沒有 READFILE 就不會有下一格。
+                    await SendReadFileAsync(wire, timeout.Token);
+                    frames.Add(await ReadFrameAsync(wire, timeout.Token));
                 }
             }
             catch (EndOfStreamException)
             {
-                // 對端播完並關閉連線：正常的結束方式。
+                // 對端播完（再也找不到段）並關閉連線：正常的結束方式。
             }
 
             await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
@@ -338,6 +351,61 @@ public sealed class QctekPlaybackSessionTests
         Assert.DoesNotContain(Start.AddSeconds(400), context.CoverLookups);
     }
 
+    // ── pull 協定 ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task 一格的READFILE只回一格FRAM不會自己一直推()
+    {
+        // REA（QC_IPCAM_Aver.dll）：dvrProxy_pb::ReadFile 送 READFILE 並設 pending，
+        // ReadFileResponseQCV8001 收到一格 FRAM 才清 pending——這是一格一命令的 pull。
+        // 舊版 OPENSECOND 之後 tight loop 推完整段，QCC 還在處理上一格時下一格就到了，
+        // access_remote.cpp(L:75) 的 frame slot lock 連發六次，畫面卻完全不出來。
+        // 守門：送一格 READFILE 只會拿到一格；等一會兒也不該有第二格自己冒出來。
+        var times = new[] { 0.0, 0.1, 0.2 };
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = _ => new FakeSource(AnnexB(frames: times.Length)),
+        };
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var run = Task.Run(() =>
+                QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), context.Segments[0], context, null));
+
+            var wire = client.GetStream();
+            await SendReadFileAsync(wire, timeout.Token);
+            var first = await ReadFrameAsync(wire, timeout.Token);
+            AssertInstant(Start, first);
+
+            await Task.Delay(300, timeout.Token);
+            Assert.False(wire.DataAvailable, "沒送 READFILE 就收到下一格 FRAM——回放又變成推播，QCC 的 frame slot 會被撞鎖。");
+
+            await SendReadFileAsync(wire, timeout.Token);
+            var second = await ReadFrameAsync(wire, timeout.Token);
+            AssertInstant(Start.AddSeconds(0.1), second);
+
+            await SendCloseFileAsync(wire, timeout.Token);
+            await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
     // ── FRAM 時戳 ───────────────────────────────────────────────────────────
 
     [Fact]
@@ -422,8 +490,31 @@ public sealed class QctekPlaybackSessionTests
             SourceFactory = _ => null,
         };
 
-        await PlayAsync(context, expectedFrames: 0);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
 
-        Assert.True(context.CoverLookups.Count <= 2, "來源建立失敗後回放迴圈仍在同一段打轉。");
+            var run = Task.Run(() =>
+                QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), context.Segments[0], context, null));
+
+            // 一格 READFILE 就該讓「建立失敗 → 往前推進 → 找不到下一段 → 結束」收斂。
+            // pull 協定下沒有命令就什麼都不會發生，所以一定要送這一筆。
+            await SendReadFileAsync(client.GetStream(), timeout.Token);
+            await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+
+            Assert.True(context.CoverLookups.Count <= 2, "來源建立失敗後回放迴圈仍在同一段打轉。");
+        }
+        finally
+        {
+            listener.Stop();
+        }
     }
 }
