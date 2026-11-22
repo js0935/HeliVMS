@@ -48,6 +48,11 @@ public static class QctekPlaybackSession
         var command = new NemoSessionLoop.FrameBuffer();
         var buffer = new byte[4096];
 
+        // 剛播完（或剛試過建立來源）的那一段。段尾推進點是「檔案最後一格的時刻」，
+        // 比索引的 end_time 晚了會再命中同一段（見 <see cref="FindNextSegment"/>）；
+        // SEEKFILE 之後清掉——跳轉回同一段是合法操作，不是重播 bug。
+        QctekPlaybackSegment? streamed = null;
+
         try
         {
             while (true)
@@ -77,14 +82,14 @@ public static class QctekPlaybackSession
                             TryParseSeekSeconds(text, out var seconds))
                         {
                             fromUtc = first.StartUtc.AddSeconds(seconds);
+                            streamed = null;
                             log?.Invoke($"PB ← SEEKFILE {seconds}s");
                         }
                     }
                 }
 
                 // 2) 從 fromUtc 的段開始輸出幀流（段尾自動接下一段）。
-                var segment = context.FindSegmentCovering(first.ChannelIndex, fromUtc)
-                    ?? context.FindSegmentFrom(first.ChannelIndex, fromUtc);
+                var segment = FindNextSegment(context, first.ChannelIndex, fromUtc, streamed);
                 if (segment is null)
                 {
                     Log(log, $"PB：{fromUtc:HH:mm:ss} 之後沒有錄影，結束回放");
@@ -105,7 +110,8 @@ public static class QctekPlaybackSession
                         command.Append(buffer.AsSpan(0, n));
                         return TryTakeCommand(command, out var t) ? t : string.Empty;
                     },
-                    out var nextFrom);
+                    out var nextFrom,
+                    out var seeked);
 
                 if (nextFrom is null)
                 {
@@ -113,6 +119,7 @@ public static class QctekPlaybackSession
                 }
 
                 fromUtc = nextFrom.Value;
+                streamed = seeked ? null : segment;
             }
         }
         catch (Exception ex)
@@ -132,16 +139,20 @@ public static class QctekPlaybackSession
         Action<string>? log,
         Func<bool> dataAvailable,
         Func<string?> readCommand,
-        out DateTime? nextFrom)
+        out DateTime? nextFrom,
+        out bool seeked)
     {
         nextFrom = null;
+        seeked = false;
         var source = context.CreatePlaybackSource(segment.FilePath);
         if (source is null)
         {
             log?.Invoke($"PB：錄影檔來源建立失敗（{segment.FilePath}）");
 
-            // 往前推進到這一段的結尾，不要回 segment.StartUtc：那會讓外層重新找到同一段、
-            // 再一次建立失敗，形成沒有輸出的忙迴圈（日誌每毫秒一行）。
+            // 往前推進到這一段的結尾，不要回 segment.StartUtc：那會讓外層重新找到
+            // 同一段、再一次建立失敗，形成沒有輸出的忙迴圈（日誌每毫秒一行）。
+            // 索引 end_time 比檔案內容晚而再次命中同一段時，由外層的
+            // FindNextSegment 越過索引覆蓋範圍，這裡維持「檔案內容為準」。
             nextFrom = SegmentEndOf(segment);
             return nextFrom;
         }
@@ -194,6 +205,7 @@ public static class QctekPlaybackSession
                             TryParseSeekSeconds(text, out var seconds))
                         {
                             nextFrom = segment.StartUtc.AddSeconds(seconds);
+                            seeked = true; // 跳轉回同一段是合法操作，外層不得當成重播
                             return nextFrom; // 重定位：回呼端以新時刻重找段
                         }
                     }
@@ -214,7 +226,12 @@ public static class QctekPlaybackSession
 
             // 段讀完：下一段從這一段的<b>實際</b>結尾開始（舊版硬寫 5 分鐘，分段設 60 秒時
             // 每接一次就跳過四分鐘的錄影）。段長未知才退回 300 秒。
+            // 索引 end_time（段長＝探測的檔案長度）比檔案最後一格晚幾十毫秒（muxer
+            // 收尾開銷）而讓下一輪查找再次命中同一段時，由外層的 FindNextSegment
+            // 越過索引覆蓋範圍——推進點本身維持「檔案內容為準」，索引段長可能是
+            // 牆鐘壞值（實測 6853 秒），拿它推進會整段跳過後面的錄影。
             nextFrom = SegmentEndOf(segment);
+            seeked = false;
             return nextFrom;
         }
         finally
@@ -240,6 +257,49 @@ public static class QctekPlaybackSession
 
         return segment.StartUtc.AddMilliseconds(auIndex * 33);
     }
+
+    /// <summary>
+    /// 找 <paramref name="fromUtc"/> 起的可播放段。<paramref name="previous"/>（剛播完或
+    /// 剛試過的那一段）再被找回來時，改用<b>索引覆蓋範圍之外</b>的位置再找一次——還是
+    /// 同一段就回 null，絕不重播同一個檔案。
+    /// </summary>
+    /// <remarks>
+    /// 為什麼不在段尾推進點直接越過索引 end_time：推進點以檔案內容為準（
+    /// <see cref="SegmentEndOf"/>），索引段長在舊索引上可能是牆鐘壞值（實測 6853 秒），
+    /// 拿它推進會把後面整段錄影跳過。而索引的 end_time（段長＝探測的檔案長度）比
+    /// 檔案最後一格晚幾十毫秒（muxer 收尾開銷），<c>FindSegmentCovering</c> 的半開
+    /// 區間 [start, end) 會再命中同一段——實測（2026-11-22）16:17:40 → 16:22:40 →
+    /// 16:27:40 同檔重啟，QCC 的進度條永遠走不出第一段，看起來像「回放卡住」。
+    /// 所以推進點維持檔案內容，同一段再回來時才以索引覆蓋之外重找；索引段長是
+    /// 壞值時最多往前跳到下一個合理位置，仍比重播同一個檔案好。
+    /// </remarks>
+    private static QctekPlaybackSegment? FindNextSegment(
+        IQctekDeviceContext context,
+        int channelIndex,
+        DateTime fromUtc,
+        QctekPlaybackSegment? previous)
+    {
+        var segment = context.FindSegmentCovering(channelIndex, fromUtc)
+            ?? context.FindSegmentFrom(channelIndex, fromUtc);
+        if (segment is null || previous is null || !SameSegment(segment, previous))
+        {
+            return segment;
+        }
+
+        var afterEnd = previous.StartUtc.AddSeconds(
+            previous.DurationSeconds is > 0 and <= MaxSegmentSeconds
+                ? previous.DurationSeconds
+                : 300).AddMilliseconds(1);
+        var next = context.FindSegmentCovering(channelIndex, afterEnd)
+            ?? context.FindSegmentFrom(channelIndex, afterEnd);
+        return SameSegment(next, previous) ? null : next;
+    }
+
+    private static bool SameSegment(QctekPlaybackSegment? a, QctekPlaybackSegment? b)
+        => a is not null
+           && b is not null
+           && a.StartUtc == b.StartUtc
+           && string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 段的結束時刻。檔案自己的最後一格就是內容的真實長度，優先採用；沒有時間戳時才用

@@ -84,6 +84,141 @@ public sealed class NemoSessionLoopPlaybackTests
         }
     }
 
+    /// <summary>
+    /// 段讀完之後必須接著播下一段，而不是把同一個檔案再排一次。實測（2026-11-22，
+    /// 16:17:40 → 16:22:40 → 16:27:40）：段尾推進點取「檔案最後一格的時刻」，比索引的
+    /// end_time（段長＝探測的檔案長度）早幾十毫秒，<c>FindSegmentCovering</c> 的半開
+    /// 區間 [start, end) 於是又命中同一段——同一個檔案每 5 分鐘重播一次，QCC 的進度條
+    /// 永遠走不出第一段，看起來像「回放卡住」。QCC 端的症狀：進度條回到開頭、畫面重播。
+    /// </summary>
+    [Fact]
+    public async Task 段讀完會接著播下一段而不是重播同一個檔案()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            // 兩段錄影：A 60 秒、B 一小時後 60 秒。檔案自己的最後一格在 0.1 秒——
+            // 比索引 end 早，這正是重播 bug 的縫隙。
+            var nextHour = Start.AddHours(1);
+            var context = new MultiSegmentContext(
+            [
+                new(2, Start, @"C:\rec\a.mp4", SizeBytes: 100, DurationSeconds: 60, FrameTimes: [0.0, 0.1]),
+                new(2, nextHour, @"C:\rec\b.mp4", SizeBytes: 100, DurationSeconds: 60, FrameTimes: [0.0, 0.1]),
+            ]);
+            var logs = new ConcurrentQueue<string>();
+            var server = accepted.GetStream();
+
+            var run = Task.Run(() =>
+                NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
+
+            var wire = client.GetStream();
+            await SendAsync(wire, "OPENFILE 2026 11 10 2\0"u8.ToArray(), timeout.Token);
+            await ReadExactlyAsync(wire, QctekChallenge.TotalLength, timeout.Token);
+            await SendAsync(
+                wire,
+                Encoding.ASCII.GetBytes("QCV8001_AUTH_SENDCODE 0123456789abcdef0123456789abcdef\0"),
+                timeout.Token);
+            await ReadUntilNulAsync(wire, timeout.Token);
+
+            // A 兩格＋B 兩格。
+            var frames = new List<Frame>
+            {
+                await ReadFrameAsync(wire, timeout.Token),
+                await ReadFrameAsync(wire, timeout.Token),
+                await ReadFrameAsync(wire, timeout.Token),
+                await ReadFrameAsync(wire, timeout.Token),
+            };
+            Assert.Equal(
+                new DateTimeOffset(nextHour).ToUnixTimeSeconds(),
+                frames[2].UnixSeconds);
+
+            // 開檔序列必須是 a → b：修不好會再開一次 a.mp4（重播）。
+            Assert.Equal([@"C:\rec\a.mp4", @"C:\rec\b.mp4"], context.Opened.ToArray());
+
+            // 播完最後一段要自己收（之後沒有錄影）：回放交棒結束後整個 session 返回，
+            // 而不是留在原地無限重播（生產端由 session 執行緒關閉 socket；測試裡
+            // 以「任務結束」為準）。
+            await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
+            Assert.Contains(logs, s => s.Contains("沒有錄影", StringComparison.Ordinal));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    /// <summary>
+    /// 多段假 context：段查詢比照 <c>QctekCompatHost</c>／<c>SegmentRepository</c> 的
+    /// 半開區間（覆蓋＝start ≤ t &lt; start＋段長；「之後」＝end &gt; t 取起點最早者），
+    /// 並記下每次實際開檔的路徑——重播 bug 只有開檔序列能直接看到。
+    /// </summary>
+    private sealed class MultiSegmentContext(IReadOnlyList<QctekPlaybackSegment> segments) : IQctekDeviceContext
+    {
+        public static readonly byte[] AnnexB =
+        [
+            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
+            0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,
+            0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,
+            0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x22, 0x33,
+        ];
+
+        /// <summary>每次 <c>CreatePlaybackSource</c> 實際開啟的檔案（按順序）。</summary>
+        public ConcurrentQueue<string> Opened { get; } = new();
+
+        private static DateTime EndOf(QctekPlaybackSegment s)
+            => s.StartUtc.AddSeconds(s.DurationSeconds);
+
+        public string ServerVersion => "QCV8001";
+        public int ChannelCount => 3;
+        public IReadOnlyList<string> ChannelNames => ["CH1", "CH2", "CH3"];
+        public int MaxStreams => 2;
+        public bool HasVnc => false;
+        public bool TryAuthenticate(string user, string password) => true;
+        public bool IsKnownUser(string user) => true;
+        public IQctekLiveSource? CreateLiveSource(int channelIndex, int subStream) => null;
+        public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
+        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit) => QctekEventPage.Empty;
+
+        public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
+            => segments.FirstOrDefault(s =>
+                s.ChannelIndex == channelIndex &&
+                s.StartUtc < fromUtc.AddDays(7) &&
+                EndOf(s) > fromUtc);
+
+        public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
+            => segments.FirstOrDefault(s =>
+                s.ChannelIndex == channelIndex &&
+                s.StartUtc <= fromUtc &&
+                EndOf(s) > fromUtc);
+
+        public IQctekLiveSource? CreatePlaybackSource(string filePath)
+        {
+            Opened.Enqueue(filePath);
+            return new FakeSource(AnnexB);
+        }
+
+        private sealed class FakeSource(byte[] annexB) : IQctekLiveSource
+        {
+            private readonly MemoryStream _stream = new(annexB);
+            public Stream Output => _stream;
+            public ValueTask DisposeAsync()
+            {
+                _stream.Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
     private sealed class PlaybackContext(QctekPlaybackSegment segment) : IQctekDeviceContext
     {
         public string ServerVersion => "QCV8001";
