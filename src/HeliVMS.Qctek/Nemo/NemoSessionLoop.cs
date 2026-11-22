@@ -146,6 +146,36 @@ public static class NemoSessionLoop
                             return;
                         }
 
+                        if (result.Playback && result.Reply is { Length: >= 2 } playbackReply &&
+                            playbackReply[0] == (byte)'O' && playbackReply[1] == (byte)'K')
+                        {
+                            // OPENFILE/OPENSECOND 的成功回覆（"OK <檔案資訊>"）已寫出：
+                            // 從現在起同一條連線是回放通道——客戶端改送 SEEKFILE/CLOSEFILE、
+                            // 收 FRAM（時戳＝錄影時刻）。QctekSession 在挑戰與「已授權重開」
+                            // 兩條路徑都設了 Playback 旗標，但這一層一直只接 Live／Ptz：
+                            // QCC 收到 OK 之後等不到任何影格，兩邊日誌都只有一條正常的
+                            // 連線建立/關閉，症狀就是「點回放永遠黑屏」。
+                            // 查不到段（HandleOpenFile 找到後到這裡之前檔案被汰除）時不
+                            // 交棒，讓連線回到 NEMO 狀態機，不要開一條立刻結束的空回放。
+                            var first = context.FindSegmentCovering(result.PlaybackChannel, result.PlaybackStartUtc)
+                                ?? context.FindSegmentFrom(result.PlaybackChannel, result.PlaybackStartUtc);
+                            if (first is not null)
+                            {
+                                log?.Invoke(
+                                    $"NEMO → 回放通道（ch={first.ChannelIndex}、" +
+                                    $"起播={first.StartUtc:u}、檔={first.FilePath}）");
+                                pending.Consume(result.Consumed);
+                                QctekPlaybackSession.RunSync(stream, first, context, log);
+                                return;
+                            }
+
+                            // OK 已寫出但段不見了：這是「QCC 收到 OK 卻永遠黑屏」的另一種
+                            // 形狀，沒有這一行就只剩一條正常的 OK 回覆，無從歸因。
+                            log?.Invoke(
+                                $"NEMO：回放開檔已回 OK 但找不到段（ch={result.PlaybackChannel}、" +
+                                $"起播={result.PlaybackStartUtc:u}），不交棒回放通道");
+                        }
+
                         if (result.Ptz)
                         {
                             // PTZ_Connect 的成功回覆（"OK …"＋NUL）已寫出：從現在起同一條
