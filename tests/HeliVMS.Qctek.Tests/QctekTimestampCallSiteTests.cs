@@ -33,6 +33,8 @@ public sealed class QctekTimestampCallSiteTests
     {
         var playback = ReadSource("src/HeliVMS.Qctek/Live/QctekPlaybackSession.cs");
 
+        // 回放的 frameUtc 是錄影時刻，且要原樣蓋上 FRAM：QCC 的 playhead／SEEKFILE／OSD
+        // 都以錄影時刻運算，蓋牆鐘時 QCC 對每條回放連線收一格就 RST（2026-11-28 實機）。
         Assert.Contains("QctekTimestamps.MicrosecondOfSecond(frameUtc)", playback);
         Assert.DoesNotContain("frameUtc.Microsecond", playback);
     }

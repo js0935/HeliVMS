@@ -63,14 +63,78 @@ public static class QctekSupportBin
         return buffer;
     }
 
-    /// <summary>組出 BackupSystem 的設定檔內容（QCC 的設定備份下載）。</summary>
+    /// <summary>
+    /// 組出 BackupSystem 的設定檔內容（QCC 的設定備份下載）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 真機 <c>GET /QCBackupSystem.bin</c>（Basic admin）回 200、<c>application/octet-stream</c>、
+    /// <c>NIBS</c> 魔術的 0x40-byte 標頭，後接 FNAM/FCON TLV（UTF-16LE 檔名、檔案內容分段）；
+    /// 內容包含 <c>setting/user.bin</c> 等敏感設定（見
+    /// <c>D:\sdk\rea\QCV8001\DYNAMIC-VERIFY.md</c> §4、<c>SECURITY-FINDINGS.md</c>）。
+    /// NIBS 與 QCTekFCG 同屬 FNAM/FCON TLV 家族，但標頭不同；QCC 接受格式以實機證據為準。
+    /// </para>
+    /// <para>
+    /// HeliVMS 只放<b>非敏感</b>的相容資訊（產品名、公開埠、頻道數），不包含帳號雜湊、
+    /// 密碼、授權、登入/稽核資料或完整設定匯出。這保留 QCC 備份下載的線路相容性，
+    /// 同時避免把敏感資料暴露給遠端用戶端。
+    /// </para>
+    /// </remarks>
     public static byte[] BackupSystem(string remoteConsolePort, int totalChannels)
     {
-        var text = new StringBuilder();
-        text.AppendLine("[HeliVMS]");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Product={QctekHttpResponder.ProductName}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"RemoteConsolePort={remoteConsolePort}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"TotalChannel={totalChannels}");
-        return Encoding.UTF8.GetBytes(text.ToString());
+        var info = new StringBuilder();
+        info.AppendLine("[HeliVMS]");
+        info.AppendLine(CultureInfo.InvariantCulture, $"Product={QctekHttpResponder.ProductName}");
+        info.AppendLine(CultureInfo.InvariantCulture, $"RemoteConsolePort={remoteConsolePort}");
+        info.AppendLine(CultureInfo.InvariantCulture, $"TotalChannel={totalChannels}");
+        info.AppendLine("Format=NIBS-compatible");
+        info.AppendLine("SensitiveData=omitted");
+
+        var fileName = "setting/helivms_backup_info.txt";
+        var fileContent = Encoding.UTF8.GetBytes(info.ToString());
+        return BuildNibsContainer((fileName, fileContent));
+    }
+
+    /// <summary>
+    /// 建立最小 NIBS 相容容器。標頭 0x40 bytes：<c>"NIBS"</c> + u32 0 + u32 Unix 秒 + u32 1，
+    /// 其餘填 0；之後是 FNAM/FCON TLV（FNAM: UTF-16LE 檔名含 NUL；FCON: 內容）。
+    /// 欄位依 DYNAMIC-VERIFY.md §4 觀察的 NIBS 標頭描述。
+    /// </summary>
+    internal static byte[] BuildNibsContainer(params (string Name, byte[] Content)[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+
+        var payloadSize = 0;
+        foreach (var (name, content) in files)
+        {
+            var nameBytes = Encoding.Unicode.GetBytes((name ?? string.Empty) + "\0");
+            payloadSize += 4 + 4 + nameBytes.Length;
+            payloadSize += 4 + 4 + (content?.Length ?? 0);
+        }
+
+        const int headerLength = 0x40;
+        var buffer = new byte[headerLength + payloadSize];
+        "NIBS"u8.CopyTo(buffer);
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(4), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(8), (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(12), 1);
+
+        var offset = headerLength;
+        foreach (var (name, content) in files)
+        {
+            var nameBytes = Encoding.Unicode.GetBytes((name ?? string.Empty) + "\0");
+            "FNAM"u8.CopyTo(buffer.AsSpan(offset));
+            BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(offset + 4), (uint)nameBytes.Length);
+            nameBytes.CopyTo(buffer, offset + 8);
+            offset += 8 + nameBytes.Length;
+
+            var data = content ?? [];
+            "FCON"u8.CopyTo(buffer.AsSpan(offset));
+            BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(offset + 4), (uint)data.Length);
+            data.CopyTo(buffer, offset + 8);
+            offset += 8 + data.Length;
+        }
+
+        return buffer;
     }
 }

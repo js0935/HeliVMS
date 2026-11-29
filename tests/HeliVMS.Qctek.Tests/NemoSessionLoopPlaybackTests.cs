@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
@@ -69,9 +69,8 @@ public sealed class NemoSessionLoopPlaybackTests
 
             Assert.Equal(2, frames.Count);
             Assert.All(frames, f => Assert.Equal(0, f.Status));
-            Assert.Equal(new DateTimeOffset(Start).ToUnixTimeSeconds(), frames[0].UnixSeconds);
-            Assert.Equal(0u, frames[0].MicroSeconds);
-            Assert.Equal(100_000u, frames[1].MicroSeconds);
+            AssertFrameInstant(frames[0], Start);
+            AssertFrameInstant(frames[1], Start.AddSeconds(0.1));
             Assert.Contains((byte)0x67, frames[0].Payload); // SPS
             Assert.Contains((byte)0x65, frames[0].Payload); // IDR
 
@@ -141,20 +140,19 @@ public sealed class NemoSessionLoopPlaybackTests
                 frames.Add(await ReadFrameAsync(wire, timeout.Token));
             }
 
-            // 最後一段播完後再也找不到段，回放通道要自己結束。pull 協定下沒有命令就
-            // 什麼都不會發生，補一筆 READFILE 讓它走到「沒有錄影」而收斂。
+            // 最後一段播完後再也找不到段。REA QC_Server.dll FUN_18000bd90 (568c0ce2) /
+            // QC_IPCAM_Aver.dll ReadFileResponseQCV8001 (13aaaaf5): 無資料回 NO DATA，
+            // 客戶端清 pending 後可再送 CLOSEFILE/SEEKFILE；不能靜默卡住。
             await SendAsync(wire, "READFILE\0"u8.ToArray(), timeout.Token);
+            var noData = await ReadExactlyAsync(wire, 8, timeout.Token);
+            Assert.Equal("NO DATA\0"u8.ToArray(), noData);
 
-            Assert.Equal(
-                new DateTimeOffset(nextHour).ToUnixTimeSeconds(),
-                frames[2].UnixSeconds);
+            AssertFrameInstant(frames[2], nextHour);
 
             // 開檔序列必須是 a → b：修不好會再開一次 a.mp4（重播）。
             Assert.Equal([@"C:\rec\a.mp4", @"C:\rec\b.mp4"], context.Opened.ToArray());
 
-            // 播完最後一段要自己收（之後沒有錄影）：回放交棒結束後整個 session 返回，
-            // 而不是留在原地無限重播（生產端由 session 執行緒關閉 socket；測試裡
-            // 以「任務結束」為準）。
+            await SendAsync(wire, "CLOSEFILE\0"u8.ToArray(), timeout.Token);
             await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
             Assert.Contains(logs, s => s.Contains("沒有錄影", StringComparison.Ordinal));
         }
@@ -194,7 +192,7 @@ public sealed class NemoSessionLoopPlaybackTests
         public bool IsKnownUser(string user) => true;
         public IQctekLiveSource? CreateLiveSource(int channelIndex, int subStream) => null;
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit) => QctekEventPage.Empty;
 
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
@@ -209,7 +207,7 @@ public sealed class NemoSessionLoopPlaybackTests
                 s.StartUtc <= fromUtc &&
                 EndOf(s) > fromUtc);
 
-        public IQctekLiveSource? CreatePlaybackSource(string filePath)
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
         {
             Opened.Enqueue(filePath);
             return new FakeSource(AnnexB);
@@ -238,7 +236,7 @@ public sealed class NemoSessionLoopPlaybackTests
         public bool IsKnownUser(string user) => true;
         public IQctekLiveSource? CreateLiveSource(int channelIndex, int subStream) => null;
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit) => QctekEventPage.Empty;
 
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
@@ -247,7 +245,7 @@ public sealed class NemoSessionLoopPlaybackTests
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
             => channelIndex == segment.ChannelIndex && segment.StartUtc <= fromUtc ? segment : null;
 
-        public IQctekLiveSource? CreatePlaybackSource(string filePath)
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
             => new FakeSource(
             [
                 0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
@@ -319,6 +317,16 @@ public sealed class NemoSessionLoopPlaybackTests
         }
     }
 
+    private static void AssertFrameInstant(Frame frame, DateTime expected)
+    {
+        // 回放 FRAM 的時戳是「錄影時刻」：QCC 的 playhead／SEEKFILE／OSD 全部以錄影時刻
+        // 運算。2026-11-28 實機：蓋牆鐘時（playhead 在 19:53:40、幀戳在 20:04）QCC 對每條
+        // 回放連線收一格就 RST、12 格全黑——live 的「對牆鐘調速」不適用於回放通道。
+        var ts = DateTimeOffset.FromUnixTimeSeconds(frame.UnixSeconds).AddTicks(frame.MicroSeconds * 10);
+        Assert.Equal(new DateTimeOffset(expected).ToUnixTimeMilliseconds(), ts.ToUnixTimeMilliseconds());
+    }
+
     private static Task SendAsync(Stream stream, byte[] bytes, CancellationToken ct)
         => stream.WriteAsync(bytes.AsMemory(), ct).AsTask();
 }
+

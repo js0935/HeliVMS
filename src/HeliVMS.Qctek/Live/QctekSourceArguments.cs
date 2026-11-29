@@ -52,10 +52,18 @@ public static class QctekSourceArguments
     /// 空字串＝沒探測到）時維持 <c>-c:v copy</c>；其餘編碼（例如 MJPEG）即時轉碼成 H.264，
     /// 否則 <c>h264</c> muxer 會直接結束，該頻道只會送狀態幀沒有畫面（見型別說明）。
     /// </param>
-    public static IReadOnlyList<string> Build(string source, int audioPort = 0, string? videoCodec = null)
+    /// <param name="seekSeconds">
+    /// 段內起始偏移（秒）。<see cref="QctekPlaybackSession"/> 的 SEEKFILE 落點：大於 0.5 時
+    /// 在 <c>-i</c> 之前加 <c>-ss</c>（輸入端索引快轉）。<b>一定要排在 <c>-i</c> 之前</b>——
+    /// 放後面是輸出選項，ffmpeg 會直接拒絕；而且沒有它，跳轉要靠上層一格一格解碼跳過，
+    /// <c>-re</c> 把那個跳等於即時長度（實測 2026-11-28：SEEK 2477 秒等了 4.7 分鐘才有
+    /// 第一格，QCC 早就放棄了）。
+    /// </param>
+    public static IReadOnlyList<string> Build(string source, int audioPort = 0, string? videoCodec = null, double seekSeconds = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentOutOfRangeException.ThrowIfNegative(audioPort);
+        ArgumentOutOfRangeException.ThrowIfNegative(seekSeconds);
 
         var live = IsLiveSource(source);
         var remux = CanRemux(videoCodec);
@@ -77,7 +85,17 @@ public static class QctekSourceArguments
         }
         else
         {
+            if (seekSeconds >= 0.5)
+            {
+                // 輸入端快轉：-ss 在 -i 之前是 demuxer 索引尋找（keyframe 對齊），
+                // 上層的 frame-time 快轉只剩不到一個 GOP 的殘餘。
+                arguments.Add("-ss");
+                arguments.Add(seekSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
             // 檔案來源：依時間戳的速率讀，不要用磁碟速度一次倒完（見型別說明）。
+            // pull 協定下 QCC 的 READFILE 決定節奏；-re 同時也是記憶體的擋土牆
+            // （ffmpeg 輸出管線 64KB 滿了就會阻塞，佇列不會無上限）。
             arguments.Add("-re");
         }
 

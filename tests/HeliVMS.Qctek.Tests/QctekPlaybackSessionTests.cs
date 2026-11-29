@@ -1,7 +1,8 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using HeliVMS.Qctek.Live;
 using HeliVMS.Qctek.Nemo;
 
@@ -69,7 +70,7 @@ public sealed class QctekPlaybackSessionTests
 
         public ConcurrentQueue<DateTime> FromLookups { get; } = new();
 
-        public Func<string, IQctekLiveSource?>? SourceFactory { get; init; }
+        public Func<string, double, IQctekLiveSource?>? SourceFactory { get; init; }
 
         public string ServerVersion => "QCV8001";
 
@@ -89,7 +90,7 @@ public sealed class QctekPlaybackSessionTests
 
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
 
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
 
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
         {
@@ -106,7 +107,7 @@ public sealed class QctekPlaybackSessionTests
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
 
-        public IQctekLiveSource? CreatePlaybackSource(string filePath) => SourceFactory?.Invoke(filePath);
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => SourceFactory?.Invoke(filePath, seekSeconds);
 
         /// <summary>
         /// 段尾的口徑必須與產品程式碼的 <c>SegmentEndOf</c> 一致（檔案時間戳優先、
@@ -169,6 +170,9 @@ public sealed class QctekPlaybackSessionTests
     private static Task SendReadFileAsync(Stream wire, CancellationToken ct)
         => wire.WriteAsync("READFILE\0"u8.ToArray(), ct).AsTask();
 
+    private static Task SendSeekFileAsync(Stream wire, long milliseconds, CancellationToken ct)
+        => wire.WriteAsync(Encoding.ASCII.GetBytes($"SEEKFILE {milliseconds}\0"), ct).AsTask();
+
     private static Task SendCloseFileAsync(Stream wire, CancellationToken ct)
         => wire.WriteAsync("CLOSEFILE\0"u8.ToArray(), ct).AsTask();
 
@@ -209,9 +213,17 @@ public sealed class QctekPlaybackSessionTests
                 var wire = client.GetStream();
                 while (true)
                 {
-                    // pull 協定：沒有 READFILE 就不會有下一格。
+                    // pull ????? READFILE ??????
                     await SendReadFileAsync(wire, timeout.Token);
-                    frames.Add(await ReadFrameAsync(wire, timeout.Token));
+                    var f = await ReadFrameAsync(wire, timeout.Token);
+                    // QC_Server FUN_18000bd90 (REA 568c0ce2): 無資料回 NO DATA。
+                    // 回 NO DATA 後通道仍存活，客戶端可送 CLOSEFILE 結束。
+                    if (f.Status == 0xFFFF)
+                    {
+                        await SendCloseFileAsync(wire, timeout.Token);
+                        break;
+                    }
+                    frames.Add(f);
                 }
             }
             catch (EndOfStreamException)
@@ -239,6 +251,12 @@ public sealed class QctekPlaybackSessionTests
     {
         var header = new byte[8];
         await stream.ReadExactlyAsync(header, ct);
+        // QC_Server FUN_18000bd90 (REA 568c0ce2): 無資料回 "NO DATA\0"（8 bytes），不是 FRAM。
+        if (header.AsSpan().StartsWith("NO DATA"u8))
+        {
+            return new Frame(0, 0xFFFF, [], []);
+        }
+
         var channel = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4));
         var status = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6));
         if (status != 0)
@@ -256,11 +274,16 @@ public sealed class QctekPlaybackSessionTests
         return new Frame(channel, status, media, payload);
     }
 
-    private static void AssertInstant(DateTime expectedUtc, Frame frame)
+    private static void AssertFrameInstant(Frame frame, DateTime segmentStart, int auIndex, IReadOnlyList<double>? frameTimes = null)
     {
-        var expected = new DateTimeOffset(expectedUtc);
-        Assert.Equal(expected.ToUnixTimeSeconds(), frame.UnixSeconds);
-        Assert.Equal((uint)(expected.Millisecond * 1000), frame.MicroSeconds);
+        // 回放 FRAM 的時戳是「錄影時刻」：QCC 的 playhead／SEEKFILE／OSD 全部以錄影時刻
+        // 運算。2026-11-28 實機：蓋牆鐘時（playhead 在 19:53:40、幀戳在 20:04）QCC 對每條
+        // 回放連線收一格就 RST、12 格全黑——live 的「對牆鐘調速」不適用於回放通道。
+        var expected = frameTimes is { Count: > 0 } && auIndex < frameTimes.Count
+            ? segmentStart.AddSeconds(frameTimes[auIndex])
+            : segmentStart.AddMilliseconds(auIndex * 33);
+        var ts = DateTimeOffset.FromUnixTimeSeconds(frame.UnixSeconds).AddTicks(frame.MicroSeconds * 10);
+        Assert.Equal(new DateTimeOffset(expected).ToUnixTimeMilliseconds(), ts.ToUnixTimeMilliseconds());
     }
 
     private static readonly DateTime Start = new(2026, 11, 19, 12, 0, 0, DateTimeKind.Utc);
@@ -278,7 +301,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [first, second],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: 1)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 1)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: 2);
@@ -286,7 +309,7 @@ public sealed class QctekPlaybackSessionTests
         Assert.Equal(2, frames.Count);
         Assert.Contains(Start.AddSeconds(60), context.CoverLookups);
         Assert.DoesNotContain(Start.AddSeconds(300), context.CoverLookups);
-        AssertInstant(second.StartUtc, frames[1]);
+        AssertFrameInstant(frames[1], Start.AddSeconds(60), auIndex: 0);
     }
 
     [Fact]
@@ -299,7 +322,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [first, second],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: 1)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 1)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: 2);
@@ -319,7 +342,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [first, second],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: 1)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 1)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: 2);
@@ -341,7 +364,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [first, second],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: 1)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 1)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: 2);
@@ -367,7 +390,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: times.Length)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length)),
         };
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -388,14 +411,14 @@ public sealed class QctekPlaybackSessionTests
             var wire = client.GetStream();
             await SendReadFileAsync(wire, timeout.Token);
             var first = await ReadFrameAsync(wire, timeout.Token);
-            AssertInstant(Start, first);
+            AssertFrameInstant(first, Start, auIndex: 0, times);
 
             await Task.Delay(300, timeout.Token);
             Assert.False(wire.DataAvailable, "沒送 READFILE 就收到下一格 FRAM——回放又變成推播，QCC 的 frame slot 會被撞鎖。");
 
             await SendReadFileAsync(wire, timeout.Token);
             var second = await ReadFrameAsync(wire, timeout.Token);
-            AssertInstant(Start.AddSeconds(0.1), second);
+            AssertFrameInstant(second, Start, auIndex: 1, times);
 
             await SendCloseFileAsync(wire, timeout.Token);
             await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
@@ -424,7 +447,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: times.Length)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: times.Length);
@@ -432,7 +455,7 @@ public sealed class QctekPlaybackSessionTests
         Assert.Equal(times.Length, frames.Count);
         for (var i = 0; i < times.Length; i++)
         {
-            AssertInstant(segment.StartUtc.AddSeconds(times[i]), frames[i]);
+            AssertFrameInstant(frames[i], Start.AddMilliseconds(789), i, times);
         }
     }
 
@@ -445,13 +468,13 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: 2)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: 2);
 
-        AssertInstant(Start, frames[0]);
-        AssertInstant(Start.AddMilliseconds(33), frames[1]);
+        AssertFrameInstant(frames[0], Start, auIndex: 0);
+        AssertFrameInstant(frames[1], Start, auIndex: 1);
     }
 
     // ── 段尾與收尾 ──────────────────────────────────────────────────────────
@@ -468,13 +491,13 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = _ => new FakeSource(AnnexB(frames: times.Length)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length)),
         };
 
         var frames = await PlayToEndAsync(context);
 
         Assert.Equal(times.Length, frames.Count);
-        AssertInstant(Start.AddSeconds(times[^1]), frames[^1]);
+        AssertFrameInstant(frames[^1], Start, auIndex: times.Length - 1, times);
     }
 
     // ── 失敗路徑 ────────────────────────────────────────────────────────────
@@ -487,7 +510,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60)],
-            SourceFactory = _ => null,
+            SourceFactory = (_, _) => null,
         };
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -505,12 +528,125 @@ public sealed class QctekPlaybackSessionTests
                 QctekPlaybackSession.RunSync(
                     accepted.GetStream(), context.Segments[0], context, null));
 
-            // 一格 READFILE 就該讓「建立失敗 → 往前推進 → 找不到下一段 → 結束」收斂。
-            // pull 協定下沒有命令就什麼都不會發生，所以一定要送這一筆。
-            await SendReadFileAsync(client.GetStream(), timeout.Token);
+            // 一格 READFILE 就該讓「建立失敗 → 往前推進 → 找不到下一段」收斂。
+            // REA QC_Server.dll FUN_18000bd90 (568c0ce2) / QC_IPCAM_Aver.dll ReadFileResponseQCV8001
+            // (13aaaaf5): 無資料回 NO DATA，客戶端清 pending 後可再送 CLOSEFILE。
+            var wire = client.GetStream();
+            await SendReadFileAsync(wire, timeout.Token);
+            var noData = await ReadFrameAsync(wire, timeout.Token);
+            Assert.Equal((ushort)0xFFFF, noData.Status);
+
+            await SendCloseFileAsync(wire, timeout.Token);
             await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
 
             Assert.True(context.CoverLookups.Count <= 2, "來源建立失敗後回放迴圈仍在同一段打轉。");
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task SEEKFILE會回一格FRAM且值是毫秒而不是秒()
+    {
+        // REA：dvrProxy_pb::ProcessCallback state 9 對 SEEKFILE 與 READFILE 都走
+        // ReadFileResponseQCV8001 → 等一格 FRAM 才清 pending。舊版 SEEKFILE 只設
+        // fromUtc 就 continue，QCC 永遠等不到 FRAM、也不會再送 READFILE，畫面黑屏。
+        // Wire 證據：OPENSECOND hour=23，SEEKFILE 1257000ms 對齊 23:20:57。
+        // 跳轉後來源帶 -ss（輸入端索引快轉）：ffmpeg 的 copy 輸出從「keyframe ≤ 落點」
+        // 開始——素材的關鍵影格在第 0 格，FakeSource 與真 ffmpeg 的輸出起點一致，
+        // 時刻基準（instantBase）也跟著落在跳轉目標上。
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60,
+            FrameTimes: [0.0, 0.5, 1.0, 1.5, 2.0]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 5)),
+        };
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var run = Task.Run(() =>
+                QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), context.Segments[0], context, null,
+                    seekBaseUtc: Start));
+
+            var wire = client.GetStream();
+            await SendReadFileAsync(wire, timeout.Token);
+            var first = await ReadFrameAsync(wire, timeout.Token);
+            AssertFrameInstant(first, Start, auIndex: 0, [0.0, 0.5, 1.0, 1.5, 2.0]);
+
+            // 跳到 1000ms = 1.0 秒；若被當成秒會跳到 1000 秒後（遠超段尾）。
+            // 跳轉後的時刻基準是跳轉目標（-ss 之後 ffmpeg 從 keyframe ≤ 落點開始輸出，
+            // 逐格時刻以「落點＋檔案時間戳」近似，誤差在一個 GOP 內）。
+            await SendSeekFileAsync(wire, 1000, timeout.Token);
+            var seeked = await ReadFrameAsync(wire, timeout.Token);
+            AssertFrameInstant(seeked, Start.AddSeconds(1), auIndex: 0, [0.0, 0.5, 1.0, 1.5, 2.0]);
+
+            // SEEKFILE 清了 pending 後，下一格 READFILE 仍正常。
+            await SendReadFileAsync(wire, timeout.Token);
+            var next = await ReadFrameAsync(wire, timeout.Token);
+            AssertFrameInstant(next, Start.AddSeconds(1), auIndex: 1, [0.0, 0.5, 1.0, 1.5, 2.0]);
+
+            await SendCloseFileAsync(wire, timeout.Token);
+            await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task 找不到段時回NO_DATA後仍可處理CLOSEFILE()
+    {
+        // 153 實測：SEEKFILE 越界後沒有 FRAM，後續 READFILE/CLOSEFILE 逾時。
+        // REA QC_Server.dll FUN_18000bd90 (568c0ce2, x86_64): 無資料時回 "NO DATA"。
+        // REA QC_IPCAM_Aver.dll ReadFileResponseQCV8001/readQCV8001frame (13aaaaf5, x86_64):
+        // "NO DATA" 使 pending gate 清除，客戶端可再送 SEEKFILE/CLOSEFILE。
+        var context = new PlaybackContext
+        {
+            Segments = [],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 1)),
+        };
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var start = new DateTime(2026, 11, 19, 12, 0, 0, DateTimeKind.Utc);
+            var first = new QctekPlaybackSegment(0, start, @"C:\rec\none.mp4", DurationSeconds: 60);
+            var run = Task.Run(() =>
+                QctekPlaybackSession.RunSync(accepted.GetStream(), first, context, null, seekBaseUtc: start));
+
+            var wire = client.GetStream();
+            await SendReadFileAsync(wire, timeout.Token);
+            var noData = await ReadFrameAsync(wire, timeout.Token);
+            Assert.Equal((ushort)0xFFFF, noData.Status);
+
+            await SendCloseFileAsync(wire, timeout.Token);
+            var ok = new byte[4];
+            await wire.ReadExactlyAsync(ok, timeout.Token);
+            Assert.Equal("OK \0"u8.ToArray(), ok);
+            await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
         }
         finally
         {

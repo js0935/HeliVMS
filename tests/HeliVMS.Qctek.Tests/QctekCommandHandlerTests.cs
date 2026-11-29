@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using HeliVMS.Qctek.Nemo;
 
 namespace HeliVMS.Qctek.Tests;
@@ -34,7 +34,7 @@ public class QctekCommandHandlerTests
 
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
 
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
 
         public HeliVMS.Qctek.Live.QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc) => null;
 
@@ -43,7 +43,7 @@ public class QctekCommandHandlerTests
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
 
-        public HeliVMS.Qctek.Live.IQctekLiveSource? CreatePlaybackSource(string filePath) => null;
+        public HeliVMS.Qctek.Live.IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
     }
 
     private static byte[]? Handle(string command, bool framed = true, bool hasVnc = false)

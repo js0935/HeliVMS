@@ -59,47 +59,28 @@ public sealed class QctekPlaybackPayloadsTests
     }
 
     [Fact]
-    public void Catalog的0x10是天數且0x14起是從查詢日開始的24位元組小時遮罩()
+    public void Catalog的0x10是記錄數0x20且0x14起每筆24位元組是該頻道的小時遮罩()
     {
-        // QCC 的 dvrProxy_pb::SendCatalogRequest 把 payload+0x10 當「天數」（<0x21），
-        // 第 d 天讀 payload+0x14+d*0x18 的 24 個 byte，非 0 轉成 u32[d] 的 bit h，
-        // 再 callback(u32[dayCount], dayCount*4)。callback 的索引 d 對應「查詢日+d」，
-        // 所以矩陣必須從查詢日那一格開始——寫成 day=5 或從 1 日開始都會讓 5 日的小時
-        // 落到 26 日，QCC 的時段清單永遠是空的（日誌乾淨）。
+        // QCC 的 dvrProxy_pb::SendCatalogRequest 把 payload+0x10 當「記錄數」（<0x21），
+        // 第 d 筆讀 payload+0x14+d*0x18 的 24 個 byte，非 0 轉成 u32[d] 的 bit h，
+        // 再 callback(u32[records], records*4)。記錄索引是頻道不是日：
+        // 參考伺服器（QC_Server.dll 568c0ce2）恆回 0x20＋0x300 bytes＝32 頻道 × 24 小時，
+        // 且 QCC 七個實測 session 全部只送 CATALOG 年 月 日 0 一次就填滿 12 列矩陣——
+        // 索引若是「日」，一次請求永遠填不滿 12 列頻道（症狀：矩陣全空、日誌乾淨）。
         var matrix = new byte[768];
-        matrix[(5 - 1) * 24 + 13] = 7;   // 5 日 13 時
-        matrix[(6 - 1) * 24 + 0] = 9;    // 6 日 0 時
+        matrix[1 * 24 + 13] = 7;    // 頻道 1 的 13 時
+        matrix[11 * 24 + 0] = 9;    // 頻道 11 的 0 時
 
-        var payload = QctekPlaybackPayloads.Catalog(matrix, day: 5, daysInMonth: 30);
+        var payload = QctekPlaybackPayloads.Catalog(matrix);
 
         Assert.Equal(0x314, payload.Length);
         Assert.Equal("OK", Encoding.ASCII.GetString(payload, 0, 2));
-        // 5 日到月底共 26 天；QCC 用它決定 callback 的 u32 陣列長度。
-        Assert.Equal(26u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
-        Assert.Equal(7, payload[0x14 + 0 * 0x18 + 13]); // 索引 0 = 5 日
-        Assert.Equal(9, payload[0x14 + 1 * 0x18 + 0]);  // 索引 1 = 6 日
-        // 超過天數的範圍不能帶到別的月份的資料。
-        Assert.All(payload.AsSpan(0x14 + 26 * 0x18).ToArray(), b => Assert.Equal(0, b));
-    }
-
-    [Fact]
-    public void Catalog查月底最後一天時只回一天()
-    {
-        var matrix = new byte[768];
-        matrix[(31 - 1) * 24 + 5] = 3;
-
-        var payload = QctekPlaybackPayloads.Catalog(matrix, day: 31, daysInMonth: 31);
-
-        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
-        Assert.Equal(3, payload[0x14 + 5]);
-    }
-
-    [Fact]
-    public void Catalog查詢日超出月份時回零天而不是負數()
-    {
-        var payload = QctekPlaybackPayloads.Catalog(new byte[768], day: 32, daysInMonth: 31);
-
-        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
+        // 恆 32 筆（=參考伺服器的 0x20）；QCC 用它決定 callback 的 u32 陣列長度。
+        Assert.Equal(0x20u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
+        Assert.Equal(7, payload[0x14 + 1 * 0x18 + 13]);  // 記錄 1 = 頻道 1
+        Assert.Equal(9, payload[0x14 + 11 * 0x18 + 0]);  // 記錄 11 = 頻道 11
+        // 沒有資料的頻道（含超出裝置頻道數的 12..31）必須是全零。
+        Assert.All(payload.AsSpan(0x14 + 12 * 0x18).ToArray(), b => Assert.Equal(0, b));
     }
 
     [Fact]
@@ -108,28 +89,62 @@ public sealed class QctekPlaybackPayloadsTests
         var matrix = new byte[800];
         Array.Fill(matrix, (byte)9);
 
-        var payload = QctekPlaybackPayloads.Catalog(matrix, day: 1, daysInMonth: 32);
+        var payload = QctekPlaybackPayloads.Catalog(matrix);
 
         Assert.Equal(0x314, payload.Length);
-        Assert.Equal(32u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
+        Assert.Equal(0x20u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
         Assert.Equal(9, payload[0x14 + 31 * 0x18 + 23]);
     }
 
     [Fact]
-    public void OpenFileOk是raw格式且以NUL結尾()
+    public void Catalog不足768格的其餘頻道補零()
     {
-        var wire = QctekPlaybackPayloads.OpenFileOk(channelIndex: 0, fileSizeBytes: 12345, startUnixSeconds: 1794274281);
+        var matrix = new byte[24];   // 只有頻道 0 一列的資料
+        matrix[5] = 3;
 
-        // parserFileInfo 把四個數字填進 __PB_FILE_INFO；頻道是 1-based。
-        Assert.Equal("OK 1 12345 1794274281 0 \0", Encoding.ASCII.GetString(wire));
-        Assert.EndsWith("\0", Encoding.ASCII.GetString(wire), StringComparison.Ordinal);
+        var payload = QctekPlaybackPayloads.Catalog(matrix);
+
+        Assert.Equal(0x20u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
+        Assert.Equal(3, payload[0x14 + 5]);
+        // 其餘 31 個頻道整列補零，不能把堆積未初始化的記憶體送出去。
+        Assert.All(payload.AsSpan(0x14 + 0x18).ToArray(), b => Assert.Equal(0, b));
     }
 
     [Fact]
-    public void OpenFileOk的頻道從1起算()
+    public void OpenFileOk是raw格式且以NUL結尾且四個數字是兩個FILETIME高低字組()
     {
-        var wire = QctekPlaybackPayloads.OpenFileOk(channelIndex: 6, fileSizeBytes: 1, startUnixSeconds: 0);
+        // REA（QC_Server.dll x64 568c0ce2 的 OPENFILE handler、x86 a14b56f4 組譯）：
+        // 回覆四個 %u 是「兩個 Windows FILETIME（100ns，1601 起）」的高低 u32：
+        // ft1＝可播範圍起點（該小時第一個有錄影的分鐘）、ft2＝範圍終點（過去小時＝
+        // 第 59 分、當前小時＝現在）。QCC 的 parserFileInfo 把 token1→+4、token2→+0
+        // 組回 u64，SEEKFILE 的 ms 與播放時間軸都以它為基準——送「頻道/大小/Unix秒」
+        // 等別的語意，QCC 的時間軸是垃圾（症狀：幀有送到、進度條會走、畫面全黑）。
+        var start = new DateTimeOffset(2026, 11, 28, 11, 0, 0, TimeSpan.Zero).ToFileTime();
+        var end = new DateTimeOffset(2026, 11, 28, 11, 41, 17, TimeSpan.Zero).ToFileTime();
+        var wire = QctekPlaybackPayloads.OpenFileOk(start, end);
 
-        Assert.StartsWith("OK 7 ", Encoding.ASCII.GetString(wire), StringComparison.Ordinal);
+        var text = Encoding.ASCII.GetString(wire);
+        Assert.EndsWith("\0", text, StringComparison.Ordinal);
+        var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("OK", numbers[0]);
+        Assert.Equal(4, numbers.Length - 1);
+        Assert.Equal((uint)((long)start >> 32), uint.Parse(numbers[1]));
+        Assert.Equal((uint)((long)start & 0xffffffff), uint.Parse(numbers[2]));
+        Assert.Equal((uint)((long)end >> 32), uint.Parse(numbers[3]));
+        Assert.Equal((uint)((long)end & 0xffffffff), uint.Parse(numbers[4]));
+    }
+
+    [Fact]
+    public void OpenFileOk的FILETIME拆成高低兩個十進位u32()
+    {
+        // FILETIME 的低字組可能大於 10^9——十進位 %u 逐字組輸出（不是整個 u64）。
+        var start = new DateTimeOffset(2026, 11, 28, 11, 0, 0, TimeSpan.Zero).ToFileTime();
+        var wire = QctekPlaybackPayloads.OpenFileOk(start, start);
+
+        var numbers = Encoding.ASCII.GetString(wire).TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal((uint)((long)start >> 32), uint.Parse(numbers[1]));
+        Assert.Equal((uint)((long)start & 0xffffffff), uint.Parse(numbers[2]));
+        Assert.Equal(numbers[1], numbers[3]);
+        Assert.Equal(numbers[2], numbers[4]);
     }
 }

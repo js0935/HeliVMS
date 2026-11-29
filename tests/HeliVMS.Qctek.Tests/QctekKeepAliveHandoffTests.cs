@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using HeliVMS.Qctek.Live;
@@ -158,7 +158,7 @@ public class QctekKeepAliveHandoffTests
 
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
 
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
 
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc) => null;
 
@@ -167,6 +167,6 @@ public class QctekKeepAliveHandoffTests
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
 
-        public IQctekLiveSource? CreatePlaybackSource(string filePath) => null;
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
     }
 }

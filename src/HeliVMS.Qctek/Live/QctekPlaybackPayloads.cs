@@ -36,34 +36,43 @@ public static class QctekPlaybackPayloads
     }
 
     /// <summary>
-    /// CATALOG 的回應 payload（0x314）：`"OK"`＋位移 0x10 起的<b>天數</b>（u32）＋
-    /// 位移 0x14 起每天 24 byte 的小時矩陣。QCC 的 <c>dvrProxy_pb::SendCatalogRequest</c>
-    /// 讀 +0x10 當天數（&lt;0x21），第 d 天從 +0x14+d*0x18 取 24 byte，非 0 轉成
-    /// callback 的 <c>u32[d]</c> bit h；callback 索引 d 對應「查詢日+d」，所以矩陣必須從
-    /// 查詢日那一格開始。把日別寫在 +0x10、或從 1 日開始抄矩陣，會讓查詢日的小時被
-    /// QCC 當成別的天，症狀是時段清單全空、沒有任何錯誤訊息。
-    /// <paramref name="hourMatrix"/> 的索引是 (day−1)×24 + hour（整月 32 天）。
+    /// CATALOG 的回應 payload（0x314）：`"OK"`＋位移 0x10 起的<b>記錄數</b>（u32）＋
+    /// 位移 0x14 起 32 筆、每筆 24 byte。QCC 的 <c>dvrProxy_pb::SendCatalogRequest</c>
+    /// 讀 +0x10 當筆數（&lt;0x21），第 d 筆從 +0x14+d*0x18 取 24 byte，非 0 轉成
+    /// callback 的 <c>u32[d]</c> bit h。
+    /// <para>
+    /// <b>記錄索引是頻道，不是「日」。</b>證據（REA QC_Server.dll 568c0ce2 的 CATALOG
+    /// handler、QC_IPCAM_Aver.dll 13aaaaf5 的解析端）：伺服器端以「第 4 個參數/32」
+    /// 取出 32 頻道群組物件後<b>恆回 0x20（32）</b>＋0x300 bytes；QCC 回放視窗在
+    /// 7 個實測 session 全部只送 <c>CATALOG 年 月 日 0</c>（0=第一群）就用一次回應
+    /// 填滿 12 列頻道 × 24 小時矩陣——若索引是「日」，一次請求永遠填不滿 12 列。
+    /// 0x300 = 32×24 的唯一自洽讀法是「32 個頻道、各 24 小時」。
+    /// </para>
+    /// <para>
+    /// <paramref name="channelHourMatrix"/> 的索引是 channel×24 + hour（32 頻道）；
+    /// 超過 768 的部分忽略，不足的補 0。
+    /// </para>
     /// </summary>
-    public static byte[] Catalog(IReadOnlyList<byte> hourMatrix, int day, int daysInMonth)
+    public static byte[] Catalog(IReadOnlyList<byte> channelHourMatrix)
     {
         var payload = new byte[0x314];
         payload[0] = (byte)'O';
         payload[1] = (byte)'K';
 
-        // 從查詢日到月底；QCC 的 callback 索引 0 就是查詢日。必須用 AsSpan：
-        // payload 是陣列，`payload[0x10..]` 的 Range 切片會產生副本——寫進副本、
-        // 原陣列不動，是靜默 no-op（AGENTS 的 byte[] Range 教訓）。
-        var dayCount = Math.Clamp(daysInMonth - day + 1, 0, 32);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x10), (uint)dayCount);
-        for (var d = 0; d < dayCount; d++)
+        // 恆回 32 筆（=參考伺服器 0x20）：QCC 以筆數決定 callback 的 u32 陣列長度，
+        // 記錄索引 d 對應頻道 d。必須用 AsSpan：payload 是陣列，`payload[0x10..]`
+        // 的 Range 切片會產生副本——寫進副本、原陣列不動，是靜默 no-op
+        // （AGENTS 的 byte[] Range 教訓）。
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x10), 0x20);
+        for (var c = 0; c < 32; c++)
         {
-            var source = (day - 1 + d) * 24;
+            var source = c * 24;
             for (var h = 0; h < 24; h++)
             {
                 var index = source + h;
-                if (index < hourMatrix.Count)
+                if (index < channelHourMatrix.Count)
                 {
-                    payload[0x14 + d * 0x18 + h] = hourMatrix[index];
+                    payload[0x14 + c * 0x18 + h] = channelHourMatrix[index];
                 }
             }
         }
@@ -72,11 +81,22 @@ public static class QctekPlaybackPayloads
     }
 
     /// <summary>
-    /// OPENFILE 的成功回應（raw）：`"OK d1 d2 d3 d4 \0"`——四個數字由 QCC 的
-    /// parserFileInfo 填入 __PB_FILE_INFO（+4/+0/+0xc/+8）。參數語意待真機抓包
-    /// 驗證；目前依回放進度需要給「頻道(1-based)、大小、起始秒、0」。
+    /// OPENFILE／OPENSECOND 的成功回應（raw）：`"OK n1 n2 n3 n4 \0"`（含 NUL 一起寫出）。
+    /// <para>
+    /// <b>四個數字是兩個 Windows FILETIME（100ns，1601 起）的高低 u32，十進位</b>
+    /// （REA QC_Server.dll x64 568c0ce2 的 OPENFILE handler：x86 版組譯 FUN_10009ee0
+    /// 的 sprintf 推入順序為 %u#1=ft1_hi、#2=ft1_lo、#3=ft2_hi、#4=ft2_lo；ft =
+    /// (要求的整點 UTC 秒 ＋ 分鐘偏移 × 60 ＋ 0x2b6109100) × 10^7）。QCC 的
+    /// parserFileInfo 把 token1→+4、token2→+0 組回 u64——ft1＝可播範圍起點（該小時
+    /// 第一個有錄影的分鐘）、ft2＝範圍終點（過去小時＝第 59 分、當前小時＝現在），
+    /// 用戶端的 SEEKFILE ms 與播放時間軸都以這對值為基準。
+    /// </para>
     /// </summary>
-    public static byte[] OpenFileOk(int channelIndex, long fileSizeBytes, long startUnixSeconds)
-        => Encoding.ASCII.GetBytes(
-            $"OK {channelIndex + 1} {fileSizeBytes} {startUnixSeconds} 0 \0");
+    public static byte[] OpenFileOk(long rangeStartFileTime, long rangeEndFileTime)
+    {
+        static uint High(long fileTime) => (uint)(fileTime >> 32);
+        static uint Low(long fileTime) => (uint)(fileTime & 0xffffffff);
+        return Encoding.ASCII.GetBytes(
+            $"OK {High(rangeStartFileTime)} {Low(rangeStartFileTime)} {High(rangeEndFileTime)} {Low(rangeEndFileTime)} \0");
+    }
 }

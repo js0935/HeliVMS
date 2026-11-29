@@ -30,7 +30,15 @@ namespace HeliVMS.Qctek.Live;
 public static class QctekPlaybackRequest
 {
     /// <summary>解析出的回放查詢條件。</summary>
-    public sealed record PlaybackQuery(int ChannelIndex, int Year, int Month, int Day);
+    /// <param name="ChannelIndex">0-based 頻道號。</param>
+    /// <param name="Year">西元年。</param>
+    /// <param name="Month">月（1-12）。</param>
+    /// <param name="Day">日（1-31；缺省 1）。</param>
+    /// <param name="Hour">
+    /// OPENSECOND 的第 5 個數字（實機 2026-11-22「立即回放」捕獲為 23）。舊的三參數
+    /// 月曆查詢沒有這一欄，缺省 0；SEEKFILE 的 ms 基準證據指向這個小時的 00:00:00。
+    /// </param>
+    public sealed record PlaybackQuery(int ChannelIndex, int Year, int Month, int Day, int Hour = 0);
 
     /// <summary>從命令的數字參數解析（頻道、年、月、日）。解析不出年月回 null。</summary>
     public static PlaybackQuery? Parse(int[] numbers)
@@ -50,7 +58,12 @@ public static class QctekPlaybackRequest
             var monthDateDay = numbers.Length >= 4 && numbers[3] is >= 1 and <= 31
                 ? numbers[3]
                 : 1;
-            return new PlaybackQuery(numbers[0], numbers[1], numbers[2], monthDateDay);
+            // OPENSECOND 實捕 "OPENSECOND 0 2026 11 22 23 admin QCV8001_AUTH"：
+            // 第 5 個數字是小時。只在 0–23 才認，避免把別的數字誤當小時。
+            var hour = numbers.Length >= 5 && numbers[4] is >= 0 and <= 23
+                ? numbers[4]
+                : 0;
+            return new PlaybackQuery(numbers[0], numbers[1], numbers[2], monthDateDay, hour);
         }
 
         // 新版回放搜尋對話框實捕 "GET_MONTH_DATE 2026 11 1 2027 3 1"。
@@ -68,7 +81,23 @@ public static class QctekPlaybackRequest
             numbers[4] is >= 1 and <= 12 &&
             numbers[5] is >= 1 and <= 31)
         {
-            return new PlaybackQuery(0, numbers[0], numbers[1], numbers[2]);
+            // 範圍查詢沒有頻道欄：-1 代表所有頻道（日曆需顯示任一頻道有錄影的日期）。
+            return new PlaybackQuery(-1, numbers[0], numbers[1], numbers[2]);
+        }
+
+        // CATALOG/OPENFILE 實見「年 月 日 頻道」：第 4 欄是 0-based 頻道。
+        // 寬鬆掃描的去重守衛會在「月 == 頻道」（例如 11 月 ch11）時把月丟掉，
+        // 導致整筆查詢回 null，QCC 該頻道時間軸整片空白且兩邊日誌乾淨。
+        if (numbers.Length >= 4 &&
+            numbers[0] is >= 1970 and <= 2200 &&
+            numbers[1] is >= 1 and <= 12 &&
+            numbers[2] is >= 1 and <= 31 &&
+            numbers[3] is >= 0 and <= 1024)
+        {
+            var hour = numbers.Length >= 5 && numbers[4] is >= 0 and <= 23
+                ? numbers[4]
+                : 0;
+            return new PlaybackQuery(numbers[3], numbers[0], numbers[1], numbers[2], hour);
         }
 
         var year = 0;

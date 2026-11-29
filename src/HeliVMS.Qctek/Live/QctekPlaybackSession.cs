@@ -45,7 +45,8 @@ public static class QctekPlaybackSession
         Stream stream,
         QctekPlaybackSegment first,
         IQctekDeviceContext context,
-        Action<string>? log)
+        Action<string>? log,
+        DateTime? seekBaseUtc = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(first);
@@ -57,6 +58,7 @@ public static class QctekPlaybackSession
         }
 
         var fromUtc = first.StartUtc;
+        var seekBase = seekBaseUtc ?? first.StartUtc;
         var command = new NemoSessionLoop.FrameBuffer();
         var buffer = new byte[4096];
 
@@ -69,6 +71,9 @@ public static class QctekPlaybackSession
         // 段尾／來源失敗時，把「這一個 READFILE」留著問下一段：QCC 的 pending 旗標
         // 只會在收到一格 FRAM 後清除，不回任何東西會讓它永遠等下去。
         var pendingRead = false;
+        var sentFrames = 0L;
+
+        Log(log, $"PB：開始回放 ch={first.ChannelIndex} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
 
         try
         {
@@ -81,6 +86,7 @@ public static class QctekPlaybackSession
 
                 if (text is null)
                 {
+                    Log(log, $"PB：結束（對端關閉），已送 {sentFrames} 幀");
                     return; // 對端關閉（ReadCommand 已留原因是「連線結束」還是「對端關閉」）
                 }
 
@@ -93,16 +99,20 @@ public static class QctekPlaybackSession
 
                 if (text.StartsWith("SEEKFILE", StringComparison.Ordinal))
                 {
-                    if (TryParseSeekSeconds(text, out var seconds))
+                    if (TryParseSeekMilliseconds(text, out var milliseconds))
                     {
                         // 語意未定，沿用舊口徑：目前段的起點（第一段時就是 first.StartUtc）
                         // 加該數字秒。不改成 ms、不改成「距目前播放頭」——那是猜。
-                        var seekBase = reader?.Segment.StartUtc ?? first.StartUtc;
-                        fromUtc = seekBase.AddSeconds(seconds);
+                        // QC_IPCAM_Aver.dll (REA 13aaaaf5, x86_64): SeekFile sends SEEKFILE %d ms,
+                        // sets pending gate (+0x28/+0x2c=9). ReadFileResponseQCV8001 clears pending
+                        // on FRAM. Reply with one FRAM for the seek target; without it QCC never
+                        // sends READFILE again (153: SEEKFILE 2500000 got no FRAM, then timed out).
+                        fromUtc = seekBase.AddMilliseconds(milliseconds);
                         streamed = null;
                         reader?.Dispose();
                         reader = null;
-                        log?.Invoke($"PB ← SEEKFILE {seconds}s");
+                        pendingRead = true;
+                        log?.Invoke($"PB ← SEEKFILE {milliseconds}ms → {fromUtc:u}");
                     }
                     else
                     {
@@ -126,25 +136,56 @@ public static class QctekPlaybackSession
                     var segment = FindNextSegment(context, first.ChannelIndex, fromUtc, streamed);
                     if (segment is null)
                     {
-                        Log(log, $"PB：{fromUtc:HH:mm:ss} 之後沒有錄影，結束回放");
-                        return;
+                        // QC_Server.dll FUN_18000bd90 (REA 568c0ce2, x86_64): 無資料時回 NO DATA，
+                        // FUN_18000bb50 記錄 {QCV} OpenReadFile out 並結束回放處理。
+                        // QC_IPCAM_Aver.dll dvrProxy_pb::ReadFileResponseQCV8001/readQCV8001frame
+                        // (REA 13aaaaf5, x86_64): 讀到 "NO DATA" 會回傳 -200，清除 pending gate 並
+                        // 回呼 no-data。這裡必須回應 pending READFILE/SEEKFILE，否則 QCC 端 pending
+                        // 旗標卡住（153 實測 SEEKFILE 越界後 READFILE/CLOSEFILE 逾時）。
+                        // 回 NO DATA 後繼續等命令：客戶端可再送 SEEKFILE/CLOSEFILE/READFILE。
+                        WriteNoData(network);
+                        Log(log, $"PB：{fromUtc:HH:mm:ss} 之後沒有錄影，回 NO DATA");
+                        continue;
                     }
 
-                    reader = FrameReader.TryCreate(context, segment, log);
+                    reader = FrameReader.TryCreate(context, segment, fromUtc, log);
                     if (reader is null)
                     {
-                        // ffmpeg 不在 PATH 或檔案被鎖住：往前推進到這一段的結尾，
-                        // 不要用同一個 fromUtc 無限重試（舊版曾每毫秒建立一次來源）。
+                        // 來源打不開（ffmpeg 不在、檔案壞掉）時不能沉默：沿用 pendingRead，
+                        // 跳過這一段繼續找下一段；若之後無段可播，由 no-segment 路徑回 NO DATA。
+                        Log(log, $"PB：段來源建立失敗，跳過 {segment.FilePath}");
                         streamed = segment;
                         fromUtc = SegmentEndOf(segment);
                         pendingRead = true;
                         continue;
+                    }
+
+                    // SEEKFILE 會把 fromUtc 前移；QCC 期望下一個 READFILE 回到目標附近的 FRAM。
+                    // 以檔案自身的 frame time 快轉（best-effort）：沒有 frame times 時仍會從段首送，
+                    // 但至少不會卡死。語意以 REA 證據為準，不猜未驗證欄位。
+                    // 落點必須是「關鍵影格」：QCC 只以 block1 > 0 認定關鍵影格
+                    //（dvrProxy_live::readQCV8001frame/Decode 路徑，REA），P-frame 先到等於
+                    // 解碼器沒有起點——實測（2026-11-28 20:04）快轉落點是 133B 的 P-frame 時，
+                    // QCC 收到那一格就立刻關掉回放連線，12 格全黑。與 live 的佇列同一條
+                    // 不變量：送出的第一個 FRAM 必帶 SPS/PPS。
+                    while (fromUtc > segment.StartUtc && reader.TryNext(out var skipUnit, out var fUtc))
+                    {
+                        if (fUtc >= fromUtc && skipUnit.Block1.Length > 0)
+                        {
+                            reader.PushBack(skipUnit, fUtc);
+                            break;
+                        }
                     }
                 }
 
                 // 2) 一個 READFILE 只回一格：多給一格就會撞上 QCC 的 frame slot lock。
                 if (reader.TryNext(out var unit, out var frameUtc))
                 {
+                    // 時戳蓋「錄影時刻」而不是牆鐘（2026-11-28 實機改回）：QCC 的 playhead／
+                    // SEEKFILE／OSD 全部以錄影時刻運算，實測蓋牆鐘時（playhead 在 19:53:40、
+                    // 幀戳在 20:04）QCC 對每一條回放連線收一格就 RST，12 格全黑且兩邊日誌
+                    // 乾淨。live 模式的 DecProc 容差是「現在的畫面」用的；回放與 live edge
+                    // 重疊時錄影時刻本來就貼著牆鐘，歷史回放則由 playhead 對時。
                     var packet = QctekLivePackets.Data(
                         first.ChannelIndex,
                         unit.Block1,
@@ -153,9 +194,16 @@ public static class QctekPlaybackSession
                         new DateTimeOffset(frameUtc).ToUnixTimeSeconds(),
                         QctekTimestamps.MicrosecondOfSecond(frameUtc));
                     network.Write(packet, 0, packet.Length);
+                    if (sentFrames < 10 || sentFrames % 30 == 0)
+                    {
+                        Log(log, $"PB → FRAM #{sentFrames} {frameUtc:O} {packet.Length}B ch={first.ChannelIndex} b1={unit.Block1.Length}");
+                    }
+
+                    sentFrames++;
                     continue;
                 }
 
+                Log(log, $"PB：READFILE 無可送影格（seg={reader.Segment.FilePath}, sent={sentFrames}）");
                 // 3) 段讀完：記住它、推進到實際結尾，再用同一個 READFILE 取下一段第一格。
                 //    推進點以檔案內容為準（見 SegmentEndOf），索引段長可能是牆鐘壞值。
                 streamed = reader.Segment;
@@ -188,30 +236,53 @@ public static class QctekPlaybackSession
         private readonly byte[] _buffer = new byte[64 * 1024];
         private bool _ended;
         private long _auIndex;
+        private readonly DateTime _instantBaseUtc;
+        private (QctekAccessUnit Unit, DateTime FrameUtc)? _pushed;
 
-        private FrameReader(QctekPlaybackSegment segment, IQctekLiveSource source)
+        private FrameReader(QctekPlaybackSegment segment, IQctekLiveSource source, DateTime instantBaseUtc)
         {
             Segment = segment;
             _source = source;
+            _instantBaseUtc = instantBaseUtc;
         }
 
         public QctekPlaybackSegment Segment { get; }
 
+        /// <summary>
+        /// <paramref name="fromUtc"/> 落在段內時，交給 ffmpeg 的 <c>-ss</c> 做索引快轉；
+        /// 之後每一格的錄影時刻以 <paramref name="fromUtc"/> 為基準（-ss 之後 ffmpeg 的
+        /// 輸出從「keyframe ≤ 落點」開始，與檔案本身的 AU 序號對不起來，誤差在
+        /// 一個 GOP 之內——真機的 keyframe 對齊落點也是這個行為）。從段頭播時
+        /// <paramref name="fromUtc"/> 就是段起點，時刻照樣用檔案時間戳。
+        /// </summary>
         public static FrameReader? TryCreate(
-            IQctekDeviceContext context, QctekPlaybackSegment segment, Action<string>? log)
+            IQctekDeviceContext context,
+            QctekPlaybackSegment segment,
+            DateTime fromUtc,
+            Action<string>? log)
         {
-            var source = context.CreatePlaybackSource(segment.FilePath);
+            var seekSeconds = Math.Max(0, (fromUtc - segment.StartUtc).TotalSeconds);
+            var source = context.CreatePlaybackSource(segment.FilePath, seekSeconds);
             if (source is null)
             {
                 log?.Invoke($"PB：錄影檔來源建立失敗（{segment.FilePath}）");
                 return null;
             }
 
-            return new FrameReader(segment, source);
+            var instantBase = seekSeconds >= 0.5 ? fromUtc : segment.StartUtc;
+            return new FrameReader(segment, source, instantBase);
         }
 
         public bool TryNext(out QctekAccessUnit unit, out DateTime frameUtc)
         {
+            if (_pushed is { } p)
+            {
+                _pushed = null;
+                unit = p.Unit;
+                frameUtc = p.FrameUtc;
+                return true;
+            }
+
             while (_ready.Count == 0)
             {
                 if (_ended)
@@ -242,11 +313,34 @@ public static class QctekPlaybackSession
             }
 
             unit = _ready.Dequeue();
-            frameUtc = FrameInstant(Segment, _auIndex++);
+            frameUtc = FrameInstant(_auIndex++);
             return true;
         }
 
+        public void PushBack(QctekAccessUnit unit, DateTime frameUtc)
+        {
+            _pushed = (unit, frameUtc);
+        }
+
         public void Dispose() => DisposeQuietly(_source);
+
+        /// <summary>
+        /// 一格畫面的錄影時刻：基準時刻（從段頭播＝段起點；SEEKFILE 落點＝跳轉目標）
+        /// ＋檔案自己的封包時間戳；沒有時間戳（或索引超出）時退回「影格序號 × 33ms」。
+        /// </summary>
+        private DateTime FrameInstant(long auIndex)
+        {
+            if (Segment.FrameTimes is { Count: > 0 } times && auIndex >= 0 && auIndex < times.Count)
+            {
+                var offset = times[(int)auIndex];
+                if (offset >= 0)
+                {
+                    return _instantBaseUtc.AddSeconds(offset);
+                }
+            }
+
+            return _instantBaseUtc.AddMilliseconds(auIndex * 33);
+        }
     }
 
     /// <summary>一直讀到一條 NUL 結尾的文字命令；對端關閉回 null。</summary>
@@ -275,24 +369,6 @@ public static class QctekPlaybackSession
 
             command.Append(buffer.AsSpan(0, count));
         }
-    }
-
-    /// <summary>
-    /// 一格畫面的錄影時刻：段起始＋檔案自己的封包時間戳；沒有時間戳（或索引超出）時
-    /// 退回「影格序號 × 33ms」的舊節奏。
-    /// </summary>
-    private static DateTime FrameInstant(QctekPlaybackSegment segment, long auIndex)
-    {
-        if (segment.FrameTimes is { Count: > 0 } times && auIndex >= 0 && auIndex < times.Count)
-        {
-            var offset = times[(int)auIndex];
-            if (offset >= 0)
-            {
-                return segment.StartUtc.AddSeconds(offset);
-            }
-        }
-
-        return segment.StartUtc.AddMilliseconds(auIndex * 33);
     }
 
     /// <summary>
@@ -361,18 +437,30 @@ public static class QctekPlaybackSession
     /// <summary>合理的單段長度上限（小時合併檔約 3600 秒；再大的值只可能是索引壞掉）。</summary>
     private const double MaxSegmentSeconds = 3660;
 
-    private static bool TryParseSeekSeconds(string text, out long seconds)
+    private static bool TryParseSeekMilliseconds(string text, out long milliseconds)
     {
         var number = System.Text.RegularExpressions.Regex.Match(
             text, @"-?\d+", System.Text.RegularExpressions.RegexOptions.Compiled);
-        seconds = 0;
-        return number.Success && long.TryParse(number.Value, out seconds);
+        milliseconds = 0;
+        return number.Success && long.TryParse(number.Value, out milliseconds);
     }
 
     private static void WriteOk(NetworkStream network)
     {
         var ok = "OK \0"u8.ToArray();
         network.Write(ok, 0, ok.Length);
+    }
+
+    /// <summary>
+    /// QC_Server.dll <c>FUN_18000bd90</c>（REA 568c0ce2, x86_64）：讀檔/seek 無資料時，
+    /// format==2 回 <c>1F \r\nMSG:</c>（0x26 bytes）；否則回 <c>NO DATA</c>（8 bytes，含 NUL），
+    /// 並由 <c>FUN_18000bb50</c> 記錄 <c>{QCV} OpenReadFile out</c> 後結束讀檔處理。
+    /// QCV8001 回放走 FRAM（format==1），因此這裡回 NO DATA。
+    /// </summary>
+    private static void WriteNoData(NetworkStream network)
+    {
+        var noData = "NO DATA\0"u8.ToArray();
+        network.Write(noData, 0, noData.Length);
     }
 
     private static void DisposeQuietly(IQctekLiveSource source)

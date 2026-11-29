@@ -30,6 +30,15 @@ public interface IQctekLiveSource : IAsyncDisposable
     /// 只在開流時送一包近靜音幀，與加入音訊前的行為完全相同。
     /// </remarks>
     IQctekLiveAudio? Audio => null;
+
+    /// <summary>
+    /// 來源結束或失敗時的可觀測摘要（exit code、stderr 摘要等）；正常運作中可為 <c>null</c>。
+    /// </summary>
+    /// <remarks>
+    /// QCC live 畫面短暫消失時，這是區分「攝影機 RTSP 拒絕/逾時」、「ffmpeg 參數錯誤」與「來源正常結束」
+    /// 的唯一現場證據。實作必須遮掉帳密。
+    /// </remarks>
+    string? DiagnosticDetail => null;
 }
 
 /// <summary>

@@ -36,13 +36,51 @@ public class QctekSupportBinTests
     }
 
     [Fact]
-    public void 備份回應帶產品名與公開埠()
+    public void 備份回應是NIBS容器且只含非敏感資訊()
     {
-        var body = Encoding.UTF8.GetString(QctekSupportBin.BackupSystem("80", 7));
+        var body = QctekSupportBin.BackupSystem("80", 7);
 
-        Assert.Contains("Product=QCV8001", body);
-        Assert.Contains("RemoteConsolePort=80", body);
-        Assert.Contains("TotalChannel=7", body);
+        Assert.True(body.Length >= 0x40);
+        Assert.Equal("NIBS", Encoding.ASCII.GetString(body, 0, 4));
+        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(4)));
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(12)));
+
+        var text = ExtractNibsText(body);
+        Assert.Contains("Product=QCV8001", text);
+        Assert.Contains("RemoteConsolePort=80", text);
+        Assert.Contains("TotalChannel=7", text);
+        Assert.Contains("SensitiveData=omitted", text);
+        // 真機備份會含 user.bin/帳號雜湊等敏感資料；HeliVMS 相容回應不得外洩。
+        Assert.DoesNotContain("user.bin", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("password", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("PasswordHash", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string ExtractNibsText(byte[] body)
+    {
+        var text = new StringBuilder();
+        var offset = 0x40;
+        while (offset + 8 <= body.Length)
+        {
+            var tag = Encoding.ASCII.GetString(body, offset, 4);
+            var length = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(offset + 4)));
+            offset += 8;
+            if (length < 0 || offset + length > body.Length) break;
+
+            if (tag == "FNAM")
+            {
+                var name = Encoding.Unicode.GetString(body, offset, length).TrimEnd('\0');
+                text.AppendLine(name);
+            }
+            else if (tag == "FCON")
+            {
+                text.AppendLine(Encoding.UTF8.GetString(body, offset, length));
+            }
+
+            offset += length;
+        }
+
+        return text.ToString();
     }
 
     [Theory]

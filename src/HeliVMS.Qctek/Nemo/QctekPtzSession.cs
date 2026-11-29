@@ -200,11 +200,20 @@ public static class QctekPtzSession
                         var command = QctekPtzCommand.Parse(frame.Command);
                         if (command.Action == QctekPtzAction.Disconnect)
                         {
-                            log?.Invoke($"PTZ：客戶端結束（{remote}）");
+                            log?.Invoke($"PTZ：客戶端結束（{remote}，ch={channelIndex}）");
                             return;
                         }
 
-                        controller.Apply(channelIndex, command);
+                        log?.Invoke($"PTZ：{frame.Command}（{remote}，ch={channelIndex}）");
+                        try
+                        {
+                            controller.Apply(channelIndex, command);
+                        }
+                        catch (Exception ex)
+                        {
+                            // 單一 PTZ 命令失敗不應拖垮整條連線；記錄後繼續收下一條。
+                            log?.Invoke($"PTZ：{frame.Command} 執行失敗（{remote}，ch={channelIndex}）：{ex}");
+                        }
                     }
                 }
 

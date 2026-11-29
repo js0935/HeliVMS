@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Text;
 using HeliVMS.Qctek.Nemo;
 using Xunit;
@@ -36,8 +36,11 @@ public sealed class QctekPlaybackHandlerTests
             return year == 2026 && month == 11 ? MonthDays : new bool[31];
         }
 
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month)
-            => HourMatrix;
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day)
+        {
+            CatalogQuery = (year, month, day);
+            return DayHourMatrix;
+        }
 
         public HeliVMS.Qctek.Live.QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
             => Segment is null || Segment.ChannelIndex != channelIndex ? null
@@ -49,11 +52,12 @@ public sealed class QctekPlaybackHandlerTests
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
 
-        public HeliVMS.Qctek.Live.IQctekLiveSource? CreatePlaybackSource(string filePath) => null;
+        public HeliVMS.Qctek.Live.IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
 
         public bool[] MonthDays { get; set; } = new bool[31];
         public (int Channel, int Year, int Month)? MonthDateQuery { get; private set; }
-        public byte[] HourMatrix { get; set; } = new byte[768];
+        public (int Year, int Month, int Day)? CatalogQuery { get; private set; }
+        public byte[] DayHourMatrix { get; set; } = new byte[768];
         public HeliVMS.Qctek.Live.QctekPlaybackSegment? Segment { get; set; }
     }
 
@@ -122,23 +126,62 @@ public sealed class QctekPlaybackHandlerTests
     }
 
     [Fact]
-    public void 目錄查詢回0x314的framed回應且帶小時矩陣()
+    public void 目錄查詢回0x314的framed回應且記錄索引是頻道()
     {
-        var context = new PlaybackContext { HourMatrix = MakeMatrix(day: 10, hour: 13, amount: 42) };
+        // CATALOG 的一次回應就是「當天所有頻道」的小時矩陣：記錄數恆 0x20（32），
+        // 記錄 d 的 24 byte 是頻道 d 的小時遮罩（QCC 只送頻道 0＝群組 0，
+        // 用一次回應填滿 12 列頻道矩陣；索引若是「日」則 12 列永遠填不滿）。
+        var context = new PlaybackContext();
+        context.DayHourMatrix[1 * 24 + 13] = 42;  // 頻道 1 在 13 時
+        context.DayHourMatrix[11 * 24 + 8] = 7;   // 頻道 11 在 08 時
         var wire = QctekCommandHandler.Handle(
-            QctekRequest.Nemo("CATALOG 2026 11 10 1"), context);
+            QctekRequest.Nemo("CATALOG 2026 11 10 0"), context);
 
         var payload = PayloadOf(wire);
         Assert.Equal(0x314, payload.Length);
         Assert.Equal("OK", Encoding.ASCII.GetString(payload, 0, 2));
-        // 位移 0x10 是回傳的「天數」（從查詢日到月底）；QCC 的 callback 拿它當 u32 陣列長度，
-        // 索引 0 就是查詢日那一行。11 月有 30 天，所以 10 日回 21 天。
-        Assert.Equal(21u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
-        Assert.Equal(42, payload[0x14 + 13]);
+        Assert.Equal(0x20u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
+        Assert.Equal(42, payload[0x14 + 1 * 0x18 + 13]);
+        Assert.Equal(7, payload[0x14 + 11 * 0x18 + 8]);
+        Assert.Equal((2026, 11, 10), context.CatalogQuery);
     }
 
     [Fact]
-    public void 開檔回OK加檔案資訊且頻道是一based()
+    public void 目錄查詢群組非零時回全零矩陣()
+    {
+        // 第 4 個參數是 32 頻道群組號（參考伺服器以 channel>>5 選群組）。
+        // 目前裝置頻道數 < 32，群組 1 以上不存在任何頻道——回全零，
+        // 而不是把群組 0 的資料誤當別的群組送出去。
+        var context = new PlaybackContext();
+        context.DayHourMatrix[0 * 24 + 5] = 9;
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("CATALOG 2026 11 10 1"), context);
+
+        var payload = PayloadOf(wire);
+        Assert.Equal(0x20u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0x10)));
+        Assert.All(payload.AsSpan(0x14).ToArray(), b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public void 目錄查詢在月等於頻道時仍回有效矩陣()
+    {
+        // 現場回報：QCC 送出 CATALOG 2026 11 27 時，若 Parse 在 month==channel
+        //（11==11）時把月丟掉回 null，handler 就回空目錄；這裡鎖定 handler
+        // 拿得到有效查詢（年/月/日正確落到 stub）。
+        var context = new PlaybackContext();
+        context.DayHourMatrix[2 * 24 + 19] = 1;  // 頻道 2 在 19 時
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("CATALOG 2026 11 27 0"), context);
+
+        var payload = PayloadOf(wire);
+        Assert.Equal(0x314, payload.Length);
+        Assert.Equal("OK", Encoding.ASCII.GetString(payload, 0, 2));
+        Assert.Equal((2026, 11, 27), context.CatalogQuery);
+        Assert.Equal(1, payload[0x14 + 2 * 0x18 + 19]);
+    }
+
+    [Fact]
+    public void 開檔回OK帶可播範圍的兩個FILETIME()
     {
         var context = new PlaybackContext
         {
@@ -154,9 +197,23 @@ public sealed class QctekPlaybackHandlerTests
 
         Assert.NotNull(wire);
         var text = Encoding.ASCII.GetString(wire!);
-        // raw 回應（非 NEMO 框）：parserFileInfo 的四個數字，頻道 1-based。
-        Assert.StartsWith("OK 3 54321 ", text, StringComparison.Ordinal);
         Assert.EndsWith("\0", text, StringComparison.Ordinal);
+
+        // raw 回應（非 NEMO 框）：四個十進位 u32＝兩個 Windows FILETIME 的高低字組。
+        // REA QC_Server.dll：ft1＝可播範圍起點（整點與段起點取較晚）、ft2＝範圍終點
+        //（過去小時＝整點後一小時）。這個請求沒有第 5 個數字，小時＝0（00:00 本地）。
+        // 用與實作同一把 TimeZoneInfo 尺換算回 UTC 驗證，測試才不會被時區綁死。
+        var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("OK", numbers[0]);
+        var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
+        var ft2 = ((long)uint.Parse(numbers[3]) << 32) | uint.Parse(numbers[4]);
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Unspecified));
+        var expectedStart = new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc) > hourStart
+            ? new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc)
+            : hourStart;
+        Assert.Equal(expectedStart, DateTime.FromFileTimeUtc(ft1));
+        Assert.Equal(hourStart.AddHours(1), DateTime.FromFileTimeUtc(ft2));
     }
 
     [Fact]
@@ -168,6 +225,50 @@ public sealed class QctekPlaybackHandlerTests
         Assert.NotNull(wire);
         // raw 回應由 QctekReply.Raw 補上結尾 NUL（與 OK 版本同一框法）。
         Assert.Equal("FAIL \0", Encoding.ASCII.GetString(wire!));
+    }
+
+    [Fact]
+    public void OPENSECOND的起播時刻包含小時且視為本地時間轉成UTC()
+    {
+        // 實機「立即回放」：OPENSECOND 0 2026 11 22 23 admin QCV8001_AUTH
+        // 第 5 個數字是小時；SEEKFILE 的 ms 基準證據指向這個小時。
+        // CATALOG/MONTH_DATE 的矩陣以本地時間標記，QCC 選出的日/時也是本地時間，
+        // 所以起播基準要轉成 UTC 才能對齊 segments.start_time（UTC）。
+        var start = QctekCommandHandler.PlaybackStartUtc(
+            QctekRequest.Nemo("OPENSECOND 0 2026 11 22 23 admin QCV8001_AUTH"));
+
+        var expected = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(2026, 11, 22, 23, 0, 0, DateTimeKind.Unspecified));
+        Assert.Equal(expected, start);
+        Assert.Equal(DateTimeKind.Utc, start.Kind);
+    }
+
+    [Fact]
+    public void OPENSECOND以本地小時查詢時可命中UTC錄影段()
+    {
+        // 現場症狀：QCC 顯示有資料卻 OPENFILE/OPENSECOND FAIL。
+        // CATALOG/MONTH_DATE 用 LocalSpan 標記本地小時；QCC 選 2026/11/27 01:00（本地）
+        // 時，應轉成 UTC 去查 segment。UTC 17:48:38Z 在 UTC+8 即本地 01:48:38。
+        var localStart = new DateTime(2026, 11, 27, 1, 0, 0, DateTimeKind.Unspecified);
+        var utcStart = TimeZoneInfo.ConvertTimeToUtc(localStart);
+        var segment = new HeliVMS.Qctek.Live.QctekPlaybackSegment(
+            ChannelIndex: 0,
+            FilePath: @"C:\recordings\cam01\seg-174838725.mp4",
+            StartUtc: utcStart.AddMinutes(48).AddSeconds(38).AddMilliseconds(725),
+            SizeBytes: 44912,
+            DurationSeconds: 2.551);
+
+        var context = new PlaybackContext { Segment = segment };
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENSECOND 0 2026 11 27 1 admin QCV8001_AUTH"), context);
+
+        Assert.NotNull(wire);
+        var text = Encoding.ASCII.GetString(wire!);
+        Assert.StartsWith("OK ", text, StringComparison.Ordinal);
+        // 可播範圍起點＝段起點（01:48:38 本地，晚於整點）；終點＝整點後一小時。
+        var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
+        Assert.Equal(segment.StartUtc, DateTime.FromFileTimeUtc(ft1));
     }
 
     [Fact]
@@ -191,12 +292,5 @@ public sealed class QctekPlaybackHandlerTests
         }
 
         return days;
-    }
-
-    private static byte[] MakeMatrix(int day, int hour, byte amount)
-    {
-        var matrix = new byte[768];
-        matrix[(day - 1) * 24 + hour] = amount;
-        return matrix;
     }
 }

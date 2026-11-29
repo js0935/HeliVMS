@@ -54,7 +54,7 @@ public static class NemoSessionLoop
         var pending = new FrameBuffer();
         pending.Append(initial);
         var read = new byte[8192];
-        var session = new QctekSession(context);
+        var session = new QctekSession(context, log: log);
         var heartbeatSeen = false;
 
         try
@@ -129,6 +129,7 @@ public static class NemoSessionLoop
                         log?.Invoke($"NEMO ← {QctekDiagnostics.Summarize(result.Command)}");
                         stream.Write(result.Reply, 0, result.Reply.Length);
                         log?.Invoke($"NEMO → {QctekDiagnostics.DescribeReply(result.Reply)}");
+                        LogPlaybackReply(log, result.Command, result.Reply);
 
                         if (result.Live)
                         {
@@ -165,7 +166,8 @@ public static class NemoSessionLoop
                                     $"NEMO → 回放通道（ch={first.ChannelIndex}、" +
                                     $"起播={first.StartUtc:u}、檔={first.FilePath}）");
                                 pending.Consume(result.Consumed);
-                                QctekPlaybackSession.RunSync(stream, first, context, log);
+                                QctekPlaybackSession.RunSync(
+                                    stream, first, context, log, result.PlaybackStartUtc);
                                 return;
                             }
 
@@ -216,6 +218,63 @@ public static class NemoSessionLoop
         {
             // 單一連線的例外（含寫入失敗、呼叫端關閉串流的取消）不影響伺服器本體。
             log?.Invoke($"NEMO 連線結束（{remote}）：{ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 回放查詢的回應只會被 <see cref="QctekDiagnostics.DescribeReply"/> 摘要成
+    /// "&lt;binary N bytes&gt;"；現場判讀「QCC 沒時段」時，光知道有回 788 bytes 不夠，
+    /// 需要知道 dayCount/哪些小時有資料。只在有 log 且命令是回放查詢時解析。
+    /// </summary>
+    private static void LogPlaybackReply(Action<string>? log, string? command, ReadOnlySpan<byte> reply)
+    {
+        if (log is null || command is null) return;
+        if (!command.StartsWith("CATALOG", StringComparison.Ordinal) &&
+            !command.StartsWith("GET_MONTH_DATE", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            if (reply.Length < NemoMessage.HeaderLength || !reply.StartsWith("NEMO "u8) ||
+                !NemoMessage.TryDecode(reply, out var payload, out _))
+            {
+                return;
+            }
+
+            var ok = System.Array.IndexOf(payload, (byte)'O');
+            if (ok < 0 || ok + 1 >= payload.Length || payload[ok + 1] != (byte)'K') return;
+            var p = payload.AsSpan(ok);
+            if (command.StartsWith("GET_MONTH_DATE", StringComparison.Ordinal) && p.Length >= 0x40)
+            {
+                var marked = new System.Collections.Generic.List<int>();
+                for (var mi = 0; mi < 12; mi++)
+                {
+                    var w = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(p.Slice(0x10 + mi * 4));
+                    for (var b = 0; b < 31; b++)
+                        if ((w & (1u << b)) != 0) marked.Add(mi * 31 + b + 1);
+                }
+                log($"NEMO → MONTH_DATE days=[{string.Join(',', marked)}]");
+            }
+            else if (command.StartsWith("CATALOG", StringComparison.Ordinal) && p.Length >= 0x314)
+            {
+                // 記錄索引是頻道（一次請求回當天所有頻道），不是日——標籤用 ch。
+                var recordCount = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(p.Slice(0x10));
+                var nz = new System.Collections.Generic.List<string>();
+                for (var c = 0; c < recordCount && c < 32; c++)
+                {
+                    var hours = new System.Collections.Generic.List<int>();
+                    for (var h = 0; h < 24; h++)
+                        if (p[0x14 + c * 0x18 + h] != 0) hours.Add(h);
+                    if (hours.Count > 0) nz.Add($"ch{c}=[{string.Join(',', hours)}]");
+                }
+                log($"NEMO → CATALOG {command} records={recordCount} {(nz.Count == 0 ? "noHours" : string.Join(' ', nz))}");
+            }
+        }
+        catch (Exception ex)
+        {
+            log($"NEMO → playback reply detail failed: {ex.Message}");
         }
     }
 

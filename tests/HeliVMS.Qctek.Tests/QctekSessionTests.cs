@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using HeliVMS.Qctek.Live;
@@ -50,7 +50,7 @@ public class QctekSessionTests
 
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
 
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
 
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc) => null;
 
@@ -68,7 +68,7 @@ public class QctekSessionTests
             return EventSearch?.Invoke(query, offset, limit) ?? QctekEventPage.Empty;
         }
 
-        public IQctekLiveSource? CreatePlaybackSource(string filePath) => null;
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
     }
 
     [Fact]

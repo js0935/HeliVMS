@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using HeliVMS.Qctek.Live;
 using HeliVMS.Qctek.Nemo;
 using Xunit;
@@ -195,6 +195,44 @@ public class QctekPtzTests
     }
 
     [Fact]
+    public void PTZ_Connect沒有NUL結尾也會被分派_09_39實機格式()
+    {
+        // 2026-11-25 09:39 loopback pcap: QCC 送 "PTZ_Connect 4"/"PTZ_Connect 1"（13 bytes ASCII, 無 NUL）。
+        // 若 AdvanceRaw 繼續等待 NUL，NemoSessionLoop 只會 Consume、不回覆，QCC 會卡住。
+        var session = new QctekSession(new PtzContext(new QctekPtzController(new FakePtzDevice())));
+        var result = session.Advance("PTZ_Connect 4"u8.ToArray());
+
+        Assert.True(result.Ptz);
+        Assert.Equal(4, result.PtzChannel);
+        Assert.Equal(13, result.Consumed);
+        Assert.NotNull(result.Reply);
+        Assert.StartsWith("OK ", Encoding.ASCII.GetString(result.Reply!));
+        Assert.False(session.AwaitingAuthorization);
+    }
+
+    [Fact]
+    public void PTZ_Connect沒有NUL且不支援時回FAILED()
+    {
+        var session = new QctekSession(new PtzContext(new QctekPtzController(new FakePtzDevice { Supported = false })));
+        var result = session.Advance("PTZ_Connect 1"u8.ToArray());
+
+        Assert.False(result.Ptz);
+        Assert.Equal(13, result.Consumed);
+        Assert.Equal("FAILED"u8.ToArray(), result.Reply);
+    }
+
+    [Fact]
+    public void 非PTZ的raw命令缺NUL仍等待下一包()
+    {
+        var session = new QctekSession(new PtzContext(new QctekPtzController(new FakePtzDevice())));
+        var result = session.Advance("GET_STREAMS"u8.ToArray());
+
+        Assert.Null(result.Reply);
+        Assert.False(result.Ptz);
+                Assert.Equal(0, result.Consumed);
+    }
+
+    [Fact]
     public void PTZ連線失敗時不會交棒()
     {
         var session = new QctekSession(new PtzContext(new QctekPtzController(new FakePtzDevice { Supported = false })));
@@ -342,7 +380,7 @@ public class QctekPtzTests
 
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
 
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
 
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc) => null;
 
@@ -351,6 +389,6 @@ public class QctekPtzTests
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
 
-        public IQctekLiveSource? CreatePlaybackSource(string filePath) => null;
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
     }
 }

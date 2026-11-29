@@ -52,8 +52,13 @@ public interface IQctekDeviceContext
     /// <summary>查詢某頻道在某月的「每天有無錄影」：31 個元素（索引 0 對應 1 日）。</summary>
     IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month);
 
-    /// <summary>查詢某頻道在某月的 32 天×24 小時矩陣（索引 = (day−1)×24 + hour；每 byte 該小時錄影量）。</summary>
-    IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month);
+    /// <summary>
+    /// 查詢「本地某一天、所有頻道」的小時遮罩：索引 = channel×24 + hour（32 頻道），
+    /// 每 byte 非 0 即該頻道在該小時有錄影。CATALOG 一次請求就是整個矩陣
+    /// （QCC 只送頻道 0＝32 頻道群組，用一次回應填滿頻道 × 小時矩陣，
+    /// 見 <see cref="QctekPlaybackPayloads.Catalog"/> 的證據註記）。
+    /// </summary>
+    IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day);
 
     /// <summary>找「fromUtc 之後（含）」的第一個錄影段；找不到回 null。</summary>
     QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc);
@@ -75,9 +80,11 @@ public interface IQctekDeviceContext
 
     /// <summary>
     /// 開一路「錄影檔回放」的 H.264 來源（Annex-B；回放幀流用）。路徑無效或
-    /// ffmpeg 不可用時回 null。
+    /// ffmpeg 不可用時回 null。<paramref name="seekSeconds"/> 是段內起始偏移
+    /// （SEEKFILE 落點）：0＝從段頭播；大於 0 時實作應交給 ffmpeg 的 <c>-ss</c>
+    /// （輸入端索引快轉）——上層的 frame-time 快轉只處理不到一個 GOP 的殘餘。
     /// </summary>
-    IQctekLiveSource? CreatePlaybackSource(string filePath);
+    IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds);
 
     /// <summary>
     /// PTZ 控制器（<c>PTZ_Connect</c> 與其後的 raw 命令迴圈用）。
@@ -312,12 +319,19 @@ public static class QctekCommandHandler
     }
 
     /// <summary>
-    /// OPENFILE 的起播時刻（UTC）：命令參數為寬鬆解析（年/月/日從數字辨識），
-    /// 時分秒目前未含在命令中（OPENSECOND 的秒語意待真機抓包驗證），一律從當日 00:00 起。
+    /// OPENFILE/OPENSECOND 的起播時刻（UTC）。OPENSECOND 實捕帶有小時
+    /// （<c>OPENSECOND 0 2026 11 22 23 ...</c>），SEEKFILE 的 ms 值加在這個小時的
+    /// 00:00:00 上可精確對齊日誌時刻；缺少小時時退回 0。
+    /// <para>
+    /// CATALOG/MONTH_DATE 的矩陣以本機時區標記（與裝置端 LocalSpan 同口徑），
+    /// QCC 從那份矩陣選出的日/時也是本地時間；這裡轉成 UTC 供 segment 查詢與
+    /// SEEKFILE 基準使用。
+    /// </para>
     /// </summary>
     public static DateTime PlaybackStartUtc(QctekRequest request)
         => QctekPlaybackRequest.Parse(ExtractNumbers(request.Command)) is { } q
-            ? new DateTime(q.Year, q.Month, q.Day, 0, 0, 0, DateTimeKind.Utc)
+            ? TimeZoneInfo.ConvertTimeToUtc(
+                new DateTime(q.Year, q.Month, q.Day, q.Hour, 0, 0, DateTimeKind.Unspecified))
             : default;
 
     /// <summary>OPENFILE 的 0-based 頻道號（參數解析；未解析出時 0）。</summary>
@@ -355,28 +369,33 @@ public static class QctekCommandHandler
     }
 
     /// <summary>
-    /// <c>CATALOG</c>：某天的 32 天×24 小時矩陣查詢。回應為 NEMO 框（payload 0x314），
-    /// +0x10 是從查詢日到月底的天數、+0x14 起每天 24 byte 的小時遮罩。
+    /// <c>CATALOG</c>：某一天「所有頻道 × 24 小時」矩陣查詢。回應為 NEMO 框
+    /// （payload 0x314），+0x10 恆為 0x20（32 筆記錄）、+0x14 起每筆 24 byte，
+    /// 記錄索引＝頻道（第 4 個參數是 32 頻道群組號；QCC 對 ≤32 頻道的裝置
+    /// 恆送 0，群組 &gt; 0 沒有頻道，回全零）。證據見
+    /// <see cref="QctekPlaybackPayloads.Catalog"/> 的註記。
     /// </summary>
     private static byte[]? HandleCatalog(QctekRequest request, IQctekDeviceContext context)
     {
         var query = QctekPlaybackRequest.Parse(ExtractNumbers(request.Command));
         if (query is null)
         {
-            return QctekReply.FramedBinary(QctekPlaybackPayloads.Catalog([], 0, 0));
+            return QctekReply.FramedBinary(QctekPlaybackPayloads.Catalog([]));
         }
 
-        var hours = context.GetRecordingHourMatrix(query.ChannelIndex, query.Year, query.Month);
-        var daysInMonth = query.Year is >= 1 and <= 9999 && query.Month is >= 1 and <= 12
-            ? DateTime.DaysInMonth(query.Year, query.Month)
-            : 0;
-        return QctekReply.FramedBinary(
-            QctekPlaybackPayloads.Catalog(hours, query.Day, daysInMonth));
+        // 第 4 個參數是「頻道/32」的群組號（參考伺服器以 channel>>5 選群組物件）。
+        // 目前裝置頻道數 &lt; 32，只有群組 0 有內容；群組 &gt; 0 的 32 個頻道都不存在。
+        var hours = query.ChannelIndex == 0
+            ? context.GetRecordingDayHourMatrix(query.Year, query.Month, query.Day)
+            : new byte[768];
+        return QctekReply.FramedBinary(QctekPlaybackPayloads.Catalog(hours));
     }
 
     /// <summary>
     /// <c>OPENFILE/OPENSECOND</c>：回放開檔（經挑戰授權）。成功回
-    /// <c>"OK 頻道 大小 起始秒 0 "</c>（raw，parserFileInfo 解析），
+    /// <c>"OK ft1_hi ft1_lo ft2_hi ft2_lo \0"</c>（兩個 Windows FILETIME：可播範圍的
+    /// 起點＝要求的整點（或第一段錄影的開始，取較晚者）、終點＝當前小時的現在／過去
+    /// 小時的整點後一小時；語意與格式見 <see cref="QctekPlaybackPayloads.OpenFileOk"/>），
     /// 之後同一條連線交棒到回放幀流（QctekSession 以 Playback 標記驅動）；找不到段回
     /// <c>"FAIL "</c>（QCC 端 FailProcessPb(-0xf) 同款失敗路徑）。
     /// </summary>
@@ -388,18 +407,31 @@ public static class QctekCommandHandler
             return QctekReply.Raw("FAIL ");
         }
 
-        var start = new DateTime(query.Year, query.Month, query.Day, 0, 0, 0, DateTimeKind.Utc);
-        var segment = context.FindSegmentCovering(query.ChannelIndex, start)
-            ?? context.FindSegmentFrom(query.ChannelIndex, start);
+        // CATALOG/MONTH_DATE 矩陣以本機時區標記；QCC 回傳的日/時也是本地時間，
+        // 轉成 UTC 後才能對齊 segments.start_time/end_time（UTC）。
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(query.Year, query.Month, query.Day, query.Hour, 0, 0, 0, DateTimeKind.Unspecified));
+        var segment = context.FindSegmentCovering(query.ChannelIndex, hourStart)
+            ?? context.FindSegmentFrom(query.ChannelIndex, hourStart);
         if (segment is null)
         {
             return QctekReply.Raw("FAIL ");
         }
 
+        // 可播範圍：起點＝整點與段起點取較晚（QCC 的 SEEKFILE ms 以整點為基準，
+        // 兩邊必須同一把尺）；終點＝要求的這一小時是「現在」時給現在，過去小時給
+        // 下一個整點（參考伺服器以第 59 分鐘回報，這裡用整點，向後相容）。
+        var rangeStart = segment.StartUtc > hourStart ? segment.StartUtc : hourStart;
+        var rangeEnd = hourStart.AddHours(1);
+        var nowUtc = DateTime.UtcNow;
+        if (rangeEnd > nowUtc)
+        {
+            rangeEnd = nowUtc;
+        }
+
         return QctekPlaybackPayloads.OpenFileOk(
-            segment.ChannelIndex,
-            segment.SizeBytes,
-            new DateTimeOffset(segment.StartUtc).ToUnixTimeSeconds());
+            new DateTimeOffset(rangeStart).ToFileTime(),
+            new DateTimeOffset(rangeEnd).ToFileTime());
     }
 
     /// <summary>
