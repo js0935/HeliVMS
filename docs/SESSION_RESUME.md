@@ -3664,3 +3664,16 @@ gh run list -L 3              # 預期全部 success
      `0x180002915`（fallback）、`0x180002974`（start）四條實際分支；runner 已在背景
      等待下一次 QCC 啟動。**仍不收案**：需下一次重播的 hook 輸出加上操作員目視
      ch2–ch11 的結果。
+103. **23:01 更正第 102 條：UTC+8 整小時偏移不影響被比較的 `分×60＋秒`（2026-11-29 23:03 +08）**。
+     `FUN_180002800` 的 gate 只取 `tm_min*60 + tm_sec`，**完全不讀 `tm_hour`**；
+     UTC+8 的時差是整數小時，所以 `qc_UtcToLocal`（新格）與 `qc_UtcToTime`（舊格）
+     算出來的 `m_s` 在本機相同。第 102 條「兩邊天生差 8 小時，因此只在同基準時才成立」
+     是推論錯誤，不能拿來否定或肯定第 100 條；正確結論仍是**靜態不足，必須量執行期分支**。
+     同時修正只讀 hook 三處讀法：①`[slot+0x20+idx*8]` 是**內嵌的 Unix 秒 timestamp 本身**，
+     不是指向 timestamp 的指標，舊版二次 deref 會讀到垃圾；②`0x180002894` 是
+     `slot.flag != 0` 的替代比較通過點，`0x1800028fa` 才是 `slot.flag == 0` 的
+     pre-roll prime 呼叫點，舊版標籤互换；③`[frame+0x28]` 只取位元組旗標，不可當指標 deref。
+     hook 現在分開記錄 `preRollPass`（UTC stored `m_s` < 本地 incoming `m_s`）與
+     `altPass`（`frame.sec > state60*60 + start + (idx+1)*(end-start)`），以及
+     `0x18000285b`／`0x18000289c` 兩個實際進入的分支、`FUN_180002b80` 的 `AL`。
+     runner 已用修正版重啟，背景等待下一次 QCC。**仍不收案**：需 hook 輸出加操作員目視。
