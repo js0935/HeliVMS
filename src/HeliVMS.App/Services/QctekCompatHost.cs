@@ -784,7 +784,7 @@ public sealed class QctekCompatHost : IDisposable
                     // 不回 OPENFILE OK 之後就完全沒有痕跡，現場只會看到 QCC 跳過這一格。
                     // 「略過缺檔 tmp」只記一次，讓日誌能一眼回答「為什麼這段沒有 FRAM」；
                     // 未來段是時鐘校正，不是缺檔，不寫這一行。
-                    if (!fileExists)
+                    if (!fileExists && tmp.StartUtc <= nowUtc)
                     {
                         ReportMissingTemporary(tmp);
                     }

@@ -124,6 +124,7 @@ public sealed class QctekCompatContractTests
         // 「其他通道有 FRAM、只有這格跳過」對照沖掉。
         Assert.Contains("DiagnosticKeyGate<long> ReportedMissingTemporary", host);
         Assert.Contains("if (!ReportedMissingTemporary.TryEnter(tmp.Id))", host);
+        Assert.Contains("if (!fileExists && tmp.StartUtc <= nowUtc)", host);
         Assert.Contains("略過缺檔tmp", host);
 
         // OPENFILE 的 size 來自檔案當下長度（tmp 列的 size_bytes 是 0），
