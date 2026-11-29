@@ -3286,3 +3286,13 @@ gh run list -L 3              # 預期全部 success
     視訊牆 UI 化、一鍵快照遮蔽 UI、事件錄音/語音廣播、稽核掛載點、SVR 跨設備協調等，見
     ARCHITECTURE「待續」列），皆需畫面/真機/ML 方可驗收，超出純測試可交付範圍（§14.7 已
     標記之 P 階即此）——故本盤點宣告：純 BCL/Storage/Alarms 可驗收里程碑已全數交付。
+87. **自主模式 QCC live 診斷可判讀（2026-11-29 08:50 +08）**：QCTek live WIP 的位圖進出、
+    原始 keepalive 位圖與 PTZ_Connect 註解被寫成一串問號，而 `%TEMP%\helivms-qctek.log`
+    是自主模式分辨「QCC 只做 cfg=1 探測」與「真的送 cfg=0 + keepalive 訂閱」的唯一證據。
+    修回可讀繁中並加守門 `自主模式從日誌就能看出頻道進出位圖`（突變：改回 `LIVE?...` 即紅）。
+    同批含先前的 keepalive 位圖閘門、`BitmapRemovalGrace` 寬限與 pending 碼流先續播再替換，
+    讓 AutoScan 短暫清空位圖時不重連 RTSP；commit `121e946`，已推送。
+    驗收：全解决方案 Release build 0 警告 0 錯誤、Qctek 338／Api 309 全綠；CI run `46208313884`
+    推送後啟動（約 10 分鐘，需隔日回查）。
+    **明日接手**：先查該 CI 結果；QCC 畫面本身在 RDP 無法目視，§9.18 已由 AutoScan 自己打通，
+    不要再把「看不到畫面」當成 HeliVMS 缺陷去重查線路。
