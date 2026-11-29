@@ -62,6 +62,20 @@ public sealed class MonitorWallHealthContractTests
     }
 
     [Fact]
+    public void 重連中的格子顯示紅色攝影機斷線且不顯示技術原因()
+    {
+        // 症狀：斷線重連時格子顯示「重連中… · ffprobe探測逾時(60秒):rtsp://...」，
+        // 操作員只需要知道「攝影機斷線」；技術原因太長、含 URL，也不該佔住監看牆。
+        // 原因仍保留在 ReconnectReason/診斷視窗，這裡只驗證牆上不外露。
+        var apply = SourceContract.BodyOf(SourceContract.Read(Code), "ApplyCellState");
+        Assert.Contains("Main.CellCameraDisconnected", apply);
+        Assert.Contains("SetCellStatus(cell, disconnectedText, BrStall)", apply);
+        Assert.Contains("ShowCellStateAccent(cell, BrStall, disconnectedText)", apply);
+        Assert.DoesNotContain("reconnectingText", apply);
+        Assert.DoesNotContain("ReconnectReason(rc)", apply);
+    }
+
+    [Fact]
     public void 沒有指派頻道的空格不上色()
     {
         // Disable 佔位圖已說明「還沒配頻道」；空格上色會讓它看起來像故障，

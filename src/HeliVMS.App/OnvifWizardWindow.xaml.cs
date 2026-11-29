@@ -15,39 +15,30 @@ namespace HeliVMS.App;
 public partial class OnvifWizardWindow : Window
 {
     /// <summary>清單上的一列設備；勾選＝批次加入的對象。</summary>
-    public sealed class DeviceRow
+        public sealed class DeviceRow
     {
-        public DeviceRow(DiscoveredDevice device, bool alreadyAdded)
+        public DeviceRow(DiscoveredDevice device, string? knownDeviceName)
         {
             Device = device;
             NameHint = device.NameHint ?? string.Empty;
             Address = device.HttpXAddr ?? device.EndpointAddress;
-            IsKnown = alreadyAdded;
-
-            // 已經加入的預設不勾：批次加入一台已在錄的攝影機會替它多開一個頻道，
-            // 時間軸上兩個頻道各錄一半。要重加仍可自己勾。
-            IsChecked = !alreadyAdded;
+            KnownDeviceName = knownDeviceName;
+            IsKnown = !string.IsNullOrWhiteSpace(knownDeviceName);
+            IsChecked = !IsKnown;
         }
 
         public DiscoveredDevice Device { get; }
-
-        /// <summary>設備自報名稱（WS-Discovery scope 或掃描時讀到的名稱）；未知為空。</summary>
         public string NameHint { get; }
-
-        /// <summary>device_service 位址。</summary>
         public string Address { get; }
-
-        /// <summary>這台是否已在系統裡（依主機名比對 devices.ip 與頻道位址）。</summary>
+        public string? KnownDeviceName { get; }
         public bool IsKnown { get; }
-
-        /// <summary>「已加入」標籤；未加入時為空字串（樣板直接綁這一個）。</summary>
-        public string KnownLabel => IsKnown ? Localizer.T("Onvif.AlreadyAdded") : string.Empty;
-
-        /// <summary>是否勾選（清單樣板雙向繫結；批次加入讀這一個）。</summary>
+        public string KnownLabel => IsKnown
+            ? string.Format(Localizer.T("Onvif.AlreadyAddedAs"), KnownDeviceName)
+            : string.Empty;
         public bool IsChecked { get; set; }
     }
 
-    private List<DeviceRow> _rows = [];
+private List<DeviceRow> _rows = [];
     private List<OnvifEnrollmentCandidate> _candidates = [];
     private readonly List<OnvifProfile> _profiles = [];
     private string _deviceLabel = string.Empty;
@@ -253,24 +244,27 @@ public partial class OnvifWizardWindow : Window
     /// 寧可「認不出來」也不要「認錯」反過來：讀不到就當作全部未加入，操作員仍可自行判斷；
     /// 讀成一半而亂標，會讓人以為某台已經加過而漏掉它。
     /// </remarks>
-    private HashSet<string> LoadKnownHosts()
+    private IReadOnlyDictionary<string, string> LoadKnownHosts()
     {
         if (_store is null)
         {
-            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
 
         try
         {
             var devices = new DeviceRepository(_store, new AuditLogRepository(_store)).List();
             var channels = new ChannelRepository(_store).List();
-            return OnvifKnownDevices.Build(
-                devices.Select(d => d.Ip),
-                channels.Select(c => c.MainStreamUrl));
+            var deviceLabels = devices
+                .Where(d => !string.IsNullOrWhiteSpace(d.Ip))
+                .Select(d => ((string?)d.Ip, (string?)d.Name));
+            var channelLabels = channels
+                .Select(c => (OnvifKnownDevices.HostOf(c.MainStreamUrl), (string?)c.Name));
+            return OnvifKnownDevices.BuildLookup(deviceLabels.Concat(channelLabels));
         }
         catch (Exception)
         {
-            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -299,7 +293,6 @@ public partial class OnvifWizardWindow : Window
         AddButton.ToolTip = Localizer.T("Onvif.AddTip");
         CloseButton.ToolTip = Localizer.T("Onvif.CloseTip");
         OnvifDeviceLabel.Text = Localizer.T("Onvif.DeviceLabel");
-        OnvifProfilesLabel.Text = Localizer.T("Onvif.ProfilesLabel");
         WizardHint.Text = Localizer.T("Onvif.Hint");
     }
 
@@ -449,7 +442,7 @@ public partial class OnvifWizardWindow : Window
     private void SetRows(IReadOnlyList<DiscoveredDevice> devices)
     {
         var known = LoadKnownHosts();
-        _rows = [.. devices.Select(d => new DeviceRow(d, OnvifKnownDevices.IsKnown(known, d)))];
+        _rows = [.. devices.Select(d => new DeviceRow(d, OnvifKnownDevices.KnownLabel(known, d)))];
         DeviceList.ItemsSource = null;
         DeviceList.ItemsSource = _rows;
         UpdateBatchButtons();
@@ -492,27 +485,22 @@ public partial class OnvifWizardWindow : Window
                 ? string.Format(Localizer.T("Onvif.StreamsSuffix"), _deviceLabel, profiles.Count)
                 : _deviceLabel;
 
-            try
-            {
-                await service.EnsurePtzCapabilityAsync(token);
-                _deviceLabel += service.HasPtz ? Localizer.T("Onvif.PtzYes") : Localizer.T("Onvif.PtzNo");
-            }
-            catch (OnvifException)
-            {
-                _deviceLabel += Localizer.T("Onvif.PtzUnknown");
-            }
-
-            profiles = await ProbeResolutionsAsync(profiles, token, (done, total) =>
+            var probeResult = await ProbeResolutionsWithReportAsync(profiles, token, (done, total) =>
             {
                 if (ReferenceEquals(_cts, cts))
                 {
                     SetBusyHint(string.Format(Localizer.T("Onvif.ProbingRes"), done, total));
                 }
             });
+            profiles = probeResult.Profiles;
 
-            token.ThrowIfCancellationRequested();
+            var snapshotProfileToken = OnvifProfileSelection.SelectMain(profiles)?.Token;
+            var diagnostics = await service.ProbeCapabilityDiagnosticsAsync(token, snapshotProfileToken);
+            _deviceLabel += FormatCapabilitySummary(diagnostics);
+
             SetProfiles(profiles);
-            SetBusyHint(_deviceLabel);
+            SetBusyHint(BuildProfileStatus(profiles.Count, probeResult));
+            WizardHint.ToolTip = FormatCapabilityDetails(diagnostics);
 
             // 使用者不需挑碼流：自動選用最佳主碼流與子碼流（錄影／單畫面用主碼流、多分割用子碼流）。
             _mainProfile = OnvifProfileSelection.SelectMain(profiles);
@@ -524,7 +512,6 @@ public partial class OnvifWizardWindow : Window
             if (_mainProfile is not null)
             {
                 // 於清單顯示目前選用之主碼流；OnProfileSelected 會補齊尚未解析的位址。
-                ProfileList.SelectedItem = _profiles.FirstOrDefault(p => p.Token == _mainProfile.Token);
             }
         }
         catch (OperationCanceledException)
@@ -545,25 +532,29 @@ public partial class OnvifWizardWindow : Window
         }
     }
 
+    private sealed record ProfileProbeReport(IReadOnlyList<OnvifProfile> Profiles, int Attempted, int Probed, int Failed, int NoUri);
+
     /// <summary>
     /// 以實際串流探測（ffprobe）校正各 profile 的解析度。
     /// 實測多款攝影機的 ONVIF VideoEncoderConfiguration/Resolution 與實際輸出不符（21 個 profile 中 11 個），
     /// 故以探測值為準；探測失敗則保留 ONVIF 宣告值，逾時上限見 <see cref="StreamProbeTimeout"/>。
     /// </summary>
-private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
+    private async Task<ProfileProbeReport> ProbeResolutionsWithReportAsync(
         IReadOnlyList<OnvifProfile> profiles,
         CancellationToken token,
         Action<int, int>? reportProgress = null)
     {
         var targets = profiles.Where(p => p.StreamUri.Length > 0).ToList();
+        var noUri = profiles.Count - targets.Count;
         if (targets.Count == 0)
         {
-            return profiles;
+            return new ProfileProbeReport(profiles, 0, 0, 0, noUri);
         }
 
         var username = Username;
         var password = Password;
         var probed = new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal);
+        var failed = 0;
 
         // 各 probe 的其中一段在背景執行緒，但 async lambda 的接續會回到 UI thread，
         // 因此對 Dictionary 的寫入與進度回呼都是序列化的，無需額外鎖定。
@@ -585,10 +576,15 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
                 {
                     probed[profile.Token] = (info.Width, info.Height);
                 }
+                else
+                {
+                    Interlocked.Increment(ref failed);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // 探測失敗不阻斷新增流程：保留 ONVIF 宣告值。
+                // 探測失敗不阻斷新增流程：保留 ONVIF 宣告值，但要回報給使用者。
+                Interlocked.Increment(ref failed);
             }
             finally
             {
@@ -598,7 +594,7 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
 
         if (probed.Count == 0)
         {
-            return profiles;
+            return new ProfileProbeReport(profiles, targets.Count, 0, failed, noUri);
         }
 
         // 探測值較 ONVIF 宣告值可信，故清除原本依宣告值判定的角色後重新分類，
@@ -608,64 +604,37 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
                 ? p.WithProbedResolution(size.Width, size.Height).WithRole(OnvifStreamRole.Unknown)
                 : p));
 
-        return OnvifProfileSelection.Order(corrected);
+        return new ProfileProbeReport(OnvifProfileSelection.Order(corrected), targets.Count, probed.Count, failed, noUri);
     }
 
-    private async void OnProfileSelected(object sender, SelectionChangedEventArgs e)
+    private static string BuildProfileStatus(int profileCount, ProfileProbeReport probe)
     {
-        var profile = ProfileList.SelectedItem as OnvifProfile;
-        AddButton.IsEnabled = profile is not null;
-        if (profile is null || profile.StreamUri.Length > 0 || _service is null)
+        var status = string.Format(Localizer.T("Onvif.ProfileLoaded"), profileCount);
+        if (probe.Attempted == 0)
         {
-            return;
-        }
-
-        // 串流位址未於 GetProfiles 預算內解析者（多 profile 設備），選取時即時取得；
-        // 與設備載入共用取消機制，讓視窗關閉或換選 profile 能中止等待中的 ONVIF 呼叫。
-        _cts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _cts = cts;
-        var token = cts.Token;
-        SetBusy(true);
-        SetBusyHint(string.Format(Localizer.T("Onvif.GettingStream"), profile.DisplayLabel));
-        try
-        {
-            var uri = await _service.GetStreamUriAsync(profile.Token);
-            token.ThrowIfCancellationRequested();
-            if (uri is null)
+            if (probe.NoUri > 0)
             {
-                SetBusyHint(Localizer.T("Onvif.NoStreamUri"));
-                return;
+                status += string.Format(Localizer.T("Onvif.ProfileProbeSkipped"), probe.NoUri);
             }
 
-            var index = _profiles.FindIndex(p => p.Token == profile.Token);
-            if (index < 0)
-            {
-                return;
-            }
+            return status;
+        }
 
-            _profiles[index] = _profiles[index].WithStreamUri(uri);
-            ProfileList.ItemsSource = null;
-            ProfileList.ItemsSource = _profiles;
-            ProfileList.SelectedItem = _profiles[index];
-            SetBusyHint(_deviceLabel);
-        }
-        catch (OperationCanceledException)
+        if (probe.Failed > 0)
         {
-            SetBusyHint(Localizer.T("Onvif.Canceled"));
+            status += string.Format(Localizer.T("Onvif.ProfileProbePartial"), probe.Probed, probe.Attempted, probe.Failed);
         }
-        catch (Exception ex)
+        else if (probe.Probed > 0)
         {
-            SetBusyHint(string.Format(Localizer.T("Onvif.GetStreamFailed"), Describe(ex)));
+            status += string.Format(Localizer.T("Onvif.ProfileProbeOk"), probe.Probed, probe.Attempted);
         }
-        finally
+
+        if (probe.NoUri > 0)
         {
-            if (ReferenceEquals(_cts, cts))
-            {
-                _cts = null;
-                SetBusy(false);
-            }
+            status += string.Format(Localizer.T("Onvif.ProfileProbeNoUri"), probe.NoUri);
         }
+
+        return status;
     }
 
     /// <summary>
@@ -821,9 +790,9 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
         Close();
     }
 
-    private void OnSelectAllClicked(object sender, RoutedEventArgs e)
+        private void OnSelectAllClicked(object sender, RoutedEventArgs e)
     {
-        // 全部已勾選時這顆按鈕的意義是「取消全選」，否則就是「全選」。
+        // 全部已勾就取消全選，否則全選；已知設備預設不勾但仍可由使用者明確勾選。
         var check = _rows.Any(r => !r.IsChecked);
         foreach (var row in _rows)
         {
@@ -835,20 +804,29 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
         UpdateBatchButtons();
     }
 
-    /// <summary>批次按鈕與全選按鈕的可用狀態與文字（沒有設備時整排收起）。</summary>
+    private void OnDeviceCheckClicked(object sender, RoutedEventArgs e)
+    {
+        UpdateBatchButtons();
+    }
+
+    /// <summary>更新批次加入/全選按鈕與已勾選數，避免使用者不知道會加入幾台。</summary>
     private void UpdateBatchButtons()
     {
         var hasRows = _rows.Count > 0;
+        var selected = _rows.Count(r => r.IsChecked);
         BatchAddButton.Visibility = hasRows && !_streamsOnly ? Visibility.Visible : Visibility.Collapsed;
         SelectAllButton.Visibility = hasRows && !_streamsOnly ? Visibility.Visible : Visibility.Collapsed;
-        // 忙碌中一律停用：批次加入自己會擋重入，但按鈕看起來可按會讓人以為沒在跑。
-        BatchAddButton.IsEnabled = !_busy && hasRows && _rows.Any(r => r.IsChecked);
-        SelectAllButton.Content = _rows.All(r => r.IsChecked) && hasRows
+        // 忙碌中一律不可再次批次加入；也避免看起來可點但其實沒在跑。
+        BatchAddButton.IsEnabled = !_busy && hasRows && selected > 0;
+        SelectAllButton.Content = selected == _rows.Count && hasRows
             ? Localizer.T("Onvif.SelectNone")
             : Localizer.T("Onvif.SelectAll");
+        SelectionCountText.Text = hasRows && !_streamsOnly
+            ? string.Format(Localizer.T("Onvif.SelectedCount"), selected, _rows.Count)
+            : string.Empty;
     }
 
-    /// <summary>取得 profile 的 RTSP 位址；尚未解析者即時向設備查詢（失敗回傳空字串）。</summary>
+    /// <summary>?�出 profile ?� RTSP 位址；已解出�?即用�?設?��?詢（失?�回空字串）�?</summary>
     private async Task<string> ResolveStreamUriAsync(OnvifProfile profile, CancellationToken token)
     {
         if (profile.StreamUri.Length > 0)
@@ -874,8 +852,6 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
             if (index >= 0)
             {
                 _profiles[index] = _profiles[index].WithStreamUri(uri);
-                ProfileList.ItemsSource = null;
-                ProfileList.ItemsSource = _profiles;
             }
 
             return uri;
@@ -904,6 +880,95 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
         var port = uri.IsDefaultPort || uri.Port <= 0 ? 80 : uri.Port;
         return (host, port);
     }
+
+    private static string FormatCapabilitySummary(OnvifCapabilityDiagnostics diagnostics)
+    {
+        var parts = new List<string>(3);
+        AppendSummary(parts, "PTZ", diagnostics.HasPtz, diagnostics.PtzProbeError);
+        AppendSummary(parts, "IO", diagnostics.HasIo, diagnostics.IoProbeError);
+        AppendSummary(parts, "Events", diagnostics.HasEvents, diagnostics.EventProbeError);
+        return parts.Count == 0 ? string.Empty : " · " + string.Join(" · ", parts);
+    }
+
+    private static void AppendSummary(List<string> parts, string name, bool? supported, string? probeError)
+    {
+        if (!string.IsNullOrWhiteSpace(probeError))
+        {
+            parts.Add(string.Format(Localizer.T("Onvif.CapError"), name));
+            return;
+        }
+
+        if (supported is true)
+        {
+            parts.Add(string.Format(Localizer.T("Onvif.CapYes"), name));
+        }
+        else if (supported is false)
+        {
+            parts.Add(string.Format(Localizer.T("Onvif.CapNo"), name));
+        }
+    }
+
+    private static string FormatCapabilityDetails(OnvifCapabilityDiagnostics diagnostics)
+    {
+        var lines = new List<string>
+        {
+            Localizer.T("Onvif.CapabilitiesTitle"),
+            string.Format(Localizer.T("Onvif.CapDeviceXAddr"), diagnostics.DeviceXAddr),
+            string.Format(Localizer.T("Onvif.CapMediaXAddr"), FormatEndpoint(diagnostics.MediaXAddr)),
+            string.Format(Localizer.T("Onvif.CapPtz"), FormatCapability(diagnostics.HasPtz, diagnostics.PtzXAddr, diagnostics.PtzProbeError)),
+            string.Format(Localizer.T("Onvif.CapIo"), FormatCapability(diagnostics.HasIo, diagnostics.IoXAddr, diagnostics.IoProbeError)),
+            string.Format(Localizer.T("Onvif.CapEvents"), FormatCapability(diagnostics.HasEvents, diagnostics.EventXAddr, diagnostics.EventProbeError)),
+            string.Format(Localizer.T("Onvif.CapWsSecurity"), FormatValue(diagnostics.WsSecurityMode)),
+            string.Format(Localizer.T("Onvif.CapHttpAuth"), FormatValue(diagnostics.HttpAuthScheme)),
+        };
+
+        if (diagnostics.ClockSkewResolved && diagnostics.ClockSkewSeconds is not null)
+        {
+            lines.Add(string.Format(Localizer.T("Onvif.CapClockSkew"), diagnostics.ClockSkewSeconds.Value.ToString("+0.#;-0.#;0", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        lines.Add(string.Format(Localizer.T("Onvif.CapSnapshot"), FormatSnapshotDetail(diagnostics)));
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static string FormatCapability(bool? supported, string? xAddr, string? probeError)
+    {
+        if (!string.IsNullOrWhiteSpace(probeError))
+        {
+            return string.Format(Localizer.T("Onvif.CapProbeFailed"), probeError);
+        }
+
+        return supported switch
+        {
+            true => string.Format(Localizer.T("Onvif.CapSupported"), FormatEndpoint(xAddr)),
+            false => Localizer.T("Onvif.CapNotDetected"),
+            _ => Localizer.T("Onvif.CapNotProbed"),
+        };
+    }
+
+    private static string FormatSnapshotDetail(OnvifCapabilityDiagnostics diagnostics)
+    {
+        if (!string.IsNullOrWhiteSpace(diagnostics.SnapshotProbeError))
+        {
+            return string.Format(Localizer.T("Onvif.CapProbeFailed"), diagnostics.SnapshotProbeError);
+        }
+
+        if (!string.IsNullOrWhiteSpace(diagnostics.SnapshotUri))
+        {
+            return diagnostics.SnapshotUri;
+        }
+
+        return string.IsNullOrWhiteSpace(diagnostics.SnapshotProfileToken)
+            ? Localizer.T("Onvif.CapNotProbed")
+            : Localizer.T("Onvif.CapSnapshotUnsupported");
+    }
+
+    private static string FormatEndpoint(string? xAddr)
+        => string.IsNullOrWhiteSpace(xAddr) ? "-" : xAddr;
+
+    private static string FormatValue(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "-" : value;
 
     private void OnCloseClicked(object sender, RoutedEventArgs e)
     {
@@ -953,8 +1018,6 @@ private async Task<IReadOnlyList<OnvifProfile>> ProbeResolutionsAsync(
         _profiles.AddRange(profiles);
         _mainProfile = null;
         _subProfile = null;
-        ProfileList.ItemsSource = null;
-        ProfileList.ItemsSource = _profiles;
     }
 
     private static string Describe(Exception exception) => exception switch

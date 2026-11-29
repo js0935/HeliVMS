@@ -50,6 +50,8 @@ public sealed class QctekCompatHost : IDisposable
 
     public const string AlarmHostKey = "qctek.alarm.cms_host";
     public const string AlarmPortKey = "qctek.alarm.cms_port";
+    /// <summary>VNC 能力回報：空/auto=偵測 TightVNC 埠監聽；1=強制回報可用；0=強制回報不可用。</summary>
+    public const string VncEnabledKey = "qctek.vnc.enabled";
 
     private readonly DeviceContext _context;
     private NemoServer? _server;
@@ -96,6 +98,15 @@ public sealed class QctekCompatHost : IDisposable
     /// （<see cref="QctekPortMux"/>）任一在跑都算。
     /// </summary>
     public bool IsRunning => _server is not null || _mux is not null;
+
+    public void EnsureVncReadyAsync()
+    {
+        _ = Task.Run(() =>
+        {
+            try { TightVncProvisioner.EnsureReady(Diag); }
+            catch (Exception ex) { Diag($"VNC provision failed: {ex.Message}"); }
+        });
+    }
 
     /// <summary>Web 埠多工器是否執行中（QCC 走這條路）。</summary>
     public bool IsMuxRunning => _mux is not null;
@@ -432,6 +443,7 @@ public sealed class QctekCompatHost : IDisposable
         private readonly DeviceRepository _devices;
         private readonly EventLogRepository _eventLog;
         private readonly QctekPtzController _ptz;
+        private readonly SettingsRepository _settings;
 
         /// <summary>
         /// 每頻道／每碼流一次探測的結果（影像編碼＋有沒有可轉碼的音軌）。鍵用頻道 Id
@@ -459,6 +471,7 @@ public sealed class QctekCompatHost : IDisposable
             _segments = new SegmentRepository(store);
             _devices = new DeviceRepository(store, new AuditLogRepository(store));
             _eventLog = new EventLogRepository(store);
+            _settings = new SettingsRepository(store);
 
             // PTZ 的狀態（速度、自動巡航）活得比單一連線長：真機把它存在 QC_UsageHabit
             // （每頻道），而 QCC 每次開 PTZ 面板都是一條新連線。控制器放這裡的原因是
@@ -488,8 +501,43 @@ public sealed class QctekCompatHost : IDisposable
         /// <summary>QCV8001 慣例值；HeliVMS 每個頻道有主流＋子流。</summary>
         public int MaxStreams => 2;
 
-        /// <summary>HeliVMS 不提供 VNC——寧可回 FAIL，也不讓 CMS 去連一個不存在的埠。</summary>
-        public bool HasVnc => false;
+        /// <summary>
+        /// 僅當主機已有 VNC/RFB 服務在監聽時才回報可用；否則回 FAIL，避免 CMS 去連不存在的埠。
+        /// 預設自動偵測 TightVNC：讀取 RfbPort 且該埠在監聽即視為可用。
+        /// </summary>
+        public bool HasVnc => VncServerAvailable();
+
+        private bool VncServerAvailable()
+        {
+            var mode = _settings.Get(QctekCompatHost.VncEnabledKey);
+            if (string.Equals(mode, "1", StringComparison.Ordinal)) return true;
+            if (string.Equals(mode, "0", StringComparison.Ordinal)) return false;
+            return TryDetectListeningVncPort(out _);
+        }
+
+        private static bool TryDetectListeningVncPort(out int port)
+        {
+            port = 0;
+            try
+            {
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\TightVNC\Server");
+                if (key is null) return false;
+                var accept = key.GetValue("AcceptRfbConnections");
+                if (accept is 0 or "0") return false;
+                var rawPort = key.GetValue("RfbPort");
+                port = rawPort switch
+                {
+                    int i => i,
+                    string s when int.TryParse(s, out var parsed) => parsed,
+                    _ => 0,
+                };
+                if (port is <= 0 or > 65535) return false;
+                var rfbPort = port;
+                return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
+                    .GetActiveTcpListeners().Any(ep => ep.Port == rfbPort);
+            }
+            catch { return false; }
+        }
 
         /// <summary>
         /// 憑證政策跟隨本機登入驗證：啟用時走 <see cref="AuthService.Authenticate"/>
@@ -656,15 +704,103 @@ public sealed class QctekCompatHost : IDisposable
             return channelIndex >= 0 && channelIndex < channels.Count ? channels[channelIndex].Id : null;
         }
 
-        /// <summary>該頻道在整段期間內「可播放」（status=final）的錄影段。</summary>
+        /// <summary>該頻道在整段期間內「可播放」（status=final，外加錄影中的 tmp）的錄影段。</summary>
         private IReadOnlyList<SegmentRecord> SegmentsBetween(int channelIndex, DateTime fromUtc, DateTime toUtc)
-            => ChannelIdAt(channelIndex) is { } id
-                ? _segments.ListPlayableByRange(id, "main", fromUtc, toUtc)
-                : [];
+            => SegmentsBetweenChannels(channelIndex, fromUtc, toUtc);
+
+        /// <summary>
+        /// 取得一個或所有頻道在期間內可播放的段。<paramref name="channelIndex"/> &lt; 0
+        /// 代表全部頻道（QCC 六參數 GET_MONTH_DATE 無頻道欄）。
+        /// </summary>
+        private IReadOnlyList<SegmentRecord> SegmentsBetweenChannels(int channelIndex, DateTime fromUtc, DateTime toUtc)
+        {
+            var all = new List<SegmentRecord>();
+            if (channelIndex >= 0)
+            {
+                if (ChannelIdAt(channelIndex) is { } id)
+                {
+                    all.AddRange(_segments.ListPlayableByRange(id, "main", fromUtc, toUtc));
+                }
+            }
+            else
+            {
+                foreach (var ch in _channels.List())
+                {
+                    all.AddRange(_segments.ListPlayableByRange(ch.Id, "main", fromUtc, toUtc));
+                }
+            }
+
+            AppendTemporarySegments(all, channelIndex, fromUtc, toUtc);
+            return all;
+        }
+
+        /// <summary>
+        /// 把「正在錄的這一小時」補進回放/目錄查詢。QCC 的矩陣會把當下小時塗藍，點它送的
+        /// OPENSECOND 落在 tmp 段（end_time 尚未寫、status='tmp'）；final-only 查詢讓它
+        /// 永遠 FAIL——實測（2026-11-28 18:07）：QCC 對全部頻道送 OPENSECOND hour=18 全數
+        /// FAIL，再前掃 hour=19 也 FAIL，畫面不會出現且兩邊日誌乾淨。tmp 檔是
+        /// <c>frag_keyframe+empty_moov</c> 的分片寫入，ffmpeg 讀得到已寫出的部分；段尾
+        /// （live 邊緣）之後的 READFILE 會得到 NO DATA，與「播到沒有錄影」同一條路。
+        /// <para>
+        /// tmp 列的 end_time/duration 都是空——<see cref="SegmentEnd"/> 的 60 秒 fallback
+        /// 會把 20 分鐘的現場段截成 1 分鐘，所以在這裡以現在時刻當結束，讓
+        /// OPENFILE 的起始秒/長度、CATALOG 的小時標記都對得上現場。
+        /// </para>
+        /// </summary>
+        private void AppendTemporarySegments(
+            List<SegmentRecord> results, int channelIndex, DateTime fromUtc, DateTime toUtc)
+        {
+            var nowUtc = DateTime.UtcNow;
+            int? wanted = channelIndex >= 0 ? ChannelIdAt(channelIndex) : null;
+            if (channelIndex >= 0 && wanted is null)
+            {
+                return;
+            }
+
+            foreach (var tmp in _segments.ListTemporary(64))
+            {
+                if (tmp.Stream != "main" || tmp.StartUtc >= toUtc)
+                {
+                    continue;
+                }
+
+                if (wanted is { } id && tmp.ChannelId != id)
+                {
+                    continue;
+                }
+
+                // 錄影剛起步的段（BeginSegment 先寫列、ffmpeg 才開檔）還沒有內容可播，
+                // 交給 ffmpeg 自然失敗會拖一輪重試；至少給一秒，讓「covering」判定成立。
+                var end = nowUtc > tmp.StartUtc ? nowUtc : tmp.StartUtc.AddSeconds(1);
+                if (end <= fromUtc)
+                {
+                    continue;
+                }
+
+                results.Add(new SegmentRecord
+                {
+                    Id = tmp.Id,
+                    ChannelId = tmp.ChannelId,
+                    Stream = tmp.Stream,
+                    StartUtc = tmp.StartUtc,
+                    EndUtc = end,
+                    FilePath = tmp.FilePath,
+                    SizeBytes = tmp.SizeBytes,
+                    DurationSec = tmp.DurationSec,
+                    Format = tmp.Format,
+                    Status = tmp.Status,
+                    Sha256 = tmp.Sha256,
+                    Tier = tmp.Tier,
+                    OriginPath = tmp.OriginPath,
+                    FailureReason = tmp.FailureReason,
+                });
+            }
+        }
 
         /// <summary>
         /// 回放月曆：某頻道某月「每天有無錄影」。以本機時區的日界線判定——操作員看到的
         /// 日曆是本地日期，與 <c>PlaybackWindow</c> 的日曆標記同一口徑。
+        /// <paramref name="channelIndex"/> &lt; 0 代表所有頻道（六參數範圍查詢無頻道欄）。
         /// </summary>
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month)
         {
@@ -675,12 +811,9 @@ public sealed class QctekCompatHost : IDisposable
             }
 
             var first = new DateTime(year, month, 1);
-            var segments = SegmentsBetween(
-                channelIndex,
-                TimeZoneInfo.ConvertTimeToUtc(first),
-                TimeZoneInfo.ConvertTimeToUtc(first.AddMonths(1)));
-
-            foreach (var segment in segments)
+            var fromUtc = TimeZoneInfo.ConvertTimeToUtc(first);
+            var toUtc = TimeZoneInfo.ConvertTimeToUtc(first.AddMonths(1));
+            foreach (var segment in SegmentsBetweenChannels(channelIndex, fromUtc, toUtc))
             {
                 MarkDays(segment, year, month, days);
             }
@@ -689,26 +822,31 @@ public sealed class QctekCompatHost : IDisposable
         }
 
         /// <summary>
-        /// 回放 CATALOG：某頻道某月的 32 天×24 小時矩陣（索引 = (day−1)×24 + hour）。
-        /// 每格只回答「這一小時有沒有錄影」（1/0），與真機的「錄影量」欄位語意相同。
+        /// 回放 CATALOG：本地某一天「所有頻道 × 24 小時」的小時遮罩
+        /// （索引 = channel×24 + hour，最多 32 頻道）。每格只回答「這一小時有沒有
+        /// 錄影」（1/0），與真機的「錄影量」欄位語意相同；日期以本地時區標記，
+        /// 與月曆標記同一口徑。
         /// </summary>
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month)
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day)
         {
             var matrix = new byte[768];
-            if (month is < 1 or > 12 || year is < 1970 or > 9998)
+            if (month is < 1 or > 12 || year is < 1970 or > 9998 ||
+                day is < 1 or > 31 || day > DateTime.DaysInMonth(
+                    Math.Clamp(year, 1, 9999), Math.Clamp(month, 1, 12)))
             {
                 return matrix;
             }
 
-            var first = new DateTime(year, month, 1);
-            var segments = SegmentsBetween(
-                channelIndex,
-                TimeZoneInfo.ConvertTimeToUtc(first),
-                TimeZoneInfo.ConvertTimeToUtc(first.AddMonths(1)));
-
-            foreach (var segment in segments)
+            var dayStart = new DateTime(year, month, day);
+            var fromUtc = TimeZoneInfo.ConvertTimeToUtc(dayStart);
+            var toUtc = TimeZoneInfo.ConvertTimeToUtc(dayStart.AddDays(1));
+            var channels = _channels.List();
+            for (var c = 0; c < channels.Count && c < 32; c++)
             {
-                MarkHours(segment, year, month, matrix);
+                foreach (var segment in _segments.ListPlayableByRange(channels[c].Id, "main", fromUtc, toUtc))
+                {
+                    MarkDayHours(segment, dayStart, matrix, c);
+                }
             }
 
             return matrix;
@@ -831,16 +969,18 @@ public sealed class QctekCompatHost : IDisposable
 
         /// <summary>
         /// 開一路錄影檔回放來源（Annex-B H.264）。與即時影像共用同一個 ffmpeg 包裝：
-        /// 只 remux、不解碼，CMS 端自行解碼。
+        /// 只 remux、不解碼，CMS 端自行解碼。<paramref name="seekSeconds"/> 是段內起始偏移
+        /// （SEEKFILE 落點），交給 ffmpeg 的 <c>-ss</c> 做索引快轉——沒有它，跳轉要靠
+        /// 上層一格一格解碼跳過，<c>-re</c> 之下等於即時長度（實測 SEEK 2477 秒要等 4.7 分鐘）。
         /// </summary>
-        public IQctekLiveSource? CreatePlaybackSource(string filePath)
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
                 return null;
             }
 
-            return QctekLiveStreamSource.TryOpen(filePath, QctekCompatHost.Diag);
+            return QctekLiveStreamSource.TryOpen(filePath, QctekCompatHost.Diag, seekSeconds: seekSeconds);
         }
 
         private static void MarkDays(SegmentRecord segment, int year, int month, bool[] days)
@@ -856,20 +996,21 @@ public sealed class QctekCompatHost : IDisposable
             }
         }
 
-        private static void MarkHours(SegmentRecord segment, int year, int month, byte[] matrix)
+        /// <summary>把一段錄影與「本地某一天」的交集落在的小時標進該頻道那列。</summary>
+        private static void MarkDayHours(SegmentRecord segment, DateTime dayStart, byte[] matrix, int channel)
         {
             var (start, end) = LocalSpan(segment);
-            var monthStart = new DateTime(year, month, 1);
-            var monthEnd = monthStart.AddMonths(1);
+            var dayEnd = dayStart.AddDays(1);
+            // 起點落在那天之前（跨日段）就從當天 00:00 開始標；先取整點再夾進當天。
             var cursor = new DateTime(start.Year, start.Month, start.Day, start.Hour, 0, 0);
-            if (cursor < monthStart)
+            if (cursor < dayStart)
             {
-                cursor = monthStart;
+                cursor = dayStart;
             }
 
-            while (cursor < monthEnd && cursor < end)
+            while (cursor < dayEnd && cursor < end)
             {
-                matrix[(cursor.Day - 1) * 24 + cursor.Hour] = 1;
+                matrix[channel * 24 + cursor.Hour] = 1;
                 cursor = cursor.AddHours(1);
             }
         }
@@ -906,11 +1047,27 @@ public sealed class QctekCompatHost : IDisposable
             // FrameTimes 走 PlaybackSession 的快取（路徑＋長度＋mtime），同一段只探測一次；
             // 讀不到時回空清單，通道會退回舊的 33ms/幀節奏。
             var duration = (SegmentEnd(segment) - startUtc).TotalSeconds;
+
+            // tmp 段的 size_bytes 是 BeginSegment 當下的 0；OPENFILE 回覆 0 會讓 QCC 的
+            // 進度條失去依據，所以用檔案當下長度（正在成長，取到的就是「目前可播」的上限）。
+            var size = segment.SizeBytes;
+            if (size <= 0 && File.Exists(segment.FilePath))
+            {
+                try
+                {
+                    size = new FileInfo(segment.FilePath).Length;
+                }
+                catch (IOException)
+                {
+                    // 檔案被錄影端鎖住的瞬間——保持 0，QCC 只是進度條沒有依據，不影響播放。
+                }
+            }
+
             return new(
                 channelIndex,
                 startUtc,
                 segment.FilePath,
-                segment.SizeBytes,
+                size,
                 duration,
                 HeliVMS.Recording.PlaybackSession.FrameTimes(segment.FilePath));
         }

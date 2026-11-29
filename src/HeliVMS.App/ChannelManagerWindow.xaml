@@ -61,6 +61,17 @@
                         Foreground="White" Background="#2A5C8A" BorderThickness="0"
                         ToolTip=""/>
             </WrapPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <TextBlock x:Name="ChannelFilterLabel" Text="" VerticalAlignment="Center"
+                           Foreground="{StaticResource Brand.TextDim}" FontSize="12"/>
+                <TextBox x:Name="ChannelFilterBox" AutomationProperties.AutomationId="ChannelFilterBox"
+                         Width="220" Margin="6,0,0,0" Padding="6,4" TextChanged="OnChannelFilterChanged"
+                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"
+                         ToolTip=""/>
+                <TextBlock x:Name="ChannelFilterCountText" AutomationProperties.AutomationId="ChannelFilterCountText"
+                           Text="" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+            </StackPanel>
 
             <ListView x:Name="ChannelList" AutomationProperties.AutomationId="ChannelList"
                       Height="150" Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F"

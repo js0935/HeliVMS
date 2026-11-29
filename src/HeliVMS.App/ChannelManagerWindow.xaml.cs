@@ -43,27 +43,25 @@ public partial class ChannelManagerWindow : Window
     private int? _channelEditId;
     private bool _channelDeleteArm;
 
-    public ChannelManagerWindow(SqliteStore store, Action? channelsChanged = null)
+        private readonly int? _initialDeviceId;
+
+    public ChannelManagerWindow(SqliteStore store, Action? channelsChanged = null, int? initialDeviceId = null)
     {
         _store = store;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
-        // 顯示格位選項依授權路數產生，故唯讀評估目前授權（不寫 DB、不記稽核）。
         _license = new LicenseService(store);
-        // 頻道異動後通知主視窗立即重載（否則監看區會停在舊畫面／繼續串流已刪除的頻道）。
         _channelsChanged = channelsChanged;
+        _initialDeviceId = initialDeviceId;
 
         InitializeComponent();
         ApplyI18n();
         ReloadDevices();
         ReloadChannels();
+        SelectInitialDevice();
     }
 
-    /// <summary>
-    /// 頻道新增／修改／刪除後呼叫，請主視窗重載清單並重新連線。
-    /// 缺少這個通知時，監看區只會在「設定中心」關閉後才更新（見 <c>MainWindow.ReloadChannelsIfChangedAsync</c>），
-    /// 刪除頻道期間監控中心會一直殘留已刪除攝影機的畫面。
-    /// </summary>
+    /// <summary>Notifies main window to reload channels after edits.</summary>
     private void NotifyChannelsChanged() => _channelsChanged?.Invoke();
 
     private void ApplyI18n()
@@ -71,6 +69,8 @@ public partial class ChannelManagerWindow : Window
         Title = Localizer.T("Channels.Title");
         ChannelHeader.Text = Localizer.T("Channels.Header");
         ChannelDesc.Text = Localizer.T("Channels.Desc");
+        ChannelFilterLabel.Text = Localizer.T("Channels.FilterLabel");
+        ChannelFilterBox.ToolTip = Localizer.T("Channels.FilterTip");
         ChannelAddHeader.Text = Localizer.T("Channels.AddHeader");
         ChannelSourceLabel.Text = Localizer.T("Channels.SourceLabel");
         DeviceSourceCombo.ToolTip = Localizer.T("Channels.SourceTip");
@@ -215,6 +215,29 @@ public partial class ChannelManagerWindow : Window
     }
 
     /// <summary>選到攝影機時把其主／次碼流帶入新增欄位；選回手動項則只清空預填。</summary>
+        private void SelectInitialDevice()
+    {
+        if (_initialDeviceId is not int deviceId)
+        {
+            return;
+        }
+
+        if (_devices.Get(deviceId) is { } device)
+        {
+            // Pre-filter channel list to the selected device so operators can see existing bindings immediately.
+            ChannelFilterBox.Text = device.Name;
+        }
+
+        foreach (var item in DeviceSourceCombo.Items.OfType<ComboBoxItem>())
+        {
+            if (item.Tag is int id && id == deviceId)
+            {
+                DeviceSourceCombo.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
     private void OnDeviceSourceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (DeviceSourceCombo.SelectedItem is not ComboBoxItem item || item.Tag is not int deviceId)
@@ -237,11 +260,13 @@ public partial class ChannelManagerWindow : Window
 
     private void OnRefreshChannelsClicked(object sender, RoutedEventArgs e) => ReloadChannels();
 
+    private List<ChannelRow> _channelRows = [];
+
     private void ReloadChannels(int? reselect = null)
     {
         var deviceNames = _devices.List().ToDictionary(d => d.Id, d => d.Name);
 
-        var rows = _channels.List()
+        _channelRows = _channels.List()
             .Select(c => new ChannelRow(
                 c.Id,
                 c.Name,
@@ -256,7 +281,7 @@ public partial class ChannelManagerWindow : Window
                     ? string.Format(Localizer.T("Channels.CellLabel"), cell + 1)
                     : Localizer.T("Channels.CellAuto")))
             .ToList();
-        ChannelList.ItemsSource = rows;
+        ApplyChannelFilter(reselect);
 
         // 重新載入等於捨棄目前選取；編輯欄位若不清空，會讓人以為改的是清單第一列。
         _channelEditId = null;
@@ -273,14 +298,38 @@ public partial class ChannelManagerWindow : Window
         ChannelEditSensitivityBox.Text = string.Empty;
         PopulateCellOptions(null);
         ChannelEditHintText.Text = Localizer.T("Channels.EditHint");
+    }
 
-        if (reselect is int target)
+    private void OnChannelFilterChanged(object sender, TextChangedEventArgs e) => ApplyChannelFilter();
+
+    private void ApplyChannelFilter(int? reselect = null)
+    {
+        var filter = ChannelFilterBox?.Text?.Trim();
+        IEnumerable<ChannelRow> rows = _channelRows;
+        if (!string.IsNullOrWhiteSpace(filter))
         {
-            var match = rows.FirstOrDefault(r => r.Id == target);
+            rows = rows.Where(r =>
+                r.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.DeviceLabel.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.MainStreamUrl.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.SubStreamUrl.Contains(filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var filtered = rows.ToList();
+        var selectedId = reselect ?? (ChannelList.SelectedItem as ChannelRow)?.Id;
+        ChannelList.ItemsSource = filtered;
+        if (selectedId is int id)
+        {
+            var match = filtered.FirstOrDefault(r => r.Id == id);
             if (match is not null)
-            {
                 ChannelList.SelectedItem = match;
-            }
+        }
+
+        if (ChannelFilterCountText is not null)
+        {
+            ChannelFilterCountText.Text = string.IsNullOrWhiteSpace(filter)
+                ? string.Empty
+                : string.Format(Localizer.T("Channels.FilterCount"), filtered.Count, _channelRows.Count);
         }
     }
 

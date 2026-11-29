@@ -39,6 +39,30 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Any(a => string.Equals(a, "--configure-vnc", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                var ok = HeliVMS.App.Services.TightVncProvisioner.EnsureConfigured(
+                    msg => BoundedFileLog.Append(
+                        Path.Combine(Path.GetTempPath(), "helivms-vnc-setup.log"),
+                        $"{DateTime.UtcNow:O} {msg}\n",
+                        MaxDiagnosticLogBytes));
+                Environment.ExitCode = ok ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                BoundedFileLog.Append(
+                    Path.Combine(Path.GetTempPath(), "helivms-vnc-setup.log"),
+                    $"{DateTime.UtcNow:O} {ex}\n",
+                    MaxDiagnosticLogBytes);
+                Environment.ExitCode = 1;
+            }
+
+            Shutdown();
+            return;
+        }
+
         // 單一實例判斷必須在啟動畫面之前：先開 splash／登入再退出，使用者會看到閃一下的
         // 假啟動，而第二個行程早已開始搶同一顆 index.db 與同一批 ffmpeg 子行程。
         _singleInstance = SingleInstanceGuard.TryAcquire(ActivateExistingWindow);

@@ -26,8 +26,11 @@ namespace HeliVMS.App.Services;
 /// </remarks>
 internal sealed class QctekPtzDevice : IQctekPtzDevice
 {
-    /// <summary>單一 ONVIF 呼叫的逾時（見型別說明）。</summary>
-    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>搖桿連續命令的逾時：短，避免失聯攝影機卡住 PTZ 迴圈。</summary>
+    private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>能力/預設點探測逾時：比命令寬鬆，公網攝影機的 ONVIF 探測常超過 5 秒。</summary>
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>能力與 profile token 的快取時間。</summary>
     private static readonly TimeSpan ProfileTtl = TimeSpan.FromMinutes(10);
@@ -173,13 +176,13 @@ internal sealed class QctekPtzDevice : IQctekPtzDevice
         IReadOnlyList<PtzProfileInfo> profiles;
         try
         {
-            using var cancellation = new CancellationTokenSource(CallTimeout);
+            using var cancellation = new CancellationTokenSource(ProbeTimeout);
             profiles = _gateway.GetProfilesAsync(device, cancellation.Token).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
             // 能力探測失敗（離線、逾時、不支援 ONVIF）不快取：面板下次連線可以重試。
-            _log($"PTZ：能力探測失敗（頻道 {channelIndex + 1}）：{ex.GetType().Name} {ex.Message}");
+            _log($"PTZ：能力探測失敗（頻道 {channelIndex + 1}，{device.Ip}:{device.Port}）：{ex}");
             return null;
         }
 
@@ -215,7 +218,7 @@ internal sealed class QctekPtzDevice : IQctekPtzDevice
 
         try
         {
-            using var cancellation = new CancellationTokenSource(CallTimeout);
+            using var cancellation = new CancellationTokenSource(ProbeTimeout);
             var items = _gateway
                 .GetPresetsAsync(profile.Device, profile.ProfileToken, cancellation.Token)
                 .GetAwaiter()
@@ -242,12 +245,13 @@ internal sealed class QctekPtzDevice : IQctekPtzDevice
     {
         if (ResolveProfile(channelIndex, force: false) is not { } profile)
         {
+            _log($"PTZ：{what} 略過（頻道 {channelIndex + 1} 無 PTZ 能力）");
             return false;
         }
 
         try
         {
-            using var cancellation = new CancellationTokenSource(CallTimeout);
+            using var cancellation = new CancellationTokenSource(CommandTimeout);
             action(profile.Device, profile.ProfileToken, cancellation.Token).GetAwaiter().GetResult();
             return true;
         }
@@ -255,7 +259,7 @@ internal sealed class QctekPtzDevice : IQctekPtzDevice
         {
             // 裝置端失敗（逾時、攝影機拒收）不中斷 PTZ 迴圈：真機對失敗的動作同樣
             // 只回 0 個位元組，客戶端繼續送下一條命令。
-            _log($"PTZ：{what} 失敗（頻道 {channelIndex + 1}）：{ex.GetType().Name} {ex.Message}");
+            _log($"PTZ：{what} 失敗（頻道 {channelIndex + 1}，{profile.Device.Ip}:{profile.Device.Port}）：{ex}");
             return false;
         }
     }

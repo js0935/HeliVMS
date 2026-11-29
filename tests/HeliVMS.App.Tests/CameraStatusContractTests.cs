@@ -86,4 +86,37 @@ public sealed class CameraStatusContractTests
         Assert.NotEqual(string.Empty, refresh);
         Assert.Contains(".Status = ComputeStatus(", refresh);
     }
+
+
+        [Fact]
+    public void 攝影機清單顯示已綁定頻道數欄位()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        Assert.Contains("x:Name=\"CameraColChannels\"", xaml);
+        Assert.Contains("Binding ChannelCount", xaml);
+        Assert.Contains("CameraColChannels.Header = Localizer.T(\"Camera.ColChannels\")", code);
+        Assert.Contains("ChannelCount { get; }", code);
+        Assert.Contains("channelCounts.GetValueOrDefault(d.Id, 0)", code);
+    }
+
+    [Fact]
+    public void 攝影機管理可直接開啟頻道管理()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        Assert.Contains("OpenChannelManagerButton", xaml);
+        Assert.Contains("OnOpenChannelManagerClicked", xaml);
+        Assert.Contains("new ChannelManagerWindow(_store, _channelsChanged, _deviceEditId)", code);
+        Assert.Contains("Camera.OpenChannels", code);
+        var chMgr = SourceContract.Read(Path.Combine(SourceContract.RepoRoot(), "src", "HeliVMS.App", "ChannelManagerWindow.xaml.cs"));
+        Assert.Contains("ChannelFilterBox.Text = device.Name", chMgr);
+        Assert.Contains("SelectInitialDevice()", chMgr);
+        Assert.Contains("CopyRtspButton", xaml);
+        Assert.Contains("OnCopyRtspClicked", code);
+        Assert.Contains("Clipboard.SetText", code);
+        Assert.Contains("Camera.CopyRtspDone", code);
+    }
 }

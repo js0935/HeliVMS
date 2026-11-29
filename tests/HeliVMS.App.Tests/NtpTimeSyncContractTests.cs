@@ -59,6 +59,9 @@ public sealed class NtpTimeSyncContractTests
 
         // 查到的伺服器時間必須寫回系統時鐘；否則對時對證據時序毫無意義。
         Assert.Contains("SystemClock.TrySetUtcNow", sync);
+        // 桌面就地校正成功時也要留下稽核，與 Agent 語意一致（低頻、安全相關）。
+        Assert.Contains("NtpSettings.ClockSetUtc", sync);
+        Assert.Contains("NtpSettings.ClockError", sync);
 
         // 一般權杖預設沒有校時權限，必須先啟用；否則 SetSystemTime 直接失敗。
         Assert.Contains("SeSystemtimePrivilege", SourceContract.Read(SystemClock));

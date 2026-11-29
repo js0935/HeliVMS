@@ -26,19 +26,52 @@
                 <ListBox x:Name="SettingsNav" AutomationProperties.AutomationId="SettingsNav"
                          SelectionChanged="OnNavChanged"
                          Background="Transparent" BorderThickness="0" Foreground="White">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="10,6"/>
+                            <Setter Property="Margin" Value="0,1"/>
+                            <Setter Property="Foreground" Value="White"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="#1E3A5F"/>
+                                    <Setter Property="Foreground" Value="#7FC8FF"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="#6F93BC"/>
+                                    <Setter Property="FontSize" Value="11"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="Padding" Value="6,12,6,4"/>
+                                    <Setter Property="Cursor" Value="Arrow"/>
+                                    <Setter Property="Focusable" Value="False"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+
+                    <ListBoxItem x:Name="NavGroupGeneral" Content="" IsEnabled="False" Tag="group"/>
                     <ListBoxItem x:Name="NavGeneral" Content=""/>
-                    <ListBoxItem x:Name="NavDevices" Content=""/>
-                    <ListBoxItem x:Name="NavStorage" Content=""/>
-                    <ListBoxItem x:Name="NavLicense" Content=""/>
+                    <ListBoxItem x:Name="NavSystem" Content=""/>
                     <ListBoxItem x:Name="NavLaunch" Content=""/>
-                    <ListBoxItem x:Name="NavNotify" Content=""/>
-                    <ListBoxItem x:Name="NavRules" Content=""/>
-                    <ListBoxItem x:Name="NavIo" Content=""/>
+
+                    <ListBoxItem x:Name="NavGroupDevices" Content="" IsEnabled="False" Tag="group"/>
+                    <ListBoxItem x:Name="NavDevices" Content=""/>
                     <ListBoxItem x:Name="NavMap" Content=""/>
-                    <ListBoxItem x:Name="NavUsers" Content=""/>
+                    <ListBoxItem x:Name="NavIo" Content=""/>
+
+                    <ListBoxItem x:Name="NavGroupStorage" Content="" IsEnabled="False" Tag="group"/>
+                    <ListBoxItem x:Name="NavStorage" Content=""/>
                     <ListBoxItem x:Name="NavBackup" Content=""/>
-                    <ListBoxItem x:Name="NavNetwork" Content=""/>
-                    <ListBoxItem x:Name="NavAbout" Content=""/>
+
+                    <ListBoxItem x:Name="NavGroupAlarm" Content="" IsEnabled="False" Tag="group"/>
+                    <ListBoxItem x:Name="NavRules" Content=""/>
+                    <ListBoxItem x:Name="NavNotify" Content=""/>
+
+                    <ListBoxItem x:Name="NavGroupAdmin" Content="" IsEnabled="False" Tag="group"/>
+                    <ListBoxItem x:Name="NavUsers" Content=""/>
+                    <ListBoxItem x:Name="NavLicense" Content=""/>
                 </ListBox>
             </DockPanel>
         </Border>
@@ -61,74 +94,92 @@
             <!-- General -->
             <StackPanel x:Name="PageGeneral" AutomationProperties.AutomationId="SettingsPageGeneral">
                 <TextBlock x:Name="GeneralTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
-                <TextBlock x:Name="VersionLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                <TextBlock x:Name="VersionText" Margin="0,2,0,14" TextWrapping="Wrap"/>
-                <TextBlock x:Name="DataRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                <TextBlock x:Name="DataRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
-                <TextBlock x:Name="RecordingsRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                <TextBlock x:Name="RecordingsRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
-                <TextBlock x:Name="SnapshotsRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                <TextBlock x:Name="SnapshotsRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
-                <TextBlock x:Name="DataRootHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
 
-                <TextBlock x:Name="ShareIntroText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,14,0,0"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,6">
-                    <CheckBox x:Name="ShareEnabledBox" AutomationProperties.AutomationId="ShareEnabledBox"
-                              Content="" Foreground="White" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="SharePortLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                    <TextBox x:Name="SharePortBox" AutomationProperties.AutomationId="SharePortBox"
-                             Width="70" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <TextBlock x:Name="ShareBaseUrlLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                    <TextBox x:Name="ShareBaseUrlBox" AutomationProperties.AutomationId="ShareBaseUrlBox"
-                             Width="200" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <Button x:Name="ShareApplyButton" AutomationProperties.AutomationId="ShareApplyButton" ToolTip=""
-                            Content="" Click="OnApplyShareClicked" Margin="12,0,0,0" Padding="12,6"
-                            Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                </StackPanel>
-                <TextBlock x:Name="ShareServiceStatusText" AutomationProperties.AutomationId="ShareServiceStatusText"
-                           Foreground="#9FB8D8" TextWrapping="Wrap"/>
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="GeneralInfoSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="VersionLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="VersionText" Margin="0,2,0,14" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DataRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="DataRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="RecordingsRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="RecordingsRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="SnapshotsRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="SnapshotsRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DataRootHintText" Text=""
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
 
-                <CheckBox x:Name="OskToggleCheck" AutomationProperties.AutomationId="OskToggleCheck"
-                          Content="" Foreground="#EBF3FF"
-                          Margin="0,14,0,0" Checked="OnOskToggleChanged" Unchecked="OnOskToggleChanged"
-                          ToolTip=""/>
-                <TextBlock x:Name="LangLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="GeneralLocaleSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="LangLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <ComboBox x:Name="LangCombo" AutomationProperties.AutomationId="LangCombo"
+                                      Width="140" SelectionChanged="OnLangChanged"
+                                      Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                                <ComboBoxItem Content="" Tag="zh-Hant"/>
+                                <ComboBoxItem Content="" Tag="zh-Hans"/>
+                                <ComboBoxItem Content="" Tag="en"/>
+                            </ComboBox>
+                            <TextBlock x:Name="LangHintText" AutomationProperties.AutomationId="LangHintText"
+                                       VerticalAlignment="Center" Margin="10,0,0,0"
+                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        </StackPanel>
+                        <CheckBox x:Name="OskToggleCheck" AutomationProperties.AutomationId="OskToggleCheck"
+                                  Content="" Foreground="#EBF3FF"
+                                  Margin="0,14,0,0" Checked="OnOskToggleChanged" Unchecked="OnOskToggleChanged"
+                                  ToolTip=""/>
+                    </StackPanel>
+                </Border>
 
-                           FontSize="11" Margin="0,14,0,0"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <ComboBox x:Name="LangCombo" AutomationProperties.AutomationId="LangCombo"
-                              Width="140" SelectionChanged="OnLangChanged"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
-                        <ComboBoxItem Content="" Tag="zh-Hant"/>
-                        <ComboBoxItem Content="" Tag="zh-Hans"/>
-                        <ComboBoxItem Content="" Tag="en"/>
-                    </ComboBox>
-                    <TextBlock x:Name="LangHintText" AutomationProperties.AutomationId="LangHintText"
-                               VerticalAlignment="Center" Margin="10,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                </StackPanel>
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="GeneralDecodeSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="HwAccelLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <ComboBox x:Name="HwAccelCombo" AutomationProperties.AutomationId="HwAccelCombo"
+                                  Width="180" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                  SelectionChanged="OnHwAccelChanged"
+                                  Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                            <ComboBoxItem Content="off" Tag="off"/>
+                            <ComboBoxItem Content="auto" Tag="auto"/>
+                            <ComboBoxItem Content="d3d11va" Tag="d3d11va"/>
+                            <ComboBoxItem Content="cuda" Tag="cuda"/>
+                            <ComboBoxItem Content="dxva2" Tag="dxva2"/>
+                        </ComboBox>
+                        <TextBlock x:Name="HwAccelHintText" AutomationProperties.AutomationId="HwAccelHintText"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                                   Text=""/>
+                    </StackPanel>
+                </Border>
 
-                <TextBlock x:Name="HwAccelLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
-                           FontSize="11" Margin="0,14,0,0"/>
-                <ComboBox x:Name="HwAccelCombo" AutomationProperties.AutomationId="HwAccelCombo"
-                          Width="180" HorizontalAlignment="Left" Margin="0,6,0,0"
-                          SelectionChanged="OnHwAccelChanged"
-                          Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
-                    <ComboBoxItem Content="off" Tag="off"/>
-                    <ComboBoxItem Content="auto" Tag="auto"/>
-                    <ComboBoxItem Content="d3d11va" Tag="d3d11va"/>
-                    <ComboBoxItem Content="cuda" Tag="cuda"/>
-                    <ComboBoxItem Content="dxva2" Tag="dxva2"/>
-                </ComboBox>
-                <TextBlock x:Name="HwAccelHintText" AutomationProperties.AutomationId="HwAccelHintText"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
-                           Text=""/>
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="GeneralShareSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="ShareIntroText" Text=""
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,6">
+                            <CheckBox x:Name="ShareEnabledBox" AutomationProperties.AutomationId="ShareEnabledBox"
+                                      Content="" Foreground="White" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SharePortLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
+                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                            <TextBox x:Name="SharePortBox" AutomationProperties.AutomationId="SharePortBox"
+                                     Width="70" Margin="8,0,0,0" VerticalContentAlignment="Center"
+                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                            <TextBlock x:Name="ShareBaseUrlLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
+                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                            <TextBox x:Name="ShareBaseUrlBox" AutomationProperties.AutomationId="ShareBaseUrlBox"
+                                     Width="200" Margin="8,0,0,0" VerticalContentAlignment="Center"
+                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                            <Button x:Name="ShareApplyButton" AutomationProperties.AutomationId="ShareApplyButton" ToolTip=""
+                                    Content="" Click="OnApplyShareClicked" Margin="12,0,0,0" Padding="12,6"
+                                    Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+                        </StackPanel>
+                        <TextBlock x:Name="ShareServiceStatusText" AutomationProperties.AutomationId="ShareServiceStatusText"
+                                   Foreground="#9FB8D8" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- Storage -->
@@ -486,6 +537,45 @@
                                   Content="" Foreground="White" Margin="0,0,18,8"
                                   Checked="OnWallDisplayToggled" Unchecked="OnWallDisplayToggled"/>
                     </WrapPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="ScreenAssignmentSection">
+                    <TextBlock x:Name="ScreenAssignmentHeading" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,6"/>
+                    <TextBlock x:Name="ScreenAssignmentDesc" Text=""
+                               Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10"
+                               TextWrapping="Wrap"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="320"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="ScreenCenterLabel" Grid.Row="0" Grid.Column="0" Text=""
+                                   VerticalAlignment="Center" Margin="0,0,10,8"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="12"/>
+                        <ComboBox x:Name="ScreenCenterCombo" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8"
+                                  SelectionChanged="OnScreenAssignmentChanged"
+                                  AutomationProperties.AutomationId="ScreenCenterCombo"
+                                  Foreground="White" Background="#14243F" BorderBrush="#2A4A73" Padding="6,4"/>
+                        <TextBlock x:Name="ScreenPlaybackLabel" Grid.Row="1" Grid.Column="0" Text=""
+                                   VerticalAlignment="Center" Margin="0,0,10,8"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="12"/>
+                        <ComboBox x:Name="ScreenPlaybackCombo" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8"
+                                  SelectionChanged="OnScreenAssignmentChanged"
+                                  AutomationProperties.AutomationId="ScreenPlaybackCombo"
+                                  Foreground="White" Background="#14243F" BorderBrush="#2A4A73" Padding="6,4"/>
+                        <TextBlock x:Name="ScreenEMapLabel" Grid.Row="2" Grid.Column="0" Text=""
+                                   VerticalAlignment="Center" Margin="0,0,10,0"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="12"/>
+                        <ComboBox x:Name="ScreenEMapCombo" Grid.Row="2" Grid.Column="1"
+                                  SelectionChanged="OnScreenAssignmentChanged"
+                                  AutomationProperties.AutomationId="ScreenEMapCombo"
+                                  Foreground="White" Background="#14243F" BorderBrush="#2A4A73" Padding="6,4"/>
+                    </Grid>
                 </StackPanel>
 
                 <TextBlock x:Name="ToolsRecordingHeader" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,6"/>
@@ -1527,140 +1617,97 @@
             </StackPanel>
 
             <!-- Network (M305: embedded Web service toggle) -->
-            <StackPanel x:Name="PageNetwork" Visibility="Collapsed"
-                        AutomationProperties.AutomationId="SettingsPageNetwork">
-                <TextBlock x:Name="NetworkTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
-                <TextBlock x:Name="WebIntroText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
-                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                    <CheckBox x:Name="WebEnabledBox" AutomationProperties.AutomationId="WebEnabledBox"
-                              Content="" Foreground="{StaticResource Brand.TextDim}"/>
-                    <TextBlock x:Name="WebPortLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                    <TextBox x:Name="WebPortBox" AutomationProperties.AutomationId="WebPortBox"
-                             Width="80" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <Button x:Name="WebApplyButton" AutomationProperties.AutomationId="WebApplyButton" ToolTip=""
-                            Content="" Click="OnApplyWebClicked" Margin="12,0,0,0" Padding="12,6"
-                            Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                </StackPanel>
-                <TextBlock x:Name="WebServiceStatusText" AutomationProperties.AutomationId="WebServiceStatusText"
-                           Foreground="#9FB8D8" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                <CheckBox x:Name="WebAllowNoKeyBox" AutomationProperties.AutomationId="WebAllowNoKeyBox"
-                          Content="" Foreground="#EBF3FF" Margin="0,14,0,0"/>
-                <TextBlock x:Name="WebAllowNoKeyHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
-                           Margin="24,4,0,0"/>
+            <!-- System -->
+                        <StackPanel x:Name="PageSystem" Visibility="Collapsed"
+                        AutomationProperties.AutomationId="SettingsPageSystem">
+                <TextBlock x:Name="SystemTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
 
-                <CheckBox x:Name="WebAllowLanBox" AutomationProperties.AutomationId="WebAllowLanBox"
-                          Content="" Foreground="#EBF3FF" Margin="0,14,0,0"/>
-                <TextBlock x:Name="WebAllowLanHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
-                           Margin="24,4,0,0"/>
-                <TextBlock x:Name="WebAllowLanDeniedText" Text=""
-                           Foreground="#FFB36B" FontSize="11" TextWrapping="Wrap"
-                           Margin="24,4,0,0" Visibility="Collapsed"/>
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="WebSectionTitle" Text="Web / API" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="WebIntroText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <CheckBox x:Name="WebEnabledBox" AutomationProperties.AutomationId="WebEnabledBox" Content="" Foreground="{StaticResource Brand.TextDim}"/>
+                            <TextBlock x:Name="WebPortLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                            <TextBox x:Name="WebPortBox" AutomationProperties.AutomationId="WebPortBox" Width="72" Margin="6,0,0,0" Text="8080" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
+                            <CheckBox x:Name="WebAllowNoKeyBox" AutomationProperties.AutomationId="WebAllowNoKeyBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="16,0,0,0"/>
+                            <Button x:Name="WebApplyButton" AutomationProperties.AutomationId="WebApplyButton" Content="" Click="OnApplyWebClicked" Padding="12,4" Margin="12,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0" ToolTip=""/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <CheckBox x:Name="WebAllowLanBox" AutomationProperties.AutomationId="WebAllowLanBox" Content="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="WebAllowLanHintText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock x:Name="WebAllowLanDeniedText" AutomationProperties.AutomationId="WebAllowLanDeniedText" Text="" Foreground="#FFCC66" FontSize="11" Margin="0,4,0,0" Visibility="Collapsed" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="WebServiceStatusText" AutomationProperties.AutomationId="WebServiceStatusText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
 
-                <!-- QCTek CMS compatibility (M2c: NEMO server so QCC can manage this NVR) -->
-                <TextBlock x:Name="QctekSectionTitle" Text="" FontSize="13" FontWeight="Bold"
-                           Foreground="#EBF3FF" Margin="0,22,0,0"/>
-                <TextBlock x:Name="QctekIntroText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
-                           Margin="0,4,0,0"/>
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <CheckBox x:Name="QctekEnabledBox" AutomationProperties.AutomationId="QctekEnabledBox"
-                              Content="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="QctekPortLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                    <TextBox x:Name="QctekPortBox" AutomationProperties.AutomationId="QctekPortBox"
-                             Width="80" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <Button x:Name="QctekApplyButton" AutomationProperties.AutomationId="QctekApplyButton" ToolTip=""
-                            Content="" Click="OnApplyQctekClicked" Margin="12,0,0,0" Padding="12,6"
-                            Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                </StackPanel>
-                <TextBlock x:Name="QctekServiceStatusText" AutomationProperties.AutomationId="QctekServiceStatusText"
-                           Foreground="#9FB8D8" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <CheckBox x:Name="QctekAlarmEnabledBox" AutomationProperties.AutomationId="QctekAlarmEnabledBox"
-                              Content="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="QctekAlarmHostLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                    <TextBox x:Name="QctekAlarmHostBox" AutomationProperties.AutomationId="QctekAlarmHostBox"
-                             Width="160" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <TextBlock x:Name="QctekAlarmPortLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                    <TextBox x:Name="QctekAlarmPortBox" AutomationProperties.AutomationId="QctekAlarmPortBox"
-                             Width="80" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                </StackPanel>
-                <TextBlock x:Name="QctekAlarmStatusText" AutomationProperties.AutomationId="QctekAlarmStatusText"
-                           Foreground="#9FB8D8" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="QctekSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="QctekIntroText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <CheckBox x:Name="QctekEnabledBox" AutomationProperties.AutomationId="QctekEnabledBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="0,10,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock x:Name="QctekPortLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                            <TextBox x:Name="QctekPortBox" AutomationProperties.AutomationId="QctekPortBox" Width="72" Margin="6,0,0,0" Text="5170" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
+                            <TextBlock x:Name="QctekModelLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                            <ComboBox x:Name="QctekModelBox" AutomationProperties.AutomationId="QctekModelBox" Width="120" Margin="6,0,0,0" SelectedIndex="0" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                                <ComboBoxItem Content="QC8001"/>
+                                <ComboBoxItem Content="NVR8000"/>
+                            </ComboBox>
+                            <Button x:Name="QctekApplyButton" AutomationProperties.AutomationId="QctekApplyButton" Content="" Click="OnApplyQctekClicked" Padding="12,4" Margin="12,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0" ToolTip=""/>
+                        </StackPanel>
+                        <TextBlock x:Name="QctekModelDescText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="QctekStatusText" AutomationProperties.AutomationId="QctekStatusText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
 
-                <!-- NTP time sync (M305; engine M68) -->
-                <TextBlock x:Name="NtpSectionTitle" Text="" FontSize="13" FontWeight="Bold"
-                           Foreground="#EBF3FF" Margin="0,22,0,0"/>
-                <TextBlock x:Name="NtpIntroText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
-                           Margin="0,4,0,0"/>
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <CheckBox x:Name="NtpEnabledBox" AutomationProperties.AutomationId="NtpEnabledBox"
-                              Content="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="NtpServerLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                    <TextBox x:Name="NtpServerBox" AutomationProperties.AutomationId="NtpServerBox"
-                             Width="200" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <Button x:Name="NtpSyncButton" AutomationProperties.AutomationId="NtpSyncButton" ToolTip=""
-                            Content="" Click="OnNtpSyncClicked" Margin="12,0,0,0" Padding="12,6"
-                            Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                </StackPanel>
-                <TextBlock x:Name="NtpStatusText" AutomationProperties.AutomationId="NtpStatusText"
-                           Foreground="#9FB8D8" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                <TextBlock x:Name="NtpHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
-                           Margin="0,4,0,0"/>
-            </StackPanel>
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="NtpSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="NtpIntroText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <CheckBox x:Name="NtpEnabledBox" AutomationProperties.AutomationId="NtpEnabledBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="0,10,0,0"/>
+                        <CheckBox x:Name="NtpServeBox" AutomationProperties.AutomationId="NtpServeBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="0,6,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock x:Name="NtpUpstreamLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                            <TextBox x:Name="NtpServerBox" AutomationProperties.AutomationId="NtpServerBox" Width="240" Margin="6,0,0,0" Text="pool.ntp.org" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
+                            <TextBlock x:Name="NtpIntervalLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                            <TextBox x:Name="NtpIntervalBox" AutomationProperties.AutomationId="NtpIntervalBox" Width="52" Margin="6,0,0,0" Text="60" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
+                            <Button x:Name="NtpApplyButton" AutomationProperties.AutomationId="NtpApplyButton" Content="" Click="OnApplyNtpClicked" Padding="12,4" Margin="12,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0" ToolTip=""/>
+                            <Button x:Name="NtpSyncButton" AutomationProperties.AutomationId="NtpSyncButton" Content="" Click="OnNtpSyncClicked" Padding="12,4" Margin="8,0,0,0" Foreground="White" Background="#3A5A7A" BorderThickness="0" ToolTip=""/>
+                        </StackPanel>
+                        <TextBlock x:Name="NtpHintText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="NtpStatusText" AutomationProperties.AutomationId="NtpStatusText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
 
-            <!-- About -->
-            <StackPanel x:Name="PageAbout" Visibility="Collapsed">
-                <TextBlock x:Name="AboutTitle" Text="" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <TextBlock x:Name="AboutVersionText" TextWrapping="Wrap"
-                           Foreground="#EBF3FF" FontSize="12" Margin="0,0,0,2"/>
-                <TextBlock x:Name="AboutStorageLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
-                           FontSize="11" Margin="0,12,0,4"/>
-                <TextBlock x:Name="AboutDataText" TextWrapping="Wrap"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,2"/>
-                <TextBlock x:Name="AboutRecordingText" TextWrapping="Wrap"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,2"/>
-                <TextBlock x:Name="AboutSnapshotText" TextWrapping="Wrap"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,2"/>
-                <TextBlock x:Name="AboutMapText" TextWrapping="Wrap"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,2"/>
-                <CheckBox x:Name="AutoStartBox"
-                          AutomationProperties.AutomationId="AutoStartBox" Margin="0,14,0,0"
-                          Foreground="#EBF3FF" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged"/>
-                <TextBlock x:Name="AutoStartStatusText" TextWrapping="Wrap"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="24,4,0,0"/>
-                <TextBlock x:Name="AboutVersionNote" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,14,0,0"
-                           TextWrapping="Wrap"/>
-                <!-- Configuration export / import (settings migration) -->
-                <TextBlock x:Name="ConfigXferHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,22,0,6"/>
-                <TextBlock x:Name="ConfigXferDesc" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button x:Name="ConfigExportButton" AutomationProperties.AutomationId="ConfigExportButton" ToolTip=""
-                            Content="" Click="OnConfigExportClicked" Padding="14,8"
-                            Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                    <Button x:Name="ConfigImportButton" AutomationProperties.AutomationId="ConfigImportButton" ToolTip=""
-                            Content="" Click="OnConfigImportClicked" Padding="14,8" Margin="10,0,0,0"
-                            Foreground="White" Background="#5A4A2A" BorderThickness="0"/>
-                    <TextBlock x:Name="ConfigXferStatus" AutomationProperties.AutomationId="ConfigXferStatus"
-                               Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                </StackPanel>
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="ConfigXferHeading" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="ConfigXferDesc" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button x:Name="ConfigExportButton" AutomationProperties.AutomationId="ConfigExportButton" Content="" Click="OnConfigExportClicked" Padding="14,6" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+                            <Button x:Name="ConfigImportButton" AutomationProperties.AutomationId="ConfigImportButton" Content="" Click="OnConfigImportClicked" Padding="14,6" Margin="8,0,0,0" Foreground="White" Background="#5A6A82" BorderThickness="0"/>
+                            <TextBlock x:Name="ConfigXferStatus" AutomationProperties.AutomationId="ConfigXferStatus" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
 
+                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="AboutTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="AboutProduct" Text="HeliVMS" FontSize="16" FontWeight="SemiBold" Foreground="#EBF3FF"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock x:Name="VersionCaptionLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="AboutVersion" Text="" Foreground="White" FontSize="11"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CopyrightText" Text="? 2025-2026 Soundbox Co., Ltd.  All rights reserved." Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <CheckBox x:Name="AutoStartBox" AutomationProperties.AutomationId="AutoStartBox" Content="" Foreground="{StaticResource Brand.TextDim}" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged"/>
+                            <TextBlock x:Name="AutoStartHint" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
             </Grid>
         </ScrollViewer>

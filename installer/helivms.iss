@@ -34,7 +34,7 @@ SetupIconFile={#Root}\Assets\app.ico
 ; 預設裝給目前使用者（%LOCALAPPDATA%\Programs，不需要管理權）——安裝精靈不再詢問
 ; 「給我或所有使用者」。要每機安裝時用命令列 /ALLUSERS（此時才會要 UAC），
 ; 沒有 dialog 是刻意的：精靈裡一多這個問題，操作員就會多一次選錯的機會。
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -68,9 +68,55 @@ Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""HeliVMS Web
 ; 沒有這條規則時 Windows 防火牆常常吞掉回應，精靈的「搜尋」永遠是空的，
 ; 操作員只好逐台打 IP——正是這條規則要避免的。
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""HeliVMS ONVIF Discovery (UDP 3702)"" dir=in action=allow protocol=UDP localport=3702"; Flags: runhidden; Check: IsAdminInstallMode
+; 內建 TightVNC（GPL）供 QCC 遠端主機連線。隨安裝包部署；安裝失敗不阻斷 HeliVMS。
+; 使用隨包解開的 TightVNC 檔案安裝/設定服務（5555、防火牆、允許連線），避免 msiexec 靜默安裝卡住。
+; 安裝程式預設要求管理員權限（雙擊會跳 UAC），確保服務/登錄/防火牆可正確設定。
+Filename: "{app}\HeliVMS.App.exe"; Parameters: "--configure-vnc"; StatusMsg: "Configuring TightVNC for remote desktop..."; Flags: runhidden waituntilterminated; Check: ShouldConfigureTightVnc
 Filename: "{app}\HeliVMS.App.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""HeliVMS Web Console (TCP 5080)"""; Flags: runhidden; RunOnceId: "DelFirewall"
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""HeliVMS ONVIF Discovery (UDP 3702)"""; Flags: runhidden; RunOnceId: "DelDiscoveryRule"
 
+
+[Code]
+function TightVncInstalled: Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'SOFTWARE\TightVNC\Server')
+    or RegKeyExists(HKLM, 'SOFTWARE\WOW6432Node\TightVNC\Server')
+    or RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\tvnserver');
+end;
+
+function TightVncHasPassword: Boolean;
+var
+  V: String;
+begin
+  Result := RegQueryStringValue(HKLM, 'SOFTWARE\TightVNC\Server', 'Password', V) and (V <> '');
+  if not Result then
+    Result := RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\TightVNC\Server', 'Password', V) and (V <> '');
+end;
+
+function ShouldInstallTightVnc: Boolean;
+begin
+  Result := IsAdminInstallMode and (not TightVncInstalled);
+end;
+
+function ShouldConfigureTightVnc: Boolean;
+begin
+  Result := IsAdminInstallMode;
+end;
+
+function GetTightVncInstallArgs(Param: String): String;
+var
+  MsiPath: String;
+begin
+  MsiPath := ExpandConstant('{app}\Vnc\tightvnc-2.8.23-gpl-setup-64bit.msi');
+  // MSI fallback does not set plaintext VNC password. Post-install --configure-vnc writes
+  // QC-compatible TightVNC registry password bytes (REA evidence from QC InstallService.exe).
+  Result := '/i "' + MsiPath + '" /quiet /norestart ' +
+    'ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=1 ' +
+    'SET_RFBPORT=1 VALUE_OF_RFBPORT=5555 ' +
+    'SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 ' +
+    'SET_ALLOWLOOPBACK=1 VALUE_OF_ALLOWLOOPBACK=1 ' +
+    'SET_LOOPBACKONLY=1 VALUE_OF_LOOPBACKONLY=0';
+end;

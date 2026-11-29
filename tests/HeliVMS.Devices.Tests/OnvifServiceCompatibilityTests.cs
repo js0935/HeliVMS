@@ -583,6 +583,46 @@ public class OnvifServiceCompatibilityTests
     }
 
     [Fact]
+    public async Task GetSnapshotUri_設備回傳URI時正規化後回傳()
+    {
+        var handler = new ScriptedHandler((_, body) =>
+            body.Contains("GetCapabilities", StringComparison.Ordinal)
+                ? OnvifTestHttp.Soap(OnvifTestHttp.Capabilities(("Media", "http://192.168.1.64/onvif/Media")))
+                : body.Contains("GetSnapshotUri", StringComparison.Ordinal)
+                    ? OnvifTestHttp.Soap(OnvifTestHttp.SnapshotUri("http://camera-host/snapshot.jpg"))
+                    : OnvifTestHttp.Soap(OnvifTestHttp.StreamUri("rtsp://192.168.1.64/stream")));
+
+        using var service = new OnvifDeviceService(DeviceXAddr, null, null, handler, NoRetry);
+        var uri = await service.GetSnapshotUriAsync("Profile_1");
+
+        Assert.Equal("http://192.168.1.64/snapshot.jpg", uri);
+        var request = handler.Requests.Single(r => r.Body.Contains("GetSnapshotUri", StringComparison.Ordinal));
+        Assert.Contains("Profile_1", request.Body);
+    }
+
+    [Fact]
+    public async Task GetSnapshotUri_設備不支援或回傳空值時回傳null不猜測()
+    {
+        var unsupported = new ScriptedHandler((_, body) =>
+            body.Contains("GetCapabilities", StringComparison.Ordinal)
+                ? OnvifTestHttp.Soap(OnvifTestHttp.Capabilities(("Media", "http://192.168.1.64/onvif/Media")))
+                : OnvifTestHttp.Status(HttpStatusCode.InternalServerError, OnvifTestHttp.Fault("ter:ActionNotSupported", "no snapshot")));
+        using (var service = new OnvifDeviceService(DeviceXAddr, null, null, unsupported, NoRetry))
+        {
+            Assert.Null(await service.GetSnapshotUriAsync("Profile_1"));
+        }
+
+        var empty = new ScriptedHandler((_, body) =>
+            body.Contains("GetCapabilities", StringComparison.Ordinal)
+                ? OnvifTestHttp.Soap(OnvifTestHttp.Capabilities(("Media", "http://192.168.1.64/onvif/Media")))
+                : OnvifTestHttp.Soap(OnvifTestHttp.SnapshotUri("  ")));
+        using (var service = new OnvifDeviceService(DeviceXAddr, null, null, empty, NoRetry))
+        {
+            Assert.Null(await service.GetSnapshotUriAsync("Profile_1"));
+        }
+    }
+
+    [Fact]
     public async Task GetProfiles_EmptyProfileList_ReturnsEmpty()
     {
         var handler = new ScriptedHandler((_, body) =>

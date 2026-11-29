@@ -53,6 +53,10 @@ public sealed partial class OnvifDeviceService : IDisposable
     /// <summary>時鐘偏差是否已嘗試量測；避免認證持續失敗時反覆查詢設備時間。</summary>
     private bool _clockSkewResolved;
 
+    private string? _ptzProbeError;
+    private string? _ioProbeError;
+    private string? _eventProbeError;
+
     /// <summary>以設備 XAddr（慣例 http://ip/onvif/device_service）建立服務端點。</summary>
     public OnvifDeviceService(string deviceXAddr, string? username = null, string? password = null)
         : this(deviceXAddr, username, password, null, null)
@@ -140,6 +144,132 @@ public sealed partial class OnvifDeviceService : IDisposable
 
     /// <summary>設備是否具備 DeviceIO 能力（需先呼叫 <see cref="EnsureIoCapabilityAsync"/>）。</summary>
     public bool HasIo => !string.IsNullOrWhiteSpace(IoXAddr);
+
+    /// <summary>
+    /// 已探測到的能力/診斷事實快照。只回報已觀察到的結果；未探測欄位為 null，不代表不支援。
+    /// </summary>
+    public OnvifCapabilityDiagnostics CreateCapabilityDiagnosticsSnapshot() => new()
+    {
+        DeviceXAddr = DeviceXAddr,
+        MediaXAddr = MediaXAddr,
+        PtzXAddr = PtzXAddr,
+        IoXAddr = IoXAddr,
+        EventXAddr = EventXAddr,
+        HasPtz = PtzXAddr is null ? null : HasPtz,
+        HasIo = IoXAddr is null ? null : HasIo,
+        HasEvents = EventXAddr is null ? null : HasEvents,
+        WsSecurityMode = _wsSecurityMode.ToString(),
+        HttpAuthScheme = _httpChallenge?.Scheme,
+        ClockSkewResolved = _clockSkewResolved,
+        ClockSkewSeconds = _clockSkewResolved ? _clockSkew.TotalSeconds : null,
+        PtzProbeError = _ptzProbeError,
+        IoProbeError = _ioProbeError,
+        EventProbeError = _eventProbeError,
+    };
+
+    public OnvifCapabilityDiagnostics CreateCapabilityDiagnosticsSnapshot(
+        string? snapshotProfileToken,
+        string? snapshotUri,
+        string? snapshotProbeError) => new()
+    {
+        DeviceXAddr = DeviceXAddr,
+        MediaXAddr = MediaXAddr,
+        PtzXAddr = PtzXAddr,
+        IoXAddr = IoXAddr,
+        EventXAddr = EventXAddr,
+        HasPtz = PtzXAddr is null ? null : HasPtz,
+        HasIo = IoXAddr is null ? null : HasIo,
+        HasEvents = EventXAddr is null ? null : HasEvents,
+        WsSecurityMode = _wsSecurityMode.ToString(),
+        HttpAuthScheme = _httpChallenge?.Scheme,
+        ClockSkewResolved = _clockSkewResolved,
+        ClockSkewSeconds = _clockSkewResolved ? _clockSkew.TotalSeconds : null,
+        PtzProbeError = _ptzProbeError,
+        IoProbeError = _ioProbeError,
+        EventProbeError = _eventProbeError,
+        SnapshotProfileToken = snapshotProfileToken,
+        SnapshotUri = snapshotUri,
+        SnapshotProbeError = snapshotProbeError,
+    };
+
+    /// <summary>
+    /// 探測 PTZ/IO/Events 能力並回報診斷快照。探測失敗會記錄錯誤訊息，不會推測為不支援。
+    /// 若提供 snapshotProfileToken，會額外探測 GetSnapshotUri；僅在設備回傳 URI 時視為已取得快照位址。
+    /// </summary>
+    public async Task<OnvifCapabilityDiagnostics> ProbeCapabilityDiagnosticsAsync(
+        CancellationToken cancellationToken = default,
+        string? snapshotProfileToken = null)
+    {
+        await ProbeCapabilityAsync("PTZ", EnsurePtzCapabilityAsync, ex => _ptzProbeError = ex.Message, cancellationToken).ConfigureAwait(false);
+        await ProbeCapabilityAsync("IO", EnsureIoCapabilityAsync, ex => _ioProbeError = ex.Message, cancellationToken).ConfigureAwait(false);
+        await ProbeCapabilityAsync("Events", EnsureEventCapabilityAsync, ex => _eventProbeError = ex.Message, cancellationToken).ConfigureAwait(false);
+
+        string? snapshotUri = null;
+        string? snapshotError = null;
+        if (!string.IsNullOrWhiteSpace(snapshotProfileToken))
+        {
+            (snapshotUri, snapshotError) = await ProbeSnapshotUriAsync(snapshotProfileToken, cancellationToken).ConfigureAwait(false);
+        }
+
+        return CreateCapabilityDiagnosticsSnapshot(snapshotProfileToken, snapshotUri, snapshotError);
+    }
+
+    private async Task<(string? Uri, string? Error)> ProbeSnapshotUriAsync(string profileToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await EnsureMediaXAddrAsync(cancellationToken).ConfigureAwait(false);
+            var body = await PostAsync(
+                new XElement(Trt + "GetSnapshotUri",
+                    new XElement(Trt + "ProfileToken", profileToken)),
+                MediaXAddr,
+                TrtAction("GetSnapshotUri"), cancellationToken).ConfigureAwait(false);
+
+            var uri = DescendantAnyNs(body, "Uri");
+            if (uri is not null && !string.IsNullOrWhiteSpace(uri.Value))
+            {
+                return (NormalizeUriHost(uri.Value, DeviceXAddr), null);
+            }
+
+            return (null, null);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (OnvifException ex)
+        {
+            return (null, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            return (null, new OnvifException(OnvifErrorCode.BadResponse, $"Snapshot probe failed: {ex.Message}", ex).Message);
+        }
+    }
+
+    private static async Task ProbeCapabilityAsync(
+        string name,
+        Func<CancellationToken, Task> probe,
+        Action<OnvifException> setError,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await probe(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (OnvifException ex)
+        {
+            setError(ex);
+        }
+        catch (Exception ex)
+        {
+            setError(new OnvifException(OnvifErrorCode.BadResponse, $"{name} probe failed: {ex.Message}", ex));
+        }
+    }
 
     /// <summary>取得設備基本資訊與系統時間。</summary>
     public async Task<OnvifDeviceInfo> GetInfoAsync(CancellationToken cancellationToken = default)
@@ -365,6 +495,16 @@ public sealed partial class OnvifDeviceService : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// 取得指定 Profile 的快照 URI（ONVIF Media GetSnapshotUri）。
+    /// 僅在設備回傳非空 URI 時回傳正規化後的位址；設備不支援、回傳空值或發生錯誤時回傳 null，不猜測。
+    /// </summary>
+    public async Task<string?> GetSnapshotUriAsync(string profileToken, CancellationToken cancellationToken = default)
+    {
+        var (uri, _) = await ProbeSnapshotUriAsync(profileToken, cancellationToken).ConfigureAwait(false);
+        return uri;
+    }
+
     /// <summary>PTZ 能力解析診斷記錄（%TEMP%\helivms-onvif-ptz.log），供實機排查「不支援 PTZ」無線索時使用。</summary>
     internal static string PtzDiagnosticLogPath { get; } =
         Path.Combine(Path.GetTempPath(), "helivms-onvif-ptz.log");
@@ -481,6 +621,7 @@ public sealed partial class OnvifDeviceService : IDisposable
             }
 
             PtzXAddr = xAddr ?? string.Empty;
+            _ptzProbeError = null;
 
             // 僅有 XAddr 並不足以證明 PTZ 可用：部分實機（實測 VIVOTEK SD9368-EHL FW 1.2201.35.01）
             // 會宣告 PTZ 服務，卻對所有 PTZ 動作回 ter:Namespace。此處實際驗證一次，
@@ -488,6 +629,7 @@ public sealed partial class OnvifDeviceService : IDisposable
             if (PtzXAddr.Length > 0 && !await VerifyPtzEndpointAsync(PtzXAddr, cancellationToken))
             {
                 LogPtz($"verify failed at {PtzXAddr} -> HasPtz=false");
+                _ptzProbeError = "PTZ endpoint verification failed.";
                 PtzXAddr = string.Empty;
             }
             else
@@ -826,6 +968,7 @@ public sealed partial class OnvifDeviceService : IDisposable
             }
 
             IoXAddr = xAddr ?? string.Empty;
+            _ioProbeError = null;
         }
         finally
         {

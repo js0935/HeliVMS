@@ -163,8 +163,12 @@ public partial class SettingsWindow : Window
     /// <summary>載入／回拋同步勾選時壓住 <c>Checked</c> 事件，避免把讀到的值再寫回去。</summary>
     private bool _suppressWallDisplay;
 
+    private readonly Dictionary<ComboBox, string> _screenAssignmentBoxes = [];
+    private bool _suppressScreenAssignment;
+
     /// <summary>切換錄影磁碟時通知主視窗立即套用（重建錄影工作階段）。</summary>
     private readonly Action<string>? _recordingsRootChanged;
+    private readonly Action<string, string>? _screenAssignmentChanged;
 
     private bool _suppressAuthToggle;
 
@@ -182,7 +186,8 @@ public partial class SettingsWindow : Window
         QctekCompatHost? qctekHost = null,
         NetworkPortCoordinator? networkHost = null,
         IPlaybackRecordingFinalizer? playbackFinalizer = null,
-        IWallDisplayOptions? wallDisplay = null)
+        IWallDisplayOptions? wallDisplay = null,
+        Action<string, string>? screenAssignmentChanged = null)
     {
         _store = store;
         _dataRoot = dataRoot;
@@ -214,6 +219,7 @@ public partial class SettingsWindow : Window
         // 由主視窗傳入：攝影機／頻道管理異動後立即請主視窗重載監看區。
         _channelsChanged = channelsChanged;
         _recordingsRootChanged = recordingsRootChanged;
+        _screenAssignmentChanged = screenAssignmentChanged;
         _offsite = new OffsiteReplicationRepository(store);
 
         InitializeComponent();
@@ -274,6 +280,7 @@ public partial class SettingsWindow : Window
         ReloadHwAccel();
         ApplyI18n();
         SetupWallDisplay();
+        SetupScreenAssignments();
         ReloadTools();
 
         FillAbout();
@@ -287,11 +294,13 @@ public partial class SettingsWindow : Window
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
         var informational = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AboutVersionText.Text = $"HeliVMS {informational ?? version}";
-        AboutDataText.Text = string.Format(Localizer.T("Settings.AboutData"), _dataRoot);
-        AboutRecordingText.Text = string.Format(Localizer.T("Settings.AboutRecording"), _recordingsRoot);
-        AboutSnapshotText.Text = string.Format(Localizer.T("Settings.AboutSnapshot"), _snapshotsRoot);
-        AboutMapText.Text = string.Format(Localizer.T("Settings.AboutMap"), _mapsRoot);
+        var aboutVer = $"HeliVMS {informational ?? version}";
+        if (AboutVersion is not null) AboutVersion.Text = aboutVer;
+        if (AboutProduct is not null) AboutProduct.ToolTip = aboutVer;
+        // merged into system page
+
+
+
 
         FillAutoStart();
     }
@@ -311,22 +320,19 @@ public partial class SettingsWindow : Window
         {
             AutoStartBox.IsEnabled = false;
             AutoStartBox.IsChecked = false;
-            AutoStartStatusText.Text = Localizer.T("Settings.AutoStartUnavailable");
+            AutoStartHint.Text = Localizer.T("Settings.AutoStartUnavailable");
             return;
         }
 
         try
         {
             AutoStartBox.IsChecked = NewAutoStart().IsEnabled();
-            AutoStartStatusText.Text = AutoStartBox.IsChecked == true
-                ? Localizer.T("Settings.AutoStartOn")
-                : Localizer.T("Settings.AutoStartOff");
+            AutoStartHint.Text = AutoStartBox.IsChecked == true ? Localizer.T("Settings.AutoStartOn") : Localizer.T("Settings.AutoStartOff");
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException)
         {
             AutoStartBox.IsEnabled = false;
-            AutoStartStatusText.Text = string.Format(
-                Localizer.T("Settings.AutoStartFailed"), ex.Message);
+            AutoStartHint.Text = string.Format(Localizer.T("Settings.AutoStartFailed"), ex.Message);
         }
     }
 
@@ -338,16 +344,13 @@ public partial class SettingsWindow : Window
         try
         {
             NewAutoStart().SetEnabled(AutoStartBox.IsChecked == true);
-            AutoStartStatusText.Text = AutoStartBox.IsChecked == true
-                ? Localizer.T("Settings.AutoStartOn")
-                : Localizer.T("Settings.AutoStartOff");
+            AutoStartHint.Text = AutoStartBox.IsChecked == true ? Localizer.T("Settings.AutoStartOn") : Localizer.T("Settings.AutoStartOff");
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException)
         {
             // 回復勾選狀態：畫面顯示的必須是實際生效的設定，否則使用者會以為已啟用。
             AutoStartBox.IsChecked = !AutoStartBox.IsChecked;
-            AutoStartStatusText.Text = string.Format(
-                Localizer.T("Settings.AutoStartFailed"), ex.Message);
+            AutoStartHint.Text = string.Format(Localizer.T("Settings.AutoStartFailed"), ex.Message);
         }
     }
 
@@ -358,6 +361,11 @@ public partial class SettingsWindow : Window
 
         // 導航
         NavHeading.Text = Localizer.T("Settings.NavHeading");
+        NavGroupGeneral.Content = Localizer.T("Settings.NavGroupGeneral");
+        NavGroupDevices.Content = Localizer.T("Settings.NavGroupDevices");
+        NavGroupStorage.Content = Localizer.T("Settings.NavGroupStorage");
+        NavGroupAlarm.Content = Localizer.T("Settings.NavGroupAlarm");
+        NavGroupAdmin.Content = Localizer.T("Settings.NavGroupAdmin");
         NavGeneral.Content = Localizer.T("Settings.NavGeneral");
         NavDevices.Content = Localizer.T("Settings.NavDevices");
         NavStorage.Content = Localizer.T("Settings.NavStorage");
@@ -369,11 +377,15 @@ public partial class SettingsWindow : Window
         NavMap.Content = Localizer.T("Settings.NavMap");
         NavUsers.Content = Localizer.T("Settings.NavUsers");
         NavBackup.Content = Localizer.T("Settings.NavBackup");
-        NavNetwork.Content = Localizer.T("Settings.NavNetwork");
-        NavAbout.Content = Localizer.T("Settings.NavAbout");
+        NavSystem.Content = Localizer.T("Settings.SystemTitle");
 
         // 一般
+        SystemTitle.Text = Localizer.T("Settings.SystemTitle");
         GeneralTitle.Text = Localizer.T("Settings.GeneralTitle");
+        GeneralInfoSectionTitle.Text = Localizer.T("Settings.GeneralInfoSection");
+        GeneralLocaleSectionTitle.Text = Localizer.T("Settings.GeneralLocaleSection");
+        GeneralDecodeSectionTitle.Text = Localizer.T("Settings.GeneralDecodeSection");
+        GeneralShareSectionTitle.Text = Localizer.T("Settings.GeneralShareSection");
         VersionLabel.Text = Localizer.T("Settings.VersionLabel");
         DataRootLabel.Text = Localizer.T("Settings.DataRootLabel");
         RecordingsRootLabel.Text = Localizer.T("Settings.RecordingsRootLabel");
@@ -397,12 +409,12 @@ public partial class SettingsWindow : Window
         HwAccelHintText.Text = Localizer.T("Settings.HwAccelHint");
 
         // 網路
-        NetworkTitle.Text = Localizer.T("Settings.NetworkTitle");
+        WebSectionTitle.Text = Localizer.T("Settings.WebSectionTitle");
         WebIntroText.Text = Localizer.T("Settings.WebIntroText");
         WebEnabledBox.Content = Localizer.T("Settings.WebEnabled");
         WebPortLabel.Text = Localizer.T("Settings.WebPortLabel");
         WebAllowNoKeyBox.Content = Localizer.T("Settings.WebAllowNoKey");
-        WebAllowNoKeyHintText.Text = Localizer.T("Settings.WebAllowNoKeyHint");
+        if (FindName("WebAllowNoKeyHintText") is System.Windows.Controls.TextBlock wanh) wanh.Text = Localizer.T("Settings.WebAllowNoKeyHint");
         WebAllowLanBox.Content = Localizer.T("Settings.WebAllowLan");
         WebAllowLanHintText.Text = Localizer.T("Settings.WebAllowLanHint");
         ShowLanDenial(WebBindPolicy.Resolve(
@@ -416,16 +428,16 @@ public partial class SettingsWindow : Window
         QctekPortLabel.Text = Localizer.T("Settings.QctekPortLabel");
         QctekApplyButton.Content = Localizer.T("Settings.Apply");
         QctekApplyButton.ToolTip = Localizer.T("Settings.QctekApplyTip");
-        QctekAlarmEnabledBox.Content = Localizer.T("Settings.QctekAlarmEnabled");
-        QctekAlarmHostLabel.Text = Localizer.T("Settings.QctekAlarmHostLabel");
-        QctekAlarmPortLabel.Text = Localizer.T("Settings.QctekAlarmPortLabel");
+
+
+
         NtpSectionTitle.Text = Localizer.T("Settings.NtpSectionTitle");
         NtpIntroText.Text = Localizer.T("Settings.NtpIntroText");
         NtpEnabledBox.Content = Localizer.T("Settings.NtpEnabled");
-        NtpServerLabel.Text = Localizer.T("Settings.NtpServerLabel");
+        NtpUpstreamLabel.Text = Localizer.T("Settings.NtpServerLabel");
         NtpSyncButton.Content = Localizer.T("Settings.NtpSyncNow");
         NtpSyncButton.ToolTip = Localizer.T("Settings.NtpSyncTip");
-        NtpHintText.Text = Localizer.T("Settings.NtpHint");
+
 
         // 儲存
         StorageTitle.Text = Localizer.T("Settings.StorageTitle");
@@ -539,6 +551,12 @@ public partial class SettingsWindow : Window
         WallSecondScreenCheck.ToolTip = Localizer.T("Main.MirrorTip");
         WallAiOverlayCheck.Content = Localizer.T("Main.AiOverlay");
         WallAiOverlayCheck.ToolTip = Localizer.T("Main.AiOverlayTip");
+        ScreenAssignmentHeading.Text = Localizer.T("Settings.ScreenAssignmentHeading");
+        ScreenAssignmentDesc.Text = Localizer.T("Settings.ScreenAssignmentDesc");
+        ScreenCenterLabel.Text = Localizer.T("Settings.ScreenCenter");
+        ScreenPlaybackLabel.Text = Localizer.T("Settings.ScreenPlayback");
+        ScreenEMapLabel.Text = Localizer.T("Settings.ScreenEMap");
+        ReloadScreenAssignmentOptions();
 
         TamperHeading.Text = Localizer.T("Settings.TamperHeading");
         TamperEnabledBox.Content = Localizer.T("Settings.TamperEnabled");
@@ -926,8 +944,8 @@ public partial class SettingsWindow : Window
 
         // 關於
         AboutTitle.Text = Localizer.T("Settings.AboutTitle");
-        AboutStorageLabel.Text = Localizer.T("Settings.AboutStorageLabel");
-        AboutVersionNote.Text = Localizer.T("Settings.AboutVersionNote");
+
+
 
         // 授權閘門的說明文字會依語言改寫，須最後重套（否則停留在上一種語言）。
         ApplyLicenseVisibility(new LicenseUiGate(_store));
@@ -1017,6 +1035,17 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // Group headers are disabled separators; ignore accidental selection.
+        if (!item.IsEnabled)
+        {
+            var fallback = SettingsNav.Items.OfType<ListBoxItem>().FirstOrDefault(i => i.IsEnabled);
+            if (fallback is not null)
+            {
+                SettingsNav.SelectedItem = fallback;
+            }
+            return;
+        }
+
         var visible = item.Content as string ?? string.Empty;
         PageGeneral.Visibility = visible == Localizer.T("Settings.NavGeneral") ? Visibility.Visible : Visibility.Collapsed;
         PageDevices.Visibility = visible == Localizer.T("Settings.NavDevices") ? Visibility.Visible : Visibility.Collapsed;
@@ -1029,8 +1058,7 @@ public partial class SettingsWindow : Window
         PageMap.Visibility = visible == Localizer.T("Settings.NavMap") ? Visibility.Visible : Visibility.Collapsed;
         PageUsers.Visibility = visible == Localizer.T("Settings.NavUsers") ? Visibility.Visible : Visibility.Collapsed;
         PageBackup.Visibility = visible == Localizer.T("Settings.NavBackup") ? Visibility.Visible : Visibility.Collapsed;
-        PageNetwork.Visibility = visible == Localizer.T("Settings.NavNetwork") ? Visibility.Visible : Visibility.Collapsed;
-        PageAbout.Visibility = visible == Localizer.T("Settings.NavAbout") ? Visibility.Visible : Visibility.Collapsed;
+        PageSystem.Visibility = visible == Localizer.T("Settings.SystemTitle") ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>從設定中心開啟攝影機管理（與主視窗共用同一顆視窗；僅 admin）。</summary>
@@ -1267,13 +1295,13 @@ public partial class SettingsWindow : Window
         QctekEnabledBox.IsChecked = _settings.Get(QctekCompatHost.EnabledKey) == "1";
         QctekPortBox.Text = _settings.Get(QctekCompatHost.PortKey)
             ?? QctekCompatHost.DefaultPort.ToString(CultureInfo.InvariantCulture);
-        QctekAlarmEnabledBox.IsChecked = _settings.Get(QctekCompatHost.AlarmEnabledKey) == "1";
-        QctekAlarmHostBox.Text = _settings.Get(QctekCompatHost.AlarmHostKey) ?? string.Empty;
-        QctekAlarmPortBox.Text = _settings.Get(QctekCompatHost.AlarmPortKey) ?? string.Empty;
-        QctekServiceStatusText.Text = _qctekHost?.IsRunning == true
+        var _qae = _settings.Get(QctekCompatHost.AlarmEnabledKey) == "1";
+        var _qah = _settings.Get(QctekCompatHost.AlarmHostKey) ?? string.Empty;
+        var _qap = _settings.Get(QctekCompatHost.AlarmPortKey) ?? string.Empty;
+        QctekStatusText.Text = _qctekHost?.IsRunning == true
             ? string.Format(Localizer.T("Settings.QctekRunning"), _qctekHost.Port)
             : Localizer.T("Settings.QctekStopped");
-        QctekAlarmStatusText.Text = AlarmStatusText();
+        /* alarm status merged */
 
         NtpEnabledBox.IsChecked = _settings.Get(NtpSync.EnabledKey) == "1";
         NtpServerBox.Text = NtpSync.ReadServer(_settings);
@@ -1310,8 +1338,8 @@ public partial class SettingsWindow : Window
             // 「Web」那一條會讓另一條繼續寫著舊的埠或「已停止」。
             var result = _network.Apply(_settings);
             WebServiceStatusText.Text = result.Web;
-            QctekServiceStatusText.Text = result.Qctek;
-            QctekAlarmStatusText.Text = AlarmStatusText();
+            QctekStatusText.Text = result.Qctek;
+            /* alarm status merged */
             return;
         }
 
@@ -1357,18 +1385,18 @@ public partial class SettingsWindow : Window
     {
         if (!int.TryParse(QctekPortBox.Text, out var port) || port is <= 0 or > 65535)
         {
-            QctekServiceStatusText.Text = Localizer.T("Settings.QctekPortInvalid");
+            QctekStatusText.Text = Localizer.T("Settings.QctekPortInvalid");
             return;
         }
 
-        var alarmEnabled = QctekAlarmEnabledBox.IsChecked == true;
-        var alarmHost = QctekAlarmHostBox.Text.Trim();
+        var alarmEnabled = _settings.Get(QctekCompatHost.AlarmEnabledKey) == "1";
+        var alarmHost = _settings.Get(QctekCompatHost.AlarmHostKey) ?? string.Empty;
         if (alarmEnabled
             && (alarmHost.Length == 0
-                || !int.TryParse(QctekAlarmPortBox.Text, out var alarmPort)
+                || !int.TryParse(_settings.Get(QctekCompatHost.AlarmPortKey) ?? "", out var alarmPort)
                 || alarmPort is <= 0 or > 65535))
         {
-            QctekAlarmStatusText.Text = Localizer.T("Settings.QctekAlarmInvalid");
+            QctekStatusText.Text = Localizer.T("Settings.QctekAlarmInvalid");
             return;
         }
 
@@ -1376,7 +1404,7 @@ public partial class SettingsWindow : Window
         _settings.Set(QctekCompatHost.PortKey, port.ToString(CultureInfo.InvariantCulture));
         _settings.Set(QctekCompatHost.AlarmEnabledKey, alarmEnabled ? "1" : "0");
         _settings.Set(QctekCompatHost.AlarmHostKey, alarmHost);
-        _settings.Set(QctekCompatHost.AlarmPortKey, QctekAlarmPortBox.Text.Trim());
+        _settings.Set(QctekCompatHost.AlarmPortKey, _settings.Get(QctekCompatHost.AlarmPortKey) ?? string.Empty);
 
         if (_network is not null)
         {
@@ -1384,22 +1412,31 @@ public partial class SettingsWindow : Window
             // 這時順序（誰先讓出公開埠）比個別套用重要。兩條狀態列一起刷新。
             var result = _network.Apply(_settings);
             WebServiceStatusText.Text = result.Web;
-            QctekServiceStatusText.Text = result.Qctek;
-            QctekAlarmStatusText.Text = AlarmStatusText();
+            QctekStatusText.Text = result.Qctek;
+            /* alarm status merged */
             return;
         }
 
         if (_qctekHost is null)
         {
-            QctekServiceStatusText.Text = Localizer.T("Settings.QctekSavedNextStart");
-            QctekAlarmStatusText.Text = Localizer.T("Settings.QctekSavedNextStart");
+            QctekStatusText.Text = Localizer.T("Settings.QctekSavedNextStart");
+            /* alarm status merged */
         }
         else
         {
-            QctekServiceStatusText.Text = _qctekHost.ApplySettings(_settings);
-            QctekAlarmStatusText.Text = AlarmStatusText();
+            QctekStatusText.Text = _qctekHost.ApplySettings(_settings);
+            /* alarm status merged */
         }
     }
+
+    private void OnApplyNtpClicked(object sender, RoutedEventArgs e)
+    {
+        _settings.Set(NtpSync.EnabledKey, NtpEnabledBox.IsChecked == true ? "1" : "0");
+        _settings.Set(NtpSync.ServerKey, NtpServerBox.Text.Trim());
+        NtpStatusText.Text = Localizer.T("Settings.Saved");
+    }
+
+    private void OnNtpSyncNowClicked(object sender, RoutedEventArgs e) => OnNtpSyncClicked(sender, e);
 
     /// <summary>立即向 NTP 伺服器對時：查詢、記錄，並盡力校正系統時鐘（M305）。</summary>
     private async void OnNtpSyncClicked(object sender, RoutedEventArgs e)
@@ -5305,6 +5342,86 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void SetupScreenAssignments()
+    {
+        _screenAssignmentBoxes[ScreenCenterCombo] = ScreenAssignment.CenterKey;
+        _screenAssignmentBoxes[ScreenPlaybackCombo] = ScreenAssignment.PlaybackKey;
+        _screenAssignmentBoxes[ScreenEMapCombo] = ScreenAssignment.EMapKey;
+        ReloadScreenAssignmentOptions();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => OnDisplaySettingsChanged(sender, e)));
+            return;
+        }
+
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        ReloadScreenAssignmentOptions();
+    }
+
+    /// <summary>
+    /// 重建螢幕選項並回填已儲存值。語言切換時標籤要更新，螢幕拔插後選項也可能變動；
+    /// 找不到已儲存裝置時退回主螢幕（避免指到不存在的螢幕）。
+    /// </summary>
+    private void ReloadScreenAssignmentOptions()
+    {
+        if (_screenAssignmentBoxes.Count == 0)
+        {
+            return;
+        }
+
+        _suppressScreenAssignment = true;
+        try
+        {
+            var options = ScreenAssignment.ListOptions();
+            foreach (var (combo, key) in _screenAssignmentBoxes)
+            {
+                var saved = _settings.Get(key);
+                combo.Items.Clear();
+                ComboBoxItem? selected = null;
+                foreach (var option in options)
+                {
+                    var item = new ComboBoxItem { Content = option.Label, Tag = option.Value };
+                    combo.Items.Add(item);
+                    if (string.Equals(option.Value, saved, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selected = item;
+                    }
+                }
+
+                combo.SelectedItem = selected
+                    ?? combo.Items.OfType<ComboBoxItem>()
+                        .FirstOrDefault(i => string.Equals(i.Tag as string, ScreenAssignment.PrimaryValue, StringComparison.Ordinal));
+            }
+        }
+        finally
+        {
+            _suppressScreenAssignment = false;
+        }
+    }
+
+    private void OnScreenAssignmentChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressScreenAssignment
+            || sender is not ComboBox combo
+            || !_screenAssignmentBoxes.TryGetValue(combo, out var key)
+            || combo.SelectedItem is not ComboBoxItem { Tag: string value })
+        {
+            return;
+        }
+
+        _settings.Set(key, value);
+        _screenAssignmentChanged?.Invoke(key, value);
+    }
+
     private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Escape)
@@ -5316,6 +5433,7 @@ public partial class SettingsWindow : Window
     /// <summary>關窗時停掉 IO 即時狀態的節拍：設定中心可能開很久，計時器不留著空轉。</summary>
     protected override void OnClosed(EventArgs e)
     {
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _ioStateTimer.Stop();
         base.OnClosed(e);
     }

@@ -105,6 +105,35 @@ public static class QctekProbeMiddleware
 
         if (QctekSupportBin.IsSupportBinPath(path))
         {
+            // /QCBackupSystem.bin 在真機需要 Basic admin 授權（401 無憑證）。
+            // 只對備份端點加授權：狀態/清單端點 QCC 以 QCHTMLGET 無認證輪詢，
+            // 誤加授權會讓它們回 401 後無限重試。授權順序與帳號寫入一致：
+            // 先授權再產生回應。
+            if (path.Equals("/QCBackupSystem.bin", StringComparison.OrdinalIgnoreCase))
+            {
+                var accountService = context.RequestServices.GetService(typeof(QctekAccountService))
+                    as QctekAccountService;
+                if (accountService is null)
+                {
+                    Diag($"[WEB] -> 500 {path}（QctekAccountService 未註冊）");
+                    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                    context.Response.Headers["Server"] = QctekHttpResponder.ProductName;
+                    context.Response.Headers["Connection"] = "close";
+                    return;
+                }
+
+                var auth = accountService.AuthorizeAdmin(authorization, request.QueryString.Value);
+                Diag($"[WEB] -> {(auth.Status == QctekAccountStatus.Ok ? 200 : (int)auth.Status)} {path} " +
+                     $"action=backup auth={auth.AuthSource} {auth.Detail}");
+                if (auth.Status != QctekAccountStatus.Ok)
+                {
+                    context.Response.StatusCode = (int)auth.Status;
+                    context.Response.Headers["Server"] = QctekHttpResponder.ProductName;
+                    context.Response.Headers["Connection"] = "close";
+                    return;
+                }
+            }
+
             var channels0 = context.RequestServices.GetService(typeof(ChannelRepository)) as ChannelRepository;
             var configuration0 = context.RequestServices.GetService(typeof(IConfiguration)) as IConfiguration;
             var channelList = channels0?.List() ?? [];
@@ -124,7 +153,12 @@ public static class QctekProbeMiddleware
             var bin = QctekHttpResponder.BuildBinaryBody(path, binContext);
             if (bin is { } payload)
             {
-                Diag($"[WEB] -> 200 {payload.ContentType} {payload.Body.Length} bytes（QCTek 支援端點）");
+                // 備份已在上面授權並記錄；其餘支援端點維持原本的 200 診斷。
+                if (!path.Equals("/QCBackupSystem.bin", StringComparison.OrdinalIgnoreCase))
+                {
+                    Diag($"[WEB] -> 200 {payload.ContentType} {payload.Body.Length} bytes（QCTek 支援端點）");
+                }
+
                 context.Response.StatusCode = StatusCodes.Status200OK;
                 context.Response.ContentType = payload.ContentType;
                 context.Response.Headers["Server"] = QctekHttpResponder.ProductName;

@@ -29,7 +29,7 @@ public sealed class WebServiceContractTests
         var xaml = SourceContract.Read(SettingsXaml);
         foreach (var element in new[]
                  {
-                     "NavNetwork", "PageNetwork", "WebEnabledBox", "WebPortBox",
+                     "NavSystem", "PageSystem", "WebEnabledBox", "WebPortBox",
                      "WebAllowNoKeyBox", "WebApplyButton", "WebServiceStatusText",
                  })
         {
@@ -40,7 +40,7 @@ public sealed class WebServiceContractTests
 
         var nav = SourceContract.BodyOf(SourceContract.Read(SettingsCode), "OnNavChanged");
         Assert.NotEqual(string.Empty, nav);
-        Assert.Contains("PageNetwork.Visibility", nav);
+        Assert.Contains("PageSystem.Visibility", nav);
     }
 
     [Fact]

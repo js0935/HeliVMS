@@ -30,22 +30,80 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
 {
     private readonly Process _process;
     private readonly string _source;
-    private readonly Task _stderrDrain;
+    private Task _stderrDrain = Task.CompletedTask;
     private readonly QctekUdpAudio? _audio;
+    private readonly object _diagLock = new();
+    private readonly List<string> _stderrLines = new(4);
+    private volatile string? _terminalDetail;
 
-    private QctekLiveStreamSource(Process process, string source, Task stderrDrain, QctekUdpAudio? audio)
+    private QctekLiveStreamSource(Process process, string source, QctekUdpAudio? audio)
     {
         _process = process;
         _source = source;
-        _stderrDrain = stderrDrain;
         _audio = audio;
         Output = process.StandardOutput.BaseStream;
     }
+
+    private void AttachDrain(Task drain) => _stderrDrain = drain;
 
     public Stream Output { get; }
 
     /// <summary>音訊來源；沒有麥克風或操作員沒打開收音時是 <c>null</c>。</summary>
     public IQctekLiveAudio? Audio => _audio;
+
+    /// <inheritdoc />
+    public string? DiagnosticDetail => BuildDiagnosticDetail();
+
+    private string? BuildDiagnosticDetail()
+    {
+        var terminal = _terminalDetail;
+        if (!string.IsNullOrWhiteSpace(terminal))
+        {
+            return terminal;
+        }
+
+        string[] lines;
+        lock (_diagLock)
+        {
+            lines = _stderrLines.Count == 0 ? Array.Empty<string>() : _stderrLines.ToArray();
+        }
+
+        if (lines.Length == 0)
+        {
+            return _process.HasExited ? $"exit={_process.ExitCode}" : null;
+        }
+
+        var detail = string.Join(" | ", lines);
+        return _process.HasExited ? $"exit={_process.ExitCode} stderr={detail}" : $"stderr={detail}";
+    }
+
+    private void RecordStderr(string line)
+    {
+        var redacted = RtspUri.RedactText(line).Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (redacted.Length == 0)
+        {
+            return;
+        }
+
+        lock (_diagLock)
+        {
+            if (_stderrLines.Count < 4)
+            {
+                _stderrLines.Add(redacted);
+            }
+        }
+    }
+
+    private void RecordTerminal(string detail)
+    {
+        var redacted = RtspUri.RedactText(detail).Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (redacted.Length == 0)
+        {
+            return;
+        }
+
+        _terminalDetail = redacted;
+    }
 
     /// <summary>
     /// 啟動 ffmpeg；啟動失敗（ffmpeg 不在、行程起不來）回 <c>null</c>——呼叫端會對
@@ -63,11 +121,16 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
     /// ffprobe 的 <c>codec_name</c>；非 H.264 時 <see cref="QctekSourceArguments.Build"/>
     /// 會改為即時轉碼，否則 <c>-f h264</c> muxer 直接結束、畫面永遠是黑的。
     /// </param>
+    /// <param name="seekSeconds">
+    /// 錄影檔來源的段內起始偏移（<c>-ss</c>，輸入端索引快轉）。僅回放跳轉使用；
+    /// 即時來源保持 0。
+    /// </param>
     public static QctekLiveStreamSource? TryOpen(
         string url,
         Action<string>? log,
         bool withAudio = false,
-        string? videoCodec = null)
+        string? videoCodec = null,
+        double seekSeconds = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         var safe = RtspUri.Redact(url);
@@ -107,8 +170,8 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
         };
 
         // 引數由 Qctek 專案的純函式組出（即時影像與遠端回放共用；檔案來源會加 -re，
-        // 且 -re 必須在 -i 之前——見 QctekSourceArguments）。
-        foreach (var argument in QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec))
+        // 且 -re 必須在 -i 之前——見 QctekSourceArguments）。回放跳轉的 -ss 也在 -i 之前。
+        foreach (var argument in QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds))
         {
             psi.ArgumentList.Add(argument);
         }
@@ -125,11 +188,12 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
 
             // stderr 的 pipe 必須持續讀掉：塞滿（64 KB）會讓 ffmpeg 卡在寫入，
             // 症狀是「行程在跑但永遠沒有輸出」。loglevel error 讓流量很小。
-            // 前兩行一定要寫進診斷日誌：攝影機層的失敗（401、連不上、找不到串流）
+            // 前幾行一定要寫進診斷日誌：攝影機層的失敗（401、連不上、找不到串流）
             // 只出現在 stderr；不記的話症狀是「來源已啟動、狀態幀一直 0x8004、
             // 日誌乾淨」——CMS 回報「有連線、沒畫面」時最難查的就是這一種。
-            // 只記前兩行：來源每 5 秒重試一次，全記會把 512 KB 的日誌洗掉。
+            // 日誌只記前兩行，避免每 5 秒重試洗掉 512 KB 日誌；完整摘要保留在 DiagnosticDetail。
             // 錯誤訊息會回顯輸入網址，一律經 RedactText 遮掉帳密。
+            var source = new QctekLiveStreamSource(process, safe, audio);
             var drain = Task.Run(async () =>
             {
                 var logged = 0;
@@ -137,7 +201,13 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
                 {
                     while (await process.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line)
                     {
-                        if (line.Length == 0 || logged >= 2)
+                        if (line.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        source.RecordStderr(line);
+                        if (logged >= 2)
                         {
                             continue;
                         }
@@ -150,10 +220,23 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
                 {
                     // 行程被砍、pipe 關閉：drain 的正常結束方式。
                 }
+                finally
+                {
+                    try
+                    {
+                        await process.WaitForExitAsync().ConfigureAwait(false);
+                        source.RecordTerminal($"exit={process.ExitCode}");
+                    }
+                    catch (Exception)
+                    {
+                        // 等不到退出碼就留空：DiagnosticDetail 仍可回報已收集的 stderr。
+                    }
+                }
             });
 
+            source.AttachDrain(drain);
             log?.Invoke($"QCTEK live：來源已啟動（{safe}，pid {process.Id}{(audio is null ? string.Empty : $"，音訊埠 {audio.Port}")}）");
-            return new QctekLiveStreamSource(process, safe, drain, audio);
+            return source;
         }
         catch (Exception ex)
         {

@@ -25,6 +25,15 @@
                         Content="" Click="OnRefreshDevicesClicked" Margin="6,0,0,0" Padding="10,5"
                         Foreground="White" Background="#3A5A7A" BorderThickness="0"
                         ToolTip=""/>
+                <TextBlock x:Name="CameraFilterLabel" Text="" VerticalAlignment="Center" Margin="16,0,6,0"
+                           Foreground="{StaticResource Brand.TextDim}" FontSize="12"/>
+                <TextBox x:Name="CameraFilterBox" AutomationProperties.AutomationId="CameraFilterBox"
+                         Width="220" Padding="6,4" TextChanged="OnCameraFilterChanged"
+                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"
+                         ToolTip=""/>
+                <TextBlock x:Name="CameraFilterCountText" AutomationProperties.AutomationId="CameraFilterCountText"
+                           Text="" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
             </StackPanel>
         </StackPanel>
 
@@ -91,6 +100,8 @@
                                         DisplayMemberBinding="{Binding Vendor}"/>
                         <GridViewColumn x:Name="CameraColCredential" Header="" Width="150"
                                         DisplayMemberBinding="{Binding CredentialLabel}"/>
+                        <GridViewColumn x:Name="CameraColChannels" Header="" Width="70"
+                                        DisplayMemberBinding="{Binding ChannelCount}"/>
                         <GridViewColumn x:Name="CameraColMainStream" Header="" Width="200">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
@@ -189,6 +200,14 @@
                 <Button x:Name="BatchFirmwareButton" AutomationProperties.AutomationId="BatchFirmwareButton"
                         Content="" Click="OnBatchFirmwareClicked" Margin="6,0,0,0" Padding="12,5"
                         Foreground="White" Background="#6B4423" BorderThickness="0"
+                        ToolTip=""/>
+                <Button x:Name="OpenChannelManagerButton" AutomationProperties.AutomationId="OpenChannelManagerButton"
+                        Content="" Click="OnOpenChannelManagerClicked" Margin="12,0,0,0" Padding="12,5"
+                        Foreground="White" Background="#365F8A" BorderThickness="0"
+                        ToolTip=""/>
+                <Button x:Name="CopyRtspButton" AutomationProperties.AutomationId="CopyRtspButton"
+                        Content="" Click="OnCopyRtspClicked" Margin="6,0,0,0" Padding="12,5"
+                        Foreground="White" Background="#4A607A" BorderThickness="0"
                         ToolTip=""/>
             </WrapPanel>
             <!-- Ping result for the selected camera. Kept as its own line rather than a

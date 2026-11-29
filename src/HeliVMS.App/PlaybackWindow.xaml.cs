@@ -3006,7 +3006,7 @@ public partial class PlaybackWindow : Window
     /// <summary>中央區域尺寸變動時，重算播放框的比例與置中位置。</summary>
     private void OnPlayerAreaSizeChanged(object sender, SizeChangedEventArgs e) => ApplyPlayerFrameGeometry();
 
-    /// <summary>收合／展開左側清單（§8.5「可收合側欄」）：9／16 分割時那 250px 讓給牆，
+    /// <summary>收合／展開左側清單（§8.5「可收合側欄」）：9／16 分割時那 200px 讓給牆，
     /// 每一格都會明顯變大——這是操作員唯一能為「格子太小」做的調整。
     /// <para>
     /// 收合後主動重算一次牆：SizeChanged 要等排版回合才到，不重算會有一格寬度用舊值的殘影。
@@ -3015,7 +3015,7 @@ public partial class PlaybackWindow : Window
     private void OnSidebarToggleClicked(object sender, RoutedEventArgs e)
     {
         _sidebarCollapsed = !_sidebarCollapsed;
-        SideColumn.Width = _sidebarCollapsed ? new GridLength(0) : new GridLength(250);
+        SideColumn.Width = _sidebarCollapsed ? new GridLength(0) : new GridLength(200);
         SidePanel.Visibility = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarToggleButton.Content = Localizer.T(_sidebarCollapsed ? "Playback.SidebarShow" : "Playback.SidebarHide");
         ApplyPlayerFrameGeometry();

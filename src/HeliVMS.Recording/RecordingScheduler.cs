@@ -700,7 +700,11 @@ public sealed class RecordingScheduler : IDisposable
             targetType: "channel",
             targetId: stall.ChannelId,
             detail: detail);
-        Activity?.Invoke(this, $"錄影失敗：ch{stall.ChannelId:000} 連續 {stall.ConsecutiveFailures} 段未成功");
+        var channel = _channels.Get(stall.ChannelId);
+        var label = string.IsNullOrWhiteSpace(channel?.Name)
+            ? $"ch{stall.ChannelId:000}"
+            : channel.Name;
+        Activity?.Invoke(this, $"錄影失敗：{label} 連續 {stall.ConsecutiveFailures} 段未成功");
     }
 
     public async Task StopAllAsync()

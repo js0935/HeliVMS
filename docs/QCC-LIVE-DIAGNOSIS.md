@@ -1030,3 +1030,34 @@ dump .arg0/.arg1 的 frame 結構長度欄在 `0x13 / 0x31c / 0x14 / 0xba` 之�
 `run_qcc_nal_deep.py`（重啟 + 早掛 hook + 走一輪 AutoScan 的驅動）、
 `qcc-printwindow.png`（PrintWindow 只抓到 UI 的證據）、
 `qcc_nal_deep_result.jsonl`（本次 stuck 輪的結果：`cfg0=False`、consumer 未註冊）。
+
+
+### 9.19 自主模式收斂：手動點 127.0.0.1 進入 cfg=0，callback 收到完整 SPS/PPS/IDR（2026-11-22，Frida）
+
+承接 9.18 留下「consumer 已註冊但無法目視驗證畫素」的缺口。本輪用本機 QCC（Session 1）重現並補上最後一塊證據：
+
+**操作方法**：HeliVMS App 先啟動（PID 26492），再 `Start-Process C:\QCTek\QCC\bin_release\QCC.exe` 啟動 QCC；`AutoLoginAccount=admin` 直接進 `QC_CMS`。AutoScan 又只停在 `cfg=1`（`05:58:41` 的 `StartLive! 2` / `GET_LIVE_START cfg=1` 兩次），**使用者手動點 127.0.0.1 裝置後立刻進入真 live**：
+
+| HeliVMS 本地時間 | QCC err 時間 | 事件 |
+|---|---|---|
+| 14:30:10 | 06:30:10 | `Connect! 1, 1, 1, 1, 0, -10` → `StartLive! 1` → `GET_LIVE_START fd=0, cfg=0` |
+| 14:30:14 | 06:30:14 | `Connect! 0, 1, 1, 1, 0, -10` → `StartLive! 0` → `GET_LIVE_START fd=1, cfg=0` |
+| 14:30:56 | — | 頻道 8 主流開始解碼、送往 `127.0.0.1:60800` |
+| 14:30:58 | — | 來源 `rtsp://60.249.85.192:554/live1s1.sdp`（pid 14992） |
+| 14:31:08 | — | 頻道 9 主流／子流（`211.72.229.97`）|
+| 14:31:13–16 | — | 頻道 0 主／子流（`60.249.37.202`）|
+
+**決定性證據（Frida 直接 hook `QC_Stream.dll+0x3ac0`，不再依賴 9.18 的 `StartStream` 註冊瞬間）**：8 秒內 callback 收到 225 次幀呼叫，frame offset `0x20` 指向標準 H.264 Annex-B payload，NAL 類型分佈：
+
+| NAL type (byte) | 次數 | 意義 |
+|---|---|---|
+| `67` | 2 | SPS（序列參數集）|
+| `68` | 2 | PPS（圖像參數集）|
+| `65` | 2 | IDR 關鍵影格 |
+| `61` / `21` | 221 | 一般 slice |
+
+frame 長度欄量到 19 / 69 / 3066 / 6349 bytes（真實可變影像框，非固定空框）。**SPS + PPS + IDR 都已送達 QCC 顯示 callback**，即 QCC 已有解碼第一張圖所需的完整資料。
+
+**結論**：HeliVMS 端的串流、位元組、時序、關鍵影格全部正確；剩餘「畫面上看到影像」這一步在 RDP／遠端遙控環境無法目視驗證（PrintWindow 只抓到 UI overlay，見 9.18），必須在有實體顯示的環境用眼睛確認。這不是 HeliVMS 的缺陷。
+
+**本輪新增工具**：`%TEMP%\opencode\qcc_live_nal_probe.js`（直接 hook `QC_Stream.dll+0x3ac0`，解決 9.18 腳本須在 `StartStream` 註冊瞬間附上的時機限制）、`run_qcc_live_nal_probe.py`。

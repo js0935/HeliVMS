@@ -25,12 +25,14 @@ public sealed class QctekCompatContractTests
     public void 設定中心有可啟停QCTek相容服務的欄位與按鈕()
     {
         var xaml = SourceContract.Read(SettingsXaml);
+        // 設定頁後來整併：警報 CMS 的三個欄位不再是本頁的輸入框（警報回報設定
+        // 改由設定儲存值直接套用，狀態併進 QctekStatusText——見 OnApplyQctekClicked
+        // 的「alarm status merged」三處），所以這裡只鎖本頁真的存在的欄位。
         foreach (var element in new[]
                  {
                      "QctekSectionTitle", "QctekIntroText", "QctekEnabledBox", "QctekPortBox",
-                     "QctekApplyButton", "QctekServiceStatusText",
-                     "QctekAlarmEnabledBox", "QctekAlarmHostBox", "QctekAlarmPortBox",
-                     "QctekAlarmStatusText",
+                     "QctekApplyButton", "QctekStatusText",
+                     "QctekModelBox", "QctekModelDescText",
                  })
         {
             Assert.Contains($"x:Name=\"{element}\"", xaml);
@@ -90,7 +92,31 @@ public sealed class QctekCompatContractTests
         // 宣告 QCV8001 讓 QCC 走相容路徑；沒有 VNC 時誠實回 FAIL
         // （回 OK 會讓 CMS 去連一個不存在的 RFB 埠）。
         Assert.Contains("\"QCV8001\"", host);
-        Assert.Contains("HasVnc => false", host);
+        Assert.Contains("HasVnc => VncServerAvailable()", host);
+        Assert.Contains("TryDetectListeningVncPort", host);
+    }
+
+    [Fact]
+    public void 回放查詢會補入正在錄的tmp段()
+    {
+        // 實測（2026-11-28 18:07）：QCC 的矩陣把「當下小時」塗藍，點它送的
+        // OPENSECOND hour=18 落在 tmp 段；final-only 查詢讓全部頻道 FAIL，
+        // QCC 再前掃 hour=19 也 FAIL——畫面不會出現且兩邊日誌乾淨。
+        // host 必須把範圍重疊的 tmp 段（main stream）補進查詢，並以現在時刻
+        // 當結束（tmp 列的 end_time/duration 都是空，60 秒 fallback 會把
+        // 20 分鐘的現場段截成 1 分鐘）。
+        var host = SourceContract.Read(Host);
+
+        Assert.Contains("AppendTemporarySegments", host);
+        Assert.Contains("_segments.ListTemporary(64)", host);
+        // tmp 的結束時刻用現在時刻，而不是 60 秒 fallback。
+        Assert.Contains("var end = nowUtc > tmp.StartUtc ? nowUtc : tmp.StartUtc.AddSeconds(1);", host);
+        // 只補 main 串流（QCC 走主碼流）。
+        Assert.Contains("tmp.Stream != \"main\"", host);
+
+        // OPENFILE 的 size 來自檔案當下長度（tmp 列的 size_bytes 是 0），
+        // 回 0 會讓 QCC 的進度條失去依據。
+        Assert.Contains("new FileInfo(segment.FilePath).Length", host);
     }
 
     [Fact]
@@ -225,6 +251,8 @@ public sealed class QctekCompatContractTests
         Assert.Contains("public QctekPtzController? Ptz => _ptz;", host);
 
         var device = SourceContract.Read("src/HeliVMS.App/Services/QctekPtzDevice.cs");
+        Assert.Contains("CommandTimeout", device);
+        Assert.Contains("ProbeTimeout", device);
         Assert.Contains("TimeSpan.FromSeconds(5)", device);
         Assert.Contains("_channels.List()", device);
         Assert.Contains("ContinuousMoveAsync", device);
@@ -244,6 +272,8 @@ public sealed class QctekCompatContractTests
         Assert.Contains("ReadLineAsync", code);
         Assert.Contains("RtspUri.RedactText(line)", code);
         Assert.Contains("QCTEK live：ffmpeg：", code);
+        Assert.Contains("DiagnosticDetail", code);
+        Assert.Contains("RecordStderr", code);
     }
 
     [Fact]

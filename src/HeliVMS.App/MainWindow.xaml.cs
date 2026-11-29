@@ -661,6 +661,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     protected override void OnClosed(EventArgs e)
     {
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         if (ReferenceEquals(Current, this))
         {
             Current = null;
@@ -915,6 +916,24 @@ public partial class MainWindow : Window, IWallDisplayOptions
         {
             Top = Math.Max(work.Top, work.Bottom - Height);
         }
+
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (_exiting)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!_exiting)
+            {
+                ReapplyScreenAssignments();
+            }
+        }));
     }
 
     /// <summary>由執行目錄 Assets 資料夾載入品牌圖檔。</summary>
@@ -1044,7 +1063,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         if (Environment.GetCommandLineArgs().Contains("--playback", StringComparer.OrdinalIgnoreCase))
         {
-            Dispatcher.BeginInvoke(() => OpenChild(new PlaybackWindow(_store, playbackFinalizer: _playbackFinalizer)));
+            Dispatcher.BeginInvoke(() =>
+            {
+                var window = new PlaybackWindow(_store, playbackFinalizer: _playbackFinalizer);
+                ApplyAssignedScreen(window, ScreenAssignment.PlaybackKey);
+                OpenChild(window);
+            });
         }
 
         // 登入自啟（--tray，見 AutoStartService）：收進系統匣，不跳監控視窗。
@@ -1052,6 +1076,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 之後才隱藏，否則使用者會看到視窗閃一下再消失，像當掉了一樣。
         // 自啟的目的本來就是無人值守錄影，登入時跳一個監控視窗等於宣告
         // 「這台機器剛開機就有人在用」。
+        ApplyAssignedScreen(this, ScreenAssignment.CenterKey);
+
         if (Environment.GetCommandLineArgs().Contains(AutoStartService.TrayArgument, StringComparer.OrdinalIgnoreCase))
         {
             Dispatcher.BeginInvoke(Hide, DispatcherPriority.ApplicationIdle);
@@ -1225,6 +1251,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 一句「連接埠已被占用」；qctek.compat.port 填了別的號碼時另外開獨立 listener。
         _webHost = new WebHost(_dataRoot, Path.Combine(_dataRoot, "index.db"));
         _qctekHost = new QctekCompatHost(_store);
+        _qctekHost.EnsureVncReadyAsync();
         _networkHost = new NetworkPortCoordinator(_webHost, _qctekHost);
         _networkHost.Apply(new SettingsRepository(_store));
 
@@ -2052,18 +2079,16 @@ public partial class MainWindow : Window, IWallDisplayOptions
                     // 單輪對帳失敗（磁碟忙碌、庫被鎖）不影響監看主線，下一圈再試。
                 }
 
-                // 磁碟滿策略第一階段（§11.1）：>85% 預警、低於寫入門檻告警。等級改變才寫稽核
-                //（與 Headless Agent 共用入口），並在提示列讓操作員當下看到。
+                // 磁碟滿策略（§11.1）：可用空間低於寫入門檻才是需要立即處置的狀態——
+                // 此時已暫停開新錄影並保全既有證物，必須在提示列明確告知。
+                // >85% 僅代表偏高但仍可正常錄影，RunConfigured 仍會在等級改變時寫稽核，
+                // 不在提示列打擾操作員，避免「其實還在錄」卻被誤會成故障。
                 try
                 {
                     var level = DiskPressureCoordinator.RunConfigured(_store!, _recordingsRoot, DateTime.UtcNow);
                     if (level == DiskPressureLevel.Critical)
                     {
                         HintText.Text = Localizer.T("Main.DiskCriticalSpace");
-                    }
-                    else if (level == DiskPressureLevel.Warning)
-                    {
-                        HintText.Text = Localizer.T("Main.DiskLowSpace");
                     }
                 }
                 catch (Exception)
@@ -3011,14 +3036,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
                 ShowCellStateAccent(cell, BrConnecting, Localizer.T("Main.CellConnecting"));
                 break;
             case RtspState.Reconnecting:
-                // 帶上原因：401、逾時、位址錯誤的處置完全不同，只寫「重連中」等於沒有資訊。
-                var reason = _cellChannel[cell] is int rc ? _manager?.ReconnectReason(rc) : null;
-                var reconnectingText = reason is null
-                    ? Localizer.T("Main.CellReconnecting")
-                    : $"{Localizer.T("Main.CellReconnecting")} · {reason}";
-                SetCellStatus(cell, reconnectingText, BrConnecting);
-                ShowCellStateAccent(cell, BrConnecting, reconnectingText);
-                PushAlert(string.Format(Localizer.T("Main.CellReconnectingAlert"), cell + 1, reason is null ? string.Empty : $"：{reason}"), cell);
+                // 斷線重連期間顯示紅色「攝影機斷線」；不要把 ffprobe/RTSP 細節原因直接拼進格子文字，
+                // 那些細節屬於診斷視窗。這裡只給操作員一眼能判斷的狀態。
+                var disconnectedText = Localizer.T("Main.CellCameraDisconnected");
+                SetCellStatus(cell, disconnectedText, BrStall);
+                ShowCellStateAccent(cell, BrStall, disconnectedText);
+                PushAlert(string.Format(Localizer.T("Main.CellCameraDisconnectedAlert"), cell + 1), cell);
                 break;
             default:
                 SetCellStatus(cell, Localizer.T("Main.CellOffline"), BrOffline);
@@ -3860,7 +3883,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     private void OnPlaybackClicked(object sender, RoutedEventArgs e)
     {
-        OpenChild(new PlaybackWindow(_store!, playbackFinalizer: _playbackFinalizer));
+        var window = new PlaybackWindow(_store!, playbackFinalizer: _playbackFinalizer);
+        ApplyAssignedScreen(window, ScreenAssignment.PlaybackKey);
+        OpenChild(window);
     }
 
     private void OnEventClicked(object sender, RoutedEventArgs e)
@@ -4201,6 +4226,42 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// 導致第一次點徽章時 focus 被丟掉，畫面停在預設時間範圍，徽章指的未確認事件看不到也清不掉。
     /// </para>
     /// </summary>
+    private void ApplyAssignedScreen(Window window, string key)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        try
+        {
+            ScreenAssignment.Apply(window, new SettingsRepository(_store), key);
+        }
+        catch
+        {
+            // 螢幕指派失敗不阻斷開窗；退回 WPF 預設位置比讓視窗消失好。
+        }
+    }
+
+    private void ReapplyScreenAssignments()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        ApplyAssignedScreen(this, ScreenAssignment.CenterKey);
+        if (_children.TryGetValue(nameof(PlaybackWindow), out var playback) && playback.IsVisible)
+        {
+            ApplyAssignedScreen(playback, ScreenAssignment.PlaybackKey);
+        }
+
+        if (_children.TryGetValue(nameof(MapWindow), out var map) && map.IsVisible)
+        {
+            ApplyAssignedScreen(map, ScreenAssignment.EMapKey);
+        }
+    }
+
     private void OpenChild(Window window, Action<Window>? focus = null, string? key = null)
     {
         var k = key ?? window.GetType().Name;
@@ -4251,7 +4312,33 @@ public partial class MainWindow : Window, IWallDisplayOptions
             qctekHost: _qctekHost,
             networkHost: _networkHost,
             playbackFinalizer: _playbackFinalizer,
-            wallDisplay: this));
+            wallDisplay: this,
+            screenAssignmentChanged: OnScreenAssignmentChanged));
+    }
+
+    private void OnScreenAssignmentChanged(string key, string value)
+    {
+        if (string.Equals(key, ScreenAssignment.CenterKey, StringComparison.Ordinal))
+        {
+            ApplyAssignedScreen(this, ScreenAssignment.CenterKey);
+            return;
+        }
+
+        if (string.Equals(key, ScreenAssignment.PlaybackKey, StringComparison.Ordinal))
+        {
+            if (_children.TryGetValue(nameof(PlaybackWindow), out var playback) && playback.IsVisible)
+            {
+                ApplyAssignedScreen(playback, ScreenAssignment.PlaybackKey);
+            }
+
+            return;
+        }
+
+        if (string.Equals(key, ScreenAssignment.EMapKey, StringComparison.Ordinal)
+            && _children.TryGetValue(nameof(MapWindow), out var map) && map.IsVisible)
+        {
+            ApplyAssignedScreen(map, ScreenAssignment.EMapKey);
+        }
     }
 
     /// <summary>
@@ -5822,7 +5909,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
             return;
         }
 
-        OpenChild(new MapWindow(_store!, manager: _manager, playbackFinalizer: _playbackFinalizer));
+        var window = new MapWindow(_store!, manager: _manager, playbackFinalizer: _playbackFinalizer);
+        ApplyAssignedScreen(window, ScreenAssignment.EMapKey);
+        OpenChild(window);
     }
 
     /// <summary>開啟統圖報表視窗（M60，§14.7 #9 統計報表）。admin 限定。</summary>

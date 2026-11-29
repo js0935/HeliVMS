@@ -77,6 +77,51 @@ public sealed class DeviceToolsContractTests
     }
 
     [Fact]
+    public void 診斷與音視探測會寫入歷史且失敗不會吞掉()
+    {
+        var diagnostics = BodyOf("OnDiagnosticsClicked");
+        Assert.Contains("Record(DeviceOperationTypes.Diagnostics, DeviceOperationResults.Ok, null)", diagnostics);
+        Assert.Contains("Record(DeviceOperationTypes.Diagnostics, DeviceOperationResults.Failed, ex.Message)", diagnostics);
+        Assert.Contains("GetInfoAsync()", diagnostics);
+        Assert.Contains("GetProfilesAsync()", diagnostics);
+        Assert.Contains("ProbeCapabilityDiagnosticsAsync(", diagnostics);
+        Assert.Contains("AppendCapabilityDiagnostics(sb, caps)", diagnostics);
+        Assert.Contains("DeviceTools.DiagnosticsFailed", diagnostics); // 失敗時要能看到原因
+
+        var av = BodyOf("OnAvTestClicked");
+        Assert.Contains("Record(DeviceOperationTypes.AvTest, DeviceOperationResults.Ok, null)", av);
+        Assert.Contains("Record(DeviceOperationTypes.AvTest, DeviceOperationResults.Failed, ex.Message)", av);
+        Assert.Contains("StreamProbe.Probe", av);
+        Assert.Contains("DeviceTools.AvFailed", av);
+    }
+
+    [Fact]
+    public void 診斷會顯示已探測的ONVIF能力事實而不是猜測()
+    {
+        var append = BodyOf("AppendCapabilityDiagnostics");
+        Assert.Contains("DeviceTools.DiagCapabilities", append);
+        Assert.Contains("DeviceTools.DiagDeviceXAddr", append);
+        Assert.Contains("DeviceTools.DiagMediaXAddr", append);
+        Assert.Contains("DeviceTools.DiagPtz", append);
+        Assert.Contains("DeviceTools.DiagIo", append);
+        Assert.Contains("DeviceTools.DiagEvents", append);
+        Assert.Contains("DeviceTools.DiagSnapshot", append);
+        Assert.Contains("DeviceTools.DiagWsSecurity", append);
+        Assert.Contains("DeviceTools.DiagHttpAuth", append);
+        Assert.Contains("DeviceTools.DiagClockSkew", append);
+
+        var snapshot = BodyOf("FormatSnapshot");
+        Assert.Contains("DeviceTools.DiagSnapshotUnsupported", snapshot);
+        Assert.Contains("DeviceTools.DiagCapUnknown", snapshot);
+
+        var format = BodyOf("FormatCapability");
+        Assert.Contains("DeviceTools.DiagCapError", format);
+        Assert.Contains("DeviceTools.DiagCapYes", format);
+        Assert.Contains("DeviceTools.DiagCapNo", format);
+        Assert.Contains("DeviceTools.DiagCapUnknown", format);
+    }
+
+    [Fact]
     public void 命令期間會停用按鈕避免連按()
     {
         // 同一命令被連按兩次＝對設備連下兩次重啟；忙碌中直接忽略並停用按鈕。

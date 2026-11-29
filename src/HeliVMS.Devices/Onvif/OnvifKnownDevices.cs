@@ -41,13 +41,53 @@ public static class OnvifKnownDevices
     }
 
     /// <summary>這台探索到的設備是否已在系統裡（以 XAddr 的主機名比對）。</summary>
-    public static bool IsKnown(HashSet<string> knownHosts, DiscoveredDevice device)
+    
+
+    /// <summary>
+    /// Builds a host-to-label lookup for devices already known to the system. The label is used by discovery UIs
+    /// to explain which existing device matched a discovered host, reducing duplicate-enrollment mistakes.
+    /// </summary>
+    public static Dictionary<string, string> BuildLookup(IEnumerable<(string? Host, string? Label)> knownDevices)
+    {
+        ArgumentNullException.ThrowIfNull(knownDevices);
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (host, label) in knownDevices)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                continue;
+            }
+
+            var key = host.Trim();
+            if (map.ContainsKey(key))
+            {
+                continue;
+            }
+
+            map[key] = string.IsNullOrWhiteSpace(label) ? key : label.Trim();
+        }
+
+        return map;
+    }
+
+    public static bool IsKnown(IReadOnlyDictionary<string, string> knownHosts, DiscoveredDevice device)
     {
         ArgumentNullException.ThrowIfNull(knownHosts);
         ArgumentNullException.ThrowIfNull(device);
 
         var host = OnvifEndpointResolver.ExtractHost(device.HttpXAddr ?? device.EndpointAddress);
-        return host is not null && knownHosts.Contains(host);
+        return host is not null && knownHosts.ContainsKey(host);
+    }
+
+    /// <summary>Returns the existing-device label for a discovered host, or null when not known.</summary>
+    public static string? KnownLabel(IReadOnlyDictionary<string, string> knownHosts, DiscoveredDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(knownHosts);
+        ArgumentNullException.ThrowIfNull(device);
+
+        var host = OnvifEndpointResolver.ExtractHost(device.HttpXAddr ?? device.EndpointAddress);
+        return host is not null && knownHosts.TryGetValue(host, out var label) ? label : null;
     }
 
     /// <summary>RTSP 位址的主機名（可含帳密與埠；無法解析時回 null）。</summary>

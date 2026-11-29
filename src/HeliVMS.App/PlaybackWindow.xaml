@@ -10,7 +10,7 @@
 
     <Grid Margin="16">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SideColumn" Width="250"/>
+            <ColumnDefinition x:Name="SideColumn" Width="200"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -28,7 +28,7 @@
                 <StackPanel Orientation="Horizontal">
             <StackPanel Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
                 <TextBlock x:Name="PlaybackChannelLabel" Text="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
-                <ComboBox x:Name="ChannelCombo" AutomationProperties.AutomationId="PlaybackChannelCombo" Width="170" Margin="6,0,0,0"
+                <ComboBox x:Name="ChannelCombo" AutomationProperties.AutomationId="PlaybackChannelCombo" Width="130" Margin="6,0,0,0"
                           Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"
                           SelectionChanged="OnChannelSelectionChanged">
                     <!--

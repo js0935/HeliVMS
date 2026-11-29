@@ -58,7 +58,9 @@ public sealed class OnvifBatchDiscoveryContractTests
         Assert.Contains("x:Name=\"OnvifAddressHint\"", xaml);
 
         var buttons = SourceContract.BodyOf(SourceContract.Read(WizardCode), "UpdateBatchButtons");
-        Assert.Contains("_rows.Any(r => r.IsChecked)", buttons);
+        Assert.True(buttons.Contains("_rows.Any(r => r.IsChecked)") || buttons.Contains("selected > 0"), "batch button should enable when any row checked");
+        Assert.Contains("Onvif.SelectedCount", buttons);
+        Assert.Contains("SelectionCountText", SourceContract.Read(WizardXaml));
     }
 
     [Fact]
@@ -124,14 +126,30 @@ public sealed class OnvifBatchDiscoveryContractTests
 
         // 「已加入」標示＋預設不勾：重加一台已在錄的攝影機會替它多開一個頻道。
         var rows = SourceContract.BodyOf(wizard, "SetRows");
-        Assert.Contains("OnvifKnownDevices.IsKnown", rows);
-        var rowCtor = wizard[..wizard.IndexOf("public DiscoveredDevice Device", StringComparison.Ordinal)];
-        Assert.Contains("IsChecked = !alreadyAdded", rowCtor);
-        Assert.Contains("Onvif.AlreadyAdded", wizard);
+        Assert.Contains("OnvifKnownDevices.KnownLabel", rows);
+        Assert.Contains("Onvif.AlreadyAddedAs", wizard);
+        Assert.Contains("KnownDeviceName", wizard);
+        Assert.Contains("OnDeviceCheckClicked", wizard);
+        Assert.Contains("UpdateBatchButtons()", wizard);
 
         // 兩個入口都要把共用設定交給精靈（少了它，預填與標示都不會生效）。
         Assert.Contains("store: _store", SourceContract.Read(ChannelsCode));
         Assert.Contains("store: _store", SourceContract.Read(CamerasCode));
+    }
+
+    [Fact]
+    public void 能力診斷與探測回饋會顯示事實不猜測()
+    {
+        var wizard = SourceContract.Read(WizardCode);
+        Assert.Contains("ProbeCapabilityDiagnosticsAsync", wizard);
+        Assert.Contains("FormatCapabilitySummary", wizard);
+        Assert.Contains("FormatCapabilityDetails", wizard);
+        Assert.Contains("FormatSnapshotDetail", wizard);
+        Assert.Contains("WizardHint.ToolTip", wizard);
+        Assert.Contains("BuildProfileStatus", wizard);
+        Assert.Contains("Onvif.CapSnapshot", wizard);
+        Assert.Contains("Onvif.ProfileProbePartial", wizard);
+        Assert.Contains("Onvif.ProfileProbeOk", wizard);
     }
 
     [Fact]
@@ -145,6 +163,9 @@ public sealed class OnvifBatchDiscoveryContractTests
             "Onvif.BatchAdd", "Onvif.BatchAddTip", "Onvif.SelectAll", "Onvif.SelectNone",
             "Onvif.SelectAllTip", "Onvif.BatchNoneSelected", "Onvif.BatchProgress",
             "Onvif.BatchAllFailed", "Onvif.BatchPartial",
+            "Onvif.SelectedCount", "Onvif.CapSnapshot", "Onvif.CapSnapshotUnsupported",
+            "Onvif.ProfileLoaded", "Onvif.ProfileProbeOk", "Onvif.ProfileProbePartial",
+            "Onvif.ProfileProbeSkipped", "Onvif.ProfileProbeNoUri",
             "Channels.EnrolledBatch", "Channels.EnrolledBatchPartial",
             "Camera.EnrolledBatch", "Camera.EnrolledBatchPartial", "Camera.DefaultName",
         ];

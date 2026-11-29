@@ -58,6 +58,20 @@ public sealed class QctekAccountService
         _auth = auth;
     }
 
+    /// <summary>
+    /// 驗證支援端點/備份端點所需的 admin 授權。與帳號寫入共用同一套規則：
+    /// <c>auth.enabled</c> 未啟用時放行；啟用時要求 Basic 或 <c>hBase64</c> 提供
+    /// 啟用中的 admin 憑證。失敗不累計登入失敗次數。
+    /// </summary>
+    public QctekAccountResult AuthorizeAdmin(string? authorization, string? queryString)
+    {
+        var payload = QctekAccountEndpoint.Payload(queryString);
+        var auth = Authorize(authorization, payload);
+        return auth.Allowed
+            ? new QctekAccountResult(QctekAccountStatus.Ok, AuthSource: auth.Source, Detail: auth.Actor)
+            : new QctekAccountResult(QctekAccountStatus.Unauthorized, AuthSource: auth.Source, Detail: "backup 授權失敗");
+    }
+
     /// <summary>處理一條帳號寫入請求；不認識的路徑回 400（呼叫端不該走到這裡）。</summary>
     public QctekAccountResult Handle(string? path, string? queryString, string? authorization)
     {

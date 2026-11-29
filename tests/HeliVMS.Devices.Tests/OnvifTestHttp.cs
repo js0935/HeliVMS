@@ -224,6 +224,14 @@ internal static class OnvifTestHttp
                 XName.Get("MediaUri", "http://www.onvif.org/ver10/schema"),
                 new XElement(XName.Get("Uri", "http://www.onvif.org/ver10/schema"), uri))));
 
+    internal static string SnapshotUri(string uri) => Wrap(
+        XName.Get("Body", "http://www.w3.org/2003/05/soap-envelope"),
+        new XElement(
+            XName.Get("GetSnapshotUriResponse", "http://www.onvif.org/ver10/media/wsdl"),
+            new XElement(
+                XName.Get("MediaUri", "http://www.onvif.org/ver10/schema"),
+                new XElement(XName.Get("Uri", "http://www.onvif.org/ver10/schema"), uri))));
+
     internal static string DigitalInputs(params (string Token, int Id, string Name)[] inputs) => Wrap(
         XName.Get("Body", "http://www.w3.org/2003/05/soap-envelope"),
         new XElement(

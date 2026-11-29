@@ -51,6 +51,7 @@ public sealed partial class OnvifDeviceService
             var xAddr = await TryResolveCapabilityAsync("Events", ["Events", "All"], cancellationToken)
                 .ConfigureAwait(false);
             EventXAddr = string.IsNullOrWhiteSpace(xAddr) ? DeviceXAddr : xAddr;
+            _eventProbeError = null;
         }
         finally
         {

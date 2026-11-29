@@ -89,7 +89,7 @@ public partial class DeviceToolsWindow : Window
 
     private void OnRefreshHistoryClicked(object sender, RoutedEventArgs e) => ReloadHistory();
 
-    /// <summary>ONVIF 診斷（唯讀）：設備資訊、Profile 數、與本機的時鐘偏差。</summary>
+    /// <summary>ONVIF 診斷（唯讀）：設備資訊、Profile 數、時鐘偏差與已探測能力/端點事實。</summary>
     private async void OnDiagnosticsClicked(object sender, RoutedEventArgs e)
     {
         if (_device is null)
@@ -104,6 +104,8 @@ public partial class DeviceToolsWindow : Window
                 using var service = CreateService(_device);
                 var info = await service.GetInfoAsync();
                 var profiles = await service.GetProfilesAsync();
+                var snapshotProfileToken = profiles.FirstOrDefault()?.Token;
+                var caps = await service.ProbeCapabilityDiagnosticsAsync(snapshotProfileToken: snapshotProfileToken);
 
                 var sb = new StringBuilder();
                 sb.AppendLine(string.Format(
@@ -113,6 +115,7 @@ public partial class DeviceToolsWindow : Window
                 sb.AppendLine(info.SystemDateTimeUtc is DateTimeOffset deviceUtc
                     ? string.Format(Localizer.T("DeviceTools.DiagClock"), (deviceUtc.UtcDateTime - DateTime.UtcNow).TotalSeconds)
                     : Localizer.T("DeviceTools.DiagClockUnknown"));
+                AppendCapabilityDiagnostics(sb, caps);
 
                 ReportText.Text = sb.ToString();
                 Record(DeviceOperationTypes.Diagnostics, DeviceOperationResults.Ok, null);
@@ -125,6 +128,69 @@ public partial class DeviceToolsWindow : Window
                 StatusText.Text = string.Format(Localizer.T("DeviceTools.DiagnosticsFailed"), ex.Message);
             }
         });
+    }
+
+    private static void AppendCapabilityDiagnostics(StringBuilder sb, OnvifCapabilityDiagnostics caps)
+    {
+        sb.AppendLine();
+        sb.AppendLine(Localizer.T("DeviceTools.DiagCapabilities"));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagDeviceXAddr"), caps.DeviceXAddr));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagMediaXAddr"), FormatEndpoint(caps.MediaXAddr)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagPtz"), FormatCapability(caps.HasPtz, caps.PtzXAddr, caps.PtzProbeError)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagIo"), FormatCapability(caps.HasIo, caps.IoXAddr, caps.IoProbeError)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagEvents"), FormatCapability(caps.HasEvents, caps.EventXAddr, caps.EventProbeError)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagSnapshot"), FormatSnapshot(caps)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagWsSecurity"), FormatValue(caps.WsSecurityMode)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagHttpAuth"), FormatValue(caps.HttpAuthScheme)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagClockSkew"), FormatClockSkew(caps)));
+    }
+
+    private static string FormatSnapshot(OnvifCapabilityDiagnostics caps)
+    {
+        if (!string.IsNullOrWhiteSpace(caps.SnapshotProbeError))
+        {
+            return string.Format(Localizer.T("DeviceTools.DiagCapError"), caps.SnapshotProbeError);
+        }
+
+        if (!string.IsNullOrWhiteSpace(caps.SnapshotUri))
+        {
+            return caps.SnapshotUri;
+        }
+
+        return string.IsNullOrWhiteSpace(caps.SnapshotProfileToken)
+            ? Localizer.T("DeviceTools.DiagCapUnknown")
+            : Localizer.T("DeviceTools.DiagSnapshotUnsupported");
+    }
+
+    private static string FormatCapability(bool? supported, string? xAddr, string? probeError)
+    {
+        if (!string.IsNullOrWhiteSpace(probeError))
+        {
+            return string.Format(Localizer.T("DeviceTools.DiagCapError"), probeError);
+        }
+
+        return supported switch
+        {
+            true => string.Format(Localizer.T("DeviceTools.DiagCapYes"), FormatEndpoint(xAddr)),
+            false => Localizer.T("DeviceTools.DiagCapNo"),
+            _ => Localizer.T("DeviceTools.DiagCapUnknown"),
+        };
+    }
+
+    private static string FormatEndpoint(string? xAddr)
+        => string.IsNullOrWhiteSpace(xAddr) ? "-" : xAddr;
+
+    private static string FormatValue(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string FormatClockSkew(OnvifCapabilityDiagnostics caps)
+    {
+        if (!caps.ClockSkewResolved || caps.ClockSkewSeconds is null)
+        {
+            return Localizer.T("DeviceTools.DiagCapUnknown");
+        }
+
+        return string.Format(CultureInfo.InvariantCulture, "{0:+0.#;-0.#;0} s", caps.ClockSkewSeconds.Value);
     }
 
     /// <summary>音視探測（唯讀）：以 ffprobe 探測主碼流的解析度、編碼與音訊。</summary>

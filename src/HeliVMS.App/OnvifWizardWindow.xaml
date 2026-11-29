@@ -73,6 +73,9 @@
                                 DockPanel.Dock="Right" Padding="10,2" Visibility="Collapsed"
                                 Foreground="White" Background="#2A4A73" BorderThickness="0"
                                 AutomationProperties.AutomationId="SelectAllButton" />
+                        <TextBlock x:Name="SelectionCountText" DockPanel.Dock="Right" Margin="0,0,8,0"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"
+                                   AutomationProperties.AutomationId="SelectionCountText" />
                         <TextBlock x:Name="OnvifDeviceLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="12" />
                     </DockPanel>
                     <ListBox x:Name="DeviceList" Grid.Row="1" SelectionChanged="OnDeviceSelected"
@@ -83,6 +86,7 @@
                                 <DockPanel Margin="2">
                                     <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"
                                               IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                              Click="OnDeviceCheckClicked"
                                               AutomationProperties.AutomationId="DeviceCheckBox" />
                                     <!-- "Already added" badge: same camera found twice must not be enrolled twice. -->
                                     <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
@@ -97,24 +101,6 @@
                     </ListBox>
                 </Grid>
 
-                <Grid Grid.Row="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock x:Name="OnvifProfilesLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="12" Margin="0,0,0,6" />
-                    <ListBox x:Name="ProfileList" Grid.Row="1" SelectionChanged="OnProfileSelected"
-                             Foreground="White" Background="#0B1626" BorderBrush="#2A4A73">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="2">
-                                    <TextBlock Text="{Binding DisplayLabel}" FontSize="13" Foreground="White" />
-                                    <TextBlock Text="{Binding StreamUri}" FontSize="11" Foreground="{StaticResource Brand.TextDim}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
             </Grid>
         </Grid>
 

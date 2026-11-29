@@ -254,3 +254,29 @@ public sealed class OnvifRelayOutput
     public string DisplayLabel =>
         Mode.Length > 0 ? $"{Name} ({Mode})" : Name;
 }
+
+/// <summary>
+/// ONVIF 能力與探測診斷快照。只承載已探測到的事實；未探測或設備未回報的欄位保持 null/空字串，
+/// 不得由呼叫端推測為「不支援」。
+/// </summary>
+public sealed class OnvifCapabilityDiagnostics
+{
+    public string DeviceXAddr { get; init; } = string.Empty;
+    public string? MediaXAddr { get; init; }
+    public string? PtzXAddr { get; init; }
+    public string? IoXAddr { get; init; }
+    public string? EventXAddr { get; init; }
+    public bool? HasPtz { get; init; }
+    public bool? HasIo { get; init; }
+    public bool? HasEvents { get; init; }
+    public string? WsSecurityMode { get; init; }
+    public string? HttpAuthScheme { get; init; }
+    public bool ClockSkewResolved { get; init; }
+    public double? ClockSkewSeconds { get; init; }
+    public string? PtzProbeError { get; init; }
+    public string? IoProbeError { get; init; }
+    public string? EventProbeError { get; init; }
+    public string? SnapshotProfileToken { get; init; }
+    public string? SnapshotUri { get; init; }
+    public string? SnapshotProbeError { get; init; }
+}

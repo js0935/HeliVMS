@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Sockets;
 
 namespace HeliVMS.Core.Ntp;
@@ -13,7 +12,7 @@ public sealed record NtpQuery(
 
 /// <summary>
 /// SNTP 用戶端（M68，RFC 5905）——向伺服器送 MODE3 請求並由 4 時間戳計算時鐘偏移與往返延遲。
-/// 純 BCL（UdpClient），零外部套件。失敗/逾時/無效樣本一律回傳 null（不拋例外）。
+/// 純 BCL（UdpClient），零外部套件。逾時/網路失敗/無效樣本回傳 null；呼叫端的 <see cref="CancellationToken"/> 取消會正常傳播。
 /// </summary>
 public sealed class NtpClient
 {
@@ -30,22 +29,26 @@ public sealed class NtpClient
     {
         using var udp = new UdpClient(server, port);
         var budget = timeout ?? DefaultTimeout;
-        udp.Client.ReceiveTimeout = budget <= TimeSpan.FromMilliseconds(int.MaxValue)
-            ? (int)budget.TotalMilliseconds
-            : int.MaxValue;
+        if (budget <= TimeSpan.Zero)
+        {
+            return null;
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(budget);
 
         var t1 = DateTime.UtcNow;
         var request = NtpFrames.BuildRequestUtc(t1);
-        await udp.SendAsync(request.AsMemory(), ct).ConfigureAwait(false);
-
-        // socket 層 ReceiveTimeout 由 OS 計時，不受執行緒集區定時器遲發影響（M108 硬化）。
-        byte[]? response;
         try
         {
-            IPEndPoint? remote = null;
-            response = udp.Receive(ref remote);
+            await udp.SendAsync(request.AsMemory(), timeoutCts.Token).ConfigureAwait(false);
+
+            // 非阻塞接收：逾時由 CancelAfter 觸發，不佔住 threadpool thread；外部 ct 取消則向上傳播。
+            var received = await udp.ReceiveAsync(timeoutCts.Token).ConfigureAwait(false);
+            var t4 = DateTime.UtcNow;
+            return NtpFrames.TryParseResponse(received.Buffer, t1, t4, out var query) ? query : null;
         }
-        catch (SocketException ex) when (ex.SocketErrorCode is SocketError.TimedOut or SocketError.WouldBlock)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return null;
         }
@@ -53,9 +56,10 @@ public sealed class NtpClient
         {
             return null;
         }
-
-        var t4 = DateTime.UtcNow;
-        return NtpFrames.TryParseResponse(response, t1, t4, out var query) ? query : null;
+        catch (ObjectDisposedException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>把 1900-epoch 的 NTP 秒（含分數）轉為 DateTime（UTC）。</summary>

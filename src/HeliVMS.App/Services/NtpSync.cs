@@ -76,7 +76,13 @@ public static class NtpSync
         // 讓無人值守的機器也能校時，不必每次都提高權限。
         var clockSet = SystemClock.TrySetUtcNow(serverUtc, out var error);
         var serviceRequested = false;
-        if (!clockSet)
+        if (clockSet)
+        {
+            // 與 Agent 對齊：時鐘真的被校正是值得留證據的狀態變化（低頻、可稽核）。
+            settings.Set(NtpSettings.ClockSetUtc, NtpSettings.FormatUtc(DateTime.UtcNow));
+            settings.Set(NtpSettings.ClockError, string.Empty);
+        }
+        else
         {
             NtpSettings.RequestSync(settings);
             serviceRequested = true;

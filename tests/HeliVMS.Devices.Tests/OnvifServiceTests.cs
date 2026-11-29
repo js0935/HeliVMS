@@ -1,3 +1,4 @@
+using System.Net;
 using System.Xml.Linq;
 using HeliVMS.Devices.Onvif;
 
@@ -378,5 +379,103 @@ public class OnvifServiceTests
         Assert.Equal("http://192.168.1.5/onvif/ptz_service", request.Url);
         Assert.Contains("MainProfile", request.Body);
         Assert.Contains("p_main", request.Body);
+    }
+
+    [Fact]
+    public async Task ProbeCapabilityDiagnostics_回報已探測端點與失敗事實不猜測未探測能力()
+    {
+        var handler = new ScriptedHandler((_, body) =>
+        {
+            if (body.Contains("GetCapabilities", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Soap(OnvifTestHttp.Capabilities(
+                    ("PTZ", "http://192.168.1.5/onvif/ptz_service"),
+                    ("DeviceIO", "http://192.168.1.5/onvif/deviceIO")));
+            }
+
+            if (body.Contains("GetNodes", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Soap(EmptyBodyResponse);
+            }
+
+            if (body.Contains("GetDigitalInputs", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Status(HttpStatusCode.InternalServerError, OnvifTestHttp.Fault("ter:ActionNotSupported", "no io"));
+            }
+
+            if (body.Contains("GetServices", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Status(HttpStatusCode.InternalServerError, OnvifTestHttp.Fault("ter:ActionNotSupported"));
+            }
+
+            return OnvifTestHttp.Soap(EmptyBodyResponse);
+        });
+
+        using var service = new OnvifDeviceService("http://192.168.1.5/onvif/device_service", "admin", "secret", handler);
+        var diag = await service.ProbeCapabilityDiagnosticsAsync();
+
+        Assert.Equal("http://192.168.1.5/onvif/device_service", diag.DeviceXAddr);
+        Assert.True(diag.HasPtz);
+        Assert.Equal("http://192.168.1.5/onvif/ptz_service", diag.PtzXAddr);
+        Assert.True(diag.HasIo);
+        Assert.Equal("http://192.168.1.5/onvif/deviceIO", diag.IoXAddr);
+        Assert.True(diag.HasEvents); // fallback to DeviceXAddr is a probed resolution fact
+        Assert.Equal("http://192.168.1.5/onvif/device_service", diag.EventXAddr);
+        Assert.Null(diag.MediaXAddr);
+        Assert.Null(diag.PtzProbeError);
+        Assert.Null(diag.IoProbeError);
+        Assert.Null(diag.EventProbeError);
+    }
+
+    [Fact]
+    public async Task ProbeCapabilityDiagnostics_有快照URI時回報快照事實()
+    {
+        var handler = new ScriptedHandler((_, body) =>
+        {
+            if (body.Contains("GetCapabilities", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Soap(OnvifTestHttp.Capabilities(("Media", "http://192.168.1.5/onvif/media")));
+            }
+
+            if (body.Contains("GetSnapshotUri", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Soap(OnvifTestHttp.SnapshotUri("http://camera-host/snapshot.jpg"));
+            }
+
+            return OnvifTestHttp.Status(HttpStatusCode.BadRequest, "unexpected");
+        });
+
+        using var service = new OnvifDeviceService("http://192.168.1.5/onvif/device_service", "admin", "secret", handler);
+        var diag = await service.ProbeCapabilityDiagnosticsAsync(snapshotProfileToken: "Profile_1");
+
+        Assert.Equal("Profile_1", diag.SnapshotProfileToken);
+        Assert.Equal("http://192.168.1.5/snapshot.jpg", diag.SnapshotUri);
+        Assert.Null(diag.SnapshotProbeError);
+    }
+
+    [Fact]
+    public async Task ProbeCapabilityDiagnostics_快照不支援時保留錯誤不猜測()
+    {
+        var handler = new ScriptedHandler((_, body) =>
+        {
+            if (body.Contains("GetCapabilities", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Soap(OnvifTestHttp.Capabilities(("Media", "http://192.168.1.5/onvif/media")));
+            }
+
+            if (body.Contains("GetSnapshotUri", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Status(HttpStatusCode.InternalServerError, OnvifTestHttp.Fault("ter:ActionNotSupported", "no snapshot"));
+            }
+
+            return OnvifTestHttp.Status(HttpStatusCode.BadRequest, "unexpected");
+        });
+
+        using var service = new OnvifDeviceService("http://192.168.1.5/onvif/device_service", "admin", "secret", handler);
+        var diag = await service.ProbeCapabilityDiagnosticsAsync(snapshotProfileToken: "Profile_1");
+
+        Assert.Equal("Profile_1", diag.SnapshotProfileToken);
+        Assert.Null(diag.SnapshotUri);
+        Assert.NotNull(diag.SnapshotProbeError);
     }
 }

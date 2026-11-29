@@ -78,6 +78,7 @@ public partial class CameraManagerWindow : Window
             string vendor,
             string credentialLabel,
             string mainStreamUrl,
+            int channelCount,
             CameraStatus status)
         {
             Id = id;
@@ -88,6 +89,7 @@ public partial class CameraManagerWindow : Window
             Vendor = vendor;
             CredentialLabel = credentialLabel;
             MainStreamUrl = mainStreamUrl;
+            ChannelCount = channelCount;
             _status = status;
         }
 
@@ -108,6 +110,9 @@ public partial class CameraManagerWindow : Window
         public string CredentialLabel { get; }
 
         public string MainStreamUrl { get; }
+
+        /// <summary>Number of channels bound to this device. Helps operators distinguish a device source from its recording/monitoring channels.</summary>
+        public int ChannelCount { get; }
 
         /// <summary>手動 Ping 的結果；null 表示這台還沒 Ping 過（與「不通」是不同的事）。</summary>
         public string PingText => _pingText ?? Localizer.T("Camera.PingIdle");
@@ -231,10 +236,13 @@ public partial class CameraManagerWindow : Window
         OnvifWizardButton.ToolTip = Localizer.T("Camera.OnvifWizardTip");
         RefreshDevicesButton.Content = Localizer.T("Camera.Refresh");
         RefreshDevicesButton.ToolTip = Localizer.T("Camera.RefreshTip");
+        CameraFilterLabel.Text = Localizer.T("Camera.FilterLabel");
+        CameraFilterBox.ToolTip = Localizer.T("Camera.FilterTip");
         CameraColName.Header = Localizer.T("Camera.ColName");
         CameraColAddress.Header = Localizer.T("Camera.ColAddress");
         CameraColVendor.Header = Localizer.T("Camera.ColVendor");
         CameraColCredential.Header = Localizer.T("Camera.ColCredential");
+        CameraColChannels.Header = Localizer.T("Camera.ColChannels");
         CameraColMainStream.Header = Localizer.T("Camera.ColMainStream");
         CameraColStatus.Header = Localizer.T("Camera.ColStatus");
         CameraColPing.Header = Localizer.T("Camera.ColPing");
@@ -265,6 +273,10 @@ public partial class CameraManagerWindow : Window
         OpenDeviceToolsButton.Content = Localizer.T("Camera.DeviceTools");
         OpenDeviceToolsButton.ToolTip = Localizer.T("Camera.DeviceToolsTip");
         BatchFirmwareButton.Content = Localizer.T("Camera.BatchFirmware");
+        OpenChannelManagerButton.Content = Localizer.T("Camera.OpenChannels");
+        OpenChannelManagerButton.ToolTip = Localizer.T("Camera.OpenChannelsTip");
+        CopyRtspButton.Content = Localizer.T("Camera.CopyRtsp");
+        CopyRtspButton.ToolTip = Localizer.T("Camera.CopyRtspTip");
         BatchFirmwareButton.ToolTip = Localizer.T("Camera.BatchFirmwareTip");
         DeviceGroupHeader.Text = Localizer.T("Camera.GroupHeader");
         DeviceGroupDesc.Text = Localizer.T("Camera.GroupDesc");
@@ -415,9 +427,16 @@ public partial class CameraManagerWindow : Window
         }
     }
 
+    private List<DeviceRow> _deviceRows = [];
+
     private void ReloadDevices(int? reselect = null)
     {
-        var rows = _devices.List()
+        var channelCounts = _channels.List()
+            .Where(c => c.DeviceId.HasValue)
+            .GroupBy(c => c.DeviceId!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        _deviceRows = _devices.List()
             .Select(d =>
             {
                 var cred = _devices.GetRtspCredentials(d.Id);
@@ -428,11 +447,13 @@ public partial class CameraManagerWindow : Window
                         : Localizer.T("Camera.HasPasswordSuffix"));
                 return new DeviceRow(
                     d.Id, d.Name, d.Ip, d.Port, $"{d.Ip}:{d.Port}", d.Vendor, label,
-                    d.MainStreamUrl ?? string.Empty, ComputeStatus(d.Id));
+                    d.MainStreamUrl ?? string.Empty,
+                    channelCounts.GetValueOrDefault(d.Id, 0),
+                    ComputeStatus(d.Id));
             })
             .ToList();
 
-        DeviceList.ItemsSource = rows;
+        ApplyDeviceFilter(reselect);
 
         // 清空編輯狀態：否則清單重載後欄位仍顯示上一台的資料，儲存時會改錯台。
         _deviceEditId = null;
@@ -452,14 +473,39 @@ public partial class CameraManagerWindow : Window
         {
             PingStatusText.Text = Localizer.T("Camera.PingIdleTip");
         }
+    }
 
-        if (reselect is int target)
+    private void OnCameraFilterChanged(object sender, TextChangedEventArgs e) => ApplyDeviceFilter();
+
+    private void ApplyDeviceFilter(int? reselect = null)
+    {
+        var filter = CameraFilterBox?.Text?.Trim();
+        IEnumerable<DeviceRow> rows = _deviceRows;
+        if (!string.IsNullOrWhiteSpace(filter))
         {
-            var match = rows.FirstOrDefault(r => r.Id == target);
+            rows = rows.Where(r =>
+                r.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.IpPort.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.Vendor.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.CredentialLabel.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || r.MainStreamUrl.Contains(filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var filtered = rows.ToList();
+        var selectedId = reselect ?? (DeviceList.SelectedItem as DeviceRow)?.Id;
+        DeviceList.ItemsSource = filtered;
+        if (selectedId is int id)
+        {
+            var match = filtered.FirstOrDefault(r => r.Id == id);
             if (match is not null)
-            {
                 DeviceList.SelectedItem = match;
-            }
+        }
+
+        if (CameraFilterCountText is not null)
+        {
+            CameraFilterCountText.Text = string.IsNullOrWhiteSpace(filter)
+                ? string.Empty
+                : string.Format(Localizer.T("Camera.FilterCount"), filtered.Count, _deviceRows.Count);
         }
     }
 
@@ -657,6 +703,58 @@ public partial class CameraManagerWindow : Window
     /// 開啟選取攝影機的「設備工具」（§7.4）：診斷、音視測試、遠端重啟與韌體升級。
     /// 唯讀操作任何角色皆可用，破壞性操作由工具視窗自行再做管理員把關。
     /// </summary>
+        /// <summary>Open channel manager for creating/binding channels to this device.</summary>
+    private void OnOpenChannelManagerClicked(object sender, RoutedEventArgs e)
+    {
+        if (!SessionContext.IsAdmin)
+        {
+            DeviceHintText.Text = Localizer.T("Camera.AdminOnly");
+            return;
+        }
+
+        var win = new ChannelManagerWindow(_store, _channelsChanged, _deviceEditId)
+        {
+            Owner = this,
+        };
+        win.ShowDialog();
+        ReloadDevices(_deviceEditId);
+    }
+
+    private void OnCopyRtspClicked(object sender, RoutedEventArgs e)
+    {
+        if (DeviceList.SelectedItem is not DeviceRow row)
+        {
+            DeviceHintText.Text = Localizer.T("Camera.SelectFirst");
+            return;
+        }
+
+        var main = (DeviceMainUrlBox.Text ?? string.Empty).Trim();
+        var sub = (DeviceSubUrlBox.Text ?? string.Empty).Trim();
+        if (main.Length == 0 && sub.Length == 0)
+        {
+            main = (row.MainStreamUrl ?? string.Empty).Trim();
+        }
+
+        if (main.Length == 0 && sub.Length == 0)
+        {
+            DeviceHintText.Text = Localizer.T("Camera.CopyRtspEmpty");
+            return;
+        }
+
+        var text = main.Length > 0 && sub.Length > 0
+            ? $"main={main}{Environment.NewLine}sub={sub}"
+            : main.Length > 0 ? main : sub;
+        try
+        {
+            Clipboard.SetText(text);
+            DeviceHintText.Text = Localizer.T("Camera.CopyRtspDone");
+        }
+        catch (Exception ex)
+        {
+            DeviceHintText.Text = string.Format(Localizer.T("Camera.CopyRtspFailed"), ex.Message);
+        }
+    }
+
     private void OnOpenDeviceToolsClicked(object sender, RoutedEventArgs e)
     {
         if (DeviceList.SelectedItem is not DeviceRow row)
