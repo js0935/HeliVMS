@@ -3620,3 +3620,47 @@ gh run list -L 3              # 預期全部 success
      strict `<` 不成立；所以**已送關鍵影格 FRAM 仍黑畫面**可以是 QCC 自己的 prime
      條件未通過，不必是我們的 FRAM 線路錯。沒有 golden remote-playback pcap 前
      不改線路格式，也不靠靜態推論改 ft1／錨點；下一步仍是重啟 QCC 後由操作員目視。
+101. **22:32–22:33 新一輪：已送多通道關鍵影格與非零錨點，但仍無目視驗收（2026-11-29 22:45 +08）**。
+     操作員回報「還是無法撥放影像」；22:44 查行程只剩 HeliVMS.App PID 5920，
+     QCC／QC_Live 已在 22:33:40 正常退出。快照
+     `%TEMP%\opencode\qcc-playback-2233.log`（524,287 bytes）與
+     `%TEMP%\opencode\qcc-err-2233.log`（280,149 bytes），兩份都比 512 KB 環狀主日志更完整。
+     22:32:54 的 OPENSECOND 成功回覆解碼：ft1＝`2026-11-29T07:00:00Z`、
+     ft2＝`2026-11-29T08:00:00Z`（相差 3600 s）；其中 ch10 的 ft1 是
+     `07:02:00Z`，與該通道第一段起點一致，其餘是整點，二者都是既有口徑。
+     22:32:55 已送 ch1/2/3/4/8/10/11 的關鍵影格（`b1=46/20`），首格分別在
+     06:59:57.997Z～07:02:01.106Z；22:33:05 SEEKFILE `2210000ms → 07:36:50Z` 後，
+     22:33:08 起六個段中段落帶非零錨點（`pts[1350]`、`pts[1320]`、`pts[300]`、
+     `pts[150]`），首格落在 07:36:49.542Z，比落點早約 0.5 s，且 `b1>0`。
+     22:33:05.306/.308/.323/.349 與 22:33:16.112/.113/.128/.147/.167 UTC 新增
+     `access_remote.cpp(L:75)`；完整 pseudocode 顯示這是 `FUN_180001230` 在
+     slot 被別的執行緒佔住（`sVar4 != 0`）時重置狀態的路徑，與 `L:536`（`NO DATA`
+     → CL=1 callback）不同。同一時間有 `PB：對端關閉連線`、`已送 151 幀`／`已送 1 幀`
+     與 transport read 錯誤，目前只見於快速關閉／重開／跳轉瞬間，未證明是黑畫面主因。
+     #0/#1 時戳看似倒退是不同 channel 交錯；同一 channel 的 FRAM 時戳單調遞增。
+     22:33:08 的落點 07:36:50Z 其「分×60＋秒」是 2210，遠大於 ft1 的 0（ch10 為 120），
+     因此第 100 條的 strict-`<` pre-roll 閘**不是** ft1 相等能解釋的；
+     但這些日志仍只能證明線路與幀內容，不能證明 QCC 已 prime pre-roll 或畫面已顯示。
+     22:50 已安裝 Frida 17.28.1 到 `%TEMP%\opencode\qcc-frida-venv`，並備妥只讀攔截
+     `%TEMP%\opencode\qcc-preroll-hook.js` 與自動等待 QCC 的
+     `%TEMP%\opencode\qcc-preroll-runner.py`；22:44 之後沒有 QCC／QC_Live 行程，
+     所以還沒有執行期 gate 證據。
+     真機 192.168.1.153:5170 不可達，60.251.180.241:80 是本站公用 IP，不能取得
+     remote-playback golden capture。**仍不收案**：需操作員明確回報 ch2–ch11 是否有任何
+     一路出畫面；RDP 看不到 QCC，日志不能代替目視驗收。
+102. **22:50 靜態再核對：pre-roll 閘兩邊的時區基準不同，不能靠靜態推論判定（2026-11-29 22:52 +08）**。
+     REA 再把 `FUN_180002800`／`FUN_1800029c0`／`FUN_180002b80` 的組合語言與 pseudocode 對齊
+     （`ev_ff2f3229474601d5dd0888380daf130d8a05fc4d4daa4df8d38c0ceab97f1045`、
+     `ev_c320e83c5d1fe03a928bc8a7c692cae6629078bfbe6bb1ae01e3a9844da6cdcb`、
+     `ev_57de24f89a5c65f0ff4846e5ca65b32ef40fc64f3f115301a0ddbb5b0daa2a38`）。
+     IAT 對照（`ev_82040e99478d7a1551e7987d695f5379687a75566c4140c58e8cdb91b7ff70bc`）：
+     `0x18000d580`＝`?qc_UtcToLocal@@YAX_JPEAUtm@@@Z`（新影格轉**本地** tm），
+     `0x18000d550`＝`?qc_UtcToTime@@YAX_JPEAUtm@@@Z`（slot 內舊影格轉 **UTC** tm），
+     `0x18000d558`/`0x18000d560`＝`QC_Buffer::CheckMemSize`/`AddSize`。
+     所以 gate 真正比較的是「slot 舊格的 UTC `分×60＋秒` **嚴格小於**新格的本地同一值」；
+     在 UTC+8 的機器上兩邊天生差 8 小時，因此第 100 條「同一秒內 strict `<` 不成立」只在
+     **兩邊同基準**時才成立，不能用它解釋 22:33 仍黑畫面。hook 已改為記錄原始 Unix 秒、
+     UTC／本地 `m_s` 與 `0x180002894`（prepass 通過）、`0x1800028fa`（pre-roll prime）、
+     `0x180002915`（fallback）、`0x180002974`（start）四條實際分支；runner 已在背景
+     等待下一次 QCC 啟動。**仍不收案**：需下一次重播的 hook 輸出加上操作員目視
+     ch2–ch11 的結果。
