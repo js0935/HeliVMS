@@ -3748,3 +3748,22 @@ gh run list -L 3              # 預期全部 success
      pcap 前不改線路。CI：`46280045960`（`426bb32`）與 `46280644226`（`7eb27b8`）
      皆 `success`。仍不收案：RDP 看不到 QCC，日誌與 hook 不能代替操作員目視
      ch2–ch11；只有目視有畫面且 CI 綠才可宣告收斂，CH1 斷訊不計入失敗。
+107. **`AccessRemote::vftable` slot 已落實到具體函式，`AL=1` 的失敗路徑再收窄（2026-11-30 00:10 +08）**：
+     上一輪把 `state+0x10` 的 vtable 誤判成「與 `FUN_180002260` 呼叫形狀不符」，實際是
+     REA `list_names` 同時列出 `vftable_meta_ptr` 與 `vftable`；讀取 `0x18000d8f0`
+     （`AccessRemote::vftable`）後 slot 正好對上：`+0x08→0x180001140`、
+     `+0x18→0x1800011c0`（37008 callback）、`+0x38→0x180001790`、
+     `+0x40→0x180001080`、`+0x48→0x180001a30`、`+0x50→0x180001b90`。
+     `FUN_180002260` 全文（`ev_5d9c7dafc6…`）確認：`AL=1` 正常路徑是
+     `uVar7 & 0xffffffffffffff00`（低位元組 0）；低位元組 1 只在
+     `+0x38` 非零或 `+0x48`（有秒數）／`+0x40`（無秒數）非零時出現。
+     `+0x48`＝`FUN_180001a30`（`ev_c2fffc0f1b…`）不是單純 socket seek：它先視需要
+     呼叫下一層 transport（`this+0x08`）的 vtable `+0x60`，再回頭呼叫
+     `FUN_180002260`；所以 23:54 的 29 次 `start# AL=1` 仍需运行時 dissect 才能
+     歸因到 `+0x38`、下一層 `+0x60` 或再進入的 `FUN_180002260`。
+     唯讀 hook `qcc-start-hook.js` 已補上 `+0x08` 與下一層 `+0x60` 的
+     ENTER/LEAVE 記錄，`node --check` 通過；兩個重複 runner（12348／17952）已停止，
+     只保留一支 6 小時 attach runner（7004），避免再次出現 00:03 那種
+     `pid=17952` 是 runner 自己、沒有 `attached` 的假證據。
+     `6526ea4` 的 CI `46281505887` 已 `success`。仍不收案：RDP 看不到 QCC，
+     日誌與 hook 不能代替操作員目視 ch2–ch11；只有目視有畫面且 CI 綠才可宣告收斂。
