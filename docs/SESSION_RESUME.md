@@ -3723,3 +3723,28 @@ gh run list -L 3              # 預期全部 success
       `a0–a3`／回傳，等待下一次重播判定 start 是否真的成功及 `L:75` 的參數。
       **仍不收案**：RDP 看不到 QCC，日志與 hook 不能代替操作員目視 ch2–ch11；
       只有目視有畫面且 CI 綠才可宣告收斂。
+106. **23:46／23:54 兩輪 Frida 鉤測與反組譯收口：`AL=1` 的正確語意、start 失敗與 CI 皆已定位（2026-11-29 23:59 +08）**。
+     23:46：748 個 gate、`preRollPass=true` 13、`CALL PRIME preroll` 13、
+     `FALLBACK prime` 735、`prime LEAVE al=1` 748，但沒有任何 `start#` 樣本。
+     23:54：1,140 個 gate、`preRollPass=true` 10／`CALL PRIME preroll` 10、
+     `FALLBACK prime` 1,130、`prime LEAVE al=1` 1,140，且 `start# LEAVE al=1` 29。
+     15:54:27 的 `l75#13`–`l75#24` 與 `20261129.err` 四筆 `access_remote.cpp(L:75)` 時間一致；
+     `start#` 的 `transport!=0`、`idx10=0/1`、`slotIdx=0/1`、`err=0`，
+     故不是 `FUN_180002260` 的早期拒絕（`param_1[2]==0`、`slotIdx>0x59`、`err>0`）。
+     反組譯全文修正上一輪的臨時判讀：`FUN_180002b80` 是 **pre-roll buffer 的 append**
+     （`QC_Buffer::CheckMemSize → memcpy → AddSize`），`AL=1`＝成功寫入；
+     所以 748／1,140 次 prime 全成功，pre-roll 確實被填入。
+     `FUN_180002260` 的正常路徑回 `uVar7 & 0xffffffffffffff00`（低位元組 0）；
+     `AL=1` 只在 `OPENFILE` 呼叫非零或 transport seek(`+0x48`/`+0x40`) 非零時出現，
+     因此 23:54 的 29 次 `start# AL=1` 是**播放沒有真正啟動**，而非 prime 失敗。
+     `FUN_180001230` 的 `L:75` 是 slot busy 重置路徑，它把 `FUN_180002260` 的回值
+     原樣往上送；與 `L:536` 不同，目前沒有 15:54 的 `L:536`（只在 11:43:54 出現）。
+     23:54:17 伺服器確實送出多通道關鍵影格 FRAM
+     （ch8 `06:00:00.722Z b1=46`、ch11 `06:00:11.676Z b1=46`、ch10 `06:01:50.843Z b1=20`、
+     ch3 `06:00:01.230Z b1=20`），23:54:27 操作員拖到 14:50:34 時
+     `SEEKFILE 3034000ms` 的 demuxer seek 落在此目標前的關鍵影格，QCC gate 只比
+     （分×60＋秒）且 strict `<`，因此那些 gate 全部 `FALLBACK prime(slot)`。
+     這是時戳門檻的結果，不足以證明 FRAM 線路格式錯誤；沒有 golden remote-playback
+     pcap 前不改線路。CI：`46280045960`（`426bb32`）與 `46280644226`（`7eb27b8`）
+     皆 `success`。仍不收案：RDP 看不到 QCC，日誌與 hook 不能代替操作員目視
+     ch2–ch11；只有目視有畫面且 CI 綠才可宣告收斂，CH1 斷訊不計入失敗。
