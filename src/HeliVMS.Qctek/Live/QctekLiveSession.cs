@@ -70,6 +70,9 @@ public static class QctekLiveSession
     /// <summary>主迴圈的輪詢步長（毫秒）：tick 節奏的粒度，也是 keepalive 的讀取延遲上限。</summary>
     public const int PollMilliseconds = 5;
 
+    /// <summary>頻道離開位圖後仍保留來源的寬限：QCC AutoScan 短暫清空／重設位圖時不拆掉正在解的 RTSP/ffmpeg，避免自主模式下每輪輪巡都重連。</summary>
+    public static readonly TimeSpan BitmapRemovalGrace = TimeSpan.FromSeconds(15);
+
     /// <summary>來源建立失敗後的重試間隔（攝影機短暫離線後能自動恢復，又不必每 tick 撞一次 ffmpeg）。</summary>
     public static readonly TimeSpan SourceRetryInterval = TimeSpan.FromSeconds(5);
 
@@ -157,6 +160,14 @@ internal sealed class LiveRunSync
     private long _videoFrames;
     private long _statusFrames;
     private long _audioFrames;
+    private long _keepAliveCount;
+    private long _firstKeepAliveAtMs = -1;
+    private long _firstVideoFrameAtMs = -1;
+    private int _lastBitmapOn;
+    private int _lastBitmapHash;
+    private bool _bitmapLogged;
+    private int _lastRawKeepAliveHash;
+    private bool _rawKeepAliveLogged;
 
     public LiveRunSync(
         NetworkStream stream,
@@ -221,6 +232,7 @@ internal sealed class LiveRunSync
 
                 while (pending.HasComplete)
                 {
+                    var rawKa = pending.Peek.Length >= QctekLiveSession.KeepAliveLength ? pending.Peek[..QctekLiveSession.KeepAliveLength].ToArray() : Array.Empty<byte>();
                     if (!pending.TryParseNext(out var subStream, out var bits))
                     {
                         // 運行時實錄：QCC 把 ALARM_HELLO（警報心跳，NEMO 框）發到與
@@ -242,6 +254,12 @@ internal sealed class LiveRunSync
 
                     sinceKeepAlive = 0;
                     sawKeepAlive = true;
+                    _keepAliveCount++;
+                    if (_firstKeepAliveAtMs < 0)
+                    {
+                        _firstKeepAliveAtMs = Environment.TickCount64 - _startedAt;
+                    }
+                    LogRawKeepAliveIfChanged(rawKa, subStream, bits);
                     ApplyBitmap(subStream, bits);
                 }
 
@@ -314,18 +332,16 @@ internal sealed class LiveRunSync
     private void LogSummary(bool subscribed)
     {
         var seconds = Math.Max(0, Environment.TickCount64 - _startedAt) / 1000d;
+        var firstKeepAlive = _firstKeepAliveAtMs < 0 ? "?" : $"{_firstKeepAliveAtMs}ms";
+        var firstVideo = _firstVideoFrameAtMs < 0 ? "?" : $"{_firstVideoFrameAtMs}ms";
         Log(
             $"LIVE：即時影像通道結束（{_remote}）：{(subscribed ? "已訂閱" : "未訂閱")}、" +
             $"影像 {_videoFrames} 幀、狀態 {_statusFrames} 幀、音訊 {_audioFrames} 幀、" +
-            $"{seconds:0.0} 秒");
+            $"{seconds:0.0} 秒、keepalive {_keepAliveCount}、首KA {firstKeepAlive}、首影格 {firstVideo}、" +
+            $"最後碼流 {(_subStream == 0 ? "主" : "子")}、最後位圖 {_lastBitmapOn} 路(hash={_lastBitmapHash})");
 
         if (!subscribed)
         {
-            // 授權成功、拿到 "OK " 之後直接關線、從不送 keepalive：QCC 的探測連線就是
-            // 這個形狀（真機同一個情況也是 7–12ms 後 FIN），而且是每台裝置開機的例行動作。
-            // 「只看到探測」最常見的原因不是槽卡住，而是 QCC 的監看牆上沒有這台的頻道——
-            // 頻道位圖全空時 QCC 連 cfg=0 都不發動（docs/QCC-LIVE-DIAGNOSIS.md §9.10）。
-            // 槽卡住（§9.2 busy 洩漏）只發生在「已上牆卻反覆探測」，那才需要重啟 QCC。
             Log(
                 "LIVE：判定為探測連線（未送出 keepalive，QCC 的 cfg=1）。" +
                 "探測後關線是 QCC 的設計，每台裝置開機都會做一次；真正的串流鏈只對" +
@@ -337,14 +353,13 @@ internal sealed class LiveRunSync
 
         if (_videoFrames == 0)
         {
-            // 訂閱到了卻一幀都沒有：問題在我們這一側（來源／位圖），與探測無關。
             Log(
                 "LIVE：已訂閱但沒有送出任何影像幀——" +
                 "檢查頻道位圖與即時影像來源（ffmpeg／攝影機憑證），CMS 只會看到 0x8001/0x8002 狀態幀");
         }
     }
 
-    /// <summary>輸出 tick：每頻道至多一個 FRAM；沒影格時每秒一個狀態幀。</summary>
+    /// <summary>每 tick 對每個頻道送出至多一個 FRAM；無影格時送狀態幀。</summary>
     private void Tick(long now)
     {
         var wallClock = DateTimeOffset.UtcNow;
@@ -356,23 +371,32 @@ internal sealed class LiveRunSync
                 continue;
             }
 
-            // 音訊先於影像：影像有積壓時下面的 `continue` 會跳過這一輪，但音軌沒有
-            // 「補送」這回事——跟著跳過就是聲音斷斷續續。
-            PumpAudio(state, now, wallClock);
+            if (!state.InBitmap)
+            {
+                if ((state.Source is not null || state.PendingSource is not null)
+                    && wallClock - state.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
+                {
+                    _channels[i] = null;
+                    StopChannel(state, "離開位圖逾寬限");
+                }
+                continue;
+            }
+
+            if (state.PendingSource is not null && state.PendingStream == _subStream && state.PendingQueue.TryPop(out var pendingUnit) && pendingUnit is not null)
+            {
+                PromotePending(state, wallClock);
+                WriteVideo(state, pendingUnit, wallClock);
+                continue;
+            }
+
+            PumpAudio(state, now, wallClock, pending: false);
+            if (state.PendingSource is not null && state.PendingStream == _subStream)
+            {
+                PumpPendingAudio(state, now, wallClock);
+            }
             if (state.Queue.TryPop(out var unit) && unit is not null)
             {
-                // 時戳在寫出前以牆鐘蓋章：客戶端 DecProc 以封包時戳對牆鐘調速，
-                // 寫出時蓋章即恆在容差內。
-                Write(
-                    QctekLivePackets.Data(
-                        state.Channel,
-                        unit.Block1,
-                        unit.Block2,
-                        unit.Video,
-                        wallClock.ToUnixTimeSeconds(),
-                        QctekTimestamps.MicrosecondOfSecond(wallClock)));
-                _videoFrames++;
-                state.LastStatusAt = wallClock;
+                WriteVideo(state, unit, wallClock);
                 continue;
             }
 
@@ -381,21 +405,66 @@ internal sealed class LiveRunSync
                 continue;
             }
 
-            // 狀態碼的判定順序照真機（FUN_18001eb80）：無權限（0x8003）→ 攝影機資訊
-            // 無效（0x8002）→ proxy 未建立（0x8004）→ 等幀（0x8001）。HeliVMS 的相容層
-            // 不做使用者級頻道權限（GET_AUTH_USER 回全權限），0x8003 不會發生；
-            // 「攝影機資訊無效」對映到「從未能建立來源」（頻道停用／URL 空／ffmpeg 不在），
-            // 「proxy 未建立」對映到「來源曾建立但已結束、重試中」。
-            Write(QctekLivePackets.Status(
-                state.Channel,
-                state.Source is not null
-                    ? QctekLivePackets.StatusNoFrameYet
-                    : state.HadSource
-                        ? QctekLivePackets.StatusNoProxy
-                        : QctekLivePackets.StatusNoSource));
+            var pendingStarting = state.PendingSource is not null && state.PendingStream == _subStream;
+            var status = state.Source is not null || pendingStarting
+                ? QctekLivePackets.StatusNoFrameYet
+                : state.HadSource
+                    ? QctekLivePackets.StatusNoProxy
+                    : QctekLivePackets.StatusNoSource;
+
+            var detail = state.Source?.DiagnosticDetail;
+            if (pendingStarting)
+            {
+                var pendingDetail = state.PendingSource?.DiagnosticDetail;
+                if (!string.IsNullOrWhiteSpace(pendingDetail))
+                {
+                    detail = string.IsNullOrWhiteSpace(detail) ? $"pending:{pendingDetail}" : $"{detail} pending:{pendingDetail}";
+                }
+            }
+
+            var startedAgo = state.SourceStartedAt == DateTimeOffset.MinValue
+                ? "never"
+                : $"{Math.Max(0, (int)(wallClock - state.SourceStartedAt).TotalSeconds)}s";
+            var videoAgo = state.LastVideoAt == DateTimeOffset.MinValue
+                ? "never"
+                : $"{Math.Max(0, (int)(wallClock - state.LastVideoAt).TotalSeconds)}s";
+            var signature =
+                $"status=0x{status:X4}|q={state.Queue.Count}|pq={state.PendingQueue.Count}|src={(state.Source is null ? "no" : "yes")}|had={state.HadSource}|pend={(pendingStarting ? "yes" : "no")}|{detail}";
+            var message =
+                $"LIVE：頻道 {state.Channel} 無影格（{(_subStream == 0 ? "主" : "子")}碼流，{_remote}）" +
+                $" status=0x{status:X4} queued={state.Queue.Count} pendingQueued={state.PendingQueue.Count} startedAgo={startedAgo} videoAgo={videoAgo}" +
+                $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $" detail={detail}")}";
+            var changed = !string.Equals(state.LastNoFrameDetail, signature, StringComparison.Ordinal);
+            if (changed || wallClock - state.LastNoFrameLogAt >= TimeSpan.FromSeconds(30))
+            {
+                state.LastNoFrameLogAt = wallClock;
+                state.LastNoFrameDetail = signature;
+                _log?.Invoke(message);
+            }
+
+            Write(QctekLivePackets.Status(state.Channel, status));
             _statusFrames++;
             state.LastStatusAt = wallClock;
         }
+    }
+
+    private void WriteVideo(ChannelState state, QctekAccessUnit unit, DateTimeOffset wallClock)
+    {
+        Write(
+            QctekLivePackets.Data(
+                state.Channel,
+                unit.Block1,
+                unit.Block2,
+                unit.Video,
+                wallClock.ToUnixTimeSeconds(),
+                QctekTimestamps.MicrosecondOfSecond(wallClock)));
+        _videoFrames++;
+        state.LastVideoAt = wallClock;
+        if (_firstVideoFrameAtMs < 0)
+        {
+            _firstVideoFrameAtMs = Environment.TickCount64 - _startedAt;
+        }
+        state.LastStatusAt = wallClock;
     }
 
     /// <summary>
@@ -413,25 +482,30 @@ internal sealed class LiveRunSync
     /// 我們也仍然一次只送一幀，避免一次灌三包讓播放端追不上。
     /// </para>
     /// </remarks>
-    private void PumpAudio(ChannelState state, long now, DateTimeOffset wallClock)
+    private void PumpAudio(ChannelState state, long now, DateTimeOffset wallClock, bool pending)
     {
-        var audio = state.Source?.Audio;
-        var assembler = state.Audio;
+        var source = pending ? state.PendingSource : state.Source;
+        var assembler = pending ? state.PendingAudio : state.Audio;
+        var audio = source?.Audio;
         if (audio is null || assembler is null)
         {
             return;
         }
+
+        var readBuffer = pending ? state.PendingAudioReadBuffer : state.AudioReadBuffer;
+        var frame = pending ? state.PendingAudioFrame : state.AudioFrame;
+        var nextAudioAtMs = pending ? state.PendingNextAudioAtMs : state.NextAudioAtMs;
+        var dropLogged = pending ? state.PendingAudioDropLogged : state.AudioDropLogged;
 
         while (true)
         {
             int count;
             try
             {
-                count = audio.Read(state.AudioReadBuffer);
+                count = audio.Read(readBuffer);
             }
             catch (Exception)
             {
-                // 音訊收尾（socket 已關）或格式錯誤：聲音可以沒有，tick 不能停。
                 break;
             }
 
@@ -440,22 +514,26 @@ internal sealed class LiveRunSync
                 break;
             }
 
-            assembler.Append(state.AudioReadBuffer.AsSpan(0, count));
+            assembler.Append(readBuffer.AsSpan(0, count));
         }
 
-        // 只記第一次：一次網路抖動就會丟好幾幀，每幀一行日誌會把真正的失敗洗掉
-        // （與影像積壓同一條規則）。這一行是「聲音斷斷續續」唯一能歸因的痕跡——
-        // 沒有它，現場只能說「聽起來不順」，而畫面完全正常。
-        if (assembler.DroppedFrames > 0 && !state.AudioDropLogged)
+        if (assembler.DroppedFrames > 0 && !dropLogged)
         {
-            state.AudioDropLogged = true;
+            dropLogged = true;
             Log(
-                $"LIVE：頻道 {state.Channel} 的音訊積壓超過 " +
+                $"LIVE：頻道 {state.Channel} {(pending ? "預備碼流" : "音訊")}積壓超過 " +
                 $"{QctekAudioArguments.MaxQueuedFrames} 幀，開始丟棄最舊的整幀（{_remote}）");
         }
 
-        if (now < state.NextAudioAtMs || !assembler.TryTakeFrame(state.AudioFrame))
+        if (nextAudioAtMs == 0)
         {
+            nextAudioAtMs = now;
+        }
+
+        if (now < nextAudioAtMs || !assembler.TryTakeFrame(frame))
+        {
+            if (pending) { state.PendingNextAudioAtMs = nextAudioAtMs; state.PendingAudioDropLogged = dropLogged; }
+            else { state.NextAudioAtMs = nextAudioAtMs; state.AudioDropLogged = dropLogged; }
             return;
         }
 
@@ -463,10 +541,17 @@ internal sealed class LiveRunSync
             state.Channel,
             wallClock.ToUnixTimeSeconds(),
             QctekTimestamps.MicrosecondOfSecond(wallClock),
-            state.AudioFrame));
+            frame));
         _audioFrames++;
-        state.NextAudioAtMs = now + QctekAudioArguments.FrameIntervalMilliseconds;
+        nextAudioAtMs = now + QctekAudioArguments.FrameIntervalMilliseconds;
+        if (pending) { state.PendingNextAudioAtMs = nextAudioAtMs; state.PendingAudioDropLogged = dropLogged; }
+        else { state.NextAudioAtMs = nextAudioAtMs; state.AudioDropLogged = dropLogged; }
     }
+
+    private void PumpPendingAudio(ChannelState state, long now, DateTimeOffset wallClock)
+        => PumpAudio(state, now, wallClock, pending: true);
+
+
 
     private void Write(byte[] packet)
     {
@@ -483,46 +568,126 @@ internal sealed class LiveRunSync
     /// <summary>依最新位圖啟停頻道；stream type 變更時重建所有來源。</summary>
     private void ApplyBitmap(int subStream, bool[] bits)
     {
+        var bitmapOn = 0;
+        var bitmapHash = 17;
+        var active = new List<int>();
+        for (var i = 0; i < bits.Length && i < _channels.Length; i++)
+        {
+            if (!bits[i]) continue;
+            bitmapOn++;
+            bitmapHash = unchecked((bitmapHash * 31) + i);
+            if (active.Count < 16) active.Add(i);
+        }
+
+        var changed = !_bitmapLogged || bitmapHash != _lastBitmapHash || bitmapOn != _lastBitmapOn || subStream != _subStream;
+        var activeList = $"[{string.Join(',', active)}{(bitmapOn > active.Count ? ",..." : "")}]";
         if (subStream != _subStream)
         {
-            _log?.Invoke($"LIVE：碼流切換（{_remote}）：{(_subStream == 0 ? "主" : "子")}→{(subStream == 0 ? "主" : "子")}");
-            for (var i = 0; i < _channels.Length; i++)
-            {
-                var state = _channels[i];
-                if (state is not null && state.Source is not null)
-                {
-                    StopChannel(state);
-                }
-            }
-
+            _log?.Invoke($"LIVE：{_remote} 碼流切換 {(_subStream == 0 ? "主" : "子")}→{(subStream == 0 ? "主" : "子")}，{bitmapOn} 路(hash={bitmapHash}) {activeList}");
             _subStream = subStream;
+            for (var i = 0; i < bits.Length && i < _channels.Length; i++)
+            {
+                if (!bits[i]) continue;
+                var st = _channels[i] ??= new ChannelState(i);
+                BeginPendingStreamSwitch(st, subStream, changed);
+            }
         }
+        else if (changed)
+        {
+            _log?.Invoke($"LIVE：keepalive 位圖有變（{_remote}，{(_subStream == 0 ? "主" : "子")}）：{bitmapOn} 路(hash={bitmapHash}) {activeList}");
+        }
+        _bitmapLogged = true;
+        _lastBitmapOn = bitmapOn;
+        _lastBitmapHash = bitmapHash;
 
         var now = DateTimeOffset.UtcNow;
         for (var i = 0; i < bits.Length; i++)
         {
+            if (i >= _channels.Length) continue;
             if (!bits[i])
             {
-                if (i < _channels.Length && _channels[i] is { } removed)
+                if (_channels[i] is { } removed)
                 {
-                    _channels[i] = null;
-                    StopChannel(removed);
+                    if (removed.InBitmap)
+                    {
+                        removed.InBitmap = false;
+                        removed.BitmapRemovedAt = now;
+                        removed.LastStatusAt = DateTimeOffset.MinValue;
+                        if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}），ch{removed.Channel}");
+                    }
+                    else if (removed.Source is not null && now - removed.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
+                    {
+                        _channels[i] = null;
+                        if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}），ch{removed.Channel}");
+                        StopChannel(removed, "頻道離開位圖");
+                    }
                 }
-
                 continue;
             }
 
-            if (i >= _channels.Length)
-            {
-                continue; // 超出宣告頻道數：保持無狀態，tick 不會為它送任何東西
-            }
-
             var channel = _channels[i] ??= new ChannelState(i);
-            if (channel.Source is null && now - channel.SourceAttemptAt >= QctekLiveSession.SourceRetryInterval)
+            if (!channel.InBitmap)
             {
+                channel.InBitmap = true;
+                channel.BitmapRemovedAt = DateTimeOffset.MaxValue;
+                if (changed) _log?.Invoke($"LIVE：頻道回到位圖（{_remote}），ch{channel.Channel}");
+            }
+            if (channel.PendingSource is null && channel.PendingStream != _subStream)
+            {
+                channel.PendingStream = -1;
+            }
+            if (channel.Source is null && channel.PendingSource is null && now - channel.SourceAttemptAt >= QctekLiveSession.SourceRetryInterval)
+            {
+                if (changed) _log?.Invoke($"LIVE：{_remote} 啟動 ch{channel.Channel} {(_subStream == 0 ? "主" : "子")}碼流");
                 StartChannel(channel);
             }
+            else if (channel.Source is not null && channel.PendingSource is null && channel.PendingStream == _subStream
+                     && now - channel.PendingSourceAttemptAt >= QctekLiveSession.SourceRetryInterval)
+            {
+                StartPendingChannel(channel, _subStream);
+            }
         }
+
+        for (var i = bits.Length; i < _channels.Length; i++)
+        {
+            if (_channels[i] is not { } removed) continue;
+            if (removed.InBitmap)
+            {
+                removed.InBitmap = false;
+                removed.BitmapRemovedAt = now;
+                removed.LastStatusAt = DateTimeOffset.MinValue;
+                if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}），ch{removed.Channel}");
+            }
+            else if (removed.Source is not null && now - removed.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
+            {
+                _channels[i] = null;
+                if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}），ch{removed.Channel}");
+                StopChannel(removed, "頻道離開位圖");
+            }
+        }
+    }
+
+    private void BeginPendingStreamSwitch(ChannelState state, int stream, bool changed)
+    {
+        if (state.Source is null)
+        {
+            state.PendingStream = -1;
+            return;
+        }
+
+        if (state.PendingStream == stream && (state.PendingSource is not null || DateTimeOffset.UtcNow - state.PendingSourceAttemptAt < QctekLiveSession.SourceRetryInterval))
+        {
+            return;
+        }
+
+        StopPending(state, "重新切換碼流");
+        state.PendingStream = stream;
+        state.PendingSourceAttemptAt = DateTimeOffset.MinValue;
+        if (changed)
+        {
+            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備切到 {(stream == 0 ? "主" : "子")}碼流，舊碼流先續播（{_remote}）");
+        }
+        StartPendingChannel(state, stream);
     }
 
     private void StartChannel(ChannelState state)
@@ -545,23 +710,23 @@ internal sealed class LiveRunSync
         }
 
         state.SetSource(source);
-        // 有音軌才建組帧器：沒有音訊的來源在 tick 裡連讀都不讀（與加入音訊前完全相同）。
+        state.SourceStartedAt = DateTimeOffset.UtcNow;
+        state.LastVideoAt = DateTimeOffset.MinValue;
+        state.Queue.Clear();
         state.Audio = source.Audio is null ? null : new AudioFrameAssembler();
         state.NextAudioAtMs = 0;
-        state.AudioDropLogged = false;   // 新來源重新計算（舊來源的丟棄不該算在它頭上）
+        state.AudioDropLogged = false;
+        state.OverflowLogged = false;
+        state.KeyframeDropLogged = false;
         state.ReaderCts = new CancellationTokenSource();
         var cts = state.ReaderCts;
-        state.Reader = new Thread(() => ReadSourceSync(state, cts.Token))
+        state.Reader = new Thread(() => ReadSourceSync(state, state.Queue, source, cts.Token, pending: false))
         {
             IsBackground = true,
             Name = $"qctek-live-src-{state.Channel}",
         };
         state.Reader.Start();
 
-        // 黃金抓包 stream 0 的第 0 個封包就是 type=2 音訊幀，它與影像無關（客戶端
-        // GetFrameQCTekAudio 把它當音軌）——所以這裡送的是「有音軌」的先手，不是
-        // 「叫醒畫面」的握手。沒有麥克風的頻道這就是唯一一包；有麥克風時之後由
-        // PumpAudio 每 125ms 接著送真的 µ-law。
         try
         {
             var wallClock = DateTimeOffset.UtcNow;
@@ -576,24 +741,57 @@ internal sealed class LiveRunSync
             Log($"LIVE：頻道 {state.Channel} 音訊幀送出失敗：{ex.Message}");
         }
 
-        Log($"LIVE：頻道 {state.Channel}（{(_subStream == 0 ? "主" : "子")}碼流）開始輸出（{_remote}）");
+        Log($"LIVE：頻道 {state.Channel}（{(_subStream == 0 ? "主" : "子")}碼流）開始輸出（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
+    }
+
+    private void StartPendingChannel(ChannelState state, int stream)
+    {
+        state.PendingSourceAttemptAt = DateTimeOffset.UtcNow;
+        state.PendingStream = stream;
+
+        IQctekLiveSource? source = null;
+        try
+        {
+            source = _context.CreateLiveSource(state.Channel, stream);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備來源建立失敗：{ex.GetType().Name} {ex.Message}");
+        }
+
+        if (source is null)
+        {
+            return;
+        }
+
+        state.SetPendingSource(source);
+        state.PendingSourceStartedAt = DateTimeOffset.UtcNow;
+        state.PendingQueue.Clear();
+        state.PendingAudio = source.Audio is null ? null : new AudioFrameAssembler();
+        state.PendingNextAudioAtMs = 0;
+        state.PendingAudioDropLogged = false;
+        state.PendingOverflowLogged = false;
+        state.PendingKeyframeDropLogged = false;
+        state.PendingReaderCts = new CancellationTokenSource();
+        var cts = state.PendingReaderCts;
+        state.PendingReader = new Thread(() => ReadSourceSync(state, state.PendingQueue, source, cts.Token, pending: true))
+        {
+            IsBackground = true,
+            Name = $"qctek-live-pending-{state.Channel}",
+        };
+        state.PendingReader.Start();
+        _log?.Invoke($"LIVE：頻道 {state.Channel} 預備 {(stream == 0 ? "主" : "子")}碼流來源已啟動（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
     }
 
     /// <summary>消費執行緒：把來源的 Annex-B 流切成 AU 推進佇列。來源結束時清掉登記。</summary>
-    private void ReadSourceSync(ChannelState state, CancellationToken cancellationToken)
+    private void ReadSourceSync(ChannelState state, LiveFrameQueue queue, IQctekLiveSource source, CancellationToken cancellationToken, bool pending)
     {
         var buffer = new byte[64 * 1024];
         var grouper = new QctekH264AccessUnitGrouper();
         try
         {
-            var source = state.Source;
-            if (source is null)
-            {
-                return;
-            }
-
             var output = source.Output;
-            while (true)
+            while (!cancellationToken.IsCancellationRequested)
             {
                 var count = output.Read(buffer, 0, buffer.Length);
                 if (count == 0)
@@ -603,23 +801,33 @@ internal sealed class LiveRunSync
 
                 foreach (var unit in grouper.Append(buffer.AsSpan(0, count)))
                 {
-                    var dropped = state.Queue.Push(unit);
-                    if (dropped > 0 && !state.OverflowLogged)
+                    var dropped = queue.Push(unit);
+                    if (dropped > 0)
                     {
-                        state.OverflowLogged = true;
-                        _log?.Invoke(
-                            $"LIVE：頻道 {state.Channel} 積壓超過 {QctekLiveSession.QueueCapacity} 幀，" +
-                            $"開始丟棄較舊的影格（{_remote}）");
+                        if (pending && !state.PendingOverflowLogged)
+                        {
+                            state.PendingOverflowLogged = true;
+                            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備碼流積壓超過 {QctekLiveSession.QueueCapacity} 幀，開始丟棄較舊影格（{_remote}）");
+                        }
+                        else if (!pending && !state.OverflowLogged)
+                        {
+                            state.OverflowLogged = true;
+                            _log?.Invoke($"LIVE：頻道 {state.Channel} 積壓超過 {QctekLiveSession.QueueCapacity} 幀，開始丟棄較舊的影格（{_remote}）");
+                        }
                     }
 
-                    if (state.Queue.DroppedKeyframes > 0 && !state.KeyframeDropLogged)
+                    if (queue.DroppedKeyframes > 0)
                     {
-                        // 「有連線、沒畫面」唯一會留下的證據：關鍵影格一旦被積壓丟掉，
-                        // QCC 的解碼器就沒有起點，畫面凍住直到下一個 GOP 到達。
-                        state.KeyframeDropLogged = true;
-                        _log?.Invoke(
-                            $"LIVE：頻道 {state.Channel} 的關鍵影格被積壓丟棄，" +
-                            $"CMS 的畫面會凍住直到下一個 GOP（{_remote}）");
+                        if (pending && !state.PendingKeyframeDropLogged)
+                        {
+                            state.PendingKeyframeDropLogged = true;
+                            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備碼流關鍵影格被丟棄（{_remote}）");
+                        }
+                        else if (!pending && !state.KeyframeDropLogged)
+                        {
+                            state.KeyframeDropLogged = true;
+                            _log?.Invoke($"LIVE：頻道 {state.Channel} 的關鍵影格被積壓丟棄，CMS 的畫面會凍住直到下一個 GOP（{_remote}）");
+                        }
                     }
                 }
             }
@@ -629,48 +837,158 @@ internal sealed class LiveRunSync
         }
         catch (Exception)
         {
-            // 來源錯誤（ffmpeg 退出、管道斷、被 StopChannel 關閉）：吞掉——「有來源但
-            // 沒影格」的狀態幀會告訴 CMS 這個頻道現況，與攝影機短暫斷流的表現一致。
+            // 來源錯誤（ffmpeg 退出、管道斷、被 StopChannel 關閉）：吞掉。
         }
         finally
         {
             foreach (var unit in grouper.Flush())
             {
-                state.Queue.Push(unit);
+                queue.Push(unit);
             }
 
-            // 來源已結束：清掉登記（與 StopChannel 用交換避免雙重釋放）。
-            var ended = state.TakeSource();
+            IQctekLiveSource? ended;
+            if (pending)
+            {
+                ended = ReferenceEquals(state.PendingSource, source) ? state.TakePendingSource() : null;
+            }
+            else
+            {
+                ended = ReferenceEquals(state.Source, source) ? state.TakeSource() : null;
+            }
+
             if (ended is not null)
             {
+                var detail = ended.DiagnosticDetail;
+                var streamLabel = pending
+                    ? (state.PendingStream == 0 ? "主" : "子")
+                    : (_subStream == 0 ? "主" : "子");
+                _log?.Invoke(
+                    $"LIVE：頻道 {state.Channel} {(pending ? "預備來源" : "來源")}結束（{streamLabel}碼流，{_remote}）" +
+                    $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
                 DisposeQuietly(ended);
             }
         }
     }
 
-    private void StopChannel(ChannelState state)
+    private void PromotePending(ChannelState state, DateTimeOffset wallClock)
     {
-        var source = state.TakeSource();
-        state.LastStatusAt = DateTimeOffset.MinValue;
-        state.Queue.Clear();
-        state.Audio = null;          // 舊聲音不該接到下一條來源的畫面上
-        state.NextAudioAtMs = 0;
-        state.ReaderCts?.Cancel();
+        var pending = state.TakePendingSource();
+        if (pending is null)
+        {
+            return;
+        }
 
-        var reader = state.Reader;
-        if (reader is not null)
+        var old = state.TakeSource();
+        StopReader(state.ReaderCts, state.Reader);
+        state.ReaderCts = state.PendingReaderCts;
+        state.Reader = state.PendingReader;
+        state.PendingReaderCts = null;
+        state.PendingReader = null;
+
+        state.SetSource(pending);
+        state.SourceStartedAt = state.PendingSourceStartedAt == DateTimeOffset.MinValue ? wallClock : state.PendingSourceStartedAt;
+        state.LastVideoAt = DateTimeOffset.MinValue;
+        state.Queue.Clear();
+        while (state.PendingQueue.TryPop(out var queued) && queued is not null)
+        {
+            state.Queue.Push(queued);
+        }
+        state.Audio = state.PendingAudio;
+        state.NextAudioAtMs = state.PendingNextAudioAtMs;
+        state.AudioDropLogged = state.PendingAudioDropLogged;
+        state.OverflowLogged = state.PendingOverflowLogged;
+        state.KeyframeDropLogged = state.PendingKeyframeDropLogged;
+        state.PendingAudio = null;
+        state.PendingQueue.Clear();
+        state.PendingStream = -1;
+        state.PendingSourceAttemptAt = DateTimeOffset.MinValue;
+        state.PendingSourceStartedAt = DateTimeOffset.MinValue;
+
+        if (old is not null)
+        {
+            _log?.Invoke($"LIVE：頻道 {state.Channel} 切到 {(_subStream == 0 ? "主" : "子")}碼流首幀已到，舊碼流停止（{_remote}）");
+            DisposeQuietly(old);
+        }
+        else
+        {
+            _log?.Invoke($"LIVE：頻道 {state.Channel} 切到 {(_subStream == 0 ? "主" : "子")}碼流首幀已到（{_remote}）");
+        }
+    }
+
+    private void StopPending(ChannelState state, string reason)
+    {
+        var pending = state.TakePendingSource();
+        StopReader(state.PendingReaderCts, state.PendingReader);
+        state.PendingReaderCts = null;
+        state.PendingReader = null;
+        state.PendingQueue.Clear();
+        state.PendingAudio = null;
+        state.PendingNextAudioAtMs = 0;
+        state.PendingStream = -1;
+        state.PendingSourceAttemptAt = DateTimeOffset.MinValue;
+        state.PendingSourceStartedAt = DateTimeOffset.MinValue;
+        if (pending is not null)
+        {
+            var detail = pending.DiagnosticDetail;
+            _log?.Invoke(
+                $"LIVE：頻道 {state.Channel} 預備來源停止（{reason}，{_remote}）" +
+                $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
+            DisposeQuietly(pending);
+        }
+    }
+
+    private static void StopReader(CancellationTokenSource? cts, Thread? reader)
+    {
+        cts?.Cancel();
+        if (reader is not null && Thread.CurrentThread != reader)
         {
             reader.Join(TimeSpan.FromSeconds(2));
         }
+        cts?.Dispose();
+    }
 
-        state.ReaderCts?.Dispose();
+    private void StopChannel(ChannelState state, string reason)
+    {
+        var source = state.TakeSource();
+        var pending = state.TakePendingSource();
+        state.LastStatusAt = DateTimeOffset.MinValue;
+        state.Queue.Clear();
+        state.Audio = null;
+        state.NextAudioAtMs = 0;
+        StopReader(state.ReaderCts, state.Reader);
         state.ReaderCts = null;
         state.Reader = null;
+        StopPendingReaderOnly(state);
 
         if (source is not null)
         {
+            var detail = source.DiagnosticDetail;
+            _log?.Invoke(
+                $"LIVE：頻道 {state.Channel} 來源停止（{reason}，{(_subStream == 0 ? "主" : "子")}碼流，{_remote}）" +
+                $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
             DisposeQuietly(source);
         }
+        if (pending is not null)
+        {
+            var detail = pending.DiagnosticDetail;
+            _log?.Invoke(
+                $"LIVE：頻道 {state.Channel} 預備來源停止（{reason}，{_remote}）" +
+                $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
+            DisposeQuietly(pending);
+        }
+    }
+
+    private static void StopPendingReaderOnly(ChannelState state)
+    {
+        StopReader(state.PendingReaderCts, state.PendingReader);
+        state.PendingReaderCts = null;
+        state.PendingReader = null;
+        state.PendingQueue.Clear();
+        state.PendingAudio = null;
+        state.PendingNextAudioAtMs = 0;
+        state.PendingStream = -1;
+        state.PendingSourceAttemptAt = DateTimeOffset.MinValue;
+        state.PendingSourceStartedAt = DateTimeOffset.MinValue;
     }
 
     private void StopAll()
@@ -684,7 +1002,7 @@ internal sealed class LiveRunSync
             }
 
             _channels[i] = null;
-            StopChannel(state);
+            StopChannel(state, "連線結束");
         }
     }
 
@@ -700,6 +1018,20 @@ internal sealed class LiveRunSync
         }
     }
 
+
+    private void LogRawKeepAliveIfChanged(byte[] raw, int subStream, bool[] bits)
+    {
+        if (raw.Length < QctekLiveSession.KeepAliveLength) return;
+        var hash = 17;
+        for (var i = 0; i < QctekLiveSession.KeepAliveLength; i++) hash = unchecked((hash * 31) + raw[i]);
+        if (_rawKeepAliveLogged && hash == _lastRawKeepAliveHash) return;
+        _rawKeepAliveLogged = true;
+        _lastRawKeepAliveHash = hash;
+        var bitmapHex = Convert.ToHexString(raw, 0x10, 16);
+        var on = 0;
+        for (var i = 0; i < bits.Length && i < _channels.Length; i++) if (bits[i]) on++;
+        Log($"LIVE：keepalive 原始位圖（{_remote}）sub={subStream} on={on} hash={hash} bmap16={bitmapHex}");
+    }
     private void Log(string message) => _log?.Invoke(message);
 }
 
@@ -785,6 +1117,7 @@ public sealed class PendingKeepAlives
 internal sealed class ChannelState
 {
     private IQctekLiveSource? _source;
+    private IQctekLiveSource? _pendingSource;
 
     public ChannelState(int channel) => Channel = channel;
 
@@ -808,6 +1141,24 @@ internal sealed class ChannelState
             HadSource = true;
         }
     }
+
+    /// <summary>切主/子碼流時的預備來源：舊來源繼續播，直到預備來源產出第一幀再切換。</summary>
+    public IQctekLiveSource? PendingSource => _pendingSource;
+    public IQctekLiveSource? TakePendingSource() => Interlocked.Exchange(ref _pendingSource, null);
+    public void SetPendingSource(IQctekLiveSource? source) => Interlocked.Exchange(ref _pendingSource, source);
+    public Thread? PendingReader { get; set; }
+    public CancellationTokenSource? PendingReaderCts { get; set; }
+    public LiveFrameQueue PendingQueue { get; } = new(QctekLiveSession.QueueCapacity);
+    public AudioFrameAssembler? PendingAudio { get; set; }
+    public long PendingNextAudioAtMs { get; set; }
+    public byte[] PendingAudioReadBuffer { get; } = new byte[4096];
+    public byte[] PendingAudioFrame { get; } = new byte[QctekAudioArguments.FrameLength];
+    public bool PendingAudioDropLogged { get; set; }
+    public bool PendingOverflowLogged { get; set; }
+    public bool PendingKeyframeDropLogged { get; set; }
+    public DateTimeOffset PendingSourceStartedAt { get; set; } = DateTimeOffset.MinValue;
+    public DateTimeOffset PendingSourceAttemptAt { get; set; } = DateTimeOffset.MinValue;
+    public int PendingStream { get; set; } = -1;
 
     /// <summary>是否曾成功建立過來源（區分「proxy 未建立」與「攝影機資訊無效」）。</summary>
     public bool HadSource { get; private set; }
@@ -839,11 +1190,25 @@ internal sealed class ChannelState
     /// <summary>上次嘗試建立來源的時刻（重試節流）。</summary>
     public DateTimeOffset SourceAttemptAt { get; set; } = DateTimeOffset.MinValue;
 
+    /// <summary>最近一次來源啟動的時刻（診斷：判斷是新建來源還是卡在舊來源）。</summary>
+    public DateTimeOffset SourceStartedAt { get; set; } = DateTimeOffset.MinValue;
+
+    /// <summary>最近一次送出影像幀的時刻（診斷：區分「來源沒影格」與「送不出去」）。</summary>
+    public DateTimeOffset LastVideoAt { get; set; } = DateTimeOffset.MinValue;
+
+    /// <summary>上次無影格診斷的時刻/內容（避免每秒洗版，但狀態變化要即時記）。</summary>
+    public DateTimeOffset LastNoFrameLogAt { get; set; } = DateTimeOffset.MinValue;
+    public string LastNoFrameDetail { get; set; } = string.Empty;
+
     /// <summary>是否已記錄過「積壓丟棄」（只記第一次，避免每丟一幀就洗版）。</summary>
     public bool OverflowLogged { get; set; }
 
     /// <summary>是否已記錄過「關鍵影格被積壓丟棄」（同上，只記第一次）。</summary>
     public bool KeyframeDropLogged { get; set; }
+
+    /// <summary>此頻道目前是否在 keepalive 位圖中；false 代表 QCC 已取消訂閱但仍在寬限內。</summary>
+    public bool InBitmap { get; set; } = true;
+    public DateTimeOffset BitmapRemovedAt { get; set; } = DateTimeOffset.MaxValue;
 }
 
 /// <summary>每頻道的 AU 佇列：有界、滿了丟最舊（單寫單讀，鎖只是為了 Clear 的安全性）。</summary>

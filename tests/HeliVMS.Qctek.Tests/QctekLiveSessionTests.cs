@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -130,7 +130,7 @@ public class QctekLiveSessionTests
 
     // ── 端到端（loopback + 假來源）─────────────────────────────────────────
 
-    private sealed class FakeLiveSource(byte[] payload, IQctekLiveAudio? audio = null) : IQctekLiveSource
+    private sealed class FakeLiveSource(byte[] payload, IQctekLiveAudio? audio = null, string? diagnosticDetail = null) : IQctekLiveSource
     {
         private readonly MemoryStream _stream = new(payload);
 
@@ -139,6 +139,8 @@ public class QctekLiveSessionTests
         public Stream Output => _stream;
 
         public IQctekLiveAudio? Audio => audio;
+
+        public string? DiagnosticDetail => diagnosticDetail;
 
         public ValueTask DisposeAsync()
         {
@@ -267,7 +269,7 @@ public class QctekLiveSessionTests
 
         public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
 
-        public IReadOnlyList<byte> GetRecordingHourMatrix(int channelIndex, int year, int month) => new byte[768];
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day) => new byte[768];
 
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc) => null;
 
@@ -276,7 +278,7 @@ public class QctekLiveSessionTests
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
 
-        public IQctekLiveSource? CreatePlaybackSource(string filePath) => null;
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
     }
 
     private sealed record FramPacket(int Channel, ushort Status, byte[] Media, byte[] Payload)
@@ -426,8 +428,9 @@ public class QctekLiveSessionTests
     public async Task 來源缺席的頻道每秒回八位元組狀態幀()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var context = new LiveContext { Factory = (_, _) => null }; // 頻道存在但來源開不起來
-        await using var server = new NemoServer(context, IPAddress.Loopback);
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext { Factory = (_, _) => new FakeLiveSource([], diagnosticDetail: "exit=1 stderr=Error opening input") }; // 來源立即結束，帶診斷
+        await using var server = new NemoServer(context, IPAddress.Loopback, 0, logs.Enqueue);
         server.Start();
 
         using var client = new TcpClient();
@@ -454,11 +457,21 @@ public class QctekLiveSessionTests
 
         try
         {
-            // 來源缺席：狀態幀 0x8002（攝影機資訊無效），第一個 tick（33ms）就會送。
-            var packet = await ReadFramAsync(stream, timeout.Token);
+            // 來源立即結束：狀態幀 0x8004（proxy 未建立/重試中），且診斷要寫進 log。
+            // StartChannel 會先送一包初始音訊幀（type=2），所以要跳過非狀態幀。
+            FramPacket packet;
+            do
+            {
+                packet = await ReadFramAsync(stream, timeout.Token);
+            }
+            while (packet.Status == 0);
+
             Assert.Equal(0, packet.Channel);
-            Assert.Equal(0x8002, packet.Status);
+            Assert.Equal(0x8004, packet.Status);
             Assert.Empty(packet.Media); // 狀態幀只有 8 bytes
+            await WaitForLogAsync(logs, "無影格", timeout.Token);
+            await WaitForLogAsync(logs, "來源結束", timeout.Token);
+            Assert.Contains(logs, l => l.Contains("Error opening input", StringComparison.Ordinal));
         }
         finally
         {
@@ -505,6 +518,43 @@ public class QctekLiveSessionTests
         }
 
         Assert.Equal(1, source.Disposed);
+    }
+
+    [Fact]
+    public async Task 自主模式從日誌就能看出頻道進出位圖()
+    {
+        // 自主模式不能靠目視驗證 QCC 的畫面，唯一能分辨「沒訂閱」與「訂了但沒推」的
+        // 就是 %TEMP%\helivms-qctek.log。位圖進出的字串若被寫成一串問號，現場就只剩猜。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        FakeLiveSource? source = null;
+        var context = new LiveContext { Factory = (_, _) => source = new FakeLiveSource(AnnexBStream()) };
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0), timeout.Token); // 空位圖：QCC 還沒把頻道放上牆
+        await WaitForLogAsync(logs, "keepalive 位圖有變", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (source is null && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+        Assert.NotNull(source);
+
+        await stream.WriteAsync(KeepAlive(0), timeout.Token);
+        await WaitForLogAsync(logs, "頻道離開位圖", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "頻道回到位圖", timeout.Token);
+
+        Assert.DoesNotContain(logs, line => line.StartsWith("LIVE?", StringComparison.Ordinal));
     }
 
     [Fact]

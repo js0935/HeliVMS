@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace HeliVMS.Qctek.Nemo;
 
@@ -143,6 +143,7 @@ public sealed class QctekSession
 
     private readonly IQctekDeviceContext _context;
     private readonly Func<string> _challengeFactory;
+    private readonly Action<string>? _log;
 
     private QctekRequest? _pending;
     private bool _authorized;
@@ -165,11 +166,13 @@ public sealed class QctekSession
 
     /// <param name="context">裝置資訊（頻道名、使用者驗證）。</param>
     /// <param name="challengeFactory">挑戰字串產生器；測試注入固定值以重播黃金對話。</param>
-    public QctekSession(IQctekDeviceContext context, Func<string>? challengeFactory = null)
+    /// <param name="log">可選的診斷記錄；PTZ 交棒是「命令到了但畫面沒反應」的盲點，沒有 log 無從判讀。</param>
+    public QctekSession(IQctekDeviceContext context, Func<string>? challengeFactory = null, Action<string>? log = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         _context = context;
         _challengeFactory = challengeFactory ?? QctekChallenge.Create;
+        _log = log;
     }
 
     /// <summary>是否正在等用戶端回傳 <c>QCV8001_AUTH_SENDCODE</c>。</summary>
@@ -325,7 +328,16 @@ public sealed class QctekSession
 
         if (nul < 0)
         {
-            // 尚未收到結尾 NUL：等下一包。超過上限代表對端不是講這個協定。
+            // 黃金抓包 09:39 的 PTZ_Connect 只有 13 bytes ASCII、沒有結尾 NUL。
+            // 照一般命令等 NUL 會讓它卡在 session 裡，NemoSessionLoop 的 Consume 永遠吃不到；
+            // 所以先以 raw 形式認出 PTZ_Connect，其餘沒有 NUL 的位元組才當成尚未收完。
+            var raw = Encoding.ASCII.GetString(data);
+            if (QctekCommandHandler.IsPtzConnect(QctekRequest.Raw(raw)))
+            {
+                return Dispatch(QctekRequest.Raw(raw), offset + data.Length);
+            }
+
+            // 其餘沒有 NUL 的位元組當成尚未收完，留給下一次 Consume 繼續等。
             return new QctekSessionResult(offset, null, null, data.Length > MaxRawCommandLength);
         }
 
@@ -359,14 +371,32 @@ public sealed class QctekSession
         // 的挑戰而不是 OK，PTZ 面板永遠停在「連線中」而兩邊日誌乾淨。
         if (QctekCommandHandler.IsPtzConnect(request))
         {
-            var reply = QctekCommandHandler.HandlePtzConnect(request, _context, out var accepted);
-            return new QctekSessionResult(
-                consumed,
-                reply,
-                request.Command,
-                false,
-                Ptz: accepted,
-                PtzChannel: QctekCommandHandler.PtzChannel(request));
+            var channel = QctekCommandHandler.PtzChannel(request);
+            try
+            {
+                var reply = QctekCommandHandler.HandlePtzConnect(request, _context, out var accepted);
+                _log?.Invoke(
+                    $"PTZ：收到 {request.Command}，" +
+                    $"{(accepted ? "接受交棒" : "拒絕")}（回 {QctekDiagnostics.DescribeReply(reply)}）");
+                return new QctekSessionResult(
+                    consumed,
+                    reply,
+                    request.Command,
+                    false,
+                    Ptz: accepted,
+                    PtzChannel: channel);
+            }
+            catch (Exception ex)
+            {
+                // PTZ_Connect 不可無回應：QCC 會卡著等。失敗時回 FAILED（7 bytes、無 NUL），
+                // 客戶端看到第一個字元不是 'O' 就自行關線；同時寫 log 讓現場可歸因。
+                _log?.Invoke($"PTZ：{request.Command} 派送失敗：{ex}");
+                return new QctekSessionResult(
+                    consumed,
+                    QctekReply.RawExact("FAILED"),
+                    request.Command,
+                    false);
+            }
         }
 
         // SEARCH_EVENT 不經 QCV8001_AUTH 挑戰（QC_RM_Event::SearchEvent 直接送框），
