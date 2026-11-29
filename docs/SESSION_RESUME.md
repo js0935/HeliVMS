@@ -3325,3 +3325,15 @@ gh run list -L 3              # 預期全部 success
     風險。因此再用共用的 `DiagnosticKeyGate<long>` 讓「略過缺檔tmp：id/channel/file」
     只寫一次（上限 512 鍵，滿了才清）。Shared 4 筆行為測試與 App 接線契約都已突變驗證：
     拿掉去重會紅、拿掉 host 的 `TryEnter` 會紅，還原後再建再跑皆綠。
+    時鐘校正造成的未來段即使缺檔也不寫這一行（`startUtc <= nowUtc` 才報），避免把
+    「時間還沒到」誤記成「檔案不見了」；契約再釘一次，突變拿掉條件會紅。
+    本輪 CI：`2ce441d` → run `46216270690` 全綠（8m39s），
+    `bc428a5` → run `46216988469` 全綠。本機另以重導輸出驗證
+    `dotnet build src/HeliVMS.App -c Release -p:OutputPath=obj\verify-bin\`（0 警告 0 錯誤，
+    已清除），Shared 577／Qctek 338／App 944 全綠；App 未過濾時仍是本機未追蹤
+    `Tools/授權/LicenseKeyGen/LicenseKeyGen.csproj` 讓 `SolutionCoverageTests` 紅，CI 不含。
+    重新檢查 `C:\QCTek\QCC\log\20261129.err` 發現 08:58:51 與 09:01:03（本地）各有一次
+    `Out of Memory! → Stop NVR 3: ShellStartPage`，所以 09:01 那一輪的 FRAM／L:536
+    對照不能拿來判定修正效果。目前 QCC／QC_Live 已不在行程表；下次啟動 QCC 前仍要
+    先確認這個約 66 秒的重啟迴圈不再出現，再從系統匣退出舊的 HeliVMS 實例並重新啟動，
+    讓 `cc5fa41`／`2ce441d`／`bc428a5` 真正生效。

@@ -1745,7 +1745,8 @@ Notes that will save you time:
   FRAM wire format to "appease" L:536 is wrong: `NO DATA` is a signal QCC's reader tolerates at the
   protocol level, but its RM player still turns it into `program fail!`. Hiding the OK must not make
   the log silent either: CATALOG/OPENSECOND ask the same row repeatedly, so log the skip **once**
-  through `DiagnosticKeyGate<long>` (`略過缺檔tmp`); a line per query buries the useful
+  through `DiagnosticKeyGate<long>` (`略過缺檔tmp`, only when `startUtc <= nowUtc` — a future row
+  is a clock correction, not a missing file); a line per query buries the useful
   "other channels still sent FRAM" comparison in the 512 KB file. Guarded by
   `QctekPlaybackSegmentVisibilityTests`, `DiagnosticKeyGateTests` and
   `QctekCompatContractTests`.
