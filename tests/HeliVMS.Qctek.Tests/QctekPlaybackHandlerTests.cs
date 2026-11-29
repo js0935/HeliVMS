@@ -265,10 +265,36 @@ public sealed class QctekPlaybackHandlerTests
         Assert.NotNull(wire);
         var text = Encoding.ASCII.GetString(wire!);
         Assert.StartsWith("OK ", text, StringComparison.Ordinal);
-        // 可播範圍起點＝段起點（01:48:38 本地，晚於整點）；終點＝整點後一小時。
+        // 可播範圍起點＝段所在分鐘的整分（01:48:00 本地，晚於整點但早於第一格），
+        // 終點＝整點後一小時。回段起點的秒/毫秒會讓 QCC 的預捲閘（嚴格 `<`）永遠不啟動。
         var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
-        Assert.Equal(segment.StartUtc, DateTime.FromFileTimeUtc(ft1));
+        Assert.Equal(segment.StartUtc.AddSeconds(-38).AddMilliseconds(-725), DateTime.FromFileTimeUtc(ft1));
+        Assert.True(DateTime.FromFileTimeUtc(ft1) < segment.StartUtc);
+    }
+
+    [Fact]
+    public void 開檔範圍起點取錄影所在分鐘的整分而不是段開始的秒()
+    {
+        // 2026-11-29 16:26 實測：段起點 05:00:25.848Z，OK 回同一個毫秒值時，
+        // 第一批 FRAM 第一格也正好是 05:00:25.848Z，QCC 的 FUN_180002800
+        // 因為要求 frameTime < ft1（不是 <=）而不預捲，約 6 秒後關連線。
+        var segment = new HeliVMS.Qctek.Live.QctekPlaybackSegment(
+            ChannelIndex: 4,
+            FilePath: @"C:\recordings\seg-050025848.mp4",
+            StartUtc: new DateTime(2026, 11, 29, 5, 0, 25, 848, DateTimeKind.Utc),
+            SizeBytes: 122120);
+        var context = new PlaybackContext { Segment = segment };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENSECOND 4 2026 11 29 13 admin QCV8001_AUTH"), context);
+        Assert.NotNull(wire);
+
+        var numbers = Encoding.ASCII.GetString(wire!).TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
+        var rangeStart = DateTime.FromFileTimeUtc(ft1);
+        Assert.Equal(new DateTime(2026, 11, 29, 5, 0, 0, DateTimeKind.Utc), rangeStart);
+        Assert.True(rangeStart < segment.StartUtc);
     }
 
     [Fact]

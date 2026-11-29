@@ -3410,3 +3410,24 @@ gh run list -L 3              # 預期全部 success
     `L:75`／`L:536`；RDP 不能目視 QCC 畫面，最終仍以操作員回報為準。
     FRAM 線路格式在此輪**沒有改動**；舊段已送過 `b1=20/46` 的關鍵影格仍黑，代表線路格式
     不是唯一變數，沒有 golden pcap 前不改。
+ 89. **16:26 新部署量測把黑畫面再往下定位一層：開檔回報的 `ft1` 不能是段的精確起點
+     （2026-11-29 16:26 +08）**：新行程確實開始送 FRAM，11 個頻道的第一格都是關鍵影格
+    （`b1=20/46`）且時刻精確等於段起點，證明先前「沒有關鍵影格」與 anchor 修正都生效；
+    但 QCC `20261129.err` 在 08:26:07.132/.133/.146（本地 16:26:07）新增三筆
+    `access_remote.cpp(L:75)`，而 MUX 在同一毫秒 16:26:07.087 關閉連線、服務端 07.142
+    才讀到 transport error，`SEEKFILE 1000ms` 卻在 07.221 之後——所以 `L:75` 不是 SEEKFILE
+    的回應錯誤，是 QCC 收了大約 6 秒畫面後自己關掉回放連線。
+    REA `QC_RM_Player.dll` `FUN_180002800` 的預捲閘是嚴格 `<`：
+    `qc_UtcToTime(OPENSECOND 回報起點) < qc_UtcToTime(FRAM 時刻)` 才會呼叫
+    `FUN_180002b80` 註冊播放回呼；相等就走失敗分支，後續 `FUN_180002260` 回 0，
+    在 `FUN_180001230` 的 slot busy 分支報 `access_remote.cpp(L:75)`。
+    我們在 `HandleOpenFile` 把 `ft1` 回填成 `segment.StartUtc`（含毫秒），第一批 FRAM
+    第一格又恰好等於同一個毫秒，因此**每次初次開檔都撞在等號上**；這也解釋為什麼
+    16:26 這輪所有 `PB：段基準` 都是 `seek=0.000s`、anchor 修正的非零跳轉情境根本沒被測到。
+    參考 `QC_Server.dll` 的公式是 `整點 + 分鐘偏移 × 60`，ft1 是「第一個有錄影的**整分鐘**」，
+    不含秒/毫秒。修正：`HandleOpenFile` 的 rangeStart 改成 `max(hourStart, segment.StartUtc 的整分)`，
+    `QctekPlaybackPayloads.OpenFileOk` 註解同步釘住「ft1 不可回填段精確起點」。
+    驗證：Qctek 347／347 全綠；突變把 rangeStart 改回 `segment.StartUtc` → 兩條測試紅，
+    還原後再跑綠。此輪仍**不改 FRAM 線路格式**；下一步是部署後再開一次回放，確認
+    `OK` 的 ft1 落在整分、`PB → FRAM #0` 仍為關鍵影格、QCC err 不再新增 `L:75`，
+    並由操作員確認畫面（RDP 無法目視）。

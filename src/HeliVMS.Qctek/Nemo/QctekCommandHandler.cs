@@ -394,8 +394,8 @@ public static class QctekCommandHandler
     /// <summary>
     /// <c>OPENFILE/OPENSECOND</c>：回放開檔（經挑戰授權）。成功回
     /// <c>"OK ft1_hi ft1_lo ft2_hi ft2_lo \0"</c>（兩個 Windows FILETIME：可播範圍的
-    /// 起點＝要求的整點（或第一段錄影的開始，取較晚者）、終點＝當前小時的現在／過去
-    /// 小時的整點後一小時；語意與格式見 <see cref="QctekPlaybackPayloads.OpenFileOk"/>），
+    /// 起點＝要求的整點（或第一段錄影所在的**整分鐘**，取較晚者）、終點＝當前小時的
+    /// 現在／過去小時的整點後一小時；語意與格式見 <see cref="QctekPlaybackPayloads.OpenFileOk"/>），
     /// 之後同一條連線交棒到回放幀流（QctekSession 以 Playback 標記驅動）；找不到段回
     /// <c>"FAIL "</c>（QCC 端 FailProcessPb(-0xf) 同款失敗路徑）。
     /// </summary>
@@ -418,10 +418,15 @@ public static class QctekCommandHandler
             return QctekReply.Raw("FAIL ");
         }
 
-        // 可播範圍：起點＝整點與段起點取較晚（QCC 的 SEEKFILE ms 以整點為基準，
-        // 兩邊必須同一把尺）；終點＝要求的這一小時是「現在」時給現在，過去小時給
-        // 下一個整點（參考伺服器以第 59 分鐘回報，這裡用整點，向後相容）。
-        var rangeStart = segment.StartUtc > hourStart ? segment.StartUtc : hourStart;
+        // 可播範圍起點必須是「有錄影的那一分鐘的整分」，不是段的精確起點。
+        // QC_RM_Player.dll FUN_180002800 的預捲閘是嚴格 `<`：FRAM 時刻必須晚於
+        // OPENSECOND 回報的起點才會啟動。回段起點（含秒/毫秒）時第一格恰好等於
+        // 起點，預捲永不啟動，QCC 收十幾格後自己關連線，日志只剩 access_remote.cpp(L:75)。
+        // 參考 QC_Server.dll 的公式也是 `整點 + 分鐘偏移×60`，沒有秒/毫秒。
+        var minuteStart = new DateTime(
+            segment.StartUtc.Year, segment.StartUtc.Month, segment.StartUtc.Day,
+            segment.StartUtc.Hour, segment.StartUtc.Minute, 0, DateTimeKind.Utc);
+        var rangeStart = minuteStart > hourStart ? minuteStart : hourStart;
         var rangeEnd = hourStart.AddHours(1);
         var nowUtc = DateTime.UtcNow;
         if (rangeEnd > nowUtc)

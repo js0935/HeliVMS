@@ -88,8 +88,11 @@ public static class QctekPlaybackPayloads
     /// 的 sprintf 推入順序為 %u#1=ft1_hi、#2=ft1_lo、#3=ft2_hi、#4=ft2_lo；ft =
     /// (要求的整點 UTC 秒 ＋ 分鐘偏移 × 60 ＋ 0x2b6109100) × 10^7）。QCC 的
     /// parserFileInfo 把 token1→+4、token2→+0 組回 u64——ft1＝可播範圍起點（該小時
-    /// 第一個有錄影的分鐘）、ft2＝範圍終點（過去小時＝第 59 分、當前小時＝現在），
-    /// 用戶端的 SEEKFILE ms 與播放時間軸都以這對值為基準。
+    /// 第一個有錄影的**整分鐘**，沒有秒/毫秒）、ft2＝範圍終點（過去小時＝第 59 分、
+    /// 當前小時＝現在），用戶端的 SEEKFILE ms 與播放時間軸都以這對值為基準。
+    /// **ft1 不能回填段的精確起點**：QC_RM_Player.dll `FUN_180002800` 的預捲閘是
+    /// `frameTime &lt; ft1`（嚴格小於），相等時不啟動，第一格關鍵影格送出去也黑畫面，
+    /// 客戶端約 6 秒後關連線（`access_remote.cpp(L:75)`）。
     /// </para>
     /// </summary>
     public static byte[] OpenFileOk(long rangeStartFileTime, long rangeEndFileTime)
