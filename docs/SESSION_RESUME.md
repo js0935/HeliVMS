@@ -3337,3 +3337,7 @@ gh run list -L 3              # 預期全部 success
     對照不能拿來判定修正效果。目前 QCC／QC_Live 已不在行程表；下次啟動 QCC 前仍要
     先確認這個約 66 秒的重啟迴圈不再出現，再從系統匣退出舊的 HeliVMS 實例並重新啟動，
     讓 `cc5fa41`／`2ce441d`／`bc428a5` 真正生效。
+    本次文件收尾 commit `6070310` → run `46217661787` 亦全綠。10:17 再查：桌面仍是
+    08:55 啟動的舊實例（PID 22136），QCC／QC_Live 不在行程表；
+    `helivms-qctek.log` 最後一筆是 NEMO 的 `ALARM_MSG`（offline_duration），QCC err log
+    仍停在 09:02，沒有新一輪可判定修正效果的遠端回放證據。
