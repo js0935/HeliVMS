@@ -759,7 +759,14 @@ public sealed class QctekCompatHost : IDisposable
 
             foreach (var tmp in _segments.ListTemporary(64))
             {
-                if (tmp.Stream != "main" || tmp.StartUtc >= toUtc)
+                // 2026-11-29 現場：ch0 的索引列 id=41228 是 tmp，但 seg-005554887.mp4
+                // 從未在磁碟出現（BeginSegment 先寫列、ffmpeg 開檔失敗）。把它當可播來源
+                // 讓 OPENFILE 回 OK，QCC 的 access_remote.cpp(L:536) 立刻在同一毫秒報
+                // program fail!，而 HeliVMS 接著回 NO DATA——其餘通道有畫面也救不回這一格。
+                // 沒有檔案就連 OK 都不要回：讓 QCC 繼續找下一段，而不是開一條注定失敗的回放。
+                if (tmp.Stream != "main" || tmp.StartUtc >= toUtc ||
+                    !QctekPlaybackSegmentVisibility.CanExposeTemporary(
+                        tmp.StartUtc, nowUtc, File.Exists(tmp.FilePath)))
                 {
                     continue;
                 }

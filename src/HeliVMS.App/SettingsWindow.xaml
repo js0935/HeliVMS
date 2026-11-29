@@ -1667,7 +1667,6 @@
                         <TextBlock x:Name="NtpSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
                         <TextBlock x:Name="NtpIntroText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
                         <CheckBox x:Name="NtpEnabledBox" AutomationProperties.AutomationId="NtpEnabledBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="0,10,0,0"/>
-                        <CheckBox x:Name="NtpServeBox" AutomationProperties.AutomationId="NtpServeBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="0,6,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <TextBlock x:Name="NtpUpstreamLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                             <TextBox x:Name="NtpServerBox" AutomationProperties.AutomationId="NtpServerBox" Width="240" Margin="6,0,0,0" Text="pool.ntp.org" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>

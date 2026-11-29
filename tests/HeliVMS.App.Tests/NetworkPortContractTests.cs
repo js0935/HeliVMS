@@ -131,7 +131,7 @@ public sealed class NetworkPortContractTests
             Assert.NotEqual(string.Empty, body);
             Assert.Contains("_network.Apply(_settings)", body);
             Assert.Contains("WebServiceStatusText.Text = result.Web", body);
-            Assert.Contains("QctekServiceStatusText.Text = result.Qctek", body);
+            Assert.Contains("QctekStatusText.Text = result.Qctek", body);
         }
     }
 

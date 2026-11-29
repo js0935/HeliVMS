@@ -114,6 +114,11 @@ public sealed class QctekCompatContractTests
         // 只補 main 串流（QCC 走主碼流）。
         Assert.Contains("tmp.Stream != \"main\"", host);
 
+        // 2026-11-29：id=41228 的 tmp 列沒有對應檔案，OPENFILE 回 OK 後緊接 NO DATA，
+        // QCC 同一毫秒記 L:536 program fail!。暫存段必須先過共用可見性判斷。
+        Assert.Contains("QctekPlaybackSegmentVisibility.CanExposeTemporary(", host);
+        Assert.Contains("File.Exists(tmp.FilePath)", host);
+
         // OPENFILE 的 size 來自檔案當下長度（tmp 列的 size_bytes 是 0），
         // 回 0 會讓 QCC 的進度條失去依據。
         Assert.Contains("new FileInfo(segment.FilePath).Length", host);
@@ -301,7 +306,8 @@ public sealed class QctekCompatContractTests
         // 埠要在行程啟動前綁好（埠號是 ffmpeg 的引數），而且音訊輸出必須由共用引數函式組出。
         var source = SourceContract.Read("src/HeliVMS.App/Services/QctekLiveStreamSource.cs");
         Assert.Contains("QctekUdpAudio", source);
-        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec)", source);
+        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds)", source);
+        Assert.Contains("double seekSeconds = 0)", source);
         Assert.Contains("public IQctekLiveAudio? Audio => _audio;", source);
     }
 
@@ -324,9 +330,9 @@ public sealed class QctekCompatContractTests
         Assert.Contains("new StreamProbeResult(hasAudio, audioCodec, videoCodec, now)", probe);
 
         var source = SourceContract.Read("src/HeliVMS.App/Services/QctekLiveStreamSource.cs");
-        Assert.Contains("string? videoCodec = null)", source);
+        Assert.Contains("string? videoCodec = null,", source);
         Assert.Contains("QctekSourceArguments.CanRemux(videoCodec)", source);
-        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec)", source);
+        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds)", source);
 
         var arguments = SourceContract.Read("src/HeliVMS.Qctek/Live/QctekSourceArguments.cs");
         Assert.Contains("public static bool CanRemux(string? videoCodec)", arguments);
