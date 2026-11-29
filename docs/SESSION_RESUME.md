@@ -3431,3 +3431,16 @@ gh run list -L 3              # 預期全部 success
     還原後再跑綠。此輪仍**不改 FRAM 線路格式**；下一步是部署後再開一次回放，確認
     `OK` 的 ft1 落在整分、`PB → FRAM #0` 仍為關鍵影格、QCC err 不再新增 `L:75`，
     並由操作員確認畫面（RDP 無法目視）。
+ 90. **CI 與部署收尾（2026-11-29 16:49–17:02 +08）**：提交 `153a7c1`（修正＋文件）與
+     `fb84fc8`（測試時區修正）。本輪先關閉舊行程 PID 11284（`CloseMainWindow` 逾時後
+     Force；孤兒 Child 交給新行程 `OnStartup` 既有清掃），重新完整 Release build
+     0 警告 0 錯誤；部署目錄 `src\HeliVMS.App\bin\Release\net10.0-windows\HeliVMS.Qctek.dll`
+     與 `src\HeliVMS.Qctek\bin\Release\net10.0\HeliVMS.Qctek.dll` SHA256 一致。
+     16:49:25 重啟桌面行程 PID 23868，QCC 隨即重新連上並送出 `GET_IOCONFIG`／
+     `GET_CONFIG_QCTEK`。第一次 CI `46244287405` 紅在新測試的時區相依：測試把
+     `OPENSECOND` 的本地小時 13 硬寫成 UTC 05:00 期望值，UTC runner 得到 13:00Z；
+     產品邏輯沒錯，`fb84fc8` 改成用同一 `TimeZoneInfo.ConvertTimeToUtc` 推算期望值，
+     本機與 `TZ=UTC` 模擬皆 347／347。第二次 CI `46244832484` 全綠（7m24s）。
+     **仍需操作員目視確認**：RDP 不能判讀 QCC 畫面；下一次回放要看 `OK` 的第一對
+     FILETIME 落在整分、`PB → FRAM #0` 仍為關鍵影格，且 `C:\QCTek\QCC\log\*.err`
+     不再新增 `L:75`／`L:536`。
