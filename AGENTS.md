@@ -1755,7 +1755,18 @@ Notes that will save you time:
   is the single rule: `.tmp` wins, final is the rename-completed fallback, neither means skip,
   and the resolved path (not the stored one) goes into `SegmentRecord.FilePath`. Guarded by
   `QctekPlaybackSegmentVisibilityTests`, `DiagnosticKeyGateTests` and
-  `QctekCompatContractTests`.
+  `QctekCompatContractTests`. One more playback-side fact from the same DLL, for the
+  "keyframe FRAM was sent but QCC is still black" case: `FUN_180002800` converts the
+  FRAM `+0x18` Unix seconds / `+0x14` microseconds to local time and only primes the
+  pre-roll buffer when `param_2[8]==0`, `block1 > 0` and an earlier recorded instant
+  precedes this frame; it then calls `FUN_180002260`, which refuses to start unless the
+  transport handle is non-zero, the slot index is ≤ 0x59 and the error counter is zero,
+  before `FUN_180002690` registers the frame/control callbacks and issues the seek.
+  Timestamp alignment is therefore a necessary condition for QCC to render, but this
+  is not evidence that our FRAM fields are wrong — do not change the wire format
+  without a golden capture. A stuck modal `#32770 "Closing"` with only a progress bar
+  is the shutdown-loop symptom from the memory-pressure rule below, not a window
+  where playback can be triggered.
 - **QCC remote settings needs *both* list endpoints, and their header arithmetic is checked
   byte-for-byte.** `QC_rsClient::QueryUserSetting` fetches `/QCCamList.bin` (RMCL) **and**
   `/QCUserList.bin` (RMUL) in one go and fails the whole page if either one's magic, row length or

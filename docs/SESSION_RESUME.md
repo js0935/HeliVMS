@@ -3352,3 +3352,35 @@ gh run list -L 3              # 預期全部 success
     `tmp.FilePath`、把缺檔條件改回只看 formal 也都會紅。Shared 581／App 944 全綠，
     `dotnet build src/HeliVMS.App -c Release -p:OutputPath=obj\verify-bin\` 0 警告 0 錯誤。
     commit `4df44ee` → CI run `46219251794` 全綠；`275bddf` → run `46218276481` 全綠。
+    11:42 才定案「新 build 從未部署」：11:31 重啟的 PID 9616 跑的是 08:48 的
+    `HeliVMS.App.exe`，`4df44ee` 的 `.tmp` 路徑修正根本沒被載入，所以 11:32／11:33
+    那兩次 `PB：錄影檔來源建立失敗` 不能用來判定修正效果。已強制關閉舊行程（連帶
+    62 個 ffmpeg／31 個 conhost／1 個 adb），以 `dotnet build src/HeliVMS.App -c Release`
+    重建（exe 11:42:32、0 警告 0 錯誤），新行程 PID 21616（11:42:44）確認跑的是
+    `40795d5`；該 commit → CI run `46219841036` 全綠。
+    部署後到 11:53 沒有新的 `PB：` 請求：`helivms-qctek.log` 只有 live／MUX／
+    `ALARM_MSG`，`20261129.err` 只有每 15 秒 `QC_DVR_Aver::Connect OK!` 與
+    `ControlRequest -12`，**沒有新的 L:536**——修正沒被反證，但也尚未取得正向證據。
+    QCC PID 16584 主視窗隱藏，只剩 `#32770 "Closing"`（唯一子控制項是 progress
+    bar），WM_CLOSE 無效；強制重啟 QCC（PID 9748）後仍立刻出現同樣的 Closing
+    對話框，且 err log 寫 `{Mem} Page 23627MB, 20742MB`，系統可用分頁約 2/25 GB
+    （8%，低於 QCC 的 10% 重啟門檻）正好命中 AGENTS.md 的 QCC 記憶體重啟迴圈。
+    因此目前的 Closing 對話框是關機中轉態，不是可以點回放的視窗；在釋放記憶體前
+    不能用 QCC UI 觸發回放，RDP 也無法目視驗證畫面。
+    查 id=41615（ch115、start `2026-11-29T03:32:18.434Z`、status `missing`、無
+    failure_reason）：03:31:48Z 有 `recording.start`（`rtsp://60.249.37.202:554/live1s1.sdp`），
+    但 `seg-033218434.mp4` 與 `.mp4.tmp` 都沒出現在 `攝影機01\20261129\03`，
+    該時段也沒有 ch115 的 `recording.stalled`（只有 ch119 的），所以 QCC 點
+    「當下小時」本來就沒有檔案可播——`cc5fa41`／`4df44ee` 只能把這種缺檔從
+    `OPENFILE OK → NO DATA → L:536` 收斂成「略過」，不能憑空生出影像。同小時
+    ch115 其他段（如 `seg-033218571.mp4`）正常，新行程也持續建立 `.tmp` 段，
+    `ResolveTemporaryPath` 的路徑假設仍成立。
+    再往下追「舊段已送 b1=20/46 關鍵影格仍無畫面」：REA 對 `QC_RM_Player.dll`
+    （`34b5582a…`）反編譯出播放端激活路徑——`FUN_180002800` 以 FRAM `+0x18`
+    （Unix 秒）/`+0x14`（µs）轉本地時間，只有 `param_2[8]==0`（預捲）且該格
+    block1>0、且對時陣列中前一個時刻早於本格時刻，才把影格放進預捲緩衝並呼叫
+    `FUN_180002260`；後者要求 transport handle 非 0、slot 索引 ≤0x59、錯誤計數 0，
+    才由 `FUN_180002690` 註冊 frame/control callback 並下 SEEK。
+    `FUN_180002b80` 複製整格 0x38＋三塊，關鍵影格判準就是 `+0xc > 0`。這只證明
+    「時戳要對齊 QCC 要求的播放時刻」是激活的必要條件，**不足以**判定 FRAM 欄位
+    有錯；沒有 golden pcap 與可見畫面前不改 FRAM 線路格式。
