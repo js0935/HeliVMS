@@ -3293,6 +3293,21 @@ gh run list -L 3              # 預期全部 success
     同批含先前的 keepalive 位圖閘門、`BitmapRemovalGrace` 寬限與 pending 碼流先續播再替換，
     讓 AutoScan 短暫清空位圖時不重連 RTSP；commit `121e946`，已推送。
     驗收：全解决方案 Release build 0 警告 0 錯誤、Qctek 338／Api 309 全綠；CI run `46208313884`
-    推送後啟動（約 10 分鐘，需隔日回查）。
-    **明日接手**：先查該 CI 結果；QCC 畫面本身在 RDP 無法目視，§9.18 已由 AutoScan 自己打通，
-    不要再把「看不到畫面」當成 HeliVMS 缺陷去重查線路。
+    的 Test 步骤四筆 App 契約失敗（QctekCompatContractTests 兩筆、NetworkPortContractTests 一筆、
+    UiWiringContractTests 一筆），全是測試與 UI WIP 不同步：契約改讀實際的
+    `QctekStatusText`／`QctekSourceArguments.Build(..., seekSeconds)`，並移除未接線的
+    `NtpServeBox`，沒有改 ffmpeg 接線。
+    同批另修遠端回放的明確缺口：index.db 的 `id=41228` 是 tmp 列，但
+    `seg-005554887.mp4` 從未在磁碟出現；OPENFILE 回 OK 後只能回 `NO DATA`，
+    QCC 在同一毫秒記 `access_remote.cpp(L:536) program fail!`。現在 tmp 段必須先過
+    共用的 `QctekPlaybackSegmentVisibility.CanExposeTemporary`（檔案存在且不是未來段），
+    守門測試三筆並已突變驗證兩道條件各自會紅。修正與契約一起在 commit `cc5fa41`
+    推送；CI run `46212770928` 全綠（Restore locked／Build／Test 通過，build 7m51s），
+    本機 App 944／Qctek 338／Api 309／Shared 573 皆綠。
+    SEEKFILE 基準也已定案：`OPENSECOND` 的小時（本地轉 UTC）是 ms 基準，不是
+    OpenFileOk 的 FILETIME 起點——實測 `3336000ms → 00:55:36Z` 而當小時 FILETIME
+    起點是 `00:55:54.887Z`，所以既有 `seekBase.AddMilliseconds` 不改。
+    **仍需真機**：RDP 無法目視 QCC 畫面，也不能在目前行程上確認 L:536 是否只剩 ch0
+    的缺檔一因；§9.18 已由 AutoScan 自己打通，不要再把 live「看不到畫面」當成
+    HeliVMS 缺陷去重查線路。下一步是重啟桌面實例讓 `cc5fa41` 生效，再請操作員點
+    遠端回放，用 `%TEMP%\helivms-qctek.log` 的 `PB → FRAM` 與 QCC err 同毫秒對照。
