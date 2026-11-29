@@ -1743,8 +1743,12 @@ Notes that will save you time:
   `OPENFILE OK` for a segment whose file is absent (including `status='tmp'` rows whose `.tmp` never
   appeared) — `QctekPlaybackSegmentVisibility.CanExposeTemporary`. Replying an FRAM or changing the
   FRAM wire format to "appease" L:536 is wrong: `NO DATA` is a signal QCC's reader tolerates at the
-  protocol level, but its RM player still turns it into `program fail!`. Guarded by
-  `QctekPlaybackSegmentVisibilityTests`.
+  protocol level, but its RM player still turns it into `program fail!`. Hiding the OK must not make
+  the log silent either: CATALOG/OPENSECOND ask the same row repeatedly, so log the skip **once**
+  through `DiagnosticKeyGate<long>` (`略過缺檔tmp`); a line per query buries the useful
+  "other channels still sent FRAM" comparison in the 512 KB file. Guarded by
+  `QctekPlaybackSegmentVisibilityTests`, `DiagnosticKeyGateTests` and
+  `QctekCompatContractTests`.
 - **QCC remote settings needs *both* list endpoints, and their header arithmetic is checked
   byte-for-byte.** `QC_rsClient::QueryUserSetting` fetches `/QCCamList.bin` (RMCL) **and**
   `/QCUserList.bin` (RMUL) in one go and fails the whole page if either one's magic, row length or

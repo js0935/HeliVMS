@@ -69,6 +69,13 @@ public sealed class QctekCompatHost : IDisposable
     /// </summary>
     private static readonly BlockingCollection<string> LogQueue = new(boundedCapacity: 1024);
 
+    /// <summary>
+    /// 缺檔 tmp 段只報一次：同一段會被 CATALOG／OPENSECOND 反覆查到，每次都寫會在
+    /// 512 KB 的診斷日誌裡沖掉真正解釋失敗的 FRAM／命令行。上限防止長時間運轉累積
+    /// 無限多的段 id（清掉後同一段可能再報一次，可接受）。
+    /// </summary>
+    private static readonly DiagnosticKeyGate<long> ReportedMissingTemporary = new(capacity: 512);
+
     static QctekCompatHost()
     {
         var path = Path.Combine(Path.GetTempPath(), "helivms-qctek.log");
@@ -759,20 +766,29 @@ public sealed class QctekCompatHost : IDisposable
 
             foreach (var tmp in _segments.ListTemporary(64))
             {
+                if (tmp.Stream != "main" || tmp.StartUtc >= toUtc ||
+                    (wanted is { } id && tmp.ChannelId != id))
+                {
+                    continue;
+                }
+
                 // 2026-11-29 現場：ch0 的索引列 id=41228 是 tmp，但 seg-005554887.mp4
                 // 從未在磁碟出現（BeginSegment 先寫列、ffmpeg 開檔失敗）。把它當可播來源
                 // 讓 OPENFILE 回 OK，QCC 的 access_remote.cpp(L:536) 立刻在同一毫秒報
                 // program fail!，而 HeliVMS 接著回 NO DATA——其餘通道有畫面也救不回這一格。
                 // 沒有檔案就連 OK 都不要回：讓 QCC 繼續找下一段，而不是開一條注定失敗的回放。
-                if (tmp.Stream != "main" || tmp.StartUtc >= toUtc ||
-                    !QctekPlaybackSegmentVisibility.CanExposeTemporary(
-                        tmp.StartUtc, nowUtc, File.Exists(tmp.FilePath)))
+                var fileExists = File.Exists(tmp.FilePath);
+                if (!QctekPlaybackSegmentVisibility.CanExposeTemporary(
+                        tmp.StartUtc, nowUtc, fileExists))
                 {
-                    continue;
-                }
+                    // 不回 OPENFILE OK 之後就完全沒有痕跡，現場只會看到 QCC 跳過這一格。
+                    // 「略過缺檔 tmp」只記一次，讓日誌能一眼回答「為什麼這段沒有 FRAM」；
+                    // 未來段是時鐘校正，不是缺檔，不寫這一行。
+                    if (!fileExists)
+                    {
+                        ReportMissingTemporary(tmp);
+                    }
 
-                if (wanted is { } id && tmp.ChannelId != id)
-                {
                     continue;
                 }
 
@@ -802,6 +818,23 @@ public sealed class QctekCompatHost : IDisposable
                     FailureReason = tmp.FailureReason,
                 });
             }
+        }
+
+        /// <summary>
+        /// 同一筆缺檔 tmp 只寫一次診斷。CATALOG／OPENSECOND 對同一格會問好幾次，
+        /// 每次都寫會把 512 KB 的 helivms-qctek.log 沖成同一句話，下一次就看不到
+        /// 「別的通道明明有 FRAM、只有這格跳過」這個真正有用的對照。
+        /// </summary>
+        private static void ReportMissingTemporary(SegmentRecord tmp)
+        {
+            if (!ReportedMissingTemporary.TryEnter(tmp.Id))
+            {
+                return;
+            }
+
+            Diag(
+                $"略過缺檔tmp：id={tmp.Id} channel={tmp.ChannelId} " +
+                $"start={tmp.StartUtc:yyyy-MM-ddTHH:mm:ss.fffZ} file={tmp.FilePath}");
         }
 
         /// <summary>

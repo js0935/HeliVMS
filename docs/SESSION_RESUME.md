@@ -3320,3 +3320,8 @@ gh run list -L 3              # 預期全部 success
     零值才是狀態 5／通知／解鎖的正常路徑。因此不該改 FRAM 線路去「安撫」L:536，
     只能像 `cc5fa41` 那樣在源頭不對缺檔段回 `OPENFILE OK`；此推導已寫進
     `AGENTS.md` 的 QCC 回放地雷，避免下一次再從 transport 猜起。
+    不回 OK 之後若日誌完全安靜，現場只會看到 QCC 跳過該格而無法和「其他通道仍有 FRAM」
+    對照；但 CATALOG／OPENSECOND 會反覆查同一列，每查一次就寫又有把 512 KB 日誌沖掉的
+    風險。因此再用共用的 `DiagnosticKeyGate<long>` 讓「略過缺檔tmp：id/channel/file」
+    只寫一次（上限 512 鍵，滿了才清）。Shared 4 筆行為測試與 App 接線契約都已突變驗證：
+    拿掉去重會紅、拿掉 host 的 `TryEnter` 會紅，還原後再建再跑皆綠。

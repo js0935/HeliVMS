@@ -119,6 +119,13 @@ public sealed class QctekCompatContractTests
         Assert.Contains("QctekPlaybackSegmentVisibility.CanExposeTemporary(", host);
         Assert.Contains("File.Exists(tmp.FilePath)", host);
 
+        // 2026-11-29：不回 OK 之後不能連一行痕跡都沒有。QCC 會反覆問同一格，
+        // 所以走共用的一次性閘門；每問一次就寫會把診斷日誌裡真正有用的
+        // 「其他通道有 FRAM、只有這格跳過」對照沖掉。
+        Assert.Contains("DiagnosticKeyGate<long> ReportedMissingTemporary", host);
+        Assert.Contains("if (!ReportedMissingTemporary.TryEnter(tmp.Id))", host);
+        Assert.Contains("略過缺檔tmp", host);
+
         // OPENFILE 的 size 來自檔案當下長度（tmp 列的 size_bytes 是 0），
         // 回 0 會讓 QCC 的進度條失去依據。
         Assert.Contains("new FileInfo(segment.FilePath).Length", host);
