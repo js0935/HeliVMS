@@ -3351,3 +3351,4 @@ gh run list -L 3              # 預期全部 success
     改成正式檔優先／拿掉後備皆會紅；App 契約突變把 `FilePath = playablePath` 改回
     `tmp.FilePath`、把缺檔條件改回只看 formal 也都會紅。Shared 581／App 944 全綠，
     `dotnet build src/HeliVMS.App -c Release -p:OutputPath=obj\verify-bin\` 0 警告 0 錯誤。
+    commit `4df44ee` → CI run `46219251794` 全綠；`275bddf` → run `46218276481` 全綠。
