@@ -3384,3 +3384,29 @@ gh run list -L 3              # 預期全部 success
     `FUN_180002b80` 複製整格 0x38＋三塊，關鍵影格判準就是 `+0xc > 0`。這只證明
     「時戳要對齊 QCC 要求的播放時刻」是激活的必要條件，**不足以**判定 FRAM 欄位
     有錯；沒有 golden pcap 與可見畫面前不改 FRAM 線路格式。
+ 88. **QCC 遠端回放的跳轉時戳改從關鍵影格起算並已部署（2026-11-29 14:29 +08，commit `60d5d27`、
+     CI run `46233846820`）**：上一段只證明「時戳要對齊」是必要條件，沒有定位到偏移從哪來。
+    直接用真檔量：`D:\HeliVMSRecordings\攝影機07\20261129\02\seg-025023891.mp4` 共 4499 封包、
+    30 個關鍵影格（0、10.144222、…、250.130222），ffmpeg `-ss 256.1 -i … -c:v copy` 輸出 749
+    包，恰好等於 4499 − 索引 3750，也就是 `-ss` 排在 `-i` 前面時是 demuxer 索引快轉，
+    **保留落點前最後一個關鍵影格起的所有封包**，不是從落點裁切。舊寫法仍把時戳基準當成
+    SEEKFILE 的落點，於是每一格比真實錄影時刻晚最多一個 GOP，第一格還恰好等於落點——
+    正好撞上 `FUN_180002800`「要有更早一格才啟動預捲」的條件，接著 `FUN_180002260` 回 0、
+    `access_remote.cpp(L:75)`。修正：`QctekFrameAnchor.Resolve` 是唯一的換算（基準＝段起點、
+    第一格索引＝落點前最後關鍵影格的封包索引），`KeyframeProbe` 只取 `packet=pts_time,flags,pos`
+    的 K 格並升序去重，`PlaybackSession` 以路徑＋長度＋mtime 快取供所有畫格共用，
+    `QctekCompatHost.ToPlaybackSegment` 把 `FrameTimes`／`KeyframeTimes` 都接上，
+    `AlignToKeyframe` 不再用 `fUtc >= fromUtc` 跳格（那會把關鍵影格與整段 GOP 一起丟掉）。
+    探測不到關鍵影格表時退回舊口徑，不讓回放因為探測失敗而開不起來。
+    驗證：全解决方案 Release build 0 警告 0 錯誤，Qctek 346／346、Recording 452／452、
+    App 944／944（排除 `SolutionCoverageTests`）全綠；突變把 anchor 改回 `fromUtc` → 4 紅、
+    讓 `AlignToKeyframe` 跳過落點關鍵影格 → 9 紅，皆還原後再跑綠。
+    **部署時間線要分清楚**：操作員 13:44:34 的截圖與 14:14 那一輪 `PB → FRAM`／`L:75`
+    都發生在 08:48 的舊 exe 上，不能用來判定本修正；14:22:48 才完成新 build，
+    14:29:41 重新啟動桌面行程（PID 11284）後 `%TEMP%\helivms-qctek.log` 還沒有新的 `PB：`
+    請求，所以目前**既沒有正向也沒有反向證據**。下一輪只要看三件事：日誌出現
+    `PB：段基準 … seek=… base=… pts[…]`、`PB → FRAM #0` 的時刻等於段起點＋關鍵影格 pts
+    （例如 `02:50:23.891 + 250.130222`），以及 `C:\QCTek\QCC\log\*.err` 是否還有
+    `L:75`／`L:536`；RDP 不能目視 QCC 畫面，最終仍以操作員回報為準。
+    FRAM 線路格式在此輪**沒有改動**；舊段已送過 `b1=20/46` 的關鍵影格仍黑，代表線路格式
+    不是唯一變數，沒有 golden pcap 前不改。

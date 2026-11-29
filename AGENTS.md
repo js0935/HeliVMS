@@ -1726,7 +1726,13 @@ Notes that will save you time:
   `QctekPlaybackSession.SegmentEndOf` prefers the file's own last packet timestamp because the
   index `duration_sec` is a wall clock (measured at 6853 s) — anything above 3660 s is treated as
   corrupt and falls back to 300 s — and the H.264 grouper must be flushed after each file or every
-  segment silently loses its last frame. Guarded by `QctekSourceArgumentsTests`,
+  segment silently loses its last frame. (4) **`-ss` before `-i` with `-c:v copy` is a demuxer
+  seek, not a trim**: measured on a real 250 s file the output starts at the *last keyframe before*
+  the target and keeps every packet from there, so indexing FRAM timestamps from the seek target
+  makes every frame late by up to one GOP and puts the first frame exactly at the target — which is
+  why QCC's pre-roll never primes. `QctekFrameAnchor.Resolve` (with `KeyframeProbe`) is the single
+  conversion: base = segment start, first index = that keyframe's packet index; no keyframe table
+  falls back to the old target-as-base. Guarded by `QctekFrameAnchorTests`,
   `QctekSourceArgumentsFfmpegTests`, `QctekTimestampsTests`, `QctekTimestampCallSiteTests`,
   `QctekPlaybackSessionTests` and `遠端回放的段會帶上段長與檔案時間戳`.
 - **`access_remote.cpp(L:536)` after `OPENFILE OK` is QCC's own chain reacting to our `NO DATA` — it is not
