@@ -3692,3 +3692,34 @@ gh run list -L 3              # 預期全部 success
      `QC_Playback.exe`，hook 也会在第一次找不到模組時列出候選模組與基底，
      下一次重播才可能拿到 `preRollPass`／`altPass`／分支／`AL`。
      **仍不收案**：需下一次在 QC_Playback.exe 上成功的 hook 輸出加上操作員目視 ch2–ch11。
+ 105. **23:46 執行期證據推翻「pre-roll 沒 prime」：13 個關鍵影格全部走 prime／start（2026-11-29 23:55 +08）**。
+      QCC PID 18356／QC_Live PID 25432 在 23:46:03 啟動；23:46:23.911 成功 attach
+      `QC_Playback.exe` PID 10208，`QC_RM_Player.dll` base `0x7ffe66170000`；
+      748 筆 gate 全部來自 `qc_playback.exe`，不是 QCC 主行程。
+      快照 `%TEMP%\opencode\qcc-playback-20261129-234655.log`、
+      `%TEMP%\opencode\qcc-err-20261129-234655.log` 與 hook 輸出
+      `%TEMP%\opencode\qcc-preroll-hook.log`。本輪 23:46:30–31 共 11 路送出
+      `FRAM #0`（`b1=20/46`），`NO DATA=0`，也**沒有 SEEKFILE**——這是只靠首格激活
+      pre-roll 的最乾淨一輪。
+      統計：`preRollPass=true` 13、`false` 735；`CALL PRIME preroll` 13、
+      `FALLBACK` 735；`CALL FUN_180002260 start/notify` 13；
+      `prime LEAVE al=1` 748、`al=0` 0。gate#735（UTC `15:46:40.191`）讀到
+      `block1=20 flag28=80 slotFlag=0 idx=0 storedSec=1795968000`，incoming
+      `08:00:10Z`／本地 `16:00:10 m_s=10`，stored `16:00:00 m_s=0`，
+      `preRollPass=true`，緊接 prime 與 start/notify；gate#743–748 的
+      `storedSec=1795970784`（`16:46:24 m_s=2784`）對 incoming 本地
+      `16:49:35–39 m_s=2975–2979`，也全部 pass／prime／start。
+      `storedSec` 比真正 UTC 快 8 小時，是 OPENSECOND 本地整點被當 Unix 秒寫入；
+      但 gate 只比 `m_s`、不讀小時，所以 `0<10`、`2784<2975` 都成立。
+      因此第 100–104 條推測的「strict `<` 沒過、pre-roll 沒 prime」已被執行期證據
+      推翻；若操作員仍看到黑畫面，瓶頸只能在 prime **之後**：`FUN_180002260`
+      的實際回傳／start／notify、transport、解碼或顯示，以及 `L:75` 的 slot 競爭。
+      QCC err 在 UTC `15:46:40.288–.353` 有 5 筆 `L:75`，約在 gate#735 prime 後
+      100 ms；沒有 `L:536`。`L:75` 是 `FUN_180001230` 在 slot 被別的執行緒佔住
+      （`sVar4 != 0`）時重置狀態的路徑，與 black screen 的因果尚未證明。
+      QC_Playback 在 23:46:47 退出，`Stop NVR 0: Menu Exit` 在 `15:46:54`。
+      唯讀 hook 已再擴充：`FUN_180002260` entry/leave 記錄 transport、
+      `idx10`／`slotIdx`／`err` 與回傳 `AL`，`FUN_180001230` 記錄
+      `a0–a3`／回傳，等待下一次重播判定 start 是否真的成功及 `L:75` 的參數。
+      **仍不收案**：RDP 看不到 QCC，日志與 hook 不能代替操作員目視 ch2–ch11；
+      只有目視有畫面且 CI 綠才可宣告收斂。
