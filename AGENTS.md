@@ -1742,8 +1742,9 @@ Notes that will save you time:
   `NO DATA` and `L:536` in the two logs are one event, not two. The fix is upstream: never answer
   `OPENFILE OK` for a segment whose file is absent (including `status='tmp'` rows whose `.tmp` never
   appeared) — `QctekPlaybackSegmentVisibility.CanExposeTemporary`. Replying an FRAM or changing the
-  FRAM wire format to "appease" L:536 is wrong; the real machine also sends `NO DATA` at end of
-  playback and QCC treats that bool as an error. Guarded by `QctekPlaybackSegmentVisibilityTests`.
+  FRAM wire format to "appease" L:536 is wrong: `NO DATA` is a signal QCC's reader tolerates at the
+  protocol level, but its RM player still turns it into `program fail!`. Guarded by
+  `QctekPlaybackSegmentVisibilityTests`.
 - **QCC remote settings needs *both* list endpoints, and their header arithmetic is checked
   byte-for-byte.** `QC_rsClient::QueryUserSetting` fetches `/QCCamList.bin` (RMCL) **and**
   `/QCUserList.bin` (RMUL) in one go and fails the whole page if either one's magic, row length or
