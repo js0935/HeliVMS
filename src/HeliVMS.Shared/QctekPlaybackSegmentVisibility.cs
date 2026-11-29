@@ -18,4 +18,22 @@ public static class QctekPlaybackSegmentVisibility
     /// <param name="fileExists">呼叫端檢查過的檔案存在與否。</param>
     public static bool CanExposeTemporary(DateTime startUtc, DateTime nowUtc, bool fileExists)
         => fileExists && startUtc <= nowUtc;
+
+    /// <summary>
+    /// 從索引裡記的正式檔路徑找出 <c>tmp</c> 列真正能讀的檔案。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>SegmentRecorder.BeginSegment</c> 把正式檔路徑寫進索引，但 ffmpeg 先寫
+    /// <c>formalPath + ".tmp"</c>，成功收尾才改名。只看正式檔路徑會把每一個正在錄的段
+    /// 誤判成缺檔，QCC 點「當下小時」就永遠沒有 FRAM——與「索引有列但檔案從未出現」
+    /// 的症狀在畫面上完全一樣，所以兩者必須分開。
+    /// </para>
+    /// <para>
+    /// 暫存檔優先：它才是這個 <c>tmp</c> 列的來源；若只剩正式檔，代表改名已完成、
+    /// 索引更新還沒跟上，這時讀正式檔是對的。兩者都沒有才回 <see langword="null"/>。
+    /// </para>
+    /// </remarks>
+    public static string? ResolveTemporaryPath(string formalPath, bool temporaryExists, bool formalExists)
+        => temporaryExists ? formalPath + ".tmp" : formalExists ? formalPath : null;
 }

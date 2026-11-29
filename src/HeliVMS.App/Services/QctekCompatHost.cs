@@ -777,16 +777,24 @@ public sealed class QctekCompatHost : IDisposable
                 // 讓 OPENFILE 回 OK，QCC 的 access_remote.cpp(L:536) 立刻在同一毫秒報
                 // program fail!，而 HeliVMS 接著回 NO DATA——其餘通道有畫面也救不回這一格。
                 // 沒有檔案就連 OK 都不要回：讓 QCC 繼續找下一段，而不是開一條注定失敗的回放。
-                var fileExists = File.Exists(tmp.FilePath);
-                if (!QctekPlaybackSegmentVisibility.CanExposeTemporary(
-                        tmp.StartUtc, nowUtc, fileExists))
+                // 索引記的是收尾後的正式檔名，正在錄的段實際寫在同名 + ".tmp"；
+                // 只查正式檔會把每一個當下小時的段誤判成缺檔。
+                var formalPath = tmp.FilePath;
+                var tempPath = formalPath + ".tmp";
+                var formalExists = File.Exists(formalPath);
+                var tempExists = File.Exists(tempPath);
+                var playablePath = QctekPlaybackSegmentVisibility.ResolveTemporaryPath(
+                    formalPath, tempExists, formalExists);
+                if (playablePath is null ||
+                    !QctekPlaybackSegmentVisibility.CanExposeTemporary(
+                        tmp.StartUtc, nowUtc, fileExists: true))
                 {
                     // 不回 OPENFILE OK 之後就完全沒有痕跡，現場只會看到 QCC 跳過這一格。
                     // 「略過缺檔 tmp」只記一次，讓日誌能一眼回答「為什麼這段沒有 FRAM」；
                     // 未來段是時鐘校正，不是缺檔，不寫這一行。
-                    if (!fileExists && tmp.StartUtc <= nowUtc)
+                    if (playablePath is null && tmp.StartUtc <= nowUtc)
                     {
-                        ReportMissingTemporary(tmp);
+                        ReportMissingTemporary(tmp, tempPath);
                     }
 
                     continue;
@@ -807,7 +815,7 @@ public sealed class QctekCompatHost : IDisposable
                     Stream = tmp.Stream,
                     StartUtc = tmp.StartUtc,
                     EndUtc = end,
-                    FilePath = tmp.FilePath,
+                    FilePath = playablePath,
                     SizeBytes = tmp.SizeBytes,
                     DurationSec = tmp.DurationSec,
                     Format = tmp.Format,
@@ -825,7 +833,7 @@ public sealed class QctekCompatHost : IDisposable
         /// 每次都寫會把 512 KB 的 helivms-qctek.log 沖成同一句話，下一次就看不到
         /// 「別的通道明明有 FRAM、只有這格跳過」這個真正有用的對照。
         /// </summary>
-        private static void ReportMissingTemporary(SegmentRecord tmp)
+        private static void ReportMissingTemporary(SegmentRecord tmp, string tempPath)
         {
             if (!ReportedMissingTemporary.TryEnter(tmp.Id))
             {
@@ -834,7 +842,7 @@ public sealed class QctekCompatHost : IDisposable
 
             Diag(
                 $"略過缺檔tmp：id={tmp.Id} channel={tmp.ChannelId} " +
-                $"start={tmp.StartUtc:yyyy-MM-ddTHH:mm:ss.fffZ} file={tmp.FilePath}");
+                $"start={tmp.StartUtc:yyyy-MM-ddTHH:mm:ss.fffZ} file={tmp.FilePath} tmp={tempPath}");
         }
 
         /// <summary>

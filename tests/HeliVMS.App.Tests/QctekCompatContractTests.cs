@@ -117,14 +117,18 @@ public sealed class QctekCompatContractTests
         // 2026-11-29：id=41228 的 tmp 列沒有對應檔案，OPENFILE 回 OK 後緊接 NO DATA，
         // QCC 同一毫秒記 L:536 program fail!。暫存段必須先過共用可見性判斷。
         Assert.Contains("QctekPlaybackSegmentVisibility.CanExposeTemporary(", host);
-        Assert.Contains("File.Exists(tmp.FilePath)", host);
+        // 同日再查：索引記的是 formal path，ffmpeg 正在寫的是 formal + ".tmp"。
+        // 只查 formal 會把每一個正在錄的段都當成缺檔，當下小時就永遠沒有 FRAM。
+        Assert.Contains("var tempPath = formalPath + \".tmp\";", host);
+        Assert.Contains("QctekPlaybackSegmentVisibility.ResolveTemporaryPath(", host);
+        Assert.Contains("FilePath = playablePath", host);
 
         // 2026-11-29：不回 OK 之後不能連一行痕跡都沒有。QCC 會反覆問同一格，
         // 所以走共用的一次性閘門；每問一次就寫會把診斷日誌裡真正有用的
         // 「其他通道有 FRAM、只有這格跳過」對照沖掉。
         Assert.Contains("DiagnosticKeyGate<long> ReportedMissingTemporary", host);
         Assert.Contains("if (!ReportedMissingTemporary.TryEnter(tmp.Id))", host);
-        Assert.Contains("if (!fileExists && tmp.StartUtc <= nowUtc)", host);
+        Assert.Contains("if (playablePath is null && tmp.StartUtc <= nowUtc)", host);
         Assert.Contains("略過缺檔tmp", host);
 
         // OPENFILE 的 size 來自檔案當下長度（tmp 列的 size_bytes 是 0），

@@ -1747,7 +1747,13 @@ Notes that will save you time:
   the log silent either: CATALOG/OPENSECOND ask the same row repeatedly, so log the skip **once**
   through `DiagnosticKeyGate<long>` (`略過缺檔tmp`, only when `startUtc <= nowUtc` — a future row
   is a clock correction, not a missing file); a line per query buries the useful
-  "other channels still sent FRAM" comparison in the 512 KB file. Guarded by
+  "other channels still sent FRAM" comparison in the 512 KB file. The existence check must
+  look at **both** paths: `BeginSegment` stores the final `seg-HHmmssfff.mp4`, while ffmpeg
+  writes `seg-HHmmssfff.mp4.tmp` until stop. Checking only the stored path makes every live
+  segment look missing, so QCC never gets FRAM for the current hour — identical on screen to
+  the genuinely missing file above. `QctekPlaybackSegmentVisibility.ResolveTemporaryPath`
+  is the single rule: `.tmp` wins, final is the rename-completed fallback, neither means skip,
+  and the resolved path (not the stored one) goes into `SegmentRecord.FilePath`. Guarded by
   `QctekPlaybackSegmentVisibilityTests`, `DiagnosticKeyGateTests` and
   `QctekCompatContractTests`.
 - **QCC remote settings needs *both* list endpoints, and their header arithmetic is checked

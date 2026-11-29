@@ -3341,3 +3341,13 @@ gh run list -L 3              # 預期全部 success
     08:55 啟動的舊實例（PID 22136），QCC／QC_Live 不在行程表；
     `helivms-qctek.log` 最後一筆是 NEMO 的 `ALARM_MSG`（offline_duration），QCC err log
     仍停在 09:02，沒有新一輪可判定修正效果的遠端回放證據。
+    11:00 再查 index.db 與磁碟又抓到一個會把修復反向弄壞的關鍵：`tmp` 列的 `file_path`
+    記的是收尾後的 `seg-HHmmssfff.mp4`，ffmpeg 實際先寫同名 `.tmp`（实测 11 個當下段
+    都只有 `.tmp`）。`cc5fa41` 只檢查 `File.Exists(tmp.FilePath)` 會把每一個正在錄的段
+    都當成缺檔，QCC 點「當下小時」反而永遠沒有 FRAM。現在共用純函式
+    `QctekPlaybackSegmentVisibility.ResolveTemporaryPath` 統一解析：`.tmp` 優先、正式檔
+    是改名完成的後備、兩者都沒有才略過，並把解析後的路徑放進 `SegmentRecord.FilePath`。
+    Shared 新增 4 筆行為測試（含「兩者都在仍用 .tmp」與「改名後用正式檔」），突變
+    改成正式檔優先／拿掉後備皆會紅；App 契約突變把 `FilePath = playablePath` 改回
+    `tmp.FilePath`、把缺檔條件改回只看 formal 也都會紅。Shared 581／App 944 全綠，
+    `dotnet build src/HeliVMS.App -c Release -p:OutputPath=obj\verify-bin\` 0 警告 0 錯誤。

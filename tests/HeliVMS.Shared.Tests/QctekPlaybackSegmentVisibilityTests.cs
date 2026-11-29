@@ -36,4 +36,41 @@ public class QctekPlaybackSegmentVisibilityTests
         Assert.False(QctekPlaybackSegmentVisibility.CanExposeTemporary(
             Now.AddMinutes(5), Now, fileExists: true));
     }
+
+    [Fact]
+    public void 正在錄的段會讀暫存檔而不是還不存在的正式檔()
+    {
+        // SegmentRecorder 把正式檔路徑寫進索引，ffmpeg 實際寫的是 formal + ".tmp"。
+        // 只檢查 File.Exists(formal) 會把每一個當下小時的段都當成缺檔。
+        var path = QctekPlaybackSegmentVisibility.ResolveTemporaryPath(
+            @"D:\rec\seg-030000223.mp4", temporaryExists: true, formalExists: false);
+
+        Assert.Equal(@"D:\rec\seg-030000223.mp4.tmp", path);
+    }
+
+    [Fact]
+    public void 暫存檔與正式檔都在時仍以暫存檔為準()
+    {
+        // 正式檔可能是撞名留下的舊檔；tmp 列正在寫的才是這一列的內容。
+        var path = QctekPlaybackSegmentVisibility.ResolveTemporaryPath(
+            @"D:\rec\seg-030000223.mp4", temporaryExists: true, formalExists: true);
+
+        Assert.Equal(@"D:\rec\seg-030000223.mp4.tmp", path);
+    }
+
+    [Fact]
+    public void 改名完成但索引還是tmp時讀正式檔()
+    {
+        var path = QctekPlaybackSegmentVisibility.ResolveTemporaryPath(
+            @"D:\rec\seg-030000223.mp4", temporaryExists: false, formalExists: true);
+
+        Assert.Equal(@"D:\rec\seg-030000223.mp4", path);
+    }
+
+    [Fact]
+    public void 兩個檔案都不在時沒有可回放的路徑()
+    {
+        Assert.Null(QctekPlaybackSegmentVisibility.ResolveTemporaryPath(
+            @"D:\rec\seg-030000223.mp4", temporaryExists: false, formalExists: false));
+    }
 }
