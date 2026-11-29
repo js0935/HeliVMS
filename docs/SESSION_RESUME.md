@@ -3677,3 +3677,18 @@ gh run list -L 3              # 預期全部 success
      `altPass`（`frame.sec > state60*60 + start + (idx+1)*(end-start)`），以及
      `0x18000285b`／`0x18000289c` 兩個實際進入的分支、`FUN_180002b80` 的 `AL`。
      runner 已用修正版重啟，背景等待下一次 QCC。**仍不收案**：需 hook 輸出加操作員目視。
+104. **23:39 新一輪重播：關鍵影格與 SEEKFILE 都有，但 hook 掛錯行程（2026-11-29 23:45 +08）**。
+     QCC／QC_Live 在 23:39:21／23:39:23 啟動，23:39:41 開始 OPENSECOND，
+     23:39:42 已送 ch1–ch11 的首格（`b1=20/46`）；23:39:52 又有
+     `SEEKFILE 2797000ms → 07:46:37Z`，23:39:57 後 ch2/ch3 的新段首格仍帶 `b1=46/20`。
+     QCC err 在 UTC `15:39:52.450/.451` 有兩筆 `L:75`，沒有 `L:536`，23:40:25 正常退出。
+     快照 `%TEMP%\opencode\qcc-playback-2339-final.log` 與
+     `%TEMP%\opencode\qcc-err-2339-final.log`。
+     **本輪沒有 gate 證據**：Frida runner 只 attach 了 QCC.exe，hook 始終沒有找到
+     `QC_RM_Player.dll`。事後掃 `C:\QCTek\QCC\bin_release\*` 的字串確認，
+     提到 `QC_RM_Player.dll` 的是 `QC_Playback.exe`、`QC_Center.dll` 與 DLL 本身；
+     既有筆記「QCC 主進程載入 QC_RM_Player」是錯的（live 的 `QC_IPCAM_Aver.dll`
+     才是在 QC_Live.exe）。runner 已改為同時 attach `QCC.exe`／`QC_Live.exe`／
+     `QC_Playback.exe`，hook 也会在第一次找不到模組時列出候選模組與基底，
+     下一次重播才可能拿到 `preRollPass`／`altPass`／分支／`AL`。
+     **仍不收案**：需下一次在 QC_Playback.exe 上成功的 hook 輸出加上操作員目視 ch2–ch11。
