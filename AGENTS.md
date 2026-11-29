@@ -1729,6 +1729,21 @@ Notes that will save you time:
   segment silently loses its last frame. Guarded by `QctekSourceArgumentsTests`,
   `QctekSourceArgumentsFfmpegTests`, `QctekTimestampsTests`, `QctekTimestampCallSiteTests`,
   `QctekPlaybackSessionTests` and `遠端回放的段會帶上段長與檔案時間戳`.
+- **`access_remote.cpp(L:536)` after `OPENFILE OK` is QCC's own chain reacting to our `NO DATA` — it is not
+  an independent transport bug.** REA on `QC_IPCAM_Aver.dll` (`13aaaaf5…`) and `QC_RM_Player.dll`
+  (`34b5582a…`) pinned the whole path byte-for-byte: a `NO DATA\0` reply makes
+  `dvrProxy_live::readQCV8001frame` return `-200` (`0x180007a6c` reads the 8-byte `DATA\0NO`
+  header); `dvrProxy_pb::ReadFileResponseQCV8001` switches `-200 → 0x180009136`, i.e. it calls the
+  playback callback registered by `SetPlaybackCB` with **`CL=1`** (a frame read, case `0`, calls no
+  callback at all — checked against the jump tables at `0x1800091a4` / `0x1800091bc`). That callback
+  is `FUN_180002770` in the RM player (registered via the nested transport's `+0x18` slot in
+  `FUN_180002690`); `param_1 != 0` goes straight to `Error(access_remote.cpp, 0x218, "program fail!")`
+  = `L:536`, while `param_1 == 0` is the state-5 / notify / unlock path. So the same-millisecond
+  `NO DATA` and `L:536` in the two logs are one event, not two. The fix is upstream: never answer
+  `OPENFILE OK` for a segment whose file is absent (including `status='tmp'` rows whose `.tmp` never
+  appeared) — `QctekPlaybackSegmentVisibility.CanExposeTemporary`. Replying an FRAM or changing the
+  FRAM wire format to "appease" L:536 is wrong; the real machine also sends `NO DATA` at end of
+  playback and QCC treats that bool as an error. Guarded by `QctekPlaybackSegmentVisibilityTests`.
 - **QCC remote settings needs *both* list endpoints, and their header arithmetic is checked
   byte-for-byte.** `QC_rsClient::QueryUserSetting` fetches `/QCCamList.bin` (RMCL) **and**
   `/QCUserList.bin` (RMUL) in one go and fails the whole page if either one's magic, row length or

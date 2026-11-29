@@ -3311,3 +3311,12 @@ gh run list -L 3              # 預期全部 success
     的缺檔一因；§9.18 已由 AutoScan 自己打通，不要再把 live「看不到畫面」當成
     HeliVMS 缺陷去重查線路。下一步是重啟桌面實例讓 `cc5fa41` 生效，再請操作員點
     遠端回放，用 `%TEMP%\helivms-qctek.log` 的 `PB → FRAM` 與 QCC err 同毫秒對照。
+    事後再用 REA 把同毫秒兩行定案成**一個事件**：`QC_IPCAM_Aver.dll`（`13aaaaf5…`）收到
+    `NO DATA\0` 時 `dvrProxy_live::readQCV8001frame`（`0x180007a6c`）回 `-200`；
+    `dvrProxy_pb::ReadFileResponseQCV8001` 的跳表把 `-200` 導到 `0x180009136`，以
+    `CL=1` 呼叫 `SetPlaybackCB` 註冊的 callback（成功讀到影格的 `case 0` 反而**不**呼叫），
+    而 `QC_RM_Player.dll`（`34b5582a…`）向 transport `+0x18` 註冊的正是
+    `FUN_180002770`：非零 `param_1` 直接寫 `Error(access_remote.cpp, 0x218)`＝`L:536`，
+    零值才是狀態 5／通知／解鎖的正常路徑。因此不該改 FRAM 線路去「安撫」L:536，
+    只能像 `cc5fa41` 那樣在源頭不對缺檔段回 `OPENFILE OK`；此推導已寫進
+    `AGENTS.md` 的 QCC 回放地雷，避免下一次再從 transport 猜起。
