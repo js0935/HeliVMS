@@ -3582,3 +3582,41 @@ gh run list -L 3              # 預期全部 success
      但沒有 golden pcap 前不憑空改線路，也不能生出影像。
      ch2–ch11 在 19:43 那輪已從關鍵影格送 FRAM。**仍不收案**：ch1 黑畫面
      不計入失敗，但操作員尚未目視確認其餘通道是否有畫面；這一點仍需回報。
+ 99. **21:27 回報無法由伺服器日誌歸因：QCC 已於 21:18 正常退出（2026-11-29 21:27 +08）**。
+     操作員回報「21:27 看不到回放畫面」。21:26:32 查行程只剩 HeliVMS.App PID 5920
+     （18:12:24 啟動），QCC／QC_Live 均不存在。`C:\QCTek\QCC\log\20261129.err`
+     最後寫入時間是本機 21:18:07（QCC 內部 UTC 13:18:07），末段是 13:17:59
+     `Stop NVR 0: Menu Exit` 與正常的 `{Exit}`／`StopServer` 收尾，
+     不是 `Out of Memory!`／`Stop NVR 3` 重啟迴圈（那兩組仍只有 00:58、01:01 舊記錄）。
+     `%TEMP%\helivms-qctek.log` 共 9,534 行，最後一批回放是 21:17:41 的 OPENSECOND、
+     21:17:52 的 FRAM／對端關閉，21:17:53 之後只剩
+     `GET_IOCONFIG`／`GET_CONFIG_QCTEK`／`GET_AUTH_USER` 探測；
+     21:24–21:29 沒有任何 OPENSECOND／SEEKFILE／READFILE／FRAM。
+     因此 21:27 這一刻既沒有 QCC 進程，也沒有回放請求到達 HeliVMS，
+     不能把「看不到畫面」歸因成伺服器線路或關鍵影格錨點退化；
+     要重測必須先由操作員重新啟動 QCC，再在回放時間軸點一個段中時刻。
+     **仍不收案**：RDP 看不到 QCC 畫面，日誌不能代替目視驗收。
+100. **Ghidra 修正 pre-roll 閘：只比「分×60＋秒」，小時與微秒都不進比較（2026-11-29 21:30 +08）**。
+     先前的初步說法「`FUN_180002800+0x1f6` 只比對 `+0x18` 整秒、完全不看 `+0x14`」
+     不精確，以重新反編譯的完整 pseudocode 為準（Ghidra 12.1.4、
+     `QC_RM_Player.dll` SHA256 `34b5582a…`、證據 `ev_ff2f3229474601d5…`；
+     呼叫端 `FUN_1800029c0` 證據 `ev_c320e83c5d1fe03a9…`，
+     兩份證據已匯出至 `%TEMP%\opencode\qcc-rm-player-2126.evidence.json`
+     與 `.rea-snapshot.json`，REA 工作階段已 close_binary）。
+     實際條件是：`param_2[8]=='\0'`、傳入訊框 `iVar2==1`（影像）、
+     `param_3[3]>0`（block1>0；或 `param_3[3]==0` 且 `*(param_3+10)&1` 非空），
+     且 `qc_UtcToTime(*(param_2 + *(short*)(param_2+6)*8 + 0x20), &local_60)` 之後
+     `local_5c*0x3c + local_60 < iStack_84*0x3c + local_88`；右操作數來自
+     `qc_UtcToLocal(*(param_3+6), &local_88)`。`local_5c`/`local_60` 是 tm 的
+     `tm_min`/`tm_sec`，`iStack_84`/`local_88` 同理，所以比的是
+     「已緩衝那一格的（分×60＋秒）< 傳入關鍵影格的（分×60＋秒）」——
+     小時被省略、微秒完全沒進去；兩邊時區差是整小時（UTC+8）時剛好被抵消。
+     通過之後才呼叫 `FUN_180002b80(param_1, param_1+0x40a, param_3)` 把**當前**
+     關鍵影格放進 pre-roll buffer，接著才寫
+     `*(param_1+0x2064) = *(param_2+0x14)`（微秒欄位在閘之後才被使用）。
+     呼叫端另有一條 `FUN_180002cb0` 用 `_Src[5]/1000 + *(long long*)(_Src+6)*1000`
+     當毫秒門檻，那條路才會用到微秒。
+     實務含義：pre-roll 的「更早一滴」是整秒解析度，同一秒內兩格會被當成相等、
+     strict `<` 不成立；所以**已送關鍵影格 FRAM 仍黑畫面**可以是 QCC 自己的 prime
+     條件未通過，不必是我們的 FRAM 線路錯。沒有 golden remote-playback pcap 前
+     不改線路格式，也不靠靜態推論改 ft1／錨點；下一步仍是重啟 QCC 後由操作員目視。
