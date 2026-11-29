@@ -3763,7 +3763,7 @@ gh run list -L 3              # 預期全部 success
      歸因到 `+0x38`、下一層 `+0x60` 或再進入的 `FUN_180002260`。
      唯讀 hook `qcc-start-hook.js` 已補上 `+0x08` 與下一層 `+0x60` 的
      ENTER/LEAVE 記錄，`node --check` 通過；兩個重複 runner（12348／17952）已停止，
-     只保留一支 6 小時 attach runner（7004），避免再次出現 00:03 那種
+     只保留一支 6 小時 attach runner（log 內 pid=11220；7004 是外層 PowerShell），避免再次出現 00:03 那種
      `pid=17952` 是 runner 自己、沒有 `attached` 的假證據。
      `6526ea4` 的 CI `46281505887` 已 `success`。仍不收案：RDP 看不到 QCC，
      日誌與 hook 不能代替操作員目視 ch2–ch11；只有目視有畫面且 CI 綠才可宣告收斂。
