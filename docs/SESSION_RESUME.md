@@ -3770,3 +3770,40 @@ gh run list -L 3              # 預期全部 success
      避免再次出現 00:03 那種 `pid=17952` 是 runner 自己、沒有 `attached` 的假證據。
      `6526ea4` 的 CI `46281505887` 已 `success`。仍不收案：RDP 看不到 QCC，
      日誌與 hook 不能代替操作員目視 ch2–ch11；只有目視有畫面且 CI 綠才可宣告收斂。
+108. **`AL=1` 不是單一失敗，93/152 次 start 完全沒碰到 transport；vtable 物件已重新定位]2026-11-30 00:33 +08^**。
+     00:24:25.875 新 runner 寫出 `runner start transport-vtable`；00:18–00:24 那批
+     `vtable hook failed +0x8/+0x40/+0x50` 是讀到錯誤物件，已作廢。REA 從真實行程
+     解出 `transport=2120894967440`、`vtable=0x7ffe7b85af18`：
+     `+0x18→0x180010970`、`+0x38→0x1800109f0`（`PlaybackAutuor`）、
+     `+0x40→0x180010a10`（`ReadFile`）、`+0x48→0x180010a30`（`SeekFile`），
+     owner 都是 `QC_IPCAM_Aver.dll`。模組不能混：本次 hook 對象是
+     `QC_RM_Player.dll` 的 `FUN_180002260`，`QC_IPCAM_Aver.dll` 的 `0x180002260`
+     是 `dvrProxy::InitialProxy`，拿它判讀 start 會得到完全相反的結論。
+     00:24 後統計：`gate=5613`、`preRollPass=20`、`fallback=5593`、
+     `prime LEAVE=20`、`start ENTER/LEAVE=152`；152 次 `start` **全部** `al=1`。
+     依 `start` 期間實際 vtable 呼叫分組：`slotIdx=0 無呼叫 73 次`、
+     `slotIdx=1 無呼叫 20 次`、`+0x18/+0x38 31 次`、`+0x50/+0x48 11 次`、
+     `+0x50/+0x40 5 次`，其餘為 `+0x40`/`+0x48` 的零散跨界分組。也就是
+     `AL=1` **不能再直接解讀成「OPENFILE／SEEKFILE 送出且失敗」**：
+     `FUN_180002260` 的 `0x1800024ce` 在 `[slot+0x88+idx*8] == 0` 時
+     完全不呼叫 transport 就回 `AL=1`；`+0x38`/`+0x40`/`+0x48` 非零則是
+     另一組回 `AL=1` 的出口。gate 在呼叫 start 前於 `0x180002970` 先
+     `INC [slot+6]`，所以 start 讀到的是 idx 已前進後的那一格；前一次
+     判定prime成功後立刻讀第二格 0，就與這 93 次「無 vtable 呼叫」吻合。
+     00:31:33 尾段樣本：`start#152 ENTER transport=2120894967680 idx10=0 slotIdx=0 err=0`
+     → `vtcall +0x50#16 LEAVE al=1` → `vtcall +0x48#44 ENTER ms=3215000 LEAVE al=1`
+     → `start#152 LEAVE al=1` → `l75#371 LEAVE al=1`；
+     `nested vtable +0x60 skip non-code 0xb36e81774cb8b48` 證明舊的 nested
+     `+0x60` 讀到垃圾，不是 send 方法。
+     唯讀 hook 已改：`start#` 增記 `t20=[slot+0x20 前四格]`、
+     `t88=[slot+0x88 前四格]` 與 `t88.at=[slot+0x88+idx*8]`，下一次重播即可
+     直接判定「無呼叫」是不是時間格為 0；`+0x40`/`+0x48` 移除誤導性的
+     `ms=`（args[1] 是指標/token，不是毫秒），改記 `a1` 的 ptr/i32/i64/bytes；
+     nested 改鉤 `+0x20` 並印 `a1`/`a2`，不再鉤垃圾 `+0x60`。`node --check` 通過。
+     `FUN_1800025d0`/`FUN_180002cb0`/`FUN_180002520` 在新 log 沒有觸發，
+     不能把「未見」寫成「不存在」。本輪沒有改生產程式碼，git status 仍只有
+     未追蹤的 `Assets/Vnc/`、`Tools/`、`tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs`；
+     HEAD `4cb9e6e` 的 CI `46282789553` 為 `success`。
+     **待驗證**：操作員重開 QCC 並對 ch2–ch11 目視；以新 `t88.at` 對照
+     `start#`/`vtcall`/`l75#`。RDP 看不到畫面，日誌與 hook 都不能代替目視；
+     沒有 golden remote-playback pcap 前不改 FRAM 線路格式。CH1 斷訊無資料不計。
