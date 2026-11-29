@@ -239,18 +239,23 @@ public sealed class QctekCompatContractTests
     }
 
     [Fact]
-    public void 遠端回放的段會帶上段長與檔案時間戳()
+    public void 遠端回放的段會帶上段長檔案時間戳與關鍵影格時刻()
     {
-        // 兩種缺口的症狀都不會報錯：
+        // 三種缺口的症狀都不會報錯：
         // ①沒有段長——QCC 每播完一段就從「五分鐘後」接（分段設 60 秒時跳過四分鐘的錄影，
         //   看起來像時間軸破洞）；②沒有檔案時間戳——FRAM 時戳退回 33ms/幀，
-        //   實測宣稱 15fps、實際 12.5fps 的檔案會讓進度條與 OSD 慢 2.4 倍。
-        // 兩者都必須由裝置端（這裡）填，因為 HeliVMS.Qctek 是純專案、不引用 Media/Recording。
+        //   實測宣稱 15fps、實際 12.5fps 的檔案會讓進度條與 OSD 慢 2.4 倍；
+        //   ③沒有關鍵影格時刻——SEEKFILE 之後 ffmpeg 從「落點前最後一個關鍵影格」開始
+        //   輸出（實測 2026-11-29：-ss 256.1 得到 749 包＝封包總數 − 關鍵影格索引
+        //   250.130222），時戳若以跳轉目標為基準，第一格恰好等於目標，QCC 的預捲
+        //   （FUN_180002800 要求「更早的一格」）永遠啟動不了，全黑且日誌只有 L:75。
+        // 三者都必須由裝置端（這裡）填，因為 HeliVMS.Qctek 是純專案、不引用 Media/Recording。
         var code = SourceContract.Read(Host);
         var to = SourceContract.BodyOf(code, "ToPlaybackSegment");
         Assert.NotEqual(string.Empty, to);
         Assert.Contains("SegmentEnd(segment)", to);
         Assert.Contains("PlaybackSession.FrameTimes(segment.FilePath)", to);
+        Assert.Contains("PlaybackSession.KeyframeTimes(segment.FilePath)", to);
     }
 
     [Fact]

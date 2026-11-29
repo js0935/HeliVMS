@@ -404,6 +404,9 @@ public sealed class PlaybackSession : IAsyncDisposable
     /// </remarks>
     private static readonly ConcurrentDictionary<string, (long Length, DateTime Mtime, Lazy<IReadOnlyList<double>> Times)> TimesCache = new();
 
+    /// <summary>關鍵影格時刻的快取，簽章與 <see cref="TimesCache"/> 相同。</summary>
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Mtime, Lazy<IReadOnlyList<double>> Times)> KeyframeTimesCache = new();
+
     /// <summary>
     /// 檔案的封包時間戳（秒），與解碼路徑共用同一份快取。
     /// </summary>
@@ -413,13 +416,52 @@ public sealed class PlaybackSession : IAsyncDisposable
     /// 呼叫端退回固定步長。
     /// </remarks>
     public static IReadOnlyList<double> FrameTimes(string path)
-        => TimesCached(path, path2 => FrameTimestamps.Read(path2));
+        => TimesCached(TimesCache, path, path2 => FrameTimestamps.Read(path2));
+
+    /// <summary>
+    /// 檔案關鍵影格的封包時刻（秒，升冪），快取簽章與 <see cref="FrameTimes"/> 相同。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// QCC 遠端回放跳轉時要知道「<c>-ss</c> 實際從哪一格開始」：ffmpeg 的輸入端快轉
+    /// 落在落點前最後一個關鍵影格，FRAM 時戳必須以那一格的檔案時間起算（見
+    /// <c>HeliVMS.Qctek.Live.QctekFrameAnchor</c>）。少了它，跳轉後每一格都比真實錄影
+    /// 時刻晚最多一個 GOP，而第一格恰好等於跳轉目標——QCC 的預捲需要「更早的一格」
+    /// 才會啟動，畫面因此全黑且兩邊日誌只有 <c>access_remote.cpp(L:75)</c>。
+    /// </para>
+    /// <para>
+    /// 讀不到（ffprobe 不在、檔案正在寫、沒有影片軌）回空清單，呼叫端退回舊口徑；
+    /// 探測失敗不該讓回放開不起來。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<double> KeyframeTimes(string path)
+        => TimesCached(KeyframeTimesCache, path, KeyframeTimesOf);
+
+    private static IReadOnlyList<double> KeyframeTimesOf(string path)
+    {
+        var rows = KeyframeProbe.Probe(path);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var times = new List<double>(rows.Count);
+        foreach (var row in rows)
+        {
+            times.Add(row.TimeSec);
+        }
+
+        return times;
+    }
 
     /// <summary>
     /// 讀檔案的封包時間戳（快取）；探測委派可在測試注入。
     /// 讀不到（ffprobe 失敗、檔案不存在）回空清單，呼叫端退回固定幀率節奏。
     /// </summary>
-    private static IReadOnlyList<double> TimesCached(string path, Func<string, IReadOnlyList<double>> read)
+    private static IReadOnlyList<double> TimesCached(
+        ConcurrentDictionary<string, (long Length, DateTime Mtime, Lazy<IReadOnlyList<double>> Times)> cache,
+        string path,
+        Func<string, IReadOnlyList<double>> read)
     {
         long length;
         DateTime mtime;
@@ -440,24 +482,24 @@ public sealed class PlaybackSession : IAsyncDisposable
             return read(path);
         }
 
-        if (TimesCache.TryGetValue(path, out var hit) && hit.Length == length && hit.Mtime == mtime)
+        if (cache.TryGetValue(path, out var hit) && hit.Length == length && hit.Mtime == mtime)
         {
             return hit.Times.Value;
         }
 
         var times = new Lazy<IReadOnlyList<double>>(() => read(path));
-        if (TimesCache.Count > 4096)
+        if (cache.Count > 4096)
         {
             // 對齊 ProbeCache 的上限策略：檔案不會無限多，但長跑的機器會換代。
-            TimesCache.Clear();
+            cache.Clear();
         }
 
-        TimesCache[path] = (length, mtime, times);
+        cache[path] = (length, mtime, times);
         return times.Value;
     }
 
     /// <summary>解碼路徑用的時間戳（走這個 session 的探測委派）。</summary>
-    private IReadOnlyList<double> TimesCached(string path) => TimesCached(path, _frameTimes);
+    private IReadOnlyList<double> TimesCached(string path) => TimesCached(TimesCache, path, _frameTimes);
 
     /// <summary>
     /// 以檔案簽章快取 ffprobe 結果（見 <see cref="ProbeCache"/> 說明）。

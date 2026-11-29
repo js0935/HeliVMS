@@ -16,10 +16,17 @@ namespace HeliVMS.Qctek.Live;
 /// 檔案自己的封包時間戳（秒，從檔案起點算），由裝置端以 ffprobe 讀出並快取。
 /// 空清單或 null＝讀不到（ffprobe 不在、檔案壞掉），FRAM 時戳退回「影格序號 × 33ms」。
 /// </param>
+/// <param name="KeyframeTimes">
+/// 檔案關鍵影格的封包時間戳（秒，升冪），同樣由裝置端探測並快取。SEEKFILE 之後
+/// ffmpeg 的 <c>-ss</c> 從「落點前最後一個關鍵影格」開始輸出，FRAM 時戳因此要用
+/// 那一格的檔案時間起算（見 <see cref="QctekFrameAnchor"/>）。null／空＝沒有這份資訊，
+/// 跳轉後退回「以落點為基準」的舊口徑。
+/// </param>
 public sealed record QctekPlaybackSegment(
     int ChannelIndex,
     DateTime StartUtc,
     string FilePath,
     long SizeBytes = 0,
     double DurationSeconds = 0,
-    IReadOnlyList<double>? FrameTimes = null);
+    IReadOnlyList<double>? FrameTimes = null,
+    IReadOnlyList<double>? KeyframeTimes = null);

@@ -41,6 +41,14 @@ namespace HeliVMS.Qctek.Live;
 /// </remarks>
 public static class QctekSourceArguments
 {
+    /// <summary>
+    /// 落點大於這個秒數才會加 <c>-ss</c>。小於它的偏移交給上層逐格前進就好——
+    /// 一個 <c>-ss</c> 就是一次 demuxer 索引尋找，而且會把輸出起點吸附到前一個關鍵影格，
+    /// 只為了幾百毫秒換一次跳轉並不划算。<see cref="QctekFrameAnchor"/> 用同一個門檻，
+    /// 兩邊不一致時「有跳轉但時戳當成沒跳轉」會讓整段時刻平移。
+    /// </summary>
+    public const double SeekThresholdSeconds = 0.5;
+
     /// <summary>組出 <c>-f h264</c> 輸出到 stdout 的完整 ffmpeg 引數。</summary>
     /// <param name="source">RTSP／HTTP 位址或錄影檔路徑。</param>
     /// <param name="audioPort">
@@ -85,7 +93,7 @@ public static class QctekSourceArguments
         }
         else
         {
-            if (seekSeconds >= 0.5)
+            if (seekSeconds >= SeekThresholdSeconds)
             {
                 // 輸入端快轉：-ss 在 -i 之前是 demuxer 索引尋找（keyframe 對齊），
                 // 上層的 frame-time 快轉只剩不到一個 GOP 的殘餘。

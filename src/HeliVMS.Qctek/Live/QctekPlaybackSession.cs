@@ -37,6 +37,12 @@ namespace HeliVMS.Qctek.Live;
 /// （宣稱 15fps、實際 12.5fps），用「影格序號 × 33ms」會讓 QCC 的進度條與 OSD 時刻
 /// 比內容慢 2.4 倍，而且在畫面上完全看不出來。
 /// </para>
+/// <para>
+/// SEEKFILE 之後的起點<b>不是跳轉目標</b>：<c>-ss</c> 的 copy 輸出從「落點前最後一個
+/// 關鍵影格」開始（實測見 <see cref="QctekFrameAnchor"/>），所以第一格的索引與時戳都由
+/// 關鍵影格表決定。少了這一步，每一格都比真實錄影時刻晚最多一整個 GOP，而且第一格
+/// 恰好等於目標——QCC 的預捲因此永遠啟動不了（<c>access_remote.cpp(L:75)</c>）。
+/// </para>
 /// </remarks>
 public static class QctekPlaybackSession
 {
@@ -161,21 +167,16 @@ public static class QctekPlaybackSession
                     }
 
                     // SEEKFILE 會把 fromUtc 前移；QCC 期望下一個 READFILE 回到目標附近的 FRAM。
-                    // 以檔案自身的 frame time 快轉（best-effort）：沒有 frame times 時仍會從段首送，
-                    // 但至少不會卡死。語意以 REA 證據為準，不猜未驗證欄位。
                     // 落點必須是「關鍵影格」：QCC 只以 block1 > 0 認定關鍵影格
                     //（dvrProxy_live::readQCV8001frame/Decode 路徑，REA），P-frame 先到等於
                     // 解碼器沒有起點——實測（2026-11-28 20:04）快轉落點是 133B 的 P-frame 時，
                     // QCC 收到那一格就立刻關掉回放連線，12 格全黑。與 live 的佇列同一條
                     // 不變量：送出的第一個 FRAM 必帶 SPS/PPS。
-                    while (fromUtc > segment.StartUtc && reader.TryNext(out var skipUnit, out var fUtc))
-                    {
-                        if (fUtc >= fromUtc && skipUnit.Block1.Length > 0)
-                        {
-                            reader.PushBack(skipUnit, fUtc);
-                            break;
-                        }
-                    }
+                    // 只丟掉開頭不帶參數集的影格，不再用時刻比較：時戳改成「段起點＋檔案 pts」
+                    //（見 QctekFrameAnchor）之後，落點那一格的時刻本來就早於 SEEKFILE 目標，
+                    // 照舊的 `fUtc >= fromUtc` 會把那一格與整個 GOP 的 P-frame 一起跳過，
+                    // 第一個送出的變成下一個關鍵影格——畫面憑空少掉一個 GOP 的錄影。
+                    AlignToKeyframe(reader);
                 }
 
                 // 2) 一個 READFILE 只回一格：多給一格就會撞上 QCC 的 frame slot lock。
@@ -237,23 +238,28 @@ public static class QctekPlaybackSession
         private bool _ended;
         private long _auIndex;
         private readonly DateTime _instantBaseUtc;
+        private readonly int _frameIndexBase;
         private (QctekAccessUnit Unit, DateTime FrameUtc)? _pushed;
 
-        private FrameReader(QctekPlaybackSegment segment, IQctekLiveSource source, DateTime instantBaseUtc)
+        private FrameReader(
+            QctekPlaybackSegment segment,
+            IQctekLiveSource source,
+            DateTime instantBaseUtc,
+            int frameIndexBase)
         {
             Segment = segment;
             _source = source;
             _instantBaseUtc = instantBaseUtc;
+            _frameIndexBase = frameIndexBase;
         }
 
         public QctekPlaybackSegment Segment { get; }
 
         /// <summary>
         /// <paramref name="fromUtc"/> 落在段內時，交給 ffmpeg 的 <c>-ss</c> 做索引快轉；
-        /// 之後每一格的錄影時刻以 <paramref name="fromUtc"/> 為基準（-ss 之後 ffmpeg 的
-        /// 輸出從「keyframe ≤ 落點」開始，與檔案本身的 AU 序號對不起來，誤差在
-        /// 一個 GOP 之內——真機的 keyframe 對齊落點也是這個行為）。從段頭播時
-        /// <paramref name="fromUtc"/> 就是段起點，時刻照樣用檔案時間戳。
+        /// 之後每一格的錄影時刻由 <see cref="QctekFrameAnchor"/> 決定——<c>-ss</c> 的
+        /// copy 輸出從「落點前最後一個關鍵影格」開始，所以基準是段起點、索引是那一格，
+        /// 不是跳轉目標。從段頭播時索引就是 0。
         /// </summary>
         public static FrameReader? TryCreate(
             IQctekDeviceContext context,
@@ -269,8 +275,11 @@ public static class QctekPlaybackSession
                 return null;
             }
 
-            var instantBase = seekSeconds >= 0.5 ? fromUtc : segment.StartUtc;
-            return new FrameReader(segment, source, instantBase);
+            var anchor = QctekFrameAnchor.Resolve(segment, seekSeconds, fromUtc);
+            log?.Invoke(
+                $"PB：段基準 {Path.GetFileName(segment.FilePath)} seek={seekSeconds:F3}s " +
+                $"base={anchor.BaseUtc:HH:mm:ss.fff} pts[{anchor.FrameIndex}]");
+            return new FrameReader(segment, source, anchor.BaseUtc, anchor.FrameIndex);
         }
 
         public bool TryNext(out QctekAccessUnit unit, out DateTime frameUtc)
@@ -325,21 +334,48 @@ public static class QctekPlaybackSession
         public void Dispose() => DisposeQuietly(_source);
 
         /// <summary>
-        /// 一格畫面的錄影時刻：基準時刻（從段頭播＝段起點；SEEKFILE 落點＝跳轉目標）
-        /// ＋檔案自己的封包時間戳；沒有時間戳（或索引超出）時退回「影格序號 × 33ms」。
+        /// 一格畫面的錄影時刻：基準時刻（段起點）＋檔案自己的封包時間戳，索引從
+        /// <see cref="QctekFrameAnchor.FrameIndex"/> 起算；沒有時間戳（或索引超出）時退回
+        /// 「影格序號 × 33ms」。
         /// </summary>
         private DateTime FrameInstant(long auIndex)
         {
-            if (Segment.FrameTimes is { Count: > 0 } times && auIndex >= 0 && auIndex < times.Count)
+            var index = _frameIndexBase + auIndex;
+            if (Segment.FrameTimes is { Count: > 0 } times)
             {
-                var offset = times[(int)auIndex];
-                if (offset >= 0)
+                if (index >= 0 && index < times.Count && times[(int)index] >= 0)
                 {
-                    return _instantBaseUtc.AddSeconds(offset);
+                    return _instantBaseUtc.AddSeconds(times[(int)index]);
+                }
+
+                // 檔案比時間戳清單長（探測被截斷、或分組多出一格）：從最後一個已知時刻
+                // 續推，維持單調——回頭或跳躍都會讓 QCC 的進度條抖動。
+                if (index >= times.Count && times[^1] >= 0)
+                {
+                    return _instantBaseUtc
+                        .AddSeconds(times[^1])
+                        .AddMilliseconds((index - times.Count + 1) * 33);
                 }
             }
 
             return _instantBaseUtc.AddMilliseconds(auIndex * 33);
+        }
+    }
+
+    /// <summary>
+    /// 丟掉開頭不帶 SPS/PPS 的影格，讓送出的第一格是關鍵影格（見呼叫端的說明）。
+    /// 正常情況（<c>-ss</c> 的 copy 輸出、或段首）第一格就是關鍵影格，這裡什麼都不做；
+    /// 整段都沒有關鍵影格時會讀到檔尾，由上層走「段讀完」那條路。
+    /// </summary>
+    private static void AlignToKeyframe(FrameReader reader)
+    {
+        while (reader.TryNext(out var unit, out var frameUtc))
+        {
+            if (unit.Block1.Length > 0)
+            {
+                reader.PushBack(unit, frameUtc);
+                return;
+            }
         }
     }
 

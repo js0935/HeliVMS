@@ -1117,7 +1117,12 @@ public sealed class QctekCompatHost : IDisposable
                 segment.FilePath,
                 size,
                 duration,
-                HeliVMS.Recording.PlaybackSession.FrameTimes(segment.FilePath));
+                HeliVMS.Recording.PlaybackSession.FrameTimes(segment.FilePath),
+                // SEEKFILE 之後 ffmpeg 的 -ss 從「落點前最後一個關鍵影格」開始輸出，
+                // FRAM 時戳要用那一格的檔案時間起算（見 QctekFrameAnchor）。沒有這份表
+                // 時每一格都比真實錄影時刻晚最多一整個 GOP，而且第一格恰好等於跳轉目標
+                // ——QCC 的預捲要求「更早的一格」，於是畫面全黑、日誌只有 L:75。
+                HeliVMS.Recording.PlaybackSession.KeyframeTimes(segment.FilePath));
         }
     }
 }
