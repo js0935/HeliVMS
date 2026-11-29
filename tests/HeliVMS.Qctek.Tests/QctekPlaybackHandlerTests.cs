@@ -276,13 +276,17 @@ public sealed class QctekPlaybackHandlerTests
     [Fact]
     public void 開檔範圍起點取錄影所在分鐘的整分而不是段開始的秒()
     {
-        // 2026-11-29 16:26 實測：段起點 05:00:25.848Z，OK 回同一個毫秒值時，
+        // 2026-11-29 16:26 實測（UTC+8）：段起點 05:00:25.848Z，OK 回同一個毫秒值時，
         // 第一批 FRAM 第一格也正好是 05:00:25.848Z，QCC 的 FUN_180002800
         // 因為要求 frameTime < ft1（不是 <=）而不預捲，約 6 秒後關連線。
+        // OPENSECOND 的 13 是本地小時；用同一把 ConvertTimeToUtc 推算期望值，
+        // 才能在 UTC runner 上命中同一段（CI 就是在此處時區相依而紅）。
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(2026, 11, 29, 13, 0, 0, DateTimeKind.Unspecified));
         var segment = new HeliVMS.Qctek.Live.QctekPlaybackSegment(
             ChannelIndex: 4,
             FilePath: @"C:\recordings\seg-050025848.mp4",
-            StartUtc: new DateTime(2026, 11, 29, 5, 0, 25, 848, DateTimeKind.Utc),
+            StartUtc: hourStart.AddSeconds(25).AddMilliseconds(848),
             SizeBytes: 122120);
         var context = new PlaybackContext { Segment = segment };
 
@@ -293,7 +297,7 @@ public sealed class QctekPlaybackHandlerTests
         var numbers = Encoding.ASCII.GetString(wire!).TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
         var rangeStart = DateTime.FromFileTimeUtc(ft1);
-        Assert.Equal(new DateTime(2026, 11, 29, 5, 0, 0, DateTimeKind.Utc), rangeStart);
+        Assert.Equal(hourStart, rangeStart);
         Assert.True(rangeStart < segment.StartUtc);
     }
 
