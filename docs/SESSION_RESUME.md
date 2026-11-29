@@ -3465,3 +3465,29 @@ gh run list -L 3              # 預期全部 success
      但 RDP 無法目視 QCC，仍需操作員確認 17:33 那幾格是否真的出了畫面才收案。
      日誌快照保留在 `%TEMP%\opencode\qcc-playback-1733.log` 與
      `qcc-playback-1734.log`，供下一次對照。
+ 92. **找到黑畫面的下一個根因：ffprobe 欄序讓關鍵影格表永遠是空的（2026-11-29 18:12 +08）**。
+     17:33 日誌的 `PB：段基準 … seek=… base=05:54:27.000 pts[0]` 暴露了它：`QctekFrameAnchor`
+     走了「沒有關鍵影格表」的舊口徑。實測本機 ffprobe 8.0.1 對
+     `-show_entries packet=pts_time,flags,pos`（以及任意置換順序）固定輸出
+     `0.000000,6334,K__`，即 `pts_time,pos,flags`；`KeyframeProbe.Parse` 卻把位移當 flags、
+     把 `K__` 當位移，所以 `segment_keyframes` 與 `PlaybackSession.KeyframeTimes` **一直都是空清單**，
+     沒有任何錯誤。後果有兩個：桌面回放時間軸沒有關鍵影格刻度；QCC 遠端回放跳轉時
+     第一格 FRAM 的時戳恰好等於 SEEKFILE 落點，踩中 `QC_RM_Player.dll FUN_180002800`
+     的嚴格 `<` 預捲閘——FRAM 一直送、QCC 仍黑畫面，兩邊日誌乾淨。
+     對照真檔：`seg-055228176.mp4` 4492 封包、關鍵影格 0/10.541/…/110.541；落點 118.824s
+     的正確起點是 110.541s，不是落點本身。
+     修正：`KeyframeProbe.Parse` 以「第二／第三欄哪一欄是整數位移」判別新舊欄序，
+     `Probe` 的 `-show_entries` 改成實際的 `pts_time,pos,flags`；仍認舊版順序。
+     新增守門：`ffprobe八的輸出順序是時間位移旗標`（真實 8.x 輸出字串）與
+     `真實探測取得關鍵影格與位元組位移`（跑真的 ffprobe 探 fMP4 fixture）；
+     把新順序分支關掉後兩條都紅，確認守衛有效。
+     驗證：完整 Release build 0 警告 0 錯誤；Recording 454 筆（一筆
+     `SegmentRecorderTests` 的 0.005/0.006 四捨五入 flaky，單跑即綠）、
+     Qctek 347/347、App 946/947（唯一紅是既有未追蹤
+     `Tools/授權/…csproj` 觸發的 `SolutionCoverageTests`）。
+     部署：先關閉擋住建置的桌面行程 PID 9128（05:29 啟動的舊版），完整 build 後
+     `HeliVMS.Recording.dll` SHA256 與 build output 一致（`F5868DBD…`），
+     18:12:24 重新啟動桌面行程 PID 5920。
+     **尚未收案**：仍需操作員在 QCC 遠端回放（尤其是跳轉到段中）目視確認有畫面；
+     下一輪日誌應看到 `PB：段基準 … pts[大於0]`，且 `FRAM #0` 的時刻比 ft1 晚一個 GOP。
+     RDP 無法目視，日志連續出幀不算驗收。

@@ -57,7 +57,9 @@ public static class KeyframeProbe
         psi.ArgumentList.Add("-select_streams");
         psi.ArgumentList.Add("v:0");
         psi.ArgumentList.Add("-show_entries");
-        psi.ArgumentList.Add("packet=pts_time,flags,pos");
+        // ffprobe 8.x 忽略這裡的欄序，固定照封包結構輸出 pts_time,pos,flags（實測
+        // 三種 -show_entries 順序都一樣）。Parse 同時認得舊版的 pts_time,flags,pos。
+        psi.ArgumentList.Add("packet=pts_time,pos,flags");
         psi.ArgumentList.Add("-of");
         psi.ArgumentList.Add("csv=p=0");
         psi.ArgumentList.Add(filePath);
@@ -97,11 +99,19 @@ public static class KeyframeProbe
     }
 
     /// <summary>
-    /// 解析 ffprobe 的 CSV 輸出（<c>pts_time,flags,pos</c> 每行一個封包）：
-    /// 只取 <c>flags</c> 含 <c>K</c> 的列，依 <c>TimeSec</c> 由小到大並去除同一時刻的重複列
+    /// 解析 ffprobe 的 CSV 輸出（每行一個封包）：只取 <c>flags</c> 含 <c>K</c> 的列，
+    /// 依 <c>TimeSec</c> 由小到大並去除同一時刻的重複列
     /// （<c>segment_keyframes</c> 表對 <c>(segment_id, time_sec)</c> 有 UNIQUE 約束，重複列會讓整批
     /// 取代交易失敗）。無法解析的列（<c>N/A</c> 等）靜默跳過：一列壞掉不該讓整段索引失效。
     /// </summary>
+    /// <remarks>
+    /// <b>欄序不能寫死。</b>本機 ffprobe 8.0.1 即使 <c>-show_entries packet=pts_time,flags,pos</c>
+    /// 也固定輸出 <c>pts_time,pos,flags</c>（三種要求順序實測都一樣）。舊解析器把位移當成
+    /// flags、把 <c>K__</c> 當成位移，於是關鍵影格表<b>永遠是空的</b>：桌面時間軸沒有關鍵影格刻度，
+    /// 更關鍵的是 QCC 遠端回放跳轉時 <c>QctekFrameAnchor</c> 只能退回「第一格＝跳轉目標」，
+    /// 踩中 <c>FUN_180002800</c> 的嚴格 <c>&lt;</c> 預捲閘而黑畫面，現場沒有任何錯誤訊息。
+    /// 用「第二／第三欄哪一欄是整數位移」判別版本，而不是比對 ffprobe 版本字串。
+    /// </remarks>
     public static IReadOnlyList<SegmentKeyframe> Parse(string stdout)
     {
         var rows = new List<SegmentKeyframe>();
@@ -111,9 +121,34 @@ public static class KeyframeProbe
             var parts = line.Split(',');
             if (parts.Length < 3
                 || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var timeSec)
-                || timeSec < 0 || double.IsNaN(timeSec)
-                || !parts[1].Contains('K')
-                || !long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pos))
+                || timeSec < 0 || double.IsNaN(timeSec) || double.IsInfinity(timeSec))
+            {
+                continue;
+            }
+
+            string flags;
+            long pos;
+            var secondIsPos = long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var secondPos);
+            var thirdIsPos = long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var thirdPos);
+            if (secondIsPos && !thirdIsPos)
+            {
+                // ffprobe 8.x：pts_time,pos,flags。
+                pos = secondPos;
+                flags = parts[2];
+            }
+            else if (thirdIsPos && !secondIsPos)
+            {
+                // 舊版 ffprobe：pts_time,flags,pos。
+                pos = thirdPos;
+                flags = parts[1];
+            }
+            else
+            {
+                // 兩欄都能／都不能當位移：格式不是我們認識的，寧可跳過也不要猜錯欄位。
+                continue;
+            }
+
+            if (!flags.Contains('K') || pos < 0)
             {
                 continue;
             }

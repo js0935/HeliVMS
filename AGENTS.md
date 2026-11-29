@@ -1735,6 +1735,19 @@ Notes that will save you time:
   falls back to the old target-as-base. Guarded by `QctekFrameAnchorTests`,
   `QctekSourceArgumentsFfmpegTests`, `QctekTimestampsTests`, `QctekTimestampCallSiteTests`,
   `QctekPlaybackSessionTests` and `遠端回放的段會帶上段長與檔案時間戳`.
+- **ffprobe ignores the field order in `-show_entries` — `KeyframeProbe.Parse` must accept both
+  `pts_time,pos,flags` and `pts_time,flags,pos`.** Measured here with ffprobe 8.0.1: asking for
+  `packet=pts_time,flags,pos`, `packet=pos,flags,pts_time` or any other permutation all print
+  `0.000000,6334,K__` — the writer emits fields in packet-struct order. The old parser treated the
+  integer offset as flags and `K__` as the offset, so `segment_keyframes` and
+  `PlaybackSession.KeyframeTimes` were **always empty** (nothing logged): desktop playback lost its
+  keyframe ticks, and QCC remote playback's `QctekFrameAnchor.Resolve` fell back to
+  「first frame = seek target」, hitting `FUN_180002800`'s strict `<` pre-roll gate — the first
+  keyframe FRAM was sent and QCC still showed black. The parser now identifies the flags column by
+  which of fields 2/3 parses as an integer offset; do not switch back to a fixed order or a version
+  string. Guarded by `ffprobe八的輸出順序是時間位移旗標` (real ffprobe 8 output as a literal) and
+  `真實探測取得關鍵影格與位元組位移` (runs ffprobe on the shared fMP4 fixture — the only test that
+  catches a future ffprobe whose order is neither of the two).
 - **`access_remote.cpp(L:536)` after `OPENFILE OK` is QCC's own chain reacting to our `NO DATA` — it is not
   an independent transport bug.** REA on `QC_IPCAM_Aver.dll` (`13aaaaf5…`) and `QC_RM_Player.dll`
   (`34b5582a…`) pinned the whole path byte-for-byte: a `NO DATA\0` reply makes
