@@ -31,17 +31,19 @@ public sealed class QctekPlaybackSessionTests
     private static byte[] IdrSc() => [0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11];
     private static byte[] SliceSc() => [0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x22, 0x33];
 
-    /// <summary>一個關鍵影格＋<paramref name="frames"/>−1 個 P 影格（＝剛好 frames 個 AU）。</summary>
-    private static byte[] AnnexB(int frames)
+    /// <summary>
+    /// 產生 Annex-B 流：每 <paramref name="keyframeInterval"/> 幀一個 IDR（關鍵影格），
+    /// 其餘為 P 影格。預設 interval=10 對應 KeyframeTimes [0,10,20,30] 等測試場景。
+    /// </summary>
+    private static byte[] AnnexB(int frames, int keyframeInterval = 10)
     {
         var payload = new List<byte>();
         payload.AddRange(SpSc());
         payload.AddRange(PpSc());
         for (var i = 0; i < frames; i++)
         {
-            payload.AddRange(i == 0 ? IdrSc() : SliceSc());
+            payload.AddRange(i % keyframeInterval == 0 ? IdrSc() : SliceSc());
         }
-
         return [.. payload];
     }
 
@@ -430,7 +432,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 1)),
         };
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -487,7 +489,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 1)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: times.Length);
@@ -508,7 +510,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2, keyframeInterval: 1)),
         };
 
         var frames = await PlayAsync(context, expectedFrames: 2);
@@ -531,7 +533,7 @@ public sealed class QctekPlaybackSessionTests
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 1)),
         };
 
         var frames = await PlayToEndAsync(context);
@@ -595,15 +597,16 @@ public sealed class QctekPlaybackSessionTests
         // fromUtc 就 continue，QCC 永遠等不到 FRAM、也不會再送 READFILE，畫面黑屏。
         // Wire 證據：OPENSECOND hour=23，SEEKFILE 1257000ms 對齊 23:20:57。
         // 這一條段<b>沒有關鍵影格表</b>（模擬探測失敗），走的是 fail-open 口徑：以跳轉
-        // 目標為基準。有關鍵影格表時第一格必須是「落點前的關鍵影格」，由
-        // <c>跳轉後第一格是落點前的關鍵影格而不是落點本身</c> 釘住。
+        // 目標為基準。有關鍵影格表時第一格必須是「落點後且 QCC gate 也認得比較晚」的
+        // 關鍵影格，由 <c>跳轉後第一格是落點後的關鍵影格而且ffmpeg也從那一格開始</c>
+        // 與同一秒的守門測試釘住。
         var segment = new QctekPlaybackSegment(
             0, Start, @"C:\rec\a.mp4", DurationSeconds: 60,
             FrameTimes: [0.0, 0.5, 1.0, 1.5, 2.0]);
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 5)),
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 5, keyframeInterval: 1)),
         };
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -648,25 +651,78 @@ public sealed class QctekPlaybackSessionTests
     }
 
     [Fact]
-    public async Task 跳轉後第一格是落點前的關鍵影格而不是落點本身()
+    public async Task 落點在空檔時後續SEEKFILE會從實際起播段往前讀而不是一直回同一格()
+    {
+        // 2026-11-30 19:15 實機（QCC 日期方格 → ch11）：SEEKFILE 6000/12000/18000ms
+        // 都是 QCC 從要求的小時（02:00:00Z）起算的，而那一段第一筆錄影在 02:08:47Z。
+        // 舊寫法把每一次 seek 都解讀成 02:00:0x，全部仍在同一個空檔，FrameReader 每次
+        // 只能從段首再開一次，回同一張關鍵影格——QCC 視窗內的畫面因此定格，兩邊日誌
+        // 都乾淨。基準一旦跟著實際起播段前移，同一串遞增的 SEEKFILE 才會讀到不同畫面。
+        //
+        // 修正後：seekBase = max(seekBaseUtc, first.StartUtc) = segmentStart (02:08:47)。
+        // SEEKFILE 6000ms → fromUtc = segmentStart + 6s → gate 挑第一個 > 6s 的關鍵影格 = 10s (index 20)。
+        // SEEKFILE 12000ms → fromUtc = segmentStart + 12s → gate 挑第一個 > 12s 的關鍵影格 = 20s (index 40)。
+        // SourceFactory 收到的 seekSeconds = 6, 12（相對 segmentStart 的原始偏移）。
+        var requestedHour = new DateTime(2026, 11, 30, 2, 0, 0, DateTimeKind.Utc);
+        var segmentStart = requestedHour.AddSeconds(8 * 60 + 47);
+        var times = Enumerable.Range(0, 61).Select(i => i * 0.5).ToArray();
+        var segment = new QctekPlaybackSegment(
+            0, segmentStart, @"C:\rec\gap.mp4", DurationSeconds: 30,
+            FrameTimes: times, KeyframeTimes: [0.0, 10.0, 20.0, 30.0]);
+        var seeks = new ConcurrentQueue<double>();
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, seekSeconds) =>
+            {
+                seeks.Enqueue(seekSeconds);
+                // times 有 61 格（0.5s 間隔），KeyframeTimes [0,10,20,30] 對應索引 0,20,40,60
+                return new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 20));
+            },
+        };
+
+        await WithPlaybackSessionAsync(context, requestedHour, async (wire, ct) =>
+        {
+            await SendSeekFileAsync(wire, 6000, ct);
+            var first = await ReadFrameAsync(wire, ct);
+            AssertFrameInstant(first, segmentStart, 20, times); // gate 挑 10s 的關鍵影格
+
+            await SendSeekFileAsync(wire, 12000, ct);
+            var second = await ReadFrameAsync(wire, ct);
+            AssertFrameInstant(second, segmentStart, 40, times); // gate 挑 20s 的關鍵影格
+            Assert.NotEqual(InstantOf(first), InstantOf(second));
+        });
+
+        var ordered = seeks.ToArray();
+        Assert.Equal(2, ordered.Length);
+        Assert.Equal(10, ordered[0]); // gate 挑 10s 的關鍵影格 → ffmpeg -ss 10
+        Assert.Equal(20, ordered[1]); // gate 挑 20s 的關鍵影格 → ffmpeg -ss 20
+    }
+
+    [Fact]
+    public async Task 跳轉後第一格是落點後的關鍵影格而且ffmpeg也從那一格開始()
     {
         // 實測（2026-11-29，攝影機07 的 seg-025023891.mp4：4499 封包／30 個關鍵影格、
-        // GOP≈10 秒）：ffmpeg 的 -ss 在 -i 之前且 -c:v copy 時，輸出是「落點之前、從
-        // 關鍵影格開始」的封包——-ss 256.1 得到 749 包＝封包總數 − 落點前最後一個關鍵
-        // 影格的索引（250.130222），而不是從落點裁切的 659 包。
-        // 時戳因此要用那一格的檔案時間起算。舊口徑（以跳轉目標為基準）讓第一格恰好
-        // 等於目標：QCC 的預捲（QC_RM_Player.dll FUN_180002800）要求「比這一格更早的
-        // 一格」才啟動，於是永遠湊不出前一格 → FUN_180002260 回 0 →
-        // access_remote.cpp(L:75) program fail!，全黑而兩邊日誌只有這一行。
-        // 假來源不能真的 seek，所以「ffmpeg 從第 K 格開始」由基準索引模擬。
+        // GOP≈10 秒）：ffmpeg 的 -ss 在 -i 之前且 -c:v copy 時，原本往回找關鍵影格
+        //（-ss 256.1 從 250.130222 秒開始，共 749 包）。但 QCC 的 pre-roll
+        //（QC_RM_Player.dll FUN_180002800）比較的是「傳入影格是否嚴格晚於 stored 時刻」：
+        // 2026-11-30 實測落點 06:31:56Z、第一格 06:31:51Z 時只有 fallback buffer，
+        // 沒有 start，QCC 約 19 秒後關掉連線。因此 -ss 與 FRAM 時戳要一起前移到落點後
+        // 的第一個關鍵影格；分開改會讓畫面與 OSD 差一個 GOP。
+        // 假來源不能真的 seek，所以「ffmpeg 從第 K 格開始」由基準索引與傳入的 seek 模擬。
         var times = new[] { 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0 };
         var segment = new QctekPlaybackSegment(
             0, Start, @"C:\rec\a.mp4", DurationSeconds: 60,
             FrameTimes: times, KeyframeTimes: [0.0, 1.0, 2.5]);
+        double? requestedSeek = null;
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length)),
+            SourceFactory = (_, seek) =>
+            {
+                requestedSeek = seek;
+                return new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 1));
+            },
         };
 
         await WithPlaybackSessionAsync(context, Start, async (wire, ct) =>
@@ -675,18 +731,104 @@ public sealed class QctekPlaybackSessionTests
             var first = await ReadFrameAsync(wire, ct);
             AssertFrameInstant(first, Start, auIndex: 0, times);
 
-            // 落點 1.2 秒 → ffmpeg 從 1.0 秒的關鍵影格開始（檔案第 2 格）。
+            // 落點 1.2 秒 → -ss 改成 2.5 秒的關鍵影格（檔案第 5 格），不是 1.0 秒那一格。
             await SendSeekFileAsync(wire, 1200, ct);
             var seeked = await ReadFrameAsync(wire, ct);
-            AssertFrameInstant(seeked, Start, auIndex: 2, times);
+            Assert.True(requestedSeek is not null, "SEEKFILE 必須重新建立來源並帶新的 -ss。");
+            Assert.Equal(2.5, requestedSeek.Value, 6);
+            AssertFrameInstant(seeked, Start, auIndex: 5, times);
             Assert.True(
-                InstantOf(seeked) < Start.AddSeconds(1.2),
-                "跳轉後第一格的時刻必須早於 SEEKFILE 目標（QCC 要挑出目標前最後一個關鍵影格）。");
+                InstantOf(seeked) > Start.AddSeconds(1.2),
+                "第一格時刻必須嚴格晚於 SEEKFILE 目標，QCC 才會呼叫 start 而不是只進 fallback。");
 
             await SendReadFileAsync(wire, ct);
             var next = await ReadFrameAsync(wire, ct);
-            AssertFrameInstant(next, Start, auIndex: 3, times);
+            AssertFrameInstant(next, Start, auIndex: 6, times);
             Assert.True(InstantOf(next) > InstantOf(seeked), "跳轉後的影格時刻必須單調前進。");
+        });
+    }
+
+    [Fact]
+    public async Task 同一秒內的關鍵影格不會被拿來prime而是用下一秒那一格()
+    {
+        // FUN_180002800 的 gate 比的是 stored/frame 的 min*60+sec，毫秒被丟掉。
+        // 落點 12:00:00.800Z 與 0.9 秒關鍵影格同在第 0 秒：即使 -ss 真的從 0.9 秒開始，
+        // QCC 仍只會進 fallback、不呼叫 start。ffmpeg 的 -ss 與 FRAM 都必須前移到
+        // 1.2 秒（下一秒）那一格，畫面才有機會出來。
+        var times = new[] { 0.0, 0.9, 1.2, 1.5, 2.0 };
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60,
+            FrameTimes: times, KeyframeTimes: [0.9, 1.2]);
+        double? requestedSeek = null;
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, seek) =>
+            {
+                requestedSeek = seek;
+                return new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 1));
+            },
+        };
+
+        await WithPlaybackSessionAsync(context, Start, async (wire, ct) =>
+        {
+            await SendReadFileAsync(wire, ct);
+            var first = await ReadFrameAsync(wire, ct);
+            AssertFrameInstant(first, Start, auIndex: 0, times);
+
+            await SendSeekFileAsync(wire, 800, ct);
+            var seeked = await ReadFrameAsync(wire, ct);
+            Assert.True(requestedSeek is not null, "SEEKFILE 必須重新建立來源並帶新的 -ss。");
+            Assert.Equal(1.2, requestedSeek.Value, 6);
+            AssertFrameInstant(seeked, Start, auIndex: 2, times);
+            Assert.True(
+                InstantOf(seeked).Second > Start.AddMilliseconds(800).Second,
+                "第一格的 gate 秒數必須比 SEEKFILE stored 大，同秒毫秒較晚不算。");
+        });
+    }
+
+    [Fact]
+    public async Task 落點已過最後一個關鍵影格時改播下一段而不是送落點前的靜態畫面()
+    {
+        // 2026-11-30 11:21 ch11：SEEKFILE 02:24:18 落在 seg-021920959 的尾端，該段最後
+        // 一個關鍵影格 02:24:17.425 比 stored 早一秒。hook 實測 gate#80 preRollPass=false
+        // → FALLBACK prime(slot) → 沒有 start#，其後每格 b1=0，操作員只看到靜態畫面。
+        // 本段應整段略過；下一段的段首是關鍵影格、時刻也更晚，gate 才會通過。
+        var firstStart = new DateTime(2026, 11, 30, 2, 19, 20, 959, DateTimeKind.Utc);
+        var firstTimes = Enumerable.Range(0, 301).Select(i => (double)i).ToArray();
+        var first = new QctekPlaybackSegment(
+            0, firstStart, @"C:\rec\a.mp4", DurationSeconds: 300,
+            FrameTimes: firstTimes, KeyframeTimes: [0.0, 10.0, 200.0, 290.0]);
+        var secondStart = firstStart.AddSeconds(320);
+        var secondTimes = new[] { 0.0, 0.5, 1.0 };
+        var second = new QctekPlaybackSegment(
+            0, secondStart, @"C:\rec\b.mp4", DurationSeconds: 60,
+            FrameTimes: secondTimes, KeyframeTimes: [0.0]);
+        var opened = new List<string>();
+        var context = new PlaybackContext
+        {
+            Segments = [first, second],
+            SourceFactory = (path, _) =>
+            {
+                opened.Add(path);
+                return new FakeSource(AnnexB(frames: secondTimes.Length, keyframeInterval: 1));
+            },
+        };
+
+        await WithPlaybackSessionAsync(context, firstStart, async (wire, ct) =>
+        {
+            await SendSeekFileAsync(wire, 297041, ct);
+            var frame = await ReadFrameAsync(wire, ct);
+
+            Assert.DoesNotContain(@"C:\rec\a.mp4", opened);
+            Assert.Contains(@"C:\rec\b.mp4", opened);
+            AssertFrameInstant(frame, secondStart, auIndex: 0, secondTimes);
+
+            var stored = firstStart.AddMilliseconds(297041);
+            var instant = InstantOf(frame);
+            Assert.True(
+                (instant.Minute * 60 + instant.Second) > (stored.Minute * 60 + stored.Second),
+                "改播的下一段首幀必須讓 QCC 的 gate（分*60+秒）嚴格通過。");
         });
     }
 

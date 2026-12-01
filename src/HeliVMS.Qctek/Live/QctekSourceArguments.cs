@@ -61,8 +61,10 @@ public static class QctekSourceArguments
     /// 否則 <c>h264</c> muxer 會直接結束，該頻道只會送狀態幀沒有畫面（見型別說明）。
     /// </param>
     /// <param name="seekSeconds">
-    /// 段內起始偏移（秒）。<see cref="QctekPlaybackSession"/> 的 SEEKFILE 落點：大於 0.5 時
-    /// 在 <c>-i</c> 之前加 <c>-ss</c>（輸入端索引快轉）。<b>一定要排在 <c>-i</c> 之前</b>——
+    /// 段內起始偏移（秒）。呼叫端是 <see cref="QctekPlaybackSession"/>：它先用
+    /// <see cref="QctekFrameAnchor"/> 把 SEEKFILE 落點前移到「之後的第一個關鍵影格」再傳進來，
+    /// 因為 QCC 只有在第一格嚴格晚於 stored 時刻時才會 pre-roll 啟動。大於 0.5 時在 <c>-i</c>
+    /// 之前加 <c>-ss</c>（輸入端索引快轉）。<b>一定要排在 <c>-i</c> 之前</b>——
     /// 放後面是輸出選項，ffmpeg 會直接拒絕；而且沒有它，跳轉要靠上層一格一格解碼跳過，
     /// <c>-re</c> 把那個跳等於即時長度（實測 2026-11-28：SEEK 2477 秒等了 4.7 分鐘才有
     /// 第一格，QCC 早就放棄了）。

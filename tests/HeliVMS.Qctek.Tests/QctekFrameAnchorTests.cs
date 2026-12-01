@@ -3,16 +3,18 @@ using HeliVMS.Qctek.Live;
 namespace HeliVMS.Qctek.Tests;
 
 /// <summary>
-/// 遠端回放跳轉的起點換算：ffmpeg 的 <c>-ss</c> 實際從「落點前最後一個關鍵影格」開始，
-/// 時戳因此不能以跳轉目標為基準。
+/// 遠端回放跳轉的起點換算：<c>-ss</c> 與 FRAM 時戳都取「落點後的第一個關鍵影格」。
 /// </summary>
 /// <remarks>
 /// 這是一條純函式，但錯了在畫面上只表現為「QCC 全黑」——兩邊日誌只有
-/// <c>access_remote.cpp(L:75) program fail!</c>。實測（2026-11-29，
-/// <c>攝影機07\20261129\02\seg-025023891.mp4</c>，4499 封包／30 個關鍵影格、GOP≈10 秒）：
-/// <c>-ss 256.1</c> 的輸出是 749 個封包＝「封包總數 − 落點前最後一個關鍵影格的索引
-/// （250.130222）」，而不是從落點裁切的 659 個。時戳以落點為基準時第一格恰好等於
-/// SEEKFILE 目標，QCC 的預捲要求「更早的一格」才啟動，於是永遠起不來。
+/// <c>access_remote.cpp(L:75) program fail!</c>。ffmpeg 的 <c>-ss</c> 原本往回找關鍵影格
+///（實測 2026-11-29，<c>攝影機07\20261129\02\seg-025023891.mp4</c>，4499 封包／30 個
+/// 關鍵影格、GOP≈10 秒：<c>-ss 256.1</c> 從 250.130222 秒開始，共 749 包）；
+/// 但 QCC 的 pre-roll（<c>FUN_180002800</c>）只在第一格的 <c>min*60+sec</c><b>嚴格晚於</b>
+/// SEEKFILE stored 的同一個值時才呼叫 <c>FUN_180002260</c> 啟動；毫秒不參與比較。
+/// 2026-11-30 實測：落點 06:31:56Z、第一格 06:31:51Z → <c>preRollPass=false</c>、只有
+/// fallback buffer，QCC 19 秒後關閉連線。因此把起點改到落點之後：<c>-ss</c> 和時戳必須
+/// 同時改，分開改會讓畫面與 OSD 差一個 GOP；同一秒內毫秒較晚也不算，要取下一秒的關鍵影格。
 /// </remarks>
 public sealed class QctekFrameAnchorTests
 {
@@ -41,13 +43,40 @@ public sealed class QctekFrameAnchorTests
 
         Assert.Equal(Start, anchor.BaseUtc);
         Assert.Equal(0, anchor.FrameIndex);
+        Assert.Equal(0, anchor.SeekSeconds);
     }
 
     [Fact]
-    public void 跳轉落在關鍵影格之間時以落點前那個關鍵影格起算()
+    public void 要求從段頭播但stored與段首同秒時仍挑下一個可prime的關鍵影格()
     {
-        // 落點 12.4 秒：ffmpeg 從 10.0 秒的關鍵影格開始輸出，索引是 10.0 秒那一格
-        //（每 0.1 秒一格 → 第 100 格），時戳基準仍是段起點。
+        // 2026-11-30 09:38 現場：OPENFILE 的 ft1（QCC stored）是整點 22:00:00，
+        // 段首是 22:00:00.675，requested 被 clamp 成 0。QCC 的 gate 只比 min*60+sec，
+        // 第一格 22:00:00.675 與 stored 同秒 → strict `<` 失敗，只進 fallback buffer。
+        // 所以「沒跳轉」不能無條件回 frame 0；仍要找下一個 gate 更晚的關鍵影格。
+        var sectionStart = new DateTime(Start.Year, Start.Month, Start.Day, Start.Hour, Start.Minute, Start.Second, 0, DateTimeKind.Utc);
+        var segment = new QctekPlaybackSegment(
+            0, sectionStart.AddMilliseconds(675), @"C:\rec\a.mp4",
+            FrameTimes: Every(0.1, 201), KeyframeTimes: [0.7, 1.2, 10.0]);
+
+        var anchor = QctekFrameAnchor.Resolve(segment, seekSeconds: 0, fromUtc: sectionStart);
+
+        Assert.Equal(segment.StartUtc, anchor.BaseUtc);
+        Assert.Equal(0.675, segment.StartUtc.Subtract(sectionStart).TotalSeconds, 6);
+        Assert.Equal(7, anchor.FrameIndex);
+        Assert.Equal(0.7, anchor.SeekSeconds, 6);
+        Assert.True(
+            Gate(anchor.BaseUtc.AddSeconds(anchor.SeekSeconds)) > Gate(sectionStart),
+            "gate 必須比 stored 晚一整秒，毫秒較晚不算。");
+    }
+
+    private static int Gate(DateTime utc) => utc.Minute * 60 + utc.Second;
+
+    [Fact]
+    public void 跳轉落在關鍵影格之間時以落點後那個關鍵影格起算()
+    {
+        // 落點 12.4 秒：ffmpeg 要從 20.0 秒的關鍵影格開始，-ss 也必須是 20.0 秒，
+        // 索引才是 20.0 秒那一格（每 0.1 秒一格 → 第 200 格）。只改時戳不改 -ss 時，
+        // 畫面還是 10 秒那一格而 OSD 寫 20 秒，QCC 又因為第一格早於目標而不 prime。
         var segment = new QctekPlaybackSegment(
             0, Start, @"C:\rec\a.mp4", FrameTimes: Every(0.1, 201), KeyframeTimes: [0.0, 10.0, 20.0]);
 
@@ -55,14 +84,15 @@ public sealed class QctekFrameAnchorTests
             segment, seekSeconds: 12.4, fromUtc: Start.AddSeconds(12.4));
 
         Assert.Equal(Start, anchor.BaseUtc);
-        Assert.Equal(100, anchor.FrameIndex);
+        Assert.Equal(200, anchor.FrameIndex);
+        Assert.Equal(20.0, anchor.SeekSeconds);
+        Assert.True(anchor.SeekSeconds > 12.4, "起點必須嚴格晚於 SEEKFILE 目標，QCC 才會 pre-roll。");
     }
 
     [Fact]
-    public void 跳轉正好落在關鍵影格上時從那一格起算()
+    public void 跳轉正好落在關鍵影格上時從下一個關鍵影格起算()
     {
-        // 落點與關鍵影格同一個時刻：-ss 的 BACKWARD 語意落在「≤ 落點」的最後一格，
-        // 也就是它自己，不是前一個。
+        // 同一時刻也不行：QCC 的比較是嚴格小於，等於目標照樣只進 fallback。
         var segment = new QctekPlaybackSegment(
             0, Start, @"C:\rec\a.mp4", FrameTimes: Every(0.1, 201), KeyframeTimes: [0.0, 10.0, 20.0]);
 
@@ -70,35 +100,105 @@ public sealed class QctekFrameAnchorTests
             segment, seekSeconds: 10.0, fromUtc: Start.AddSeconds(10.0));
 
         Assert.Equal(Start, anchor.BaseUtc);
-        Assert.Equal(100, anchor.FrameIndex);
+        Assert.Equal(200, anchor.FrameIndex);
+        Assert.Equal(20.0, anchor.SeekSeconds);
     }
 
     [Fact]
-    public void 跳轉超過最後一個關鍵影格時從最後一個關鍵影格起算()
+    public void 跳轉超過最後一個關鍵影格時標為不可prime讓呼叫端改播下一段()
     {
+        // 本段最後一個 GOP 裡沒有更晚的關鍵影格。舊版退回「最後一個關鍵影格」還照送，
+        // 那一格的時刻必定早於 SEEKFILE stored，QCC gate 永遠不通過（hook：
+        // preRollPass=false → FALLBACK prime → 沒有 start → 其後 block1=0）。
         var segment = new QctekPlaybackSegment(
             0, Start, @"C:\rec\a.mp4", FrameTimes: Every(0.1, 201), KeyframeTimes: [0.0, 10.0, 20.0]);
 
         var anchor = QctekFrameAnchor.Resolve(
             segment, seekSeconds: 25.0, fromUtc: Start.AddSeconds(25));
 
-        Assert.Equal(Start, anchor.BaseUtc);
-        Assert.Equal(200, anchor.FrameIndex);
+        Assert.False(anchor.CanPrime, "本段沒有比落點更晚的關鍵影格，不能把落點前的畫面送給 QCC。");
+        Assert.True(Gate(anchor.BaseUtc.AddSeconds(anchor.SeekSeconds)) <= Gate(Start.AddSeconds(25)));
     }
 
     [Fact]
-    public void 落點在第一個關鍵影格之前時從段首開始()
+    public void 落點落在段尾而最後一個關鍵影格早一秒時也標為不可prime()
     {
-        // 有些檔案的關鍵影格不在 0 秒（edit list／音訊領先）。ffmpeg 沒有更早的關鍵影格
-        // 可退，就從檔案開頭播；索引 0 與基準＝段起點才是實際輸出。
+        // 2026-11-30 11:21 ch11 實測：SEEKFILE 1458000ms＝02:24:18，段
+        // seg-021920959.mp4（02:19:20.959 起）最後一個關鍵影格在 296.466 秒＝02:24:17.425，
+        // 段尾 299.999 秒。舊版把 17.425 當首幀送出，stored 是第 18 秒 → gate 失敗，
+        // 第一格 b1=46 之後全是 b1=0。這種段必須整段略過，改播下一段 02:25:32。
+        var start = new DateTime(2026, 11, 30, 2, 19, 20, 959, DateTimeKind.Utc);
+        var times = new List<double>();
+        for (var t = 0.0; t < 300; t += 0.067)
+        {
+            times.Add(Math.Round(t, 3));
+        }
+        times.Add(299.999);
         var segment = new QctekPlaybackSegment(
-            0, Start, @"C:\rec\a.mp4", FrameTimes: Every(0.1, 201), KeyframeTimes: [1.0, 10.0]);
+            0, start, @"D:\rec\seg-021920959.mp4", FrameTimes: times,
+            KeyframeTimes: [256.466, 266.466, 276.466, 286.466, 296.466]);
+        var from = new DateTime(2026, 11, 30, 2, 24, 18, 0, DateTimeKind.Utc);
+
+        var anchor = QctekFrameAnchor.Resolve(
+            segment, (from - start).TotalSeconds, from);
+
+        Assert.False(anchor.CanPrime);
+        Assert.True(Gate(start.AddSeconds(anchor.SeekSeconds)) <= Gate(from));
+    }
+
+    [Fact]
+    public void 同一秒內毫秒較晚的關鍵影格不會被拿來prime()
+    {
+        // QCC 的 gate 只比較 min*60+sec（FUN_180002800 反編譯第 53 行），FRAM 的微秒
+        // 不參與。Start 是 02:50:23.891Z：落點 0.8 秒＝24.691Z、0.9 秒關鍵影格＝
+        // 24.791Z 雖然毫秒較晚，但 gate 看到的都是第 24 秒，只會進 fallback buffer。
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", FrameTimes: Every(0.1, 201), KeyframeTimes: [0.9, 1.2, 10.0]);
 
         var anchor = QctekFrameAnchor.Resolve(
             segment, seekSeconds: 0.8, fromUtc: Start.AddSeconds(0.8));
 
         Assert.Equal(Start, anchor.BaseUtc);
-        Assert.Equal(0, anchor.FrameIndex);
+        Assert.Equal(12, anchor.FrameIndex);
+        Assert.Equal(1.2, anchor.SeekSeconds, 6);
+        Assert.True(
+            anchor.BaseUtc.AddSeconds(anchor.SeekSeconds).Second > Start.AddSeconds(0.8).Second,
+            "gate 看到的整秒必須比 stored 大，毫秒較晚不夠。");
+    }
+
+    [Fact]
+    public void 落點在第一個關鍵影格之前時從第一個可用的關鍵影格開始()
+    {
+        // 有些檔案的關鍵影格不在 0 秒（edit list／音訊領先）。ffmpeg 仍能跳到 1.2 秒的
+        // 關鍵影格；1.0 秒那一格與 0.8 秒落點同在 02:50:24 這秒，QCC gate 會當相等，
+        // 所以第一個可用的是 1.2 秒（下一秒），不是 1.0 秒。
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", FrameTimes: Every(0.1, 201), KeyframeTimes: [1.0, 1.2, 10.0]);
+
+        var anchor = QctekFrameAnchor.Resolve(
+            segment, seekSeconds: 0.8, fromUtc: Start.AddSeconds(0.8));
+
+        Assert.Equal(Start, anchor.BaseUtc);
+        Assert.Equal(12, anchor.FrameIndex);
+        Assert.Equal(1.2, anchor.SeekSeconds, 6);
+    }
+
+    [Fact]
+    public void 跨分鐘時仍以分秒比較而不是只比秒()
+    {
+        // QCC 比的是 min*60+sec：02:50:59 的 3059 小於 02:51:00 的 3060，即使只比較
+        // 「秒」會看到 0 < 59。若誤寫成只比 Second，跨分鐘的關鍵影格會被永遠跳過。
+        var start = new DateTime(2026, 11, 29, 2, 50, 55, 900, DateTimeKind.Utc);
+        var segment = new QctekPlaybackSegment(
+            0, start, @"C:\rec\a.mp4", FrameTimes: Every(0.1, 201), KeyframeTimes: [3.3, 4.2]);
+        var from = start.AddSeconds(3.2); // 02:50:59.100
+
+        var anchor = QctekFrameAnchor.Resolve(segment, seekSeconds: 3.2, fromUtc: from);
+
+        Assert.Equal(42, anchor.FrameIndex);
+        Assert.Equal(4.2, anchor.SeekSeconds, 6);
+        var gate = anchor.BaseUtc.AddSeconds(anchor.SeekSeconds);
+        Assert.Equal(3060, gate.Minute * 60 + gate.Second);
     }
 
     [Fact]
@@ -114,6 +214,7 @@ public sealed class QctekFrameAnchorTests
 
         Assert.Equal(Start.AddSeconds(12.4), anchor.BaseUtc);
         Assert.Equal(0, anchor.FrameIndex);
+        Assert.Equal(12.4, anchor.SeekSeconds);
     }
 
     [Fact]
@@ -130,5 +231,6 @@ public sealed class QctekFrameAnchorTests
 
         Assert.Equal(Start, anchor.BaseUtc);
         Assert.Equal(0, anchor.FrameIndex);
+        Assert.Equal(QctekSourceArguments.SeekThresholdSeconds - 0.1, anchor.SeekSeconds);
     }
 }

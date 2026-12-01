@@ -1,5 +1,6 @@
 ﻿using System.Buffers.Binary;
 using System.Text;
+using HeliVMS.Qctek.Live;
 using HeliVMS.Qctek.Nemo;
 using Xunit;
 
@@ -42,12 +43,19 @@ public sealed class QctekPlaybackHandlerTests
             return DayHourMatrix;
         }
 
-        public HeliVMS.Qctek.Live.QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
-            => Segment is null || Segment.ChannelIndex != channelIndex ? null
-                : Segment with { StartUtc = fromUtc };
-
-        public HeliVMS.Qctek.Live.QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
+        // 真實 FindSegmentFrom 會往後找 7 天，回的是索引裡那一段自己的起點；stub 若
+        // 改寫 StartUtc 成查詢時刻，「選了沒有錄影的小時卻拿到別小時的段」這個缺陷
+        // 會被假綠蓋掉，所以這裡照原樣回 Segment。
+        public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
             => Segment is null || Segment.ChannelIndex != channelIndex ? null : Segment;
+
+        public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
+            => Segment is not null
+               && Segment.ChannelIndex == channelIndex
+               && Segment.StartUtc <= fromUtc
+               && QctekPlaybackWindow.EndOf(Segment) > fromUtc
+                ? Segment
+                : null;
 
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
@@ -192,8 +200,12 @@ public sealed class QctekPlaybackHandlerTests
                 SizeBytes: 54321),
         };
         // 參數順序＝寬鬆解析器釘住的「年月日在前、頻道最後」（與 CATALOG 同序）。
+        // 第 5 個數字是 QCC 選的小時；用段起點的本地小時，才能在 UTC runner 上也命中
+        // 同一段（寫死 20 會讓 CI 的 UTC 時區拿到 20Z＝本地 20 點而落空）。
+        var segmentStart = new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc);
+        var localHour = TimeZoneInfo.ConvertTimeFromUtc(segmentStart, TimeZoneInfo.Local).Hour;
         var wire = QctekCommandHandler.Handle(
-            QctekRequest.Nemo("OPENFILE 2026 11 10 2"), context);
+            QctekRequest.Nemo($"OPENFILE 2026 11 10 2 {localHour}"), context);
 
         Assert.NotNull(wire);
         var text = Encoding.ASCII.GetString(wire!);
@@ -201,19 +213,123 @@ public sealed class QctekPlaybackHandlerTests
 
         // raw 回應（非 NEMO 框）：四個十進位 u32＝兩個 Windows FILETIME 的高低字組。
         // REA QC_Server.dll：ft1＝可播範圍起點（整點與段起點取較晚）、ft2＝範圍終點
-        //（過去小時＝整點後一小時）。這個請求沒有第 5 個數字，小時＝0（00:00 本地）。
-        // 用與實作同一把 TimeZoneInfo 尺換算回 UTC 驗證，測試才不會被時區綁死。
+        //（過去小時＝整點後一小時）。
         var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("OK", numbers[0]);
         var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
         var ft2 = ((long)uint.Parse(numbers[3]) << 32) | uint.Parse(numbers[4]);
         var hourStart = TimeZoneInfo.ConvertTimeToUtc(
-            new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Unspecified));
-        var expectedStart = new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc) > hourStart
-            ? new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc)
-            : hourStart;
+            new DateTime(2026, 11, 10, localHour, 0, 0, DateTimeKind.Unspecified));
+        var expectedStart = segmentStart > hourStart ? segmentStart : hourStart;
         Assert.Equal(expectedStart, DateTime.FromFileTimeUtc(ft1));
         Assert.Equal(hourStart.AddHours(1), DateTime.FromFileTimeUtc(ft2));
+    }
+
+    [Fact]
+    public void 要求小時內沒有錄影時開檔回FAIL而不是別的小時的段()
+    {
+        // 2026-11-30 現場：CATALOG 的 ch3 在本地 08 時沒有方格，但 FindSegmentFrom
+        // 往後找 7 天拿到 02:36Z（本地 10:36）的段，OPENFILE 回 ft1=02:36Z、ft2=01:00Z，
+        // 起點反而晚於終點；QCC 收到第一幀就關連線，畫面全黑而兩邊日誌乾淨。
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(2026, 11, 29, 8, 0, 0, DateTimeKind.Unspecified));
+        var context = new PlaybackContext
+        {
+            Segment = new QctekPlaybackSegment(
+                ChannelIndex: 2,
+                FilePath: @"C:\recordings\seg-103600000.mp4",
+                StartUtc: hourStart.AddHours(2).AddMinutes(36),
+                SizeBytes: 88703,
+                DurationSeconds: 60),
+        };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENFILE 2026 11 29 2 8"), context);
+
+        Assert.NotNull(wire);
+        var text = Encoding.ASCII.GetString(wire!);
+        Assert.Equal("FAIL \0", text);
+        Assert.False(text.StartsWith("OK ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void 要求小時之前的段沒有延到小時內時回FAIL()
+    {
+        // 這一段的 minuteStart 早於 hourStart，ft1/ft2 本身是遞增的；只靠
+        // 「範圍不能倒過來」擋不住它。必須由 IntersectsHour 明確拒絕「上一小時的段」。
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(2026, 11, 29, 8, 0, 0, DateTimeKind.Unspecified));
+        var context = new PlaybackContext
+        {
+            Segment = new QctekPlaybackSegment(
+                ChannelIndex: 2,
+                FilePath: @"C:\recordings\seg-075000000.mp4",
+                StartUtc: hourStart.AddMinutes(-10),
+                SizeBytes: 88703,
+                DurationSeconds: 60),
+        };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENFILE 2026 11 29 2 8"), context);
+
+        Assert.NotNull(wire);
+        Assert.Equal("FAIL \0", Encoding.ASCII.GetString(wire!));
+    }
+
+    [Fact]
+    public void 段起點早於要求整點但落在小時內仍可開檔()
+    {
+        // 不能把「段起點必須 ≥ 整點」當成規則：真機的段可能在整點前幾十秒就開始，
+        // SEEKFILE 落點早於 ft1 時 QCC 的 pre-roll 會挑第一個符合的關鍵影格。
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(2026, 11, 29, 8, 0, 0, DateTimeKind.Unspecified));
+        var context = new PlaybackContext
+        {
+            Segment = new QctekPlaybackSegment(
+                ChannelIndex: 2,
+                FilePath: @"C:\recordings\seg-075922275.mp4",
+                StartUtc: hourStart.AddSeconds(-38).AddMilliseconds(-725),
+                SizeBytes: 88703,
+                DurationSeconds: 300),
+        };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENFILE 2026 11 29 2 8"), context);
+
+        Assert.NotNull(wire);
+        var text = Encoding.ASCII.GetString(wire!);
+        Assert.StartsWith("OK ", text, StringComparison.Ordinal);
+        var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
+        var ft2 = ((long)uint.Parse(numbers[3]) << 32) | uint.Parse(numbers[4]);
+        Assert.Equal(hourStart, DateTime.FromFileTimeUtc(ft1));
+        Assert.Equal(hourStart.AddHours(1), DateTime.FromFileTimeUtc(ft2));
+        Assert.True(DateTime.FromFileTimeUtc(ft1) < DateTime.FromFileTimeUtc(ft2));
+    }
+
+    [Fact]
+    public void 要求未來小時時開檔回FAIL而不是起點晚於終點的範圍()
+    {
+        // rangeEnd 會被現在時刻截斷；若段被（時鐘矯正/unknown 索引）放進未來小時，
+        // 少了這道檢查就會回 ft1 > ft2 的矛盾範圍，QCC 第一幀就關連線。
+        var year = DateTime.UtcNow.Year + 10;
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(year, 6, 1, 8, 0, 0, DateTimeKind.Unspecified));
+        var context = new PlaybackContext
+        {
+            Segment = new QctekPlaybackSegment(
+                ChannelIndex: 2,
+                FilePath: @"C:\recordings\seg-081000000.mp4",
+                StartUtc: hourStart.AddMinutes(10),
+                SizeBytes: 88703,
+                DurationSeconds: 300),
+        };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo($"OPENFILE {year} 6 1 2 8"), context);
+
+        Assert.NotNull(wire);
+        Assert.Equal("FAIL \0", Encoding.ASCII.GetString(wire!));
     }
 
     [Fact]

@@ -396,8 +396,9 @@ public static class QctekCommandHandler
     /// <c>"OK ft1_hi ft1_lo ft2_hi ft2_lo \0"</c>（兩個 Windows FILETIME：可播範圍的
     /// 起點＝要求的整點（或第一段錄影所在的**整分鐘**，取較晚者）、終點＝當前小時的
     /// 現在／過去小時的整點後一小時；語意與格式見 <see cref="QctekPlaybackPayloads.OpenFileOk"/>），
-    /// 之後同一條連線交棒到回放幀流（QctekSession 以 Playback 標記驅動）；找不到段回
-    /// <c>"FAIL "</c>（QCC 端 FailProcessPb(-0xf) 同款失敗路徑）。
+    /// 之後同一條連線交棒到回放幀流（QctekSession 以 Playback 標記驅動）。段必須與要求的
+    /// 本地小時相交（<see cref="QctekPlaybackWindow.IntersectsHour"/>），且起點不得晚於終點；
+    /// 找不到段或範圍矛盾都回 <c>"FAIL "</c>（QCC 端 FailProcessPb(-0xf) 同款失敗路徑）。
     /// </summary>
     private static byte[]? HandleOpenFile(QctekRequest request, IQctekDeviceContext context)
     {
@@ -413,7 +414,10 @@ public static class QctekCommandHandler
             new DateTime(query.Year, query.Month, query.Day, query.Hour, 0, 0, 0, DateTimeKind.Unspecified));
         var segment = context.FindSegmentCovering(query.ChannelIndex, hourStart)
             ?? context.FindSegmentFrom(query.ChannelIndex, hourStart);
-        if (segment is null)
+        // FindSegmentFrom 會往後找 7 天。CATALOG 沒有藍色方格的小時若照單全收，
+        // 會回「ft1 晚於 ft2」的矛盾範圍（實測 2026-11-30 ch3 選 08 時拿到 02:36Z 的段），
+        // QCC 第一幀就關連線。要求小時內沒有錄影就是沒有，不能拿別的小時來湊。
+        if (segment is null || !QctekPlaybackWindow.IntersectsHour(segment, hourStart))
         {
             return QctekReply.Raw("FAIL ");
         }
@@ -432,6 +436,13 @@ public static class QctekCommandHandler
         if (rangeEnd > nowUtc)
         {
             rangeEnd = nowUtc;
+        }
+
+        // 範圍倒過來時等於告訴 QCC「可播區間是空的」；與其送一組矛盾 FILETIME 讓它
+        // 第一幀就關連線，不如直接 FAIL 讓畫面明確停在「沒有錄影」。
+        if (rangeStart >= rangeEnd)
+        {
+            return QctekReply.Raw("FAIL ");
         }
 
         return QctekPlaybackPayloads.OpenFileOk(

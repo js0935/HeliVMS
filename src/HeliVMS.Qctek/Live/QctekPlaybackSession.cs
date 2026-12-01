@@ -38,10 +38,14 @@ namespace HeliVMS.Qctek.Live;
 /// 比內容慢 2.4 倍，而且在畫面上完全看不出來。
 /// </para>
 /// <para>
-/// SEEKFILE 之後的起點<b>不是跳轉目標</b>：<c>-ss</c> 的 copy 輸出從「落點前最後一個
-/// 關鍵影格」開始（實測見 <see cref="QctekFrameAnchor"/>），所以第一格的索引與時戳都由
-/// 關鍵影格表決定。少了這一步，每一格都比真實錄影時刻晚最多一整個 GOP，而且第一格
-/// 恰好等於目標——QCC 的預捲因此永遠啟動不了（<c>access_remote.cpp(L:75)</c>）。
+/// SEEKFILE 之後的起點<b>不是跳轉目標</b>，而是目標<b>後</b>的第一個關鍵影格
+///（實測見 <see cref="QctekFrameAnchor"/>）。ffmpeg 原本的 <c>-ss</c> 會往回找關鍵影格，
+/// 但 QCC 的 pre-roll（<c>QC_RM_Player.dll FUN_180002800</c>）只在第一格影格的 gate 秒數
+///（<c>min*60+sec</c>，毫秒不參與）<b>嚴格晚於</b> SEEKFILE stored 時刻時呼叫
+/// <c>FUN_180002260</c> 啟動播放；落在目標前、同一秒或跨小時比較迴繞的關鍵影格只會進
+/// fallback buffer，<c>gate LEAVE 0x1</c> 看起來成功但永遠沒有 start，接著
+/// <c>access_remote.cpp(L:75) program fail!</c>、全黑。把 <c>-ss</c> 與 FRAM 時戳
+/// 都改成同一個「下一個符合 gate 的關鍵影格」口徑，QCC 才會真的 prime。
 /// </para>
 /// </remarks>
 public static class QctekPlaybackSession
@@ -65,6 +69,13 @@ public static class QctekPlaybackSession
 
         var fromUtc = first.StartUtc;
         var seekBase = seekBaseUtc ?? first.StartUtc;
+        // QCC 每次重連都是新 RunSync，seekBaseUtc 來自 OPENSECOND 整點（如 02:00:00）。
+        // 若該小時第一段錄影較晚（實測 ch11 02:08:47），seekBaseUtc < first.StartUtc，
+        // 導致後續 SEEKFILE 全落在空檔、只能回同一張段首關鍵影格。這裡修正基準。
+        if (seekBase < first.StartUtc)
+        {
+            seekBase = first.StartUtc;
+        }
         var command = new NemoSessionLoop.FrameBuffer();
         var buffer = new byte[4096];
 
@@ -154,12 +165,30 @@ public static class QctekPlaybackSession
                         continue;
                     }
 
+                    if (fromUtc < segment.StartUtc)
+                    {
+                        // 跨段接續與 SEEKFILE 落在空檔時，都是要從新段頭開始播：留著舊落點會
+                        // 讓沒有關鍵影格表的 fail-open 把首幀蓋成舊時刻，畫面與 OSD 對不上索引。
+                        //
+                        // 但 SEEKFILE 的毫秒是 QCC 從 OPENSECOND 的小時起算的（02:00:00 +
+                        // milliseconds），它每一輪只照自己的 playhead 遞增 6000ms。要求時刻
+                        // 落在沒有錄影的空檔（實測 2026-11-30 19:15：要求 02:00:06、第一段
+                        // 02:08:47）時，若不把這個基準也移到實際起播段，QCC 接下來的
+                        // 02:00:12／02:00:18 … 全部仍在同一個空檔，我們每次都只能回同一張
+                        // 段首關鍵影格——兩邊日誌乾淨，操作員看到的就是定格。移動 seekBase
+                        // 之後，同一串遞增的 SEEKFILE 會解讀成新段內愈來愈晚的時刻，FrameReader
+                        // 才會往前讀出不同的影格。
+                        seekBase = segment.StartUtc;
+                        fromUtc = segment.StartUtc;
+                    }
+
                     reader = FrameReader.TryCreate(context, segment, fromUtc, log);
                     if (reader is null)
                     {
-                        // 來源打不開（ffmpeg 不在、檔案壞掉）時不能沉默：沿用 pendingRead，
-                        // 跳過這一段繼續找下一段；若之後無段可播，由 no-segment 路徑回 NO DATA。
-                        Log(log, $"PB：段來源建立失敗，跳過 {segment.FilePath}");
+                        // 來源打不開（ffmpeg 不在、檔案壞掉）或本段沒有可 prime 的關鍵影格
+                        // 時不能沉默：沿用 pendingRead，跳過這一段繼續找下一段；若之後無段
+                        // 可播，由 no-segment 路徑回 NO DATA。
+                        Log(log, $"PB：略過這一段改找下一段（{segment.FilePath}）");
                         streamed = segment;
                         fromUtc = SegmentEndOf(segment);
                         pendingRead = true;
@@ -172,10 +201,10 @@ public static class QctekPlaybackSession
                     // 解碼器沒有起點——實測（2026-11-28 20:04）快轉落點是 133B 的 P-frame 時，
                     // QCC 收到那一格就立刻關掉回放連線，12 格全黑。與 live 的佇列同一條
                     // 不變量：送出的第一個 FRAM 必帶 SPS/PPS。
-                    // 只丟掉開頭不帶參數集的影格，不再用時刻比較：時戳改成「段起點＋檔案 pts」
-                    //（見 QctekFrameAnchor）之後，落點那一格的時刻本來就早於 SEEKFILE 目標，
-                    // 照舊的 `fUtc >= fromUtc` 會把那一格與整個 GOP 的 P-frame 一起跳過，
-                    // 第一個送出的變成下一個關鍵影格——畫面憑空少掉一個 GOP 的錄影。
+                    // 只丟掉開頭不帶參數集的影格，不再用時刻比較：ffmpeg 現在直接從「落點後的
+                    // 關鍵影格」輸出（見 QctekFrameAnchor），那一格的時刻一定晚於 SEEKFILE 目標，
+                    // 照舊的 `fUtc >= fromUtc` 會多餘地再跳一格；而且它會把第一個 FRAM 的
+                    // 時戳留給 P-frame，pre-roll 反而湊不出關鍵影格。
                     AlignToKeyframe(reader);
                 }
 
@@ -256,10 +285,10 @@ public static class QctekPlaybackSession
         public QctekPlaybackSegment Segment { get; }
 
         /// <summary>
-        /// <paramref name="fromUtc"/> 落在段內時，交給 ffmpeg 的 <c>-ss</c> 做索引快轉；
-        /// 之後每一格的錄影時刻由 <see cref="QctekFrameAnchor"/> 決定——<c>-ss</c> 的
-        /// copy 輸出從「落點前最後一個關鍵影格」開始，所以基準是段起點、索引是那一格，
-        /// 不是跳轉目標。從段頭播時索引就是 0。
+        /// <paramref name="fromUtc"/> 落在段內時，先由 <see cref="QctekFrameAnchor"/> 把
+        /// <c>-ss</c> 前移到「落點後第一個符合 QCC gate 的關鍵影格」，再把同一個值交給 ffmpeg
+        /// 與 FRAM 時戳：gate 只比到秒，毫秒較晚但同一秒的關鍵影格仍不算（見型別備註）。
+        /// 從段頭播時索引就是 0。
         /// </summary>
         public static FrameReader? TryCreate(
             IQctekDeviceContext context,
@@ -267,17 +296,31 @@ public static class QctekPlaybackSession
             DateTime fromUtc,
             Action<string>? log)
         {
-            var seekSeconds = Math.Max(0, (fromUtc - segment.StartUtc).TotalSeconds);
-            var source = context.CreatePlaybackSource(segment.FilePath, seekSeconds);
+            var requestedSeconds = Math.Max(0, (fromUtc - segment.StartUtc).TotalSeconds);
+            var anchor = QctekFrameAnchor.Resolve(segment, requestedSeconds, fromUtc);
+            if (!anchor.CanPrime)
+            {
+                // 本段剩下的都是落點前／同秒的關鍵影格：送出去 QCC 也只會進 fallback、
+                // 永遠不呼叫 start，操作員看到的就是定格或全黑（實測 ch11 02:24:18）。
+                // 在這裡就放棄，讓呼叫端沿用「來源建不起來」的既有路徑往前找下一段，
+                // 不要白開一條 ffmpeg 再把錯誤的畫面送出去。
+                log?.Invoke(
+                    $"PB：本段沒有可prime的關鍵影格，改找下一段（{Path.GetFileName(segment.FilePath)} " +
+                    $"requested={requestedSeconds:F3}s stored={fromUtc:HH:mm:ss}）");
+                return null;
+            }
+
+            var source = context.CreatePlaybackSource(segment.FilePath, anchor.SeekSeconds);
             if (source is null)
             {
                 log?.Invoke($"PB：錄影檔來源建立失敗（{segment.FilePath}）");
                 return null;
             }
 
-            var anchor = QctekFrameAnchor.Resolve(segment, seekSeconds, fromUtc);
             log?.Invoke(
-                $"PB：段基準 {Path.GetFileName(segment.FilePath)} seek={seekSeconds:F3}s " +
+                $"PB：段基準 {Path.GetFileName(segment.FilePath)} " +
+                $"requested={requestedSeconds:F3}s seek={anchor.SeekSeconds:F3}s " +
+                $"stored={fromUtc:HH:mm:ss} gate={anchor.BaseUtc.AddSeconds(anchor.SeekSeconds):HH:mm:ss} " +
                 $"base={anchor.BaseUtc:HH:mm:ss.fff} pts[{anchor.FrameIndex}]");
             return new FrameReader(segment, source, anchor.BaseUtc, anchor.FrameIndex);
         }
@@ -292,8 +335,21 @@ public static class QctekPlaybackSession
                 return true;
             }
 
-            while (_ready.Count == 0)
+            while (true)
             {
+                // 只回傳關鍵影格（Block1 > 0）；QCC 收到 P-frame 會直接斷線。
+                while (_ready.Count > 0)
+                {
+                    var candidate = _ready.Dequeue();
+                    if (candidate.Block1.Length > 0)
+                    {
+                        unit = candidate;
+                        frameUtc = FrameInstant(_auIndex++);
+                        return true;
+                    }
+                    // P-frame 丟棄，繼續找下一個關鍵影格。
+                }
+
                 if (_ended)
                 {
                     unit = null!;
@@ -305,25 +361,21 @@ public static class QctekPlaybackSession
                 if (count == 0)
                 {
                     _ended = true;
-                    // 最後一格只看得到自己的第一個 slice，沒有「下一個 AU」能觸發分組完成；
-                    // 不 Flush 就是每一段都少一格，而且沒有任何錯誤。
                     foreach (var last in _grouper.Flush())
                     {
-                        _ready.Enqueue(last);
+                        if (last.Block1.Length > 0)
+                            _ready.Enqueue(last);
                     }
                 }
                 else
                 {
                     foreach (var completed in _grouper.Append(_buffer.AsSpan(0, count)))
                     {
-                        _ready.Enqueue(completed);
+                        if (completed.Block1.Length > 0)
+                            _ready.Enqueue(completed);
                     }
                 }
             }
-
-            unit = _ready.Dequeue();
-            frameUtc = FrameInstant(_auIndex++);
-            return true;
         }
 
         public void PushBack(QctekAccessUnit unit, DateTime frameUtc)
@@ -436,7 +488,7 @@ public static class QctekPlaybackSession
         }
 
         var afterEnd = previous.StartUtc.AddSeconds(
-            previous.DurationSeconds is > 0 and <= MaxSegmentSeconds
+            previous.DurationSeconds is > 0 and <= QctekPlaybackWindow.MaxSegmentSeconds
                 ? previous.DurationSeconds
                 : 300).AddMilliseconds(1);
         var next = context.FindSegmentCovering(channelIndex, afterEnd)
@@ -451,27 +503,11 @@ public static class QctekPlaybackSession
            && string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 段的結束時刻。檔案自己的最後一格就是內容的真實長度，優先採用；沒有時間戳時才用
-    /// 索引的段長（那是牆鐘，睡眠／校時之後會長成好幾小時——那種值一律當壞值，
-    /// 退回 300 秒），兩者都沒有才回到舊的 5 分鐘假設。
+    /// 段的結束時刻。口徑與 OPENFILE 的「是否在要求小時內」共用
+    /// <see cref="QctekPlaybackWindow.EndOf"/>，避免回放與開檔對同一段長出兩種答案。
     /// </summary>
     private static DateTime SegmentEndOf(QctekPlaybackSegment segment)
-    {
-        if (segment.FrameTimes is { Count: > 0 } times && times[^1] > 0)
-        {
-            return segment.StartUtc.AddSeconds(times[^1]);
-        }
-
-        if (segment.DurationSeconds is > 0 and <= MaxSegmentSeconds)
-        {
-            return segment.StartUtc.AddSeconds(segment.DurationSeconds);
-        }
-
-        return segment.StartUtc.AddSeconds(300);
-    }
-
-    /// <summary>合理的單段長度上限（小時合併檔約 3600 秒；再大的值只可能是索引壞掉）。</summary>
-    private const double MaxSegmentSeconds = 3660;
+        => QctekPlaybackWindow.EndOf(segment);
 
     private static bool TryParseSeekMilliseconds(string text, out long milliseconds)
     {

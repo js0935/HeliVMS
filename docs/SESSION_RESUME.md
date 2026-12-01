@@ -3807,3 +3807,9 @@ gh run list -L 3              # 預期全部 success
      **待驗證**：操作員重開 QCC 並對 ch2–ch11 目視；以新 `t88.at` 對照
      `start#`/`vtcall`/`l75#`。RDP 看不到畫面，日誌與 hook 都不能代替目視；
      沒有 golden remote-playback pcap 前不改 FRAM 線路格式。CH1 斷訊無資料不計。
+109. **遠端回放 pre-roll 改以「要求落點後的第一個合格關鍵影格」為唯一時戳／ffmpeg 起點口徑；ch4 已目視有面出現，其餘頻道與 CI 仍待驗收]2026-11-30 +08^**。
+     根因：`-ss` 在 `-i` 前搭配 `-c:v copy` 是 demuxer seek，輸出從「落點前最後一個關鍵影格」開始，但 FRAM 時戳仍以落點當基準，第一格恰好落在 SEEKFILE 要求時刻；`QC_RM_Player.dll FUN_180002800` 的 pre-roll 以 strict `stored.min*60+stored.sec < incoming.min*60+incoming.sec` 驗前一格，因此第一格無法 prime。另確認它不讀小時也不讀毫秒：同秒但毫秒較晚的候選仍被拒，跨分鐘才是下一個可 prime 的起點。
+     修正：`QctekFrameAnchor.GateSeconds` 提供唯一秒級口徑，`FirstPreRollIndexAfter` 挑要求落點後第一個通過 gate 的關鍵影格；`-ss` 與 FRAM 基準共用該影格的時間／index，不再各算一份。QCC 相容層日誌加 `stored=… gate=…`；大跳號／SSRC／foreign PT 仍由 RTP ingest 的既有診斷處理，不改 FRAM wire format。
+     驗證：Qctek 349→350/350 綠，兩次突變（改回毫秒較晚即算、gate 只比秒）均先紅再還原且 touch；`dotnet build HeliVMS.slnx -c Release` 0 warning/0 error；9 個測試專案本機逐項綠（Storage 滿載互相干擾，單獨 1521/1521 綠；App 唯一紅是未追蹤 `Tools/授權/LicenseKeyGen.csproj` 觸發SolutionCoverageTests）。桌面以最終 DLL 重啟，協定探針 `requested=8.919s seek=17.007s stored=14:25:48 gate=14:25:56 base=14:25:39.181 pts[240]`；首格 FRAM `14:25:56.188Z b1=46`，同秒候選 `8.974s` 被略過。
+     操作員目視：ch4 在 `6:57:29` 有面出現；hook 同批 `stored(UTC)=06:57:28/06:57:29`、`incoming(local)=06:57:29`、`preRollPass=true altPass=true`、`CALL PRIME preroll`、`start#95–115 LEAVE 0x1 al=1`。`20261130.err` 的 8 筆 `L:75` 集中於 01:38，另有 `Stop NVR 3: Player Crash` 在 01:39；01:40:10 一筆晚於 ch4 成功 prime/start 約 22 秒，不能推翻該次目視。QCC OOM 重啟迴圈不存在於該尾段。
+     **仍不收案，且現況比單次 ch4 成功更差**：操作員最新回報「特定頻道全程黑，大部分全程黑，部分有畫面也是看到某個靜態畫面」。ch4 在 `6:57:29` 的目視有面仍保留為「gate 可通過、prime 可達成」的證據，但不能代表 ch2–ch11（CH1 斷訊不計）已收斂；「只看到某個靜態畫面」表示 prime 之後的連續送幀／播放推進仍有下一段失敗點，不能把 `CALL PRIME preroll` 或 `start# AL=1` 當成已播出的證明。CI 尚未綠。RDP 看不到 QCC，日誌／hook 不能代替目視；無 golden remote-playback pcap 不改 FRAM 線路格式。未追蹤 `Assets/Vnc/`、`Tools/`、`tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs` 未動；提交只用明確路徑。

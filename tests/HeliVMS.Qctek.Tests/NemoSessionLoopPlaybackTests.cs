@@ -44,7 +44,11 @@ public sealed class NemoSessionLoopPlaybackTests
                 NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
 
             var wire = client.GetStream();
-            await SendAsync(wire, "OPENFILE 2026 11 10 2\0"u8.ToArray(), timeout.Token);
+            // OPENFILE 的第 5 個數字是本地小時；寫死 0 會在 UTC+8 開發機上查到
+            // 前一天的 16Z，與段不相交而回 FAIL（CI 的 UTC runner 則恰好是 0）。
+            var hour = TimeZoneInfo.ConvertTimeFromUtc(Start, TimeZoneInfo.Local).Hour;
+            await SendAsync(
+                wire, Encoding.ASCII.GetBytes($"OPENFILE 2026 11 10 2 {hour}\0"), timeout.Token);
 
             // 27 bytes 原始挑戰，無 NUL。
             var challenge = await ReadExactlyAsync(wire, QctekChallenge.TotalLength, timeout.Token);
@@ -124,7 +128,9 @@ public sealed class NemoSessionLoopPlaybackTests
                 NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
 
             var wire = client.GetStream();
-            await SendAsync(wire, "OPENFILE 2026 11 10 2\0"u8.ToArray(), timeout.Token);
+            var hour = TimeZoneInfo.ConvertTimeFromUtc(Start, TimeZoneInfo.Local).Hour;
+            await SendAsync(
+                wire, Encoding.ASCII.GetBytes($"OPENFILE 2026 11 10 2 {hour}\0"), timeout.Token);
             await ReadExactlyAsync(wire, QctekChallenge.TotalLength, timeout.Token);
             await SendAsync(
                 wire,
@@ -171,6 +177,12 @@ public sealed class NemoSessionLoopPlaybackTests
     {
         public static readonly byte[] AnnexB =
         [
+            // Segment A: SPS, PPS, IDR (keyframe), P-frame
+            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
+            0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,
+            0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,
+            0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x22, 0x33,
+            // Segment B: SPS, PPS, IDR (keyframe), P-frame (repeat for second frame)
             0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
             0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,
             0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,
@@ -248,10 +260,14 @@ public sealed class NemoSessionLoopPlaybackTests
         public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
             => new FakeSource(
             [
+                // Frame 0: SPS, PPS, IDR (keyframe)
                 0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
                 0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,
                 0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,
-                0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x22, 0x33,
+                // Frame 1: IDR (keyframe) - repeat for second READFILE
+                0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
+                0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,
+                0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,
             ]);
 
         private sealed class FakeSource(byte[] annexB) : IQctekLiveSource
