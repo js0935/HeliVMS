@@ -471,6 +471,47 @@ public sealed class QctekPlaybackSessionTests
         }
     }
 
+    [Fact]
+    public async Task 回放送連續影格而不是只挑關鍵影格()
+    {
+        // 真機的 FRAM 流是連續影格，不是「一個 GOP 一張」：
+        // docs/qcc-qcv8001-golden.pcapng 的 1475 格／113.87 秒（≈13 fps、間隔 p50 76 ms）
+        // 裡多數是 1064 B 的 P 影格，關鍵影格才 24–55 KB。本機錄影同樣如此
+        // （攝影機02\20261202\09\seg-091505237.mp4：1856 格中只有 13 個 I 影格）。
+        //
+        // 回放若只挑關鍵影格，換算下來每 23 秒才送一張，QCC 端看到的是定格幻燈片——
+        // 那正是操作員說的「不夠流暢」。這裡把「每一格都要送」釘住：4 格裡只有第 0 格
+        // 是 IDR，其餘 3 格是 P 影格，四個 READFILE 必須換回四格。
+        var times = new[] { 0.0, 0.1, 0.2, 0.3 };
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) =>
+                new FakeSource(AnnexB(frames: times.Length, keyframeInterval: times.Length)),
+        };
+
+        var frames = await PlayToEndAsync(context);
+
+        Assert.Equal(times.Length, frames.Count);
+        for (var i = 0; i < frames.Count; i++)
+        {
+            AssertFrameInstant(frames[i], Start, auIndex: i, times);
+        }
+
+        // block1 > 0 是 QCC 判關鍵影格的唯一依據，也只有第一格該帶 SPS/PPS：
+        // SPS 跟著 P 影格走會讓每一格都被當關鍵影格，客戶端時鐘永遠重設。
+        Assert.True(Block1Length(frames[0]) > 0, "第一格必須是帶 SPS/PPS 的關鍵影格");
+        for (var i = 1; i < frames.Count; i++)
+        {
+            Assert.Equal(0, Block1Length(frames[i]));
+        }
+    }
+
+    private static int Block1Length(Frame frame)
+        => BinaryPrimitives.ReadInt32LittleEndian(frame.Media.AsSpan(0x0c));
+
     // ── FRAM 時戳 ───────────────────────────────────────────────────────────
 
     [Fact]

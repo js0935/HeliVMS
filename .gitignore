@@ -45,3 +45,8 @@ docs/new-session---*.json
 
 # --- Node ---
 node_modules/
+
+# REA / Ghidra 分析工作區（本機暫存，不進版控）
+ghidra-proj/
+scripts/__pycache__/
+

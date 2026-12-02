@@ -337,17 +337,23 @@ public static class QctekPlaybackSession
 
             while (true)
             {
-                // 只回傳關鍵影格（Block1 > 0）；QCC 收到 P-frame 會直接斷線。
-                while (_ready.Count > 0)
+                // 每一格都回，關鍵影格與 P 影格一視同仁。
+                //
+                // 真機 live 的 FRAM 流就是這個形狀（docs/qcc-qcv8001-golden.pcapng：
+                // 1475 格／113.87 秒 ≈ 13 fps，間隔 p50 76 ms，其中多數是 1064 B 的
+                // P 影格，關鍵影格才 24–55 KB）。回放若只挑關鍵影格，等於每 GOP 才送
+                // 一格——本機錄影實測 1856 格裡只有 13 個 I 影格（攝影機02\20261202\09\
+                // seg-091505237.mp4），換算下來約每 23 秒一張，操作員看到的必然是
+                // 定格幻燈片而不是影片。
+                //
+                // 唯一的例外是「跳轉後的第一格」：QCC 的 pre-roll 需要帶 SPS/PPS 的
+                // 關鍵影格才會呼叫 start（見 QctekFrameAnchor 與 AlignToKeyframe），
+                // 那一格由呼叫端先對齊，不在這裡處理。
+                if (_ready.Count > 0)
                 {
-                    var candidate = _ready.Dequeue();
-                    if (candidate.Block1.Length > 0)
-                    {
-                        unit = candidate;
-                        frameUtc = FrameInstant(_auIndex++);
-                        return true;
-                    }
-                    // P-frame 丟棄，繼續找下一個關鍵影格。
+                    unit = _ready.Dequeue();
+                    frameUtc = FrameInstant(_auIndex++);
+                    return true;
                 }
 
                 if (_ended)
@@ -363,16 +369,14 @@ public static class QctekPlaybackSession
                     _ended = true;
                     foreach (var last in _grouper.Flush())
                     {
-                        if (last.Block1.Length > 0)
-                            _ready.Enqueue(last);
+                        _ready.Enqueue(last);
                     }
                 }
                 else
                 {
                     foreach (var completed in _grouper.Append(_buffer.AsSpan(0, count)))
                     {
-                        if (completed.Block1.Length > 0)
-                            _ready.Enqueue(completed);
+                        _ready.Enqueue(completed);
                     }
                 }
             }
@@ -419,6 +423,10 @@ public static class QctekPlaybackSession
     /// 正常情況（<c>-ss</c> 的 copy 輸出、或段首）第一格就是關鍵影格，這裡什麼都不做；
     /// 整段都沒有關鍵影格時會讀到檔尾，由上層走「段讀完」那條路。
     /// </summary>
+    /// <remarks>
+    /// 只影響<b>第一格</b>。<see cref="FrameReader.TryNext"/> 之後會照常交出 P 影格——
+    /// 真機的 FRAM 流本來就是連續影格，只送關鍵影格會讓畫面變成每 GOP 一張的幻燈片。
+    /// </remarks>
     private static void AlignToKeyframe(FrameReader reader)
     {
         while (reader.TryNext(out var unit, out var frameUtc))

@@ -175,18 +175,21 @@ public sealed class NemoSessionLoopPlaybackTests
     /// </summary>
     private sealed class MultiSegmentContext(IReadOnlyList<QctekPlaybackSegment> segments) : IQctekDeviceContext
     {
-        public static readonly byte[] AnnexB =
+        /// <summary>
+        /// 每個「檔案」的內容：SPS、PPS、IDR（關鍵影格）、P 影格——共 <b>2 個 AU</b>，
+        /// 與 <c>FrameTimes: [0.0, 0.1]</c> 宣告的格數一致。
+        /// </summary>
+        /// <remarks>
+        /// 刻意包含 P 影格：回放現在把每一格都送出去（真機 FRAM 流是連續影格，見
+        /// <c>docs/qcc-qcv8001-golden.pcapng</c>）。fixture 若只放關鍵影格，AU 數會
+        /// 與 <c>FrameTimes</c> 對不上，測出「這一段還沒播完」的假象。
+        /// </remarks>
+        private static readonly byte[] FileContent =
         [
-            // Segment A: SPS, PPS, IDR (keyframe), P-frame
-            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
-            0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,
-            0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,
-            0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x22, 0x33,
-            // Segment B: SPS, PPS, IDR (keyframe), P-frame (repeat for second frame)
-            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,
-            0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,
-            0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,
-            0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x22, 0x33,
+            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1f,   // SPS
+            0x00, 0x00, 0x00, 0x01, 0x68, 0xce, 0x3c, 0x80,   // PPS
+            0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x11,   // IDR（關鍵影格）
+            0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x22, 0x33,   // P 影格
         ];
 
         /// <summary>每次 <c>CreatePlaybackSource</c> 實際開啟的檔案（按順序）。</summary>
@@ -222,7 +225,7 @@ public sealed class NemoSessionLoopPlaybackTests
         public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
         {
             Opened.Enqueue(filePath);
-            return new FakeSource(AnnexB);
+            return new FakeSource(FileContent);
         }
 
         private sealed class FakeSource(byte[] annexB) : IQctekLiveSource
