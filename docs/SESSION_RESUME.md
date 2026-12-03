@@ -3844,3 +3844,30 @@ gh run list -L 3              # 預期全部 success
      `Invalid data found`（corrupt）疑為攝影機端問題未查。RDP 看不到 QCC，日誌不能代替
      目視；無 golden remote-playback pcap 不改 FRAM 線路格式。未追蹤 `Assets/Vnc/`、
      `Tools/`、`tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs` 未動；提交只用明確路徑。
+
+111. **QCC 即時監看「連線要很久」的根因與修復：來源建立移出 33ms tick 執行緒（2026-12-03 16:0x +08，commit `d32295b`）**。
+     根因（程式碼路徑＋日誌雙證）：`LiveRunSync.ApplyBitmap` 在 tick 執行緒上對每個新位圖頻道逐一呼叫
+     `StartChannel` → `CreateLiveSource`——ffprobe（1–3 秒、每頻道首次、多開一條攝影機工作階段）＋
+     spawn ffmpeg 全部串行；11 路新位圖把 33ms 迴圈卡住 30 秒以上，期間 keepalive 讀不到、
+     所有頻道的 FRAM 一起停擺，QCC 端就是「連線要很久」；真機每路是硬體編碼器、天然並行，
+     所以「跟連線 QC8001 差別很大」。修復：`StartChannel`／`StartPendingChannel` 改為排程
+     每頻道一條開啟執行緒（`TryBeginOpen` 單飛閘防探測超過重試間隔時重複開來源），
+     落地時以 `capturedStream`／`PendingGeneration` 判斷這次建立是否還是「當前」的那一次
+     （碼流切換或頻道已收掉時直接收掉來源，`Closed` 旗標在 `StopChannel` 先立），
+     `SetSource` 與 `StopChannel` 的 `TakeSource` 競速用交換保證只有一方 Dispose；
+     `Write` 加互斥（開啟執行緒的開流音訊幀與 tick 的 FRAM 同寫一條 NetworkStream 會交錯封包）。
+     探測要不要等由新純函式 `QctekLiveProbePlanner` 決定：有 10 分鐘快取用快取；
+     開了收音必須等（`-map 0:a:0` 掛錯整路黑屏）；沒開收音 fail-open 先 remux、
+     `TriggerProbeInBackground`（2 秒後、in-flight 去重）補快取——非 H.264 來源第一次開流
+     失敗後，重試自會以快取的 codec 改走即時轉碼，H.264 全隊第一次開流省下每路 1–3 秒與
+     一條探測工作階段。測試：`某一路來源建立很慢時其他頻道照常輸出不會被卡住`（工廠睡 4 秒，
+     ch1 第一幀 < 2 秒，突變＝改回同步建立會紅）、`開流期間切換碼流不會把舊碼流來源掛上`
+     （stale 落地收掉；突變＝拿掉 capturedStream 檢查會紅；假來源刻意用「讀不完＋多 AU」內容，
+     組裝器的「下一個 AU 邊界才交出」語意讓單 AU 尾巴永遠留在 carry——那一小時排查釘成
+     `組裝器要看到下一個AU的邊界才交出上一個AU`）、`QctekLiveProbePlanTests` 三分支＋
+     「有快取不重探」、`子碼流位圖的頻道也會輸出FRAM`（sub=1 位圖此前無覆蓋）。
+     Qctek 367 綠、App 契約 `QctekCompatContractTests` 16 綠（`非H264來源的影像編碼會一路帶到ffmpeg引數`
+     更新為新接線形狀）。App 已於 16:0x 重啟（PID 14492，操作員同意）讓修復生效；錄影 48 條
+     ffmpeg 回來。**仍待操作員目視**：QCC 開 16 分割即時監看，第一次開流（探測冷啟）應在
+     ~5 秒內全部出畫面、10 分鐘內的重開應近乎即時；0x8001 狀態幀的「開始輸出」行在
+     `helivms-qctek.log` 應同秒成批出現（並行的直接證據）。
