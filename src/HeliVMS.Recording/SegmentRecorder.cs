@@ -31,6 +31,23 @@ public sealed class SegmentRecorder : ISegmentRecorder
     /// </summary>
     public static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(8);
 
+    /// <summary>
+    /// 區段在 <c>-t</c> 之外還能多跑多久才判定「串流停滯、要求收尾」。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>-t</c> 數的是<b>輸出時長</b>，不是牆鐘。RTSP 停滯時 ffmpeg 收不到新畫面，
+    /// 輸出時長就不再前進，<c>-t</c> 也就永遠不會到——這一段永遠不結束，迴圈不會開
+    /// 下一段，索引與磁碟都停在同一個 <c>.tmp</c> 上。
+    /// </para>
+    /// <para>
+    /// 實測（2026-12-02 09:17Z）：24 個錄影 ffmpeg 卡了 9 小時以上，索引最後一筆
+    /// <c>final</c> 停在 09:15:40，之後完全沒有新錄影；QCC 回放「今天」因此什麼都
+    /// 看不到。寬限給 30 秒是為了讓正常的關鍵影格間隔（GOP ≈ 10 秒）不會被誤判。
+    /// </para>
+    /// </remarks>
+    public static readonly TimeSpan SegmentOverrunGrace = TimeSpan.FromSeconds(30);
+
     private readonly SegmentRepository _repo;
     private readonly IProcessFactory _processFactory;
     private readonly Func<string, string> _audioEncoderArgsFor;
@@ -41,6 +58,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
     private readonly Func<string, double?> _probeDuration;
     private readonly Func<int, TimeSpan> _retryDelay;
     private readonly TimeSpan _gracefulStopTimeout;
+    private readonly TimeSpan _segmentOverrunGrace;
     private readonly CancellationTokenSource _cts = new();
     private Process? _process;
     private IProcess? _testProcess;
@@ -91,7 +109,8 @@ public sealed class SegmentRecorder : ISegmentRecorder
         Func<DateTime>? clock = null,
         TimeSpan? gracefulStopTimeout = null,
         Func<string, double?>? probeDuration = null,
-        Func<int, TimeSpan>? retryDelay = null)
+        Func<int, TimeSpan>? retryDelay = null,
+        TimeSpan? segmentOverrunGrace = null)
     {
         _repo = repo;
         _processFactory = processFactory ?? new DefaultProcessFactory();
@@ -103,6 +122,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
         _retryDelay = retryDelay ?? RetryDelayFor;
         _probeDuration = probeDuration ?? (static path => MediaDurationProbe.ProbeSeconds(path));
         _gracefulStopTimeout = gracefulStopTimeout ?? DefaultGracefulStopTimeout;
+        _segmentOverrunGrace = segmentOverrunGrace ?? SegmentOverrunGrace;
     }
 
     public int ChannelId { get; private set; }
@@ -846,12 +866,26 @@ public sealed class SegmentRecorder : ISegmentRecorder
             var exitTask = proc.WaitForExitAsync(CancellationToken.None);
             var killed = false;
 
+            // 牆鐘上限：`-t` 只數輸出時長，串流停滯時它永遠不會到（見 SegmentOverrunGrace）。
+            // 到點後走與「要求收檔」完全相同的優雅路徑——送 'q' 讓 ffmpeg 寫完 moov 再退出，
+            // 這一段照樣是 final，只是短一點。沒有這道閘，一次 RTSP 停滯就會讓錄影永久停擺。
+            var deadline = TimeSpan.FromSeconds(segmentSeconds) + _segmentOverrunGrace;
+            using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadlineCts.CancelAfter(deadline);
+
             try
             {
-                await exitTask.WaitAsync(token);
+                await exitTask.WaitAsync(deadlineCts.Token);
             }
             catch (OperationCanceledException)
             {
+                if (!token.IsCancellationRequested)
+                {
+                    // 不是「停止錄影」，是這一段超時：留下現場證據給 recording.stalled。
+                    LastFailure =
+                        $"區段超過牆鐘上限 {deadline.TotalSeconds:0}s 仍未結束（串流停滯），要求 ffmpeg 收尾";
+                }
+
                 // 取消＝「請它收尾」，不是「砍掉它」。硬砍的後果是 seg-*.mp4.tmp：索引寫的是
                 // 正式檔名，磁碟上卻只有暫存檔，對帳因此判成 missing——那段錄影永遠播不出來。
                 proc.RequestQuit();

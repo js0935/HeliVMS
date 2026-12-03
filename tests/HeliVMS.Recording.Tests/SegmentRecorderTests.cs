@@ -1355,6 +1355,49 @@ public sealed class SegmentRecorderTests : IDisposable
         return process;
     }
 
+    // ===== 區段牆鐘上限（串流停滯時仍要換段）=====
+
+    /// <summary>
+    /// ffmpeg 自己不會結束時，這一段必須被<b>牆鐘上限</b>切斷，而且仍然要以 final 落地。
+    ///
+    /// <para>
+    /// 這正是 2026-12-02 09:17Z 的現場：24 個錄影 ffmpeg 卡了 9 小時以上（攝影機01/02/05…
+    /// 全部停在 <c>seg-0917xxxxx.mp4</c>），索引最後一筆 <c>final</c> 停在 09:15:40，
+    /// 之後完全沒有新錄影——QCC 回放「今天」自然什麼都看不到。
+    /// </para>
+    /// <para>
+    /// 成因是 <c>-t</c> 數的是<b>輸出時長</b>：RTSP 停滯時收不到新畫面，輸出時長不再前進，
+    /// <c>-t</c> 就永遠不會到，迴圈也就永遠不會開下一段。這裡把寬限縮到 300ms 驗證
+    /// 「到點 → 送 q → 這一段仍是 final → 開下一段」整條路徑。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task 串流停滯時區段會被牆鐘上限切斷並開下一段()
+    {
+        var completed = new TaskCompletionSource<SegmentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new FakeProcessFactory((_, psi) => new FakeProcess(psi, exitCode: 0));
+        await using var recorder = new SegmentRecorder(
+            _segments,
+            factory,
+            _ => string.Empty,
+            gracefulStopTimeout: TimeSpan.FromMilliseconds(500),
+            segmentOverrunGrace: TimeSpan.FromMilliseconds(300));
+        recorder.SegmentCompleted += (_, segment) => completed.TrySetResult(segment);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", segmentSeconds: 1);
+
+        // 這一段永遠不會自己結束：上限（1s + 300ms）到點後必須送 q 收尾。
+        var segment = await completed.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(SegmentStatus.Final, segment.Status);
+        Assert.Equal(1, factory.Processes[0].QuitRequestCount);
+        Assert.Equal(0, factory.Processes[0].KillCount);
+
+        // 而且迴圈要繼續：第二段已經被叫起來了（不是卡在原地等一個永遠不結束的行程）。
+        await WaitUntilAsync(() => factory.Processes.Count >= 2, TimeSpan.FromSeconds(10));
+
+        await recorder.StopAsync();
+    }
+
     private (SegmentRecorder Recorder, FakeProcessFactory Factory, Task<SegmentRecord> First) BeginFirstSegment(
         Func<int, ProcessStartInfo, FakeProcess> make,
         Func<string, string>? audioProbe = null,
