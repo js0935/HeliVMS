@@ -3813,3 +3813,34 @@ gh run list -L 3              # 預期全部 success
      驗證：Qctek 349→350/350 綠，兩次突變（改回毫秒較晚即算、gate 只比秒）均先紅再還原且 touch；`dotnet build HeliVMS.slnx -c Release` 0 warning/0 error；9 個測試專案本機逐項綠（Storage 滿載互相干擾，單獨 1521/1521 綠；App 唯一紅是未追蹤 `Tools/授權/LicenseKeyGen.csproj` 觸發SolutionCoverageTests）。桌面以最終 DLL 重啟，協定探針 `requested=8.919s seek=17.007s stored=14:25:48 gate=14:25:56 base=14:25:39.181 pts[240]`；首格 FRAM `14:25:56.188Z b1=46`，同秒候選 `8.974s` 被略過。
      操作員目視：ch4 在 `6:57:29` 有面出現；hook 同批 `stored(UTC)=06:57:28/06:57:29`、`incoming(local)=06:57:29`、`preRollPass=true altPass=true`、`CALL PRIME preroll`、`start#95–115 LEAVE 0x1 al=1`。`20261130.err` 的 8 筆 `L:75` 集中於 01:38，另有 `Stop NVR 3: Player Crash` 在 01:39；01:40:10 一筆晚於 ch4 成功 prime/start 約 22 秒，不能推翻該次目視。QCC OOM 重啟迴圈不存在於該尾段。
      **仍不收案，且現況比單次 ch4 成功更差**：操作員最新回報「特定頻道全程黑，大部分全程黑，部分有畫面也是看到某個靜態畫面」。ch4 在 `6:57:29` 的目視有面仍保留為「gate 可通過、prime 可達成」的證據，但不能代表 ch2–ch11（CH1 斷訊不計）已收斂；「只看到某個靜態畫面」表示 prime 之後的連續送幀／播放推進仍有下一段失敗點，不能把 `CALL PRIME preroll` 或 `start# AL=1` 當成已播出的證明。CI 尚未綠。RDP 看不到 QCC，日誌／hook 不能代替目視；無 golden remote-playback pcap 不改 FRAM 線路格式。未追蹤 `Assets/Vnc/`、`Tools/`、`tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs` 未動；提交只用明確路徑。
+
+110. **QCC 回放全鏈在真 QCC 上打通：11 路連續 FRAM、無 L:536／Player Crash；`multi_player.cpp(L:85)` 的身分與 UI 自動化程序已定案]2026-12-03 13:30 +08^**。
+     上午實驗失敗的根因在 QCC 端，不在伺服器：11:02 按「播放」後 QCC 內部以 ~9.4/s 連刷
+     17,751 筆 `multi_player.cpp(L:85)`（`CQC_MultiPlayer::CreatePlayer` 的工廠失敗回報點）
+     達 39 分鐘，最後 `Stop NVR 3: Player Crash`——同時段 `helivms-qctek-playback.log` 與
+     `helivms-qctek.log` **完全沒有** OPENSESECOND/OPENFILE/SEEKFILE，QCC 從未向我們要過回放。
+     REA（QC_Player.dll `7aadddf2…`、QC_RM_Player.dll `34b5582a…`）釘死呼叫鏈：
+     CreatePlayer 掃 slots → 虛擬 `CreateUnitPlay`（vtable+0x58）→ RemoteMultiPlayer 覆寫
+     `FUN_180009cc0`：裝置型別碼全部 ∈ [0x68..0x6c] 才走 AHD_Player，否則（含 0x65 Aver＝
+     QCV8001）走 QC_RemotePlayer。**判讀規則：L:85 連刷時先比對 playback log 有沒有同時段的
+     OPENSESECOND，沒有就是 QCC 端 UI 狀態問題（未選攝影機／時間 00:00 就按播放）。**
+     上午滑鼠點擊全部落空的原因也找到了：QC_CMS/QC_CMS_Play 全螢幕視窗蓋在日期對話框上，
+     `WindowFromPoint` 證實點擊落到別的視窗；按鈕必須 `PostMessage(BM_CLICK)`。
+     成功輪（13:19）：登錄 `PB_DEVICE=5` → 主視窗 child 33011 → 33341 重開日期對話框 →
+     把 QC_CMS_Play 移到螢幕外後以 `WindowFromPoint` 驗證目標點是時間軸（child 1003），
+     對時間軸上**實心藍色錄影區塊**（11 列＝11 台）內真實點擊 → BM_CLICK 1001 播放。
+     之後 `OPENSESECOND` 小時=12、`SEEKFILE` playhead 12:00:10→12:01:46 持續前進、
+     `PB → FRAM` 覆蓋 ch1–ch11 全部、首格 `b1=46`（SPS/PPS+IDR）其後 `b1=0` P 影格連續、
+     `NO DATA`=0、僅啟動 3 筆 `L:75`、8 分鐘無任何新錯誤。內容推進 ~0.2–0.4× 牆鐘，
+     節奏由 QCC 的 READFILE 決定（~20/s 全局、每路 ~2 AU/s），與 11-29 工作輪比例一致；
+     本機同時跑 QC_Live 10 路直播解碼＋HeliVMS 46 條 ffmpeg，QCC 解碼端負載是合理解釋。
+     伺服器端修正（85660c8 每格都送、4d057e0 錄影牆鐘上限、162f79d 日誌分流）已在
+     10:51 重啟的 App（PID 7848）上生效並被這輪真 QCC 消費。錄影恢復：12/3 小時 10–13
+     每小時 56/123/131/… 個 `final`，`SegmentRecorder` overrun 修正生效（停滯段標 corrupt
+     帶「區段超過牆鐘上限」原因）。快照 `%TEMP%\opencode\qcc-playback-success-132427\`；
+     程序與座標細節在 `docs/QCC-PLAYBACK-REVERSE-ENGINEERING.md` §6（commit `e567a12`）。
+     **仍待驗證**：操作員目視 11 路是否「持續、流暢」（0.2–0.4× 推進速率是否可接受由
+     操作員判斷）；跨段（12:05 段界）長時間連續播放未在觀察窗內完成；ch119/ch127 的
+     `Invalid data found`（corrupt）疑為攝影機端問題未查。RDP 看不到 QCC，日誌不能代替
+     目視；無 golden remote-playback pcap 不改 FRAM 線路格式。未追蹤 `Assets/Vnc/`、
+     `Tools/`、`tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs` 未動；提交只用明確路徑。
