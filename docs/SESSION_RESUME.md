@@ -3871,3 +3871,21 @@ gh run list -L 3              # 預期全部 success
      ffmpeg 回來。**仍待操作員目視**：QCC 開 16 分割即時監看，第一次開流（探測冷啟）應在
      ~5 秒內全部出畫面、10 分鐘內的重開應近乎即時；0x8001 狀態幀的「開始輸出」行在
      `helivms-qctek.log` 應同秒成批出現（並行的直接證據）。
+
+112. **並行開流修復的伺服器端實測（2026-12-03 16:21 +08）＋ ch119/ch127 故障歸因**。
+     操作員尚未重啟 QCC，改用 loopback NEMO 客戶端（GET_LIVE_START→質詢→SENDCODE→OK→
+     6 bit 子碼流 keepalive）直接打 5171 量新 App（PID 14492，`d32295b`）：
+     `helivms-qctek.log` 16:20:59.797–59.884 的六筆「啟動 ch0–ch5」在 **87ms 內全部出現**，
+     「開始輸出」在 16:21:00.171–00.789（<0.8 秒）全部到齊；對照修復前 15:54 的
+     「啟動 ch5」→「開始輸出 ch5」→「啟動 ch6」每路 **~2.5 秒串行**。客戶端第一個
+     影像 FRAM：ch1/ch2/ch3 同在 5.00 秒、ch5 5.78 秒，`b1=44/20`（SPS/PPS 關鍵影格）——
+     剩下的 ~5 秒是攝影機 RTSP 連線＋第一個 IDR（2 秒 GOP），不是行程建立串行。
+     此為伺服器端證據，**仍不能取代操作員目視**（QCC 重啟後開 16 分割即時監看）。
+     ch119/ch127 的 `Error opening input: Invalid data found when processing input`：
+     稽核 `recording.stalled` 的 ffmpeg 節錄顯示錯誤發生在 **ffmpeg 剛開输入（DESCRIBE/
+     SDP 階段）**，不是寫檔或 muxer；裸 ffprobe 對兩台（220.130.205.226、211.75.244.11）
+     與對照機（125.227.64.37）**全部回 401 Unauthorized**——設備在線、地址可達，
+     裸探測無憑證所以被拒，與 HeliVMS 注解入憑證後的「Invalid data」是不同層；
+     屬於間歇性相機端 RTSP 資料問題（另有 ch126 的 DESCRIBE 503、ch115/119/127 的
+     「區段超過牆鐘上限 330s」停滯）。不為它改產品碼；索引的 `failure_reason` 與
+     `recording.stalled` 稽核已能逐段歸因。
