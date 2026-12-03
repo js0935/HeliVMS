@@ -79,12 +79,20 @@ public sealed class QctekCompatHost : IDisposable
     static QctekCompatHost()
     {
         var path = Path.Combine(Path.GetTempPath(), "helivms-qctek.log");
+        // 回放診斷獨立一份：alarm 重連每 ~7 秒一筆，幾個小時就把共用 512 KB 洗到只剩
+        // 連線訊息，實測（2026-12-03 01:42）FRAM/SEEKFILE/OPENFILE 全部為 0 筆，
+        // 隔夜無人值守時完全沒有證據可查。回放行另外寫一份，配額不被 alarm 吃掉。
+        var playbackPath = Path.Combine(Path.GetTempPath(), "helivms-qctek-playback.log");
         var writer = new Thread(
             () =>
             {
                 foreach (var line in LogQueue.GetConsumingEnumerable())
                 {
                     BoundedFileLog.Append(path, line, maxBytes: 512 * 1024);
+                    if (IsPlaybackDiagnostic(line))
+                    {
+                        BoundedFileLog.Append(playbackPath, line, maxBytes: 512 * 1024);
+                    }
                 }
             })
         {
@@ -92,6 +100,25 @@ public sealed class QctekCompatHost : IDisposable
             Name = "qctek-log",
         };
         writer.Start();
+    }
+
+    /// <summary>
+    /// 只挑「遠端回放」相關的診斷行。用 ASCII 命令字／<c>PB </c> 前綴判斷，
+    /// 不依賴中文訊息內容（編碼在 UTF-16/UTF-8 之間來回時會壞）。
+    /// </summary>
+    private static bool IsPlaybackDiagnostic(string line)
+    {
+        // writer 進來的行格式是 "HH:mm:ss.fff <message>"，訊息從第 13 字元開始。
+        ReadOnlySpan<char> message = line.Length > 13 ? line.AsSpan(13) : line.AsSpan();
+        return message.StartsWith("PB", StringComparison.Ordinal)
+            || message.Contains("OPENFILE", StringComparison.Ordinal)
+            || message.Contains("OPENSECOND", StringComparison.Ordinal)
+            || message.Contains("SEEKFILE", StringComparison.Ordinal)
+            || message.Contains("CLOSEFILE", StringComparison.Ordinal)
+            || message.Contains("CATALOG", StringComparison.Ordinal)
+            || message.Contains("GET_MONTH_DATE", StringComparison.Ordinal)
+            || message.Contains("FRAM", StringComparison.Ordinal)
+            || message.Contains("READFILE", StringComparison.Ordinal);
     }
 
     public QctekCompatHost(SqliteStore store)

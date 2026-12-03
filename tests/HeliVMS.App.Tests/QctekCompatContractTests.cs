@@ -355,4 +355,27 @@ public sealed class QctekCompatContractTests
         Assert.Contains("public static bool CanRemux(string? videoCodec)", arguments);
         Assert.Contains("TranscodeVideoArguments", arguments);
     }
+
+    [Fact]
+    public void 回放診斷有獨立配額不會被鬧鈴重連洗掉()
+    {
+        var code = SourceContract.Read(Host);
+
+        // 共用 512 KB 的 helivms-qctek.log 會被 alarm 重連（每 ~7 秒一筆）洗到只剩
+        // 連線訊息：2026-12-03 01:42 實測 SEEKFILE/OPENFILE/FRAM 全部 0 筆，隔夜
+        // 無人值守時完全沒有回放證據可查。回放行要另外寫一份、配額獨立。
+        Assert.Contains("helivms-qctek-playback.log", code);
+        Assert.Contains("IsPlaybackDiagnostic", code);
+
+        var predicate = SourceContract.BodyOf(code, "IsPlaybackDiagnostic");
+        Assert.NotEqual(string.Empty, predicate);
+        foreach (var token in new[]
+                 {
+                     "PB", "OPENFILE", "OPENSECOND", "SEEKFILE", "CLOSEFILE",
+                     "CATALOG", "GET_MONTH_DATE", "FRAM", "READFILE",
+                 })
+        {
+            Assert.Contains($"\"{token}\"", predicate);
+        }
+    }
 }
