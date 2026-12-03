@@ -654,15 +654,41 @@ public sealed class QctekCompatHost : IDisposable
             //    沒探測就掛 -map 0:a:0 會讓整個頻道黑屏；
             //  ②影像是不是 H.264——不是的話 -c:v copy -f h264 會在寫 header 時失敗，
             //    stdout 零位元組，CMS 只收到狀態幀（實測 MJPEG 來源每 5 秒重連一次）。
-            // 即使頻道沒開收音也要探測影像編碼，所以不能再用 ListenEnabled 當探測的閘。
-            var probe = ProbeStream(channel.Id, subStream, resolved, channel.ListenEnabled);
-            var withAudio = channel.ListenEnabled && probe.HasAudio;
+            // 探測是阻塞的（1–3 秒、多開一條攝影機 RTSP 工作階段），所以要不要等它由
+            // <see cref="QctekLiveProbePlanner"/> 決定：有快取用快取；沒快取但開了收音
+            // 必須等（音訊答錯整路黑屏）；沒快取又沒開收音就 fail-open 先 remux，
+            // 背景把探測補進快取——非 H.264 來源的第一次開流失敗後，重試自會改走轉碼。
+            var key = (channel.Id, subStream);
+            StreamProbeResult? cached = null;
+            var now = DateTimeOffset.UtcNow;
+            if (_streamProbe.TryGetValue(key, out var found) && now - found.ProbedAt < StreamProbeTtl)
+            {
+                cached = found;
+            }
+
+            var withAudio = false;
+            string? videoCodec = null;
+            switch (QctekLiveProbePlanner.Resolve(cached is not null, channel.ListenEnabled))
+            {
+                case QctekLiveProbePlan.UseCached:
+                    withAudio = channel.ListenEnabled && cached!.HasAudio;
+                    videoCodec = cached!.VideoCodec;
+                    break;
+                case QctekLiveProbePlan.BlockAndProbe:
+                    var probed = ProbeStream(channel.Id, subStream, resolved, channel.ListenEnabled);
+                    withAudio = probed.HasAudio;
+                    videoCodec = probed.VideoCodec;
+                    break;
+                default:
+                    TriggerProbeInBackground(key, resolved, channel.ListenEnabled);
+                    break;
+            }
 
             return QctekLiveStreamSource.TryOpen(
                 resolved,
                 QctekCompatHost.Diag,
                 withAudio,
-                probe.VideoCodec);
+                videoCodec);
         }
 
         /// <summary>
@@ -724,6 +750,42 @@ public sealed class QctekCompatHost : IDisposable
             }
 
             return result;
+        }
+
+        /// <summary>已在背景執行的探測（去重用）：探測 1–3 秒，開流失敗後的重試在 5 秒後，
+        /// 正常情況只會有一條；快速關閉／重開仍可能疊上，去重避免對同一台攝影機開多條
+        /// 探測工作階段。</summary>
+        private readonly ConcurrentDictionary<(int ChannelId, int SubStream), byte> _probeInFlight = new();
+
+        /// <summary>
+        /// 背景補探測：fail-open 開流（<see cref="QctekLiveProbePlan.FailOpenAndProbeLater"/>）
+        /// 之後把結果寫進快取，讓重試與下一次開流不必再探測。失敗也會被
+        /// <see cref="ProbeStream"/> 記成「沒有音訊、不知道編碼」的結果——與前景同一口徑。
+        /// </summary>
+        private void TriggerProbeInBackground((int ChannelId, int SubStream) key, string resolvedUrl, bool listenEnabled)
+        {
+            if (!_probeInFlight.TryAdd(key, 0))
+            {
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                    ProbeStream(key.ChannelId, key.SubStream, resolvedUrl, listenEnabled);
+                }
+                catch (Exception)
+                {
+                    // ProbeStream 內部已把失敗記成可快取的結果；這裡再兜一層，
+                    // 背景任務的例外不能變成未觀察的 Task 例外。
+                }
+                finally
+                {
+                    _probeInFlight.TryRemove(key, out _);
+                }
+            });
         }
 
         /// <summary>目前頻道清單中第 <paramref name="channelIndex"/> 個頻道的資料庫 Id。</summary>

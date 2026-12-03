@@ -338,8 +338,13 @@ public sealed class QctekCompatContractTests
         var host = SourceContract.Read(Host);
         var create = SourceContract.BodyOf(host, "CreateLiveSource");
         Assert.NotEqual(string.Empty, create);
-        Assert.Contains("var probe = ProbeStream(channel.Id, subStream, resolved, channel.ListenEnabled)", create);
-        Assert.Contains("probe.VideoCodec", create);
+        // 探測要不要等由 QctekLiveProbePlanner 決定（2026-12-03：沒開收音時 fail-open
+        // 先開流、背景補探測，第一次開流不再每路多花 1–3 秒與一條探測工作階段）；
+        // BlockAndProbe 分支保留同一個前景探測呼叫（收音必須等答案，答錯整路黑屏）。
+        Assert.Contains("QctekLiveProbePlanner.Resolve(", create);
+        Assert.Contains("ProbeStream(channel.Id, subStream, resolved, channel.ListenEnabled)", create);
+        Assert.Contains("TriggerProbeInBackground(", create);
+        Assert.Contains("probed.VideoCodec", create);
 
         var probe = SourceContract.BodyOf(host, "ProbeStream");
         Assert.NotEqual(string.Empty, probe);

@@ -26,6 +26,10 @@ namespace HeliVMS.Qctek.Live;
 /// 機器上有 20–90ms 的排隊延遲，QCC 的啟動狀態機以 33ms 為週期，回應跨過一個週期它
 /// 就在授權成功後立刻關線（OK 之後 0.6ms 發 FIN、從不送 keepalive、永遠黑屏）。
 /// 執行緒池的排隊延遲無法靠提高優先級消除，只能離開它。
+/// <b>例外是來源建立</b>：<see cref="IQctekDeviceContext.CreateLiveSource"/> 會 ffprobe
+/// （1–3 秒）並 spawn ffmpeg，11 路新位圖逐一建立在 tick 執行緒上就是 30 秒以上的
+/// 全域停擺——那部分放到每頻道一條開啟執行緒上（見 <see cref="LiveRunSync.StartChannel"/>），
+/// tick 迴圈本身仍是同步單執行緒。
 /// </para>
 /// <para>
 /// 為什麼「有界佇列、滿了丟最舊」：CMS 只看「現在」，解碼端的輸出節奏由客戶端
@@ -156,7 +160,8 @@ internal sealed class LiveRunSync
     private readonly long _startedAt = Environment.TickCount64;
     private int _subStream;
 
-    // 這三個計數只由輪詢執行緒（Tick／StartChannel）寫，因此不需要鎖。
+    // 影像／狀態幀計數只由輪詢執行緒寫；音訊幀計數另外由開啟執行緒寫（開流那包），
+    // 所以用 Interlocked——診斷數字，寧可原子也不要偶發少一。
     private long _videoFrames;
     private long _statusFrames;
     private long _audioFrames;
@@ -168,6 +173,11 @@ internal sealed class LiveRunSync
     private bool _bitmapLogged;
     private int _lastRawKeepAliveHash;
     private bool _rawKeepAliveLogged;
+
+    /// <summary>寫出互斥：影像／狀態幀由輪詢執行緒寫，開流時的那包音訊幀由開啟執行緒寫。
+    /// 兩個執行緒同時寫同一條 NetworkStream 會把封包交錯，客戶端的 FRAM 解析整包作廢
+    /// （症狀：畫面偶發整格凍住、日誌乾淨）。</summary>
+    private readonly object _writeLock = new();
 
     public LiveRunSync(
         NetworkStream stream,
@@ -557,7 +567,10 @@ internal sealed class LiveRunSync
     {
         try
         {
-            _stream.Write(packet, 0, packet.Length);
+            lock (_writeLock)
+            {
+                _stream.Write(packet, 0, packet.Length);
+            }
         }
         catch (Exception ex)
         {
@@ -690,14 +703,48 @@ internal sealed class LiveRunSync
         StartPendingChannel(state, stream);
     }
 
+    /// <summary>
+    /// 排程一路來源的建立。<b>不在 tick 執行緒上建立</b>：<see cref="IQctekDeviceContext.CreateLiveSource"/>
+    /// 會 ffprobe（1–3 秒、第一次開流時每頻道都要）並 spawn ffmpeg——把 11 路新位圖放在
+    /// tick 執行緒上逐一建立，33ms 的迴圈會被卡住 30 秒以上：keepalive 讀不到、所有頻道的
+    /// FRAM 一起停擺，QCC 端就是「連線要很久」這個症狀（2026-12-03 現場回報）。每頻道一條
+    /// 開啟執行緒，探測與攝影機連線自然並行，tick 迴圈全程保持節奏。
+    /// </summary>
     private void StartChannel(ChannelState state)
     {
         state.SourceAttemptAt = DateTimeOffset.UtcNow;
+        if (!state.TryBeginOpen())
+        {
+            return; // 已有開啟執行緒在跑：成功則 Source 非 null，失敗由重試間隔再排。
+        }
 
+        var opener = new Thread(() => OpenChannelSource(state))
+        {
+            IsBackground = true,
+            Name = $"qctek-live-open-{state.Channel}",
+        };
+        opener.Start();
+    }
+
+    private void OpenChannelSource(ChannelState state)
+    {
+        try
+        {
+            OpenChannelSourceCore(state);
+        }
+        finally
+        {
+            state.EndOpen();
+        }
+    }
+
+    private void OpenChannelSourceCore(ChannelState state)
+    {
+        var capturedStream = _subStream;
         IQctekLiveSource? source = null;
         try
         {
-            source = _context.CreateLiveSource(state.Channel, _subStream);
+            source = _context.CreateLiveSource(state.Channel, capturedStream);
         }
         catch (Exception ex)
         {
@@ -709,7 +756,36 @@ internal sealed class LiveRunSync
             return; // state 留著：tick 每秒回 0x8002，重試間隔過後再試
         }
 
+        if (state.Closed)
+        {
+            // 開啟期間頻道已被收掉（位圖離開／連線結束）：來源沒有消費者，直接收掉，
+            // 不收的話 ffmpeg 與攝影機的 RTSP 工作階段會一直掛著。
+            DisposeQuietly(source);
+            return;
+        }
+
+        if (capturedStream != _subStream)
+        {
+            // 開啟期間碼流切換了（主↔子）：舊碼流來源直接收掉。tick 看見 Source 仍是
+            // null，會用新碼流重新排程——比把舊碼流掛上之後再靠切換流程換掉少一次來回。
+            DisposeQuietly(source);
+            return;
+        }
+
         state.SetSource(source);
+        if (state.Closed)
+        {
+            // SetSource 與 StopChannel 的 TakeSource 競速：交換保證只有一方拿到、
+            // 只有那一方 Dispose，不會雙重釋放也不會漏。
+            var taken = state.TakeSource();
+            if (ReferenceEquals(taken, source))
+            {
+                DisposeQuietly(source);
+            }
+
+            return;
+        }
+
         state.SourceStartedAt = DateTimeOffset.UtcNow;
         state.LastVideoAt = DateTimeOffset.MinValue;
         state.Queue.Clear();
@@ -734,21 +810,48 @@ internal sealed class LiveRunSync
                 state.Channel,
                 wallClock.ToUnixTimeSeconds(),
                 QctekTimestamps.MicrosecondOfSecond(wallClock)));
-            _audioFrames++;
+            Interlocked.Increment(ref _audioFrames);
         }
         catch (Exception ex)
         {
             Log($"LIVE：頻道 {state.Channel} 音訊幀送出失敗：{ex.Message}");
         }
 
-        Log($"LIVE：頻道 {state.Channel}（{(_subStream == 0 ? "主" : "子")}碼流）開始輸出（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
+        Log($"LIVE：頻道 {state.Channel}（{(capturedStream == 0 ? "主" : "子")}碼流）開始輸出（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
     }
 
     private void StartPendingChannel(ChannelState state, int stream)
     {
         state.PendingSourceAttemptAt = DateTimeOffset.UtcNow;
         state.PendingStream = stream;
+        if (!state.TryBeginPendingOpen())
+        {
+            return; // 上一條預備開啟還在跑：它落地時若代號已過期會自己收掉，下一個 tick 再排新的。
+        }
 
+        var generation = state.NextPendingGeneration();
+        var opener = new Thread(() => OpenPendingChannelSource(state, stream, generation))
+        {
+            IsBackground = true,
+            Name = $"qctek-live-openp-{state.Channel}",
+        };
+        opener.Start();
+    }
+
+    private void OpenPendingChannelSource(ChannelState state, int stream, int generation)
+    {
+        try
+        {
+            OpenPendingChannelSourceCore(state, stream, generation);
+        }
+        finally
+        {
+            state.EndPendingOpen();
+        }
+    }
+
+    private void OpenPendingChannelSourceCore(ChannelState state, int stream, int generation)
+    {
         IQctekLiveSource? source = null;
         try
         {
@@ -764,7 +867,26 @@ internal sealed class LiveRunSync
             return;
         }
 
+        if (state.Closed || state.PendingStream != stream || state.PendingGeneration != generation)
+        {
+            // 建立期間這次嘗試已經作廢（碼流又切了一次、或頻道已收掉）：直接收掉，
+            // 不能掛上 PendingSource——PromotePending 會把舊碼流的影格當成新碼流送出。
+            DisposeQuietly(source);
+            return;
+        }
+
         state.SetPendingSource(source);
+        if (state.Closed || state.PendingStream != stream || state.PendingGeneration != generation)
+        {
+            var taken = state.TakePendingSource();
+            if (ReferenceEquals(taken, source))
+            {
+                DisposeQuietly(source);
+            }
+
+            return;
+        }
+
         state.PendingSourceStartedAt = DateTimeOffset.UtcNow;
         state.PendingQueue.Clear();
         state.PendingAudio = source.Audio is null ? null : new AudioFrameAssembler();
@@ -949,6 +1071,9 @@ internal sealed class LiveRunSync
 
     private void StopChannel(ChannelState state, string reason)
     {
+        // 先立旗再收：來源建立移到開啟執行緒後，「收掉」與「建立完成」會競速，
+        // 開啟執行緒在落地前後都會看這面旗，避免把來源掛到已收掉的頻道。
+        state.Closed = true;
         var source = state.TakeSource();
         var pending = state.TakePendingSource();
         state.LastStatusAt = DateTimeOffset.MinValue;
@@ -1209,6 +1334,35 @@ internal sealed class ChannelState
     /// <summary>此頻道目前是否在 keepalive 位圖中；false 代表 QCC 已取消訂閱但仍在寬限內。</summary>
     public bool InBitmap { get; set; } = true;
     public DateTimeOffset BitmapRemovedAt { get; set; } = DateTimeOffset.MaxValue;
+
+    /// <summary>
+    /// 此頻道已被收掉（<see cref="LiveRunSync.StopChannel"/> 跑過）。來源建立移到開啟執行緒後，
+    /// 「建立完成」與「頻道收掉」會競速：落地前與落地後都要檢查，落敗的一方自己收掉來源，
+    /// 否則 ffmpeg 與攝影機的 RTSP 工作階段會掛在沒有消費者的頻道上直到來源自己結束。
+    /// </summary>
+    public volatile bool Closed;
+
+    private int _opening;
+    private int _pendingOpening;
+    private int _pendingGeneration;
+
+    /// <summary>開啟執行緒的單飛閘：同一頻道同時只有一條建立執行緒。沒有它，探測超過
+    /// 重試間隔（1–3 秒 vs 5 秒邊界）時 tick 會再排一條，兩條同時落地就是重複的
+    /// ffmpeg 行程與攝影機工作階段。</summary>
+    public bool TryBeginOpen() => Interlocked.CompareExchange(ref _opening, 1, 0) == 0;
+
+    public void EndOpen() => Volatile.Write(ref _opening, 0);
+
+    public bool TryBeginPendingOpen() => Interlocked.CompareExchange(ref _pendingOpening, 1, 0) == 0;
+
+    public void EndPendingOpen() => Volatile.Write(ref _pendingOpening, 0);
+
+    /// <summary>預備來源的嘗試代號：碼流切換會 StopPending 之後重排，落地時以代號判斷
+    /// 這次建立還是不是「當前」的那一次——舊嘗試（例如 sub→main→sub 後第一條才回來）
+    /// 的碼流可能與當前相同，只比 stream 欄位擋不住。</summary>
+    public int PendingGeneration => Volatile.Read(ref _pendingGeneration);
+
+    public int NextPendingGeneration() => Interlocked.Increment(ref _pendingGeneration);
 }
 
 /// <summary>每頻道的 AU 佇列：有界、滿了丟最舊（單寫單讀，鎖只是為了 Clear 的安全性）。</summary>

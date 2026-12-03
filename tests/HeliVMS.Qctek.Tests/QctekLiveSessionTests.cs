@@ -1,4 +1,5 @@
 ﻿using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -252,7 +253,10 @@ public class QctekLiveSessionTests
 
         public string ServerVersion => "QCV8001";
 
-        public int ChannelCount => 1;
+        /// <summary>頻道數；預設 1 路，多路位圖的測試（來源建立並行）需要 2 路以上。</summary>
+        public int Channels { get; init; } = 1;
+
+        public int ChannelCount => Channels;
 
         public IReadOnlyList<string> ChannelNames => ["攝影機001"];
 
@@ -1131,5 +1135,272 @@ public class QctekLiveSessionTests
         var lines = logs.Where(line => line.Contains("音訊積壓超過", StringComparison.Ordinal)).ToList();
         Assert.Single(lines);
         Assert.Contains("丟棄最舊的整幀", lines[0]);
+    }
+
+    // ── 來源建立在 tick 執行緒之外（2026-12-03：11 路新位圖逐一建立卡住 33ms 迴圈 30 秒）──
+
+    [Fact]
+    public async Task 子碼流位圖的頻道也會輸出FRAM()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var context = new LiveContext { Factory = (_, _) => new FakeLiveSource(AnnexBStream()) };
+        await using var server = new NemoServer(context, IPAddress.Loopback);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        using var keepAliveCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var keepAlives = KeepAlive(1, 0);
+        var pacer = Task.Run(async () =>
+        {
+            try
+            {
+                while (!keepAliveCts.IsCancellationRequested)
+                {
+                    await stream.WriteAsync(keepAlives, keepAliveCts.Token);
+                    await Task.Delay(250, keepAliveCts.Token);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+
+        try
+        {
+            var frames = 0;
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (frames < 2 && DateTime.UtcNow < deadline)
+            {
+                var packet = await ReadFramAsync(stream, timeout.Token);
+                if (packet.Status == 0 && packet.Type == 1)
+                {
+                    frames++;
+                }
+            }
+
+            Assert.Equal(2, frames);
+        }
+        finally
+        {
+            keepAliveCts.Cancel();
+            try
+            {
+                await pacer;
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task 某一路來源建立很慢時其他頻道照常輸出不會被卡住()
+    {
+        // 舊行為：StartChannel 在 tick 執行緒上「先建立來源再下一路」，一路的
+        // ffprobe＋spawn 卡 1–3 秒，11 路新位圖就是 30 秒以上沒有任何 FRAM——
+        // QCC 端的症狀「連線要很久」。這裡讓 ch0 的來源建立睡 4 秒，ch1 必須照常出幀。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var context = new LiveContext
+        {
+            Channels = 2,
+            Factory = (channel, _) =>
+            {
+                if (channel == 0)
+                {
+                    Thread.Sleep(4000);
+                }
+
+                return new FakeLiveSource(AnnexBStream());
+            },
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        using var keepAliveCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var keepAlives = KeepAlive(0, 0, 1);
+        var pacer = Task.Run(async () =>
+        {
+            try
+            {
+                while (!keepAliveCts.IsCancellationRequested)
+                {
+                    await stream.WriteAsync(keepAlives, keepAliveCts.Token);
+                    await Task.Delay(250, keepAliveCts.Token);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            var firstFrameByChannel = new Dictionary<int, long>();
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(9);
+            while (DateTime.UtcNow < deadline
+                   && (!firstFrameByChannel.ContainsKey(0) || !firstFrameByChannel.ContainsKey(1)))
+            {
+                var packet = await ReadFramAsync(stream, timeout.Token);
+                if (packet.Status == 0 && packet.Type == 1 && !firstFrameByChannel.ContainsKey(packet.Channel))
+                {
+                    firstFrameByChannel[packet.Channel] = clock.ElapsedMilliseconds;
+                }
+            }
+
+            // ch1 的來源建立沒有被 ch0 的 4 秒卡住：它的第一幀遠早於 ch0 的建立完成。
+            Assert.True(firstFrameByChannel.ContainsKey(1), "ch1 沒有輸出任何影像幀");
+            Assert.True(
+                firstFrameByChannel[1] < 2000,
+                $"ch1 的第一幀在 {firstFrameByChannel[1]}ms 才到——來源建立被卡住了");
+
+            // ch0 的來源建立（4 秒）完成後也要能正常出幀，證明開啟執行緒有落地。
+            Assert.True(firstFrameByChannel.ContainsKey(0), "ch0 的來源建立完成後沒有輸出影像幀");
+            Assert.True(firstFrameByChannel[0] >= 3500, "ch0 竟然比慢工廠更快出幀（工廠沒被走到）");
+        }
+        finally
+        {
+            keepAliveCts.Cancel();
+            try
+            {
+                await pacer;
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    /// <summary>影像讀不完、又可追蹤釋放的來源：EOF 收尾救不了它，唯一會 Dispose 它的
+    /// 就是被測的路徑（stale 落地收掉／StopChannel）。內容刻意放多個 AU（每個 slice 都
+    /// 帶 first_mb_in_slice=0 的邊界位元）——組裝器要看到「下一個 AU 的開始」才交出
+    /// 上一個 AU，單一 AU 的尾巴會一直留在 carry 裡，跟真機的連續流不一樣。</summary>
+    private sealed class TrackedEndlessSource() : IQctekLiveSource
+    {
+        private static byte[] Payload()
+        {
+            var payload = new List<byte>(AnnexBStream());
+            for (var i = 0; i < 8; i++)
+            {
+                payload.AddRange(SliceSc());
+            }
+
+            return [.. payload];
+        }
+
+        private readonly NeverEndingStream _stream = new(Payload());
+
+        public int Disposed { get; private set; }
+
+        public Stream Output => _stream;
+
+        public IQctekLiveAudio? Audio => null;
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed++;
+            _stream.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 開流期間切換碼流不會把舊碼流來源掛上()
+    {
+        // 舊行為：建立與碼流都在 tick 執行緒上先後發生，不會交錯。建立移到開啟執行緒後，
+        // 「sub=0 的來源還在建立」與「keepalive 把碼流切到 sub=1」會競速——落地時若碼流
+        // 已變，這個來源必須直接收掉，不能掛上 Source（否則 CMS 看著舊碼流的畫面，
+        // 切換流程卻以為已經在播新碼流）。來源刻意用「讀不完」的流：EOF 收尾救不了它，
+        // 唯一會收掉它的就是 stale 落地的判斷。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var staleSource = new TrackedEndlessSource();
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (channel, subStream) =>
+            {
+                if (subStream == 0)
+                {
+                    Thread.Sleep(1200); // 讓 sub=1 的位圖在這個來源還在建立時就到達
+                    return staleSource;
+                }
+
+                return new TrackedEndlessSource();
+            },
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        using var keepAliveCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var pacer = Task.Run(async () =>
+        {
+            try
+            {
+                await stream.WriteAsync(KeepAlive(0, 0), keepAliveCts.Token);
+                await Task.Delay(250, keepAliveCts.Token);
+                // 開流還在建立時把碼流切到子碼流，之後保持子碼流位圖。
+                while (!keepAliveCts.IsCancellationRequested)
+                {
+                    await stream.WriteAsync(KeepAlive(1, 0), keepAliveCts.Token);
+                    await Task.Delay(250, keepAliveCts.Token);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+
+        try
+        {
+            // 最終一定要有畫面（重試後以子碼流開成功）。
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(14);
+            var gotFrame = false;
+            while (DateTime.UtcNow < deadline && !gotFrame)
+            {
+                var packet = await ReadFramAsync(stream, timeout.Token);
+                gotFrame = packet.Status == 0 && packet.Type == 1;
+            }
+
+            Assert.True(
+                gotFrame,
+                "切換碼流後一直沒有輸出影像幀。日誌：" + string.Join("／", logs));
+
+            // 等 stale 的 sub=0 來源落地並被收掉（它自己讀不完，只有 stale 判斷會收它）。
+            deadline = DateTime.UtcNow + TimeSpan.FromSeconds(6);
+            while (DateTime.UtcNow < deadline && staleSource.Disposed == 0)
+            {
+                await Task.Delay(100, timeout.Token);
+            }
+
+            Assert.True(
+                staleSource.Disposed > 0,
+                "sub=0 的來源建立完成後沒有被收掉——舊碼流的來源被掛上了");
+        }
+        finally
+        {
+            keepAliveCts.Cancel();
+            try
+            {
+                await pacer;
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 }
