@@ -35,19 +35,28 @@ DEFAULT_PROJECTS = [
 
 
 def main(argv: list[str]) -> int:
-    projects = argv[1:] or DEFAULT_PROJECTS
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    flags = {a for a in argv[1:] if a.startswith("--")}
+    projects = args or DEFAULT_PROJECTS
     env = dict(os.environ, DOTNET_CLI_UI_LANGUAGE="en")
     results = []
     for name in projects:
         csproj = ROOT / "tests" / name / f"{name}.csproj"
-        out = ROOT / "tests" / name / "bin" / "Release" / "net10.0"
-        cfg = out / "xunit.runner.json"
+        if not csproj.exists():
+            # 儲存庫裡有兩個只有 bin/obj、沒有 csproj 的舊資料夾；它們不在 slnx 裡，
+            # 不是可跑的測試專案，略過即可。
+            print(f"\n===== {name} (no csproj, skipped) =====", flush=True)
+            continue
+        cfg_dir = ROOT / "tests" / name / "bin" / "Release" / "net10.0"
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+        cfg = cfg_dir / "xunit.runner.json"
         cfg.write_text(json.dumps(CONFIG), encoding="utf-8")
         print(f"\n===== {name} =====", flush=True)
+        cmd = ["dotnet", "test", str(csproj), "-c", "Release", "--nologo", "-v", "q"]
+        if "--no-build" in flags:
+            cmd.append("--no-build")
         proc = subprocess.run(
-            [
-                "dotnet", "test", str(csproj), "-c", "Release", "--nologo", "-v", "q",
-            ],
+            cmd,
             cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         tail = (proc.stdout + proc.stderr).strip().splitlines()[-6:]
