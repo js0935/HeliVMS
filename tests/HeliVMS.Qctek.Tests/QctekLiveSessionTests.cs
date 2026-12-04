@@ -345,7 +345,10 @@ public class QctekLiveSessionTests
     private static async Task WaitForLogAsync(
         System.Collections.Concurrent.ConcurrentQueue<string> logs, string fragment, CancellationToken ct)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        // 10 秒在整機被別的負載吃滿時不夠（2026-12-05 00:47 實測：pb_rate 11 條併發把
+        // box 推到 97%，這條在 10 秒線上偶發紅、單獨跑綠）。30 秒不改變斷言——
+        // 日誌行該出現還是要出現，只是不再把「機器慢」誤判成「產品壞」。
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (DateTime.UtcNow < deadline)
         {
             if (logs.Any(line => line.Contains(fragment, StringComparison.Ordinal)))
@@ -438,7 +441,9 @@ public class QctekLiveSessionTests
     [Fact]
     public async Task 來源缺席的頻道每秒回八位元組狀態幀()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        // 40 秒：這條在整機滿載時（11 條 pb_rate 併發把 box 推到 97%）曾於 10 秒線上
+        // 偶發紅、單獨跑綠——延長的是容忍度，斷言不變。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var context = new LiveContext { Factory = (_, _) => new FakeLiveSource([], diagnosticDetail: "exit=1 stderr=Error opening input") }; // 來源立即結束，帶診斷
         await using var server = new NemoServer(context, IPAddress.Loopback, 0, logs.Enqueue);
