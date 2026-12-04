@@ -106,6 +106,11 @@ public sealed class QctekPlaybackSessionTests
             return Segments.FirstOrDefault(segment => segment.StartUtc >= fromUtc);
         }
 
+        public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc)
+            => QctekPlaybackWindow.FirstInHour(
+                Segments.Where(segment => segment.StartUtc < hourStartUtc.AddHours(1)),
+                hourStartUtc);
+
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
 

@@ -67,6 +67,25 @@ public interface IQctekDeviceContext
     QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc);
 
     /// <summary>
+    /// 找「本小時真的還有畫面」的第一段（<c>OPENFILE/OPENSECOND</c> 的可播範圍起點）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 不能只用 <see cref="FindSegmentCovering"/>：索引的段尾是「起點＋探測長度」，
+    /// 檔案最後一格可能早幾十毫秒，於是<b>上一小時的段</b>看起來覆蓋整點、內容卻在
+    /// 整點前就播完（實測 攝影機10 2026-12-04 04:00Z：索引 end 04:00:00.056、
+    /// 檔案最後一格 03:59:59.989）。只問那一種查詢就會把<b>這一小時有錄影</b>判成
+    /// <c>FAIL</c>——QCC 的目錄照樣是藍色方格，點下去卻永遠沒有畫面，兩邊日誌乾淨。
+    /// </para>
+    /// <para>
+    /// 判定規則只有 <see cref="QctekPlaybackWindow.FirstInHour"/> 一份：實作要列出與整點
+    /// 相交的候選段（含<b>起點在整點之前</b>的那一段），交給它逐一以檔案的內容終點判定，
+    /// 回第一個命中的段；這一小時真的沒有錄影才回 <c>null</c>。
+    /// </para>
+    /// </remarks>
+    QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc);
+
+    /// <summary>
     /// 事件查詢（<c>SEARCH_EVENT</c>）：回第 <paramref name="offset"/> 筆起、最多
     /// <paramref name="limit"/> 筆，並附「符合條件的總筆數」——CMS 用總筆數算頁數，
     /// 不是用本頁筆數。
@@ -412,11 +431,12 @@ public static class QctekCommandHandler
         // 轉成 UTC 後才能對齊 segments.start_time/end_time（UTC）。
         var hourStart = TimeZoneInfo.ConvertTimeToUtc(
             new DateTime(query.Year, query.Month, query.Day, query.Hour, 0, 0, 0, DateTimeKind.Unspecified));
-        var segment = context.FindSegmentCovering(query.ChannelIndex, hourStart)
-            ?? context.FindSegmentFrom(query.ChannelIndex, hourStart);
-        // FindSegmentFrom 會往後找 7 天。CATALOG 沒有藍色方格的小時若照單全收，
-        // 會回「ft1 晚於 ft2」的矛盾範圍（實測 2026-11-30 ch3 選 08 時拿到 02:36Z 的段），
-        // QCC 第一幀就關連線。要求小時內沒有錄影就是沒有，不能拿別的小時來湊。
+        var segment = context.FindSegmentInHour(query.ChannelIndex, hourStart);
+        // 只收「本小時真的有畫面」的段。FindSegmentInHour 以檔案最後一格判定相交，
+        // 所以「上一小時的段」即使索引段尾越過整點也會被跳過、改用整點後的第一段；
+        // 反過來，FindSegmentFrom 往後找 7 天拿到的別小時段也一律拒絕——CATALOG 沒有
+        // 藍色方格的小時若照單全收，會回「ft1 晚於 ft2」的矛盾範圍（實測 2026-11-30
+        // ch3 選 08 時拿到 02:36Z 的段），QCC 第一幀就關連線。
         if (segment is null || !QctekPlaybackWindow.IntersectsHour(segment, hourStart))
         {
             return QctekReply.Raw("FAIL ");

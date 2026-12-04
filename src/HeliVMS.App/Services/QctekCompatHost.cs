@@ -1034,6 +1034,34 @@ public sealed class QctekCompatHost : IDisposable
         }
 
         /// <summary>
+        /// 本小時第一個「檔案內容真的落在這一小時」的段（<c>OPENFILE/OPENSECOND</c> 用）。
+        /// </summary>
+        /// <remarks>
+        /// 只問 <see cref="FindSegmentCovering"/> 會讓整個小時沒有畫面：索引的段尾是
+        /// 「起點＋探測長度」，檔案最後一格可能早幾十毫秒，於是<b>上一小時的段</b>看似
+        /// 覆蓋整點、內容卻在整點前就播完。實測 攝影機10 2026-12-04 04:00Z：
+        /// <c>seg-035526980</c> 索引 end <c>04:00:00.056</c>、檔案最後一格
+        /// <c>03:59:59.989</c> ⇒ 它被當成「覆蓋整點」的那一段，而 <c>IntersectsHour</c>
+        /// 用實際內容判定後回 false，整個 04 時就回 FAIL；QCC 的目錄照樣是藍色方格，
+        /// 點下去永遠黑屏，兩邊日誌乾淨。改成往後看下一段（<c>04:00:02.795</c>）即可。
+        /// <para>
+        /// 逐段判定（不是只看一兩段）是刻意的：整點前的段可能連續好幾段都沒有內容越過
+        /// 整點，而空白也可能持續數十分鐘。判定規則只有
+        /// <see cref="QctekPlaybackWindow.FirstInHour"/> 一份。
+        /// </para>
+        /// </remarks>
+        public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc)
+        {
+            var hourStart = DateTime.SpecifyKind(hourStartUtc, DateTimeKind.Utc);
+            // 查詢範圍必須從上一段的起點開始，否則「上一小時的段」根本不會被列出來；
+            // 但那是索引段尾越界的段，內容在整點前就結束——FirstInHour 會依檔案最後
+            // 一格把它排除，改用整點後的第一段。
+            var candidates = SegmentsBetween(channelIndex, hourStart.AddSeconds(-1), hourStart.AddHours(1))
+                .Select(record => ToPlaybackSegment(channelIndex, record));
+            return QctekPlaybackWindow.FirstInHour(candidates, hourStart);
+        }
+
+        /// <summary>
         /// 事件查詢（<c>SEARCH_EVENT</c>）：走事件平面（警報事件＋稽核日誌的聯集），把分類
         /// 換算成 CMS 認得的型別碼、把頻道換算成路序、時間換成本地時間。
         /// 總筆數是<b>過濾後</b>的總數——QCC 用它算頁數；分頁在 SQL 端做，不是先把全部撈回來。

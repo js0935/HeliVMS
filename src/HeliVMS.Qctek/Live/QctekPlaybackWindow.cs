@@ -48,4 +48,38 @@ public static class QctekPlaybackWindow
     public static bool IntersectsHour(QctekPlaybackSegment segment, DateTime hourStartUtc)
         => segment.StartUtc < hourStartUtc.AddHours(1)
            && EndOf(segment) > hourStartUtc;
+
+    /// <summary>
+    /// 依序取第一個真正與要求小時相交的段（<c>OPENFILE/OPENSECOND</c> 的可播起點）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 為什麼不能「取含蓋整點的那一段」就收工：<see cref="EndOf"/> 的優先序是
+    /// 檔案最後一格 → 索引段長 → 5 分鐘，而索引的段尾是「起點＋探測長度」，
+    /// 會比檔案內容多出幾十毫秒。實測 攝影機10 2026-12-04 04:00Z：
+    /// <c>seg-035526980.mp4</c> 索引 03:55:26.980 → 04:00:00.056（273.075889 秒），
+    /// 檔案最後一格卻是 03:59:59.989。只問「含蓋整點」會拿到這一段，而
+    /// <see cref="IntersectsHour"/> 用實際內容判定後回 false ⇒ 整個 04 時回
+    /// <c>FAIL</c>。QCC 的目錄照樣是藍色方格，點下去永遠沒有畫面，兩邊日誌乾淨；
+    /// 同一小時其實有 14 段 final 錄影（下一段 04:00:02.795 就開始）。
+    /// </para>
+    /// <para>
+    /// 反過來也不能「跳過前一段就回 null」：整點前才開錄、內容真的越過整點的段
+    /// 必須照舊入選（現場有段是 -38 秒開錄、播到整點後）。判定一律交給
+    /// <see cref="IntersectsHour"/>，呼叫端不要自己再寫第二份規則。
+    /// </para>
+    /// </remarks>
+    public static QctekPlaybackSegment? FirstInHour(
+        IEnumerable<QctekPlaybackSegment> segments, DateTime hourStartUtc)
+    {
+        foreach (var segment in segments)
+        {
+            if (IntersectsHour(segment, hourStartUtc))
+            {
+                return segment;
+            }
+        }
+
+        return null;
+    }
 }

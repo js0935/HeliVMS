@@ -47,15 +47,42 @@ public sealed class QctekPlaybackHandlerTests
         // 改寫 StartUtc 成查詢時刻，「選了沒有錄影的小時卻拿到別小時的段」這個缺陷
         // 會被假綠蓋掉，所以這裡照原樣回 Segment。
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
-            => Segment is null || Segment.ChannelIndex != channelIndex ? null : Segment;
+            => AllSegments.FirstOrDefault(s =>
+                s.ChannelIndex == channelIndex && QctekPlaybackWindow.EndOf(s) > fromUtc);
 
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
-            => Segment is not null
-               && Segment.ChannelIndex == channelIndex
-               && Segment.StartUtc <= fromUtc
-               && QctekPlaybackWindow.EndOf(Segment) > fromUtc
-                ? Segment
-                : null;
+            => AllSegments.FirstOrDefault(s =>
+                s.ChannelIndex == channelIndex &&
+                s.StartUtc <= fromUtc &&
+                QctekPlaybackWindow.EndOf(s) > fromUtc);
+
+        /// <summary>
+        /// 本小時第一個「真的有畫面」的段（與產品端共用 <see cref="QctekPlaybackWindow.FirstInHour"/>）。
+        /// <para>
+        /// 候選刻意<b>包含起點在整點之前</b>的段：2026-12-04 攝影機10 的 04 時就是
+        /// 「上一段的索引段尾越過整點（04:00:00.056）、檔案最後一格卻在 03:59:59.989」，
+        /// 只問含蓋整點的那一段就會回 FAIL。少了這個候選，這個缺陷在測試裡重現不出來。
+        /// </para>
+        /// </summary>
+        public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc)
+            => QctekPlaybackWindow.FirstInHour(
+                AllSegments.Where(s =>
+                    s.ChannelIndex == channelIndex && s.StartUtc < hourStartUtc.AddHours(1)),
+                hourStartUtc);
+
+        /// <summary>測試要「同一小時不只一段」時用 <see cref="Segments"/>；否則用單一 <see cref="Segment"/>。</summary>
+        private IReadOnlyList<QctekPlaybackSegment> AllSegments
+        {
+            get
+            {
+                if (Segments.Count > 0)
+                {
+                    return Segments;
+                }
+
+                return Segment is null ? Array.Empty<QctekPlaybackSegment>() : [Segment];
+            }
+        }
 
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
@@ -67,6 +94,9 @@ public sealed class QctekPlaybackHandlerTests
         public (int Year, int Month, int Day)? CatalogQuery { get; private set; }
         public byte[] DayHourMatrix { get; set; } = new byte[768];
         public HeliVMS.Qctek.Live.QctekPlaybackSegment? Segment { get; set; }
+
+        /// <summary>同一小時的多段錄影（依時間排序）；非空時優先於 <see cref="Segment"/>。</summary>
+        public List<HeliVMS.Qctek.Live.QctekPlaybackSegment> Segments { get; } = [];
     }
 
     private static byte[]? Handle(string command)
@@ -330,6 +360,47 @@ public sealed class QctekPlaybackHandlerTests
 
         Assert.NotNull(wire);
         Assert.Equal("FAIL \0", Encoding.ASCII.GetString(wire!));
+    }
+
+    [Fact]
+    public void 整點前開錄的上一段在整點前播完時會改用整點後的第一段開檔()
+    {
+        // 2026-12-04 現場（攝影機10，本地 12 時＝04:00Z）：該小時索引有 14 段 final、
+        // 檔案全在磁碟上，QCC 的 OPENSECOND 卻回 "FAIL "——目錄照樣是藍色方格，
+        // 點下去永遠黑屏，兩邊日誌乾淨。
+        // 根因：最後一段 03:55:26.980 的索引段尾是 04:00:00.056（起點＋探測長度），
+        // 但檔案最後一格在 03:59:59.989。只問「含蓋整點的那一段」就拿到它，而
+        // IntersectsHour 以內容判定後回 false，整個小時被當成「沒有錄影」。
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
+            new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Unspecified));
+        var context = new PlaybackContext();
+        context.Segments.Add(new QctekPlaybackSegment(
+            ChannelIndex: 8,
+            FilePath: @"C:\recordings\seg-035526980.mp4",
+            StartUtc: hourStart.AddSeconds(-273.075889),
+            SizeBytes: 10362833,
+            DurationSeconds: 273.075889,
+            FrameTimes: [0, 273.009222]));
+        context.Segments.Add(new QctekPlaybackSegment(
+            ChannelIndex: 8,
+            FilePath: @"C:\recordings\seg-040002795.mp4",
+            StartUtc: hourStart.AddSeconds(2.795),
+            SizeBytes: 11000000,
+            DurationSeconds: 300.02195));
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENSECOND 8 2026 12 4 12 admin QCV8001_AUTH"), context);
+
+        Assert.NotNull(wire);
+        var text = Encoding.ASCII.GetString(wire!);
+        Assert.StartsWith("OK ", text, StringComparison.Ordinal);
+        var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
+        var ft2 = ((long)uint.Parse(numbers[3]) << 32) | uint.Parse(numbers[4]);
+        // 起點仍是整點（不是上一段的 03:55）；終點不再斷言精確值，因為它會被「現在」
+        // 截斷（這一小時還沒走完時 ft2＝now），那種斷言會在執行時刻不同時變成紅。
+        Assert.Equal(hourStart, DateTime.FromFileTimeUtc(ft1));
+        Assert.True(DateTime.FromFileTimeUtc(ft2) > DateTime.FromFileTimeUtc(ft1));
     }
 
     [Fact]

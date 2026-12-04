@@ -1,4 +1,4 @@
-# HeliVMS 合作恢復卡（RESUME CARD）
+﻿# HeliVMS 合作恢復卡（RESUME CARD）
 
 > 用途：對話上下文過長、影響回覆速度時，開新 session 用這份檔案接手，**不依賴舊對話記憶**。
 > 權威來源：`git` 與 GitHub Actions 的現況（不是聊天記錄）。
@@ -3977,3 +3977,38 @@ gh run list -L 3              # 預期全部 success
      處 → 紅）。`HeliVMS.Qctek.Tests` 372 綠、App 以 `obj\verify-bin` 重新導向建置 0 警告
      0 錯誤。
      **仍待**：操作員目視 QCC 多分割回放（助理不能讀圖），確認各格是否停在同一時刻。
+
+116. **索引的段尾比檔案內容晚幾十毫秒，就會讓「這一小時有錄影」被誤判成沒有——整格永遠黑屏
+     而日誌乾淨（2026-12-04）**。
+     現場查「攝影機10 本地 12 時（04:00Z）點下去沒有畫面」：索引查證該小時有 **14 段
+     `final`**、檔案也都在（`seg-040002795.mp4` 19.59MB），但 `OPENSECOND` 回 `FAIL `。
+     根因是兩份「段尾」口徑不一致：索引的 `end_time` 是「起點＋探測長度」，
+     `seg-035526980` 因此寫成 `04:00:00.056`，而該檔最後一格是 `03:59:59.989`。
+     `HandleOpenFile` 當時只問 `FindSegmentCovering(hourStart)`（含蓋整點的那一段）與
+     `FindSegmentFrom`（往後 7 天），兩者都會拿到這一段；接著 `IntersectsHour` 用
+     **檔案的內容終點** 判定 → false → `FAIL `。QCC 的目錄照樣是藍色方格（CATALOG 看的是
+     索引），點下去永遠沒有畫面，兩邊日誌乾淨。
+     修正（規則只有一份）：`QctekPlaybackWindow.FirstInHour(候選段, 整點)` 依序以
+     `IntersectsHour`（＝`EndOf`：檔案最後一格 → 索引段長 → 5 分鐘）挑第一個命中的段；
+     裝置端 `QctekCompatHost.FindSegmentInHour` 用 `SegmentsBetween(hourStart-1s, hourStart+1h)`
+     列出候選（**必須往前多留一秒**，否則「起點在整點之前、索引段尾越界」的那一段根本不會
+     被列出來），`HandleOpenFile` 只問這一個入口。刻意不做「起點早於整點就跳過」：整點前
+     38.7 秒開錄、內容播到整點後的段必須照舊入選。
+     測試：`QctekPlaybackWindowTests`（上一段內容在整點前播完 → 取整點後第一段／內容真的
+     越過整點仍入選／整小時沒錄影回 null）、`QctekPlaybackHandlerTests` 的
+     `整點前開錄的上一段在整點前播完時會改用整點後的第一段開檔`（突變：`FirstInHour` 改成
+     只比 `StartUtc < 整點+1h` → 3 條紅）、App 契約
+     `回放開檔會跳過索引段尾越界但內容已播完的上一段`（突變：候選查詢拿掉 `AddSeconds(-1)`
+     → 紅）。`HeliVMS.Qctek.Tests` 376 綠、`HeliVMS.App.Tests` 948 綠＋既有
+     `SolutionCoverageTests` 紅（未追蹤的 `Tools/授權/LicenseKeyGen/LicenseKeyGen.csproj`，與本輪無關）。
+     實機驗證（重建後以 WMI detached 重啟，PID 17880）：`OPENSECOND 8 2026 12 4 12` 現在回
+     `OK …`，首格 FRAM `04:27:50.381Z`（`b1=46` 含 SPS）；11 路併發
+     （`pb_seek_sync.py`、`SEEKFILE 1666000ms`、基準 `04:00Z` → 目標 `04:27:46Z`）**11/11 開檔
+     成功**，首格落在 `+1.4`～`+7.8` 秒（＝各檔關鍵影格間隔），唯一偏離是攝影機05 `+458s`
+     （該小時 04:23:40–04:35:24 真的沒有錄影，已用檔案清單證實）。另外當下小時（本地 19 時＝
+     `11:00Z`）也驗過：`OK` ＋首格 `11:05:04.285Z`，tmp 段的回放沒有被這次改動影響。
+     **順帶更正第 115 條的標籤**：`OPENSECOND` 的頻道索引是 `channels` 依 id 排序的位置
+     （0=攝影機01、1=02、2=03、3=04、4=05、5=07、6=08、7=09、8=10、9=06、10=11、11=12），
+     不是「索引+1」。115 條寫的「攝影機09 該小時 OPEN 失敗（該時段無可播段）」其實是
+     **攝影機10**，而且原因是本條的缺陷，不是沒有錄影。`pb_seek_sync.py` 的 NAMES 表已改正
+     （舊表讓 5–9 的名稱整體位移）。

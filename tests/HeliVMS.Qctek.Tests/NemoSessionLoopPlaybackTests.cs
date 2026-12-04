@@ -271,6 +271,13 @@ public sealed class NemoSessionLoopPlaybackTests
                 s.StartUtc <= fromUtc &&
                 EndOf(s) > fromUtc);
 
+        public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc)
+            => QctekPlaybackWindow.FirstInHour(
+                segments.Where(s =>
+                    s.ChannelIndex == channelIndex &&
+                    s.StartUtc < hourStartUtc.AddHours(1)),
+                hourStartUtc);
+
         public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
         {
             Opened.Enqueue(filePath);
@@ -308,6 +315,11 @@ public sealed class NemoSessionLoopPlaybackTests
 
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
             => channelIndex == segment.ChannelIndex && segment.StartUtc <= fromUtc ? segment : null;
+
+        public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc)
+            => channelIndex == segment.ChannelIndex
+                ? QctekPlaybackWindow.FirstInHour([segment], hourStartUtc)
+                : null;
 
         public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
             => new FakeSource(
@@ -365,6 +377,8 @@ public sealed class NemoSessionLoopPlaybackTests
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc) => null;
 
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc) => null;
+
+        public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc) => null;
 
         public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
     }

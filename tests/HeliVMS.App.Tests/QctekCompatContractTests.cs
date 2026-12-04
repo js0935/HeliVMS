@@ -369,6 +369,32 @@ public sealed class QctekCompatContractTests
     }
 
     [Fact]
+    public void 回放開檔會跳過索引段尾越界但內容已播完的上一段()
+    {
+        // 2026-12-04 現場（攝影機10，本地 12 時＝04:00Z）：該小時索引有 14 段 final、
+        // 檔案都在，QCC 的 OPENSECOND 卻回 "FAIL "——目錄是藍色方格，點下去永遠黑屏，
+        // 兩邊日誌乾淨。原因是「含蓋整點的那一段」只是索引段尾越界：
+        // seg-035526980 索引 end 04:00:00.056，檔案最後一格 03:59:59.989。
+        // 裝置端必須列出「起點在整點之前」的候選段，交給共用規則
+        // （QctekPlaybackWindow.FirstInHour，行為測試在 HeliVMS.Qctek.Tests）以檔案的
+        // 內容終點逐一判定，而不是只問「哪一段含蓋整點」。
+        var host = SourceContract.Read(Host);
+        var findInHour = SourceContract.BodyOf(host, "FindSegmentInHour");
+        Assert.NotEqual(string.Empty, findInHour);
+        Assert.Contains("QctekPlaybackWindow.FirstInHour(", findInHour);
+        // 查詢視窗往前多留一秒，否則「起點在整點之前、索引段尾越界」的那一段根本不會
+        // 被列出來，規則再正確也看不到它。
+        Assert.Contains("hourStart.AddSeconds(-1)", findInHour);
+
+        // 開檔命令只能問這一個入口；問 FindSegmentCovering 就等於回到舊行為。
+        var openFile = SourceContract.BodyOf(
+            SourceContract.Read("src/HeliVMS.Qctek/Nemo/QctekCommandHandler.cs"), "HandleOpenFile");
+        Assert.NotEqual(string.Empty, openFile);
+        Assert.Contains("context.FindSegmentInHour(query.ChannelIndex, hourStart)", openFile);
+        Assert.Contains("QctekPlaybackWindow.IntersectsHour(segment, hourStart)", openFile);
+    }
+
+    [Fact]
     public void 回放診斷有獨立配額不會被鬧鈴重連洗掉()
     {
         var code = SourceContract.Read(Host);
