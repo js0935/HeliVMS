@@ -4078,3 +4078,29 @@ gh run list -L 3              # 預期全部 success
      「往前播」設計（攝影機05 的 12/04 23 時錄影 15:33 就停了）；段基準行現在會帶
      `gate比stored晚=Xs`，早上重測可以直接比對「定格的格子」與「跳距」。
 
+
+118. **地圖編輯器整窗重排：圖層／大畫布／圖釘屬性三欄，設定頁只留入口（2026-12-05）**。
+     原本的編輯器塞在設定中心的分頁裡：畫布固定 **210px 高**、其餘控制項（名稱、圖檔、
+     地圖清單 120px、比例尺、圖層下拉、圖釘清單 100px）垂直疊成一長條——操作員得先拉
+     捲軸才知道圖釘該放哪，放完之後也看不到整層的相對位置。改成獨立的全螢幕
+     `MapEditorWindow`（無邊框最大化＋紅 ✕＋Esc，與其他設定子視窗同一規矩）：
+     - **左欄（300px）＝圖層**：地圖清單（每張圖＝一個圖層）、新增地圖（名稱＋圖檔＋
+       瀏覽）、啟停／自動布局／刪除、比例尺，以及**顯示圖層過濾**（攝影機／IO 點兩個
+       checkbox，勾選決定圖釘的可見與可點）。
+     - **中間（其餘全部）＝大型編輯畫布**：點擊放置選好的設備、拖曳圖釘調位置、
+       滾輪縮放（以「整張可見」為 1 倍的相對倍率，上限 8 倍——再大只是模糊）。
+     - **右欄（330px）＝圖釘屬性**：種類（攝影機／DI／DO）與設備下拉、放置模式、
+       選取圖釘的角度／FOV／深度與套用／刪除、圖釘清單。
+     設定中心的地圖頁改成入口按鈕（`Settings.MapOpenEditor` 三語）。
+     契約跟著搬：`MapPinPlacementContractTests` 的 SettingsCode 改指
+     `MapEditorWindow.xaml.cs`（點擊放置不重建設備清單、清單保留選取、已放置標記三條
+     行為不變，且新增 `MapPinScroll.SizeChanged` 重算）；`MapAutoLayoutContractTests`
+     的 XAML／code 改指編輯器；`SettingsIoModuleContractTests` 的
+     `IoContactLabel.ModuleChannel` 斷言改指編輯器（圖層下拉的命名規則只有一份）；
+     `WindowExitContractTests` 與 `WpfI18nContractTests` 加入 `MapEditorWindow`
+     （`MapEditor.*` 33 鍵三語）。IO 頁與地圖頁的邊界不變（`<!-- Maps` 註解仍是分頁
+     切點，IoCam 區塊仍在 IO 頁內）。
+     除錯陷阱：**安裝程式的 publish 只更新 RID 輸出**（`bin\...\win-x64\`），本機測試台
+     啟動的非 RID exe 不會跟著新——驗「沒效」三次其實跑的是舊 exe；要先
+     `dotnet build HeliVMS.slnx` 再重啟測試台。
+
