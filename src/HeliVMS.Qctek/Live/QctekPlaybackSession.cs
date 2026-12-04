@@ -117,6 +117,7 @@ public static class QctekPlaybackSession
         // 錄影裡的哪一刻、QCC 隔了多久才關，才能分辨「解碼失敗後放棄」與「閒置逾時」。
         var lastFrameUtc = DateTime.MinValue;
         var lastFrameAtMs = -1L;
+        string? lastCommand = null;
 
         // 每 5 秒一行速率：這是「一格有沒有在動」唯一能歸因的證據——QCC 停止索取
         // （READFILE 變慢）與我們沒有影格可回（ffmpeg 卡住）在畫面上長得一樣。
@@ -158,9 +159,15 @@ public static class QctekPlaybackSession
         }
 
         string CloseDetail()
-            => lastFrameAtMs < 0
+        {
+            var frame = lastFrameAtMs < 0
                 ? "未送出任何影格"
                 : $"最後一格 {lastFrameUtc:HH:mm:ss.fff}（{(rateWatch.ElapsedMilliseconds - lastFrameAtMs) / 1000.0:F1}s 前）";
+            // QCC 在「開檔 OK 之後、還沒送 SEEKFILE」就中止（2026-12-05 03:24 遠端與本機
+            // 實測：開始回放後 1ms 內 RST）時，最後一道命令就是分辨「授權後放棄」與
+            // 「取格途中放棄」的唯一線索。
+            return frame + (lastCommand is null ? "" : $"，最後命令={lastCommand}");
+        }
 
         Log(log, $"PB #{session}：開始回放 {channelLabel} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
 
@@ -173,6 +180,10 @@ public static class QctekPlaybackSession
                     ? "READFILE"
                     : ReadCommand(network, command, buffer, log);
                 var commandMs = rateWatch.ElapsedMilliseconds;
+                if (text is not null)
+                {
+                    lastCommand = text.Length > 24 ? text.Substring(0, 24) : text;
+                }
                 if (!pendingRead)
                 {
                     waitSumMs += commandMs - waitStartMs;
