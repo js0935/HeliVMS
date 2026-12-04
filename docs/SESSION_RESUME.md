@@ -4062,3 +4062,19 @@ gh run list -L 3              # 預期全部 success
      逐位元組核對。1970 風暴輪的頻道 0–6 正好是遠端全部 7 台——與「沒選日期時逐台
      要最新錄影」的解讀一致。
 
+補充（03:49–04:15 本機實測，epoch 救援第一版上線後）：救援要套在**三層**，缺一層就
+     回到「有 OK 卻不動」。①`HandleOpenFile`（33cf75a）。②**交棒層**（`NemoSessionLoop`）：
+     OK 之後用「原始 1970 年」再找一次段 → 找不到 → **不交棒**（日誌：回放開檔已回 OK 但
+     找不到段…不交棒回放通道）→ 之後的 SEEKFILE/READFILE 全被當未知命令丟掉，QCC 的格子
+     定格在探測幀上。③**SEEKFILE 重錨**：seekBase 是 epoch（1970-01-01 01:00Z），毫秒對映
+     出來的目標在 1970 年 → FindNextSegment 一定找不到 → 回 NO DATA。三層都已修並以
+     `epoch日期的開檔OK之後必須交棒到最新一段` 釘住（OPENSECOND 1970 → 挑戰 → OK →
+     SEEKFILE 0ms → 必須收到 FRAM，且日誌有「回放通道」）。
+     除錯時的最大陷阱：**安裝程式的 publish 只更新 RID 輸出**
+     （`bin\Release\net10.0-windows\win-x64\`），而本機測試台啟動的是
+     `bin\Release\net10.0-windows\`（非 RID）——驗了三次「沒效」其實跑的是 01:37 的舊
+     exe。要驗新碼先 `dotnet build HeliVMS.slnx` 再重啟，或用 `win-x64\` 下的 exe。
+     另外遠端實測的「SEEKFILE 2544000ms 落點在空檔 → 跳到 74 分鐘後的下一段」是既有的
+     「往前播」設計（攝影機05 的 12/04 23 時錄影 15:33 就停了）；段基準行現在會帶
+     `gate比stored晚=Xs`，早上重測可以直接比對「定格的格子」與「跳距」。
+
