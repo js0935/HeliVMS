@@ -132,6 +132,8 @@ public sealed class QctekPlaybackSessionTests
                 ? segment.DurationSeconds
                 : 300);
         }
+        public DateTime? LatestRecordingUtc(int channelIndex) => null;
+
     }
 
     // ── 通道測試工具 ────────────────────────────────────────────────────────

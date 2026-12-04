@@ -118,6 +118,14 @@ public static class QctekPlaybackSession
         var lastReportMs = 0L;
         var framesAtLastReport = 0L;
 
+        // 「QCC 沒來拉」與「我們沒有影格可回」在畫面上長得一樣，速率行只看得到兩者的
+        // 合成值。分開計時才分得出來：等＝卡在 ReadCommand（對端還沒送下一道命令，
+        // 客戶端解不動），做＝從命令進來到寫出 FRAM（我們找段／等 ffmpeg／寫 socket）。
+        var waitSumMs = 0.0;
+        var waitCount = 0L;
+        var workSumMs = 0.0;
+        var workCount = 0L;
+
         void ReportRate()
         {
             var now = rateWatch.ElapsedMilliseconds;
@@ -130,10 +138,17 @@ public static class QctekPlaybackSession
             var fps = (sentFrames - framesAtLastReport) * 1000.0 / elapsed;
             lastReportMs = now;
             framesAtLastReport = sentFrames;
+            var waitAvg = waitCount == 0 ? 0 : waitSumMs / waitCount;
+            var workAvg = workCount == 0 ? 0 : workSumMs / workCount;
             Log(
                 log,
                 $"PB #{session} {channelLabel} {fps:F1} 幀/s 已送={sentFrames} " +
-                $"seek={seekCount} 重開={restartCount} 跳段={skipCount}");
+                $"seek={seekCount} 重開={restartCount} 跳段={skipCount} " +
+                $"等={waitAvg:F0}ms 做={workAvg:F1}ms");
+            waitSumMs = 0;
+            waitCount = 0;
+            workSumMs = 0;
+            workCount = 0;
         }
 
         Log(log, $"PB #{session}：開始回放 {channelLabel} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
@@ -142,9 +157,17 @@ public static class QctekPlaybackSession
         {
             while (true)
             {
+                var waitStartMs = rateWatch.ElapsedMilliseconds;
                 var text = pendingRead
                     ? "READFILE"
                     : ReadCommand(network, command, buffer, log);
+                var commandMs = rateWatch.ElapsedMilliseconds;
+                if (!pendingRead)
+                {
+                    waitSumMs += commandMs - waitStartMs;
+                    waitCount++;
+                }
+
                 pendingRead = false;
 
                 // 速率行寫在「每一輪命令進來時」而不是「每一格送出時」：卡住的那條
@@ -297,6 +320,8 @@ public static class QctekPlaybackSession
                         new DateTimeOffset(frameUtc).ToUnixTimeSeconds(),
                         QctekTimestamps.MicrosecondOfSecond(frameUtc));
                     network.Write(packet, 0, packet.Length);
+                    workSumMs += rateWatch.ElapsedMilliseconds - commandMs;
+                    workCount++;
                     if (sentFrames < 10 || sentFrames % 30 == 0)
                     {
                         Log(log, $"PB #{session} → FRAM #{sentFrames} {frameUtc:O} {packet.Length}B {channelLabel} b1={unit.Block1.Length}");
@@ -339,6 +364,9 @@ public static class QctekPlaybackSession
         private readonly byte[] _buffer = new byte[64 * 1024];
         private bool _ended;
         private long _auIndex;
+
+        /// <summary>上一格送出的錄影時刻（單調性檢查用；每條連線各自一份）。</summary>
+        private DateTime _lastInstant = DateTime.MinValue;
         private readonly DateTime _instantBaseUtc;
         private readonly int _frameIndexBase;
         private (QctekAccessUnit Unit, DateTime FrameUtc)? _pushed;
@@ -426,7 +454,7 @@ public static class QctekPlaybackSession
                 if (_ready.Count > 0)
                 {
                     unit = _ready.Dequeue();
-                    frameUtc = FrameInstant(_auIndex++);
+                    frameUtc = Monotonic(FrameInstant(_auIndex++));
                     return true;
                 }
 
@@ -462,6 +490,26 @@ public static class QctekPlaybackSession
         }
 
         public void Dispose() => DisposeQuietly(_source);
+
+        /// <summary>
+        /// 送出去的時戳一定嚴格遞增。實測（2026-12-05 00:14，遠端 192.168.1.153 的
+        /// <c>seg-160050017.mp4</c>）檔案的<b>前兩個封包同一個 PTS</b>：
+        /// <c>16:00:50.017000</c> 與 <c>16:00:50.017011</c>（差 11 微秒）。QCC 的
+        /// <c>QC_StreamDec::DecProc</c> 以「秒＋微秒」推進播放時鐘，收到不晚於上一格的
+        /// 時戳時那一格既不能播也不會被丟——時鐘就停住，畫面定格而連線還活著。
+        /// 這種檔案是錄影端（攝影機或分段收尾）產生的，我們不能改它，只能不把重複的
+        /// 時戳送上線路：落後或相等時補一個名目間隔（33 ms）。
+        /// </summary>
+        private DateTime Monotonic(DateTime instant)
+        {
+            if (_lastInstant != DateTime.MinValue && instant <= _lastInstant)
+            {
+                instant = _lastInstant.AddMilliseconds(33);
+            }
+
+            _lastInstant = instant;
+            return instant;
+        }
 
         /// <summary>
         /// 一格畫面的錄影時刻：基準時刻（段起點）＋檔案自己的封包時間戳，索引從

@@ -57,6 +57,8 @@ public class QctekSessionTests
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc) => null;
 
         public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc) => null;
+        public DateTime? LatestRecordingUtc(int channelIndex) => null;
+
 
         /// <summary>測試可注入事件頁；預設 0 筆。</summary>
         public Func<QctekEventSearchRequest, int, int, QctekEventPage>? EventSearch { get; init; }

@@ -165,6 +165,8 @@ public class QctekKeepAliveHandoffTests
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc) => null;
 
         public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc) => null;
+        public DateTime? LatestRecordingUtc(int channelIndex) => null;
+
 
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;

@@ -83,6 +83,10 @@ public sealed class QctekPlaybackHandlerTests
                 return Segment is null ? Array.Empty<QctekPlaybackSegment>() : [Segment];
             }
         }
+        /// <summary>epoch 日期救援（<c>LatestRecordingUtc</c>）要回的時刻；null＝該頻道沒有錄影。</summary>
+        public DateTime? Latest { get; set; }
+        public DateTime? LatestRecordingUtc(int channelIndex) => Latest;
+
 
         public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
             => QctekEventPage.Empty;
@@ -522,4 +526,62 @@ public sealed class QctekPlaybackHandlerTests
 
         return days;
     }
+    [Fact]
+    public void epoch日期改開該頻道最新一段錄影()
+    {
+        // 2026-12-05 00:23 遠端實測：QCC 沒有選日期時每 3 秒送一輪
+        // OPENSECOND <ch> 1970 1 1 9／8，照實回 FAIL 的話操作員看到的是
+        // 「這台永遠播不了」，而 QCC 也不會自己換成真的日期。
+        var latest = new DateTime(2026, 12, 4, 16, 0, 47, DateTimeKind.Utc);
+        var context = new PlaybackContext
+        {
+            Latest = latest,
+            Segment = new HeliVMS.Qctek.Live.QctekPlaybackSegment(
+                ChannelIndex: 6,
+                FilePath: @"C:\recordings\seg-160047487.mp4",
+                StartUtc: latest,
+                SizeBytes: 97766),
+        };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENSECOND 6 1970 1 1 9 admin QCV8001_AUTH"), context);
+
+        Assert.NotNull(wire);
+        var text = Encoding.ASCII.GetString(wire!);
+        Assert.StartsWith("OK ", text, StringComparison.Ordinal);
+        var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
+        // 範圍起點＝最新一段所在小時的整點（不是 1970-01-01 09:00）。
+        Assert.Equal(new DateTime(2026, 12, 4, 16, 0, 0, DateTimeKind.Utc), DateTime.FromFileTimeUtc(ft1));
+    }
+
+    [Fact]
+    public void epoch日期但該頻道沒有錄影時照舊回FAIL()
+    {
+        var context = new PlaybackContext { Latest = null };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENSECOND 6 1970 1 1 9 admin QCV8001_AUTH"), context);
+
+        Assert.NotNull(wire);
+        Assert.Equal("FAIL \0", Encoding.ASCII.GetString(wire!));
+    }
+
+    [Fact]
+    public void 真實日期不會被epoch救援改寫()
+    {
+        // 最新一段是 16 時，但操作員選的是 17 時：必須照 17 時查（查無錄影就 FAIL），
+        // 不能把真日期也改成「最新一段」。
+        var context = new PlaybackContext
+        {
+            Latest = new DateTime(2026, 12, 4, 16, 0, 47, DateTimeKind.Utc),
+        };
+
+        var wire = QctekCommandHandler.Handle(
+            QctekRequest.Nemo("OPENSECOND 6 2026 12 4 17 admin QCV8001_AUTH"), context);
+
+        Assert.NotNull(wire);
+        Assert.Equal("FAIL \0", Encoding.ASCII.GetString(wire!));
+    }
+
 }

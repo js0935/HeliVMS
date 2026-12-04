@@ -1034,6 +1034,29 @@ public sealed class QctekCompatHost : IDisposable
         }
 
         /// <summary>
+        /// 該頻道最新一段錄影的起點（<c>OPENSECOND</c> 的 epoch 日期救援用）。
+        /// </summary>
+        /// <remarks>
+        /// 只往前找 30 天：再久以前的錄影對「我要看最新的」沒有意義，而無上限的查詢
+        /// 會在空索引上掃整個表。找不到（頻道沒錄影、索引是空的）回 <c>null</c>，
+        /// 呼叫端照舊回 <c>FAIL</c>。
+        /// </remarks>
+        public DateTime? LatestRecordingUtc(int channelIndex)
+        {
+            var channelId = ChannelIdAt(channelIndex);
+            if (channelId is null)
+            {
+                return null;
+            }
+
+            var now = DateTime.UtcNow;
+            var latest = SegmentsBetween(channelIndex, now.AddDays(-30), now.AddDays(1))
+                .OrderByDescending(s => s.StartUtc)
+                .FirstOrDefault();
+            return latest?.StartUtc;
+        }
+
+        /// <summary>
         /// 本小時第一個「檔案內容真的落在這一小時」的段（<c>OPENFILE/OPENSECOND</c> 用）。
         /// </summary>
         /// <remarks>

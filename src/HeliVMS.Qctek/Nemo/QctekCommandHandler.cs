@@ -86,6 +86,18 @@ public interface IQctekDeviceContext
     QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc);
 
     /// <summary>
+    /// 該頻道<b>最新</b>一段錄影的起點（UTC）；這個頻道沒有任何錄影時回 <c>null</c>。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 給 <c>OPENSECOND</c> 的 epoch 日期救援用：QCC 在「沒有選日期」的狀態下會送
+    /// <c>1970 1 1 &lt;hour&gt;</c>（2026-12-05 00:23 遠端實測：每 3 秒一輪、輪流頻道
+    /// 0–6、時 9→8），照實回 <c>FAIL</c> 的話操作員看到的是永遠播不了的畫面。
+    /// </para>
+    /// </remarks>
+    DateTime? LatestRecordingUtc(int channelIndex);
+
+    /// <summary>
     /// 事件查詢（<c>SEARCH_EVENT</c>）：回第 <paramref name="offset"/> 筆起、最多
     /// <paramref name="limit"/> 筆，並附「符合條件的總筆數」——CMS 用總筆數算頁數，
     /// 不是用本頁筆數。
@@ -431,6 +443,24 @@ public static class QctekCommandHandler
         // 轉成 UTC 後才能對齊 segments.start_time/end_time（UTC）。
         var hourStart = TimeZoneInfo.ConvertTimeToUtc(
             new DateTime(query.Year, query.Month, query.Day, query.Hour, 0, 0, 0, DateTimeKind.Unspecified));
+
+        // QCC 在「沒有選日期」的狀態下會送 epoch 日期（1970-01-01，2026-12-05 00:23 遠端
+        // 實測：每 3 秒一輪、輪流頻道、時 9→8）。照實回 FAIL 的話，操作員看到的是「這台
+        // 永遠播不了」，而 QCC 也不會自己換成真的日期——所以把 epoch 解讀成「我要看最新
+        // 的錄影」，改查該頻道最新一段的整點。真日期（>= 2000 年）完全不受影響。
+        if (query.Year < 2000)
+        {
+            var latest = context.LatestRecordingUtc(query.ChannelIndex);
+            if (latest is null)
+            {
+                return QctekReply.Raw("FAIL ");
+            }
+
+            hourStart = new DateTime(
+                latest.Value.Year, latest.Value.Month, latest.Value.Day, latest.Value.Hour,
+                0, 0, DateTimeKind.Utc);
+        }
+
         var segment = context.FindSegmentInHour(query.ChannelIndex, hourStart);
         // 只收「本小時真的有畫面」的段。FindSegmentInHour 以檔案最後一格判定相交，
         // 所以「上一小時的段」即使索引段尾越過整點也會被跳過、改用整點後的第一段；

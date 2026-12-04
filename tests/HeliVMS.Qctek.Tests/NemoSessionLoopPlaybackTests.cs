@@ -283,6 +283,8 @@ public sealed class NemoSessionLoopPlaybackTests
             Opened.Enqueue(filePath);
             return new FakeSource(FileContent);
         }
+        public DateTime? LatestRecordingUtc(int channelIndex) => null;
+
 
         private sealed class FakeSource(byte[] annexB) : IQctekLiveSource
         {
@@ -344,6 +346,8 @@ public sealed class NemoSessionLoopPlaybackTests
                 return ValueTask.CompletedTask;
             }
         }
+        public DateTime? LatestRecordingUtc(int channelIndex) => null;
+
     }
 
     private sealed record Frame(int Channel, ushort Status, long UnixSeconds, uint MicroSeconds, byte[] Payload);
@@ -379,6 +383,8 @@ public sealed class NemoSessionLoopPlaybackTests
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc) => null;
 
         public QctekPlaybackSegment? FindSegmentInHour(int channelIndex, DateTime hourStartUtc) => null;
+        public DateTime? LatestRecordingUtc(int channelIndex) => null;
+
 
         public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
     }
