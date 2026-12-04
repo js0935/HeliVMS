@@ -112,6 +112,12 @@ public static class QctekPlaybackSession
         var skipCount = 0L;
         var loggedFirstRead = false;
 
+        // 結束時說出「最後一格是什麼時刻、距關閉多久」：QCC 拉了幾格就自己關（2026-12-05
+        // 遠端實測 4 格後 CLOSEFILE）時，操作員看到的定格畫面就是最後那一格——知道它是
+        // 錄影裡的哪一刻、QCC 隔了多久才關，才能分辨「解碼失敗後放棄」與「閒置逾時」。
+        var lastFrameUtc = DateTime.MinValue;
+        var lastFrameAtMs = -1L;
+
         // 每 5 秒一行速率：這是「一格有沒有在動」唯一能歸因的證據——QCC 停止索取
         // （READFILE 變慢）與我們沒有影格可回（ffmpeg 卡住）在畫面上長得一樣。
         var rateWatch = System.Diagnostics.Stopwatch.StartNew();
@@ -151,6 +157,11 @@ public static class QctekPlaybackSession
             workCount = 0;
         }
 
+        string CloseDetail()
+            => lastFrameAtMs < 0
+                ? "未送出任何影格"
+                : $"最後一格 {lastFrameUtc:HH:mm:ss.fff}（{(rateWatch.ElapsedMilliseconds - lastFrameAtMs) / 1000.0:F1}s 前）";
+
         Log(log, $"PB #{session}：開始回放 {channelLabel} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
 
         try
@@ -178,14 +189,14 @@ public static class QctekPlaybackSession
 
                 if (text is null)
                 {
-                    Log(log, $"PB #{session}：結束（對端關閉），已送 {sentFrames} 幀");
+                    Log(log, $"PB #{session}：結束（對端關閉），已送 {sentFrames} 幀，{CloseDetail()}");
                     return; // 對端關閉（ReadCommand 已留原因是「連線結束」還是「對端關閉」）
                 }
 
                 if (text.StartsWith("CLOSEFILE", StringComparison.Ordinal))
                 {
                     WriteOk(network);
-                    Log(log, $"PB #{session}：CLOSEFILE 已送 {sentFrames} 幀");
+                    Log(log, $"PB #{session}：CLOSEFILE 已送 {sentFrames} 幀，{CloseDetail()}");
                     return;
                 }
 
@@ -322,6 +333,8 @@ public static class QctekPlaybackSession
                     network.Write(packet, 0, packet.Length);
                     workSumMs += rateWatch.ElapsedMilliseconds - commandMs;
                     workCount++;
+                    lastFrameUtc = frameUtc;
+                    lastFrameAtMs = rateWatch.ElapsedMilliseconds;
                     if (sentFrames < 10 || sentFrames % 30 == 0)
                     {
                         Log(log, $"PB #{session} → FRAM #{sentFrames} {frameUtc:O} {packet.Length}B {channelLabel} b1={unit.Block1.Length}");
@@ -343,7 +356,7 @@ public static class QctekPlaybackSession
         }
         catch (Exception ex)
         {
-            Log(log, $"PB #{session}：連線結束：{ex.Message}");
+            Log(log, $"PB #{session}：連線結束：{ex.Message}，{CloseDetail()}");
         }
         finally
         {
