@@ -492,6 +492,52 @@ public sealed class QctekPlaybackSessionTests
         var start = logs.First(line => line.Contains("開始回放", StringComparison.Ordinal));
         Assert.Contains("攝影機001", start, StringComparison.Ordinal);
         Assert.DoesNotContain("ch=", start, StringComparison.Ordinal);
+        // 同一個小時有十條連線共寫一份日誌，行首的 #n 是唯一的歸屬依據：
+        // 沒有它，「只有一格在動」時分不出是「QCC 沒來拉」還是「我們沒影格可回」。
+        Assert.Matches(@"^PB #\d+：開始回放", start);
+    }
+
+    [Fact]
+    public async Task 停住的回放連線每五秒仍會留下速率行()
+    {
+        // 現場「多分割只有一格在動」時，日誌要能一次回答「那幾格是 QCC 沒來拉，還是
+        // 我們沒有影格可回」。速率行原本只在送出影格之後寫，於是卡住的那條連線
+        // 永遠不會留下任何一行——正好是要查的那條。改成每一輪命令都檢查之後，
+        // 沒有影格可回但仍被索取的連線會留下 0.0 幀/s（QCC 根本沒來拉的那條則連
+        // 命令都沒有，所以也不會有任何速率行）。
+        var hour = new DateTime(2026, 12, 4, 4, 0, 0, DateTimeKind.Utc);
+        var segment = new QctekPlaybackSegment(
+            0, hour.AddMinutes(10), @"C:\rec\a.mp4", DurationSeconds: 300,
+            FrameTimes: [0.0, 1.0], KeyframeTimes: [0.0]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2, keyframeInterval: 2)),
+        };
+        var logs = new ConcurrentQueue<string>();
+
+        await WithPlaybackSessionAsync(
+            context,
+            hour,
+            async (wire, ct) =>
+            {
+                // 5.4 秒的量測窗（門檻 5 秒）；每一次都落在段後的空檔 → 一律 NO DATA、
+                // 一格都沒送出去——就是「連線在、命令在、畫面不動」的樣子。
+                for (var i = 0; i < 18; i++)
+                {
+                    await SendSeekFileAsync(wire, 3_000_000 + (i * 1000), ct);
+                    var reply = await ReadFrameAsync(wire, ct);
+                    Assert.Equal((ushort)0xFFFF, reply.Status);
+                    await Task.Delay(300, ct);
+                }
+            },
+            logs.Enqueue);
+
+        var rate = logs.First(line => line.Contains("幀/s", StringComparison.Ordinal));
+        Assert.Contains("攝影機001", rate, StringComparison.Ordinal);
+        Assert.Contains("已送=0", rate, StringComparison.Ordinal);
+        Assert.Contains("seek=", rate, StringComparison.Ordinal);
+        Assert.Matches(@"^PB #\d+ 攝影機001 0\.0 幀/s", rate);
     }
 
     [Fact]
@@ -715,52 +761,96 @@ public sealed class QctekPlaybackSessionTests
     }
 
     [Fact]
-    public async Task 落點在空檔時後續SEEKFILE會從實際起播段往前讀而不是一直回同一格()
+    public async Task 空檔裡的SEEKFILE不會重開來源而讓畫面定格()
     {
-        // 2026-11-30 19:15 實機（QCC 日期方格 → ch11）：SEEKFILE 6000/12000/18000ms
-        // 都是 QCC 從要求的小時（02:00:00Z）起算的，而那一段第一筆錄影在 02:08:47Z。
-        // 舊寫法把每一次 seek 都解讀成 02:00:0x，全部仍在同一個空檔，FrameReader 每次
-        // 只能從段首再開一次，回同一張關鍵影格——QCC 視窗內的畫面因此定格，兩邊日誌
-        // 都乾淨。基準一旦跟著實際起播段前移，同一串遞增的 SEEKFILE 才會讀到不同畫面。
-        //
-        // 修正後：seekBase = max(seekBaseUtc, first.StartUtc) = segmentStart (02:08:47)。
-        // SEEKFILE 6000ms → fromUtc = segmentStart + 6s → gate 挑第一個 > 6s 的關鍵影格 = 10s (index 20)。
-        // SEEKFILE 12000ms → fromUtc = segmentStart + 12s → gate 挑第一個 > 12s 的關鍵影格 = 20s (index 40)。
-        // SourceFactory 收到的 seekSeconds = 6, 12（相對 segmentStart 的原始偏移）。
+        // 2026-11-30 19:15 實機（QCC 日期方格 → 攝影機11）：SEEKFILE 6000/12000/18000ms
+        // 都是 QCC 從要求的小時（02:00:00Z）起算的，而該小時第一筆錄影在 02:08:47Z。
+        // 舊版為了不讓畫面定格，把 seekBase 搬到段起點——代價是十條連線各自偏移：
+        // 同一個 SEEKFILE 在每一路解讀成不同時刻（2026-12-04 18:09 實測：1666000ms 在
+        // 十路是 04:27:46 到 04:34:02），多分割因此永遠不可能同步。
+        // 現在的規則：基準永遠是 OPENSECOND 的整點；目標落在目前段之前（空檔）時
+        // 「繼續往前播、不重開來源」——重開只會再回同一張段首關鍵影格，那才是定格。
         var requestedHour = new DateTime(2026, 11, 30, 2, 0, 0, DateTimeKind.Utc);
         var segmentStart = requestedHour.AddSeconds(8 * 60 + 47);
         var times = Enumerable.Range(0, 61).Select(i => i * 0.5).ToArray();
         var segment = new QctekPlaybackSegment(
             0, segmentStart, @"C:\rec\gap.mp4", DurationSeconds: 30,
             FrameTimes: times, KeyframeTimes: [0.0, 10.0, 20.0, 30.0]);
-        var seeks = new ConcurrentQueue<double>();
+        var opens = 0;
         var context = new PlaybackContext
         {
             Segments = [segment],
-            SourceFactory = (_, seekSeconds) =>
+            SourceFactory = (_, _) =>
             {
-                seeks.Enqueue(seekSeconds);
-                // times 有 61 格（0.5s 間隔），KeyframeTimes [0,10,20,30] 對應索引 0,20,40,60
+                opens++;
+                // times 有 61 格（0.5 秒間隔），關鍵影格在 0/10/20/30 秒（索引 0,20,40,60）
                 return new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 20));
             },
         };
 
         await WithPlaybackSessionAsync(context, requestedHour, async (wire, ct) =>
         {
+            // 02:00:06 落在空檔（錄影從 02:08:47 才開始）→ 從段首起播。
             await SendSeekFileAsync(wire, 6000, ct);
             var first = await ReadFrameAsync(wire, ct);
-            AssertFrameInstant(first, segmentStart, 20, times); // gate 挑 10s 的關鍵影格
+            AssertFrameInstant(first, segmentStart, 0, times);
 
+            // 02:00:12 仍在段起點之前：不能重開來源回同一張段首影格，要接著往前播。
             await SendSeekFileAsync(wire, 12000, ct);
             var second = await ReadFrameAsync(wire, ct);
-            AssertFrameInstant(second, segmentStart, 40, times); // gate 挑 20s 的關鍵影格
+            AssertFrameInstant(second, segmentStart, 1, times);
             Assert.NotEqual(InstantOf(first), InstantOf(second));
         });
 
-        var ordered = seeks.ToArray();
-        Assert.Equal(2, ordered.Length);
-        Assert.Equal(10, ordered[0]); // gate 挑 10s 的關鍵影格 → ffmpeg -ss 10
-        Assert.Equal(20, ordered[1]); // gate 挑 20s 的關鍵影格 → ffmpeg -ss 20
+        Assert.Equal(1, opens);
+    }
+
+    [Fact]
+    public async Task SEEKFILE的毫秒一律從OPENSECOND整點起算而不是各段的起點()
+    {
+        // 2026-12-04 18:09 實機（十路多分割）：QCC 對所有連線同時送 SEEKFILE 1666000ms，
+        // 而各路 OPEN 到的小時首段起點不同（04:00:01.289 ～ 04:06:16.405）。舊版把
+        // seekBase 夾成段起點，同一個數字因此在十路解讀成 04:27:46 ～ 04:34:02；更糟的是
+        // 落點剛好落在段尾時又把基準搬到下一段的起點，一次再跳五分鐘以上（實測某一路
+        // 被解讀成 04:55:46）——各路各播各的，多分割在數學上不可能同步。
+        // 這條測試把整條路徑釘住：1666000ms 就是 04:00:00Z + 1666 秒 = 04:27:46Z。
+        var hour = new DateTime(2026, 12, 4, 4, 0, 0, DateTimeKind.Utc);
+        var opened = hour.AddSeconds(1.744);      // 該小時第一段（OPENFILE 回報的段）
+        var covered = hour.AddSeconds(22 * 60 + 48); // 涵蓋 04:27:46 的段，最後關鍵影格在 290 秒
+        var following = hour.AddSeconds(27 * 60 + 49); // 下一段（04:27:49 起）
+
+        var seconds = Enumerable.Range(0, 301).Select(i => (double)i).ToArray();
+        var first = new QctekPlaybackSegment(
+            0, opened, @"C:\rec\a.mp4", DurationSeconds: 300,
+            FrameTimes: seconds, KeyframeTimes: Enumerable.Range(0, 31).Select(i => i * 10.0).ToArray());
+        var tail = new QctekPlaybackSegment(
+            0, covered, @"C:\rec\b.mp4", DurationSeconds: 300,
+            FrameTimes: seconds, KeyframeTimes: Enumerable.Range(0, 30).Select(i => i * 10.0).ToArray());
+        var next = new QctekPlaybackSegment(
+            0, following, @"C:\rec\c.mp4", DurationSeconds: 300,
+            FrameTimes: seconds, KeyframeTimes: Enumerable.Range(0, 61).Select(i => i * 5.0).ToArray());
+        var context = new PlaybackContext
+        {
+            Segments = [first, tail, next],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 61, keyframeInterval: 5)),
+        };
+
+        await WithPlaybackSessionAsync(context, hour, async (wire, ct) =>
+        {
+            await SendSeekFileAsync(wire, 1666000, ct);
+            var head = await ReadFrameAsync(wire, ct);
+            Assert.NotEqual((ushort)0xFFFF, head.Status);
+            Assert.Equal(following, InstantOf(head));
+
+            // 再 6 秒：QCC 的下一輪 SEEKFILE 仍是「整點 + 毫秒」。
+            // 舊版此時的基準已被搬到 04:27:49，同一個數字會變成 04:55:41（超出整個小時）。
+            await SendSeekFileAsync(wire, 1672000, ct);
+            var seeked = await ReadFrameAsync(wire, ct);
+            Assert.NotEqual((ushort)0xFFFF, seeked.Status);
+            Assert.Equal(following.AddSeconds(5), InstantOf(seeked));
+        });
+
+        Assert.DoesNotContain(context.CoverLookups, lookup => lookup >= hour.AddMinutes(50));
     }
 
     [Fact]

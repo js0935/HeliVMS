@@ -26,8 +26,12 @@ namespace HeliVMS.Qctek.Live;
 /// 之後，節奏由 QCC 自己的取格速度決定，不必在這裡猜 fps 或插入與真機無關的 Sleep。
 /// </para>
 /// <para>
-/// SEEKFILE 的數字語意（相對／絕對）仍未定，不猜單位：維持「當日 00:00:00＋該數字秒」
-/// 的舊口徑，等真機抓包驗證再改。FRAM 格式與 live 完全相同（QCC 端共用
+/// SEEKFILE 的毫秒是<b>從 OPENSECOND 那個小時的整點起算</b>：QCC 對十條連線同時送
+/// 同一個值（實測 2026-12-04 18:09，十路都是 <c>1666000ms</c>），而各路的段起點相差
+/// 0–374 秒；只要基準跟著段起點跑，同一個數字在十路就解讀成相差五分鐘以上的時刻，
+/// 多分割的同步在數學上不可能成立。所以基準固定是
+/// <c>QctekCommandHandler.PlaybackStartUtc</c>（＝OPENSECOND 的 <c>HH:00:00</c>），
+/// 任何路徑都不得改寫它。FRAM 格式與 live 完全相同（QCC 端共用
 /// <c>dvrProxy_live::readQCV8001frame</c>）。
 /// </para>
 /// <para>
@@ -50,6 +54,12 @@ namespace HeliVMS.Qctek.Live;
 /// </remarks>
 public static class QctekPlaybackSession
 {
+    /// <summary>每 5 秒一行速率：足以看出「有沒有在動」，又不會把 512 KB 的日誌洗掉。</summary>
+    private const int RateReportIntervalMs = 5000;
+
+    /// <summary>回放連線序號（僅診斷用）：十條連線共寫一份日誌，沒有它無法分辨哪一條在拉。</summary>
+    private static long _sessionCount;
+
     /// <summary>主迴圈：一次處理一條文字命令；READFILE 回一格 FRAM，直到 CLOSEFILE／斷線。</summary>
     public static void RunSync(
         Stream stream,
@@ -68,14 +78,12 @@ public static class QctekPlaybackSession
         }
 
         var fromUtc = first.StartUtc;
+        // QCC 的 SEEKFILE 毫秒一律從 OPENSECOND 的整點起算（見型別備註），所以這個基準
+        // 是「所有連線共用的同一個時鐘」。它不得被任何段起點覆寫：舊版在該小時第一段
+        // 錄影比整點晚時（幾乎每一台都是，實測 +1.3 秒到 +6 分 16 秒）把基準換成段起點，
+        // 之後每一次 SEEKFILE 都各自偏移，十路因此各播各的（2026-12-04 18:09 實測：
+        // 同一個 1666000ms 在十路解讀出 04:27:46 到 04:34:02）。
         var seekBase = seekBaseUtc ?? first.StartUtc;
-        // QCC 每次重連都是新 RunSync，seekBaseUtc 來自 OPENSECOND 整點（如 02:00:00）。
-        // 若該小時第一段錄影較晚（實測 ch11 02:08:47），seekBaseUtc < first.StartUtc，
-        // 導致後續 SEEKFILE 全落在空檔、只能回同一張段首關鍵影格。這裡修正基準。
-        if (seekBase < first.StartUtc)
-        {
-            seekBase = first.StartUtc;
-        }
         var command = new NemoSessionLoop.FrameBuffer();
         var buffer = new byte[4096];
 
@@ -83,6 +91,11 @@ public static class QctekPlaybackSession
         // 「PB：開始回放 ch=9」在現場對不出任何一台，而回放黑屏時這一行就是唯一線索。
         // 名稱先快照——FRAM 那行每 30 格就寫一次，不能每格去查資料庫。
         var channelLabel = QctekChannelLabels.Of(QctekChannelLabels.Snapshot(context), first.ChannelIndex);
+
+        // 連線識別碼：回放診斷是十條連線共寫一份 512 KB 的檔案，沒有這個數字時
+        // 「哪一條在拉、哪一條在等」只能靠時間戳猜——現場回報「只有一格在動」時，
+        // 第一個要回答的就是這件事。
+        var session = System.Threading.Interlocked.Increment(ref _sessionCount);
 
         // 剛讀完（或剛試過建立來源）的那一段。段尾推進點是「檔案最後一格的時刻」，
         // 比索引的 end_time 早幾十毫秒，FindNextSegment 會再找到同一段——那是重播 bug，
@@ -94,8 +107,36 @@ public static class QctekPlaybackSession
         // 只會在收到一格 FRAM 後清除，不回任何東西會讓它永遠等下去。
         var pendingRead = false;
         var sentFrames = 0L;
+        var seekCount = 0L;
+        var restartCount = 0L;
+        var skipCount = 0L;
+        var loggedFirstRead = false;
 
-        Log(log, $"PB：開始回放 {channelLabel} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
+        // 每 5 秒一行速率：這是「一格有沒有在動」唯一能歸因的證據——QCC 停止索取
+        // （READFILE 變慢）與我們沒有影格可回（ffmpeg 卡住）在畫面上長得一樣。
+        var rateWatch = System.Diagnostics.Stopwatch.StartNew();
+        var lastReportMs = 0L;
+        var framesAtLastReport = 0L;
+
+        void ReportRate()
+        {
+            var now = rateWatch.ElapsedMilliseconds;
+            var elapsed = now - lastReportMs;
+            if (elapsed < RateReportIntervalMs)
+            {
+                return;
+            }
+
+            var fps = (sentFrames - framesAtLastReport) * 1000.0 / elapsed;
+            lastReportMs = now;
+            framesAtLastReport = sentFrames;
+            Log(
+                log,
+                $"PB #{session} {channelLabel} {fps:F1} 幀/s 已送={sentFrames} " +
+                $"seek={seekCount} 重開={restartCount} 跳段={skipCount}");
+        }
+
+        Log(log, $"PB #{session}：開始回放 {channelLabel} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
 
         try
         {
@@ -106,16 +147,22 @@ public static class QctekPlaybackSession
                     : ReadCommand(network, command, buffer, log);
                 pendingRead = false;
 
+                // 速率行寫在「每一輪命令進來時」而不是「每一格送出時」：卡住的那條
+                // 正是沒有影格可送的那條，寫在送出的地方等於它永遠不會留下證據，
+                // 而現場要分辨的就是「QCC 沒來拉（連命令都沒有）」與「我們沒影格可回
+                //（命令一直來、送出 0 格）」——後者會看到 0.0 幀/s 加上 seek/重開次數。
+                ReportRate();
+
                 if (text is null)
                 {
-                    Log(log, $"PB：結束（對端關閉），已送 {sentFrames} 幀");
+                    Log(log, $"PB #{session}：結束（對端關閉），已送 {sentFrames} 幀");
                     return; // 對端關閉（ReadCommand 已留原因是「連線結束」還是「對端關閉」）
                 }
 
                 if (text.StartsWith("CLOSEFILE", StringComparison.Ordinal))
                 {
                     WriteOk(network);
-                    Log(log, "PB：CLOSEFILE");
+                    Log(log, $"PB #{session}：CLOSEFILE 已送 {sentFrames} 幀");
                     return;
                 }
 
@@ -123,22 +170,39 @@ public static class QctekPlaybackSession
                 {
                     if (TryParseSeekMilliseconds(text, out var milliseconds))
                     {
-                        // 語意未定，沿用舊口徑：目前段的起點（第一段時就是 first.StartUtc）
-                        // 加該數字秒。不改成 ms、不改成「距目前播放頭」——那是猜。
                         // QC_IPCAM_Aver.dll (REA 13aaaaf5, x86_64): SeekFile sends SEEKFILE %d ms,
                         // sets pending gate (+0x28/+0x2c=9). ReadFileResponseQCV8001 clears pending
                         // on FRAM. Reply with one FRAM for the seek target; without it QCC never
                         // sends READFILE again (153: SEEKFILE 2500000 got no FRAM, then timed out).
-                        fromUtc = seekBase.AddMilliseconds(milliseconds);
+                        var target = seekBase.AddMilliseconds(milliseconds);
+                        seekCount++;
+
+                        // 目標落在「正在播的這一段起點」之前：那是空檔（或那一段已被汰除）。
+                        // 往後播是唯一有內容的方向，而重開來源只會再回同一張段首關鍵影格
+                        // ——實測 2026-11-30 19:15 ch11：QCC 的播放頭還在 02:00:0x 的空檔，
+                        // 每 6 秒一次 SEEKFILE 都各自重開一次段首，畫面定格。
+                        // 這裡刻意「不改基準、不重開」：同一串遞增的 SEEKFILE 讓畫面繼續
+                        // 往前播，QCC 的 gate 也因為送出的影格時刻更晚而通過。
+                        if (reader is not null && target < reader.Segment.StartUtc)
+                        {
+                            log?.Invoke(
+                                $"PB #{session} ← SEEKFILE {milliseconds}ms（{target:HH:mm:ss} 在目前段 " +
+                                $"{reader.Segment.StartUtc:HH:mm:ss} 之前，繼續往前播）");
+                            pendingRead = true;
+                            continue;
+                        }
+
+                        fromUtc = target;
                         streamed = null;
                         reader?.Dispose();
                         reader = null;
+                        restartCount++;
                         pendingRead = true;
-                        log?.Invoke($"PB ← SEEKFILE {milliseconds}ms → {fromUtc:u}");
+                        log?.Invoke($"PB #{session} ← SEEKFILE {milliseconds}ms → {fromUtc:u}");
                     }
                     else
                     {
-                        log?.Invoke($"PB ← {text}（讀不懂的 SEEKFILE，忽略）");
+                        log?.Invoke($"PB #{session} ← {text}（讀不懂的 SEEKFILE，忽略）");
                     }
 
                     continue;
@@ -146,11 +210,18 @@ public static class QctekPlaybackSession
 
                 if (!text.StartsWith("READFILE", StringComparison.Ordinal))
                 {
-                    log?.Invoke($"PB ← {text}（未知命令，忽略）");
+                    log?.Invoke($"PB #{session} ← {text}（未知命令，忽略）");
                     continue;
                 }
 
-                log?.Invoke($"PB ← {text}");
+                // 每一格都寫一行 READFILE 會把同一份 512 KB 的日誌在幾十秒內洗掉
+                //（15 幀/秒 × 10 路 = 每秒 150 行，還要各寫兩次檔案），真正解釋
+                // 失敗的那幾行反而留不住。流量改由每 5 秒的速率行承擔；這裡只留第一筆。
+                if (!loggedFirstRead)
+                {
+                    loggedFirstRead = true;
+                    log?.Invoke($"PB #{session} ← {text}");
+                }
 
                 // 1) 確保目前位置有可讀的段來源（跨段時在這裡換段，與命令同一個執行緒）。
                 if (reader is null)
@@ -166,7 +237,7 @@ public static class QctekPlaybackSession
                         // 旗標卡住（153 實測 SEEKFILE 越界後 READFILE/CLOSEFILE 逾時）。
                         // 回 NO DATA 後繼續等命令：客戶端可再送 SEEKFILE/CLOSEFILE/READFILE。
                         WriteNoData(network);
-                        Log(log, $"PB：{fromUtc:HH:mm:ss} 之後沒有錄影，回 NO DATA");
+                        Log(log, $"PB #{session}：{fromUtc:HH:mm:ss} 之後沒有錄影，回 NO DATA");
                         continue;
                     }
 
@@ -175,25 +246,22 @@ public static class QctekPlaybackSession
                         // 跨段接續與 SEEKFILE 落在空檔時，都是要從新段頭開始播：留著舊落點會
                         // 讓沒有關鍵影格表的 fail-open 把首幀蓋成舊時刻，畫面與 OSD 對不上索引。
                         //
-                        // 但 SEEKFILE 的毫秒是 QCC 從 OPENSECOND 的小時起算的（02:00:00 +
-                        // milliseconds），它每一輪只照自己的 playhead 遞增 6000ms。要求時刻
-                        // 落在沒有錄影的空檔（實測 2026-11-30 19:15：要求 02:00:06、第一段
-                        // 02:08:47）時，若不把這個基準也移到實際起播段，QCC 接下來的
-                        // 02:00:12／02:00:18 … 全部仍在同一個空檔，我們每次都只能回同一張
-                        // 段首關鍵影格——兩邊日誌乾淨，操作員看到的就是定格。移動 seekBase
-                        // 之後，同一串遞增的 SEEKFILE 會解讀成新段內愈來愈晚的時刻，FrameReader
-                        // 才會往前讀出不同的影格。
-                        seekBase = segment.StartUtc;
+                        // 只移動「這次要播哪裡」，不移動 seekBase：QCC 的毫秒是從 OPENSECOND
+                        // 的整點起算的，那個基準是十條連線共用的同一個時鐘。舊版連基準一起
+                        // 搬到段起點，於是同一串遞增的 SEEKFILE 在每條連線解讀成不同的時刻
+                        //（2026-12-04 18:09 實測：同一個 1666000ms 在十路差了 5 分鐘以上）。
+                        // 空檔造成的定格改由 SEEKFILE 那條「目標在目前段之前就繼續往前播」處理。
                         fromUtc = segment.StartUtc;
                     }
 
-                    reader = FrameReader.TryCreate(context, segment, fromUtc, log);
+                    reader = FrameReader.TryCreate(context, segment, fromUtc, log, $"#{session}");
                     if (reader is null)
                     {
                         // 來源打不開（ffmpeg 不在、檔案壞掉）或本段沒有可 prime 的關鍵影格
                         // 時不能沉默：沿用 pendingRead，跳過這一段繼續找下一段；若之後無段
                         // 可播，由 no-segment 路徑回 NO DATA。
-                        Log(log, $"PB：略過這一段改找下一段（{segment.FilePath}）");
+                        Log(log, $"PB #{session}：略過這一段改找下一段（{segment.FilePath}）");
+                        skipCount++;
                         streamed = segment;
                         fromUtc = SegmentEndOf(segment);
                         pendingRead = true;
@@ -231,14 +299,14 @@ public static class QctekPlaybackSession
                     network.Write(packet, 0, packet.Length);
                     if (sentFrames < 10 || sentFrames % 30 == 0)
                     {
-                        Log(log, $"PB → FRAM #{sentFrames} {frameUtc:O} {packet.Length}B {channelLabel} b1={unit.Block1.Length}");
+                        Log(log, $"PB #{session} → FRAM #{sentFrames} {frameUtc:O} {packet.Length}B {channelLabel} b1={unit.Block1.Length}");
                     }
 
                     sentFrames++;
                     continue;
                 }
 
-                Log(log, $"PB：READFILE 無可送影格（seg={reader.Segment.FilePath}, sent={sentFrames}）");
+                Log(log, $"PB #{session}：READFILE 無可送影格（seg={reader.Segment.FilePath}, sent={sentFrames}）");
                 // 3) 段讀完：記住它、推進到實際結尾，再用同一個 READFILE 取下一段第一格。
                 //    推進點以檔案內容為準（見 SegmentEndOf），索引段長可能是牆鐘壞值。
                 streamed = reader.Segment;
@@ -250,7 +318,7 @@ public static class QctekPlaybackSession
         }
         catch (Exception ex)
         {
-            Log(log, $"PB：連線結束：{ex.Message}");
+            Log(log, $"PB #{session}：連線結束：{ex.Message}");
         }
         finally
         {
@@ -299,7 +367,8 @@ public static class QctekPlaybackSession
             IQctekDeviceContext context,
             QctekPlaybackSegment segment,
             DateTime fromUtc,
-            Action<string>? log)
+            Action<string>? log,
+            string tag)
         {
             var requestedSeconds = Math.Max(0, (fromUtc - segment.StartUtc).TotalSeconds);
             var anchor = QctekFrameAnchor.Resolve(segment, requestedSeconds, fromUtc);
@@ -310,7 +379,7 @@ public static class QctekPlaybackSession
                 // 在這裡就放棄，讓呼叫端沿用「來源建不起來」的既有路徑往前找下一段，
                 // 不要白開一條 ffmpeg 再把錯誤的畫面送出去。
                 log?.Invoke(
-                    $"PB：本段沒有可prime的關鍵影格，改找下一段（{Path.GetFileName(segment.FilePath)} " +
+                    $"PB {tag}：本段沒有可prime的關鍵影格，改找下一段（{Path.GetFileName(segment.FilePath)} " +
                     $"requested={requestedSeconds:F3}s stored={fromUtc:HH:mm:ss}）");
                 return null;
             }
@@ -318,12 +387,12 @@ public static class QctekPlaybackSession
             var source = context.CreatePlaybackSource(segment.FilePath, anchor.SeekSeconds);
             if (source is null)
             {
-                log?.Invoke($"PB：錄影檔來源建立失敗（{segment.FilePath}）");
+                log?.Invoke($"PB {tag}：錄影檔來源建立失敗（{segment.FilePath}）");
                 return null;
             }
 
             log?.Invoke(
-                $"PB：段基準 {Path.GetFileName(segment.FilePath)} " +
+                $"PB {tag}：段基準 {Path.GetFileName(segment.FilePath)} " +
                 $"requested={requestedSeconds:F3}s seek={anchor.SeekSeconds:F3}s " +
                 $"stored={fromUtc:HH:mm:ss} gate={anchor.BaseUtc.AddSeconds(anchor.SeekSeconds):HH:mm:ss} " +
                 $"base={anchor.BaseUtc:HH:mm:ss.fff} pts[{anchor.FrameIndex}]");
