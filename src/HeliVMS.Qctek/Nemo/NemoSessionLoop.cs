@@ -158,8 +158,26 @@ public static class NemoSessionLoop
                             // 連線建立/關閉，症狀就是「點回放永遠黑屏」。
                             // 查不到段（HandleOpenFile 找到後到這裡之前檔案被汰除）時不
                             // 交棒，讓連線回到 NEMO 狀態機，不要開一條立刻結束的空回放。
-                            var first = context.FindSegmentCovering(result.PlaybackChannel, result.PlaybackStartUtc)
-                                ?? context.FindSegmentFrom(result.PlaybackChannel, result.PlaybackStartUtc);
+                            //
+                            // epoch 日期（QCC 沒選日期時送 1970-01-01）要在這裡「再套一次」
+                            // HandleOpenFile 的救援：2026-12-05 03:49 本機實測，開檔已回 OK
+                            // （HandleOpenFile 內部改查最新一段），這裡卻用原始的 1970 年
+                            // 再找一次 → 找不到段 → 不交棒 → 之後的 SEEKFILE/READFILE 全被
+                            // 當未知命令丟掉，QCC 的格子定格在探測幀上不會動。
+                            var startUtc = result.PlaybackStartUtc;
+                            if (startUtc.Year < 2000)
+                            {
+                                var latest = context.LatestRecordingUtc(result.PlaybackChannel);
+                                if (latest is not null)
+                                {
+                                    startUtc = new DateTime(
+                                        latest.Value.Year, latest.Value.Month, latest.Value.Day,
+                                        latest.Value.Hour, 0, 0, DateTimeKind.Utc);
+                                }
+                            }
+
+                            var first = context.FindSegmentCovering(result.PlaybackChannel, startUtc)
+                                ?? context.FindSegmentFrom(result.PlaybackChannel, startUtc);
                             if (first is not null)
                             {
                                 log?.Invoke(

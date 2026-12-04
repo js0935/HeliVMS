@@ -220,6 +220,20 @@ public static class QctekPlaybackSession
                         // on FRAM. Reply with one FRAM for the seek target; without it QCC never
                         // sends READFILE again (153: SEEKFILE 2500000 got no FRAM, then timed out).
                         var target = seekBase.AddMilliseconds(milliseconds);
+                        // epoch 基準（QCC 沒選日期）時，毫秒對映出來的目標在 1970 年——
+                        // FindNextSegment 一定找不到段，於是回 NO DATA，QCC 的格子定格。
+                        // 這裡重錨到「最新一段」的整點（與交棒層、HandleOpenFile 同一規則）。
+                        if (target.Year < 2000)
+                        {
+                            var latest = context.LatestRecordingUtc(first.ChannelIndex);
+                            if (latest is not null)
+                            {
+                                target = new DateTime(
+                                    latest.Value.Year, latest.Value.Month, latest.Value.Day,
+                                    latest.Value.Hour, 0, 0, DateTimeKind.Utc);
+                            }
+                        }
+
                         seekCount++;
 
                         // 目標落在「正在播的這一段起點」之前：那是空檔（或那一段已被汰除）。

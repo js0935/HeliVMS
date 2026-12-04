@@ -283,7 +283,14 @@ public sealed class NemoSessionLoopPlaybackTests
             Opened.Enqueue(filePath);
             return new FakeSource(FileContent);
         }
-        public DateTime? LatestRecordingUtc(int channelIndex) => null;
+
+        // epoch 救援（NemoSessionLoop 交棒層）要從這裡拿「最新一段」的起點——
+        // 與產品端 SegmentRepository 的語意一致：該頻道最新的一段。
+        public DateTime? LatestRecordingUtc(int channelIndex)
+            => segments.Where(s => s.ChannelIndex == channelIndex)
+                .OrderByDescending(s => s.StartUtc)
+                .Select(s => (DateTime?)s.StartUtc)
+                .FirstOrDefault();
 
 
         private sealed class FakeSource(byte[] annexB) : IQctekLiveSource
@@ -449,5 +456,69 @@ public sealed class NemoSessionLoopPlaybackTests
 
     private static Task SendAsync(Stream stream, byte[] bytes, CancellationToken ct)
         => stream.WriteAsync(bytes.AsMemory(), ct).AsTask();
+    [Fact]
+    public async Task epoch日期的開檔OK之後必須交棒到最新一段()
+    {
+        // 2026-12-05 03:49 本機實測：QCC 沒選日期時送 OPENSECOND <ch> 1970 1 1 9，
+        // HandleOpenFile 的 epoch 救援回了 OK（內部改查最新一段），但交棒這一層用
+        // 「原始的 1970 年」再找一次 → 找不到段 → 不交棒 → 之後的 SEEKFILE/READFILE
+        // 全被當未知命令丟掉（日誌：回放開檔已回 OK 但找不到段…不交棒回放通道），
+        // QCC 的格子定格在探測幀上不會動。這條釘住：epoch 的 OK 之後必須真的交棒，
+        // 而且送出來的影格是「最新一段」的內容。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var latest = Start.AddHours(6);
+            var segment = new QctekPlaybackSegment(
+                2, latest, @"C:\rec\seg-latest.mp4", SizeBytes: 1234, DurationSeconds: 60,
+                FrameTimes: [0.0, 0.1]);
+            var context = new MultiSegmentContext([segment]);
+            var logs = new ConcurrentQueue<string>();
+            var server = accepted.GetStream();
+
+            var run = Task.Run(() =>
+                NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
+
+            var wire = client.GetStream();
+            await SendAsync(
+                wire, Encoding.ASCII.GetBytes("OPENSECOND 2 1970 1 1 9 admin QCV8001_AUTH\0"),
+                timeout.Token);
+
+            var challenge = await ReadExactlyAsync(wire, QctekChallenge.TotalLength, timeout.Token);
+            Assert.Equal(QctekChallenge.TotalLength, challenge.Length);
+
+            await SendAsync(
+                wire,
+                Encoding.ASCII.GetBytes("QCV8001_AUTH_SENDCODE 0123456789abcdef0123456789abcdef\0"),
+                timeout.Token);
+
+            var ok = await ReadUntilNulAsync(wire, timeout.Token);
+            Assert.StartsWith("OK ", ok, StringComparison.Ordinal);
+
+            await SendAsync(wire, "SEEKFILE 0ms\0"u8.ToArray(), timeout.Token);
+            var frame = await ReadFrameAsync(wire, timeout.Token);
+            Assert.Equal(0, frame.Status);
+            Assert.NotEmpty(frame.Payload);
+
+            // 交棒必須真的發生（沒有這一行就回到「OK 之後不交棒」的缺陷）。
+            Assert.Contains(logs, s => s.Contains("回放通道", StringComparison.Ordinal));
+
+            await SendAsync(wire, "CLOSEFILE\0"u8.ToArray(), timeout.Token);
+            await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
 }
 
