@@ -1204,155 +1204,20 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-            <!-- Maps (M41, §16.1) -->
+            <!-- Maps (M41, §16.1): the editor lives in its own full-screen window; this page only opens it -->
             <StackPanel x:Name="PageMap" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageMap">
                 <TextBlock x:Name="MapTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,6"/>
                 <TextBlock x:Name="MapDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,14" TextWrapping="Wrap"/>
+                <Button x:Name="MapOpenEditorButton" Content="" Click="OnOpenMapEditorClicked" ToolTip=""
+                        Padding="16,8" FontSize="14" HorizontalAlignment="Left"
+                        Foreground="White" Background="#2A5C8A" BorderThickness="0"
+                        AutomationProperties.AutomationId="MapOpenEditorButton"/>
                 <TextBlock x:Name="MapDesc2" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10" TextWrapping="Wrap"/>
-
-                <TextBlock x:Name="MapSectionHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
-                <StackPanel Margin="0,0,0,6">
-                    <WrapPanel>
-                        <TextBlock x:Name="MapNameLabel" Text="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="MapNameBox" AutomationProperties.AutomationId="MapNameBox" Width="160" ToolTip=""
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                        <Button x:Name="MapBrowseButton" AutomationProperties.AutomationId="MapBrowseButton" ToolTip=""
-                                Content="" Click="OnMapBrowseClicked" Margin="8,0,0,0" Padding="12,4"
-                                Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
-                        <Button x:Name="MapAddButton" AutomationProperties.AutomationId="MapAddButton" ToolTip=""
-                                Content="" Click="OnMapAddClicked" Margin="6,0,0,0" Padding="12,4"
-                                Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                        <Button x:Name="MapRefreshButton" AutomationProperties.AutomationId="MapRefreshButton" ToolTip=""
-                                Content="" Click="OnMapRefreshClicked" Margin="6,0,0,0" Padding="12,4"
-                                Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
-                    </WrapPanel>
-                    <TextBox x:Name="MapImageBox" AutomationProperties.AutomationId="MapImageBox" Margin="0,4,0,0"
-                             ToolTip="" IsReadOnly="True"
-                             Foreground="White" Background="#0E1D33" BorderBrush="#1F3A5F" Padding="6,3"/>
-                </StackPanel>
-
-                <ListView x:Name="MapList" AutomationProperties.AutomationId="MapList" SelectionMode="Single"
-                          Height="120" SelectionChanged="OnMapSelectionChanged"
-                          Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F">
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="ID" Width="42" DisplayMemberBinding="{Binding Id}"/>
-                            <GridViewColumn x:Name="MapColName" Header="" Width="130" DisplayMemberBinding="{Binding Name}"/>
-                            <GridViewColumn x:Name="MapColSize" Header="" Width="90" DisplayMemberBinding="{Binding SizeLabel}"/>
-                            <GridViewColumn x:Name="MapColEnabled" Header="" Width="70" DisplayMemberBinding="{Binding EnabledLabel}"/>
-                            <GridViewColumn x:Name="MapColOrder" Header="" Width="56" DisplayMemberBinding="{Binding SortOrder}"/>
-                            <GridViewColumn x:Name="MapColScale" Header="" Width="80" DisplayMemberBinding="{Binding ScaleLabel}"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
-                    <Button x:Name="MapToggleButton" Content="" Click="OnMapToggleClicked" ToolTip=""
-                            Padding="8,4" Foreground="White" Background="#3A5A7A" BorderThickness="0" AutomationProperties.AutomationId="MapToggleButton"/>
-                    <Button x:Name="MapAutoLayoutButton" Content="" Click="OnMapAutoLayoutClicked" ToolTip="" Margin="6,0,0,0"
-                            Padding="8,4" Foreground="White" Background="#3A5A7A" BorderThickness="0" AutomationProperties.AutomationId="MapAutoLayoutButton"/>
-                    <Button x:Name="MapDeleteButton" Content="" Click="OnMapDeleteClicked" ToolTip="" Margin="6,0,0,0"
-                            Padding="8,4" Foreground="White" Background="#8A3C2E" BorderThickness="0" AutomationProperties.AutomationId="MapDeleteButton"/>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                    <TextBlock x:Name="MapScaleLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
-                               VerticalAlignment="Center"/>
-                    <TextBox x:Name="MapScaleBox" AutomationProperties.AutomationId="MapScaleBox" Width="72"
-                             Margin="6,0,0,0" Padding="6,3" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <TextBlock Text="m/px" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
-                               Margin="6,0,0,0" VerticalAlignment="Center"/>
-                    <Button x:Name="MapApplyScaleButton" AutomationProperties.AutomationId="MapApplyScaleButton" ToolTip=""
-                            Content="" Click="OnMapApplyScaleClicked" Margin="10,0,0,0" Padding="8,4"
-                            Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
-                    <TextBlock x:Name="MapScaleHint" Text=""
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"
-                               Margin="10,0,0,0" VerticalAlignment="Center"/>
-                </StackPanel>
-
-                <TextBlock x:Name="MapPinHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,4,0,6"/>
-                <StackPanel Margin="0,0,0,6">
-                    <WrapPanel>
-                        <TextBlock x:Name="MapPinKindLabel" Text="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <ComboBox x:Name="MapPinKindCombo" AutomationProperties.AutomationId="MapPinKindCombo" Width="80"
-                                  SelectionChanged="OnMapPinKindChanged"
-                                  Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4">
-                            <ComboBoxItem Content="" Tag="camera"/>
-                            <ComboBoxItem Content="" Tag="di"/>
-                            <ComboBoxItem Content="" Tag="do"/>
-                        </ComboBox>
-                        <TextBlock x:Name="MapPinDeviceLabel" Text="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center" Margin="6,0,4,0"/>
-                        <ComboBox x:Name="MapPinChannelCombo" AutomationProperties.AutomationId="MapPinChannelCombo"
-                                  Width="200" ToolTip=""
-                                  Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
-                        <Button x:Name="MapPlacePinButton" Content="" Click="OnMapPlacePinClicked" ToolTip=""
-                                Padding="10,4" Margin="6,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                    </WrapPanel>
-                    <TextBlock x:Name="MapPinHelpText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                </StackPanel>
-                <TextBlock x:Name="MapPinHint" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,4" TextWrapping="Wrap"/>
-
-                <WrapPanel Margin="0,0,0,4" Visibility="Collapsed">
-                    <TextBlock x:Name="MapPinAngleLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
-                               VerticalAlignment="Center"/>
-                    <TextBox x:Name="MapPinAngleBox" AutomationProperties.AutomationId="MapPinAngleBox" Width="52"
-                             Margin="6,0,0,0" Padding="6,3" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <TextBlock Text="FOV" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
-                               Margin="10,0,0,0" VerticalAlignment="Center"/>
-                    <TextBox x:Name="MapPinFovBox" AutomationProperties.AutomationId="MapPinFovBox" Width="52"
-                             Margin="6,0,0,0" Padding="6,3" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <TextBlock x:Name="MapPinDepthLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
-                               Margin="10,0,0,0" VerticalAlignment="Center"/>
-                    <TextBox x:Name="MapPinDepthBox" AutomationProperties.AutomationId="MapPinDepthBox" Width="52"
-                             Margin="6,0,0,0" Padding="6,3" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <Button x:Name="MapApplyGeometryButton" AutomationProperties.AutomationId="MapApplyGeometryButton" ToolTip=""
-                            Content="" Click="OnMapApplyGeometryClicked" Margin="10,0,0,0" Padding="8,4"
-                            Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
-                    <TextBlock x:Name="MapApplyGeometryHint" Text=""
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"
-                               Margin="10,0,0,0" VerticalAlignment="Center"/>
-                </WrapPanel>
-
-                <Border Height="210" Background="#080F1A" BorderBrush="#1F3A5F" BorderThickness="1" VerticalAlignment="Top">
-                    <ScrollViewer x:Name="MapPinScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                        <Canvas x:Name="MapPinCanvas" AutomationProperties.AutomationId="MapPinCanvas" Background="Transparent">
-                            <Image x:Name="MapPinImage" Stretch="None"/>
-                        </Canvas>
-                    </ScrollViewer>
-                </Border>
-
-                <ListView x:Name="MapPinList" AutomationProperties.AutomationId="MapPinList" SelectionMode="Single"
-                          Height="100" Margin="0,6,0,0"
-                          Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F">
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn x:Name="MapPinColType" Header="" Width="64" DisplayMemberBinding="{Binding DeviceType}"/>
-                            <GridViewColumn x:Name="MapPinColChannel" Header="" Width="60" DisplayMemberBinding="{Binding ChannelId}"/>
-                            <GridViewColumn x:Name="MapPinColPosition" Header="" Width="112" DisplayMemberBinding="{Binding PositionLabel}"/>
-                            <GridViewColumn x:Name="MapPinColAngle" Header="" Width="52" DisplayMemberBinding="{Binding AngleLabel}"/>
-                            <GridViewColumn Header="FOV" Width="48" DisplayMemberBinding="{Binding FovLabel}"/>
-                            <GridViewColumn x:Name="MapPinColDepth" Header="" Width="52" DisplayMemberBinding="{Binding DepthLabel}"/>
-                            <GridViewColumn x:Name="MapPinColBearing" Header="" Width="48" DisplayMemberBinding="{Binding BearingLabel}"/>
-                            <GridViewColumn x:Name="MapPinColEnabled" Header="" Width="52" DisplayMemberBinding="{Binding EnabledLabel}"/>
-                            <GridViewColumn x:Name="MapPinColName" Header="" Width="150" DisplayMemberBinding="{Binding Name}"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                    <Button x:Name="MapDeletePinButton" Content="" Click="OnMapDeletePinClicked" ToolTip=""
-                            Padding="8,4" Foreground="White" Background="#8A3C2E" BorderThickness="0" AutomationProperties.AutomationId="MapDeletePinButton"/>
-                    <TextBlock x:Name="MapReportText" AutomationProperties.AutomationId="MapReportText"
-                               Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                </StackPanel>
+                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,14,0,0" TextWrapping="Wrap"/>
             </StackPanel>
+
 
             <!-- Identity (M42: local login + roles) -->
             <StackPanel x:Name="PageUsers" Visibility="Collapsed"

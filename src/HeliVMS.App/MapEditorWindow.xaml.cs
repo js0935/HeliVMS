@@ -1,0 +1,767 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using HeliVMS.Recording;
+using HeliVMS.Shared;
+using HeliVMS.Storage;
+
+namespace HeliVMS.App;
+
+/// <summary>
+/// 地圖編輯器（全螢幕三欄）：左＝圖層（地圖清單與新增／啟停／刪除）與顯示圖層過濾、
+/// 中＝大型編輯畫布（點擊放置、拖曳圖釘、滾輪縮放）、右＝圖釘屬性（角度／FOV／深度）與清單。
+/// </summary>
+/// <remarks>
+/// 原本編輯器塞在設定中心的分頁裡：畫布固定 210px 高、其餘控制項垂直疊成一長條，
+/// 操作員得先拉捲軸才知道圖釘該放哪。這裡整窗重排，畫布吃到主畫面的其餘全部。
+/// 座標仍以 0..1 比例存檔（縮放只換顯示尺寸，不動資料）。
+/// </remarks>
+public partial class MapEditorWindow : Window
+{
+    private readonly SqliteStore _store;
+    private readonly string _mapsRoot;
+    private readonly MapRepository _maps;
+    private readonly IoRepository _io;
+
+    private sealed record MapRow(int Id, string Name, string SizeLabel, string EnabledLabel);
+    private sealed record MapPinRow(int Id, string DeviceType, int ChannelId, string PositionLabel, string EnabledLabel, string Name);
+
+    private double _mapPinImageW;
+    private double _mapPinImageH;
+    private BitmapImage? _mapPinBitmap;
+    private FrameworkElement? _dragPin;
+    private bool _showCameras = true;
+    private bool _showIo = true;
+    private double _zoom = 1.0;
+
+    public MapEditorWindow(SqliteStore store, string mapsRoot, IoRepository io)
+    {
+        InitializeComponent();
+        _store = store;
+        _mapsRoot = mapsRoot;
+        _maps = new MapRepository(store);
+        _io = io;
+        ApplyI18n();
+        Loaded += (_, _) => ReloadMaps();
+
+        // 編輯畫布也要「整張看得到」：視窗尺寸改變時重算（視窗剛開時 Viewport 是 0）。
+        MapPinScroll.SizeChanged += (_, _) => ApplyMapPinFit();
+    }
+
+    /// <summary>依現況語言套用標題、欄位與按鈕文字。</summary>
+    private void ApplyI18n()
+    {
+        Title = Localizer.T("MapEditor.Title");
+        MapEditorTitle.Text = Localizer.T("MapEditor.Title");
+        MapLayersHeading.Text = Localizer.T("MapEditor.Layers");
+        MapAddHeading.Text = Localizer.T("MapEditor.AddMap");
+        MapNameLabel.Text = Localizer.T("MapEditor.MapName");
+        MapImageLabel.Text = Localizer.T("MapEditor.MapImage");
+        MapBrowseButton.Content = Localizer.T("MapEditor.Browse");
+        MapAddButton.Content = Localizer.T("MapEditor.Add");
+        MapRefreshButton.Content = Localizer.T("MapEditor.Refresh");
+        MapToggleButton.Content = Localizer.T("MapEditor.Toggle");
+        MapAutoLayoutButton.Content = Localizer.T("MapEditor.AutoLayout");
+        MapDeleteButton.Content = Localizer.T("MapEditor.Delete");
+        MapScaleLabel.Text = Localizer.T("MapEditor.Scale");
+        MapApplyScaleButton.Content = Localizer.T("MapEditor.ApplyScale");
+        MapShowHeading.Text = Localizer.T("MapEditor.ShowLayers");
+        MapLayerCamerasCheck.Content = Localizer.T("MapEditor.ShowCameras");
+        MapLayerIoCheck.Content = Localizer.T("MapEditor.ShowIo");
+        MapPinHeading.Text = Localizer.T("MapEditor.AddPin");
+        MapPinKindLabel.Text = Localizer.T("MapEditor.Kind");
+        MapPinDeviceLabel.Text = Localizer.T("MapEditor.Device");
+        MapPlacePinButton.Content = Localizer.T("MapEditor.Place");
+        MapPinPropsHeading.Text = Localizer.T("MapEditor.PinProps");
+        MapPinAngleLabel.Text = Localizer.T("MapEditor.Angle");
+        MapPinDepthLabel.Text = Localizer.T("MapEditor.Depth");
+        MapApplyGeometryButton.Content = Localizer.T("MapEditor.ApplyGeometry");
+        MapDeletePinButton.Content = Localizer.T("MapEditor.DeletePin");
+        MapPinListHeading.Text = Localizer.T("MapEditor.PinList");
+        MapColName.Header = Localizer.T("MapEditor.ColName");
+        MapColSize.Header = Localizer.T("MapEditor.ColSize");
+        MapColEnabled.Header = Localizer.T("MapEditor.ColEnabled");
+        MapPinColType.Header = Localizer.T("MapEditor.ColType");
+        MapPinColName.Header = Localizer.T("MapEditor.ColName");
+        MapPinColPosition.Header = Localizer.T("MapEditor.ColPosition");
+        MapPinColEnabled.Header = Localizer.T("MapEditor.ColEnabled");
+        MapEditorHint.Text = Localizer.T("MapEditor.Hint");
+        CloseButton.ToolTip = Localizer.T("MapEditor.CloseTip");
+    }
+
+    private MapRecord? SelectedMap =>
+        MapMapsList.SelectedItem is MapRow r ? _maps.GetMap(r.Id) : null;
+
+    private void Report(string text) => MapEditorReport.Text = text;
+
+    private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
+
+    private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Close();
+        }
+    }
+
+    private void ReloadMaps()
+    {
+        var previous = MapMapsList.SelectedItem is MapRow r ? r.Id : (int?)null;
+        MapMapsList.ItemsSource = _maps.ListMaps()
+            .Select(m => new MapRow(
+                m.Id,
+                m.Name,
+                $"{m.Width}×{m.Height}",
+                m.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled")))
+            .ToList();
+        if (previous is int pid && MapMapsList.ItemsSource is IEnumerable<MapRow> rows)
+        {
+            MapMapsList.SelectedItem = rows.FirstOrDefault(x => x.Id == pid);
+        }
+
+        ReloadMapPins();
+    }
+
+    private void OnMapSelectionChanged(object sender, SelectionChangedEventArgs e) => ReloadMapPins();
+
+    private void OnMapRefreshClicked(object sender, RoutedEventArgs e) => ReloadMaps();
+
+    private void ReloadMapPins()
+    {
+        ReloadMapPinChannelCombo();
+        ClearEditorDots();
+
+        if (MapPinList != null) MapPinList.ItemsSource = null;
+        var map = SelectedMap;
+        if (map is null)
+        {
+            _mapPinBitmap = null;
+            _mapPinImageW = 0;
+            _mapPinImageH = 0;
+            MapPinImage.Source = null;
+            MapPinCanvas.Width = 0;
+            MapPinCanvas.Height = 0;
+            MapPinImage.Stretch = Stretch.None;
+            return;
+        }
+
+        BitmapImage bitmap;
+        try
+        {
+            bitmap = LoadBitmap(map.ImagePath);
+        }
+        catch (Exception ex)
+        {
+            Report(string.Format(Localizer.T("Settings.MapLoadFailed"), ex.Message));
+            return;
+        }
+
+        if (MapScaleBox != null)
+        {
+            MapScaleBox.Text = map.ScaleMPerPx.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        _mapPinImageW = bitmap.PixelWidth;
+        _mapPinImageH = bitmap.PixelHeight;
+        _mapPinBitmap = bitmap;
+
+        ApplyMapPinFit();
+
+        var cameras = new ChannelRepository(_store).List().ToDictionary(c => c.Id, c => c.Name);
+        var ios = _io.ListChannels().ToDictionary(c => c.Id, c => c.Name);
+
+        MapPinList!.ItemsSource = _maps.ListDevices(map.Id)
+            .Select(p => new MapPinRow(
+                p.Id,
+                p.DeviceType,
+                p.ChannelId,
+                $"({p.X:0.00}, {p.Y:0.00})",
+                p.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
+                (p.DeviceType?.ToLowerInvariant() == "camera")
+                    ? (cameras.TryGetValue(p.ChannelId, out var cn) ? cn : string.Format(Localizer.T("Settings.MapChannelFallback"), p.ChannelId))
+                    : (ios.TryGetValue(p.ChannelId, out var ioName) ? ioName : $"IO #{p.ChannelId}")))
+            .ToList();
+
+        CreateMapPinDots(map.Id);
+        LayoutMapPins();
+    }
+
+    private void ClearEditorDots()
+    {
+        for (int i = MapPinCanvas.Children.Count - 1; i >= 0; i--)
+        {
+            var c = MapPinCanvas.Children[i];
+            if (c is Ellipse el && el.Tag is string s && s.StartsWith("md:", StringComparison.Ordinal))
+            {
+                try { MapPinCanvas.Children.RemoveAt(i); } catch { }
+            }
+        }
+    }
+
+    /// <summary>讓整張平面圖剛好塞進編輯畫布（等比、不放大超過 2 倍），並重排圖釘。</summary>
+    private void ApplyMapPinFit()
+    {
+        if (_mapPinBitmap is null || _mapPinImageW <= 0 || _mapPinImageH <= 0)
+        {
+            return;
+        }
+
+        MapPinImage.Source = _mapPinBitmap;
+        var vw = MapPinScroll?.ViewportWidth ?? 0;
+        var vh = MapPinScroll?.ViewportHeight ?? 0;
+        if (vw < 32 && MapPinScroll is { ActualWidth: > 32 })
+        {
+            vw = MapPinScroll.ActualWidth - 4;
+        }
+        if (vh < 32 && MapPinScroll is { ActualHeight: > 32 })
+        {
+            vh = MapPinScroll.ActualHeight - 4;
+        }
+
+        var scale = _zoom;
+        if (vw >= 32 && vh >= 32)
+        {
+            var fit = Math.Clamp(Math.Min((vw - 2) / _mapPinImageW, (vh - 2) / _mapPinImageH), 0.02, 1.0);
+            // _zoom 是「相對整張可見」的倍率：1＝整張可見，最大 8 倍（再大只是模糊）。
+            scale = Math.Clamp(fit * _zoom, 0.02, 8.0);
+        }
+
+        MapPinCanvas.Width = _mapPinImageW * scale;
+        MapPinCanvas.Height = _mapPinImageH * scale;
+        MapPinImage.Stretch = Stretch.Fill;
+        MapPinImage.Width = MapPinCanvas.Width;
+        MapPinImage.Height = MapPinCanvas.Height;
+        Canvas.SetLeft(MapPinImage, 0);
+        Canvas.SetTop(MapPinImage, 0);
+        Canvas.SetZIndex(MapPinImage, 0);
+        LayoutMapPins();
+    }
+
+    private void LayoutMapPins()
+    {
+        var w = MapPinCanvas.Width;
+        var h = MapPinCanvas.Height;
+        if (w <= 0 || h <= 0 || SelectedMap is not { } map)
+        {
+            return;
+        }
+
+        var positions = _maps.ListDevices(map.Id).ToDictionary(p => p.Id);
+        foreach (var child in MapPinCanvas.Children.OfType<Ellipse>())
+        {
+            if (child.Tag is not string tag || !tag.StartsWith("md:", StringComparison.Ordinal)
+                || !int.TryParse(tag.AsSpan("md:".Length), out var id)
+                || !positions.TryGetValue(id, out var device))
+            {
+                continue;
+            }
+
+            Canvas.SetLeft(child, Math.Clamp(device.X, 0, 1) * w - child.Width / 2);
+            Canvas.SetTop(child, Math.Clamp(device.Y, 0, 1) * h - child.Height / 2);
+        }
+    }
+
+    private void CreateMapPinDots(int mapId)
+    {
+        foreach (var p in _maps.ListDevices(mapId))
+        {
+            var dt = p.DeviceType?.ToLowerInvariant() ?? "camera";
+            var visible = dt == "camera" ? _showCameras : _showIo;
+            var dot = new Ellipse
+            {
+                Width = 20,
+                Height = 20,
+                Fill = dt == "camera"
+                    ? new SolidColorBrush(Color.FromRgb(52, 211, 153))
+                    : (dt == "di" ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : new SolidColorBrush(Color.FromRgb(245, 158, 11))),
+                Stroke = Brushes.White,
+                StrokeThickness = 3,
+                Tag = $"md:{p.Id}",
+                ToolTip = $"{p.DeviceType} #{p.ChannelId} ({p.X:0.00}, {p.Y:0.00})",
+                Visibility = visible ? Visibility.Visible : Visibility.Collapsed,
+                IsHitTestVisible = visible,
+                Opacity = p.Enabled ? 1.0 : 0.7
+            };
+            Canvas.SetZIndex(dot, 50000);
+            dot.MouseLeftButtonDown += OnMapPinDragStart;
+            dot.MouseMove += OnMapPinDragMove;
+            dot.MouseLeftButtonUp += OnMapPinDragEnd;
+            MapPinCanvas.Children.Add(dot);
+        }
+    }
+
+    private void OnLayerFilterChanged(object sender, RoutedEventArgs e)
+    {
+        _showCameras = MapLayerCamerasCheck.IsChecked == true;
+        _showIo = MapLayerIoCheck.IsChecked == true;
+        foreach (var child in MapPinCanvas.Children.OfType<Ellipse>())
+        {
+            if (child.Tag is not string tag || !tag.StartsWith("md:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var isCamera = (child.Fill is SolidColorBrush sc) && sc.Color == Color.FromRgb(52, 211, 153);
+            var visible = isCamera ? _showCameras : _showIo;
+            child.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            child.IsHitTestVisible = visible;
+        }
+    }
+
+    private string PinKind()
+        => (MapPinKindCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "camera";
+
+    private void OnMapPinKindChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // 換圖層等於換一組設備，保留舊選取沒有意義（camera id 與 io id 會撞號）。
+        try { ReloadMapPinChannelCombo(keepSelection: false); } catch { }
+        MapPinHelpText.Text = Localizer.T("Settings.MapPinEditHint");
+    }
+
+    private void ReloadMapPinChannelCombo(bool keepSelection = true)
+    {
+        var previous = keepSelection && (MapPinChannelCombo.SelectedItem as ComboBoxItem)?.Tag is int prevId
+            ? prevId
+            : (int?)null;
+
+        var kind = PinKind();
+        var placed = new HashSet<(string Type, int Id)>();
+        if (SelectedMap is { } map)
+        {
+            foreach (var p in _maps.ListDevices(map.Id))
+            {
+                placed.Add((p.DeviceType.ToLowerInvariant(), p.ChannelId));
+            }
+        }
+
+        var suffix = Localizer.T("Settings.MapAlreadyPlaced");
+        MapPinChannelCombo.Items.Clear();
+        foreach (var (type, id, name) in PlaceableDevices(kind))
+        {
+            var isPlaced = placed.Contains((type, id));
+            MapPinChannelCombo.Items.Add(new ComboBoxItem
+            {
+                Content = isPlaced ? $"{name}（#{id}）{suffix}" : $"{name}（#{id}）",
+                Tag = id,
+                IsEnabled = !isPlaced,
+            });
+        }
+
+        // 先找回原本選取的那一台，其次退而求其次選第一個還能放的；全都放過就讓清單停在
+        // 第一個（停用）項目並關掉放置鈕，避免操作員按了只得到「重複新增」的例外訊息。
+        var items = MapPinChannelCombo.Items.OfType<ComboBoxItem>().ToList();
+        MapPinChannelCombo.SelectedItem =
+            items.FirstOrDefault(i => i.IsEnabled && i.Tag is int id && id == previous)
+            ?? items.FirstOrDefault(i => i.IsEnabled)
+            ?? items.FirstOrDefault();
+
+        MapPlacePinButton.IsEnabled = MapPinChannelCombo.SelectedItem is ComboBoxItem { IsEnabled: true };
+    }
+
+    private void OnMapPlacePinClicked(object sender, RoutedEventArgs e)
+    {
+        MapPinCanvas.Cursor = System.Windows.Input.Cursors.Cross;
+        try { ReloadMapPinChannelCombo(); } catch { }
+        MapPinHelpText.Text = Localizer.T("Settings.MapPinReadyHint");
+    }
+
+    /// <summary>列出目前圖層可放置的設備（型別、頻道 id、顯示名稱）。</summary>
+    private IEnumerable<(string Type, int Id, string Name)> PlaceableDevices(string kind)
+    {
+        if (kind == "camera")
+        {
+            foreach (var c in new ChannelRepository(_store).List())
+            {
+                yield return ("camera", c.Id, $"{Localizer.T("Settings.MapPinKindCamera")} {c.Name}");
+            }
+
+            yield break;
+        }
+
+        var modules = _io.ListDevices().ToDictionary(d => d.Id, d => d.Name);
+        foreach (var c in _io.ListChannels())
+        {
+            var direction = c.Direction?.ToLowerInvariant() ?? "di";
+            if (kind != "io" && direction != kind)
+            {
+                continue;
+            }
+
+            var label = direction == "do"
+                ? Localizer.T("Settings.MapPinKindDo")
+                : Localizer.T("Settings.MapPinKindDi");
+
+            // 帶模組名：ADAM 的通道名是 DI 1／DO 1，兩顆模組的同號接點會在下拉裡變成
+            // 兩個看不出差別的選項，而放到地圖上的圖釘也分不出來。
+            var module = modules.GetValueOrDefault(c.DeviceId);
+            yield return (direction, c.Id, $"{label} {IoContactLabel.ModuleChannel(c.Name, module, c.DeviceId)}");
+        }
+    }
+
+    private void OnMapBrowseClicked(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = Localizer.T("Settings.MapFileFilter"),
+            Title = Localizer.T("Settings.MapFileDialogTitle"),
+        };
+        if (dlg.ShowDialog(this) == true)
+        {
+            MapImageBox.Text = dlg.FileName;
+        }
+    }
+
+    private void OnMapAddClicked(object sender, RoutedEventArgs e)
+    {
+        var name = string.IsNullOrWhiteSpace(MapNameBox.Text) ? Localizer.T("Settings.MapDefaultName") : MapNameBox.Text.Trim();
+        var source = MapImageBox.Text.Trim();
+        if (source.Length == 0)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = Localizer.T("Settings.MapFileFilter"),
+                Title = Localizer.T("Settings.MapFileDialogTitle"),
+            };
+            if (dlg.ShowDialog(this) == true)
+            {
+                source = dlg.FileName;
+                MapImageBox.Text = source;
+            }
+            else
+            {
+                Report(Localizer.T("Settings.MapNameImageRequired"));
+                return;
+            }
+        }
+
+        if (!File.Exists(source))
+        {
+            Report(string.Format(Localizer.T("Settings.MapImageMissing"), source));
+            return;
+        }
+
+        BitmapImage bitmap;
+        try
+        {
+            bitmap = LoadBitmap(source);
+        }
+        catch (Exception ex)
+        {
+            Report(string.Format(Localizer.T("Settings.MapImageUnreadable"), ex.Message));
+            return;
+        }
+
+        Directory.CreateDirectory(_mapsRoot);
+        var ext = System.IO.Path.GetExtension(source);
+        if (ext.Length == 0)
+        {
+            ext = ".png";
+        }
+
+        var target = System.IO.Path.Combine(_mapsRoot, $"map-{Guid.NewGuid():N}{ext}");
+        File.Copy(source, target, overwrite: true);
+
+        _maps.AddMap(name, target, bitmap.PixelWidth, bitmap.PixelHeight, sortOrder: _maps.ListMaps().Count);
+        MapNameBox.Clear();
+        MapImageBox.Clear();
+        Report(string.Format(Localizer.T("Settings.MapAdded"), name, bitmap.PixelWidth, bitmap.PixelHeight));
+        ReloadMaps();
+    }
+
+    private void OnMapToggleClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        _maps.SetMapEnabled(map.Id, !map.Enabled);
+        ReloadMaps();
+    }
+
+    private void OnMapDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        _maps.DeleteMap(map.Id);
+        Report(string.Format(Localizer.T("Settings.MapDeleted"), map.Name));
+        ReloadMaps();
+    }
+
+    private void OnMapApplyScaleClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        if (!double.TryParse(MapScaleBox.Text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var scale) || scale < 0)
+        {
+            Report(Localizer.T("Settings.MapScaleInvalid"));
+            return;
+        }
+
+        try
+        {
+            _maps.SetMapScale(map.Id, scale);
+            Report(scale > 0
+                ? string.Format(Localizer.T("Settings.MapScaleSet"), map.Name, MapGeometry.ScaleLabel(scale))
+                : string.Format(Localizer.T("Settings.MapScaleCleared"), map.Name));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            Report(ex.Message);
+        }
+
+        ReloadMaps();
+    }
+
+    private void OnMapAutoLayoutClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        var pins = _maps.ListDevices(map.Id).ToList();
+        if (pins.Count == 0)
+        {
+            Report(Localizer.T("Settings.MapLayoutNone"));
+            return;
+        }
+
+        var placements = MapLayout.Resolve(
+            pins.Select(d => new MapLayout.Pin(d.Id, d.X, d.Y)).ToList());
+        var byId = placements.ToDictionary(p => p.Id);
+        foreach (var d in pins)
+        {
+            if (!byId.TryGetValue(d.Id, out var placed)) continue;
+            try { _maps.SetDevicePosition(d.Id, placed.X, placed.Y); } catch { }
+        }
+
+        ReloadMapPins();
+        Report(string.Format(Localizer.T("Settings.MapLayoutDone"), placements.Count));
+    }
+
+    private void OnMapPinSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MapPinList.SelectedItem is not MapPinRow row)
+        {
+            return;
+        }
+
+        var dev = _maps.GetDevice(row.Id);
+        if (dev is null)
+        {
+            return;
+        }
+
+        MapPinAngleBox.Text = dev.Angle.ToString("0.###", CultureInfo.InvariantCulture);
+        MapPinFovBox.Text = dev.FovDeg.ToString("0.###", CultureInfo.InvariantCulture);
+        MapPinDepthBox.Text = dev.FovDepth.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    private void OnMapApplyGeometryClicked(object sender, RoutedEventArgs e)
+    {
+        if (MapPinList.SelectedItem is not MapPinRow row)
+        {
+            Report(Localizer.T("Settings.SelectPinFirst"));
+            return;
+        }
+
+        if (!TryReadGeometry(out var angle, out var fovDeg, out var fovDepth))
+        {
+            return;
+        }
+
+        try
+        {
+            _maps.UpdateDeviceGeometry(row.Id, angle, fovDeg, fovDepth);
+            Report(string.Format(Localizer.T("Settings.MapGeometryUpdated"), row.DeviceType, row.ChannelId, angle, fovDeg, fovDepth, MapGeometry.Bearing(angle)));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            Report(ex.Message);
+        }
+
+        ReloadMapPins();
+    }
+
+    private bool TryReadGeometry(out double angle, out double fovDeg, out double fovDepth)
+    {
+        angle = 0;
+        fovDeg = 90;
+        fovDepth = 3;
+        if (!TryParseBox(MapPinAngleBox, out angle) ||
+            !TryParseBox(MapPinFovBox, out fovDeg) ||
+            !TryParseBox(MapPinDepthBox, out fovDepth))
+        {
+            Report(Localizer.T("Settings.MapGeometryNumeric"));
+            return false;
+        }
+
+        try
+        {
+            angle = MapGeometry.ValidateGeometry(angle, fovDeg, fovDepth);
+            return true;
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            Report(ex.Message);
+            return false;
+        }
+    }
+
+    private static bool TryParseBox(TextBox box, out double value)
+        => double.TryParse(box.Text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+           || double.TryParse(box.Text?.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out value);
+
+    private void OnMapPinCanvasClick(object sender, MouseButtonEventArgs e)
+    {
+        var src = e.OriginalSource;
+        if (src is Ellipse)
+        {
+            return;
+        }
+        if (src is FrameworkElement fe && fe.Tag is string t && t.StartsWith("md:", StringComparison.Ordinal))
+        {
+            return;
+        }
+        e.Handled = true;
+
+        var map = SelectedMap;
+        if (map is null)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        // 這裡刻意不再重建設備清單。舊版每次點地圖都呼叫 ReloadMapPinChannelCombo()，而它
+        // 會把 SelectedIndex 重設成 0——操作員選好的攝影機在點下去的瞬間被換成第一台。
+        if (MapPinChannelCombo.SelectedItem is not ComboBoxItem { IsEnabled: true, Tag: int channelId })
+        {
+            Report(MapPinChannelCombo.Items.OfType<ComboBoxItem>().Any(i => i.IsEnabled)
+                ? Localizer.T("Settings.MapNoChannel")
+                : Localizer.T("Settings.MapPinDuplicate"));
+            return;
+        }
+
+        var kind = PinKind();
+        double angle = 0, fovDeg = 90, fovDepth = 3;
+        try { angle = MapGeometry.ValidateGeometry(0, 90, 3); } catch { angle = 0; }
+
+        if (MapPinCanvas.Width <= 0 || MapPinCanvas.Height <= 0)
+        {
+            return;
+        }
+
+        var pos = e.GetPosition(MapPinCanvas);
+        var x = Math.Clamp(pos.X / MapPinCanvas.Width, 0, 1);
+        var y = Math.Clamp(pos.Y / MapPinCanvas.Height, 0, 1);
+
+        try
+        {
+            _maps.AddDevice(map.Id, kind, channelId, x, y, angle, fovDeg, fovDepth);
+            Report(string.Format(Localizer.T("Settings.MapPinPlaced"), kind, channelId, x, y));
+        }
+        catch (Exception ex)
+        {
+            Report(string.Format(Localizer.T("Settings.MapPinPlaceFailed"), ex.Message));
+        }
+
+        try { ReloadMapPins(); } catch { }
+    }
+
+    private void OnMapPinDragStart(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Ellipse dot || dot.Tag is not string tag || !tag.StartsWith("md:", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _dragPin = dot;
+        dot.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnMapPinDragMove(object sender, MouseEventArgs e)
+    {
+        if (_dragPin is not Ellipse dot || !dot.IsMouseCaptured)
+        {
+            return;
+        }
+
+        var pos = e.GetPosition(MapPinCanvas);
+        Canvas.SetLeft(dot, pos.X - dot.Width / 2);
+        Canvas.SetTop(dot, pos.Y - dot.Height / 2);
+        e.Handled = true;
+    }
+
+    private void OnMapPinDragEnd(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragPin is not Ellipse dot || dot.Tag is not string tag || !tag.StartsWith("md:", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (dot.IsMouseCaptured)
+        {
+            dot.ReleaseMouseCapture();
+        }
+
+        _dragPin = null;
+        if (MapPinCanvas.Width <= 0 || MapPinCanvas.Height <= 0)
+        {
+            return;
+        }
+
+        var id = int.Parse(tag.AsSpan("md:".Length));
+        var pos = e.GetPosition(MapPinCanvas);
+        _maps.SetDevicePosition(id, Math.Clamp(pos.X / MapPinCanvas.Width, 0, 1), Math.Clamp(pos.Y / MapPinCanvas.Height, 0, 1));
+        Report(string.Format(Localizer.T("Settings.MapPinMoved"), pos.X / MapPinCanvas.Width, pos.Y / MapPinCanvas.Height));
+        try { ReloadMapPins(); } catch { }
+    }
+
+    private void OnMapDeletePinClicked(object sender, RoutedEventArgs e)
+    {
+        if (MapPinList.SelectedItem is not MapPinRow row)
+        {
+            Report(Localizer.T("Settings.SelectPinFirst"));
+            return;
+        }
+
+        _maps.DeleteDevice(row.Id);
+        Report(string.Format(Localizer.T("Settings.MapPinDeleted"), row.DeviceType, row.ChannelId));
+        ReloadMapPins();
+    }
+
+    /// <summary>滾輪縮放：以「整張可見」為 1 倍的相對倍率，放大不超過 8 倍。</summary>
+    private void OnEditorScrollWheel(object sender, MouseWheelEventArgs e)
+    {
+        _zoom = Math.Clamp(_zoom * (e.Delta > 0 ? 1.2 : 1 / 1.2), 1.0, 8.0);
+        ApplyMapPinFit();
+        e.Handled = true;
+    }
+
+    private static BitmapImage LoadBitmap(string path)
+    {
+        var bi = new BitmapImage();
+        bi.BeginInit();
+        bi.UriSource = new Uri(path, UriKind.RelativeOrAbsolute);
+        bi.CacheOption = BitmapCacheOption.OnLoad;
+        bi.EndInit();
+        return bi;
+    }
+}

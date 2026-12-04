@@ -10,8 +10,8 @@ namespace HeliVMS.App.Tests;
 /// </summary>
 public sealed class MapAutoLayoutContractTests
 {
-    private const string SettingsCode = "src/HeliVMS.App/SettingsWindow.xaml.cs";
-    private const string SettingsXaml = "src/HeliVMS.App/SettingsWindow.xaml";
+    private const string SettingsCode = "src/HeliVMS.App/MapEditorWindow.xaml.cs";
+    private const string SettingsXaml = "src/HeliVMS.App/MapEditorWindow.xaml";
 
     [Fact]
     public void 設定中心地圖頁有自動布局按鈕且綁定()

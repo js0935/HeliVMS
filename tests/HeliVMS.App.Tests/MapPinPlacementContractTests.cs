@@ -10,7 +10,7 @@ namespace HeliVMS.App.Tests;
 /// </summary>
 public sealed class MapPinPlacementContractTests
 {
-    private const string SettingsCode = "src/HeliVMS.App/SettingsWindow.xaml.cs";
+    private const string SettingsCode = "src/HeliVMS.App/MapEditorWindow.xaml.cs";
     private const string MapCode = "src/HeliVMS.App/MapWindow.xaml.cs";
 
     /// <summary>點擊地圖時不可再重建設備清單；重建等於把使用者的選擇丟掉。</summary>
@@ -198,7 +198,9 @@ public sealed class MapPinPlacementContractTests
     [Fact]
     public void 設定頁的平面圖編輯畫面會縮放至整張可見()
     {
-        var xaml = SourceContract.Read("src/HeliVMS.App/SettingsWindow.xaml");
+        // 編輯器已整窗重排（MapEditorWindow）：畫布吃掉主畫面的其餘全部，
+        // 這條跟著搬過來——縮放與圖釘用顯示尺寸換算的契約不變。
+        var xaml = SourceContract.Read("src/HeliVMS.App/MapEditorWindow.xaml");
         Assert.Contains("x:Name=\"MapPinScroll\"", xaml);
 
         var code = SourceContract.Read(SettingsCode);

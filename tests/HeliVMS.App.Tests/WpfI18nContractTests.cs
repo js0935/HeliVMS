@@ -14,6 +14,7 @@ public sealed class WpfI18nContractTests
     [
         ["SigningKeysWindow", "src/HeliVMS.App/SigningKeysWindow.xaml", "src/HeliVMS.App/SigningKeysWindow.xaml.cs", new[] { "Signing" }],
         ["MapWindow", "src/HeliVMS.App/MapWindow.xaml", "src/HeliVMS.App/MapWindow.xaml.cs", new[] { "Map" }],
+        ["MapEditorWindow", "src/HeliVMS.App/MapEditorWindow.xaml", "src/HeliVMS.App/MapEditorWindow.xaml.cs", new[] { "MapEditor" }],
         ["LiveWindow", "src/HeliVMS.App/LiveWindow.xaml", "src/HeliVMS.App/LiveWindow.xaml.cs", new[] { "Live" }],
         ["NotificationLogWindow", "src/HeliVMS.App/NotificationLogWindow.xaml", "src/HeliVMS.App/NotificationLogWindow.xaml.cs", new[] { "NotifyLog" }],
         ["AuditLogWindow", "src/HeliVMS.App/AuditLogWindow.xaml", "src/HeliVMS.App/AuditLogWindow.xaml.cs", new[] { "Audit" }],

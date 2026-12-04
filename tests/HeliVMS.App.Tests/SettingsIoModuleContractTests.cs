@@ -1,4 +1,4 @@
-using HeliVMS.Storage;
+﻿using HeliVMS.Storage;
 
 namespace HeliVMS.App.Tests;
 
@@ -121,7 +121,7 @@ public sealed class SettingsIoModuleContractTests
             SourceContract.Read("src/HeliVMS.App/MapWindow.xaml.cs"));
         Assert.Contains(
             "IoContactLabel.ModuleChannel(",
-            SourceContract.Read(Code));
+            SourceContract.Read("src/HeliVMS.App/MapEditorWindow.xaml.cs"));
     }
 
     [Fact]
