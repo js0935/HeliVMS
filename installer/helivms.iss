@@ -68,6 +68,10 @@ Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""HeliVMS Web
 ; 沒有這條規則時 Windows 防火牆常常吞掉回應，精靈的「搜尋」永遠是空的，
 ; 操作員只好逐台打 IP——正是這條規則要避免的。
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""HeliVMS ONVIF Discovery (UDP 3702)"" dir=in action=allow protocol=UDP localport=3702"; Flags: runhidden; Check: IsAdminInstallMode
+; QCC 相容層（NEMO／回放／即時影像）的埠（qctek.compat.port 預設 5170）：沒有這條規則時
+; 遠端 CMS 連得到 Web 卻連不到相容層——實測 2026-12-05：192.168.1.153 的 80/443 開、
+; 5170 也通（有手動規則），5171 逾時。埠之後在設定中心改的話規則要自己跟著改。
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""HeliVMS QCC Compat (TCP 5170)"" dir=in action=allow protocol=TCP localport=5170"; Flags: runhidden; Check: IsAdminInstallMode
 ; 內建 TightVNC（GPL）供 QCC 遠端主機連線。隨安裝包部署；安裝失敗不阻斷 HeliVMS。
 ; 使用隨包解開的 TightVNC 檔案安裝/設定服務（5555、防火牆、允許連線），避免 msiexec 靜默安裝卡住。
 ; 安裝程式預設要求管理員權限（雙擊會跳 UAC），確保服務/登錄/防火牆可正確設定。
@@ -77,6 +81,7 @@ Filename: "{app}\HeliVMS.App.exe"; Description: "Launch {#AppName}"; Flags: nowa
 [UninstallRun]
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""HeliVMS Web Console (TCP 5080)"""; Flags: runhidden; RunOnceId: "DelFirewall"
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""HeliVMS ONVIF Discovery (UDP 3702)"""; Flags: runhidden; RunOnceId: "DelDiscoveryRule"
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""HeliVMS QCC Compat (TCP 5170)"""; Flags: runhidden; RunOnceId: "DelQccRule"
 
 
 [Code]
