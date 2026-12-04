@@ -19,10 +19,15 @@ namespace HeliVMS.Recording.Tests;
 ///
 /// 最重要的兩條保證：正常結束的檔案一定要有正確的 SHA-256 且索引為 final；
 /// ffmpeg 失敗時絕不能留下正式檔或 final 索引（否則時間軸會出現打不開的片段）。
+///
+/// 放在 <see cref="RecordingIoCollection"/>：這一類會用預設探測去跑真的 ffprobe
+/// （成功收尾與「硬砍後收成正式檔」兩條路），而同一專案的
+/// 「高倍速會追上排程而不是被Delay粒度綁住」只有 250ms 預算——兩者並行時後者會紅在
+/// 332ms／578ms（實測），正是 AGENTS.md 記的那個形狀。
 /// </summary>
+[Collection(RecordingIoCollection.Name)]
 public sealed class SegmentRecorderTests : IDisposable
-{
-    private const string RtspUrl = "rtsp://example.invalid/live";
+{    private const string RtspUrl = "rtsp://example.invalid/live";
     private const int SegmentSeconds = 42;
 
     private readonly string _dbPath;
@@ -432,11 +437,12 @@ public sealed class SegmentRecorderTests : IDisposable
     }
 
     /// <summary>
-    /// 收尾請求逾時（ffmpeg 卡在攝影機或慢磁碟）時仍然要結束，而且不能把被硬砍的半截檔
-    /// 當成可回放的正式段。
+    /// 收尾請求逾時（ffmpeg 卡在攝影機或慢磁碟）時仍然要結束，而且不能把「裡面沒有可播畫面」
+    /// 的半截檔當成可回放的正式段。
     ///
-    /// 被砍掉的檔案尾端可能缺一個 fragment，改名成 final 之後播放器會「看得到、播到一半卡住」；
-    /// 索引對帳也無從發現，因為檔案確實存在。寧可記一筆 corrupt，也不要給操作員一段假錄影。
+    /// 判準是 ffprobe 說不說得出長度，不是檔案大小：連不上攝影機時 ffmpeg 也會留下一個非零
+    /// 檔案（實測 28 bytes 的 <c>ftyp</c>），照大小收下去會在時間軸上留一段點不開的錄影，
+    /// 而索引對帳無從發現，因為檔案確實存在。寧可記一筆 corrupt，也不要給操作員一段假錄影。
     /// </summary>
     [Fact]
     public async Task 收尾請求被忽略時會強制結束ffmpeg且不留下半截正式檔()
@@ -463,7 +469,11 @@ public sealed class SegmentRecorderTests : IDisposable
             _segments,
             factory,
             _ => string.Empty,
-            gracefulStopTimeout: TimeSpan.FromMilliseconds(200));
+            gracefulStopTimeout: TimeSpan.FromMilliseconds(200),
+            // 「裡面沒有可播畫面」用注入的探測代表：否則這條測試會為了一個假檔案去跑真的
+            // ffprobe，而同專案的 `高倍速會追上排程而不是被Delay粒度綁住` 對額外行程很敏感
+            // （AGENTS.md 的實測：多一個會碰真實行程的測試類就讓它紅在 332ms／上限 250ms）。
+            probeDuration: _ => null);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
         await WaitUntilAsync(() => factory.Processes.Count >= 2);
@@ -476,6 +486,214 @@ public sealed class SegmentRecorderTests : IDisposable
 
         Assert.Single(_segments.ListAllFinal());
         Assert.Empty(Directory.GetFiles(_recordingsRoot, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    /// <summary>
+    /// 停滯被硬砍的段，只要檔案裡還有可播的畫面就必須收成正式檔，而不是連同索引一起丟掉。
+    ///
+    /// 現場症狀：攝影機串流停頓（畫面不再進來）時，ffmpeg 卡在讀 RTSP socket 上讀不到收尾
+    /// 請求，逾時後只能硬砍。舊行為是「砍掉就整段丟棄」，停頓前已經錄好的幾分鐘畫面因此
+    /// 連索引一起消失——2026-12-04 實測攝影機05／11／12 一天就有數十段 corrupt，時間軸上
+    /// 是整片空白，而磁碟上那些 <c>.tmp</c> 其實播得出來：fMP4（<c>frag_keyframe+empty_moov</c>）
+    /// 每寫完一個 fragment 就是完整可讀單位，被砍掉的只有最後那個沒寫完的。
+    /// 這裡用「ffprobe 說得出 42 秒」代表「檔案裡有畫面」。
+    /// </summary>
+    [Fact]
+    public async Task 停滯被硬砍的段只要還有可播畫面就收成正式檔()
+    {
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            var process = new FakeProcess(psi, exitCode: 0);
+            if (index == 0)
+            {
+                process.ProduceAndExit();
+            }
+            else if (index == 1)
+            {
+                // 真的 ffmpeg 被砍之前已經寫了好幾分鐘的畫面。
+                process.WritePartialOutput();
+                process.IgnoreQuit = true;
+            }
+            else
+            {
+                process.IgnoreQuit = true;
+            }
+
+            return process;
+        });
+
+        await using var recorder = new SegmentRecorder(
+            _segments,
+            factory,
+            _ => string.Empty,
+            gracefulStopTimeout: TimeSpan.FromMilliseconds(200),
+            probeDuration: _ => 42);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+        await WaitUntilAsync(() => factory.Processes.Count >= 2);
+
+        await recorder.StopAsync();
+
+        Assert.True(factory.Processes[1].KillCount >= 1, "收尾請求被忽略時仍必須硬砍");
+
+        // 被硬砍的那一段必須是第二個 final（而不是一筆 corrupt），段長取檔案自己的長度。
+        var rows = _segments.ListByRange(
+            _channelId,
+            "main",
+            DateTime.UtcNow.AddMinutes(-10),
+            DateTime.UtcNow.AddMinutes(10));
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, s => Assert.Equal(SegmentStatus.Final, s.Status));
+        Assert.All(rows, s => Assert.Equal(42d, s.DurationSec ?? 0, 3));
+        Assert.Empty(Directory.GetFiles(_recordingsRoot, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    /// <summary>
+    /// 被硬砍、但檔案裡沒有可播畫面時（連不上攝影機，只寫了 28 bytes 的容器標頭），
+    /// 仍然只能記 corrupt——這一條與上一條合起來才是完整的規則：收不收成正式檔由 ffprobe 決定，
+    /// 不是「被砍了就丟」也不是「有檔案就收」。
+    /// </summary>
+    [Fact]
+    public async Task 被硬砍的段沒有可播畫面時不會收成正式檔()
+    {
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            var process = new FakeProcess(psi, exitCode: 0);
+            if (index == 0)
+            {
+                process.ProduceAndExit();
+            }
+            else
+            {
+                process.WritePartialOutput();
+                process.IgnoreQuit = true;
+            }
+
+            return process;
+        });
+
+        await using var recorder = new SegmentRecorder(
+            _segments,
+            factory,
+            _ => string.Empty,
+            gracefulStopTimeout: TimeSpan.FromMilliseconds(200),
+            probeDuration: _ => null);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+        await WaitUntilAsync(() => factory.Processes.Count >= 2);
+
+        await recorder.StopAsync();
+
+        Assert.Single(_segments.ListAllFinal());
+
+        var rows = _segments.ListByRange(
+            _channelId,
+            "main",
+            DateTime.UtcNow.AddMinutes(-10),
+            DateTime.UtcNow.AddMinutes(10));
+        var corrupt = Assert.Single(rows, s => s.Status == SegmentStatus.Corrupt);
+
+        Assert.False(File.Exists(corrupt.FilePath));
+        Assert.Empty(Directory.GetFiles(_recordingsRoot, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    /// <summary>
+    /// 硬砍後的暫存檔要不要收成正式檔，唯一的判準是「ffprobe 說得出合理長度」。
+    /// 直接測這個判斷，是因為它只有兩種結果、但沒有執行期錯誤可看：收錯方向的症狀是
+    /// 時間軸上多一段點不開的錄影（收太寬），或停頓前的畫面全部消失（收太嚴）。
+    /// </summary>
+    [Fact]
+    public void 硬砍後的暫存檔要有可播長度才值得收成正式檔()
+    {
+        var path = Path.Combine(_recordingsRoot, "probe.mp4.tmp");
+        File.WriteAllBytes(path, [0x00, 0x01, 0x02]);
+
+        Assert.True(SegmentRecorder.CanAdoptKilledSegment(path, _ => 12.5));
+        Assert.False(SegmentRecorder.CanAdoptKilledSegment(path, _ => null));
+        Assert.False(SegmentRecorder.CanAdoptKilledSegment(path, _ => 0));
+        Assert.False(SegmentRecorder.CanAdoptKilledSegment(path, _ => 0.2));
+        Assert.False(SegmentRecorder.CanAdoptKilledSegment(path, _ => 90000));
+        Assert.False(SegmentRecorder.CanAdoptKilledSegment(path, _ => double.NaN));
+
+        File.Delete(path);
+        Assert.False(SegmentRecorder.CanAdoptKilledSegment(path, _ => 12.5));
+    }
+
+    /// <summary>
+    /// 上一次嘗試的「停滯」診斷不能蓋掉這一段真正的失敗原因。
+    ///
+    /// 實測 2026-12-04：攝影機06／12 的 <c>recording.stalled</c> 寫著「超過牆鐘上限 330s」，
+    /// 而同一筆的 ffmpeg 節錄是「Invalid data found（連不上）」——前者是上一個停滯段留下的
+    /// <see cref="SegmentRecorder.LastFailure"/>，留著就讓稽核把「連不上」寫成「停滯」，
+    /// 照著去查攝影機停頓會查錯方向。
+    /// </summary>
+    [Fact]
+    public async Task 上一次的停滯診斷不會蓋掉這一段的失敗原因()
+    {
+        var gate = new ManualResetEventSlim(false);
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            if (index == 0)
+            {
+                // 第一次嘗試：串流停滯，不理收尾請求 → 逾時被硬砍，診斷寫入「牆鐘上限」。
+                return new FakeProcess(psi, exitCode: 0) { IgnoreQuit = true };
+            }
+
+            if (index == 1)
+            {
+                // 第二次嘗試：連線直接被拒（現場是「Invalid data found」這一類）。
+                var refused = new FakeProcess(
+                    psi,
+                    exitCode: 1,
+                    stderr: "rtsp://cam/live: Connection refused\n");
+                refused.ProduceAndExit();
+                return refused;
+            }
+
+            // 之後停在原地：這一條只在意前兩次嘗試留下的兩列 corrupt。
+            gate.Wait(TimeSpan.FromSeconds(15));
+            return new FakeProcess(psi, exitCode: 0);
+        });
+
+        await using var recorder = new SegmentRecorder(
+            _segments,
+            factory,
+            _ => string.Empty,
+            gracefulStopTimeout: TimeSpan.FromMilliseconds(200),
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.Zero,
+            segmentOverrunGrace: TimeSpan.Zero);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 1);
+
+        try
+        {
+            await WaitUntilAsync(() => _segments.ListByRange(
+                _channelId,
+                "main",
+                DateTime.UtcNow.AddMinutes(-10),
+                DateTime.UtcNow.AddMinutes(10)).Count(s => s.Status == SegmentStatus.Corrupt) >= 2);
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        await recorder.StopAsync();
+
+        var corrupt = _segments.ListByRange(
+                _channelId,
+                "main",
+                DateTime.UtcNow.AddMinutes(-10),
+                DateTime.UtcNow.AddMinutes(10))
+            .Where(s => s.Status == SegmentStatus.Corrupt)
+            .OrderBy(s => s.Id)
+            .ToList();
+
+        Assert.Equal(2, corrupt.Count);
+        Assert.Contains("牆鐘上限", corrupt[0].FailureReason);
+        Assert.Equal("rtsp://cam/live: Connection refused", corrupt[1].FailureReason);
     }
 
     /// <summary>
@@ -967,7 +1185,14 @@ public sealed class SegmentRecorderTests : IDisposable
             _segments, factory, _ => string.Empty, clock: clock, probeDuration: _ => null);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
-        await WaitUntilAsync(() => recorder.LastFailure is not null);
+
+        // 等「這一段已經收成 final」而不是等 LastFailure 出現：LastFailure 是在例外當下就寫的，
+        // 那時補救路徑（TryCompleteMovedSegment）還沒跑完，輪詢剛好停在那一刻就會看到仍在
+        // tmp 的列——這條測試因此在負載下偶爾紅在無關的地方（實測 5 次中有 2 次）。
+        await WaitUntilAsync(() => _segments.ListByRange(_channelId, "main", t.AddMinutes(-1), t.AddMinutes(30))
+            .Any(r => r.Status == SegmentStatus.Final && r.SizeBytes > 0));
+
+        Assert.NotNull(recorder.LastFailure);
 
         var rows = _segments.ListByRange(_channelId, "main", t.AddMinutes(-1), t.AddMinutes(30));
 

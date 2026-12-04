@@ -191,9 +191,33 @@ Notes that will save you time:
   10 minutes later. Every abnormal exit therefore eats the last recording with no
   visible error. `SegmentRecorder.StopAsync` now cancels, sends `q`
   (`IProcess.RequestQuit`), waits up to `DefaultGracefulStopTimeout`, and only then
-  kills — a killed segment is marked `corrupt` and never renamed to a final file.
-  Guarded by `停止時會請ffmpeg收尾並留下可回放的最後一段` and
-  `收尾請求被忽略時會強制結束ffmpeg且不留下半截正式檔`.
+  kills. **A killed segment is not automatically thrown away any more, and it is not
+  automatically adopted either — `ffprobe` decides** (`CanAdoptKilledSegment`). A
+  camera whose stream stalls leaves `-t` counting output time that never advances, so
+  the wall-clock cap (`SegmentOverrunGrace`) asks for `q` and the kill is what actually
+  ends it: measured 2026-12-04 on the live index, that path was discarding minutes of
+  real footage per event (攝影機05/11/12: 60/40/95 corrupt rows in 24 h) even though the
+  file was playable — the container is fMP4 (`frag_keyframe+empty_moov`), so every
+  finished fragment is a complete readable unit and only the last one is truncated
+  (measured: a copy of a live `.tmp` probed at 63.07 s / 945 packets, one `partial file`
+  at the tail). The gate is the probed length, never the file size: a camera that never
+  opened its input still leaves 28 bytes of `ftyp`＋empty `moov`, and adopting that puts
+  an unclickable block on the timeline. Guarded by
+  `停止時會請ffmpeg收尾並留下可回放的最後一段`,
+  `收尾請求被忽略時會強制結束ffmpeg且不留下半截正式檔`,
+  `停滯被硬砍的段只要還有可播畫面就收成正式檔`,
+  `被硬砍的段沒有可播畫面時不會收成正式檔` and
+  `硬砍後的暫存檔要有可播長度才值得收成正式檔`.
+  **`LastFailure` describes one attempt, so it must be cleared before it can name the
+  wrong cause.** It is only written by the overrun/kill paths, so it used to survive
+  into the next attempt: the live `recording.stalled` rows for 攝影機06/12 said
+  「超過牆鐘上限 330s」 while the same row's ffmpeg excerpt said
+  `Invalid data found` (the input never opened). A real `ffmpeg` failure now clears it
+  when this attempt did not overrun. Guarded by
+  `上一次的停滯診斷不會蓋掉這一段的失敗原因`.
+  `SegmentRecorderTests` is in the `recording-io` collection because both the success
+  path and the adoption path run a real `ffprobe`; in parallel with
+  `高倍速會追上排程而不是被Delay粒度綁住` (250 ms budget) it went red at 332/578 ms.
 - **Recover `.tmp` segments before purging them.** `TemporarySegmentRecovery` runs as
   the first step of `RetentionCoordinator.Run`; with the order flipped, the stale-tmp
   purge deletes the very files the recovery was about to rescue. Guarded by

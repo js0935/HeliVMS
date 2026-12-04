@@ -3909,3 +3909,38 @@ gh run list -L 3              # 預期全部 success
      Qctek 370 綠、App 契約 16 綠、App 以 `obj\verify-bin` 重新導向建置 0 錯誤。
      **仍待操作員目視**：QCC 重啟後開 16 分割即時監看，確認 ~5 秒內出畫面、
      重開近乎即時，並確認日誌顯示攝影機名稱。
+
+114. **硬砍後的暫存段不再整段丟棄——由 ffprobe 決定收成 final 還是 corrupt
+     （2026-12-04）**。
+     起因是「攝影機01 24 小時 0 段 final、97 段 corrupt」的追查：`recording.stalled`
+     對攝影機01 的節錄只有「區段超過牆鐘上限 330s 仍未結束（串流停滯）」，**沒有 ffmpeg
+     stderr**，`D:\HeliVMSRecordings\攝影機01` 全部日期 **0 個檔案** ⇒ ffmpeg 開得了
+     RTSP 但一幀都沒送（`-t` 數輸出時長，永遠不到），330 秒後收尾請求讀不到 `q`（卡在
+     socket 讀取）→ 硬砍 → `.tmp` 只有 28 bytes 的 `ftyp`＋空 `moov` → 舊行為
+     `if (killed) return false;` 刪檔＋記 corrupt。**這種「連畫面都沒有」的段救不回來，
+     攝影機01 是攝影機端問題**（同批 ffprobe 3 秒逾時），不為它改產品碼。
+     但同一條路徑也在丟掉「停頓前已經錄好幾分鐘」的段：實測把 4 支正在寫的 `.tmp`
+     複製出來 ffprobe，得到 **63.07 秒／945 個封包、尾端一個 `partial file`**
+     （fMP4 `frag_keyframe+empty_moov` 每寫完一個 fragment 就是完整可讀單位）。
+     修正：`SegmentRecorder.CanAdoptKilledSegment` —— 被硬砍後只要 ffprobe 說得出
+     `[1 秒, 24 小時]` 的長度就讓正常收尾路徑改名＋用檔案長度入索引；說不出來（28 bytes、
+     被鎖、ffprobe 不在）維持刪檔＋corrupt。**判準刻意不是檔案大小**：連不上的段也有一個
+     非零檔案，收下去會在時間軸留一段點不開的錄影。
+     同時修掉一個歸因錯誤：`LastFailure` 只在「牆鐘上限／收尾逾時」寫入且從不清除，
+     於是**上一次嘗試的停滯診斷會蓋掉這一次真正的死因**——實測攝影機06／12 的
+     `recording.stalled` 寫著「超過牆鐘上限 330s」，同一筆的 ffmpeg 節錄卻是
+     `Invalid data found`（輸入從未開啟）。這一段沒有逾時就直接用 stderr 當原因。
+     測試（皆突變驗證）：`停滯被硬砍的段只要還有可播畫面就收成正式檔`（改回 `return false`
+     → 紅）、`被硬砍的段沒有可播畫面時不會收成正式檔`（改成 `return true` → 紅）、
+     `硬砍後的暫存檔要有可播長度才值得收成正式檔`（門檻改成 `> 0` → 紅）、
+     `上一次的停滯診斷不會蓋掉這一段的失敗原因`（拿掉 `LastFailure = null` → 紅）。
+     順帶修掉兩條測試體質問題：`SegmentRecorderTests` 移入 `recording-io` 集合（它的成功
+     收尾與收檔補救都會跑真的 ffprobe；與 `高倍速會追上排程而不是被Delay粒度綁住`
+     （250ms 預算）並行時實測紅在 332／578ms），以及
+     `收尾途中失敗但正式檔已在時不會被記成corrupt` 改等「這一列變成 final」而不是等
+     `LastFailure` 出現（後者在例外當下就寫，輪詢可能停在 `tmp` 那一刻，5 次中紅 2 次）。
+     結果：`HeliVMS.Recording.Tests` 459 綠 ×2、`HeliVMS.App.Tests` 947 綠＋
+     既有 `SolutionCoverageTests` 紅（未追蹤的 `Tools/授權/LicenseKeyGen.csproj`，與本輪無關）、
+     App 以 `obj\verify-bin` 重新導向建置 0 警告 0 錯誤。
+     **仍待**：操作員目視確認 QCC 16 分割即時監看；攝影機01／05／12 的主碼流是攝影機端
+     問題（401／`Invalid data`／無資料），需要現場處理。

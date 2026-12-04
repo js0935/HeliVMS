@@ -738,6 +738,59 @@ public sealed class SegmentRecorder : ISegmentRecorder
     }
 
     /// <summary>
+    /// 硬砍掉的 ffmpeg 留下的 <c>.tmp</c> 還剩下多少可播內容——有就值得收成正式檔。
+    /// </summary>
+    /// <param name="tmpPath">被硬砍之後留在磁碟上的暫存檔。</param>
+    /// <param name="probeDuration">讀檔長的委派（<c>null</c> 時走真實 ffprobe）。</param>
+    /// <returns>這段暫存檔能當成一段可回放的錄影時為 <c>true</c>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 之所以可以救：串流停頓時 ffmpeg 卡在讀 RTSP socket 上，收尾請求（<c>q</c>）根本
+    /// 讀不到，<see cref="SegmentOverrunGrace"/> 加收尾逾時之後只能硬砍。而 fMP4
+    /// （<c>frag_keyframe+empty_moov</c>）每寫完一個 fragment 就是一個完整可讀單位，
+    /// 被砍掉的只有最後那個沒寫完的 fragment——前面的畫面完全正常。
+    /// </para>
+    /// <para>
+    /// 判準刻意是「ffprobe 說得出長度」而不是「檔案大小大於 0」。連不上攝影機的那種失敗
+    /// 也會留下一個非零檔案（實測 28 bytes 的 <c>ftyp</c>＋空 <c>moov</c>），照大小收下去
+    /// 會在時間軸上留一段點不開的錄影，比看不到更難解釋。長度上限沿用
+    /// <see cref="RecordedSegmentLength.MaxPlausibleSeconds"/>；探測失敗（ffprobe 不在、
+    /// 檔案被鎖、剛好讀到半個 fragment）一律當成救不回來，維持原本「丟棄＋記 corrupt」。
+    /// </para>
+    /// </remarks>
+    internal static bool CanAdoptKilledSegment(string tmpPath, Func<string, double?>? probeDuration = null)
+    {
+        if (!File.Exists(tmpPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (new FileInfo(tmpPath).Length <= 0)
+            {
+                return false;
+            }
+
+            var seconds = (probeDuration ?? (static path => MediaDurationProbe.ProbeSeconds(path)))(tmpPath);
+            return seconds is { } value
+                && double.IsFinite(value)
+                && value >= MinimumAdoptableSeconds
+                && value <= RecordedSegmentLength.MaxPlausibleSeconds;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 硬砍後可收成正式檔的最短內容。<see cref="MinCutAge"/> 是「不值得為回放截斷」，
+    /// 這裡是「不值得留在索引裡」：一秒以下幾乎只有容器標頭，時間軸上點不到、也沒有畫面可看。
+    /// </summary>
+    private const double MinimumAdoptableSeconds = 1;
+
+    /// <summary>
     /// 錄影前音訊探測的逾時上限。
     ///
     /// <para>
@@ -865,6 +918,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
         {
             var exitTask = proc.WaitForExitAsync(CancellationToken.None);
             var killed = false;
+            var overran = false;
 
             // 牆鐘上限：`-t` 只數輸出時長，串流停滯時它永遠不會到（見 SegmentOverrunGrace）。
             // 到點後走與「要求收檔」完全相同的優雅路徑——送 'q' 讓 ffmpeg 寫完 moov 再退出，
@@ -882,6 +936,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
                 if (!token.IsCancellationRequested)
                 {
                     // 不是「停止錄影」，是這一段超時：留下現場證據給 recording.stalled。
+                    overran = true;
                     LastFailure =
                         $"區段超過牆鐘上限 {deadline.TotalSeconds:0}s 仍未結束（串流停滯），要求 ffmpeg 收尾";
                 }
@@ -922,14 +977,31 @@ public sealed class SegmentRecorder : ISegmentRecorder
 
             if (killed)
             {
-                // 被硬砍的檔案尾端可能缺一個 fragment；不能當成正常收尾改名成正式檔
-                // （時間軸會多出一段「看得到、播到一半卡住」的錄影）。
-                return false;
+                // 硬砍之後 ffmpeg 不會再寫任何東西，但「砍掉」不等於「沒有內容」：輸出是 fMP4
+                // （frag_keyframe+empty_moov），每寫完一個 fragment 就是一個完整可讀單位，
+                // 被砍掉的只有最後那個沒寫完的 fragment。實測（2026-12-04，複製正在寫的
+                // .tmp 再 ffprobe）長度 63.07 秒、945 個封包，只有尾端被回報 partial file。
+                //
+                // 舊行為一律回 false（刪 .tmp＋記 corrupt），停頓前已經錄好的幾分鐘畫面因此
+                // 連索引一起消失——現場 2026-12-04 攝影機05／11／12 一天數十段 corrupt 就是這樣。
+                // 能不能收成 final 交給 ffprobe 決定（見 CanAdoptKilledSegment）：連不上攝影機時
+                // .tmp 只有 28 bytes 的 ftyp，收下去會是一段點不開的假錄影。
+                return CanAdoptKilledSegment(tmpPath, _probeDuration);
             }
 
             if (proc.ExitCode != 0)
             {
                 job.Fail(stderr);
+
+                // 這一段的失敗原因就是退出碼＋stderr。LastFailure 只在「牆鐘上限／收尾逾時」時
+                // 寫入，若不清掉，上一次嘗試留下的「330s 串流停滯」會蓋掉這一次真正的死因：
+                // 實測 2026-12-04 攝影機06／12 的 recording.stalled 寫著「超過牆鐘上限」，
+                // 而同一筆的 ffmpeg 節錄是「Invalid data found（連不上）」——照前者去查
+                // 「攝影機停頓」會查錯方向。
+                if (!overran)
+                {
+                    LastFailure = null;
+                }
             }
 
             return proc.ExitCode == 0;
