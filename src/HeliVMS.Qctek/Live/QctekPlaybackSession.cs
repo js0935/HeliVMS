@@ -443,11 +443,13 @@ public static class QctekPlaybackSession
                 return null;
             }
 
+            var gate = anchor.BaseUtc.AddSeconds(anchor.SeekSeconds);
             log?.Invoke(
                 $"PB {tag}：段基準 {Path.GetFileName(segment.FilePath)} " +
                 $"requested={requestedSeconds:F3}s seek={anchor.SeekSeconds:F3}s " +
-                $"stored={fromUtc:HH:mm:ss} gate={anchor.BaseUtc.AddSeconds(anchor.SeekSeconds):HH:mm:ss} " +
-                $"base={anchor.BaseUtc:HH:mm:ss.fff} pts[{anchor.FrameIndex}]");
+                $"stored={fromUtc:HH:mm:ss} gate={gate:HH:mm:ss} " +
+                $"base={anchor.BaseUtc:HH:mm:ss.fff} pts[{anchor.FrameIndex}] " +
+                $"gate比stored晚={(gate - fromUtc).TotalSeconds:F1}s");
             return new FrameReader(segment, source, anchor.BaseUtc, anchor.FrameIndex);
         }
 
