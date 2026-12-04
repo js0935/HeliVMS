@@ -258,7 +258,10 @@ public class QctekLiveSessionTests
 
         public int ChannelCount => Channels;
 
-        public IReadOnlyList<string> ChannelNames => ["攝影機001"];
+        /// <summary>頻道名稱：預設一台。診斷行要以名稱為主，測試用它證明名稱真的被查出來用。</summary>
+        public IReadOnlyList<string> Names { get; init; } = ["攝影機001"];
+
+        public IReadOnlyList<string> ChannelNames => Names;
 
         public int MaxStreams => 2;
 
@@ -476,6 +479,65 @@ public class QctekLiveSessionTests
             await WaitForLogAsync(logs, "無影格", timeout.Token);
             await WaitForLogAsync(logs, "來源結束", timeout.Token);
             Assert.Contains(logs, l => l.Contains("Error opening input", StringComparison.Ordinal));
+        }
+        finally
+        {
+            keepAliveCts.Cancel();
+            try
+            {
+                await pacer;
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task 診斷行以攝影機名稱標示頻道而不是序號()
+    {
+        // 現場調閱 %TEMP%\helivms-qctek.log 時，「頻道 4」對不出任何一台攝影機——
+        // QCC 介面與監看牆顯示的都是名稱，而這幾行正是判斷「哪一台沒畫面、哪一台在丟影格」
+        // 的唯一證據。名稱來自 SQLite，所以驗的是「查得到就用名稱」，而不是寫死的字串，
+        // 因此刻意給一個不會出現在其他地方的名字。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Names = ["前門"],
+            Factory = (_, _) => new FakeLiveSource([]), // 立即結束 → 每秒送狀態幀並記「無影格」
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, 0, logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        using var keepAliveCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var keepAlives = KeepAlive(0, 0);
+        var pacer = Task.Run(async () =>
+        {
+            try
+            {
+                while (!keepAliveCts.IsCancellationRequested)
+                {
+                    await stream.WriteAsync(keepAlives, keepAliveCts.Token);
+                    await Task.Delay(250, keepAliveCts.Token);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+
+        try
+        {
+            await WaitForLogAsync(logs, "無影格", timeout.Token);
+            var noFrame = logs.First(line => line.Contains("無影格", StringComparison.Ordinal));
+            Assert.Contains("前門", noFrame, StringComparison.Ordinal);
+            Assert.DoesNotContain("頻道 0", noFrame, StringComparison.Ordinal);
         }
         finally
         {

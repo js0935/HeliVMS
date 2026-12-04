@@ -429,6 +429,29 @@ public sealed class QctekCompatHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// 診斷用的頻道標籤＝攝影機名稱（與 QCC 介面、監看牆同一個名字），名稱空白
+    /// （頻道表剛被改、資料庫忙碌）才退回 <c>#id</c>。
+    /// <para>
+    /// 「QCTEK live：頻道 127 串流探測失敗」裡的 127 是資料庫主鍵，現場比對不出任何
+    /// 一台攝影機——而這幾行正是判斷「哪一台沒聲音、哪一台探測失敗」唯一的證據。
+    /// </para>
+    /// </summary>
+    private static string ChannelLabelOf(string? name, int channelId)
+        => string.IsNullOrWhiteSpace(name) ? $"#{channelId}" : name;
+
+    /// <summary>
+    /// 事件查詢摘要的頻道欄：<c>-1</c> 代表 QCC 查「全部頻道」，其餘用攝影機名稱
+    /// （序號越界＝頻道被刪，才退回 <c>#序號</c>）。這一行是「QCC 的事件頁為什麼是空的」
+    /// 唯一線索，寫成「頻道=3」在現場對不出任何一台。
+    /// </summary>
+    private static string EventChannelLabel(IReadOnlyList<HeliVMS.Shared.Models.ChannelInfo> channels, int index)
+        => index < 0
+            ? "全部"
+            : index < channels.Count
+                ? ChannelLabelOf(channels[index].Name, index)
+                : ChannelLabelOf(null, index);
+
     public void Stop()
     {
         var server = _server;
@@ -675,12 +698,12 @@ public sealed class QctekCompatHost : IDisposable
                     videoCodec = cached!.VideoCodec;
                     break;
                 case QctekLiveProbePlan.BlockAndProbe:
-                    var probed = ProbeStream(channel.Id, subStream, resolved, channel.ListenEnabled);
+                    var probed = ProbeStream(channel.Id, channel.Name, subStream, resolved, channel.ListenEnabled);
                     withAudio = probed.HasAudio;
                     videoCodec = probed.VideoCodec;
                     break;
                 default:
-                    TriggerProbeInBackground(key, resolved, channel.ListenEnabled);
+                    TriggerProbeInBackground(key, channel.Name, resolved, channel.ListenEnabled);
                     break;
             }
 
@@ -711,8 +734,11 @@ public sealed class QctekCompatHost : IDisposable
         /// 原因。診斷行只在真的探測時寫（有 10 分鐘快取），不會每次開流都刷。
         /// </para>
         /// </remarks>
-        private StreamProbeResult ProbeStream(int channelId, int subStream, string resolvedUrl, bool listenEnabled)
+        private StreamProbeResult ProbeStream(int channelId, string? channelName, int subStream, string resolvedUrl, bool listenEnabled)
         {
+            // 診斷行寫攝影機名稱：這裡的 channelId 是資料庫主鍵（現場看到的是 127 這種數字），
+            // 對不出任何一台；名稱空白（頻道表剛被改）才退回 #id。
+            var label = ChannelLabelOf(channelName, channelId);
             var key = (channelId, subStream);
             var now = DateTimeOffset.UtcNow;
             if (_streamProbe.TryGetValue(key, out var cached) && now - cached.ProbedAt < StreamProbeTtl)
@@ -733,7 +759,7 @@ public sealed class QctekCompatHost : IDisposable
             catch (Exception ex)
             {
                 QctekCompatHost.Diag(
-                    $"QCTEK live：頻道 {channelId} 串流探測失敗，視為沒有音訊且不知道影像編碼：{ex.GetType().Name} {ex.Message}");
+                    $"QCTEK live：{label} 串流探測失敗，視為沒有音訊且不知道影像編碼：{ex.GetType().Name} {ex.Message}");
             }
 
             var result = new StreamProbeResult(hasAudio, audioCodec, videoCodec, now);
@@ -745,8 +771,8 @@ public sealed class QctekCompatHost : IDisposable
             if (listenEnabled)
             {
                 QctekCompatHost.Diag(hasAudio
-                    ? $"QCTEK live：頻道 {channelId} 音訊探測：{audioCodec}，會送出聲音"
-                    : $"QCTEK live：頻道 {channelId} 已開啟收音但沒有可轉譯的音軌（{audioCodec ?? "無音軌"}），不送聲音");
+                    ? $"QCTEK live：{label} 音訊探測：{audioCodec}，會送出聲音"
+                    : $"QCTEK live：{label} 已開啟收音但沒有可轉譯的音軌（{audioCodec ?? "無音軌"}），不送聲音");
             }
 
             return result;
@@ -762,7 +788,7 @@ public sealed class QctekCompatHost : IDisposable
         /// 之後把結果寫進快取，讓重試與下一次開流不必再探測。失敗也會被
         /// <see cref="ProbeStream"/> 記成「沒有音訊、不知道編碼」的結果——與前景同一口徑。
         /// </summary>
-        private void TriggerProbeInBackground((int ChannelId, int SubStream) key, string resolvedUrl, bool listenEnabled)
+        private void TriggerProbeInBackground((int ChannelId, int SubStream) key, string? channelName, string resolvedUrl, bool listenEnabled)
         {
             if (!_probeInFlight.TryAdd(key, 0))
             {
@@ -774,7 +800,7 @@ public sealed class QctekCompatHost : IDisposable
                 try
                 {
                     await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-                    ProbeStream(key.ChannelId, key.SubStream, resolvedUrl, listenEnabled);
+                    ProbeStream(key.ChannelId, channelName, key.SubStream, resolvedUrl, listenEnabled);
                 }
                 catch (Exception)
                 {
@@ -1043,8 +1069,9 @@ public sealed class QctekCompatHost : IDisposable
             {
                 if (ChannelIdAt(query.ChannelIndex) is not { } id)
                 {
+                    // 這裡刻意保留序號：頻道不存在就沒有名稱可用（名稱表是同一份清單）。
                     QctekCompatHost.Diag(
-                        $"事件查詢：頻道 {query.ChannelIndex} 不存在 → 0 筆");
+                        $"事件查詢：頻道 #{query.ChannelIndex} 不存在 → 0 筆");
                     return QctekEventPage.Empty;
                 }
 
@@ -1099,7 +1126,8 @@ public sealed class QctekCompatHost : IDisposable
 
             QctekCompatHost.Diag(
                 $"事件查詢：{query.FromLocal:yyyy/MM/dd HH:mm:ss}～{query.ToLocal:HH:mm:ss}" +
-                $" 型別={query.TypeCode} 頻道={query.ChannelIndex} → 共 {total} 筆，回 {page.Length} 筆");
+                $" 型別={query.TypeCode} 頻道={EventChannelLabel(channels, query.ChannelIndex)}" +
+                $" → 共 {total} 筆，回 {page.Length} 筆");
 
             return new QctekEventPage(page, total);
         }

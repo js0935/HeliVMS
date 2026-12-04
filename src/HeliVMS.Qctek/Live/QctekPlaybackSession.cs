@@ -79,6 +79,11 @@ public static class QctekPlaybackSession
         var command = new NemoSessionLoop.FrameBuffer();
         var buffer = new byte[4096];
 
+        // 診斷行一律用攝影機名稱（規則在 QctekChannelLabels，與即時監看同一份）：
+        // 「PB：開始回放 ch=9」在現場對不出任何一台，而回放黑屏時這一行就是唯一線索。
+        // 名稱先快照——FRAM 那行每 30 格就寫一次，不能每格去查資料庫。
+        var channelLabel = QctekChannelLabels.Of(QctekChannelLabels.Snapshot(context), first.ChannelIndex);
+
         // 剛讀完（或剛試過建立來源）的那一段。段尾推進點是「檔案最後一格的時刻」，
         // 比索引的 end_time 早幾十毫秒，FindNextSegment 會再找到同一段——那是重播 bug，
         // 由 streamed 越過它；SEEKFILE 之後清掉，跳轉回同一段是合法操作。
@@ -90,7 +95,7 @@ public static class QctekPlaybackSession
         var pendingRead = false;
         var sentFrames = 0L;
 
-        Log(log, $"PB：開始回放 ch={first.ChannelIndex} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
+        Log(log, $"PB：開始回放 {channelLabel} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
 
         try
         {
@@ -226,7 +231,7 @@ public static class QctekPlaybackSession
                     network.Write(packet, 0, packet.Length);
                     if (sentFrames < 10 || sentFrames % 30 == 0)
                     {
-                        Log(log, $"PB → FRAM #{sentFrames} {frameUtc:O} {packet.Length}B ch={first.ChannelIndex} b1={unit.Block1.Length}");
+                        Log(log, $"PB → FRAM #{sentFrames} {frameUtc:O} {packet.Length}B {channelLabel} b1={unit.Block1.Length}");
                     }
 
                     sentFrames++;

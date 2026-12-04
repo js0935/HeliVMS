@@ -157,6 +157,9 @@ internal sealed class LiveRunSync
     private readonly IQctekDeviceContext _context;
     private readonly Action<string>? _log;
     private readonly ChannelState?[] _channels;
+
+    /// <summary>頻道名稱快照（診斷用的顯示名稱；見 <see cref="ChannelLabel"/>）。</summary>
+    private readonly string[] _channelLabels;
     private readonly long _startedAt = Environment.TickCount64;
     private int _subStream;
 
@@ -192,7 +195,12 @@ internal sealed class LiveRunSync
         // 位圖以「我們宣告的頻道數」為界：超出頻道數的 bit 直接忽略——QCC 的頻道數
         // 來自我們自己的 GET_NCHANNEL，正常情況勾不出這種 bit。
         _channels = new ChannelState?[Math.Clamp(context.ChannelCount, 0, 1024)];
+        // 名稱在連線建立時快照一次（見 QctekChannelLabels）：逐幀／每秒的行情不能去查 SQLite。
+        _channelLabels = QctekChannelLabels.Snapshot(context);
     }
+
+    /// <summary>診斷用的頻道標籤（規則在 <see cref="QctekChannelLabels.Of"/>，即時與回放共用一份）。</summary>
+    private string ChannelLabel(int channel) => QctekChannelLabels.Of(_channelLabels, channel);
 
     /// <summary>主迴圈：非阻塞抽乾 keepalive、每 33ms 一個輸出 tick、逾時斷線。</summary>
     public void RunSync(byte[] initial)
@@ -441,7 +449,7 @@ internal sealed class LiveRunSync
             var signature =
                 $"status=0x{status:X4}|q={state.Queue.Count}|pq={state.PendingQueue.Count}|src={(state.Source is null ? "no" : "yes")}|had={state.HadSource}|pend={(pendingStarting ? "yes" : "no")}|{detail}";
             var message =
-                $"LIVE：頻道 {state.Channel} 無影格（{(_subStream == 0 ? "主" : "子")}碼流，{_remote}）" +
+                $"LIVE：{ChannelLabel(state.Channel)} 無影格（{(_subStream == 0 ? "主" : "子")}碼流，{_remote}）" +
                 $" status=0x{status:X4} queued={state.Queue.Count} pendingQueued={state.PendingQueue.Count} startedAgo={startedAgo} videoAgo={videoAgo}" +
                 $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $" detail={detail}")}";
             var changed = !string.Equals(state.LastNoFrameDetail, signature, StringComparison.Ordinal);
@@ -531,7 +539,7 @@ internal sealed class LiveRunSync
         {
             dropLogged = true;
             Log(
-                $"LIVE：頻道 {state.Channel} {(pending ? "預備碼流" : "音訊")}積壓超過 " +
+                $"LIVE：{ChannelLabel(state.Channel)} {(pending ? "預備碼流" : "音訊")}積壓超過 " +
                 $"{QctekAudioArguments.MaxQueuedFrames} 幀，開始丟棄最舊的整幀（{_remote}）");
         }
 
@@ -593,7 +601,13 @@ internal sealed class LiveRunSync
         }
 
         var changed = !_bitmapLogged || bitmapHash != _lastBitmapHash || bitmapOn != _lastBitmapOn || subStream != _subStream;
-        var activeList = $"[{string.Join(',', active)}{(bitmapOn > active.Count ? ",..." : "")}]";
+        var activeNames = new List<string>(Math.Min(active.Count, 16));
+        foreach (var index in active)
+        {
+            activeNames.Add(ChannelLabel(index));
+        }
+
+        var activeList = $"[{string.Join(',', activeNames)}{(bitmapOn > active.Count ? ",..." : "")}]";
         if (subStream != _subStream)
         {
             _log?.Invoke($"LIVE：{_remote} 碼流切換 {(_subStream == 0 ? "主" : "子")}→{(subStream == 0 ? "主" : "子")}，{bitmapOn} 路(hash={bitmapHash}) {activeList}");
@@ -626,12 +640,12 @@ internal sealed class LiveRunSync
                         removed.InBitmap = false;
                         removed.BitmapRemovedAt = now;
                         removed.LastStatusAt = DateTimeOffset.MinValue;
-                        if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}），ch{removed.Channel}");
+                        if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}）：{ChannelLabel(removed.Channel)}");
                     }
                     else if (removed.Source is not null && now - removed.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
                     {
                         _channels[i] = null;
-                        if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}），ch{removed.Channel}");
+                        if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}）：{ChannelLabel(removed.Channel)}");
                         StopChannel(removed, "頻道離開位圖");
                     }
                 }
@@ -643,7 +657,7 @@ internal sealed class LiveRunSync
             {
                 channel.InBitmap = true;
                 channel.BitmapRemovedAt = DateTimeOffset.MaxValue;
-                if (changed) _log?.Invoke($"LIVE：頻道回到位圖（{_remote}），ch{channel.Channel}");
+                if (changed) _log?.Invoke($"LIVE：頻道回到位圖（{_remote}）：{ChannelLabel(channel.Channel)}");
             }
             if (channel.PendingSource is null && channel.PendingStream != _subStream)
             {
@@ -651,7 +665,7 @@ internal sealed class LiveRunSync
             }
             if (channel.Source is null && channel.PendingSource is null && now - channel.SourceAttemptAt >= QctekLiveSession.SourceRetryInterval)
             {
-                if (changed) _log?.Invoke($"LIVE：{_remote} 啟動 ch{channel.Channel} {(_subStream == 0 ? "主" : "子")}碼流");
+                if (changed) _log?.Invoke($"LIVE：{_remote} 啟動 {ChannelLabel(channel.Channel)} {(_subStream == 0 ? "主" : "子")}碼流");
                 StartChannel(channel);
             }
             else if (channel.Source is not null && channel.PendingSource is null && channel.PendingStream == _subStream
@@ -669,12 +683,12 @@ internal sealed class LiveRunSync
                 removed.InBitmap = false;
                 removed.BitmapRemovedAt = now;
                 removed.LastStatusAt = DateTimeOffset.MinValue;
-                if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}），ch{removed.Channel}");
+                if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}）：{ChannelLabel(removed.Channel)}");
             }
             else if (removed.Source is not null && now - removed.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
             {
                 _channels[i] = null;
-                if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}），ch{removed.Channel}");
+                if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}）：{ChannelLabel(removed.Channel)}");
                 StopChannel(removed, "頻道離開位圖");
             }
         }
@@ -698,7 +712,7 @@ internal sealed class LiveRunSync
         state.PendingSourceAttemptAt = DateTimeOffset.MinValue;
         if (changed)
         {
-            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備切到 {(stream == 0 ? "主" : "子")}碼流，舊碼流先續播（{_remote}）");
+            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 預備切到 {(stream == 0 ? "主" : "子")}碼流，舊碼流先續播（{_remote}）");
         }
         StartPendingChannel(state, stream);
     }
@@ -748,7 +762,7 @@ internal sealed class LiveRunSync
         }
         catch (Exception ex)
         {
-            _log?.Invoke($"LIVE：頻道 {state.Channel} 來源建立失敗：{ex.GetType().Name} {ex.Message}");
+            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 來源建立失敗：{ex.GetType().Name} {ex.Message}");
         }
 
         if (source is null)
@@ -814,10 +828,10 @@ internal sealed class LiveRunSync
         }
         catch (Exception ex)
         {
-            Log($"LIVE：頻道 {state.Channel} 音訊幀送出失敗：{ex.Message}");
+            Log($"LIVE：{ChannelLabel(state.Channel)} 音訊幀送出失敗：{ex.Message}");
         }
 
-        Log($"LIVE：頻道 {state.Channel}（{(capturedStream == 0 ? "主" : "子")}碼流）開始輸出（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
+        Log($"LIVE：{ChannelLabel(state.Channel)}（{(capturedStream == 0 ? "主" : "子")}碼流）開始輸出（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
     }
 
     private void StartPendingChannel(ChannelState state, int stream)
@@ -859,7 +873,7 @@ internal sealed class LiveRunSync
         }
         catch (Exception ex)
         {
-            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備來源建立失敗：{ex.GetType().Name} {ex.Message}");
+            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 預備來源建立失敗：{ex.GetType().Name} {ex.Message}");
         }
 
         if (source is null)
@@ -902,7 +916,7 @@ internal sealed class LiveRunSync
             Name = $"qctek-live-pending-{state.Channel}",
         };
         state.PendingReader.Start();
-        _log?.Invoke($"LIVE：頻道 {state.Channel} 預備 {(stream == 0 ? "主" : "子")}碼流來源已啟動（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
+        _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 預備 {(stream == 0 ? "主" : "子")}碼流來源已啟動（{_remote}，audio={(source.Audio is null ? "no" : "yes")}）");
     }
 
     /// <summary>消費執行緒：把來源的 Annex-B 流切成 AU 推進佇列。來源結束時清掉登記。</summary>
@@ -929,12 +943,12 @@ internal sealed class LiveRunSync
                         if (pending && !state.PendingOverflowLogged)
                         {
                             state.PendingOverflowLogged = true;
-                            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備碼流積壓超過 {QctekLiveSession.QueueCapacity} 幀，開始丟棄較舊影格（{_remote}）");
+                            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 預備碼流積壓超過 {QctekLiveSession.QueueCapacity} 幀，開始丟棄較舊影格（{_remote}）");
                         }
                         else if (!pending && !state.OverflowLogged)
                         {
                             state.OverflowLogged = true;
-                            _log?.Invoke($"LIVE：頻道 {state.Channel} 積壓超過 {QctekLiveSession.QueueCapacity} 幀，開始丟棄較舊的影格（{_remote}）");
+                            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 積壓超過 {QctekLiveSession.QueueCapacity} 幀，開始丟棄較舊的影格（{_remote}）");
                         }
                     }
 
@@ -943,12 +957,12 @@ internal sealed class LiveRunSync
                         if (pending && !state.PendingKeyframeDropLogged)
                         {
                             state.PendingKeyframeDropLogged = true;
-                            _log?.Invoke($"LIVE：頻道 {state.Channel} 預備碼流關鍵影格被丟棄（{_remote}）");
+                            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 預備碼流關鍵影格被丟棄（{_remote}）");
                         }
                         else if (!pending && !state.KeyframeDropLogged)
                         {
                             state.KeyframeDropLogged = true;
-                            _log?.Invoke($"LIVE：頻道 {state.Channel} 的關鍵影格被積壓丟棄，CMS 的畫面會凍住直到下一個 GOP（{_remote}）");
+                            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 的關鍵影格被積壓丟棄，CMS 的畫面會凍住直到下一個 GOP（{_remote}）");
                         }
                     }
                 }
@@ -985,7 +999,7 @@ internal sealed class LiveRunSync
                     ? (state.PendingStream == 0 ? "主" : "子")
                     : (_subStream == 0 ? "主" : "子");
                 _log?.Invoke(
-                    $"LIVE：頻道 {state.Channel} {(pending ? "預備來源" : "來源")}結束（{streamLabel}碼流，{_remote}）" +
+                    $"LIVE：{ChannelLabel(state.Channel)} {(pending ? "預備來源" : "來源")}結束（{streamLabel}碼流，{_remote}）" +
                     $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
                 DisposeQuietly(ended);
             }
@@ -1028,12 +1042,12 @@ internal sealed class LiveRunSync
 
         if (old is not null)
         {
-            _log?.Invoke($"LIVE：頻道 {state.Channel} 切到 {(_subStream == 0 ? "主" : "子")}碼流首幀已到，舊碼流停止（{_remote}）");
+            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 切到 {(_subStream == 0 ? "主" : "子")}碼流首幀已到，舊碼流停止（{_remote}）");
             DisposeQuietly(old);
         }
         else
         {
-            _log?.Invoke($"LIVE：頻道 {state.Channel} 切到 {(_subStream == 0 ? "主" : "子")}碼流首幀已到（{_remote}）");
+            _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 切到 {(_subStream == 0 ? "主" : "子")}碼流首幀已到（{_remote}）");
         }
     }
 
@@ -1053,7 +1067,7 @@ internal sealed class LiveRunSync
         {
             var detail = pending.DiagnosticDetail;
             _log?.Invoke(
-                $"LIVE：頻道 {state.Channel} 預備來源停止（{reason}，{_remote}）" +
+                $"LIVE：{ChannelLabel(state.Channel)} 預備來源停止（{reason}，{_remote}）" +
                 $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
             DisposeQuietly(pending);
         }
@@ -1089,7 +1103,7 @@ internal sealed class LiveRunSync
         {
             var detail = source.DiagnosticDetail;
             _log?.Invoke(
-                $"LIVE：頻道 {state.Channel} 來源停止（{reason}，{(_subStream == 0 ? "主" : "子")}碼流，{_remote}）" +
+                $"LIVE：{ChannelLabel(state.Channel)} 來源停止（{reason}，{(_subStream == 0 ? "主" : "子")}碼流，{_remote}）" +
                 $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
             DisposeQuietly(source);
         }
@@ -1097,7 +1111,7 @@ internal sealed class LiveRunSync
         {
             var detail = pending.DiagnosticDetail;
             _log?.Invoke(
-                $"LIVE：頻道 {state.Channel} 預備來源停止（{reason}，{_remote}）" +
+                $"LIVE：{ChannelLabel(state.Channel)} 預備來源停止（{reason}，{_remote}）" +
                 $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
             DisposeQuietly(pending);
         }

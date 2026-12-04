@@ -282,7 +282,8 @@ public sealed class QctekPlaybackSessionTests
     private static async Task WithPlaybackSessionAsync(
         PlaybackContext context,
         DateTime? seekBaseUtc,
-        Func<Stream, CancellationToken, Task> script)
+        Func<Stream, CancellationToken, Task> script,
+        Action<string>? log = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -297,7 +298,7 @@ public sealed class QctekPlaybackSessionTests
 
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(
-                    accepted.GetStream(), context.Segments[0], context, null, seekBaseUtc));
+                    accepted.GetStream(), context.Segments[0], context, log, seekBaseUtc));
 
             var wire = client.GetStream();
             await script(wire, timeout.Token);
@@ -469,6 +470,28 @@ public sealed class QctekPlaybackSessionTests
         {
             listener.Stop();
         }
+    }
+
+    [Fact]
+    public async Task 回放的診斷行以攝影機名稱標示頻道()
+    {
+        // 現場調閱 %TEMP%\helivms-qctek-playback.log 時，「PB：開始回放 ch=9」對不出
+        // 任何一台攝影機（QCC 介面與監看牆顯示的都是名稱），而回放黑屏時這一行正是
+        // 第一個分流點：「連到哪一台」「哪一台找不到段」都靠它。
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0]);
+        var context = new PlaybackContext { Segments = [segment] };
+        var logs = new ConcurrentQueue<string>();
+
+        await WithPlaybackSessionAsync(
+            context,
+            seekBaseUtc: null,
+            script: (_, _) => Task.CompletedTask,
+            log: logs.Enqueue);
+
+        var start = logs.First(line => line.Contains("開始回放", StringComparison.Ordinal));
+        Assert.Contains("攝影機001", start, StringComparison.Ordinal);
+        Assert.DoesNotContain("ch=", start, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -91,6 +91,55 @@ public sealed class NemoSessionLoopPlaybackTests
         }
     }
 
+    [Fact]
+    public async Task 回放目錄的診斷行以攝影機名稱標示頻道()
+    {
+        // %TEMP%\helivms-qctek-playback.log 的 CATALOG 摘要原本寫「ch1=[8]」，
+        // 而「這一天哪幾台有錄影」在 QCC 介面與監看牆上顯示的都是名稱——
+        // 現場拿 ch1 去比對只能靠猜。名稱來自裝置資訊，查不到才退回 #序號。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var logs = new ConcurrentQueue<string>();
+            var server = accepted.GetStream();
+            var run = Task.Run(() =>
+                NemoSessionLoop.RunSync(server, [], "test", new CatalogContext(), s => logs.Enqueue(s)));
+
+            var wire = client.GetStream();
+            // CATALOG 不經 QCV8001_AUTH 挑戰（見 QctekCommandHandler.RequiresAuthorization）。
+            await SendAsync(wire, Encoding.ASCII.GetBytes("CATALOG 2026 11 10 0\0"), timeout.Token);
+            // 回應是 NEMO 框（框頭＋"OK"＋矩陣），不是裸的 "OK"。
+            var reply = await ReadUntilNulAsync(wire, timeout.Token);
+            Assert.Contains("OK", reply, StringComparison.Ordinal);
+
+            // 日誌在回覆寫出之後才寫，客戶端讀到回覆不代表那行已進佇列。
+            // 摘要行的特徵是 records=（"NEMO ← CATALOG …" 是請求行，不含它）。
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (DateTime.UtcNow < deadline &&
+                   !logs.Any(l => l.Contains("records=", StringComparison.Ordinal)))
+            {
+                await Task.Delay(25, timeout.Token);
+            }
+
+            var catalog = logs.First(l => l.Contains("records=", StringComparison.Ordinal));
+            Assert.Contains("CH2=[8]", catalog, StringComparison.Ordinal);
+            Assert.DoesNotContain("ch1=", catalog, StringComparison.Ordinal);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
     /// <summary>
     /// 段讀完之後必須接著播下一段，而不是把同一個檔案再排一次。實測（2026-11-22，
     /// 16:17:40 → 16:22:40 → 16:27:40）：段尾推進點取「檔案最後一格的時刻」，比索引的
@@ -286,6 +335,39 @@ public sealed class NemoSessionLoopPlaybackTests
     }
 
     private sealed record Frame(int Channel, ushort Status, long UnixSeconds, uint MicroSeconds, byte[] Payload);
+
+    /// <summary>
+    /// 只有第 2 台（CH2）在 08 時有錄影的裝置：用來驗 CATALOG 的診斷行標示的是名稱。
+    /// </summary>
+    private sealed class CatalogContext : IQctekDeviceContext
+    {
+        public string ServerVersion => "QCV8001";
+        public int ChannelCount => 3;
+        public IReadOnlyList<string> ChannelNames => ["CH1", "CH2", "CH3"];
+        public int MaxStreams => 2;
+        public bool HasVnc => false;
+        public bool TryAuthenticate(string user, string password) => true;
+        public bool IsKnownUser(string user) => true;
+        public IQctekLiveSource? CreateLiveSource(int channelIndex, int subStream) => null;
+        public IReadOnlyList<bool> GetRecordingMonthDays(int channelIndex, int year, int month) => new bool[31];
+
+        /// <summary>索引 = 頻道×24＋小時（本機時間，與 QCC 選的小時同口徑）。</summary>
+        public IReadOnlyList<byte> GetRecordingDayHourMatrix(int year, int month, int day)
+        {
+            var matrix = new byte[768];
+            matrix[(1 * 24) + 8] = 1;
+            return matrix;
+        }
+
+        public QctekEventPage SearchEvents(QctekEventSearchRequest query, int offset, int limit)
+            => QctekEventPage.Empty;
+
+        public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc) => null;
+
+        public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc) => null;
+
+        public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
+    }
 
     private static async Task<Frame> ReadFrameAsync(Stream stream, CancellationToken ct)
     {

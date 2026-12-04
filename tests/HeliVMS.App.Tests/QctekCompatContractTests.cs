@@ -308,7 +308,7 @@ public sealed class QctekCompatContractTests
         var create = SourceContract.BodyOf(host, "CreateLiveSource");
         Assert.NotEqual(string.Empty, create);
         Assert.Contains("channel.ListenEnabled", create);
-        Assert.Contains("ProbeStream(channel.Id, subStream, resolved, channel.ListenEnabled)", create);
+        Assert.Contains("ProbeStream(channel.Id, channel.Name, subStream, resolved, channel.ListenEnabled)", create);
         Assert.Contains("QctekLiveStreamSource.TryOpen(", create);
 
         Assert.Contains("StreamProbe.Probe(", host);
@@ -319,6 +319,13 @@ public sealed class QctekCompatContractTests
         // 「沒有音軌／編碼不在白名單／探測失敗」的證據。
         Assert.Contains("音訊探測：", host);
         Assert.Contains("沒有可轉譯的音軌", host);
+
+        // 診斷行寫攝影機名稱而不是資料庫 id：「頻道 127」在現場對不出任何一台
+        //（127 是 channels.id，QCC 介面顯示的是名稱），而這幾行是「哪一台沒聲音／
+        // 哪一台探測失敗」唯一的證據。
+        Assert.Contains("var label = ChannelLabelOf(channelName, channelId);", host);
+        Assert.Contains("QCTEK live：{label} 串流探測失敗", host);
+        Assert.DoesNotContain("QCTEK live：頻道 {channelId}", host);
 
         // 埠要在行程啟動前綁好（埠號是 ffmpeg 的引數），而且音訊輸出必須由共用引數函式組出。
         var source = SourceContract.Read("src/HeliVMS.App/Services/QctekLiveStreamSource.cs");
@@ -342,7 +349,7 @@ public sealed class QctekCompatContractTests
         // 先開流、背景補探測，第一次開流不再每路多花 1–3 秒與一條探測工作階段）；
         // BlockAndProbe 分支保留同一個前景探測呼叫（收音必須等答案，答錯整路黑屏）。
         Assert.Contains("QctekLiveProbePlanner.Resolve(", create);
-        Assert.Contains("ProbeStream(channel.Id, subStream, resolved, channel.ListenEnabled)", create);
+        Assert.Contains("ProbeStream(channel.Id, channel.Name, subStream, resolved, channel.ListenEnabled)", create);
         Assert.Contains("TriggerProbeInBackground(", create);
         Assert.Contains("probed.VideoCodec", create);
 

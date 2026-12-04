@@ -129,7 +129,7 @@ public static class NemoSessionLoop
                         log?.Invoke($"NEMO ← {QctekDiagnostics.Summarize(result.Command)}");
                         stream.Write(result.Reply, 0, result.Reply.Length);
                         log?.Invoke($"NEMO → {QctekDiagnostics.DescribeReply(result.Reply)}");
-                        LogPlaybackReply(log, result.Command, result.Reply);
+                        LogPlaybackReply(log, result.Command, result.Reply, context);
 
                         if (result.Live)
                         {
@@ -163,7 +163,7 @@ public static class NemoSessionLoop
                             if (first is not null)
                             {
                                 log?.Invoke(
-                                    $"NEMO → 回放通道（ch={first.ChannelIndex}、" +
+                                    $"NEMO → 回放通道（{QctekChannelLabels.Of(QctekChannelLabels.Snapshot(context), first.ChannelIndex)}、" +
                                     $"起播={first.StartUtc:u}、檔={first.FilePath}）");
                                 pending.Consume(result.Consumed);
                                 QctekPlaybackSession.RunSync(
@@ -174,7 +174,7 @@ public static class NemoSessionLoop
                             // OK 已寫出但段不見了：這是「QCC 收到 OK 卻永遠黑屏」的另一種
                             // 形狀，沒有這一行就只剩一條正常的 OK 回覆，無從歸因。
                             log?.Invoke(
-                                $"NEMO：回放開檔已回 OK 但找不到段（ch={result.PlaybackChannel}、" +
+                                $"NEMO：回放開檔已回 OK 但找不到段（{QctekChannelLabels.Of(QctekChannelLabels.Snapshot(context), result.PlaybackChannel)}、" +
                                 $"起播={result.PlaybackStartUtc:u}），不交棒回放通道");
                         }
 
@@ -226,7 +226,11 @@ public static class NemoSessionLoop
     /// "&lt;binary N bytes&gt;"；現場判讀「QCC 沒時段」時，光知道有回 788 bytes 不夠，
     /// 需要知道 dayCount/哪些小時有資料。只在有 log 且命令是回放查詢時解析。
     /// </summary>
-    private static void LogPlaybackReply(Action<string>? log, string? command, ReadOnlySpan<byte> reply)
+    private static void LogPlaybackReply(
+        Action<string>? log,
+        string? command,
+        ReadOnlySpan<byte> reply,
+        IQctekDeviceContext context)
     {
         if (log is null || command is null) return;
         if (!command.StartsWith("CATALOG", StringComparison.Ordinal) &&
@@ -259,7 +263,10 @@ public static class NemoSessionLoop
             }
             else if (command.StartsWith("CATALOG", StringComparison.Ordinal) && p.Length >= 0x314)
             {
-                // 記錄索引是頻道（一次請求回當天所有頻道），不是日——標籤用 ch。
+                // 記錄索引是頻道（一次請求回當天所有頻道），不是日。標籤用攝影機名稱：
+                // 這一行是「QCC 的日曆哪幾格有錄影」唯一的證據，而操作員認得的是名稱，
+                // 「ch4」在現場對不出任何一台（QCC 介面顯示的也是名稱）。
+                var names = QctekChannelLabels.Snapshot(context);
                 var recordCount = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(p.Slice(0x10));
                 var nz = new System.Collections.Generic.List<string>();
                 for (var c = 0; c < recordCount && c < 32; c++)
@@ -267,7 +274,7 @@ public static class NemoSessionLoop
                     var hours = new System.Collections.Generic.List<int>();
                     for (var h = 0; h < 24; h++)
                         if (p[0x14 + c * 0x18 + h] != 0) hours.Add(h);
-                    if (hours.Count > 0) nz.Add($"ch{c}=[{string.Join(',', hours)}]");
+                    if (hours.Count > 0) nz.Add($"{QctekChannelLabels.Of(names, c)}=[{string.Join(',', hours)}]");
                 }
                 log($"NEMO → CATALOG {command} records={recordCount} {(nz.Count == 0 ? "noHours" : string.Join(' ', nz))}");
             }
