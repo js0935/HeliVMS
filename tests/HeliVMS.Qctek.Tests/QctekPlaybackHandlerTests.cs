@@ -371,8 +371,17 @@ public sealed class QctekPlaybackHandlerTests
         // 根因：最後一段 03:55:26.980 的索引段尾是 04:00:00.056（起點＋探測長度），
         // 但檔案最後一格在 03:59:59.989。只問「含蓋整點的那一段」就拿到它，而
         // IntersectsHour 以內容判定後回 false，整個小時被當成「沒有錄影」。
-        var hourStart = TimeZoneInfo.ConvertTimeToUtc(
-            new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Unspecified));
+        //
+        // 這一小時必須是「已經走完的過去小時」：HandleOpenFile 會把終點截到現在，
+        // 未來小時的 rangeStart 等於 rangeEnd，一律回 FAIL。寫死 2026-12-04 12 時
+        // 在 UTC 的 runner 上（CI 於 11:31Z 執行）正好是未來——測試紅、產品碼正確，
+        // 本地（UTC+8，12 時＝04:00Z）卻是綠的，正是那種「只有 CI 會紅」的時間依賴。
+        var pastLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.Local)
+            .AddHours(-3);
+        var localHour = new DateTime(
+            pastLocal.Year, pastLocal.Month, pastLocal.Day, pastLocal.Hour, 0, 0,
+            DateTimeKind.Unspecified);
+        var hourStart = TimeZoneInfo.ConvertTimeToUtc(localHour);
         var context = new PlaybackContext();
         context.Segments.Add(new QctekPlaybackSegment(
             ChannelIndex: 8,
@@ -389,7 +398,9 @@ public sealed class QctekPlaybackHandlerTests
             DurationSeconds: 300.02195));
 
         var wire = QctekCommandHandler.Handle(
-            QctekRequest.Nemo("OPENSECOND 8 2026 12 4 12 admin QCV8001_AUTH"), context);
+            QctekRequest.Nemo(
+                $"OPENSECOND 8 {localHour.Year} {localHour.Month} {localHour.Day} {localHour.Hour} admin QCV8001_AUTH"),
+            context);
 
         Assert.NotNull(wire);
         var text = Encoding.ASCII.GetString(wire!);
@@ -397,10 +408,11 @@ public sealed class QctekPlaybackHandlerTests
         var numbers = text.TrimEnd('\0').Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var ft1 = ((long)uint.Parse(numbers[1]) << 32) | uint.Parse(numbers[2]);
         var ft2 = ((long)uint.Parse(numbers[3]) << 32) | uint.Parse(numbers[4]);
-        // 起點仍是整點（不是上一段的 03:55）；終點不再斷言精確值，因為它會被「現在」
-        // 截斷（這一小時還沒走完時 ft2＝now），那種斷言會在執行時刻不同時變成紅。
+        // 起點仍是整點（不是上一段的 03:55）。這一小時已經走完，所以終點也不會被
+        // 「現在」截斷，就是整點後一小時——兩端都斷言，才看得出「新段被選中」而不是
+        // 「上一段被硬留下來」。
         Assert.Equal(hourStart, DateTime.FromFileTimeUtc(ft1));
-        Assert.True(DateTime.FromFileTimeUtc(ft2) > DateTime.FromFileTimeUtc(ft1));
+        Assert.Equal(hourStart.AddHours(1), DateTime.FromFileTimeUtc(ft2));
     }
 
     [Fact]

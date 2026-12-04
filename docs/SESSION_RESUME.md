@@ -4012,3 +4012,13 @@ gh run list -L 3              # 預期全部 success
      不是「索引+1」。115 條寫的「攝影機09 該小時 OPEN 失敗（該時段無可播段）」其實是
      **攝影機10**，而且原因是本條的缺陷，不是沒有錄影。`pb_seek_sync.py` 的 NAMES 表已改正
      （舊表讓 5–9 的名稱整體位移）。
+     **第一次推上去 CI 就紅（`47325226734`），而且紅得對**：新測試寫死「本地 12 時」，在本機
+     （UTC+8）是 `04:00Z`（過去），在 UTC 的 runner 上（11:31Z 執行）卻是**未來**——
+     `HandleOpenFile` 會把終點截到現在，未來小時的 `rangeStart` 等於 `rangeEnd`，一律回
+     `FAIL `。產品碼正確、測試錯，典型的「只有 CI 會紅」時間依賴。修正：改由
+     `TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Local).AddHours(-3)` 取一個**已經走完的
+     過去小時**，再把年月日時組回 `OPENSECOND` 字串；因為那一小時走完了，`ft2` 也不再被 now
+     截斷，所以兩端都能精確斷言（起點＝整點、終點＝整點後一小時）。突變驗證：把
+     `AddHours(-3)` 改成 `+3`（＝重現 CI 的未來小時）→ 該條紅；還原 → 376 綠。
+     教訓與 AGENTS.md 的 `SqliteStore.Iso` 那條同類：**寫死日期／小時的測試要看它有沒有經過
+     「現在」這道閘**；`DateTime.UtcNow` 一參與判定，本機綠就不是證據。
