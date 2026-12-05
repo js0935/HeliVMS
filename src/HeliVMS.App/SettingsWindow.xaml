@@ -954,22 +954,21 @@
                             <TextBlock x:Name="IoChannelHeading" Text="" FontSize="14" FontWeight="Bold"
                                        VerticalAlignment="Center"/>
                         </DockPanel>
-                        <TextBlock x:Name="IoChannelHint" Text=""
-                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"/>
 
                         <ListView x:Name="IoChannelList" AutomationProperties.AutomationId="IoChannelList" SelectionMode="Single"
                                   Height="148" SelectionChanged="OnIoChannelSelectionChanged"
                                   Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F">
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn x:Name="IoColDirection" Header="" Width="52" DisplayMemberBinding="{Binding Direction}"/>
-                                    <GridViewColumn Header="Index" Width="52" DisplayMemberBinding="{Binding IoIndex}"/>
-                                    <GridViewColumn x:Name="IoColChannelName" Header="" Width="120" DisplayMemberBinding="{Binding Name}"/>
-                                    <GridViewColumn x:Name="IoColState" Header="" Width="56" DisplayMemberBinding="{Binding StateLabel}"/>
-                                    <GridViewColumn Header="NC" Width="40" DisplayMemberBinding="{Binding NcLabel}"/>
-                                    <GridViewColumn x:Name="IoColDebounce" Header="" Width="56" DisplayMemberBinding="{Binding DebounceMs}"/>
-                                    <GridViewColumn x:Name="IoColCamera" Header="" Width="120" DisplayMemberBinding="{Binding CameraLabel}"/>
-                                    <GridViewColumn x:Name="IoColChannelEnabled" Header="" Width="48" DisplayMemberBinding="{Binding EnabledLabel}"/>
+                                    <GridViewColumn Header="Index" Width="48" DisplayMemberBinding="{Binding IoIndex}"/>
+                                    <GridViewColumn x:Name="IoColSourceKind" Header="" Width="52" DisplayMemberBinding="{Binding SourceKindLabel}"/>
+                                    <GridViewColumn x:Name="IoColSource" Header="" Width="104" DisplayMemberBinding="{Binding SourceLabel}"/>
+                                    <GridViewColumn x:Name="IoColChannelName" Header="" Width="112" DisplayMemberBinding="{Binding Name}"/>
+                                    <GridViewColumn x:Name="IoColState" Header="" Width="52" DisplayMemberBinding="{Binding StateLabel}"/>
+                                    <GridViewColumn Header="NC" Width="36" DisplayMemberBinding="{Binding NcLabel}"/>
+                                    <GridViewColumn x:Name="IoColDebounce" Header="" Width="52" DisplayMemberBinding="{Binding DebounceMs}"/>
+                                    <GridViewColumn x:Name="IoColCamera" Header="" Width="104" DisplayMemberBinding="{Binding CameraLabel}"/>
+                                    <GridViewColumn x:Name="IoColChannelEnabled" Header="" Width="44" DisplayMemberBinding="{Binding EnabledLabel}"/>
                                 </GridView>
                             </ListView.View>
                         </ListView>
@@ -977,19 +976,10 @@
                         <TextBlock x:Name="IoChannelFormLabel" Text="" FontSize="11"
                                    Foreground="{StaticResource Brand.TextDim}" Margin="0,8,0,4"/>
                         <WrapPanel Margin="0,0,0,4">
-                            <StackPanel Orientation="Horizontal" Visibility="Collapsed">
-                                <TextBlock x:Name="IoChannelDirLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
-                                           VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <ComboBox x:Name="IoDirCombo" AutomationProperties.AutomationId="IoDirCombo" Width="70"
-                                          SelectedIndex="0" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4">
-                                    <ComboBoxItem Content="DI"/>
-                                    <ComboBoxItem Content="DO"/>
-                                </ComboBox>
-                            </StackPanel>
                             <TextBlock x:Name="IoChannelIndexLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
-                                       VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                       VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <TextBox x:Name="IoIndexBox" AutomationProperties.AutomationId="IoIndexBox"
-                                     Width="52" ToolTip=""
+                                     Width="52" ToolTip="" IsReadOnly="True"
                                      Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
                             <TextBlock x:Name="IoChannelNameLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                        VerticalAlignment="Center" Margin="10,0,4,0"/>
@@ -1008,9 +998,6 @@
                             <ComboBox x:Name="IoCameraCombo" AutomationProperties.AutomationId="IoCameraCombo"
                                       Width="150" ToolTip=""
                                       Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
-                            <Button x:Name="IoAddChannelButton" AutomationProperties.AutomationId="IoAddChannelButton" ToolTip=""
-                                    Content="" Click="OnIoAddChannelClicked" Margin="10,0,0,0" Padding="8,4"
-                                    Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
                         </WrapPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -1020,6 +1007,14 @@
                                     Padding="8,4" Foreground="White" Background="#3A5A7A" BorderThickness="0" AutomationProperties.AutomationId="IoApplyChannelButton"/>
                             <Button x:Name="IoDeleteChannelButton" Content="" Click="OnIoDeleteChannelClicked" ToolTip="" Margin="6,0,0,0"
                                     Padding="8,4" Foreground="White" Background="#8A3C2E" BorderThickness="0" AutomationProperties.AutomationId="IoDeleteChannelButton"/>
+                            <Button x:Name="DoOnButton" AutomationProperties.AutomationId="DoOnButton" ToolTip=""
+                                        Content="ON" Click="OnIoDoWriteClicked" Tag="true" Margin="14,0,0,0" Padding="12,4" Visibility="Collapsed"
+                                        Foreground="White" Background="#2A7F6E" BorderThickness="0"/>
+                            <Button x:Name="DoOffButton" AutomationProperties.AutomationId="DoOffButton" ToolTip=""
+                                        Content="OFF" Click="OnIoDoWriteClicked" Tag="false" Margin="6,0,0,0" Padding="12,4" Visibility="Collapsed"
+                                        Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+                            <TextBlock x:Name="IoDoStatusText" AutomationProperties.AutomationId="IoDoStatusText"
+                                       Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
                             <TextBlock x:Name="IoReportText" AutomationProperties.AutomationId="IoReportText"
                                        Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </StackPanel>
@@ -1032,36 +1027,66 @@
                                FontSize="11" TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <!-- Output-contact page: relay test. -->
+                <!-- Output-contact page: relay test lives in the contact list (select a row, then ON/OFF). -->
                 <StackPanel x:Name="IoDoPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                    <TextBlock x:Name="IoDoHint" Text=""
+                               Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Device-management page: add-contact form, module add form and camera dry contacts. -->
+                <StackPanel x:Name="IoManagePanel" Visibility="Collapsed" Margin="0,0,0,10">
                     <Border Background="#0D1826" BorderBrush="#1F3A5F" BorderThickness="1"
                             CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock x:Name="IoDoTestHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
-                            <StackPanel Orientation="Horizontal">
-                                <ComboBox x:Name="IoDoDeviceCombo" AutomationProperties.AutomationId="IoDoDeviceCombo" Width="150"
-                                          SelectionChanged="OnIoDoDeviceChanged"
+                            <TextBlock x:Name="IoAddHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="IoAddGroupHint" Text=""
+                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,0,0,4">
+                                <TextBlock x:Name="IoChannelDirLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
+                                           VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <ComboBox x:Name="IoDirCombo" AutomationProperties.AutomationId="IoDirCombo" Width="70"
+                                          SelectedIndex="0" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4">
+                                    <ComboBoxItem Content="DI"/>
+                                    <ComboBoxItem Content="DO"/>
+                                </ComboBox>
+                                <TextBlock x:Name="IoTargetModuleLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
+                                           VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                <ComboBox x:Name="IoTargetModuleCombo" AutomationProperties.AutomationId="IoTargetModuleCombo"
+                                          Width="150" ToolTip=""
                                           Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
-                                <ComboBox x:Name="IoDoChannelCombo" AutomationProperties.AutomationId="IoDoChannelCombo"
-                                          Width="170" Margin="6,0,0,0"
+                                <TextBlock x:Name="IoAddIndexLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
+                                           VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                <TextBox x:Name="IoAddIndexBox" AutomationProperties.AutomationId="IoAddIndexBox"
+                                         Width="52" ToolTip=""
+                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                <TextBlock x:Name="IoAddNameLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
+                                           VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                <TextBox x:Name="IoAddNameBox" AutomationProperties.AutomationId="IoAddNameBox"
+                                         Width="120" ToolTip=""
+                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                <TextBlock x:Name="IoAddDebounceLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
+                                           VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                <TextBox x:Name="IoAddDebounceBox" AutomationProperties.AutomationId="IoAddDebounceBox"
+                                         Text="200" Width="58" ToolTip=""
+                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                <CheckBox x:Name="IoAddNcBox" AutomationProperties.AutomationId="IoAddNcBox"
+                                          Content="" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                <TextBlock x:Name="IoAddCameraLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
+                                           VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                <ComboBox x:Name="IoAddCameraCombo" AutomationProperties.AutomationId="IoAddCameraCombo"
+                                          Width="150" ToolTip=""
                                           Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
-                                <Button x:Name="DoOnButton" AutomationProperties.AutomationId="DoOnButton" ToolTip=""
-                                        Content="ON" Click="OnIoDoWriteClicked" Tag="true" Margin="10,0,0,0" Padding="12,4"
-                                        Foreground="White" Background="#2A7F6E" BorderThickness="0"/>
-                                <Button x:Name="DoOffButton" AutomationProperties.AutomationId="DoOffButton" ToolTip=""
-                                        Content="OFF" Click="OnIoDoWriteClicked" Tag="false" Margin="6,0,0,0" Padding="12,4"
-                                        Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-                                <TextBlock x:Name="IoDoStatusText" AutomationProperties.AutomationId="IoDoStatusText"
-                                           Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <TextBlock x:Name="IoDoHint" Text=""
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                <Button x:Name="IoAddChannelButton" AutomationProperties.AutomationId="IoAddChannelButton" ToolTip=""
+                                        Content="" Click="OnIoAddChannelClicked" Margin="10,0,0,0" Padding="8,4"
+                                        Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="IoChannelHint" Text=""
+                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="IoAddReportText" AutomationProperties.AutomationId="IoAddReportText"
+                                       Margin="0,4,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
-                </StackPanel>
 
-                <!-- Device-management page: module add form and camera dry contacts. -->
-                <StackPanel x:Name="IoManagePanel" Visibility="Collapsed" Margin="0,0,0,10">
                     <Border Background="#0D1826" BorderBrush="#1F3A5F" BorderThickness="1"
                             CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
                         <StackPanel>
@@ -1181,7 +1206,7 @@
                     <StackPanel>
                         <TextBlock x:Name="IoConnectedHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
                         <ListView x:Name="IoDeviceList" AutomationProperties.AutomationId="IoDeviceList" SelectionMode="Single"
-                                  Height="96" SelectionChanged="OnIoDeviceSelectionChanged"
+                                  Height="96"
                                   Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F">
                             <ListView.View>
                                 <GridView>

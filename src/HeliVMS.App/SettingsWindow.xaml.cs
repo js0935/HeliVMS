@@ -68,9 +68,30 @@ public partial class SettingsWindow : Window
     /// <remarks><paramref name="LinkLabel"/> 是最近一次 Modbus 輪詢的結果（線上／離線／還沒輪詢）。</remarks>
     private sealed record IoDeviceRow(int Id, string Name, string Host, string EndpointLabel, string EnabledLabel, int PollMs, string LinkLabel);
 
-    /// <summary>IO 通道頁顯示列。</summary>
-    /// <remarks><paramref name="StateLabel"/> 是接點目前的狀態（DI 來自輪詢的穩定值；其餘為「—」）。</remarks>
-    private sealed record IoChannelRow(int Id, string Direction, int IoIndex, string Name, string EnabledLabel, string NcLabel, int DebounceMs, string CameraLabel, string StateLabel);
+    /// <summary>IO 接點頁顯示列。</summary>
+    /// <remarks>
+    /// <paramref name="StateLabel"/> 是接點目前的狀態（DI 來自輪詢的穩定值；其餘為「—」）。
+    /// <paramref name="SourceKind"/>：module＝Modbus 模組通道（<see cref="Id"/> 是 io_channels.id）；
+    /// camera＝攝影機端子接點（<see cref="PortId"/> 是 io_ports.id，Id 不使用）。
+    /// 兩種來源的 id 空間不同，清單選取還原一律用 <paramref name="Key"/>，不能用 Id 相等。
+    /// </remarks>
+    private sealed record IoChannelRow(
+        string Key,
+        int Id,
+        long? PortId,
+        string SourceKind,
+        string SourceKindLabel,
+        string SourceLabel,
+        string Direction,
+        int IoIndex,
+        string Name,
+        string EnabledLabel,
+        string NcLabel,
+        int DebounceMs,
+        string CameraLabel,
+        string StateLabel,
+        string? TerminalToken,
+        int? CameraVideoChannelId = null);
 
     /// <summary>
     /// 攝影機乾接點端子列（設定中心 IO 頁）：設備上實際存在的一個 DI 或 DO 端子，
@@ -731,7 +752,7 @@ public partial class SettingsWindow : Window
         IoChannelHeading.Text = Localizer.T("Settings.IoChannelHeading");
         IoChannelDirLabel.Text = Localizer.T("Settings.IoChannelDirLabel");
         IoChannelIndexLabel.Text = Localizer.T("Settings.IoChannelIndexLabel");
-        IoIndexBox.ToolTip = Localizer.T("Settings.IoIndexTip");
+        IoIndexBox.ToolTip = Localizer.T("Settings.IoIndexLocked");
         IoChannelNameLabel.Text = Localizer.T("Settings.IoNameLabel");
         IoChannelNameBox.ToolTip = Localizer.T("Settings.IoChannelNameTip");
         IoChannelDebounceLabel.Text = Localizer.T("Settings.IoChannelDebounceLabel");
@@ -742,22 +763,34 @@ public partial class SettingsWindow : Window
         IoAddChannelButton.Content = Localizer.T("Settings.IoAddChannel");
         IoAddChannelButton.ToolTip = Localizer.T("Settings.IoAddChannelTip");
         IoChannelHint.Text = Localizer.T("Settings.IoChannelHint");
-        IoColDirection.Header = Localizer.T("Settings.IoColDirection");
         IoColChannelName.Header = Localizer.T("Settings.IoColChannelName");
         IoColChannelEnabled.Header = Localizer.T("Settings.IoColChannelEnabled");
         IoColDebounce.Header = Localizer.T("Settings.IoColDebounce");
         IoColCamera.Header = Localizer.T("Settings.IoColCamera");
         IoColState.Header = Localizer.T("Settings.IoStateHeader");
+        IoColSourceKind.Header = Localizer.T("Settings.IoSourceKindHeader");
+        IoColSource.Header = Localizer.T("Settings.IoSourceHeader");
         IoToggleChannelButton.Content = Localizer.T("Settings.IoToggleChannel");
         IoToggleChannelButton.ToolTip = Localizer.T("Settings.IoToggleChannelTip");
         IoApplyChannelButton.Content = Localizer.T("Settings.IoApplyChannel");
         IoApplyChannelButton.ToolTip = Localizer.T("Settings.IoApplyChannel");
         IoDeleteChannelButton.Content = Localizer.T("Settings.IoDeleteChannel");
         IoDeleteChannelButton.ToolTip = Localizer.T("Settings.IoDeleteChannelTip");
-        IoDoTestHeading.Text = Localizer.T("Settings.IoDoTestHeading");
         DoOnButton.ToolTip = Localizer.T("Settings.DoOnTip");
         DoOffButton.ToolTip = Localizer.T("Settings.DoOffTip");
         IoDoHint.Text = Localizer.T("Settings.IoDoHint");
+        IoAddHeading.Text = Localizer.T("Settings.IoAddHeading");
+        IoAddGroupHint.Text = Localizer.T("Settings.IoAddGroupHint");
+        IoTargetModuleLabel.Text = Localizer.T("Settings.IoTargetModuleLabel");
+        IoAddIndexLabel.Text = Localizer.T("Settings.IoChannelIndexLabel");
+        IoAddIndexBox.ToolTip = Localizer.T("Settings.IoIndexTip");
+        IoAddNameLabel.Text = Localizer.T("Settings.IoNameLabel");
+        IoAddNameBox.ToolTip = Localizer.T("Settings.IoChannelNameTip");
+        IoAddDebounceLabel.Text = Localizer.T("Settings.IoChannelDebounceLabel");
+        IoAddDebounceBox.ToolTip = Localizer.T("Settings.IoDebounceTip");
+        IoAddNcBox.Content = Localizer.T("Settings.IoNc");
+        IoAddCameraLabel.Text = Localizer.T("Settings.IoChannelCameraLabel");
+        IoAddCameraCombo.ToolTip = Localizer.T("Settings.IoCameraTip");
         IoCamHeading.Text = Localizer.T("Settings.IoCamHeading");
         IoCamDesc.Text = Localizer.T("Settings.IoCamDesc");
         IoCamReadButton.Content = Localizer.T("Settings.IoCamRead");
@@ -1767,6 +1800,12 @@ public partial class SettingsWindow : Window
         // 管理設備子頁不需要接點清單；輸入／輸出子頁共用同一份清單，靠方向過濾區分。
         IoContactGroup.Visibility = page == 2 ? Visibility.Collapsed : Visibility.Visible;
 
+        // 輸出頁才有繼電器測試：ON/OFF 打在清單選取的那一列（模組線圈或攝影機繼電器）。
+        var doTest = page == 1 ? Visibility.Visible : Visibility.Collapsed;
+        DoOnButton.Visibility = doTest;
+        DoOffButton.Visibility = doTest;
+        IoChannelHeading.Text = Localizer.T(page == 1 ? "Settings.IoSubDo" : "Settings.IoSubDi");
+
         var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
         var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
         IoSubDiButton.Background = page == 0 ? active : idle;
@@ -1780,7 +1819,6 @@ public partial class SettingsWindow : Window
             if (page is 0 or 1)
             {
                 IoContactFilterCombo.SelectedIndex = page + 1;   // 1＝DI、2＝DO
-                IoDirCombo.SelectedIndex = page;                 // 0＝DI、1＝DO
             }
             else
             {
@@ -1822,6 +1860,16 @@ public partial class SettingsWindow : Window
         IoDebounceBox.Text = row.DebounceMs.ToString(CultureInfo.InvariantCulture);
         IoNcBox.IsChecked = row.NcLabel == "NC";
         ReloadIoCameraCombo();
+        if (row.SourceKind == "camera")
+        {
+            // 攝影機端子接點的「來源攝影機」就是它自己，沒有第二層綁定：
+            // 停用下拉避免操作員以為這裡可以改綁別台。
+            IoCameraCombo.IsEnabled = false;
+            IoCameraCombo.SelectedIndex = 0;
+            return;
+        }
+
+        IoCameraCombo.IsEnabled = true;
         var cameraTag = _io.GetChannel(row.Id)?.CameraId;
         for (var i = 0; i < IoCameraCombo.Items.Count; i++)
         {
@@ -1841,6 +1889,7 @@ public partial class SettingsWindow : Window
         IoChannelNameBox.Clear();
         IoDebounceBox.Text = "200";
         IoNcBox.IsChecked = false;
+        IoCameraCombo.IsEnabled = true;
         if (IoCameraCombo.Items.Count > 0)
         {
             IoCameraCombo.SelectedIndex = 0;
@@ -1862,21 +1911,25 @@ public partial class SettingsWindow : Window
             d.PollMs,
             IoLinkLabel(d.Id))).ToList();
 
-        IoDoDeviceCombo.Items.Clear();
+        // 「管理」新增接點表單的所屬模組下拉：重載後保留操作員上次選的模組。
+        var previousTarget = IoTargetModuleCombo.SelectedItem is ComboBoxItem { Tag: int pt } ? pt : (int?)null;
+        IoTargetModuleCombo.Items.Clear();
         foreach (var d in devices)
         {
-            IoDoDeviceCombo.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id });
+            IoTargetModuleCombo.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id });
         }
 
-        if (IoDoDeviceCombo.Items.Count > 0)
+        var targetIndex = 0;
+        for (var i = 0; i < IoTargetModuleCombo.Items.Count; i++)
         {
-            IoDoDeviceCombo.SelectedIndex = 0;
-            ReloadIoDoChannels();
+            if (IoTargetModuleCombo.Items[i] is ComboBoxItem { Tag: int id } && id == previousTarget)
+            {
+                targetIndex = i;
+                break;
+            }
         }
-        else
-        {
-            IoDoChannelCombo.Items.Clear();
-        }
+
+        IoTargetModuleCombo.SelectedIndex = IoTargetModuleCombo.Items.Count > 0 ? targetIndex : -1;
 
         ReloadIoCameraCombo();
         ReloadIoChannels();
@@ -1950,14 +2003,22 @@ public partial class SettingsWindow : Window
 
     private void ReloadIoCameraCombo()
     {
-        IoCameraCombo.Items.Clear();
-        IoCameraCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.Unbound"), Tag = null });
+        // 編輯表單與「管理」的新增表單各有一個攝影機下拉，共用同一份清單。
+        FillIoCameraCombo(IoCameraCombo);
+        FillIoCameraCombo(IoAddCameraCombo);
+    }
+
+    /// <summary>填一個「不綁定＋全部頻道」的攝影機下拉。</summary>
+    private void FillIoCameraCombo(ComboBox combo)
+    {
+        combo.Items.Clear();
+        combo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.Unbound"), Tag = null });
         foreach (var c in new ChannelRepository(_store).List())
         {
-            IoCameraCombo.Items.Add(new ComboBoxItem { Content = $"{c.Name}（#{c.Id}）", Tag = c.Id });
+            combo.Items.Add(new ComboBoxItem { Content = $"{c.Name}（#{c.Id}）", Tag = c.Id });
         }
 
-        IoCameraCombo.SelectedIndex = 0;
+        combo.SelectedIndex = 0;
     }
 
     /// <summary>M40：依目前選取模組重載通道清單（未選則顯示全部）。</summary>
@@ -1983,25 +2044,74 @@ public partial class SettingsWindow : Window
 
     private void ReloadIoChannels()
     {
-        var devId = SelectedIoDevice?.Id;
+        // 輸入／輸出頁列出「該方向全部接點」：模組通道與攝影機端子接點在一起，
+        // 不再跟著下方設備表的選取過濾——過濾交給方向（輸入頁＝DI、輸出頁＝DO）。
         var cameras = new ChannelRepository(_store).List().ToDictionary(c => c.Id, c => c.Name);
-        var channels = devId is int did
-            ? _io.ListChannels(deviceId: did, direction: IoContactDirection)
-            : _io.ListChannels(direction: IoContactDirection);
+        var devices = _io.ListDevices().ToDictionary(d => d.Id, d => d.Name);
+        var direction = IoContactDirection;
+        var channels = direction is null
+            ? _io.ListChannels()
+            : _io.ListChannels(direction: direction);
         _ioChannelCache = channels;
         _ioStateSignature = string.Empty;
-        var rows = channels.Select(ch => new IoChannelRow(
+
+        var rows = new List<IoChannelRow>();
+        foreach (var ch in channels)
+        {
+            rows.Add(new IoChannelRow(
+                $"c{ch.Id}",
                 ch.Id,
+                null,
+                "module",
+                Localizer.T("Settings.IoSourceKindModule"),
+                devices.TryGetValue(ch.DeviceId, out var dn) ? dn : $"#{ch.DeviceId}",
                 ch.Direction,
                 ch.IoIndex,
                 ch.Name,
                 ch.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
                 ch.Polarity ? "NC" : "",
                 ch.DebounceMs,
-                ch.CameraId is { } cam && cameras.TryGetValue(cam, out var n) ? n : "—",
-                IoStateLabel(ch))).ToList();
+                ch.CameraId is { } cam && cameras.TryGetValue(cam, out var n) ? n : "無",
+                IoStateLabel(ch),
+                null));
+        }
+
+        // 攝影機端子接點（io_ports 有 terminal_token、不屬於 Modbus 通道）：
+        // 與模組接點同一份清單、同一套修改／啟停／刪除，依方向分到輸入／輸出頁。
+        foreach (var port in _ports.List())
+        {
+            if (port.IoChannelId is not null || string.IsNullOrEmpty(port.TerminalToken))
+            {
+                continue;
+            }
+
+            var portDirection = port.Kind == IoPortKind.Di ? "DI" : "DO";
+            if (direction is not null && portDirection != direction)
+            {
+                continue;
+            }
+
+            rows.Add(new IoChannelRow(
+                $"p{port.Id}",
+                0,
+                port.Id,
+                "camera",
+                Localizer.T("Settings.MapPinKindCamera"),
+                cameras.TryGetValue(port.ChannelId, out var cn) ? cn : $"#{port.ChannelId}",
+                portDirection,
+                port.Number,
+                port.Name,
+                port.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
+                port.Polarity == IoPolarity.NormallyClosed ? "NC" : "",
+                port.DebounceMs,
+                "—",
+                "—",
+                port.TerminalToken,
+                port.ChannelId));
+        }
+
         IoChannelList.ItemsSource = rows;
-        IoReportText.Text = devId is not null && rows.Count == 0 ? Localizer.T("Settings.NoChannelsForModule") : " ";
+        IoReportText.Text = rows.Count == 0 ? Localizer.T("Settings.IoNoContacts") : " ";
     }
 
     /// <summary>IO 頁即時狀態的節拍。IO 頁不可見時直接返回：設定中心有十幾個分頁，這個計時器不該替看不見的頁面做事。</summary>
@@ -2052,12 +2162,16 @@ public partial class SettingsWindow : Window
 
         if (channelRows is not null)
         {
-            var selected = (IoChannelList.SelectedItem as IoChannelRow)?.Id;
-            var rows = channelRows.Select(c => c with { StateLabel = IoStateLabelFor(c.Id) }).ToList();
+            var selected = (IoChannelList.SelectedItem as IoChannelRow)?.Key;
+            // 攝影機端子接點的狀態欄保持「—」（ONVIF 沒有讀 DI 現值；DO 現值要另外讀），
+            // 只有模組接點的狀態來自輪詢。
+            var rows = channelRows
+                .Select(c => c.SourceKind == "module" ? c with { StateLabel = IoStateLabelFor(c.Id) } : c)
+                .ToList();
             IoChannelList.ItemsSource = rows;
-            if (selected is { } channelId)
+            if (selected is { } key)
             {
-                IoChannelList.SelectedItem = rows.FirstOrDefault(r => r.Id == channelId);
+                IoChannelList.SelectedItem = rows.FirstOrDefault(r => r.Key == key);
             }
         }
     }
@@ -2205,11 +2319,9 @@ public partial class SettingsWindow : Window
 
     private void OnIoRefreshClicked(object sender, RoutedEventArgs e) => ReloadIo();
 
-    private void OnIoDeviceSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        ReloadIoChannels();
-        ReloadIoDoChannels();
-    }
+    // 模組清單不再掛 SelectionChanged：選取只決定「啟用／停用模組」「刪除模組」兩顆按鈕的
+    // 對象（按當下 SelectedIoDevice 判讀），接點清單由輸入／輸出子頁的方向決定，不隨選取過濾。
+    // 舊接線會在即時狀態每秒重建设備列後觸發重載，把操作員在接點清單選好的那一列洗掉。
 
     private void OnIoToggleDeviceClicked(object sender, RoutedEventArgs e)
     {
@@ -2247,59 +2359,58 @@ public partial class SettingsWindow : Window
 
     private void OnIoAddChannelClicked(object sender, RoutedEventArgs e)
     {
-        if (SelectedIoDevice is not { } dev)
+        if (IoTargetModuleCombo.SelectedItem is not ComboBoxItem { Tag: int devId })
         {
-            IoReportText.Text = Localizer.T("Settings.SelectModuleAddChannel");
+            IoAddReportText.Text = Localizer.T("Settings.SelectModuleAddChannel");
             return;
         }
 
         if (IoDirCombo.SelectedItem is not ComboBoxItem dirItem)
         {
-            IoReportText.Text = Localizer.T("Settings.DirectionRequired");
+            IoAddReportText.Text = Localizer.T("Settings.DirectionRequired");
             return;
         }
 
         var direction = dirItem.Content as string ?? "DI";
-        if (!int.TryParse(IoIndexBox.Text, out var idx) || idx is < 0 or > 65535)
+        if (!int.TryParse(IoAddIndexBox.Text, out var idx) || idx is < 0 or > 65535)
         {
-            IoReportText.Text = Localizer.T("Settings.IoIndexInvalid");
+            IoAddReportText.Text = Localizer.T("Settings.IoIndexInvalid");
             return;
         }
 
-        var name = IoChannelNameBox.Text.Trim();
+        var name = IoAddNameBox.Text.Trim();
         if (name.Length == 0)
         {
-            IoReportText.Text = Localizer.T("Settings.ChannelNameRequired");
+            IoAddReportText.Text = Localizer.T("Settings.ChannelNameRequired");
             return;
         }
 
-        if (!int.TryParse(IoDebounceBox.Text, out var debounce) || debounce < 0)
+        if (!int.TryParse(IoAddDebounceBox.Text, out var debounce) || debounce < 0)
         {
-            IoReportText.Text = Localizer.T("Settings.DebounceInvalid");
+            IoAddReportText.Text = Localizer.T("Settings.DebounceInvalid");
             return;
         }
 
         // 模組 DI 不強制綁攝影機：接點本身就是規則的觸發來源（io_rules 只認接點）。
         // 綁攝影機的意義只有一個——讓觸發寫成事件中心的紀錄（alarm_events.channel_id 不可為空），
         // 所以它是選用的，而不是新增通道的前提。
-        int? cameraId = IoCameraCombo.SelectedItem is ComboBoxItem { Tag: int cam } ? cam : null;
+        int? cameraId = IoAddCameraCombo.SelectedItem is ComboBoxItem { Tag: int cam } ? cam : null;
 
         try
         {
-            _io.AddChannel(dev.Id, direction, idx, name, debounce, IoNcBox.IsChecked == true, cameraId);
+            _io.AddChannel(devId, direction, idx, name, debounce, IoAddNcBox.IsChecked == true, cameraId);
         }
         catch (Exception ex)
         {
-            IoReportText.Text = string.Format(Localizer.T("Settings.AddChannelFailed"), ex.Message);
+            IoAddReportText.Text = string.Format(Localizer.T("Settings.AddChannelFailed"), ex.Message);
             return;
         }
 
-        IoIndexBox.Clear();
-        IoChannelNameBox.Clear();
-        IoNcBox.IsChecked = false;
-        IoReportText.Text = string.Format(Localizer.T("Settings.ChannelAdded"), name, direction, idx);
+        IoAddIndexBox.Clear();
+        IoAddNameBox.Clear();
+        IoAddNcBox.IsChecked = false;
+        IoAddReportText.Text = string.Format(Localizer.T("Settings.ChannelAdded"), name, direction, idx);
         ReloadIoChannels();
-        ReloadIoDoChannels();
         _ioHost?.RefreshAndStart();
     }
 
@@ -2328,6 +2439,25 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (row.SourceKind == "camera")
+        {
+            // 攝影機端子接點：更新 io_ports（名稱／極性／去抖）。id 不變，io_rules 的參照不斷——
+            // 與模組通道的 UpdateChannel 同一個原則；編號（端子）是實體接線，不在可編輯欄位裡。
+            var polarity = IoNcBox.IsChecked == true ? IoPolarity.NormallyClosed : IoPolarity.NormallyOpen;
+            if (row.PortId is not { } portId || !_ports.UpdatePort(portId, name, polarity, debounce))
+            {
+                // 選取的接點已經在別處被刪掉：重載清單讓畫面回到實際狀況。
+                ReloadIoChannels();
+                return;
+            }
+
+            _cameraDiHost?.RefreshAndStart();
+            _ioHost?.RefreshAndStart();
+            ReloadIoChannels();
+            IoReportText.Text = string.Format(Localizer.T("Settings.ChannelUpdated"), name);
+            return;
+        }
+
         int? cameraId = IoCameraCombo.SelectedItem is ComboBoxItem { Tag: int cam } ? cam : null;
 
         var updated = _io.UpdateChannel(row.Id, name, debounce, IoNcBox.IsChecked == true, cameraId, "settings");
@@ -2342,7 +2472,6 @@ public partial class SettingsWindow : Window
         // 否則規則與地圖顯示舊名、新的去抖要等重啟才生效。
         _ioHost?.RefreshAndStart();
         ReloadIoChannels();
-        ReloadIoDoChannels();
         IoReportText.Text = string.Format(Localizer.T("Settings.ChannelUpdated"), name);
     }
 
@@ -2351,6 +2480,21 @@ public partial class SettingsWindow : Window
         if (IoChannelList.SelectedItem is not IoChannelRow row)
         {
             IoReportText.Text = Localizer.T("Settings.SelectChannelFirst");
+            return;
+        }
+
+        if (row.SourceKind == "camera")
+        {
+            if (row.PortId is not { } portId || _ports.Get(portId) is not { } port)
+            {
+                ReloadIoChannels();
+                return;
+            }
+
+            _ports.SetEnabled(portId, !port.Enabled);
+            _cameraDiHost?.RefreshAndStart();
+            _ioHost?.RefreshAndStart();
+            ReloadIoChannels();
             return;
         }
 
@@ -2363,7 +2507,6 @@ public partial class SettingsWindow : Window
 
         _io.SetChannelEnabled(row.Id, !current.Enabled);
         ReloadIoChannels();
-        ReloadIoDoChannels();
         _ioHost?.RefreshAndStart();
     }
 
@@ -2375,53 +2518,94 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (row.SourceKind == "camera")
+        {
+            if (row.PortId is not { } portId)
+            {
+                return;
+            }
+
+            // 刪除攝影機端子接點＝刪 io_ports（其上的動作鏈規則一併移除）；
+            // 端子本身還在攝影機上，需要時可在「管理」重新綁定。
+            _ports.Delete(portId);
+            _cameraDiHost?.RefreshAndStart();
+            _ioHost?.RefreshAndStart();
+            ReloadIoChannels();
+            return;
+        }
+
         _io.DeleteChannel(row.Id);
         ReloadIoChannels();
-        ReloadIoDoChannels();
         _ioHost?.RefreshAndStart();
     }
 
-    private void ReloadIoDoChannels()
+    /// <summary>
+    /// 輸出頁的繼電器測試：打在清單選取的那一列（模組線圈或攝影機繼電器）。
+    /// </summary>
+    /// <remarks>
+    /// 不再需要舊的雙下拉測試區：清單本身就列出全部 DO 接點（含攝影機），選哪列打哪列，
+    /// 操作員看得到自己正在測哪一點，也不會出現「測試區選的點」與「清單看的點」不一致。
+    /// </remarks>
+    private async void OnIoDoWriteClicked(object sender, RoutedEventArgs e)
     {
-        IoDoChannelCombo.Items.Clear();
-        if (IoDoDeviceCombo.SelectedItem is not ComboBoxItem { Tag: int devId })
+        if (sender is not Button btn)
         {
             return;
         }
 
-        foreach (var ch in _io.ListChannels(deviceId: devId, direction: "DO"))
+        var on = string.Equals(btn.Tag?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (IoChannelList.SelectedItem is not IoChannelRow row || row.Direction != "DO")
         {
-            IoDoChannelCombo.Items.Add(new ComboBoxItem { Content = $"[{ch.IoIndex}] {ch.Name}", Tag = ch.Id });
+            IoDoStatusText.Text = Localizer.T("Settings.SelectChannelFirst");
+            return;
         }
 
-        if (IoDoChannelCombo.Items.Count > 0)
+        if (row.SourceKind == "camera")
         {
-            IoDoChannelCombo.SelectedIndex = 0;
+            // 攝影機繼電器：從接點的頻道找設備，直接打 ONVIF RelayOutput。
+            var channel = _channels.List().FirstOrDefault(c => c.Id == row.CameraVideoChannelId);
+            if (channel?.DeviceId is not int deviceId || _devices.Get(deviceId) is not { } device)
+            {
+                IoDoStatusText.Text = Localizer.T("Settings.IoCamNoCamera");
+                return;
+            }
+
+            try
+            {
+                using var service = OnvifServiceFactory.Create(device);
+                await service.SetRelayOutputStateAsync(row.TerminalToken!, on);
+                IoDoStatusText.Text = string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Settings.IoCamDoSet"),
+                    row.TerminalToken,
+                    on ? "ON" : "OFF");
+            }
+            catch (Exception ex) when (ex is OnvifException or HttpRequestException or TaskCanceledException)
+            {
+                IoDoStatusText.Text = string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Settings.IoCamDoFailed"),
+                    ex.Message);
+            }
+
+            return;
         }
-    }
 
-    private void OnIoDoDeviceChanged(object sender, SelectionChangedEventArgs e) => ReloadIoDoChannels();
-
-    private async void OnIoDoWriteClicked(object sender, RoutedEventArgs e)
-    {
         if (_ioHost is null)
         {
             IoDoStatusText.Text = Localizer.T("Settings.IoHostNotWired");
             return;
         }
 
-        if (IoDoDeviceCombo.SelectedItem is not ComboBoxItem { Tag: int devId } ||
-            IoDoChannelCombo.SelectedItem is not ComboBoxItem { Tag: int chId } ||
-            sender is not Button btn)
+        if (_io.GetChannel(row.Id) is not { } ch)
         {
-            IoDoStatusText.Text = Localizer.T("Settings.SelectModuleDoChannel");
+            ReloadIoChannels();
             return;
         }
 
-        var on = string.Equals(btn.Tag?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
-        var ok = await _ioHost.WriteOutputAsync(devId, chId, on);
+        var ok = await _ioHost.WriteOutputAsync(ch.DeviceId, ch.Id, on);
         IoDoStatusText.Text = ok
-            ? string.Format(Localizer.T("Settings.DoSet"), chId, on ? "ON" : "OFF")
+            ? string.Format(Localizer.T("Settings.DoSet"), ch.Id, on ? "ON" : "OFF")
             : Localizer.T("Settings.DoWriteFailed");
     }
 

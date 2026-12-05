@@ -226,13 +226,19 @@ public sealed class SettingsIoModuleContractTests
         var clicked = SourceContract.BodyOf(code, "OnIoSubPageClicked");
         Assert.Contains("int.TryParse(button.Tag?.ToString()", clicked);
 
-        // 子頁共用一份接點清單：切頁時改方向過濾與預設方向，且 suppressing 旗標避免重載兩次。
+        // 子頁共用一份接點清單：切頁時改方向過濾，且 suppressing 旗標避免重載兩次。
+        // 方向下拉已搬進「管理」的新增表單（類型由操作員選），切頁不再改它。
         var show = SourceContract.BodyOf(code, "ShowIoSubPage");
         Assert.Contains("IoContactGroup.Visibility", show);
         Assert.Contains("IoContactFilterCombo.SelectedIndex = page + 1", show);
-        Assert.Contains("IoDirCombo.SelectedIndex = page", show);
+        Assert.DoesNotContain("IoDirCombo", show);
         Assert.Contains("_suppressIoContactFilter = true", show);
         Assert.Contains("ReloadIoChannels();", show);
+
+        // 輸出頁才有繼電器測試（ON/OFF 打在清單選取列），清單標題跟著子頁換。
+        Assert.Contains("DoOnButton.Visibility", show);
+        Assert.Contains("DoOffButton.Visibility", show);
+        Assert.Contains("Settings.IoSubDo", show);
 
         var filter = SourceContract.BodyOf(code, "OnIoContactFilterChanged");
         Assert.Contains("if (_suppressIoContactFilter", filter);
@@ -243,6 +249,48 @@ public sealed class SettingsIoModuleContractTests
         Assert.Contains("IoIndexBox.Text = row.IoIndex", selected);
         Assert.Contains("IoChannelNameBox.Text = row.Name", selected);
         Assert.Contains("IoDebounceBox.Text = row.DebounceMs", selected);
+    }
+
+    [Fact]
+    public void 輸入與輸出清單含攝影機接點且新增表單在管理頁()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        // 輸入／輸出清單是「該方向全部接點」：模組通道與攝影機端子接點在一起
+        // （io_ports 有 terminal_token、又不屬於 io_channels 的，就是攝影機接點）。
+        var reload = SourceContract.BodyOf(code, "ReloadIoChannels");
+        Assert.Contains("_ports.List()", reload);
+        Assert.Contains("IoChannelId is not null", reload);
+        Assert.Contains("TerminalToken", reload);
+
+        // 清單帶來源欄（模組名稱／攝影機名稱）；方向欄已移除——同一子頁內方向都一樣。
+        Assert.Contains("x:Name=\"IoColSource\"", xaml);
+        Assert.Contains("x:Name=\"IoColSourceKind\"", xaml);
+        Assert.DoesNotContain("x:Name=\"IoColDirection\"", xaml);
+
+        // 新增接點只在「管理」：新增按鈕位於 IoManagePanel 之後、設備表之前。
+        var manageStart = xaml.IndexOf("x:Name=\"IoManagePanel\"", StringComparison.Ordinal);
+        var addButton = xaml.IndexOf("x:Name=\"IoAddChannelButton\"", StringComparison.Ordinal);
+        var deviceList = xaml.IndexOf("x:Name=\"IoDeviceList\"", StringComparison.Ordinal);
+        Assert.True(manageStart > 0 && addButton > manageStart && addButton < deviceList,
+            "新增接點表單應在管理子頁內");
+
+        // 編輯表單的位址是唯讀（實體接線）；舊的 DO 測試雙下拉已移除（清單選取列＋ON/OFF）。
+        var indexBoxAt = xaml.IndexOf("x:Name=\"IoIndexBox\"", StringComparison.Ordinal);
+        Assert.Contains("IsReadOnly=\"True\"", xaml[indexBoxAt..(indexBoxAt + 200)]);
+        Assert.DoesNotContain("x:Name=\"IoDoDeviceCombo\"", xaml);
+        Assert.DoesNotContain("x:Name=\"IoDoChannelCombo\"", xaml);
+
+        // 修改／啟停／刪除依來源分派：攝影機接點走 io_ports（id 不變，io_rules 參照不斷）。
+        Assert.Contains("_ports.UpdatePort(", SourceContract.BodyOf(code, "OnIoApplyChannelClicked"));
+        Assert.Contains("_ports.SetEnabled(", SourceContract.BodyOf(code, "OnIoToggleChannelClicked"));
+        Assert.Contains("_ports.Delete(", SourceContract.BodyOf(code, "OnIoDeleteChannelClicked"));
+
+        // DO 測試依來源分派：Modbus 線圈與攝影機繼電器都打得到。
+        var doWrite = SourceContract.BodyOf(code, "OnIoDoWriteClicked");
+        Assert.Contains("WriteOutputAsync(", doWrite);
+        Assert.Contains("SetRelayOutputStateAsync(", doWrite);
     }
 
     [Fact]
@@ -289,6 +337,14 @@ public sealed class SettingsIoModuleContractTests
             "Settings.IoSubManage",
             "Settings.IoDiHint",
             "Settings.IoConnectedHeading",
+            "Settings.IoAddHeading",
+            "Settings.IoAddGroupHint",
+            "Settings.IoTargetModuleLabel",
+            "Settings.IoSourceKindHeader",
+            "Settings.IoSourceHeader",
+            "Settings.IoSourceKindModule",
+            "Settings.IoNoContacts",
+            "Settings.IoIndexLocked",
         ];
 
         // 不靠 I18n.Get 的繁中 fallback：那會讓「英文缺鍵」看起來有翻譯。

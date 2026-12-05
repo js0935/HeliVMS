@@ -147,6 +147,52 @@ public sealed class IoPortRepository
             });
     }
 
+    /// <summary>啟用/停用接點；回傳是否真的有這一列。</summary>
+    public bool SetEnabled(long id, bool enabled)
+    {
+        var affected = _store.Query(
+            "UPDATE io_ports SET enabled = $e WHERE id = $id; SELECT changes();",
+            static r => r.Read() ? r.GetInt32(0) : 0,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+            });
+        return affected > 0;
+    }
+
+    /// <summary>
+    /// 更新接點的可編輯欄位（名稱／極性／去抖）；回傳是否真的有這一列。
+    /// </summary>
+    /// <remarks>
+    /// <b>id 不變</b>，<c>io_rules</c> 對接點的參照不會斷——與 Modbus 通道的
+    /// <c>IoRepository.UpdateChannel</c> 同一個原則：設定走更新，不走刪除重加。
+    /// 編號（number）是實體端子，不在可編輯欄位裡。
+    /// </remarks>
+    public bool UpdatePort(long id, string name, IoPolarity polarity, int debounceMs)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("埠名稱不可為空。", nameof(name));
+        }
+
+        var affected = _store.Query(
+            """
+            UPDATE io_ports SET name = $m, polarity = $p, debounce_ms = $d
+            WHERE id = $id;
+            SELECT changes();
+            """,
+            static r => r.Read() ? r.GetInt32(0) : 0,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.Parameters.AddWithValue("$m", name.Trim());
+                cmd.Parameters.AddWithValue("$p", PolarityText(polarity));
+                cmd.Parameters.AddWithValue("$d", debounceMs);
+            });
+        return affected > 0;
+    }
+
     /// <summary>
     /// 建立（或沿用）「攝影機端子 → 埠」的綁定；回傳埠 Id 與是否新建。
     /// </summary>
