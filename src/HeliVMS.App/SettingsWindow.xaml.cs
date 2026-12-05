@@ -4126,7 +4126,18 @@ public partial class SettingsWindow : Window
 
     private void OnOpenMapEditorClicked(object sender, RoutedEventArgs e)
     {
-        new MapEditorWindow(_store, _mapsRoot, _io) { Owner = this }.Show();
+        try
+        {
+            new MapEditorWindow(_store, _mapsRoot, _io) { Owner = this }.Show();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"MapEditorWindow: {ex.GetType().Name}\n{ex.Message}\n{ex.StackTrace}",
+                "MapEditorWindow",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     // ── 身份與權限（M42，§18.6） ──
