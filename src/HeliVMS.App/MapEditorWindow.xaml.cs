@@ -234,8 +234,10 @@ public partial class MapEditorWindow : Window
         var scale = _zoom;
         if (vw >= 32 && vh >= 32)
         {
-            var fit = Math.Clamp(Math.Min((vw - 2) / _mapPinImageW, (vh - 2) / _mapPinImageH), 0.02, 1.0);
-            // _zoom 是「相對整張可見」的倍率：1＝整張可見，最大 8 倍（再大只是模糊）。
+            // 上限 4.0：畫布比原圖大時允許放大到填滿畫布（操作員要的是「地圖盡量大」），
+            // 不再退回 1.0——那會在大螢幕上留下一大片空白，地圖縮在中間。
+            var fit = Math.Clamp(Math.Min((vw - 2) / _mapPinImageW, (vh - 2) / _mapPinImageH), 0.02, 4.0);
+            // _zoom 是「相對整張可見」的倍率：1＝整張剛好容納，滾輪最大 8 倍（再大只是模糊）。
             scale = Math.Clamp(fit * _zoom, 0.02, 8.0);
         }
 

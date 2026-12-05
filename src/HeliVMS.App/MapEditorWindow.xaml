@@ -32,9 +32,9 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="240" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="330" />
+                <ColumnDefinition Width="288" />
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Background="#0B1626" BorderBrush="#1F3A5F" BorderThickness="1" Margin="0,0,8,0">
@@ -46,9 +46,9 @@
                                   Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F">
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn x:Name="MapColName" Header="" Width="120" DisplayMemberBinding="{Binding Name}"/>
-                                    <GridViewColumn x:Name="MapColSize" Header="" Width="86" DisplayMemberBinding="{Binding SizeLabel}"/>
-                                    <GridViewColumn x:Name="MapColEnabled" Header="" Width="56" DisplayMemberBinding="{Binding EnabledLabel}"/>
+                                    <GridViewColumn x:Name="MapColName" Header="" Width="96" DisplayMemberBinding="{Binding Name}"/>
+                                    <GridViewColumn x:Name="MapColSize" Header="" Width="66" DisplayMemberBinding="{Binding SizeLabel}"/>
+                                    <GridViewColumn x:Name="MapColEnabled" Header="" Width="38" DisplayMemberBinding="{Binding EnabledLabel}"/>
                                 </GridView>
                             </ListView.View>
                         </ListView>
@@ -165,10 +165,10 @@
                                   Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F">
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn x:Name="MapPinColType" Header="" Width="48" DisplayMemberBinding="{Binding TypeLabel}"/>
-                                    <GridViewColumn x:Name="MapPinColName" Header="" Width="132" DisplayMemberBinding="{Binding Name}"/>
-                                    <GridViewColumn x:Name="MapPinColPosition" Header="" Width="88" DisplayMemberBinding="{Binding PositionLabel}"/>
-                                    <GridViewColumn x:Name="MapPinColEnabled" Header="" Width="44" DisplayMemberBinding="{Binding EnabledLabel}"/>
+                                    <GridViewColumn x:Name="MapPinColType" Header="" Width="40" DisplayMemberBinding="{Binding TypeLabel}"/>
+                                    <GridViewColumn x:Name="MapPinColName" Header="" Width="98" DisplayMemberBinding="{Binding Name}"/>
+                                    <GridViewColumn x:Name="MapPinColPosition" Header="" Width="76" DisplayMemberBinding="{Binding PositionLabel}"/>
+                                    <GridViewColumn x:Name="MapPinColEnabled" Header="" Width="34" DisplayMemberBinding="{Binding EnabledLabel}"/>
                                 </GridView>
                             </ListView.View>
                         </ListView>
