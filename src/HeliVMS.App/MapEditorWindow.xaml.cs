@@ -92,6 +92,8 @@ public partial class MapEditorWindow : Window
         MapPinColEnabled.Header = Localizer.T("MapEditor.ColEnabled");
         MapEditorHint.Text = Localizer.T("MapEditor.Hint");
         CloseButton.ToolTip = Localizer.T("MapEditor.CloseTip");
+        MapLeftSplitter.ToolTip = Localizer.T("MapEditor.SplitterTip");
+        MapRightSplitter.ToolTip = Localizer.T("MapEditor.SplitterTip");
     }
 
     private MapRecord? SelectedMap =>

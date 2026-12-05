@@ -32,12 +32,14 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="288" />
+                <ColumnDefinition Width="240" MinWidth="180" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" MinWidth="320" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="288" MinWidth="220" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="#0B1626" BorderBrush="#1F3A5F" BorderThickness="1" Margin="0,0,8,0">
+            <Border Grid.Column="0" Background="#0B1626" BorderBrush="#1F3A5F" BorderThickness="1">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10">
                         <TextBlock x:Name="MapLayersHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
@@ -100,7 +102,12 @@
                 </ScrollViewer>
             </Border>
 
-            <Border Grid.Column="1" Background="#080F1A" BorderBrush="#1F3A5F" BorderThickness="1">
+            <GridSplitter x:Name="MapLeftSplitter" Grid.Column="1" Width="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          ResizeBehavior="PreviousAndNext" ResizeDirection="Auto"
+                          Background="#1F3A5F" ToolTip=""
+                          AutomationProperties.AutomationId="MapLeftSplitter"/>
+
+            <Border Grid.Column="2" Background="#080F1A" BorderBrush="#1F3A5F" BorderThickness="1">
                 <ScrollViewer x:Name="MapPinScroll" AutomationProperties.AutomationId="MapPinScroll"
                               HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                               PreviewMouseWheel="OnEditorScrollWheel" PanningMode="None">
@@ -111,7 +118,12 @@
                 </ScrollViewer>
             </Border>
 
-            <Border Grid.Column="2" Background="#0B1626" BorderBrush="#1F3A5F" BorderThickness="1" Margin="8,0,0,0">
+            <GridSplitter x:Name="MapRightSplitter" Grid.Column="3" Width="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          ResizeBehavior="PreviousAndNext" ResizeDirection="Auto"
+                          Background="#1F3A5F" ToolTip=""
+                          AutomationProperties.AutomationId="MapRightSplitter"/>
+
+            <Border Grid.Column="4" Background="#0B1626" BorderBrush="#1F3A5F" BorderThickness="1">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10">
                         <TextBlock x:Name="MapPinHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
