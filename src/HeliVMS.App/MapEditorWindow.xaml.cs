@@ -29,7 +29,7 @@ public partial class MapEditorWindow : Window
     private readonly IoRepository _io;
 
     private sealed record MapRow(int Id, string Name, string SizeLabel, string EnabledLabel);
-    private sealed record MapPinRow(int Id, string DeviceType, int ChannelId, string PositionLabel, string EnabledLabel, string Name);
+    private sealed record MapPinRow(int Id, string DeviceType, string TypeLabel, int ChannelId, string PositionLabel, string EnabledLabel, string Name);
 
     private double _mapPinImageW;
     private double _mapPinImageH;
@@ -176,15 +176,23 @@ public partial class MapEditorWindow : Window
         var ios = _io.ListChannels().ToDictionary(c => c.Id, c => c.Name);
 
         MapPinList!.ItemsSource = _maps.ListDevices(map.Id)
-            .Select(p => new MapPinRow(
-                p.Id,
-                p.DeviceType,
-                p.ChannelId,
-                $"({p.X:0.00}, {p.Y:0.00})",
-                p.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
-                (p.DeviceType?.ToLowerInvariant() == "camera")
-                    ? (cameras.TryGetValue(p.ChannelId, out var cn) ? cn : string.Format(Localizer.T("Settings.MapChannelFallback"), p.ChannelId))
-                    : (ios.TryGetValue(p.ChannelId, out var ioName) ? ioName : $"IO #{p.ChannelId}")))
+            .Select(p =>
+            {
+                var dt = p.DeviceType?.ToLowerInvariant() ?? "camera";
+                var typeLabel = dt == "camera"
+                    ? Localizer.T("Settings.MapPinKindCamera")
+                    : (dt == "do" ? Localizer.T("Settings.MapPinKindDo") : Localizer.T("Settings.MapPinKindDi"));
+                return new MapPinRow(
+                    p.Id,
+                    dt,
+                    typeLabel,
+                    p.ChannelId,
+                    $"({p.X:0.00}, {p.Y:0.00})",
+                    p.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
+                    (dt == "camera")
+                        ? (cameras.TryGetValue(p.ChannelId, out var cn) ? cn : string.Format(Localizer.T("Settings.MapChannelFallback"), p.ChannelId))
+                        : (ios.TryGetValue(p.ChannelId, out var ioName) ? ioName : $"IO #{p.ChannelId}"));
+            })
             .ToList();
 
         CreateMapPinDots(map.Id);
