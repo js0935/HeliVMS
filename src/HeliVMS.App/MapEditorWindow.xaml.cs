@@ -297,6 +297,13 @@ public partial class MapEditorWindow : Window
 
     private void OnLayerFilterChanged(object sender, RoutedEventArgs e)
     {
+        // InitializeComponent 還在解析 XAML 時，IsChecked="True" 就會觸發 Checked，
+        // 但此時 MapLayerCamerasCheck／MapPinCanvas 的欄位還沒被指定——一定要擋。
+        if (MapLayerCamerasCheck is null || MapLayerIoCheck is null || MapPinCanvas is null)
+        {
+            return;
+        }
+
         _showCameras = MapLayerCamerasCheck.IsChecked == true;
         _showIo = MapLayerIoCheck.IsChecked == true;
         foreach (var child in MapPinCanvas.Children.OfType<Ellipse>())
