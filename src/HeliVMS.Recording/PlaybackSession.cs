@@ -404,9 +404,6 @@ public sealed class PlaybackSession : IAsyncDisposable
     /// </remarks>
     private static readonly ConcurrentDictionary<string, (long Length, DateTime Mtime, Lazy<IReadOnlyList<double>> Times)> TimesCache = new();
 
-    /// <summary>關鍵影格時刻的快取，簽章與 <see cref="TimesCache"/> 相同。</summary>
-    private static readonly ConcurrentDictionary<string, (long Length, DateTime Mtime, Lazy<IReadOnlyList<double>> Times)> KeyframeTimesCache = new();
-
     /// <summary>
     /// 檔案的封包時間戳（秒），與解碼路徑共用同一份快取。
     /// </summary>
@@ -414,12 +411,16 @@ public sealed class PlaybackSession : IAsyncDisposable
     /// 逐幀要踩真的相鄰兩格（見 <see cref="PlaybackFrameTiming.IndexAtOrBefore"/>）：名目 15fps
     /// 實送 12.5fps 的檔案上固定 1/15 秒會落在同一格，按了像沒反應。讀不到時回空清單，
     /// 呼叫端退回固定步長。
+    /// <para>
+    /// 走 <see cref="SegmentPacketTimes"/>：同一道 ffprobe 同時給出關鍵影格表，
+    /// <see cref="KeyframeTimes"/> 因此不必再把同一個檔案掃第二次。
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<double> FrameTimes(string path)
-        => TimesCached(TimesCache, path, path2 => FrameTimestamps.Read(path2));
+        => SegmentPacketTimes.For(path).FrameTimes;
 
     /// <summary>
-    /// 檔案關鍵影格的封包時刻（秒，升冪），快取簽章與 <see cref="FrameTimes"/> 相同。
+    /// 檔案關鍵影格的封包時刻（秒，升冪），與 <see cref="FrameTimes"/> 同一份探測結果。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -435,24 +436,7 @@ public sealed class PlaybackSession : IAsyncDisposable
     /// </para>
     /// </remarks>
     public static IReadOnlyList<double> KeyframeTimes(string path)
-        => TimesCached(KeyframeTimesCache, path, KeyframeTimesOf);
-
-    private static IReadOnlyList<double> KeyframeTimesOf(string path)
-    {
-        var rows = KeyframeProbe.Probe(path);
-        if (rows.Count == 0)
-        {
-            return [];
-        }
-
-        var times = new List<double>(rows.Count);
-        foreach (var row in rows)
-        {
-            times.Add(row.TimeSec);
-        }
-
-        return times;
-    }
+        => SegmentPacketTimes.For(path).KeyframeTimes;
 
     /// <summary>
     /// 讀檔案的封包時間戳（快取）；探測委派可在測試注入。

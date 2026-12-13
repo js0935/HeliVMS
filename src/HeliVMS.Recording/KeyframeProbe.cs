@@ -126,25 +126,9 @@ public static class KeyframeProbe
                 continue;
             }
 
-            string flags;
-            long pos;
-            var secondIsPos = long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var secondPos);
-            var thirdIsPos = long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var thirdPos);
-            if (secondIsPos && !thirdIsPos)
+            // 兩欄都能／都不能當位移時回 false：格式不是我們認識的，寧可跳過也不要猜錯欄位。
+            if (!TryReadPacketColumns(parts[1], parts[2], out var pos, out var flags))
             {
-                // ffprobe 8.x：pts_time,pos,flags。
-                pos = secondPos;
-                flags = parts[2];
-            }
-            else if (thirdIsPos && !secondIsPos)
-            {
-                // 舊版 ffprobe：pts_time,flags,pos。
-                pos = thirdPos;
-                flags = parts[1];
-            }
-            else
-            {
-                // 兩欄都能／都不能當位移：格式不是我們認識的，寧可跳過也不要猜錯欄位。
                 continue;
             }
 
@@ -168,6 +152,43 @@ public static class KeyframeProbe
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// 從一行封包 CSV 的後兩欄取出（位元組位移、旗標）。
+    /// </summary>
+    /// <remarks>
+    /// 欄序不能寫死：ffprobe 8.x 即使要求 <c>pts_time,flags,pos</c> 也固定輸出
+    /// <c>pts_time,pos,flags</c>，而舊版是最後一欄才是位移。以「哪一欄能解析成整數」判別
+    /// 版本，兩欄都能或都不能時回 <c>false</c>。
+    /// <para>
+    /// 這個判別只有一份：<see cref="SegmentPacketTimes"/> 用同一道 ffprobe 輸出同時取
+    /// 影格時刻與關鍵影格，若那裡另寫一份口徑，兩份表對「哪一列是關鍵影格」遲早會分歧。
+    /// </para>
+    /// </remarks>
+    public static bool TryReadPacketColumns(string second, string third, out long pos, out string flags)
+    {
+        var secondIsPos = long.TryParse(second, NumberStyles.Integer, CultureInfo.InvariantCulture, out var secondPos);
+        var thirdIsPos = long.TryParse(third, NumberStyles.Integer, CultureInfo.InvariantCulture, out var thirdPos);
+        if (secondIsPos && !thirdIsPos)
+        {
+            // ffprobe 8.x：pts_time,pos,flags。
+            pos = secondPos;
+            flags = third;
+            return true;
+        }
+
+        if (thirdIsPos && !secondIsPos)
+        {
+            // 舊版 ffprobe：pts_time,flags,pos。
+            pos = thirdPos;
+            flags = second;
+            return true;
+        }
+
+        pos = 0;
+        flags = string.Empty;
+        return false;
     }
 
     private static void TryKill(Process proc)

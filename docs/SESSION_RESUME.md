@@ -4104,3 +4104,50 @@ gh run list -L 3              # 預期全部 success
      啟動的非 RID exe 不會跟著新——驗「沒效」三次其實跑的是舊 exe；要先
      `dotnet build HeliVMS.slnx` 再重啟測試台。
 
+119. **QCC 多分割回放的三段延遲各自收案：段首 AU 分組、FRAM 時戳單調性、每段兩次 ffprobe 合成一次
+     （2026-12-14）**。
+     症狀是「按下回放，格子要等好幾秒才亮」加上「某一格有畫面但不會動」。三個成因彼此獨立，
+     量測都來自新的 `scripts/qcc-playback-probe.py`（獨立 NEMO 客戶端，刻意不匯入產品程式碼，
+     以 QCC 的節奏每格送 `READFILE`），輸出一行一頻道：`open`／`first`／`frames`／`fps`／`kf`／
+     `gap`／`stall`／`mono`。
+     ① **段首黑屏 10 秒是 AU 分組，不是 ffmpeg 啟動**：`seg-173344031.mp4` 的內容是
+     `pts 0、0.011、10.098`，第一個 IDR 之後是第二個 52384 B **未界定 NAL**，
+     `QctekH264AccessUnitGrouper` 要等「下一個 start code」才交出上一個 AU，於是那一整段留在
+     `_carry`，直到 10 秒後 P-slice 的 start code 才送出 AU1（首格實測 10.62 秒）。
+     改為「尾端 first-slice 標頭一到就交出上一個 AU」（`StartsWithFirstSlice`），首格 0.55 秒
+     （`6f8b69a`）。之後 FRAM #1 隔 9.5 秒是**檔案自己的空檔**，不是分組 bug——探針的 `stall`
+     欄把兩者分開，才不會又把內容缺口當成伺服器缺陷追一輪。
+     ② **有畫面不會動**：攝影機02 的段前兩包同一個 PTS，而 QCC 的 `QC_StreamDec::DecProc`
+     以「秒＋微秒」推進時鐘，收到不晚於上一格的時戳時那一格既不能播也不會被丟，時鐘停住。
+     `FrameReader.Monotonic` 落後或相等時補 33 ms，不把重複／倒退的時戳送上線路；
+     `6afe7ce` 的守門測試釘住「重複或倒退的影格時戳不會原樣送上線路」。
+     ③ **每段兩次 ffprobe**：`FrameTimestamps` 讀 `packet=pts_time`、`KeyframeProbe` 讀
+     `packet=pts_time,pos,flags`，同一份檔案從頭 demux 兩次，而第二道命令要的欄位本來就包含
+     第一道的答案。新增 `SegmentPacketTimes`：一道命令同時給 `FrameTimes`／`Keyframes`／
+     `KeyframeTimes`，快取簽章＝路徑＋長度＋mtime、`Lazy` 讓同一段只跑一次，
+     `PlaybackSession.FrameTimes`／`KeyframeTimes` 都走它。**欄序判別只有一份**：
+     `KeyframeProbe.TryReadPacketColumns`（ffprobe 8.x 即使要求 `pts_time,flags,pos` 也固定輸出
+     `pts_time,pos,flags`，舊版才是位移在最後）；兩邊各寫一份，遲早對「哪一列是關鍵影格」
+     有不同答案，而 `QctekFrameAnchor` 正是拿關鍵影格時刻去影格表裡找索引。
+     量測（本機 i5-1035G1、App 周邊 46 條 ffmpeg）：11 段（含 249 MB）併發一次探測
+     **total wall 1.44 秒**、最慢 1.36 秒（單獨冷讀 319 MB 仍要 4.2 秒）；12 路 `--latest`
+     冷啟 `open` **2.8–3.5 秒**（兩個探測的版本同機為 6.7–9.1 秒），同一批段暖快取
+     **0.01–0.09 秒**；9 路暖啟 `open` 0.01–0.09 秒、首格 0.7–1.0 秒。殘餘的冷啟成本是
+     12 個 ffprobe 在 46 條 ffmpeg 旁同時讀檔，不是命令序列化（暖啟 0.05 秒即為反證）。
+     **不做「延後到跳轉才探關鍵影格」**：跳轉（SEEKFILE）隨時會來，判斷「這次用不到」等於把
+     快取拆回兩份，下次跳轉還是得再掃一次；多要 `pos,flags` 兩欄對成本沒有可測差異
+     （319 MB：`pts_time` 1.156 秒 vs `pts_time,pos,flags` 1.063 秒）。
+     探針用法（`--latest` 走 epoch 救援，開的是「最新一小時的第一段」，所以換小時後第一次
+     開啟會再冷一次）：
+     `python scripts\qcc-playback-probe.py --port 5171 --channels 0,1,2,3,4,5,6,7,8,9,10,11 --latest --seconds 3 --frame-timeout 6`；
+     `--date 2026-12-13 --hour 18` 指定時段、`--seek-ms` 跳轉。逾時不是 FAIL：日誌裡
+     「時間戳空檔」與「視窗結束後還在等下一格」都是資料，記成 `stall` 並續讀同一格、
+     不重送 `READFILE`（`e882d2a`）。
+     測試：`SegmentPacketTimesTests` 七條（同一份輸出同時給出兩表、舊版欄序、負的影格時刻保留
+     但關鍵影格不收、無法解析的列靜默跳過、空輸出、同檔只探一次且兩個公開入口是同一個視圖、
+     真實 ffprobe 端到端）、`KeyframeProbeTests` 既有、`QctekH264AccessUnitGrouperTests` 新增
+     兩條（下一格的 slice 標頭一到就交出上一格、多 slice 的續片不算新 AU）。
+     全解建置 0 警告 0 錯誤。
+     **仍待操作員目視**：QCC 多分割回放的首格時間與各路同步（RDP 看不到畫面，日誌與探針
+     不能代替目視）。
+
