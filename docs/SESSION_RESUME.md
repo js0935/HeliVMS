@@ -4151,3 +4151,60 @@ gh run list -L 3              # 預期全部 success
      **仍待操作員目視**：QCC 多分割回放的首格時間與各路同步（RDP 看不到畫面，日誌與探針
      不能代替目視）。
 
+120. **QCC 播放「正在錄的那一段」：檔案被鎖住時不再丟段、讀到暫存檔尾端時不再回 NO DATA
+     （2026-12-14）**。
+     兩個症狀各在一端，而它們互相踩在對方身上：錄影端收尾改名時，回放端的 ffmpeg 正開著同一個
+     `.tmp`（QCC 遠端回放看最新一段）；改名失敗 → 舊的 catch 把整段刪掉並標 corrupt。就算沒被
+     刪，回放端讀到「現在寫到哪裡」也會拿到 EOF → `NO DATA` → QCC 的
+     `access_remote.cpp(L:536) program fail!`，那一格就停住。
+     ① **回放端續讀同一個 tmp 段**（`QctekPlaybackSession.TryResumeTemporary`）。
+     `FrameReader` 開啟來源前先量檔案長度（`_openedLength`），讀到 EOF 時只有四個條件同時成立
+     才重開來源：檔案真的長大（`GrownBytes() > 0`）、重新查到的段還是**同一個檔名**、
+     `QctekFrameAnchor.ResolveContinuation` 找得到「晚於最後送出時刻」的影格、新來源建得起來。
+     刻意走新路徑而不是 `Resolve`：續讀**不套 QCC prime gate 前移**（QCC 已在播，前移等於每個
+     GOP 丟 2–10 秒）、**不呼叫 `AlignToKeyframe`**（等關鍵影格會停住；QCC 的解碼器已經有參考
+     影格），但要**丟掉 ≤ 最後送出時刻的影格**（`_dropThroughUtc`：重開的 ffmpeg 從落點前的關鍵
+     影格開始輸出，那些影格再送一次會讓畫面往回跳，而時戳只能往前）。查段排在成長檢查之後：
+     沒有新位元組就重開只是空轉；段已改名成 final 時走既有的換段路徑，不留在這裡。
+     成本：成長中的 tmp 每輪重新探測（`SegmentPacketTimes` 快取鍵含長度）約 0.1 秒／次，落點
+     退到「≤ lastSent 的關鍵影格」＝固定落後一個 GOP。因為 tmp 以 1× 成長、ffmpeg 也以 1×
+     讀取，續讀後通常不會再追到 EOF，多半只在接近 live edge 發生一次。
+     診斷：每 5 秒的速率行多一欄 `續讀=`（`resumeCount`），與 `重開=` 分開計——兩者混在一起就
+     看不出「這一格是在等檔案長大，還是在重啟解碼」。段尾回 `NO DATA` 只在「不是 tmp／沒有
+     成長／已改走換段」時保留。
+     ② **改名被鎖住時延後收尾，不刪檔**（`SegmentRecorder`）。`File.Move` 撞 sharing violation
+     （實測 ffmpeg 開檔不帶 `FILE_SHARE_DELETE`，error 32）先重試 5×200 ms
+     （`TryMoveTemporaryAsync`）；仍鎖住就回 `SegmentOutcome.FinalizeDeferred`，`LastFailure`
+     寫明「已保留暫存段並在背景完成」，由 `FinalizeWhenReleasedAsync`（1 秒×180）接手改名＋
+     探測＋寫索引，逾時才交 `TemporarySegmentRecovery`（檔案閒置 30 秒接手，索引列留在 tmp，
+     QCC 仍播得到）。**兩條收尾共用一個出口**：正常與背景都走 `FinalizeSegment`
+     （段長＝檔案自身長度；兩邊各寫一份換算遲早漂移）。
+     兩個順序不要改回去：**改名必須排在讀 `_clock()` 之前**——順序顛倒時「改名成功後才失敗」會
+     落進 `TryCompleteMovedSegment` 的「`.tmp` 還在 → false」判斷，既有測試
+     `收尾途中失敗但正式檔已在時不會被記成corrupt` 立刻紅（本輪第一次就是這樣被擋下）；延後
+     路徑也一樣，先量 `deferredStopUtc` 再交給背景，否則背景那幾十秒會被算進段長。
+     **延後收尾不是錄影失敗**：`_consecutiveFailures` 只在 `SegmentOutcome.Failed` 時累加，
+     `FailureReportThreshold = 3` 的三段連續延後不會發出 `RecordingStalled`——否則操作員半夜
+     收到「錄影停滯」，而 REC 一直亮著、三段檔案也都在，只會去查一台正常的機器。
+     ③ **測試與突變**（每一項都先改壞確認紅、還原後確認綠）。新增：
+     `QctekFrameAnchorTests` 四條 `ResolveContinuation`（不前移到 gate、沒有新影格回 null、
+     尚未送出時從檔頭、落點在空檔時取前一個關鍵影格）；
+     `QctekPlaybackSessionTests` 三條（長大後續讀、沒長大回 `NO_DATA` 而不是重開、改名成正式檔
+     後換下一段）＋`只有tmp結尾的段被視為還在寫入`；
+     `SegmentRecorderTests` 三條（短暫鎖住會等它放開且 `LastFailure` 為 null、長時間鎖住保留並
+     在背景完成、三段連續延後不發停滯警示）。
+     突變：`grown <= 0` 拿掉 → 紅（expected 4 actual 6）；拿掉路徑比對 → **先假綠**，因為檔案
+     沒長大時 `GrownBytes` 先 return，補 `Grow(tmpPath, 64)` 之後才紅——續讀測試一定要讓檔案
+     真的長大，否則驗不到落點與 `dropThroughUtc`；`dropThroughUtc` 改 `DateTime.MinValue` → 紅
+     （0.2 vs 0.4）；`MoveRetryAttempts 5→1` → 紅在 `Assert.Null(recorder.LastFailure)`；
+     `DeferredRetryAttempts 180→0` → 紅在背景完成逾時；`outcome == Failed` 改 `!= Completed`
+     → 三段延後那條紅。
+     ④ **真實 RTSP 覆蓋已經有了**：`RtspClientLoopbackTests`＋`RtspLoopbackServer` 走完
+     OPTIONS→DESCRIBE→SETUP→PLAY、RTP 解包與 `StreamProbe` 解析度回報（本輪單獨重跑 1/1 綠、
+     4 秒），所以「RTSP 客戶端只有假腳本測試」不成立，不需要再補一條同形狀的端到端。
+     全專案：`HeliVMS.Qctek.Tests` 391/391、`HeliVMS.Recording.Tests` 469/469、全解建置
+     0 警告 0 錯誤（`HeliVMS.App.Tests` 只有 `SolutionCoverageTests` 紅，來源是工作區未追蹤的
+     `Tools/授權/LicenseKeyGen`，不是本輪改動）。
+     **仍待操作員目視**：QCC 多分割回放播到最新一段時不再停住；以及有人正在回放時，錄影端收尾
+     不會因此丟掉那一段。
+

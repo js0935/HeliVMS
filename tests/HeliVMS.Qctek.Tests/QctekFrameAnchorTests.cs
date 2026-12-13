@@ -233,4 +233,68 @@ public sealed class QctekFrameAnchorTests
         Assert.Equal(0, anchor.FrameIndex);
         Assert.Equal(QctekSourceArguments.SeekThresholdSeconds - 0.1, anchor.SeekSeconds);
     }
+
+    // ── 續讀（正在錄的 tmp 段） ─────────────────────────────────────────────
+
+    [Fact]
+    public void 續讀從已送出時刻之前的最後一個關鍵影格重開而不是前進到下一個()
+    {
+        // 續讀不是跳轉：QCC 已經在播、解碼器已有參考影格。若沿用 Resolve 的「落點後
+        // 第一個關鍵影格」，每寫完一個 GOP 就往前跳到下一個關鍵影格，等於每次續讀都
+        // 丟掉 2–10 秒畫面（而檔案明明已經有那些內容）。落點只能是「最後一個 ≤ 目標的
+        // 關鍵影格」，重播的舊影格由 FrameReader 依 lastSent 丟掉。
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4.tmp",
+            FrameTimes: Every(0.1, 6), KeyframeTimes: [0.0, 0.2]);
+
+        var anchor = QctekFrameAnchor.ResolveContinuation(segment, Start.AddSeconds(0.3));
+
+        Assert.NotNull(anchor);
+        Assert.Equal(Start, anchor.Value.BaseUtc);
+        Assert.Equal(0.2, anchor.Value.SeekSeconds, 6);
+        Assert.Equal(2, anchor.Value.FrameIndex);
+        Assert.True(anchor.Value.CanPrime, "續讀不看 QCC 的 prime gate，QCC 已經在播了。");
+    }
+
+    [Fact]
+    public void 一格都沒送過的tmp從檔頭續讀()
+    {
+        // tmp 之前只有檔頭、現在長出第一批影格：這條連線還沒送過任何一格，
+        // 沒有「已送出的最後時刻」可以比較，直接從段首開始。
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4.tmp", FrameTimes: Every(0.1, 3));
+
+        var anchor = QctekFrameAnchor.ResolveContinuation(segment, lastSentUtc: null);
+
+        Assert.NotNull(anchor);
+        Assert.Equal(Start, anchor.Value.BaseUtc);
+        Assert.Equal(0, anchor.Value.FrameIndex);
+        Assert.Equal(0, anchor.Value.SeekSeconds);
+    }
+
+    [Fact]
+    public void 探測到的新影格都已經送過時不續讀()
+    {
+        // 檔案變大不代表新影格已經成形（moov 尾端、半個 fragment、探測快取）：
+        // 重開只會輸出同一批影格，FrameReader 全部丟掉後又是 EOF，每一格 READFILE
+        // 都白開一個 ffmpeg。——回 null 讓呼叫端沿用既有路徑，比空轉好。
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4.tmp",
+            FrameTimes: Every(0.1, 5), KeyframeTimes: [0.0, 0.2]);
+
+        Assert.Null(QctekFrameAnchor.ResolveContinuation(segment, Start.AddSeconds(0.4)));
+    }
+
+    [Fact]
+    public void 沒有封包時刻表或關鍵影格表時不續讀()
+    {
+        // 不知道新影格從哪裡開始、也不知道該蓋哪個時刻，重開只會把已播過的畫面
+        // 再送一次（內容倒退、時間戳卻往前跳）。比回 NO DATA 更糟，所以不猜。
+        var noTimes = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4.tmp");
+        var noKeyframes = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4.tmp", FrameTimes: Every(0.1, 5));
+
+        Assert.Null(QctekFrameAnchor.ResolveContinuation(noTimes, Start.AddSeconds(0.2)));
+        Assert.Null(QctekFrameAnchor.ResolveContinuation(noKeyframes, Start.AddSeconds(0.2)));
+    }
 }

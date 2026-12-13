@@ -437,6 +437,181 @@ public sealed class SegmentRecorderTests : IDisposable
     }
 
     /// <summary>
+    /// 回放端正開著同一個 <c>.tmp</c> 時，收尾改名要等它放開，而不是把整段錄影刪掉。
+    ///
+    /// <para>
+    /// 現場形狀：QCC 遠端回放用 ffmpeg 讀「正在錄的這一段」（索引的 <c>tmp</c> 列），
+    /// 而 ffmpeg 開檔不帶 <c>FILE_SHARE_DELETE</c>——Windows 的 <c>File.Move</c> 因此以
+    /// sharing violation（error 32）失敗（本機實測：ffmpeg 讀檔期間 <c>os.rename</c>
+    /// 直接 <c>WinError 32</c>）。舊版一次就放棄：catch → TryCompleteMovedSegment
+    /// （<c>.tmp</c> 還在 → false）→ TryDeleteTmp + MarkCorrupt。操作員只會看到
+    /// 「回放看得到，但那段錄影不見了」，兩邊日誌沒有一行說檔案被誰鎖住。
+    /// </para>
+    /// <para>
+    /// 播放器讀到檔案不再成長就會退開（readahead 只有幾秒），所以短暫的鎖只需要重試；
+    /// 這裡模擬「檔案寫好、行程結束，但回放端還開著 400ms」。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task 暫存檔被回放端開著時會等它放開再改名()
+    {
+        var lockReady = new TaskCompletionSource<FileStream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            var process = new FakeProcess(psi, exitCode: 0);
+            if (index == 0)
+            {
+                process.ProduceAndExit();
+                // 與 ffmpeg 相同的開檔方式：允許讀寫分享、不允許刪除／改名。
+                lockReady.TrySetResult(
+                    new FileStream(process.OutputPath, FileMode.Open, FileAccess.Read, FileShare.Read));
+            }
+
+            return process;
+        });
+
+        await using var recorder = new SegmentRecorder(_segments, factory, _ => string.Empty);
+        var completed = new TaskCompletionSource<SegmentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stalls = 0;
+        recorder.SegmentCompleted += (_, segment) => completed.TrySetResult(segment);
+        recorder.RecordingStalled += (_, _) => Interlocked.Increment(ref stalls);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+        var held = await lockReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Task.Delay(TimeSpan.FromMilliseconds(400));
+        held.Dispose();
+
+        var segment = await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(segment.FilePath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
+        Assert.True(File.Exists(segment.FilePath));
+        Assert.False(File.Exists(segment.FilePath + ".tmp"));
+        Assert.Equal(SegmentStatus.Final, Assert.IsType<SegmentRecord>(_segments.Get(segment.Id)).Status);
+        Assert.Empty(_segments.ListCorruptNewest(10));
+        // 短暫的鎖是「等一下就放開」，不是失敗：走背景收尾會把它寫進 LastFailure，
+        // 而現場就會看到一段「檔案被鎖住」的診斷，其實操作員只是看了兩秒鐘。
+        Assert.Null(recorder.LastFailure);
+        Assert.Equal(0, stalls);
+
+        await recorder.StopAsync();
+    }
+
+    /// <summary>
+    /// 檔案被鎖得比錄影端自己的重試窗還久時，要保留檔案並在背景完成，不能刪檔或記成 corrupt。
+    ///
+    /// <para>
+    /// 為什麼不能一直等：多個操作員可以同時回放同一台攝影機，鎖住的時間無法預期，
+    /// 而錄影迴圈不能因此停下來（後面的段全部延後）。為什麼不能刪：這是完整的一段錄影，
+    /// 只因為有人正在看就被丟掉，代價是事件調查時少一段畫面。
+    /// 索引列留在 <c>tmp</c> 狀態時 QCC 仍播得到它，<c>TemporarySegmentRecovery</c>
+    /// 也有第三層兜底。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task 暫存檔長時間被開著時會保留並在背景完成()
+    {
+        var lockReady = new TaskCompletionSource<FileStream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            var process = new FakeProcess(psi, exitCode: 0);
+            if (index == 0)
+            {
+                process.ProduceAndExit();
+                lockReady.TrySetResult(
+                    new FileStream(process.OutputPath, FileMode.Open, FileAccess.Read, FileShare.Read));
+            }
+
+            return process;
+        });
+
+        await using var recorder = new SegmentRecorder(_segments, factory, _ => string.Empty);
+        var completed = new TaskCompletionSource<SegmentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
+        recorder.SegmentCompleted += (_, segment) => completed.TrySetResult(segment);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+        var held = await lockReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // 超過錄影端的重試窗（5 × 200ms）：它應該放手交給背景，而不是刪檔。
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+
+        Assert.False(completed.Task.IsCompleted);
+        Assert.Empty(_segments.ListCorruptNewest(10));
+        Assert.Contains(_segments.ListTemporary(10), row => File.Exists(row.FilePath + ".tmp"));
+
+        held.Dispose();
+
+        var segment = await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(File.Exists(segment.FilePath));
+        Assert.False(File.Exists(segment.FilePath + ".tmp"));
+        Assert.Equal(SegmentStatus.Final, Assert.IsType<SegmentRecord>(_segments.Get(segment.Id)).Status);
+
+        await recorder.StopAsync();
+    }
+
+    /// <summary>
+    /// 延後收尾不是錄影失敗：連續三段被回放端鎖住時，也不能發出「錄影停滯」警示。
+    ///
+    /// <para>
+    /// <see cref="SegmentRecorder.FailureReportThreshold"/> 是 3：把「檔案被鎖住、等背景收尾」
+    /// 也算進 <c>_consecutiveFailures</c>，三段就會觸發一次 <c>RecordingStalled</c>。現場看到
+    /// 的是半夜一封「錄影停滯」通知，而 REC 一直亮著、三段檔案也都在（只是還沒改成正式檔），
+    /// 操作員只能去查一台其實正常的機器——誤導的訊號比沒有訊號更貴。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task 延後收尾不算連續失敗不會發出停滯警示()
+    {
+        var held = new List<FileStream>();
+        var started = 0;
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            var process = new FakeProcess(psi, exitCode: 0);
+            process.ProduceAndExit();
+
+            // 每一段都持有超過改名重試窗（5 × 200ms），讓連續三段都走延後收尾。
+            lock (held)
+            {
+                held.Add(new FileStream(
+                    process.OutputPath, FileMode.Open, FileAccess.Read, FileShare.Read));
+            }
+
+            Interlocked.Increment(ref started);
+            return process;
+        });
+
+        // 重試延遲是失敗後的退避；這裡只驗「延後收尾算不算失敗」，不要讓它拖慢測試。
+        await using var recorder = new SegmentRecorder(
+            _segments, factory, _ => string.Empty, retryDelay: _ => TimeSpan.Zero);
+        var stalls = 0;
+        recorder.RecordingStalled += (_, _) => Interlocked.Increment(ref stalls);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+
+        try
+        {
+            // 第四個行程開始＝第三段已經延後收尾且錄影迴圈繼續（不是停在那裡等）。
+            await WaitUntilAsync(() => Volatile.Read(ref started) >= 4, TimeSpan.FromSeconds(20));
+
+            Assert.Equal(0, stalls);
+            Assert.Empty(_segments.ListCorruptNewest(10));
+        }
+        finally
+        {
+            // 斷言失敗時也要放開檔案，否則測試類別的 Dispose 會因為目錄刪不掉而多報一個
+            // 完全無關的 IOException（真正的失敗原因被蓋掉）。
+            await recorder.StopAsync();
+            lock (held)
+            {
+                foreach (var stream in held)
+                {
+                    stream.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// 收尾請求逾時（ffmpeg 卡在攝影機或慢磁碟）時仍然要結束，而且不能把「裡面沒有可播畫面」
     /// 的半截檔當成可回放的正式段。
     ///
@@ -1703,6 +1878,9 @@ public sealed class SegmentRecorderTests : IDisposable
         }
 
         public ProcessStartInfo StartInfo { get; }
+
+        /// <summary>這個假行程會寫出的暫存檔路徑（<c>seg-*.mp4.tmp</c>）。</summary>
+        public string OutputPath => _outputPath;
 
         public byte[] Output { get; }
 

@@ -127,6 +127,75 @@ public readonly record struct QctekFrameAnchor(
     }
 
     /// <summary>
+    /// 續讀一個<b>還在寫入</b>的段：從「已送出的最後一格之後」的第一格接著播，不套用
+    /// QCC 的 prime gate。沒有新影格可播時回 <see langword="null"/>。
+    /// </summary>
+    /// <param name="segment">同一個 tmp 段重新查詢後的結果（檔案時間戳已重新探測）。</param>
+    /// <param name="lastSentUtc">
+    /// 這條連線已經送出的最後一格錄影時刻；<see langword="null"/>＝一格都還沒送
+    ///（tmp 剛才還沒有內容，現在長出影格了）→ 從檔頭開始。
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// <b>為什麼不能沿用 <see cref="Resolve"/>。</b><see cref="Resolve"/> 的規則是為
+    /// SEEKFILE 設計的：把落點<b>前移</b>到目標之後第一個符合 gate 的關鍵影格，否則 QCC
+    /// 的預捲（<c>FUN_180002800</c>）不會呼叫 start。續讀不是跳轉——QCC 已經在播、
+    /// 解碼器已經有參考影格，只要下一格晚於已送出的最後一格就好。套用 <see cref="Resolve"/>
+    /// 會每次續讀都前移到下一個關鍵影格，等於每寫完一個 GOP 就丟掉 2–10 秒畫面。
+    /// </para>
+    /// <para>
+    /// 起點仍必須落在關鍵影格上（ffmpeg 的 <c>-ss</c> 只從關鍵影格開始輸出），取的是
+    /// 「目標所在位置的最後一個關鍵影格」。fMP4 的每個分片本來就以關鍵影格開頭，
+    /// 所以正常情況下落點就是新寫進來的那一個關鍵影格，一格都不必丟（呼叫端仍會
+    /// 丟掉 ≤ <paramref name="lastSentUtc"/> 的影格，當作保險）。
+    /// </para>
+    /// <para>
+    /// 沒有封包時刻表或關鍵影格表時回 <see langword="null"/>：不知道新影格從哪裡開始、
+    /// 也不知道該蓋哪個時刻，重開只會把已經播過的畫面再送一次（內容倒退、時間戳卻往前跳），
+    /// 比回 <c>NO DATA</c> 更糟。
+    /// </para>
+    /// </remarks>
+    public static QctekFrameAnchor? ResolveContinuation(
+        QctekPlaybackSegment segment,
+        DateTime? lastSentUtc)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+
+        if (segment.FrameTimes is not { Count: > 0 } times)
+        {
+            return null;
+        }
+
+        if (lastSentUtc is null)
+        {
+            // 這個來源一格都還沒送出去（tmp 之前還是空的）：從檔頭播，時戳從第 0 格算。
+            return new QctekFrameAnchor(segment.StartUtc, 0, 0);
+        }
+
+        if (segment.KeyframeTimes is not { Count: > 0 } keyframes)
+        {
+            return null;
+        }
+
+        var requested = Math.Max(0, (lastSentUtc.Value - segment.StartUtc).TotalSeconds);
+        if (FirstIndexAfter(times, requested) is not { } first)
+        {
+            // 探測到的影格都已經送過了：檔案雖然變大，新資料還沒形成可讀的影格。
+            return null;
+        }
+
+        if (LastIndexAtOrBefore(keyframes, times[first]) is not { } keyframe)
+        {
+            // 目標之前沒有關鍵影格（時間戳表壞掉）：不猜，讓呼叫端走原本的換段路徑。
+            return null;
+        }
+
+        var seek = keyframes[keyframe];
+        var index = LastIndexAtOrBefore(times, seek) ?? first;
+        return new QctekFrameAnchor(segment.StartUtc, index, seek);
+    }
+
+    /// <summary>
     /// 升冪關鍵影格清單裡第一格「ffmpeg 會從它開始，而且 QCC 的 gate 也認得比較晚」的索引；
     /// 沒有則回 null。
     /// </summary>
@@ -163,6 +232,29 @@ public readonly record struct QctekFrameAnchor(
 
     /// <summary>QCC gate 用的「分*60+秒」；它不讀小時，也不讀毫秒。</summary>
     private static int GateSeconds(DateTime utc) => utc.Minute * 60 + utc.Second;
+
+    /// <summary>升冪清單裡「&gt; <paramref name="value"/>」的第一個索引；沒有則回 null。</summary>
+    private static int? FirstIndexAfter(IReadOnlyList<double> sorted, double value)
+    {
+        var low = 0;
+        var high = sorted.Count - 1;
+        int? found = null;
+        while (low <= high)
+        {
+            var mid = low + ((high - low) / 2);
+            if (sorted[mid] > value + Epsilon)
+            {
+                found = mid;
+                high = mid - 1;
+            }
+            else
+            {
+                low = mid + 1;
+            }
+        }
+
+        return found;
+    }
 
     /// <summary>升冪清單裡「≤ <paramref name="value"/>」的最後一個索引；沒有則回 null。</summary>
     private static int? LastIndexAtOrBefore(IReadOnlyList<double> sorted, double value)

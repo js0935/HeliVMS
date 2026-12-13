@@ -423,7 +423,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
         string? audioEncoderArgs = null;
         while (!token.IsCancellationRequested)
         {
-            bool succeeded;
+            SegmentOutcome outcome;
             try
             {
                 audioEncoderArgs ??= _audioEncoderArgsFor(RtspUrl!);
@@ -436,7 +436,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
                     root = recordingsRoot;
                 }
 
-                succeeded = await RecordOneSegmentAsync(root, audioEncoderArgs, token);
+                outcome = await RecordOneSegmentAsync(root, audioEncoderArgs, token);
             }
             catch (OperationCanceledException)
             {
@@ -446,10 +446,10 @@ public sealed class SegmentRecorder : ISegmentRecorder
             {
                 // 連目錄都開不出來、索引寫不進去這種層級的失敗：不會有區段記錄可標記。
                 LastFailure = ex.ToString();
-                succeeded = false;
+                outcome = SegmentOutcome.Failed;
             }
 
-            if (succeeded)
+            if (outcome == SegmentOutcome.Completed)
             {
                 // 重連成功後歸零，否則一次早年的斷線會讓之後每次失敗都重新「通知」一次。
                 _consecutiveFailures = 0;
@@ -464,18 +464,25 @@ public sealed class SegmentRecorder : ISegmentRecorder
                 continue;
             }
 
-            // 這一段沒錄成，等它的人也不會看到新檔案——但不能讓他們等到逾時。
+            // 這一段沒錄成（或還在等回放端放開檔案），等它的人都不會立刻看到新檔案
+            // ——但不能讓他們等到逾時。
             CompleteCutWaiters(completed: false);
 
-            _consecutiveFailures++;
-            if (!_stallReported && _consecutiveFailures >= FailureReportThreshold)
+            // 延後收尾不是「錄影失敗」：畫面與檔案都在，只是改名被回放端鎖住。
+            // 把它算成失敗會讓連續觀看現場的機器每隔幾段就發一次「錄影停滯」，
+            // 而操作員看到的 REC 其實一直正常——誤導的訊號比沒有訊號更貴。
+            if (outcome == SegmentOutcome.Failed)
             {
-                _stallReported = true;
-                RecordingStalled?.Invoke(this, new RecordingStallInfo(
-                    ChannelId,
-                    _consecutiveFailures,
-                    LastFailure ?? string.Empty,
-                    LastFfError));
+                _consecutiveFailures++;
+                if (!_stallReported && _consecutiveFailures >= FailureReportThreshold)
+                {
+                    _stallReported = true;
+                    RecordingStalled?.Invoke(this, new RecordingStallInfo(
+                        ChannelId,
+                        _consecutiveFailures,
+                        LastFailure ?? string.Empty,
+                        LastFfError));
+                }
             }
 
             try
@@ -490,7 +497,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
     }
 
     /// <summary>本段是否真的錄成正式檔。</summary>
-    private async Task<bool> RecordOneSegmentAsync(string recordingsRoot, string audioEncoderArgs, CancellationToken token)
+    private async Task<SegmentOutcome> RecordOneSegmentAsync(string recordingsRoot, string audioEncoderArgs, CancellationToken token)
     {
         var startUtc = _clock();
         _activeSegmentStartUtc = startUtc;
@@ -519,10 +526,6 @@ public sealed class SegmentRecorder : ISegmentRecorder
             var ok = await RunSegmentAsync(tmpPath, audioEncoderArgs, segmentSeconds, token);
             if (ok)
             {
-                // 先改名再看時間：改名是這段錄影「已經成為正式檔」的分界點。放在取時間之前，
-                // 是為了讓「改名成功、後面任何一步失敗」都落在同一條補救路徑上（見 catch）。
-                File.Move(tmpPath, finalPath);
-
                 // 結束時間取真實收尾時刻，而不是 `start + 設定分段秒數`：攝影機 RTSP 突然中斷時，
                 // ffmpeg 會提早以退出碼 0 結束，檔案只有幾秒，卻被記成完整一段——時間軸與 HLS
                 // 都宣稱有整整 60 秒影片，播放器一到檔案真正結尾就卡住。
@@ -530,47 +533,36 @@ public sealed class SegmentRecorder : ISegmentRecorder
                 // 條件刻意不再加「且未被取消」：取消時是「請 ffmpeg 收尾」，不是「這段不要了」。
                 // 被取消就丟掉的話，關程式前錄的那一段會永遠離開索引（正是要修的症狀）。
                 //
+                // 先改名再看時間：改名是這段錄影「已經成為正式檔」的分界點。放在取時間之前，
+                // 是為了讓「改名成功、後面任何一步失敗」都落在同一條補救路徑上（見 catch）。
+                //
+                // 但是改名會失敗：回放端（QCC 遠端回放）用 ffmpeg 讀同一個 .tmp 時，
+                // Windows 以 sharing violation 擋住 File.Move（實測 ffmpeg 開檔不帶
+                // FILE_SHARE_DELETE，error 32）。一次就放棄的代價是整段錄影被刪掉——
+                // catch 會走 TryCompleteMovedSegment（.tmp 還在 → false）→ TryDeleteTmp
+                // + MarkCorrupt，而畫面上只是「有人剛好在看這一段」。播放器讀到檔案
+                // 不再成長就會退開，所以先重試幾秒；還鎖著就留給背景完成，絕不在此刪檔。
+                if (!await TryMoveTemporaryAsync(tmpPath, finalPath, token))
+                {
+                    LastFailure = "收尾時暫存檔仍被回放端開著，已保留暫存段並在背景完成。";
+                    var deferredStopUtc = _clock();
+                    _ = FinalizeWhenReleasedAsync(
+                        _activeSegmentId, startUtc, deferredStopUtc, tmpPath, finalPath);
+                    return SegmentOutcome.FinalizeDeferred;
+                }
+
                 // 收尾時刻要在探測與雜湊之前取：ffprobe 與 SHA-256 都要讀檔，算進牆鐘長度就白多一段。
+                // （重試改名的那幾秒只會落在「探測失敗」的牆鐘後備裡；段長以檔案自身長度為準。）
                 var stoppedUtc = _clock();
-
-                // 段長改用檔案自己的長度（見 RecordedSegmentLength）。牆鐘時間只是後備：
-                // 它量的是「這台機器被排程了多久」，Windows 睡眠或校時一次就會膨脹幾千秒，
-                // 時間軸因此長出幾個小時的假區塊，而同步與跳轉都會落在沒有影像的時刻。
-                var probedSeconds = _probeDuration(finalPath);
-                var wallSeconds = Math.Max(0, (stoppedUtc - startUtc).TotalSeconds);
-                var durationSec = RecordedSegmentLength.Resolve(probedSeconds, wallSeconds);
-
-                // 索引的結束時刻必須與段長同一個口徑：時間軸用 EndOf（起點＋長度）換算，
-                // 兩個數字各自獨立就會出現「色帶到 45 秒、點下去回報沒有錄影」。
-                var endUtc = durationSec > 0 ? startUtc.AddSeconds(durationSec) : stoppedUtc;
-                var size = new FileInfo(finalPath).Length;
-                var sha256 = ComputeSha256(finalPath);
-                _repo.CompleteSegment(_activeSegmentId, endUtc, size, durationSec, sha256);
-
-                SegmentCompleted?.Invoke(
-                    this,
-                    new SegmentRecord
-                    {
-                        Id = _activeSegmentId,
-                        ChannelId = ChannelId,
-                        Stream = Stream,
-                        StartUtc = startUtc,
-                        EndUtc = endUtc,
-                        FilePath = finalPath,
-                        SizeBytes = size,
-                        DurationSec = durationSec,
-                        Format = "mp4",
-                        Status = SegmentStatus.Final,
-                        Sha256 = sha256,
-                    });
-                return true;
+                FinalizeSegment(_activeSegmentId, startUtc, stoppedUtc, finalPath);
+                return SegmentOutcome.Completed;
             }
 
             // ffmpeg 收工但沒有可用輸出（連不上、無資料流、容器不合）：不能算成功，
             // 否則上層會以為這台攝影機一切正常。
             TryDeleteTmp(tmpPath);
             _repo.MarkCorrupt(_activeSegmentId, SummarizeFailure(LastFailure, LastFfError, _lastExitCode));
-            return false;
+            return SegmentOutcome.Failed;
         }
         catch (Exception ex)
         {
@@ -582,20 +574,175 @@ public sealed class SegmentRecorder : ISegmentRecorder
             // 磁碟匯入又會把它當成「已索引」跳過——那段影片就永遠消失了。
             if (TryCompleteMovedSegment(_repo, _activeSegmentId, finalPath, tmpPath, startUtc, _probeDuration))
             {
-                return true;
+                return SegmentOutcome.Completed;
             }
 
             TryDeleteTmp(tmpPath);
             // 這條路的失敗者是例外本身（磁碟滿、檔案被鎖……），訊息比 stderr 準。
             // 帳密遮蔽與截斷由 MarkCorrupt 統一處理（必須先遮再截，見 NormalizeFailureReason）。
             _repo.MarkCorrupt(_activeSegmentId, ex.Message);
-            return false;
+            return SegmentOutcome.Failed;
         }
         finally
         {
             _activeSegmentId = -1;
             _activeSegmentStartUtc = null;
         }
+    }
+
+    /// <summary>
+    /// 把已經改名完成的段寫進索引並回報：段長取自檔案本身，牆鐘只是後備。
+    /// </summary>
+    /// <remarks>
+    /// 正常收尾與「改名被回放端鎖住、稍後在背景完成」共用這一份——兩邊各寫一次
+    /// 段長換算遲早會漂移，而段長正是時間軸、跳轉與多路同步的共同口徑。
+    /// </remarks>
+    private void FinalizeSegment(long segmentId, DateTime startUtc, DateTime stoppedUtc, string finalPath)
+    {
+        // 段長改用檔案自己的長度（見 RecordedSegmentLength）。牆鐘時間只是後備：
+        // 它量的是「這台機器被排程了多久」，Windows 睡眠或校時一次就會膨脹幾千秒，
+        // 時間軸因此長出幾個小時的假區塊，而同步與跳轉都會落在沒有影像的時刻。
+        var probedSeconds = _probeDuration(finalPath);
+        var wallSeconds = Math.Max(0, (stoppedUtc - startUtc).TotalSeconds);
+        var durationSec = RecordedSegmentLength.Resolve(probedSeconds, wallSeconds);
+
+        // 索引的結束時刻必須與段長同一個口徑：時間軸用 EndOf（起點＋長度）換算，
+        // 兩個數字各自獨立就會出現「色帶到 45 秒、點下去回報沒有錄影」。
+        var endUtc = durationSec > 0 ? startUtc.AddSeconds(durationSec) : stoppedUtc;
+        var size = new FileInfo(finalPath).Length;
+        var sha256 = ComputeSha256(finalPath);
+        _repo.CompleteSegment(segmentId, endUtc, size, durationSec, sha256);
+
+        SegmentCompleted?.Invoke(
+            this,
+            new SegmentRecord
+            {
+                Id = segmentId,
+                ChannelId = ChannelId,
+                Stream = Stream,
+                StartUtc = startUtc,
+                EndUtc = endUtc,
+                FilePath = finalPath,
+                SizeBytes = size,
+                DurationSec = durationSec,
+                Format = "mp4",
+                Status = SegmentStatus.Final,
+                Sha256 = sha256,
+            });
+    }
+
+    /// <summary>改名重試的總長度：夠等到播放器的讀取緩衝用完，又不會讓錄影迴圈停太久。</summary>
+    private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromMilliseconds(200);
+
+    private const int MoveRetryAttempts = 5;
+
+    /// <summary>
+    /// 把暫存段改名成正式檔，遇到「檔案被回放端開著」時短暫重試；仍然鎖著就回 false。
+    /// </summary>
+    private static async Task<bool> TryMoveTemporaryAsync(
+        string tmpPath, string finalPath, CancellationToken token)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(tmpPath, finalPath);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 檔案已經不在（別的流程收走了）或是最後一次：交回呼叫端決定怎麼保留。
+                if (attempt + 1 >= MoveRetryAttempts || !File.Exists(tmpPath))
+                {
+                    return false;
+                }
+            }
+
+            try
+            {
+                await Task.Delay(MoveRetryDelay, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>背景收尾的重試間隔與上限；超過就交給 <c>TemporarySegmentRecovery</c>。</summary>
+    private static readonly TimeSpan DeferredRetryDelay = TimeSpan.FromSeconds(1);
+
+    private const int DeferredRetryAttempts = 180;
+
+    /// <summary>
+    /// 錄好的暫存段在回放端放開之後改名、探測、寫索引。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 為什麼不就地刪掉重錄：這一段是完整錄影，刪掉就是為了「播放器剛好開著」而丟掉
+    /// 真實畫面（現場的每一段都對應事件調查）。為什麼不在錄影迴圈裡等：一台機器
+    /// 可能同時被多個操作員回放，暫存檔被鎖住的時間無法預期，而錄影不能因此停下來。
+    /// </para>
+    /// <para>
+    /// 三分鐘後仍搬不動就放棄這一輪：<c>TemporarySegmentRecovery</c>（保留清理迴圈）
+    /// 會在檔案閒置 30 秒後接手，索引列留在 <c>tmp</c> 狀態，QCC 也還播得到它。
+    /// </para>
+    /// </remarks>
+    private async Task FinalizeWhenReleasedAsync(
+        long segmentId, DateTime startUtc, DateTime stoppedUtc, string tmpPath, string finalPath)
+    {
+        for (var attempt = 0; attempt < DeferredRetryAttempts; attempt++)
+        {
+            try
+            {
+                await Task.Delay(DeferredRetryDelay, _cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            // 回收流程或磁碟匯入已經把它收成 final：不要再寫一次。
+            if (File.Exists(finalPath) || !File.Exists(tmpPath))
+            {
+                return;
+            }
+
+            try
+            {
+                File.Move(tmpPath, finalPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            try
+            {
+                FinalizeSegment(segmentId, startUtc, stoppedUtc, finalPath);
+            }
+            catch (Exception ex)
+            {
+                // 磁碟滿、索引寫不進去：檔案已經在正式路徑上，留給 TemporarySegmentRecovery
+                // （它認得「正式檔在、索引還是 tmp」這個形狀）。
+                LastFailure = ex.ToString();
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>一段錄影的收尾結果。</summary>
+    private enum SegmentOutcome
+    {
+        /// <summary>正式檔已在，索引已寫入。</summary>
+        Completed,
+
+        /// <summary>這段沒有可用的錄影。</summary>
+        Failed,
+
+        /// <summary>錄好了，但改名被回放端鎖住，已排入背景完成。</summary>
+        FinalizeDeferred,
     }
 
     /// <summary>

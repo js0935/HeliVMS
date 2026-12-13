@@ -110,6 +110,7 @@ public static class QctekPlaybackSession
         var seekCount = 0L;
         var restartCount = 0L;
         var skipCount = 0L;
+        var resumeCount = 0L;
         var loggedFirstRead = false;
 
         // 結束時說出「最後一格是什麼時刻、距關閉多久」：QCC 拉了幾格就自己關（2026-12-05
@@ -150,7 +151,7 @@ public static class QctekPlaybackSession
             Log(
                 log,
                 $"PB #{session} {channelLabel} {fps:F1} 幀/s 已送={sentFrames} " +
-                $"seek={seekCount} 重開={restartCount} 跳段={skipCount} " +
+                $"seek={seekCount} 重開={restartCount} 跳段={skipCount} 續讀={resumeCount} " +
                 $"等={waitAvg:F0}ms 做={workAvg:F1}ms");
             waitSumMs = 0;
             waitCount = 0;
@@ -369,8 +370,20 @@ public static class QctekPlaybackSession
                     continue;
                 }
 
+                // 3) 正在錄的 tmp 段「讀完」只是「現在寫到這裡」，不是段尾：檔案一長大就要
+                //    接著讀。回 NO DATA 會讓 QCC 的讀檔器直接判讀檔失敗
+                //    （access_remote.cpp(L:536) program fail!），畫面停住而兩邊日誌乾淨。
+                if (TryResumeTemporary(context, reader, log, session, out var resumed))
+                {
+                    reader.Dispose();
+                    reader = resumed;
+                    resumeCount++;
+                    pendingRead = true;
+                    continue;
+                }
+
                 Log(log, $"PB #{session}：READFILE 無可送影格（seg={reader.Segment.FilePath}, sent={sentFrames}）");
-                // 3) 段讀完：記住它、推進到實際結尾，再用同一個 READFILE 取下一段第一格。
+                // 4) 段讀完：記住它、推進到實際結尾，再用同一個 READFILE 取下一段第一格。
                 //    推進點以檔案內容為準（見 SegmentEndOf），索引段長可能是牆鐘壞值。
                 streamed = reader.Segment;
                 fromUtc = SegmentEndOf(reader.Segment);
@@ -409,19 +422,54 @@ public static class QctekPlaybackSession
         private readonly int _frameIndexBase;
         private (QctekAccessUnit Unit, DateTime FrameUtc)? _pushed;
 
+        /// <summary>
+        /// 開啟這個來源<b>之前</b>的檔案長度（-1＝不知道）。續讀的判準是「現在比這個大」：
+        /// 只要檔案長大就可能有新影格，而 ffmpeg 已經在讀同一份成長中的檔案。
+        /// </summary>
+        private readonly long _openedLength;
+
+        /// <summary>
+        /// 續讀時要丟掉的舊影格上限：重開的 ffmpeg 會從落點前的關鍵影格開始輸出，
+        /// 那些已經送過的影格再送一次會讓畫面往回跳（時間戳卻只能是「現在」）。
+        /// <see cref="DateTime.MinValue"/>＝一般來源，不丟任何影格。
+        /// </summary>
+        private readonly DateTime _dropThroughUtc;
+
         private FrameReader(
             QctekPlaybackSegment segment,
             IQctekLiveSource source,
             DateTime instantBaseUtc,
-            int frameIndexBase)
+            int frameIndexBase,
+            long openedLength,
+            DateTime dropThroughUtc)
         {
             Segment = segment;
             _source = source;
             _instantBaseUtc = instantBaseUtc;
             _frameIndexBase = frameIndexBase;
+            _openedLength = openedLength;
+            _dropThroughUtc = dropThroughUtc;
         }
 
         public QctekPlaybackSegment Segment { get; }
+
+        /// <summary>這條來源已經送出的最後一格錄影時刻；一格都沒送過時是 null。</summary>
+        public DateTime? LastSent => _lastInstant == DateTime.MinValue ? null : _lastInstant;
+
+        /// <summary>
+        /// 開啟這個來源之後檔案又長大了多少位元組。檔案不見了或量不到時回 0
+        /// （＝不要續讀：沒有證據說還有新內容）。
+        /// </summary>
+        public long GrownBytes()
+        {
+            if (_openedLength < 0)
+            {
+                return 0;
+            }
+
+            var now = FileLength(Segment.FilePath);
+            return now < 0 ? 0 : now - _openedLength;
+        }
 
         /// <summary>
         /// <paramref name="fromUtc"/> 落在段內時，先由 <see cref="QctekFrameAnchor"/> 把
@@ -450,6 +498,7 @@ public static class QctekPlaybackSession
                 return null;
             }
 
+            var openedLength = FileLength(segment.FilePath);
             var source = context.CreatePlaybackSource(segment.FilePath, anchor.SeekSeconds);
             if (source is null)
             {
@@ -464,7 +513,49 @@ public static class QctekPlaybackSession
                 $"stored={fromUtc:HH:mm:ss} gate={gate:HH:mm:ss} " +
                 $"base={anchor.BaseUtc:HH:mm:ss.fff} pts[{anchor.FrameIndex}] " +
                 $"gate比stored晚={(gate - fromUtc).TotalSeconds:F1}s");
-            return new FrameReader(segment, source, anchor.BaseUtc, anchor.FrameIndex);
+            return new FrameReader(
+                segment, source, anchor.BaseUtc, anchor.FrameIndex,
+                openedLength: openedLength, dropThroughUtc: DateTime.MinValue);
+        }
+
+        /// <summary>
+        /// 續讀同一個<b>還在寫入</b>的段：從已送出的最後一格之後接著播。沒有新影格可播時回 null。
+        /// </summary>
+        /// <remarks>
+        /// 與 <see cref="TryCreate"/> 的差別有三個，每一個都是「不能沿用跳轉路徑」的理由：
+        /// 落點不前移到 QCC 的 prime gate（QCC 已在播，前移等於每個 GOP 丟 2–10 秒）；
+        /// 不做 <see cref="AlignToKeyframe"/>（第一格不保證帶 SPS/PPS，但 QCC 的解碼器
+        /// 已經有參考影格，為了等關鍵影格反而會停住）；丟掉已送出時刻以前的影格
+        /// （重開的 ffmpeg 從落點前的關鍵影格開始輸出）。
+        /// </remarks>
+        public static FrameReader? TryCreateContinuation(
+            IQctekDeviceContext context,
+            QctekPlaybackSegment segment,
+            DateTime? lastSentUtc,
+            Action<string>? log,
+            string tag)
+        {
+            if (QctekFrameAnchor.ResolveContinuation(segment, lastSentUtc) is not { } anchor)
+            {
+                return null;
+            }
+
+            var openedLength = FileLength(segment.FilePath);
+            var source = context.CreatePlaybackSource(segment.FilePath, anchor.SeekSeconds);
+            if (source is null)
+            {
+                log?.Invoke($"PB {tag}：續讀來源建立失敗（{segment.FilePath}）");
+                return null;
+            }
+
+            log?.Invoke(
+                $"PB {tag}：續讀 {Path.GetFileName(segment.FilePath)} " +
+                $"after={(lastSentUtc is { } sent ? sent.ToString("HH:mm:ss.fff") : "（尚未送出）")} " +
+                $"seek={anchor.SeekSeconds:F3}s base={anchor.BaseUtc:HH:mm:ss.fff} pts[{anchor.FrameIndex}]");
+            return new FrameReader(
+                segment, source, anchor.BaseUtc, anchor.FrameIndex,
+                openedLength: openedLength,
+                dropThroughUtc: lastSentUtc ?? DateTime.MinValue);
         }
 
         public bool TryNext(out QctekAccessUnit unit, out DateTime frameUtc)
@@ -494,7 +585,16 @@ public static class QctekPlaybackSession
                 if (_ready.Count > 0)
                 {
                     unit = _ready.Dequeue();
-                    frameUtc = Monotonic(FrameInstant(_auIndex++));
+                    var instant = FrameInstant(_auIndex++);
+                    if (instant <= _dropThroughUtc)
+                    {
+                        // 續讀時 ffmpeg 從「落點前」的關鍵影格開始輸出：那些影格上一輪已經
+                        // 送過，再送一次會讓 QCC 的畫面往回跳（時間戳卻只能往前），
+                        // 所以直接吃掉、不推進單調時鐘。
+                        continue;
+                    }
+
+                    frameUtc = Monotonic(instant);
                     return true;
                 }
 
@@ -578,6 +678,82 @@ public static class QctekPlaybackSession
 
             return _instantBaseUtc.AddMilliseconds(auIndex * 33);
         }
+
+        /// <summary>檔案目前長度；檔案不在或讀不到時回 -1（「不知道」，不是「零」）。</summary>
+        private static long FileLength(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                return file.Exists ? file.Length : -1;
+            }
+            catch (Exception)
+            {
+                // 錄影端正在寫、防毒掃描中：量不到就不續讀，等下一次 READFILE 再試。
+                return -1;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 正在錄的 tmp 段讀到 EOF 時，判斷要不要「重新查一次段、從新影格接著讀」。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>為什麼不能只把 EOF 當成段尾。</b>錄影端每分鐘寫幾十 MB 到一個 <c>.tmp</c>，
+    /// ffmpeg 讀到「現在寫到哪裡」就會結束；這不是播完，只是位元組還沒進來。原本這裡
+    /// 直接回 <c>NO DATA</c>，而 QCC 的讀檔器把 <c>NO DATA</c> 當成讀檔失敗
+    /// （<c>QC_IPCAM_Aver.dll dvrProxy_pb::ReadFileResponseQCV8001</c> 回 -200 →
+    /// <c>access_remote.cpp(L:536) program fail!</c>），操作員看到「播幾格就停住」，
+    /// 兩邊日誌只有一行 NO DATA。
+    /// </para>
+    /// <para>
+    /// 三個條件缺一不可：①檔案真的變大了（沒有新位元組就重開只會空轉）；②重新查到的段
+    /// 還是<b>同一個檔名</b>（已改名成 final 時走既有的換段路徑，那條會用索引段長重新定位）；
+    /// ③新的封包時刻表裡有「晚於最後送出時刻」的影格（只有檔案長大、影格還沒成形時不要重開）。
+    /// </para>
+    /// </remarks>
+    private static bool TryResumeTemporary(
+        IQctekDeviceContext context,
+        FrameReader reader,
+        Action<string>? log,
+        long session,
+        out FrameReader resumed)
+    {
+        resumed = null!;
+        var segment = reader.Segment;
+        if (!segment.IsTemporary)
+        {
+            return false;
+        }
+
+        var grown = reader.GrownBytes();
+        if (grown <= 0)
+        {
+            return false;
+        }
+
+        var lastSent = reader.LastSent;
+        var refreshed = context.FindSegmentCovering(segment.ChannelIndex, lastSent ?? segment.StartUtc);
+        if (refreshed is null ||
+            !string.Equals(refreshed.FilePath, segment.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var next = FrameReader.TryCreateContinuation(
+            context, refreshed, lastSent, log, $"#{session}");
+        if (next is null)
+        {
+            return false;
+        }
+
+        resumed = next;
+        Log(
+            log,
+            $"PB #{session}：tmp 段又長大了 {grown} bytes，" +
+            $"從 {(lastSent is { } sent ? sent.ToString("HH:mm:ss.fff") : "（尚未送出）")} 之後續讀");
+        return true;
     }
 
     /// <summary>

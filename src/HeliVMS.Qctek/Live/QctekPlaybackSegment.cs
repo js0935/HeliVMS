@@ -29,4 +29,16 @@ public sealed record QctekPlaybackSegment(
     long SizeBytes = 0,
     double DurationSeconds = 0,
     IReadOnlyList<double>? FrameTimes = null,
-    IReadOnlyList<double>? KeyframeTimes = null);
+    IReadOnlyList<double>? KeyframeTimes = null)
+{
+    /// <summary>
+    /// 這一段還在寫入（錄影端先寫 <c>正式檔名 + ".tmp"</c>，收尾成功才改名）。
+    /// </summary>
+    /// <remarks>
+    /// 讀到這種檔案的「目前尾巴」不代表播完了——它只是「現在寫到這裡」。
+    /// <see cref="QctekPlaybackSession"/> 靠這個屬性決定段讀完時要不要等檔案長大再續讀，
+    /// 而不是回 <c>NO DATA</c>（QCC 的讀檔器把 <c>NO DATA</c> 當成讀檔失敗，
+    /// <c>access_remote.cpp(L:536) program fail!</c>，畫面就停住）。
+    /// </remarks>
+    public bool IsTemporary => FilePath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+}

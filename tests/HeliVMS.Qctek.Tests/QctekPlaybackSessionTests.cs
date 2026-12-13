@@ -74,6 +74,13 @@ public sealed class QctekPlaybackSessionTests
 
         public Func<string, double, IQctekLiveSource?>? SourceFactory { get; init; }
 
+        /// <summary>
+        /// 「從這一刻找段」的另一個來源（測試用）。正式查詢是對索引的即時查詢，
+        /// 續讀需要的正是「同一段重新探測後的版本」——用 <see cref="Segments"/> 快照
+        /// 模擬會讓測試只能驗第一次查詢，驗不到檔案長大後的新影格清單。
+        /// </summary>
+        public Func<int, DateTime, QctekPlaybackSegment?>? CoverLookup { get; init; }
+
         public string ServerVersion => "QCV8001";
 
         public int ChannelCount => 1;
@@ -97,7 +104,8 @@ public sealed class QctekPlaybackSessionTests
         public QctekPlaybackSegment? FindSegmentCovering(int channelIndex, DateTime fromUtc)
         {
             CoverLookups.Enqueue(fromUtc);
-            return Segments.FirstOrDefault(segment => segment.StartUtc <= fromUtc && fromUtc < EndOf(segment));
+            return CoverLookup?.Invoke(channelIndex, fromUtc)
+                ?? Segments.FirstOrDefault(segment => segment.StartUtc <= fromUtc && fromUtc < EndOf(segment));
         }
 
         public QctekPlaybackSegment? FindSegmentFrom(int channelIndex, DateTime fromUtc)
@@ -139,7 +147,8 @@ public sealed class QctekPlaybackSessionTests
     // ── 通道測試工具 ────────────────────────────────────────────────────────
 
     /// <summary>真的跑一次回放通道（loopback TCP），每一格先用 READFILE 索取，讀回 <paramref name="expectedFrames"/> 個 FRAM。</summary>
-    private static async Task<List<Frame>> PlayAsync(PlaybackContext context, int expectedFrames)
+    private static async Task<List<Frame>> PlayAsync(
+        PlaybackContext context, int expectedFrames, Action<string>? log = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -155,7 +164,7 @@ public sealed class QctekPlaybackSessionTests
 
             var serverStream = accepted.GetStream();
             var run = Task.Run(() =>
-                QctekPlaybackSession.RunSync(serverStream, context.Segments[0], context, null));
+                QctekPlaybackSession.RunSync(serverStream, context.Segments[0], context, log));
 
             var wire = client.GetStream();
             var frames = new List<Frame>();
@@ -422,6 +431,214 @@ public sealed class QctekPlaybackSessionTests
         Assert.Equal(2, frames.Count);
         Assert.Contains(Start.AddSeconds(2), context.CoverLookups);
         Assert.DoesNotContain(Start.AddSeconds(400), context.CoverLookups);
+    }
+
+    // ── 正在錄的 tmp 段 ────────────────────────────────────────────────────
+
+    /// <summary>在暫存檔尾端追加位元組（模擬 ffmpeg 還在寫）；持有寫入權。</summary>
+    private static void Grow(string path, int bytes)
+    {
+        using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+        stream.Write(new byte[bytes]);
+    }
+
+    private static string NewTemporarySegmentPath()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "helivms-qctek-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return Path.Combine(dir, "seg-184014453.mp4.tmp");
+    }
+
+    [Fact]
+    public async Task tmp段讀到現在寫到的位置後會在檔案長大時續讀而不是回NO_DATA()
+    {
+        // 現場形狀（2026-12-14 02:40 探針，ch4＝頻道119）：一段 seg-183513110.mp4 播到尾端，
+        // 下一個 seg-184014453.mp4.tmp 18:40:14Z 才開始寫，中間連續三次 READFILE 都拿到
+        // NO DATA。QCC 的讀檔器把 NO DATA 當讀檔失敗（QC_IPCAM_Aver.dll 回 -200 →
+        // access_remote.cpp(L:536) program fail!），操作員看到的是「播到最近的一段就停住」，
+        // 而 REC 一直正常、兩邊日誌只有 NO DATA 那一行。
+        //
+        // 續讀不是跳轉：不套 QCC 的 prime gate（QCC 已經在播），落點是「已送出時刻之前的
+        // 最後一個關鍵影格」，重開的 ffmpeg 會從那裡開始輸出，送過的影格由 FrameReader 丟掉。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+
+        try
+        {
+            var times = new[] { 0.0, 0.1, 0.2, 0.3, 0.4, 0.5 };
+            var keyframes = new[] { 0.0, 0.2 };
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60, FrameTimes: times[..4], KeyframeTimes: keyframes);
+            var refreshed = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60, FrameTimes: times, KeyframeTimes: keyframes);
+
+            var sourceCalls = new ConcurrentQueue<(string Path, double Seek)>();
+            var sources = new Queue<byte[]>(
+            [
+                // 第一次：檔案目前有 0.0–0.3 四格（每兩格一個關鍵影格）。
+                AnnexB(frames: 4, keyframeInterval: 2),
+                // 續讀：ffmpeg 從 0.2 的關鍵影格開始，重播 0.2／0.3，再給新寫入的 0.4／0.5。
+                AnnexB(frames: 4, keyframeInterval: 2),
+            ]);
+            var context = new PlaybackContext
+            {
+                Segments = [opened],
+                // 只攔「續讀時重新查段」那一次（落點已離開段首）；開場的查詢要交回
+                // Segments，否則測試會直接從「重新探測後」的段開始播，驗不到續讀。
+                CoverLookup = (_, from) => from > Start ? refreshed : null,
+                SourceFactory = (path, seek) =>
+                {
+                    sourceCalls.Enqueue((path, seek));
+                    if (sourceCalls.Count == 1)
+                    {
+                        // ffmpeg 還在寫：開啟來源之後檔案又長大了（GrownBytes 的判準）。
+                        Grow(tmpPath, 64);
+                    }
+
+                    return new FakeSource(sources.Dequeue());
+                },
+            };
+
+            var frames = await PlayAsync(context, expectedFrames: 6);
+
+            var expected = new[] { 0.0, 0.1, 0.2, 0.3, 0.4, 0.5 };
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.Equal(Start.AddSeconds(expected[i]), InstantOf(frames[i]));
+            }
+
+            var calls = sourceCalls.ToArray();
+            Assert.Equal(2, calls.Length);
+            // 第二次是同一個暫存檔、從「已送出時刻之前的最後一個關鍵影格」0.2 秒續讀。
+            Assert.Equal(tmpPath, calls[1].Path);
+            Assert.Equal(0.2, calls[1].Seek, 3);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task tmp段沒有長大時不會重開來源而是回NO_DATA()
+    {
+        // 檔案沒有新位元組時重開只會空轉：ffmpeg 從同一個關鍵影格再輸出一次，
+        // 續讀的丟棄規則把它全部吃掉，然後又是一次 EOF——每一格 READFILE 都重開一個
+        // ffmpeg 行程，畫面卻永遠停在原地。判準必須是「現在比開啟時大」。
+        //
+        // 這裡刻意讓「重新查到的段」已經有 0.4／0.5 兩格（探測快取、或另一條路徑剛好
+        // 看到更晚的內容）：拿掉成長判準就會照著那份清單重開，測試因此會紅。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+
+        try
+        {
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 0.1, 0.2, 0.3], KeyframeTimes: [0.0, 0.2]);
+            var refreshed = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5], KeyframeTimes: [0.0, 0.2]);
+
+            var sourceCalls = 0;
+            var context = new PlaybackContext
+            {
+                Segments = [opened],
+                CoverLookup = (_, from) => from > Start ? refreshed : null,
+                SourceFactory = (_, _) =>
+                {
+                    Interlocked.Increment(ref sourceCalls);
+                    return new FakeSource(AnnexB(frames: 4, keyframeInterval: 2));
+                },
+            };
+
+            var frames = await PlayToEndAsync(context);
+
+            Assert.Equal(4, frames.Count);
+            Assert.Equal(1, sourceCalls);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task tmp段改名成正式檔後不會再開同一個暫存檔而是換到下一段()
+    {
+        // 錄影收尾成功時 .tmp 會改名成正式檔，索引那一段也換成正式檔名。續讀的判準
+        // 若只看「重新查到的段」，就會拿舊的暫存檔路徑再開一次——檔案已經不在了，
+        // 結果是一段 NO DATA（QCC 的 program fail!），或更糟：同名的舊檔被重播。
+        // 判準是「路徑完全相同」，不同就交給既有的換段路徑（它會用索引段長重新定位）。
+        var tmpPath = NewTemporarySegmentPath();
+        var finalPath = tmpPath[..^".tmp".Length];
+        var nextPath = Path.Combine(Path.GetDirectoryName(tmpPath)!, "seg-120200000.mp4");
+        File.WriteAllBytes(tmpPath, new byte[128]);
+
+        try
+        {
+            // 秒級的內容：續讀的目標（6 秒）必須超過 -ss 門檻，才會走關鍵影格表那條路
+            // ——否則會命中「不跳轉就從段首播」的早退，換段路徑這段就驗不到。
+            var content = new[] { 0.0, 1, 2, 3, 4, 5, 6 };
+            var keyframes = new[] { 0.0, 5.0 };
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60, FrameTimes: content, KeyframeTimes: keyframes);
+            var renamed = new QctekPlaybackSegment(
+                0, Start, finalPath, DurationSeconds: 60,
+                FrameTimes: [.. content, 6.5], KeyframeTimes: keyframes);
+            var next = new QctekPlaybackSegment(
+                0, Start.AddSeconds(12), nextPath, DurationSeconds: 60,
+                FrameTimes: [0.0], KeyframeTimes: [0.0]);
+
+            var sourceCalls = new ConcurrentQueue<string>();
+            var logLines = new ConcurrentQueue<string>();
+            var context = new PlaybackContext
+            {
+                Segments = [opened, next],
+                // 續讀的重新查段就落在「已送出的最後一格」（6 秒）：索引裡那一段已經是
+                // 正式檔名。開場（段首）與換段（6.5 秒之後）都交回 Segments。
+                CoverLookup = (_, from) => from == Start.AddSeconds(6) ? renamed : null,
+                SourceFactory = (path, _) =>
+                {
+                    sourceCalls.Enqueue(path);
+                    if (sourceCalls.Count == 1)
+                    {
+                        // 錄影端還在寫：檔案在來源開啟之後又長大了。沒有這一步，
+                        // 續讀的成長判準會先擋下來，路徑比對就永遠驗不到。
+                        Grow(tmpPath, 64);
+                    }
+
+                    // 第一次是暫存段目前的 0–6 秒；之後（下一段）只有一格。
+                    return new FakeSource(
+                        sourceCalls.Count == 1 ? AnnexB(frames: content.Length) : AnnexB(frames: 1));
+                },
+            };
+
+            var frames = await PlayAsync(context, expectedFrames: 8, logLines.Enqueue);
+
+            Assert.Equal(8, frames.Count);
+            // 換到下一段的段首，而不是從舊暫存檔續讀（那會是 7 秒）。
+            Assert.Equal(Start.AddSeconds(12), InstantOf(frames[7]));
+            var calls = sourceCalls.ToArray();
+            var detail = string.Join("\n", logLines) + "\nCALLS=" + string.Join(" | ", calls);
+            Assert.False(calls.Contains(finalPath), detail);
+            Assert.True(
+                calls.Length == 2 && calls[0] == tmpPath && calls[1] == nextPath, detail);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void 只有tmp結尾的段被視為還在寫入()
+    {
+        var tmp = new QctekPlaybackSegment(0, Start, @"C:\rec\seg-1.mp4.tmp");
+        var final = new QctekPlaybackSegment(0, Start, @"C:\rec\seg-1.mp4");
+
+        Assert.True(tmp.IsTemporary);
+        Assert.False(final.IsTemporary);
     }
 
     // ── pull 協定 ───────────────────────────────────────────────────────────
