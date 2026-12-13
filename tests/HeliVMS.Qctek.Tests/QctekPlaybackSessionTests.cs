@@ -619,6 +619,39 @@ public sealed class QctekPlaybackSessionTests
     }
 
     [Fact]
+    public async Task 重複或倒退的影格時戳不會原樣送上線路()
+    {
+        // 2026-12-05 00:14 遠端實測：攝影機02 的 seg-160050017.mp4 前兩個封包同一個 PTS
+        // （16:00:50.017000／.017011，差 11 微秒）。QCC 的 QC_StreamDec::DecProc 以
+        // 「秒＋微秒」推進播放時鐘，收到不晚於上一格的時戳時那一格既不能播也不會被丟——
+        // 時鐘停住、畫面定格而連線還活著，操作員只說得出「有畫面但不會動」。
+        // 檔案是錄影端產生的（不能改），所以 FrameReader 在落後或相等時補 33 ms。
+        // 拿掉 Monotonic，第三格會等於第一格，本測試會紅。
+        var times = new[] { 0.0, 0.0, 0.0, 0.1 };
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 1)),
+        };
+
+        var frames = await PlayAsync(context, expectedFrames: times.Length);
+
+        Assert.Equal(times.Length, frames.Count);
+        Assert.Equal(Start, InstantOf(frames[0]));
+        Assert.Equal(Start.AddMilliseconds(33), InstantOf(frames[1]));
+        Assert.Equal(Start.AddMilliseconds(66), InstantOf(frames[2]));
+        // 第四格的檔案時間戳（0.1 秒）已經晚於補償後的前一格，照原值送。
+        Assert.Equal(Start.AddMilliseconds(100), InstantOf(frames[3]));
+        for (var i = 1; i < frames.Count; i++)
+        {
+            Assert.True(InstantOf(frames[i]) > InstantOf(frames[i - 1]),
+                $"第 {i} 格的時戳沒有嚴格遞增：{InstantOf(frames[i - 1]):O} → {InstantOf(frames[i]):O}");
+        }
+    }
+
+    [Fact]
     public async Task 讀不到影格時間時退回三三毫秒節奏()
     {
         // ffprobe 不在、檔案壞掉：回放照播，只是時刻退回近似值——
