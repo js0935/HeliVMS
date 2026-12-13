@@ -47,6 +47,47 @@ public class QctekH264AccessUnitTests
     private static byte[] ContinuationSlice() => Sc4(0x41, 0x00, 0x33);
 
     [Fact]
+    public void 下一格的slice標頭一到就交出上一格而不必等整個NAL收完()
+    {
+        // 為什麼釘這個：段首有長時間空檔時（實測 攝影機05 20261213/17 的
+        // seg-173344031.mp4：前兩格之後空了 10.067 秒），ffmpeg 的 -re 會把第二格
+        // 之後的位元組壓到 10 秒後才吐出來。若 AU 邊界要等「下一個 NAL 被下一個
+        // start code 界定」才成立，第一格也要等 10 秒——操作員看到的是「按下回放
+        // 黑屏十秒」，而第一格其實早在管線裡。邊界判定只需要 first slice 的
+        // first_mb_in_slice（標頭第二個位元組）。
+        var grouper = new QctekH264AccessUnitGrouper();
+
+        // AU0（IDR）＋ AU1（IDR）：AU1 的 start code 已到，但 AU1 的 NAL 還沒有
+        // 下一個 start code 界定（等同 ffmpeg 卡在空檔、還沒輸出下一包）。
+        var units = grouper.Append([.. Sps(), .. Pps(), .. Idr(), .. Sps(), .. Pps(), .. Idr()]);
+
+        var au = Assert.Single(units);
+        Assert.True(au.Keyframe);
+        Assert.Equal(Idr(), au.Video);
+
+        // AU1 沒有遺失：串流結束時照常交出。
+        var rest = grouper.Flush();
+        Assert.Single(rest);
+        Assert.Equal(Idr(), rest[0].Video);
+    }
+
+    [Fact]
+    public void 多slice影像的續片不會被當成新AU的開始()
+    {
+        var grouper = new QctekH264AccessUnitGrouper();
+        grouper.Append([.. Idr(), .. Slice()]);
+
+        // 續片（first_mb_in_slice ≠ 0）留在尾端時不是邊界：不能提前交出 P AU。
+        var done = grouper.Append([.. ContinuationSlice()]);
+        Assert.Empty(done);
+
+        var flushed = grouper.Flush();
+        var p = Assert.Single(flushed);
+        Assert.False(p.Keyframe);
+        Assert.Equal([.. Slice(), .. ContinuationSlice()], p.Video);
+    }
+
+    [Fact]
     public void 關鍵影格的SPS與PPS抽進block並帶四字元組startcode()
     {
         var grouper = new QctekH264AccessUnitGrouper();
@@ -153,8 +194,11 @@ public class QctekH264AccessUnitTests
     public void IDR前若還沒收到SPS則關鍵影格不附空的block()
     {
         var grouper = new QctekH264AccessUnitGrouper();
-        grouper.Append([.. Idr(), .. Slice()]); // IDR AU 要到下一個 first slice（或串流結束）才交出
-        var done = grouper.Flush();
+        // IDR AU 在下一個 slice 的標頭到達時就交出（邊界只看 first_mb_in_slice，
+        // 不必等那個 NAL 被下一個 start code 界定），所以兩次都要收。
+        var done = new List<QctekAccessUnit>();
+        done.AddRange(grouper.Append([.. Idr(), .. Slice()]));
+        done.AddRange(grouper.Flush());
         Assert.Equal(2, done.Count);
 
         var au = done[0];

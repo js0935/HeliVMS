@@ -102,10 +102,42 @@ public sealed class QctekH264AccessUnitGrouper
             pos = next;
         }
 
+        // 尾端（最後一個 start code 之後）還沒有下一個 start code 界定，所以還不能
+        // 交給 OnNal；但它的**標頭**已經足以判定「這是一個新 AU 的開始」——first slice
+        // 的 first_mb_in_slice＝0 就寫在第二個位元組裡。少了這一步，上一個 AU 要等
+        // 這一格整個 NAL 被界定之後才交得出來，而檔案在段首有長時間空檔時（實測
+        // 攝影機05 20261213/17 的 seg-173344031.mp4：前兩格之後空了 10.067 秒），
+        // ffmpeg 的 -re 會把下一格壓到 10 秒後才輸出，於是**第一格**也要跟著等
+        // 10 秒——操作員看到的是「按下回放黑屏十秒」，而第一格其實早就在管線裡。
+        var tail = merged.AsSpan(pos);
+        if (_currentVideo is { Count: > 0 } && StartsWithFirstSlice(tail))
+        {
+            CompleteCurrent(units);
+            _currentVideo = null;
+            _currentHasIdr = false;
+            // _prefix（SEI/AUD）留著：它屬於新 AU，等 slice 真的被 OnNal 處理時再帶入。
+        }
+
         // 尾端（最後一個 start code 起點之後）可能是完整的 NAL、半個 start code，
         // 或兩者——一律留待下一包。
-        _carry = merged[pos..].ToArray();
+        _carry = tail.ToArray();
         return units;
+    }
+
+    /// <summary>
+    /// 尾端是否以「新 AU 的第一個 slice」開頭。只要 start code ＋ NAL header ＋
+    /// <c>first_mb_in_slice</c> 的第一個位元組到齊就能判定，不必等整個 NAL 收完。
+    /// </summary>
+    private static bool StartsWithFirstSlice(ReadOnlySpan<byte> tail)
+    {
+        var content = StripStartCode(tail);
+        if (content.Length < 2)
+        {
+            return false;
+        }
+
+        var type = content[0] & 0x1F;
+        return type is 1 or 2 or 5 && (content[1] & 0x80) != 0;
     }
 
     /// <summary>
