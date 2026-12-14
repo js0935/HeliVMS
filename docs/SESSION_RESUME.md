@@ -4297,3 +4297,24 @@ gh run list -L 3              # 預期全部 success
      `build-installer.ps1` 直接可跑（發佈＋壓縮約 227 秒）。
      **仍待**：遠端換版要有檔案通道（SMB／RDP／WinRM 或操作員自己帶安裝檔過去）。
 
+124. **QCC 回放測試台：UIA 控制項編號已建檔，播放對話框停在「已選好裝置」（2026-12-14）**。
+     為了讓操作員只負責「看」，把 QCC 的 UI 走過一遍並記下可用的控制項（UIA
+     `AutomationId`，本機 QCC 3.x／`QC_Live.exe` 的 `QC_CMS_Class` 視窗）：
+     `錄影回放`=**33011**、`即時監控`=33010、分割 `4分割`=**33056**（1/8/9/13/16/36/64/100/144
+     分別是 33055／33057–33064）、`離開`=33051。按鈕是 owner-draw 的 `Pane`（class=`Button`），
+     `InvokePattern` 不支援，**PostMessage(BM_CLICK, 0x00F5) 到它的 HWND 有效**（點 33011 會
+     開回放對話框、點 1047 會開「選擇攝影機」）。
+     回放對話框（`#32770`，338,82,1582,1342）內：`選擇時間日期` ComboBox=**1046**、
+     `播放`=**1001**（未選日期時 disabled）、`頻道`=**1047**、`選擇監控主機`=**1050**、
+     `選擇攝影機群組`=**1051**、裝置 ComboBox 顯示 **`QCV8001 (127.0.0.1:5171)`**（=本機相容層，
+     登錄值 `HKCU\Software\QCTek\QCC\UsageHabit\Player\PB_DEVICE=5`）。
+     已驗證：`錄影回放` → 對話框出現且裝置已選好、月曆停在今天、下方矩陣列出 12 路今天
+     03–10 時的藍格（=我們錄到的時段）。**卡住的地方**：`SysMonthCal32`（id 1000）與
+     `SysTreeView32`（選擇攝影機，id 1074）都不曝露 UIA 子項，日期 ComboBox 也沒有
+     ValuePattern；`選擇攝影機` 對話框連 OK／Cancel 都沒有子視窗（owner-draw），
+     `WM_COMMAND IDCANCEL` 無效、`WM_CLOSE` 可以關。所以「選日期 → 播放」這一步目前只能
+     由人點（或改用 `MCM_SETCURSEL`＋`WM_NOTIFY` 硬幹，未做）。
+     截圖：`%TEMP%\qcc-bench2.png`（對話框、裝置、月曆、12 路矩陣）。本機 QCC 目前停在
+     這個對話框（`QC_Live` PID 9172、`QC_Playback` 13552、`QCC` 13968），`C:\QCTek\QCC\log\
+     20261214.err` 已建立且只有 `StartLiveReq`，沒有 OOM／Stop NVR 字樣。
+
