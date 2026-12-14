@@ -1087,11 +1087,10 @@ public static class QctekPlaybackSession
         return number.Success && long.TryParse(number.Value, out milliseconds);
     }
 
+    private static readonly byte[] OkBytes = "OK \0"u8.ToArray();
+
     private static void WriteOk(NetworkStream network)
-    {
-        var ok = "OK \0"u8.ToArray();
-        network.Write(ok, 0, ok.Length);
-    }
+        => network.Write(OkBytes, 0, OkBytes.Length);
 
     /// <summary>
     /// QC_Server.dll <c>FUN_18000bd90</c>（REA 568c0ce2, x86_64）：讀檔/seek 無資料時，
@@ -1099,11 +1098,10 @@ public static class QctekPlaybackSession
     /// 並由 <c>FUN_18000bb50</c> 記錄 <c>{QCV} OpenReadFile out</c> 後結束讀檔處理。
     /// QCV8001 回放走 FRAM（format==1），因此這裡回 NO DATA。
     /// </summary>
+    private static readonly byte[] NoDataBytes = "NO DATA\0"u8.ToArray();
+
     private static void WriteNoData(NetworkStream network)
-    {
-        var noData = "NO DATA\0"u8.ToArray();
-        network.Write(noData, 0, noData.Length);
-    }
+        => network.Write(NoDataBytes, 0, NoDataBytes.Length);
 
     private static void DisposeQuietly(IQctekLiveSource source)
     {

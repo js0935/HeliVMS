@@ -322,7 +322,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
 
         // 上一個行程留下的孤兒暫存檔（程式被砍、相機斷流時 ffmpeg 先結束但索引還沒寫）：
         // 先收編成正式檔，否則它們永遠不會進索引，保留清理也刪不到——只會一直佔磁碟。
-        AdoptOrphanTemporaries(dir);
+        await AdoptOrphanTemporariesAsync(dir).ConfigureAwait(false);
 
         var psi = BuildStartInfo(dir, SegmentSeconds);        var proc = _processFactory.Start(psi);
         _log($"ch{ChannelId} 行程啟動（segment {SegmentSeconds}s）");
@@ -377,7 +377,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                 var live = NewestLiveFile(dir);
                 if (live is not null && !string.Equals(live, currentLive, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (currentLive is not null && FinalizeLive(currentId, currentLive, currentStart))
+                    if (currentLive is not null && await FinalizeLiveAsync(currentId, currentLive, currentStart).ConfigureAwait(false))
                     {
                         produced++;
                     }
@@ -415,7 +415,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
         finally
         {
-            if (currentLive is not null && FinalizeLive(currentId, currentLive, currentStart))
+            if (currentLive is not null && await FinalizeLiveAsync(currentId, currentLive, currentStart).ConfigureAwait(false))
             {
                 produced++;
             }
@@ -521,7 +521,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     /// 一分鐘內的檔案可能是別的實例正在寫，不動；更舊的一定是上一個行程留下的。
     /// 收編＝建索引列＋改名＋探測＋雜湊，與正常收尾同一條路徑。
     /// </remarks>
-    private void AdoptOrphanTemporaries(string dir)
+    private async Task AdoptOrphanTemporariesAsync(string dir)
     {
         try
         {
@@ -535,7 +535,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
 
                 var start = StartOfLiveFile(path);
                 var id = _repo.BeginSegment(ChannelId, Stream, FinalPathFor(path), start);
-                FinalizeLive(id, path, start);
+                await FinalizeLiveAsync(id, path, start).ConfigureAwait(false);
                 _log($"ch{ChannelId} 收編孤兒 {Path.GetFileName(path)} → 索引 #{id}");
             }
         }
@@ -641,7 +641,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             : livePath;
 
     /// <summary>把寫完的 <c>.mp4.tmp</c> 改名成正式檔並寫進索引。</summary>
-    private bool FinalizeLive(long segmentId, string livePath, DateTime startUtc)
+    private async Task<bool> FinalizeLiveAsync(long segmentId, string livePath, DateTime startUtc)
     {
         if (segmentId < 0)
         {
@@ -649,7 +649,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
 
         var finalPath = FinalPathFor(livePath);
-        if (!TryMove(livePath, finalPath))
+        if (!await TryMoveAsync(livePath, finalPath).ConfigureAwait(false))
         {
             // 改名被回放端開著（sharing violation）：索引那一列維持 tmp、檔案留在原處，
             // 回放照樣讀得到，下一次啟動的 TemporarySegmentRecovery 會接手收尾。
@@ -684,7 +684,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         return true;
     }
 
-    private static bool TryMove(string livePath, string finalPath)
+    private static async Task<bool> TryMoveAsync(string livePath, string finalPath)
     {
         for (var attempt = 0; attempt < MoveRetryAttempts; attempt++)
         {
@@ -695,11 +695,11 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             }
             catch (IOException)
             {
-                Thread.Sleep(MoveRetryDelay);
+                await Task.Delay(MoveRetryDelay).ConfigureAwait(false);
             }
             catch (UnauthorizedAccessException)
             {
-                Thread.Sleep(MoveRetryDelay);
+                await Task.Delay(MoveRetryDelay).ConfigureAwait(false);
             }
         }
 
