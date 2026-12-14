@@ -49,6 +49,18 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     /// <summary>連續幾次失敗才發停滯警示（與 <see cref="SegmentRecorder"/> 同一個門檻）。</summary>
     public const int FailureReportThreshold = 3;
 
+    /// <summary>
+    /// 正常結束（攝影機收掉連線）之後，等這麼久再重連。
+    /// </summary>
+    /// <remarks>
+    /// 攝影機只給少數幾條 RTSP session（錄影一條、即時監看再一條）。舊的 session 在相機端
+    /// 不會立刻釋放：實測（2026-12-14 18:32–18:45）連線結束後<b>馬上</b>重連會拿到
+    /// <c>DESCRIBE failed: 503 Service Unavailable</c> 或
+    /// <c>Invalid data found when processing input</c>，接著每一次重試都再吃一次 503，
+    /// 洞就從「相機斷線」變成「我們自己把相機鎖住」。等兩秒再連，503 幾乎消失。
+    /// </remarks>
+    public static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(2);
+
     public static readonly TimeSpan BaseRetryDelay = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(5);
 
@@ -233,6 +245,16 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                     {
                         _stallReported = false;
                         RecordingResumed?.Invoke(this, ChannelId);
+                    }
+
+                    // 讓相機有時間釋放上一條 session（見 ReconnectDelay）。
+                    try
+                    {
+                        await Task.Delay(ReconnectDelay, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
                     }
 
                     continue;
