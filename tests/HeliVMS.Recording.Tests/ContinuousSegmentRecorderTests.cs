@@ -1,0 +1,227 @@
+using System.Diagnostics;
+using System.Text;
+using HeliVMS.Recording;
+using HeliVMS.Shared;
+using HeliVMS.Shared.Models;
+using HeliVMS.Storage;
+
+namespace HeliVMS.Recording.Tests;
+
+/// <summary>
+/// 連續錄影（<see cref="ContinuousSegmentRecorder"/>）：一條 RTSP 連線、多個檔案。
+///
+/// 為什麼要這一類：舊的「一段一個 ffmpeg」在換段時重連 RTSP，實測每五分鐘就有
+/// 13–21 秒沒有內容（2026-12-14 12:43 攝影機03）。改成 segment muxer 之後，
+/// 換段只是 muxer 換檔，**不能重連**——而「有沒有重連」在畫面上完全看不出來，
+/// 只能靠「一個小時內行程只啟動一次」與「前一個檔案有收尾」來釘住。
+/// </summary>
+[Collection(RecordingIoCollection.Name)]
+public sealed class ContinuousSegmentRecorderTests : IDisposable
+{
+    private const string RtspUrl = "rtsp://example.invalid/live";
+
+    private readonly string _dbPath;
+    private readonly string _recordingsRoot;
+    private readonly SqliteStore _store;
+    private readonly SegmentRepository _segments;
+    private readonly int _channelId;
+    private readonly MutableClock _clock = new(new DateTime(2026, 12, 14, 4, 38, 0, DateTimeKind.Utc));
+
+    public ContinuousSegmentRecorderTests()
+    {
+        _dbPath = Path.Combine(Path.GetTempPath(), $"helivms-cont-{Guid.NewGuid():N}.db");
+        _recordingsRoot = Path.Combine(Path.GetTempPath(), $"helivms-cont-out-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_recordingsRoot);
+        _store = new SqliteStore(_dbPath);
+        _store.Initialize();
+        _segments = new SegmentRepository(_store);
+        _channelId = new ChannelRepository(_store).Add("測試頻道", RtspUrl);
+    }
+
+    public void Dispose()
+    {
+        _store.Dispose();
+        foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+        {
+            var path = _dbPath + suffix;
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+
+        if (Directory.Exists(_recordingsRoot))
+        {
+            Directory.Delete(_recordingsRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task 換段時前一個檔案會收尾成正式檔而行程不必重開()
+    {
+        // 實測（2026-12-14 12:43 本機 5171，攝影機03）：舊段內容停在 04:43:35、下一段
+        // 04:43:42.7 才起、第一格到 04:43:56 才出現——因為每段都重連 RTSP。改成
+        // segment muxer 之後，換段只是換檔：行程只能有一個，前一個檔必須已經收尾。
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var startInfo = factory.Processes[0].StartInfo;
+        var pattern = startInfo.ArgumentList[^1];
+        Assert.EndsWith("seg-%H%M%S.mp4.tmp", pattern, StringComparison.Ordinal);
+        Assert.Contains("-f", startInfo.ArgumentList);
+        Assert.Contains("segment", startInfo.ArgumentList);
+        var dir = Path.GetDirectoryName(pattern)!;
+
+        // 第一段：muxer 開檔。
+        WriteSegment(dir, "seg-043800.mp4.tmp", 4096);
+        await WaitUntilAsync(() => Rows().Count == 1, "第一段沒有進索引");
+        Assert.Equal(SegmentStatus.Temporary, Rows()[0].Status);
+
+        // 第二段：muxer 換檔 → 第一段收尾成正式檔，行程不能重開。
+        WriteSegment(dir, "seg-043900.mp4.tmp", 8192);
+        await WaitUntilAsync(
+            () => Rows().Count(r => r.Status == SegmentStatus.Final) == 1,
+            "換段後前一段沒有收尾");
+
+        var finals = Rows().Where(r => r.Status == SegmentStatus.Final).ToArray();
+        Assert.Single(finals);
+        Assert.True(File.Exists(finals[0].FilePath), finals[0].FilePath);
+        Assert.False(File.Exists(Path.Combine(dir, "seg-043800.mp4.tmp")), "舊的暫存檔沒有被改名");
+        Assert.Single(factory.Processes);
+
+        // 停止：最後一段也要收尾。
+        await recorder.StopAsync();
+        await WaitUntilAsync(
+            () => Rows().Count(r => r.Status == SegmentStatus.Final) == 2,
+            "停止時最後一段沒有收尾");
+        Assert.False(File.Exists(Path.Combine(dir, "seg-043900.mp4.tmp")));
+    }
+
+    [Fact]
+    public async Task 整點會收尾並重開行程換到新的小時資料夾()
+    {
+        // 一個小時重連一次（換目錄）是可接受的取捨；若整點不重開，之後每一段都會
+        // 寫進舊小時的資料夾，回放的「每小時一個資料夾」就不成立。
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var dir = Path.GetDirectoryName(factory.Processes[0].StartInfo.ArgumentList[^1])!;
+        WriteSegment(dir, "seg-043800.mp4.tmp", 4096);
+        await WaitUntilAsync(() => Rows().Count == 1, "第一段沒有進索引");
+
+        _clock.Now = new DateTime(2026, 12, 14, 5, 0, 1, DateTimeKind.Utc);
+        await WaitUntilAsync(() => factory.Processes.Count == 2, "整點沒有重開行程");
+
+        Assert.True(factory.Processes[0].QuitRequestCount >= 1, "舊行程沒有被要求收尾");
+        var secondDir = Path.GetDirectoryName(factory.Processes[1].StartInfo.ArgumentList[^1])!;
+        Assert.NotEqual(dir, secondDir);
+        Assert.EndsWith(Path.Combine("20261214", "05"), secondDir, StringComparison.Ordinal);
+        await WaitUntilAsync(
+            () => Rows().Count(r => r.Status == SegmentStatus.Final) == 1,
+            "整點收尾沒有寫進索引");
+    }
+
+    private IReadOnlyList<SegmentRecord> Rows()
+        => _segments.ListByRange(
+            _channelId, "main", _clock.Now.AddHours(-2), _clock.Now.AddHours(2));
+
+    private static void WriteSegment(string dir, string name, int bytes)
+        => File.WriteAllBytes(Path.Combine(dir, name), new byte[bytes]);
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string message)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        throw new TimeoutException(message);
+    }
+
+    private sealed class MutableClock(DateTime now)
+    {
+        public DateTime Now { get; set; } = now;
+    }
+
+    private sealed class FakeFactory : IProcessFactory
+    {
+        public List<FakeProcess> Processes { get; } = [];
+
+        public IProcess Start(ProcessStartInfo startInfo)
+        {
+            var process = new FakeProcess(startInfo);
+            Processes.Add(process);
+            return process;
+        }
+    }
+
+    private sealed class FakeProcess(ProcessStartInfo startInfo) : IProcess
+    {
+        private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ProcessStartInfo StartInfo { get; } = startInfo;
+
+        public StreamReader StandardOutput { get; } = new(new MemoryStream());
+
+        public StreamReader StandardError { get; } = new(new MemoryStream(Encoding.UTF8.GetBytes(string.Empty)));
+
+        public bool HasExited { get; private set; }
+
+        public int ExitCode { get; private set; }
+
+        public int QuitRequestCount { get; private set; }
+
+        public Task WaitForExitAsync(CancellationToken cancellationToken = default)
+            => _exited.Task.WaitAsync(cancellationToken);
+
+        public void RequestQuit()
+        {
+            QuitRequestCount++;
+            if (HasExited)
+            {
+                return;
+            }
+
+            HasExited = true;
+            ExitCode = 0;
+            _exited.TrySetResult();
+        }
+
+        public void Kill()
+        {
+            HasExited = true;
+            ExitCode = 137;
+            _exited.TrySetResult();
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

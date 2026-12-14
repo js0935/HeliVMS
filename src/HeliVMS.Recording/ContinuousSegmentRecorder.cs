@@ -1,0 +1,612 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using HeliVMS.Media;
+using HeliVMS.Shared;
+using HeliVMS.Shared.Models;
+using HeliVMS.Storage;
+
+namespace HeliVMS.Recording;
+
+/// <summary>
+/// 連續錄影：一個長跑 ffmpeg ＋ segment muxer，換段不重連 RTSP。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>為什麼不是「一段一個 ffmpeg」。</b>舊的 <see cref="SegmentRecorder"/> 每段重開一次
+/// ffmpeg，換段就等於重連 RTSP：實測（2026-12-14 12:43 本機，攝影機03）舊段內容停在
+/// 04:43:35、新段 04:43:42.7 才起、新段<b>第一格到 04:43:56</b> 才出現——每五分鐘、
+/// 每台攝影機都有一段 13–21 秒沒有內容的洞，回放只能誠實地定格。
+/// </para>
+/// <para>
+/// <b>為什麼不能「下一段提前起跑」。</b>這些攝影機只給一條 RTSP session：錄影機佔用時
+/// 第二個 ffmpeg 開不起來（實測三個不同 URL 都是 <c>Invalid data found when processing
+/// input</c>，停掉錄影後同一個 URL 立刻可開）。所以只能「一條連線、多個檔案」。
+/// </para>
+/// <para>
+/// <b>運作方式。</b>ffmpeg 以 <c>-f segment -strftime 1</c> 直接寫
+/// <c>seg-HHMMSS.mp4.tmp</c>；muxer 每到 <c>-segment_time</c> 就在下一個關鍵影格換檔。
+/// 這裡每 250ms 看一次目錄：出現新檔就把前一個改名成正式檔、探測長度、算雜湊、寫索引，
+/// 並替新檔插一列 <c>tmp</c>（起點取檔案建立時刻）。整點重開行程（換目錄），所以
+/// 一個小時只有一次重連。
+/// </para>
+/// <para>
+/// 與 <see cref="SegmentRecorder"/> 的契約相同（<see cref="ISegmentRecorder"/>），
+/// 差別只在換段的方式；索引欄位、資料夾結構、<c>.tmp</c> 慣例都不變，回放端與
+/// <see cref="TemporarySegmentRecovery"/> 不需要改。
+/// </para>
+/// </remarks>
+public sealed class ContinuousSegmentRecorder : ISegmentRecorder
+{
+    /// <summary>看目錄與看檔案大小的節奏。250ms 讓換段後的新檔幾乎立刻被索引到。</summary>
+    public const int PollIntervalMs = 250;
+
+    /// <summary>目前檔案多久沒長大就當成串流停滯（ffmpeg 活著但不寫）。</summary>
+    public static readonly TimeSpan StallAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>請 ffmpeg 收尾後等它寫完的長度。</summary>
+    public static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(8);
+
+    /// <summary>連續幾次失敗才發停滯警示（與 <see cref="SegmentRecorder"/> 同一個門檻）。</summary>
+    public const int FailureReportThreshold = 3;
+
+    public static readonly TimeSpan BaseRetryDelay = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromMilliseconds(200);
+    private const int MoveRetryAttempts = 5;
+
+    private readonly SegmentRepository _repo;
+    private readonly IProcessFactory _processFactory;
+    private readonly FfmpegProcessRegistry _registry;
+    private readonly Func<int, string?>? _folderNameFor;
+    private readonly Func<DateTime> _clock;
+    private readonly Func<string, double?> _probeDuration;
+    private readonly Func<int, TimeSpan> _retryDelay;
+    private readonly TimeSpan _gracefulStopTimeout;
+    private readonly CancellationTokenSource _cts = new();
+
+    private Task? _loop;
+    private string? _root;
+    private int _consecutiveFailures;
+    private bool _stallReported;
+    private bool _disposed;
+    private volatile bool _cutRequested;
+
+    public ContinuousSegmentRecorder(
+        SegmentRepository repo,
+        IProcessFactory? processFactory = null,
+        FfmpegProcessRegistry? registry = null,
+        Func<int, string?>? folderNameFor = null,
+        Func<DateTime>? clock = null,
+        Func<string, double?>? probeDuration = null,
+        Func<int, TimeSpan>? retryDelay = null,
+        TimeSpan? gracefulStopTimeout = null)
+    {
+        _repo = repo;
+        _processFactory = processFactory ?? new DefaultProcessFactory();
+        _registry = registry ?? FfmpegProcessRegistry.Shared;
+        _folderNameFor = folderNameFor;
+        _clock = clock ?? (static () => DateTime.UtcNow);
+        _probeDuration = probeDuration ?? new Func<string, double?>(static path => MediaDurationProbe.ProbeSeconds(path));
+        _retryDelay = retryDelay ?? RetryDelayFor;
+        _gracefulStopTimeout = gracefulStopTimeout ?? DefaultGracefulStopTimeout;
+    }
+
+    public int ChannelId { get; private set; }
+
+    public string Stream { get; private set; } = "main";
+
+    public string? RtspUrl { get; private set; }
+
+    public bool IsRecording => _loop is { IsCompleted: false };
+
+    public int SegmentSeconds { get; private set; } = RecordingSegmentPolicy.DefaultSeconds;
+
+    /// <summary>最近一次失敗的描述（沒有失敗時為 <see langword="null"/>）。</summary>
+    public string? LastFailure { get; private set; }
+
+    /// <summary>ffmpeg 最近的 stderr（已遮蔽帳密）。</summary>
+    public string LastFfError { get; private set; } = string.Empty;
+
+    public event EventHandler<SegmentRecord>? SegmentCompleted;
+
+    public event EventHandler<RecordingStallInfo>? RecordingStalled;
+
+    public event EventHandler<int>? RecordingResumed;
+
+    public Task StartAsync(
+        int channelId,
+        string rtspUrl,
+        string recordingsRoot,
+        string stream = "main",
+        int? segmentSeconds = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rtspUrl);
+        ArgumentException.ThrowIfNullOrWhiteSpace(recordingsRoot);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        ChannelId = channelId;
+        RtspUrl = rtspUrl;
+        Stream = stream;
+        _root = recordingsRoot;
+        SegmentSeconds = Math.Clamp(
+            segmentSeconds ?? RecordingSegmentPolicy.DefaultSeconds,
+            RecordingSegmentPolicy.MinSeconds,
+            RecordingSegmentPolicy.MaxSeconds);
+
+        _loop = Task.Run(() => LoopAsync(_cts.Token));
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync()
+    {
+        if (_loop is null)
+        {
+            return;
+        }
+
+        _cts.Cancel();
+        try
+        {
+            await _loop.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // 停不下來也不該讓呼叫端炸：行程已經被要求收尾，檔案與索引都在。
+        }
+    }
+
+    /// <summary>
+    /// 要求「現在這一段」立刻變成可回放的正式檔。
+    /// </summary>
+    /// <remarks>
+    /// segment muxer 不能「當場切檔」，所以這裡請 ffmpeg 收尾（等於換段一次，含一次重連）。
+    /// 手動收檔很少發生（操作員按回放），代價可以接受；正常換段完全不重連。
+    /// </remarks>
+    public async Task<bool> CutAsync(TimeSpan timeout)
+    {
+        if (_loop is not { IsCompleted: false })
+        {
+            return false;
+        }
+
+        _cutRequested = true;
+        var deadline = _clock().Add(timeout);
+        while (_clock() < deadline)
+        {
+            if (!_cutRequested)
+            {
+                // 迴圈處理完（收尾並重開）會清掉旗標。
+                return true;
+            }
+
+            await Task.Delay(PollIntervalMs).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        await StopAsync().ConfigureAwait(false);
+        _cts.Dispose();
+    }
+
+    private async Task LoopAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                bool clean;
+                try
+                {
+                    clean = await RunHourAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    LastFailure = ex.ToString();
+                    clean = false;
+                }
+
+                if (clean)
+                {
+                    _consecutiveFailures = 0;
+                    if (_stallReported)
+                    {
+                        _stallReported = false;
+                        RecordingResumed?.Invoke(this, ChannelId);
+                    }
+
+                    continue;
+                }
+
+                if (token.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                _consecutiveFailures++;
+                if (!_stallReported && _consecutiveFailures >= FailureReportThreshold)
+                {
+                    _stallReported = true;
+                    RecordingStalled?.Invoke(this, new RecordingStallInfo(
+                        ChannelId, _consecutiveFailures, LastFailure ?? string.Empty, LastFfError));
+                }
+
+                try
+                {
+                    await Task.Delay(_retryDelay(_consecutiveFailures), token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            if (_stallReported)
+            {
+                _stallReported = false;
+                RecordingResumed?.Invoke(this, ChannelId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 跑「一個小時」：一條連線、多個檔案。回 true＝正常換小時（或停止），false＝失敗要重試。
+    /// </summary>
+    private async Task<bool> RunHourAsync(CancellationToken token)
+    {
+        var hourStart = _clock();
+        var dir = Path.Combine(
+            _root!,
+            string.IsNullOrWhiteSpace(_folderNameFor?.Invoke(ChannelId))
+                ? RecordingFolderNaming.LegacyName(ChannelId)
+                : _folderNameFor!(ChannelId)!,
+            hourStart.ToString("yyyyMMdd"),
+            hourStart.ToString("HH"));
+        Directory.CreateDirectory(dir);
+
+        var psi = BuildStartInfo(dir, SegmentSeconds);
+        var proc = _processFactory.Start(psi);
+        using var job = _registry.Register(FfmpegJobKind.Record, $"ch{ChannelId:000}/{Stream}");
+        var stderrTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
+
+        long currentId = -1;
+        string? currentLive = null;
+        DateTime currentStart = default;
+        long lastLength = -1;
+        var lastGrowth = _clock();
+        var clean = true;
+
+        try
+        {
+            while (true)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                if (_cutRequested)
+                {
+                    // 手動收檔：請 ffmpeg 收尾，這一段就變成 final，接著重開一條連線。
+                    await QuitAsync(proc, job).ConfigureAwait(false);
+                    _cutRequested = false;
+                    clean = false;
+                    break;
+                }
+
+                if (proc.HasExited)
+                {
+                    clean = proc.ExitCode == 0;
+                    break;
+                }
+
+                if (_clock().Hour != hourStart.Hour)
+                {
+                    // 整點換目錄：一個小時重連一次，換來每段都不必重連。
+                    await QuitAsync(proc, job).ConfigureAwait(false);
+                    break;
+                }
+
+                var live = NewestLiveFile(dir);
+                if (live is not null && !string.Equals(live, currentLive, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (currentLive is not null)
+                    {
+                        FinalizeLive(currentId, currentLive, currentStart);
+                    }
+
+                    currentLive = live;
+                    currentStart = StartOfLiveFile(live);
+                    currentId = _repo.BeginSegment(
+                        ChannelId, Stream, FinalPathFor(live, currentStart), currentStart);
+                    lastLength = -1;
+                    lastGrowth = _clock();
+                }
+
+                if (currentLive is not null)
+                {
+                    var length = SafeLength(currentLive);
+                    if (length != lastLength)
+                    {
+                        lastLength = length;
+                        lastGrowth = _clock();
+                    }
+                    else if (_clock() - lastGrowth > StallAfter)
+                    {
+                        LastFailure =
+                            $"{Path.GetFileName(currentLive)} 已 {StallAfter.TotalSeconds:0} 秒沒有成長（串流停滯）";
+                        job.Fail(LastFailure);
+                        await QuitAsync(proc, job).ConfigureAwait(false);
+                        clean = false;
+                        break;
+                    }
+                }
+
+                await Task.Delay(PollIntervalMs, token).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (currentLive is not null)
+            {
+                FinalizeLive(currentId, currentLive, currentStart);
+            }
+
+            var stderr = RtspUri.RedactText(await stderrTask.ConfigureAwait(false));
+            LastFfError = stderr;
+            try
+            {
+                await proc.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // 行程收不掉不影響已經寫好的檔案。
+            }
+        }
+
+        return clean;
+    }
+
+    private ProcessStartInfo BuildStartInfo(string dir, int segmentSeconds)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = FfmpegLocator.Ffmpeg,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        foreach (var arg in new[]
+                 {
+                     "-hide_banner", "-loglevel", "error",
+                     "-rtsp_transport", "tcp",
+                     "-i", RtspUrl!,
+                     "-map", "0:v:0",
+                     "-c:v", "copy",
+                     "-f", "segment",
+                     "-segment_time", segmentSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                     "-segment_format", "mp4",
+                     "-segment_format_options", "movflags=frag_keyframe+empty_moov+default_base_moof",
+                     "-reset_timestamps", "1",
+                     "-strftime", "1",
+                     "-y",
+                 })
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        psi.ArgumentList.Add(Path.Combine(dir, "seg-%H%M%S.mp4.tmp"));
+        return psi;
+    }
+
+    private async Task QuitAsync(IProcess proc, FfmpegProcessRegistry.FfmpegJob job)
+    {
+        try
+        {
+            proc.RequestQuit();
+            await proc.WaitForExitAsync(CancellationToken.None)
+                .WaitAsync(_gracefulStopTimeout)
+                .ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            job.Fail("錄影收尾逾時，強制結束 ffmpeg");
+            try
+            {
+                proc.Kill();
+            }
+            catch (Exception)
+            {
+                // 已經結束了。
+            }
+        }
+    }
+
+    /// <summary>目錄裡最新的 <c>seg-*.mp4.tmp</c>（＝muxer 正在寫的那一個）。</summary>
+    private static string? NewestLiveFile(string dir)
+    {
+        try
+        {
+            string? newest = null;
+            foreach (var path in Directory.EnumerateFiles(dir, "seg-*.mp4.tmp"))
+            {
+                if (newest is null || string.CompareOrdinal(path, newest) > 0)
+                {
+                    newest = path;
+                }
+            }
+
+            return newest;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>段的起點：檔名的秒級時刻為主，毫秒取檔案的建立時刻（muxer 開檔那一刻）。</summary>
+    private DateTime StartOfLiveFile(string livePath)
+    {
+        var name = Path.GetFileNameWithoutExtension(livePath); // seg-HHMMSS.mp4
+        name = Path.GetFileNameWithoutExtension(name);          // seg-HHMMSS
+        var seconds = name.Length > 4 ? name[4..] : string.Empty;
+        var dir = Path.GetDirectoryName(livePath)!;
+        var hourDir = Path.GetFileName(dir);
+        var dayDir = Path.GetFileName(Path.GetDirectoryName(dir)!);
+
+        var parsed = _clock();
+        if (seconds.Length == 6 &&
+            int.TryParse(seconds[..2], out var hh) &&
+            int.TryParse(seconds[2..4], out var mm) &&
+            int.TryParse(seconds[4..], out var ss) &&
+            int.TryParse(dayDir, out var day) &&
+            int.TryParse(hourDir, out var hour) &&
+            day >= 20000101 && hour is >= 0 and <= 23)
+        {
+            parsed = new DateTime(
+                day / 10000, day / 100 % 100, day % 100, hour, mm, ss, DateTimeKind.Utc);
+        }
+
+        var created = SafeCreationTime(livePath);
+        if (created is { } c && Math.Abs((c - parsed).TotalSeconds) < 10)
+        {
+            return c;
+        }
+
+        return parsed;
+    }
+
+    private static DateTime? SafeCreationTime(string path)
+    {
+        try
+        {
+            var utc = File.GetCreationTimeUtc(path);
+            return utc.Year > 2000 ? DateTime.SpecifyKind(utc, DateTimeKind.Utc) : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static long SafeLength(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch (IOException)
+        {
+            return -1;
+        }
+    }
+
+    private static string FinalPathFor(string livePath, DateTime startUtc)
+    {
+        var dir = Path.GetDirectoryName(livePath)!;
+        return Path.Combine(dir, $"seg-{startUtc:HHmmssfff}.mp4");
+    }
+
+    /// <summary>把寫完的 <c>.mp4.tmp</c> 改名成正式檔並寫進索引。</summary>
+    private void FinalizeLive(long segmentId, string livePath, DateTime startUtc)
+    {
+        if (segmentId < 0)
+        {
+            return;
+        }
+
+        var finalPath = FinalPathFor(livePath, startUtc);
+        if (!TryMove(livePath, finalPath))
+        {
+            // 改名被回放端開著（sharing violation）：索引那一列維持 tmp、檔案留在原處，
+            // 回放照樣讀得到，下一次啟動的 TemporarySegmentRecovery 會接手收尾。
+            LastFailure = $"收尾時 {Path.GetFileName(livePath)} 仍被開著，暫存段保留。";
+            return;
+        }
+
+        var probed = _probeDuration(finalPath);
+        var wall = Math.Max(0, (_clock() - startUtc).TotalSeconds);
+        var durationSec = RecordedSegmentLength.Resolve(probed, wall);
+        var endUtc = durationSec > 0 ? startUtc.AddSeconds(durationSec) : _clock();
+        var size = SafeLength(finalPath);
+        var sha = ComputeSha256(finalPath);
+
+        _repo.CompleteSegment(segmentId, endUtc, size, durationSec, sha);
+        SegmentCompleted?.Invoke(
+            this,
+            new SegmentRecord
+            {
+                Id = segmentId,
+                ChannelId = ChannelId,
+                Stream = Stream,
+                StartUtc = startUtc,
+                EndUtc = endUtc,
+                FilePath = finalPath,
+                SizeBytes = size,
+                DurationSec = durationSec,
+                Format = "mp4",
+                Status = SegmentStatus.Final,
+                Sha256 = sha,
+            });
+    }
+
+    private static bool TryMove(string livePath, string finalPath)
+    {
+        for (var attempt = 0; attempt < MoveRetryAttempts; attempt++)
+        {
+            try
+            {
+                File.Move(livePath, finalPath, overwrite: false);
+                return true;
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(MoveRetryDelay);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Thread.Sleep(MoveRetryDelay);
+            }
+        }
+
+        return false;
+    }
+
+    private static string ComputeSha256(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(
+                path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 64 * 1024);
+            return Convert.ToHexString(SHA256.HashData(stream));
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static TimeSpan RetryDelayFor(int consecutiveFailures)
+    {
+        var seconds = BaseRetryDelay.TotalSeconds * Math.Pow(2, Math.Max(0, consecutiveFailures - 1));
+        return TimeSpan.FromSeconds(Math.Min(seconds, MaxRetryDelay.TotalSeconds));
+    }
+}
