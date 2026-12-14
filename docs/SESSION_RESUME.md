@@ -4278,3 +4278,22 @@ gh run list -L 3              # 預期全部 success
      `NO DATA`；拿掉 60 秒門檻 → 第二條紅（等滿上限才回 `NO DATA`）。
      **仍待操作員目視**：跨過換段那一刻（每五分鐘）畫面不黑。
 
+123. **遠端 192.168.1.153 可達了：只開 5170，量到的是換版前的行為（2026-12-14）**。
+     遠端只開 TCP **5170**（NEMO 相容層）；445／3389／5985／5986／80 全關，所以沒有檔案
+     通道：拿不到 `C:\QCTek\QCC\log\<date>.err`（A1），也無法把安裝檔送過去（A2）。
+     用探針（`--host 192.168.1.153 --port 5170`，7 路：idx 0=01／1=03／2=04／3=05／4=06／
+     5=02／6=07）量到三件事：
+     ① **歷史回放是好的**：`now-10min` 5/5 OK、每路 300 格、27 fps、`mono=0`、無卡頓。
+     ② **live edge 壞的**：`now-3s` 7 路只有 5 路出畫面，而且各送 15–120 格後連續 5 次
+     `NO DATA`（讀到 tmp 內容尾端就回 NO DATA——部署版沒有續讀與 hold）；idx 5（攝影機02）
+     與 idx 6（攝影機07）0 格，攝影機02 本機同時也是停住的（recorder 檔停在 28 bytes）。
+     ③ **不選日期（1970）全 FAIL**：`--latest` 0/7、0.1 秒結束 → 部署版早於 epoch 救援
+     （`33cf75a`），更不用說今天的 live-edge／續讀／換段空窗。
+     新安裝檔已用目前 main（`31de871`）重打：`publish\Setup\HeliVMS-Setup-0.1.0.exe`、
+     194,072,750 bytes、SHA-256 `8801A017575F8B8A90C1B74D2FB219E047CD56213CDA1F7AF4E8E3F7E6465600`
+     （前 16 `8801A017575F8B8A`）。以 `/VERYSILENT /CURRENTUSER /DIR=D:\HeliVMSTest` 實裝
+     驗過（exit 0、`HeliVMS.App.exe` 11:28:34、`HeliVMS.Qctek.dll` 11:28:54），驗完已卸載、
+     桌面捷徑已刪。`ISCC.exe` 這次找到了（`C:\Program Files (x86)\Inno Setup 6\`），
+     `build-installer.ps1` 直接可跑（發佈＋壓縮約 227 秒）。
+     **仍待**：遠端換版要有檔案通道（SMB／RDP／WinRM 或操作員自己帶安裝檔過去）。
+
