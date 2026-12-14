@@ -4364,3 +4364,29 @@ gh run list -L 3              # 預期全部 success
      收尾前就起跑（重疊 5–10 秒）。在那之前，多分割在 live edge 每五分鐘會定格十幾秒，
      這是資料的洞，不是回放層能補的。
 
+127. **A1 的設計與限制：這些攝影機只給一條 RTSP session，所以「重疊起跑」不可行（2026-12-14）**。
+     ① **session 限制**：recorder 佔用時，第二個 ffmpeg 對同一台攝影機開不起來
+     （`Error opening input: Invalid data found when processing input`，三個不同 URL 都一樣）；
+     把 App 停掉、同一個 URL 立刻可以開。所以「下一段的 ffmpeg 提前起跑」這條路不可行。
+     ② **原型（單一連線 + segment muxer）**：
+     `ffmpeg -rtsp_transport tcp -i URL -map 0:v:0 -c:v copy -f segment -segment_time 20
+     -segment_format mp4 -segment_format_options movflags=frag_keyframe+empty_moov
+     -reset_timestamps 1 -strftime 1 dir\seg-%H%M%S.mp4` 跑 95 秒，產生 5 個檔
+     （13:39:38／39:45／40:14／40:31／40:53），**全程一條連線、換段時不重連**——洞為 0。
+     ③ **要改的地方**（下一輪實作）：`SegmentRecorder` 改成一個長跑 ffmpeg；索引列改成
+     「檔案出現就插 tmp 列（start＝檔名時間）、下一個檔出現就把前一個標 final」；
+     `.tmp` 改名路徑移除；`CutAsync`／停滯偵測／`TemporarySegmentRecovery` 跟著調整。
+     ④ **已知取捨**：`-strftime` 只有秒級（段起點誤差 ≤1 秒）且用本地時間，要對子行程設
+     `TZ=UTC` 才維持 UTC 命名；`-segment_time` 實際切在關鍵影格，所以段長是 13–22 秒的倍數
+     （實測 13／18／11 秒的檔，GOP 6–10 秒）。
+     ⑤ **驗收**：探針跨換段 `gap` < 3 秒（今天 17.81 秒）、每段第一格是關鍵影格、
+     `HeliVMS.Recording.Tests` 與 `HeliVMS.Qctek.Tests` 全綠。
+
+128. **A2 各路同步：先量再決定（2026-12-14）**。
+     現況是「快的先播、慢的等」，所以同時拖到最右邊時各 pane 的**錄影時刻**差很多：
+     09:52 四路 first frame 0.30／2.20／15.84／35.91 秒（內容落後 10–21 秒各不相同）。
+     選項：(a) 回放層以「最慢的那一路」為基準，其他路延後送出（同步但整體變慢）；
+     (b) 維持現況（各自貼 live edge，不同步）；(c) 由 QCC 對齊（做不到，QCC 每格各自拉）。
+     量法：同時對所有路送 `--seek-ms now-3s`，比較首格 FRAM 的絕對 UTC 時刻，差值就是
+     不同步的程度。決定權在操作員（要「同步但慢」還是「各自最近」），先量出數字再問。
+
