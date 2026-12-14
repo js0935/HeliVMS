@@ -77,6 +77,18 @@ public static class QctekPlaybackSession
     /// </summary>
     private const int LiveEdgeReprobeMs = 2500;
 
+    /// <summary>
+    /// 「落點還在現在附近」的容許量：查不到下一段時，只有落點離牆鐘這麼近才當成
+    /// 「錄影端正在換段」而掛著等。
+    /// </summary>
+    /// <remarks>
+    /// 換段的空窗只有幾秒（索引列先寫、ffmpeg 連上 RTSP 才開檔，實測 4.4 秒），
+    /// 但這條界線要蓋得住「播放頭拖到最右邊」與「剛播完一段、下一段還沒建檔」這兩種
+    /// 情況下的時鐘抖動與段尾捨入。舊空檔（操作員跳到昨天沒錄影的時段）差好幾小時，
+    /// 這個門檻會直接讓它走原本的 NO DATA，不會多等。
+    /// </remarks>
+    private const int LiveEdgeSegmentSlackMs = 60_000;
+
     /// <summary>回放連線序號（僅診斷用）：十條連線共寫一份日誌，沒有它無法分辨哪一條在拉。</summary>
     private static long _sessionCount;
 
@@ -89,13 +101,18 @@ public static class QctekPlaybackSession
     /// <param name="liveEdgeHoldMs">
     /// 落點還沒寫到時最多等多久（毫秒）。測試用它把等待縮短——正式路徑一律用預設值。
     /// </param>
+    /// <param name="clock">
+    /// 牆鐘（測試用）。只用來判斷「落點是不是還在現在附近」（換段空窗 vs 舊空檔）；
+    /// 正式路徑一律用 <see cref="DateTime.UtcNow"/>。
+    /// </param>
     public static void RunSync(
         Stream stream,
         QctekPlaybackSegment first,
         IQctekDeviceContext context,
         Action<string>? log,
         DateTime? seekBaseUtc = null,
-        int liveEdgeHoldMs = LiveEdgeHoldDefaultMs)
+        int liveEdgeHoldMs = LiveEdgeHoldDefaultMs,
+        Func<DateTime>? clock = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(first);
@@ -113,6 +130,7 @@ public static class QctekPlaybackSession
         // 之後每一次 SEEKFILE 都各自偏移，十路因此各播各的（2026-12-04 18:09 實測：
         // 同一個 1666000ms 在十路解讀出 04:27:46 到 04:34:02）。
         var seekBase = seekBaseUtc ?? first.StartUtc;
+        var nowUtc = clock ?? (() => DateTime.UtcNow);
         var command = new NemoSessionLoop.FrameBuffer();
         var buffer = new byte[4096];
 
@@ -383,6 +401,21 @@ public static class QctekPlaybackSession
                     var segment = FindNextSegment(context, first.ChannelIndex, fromUtc, streamed);
                     if (segment is null)
                     {
+                        // 錄影端換段時，索引列比檔案早寫：實測（2026-12-14 10:00 本機 5171）
+                        // 攝影機06 的 02 時第一段索引 start=02:00:00.651，磁碟上的
+                        // seg-020000651.mp4.tmp 到 02:00:05 才出現（ffmpeg 先連 RTSP 才開檔）。
+                        // 那 4 秒內 FindSegmentFrom 找不到任何可播段（缺檔的 tmp 會被跳過），
+                        // 於是回 NO DATA——QCC 判讀檔失敗，那一格黑到重新開檔。換段每五分鐘
+                        // 一次，十幾格同時看時幾乎隨時都有一格正在換段。
+                        // 落點就在「現在」附近＝這是換段的空窗，不是真的沒有錄影：掛著等下一段
+                        // 建檔。真的在舊空檔（操作員跳到昨天沒錄影的時段）則立刻回 NO DATA，
+                        // 不要讓那種查詢也多等一輪。
+                        if (fromUtc >= nowUtc() - TimeSpan.FromMilliseconds(LiveEdgeSegmentSlackMs)
+                            && TryHoldForLiveEdge($"{fromUtc:HH:mm:ss} 之後的下一段還沒建檔"))
+                        {
+                            continue;
+                        }
+
                         // QC_Server.dll FUN_18000bd90 (REA 568c0ce2, x86_64): 無資料時回 NO DATA，
                         // FUN_18000bb50 記錄 {QCV} OpenReadFile out 並結束回放處理。
                         // QC_IPCAM_Aver.dll dvrProxy_pb::ReadFileResponseQCV8001/readQCV8001frame

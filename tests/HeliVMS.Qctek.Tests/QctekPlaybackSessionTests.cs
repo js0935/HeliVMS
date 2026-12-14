@@ -199,7 +199,11 @@ public sealed class QctekPlaybackSessionTests
     /// 真的跑一次回放通道，每格先用 READFILE 索取，把幀流<b>讀到對端關閉</b>為止——用來驗
     /// 「最後一格有沒有送出去」：少送一格時迴圈不會報錯，只是少一幀，等固定幀數的版本會卡到逾時才紅。
     /// </summary>
-    private static async Task<List<Frame>> PlayToEndAsync(PlaybackContext context, int liveEdgeHoldMs = 20_000)
+    private static async Task<List<Frame>> PlayToEndAsync(
+        PlaybackContext context,
+        int liveEdgeHoldMs = 20_000,
+        Action<string>? log = null,
+        Func<DateTime>? clock = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -218,8 +222,8 @@ public sealed class QctekPlaybackSessionTests
                 try
                 {
                     QctekPlaybackSession.RunSync(
-                        accepted.GetStream(), context.Segments[0], context, null,
-                        liveEdgeHoldMs: liveEdgeHoldMs);
+                        accepted.GetStream(), context.Segments[0], context, log,
+                        liveEdgeHoldMs: liveEdgeHoldMs, clock: clock);
                 }
                 finally
                 {
@@ -303,7 +307,8 @@ public sealed class QctekPlaybackSessionTests
         DateTime? seekBaseUtc,
         Func<Stream, CancellationToken, Task> script,
         Action<string>? log = null,
-        int liveEdgeHoldMs = 20_000)
+        int liveEdgeHoldMs = 20_000,
+        Func<DateTime>? clock = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -319,7 +324,7 @@ public sealed class QctekPlaybackSessionTests
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(
                     accepted.GetStream(), context.Segments[0], context, log, seekBaseUtc,
-                    liveEdgeHoldMs));
+                    liveEdgeHoldMs, clock));
 
             var wire = client.GetStream();
             await script(wire, timeout.Token);
@@ -852,6 +857,94 @@ public sealed class QctekPlaybackSessionTests
         Assert.True(
             (int)field!.GetRawConstantValue()! >= 30_000,
             "等待上限短於實測的內容落後（10–21 秒）加一個 GOP（6–10 秒），慢攝影機拖到最右邊就會回 NO DATA。");
+    }
+
+    [Fact]
+    public async Task 下一段還沒建檔時落點在現在附近會掛著等而不是回NO_DATA()
+    {
+        // 實測（2026-12-14 10:00 本機 5171，攝影機06）：02 時第一段的索引列
+        // start=02:00:00.651，磁碟上的 seg-020000651.mp4.tmp 到 02:00:05 才出現
+        //（ffmpeg 先連 RTSP 才開檔）。那 4.4 秒內沒有任何可播段——索引有列、檔案還沒有，
+        // 缺檔的 tmp 會被跳過——舊路徑回 NO DATA，QCC 判讀檔失敗（access_remote.cpp L:536），
+        // 那一格黑到重新開檔。換段每五分鐘一次，十幾格同時看時幾乎隨時有一格正在換段，
+        // 所以這不是罕見邊界：落點離牆鐘很近就掛著等下一段建檔。
+        var first = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60,
+            FrameTimes: [0.0, 1.0, 1.9], KeyframeTimes: [0.0]);
+        var second = new QctekPlaybackSegment(
+            0, Start.AddSeconds(2), @"C:\rec\b.mp4", DurationSeconds: 60,
+            FrameTimes: [0.0, 0.1], KeyframeTimes: [0.0]);
+
+        var appeared = 0;
+        var lines = new ConcurrentQueue<string>();
+        var context = new PlaybackContext
+        {
+            Segments = [first],
+            // 換段空窗：新段還沒建檔 → 兩個查詢都落空；建檔後才交回第二段。
+            CoverLookup = (_, _) => Volatile.Read(ref appeared) == 1 ? second : null,
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 3, keyframeInterval: 3)),
+        };
+
+        await WithPlaybackSessionAsync(
+            context,
+            seekBaseUtc: Start,
+            liveEdgeHoldMs: 5_000,
+            log: lines.Enqueue,
+            clock: () => Start.AddSeconds(2),
+            script: async (wire, ct) =>
+            {
+                foreach (var expected in new[] { 0.0, 1.0, 1.9 })
+                {
+                    await SendReadFileAsync(wire, ct);
+                    var frame = await ReadFrameAsync(wire, ct);
+                    Assert.Equal(Start.AddSeconds(expected), InstantOf(frame));
+                }
+
+                var grow = Task.Run(async () =>
+                {
+                    await Task.Delay(400, ct);
+                    Volatile.Write(ref appeared, 1);
+                });
+
+                await SendReadFileAsync(wire, ct);
+                var next = await ReadFrameAsync(wire, ct);
+                await grow;
+
+                Assert.NotEqual((ushort)0xFFFF, next.Status);
+                Assert.Equal(Start.AddSeconds(2), InstantOf(next));
+                Assert.Contains(lines, line => line.Contains("下一段還沒建檔", StringComparison.Ordinal));
+            });
+    }
+
+    [Fact]
+    public async Task 落點在舊空檔時不會多等一輪才回NO_DATA()
+    {
+        // 「查不到段」有兩種：換段空窗（下一段幾秒後就來）與真的沒有錄影（操作員跳到
+        // 昨天沒錄影的時段）。後者若也掛著等，跳一次空白就要等滿上限，而它等再久也不會有
+        // 畫面——QCC 那五格 READFILE 全部被拖住。門檻是「落點離牆鐘 60 秒內」。
+        var first = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60,
+            FrameTimes: [0.0, 0.1], KeyframeTimes: [0.0]);
+        var lines = new ConcurrentQueue<string>();
+        var context = new PlaybackContext
+        {
+            Segments = [first],
+            CoverLookup = (_, _) => null,
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2)),
+        };
+
+        var started = DateTime.UtcNow;
+        var frames = await PlayToEndAsync(
+            context,
+            liveEdgeHoldMs: 5_000,
+            log: lines.Enqueue,
+            clock: () => Start.AddMinutes(30));
+        var waitedMs = (DateTime.UtcNow - started).TotalMilliseconds;
+
+        Assert.Equal(2, frames.Count);
+        Assert.DoesNotContain(lines, line => line.Contains("掛著這個 READFILE", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("之後沒有錄影", StringComparison.Ordinal));
+        Assert.True(waitedMs < 2_000, $"舊空檔也等了 {waitedMs:F0}ms 才回 NO DATA。");
     }
 
     [Fact]
