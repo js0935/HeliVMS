@@ -309,7 +309,10 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         DateTime currentStart = default;
         long lastLength = -1;
         var lastGrowth = _clock();
-        var clean = true;
+        var produced = 0;
+        var exitCode = 0;
+        var stalled = false;
+        var cut = false;
 
         try
         {
@@ -325,13 +328,17 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                     // 手動收檔：請 ffmpeg 收尾，這一段就變成 final，接著重開一條連線。
                     await QuitAsync(proc, job).ConfigureAwait(false);
                     _cutRequested = false;
-                    clean = false;
+                    cut = true;
                     break;
                 }
 
                 if (proc.HasExited)
                 {
-                    clean = proc.ExitCode == 0;
+                    // 「這台攝影機有沒有錄到東西」才是失敗與否的判準，不是 ffmpeg 的退出碼：
+                    // 串流被攝影機收掉時 ffmpeg 常以非零碼結束，但這一段其實寫得好好的。
+                    // 照退出碼算失敗，會讓「每 30 秒斷流一次」的攝影機永遠掛著
+                    // 「錄影異常·連續 3 段未寫入」——而磁碟上明明每一段都在（2026-12-14 18:01 現場）。
+                    exitCode = proc.ExitCode;
                     break;
                 }
 
@@ -345,9 +352,9 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                 var live = NewestLiveFile(dir);
                 if (live is not null && !string.Equals(live, currentLive, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (currentLive is not null)
+                    if (currentLive is not null && FinalizeLive(currentId, currentLive, currentStart))
                     {
-                        FinalizeLive(currentId, currentLive, currentStart);
+                        produced++;
                     }
 
                     currentLive = live;
@@ -373,7 +380,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                             $"{Path.GetFileName(currentLive)} 已 {StallAfter.TotalSeconds:0} 秒沒有成長（串流停滯）";
                         job.Fail(LastFailure);
                         await QuitAsync(proc, job).ConfigureAwait(false);
-                        clean = false;
+                        stalled = true;
                         break;
                     }
                 }
@@ -383,12 +390,13 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
         finally
         {
-            if (currentLive is not null)
+            if (currentLive is not null && FinalizeLive(currentId, currentLive, currentStart))
             {
-                FinalizeLive(currentId, currentLive, currentStart);
+                produced++;
             }
 
             var stderr = RtspUri.RedactText(await stderrTask.ConfigureAwait(false));
+            _log($"ch{ChannelId} 本輪結束 produced={produced} exit={proc.ExitCode} stalled={stalled} cut={cut}");
             LastFfError = stderr;
             try
             {
@@ -400,7 +408,19 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             }
         }
 
-        return clean;
+        if (token.IsCancellationRequested || cut)
+        {
+            return true;
+        }
+
+        // 停滯不再單獨算失敗：停滯之前常常已經寫完一整段（攝影機送完一段就停），
+        // 那時 UI 的「連續 N 段未寫入」是假的——磁碟上明明有。停滯本身仍會結束這一輪
+        // 並重開行程；真的錄不到東西時，後面幾輪 produced=0 自然會累積成警示。
+
+        // 其餘看「這一輪有沒有錄到東西」，不看 ffmpeg 的退出碼：攝影機收掉連線時
+        // ffmpeg 常以非零碼結束，但這一段其實寫得好好的（2026-12-14 18:01 現場：
+        // 每一段都在磁碟上，UI 卻掛著「錄影異常·連續 3 段未寫入」）。
+        return produced > 0 || exitCode == 0;
     }
 
     private ProcessStartInfo BuildStartInfo(string dir, int segmentSeconds)
@@ -589,11 +609,11 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             : livePath;
 
     /// <summary>把寫完的 <c>.mp4.tmp</c> 改名成正式檔並寫進索引。</summary>
-    private void FinalizeLive(long segmentId, string livePath, DateTime startUtc)
+    private bool FinalizeLive(long segmentId, string livePath, DateTime startUtc)
     {
         if (segmentId < 0)
         {
-            return;
+            return false;
         }
 
         var finalPath = FinalPathFor(livePath);
@@ -602,7 +622,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             // 改名被回放端開著（sharing violation）：索引那一列維持 tmp、檔案留在原處，
             // 回放照樣讀得到，下一次啟動的 TemporarySegmentRecovery 會接手收尾。
             LastFailure = $"收尾時 {Path.GetFileName(livePath)} 仍被開著，暫存段保留。";
-            return;
+            return false;
         }
 
         var probed = _probeDuration(finalPath);
@@ -629,6 +649,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                 Status = SegmentStatus.Final,
                 Sha256 = sha,
             });
+        return true;
     }
 
     private static bool TryMove(string livePath, string finalPath)

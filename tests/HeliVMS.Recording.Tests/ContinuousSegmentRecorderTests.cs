@@ -170,6 +170,48 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         await recorder.StopAsync();
     }
 
+    [Fact]
+    public async Task ffmpeg以非零碼結束但有寫出片段時不算停滯()
+    {
+        // 現場（2026-12-14 18:01）：多台攝影機掛著「錄影異常·連續 3 段未寫入」，但磁碟上
+        // 每一段都在。原因是我把 ffmpeg 的退出碼當成失敗判準——攝影機每 30 秒收掉連線時
+        // ffmpeg 以非零碼結束，於是連續三次就發停滯，而畫面與檔案其實都正常。
+        // 判準改成「這一輪有沒有寫出任何一段」。
+        var factory = new FakeFactory();
+        var stalls = new List<RecordingStallInfo>();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+        recorder.RecordingStalled += (_, info) => stalls.Add(info);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var index = i;
+            await WaitUntilAsync(() => factory.Processes.Count == index + 1, $"第 {index + 1} 個行程沒有啟動");
+            var dir = Path.GetDirectoryName(factory.Processes[index].StartInfo.ArgumentList[^1])!;
+            WriteSegment(dir, $"seg-0438{index}0.mp4.tmp", 4096);
+            await WaitUntilAsync(
+                () => Rows().Count == index + 1,
+                $"第 {index + 1} 段沒有進索引");
+
+            // 攝影機收掉連線：ffmpeg 以非零碼結束。
+            factory.Processes[index].ExitWith(1);
+            await WaitUntilAsync(
+                () => Rows().Count(r => r.Status == SegmentStatus.Final) == index + 1,
+                $"第 {index + 1} 段沒有收尾");
+        }
+
+        await Task.Delay(400);
+        Assert.Empty(stalls);
+        await recorder.StopAsync();
+    }
+
     private IReadOnlyList<SegmentRecord> Rows()
         => _segments.ListByRange(
             _channelId, "main", _clock.Now.AddHours(-2), _clock.Now.AddHours(2));
@@ -246,6 +288,14 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         {
             HasExited = true;
             ExitCode = 137;
+            _exited.TrySetResult();
+        }
+
+        /// <summary>模擬攝影機收掉連線：ffmpeg 以指定退出碼結束。</summary>
+        public void ExitWith(int code)
+        {
+            HasExited = true;
+            ExitCode = code;
             _exited.TrySetResult();
         }
 
