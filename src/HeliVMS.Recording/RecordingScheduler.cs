@@ -119,8 +119,10 @@ public sealed class RecordingScheduler : IDisposable
 
         // 換段方式可選（recording.continuous_segments，預設關）：舊路徑每段重開 ffmpeg＝
         // 換段重連 RTSP（實測每五分鐘 13–21 秒沒有內容）；新路徑一條連線＋segment muxer。
+        var transport = RecordingSegmentPolicy.ReadRtspTransport(_store);
         return RecordingSegmentPolicy.ReadContinuous(_store)
-            ? new ContinuousSegmentRecorder(_segments, rootSelector: rootSelector, folderNameFor: folderNameFor)
+            ? new ContinuousSegmentRecorder(
+                _segments, rootSelector: rootSelector, folderNameFor: folderNameFor, rtspTransport: transport)
             : new SegmentRecorder(
                 new SegmentRepository(_store),
                 rootSelector: rootSelector,

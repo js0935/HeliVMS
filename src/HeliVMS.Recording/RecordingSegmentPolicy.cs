@@ -81,6 +81,22 @@ public static class RecordingSegmentPolicy
             && (raw == "1" || raw.Equals("true", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>錄影 RTSP 傳輸方式的設定鍵：<c>tcp</c>（預設）或 <c>udp</c>。</summary>
+    /// <remarks>
+    /// 有些攝影機（或它前面的 NVR）用 UDP 才撐得住長時間的 session：實測（2026-12-14）
+    /// 一批攝影機用 TCP 每 32 秒就被對方乾淨關線，換段洞雖然只有 3 秒，但累積起來仍是
+    /// 每分鐘一次的定格。這是一個可切換的設定，讓現場可以逐台比較。
+    /// </remarks>
+    public const string RtspTransportSettingKey = "recording.rtsp_transport";
+
+    /// <summary>讀取 RTSP 傳輸方式；只接受 <c>tcp</c>／<c>udp</c>，其餘回 <c>tcp</c>。</summary>
+    public static string ReadRtspTransport(SqliteStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var raw = new SettingsRepository(store).Get(RtspTransportSettingKey);
+        return raw is not null && raw.Equals("udp", StringComparison.OrdinalIgnoreCase) ? "udp" : "tcp";
+    }
+
     /// <summary>從共用設定讀取分段秒數；未設定或無法解析時回 <see cref="DefaultSeconds"/>。</summary>
     public static int Read(SqliteStore store)
     {

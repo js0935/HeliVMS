@@ -76,6 +76,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     private readonly Func<string, double?> _probeDuration;
     private readonly Func<int, TimeSpan> _retryDelay;
     private readonly TimeSpan _gracefulStopTimeout;
+    private readonly string _rtspTransport;
     private readonly Action<string> _log;
     private readonly CancellationTokenSource _cts = new();
 
@@ -96,7 +97,8 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         Func<string, double?>? probeDuration = null,
         Func<int, TimeSpan>? retryDelay = null,
         TimeSpan? gracefulStopTimeout = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        string rtspTransport = "tcp")
     {
         _repo = repo;
         _processFactory = processFactory ?? new DefaultProcessFactory();
@@ -107,6 +109,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         _probeDuration = probeDuration ?? new Func<string, double?>(static path => MediaDurationProbe.ProbeSeconds(path));
         _retryDelay = retryDelay ?? RetryDelayFor;
         _gracefulStopTimeout = gracefulStopTimeout ?? DefaultGracefulStopTimeout;
+        _rtspTransport = string.Equals(rtspTransport, "udp", StringComparison.OrdinalIgnoreCase) ? "udp" : "tcp";
         _log = log ?? DefaultLog;
     }
 
@@ -467,7 +470,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         foreach (var arg in new[]
                  {
                      "-hide_banner", "-loglevel", "error",
-                     "-rtsp_transport", "tcp",
+                     "-rtsp_transport", _rtspTransport,
                      "-i", RtspUrl!,
                      "-map", "0:v:0",
                      "-c:v", "copy",

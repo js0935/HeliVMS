@@ -97,7 +97,7 @@
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       PanningMode="VerticalOnly">
-            <Grid Margin="0,0,12,0">
+            <Grid Margin="0,0,12,0" MaxWidth="1320" HorizontalAlignment="Center">
 
             <!-- General -->
             <StackPanel x:Name="PageGeneral" AutomationProperties.AutomationId="SettingsPageGeneral">
@@ -524,7 +524,7 @@
                      to the entry points (playback / events / map), where a row of a dozen buttons hid
                      the entry points. Entries stay in the top bar; display preferences live here. -->
                 <StackPanel x:Name="WallDisplaySection">
-                    <TextBlock x:Name="WallDisplayHeading" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,6"/>
+                    <TextBlock x:Name="WallDisplayHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,18,0,6"/>
                     <TextBlock x:Name="WallDisplayDesc" Text=""
                                Style="{StaticResource Set.Label}" Margin="0,0,0,10"
                                TextWrapping="Wrap"/>
@@ -548,7 +548,7 @@
                 </StackPanel>
 
                 <StackPanel x:Name="ScreenAssignmentSection">
-                    <TextBlock x:Name="ScreenAssignmentHeading" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,6"/>
+                    <TextBlock x:Name="ScreenAssignmentHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,18,0,6"/>
                     <TextBlock x:Name="ScreenAssignmentDesc" Text=""
                                Style="{StaticResource Set.Label}" Margin="0,0,0,10"
                                TextWrapping="Wrap"/>
@@ -586,7 +586,7 @@
                     </Grid>
                 </StackPanel>
 
-                <TextBlock x:Name="ToolsRecordingHeader" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,6"/>
+                <TextBlock x:Name="ToolsRecordingHeader" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,18,0,6"/>
                 <WrapPanel>
                     <Button x:Name="ExportButton" Content="" ToolTip="" Click="OnExportClicked"
                             Width="92" Height="40" Margin="0,0,8,8" Background="#2A5C8A" BorderThickness="0"
@@ -598,7 +598,7 @@
                             Width="92" Height="40" Margin="0,0,8,8" Background="#6A5A2E" BorderThickness="0"
                             Foreground="White" AutomationProperties.AutomationId="NotificationButton"/>
                 </WrapPanel>
-                <TextBlock x:Name="ToolsImageHeader" Text="" FontSize="15" FontWeight="Bold" Margin="0,10,0,6"/>
+                <TextBlock x:Name="ToolsImageHeader" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,10,0,6"/>
                 <WrapPanel>
                     <Button x:Name="RedactionButton" Content="" ToolTip="" Click="OnRedactionClicked"
                             Width="92" Height="40" Margin="0,0,8,8" Background="#4A4A7A" BorderThickness="0"
@@ -622,7 +622,7 @@
                             Width="92" Height="40" Margin="0,0,8,8" Background="#3A5A7A" BorderThickness="0"
                             Foreground="White" AutomationProperties.AutomationId="PatrolButton"/>
                 </WrapPanel>
-                <TextBlock x:Name="ToolsAnalyticsHeader" Text="" FontSize="15" FontWeight="Bold" Margin="0,10,0,6"/>
+                <TextBlock x:Name="ToolsAnalyticsHeader" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,10,0,6"/>
                 <WrapPanel>
                     <Button x:Name="ReportsButton" Content="" ToolTip="" Click="OnReportsClicked"
                             Width="92" Height="40" Margin="0,0,8,8" Background="#3A5A7A" BorderThickness="0"
@@ -643,7 +643,7 @@
                             Width="92" Height="40" Margin="0,0,8,8" Background="#4A4A7A" BorderThickness="0"
                             Foreground="White" AutomationProperties.AutomationId="RulesButton"/>
                 </WrapPanel>
-                <TextBlock x:Name="ToolsSystemHeader" Text="" FontSize="15" FontWeight="Bold" Margin="0,10,0,6"/>
+                <TextBlock x:Name="ToolsSystemHeader" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,10,0,6"/>
                 <WrapPanel>
                     <Button x:Name="IoButton" Content="" ToolTip="" Click="OnIoClicked"
                             Width="92" Height="40" Margin="0,0,8,8" Background="#3A5A7A" BorderThickness="0"
@@ -674,7 +674,7 @@
                            Margin="0,8,0,0" TextWrapping="Wrap"
                            AutomationProperties.AutomationId="ToolsStatusText"/>
 
-                <TextBlock x:Name="TamperHeading" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,8"/>
+                <TextBlock x:Name="TamperHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,18,0,8"/>
                 <CheckBox x:Name="TamperEnabledBox" AutomationProperties.AutomationId="TamperEnabledBox"
                           Foreground="White" Checked="OnTamperToggled" Unchecked="OnTamperToggled"
                           Content=""/>
@@ -959,7 +959,7 @@
                                     <ComboBoxItem Content="DO"/>
                                 </ComboBox>
                             </WrapPanel>
-                            <TextBlock x:Name="IoChannelHeading" Text="" FontSize="14" FontWeight="Bold"
+                            <TextBlock x:Name="IoChannelHeading" Text="" Style="{StaticResource Set.CardTitle}"
                                        VerticalAlignment="Center"/>
                         </DockPanel>
 
@@ -1046,7 +1046,7 @@
                     <Border Background="#0D1826" BorderBrush="#1F3A5F" BorderThickness="1"
                             CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock x:Name="IoAddHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="IoAddHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,6"/>
                             <TextBlock x:Name="IoAddGroupHint" Text=""
                                        Style="{StaticResource Set.Label}" Margin="0,0,0,6" TextWrapping="Wrap"/>
                             <WrapPanel Margin="0,0,0,4">
@@ -1098,7 +1098,7 @@
                     <Border Background="#0D1826" BorderBrush="#1F3A5F" BorderThickness="1"
                             CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock x:Name="IoModuleHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="IoModuleHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,6"/>
 
                             <TextBlock x:Name="IoAddModuleLabel" Text="" FontSize="11"
                                        Foreground="{StaticResource Brand.TextDim}" Margin="0,8,0,4"/>
@@ -1158,7 +1158,7 @@
                     <Border Background="#0D1826" BorderBrush="#1F3A5F" BorderThickness="1"
                             CornerRadius="4" Padding="10,8">
                         <StackPanel>
-                            <TextBlock x:Name="IoCamHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="IoCamHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,4"/>
                             <TextBlock x:Name="IoCamDesc" Text=""
                                        Style="{StaticResource Set.Label}" Margin="0,0,0,6" TextWrapping="Wrap"/>
                             <WrapPanel Margin="0,0,0,6">
@@ -1212,7 +1212,7 @@
                 <Border Background="#0D1826" BorderBrush="#1F3A5F" BorderThickness="1"
                         CornerRadius="4" Padding="10,8" Margin="0,0,0,4">
                     <StackPanel>
-                        <TextBlock x:Name="IoConnectedHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="IoConnectedHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,6"/>
                         <ListView x:Name="IoDeviceList" AutomationProperties.AutomationId="IoDeviceList" SelectionMode="Single"
                                   Height="96"
                                   Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F">
@@ -1282,7 +1282,7 @@
                             Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
                 </StackPanel>
 
-                <TextBlock x:Name="UsersHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
+                <TextBlock x:Name="UsersHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,6"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <TextBox x:Name="UserAddNameBox" AutomationProperties.AutomationId="UserAddNameBox"
                              Width="130" ToolTip=""
@@ -1327,7 +1327,7 @@
                 </StackPanel>
 
                 <StackPanel x:Name="EnterpriseSection" AutomationProperties.AutomationId="EnterpriseSection">
-                <TextBlock x:Name="EntHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,16,0,6"/>
+                <TextBlock x:Name="EntHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,16,0,6"/>
                 <TextBlock x:Name="EntDesc" Text=""
                            Style="{StaticResource Set.Label}" Margin="0,0,0,6" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">

@@ -617,9 +617,11 @@ public sealed class ChannelSession : IDisposable
             // 換段方式可選（recording.continuous_segments，預設關）：
             // 舊路徑每段重開 ffmpeg＝換段重連 RTSP（實測每五分鐘 13–21 秒沒有內容）；
             // 新路徑一條連線＋segment muxer，換段不重連，整點才重開一次。
+            var rtspTransport = RecordingSegmentPolicy.ReadRtspTransport(_store);
             ISegmentRecorder recorder = RecordingSegmentPolicy.ReadContinuous(_store)
                 ? new ContinuousSegmentRecorder(
-                    recorderRepository, rootSelector: rootSelector, folderNameFor: folderNameFor)
+                    recorderRepository, rootSelector: rootSelector, folderNameFor: folderNameFor,
+                    rtspTransport: rtspTransport)
                 : new SegmentRecorder(
                     recorderRepository, rootSelector: rootSelector, folderNameFor: folderNameFor);
 
