@@ -4321,6 +4321,9 @@ gh run list -L 3              # 預期全部 success
      `WM_NOTIFY`／`MCN_SELECT`（-751）會讓 `QC_Live` 直接結束並由 `QCC` 重開（實測 12:03:08
      換成新 PID，回到即時監控，`20261214.err` 只有新的 `StartLiveReq`、沒有崩潰字樣）。
      選日期這一格留給人點；要自動化就改用合成滑鼠點月曆格子，不要碰 MCM 通知。
+     工具已進版控：**`scripts\qcc-ui.ps1`**（`-Action dump|click|clickxy|shot|date`，ASCII 內容
+     ＋BOM；控制項編號寫在檔頭）。實測可用：`dump` 列控制項、`click -Id 33011` 開回放對話框、
+     `clickxy 515 444` 選今天、`click -Id 1001` 開始播放、`shot` 截圖。
 
 125. **QCC 端到端實測（本機 5171、目前 main）：穩態乾淨，跳躍／重開才出事（2026-12-14）**。
      合成滑鼠點月曆「14」→ `播放` 變 enabled（實測 rect 378+137,248+196＝515,444 命中）→
