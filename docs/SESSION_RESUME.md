@@ -4403,3 +4403,23 @@ gh run list -L 3              # 預期全部 success
      讓 QCC 拖到最右邊 → 我們會掛著等滿 30 秒上限 → 看日誌是「我們放棄回 NO DATA」還是
      「對端先關線」。前者＝QCC 等得比 30 秒久，後者＝上限要調低。
 
+130. **連續錄影接線完成並在本機開啟（2026-12-14）**。
+     設定鍵 `recording.continuous_segments`（預設關；本機已設 1）。排程錄影
+     （`RecordingScheduler.DefaultRecorderFactory`）與監看牆手動錄影（`ChannelSession`）
+     都吃同一個開關；`ISegmentRecorder` 補 `IsRecording`（ChannelSession 需要）。
+     接線後實測抓到兩個問題，都修了：
+     ① **正式檔名不能帶毫秒**。回放端找「正在錄的那一段」用的是「索引路徑 + `.tmp`」；
+     索引若記 `seg-082648968.mp4`，它會去找 `seg-082648968.mp4.tmp`，而 segment muxer
+     寫的是 `seg-082648.mp4.tmp`——於是正在錄的那一段永遠找不到，拖到最右邊就是
+     `NO DATA`（16:28 攝影機03 實測）。改成「正式檔名＝暫存檔名去掉 `.tmp`」。
+     ② **沒有 UI 的元件要有自己的日誌**：新增 `%TEMP%\helivms-continuous.log`（開段、
+     行程啟動、新檔→索引 #id、例外）。沒有它，第一次接線時「9 台沒有索引列」完全查不到。
+     實測（16:47 起，11 台）：每台都建立 tmp 列並依序 final（例：攝影機06 #61410
+     `seg-164021` → final、#61411 `seg-164716` → tmp）；探針四路 live edge **4/4 OK**
+     （first 7.7–20.7 秒、gap 0.07–5.6 秒、0 次 `NO DATA`）。
+     **這批攝影機的洞不是換段造成的**：它們每 30–120 秒就斷流一次（實測段長 32.4／42.2 秒
+     反覆出現），ffmpeg 一結束我們仍要重連——所以 10–80 秒的洞是**斷流**造成的。
+     segment muxer 只在「撐滿 `segment_time`（300 秒）」時才發揮作用；要真正消掉洞，
+     得讓攝影機不要每 30 秒斷一次（B1）。
+     **回退**：`recording.continuous_segments` 改成 0（或刪掉）並重啟，即回到舊錄影器。
+
