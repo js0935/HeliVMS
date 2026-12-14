@@ -398,6 +398,13 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             var stderr = RtspUri.RedactText(await stderrTask.ConfigureAwait(false));
             _log($"ch{ChannelId} 本輪結束 produced={produced} exit={proc.ExitCode} stalled={stalled} cut={cut}");
             LastFfError = stderr;
+            if (produced == 0 && !string.IsNullOrWhiteSpace(stderr))
+            {
+                // 沒有錄到東西時，ffmpeg 的 stderr 是唯一能分辨「相機主動關線」與
+                // 「我們這邊逾時」的線索。只留尾巴，避免日誌被長訊息洗掉。
+                var tail = stderr.Length > 300 ? stderr[^300..] : stderr;
+                _log($"ch{ChannelId} stderr: {tail.Replace('\r', ' ').Replace('\n', ' ')}");
+            }
             try
             {
                 await proc.DisposeAsync().ConfigureAwait(false);

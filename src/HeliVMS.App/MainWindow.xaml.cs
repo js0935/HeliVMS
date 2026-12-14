@@ -2942,7 +2942,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             // 但重連退避重試期間若改為每次都推，會把警報洗成雜訊。
             if (isNew)
             {
-                PushAlert(string.Format(Localizer.T("Main.CellStalledAlert"), stall.ChannelId, stall.ConsecutiveFailures), GetCell(stall.ChannelId));
+                PushAlert(string.Format(Localizer.T("Main.CellStalledAlert"), ChannelName(stall.ChannelId), stall.ConsecutiveFailures), GetCell(stall.ChannelId));
             }
         }), DispatcherPriority.Background);
     }
