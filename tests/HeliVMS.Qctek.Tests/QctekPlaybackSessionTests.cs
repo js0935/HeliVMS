@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text;
 using HeliVMS.Qctek.Live;
 using HeliVMS.Qctek.Nemo;
@@ -198,7 +199,7 @@ public sealed class QctekPlaybackSessionTests
     /// 真的跑一次回放通道，每格先用 READFILE 索取，把幀流<b>讀到對端關閉</b>為止——用來驗
     /// 「最後一格有沒有送出去」：少送一格時迴圈不會報錯，只是少一幀，等固定幀數的版本會卡到逾時才紅。
     /// </summary>
-    private static async Task<List<Frame>> PlayToEndAsync(PlaybackContext context)
+    private static async Task<List<Frame>> PlayToEndAsync(PlaybackContext context, int liveEdgeHoldMs = 20_000)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -216,7 +217,9 @@ public sealed class QctekPlaybackSessionTests
             {
                 try
                 {
-                    QctekPlaybackSession.RunSync(accepted.GetStream(), context.Segments[0], context, null);
+                    QctekPlaybackSession.RunSync(
+                        accepted.GetStream(), context.Segments[0], context, null,
+                        liveEdgeHoldMs: liveEdgeHoldMs);
                 }
                 finally
                 {
@@ -299,7 +302,8 @@ public sealed class QctekPlaybackSessionTests
         PlaybackContext context,
         DateTime? seekBaseUtc,
         Func<Stream, CancellationToken, Task> script,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        int liveEdgeHoldMs = 20_000)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -314,7 +318,8 @@ public sealed class QctekPlaybackSessionTests
 
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(
-                    accepted.GetStream(), context.Segments[0], context, log, seekBaseUtc));
+                    accepted.GetStream(), context.Segments[0], context, log, seekBaseUtc,
+                    liveEdgeHoldMs));
 
             var wire = client.GetStream();
             await script(wire, timeout.Token);
@@ -552,10 +557,17 @@ public sealed class QctekPlaybackSessionTests
                 },
             };
 
-            var frames = await PlayToEndAsync(context);
+            // 掛著等內容的上限刻意縮短：這條測的是「等夠了要收斂回 NO DATA」，
+            // 正式路徑的 20 秒會讓它撞上測試自己的 20 秒逾時而看起來像卡死。
+            var started = DateTime.UtcNow;
+            var frames = await PlayToEndAsync(context, liveEdgeHoldMs: 300);
+            var waitedMs = (DateTime.UtcNow - started).TotalMilliseconds;
 
             Assert.Equal(4, frames.Count);
             Assert.Equal(1, sourceCalls);
+            // 「先等一輪再回 NO DATA」是這條的重點：拿掉等待會立刻收斂，
+            // 而現場的檔案還在長大，那一格本來會自己好起來。
+            Assert.True(waitedMs >= 200, $"沒有等內容就回 NO DATA（{waitedMs:F0}ms）。");
         }
         finally
         {
@@ -629,6 +641,217 @@ public sealed class QctekPlaybackSessionTests
         {
             Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task 落點還沒寫到的tmp段會掛著等內容寫進來而不是回NO_DATA()
+    {
+        // 2026-12-14 03:52 本機 5171（四路多分割）：四路同時 SEEKFILE 到「現在 − 3 秒」，
+        // 4/4 都在五次 READFILE 內拿到 NO DATA、送出 0 格；同一時刻這台攝影機的錄影內容
+        // 比牆鐘晚 16 秒（該段 RTSP 建鏈的延遲）——操作員把播放頭拖到最右邊，等於要求
+        // 一個還沒錄到的時刻。NO DATA 會被 QCC 的讀檔器當成讀檔失敗
+        //（access_remote.cpp(L:536) program fail!），那一格就黑到重新開檔。
+        // 正確行為：還在寫的 tmp 段把這個 READFILE 掛著等內容長過落點，等到就送第一格 FRAM
+        //（與 live「等第一個 RTP 封包才回 201」同一條規則）。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+
+        try
+        {
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 1.0], KeyframeTimes: [0.0]);
+            // 內容後來寫到 12 秒：12.0 的關鍵影格在 gate（分*60+秒）上嚴格晚於 stored 10 秒，
+            // 所以它既是落點之後的第一個關鍵影格，也是 QCC 預捲認得的第一格。
+            var refreshed = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 1.0, 10.0, 11.9, 12.0, 12.1],
+                KeyframeTimes: [0.0, 12.0]);
+
+            var grown = 0;
+            var seeks = new ConcurrentQueue<double>();
+            var lines = new ConcurrentQueue<string>();
+            var context = new PlaybackContext
+            {
+                Segments = [opened],
+                // 正式查詢是「索引說這一段正在寫、涵蓋這個時刻」，但探測到的內容還停在 1 秒：
+                // 所以要交回 opened（CanPrime=false），而不是讓測試的 EndOf 判成「沒這段」。
+                // 檔案長大後才換成已含 12 秒的 refreshed。
+                CoverLookup = (_, from) => from <= Start
+                    ? null
+                    : Volatile.Read(ref grown) == 1 ? refreshed : opened,
+                SourceFactory = (_, seek) =>
+                {
+                    seeks.Enqueue(seek);
+                    return new FakeSource(AnnexB(frames: 2));
+                },
+            };
+
+            await WithPlaybackSessionAsync(
+                context,
+                seekBaseUtc: Start,
+                liveEdgeHoldMs: 5_000,
+                log: lines.Enqueue,
+                script: async (wire, ct) =>
+                {
+                    await SendSeekFileAsync(wire, 10_000, ct);
+
+                    // 先讓伺服器真的卡在「等內容」那一輪：500ms 後才補到落點之後。
+                    var grow = Task.Run(async () =>
+                    {
+                        await Task.Delay(500, ct);
+                        Grow(tmpPath, 64);
+                        Volatile.Write(ref grown, 1);
+                    });
+
+                    var frame = await ReadFrameAsync(wire, ct);
+                    await grow;
+
+                    Assert.NotEqual((ushort)0xFFFF, frame.Status);
+                    Assert.Equal(Start.AddSeconds(12), InstantOf(frame));
+                    // ffmpeg 也必須從同一個關鍵影格開始，否則畫面與 FRAM 時戳差一個 GOP。
+                    Assert.Contains(12.0, seeks);
+                    // 「等」只記一次：一輪一行會把 512KB 的日誌在幾十秒內洗掉。
+                    Assert.Single(lines, line => line.Contains("掛著這個 READFILE", StringComparison.Ordinal));
+                });
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task 等待到期時仍會再探測一次而不是直接放棄()
+    {
+        // 實測（2026-12-14 04:18 本機 5171）：攝影機04 在 17.5 秒那一次探測還差 2 秒才追上落點，
+        // 20 秒整內容就到了——若「等到上限」直接回 NO DATA、不再看一次，這一格就白等 20 秒
+        // 換來一個黑畫面（NO DATA → access_remote.cpp(L:536) program fail!）。
+        // 等待上限是「掛著多久」而不是「最後一次要看哪個時刻」，所以到期的那一輪仍要
+        // 用新的檔案長度重新 Resolve 一次；真的還不行，才在下一次呼叫放棄。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+
+        try
+        {
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 1.0], KeyframeTimes: [0.0]);
+            var refreshed = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 1.0, 10.0, 11.9, 12.0, 12.1],
+                KeyframeTimes: [0.0, 12.0]);
+
+            var grown = 0;
+            var seeks = new ConcurrentQueue<double>();
+            var lines = new ConcurrentQueue<string>();
+            var context = new PlaybackContext
+            {
+                Segments = [opened],
+                CoverLookup = (_, from) => from <= Start
+                    ? null
+                    : Volatile.Read(ref grown) == 1 ? refreshed : opened,
+                SourceFactory = (_, seek) =>
+                {
+                    seeks.Enqueue(seek);
+                    return new FakeSource(AnnexB(frames: 2));
+                },
+            };
+
+            // 上限 2 秒、重新探測間隔 2.5 秒（LiveEdgeReprobeMs）：這一段等待中間不會探測，
+            // 只有到期前那一次。內容在 1 秒時才寫進來，正好落在「中間沒有探測」的空窗裡，
+            // 所以只有「到期再探測一次」才能拿到它。
+            await WithPlaybackSessionAsync(
+                context,
+                seekBaseUtc: Start,
+                liveEdgeHoldMs: 2_000,
+                log: lines.Enqueue,
+                script: async (wire, ct) =>
+                {
+                    await SendSeekFileAsync(wire, 10_000, ct);
+
+                    var grow = Task.Run(async () =>
+                    {
+                        await Task.Delay(1_000, ct);
+                        Grow(tmpPath, 64);
+                        Volatile.Write(ref grown, 1);
+                    });
+
+                    var frame = await ReadFrameAsync(wire, ct);
+                    await grow;
+
+                    Assert.NotEqual((ushort)0xFFFF, frame.Status);
+                    Assert.Equal(Start.AddSeconds(12), InstantOf(frame));
+                    Assert.Contains(12.0, seeks);
+                    Assert.Contains(lines, line => line.Contains("掛著這個 READFILE", StringComparison.Ordinal));
+                });
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task 等滿仍不可prime時會留下落點與內容尾端的診斷()
+    {
+        // 現場「多分割拖到最右邊，那一格是黑的」有三種完全不同的原因：內容還沒寫到落點
+        //（等就會追上）、落點卡在兩個關鍵影格之間（下一個關鍵影格幾秒後才寫進來）、
+        // 以及攝影機自己落後幾十秒（等再久也沒用）。少了這一行，日誌只剩「略過這一段」
+        // 與 NO DATA，三種分不出來——實測 2026-12-14 09:01 攝影機05 就是第三種
+        //（stored=01:01:45、contentEnd=01:01:33）。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+
+        try
+        {
+            var segment = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 1.0, 2.0], KeyframeTimes: [0.0]);
+            var lines = new ConcurrentQueue<string>();
+            var context = new PlaybackContext
+            {
+                Segments = [segment],
+                CoverLookup = (_, from) => from <= Start ? null : segment,
+                SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2)),
+            };
+
+            await WithPlaybackSessionAsync(
+                context,
+                seekBaseUtc: Start,
+                liveEdgeHoldMs: 0,
+                log: lines.Enqueue,
+                script: async (wire, ct) =>
+                {
+                    await SendSeekFileAsync(wire, 10_000, ct);
+                    var frame = await ReadFrameAsync(wire, ct);
+                    Assert.Equal((ushort)0xFFFF, frame.Status);
+                });
+
+            Assert.Contains(
+                lines,
+                line => line.Contains("仍不可prime", StringComparison.Ordinal)
+                    && line.Contains("contentEnd=", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void 等待上限蓋得住實測的內容落後加上一個GOP()
+    {
+        // 2026-12-14 本機 5171 實測：12 路錄影＋解碼同時跑時內容比牆鐘晚 10–21 秒，
+        // 而攝影機05 的關鍵影格間隔 6–10 秒（seg-202259561.mp4.tmp：78.1/88.1/98.1/104.3/110.6）。
+        // 「落點剛過內容尾端」最壞要等 21＋10 秒；20 秒上限下攝影機05 等滿仍是 NO DATA
+        //（04:24:11 實測），30 秒則讓 08:59 那次四路全部出第一格（最慢 35.9 秒）。
+        var field = typeof(QctekPlaybackSession).GetField(
+            "LiveEdgeHoldDefaultMs", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(field);
+        Assert.True(
+            (int)field!.GetRawConstantValue()! >= 30_000,
+            "等待上限短於實測的內容落後（10–21 秒）加一個 GOP（6–10 秒），慢攝影機拖到最右邊就會回 NO DATA。");
     }
 
     [Fact]

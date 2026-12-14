@@ -57,16 +57,45 @@ public static class QctekPlaybackSession
     /// <summary>每 5 秒一行速率：足以看出「有沒有在動」，又不會把 512 KB 的日誌洗掉。</summary>
     private const int RateReportIntervalMs = 5000;
 
+    /// <summary>
+    /// 落點還沒寫到時，最多把一個 <c>READFILE</c> 掛著等多久。實測（2026-12-14 本機 5171，
+    /// 12 路錄影＋解碼同時跑）內容比牆鐘晚 10–21 秒（RTSP 建鏈＋分段起點），而且這台攝影機的
+    /// 關鍵影格間隔約 10 秒（<c>seg-202259561.mp4.tmp</c>：78.1/88.1/98.1/104.3/110.6 秒），
+    /// 落點剛過內容尾端時還要再等「下一個關鍵影格被寫進來」，最壞就是 21＋10 秒。
+    /// 30 秒蓋得住這個組合；再長只是賭 QCC 對「已送出 SEEKFILE、還沒收到 FRAM」的讀取
+    /// 逾時（未量測），再短則涵蓋不到最慢的那台＋一個 GOP。
+    /// </summary>
+    private const int LiveEdgeHoldDefaultMs = 30_000;
+
+    /// <summary>掛著等內容時檢查 socket 命令的節奏（關閉那一格不必等滿一輪探測）。</summary>
+    private const int LiveEdgePollMs = 250;
+
+    /// <summary>
+    /// 掛著等內容時重新查段／重新探測的節奏。不能跟命令檢查同一個節奏：檔案一直在長大，
+    /// 每 250ms 查一次就等於每 250ms 跑一次 ffprobe（實測大檔 0.1–1.4 秒），十路同時
+    /// 拖到 live edge 會跟錄影搶 CPU，而內容本來就要十幾秒才追上。
+    /// </summary>
+    private const int LiveEdgeReprobeMs = 2500;
+
     /// <summary>回放連線序號（僅診斷用）：十條連線共寫一份日誌，沒有它無法分辨哪一條在拉。</summary>
     private static long _sessionCount;
 
     /// <summary>主迴圈：一次處理一條文字命令；READFILE 回一格 FRAM，直到 CLOSEFILE／斷線。</summary>
+    /// <param name="stream">已連線的 NEMO 通道（必須是可輪詢的 <see cref="NetworkStream"/>）。</param>
+    /// <param name="first">已由 OPENSECOND 選定的第一段（起播時刻的基準）。</param>
+    /// <param name="context">裝置端查詢介面（段、來源、頻道名稱）。</param>
+    /// <param name="log">診斷輸出入（正式路徑是 <c>%TEMP%\helivms-qctek-playback.log</c>）。</param>
+    /// <param name="seekBaseUtc">SEEKFILE 毫秒的基準（OPENSECOND 的整點；null＝第一段起點）。</param>
+    /// <param name="liveEdgeHoldMs">
+    /// 落點還沒寫到時最多等多久（毫秒）。測試用它把等待縮短——正式路徑一律用預設值。
+    /// </param>
     public static void RunSync(
         Stream stream,
         QctekPlaybackSegment first,
         IQctekDeviceContext context,
         Action<string>? log,
-        DateTime? seekBaseUtc = null)
+        DateTime? seekBaseUtc = null,
+        int liveEdgeHoldMs = LiveEdgeHoldDefaultMs)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(first);
@@ -106,6 +135,10 @@ public static class QctekPlaybackSession
         // 段尾／來源失敗時，把「這一個 READFILE」留著問下一段：QCC 的 pending 旗標
         // 只會在收到一格 FRAM 後清除，不回任何東西會讓它永遠等下去。
         var pendingRead = false;
+
+        // 「落點還沒寫到」累計掛著的時間（毫秒）。送出一格或換落點就歸零：
+        // 判準是「這一個落點已經等多久」，不是「這條連線總共等多久」。
+        var idleHoldMs = 0;
         var sentFrames = 0L;
         var seekCount = 0L;
         var restartCount = 0L;
@@ -168,6 +201,66 @@ public static class QctekPlaybackSession
             // 實測：開始回放後 1ms 內 RST）時，最後一道命令就是分辨「授權後放棄」與
             // 「取格途中放棄」的唯一線索。
             return frame + (lastCommand is null ? "" : $"，最後命令={lastCommand}");
+        }
+
+        // 落點超過「現在寫到哪裡」時，把這一個 READFILE 掛著等內容寫進來；
+        // 回 false＝等夠了，照舊走「沒有影格可回」的路徑。
+        //
+        // QCC 的預捲（QC_RM_Player.dll FUN_180002800）要求第一格「嚴格晚於」SEEKFILE 的
+        // 時刻（只比分與秒），所以「落點之後還沒有任何關鍵影格」時，我們沒有任何合法的
+        // FRAM 可回。實測（2026-12-14 03:52 本機 5171）：四路同時 seek 到「現在 − 3 秒」
+        // 全部回 NO DATA，而同一時刻的錄影尾巴晚了牆鐘 16 秒（RTSP 建鏈＋段起點）——
+        // 操作員把播放頭拖到最右邊，就等於要求一個還沒錄到的時刻；而 NO DATA 會被
+        // dvrProxy_pb::ReadFileResponseQCV8001 當成讀檔失敗
+        //（access_remote.cpp(L:536) program fail!），那一格就黑到重新開檔為止。
+        //
+        // 與 live「等第一個 RTP 封包才回 WHEP 201」同一個道理：內容會來，就不要先用一個
+        // 看起來成功、其實沒有畫面的答案結束它。等待期間仍會看 socket 有沒有命令
+        //（CLOSEFILE／SEEKFILE），不讓操作員的「關閉回放」被多拖幾十秒。
+        bool TryHoldForLiveEdge(string why)
+        {
+            // 進入時已經用滿上限＝上一次呼叫已經在到期點探測過了。再掛下去等於沒有上限，
+            // 而現場那台內容落後 45 秒的攝影機不會因為多等幾秒就追上。
+            if (idleHoldMs >= liveEdgeHoldMs)
+            {
+                return false;
+            }
+
+            if (idleHoldMs == 0)
+            {
+                Log(
+                    log,
+                    $"PB #{session}：{why}，掛著這個 READFILE 等內容寫進來" +
+                    $"（最多 {liveEdgeHoldMs / 1000.0:F1} 秒）");
+            }
+
+            // 睡到下一次探測為止，但每 LiveEdgePollMs 檢查一次命令：探測要 2.5 秒一次
+            // （見 LiveEdgeReprobeMs），而操作員可能在這段時間關掉那一格。
+            var nextProbeAtMs = idleHoldMs + LiveEdgeReprobeMs;
+            while (idleHoldMs < liveEdgeHoldMs)
+            {
+                if (network.DataAvailable)
+                {
+                    // 有命令就先回去處理：等待中的玩家關掉那一格時，不該再等滿一輪。
+                    pendingRead = false;
+                    return true;
+                }
+
+                if (idleHoldMs >= nextProbeAtMs)
+                {
+                    break;
+                }
+
+                Thread.Sleep(LiveEdgePollMs);
+                idleHoldMs += LiveEdgePollMs;
+            }
+
+            // 這一輪剛好用完等待時，仍要讓呼叫端做最後一次探測：實測（2026-12-14 04:18 本機
+            // 5171）攝影機04 在 17.5 秒那一次還差 2 秒，20 秒整內容就追上了——少這一次探測，
+            // 那一格就白等 20 秒再回 NO DATA。下一次呼叫（idleHoldMs 已是上限）才會放棄，
+            // 所以總等待最多比上限多一個探測（不是多一個重新探測間隔：睡眠仍停在期限上）。
+            pendingRead = true;
+            return true;
         }
 
         Log(log, $"PB #{session}：開始回放 {channelLabel} from={fromUtc:O} seekBase={seekBase:O} file={first.FilePath}");
@@ -256,6 +349,7 @@ public static class QctekPlaybackSession
                         streamed = null;
                         reader?.Dispose();
                         reader = null;
+                        idleHoldMs = 0;
                         restartCount++;
                         pendingRead = true;
                         log?.Invoke($"PB #{session} ← SEEKFILE {milliseconds}ms → {fromUtc:u}");
@@ -314,12 +408,33 @@ public static class QctekPlaybackSession
                         fromUtc = segment.StartUtc;
                     }
 
-                    reader = FrameReader.TryCreate(context, segment, fromUtc, log, $"#{session}");
+                    reader = FrameReader.TryCreate(context, segment, fromUtc, log, $"#{session}", out var anchor);
                     if (reader is null)
                     {
+                        // 落點在「現在寫到哪裡」之後（或探測剛好撞上檔案正在長大）：還在寫的
+                        // tmp 段會馬上把那個時刻錄進來，先掛著這個 READFILE 等它，不要回
+                        // NO DATA 讓 QCC 判讀檔失敗（見 TryHoldForLiveEdge）。
+                        if (segment.IsTemporary && !anchor.CanPrime && TryHoldForLiveEdge($"落點 {fromUtc:HH:mm:ss} 還沒寫到"))
+                        {
+                            continue;
+                        }
+
                         // 來源打不開（ffmpeg 不在、檔案壞掉）或本段沒有可 prime 的關鍵影格
                         // 時不能沉默：沿用 pendingRead，跳過這一段繼續找下一段；若之後無段
                         // 可播，由 no-segment 路徑回 NO DATA。
+                        if (segment.IsTemporary && !anchor.CanPrime)
+                        {
+                            // 等滿了還是不可 prime：把「要求哪裡」與「內容到哪裡」寫在同一行。
+                            // 兩者差很多＝這一台真的落後（等再久也沒用）；內容已過落點＝
+                            // 落點卡在兩個關鍵影格之間，只是下一個關鍵影格還沒被寫進來。
+                            // 少了這一行，現場只看到「略過這一段」與 NO DATA，分不出是哪一種。
+                            Log(
+                                log,
+                                $"PB #{session}：等了 {liveEdgeHoldMs / 1000.0:F0} 秒仍不可prime" +
+                                $"（{Path.GetFileName(segment.FilePath)} stored={fromUtc:HH:mm:ss}" +
+                                $" contentEnd={SegmentEndOf(segment):HH:mm:ss}）");
+                        }
+
                         Log(log, $"PB #{session}：略過這一段改找下一段（{segment.FilePath}）");
                         skipCount++;
                         streamed = segment;
@@ -367,18 +482,29 @@ public static class QctekPlaybackSession
                     }
 
                     sentFrames++;
+                    idleHoldMs = 0;
                     continue;
                 }
 
                 // 3) 正在錄的 tmp 段「讀完」只是「現在寫到這裡」，不是段尾：檔案一長大就要
                 //    接著讀。回 NO DATA 會讓 QCC 的讀檔器直接判讀檔失敗
                 //    （access_remote.cpp(L:536) program fail!），畫面停住而兩邊日誌乾淨。
-                if (TryResumeTemporary(context, reader, log, session, out var resumed))
+                var resume = TryResumeTemporary(context, reader, log, session, out var resumed);
+                if (resume == ResumeOutcome.Resumed)
                 {
                     reader.Dispose();
                     reader = resumed;
                     resumeCount++;
+                    idleHoldMs = 0;
                     pendingRead = true;
+                    continue;
+                }
+
+                // 3b) 還是同一個 tmp 段，但新位元組還沒形成可播的影格（攝影機停頓、muxer
+                //     還在下一個分片）：內容會來，先掛著這一格，不要讓 QCC 把 NO DATA 當成
+                //     讀檔失敗。段落改名成正式檔時 resume=NotTemporary，立刻走下面的換段。
+                if (resume == ResumeOutcome.Waiting && TryHoldForLiveEdge("tmp 段讀到目前寫到的位置"))
+                {
                     continue;
                 }
 
@@ -482,19 +608,28 @@ public static class QctekPlaybackSession
             QctekPlaybackSegment segment,
             DateTime fromUtc,
             Action<string>? log,
-            string tag)
+            string tag,
+            out QctekFrameAnchor anchor)
         {
             var requestedSeconds = Math.Max(0, (fromUtc - segment.StartUtc).TotalSeconds);
-            var anchor = QctekFrameAnchor.Resolve(segment, requestedSeconds, fromUtc);
+            anchor = QctekFrameAnchor.Resolve(segment, requestedSeconds, fromUtc);
             if (!anchor.CanPrime)
             {
                 // 本段剩下的都是落點前／同秒的關鍵影格：送出去 QCC 也只會進 fallback、
                 // 永遠不呼叫 start，操作員看到的就是定格或全黑（實測 ch11 02:24:18）。
                 // 在這裡就放棄，讓呼叫端沿用「來源建不起來」的既有路徑往前找下一段，
                 // 不要白開一條 ffmpeg 再把錯誤的畫面送出去。
-                log?.Invoke(
-                    $"PB {tag}：本段沒有可prime的關鍵影格，改找下一段（{Path.GetFileName(segment.FilePath)} " +
-                    $"requested={requestedSeconds:F3}s stored={fromUtc:HH:mm:ss}）");
+                //
+                // tmp 段是例外：呼叫端會把它當成「內容還沒寫到」掛著等（TryHoldForLiveEdge），
+                // 每 2.5 秒重試一次。這裡要是照樣寫一行，十幾秒的等待會寫出五、六行同一句
+                // 「改找下一段」，把真正有用的那一行擠掉。
+                if (!segment.IsTemporary)
+                {
+                    log?.Invoke(
+                        $"PB {tag}：本段沒有可prime的關鍵影格，改找下一段（{Path.GetFileName(segment.FilePath)} " +
+                        $"requested={requestedSeconds:F3}s stored={fromUtc:HH:mm:ss}）");
+                }
+
                 return null;
             }
 
@@ -713,7 +848,40 @@ public static class QctekPlaybackSession
     /// ③新的封包時刻表裡有「晚於最後送出時刻」的影格（只有檔案長大、影格還沒成形時不要重開）。
     /// </para>
     /// </remarks>
-    private static bool TryResumeTemporary(
+    /// <summary>
+    /// 續讀一個還在寫入的 tmp 段：三種結果決定呼叫端下一步（成功／再等／換段）。
+    /// </summary>
+    private enum ResumeOutcome
+    {
+        /// <summary>
+        /// 不是 tmp 段，或段落已經換掉（改名成正式檔、被汰除）：走既有的換段路徑。
+        /// </summary>
+        NotTemporary,
+
+        /// <summary>
+        /// 還是同一個 tmp 段，但新位元組還沒形成「晚於最後送出時刻」的影格。
+        /// </summary>
+        Waiting,
+
+        /// <summary>已重新開啟來源，接著播。</summary>
+        Resumed,
+    }
+
+    /// <summary>
+    /// 續讀一個還在寫入的 tmp 段：從「已送出的最後一格之後」的第一格接著播。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 三個條件缺一不可：①檔案真的變大了（沒有新位元組就重開只會空轉）；②重新查到的段
+    /// 還是<b>同一個檔名</b>（已改名成 final 時走既有的換段路徑，那條會用索引段長重新定位）；
+    /// ③新的封包時刻表裡有「晚於最後送出時刻」的影格（只有檔案長大、影格還沒成形時不要重開）。
+    /// </para>
+    /// <para>
+    /// ②③沒有成立時不是「段尾」：影格隨時會寫進來，呼叫端要掛著 READFILE 再等一輪
+    /// （<see cref="ResumeOutcome.Waiting"/>），而不是回 <c>NO DATA</c>。
+    /// </para>
+    /// </remarks>
+    private static ResumeOutcome TryResumeTemporary(
         IQctekDeviceContext context,
         FrameReader reader,
         Action<string>? log,
@@ -724,28 +892,30 @@ public static class QctekPlaybackSession
         var segment = reader.Segment;
         if (!segment.IsTemporary)
         {
-            return false;
-        }
-
-        var grown = reader.GrownBytes();
-        if (grown <= 0)
-        {
-            return false;
+            return ResumeOutcome.NotTemporary;
         }
 
         var lastSent = reader.LastSent;
         var refreshed = context.FindSegmentCovering(segment.ChannelIndex, lastSent ?? segment.StartUtc);
         if (refreshed is null ||
+            !refreshed.IsTemporary ||
             !string.Equals(refreshed.FilePath, segment.FilePath, StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            // 改名成正式檔（或整段被汰除）＝這一段真的結束了，交給換段路徑用索引段長定位。
+            return ResumeOutcome.NotTemporary;
+        }
+
+        var grown = reader.GrownBytes();
+        if (grown <= 0)
+        {
+            return ResumeOutcome.Waiting;
         }
 
         var next = FrameReader.TryCreateContinuation(
             context, refreshed, lastSent, log, $"#{session}");
         if (next is null)
         {
-            return false;
+            return ResumeOutcome.Waiting;
         }
 
         resumed = next;
@@ -753,7 +923,7 @@ public static class QctekPlaybackSession
             log,
             $"PB #{session}：tmp 段又長大了 {grown} bytes，" +
             $"從 {(lastSent is { } sent ? sent.ToString("HH:mm:ss.fff") : "（尚未送出）")} 之後續讀");
-        return true;
+        return ResumeOutcome.Resumed;
     }
 
     /// <summary>
