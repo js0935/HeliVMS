@@ -7111,10 +7111,16 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     /// <summary>
     /// 停止錄影的最長等待。每台 ffmpeg 的收尾上限是 8 秒
-    /// （<see cref="SegmentRecorder.DefaultGracefulStopTimeout"/>）且全部並行收，
-    /// 15 秒是「磁碟很慢、段很大」時的餘裕。
+    /// （<see cref="SegmentRecorder.DefaultGracefulStopTimeout"/>）且全部並行收。
     /// </summary>
-    private static readonly TimeSpan StopRecordingTimeout = TimeSpan.FromSeconds(15);
+    /// <remarks>
+    /// 原本 15 秒。改成連續錄影之後，收尾多了一步「把寫完的檔案改名＋ffprobe＋SHA-256」：
+    /// 11 台同時做、磁碟又是同一顆，實測（2026-12-14 20:41）會超過 15 秒，於是關機記錄
+    /// 「停止錄影逾時（15 秒未完成），改由行程結束時強制清除」——最後一段留在 <c>.tmp</c>，
+    /// 要等下一次啟動的孤兒收編才補回索引。25 秒蓋得住 8 秒收尾＋雜湊，也還在操作員
+    /// 願意等關機的範圍內。
+    /// </remarks>
+    private static readonly TimeSpan StopRecordingTimeout = TimeSpan.FromSeconds(25);
 
     /// <summary>中斷監看（解碼 ffmpeg）的最長等待。</summary>
     private static readonly TimeSpan DisconnectTimeout = TimeSpan.FromSeconds(6);
