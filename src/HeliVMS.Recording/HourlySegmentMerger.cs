@@ -97,6 +97,19 @@ public sealed class HourlySegmentMerger
         /// <summary>把輸入段依序封裝成單一 MP4（輸出已是 .tmp 檔）。</summary>
         void Remux(IReadOnlyList<string> inputs, string outputTmp);
 
+        /// <summary>
+        /// 最近一次 remux 的錯誤診斷（ffmpeg stderr 的第一行錯誤），沒有就 <c>null</c>。
+        /// </summary>
+        /// <remarks>
+        /// 為什麼需要它：這些段檔會壞在<b>位元流</b>裡（相機送來的 H.264 sample 長度與容器不符），
+        /// 而 ffmpeg 的 concat demuxer 遇到那種 packet 會<b>以退出碼 0 結束</b>、只寫出前半段
+        /// （實測 攝影機11\20261214\06：輸入合計 2321 秒、輸出 413.87 秒、rc=0）。所以
+        /// 「退出碼」那道判斷永遠攔不到內容損失，只有長度驗證擋得住——而長度驗證說不出<b>為什麼</b>。
+        /// 少了這一行，<c>%TEMP%\helivms-merge.log</c> 只寫得出 <c>out=413.87 inputs=2030.257</c>，
+        /// 要看懂就得像 2026-12-15 那樣用 ffmpeg 手工重現一次。
+        /// </remarks>
+        string? LastDiagnostics => null;
+
         /// <summary>回傳媒體檔的實際長度（秒）；探測失敗回 <c>null</c>。</summary>
         double? ProbeDurationSeconds(string file);
     }
@@ -106,24 +119,30 @@ public sealed class HourlySegmentMerger
     private readonly IRemuxer _remuxer;
     private readonly Func<DateTime> _clock;
     private readonly string _logPath;
+    private readonly MergeFailureCooldown? _cooldown;
 
     /// <param name="repo">段索引。</param>
     /// <param name="legalHolds">法律保全（被保全的小時整組跳過）。</param>
     /// <param name="remuxer">remux 與探測實作；null 用真的 ffmpeg／ffprobe。</param>
     /// <param name="clock">時鐘（測試注入）。</param>
     /// <param name="logPath">失敗診斷日誌；null 表示 <c>%TEMP%\helivms-merge.log</c>。</param>
+    /// <param name="cooldown">
+    /// 內容合併不了的小時的冷卻記憶；null 表示每一輪都重試（只給測試用）。
+    /// </param>
     public HourlySegmentMerger(
         SegmentRepository repo,
         LegalHoldRepository? legalHolds = null,
         IRemuxer? remuxer = null,
         Func<DateTime>? clock = null,
-        string? logPath = null)
+        string? logPath = null,
+        MergeFailureCooldown? cooldown = null)
     {
         _repo = repo;
         _legalHolds = legalHolds;
         _remuxer = remuxer ?? new FfmpegRemuxer();
         _clock = clock ?? (() => DateTime.UtcNow);
         _logPath = logPath ?? Path.Combine(Path.GetTempPath(), "helivms-merge.log");
+        _cooldown = cooldown;
     }
 
     public HourlyMergeReport Run(DateTime nowUtc)
@@ -172,6 +191,14 @@ public sealed class HourlySegmentMerger
                 break;
             }
 
+            if (_cooldown?.IsBlocked(dir, nowUtc) == true)
+            {
+                // 這一小時的內容上一輪已經證明合併不了（來源檔位元流壞掉）：冷卻期間不再
+                // 花一次 remux＋N 次 ffprobe，也不佔本輪的成功額度。仍然算「這一輪沒動它」。
+                skipped++;
+                continue;
+            }
+
             rows.Sort((a, b) => a.StartUtc.CompareTo(b.StartUtc));
             var outcome = MergeOne(dir, rows, nowUtc);
             switch (outcome.Verdict)
@@ -179,10 +206,12 @@ public sealed class HourlySegmentMerger
                 case MergeVerdict.Merged:
                     merged++;
                     deleted += outcome.RemovedFiles;
+                    _cooldown?.Clear(dir);
                     break;
                 case MergeVerdict.CleanedOrphans:
                     // 已合併過的小時，清掉上次沒刪掉的殘留小檔。
                     deleted += outcome.RemovedFiles;
+                    _cooldown?.Clear(dir);
                     break;
                 case MergeVerdict.Skipped:
                     skipped++;
@@ -196,6 +225,15 @@ public sealed class HourlySegmentMerger
                         outcome.Detail);
                     failures.Add(failure);
                     LogFailure(failure);
+
+                    if (outcome.Reason == MergeFailureReason.DurationMismatch)
+                    {
+                        // 只有這一種進冷卻：輸出比輸入內容少＝來源真的壞了，每小時重試只是
+                        // 在錄影碟上白寫幾十 MB。其餘原因（ffmpeg 不在 PATH、檔案被鎖、
+                        // 探測失敗）是環境問題，下一輪就該再試。
+                        _cooldown?.RecordFailure(dir, nowUtc);
+                    }
+
                     break;
             }
         }
@@ -316,9 +354,11 @@ public sealed class HourlySegmentMerger
         var tmpPath = mergedPath + ".tmp";
         var indexedSeconds = todo.Sum(r => Math.Max(0, (PlaybackSegmentTiming.EndOf(r) - r.StartUtc).TotalSeconds));
         double contentSeconds;
+        string? remuxDiagnostics = null;
         try
         {
             _remuxer.Remux([.. todo.Select(r => r.FilePath)], tmpPath);
+            remuxDiagnostics = _remuxer.LastDiagnostics;
 
             var actual = _remuxer.ProbeDurationSeconds(tmpPath);
             if (actual is null)
@@ -345,10 +385,15 @@ public sealed class HourlySegmentMerger
                 {
                     // 輸出與「輸入內容合計」也對不上＝封裝過程真的掉了內容。這個檔不能換上去：
                     // 索引說有一小時、檔案只有 40 分鐘，回放與匯出會在缺的位置黑屏。原檔與索引都不動。
+                    //
+                    // 診斷要帶上 remux 自己的錯誤行：實測這種形狀是「段檔的位元流壞掉」，
+                    // 而 ffmpeg 仍以退出碼 0 結束（見 IRemuxer.LastDiagnostics）。
                     TryDelete(tmpPath);
                     return MergeOutcome.Failed(
                         MergeFailureReason.DurationMismatch,
-                        $"out={actual.Value:0.###} index={indexedSeconds:0.###} inputs={measured?.ToString("0.###") ?? "unknown"}");
+                        $"out={actual.Value:0.###} index={indexedSeconds:0.###} "
+                        + $"inputs={measured?.ToString("0.###") ?? "unknown"}"
+                        + (remuxDiagnostics is { Length: > 0 } ? $" remux={remuxDiagnostics}" : string.Empty));
                 }
 
                 contentSeconds = measured.Value;
@@ -625,6 +670,7 @@ public sealed class HourlySegmentMerger
                 }
 
                 var stderr = stderrTask.GetAwaiter().GetResult();
+                LastDiagnostics = FirstErrorLine(stderr);
                 if (process.ExitCode != 0)
                 {
                     throw new InvalidOperationException(
@@ -639,6 +685,28 @@ public sealed class HourlySegmentMerger
         }
 
         public double? ProbeDurationSeconds(string file) => MediaDurationProbe.ProbeSeconds(file);
+
+        /// <summary>最近一次 remux 的第一行錯誤（沒有就 <c>null</c>）。</summary>
+        public string? LastDiagnostics { get; private set; }
+
+        /// <summary>
+        /// 取 stderr 的第一個非空行：解封裝／位元流的致命原因寫在最前面，結尾反而是統計訊息。
+        /// </summary>
+        private static string? FirstErrorLine(string stderr)
+        {
+            foreach (var line in stderr.Split('\n'))
+            {
+                var value = line.Trim();
+                if (value.Length == 0)
+                {
+                    continue;
+                }
+
+                return value.Length <= 200 ? value : value[..200];
+            }
+
+            return null;
+        }
 
         private static string Trim(string text)
         {

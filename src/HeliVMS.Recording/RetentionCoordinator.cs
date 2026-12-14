@@ -160,7 +160,8 @@ public static class RetentionCoordinator
                 segments ?? new SegmentRepository(store),
                 new LegalHoldRepository(store),
                 mergeRemuxer,
-                logPath: mergeLogPath).Run(nowUtc)
+                logPath: mergeLogPath,
+                cooldown: new MergeFailureCooldown(new SettingsRepository(store))).Run(nowUtc)
             : default;
 
         return new RetentionSweepResult(

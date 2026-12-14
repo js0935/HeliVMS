@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using HeliVMS.Media;
 using HeliVMS.Recording;
 using HeliVMS.Shared;
 using HeliVMS.Shared.Models;
@@ -382,6 +383,376 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task 錄影行程會帶上固定分割片段選項()
+    {
+        // `frag_duration` 是「檔案會不會在關鍵影格之間成長」的唯一開關，而停滯判定看的就是
+        // 檔案有沒有長大。少了它，30 秒 GOP 的鏡頭每一輪都會被判停滯（見 SegmentFormatOptions）。
+        // 這裡釘的是「錄影器真的把選項交給 muxer」，效果由 長GOP串流在停滯門檻之前就會讓檔案成長 驗。
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var args = factory.Processes[0].StartInfo.ArgumentList;
+        var index = args.IndexOf("-segment_format_options");
+        Assert.True(index >= 0, "沒有 -segment_format_options");
+        Assert.Equal(ContinuousSegmentRecorder.SegmentFormatOptions, args[index + 1]);
+        Assert.Contains("frag_duration=2000000", args[index + 1], StringComparison.Ordinal);
+
+        await recorder.StopAsync();
+    }
+
+    /// <summary>
+    /// 真實 ffmpeg：長 GOP 來源在 30 秒停滯門檻之前就必須讓暫存檔長大。
+    /// </summary>
+    /// <remarks>
+    /// 量測（本機 ffmpeg 8.0.1、640×360 15fps、GOP 30 秒、300 kbps）：
+    /// 只有 <c>frag_keyframe+empty_moov</c> 時，檔案 0–30 秒一直停在 28 bytes，30 秒才跳 1 MB；
+    /// 加上 <c>frag_duration=2000000</c> 之後 8／16／22 秒各有一次成長。
+    /// 現場的後果不是「檔案少一點」而是「每一輪都在 33 秒被自己判停滯、重連、再等相機下一個 IDR」——
+    /// 2026-12-14 的索引因此只有 31–44% 的時間有畫面，而日誌只有乾淨的
+    /// <c>stalled=True produced=1 exit=0</c>。這條測試是唯一會在下一次有人動 muxer 選項時變紅的東西。
+    /// </remarks>
+    [SkippableFact]
+    public async Task 長GOP串流在停滯門檻之前就會讓檔案成長()
+    {
+        var dir = Path.Combine(_recordingsRoot, "長GOP");
+        Directory.CreateDirectory(dir);
+        var source = Path.Combine(dir, "src.mp4");
+
+        // GOP 30 秒（15fps × 450），片段只有 14 秒：整段來源只有第一個關鍵影格，
+        // 所以「檔案有沒有在關鍵影格之外成長」一眼看得出來。
+        var encoded = await RunFfmpegAsync(
+            [
+                "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15",
+                "-t", "14",
+                "-c:v", "libx264", "-preset", "ultrafast",
+                "-g", "450", "-keyint_min", "450", "-sc_threshold", "0",
+                "-b:v", "300k", source,
+            ],
+            TimeSpan.FromSeconds(90));
+        Skip.If(encoded is null, "PATH 上沒有可啟動的 ffmpeg，略過檔案成長檢查。");
+        Assert.True(File.Exists(source), "來源檔沒有產生：" + encoded);
+
+        var outDir = Path.Combine(dir, "out");
+        Directory.CreateDirectory(outDir);
+        using var ffmpeg = Process.Start(BuildSegmentProbeStartInfo(source, outDir));
+        Assert.NotNull(ffmpeg);
+
+        var stderrTask = ffmpeg!.StandardError.ReadToEndAsync();
+        var clock = Stopwatch.StartNew();
+        var grewAfterSeconds = -1;
+        while (clock.Elapsed < TimeSpan.FromSeconds(12))
+        {
+            var tmp = Directory.EnumerateFiles(outDir, "*.tmp").FirstOrDefault();
+            if (tmp is not null && new FileInfo(tmp).Length > 4096)
+            {
+                grewAfterSeconds = (int)clock.Elapsed.TotalSeconds;
+                break;
+            }
+
+            await Task.Delay(200);
+        }
+
+        try
+        {
+            ffmpeg.Kill(entireProcessTree: true);
+        }
+        catch (Exception)
+        {
+            // 已經自己結束。
+        }
+
+        var stderr = await stderrTask;
+        Assert.True(
+            grewAfterSeconds >= 0,
+            $"暫存檔在 12 秒內完全沒有成長（只有 header）：停滯判定會在 30 秒把它收掉。stderr={stderr}");
+    }
+
+    private static ProcessStartInfo BuildSegmentProbeStartInfo(string source, string outDir)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = FfmpegLocator.Ffmpeg,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        foreach (var arg in new[]
+                 {
+                     "-hide_banner", "-loglevel", "error", "-y",
+                     "-re", "-i", source,
+                     "-map", "0:v:0", "-c:v", "copy",
+                     "-f", "segment",
+                     "-segment_time", "300",
+                     "-segment_format", "mp4",
+                     "-segment_format_options", ContinuousSegmentRecorder.SegmentFormatOptions,
+                     "-reset_timestamps", "1",
+                     "-strftime", "1",
+                 })
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        psi.ArgumentList.Add(Path.Combine(outDir, "seg-%H%M%S.mp4.tmp"));
+        return psi;
+    }
+
+    private static async Task<string?> RunFfmpegAsync(IReadOnlyList<string> args, TimeSpan timeout)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = FfmpegLocator.Ffmpeg,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        try
+        {
+            using var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                return null;
+            }
+
+            var stderr = proc.StandardError.ReadToEndAsync();
+            var stdout = proc.StandardOutput.ReadToEndAsync();
+            if (!proc.WaitForExit((int)timeout.TotalMilliseconds))
+            {
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch (Exception)
+                {
+                    // 已經結束。
+                }
+
+                return "ffmpeg timeout";
+            }
+
+            return stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    [Fact]
+    public async Task 連得上卻沒有影像時會在逾時後換一條連線()
+    {
+        // 一個「接受連線但一張畫面都不送」的鏡頭：沒有檔案就沒有停滯判定，舊版會一路掛到整點
+        // （一小時完全沒有錄影、也沒有任何警示，索引上只是一個洞）。90 秒門檻見 SessionStartTimeout。
+        var log = new List<string>();
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: line =>
+            {
+                lock (log)
+                {
+                    log.Add(line);
+                }
+            });
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        _clock.Now = _clock.Now.Add(ContinuousSegmentRecorder.SessionStartTimeout).AddSeconds(5);
+
+        await WaitUntilAsync(
+            () => factory.Processes[0].QuitRequestCount >= 1,
+            "逾時後沒有要求行程收尾");
+        await WaitUntilAsync(() => factory.Processes.Count == 2, "逾時後沒有換一條連線");
+
+        // 原因要在日誌裡看得到：這個形狀的 stderr 是空的（ffmpeg 還卡在 TCP 連線），
+        // 沒有這句話就只剩「produced=0 exit=-1」，看得到失敗、看不到要修什麼。
+        Assert.Contains("沒有收到任何影像", Logged(log, "本輪結束")[0]);
+
+        await recorder.StopAsync();
+    }
+
+    [Fact]
+    public async Task 停滯重開算失敗所以連續停滯會回報錄影異常()
+    {
+        // 2026-12-14 現場的形狀：每一輪都是 stalled=True produced=1 exit=0，而舊版的
+        // clean 判準只看「有沒有寫出東西」→ 每次都算乾淨 → 從來不累積失敗，
+        // 於是「每 33 秒斷一次、索引只有 31–44% 有畫面」完全沒有警示。
+        var factory = new FakeFactory();
+        var stalls = new List<RecordingStallInfo>();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+        recorder.RecordingStalled += (_, info) => stalls.Add(info);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+
+        for (var i = 0; i < ContinuousSegmentRecorder.FailureReportThreshold; i++)
+        {
+            var index = i;
+            await WaitUntilAsync(
+                () => factory.Processes.Count == index + 1,
+                $"第 {index + 1} 個行程沒有啟動");
+
+            var dir = Path.GetDirectoryName(factory.Processes[index].StartInfo.ArgumentList[^1])!;
+            WriteSegment(dir, $"seg-0438{index}0.mp4.tmp", 4096);
+            await WaitUntilAsync(() => Rows().Count == index + 1, $"第 {index + 1} 段沒有進索引");
+
+            // 檔案不再長大，超過停滯門檻：錄影器請 ffmpeg 收尾、重連。
+            _clock.Now = _clock.Now.Add(ContinuousSegmentRecorder.StallAfter).AddSeconds(2);
+
+            await WaitUntilAsync(
+                () => factory.Processes[index].QuitRequestCount >= 1,
+                $"第 {index + 1} 輪沒有在停滯後收掉行程");
+            await WaitUntilAsync(
+                () => Rows().Count(r => r.Status == SegmentStatus.Final) == index + 1,
+                $"第 {index + 1} 段沒有收尾");
+        }
+
+        await WaitUntilAsync(() => stalls.Count == 1, "連續停滯沒有回報錄影異常");
+        Assert.Equal(ContinuousSegmentRecorder.FailureReportThreshold, stalls[0].ConsecutiveFailures);
+
+        await recorder.StopAsync();
+    }
+
+    [Fact]
+    public async Task 有進度但檔案沒長大時不會被判停滯()
+    {
+        // 2026-12-15 現場：攝影機02／04／08／12 的暫存檔整段停在 28 bytes（只有 ftyp＋空 moov），
+        // 舊版只看檔案大小，於是每 30 秒判一次停滯、重連，索引只有一半的時間有畫面。
+        // 真相是那些封包沒有 DTS，muxer 無從決定 fragment 邊界，資料全積在記憶體裡等收尾；
+        // 而 ffmpeg 的 -progress 在同一段時間照常前進（實測 out_time_us 走到 42 秒）。
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var proc = factory.Processes[0];
+        var progressArg = proc.StartInfo.ArgumentList.ToList().IndexOf("-progress");
+        Assert.True(progressArg >= 0, "沒有 -progress：停滯判定只能看檔案大小");
+        Assert.Equal("pipe:1", proc.StartInfo.ArgumentList[progressArg + 1]);
+
+        var dir = Path.GetDirectoryName(proc.StartInfo.ArgumentList[^1])!;
+        WriteSegment(dir, "seg-0438.mp4.tmp", 28);
+        await WaitUntilAsync(() => Rows().Count == 1, "段沒有進索引");
+
+        // 檔案一個位元組都不長，但每 3 秒都有新的媒體時間：這條串流是活的。
+        // 一步步推進而不是一次跳過門檻，是因為錄影器每 250ms 才看一次——
+        // 一次跳 60 秒會讓「有沒有看到進度」變成排程競賽，測到的就不是判準本身。
+        for (var i = 0; i < 20; i++)
+        {
+            proc.EmitProgress(seconds: 3 * (i + 1));
+            _clock.Now = _clock.Now.AddSeconds(3);
+            await Task.Delay(ContinuousSegmentRecorder.PollIntervalMs * 2);
+        }
+
+        Assert.Equal(0, proc.QuitRequestCount);
+        Assert.Null(recorder.LastFailure);
+        Assert.Single(Rows());
+
+        await recorder.StopAsync();
+    }
+
+    /// <summary>
+    /// 連不上的相機要說得出「為什麼」，而下一輪不能沿用上一輪的原因。
+    /// </summary>
+    /// <remarks>
+    /// 現場（2026-12-15 02:21–02:29，攝影機01）：日誌只有
+    /// <c>本輪結束 produced=0 exit=-1 stalled=True</c>，四輪一模一樣。真正的線索是
+    /// 「90 秒內沒有收到任何影像」——那台相機的 TCP 連線根本沒有建立（手動 ffprobe
+    /// 也掛了兩分鐘），stderr 因此完全是空的。原因只寫在 <c>LastFailure</c> 而沒有寫進
+    /// 日誌，等於看得到失敗、看不到要修什麼。
+    /// <para>
+    /// 第二段是同一課的另一半：<c>LastFailure</c> 描述的是「這一輪」，不在每輪開頭清掉就會
+    /// 留著上一輪的病名，讓下一輪的失敗被解釋成別的原因。
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public async Task 連不上的相機會在日誌裡說出原因且下一輪不會沿用()
+    {
+        var log = new List<string>();
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: line =>
+            {
+                lock (log)
+                {
+                    log.Add(line);
+                }
+            });
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        // 第一輪：連接建立中，90 秒內一個檔案都沒有 → 工作階段逾時。
+        _clock.Now = _clock.Now.AddSeconds(91);
+        await WaitUntilAsync(
+            () => Logged(log, "本輪結束 produced=0").Count > 0,
+            "沒有等到第一輪結束");
+
+        Assert.Contains("90 秒內沒有收到任何影像", string.Join('\n', log));
+
+        // 第二輪：相機連上又立刻收線（ffmpeg 以非零碼結束、一個檔都沒有）。
+        await WaitUntilAsync(() => factory.Processes.Count == 2, "第二輪沒有重開行程");
+        factory.Processes[1].ExitWith(1);
+        await WaitUntilAsync(
+            () => Logged(log, "本輪結束").Count >= 2,
+            "沒有等到第二輪結束");
+
+        var second = Logged(log, "本輪結束")[1];
+        Assert.DoesNotContain("90 秒內沒有收到任何影像", second);
+
+        await recorder.StopAsync();
+    }
+
+    private static List<string> Logged(List<string> log, string needle)
+    {
+        lock (log)
+        {
+            return log.Where(l => l.Contains(needle, StringComparison.Ordinal)).ToList();
+        }
+    }
+
     private IReadOnlyList<SegmentRecord> Rows()
         => _segments.ListByRange(
             _channelId, "main", _clock.Now.AddHours(-2), _clock.Now.AddHours(2));
@@ -426,11 +797,22 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
     {
         private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        private readonly WritableStdout _stdout = new();
+
         public ProcessStartInfo StartInfo { get; } = startInfo;
 
-        public StreamReader StandardOutput { get; } = new(new MemoryStream());
+        public StreamReader StandardOutput => _standardOutput ??= new StreamReader(_stdout);
+
+        private StreamReader? _standardOutput;
 
         public StreamReader StandardError { get; } = new(new MemoryStream(Encoding.UTF8.GetBytes(string.Empty)));
+
+        /// <summary>模擬 ffmpeg 每隔幾秒吐出的 <c>-progress</c> 區塊。</summary>
+        public void EmitProgress(long seconds)
+            => _stdout.Write(
+                $"out_time_us={seconds * 1000000}\n"
+                + $"out_time_ms={seconds * 1000000}\n"
+                + "progress=continue\n");
 
         public bool HasExited { get; private set; }
 
@@ -451,6 +833,7 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
 
             HasExited = true;
             ExitCode = 0;
+            _stdout.End();
             _exited.TrySetResult();
         }
 
@@ -458,6 +841,7 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         {
             HasExited = true;
             ExitCode = 137;
+            _stdout.End();
             _exited.TrySetResult();
         }
 
@@ -466,13 +850,102 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         {
             HasExited = true;
             ExitCode = code;
+            _stdout.End();
             _exited.TrySetResult();
         }
 
         public void Dispose()
         {
+            _stdout.End();
         }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            _stdout.End();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// 可即時寫入的 stdout：ffmpeg 的 <c>-progress</c> 是長駐管線，
+    /// 用 <see cref="MemoryStream"/> 寫一次就 EOF，測不到「後續有沒有進度」。
+    /// </summary>
+    private sealed class WritableStdout : Stream
+    {
+        private readonly Queue<byte> _buffer = new();
+        private readonly SemaphoreSlim _available = new(0);
+        private readonly object _gate = new();
+        private bool _ended;
+
+        public void Write(string text)
+        {
+            lock (_gate)
+            {
+                if (_ended)
+                {
+                    return;
+                }
+
+                foreach (var b in Encoding.UTF8.GetBytes(text))
+                {
+                    _buffer.Enqueue(b);
+                }
+            }
+
+            _available.Release();
+        }
+
+        /// <summary>行程結束＝管線關閉，讀取端才不會一直等。</summary>
+        public void End()
+        {
+            _ended = true;
+            _available.Release();
+        }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+            => ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
+
+        public override async Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken)
+        {
+            await _available.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lock (_gate)
+            {
+                var read = Math.Min(count, _buffer.Count);
+                for (var i = 0; i < read; i++)
+                {
+                    buffer[offset + i] = _buffer.Dequeue();
+                }
+
+                return read;
+            }
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

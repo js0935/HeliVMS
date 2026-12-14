@@ -29,6 +29,18 @@ public static class HourlyMergePolicy
     /// <summary>往前找多久的小時：超過這個距離的歷史視為已被處理或不值得再掃。</summary>
     public const int MaxLookbackDays = 14;
 
+    /// <summary>
+    /// 「內容合併不了」的小時要冷卻多久才再試一次。
+    /// </summary>
+    /// <remarks>
+    /// 為什麼需要冷卻：<see cref="MaxHoursPerSweep"/> 只計成功的小時，失敗的不計——於是
+    /// 一個註定失敗的壞小時<b>每一輪</b>都會再 remux 一次。實測 2026-12-15 本機的
+    /// <c>%TEMP%\helivms-merge.log</c>：67 個不同小時、853 次 <c>DurationMismatch</c>，
+    /// 每小時重寫數十 GB 的 <c>.tmp</c> 再刪掉，只換來同一行失敗。
+    /// 12 小時＝一天最多重試兩次，而保留策略汰除壞檔之後仍有機會成功。
+    /// </remarks>
+    public const double FailureCooldownHours = 12.0;
+
     /// <summary>從共用設定讀取；未設定或無法解析時回 <see cref="DefaultEnabled"/>。</summary>
     public static bool Read(HeliVMS.Storage.SqliteStore store)
     {

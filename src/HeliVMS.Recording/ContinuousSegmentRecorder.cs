@@ -40,8 +40,52 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     /// <summary>看目錄與看檔案大小的節奏。250ms 讓換段後的新檔幾乎立刻被索引到。</summary>
     public const int PollIntervalMs = 250;
 
-    /// <summary>目前檔案多久沒長大就當成串流停滯（ffmpeg 活著但不寫）。</summary>
+    /// <summary>
+    /// 分段容器的選項：fMP4、每個關鍵影格切一個 fragment，再加上固定的 fragment 上限。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>frag_duration=2000000</c>（微秒）讓「有時間戳的串流」在關鍵影格之間也落地，
+    /// 檔案長度因此每 6–8 秒跳一次，而不是只在關鍵影格跳（實測長 GOP 來源：
+    /// 只有 <c>frag_keyframe</c> 時 0–30 秒停在 28 bytes，加上之後 8／16／22 秒各有一次成長）。
+    /// 停滯判定因此可以退回它原本的意思：真的沒有資料。
+    /// </para>
+    /// <para>
+    /// <b>但它救不了「封包沒有 DTS」的串流，所以停滯判定不能只看檔案大小。</b>
+    /// 2026-12-15 現場：攝影機02／04／08／12 的暫存檔整段停在 28 bytes（＝只有
+    /// <c>ftyp</c>＋空的 <c>moov</c>），30 秒後被判停滯收掉；重連、再停滯，一小時一輪一輪地跑，
+    /// 索引只有 50% 的時間有畫面。原因不是相機不送——<c>ffmpeg -progress</c> 的
+    /// <c>out_time_us</c> 在同一段時間內照常走到 42 秒，stderr 只有一行
+    /// <c>Timestamps are unset in a packet for stream 0</c>：muxer 沒有可信的 DTS 就無法決定
+    /// fragment 邊界，於是把整個小時積在記憶體裡、直到收尾才一次寫出。
+    /// 所以真正的存活判定是 <see cref="ContinuousSegmentRecorder"/> 讀的 <c>-progress</c>
+    /// 輸出（媒體時間有沒有前進），檔案大小只是輔助訊號。
+    /// </para>
+    /// </remarks>
+    public const string SegmentFormatOptions =
+        "movflags=frag_keyframe+empty_moov+default_base_moof:frag_duration=2000000";
+
+    /// <summary>
+    /// 多久沒有任何進展（檔案沒長大、<c>-progress</c> 的媒體時間也沒前進）就當成串流停滯。
+    /// </summary>
+    /// <remarks>
+    /// 判準必須是「兩個訊號都沒有」，不能只看檔案長度：有些相機的封包沒有 DTS，muxer 因此
+    /// 不切 fragment，檔案就一直是 28 bytes 的 header（見 <see cref="SegmentFormatOptions"/>），
+    /// 而畫面和資料其實都正常。只看檔案大小會在這種鏡頭上一小時重連上百次。
+    /// </remarks>
     public static readonly TimeSpan StallAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// 行程啟動後多久還沒出現任何檔案就當成「這條連線沒有開始」，收掉重連。
+    /// </summary>
+    /// <remarks>
+    /// 沒有這道閘，一個「連得上但送不出影像」的鏡頭會讓這一輪一路掛到整點：沒有檔案就沒有
+    /// 停滯判定（<c>currentLive is null</c>），一小時後才由整點換目錄收掉。現場的症狀是
+    /// 那一格一小時完全沒有錄影、沒有任何警示，索引上只是一個洞。
+    /// 90 秒而不是 30 秒：實測公網攝影機的 <c>DESCRIBE</c>／<c>PLAY</c> 本身就要 19–47 秒
+    /// （見 AGENTS.md 的 web 多分割量測），門檻訂得比建立連線的時間短就等於逼它一直重連。
+    /// </remarks>
+    public static readonly TimeSpan SessionStartTimeout = TimeSpan.FromSeconds(90);
 
     /// <summary>請 ffmpeg 收尾後等它寫完的長度。</summary>
     public static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(8);
@@ -301,6 +345,12 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     /// </summary>
     private async Task<bool> RunHourAsync(CancellationToken token)
     {
+        // LastFailure 描述的是「這一輪」為什麼失敗，所以每一輪開始都要清掉。
+        // 不清的後果與 SegmentRecorder 同一個病灶：前一輪的「串流停滯」會留在欄位上，
+        // 而這一輪其實是相機連不上（stderr 空白、沒有任何線索），於是 UI 與稽核
+        // 用一個已經不存在的理由說明現在的問題。
+
+        LastFailure = null;
         var hourStart = _clock();
 
         // 整點才重新挑碟（多磁碟溢出）：一個小時只換一次根目錄，換段不換。
@@ -324,15 +374,19 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         // 先收編成正式檔，否則它們永遠不會進索引，保留清理也刪不到——只會一直佔磁碟。
         await AdoptOrphanTemporariesAsync(dir).ConfigureAwait(false);
 
-        var psi = BuildStartInfo(dir, SegmentSeconds);        var proc = _processFactory.Start(psi);
+        var psi = BuildStartInfo(dir, SegmentSeconds);
+        var proc = _processFactory.Start(psi);
         _log($"ch{ChannelId} 行程啟動（segment {SegmentSeconds}s）");
         using var job = _registry.Register(FfmpegJobKind.Record, $"ch{ChannelId:000}/{Stream}");
         var stderrTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
+        var mediaClock = new MediaProgressClock();
+        var progressTask = ReadProgressAsync(proc.StandardOutput, mediaClock);
 
         long currentId = -1;
         string? currentLive = null;
         DateTime currentStart = default;
         long lastLength = -1;
+        long lastProgressUs = -1;
         var lastGrowth = _clock();
         var produced = 0;
         var exitCode = 0;
@@ -374,6 +428,18 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                     break;
                 }
 
+                if (currentLive is null && _clock() - hourStart > SessionStartTimeout)
+                {
+                    // 連得上但一張畫面都沒來（相機不送、或工作階段卡在 PLAY）：收掉重連，
+                    // 否則這一輪會一路掛到整點，那一格一小時完全沒有錄影。
+                    LastFailure =
+                        $"{SessionStartTimeout.TotalSeconds:0} 秒內沒有收到任何影像（連線沒有開始）";
+                    job.Fail(LastFailure);
+                    await QuitAsync(proc, job).ConfigureAwait(false);
+                    stalled = true;
+                    break;
+                }
+
                 var live = NewestLiveFile(dir);
                 if (live is not null && !string.Equals(live, currentLive, StringComparison.OrdinalIgnoreCase))
                 {
@@ -386,29 +452,31 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                     currentStart = StartOfLiveFile(live);
                     // 同一個檔案可能已經有列（收編時改名失敗、或上一次執行留下的 tmp 列）：
                     // 重用那一列，不要再插第二筆。
-                    // 同一個檔案可能已經有列（收編時改名失敗、或上一次執行留下的 tmp 列）：
-                    // 重用那一列，不要再插第二筆。
-                    // 同一個檔案可能已經有列（收編時改名失敗、或上一次執行留下的 tmp 列）：
-                    // 重用那一列，不要再插第二筆。
                     currentId = _repo.FindIdByPath(FinalPathFor(live))
                         ?? _repo.BeginSegment(ChannelId, Stream, FinalPathFor(live), currentStart);
                     _log($"ch{ChannelId} 新檔 {Path.GetFileName(live)} → 索引 #{currentId}（起點 {currentStart:HH:mm:ss.fff}Z）");
                     lastLength = -1;
+                    lastProgressUs = -1;
                     lastGrowth = _clock();
                 }
 
                 if (currentLive is not null)
                 {
+                    // 進展有兩個來源：檔案真的長大了，或 ffmpeg 把更多媒體時間寫進輸出。
+                    // 後者是必要的（見 SegmentFormatOptions）：封包沒有 DTS 的相機不會切
+                    // fragment，檔案會一直停在 28 bytes 的 header，但 out_time_us 照常前進。
                     var length = SafeLength(currentLive);
-                    if (length != lastLength)
+                    var progressUs = mediaClock.OutTimeMicroseconds;
+                    if (length != lastLength || progressUs != lastProgressUs)
                     {
                         lastLength = length;
+                        lastProgressUs = progressUs;
                         lastGrowth = _clock();
                     }
                     else if (_clock() - lastGrowth > StallAfter)
                     {
                         LastFailure =
-                            $"{Path.GetFileName(currentLive)} 已 {StallAfter.TotalSeconds:0} 秒沒有成長（串流停滯）";
+                            $"{Path.GetFileName(currentLive)} 已 {StallAfter.TotalSeconds:0} 秒沒有新畫面（串流停滯）";
                         job.Fail(LastFailure);
                         await QuitAsync(proc, job).ConfigureAwait(false);
                         stalled = true;
@@ -435,7 +503,11 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             }
 
             var stderr = RtspUri.RedactText(await stderrTask.ConfigureAwait(false));
-            _log($"ch{ChannelId} 本輪結束 produced={produced} exit={proc.ExitCode} stalled={stalled} cut={cut}");
+            // 失敗原因一定要寫在同一行：相機連不上時 stderr 常常是空的（ffmpeg 還卡在 TCP
+            // 連線，一行都還沒印），2026-12-15 現場的日誌就只有
+            // 「produced=0 exit=-1 stalled=True」——看得到失敗、看不到為什麼。
+            _log($"ch{ChannelId} 本輪結束 produced={produced} exit={proc.ExitCode} stalled={stalled} cut={cut}"
+                 + (LastFailure is null ? string.Empty : $" 原因={LastFailure}"));
             LastFfError = stderr;
             if ((produced == 0 || exitCode != 0) && !string.IsNullOrWhiteSpace(stderr))
             {
@@ -452,6 +524,16 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             {
                 // 行程收不掉不影響已經寫好的檔案。
             }
+
+            // 行程結束＝stdout 關閉，讀取器會自己收尾。給它一個上限，避免管線沒關時拖住這一輪。
+            try
+            {
+                await progressTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // 進度輸出只是診斷訊號，讀不到不影響收檔。
+            }
         }
 
         if (token.IsCancellationRequested || cut)
@@ -466,7 +548,73 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         // 其餘看「這一輪有沒有錄到東西」，不看 ffmpeg 的退出碼：攝影機收掉連線時
         // ffmpeg 常以非零碼結束，但這一段其實寫得好好的（2026-12-14 18:01 現場：
         // 每一段都在磁碟上，UI 卻掛著「錄影異常·連續 3 段未寫入」）。
-        return produced > 0 || exitCode == 0;
+        //
+        // 但「停滯」例外：它是我們自己判定「串流不再送資料」而收掉的，算乾淨結束就永遠不會
+        // 累積失敗、也永遠不會亮「錄影異常」——現場於是一邊每 33 秒斷一次、一邊完全沒有警示
+        // （2026-12-14，索引只有 31–44% 的時間有畫面）。
+        return !stalled && (produced > 0 || exitCode == 0);
+    }
+
+    /// <summary>
+    /// 讀 ffmpeg 的 <c>-progress</c> 管線（每 0.5 秒一個區塊，<c>key=value</c> 一行）。
+    /// </summary>
+    /// <remarks>
+    /// 為什麼非讀不可：這個管線沒有讀取端時，64 KB 的緩衝填滿就會讓 ffmpeg 阻塞在寫入，
+    /// 錄影跟著停住——症狀會是「每一小時剛好停在同一秒」。這裡只關心媒體時間，
+    /// 其餘欄位（bitrate／speed）留給人看。
+    /// </remarks>
+    private static async Task ReadProgressAsync(StreamReader output, MediaProgressClock clock)
+    {
+        try
+        {
+            while (await output.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                clock.Feed(line);
+            }
+        }
+        catch (IOException)
+        {
+            // 行程結束時管線直接關閉，這是正常收尾的一部分。
+        }
+        catch (ObjectDisposedException)
+        {
+            // 同上：行程物件已釋放。
+        }
+    }
+
+    /// <summary>
+    /// ffmpeg <c>-progress</c> 的媒體時間。單位微秒，只前進不後退。
+    /// </summary>
+    /// <remarks>
+    /// <c>out_time_us</c> 是新版欄位名，舊版是 <c>out_time_ms</c>（名字誤導，值也是微秒）。
+    /// 兩者都接受，任一個讀到就更新：這台機器的 ffmpeg 換版本時不必再改一次。
+    /// 值可能是 <c>N/A</c>（還沒有任何封包），解析失敗就維持原值。
+    /// </remarks>
+    private sealed class MediaProgressClock
+    {
+        private long _microseconds = -1;
+
+        /// <summary>目前已寫進輸出的媒體時間（微秒）；還沒收到任何回報時是 -1。</summary>
+        public long OutTimeMicroseconds => Interlocked.Read(ref _microseconds);
+
+        public void Feed(string line)
+        {
+            if (!line.StartsWith("out_time_us=", StringComparison.Ordinal)
+                && !line.StartsWith("out_time_ms=", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (long.TryParse(
+                    line.AsSpan(line.IndexOf('=') + 1),
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var value)
+                && value > Interlocked.Read(ref _microseconds))
+            {
+                Interlocked.Exchange(ref _microseconds, value);
+            }
+        }
     }
 
     private ProcessStartInfo BuildStartInfo(string dir, int segmentSeconds)
@@ -484,6 +632,10 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         foreach (var arg in new[]
                  {
                      "-hide_banner", "-loglevel", "error",
+                     // 錄影的存活判定不只靠檔案大小（見 SegmentFormatOptions）：
+                     // 這個管線每 0.5 秒回報一次媒體時間，封包沒有 DTS、muxer 不切 fragment 時
+                     // 仍然能分辨「相機還在送」與「串流真的停了」。
+                     "-progress", "pipe:1", "-nostats",
                      "-rtsp_transport", _rtspTransport,
                      "-i", RtspUrl!,
                      "-map", "0:v:0",
@@ -491,7 +643,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                      "-f", "segment",
                      "-segment_time", segmentSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
                      "-segment_format", "mp4",
-                     "-segment_format_options", "movflags=frag_keyframe+empty_moov+default_base_moof",
+                     "-segment_format_options", SegmentFormatOptions,
                      "-reset_timestamps", "1",
                      "-strftime", "1",
                      "-y",

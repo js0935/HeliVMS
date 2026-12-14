@@ -58,7 +58,8 @@ public sealed class HourlySegmentMergerTests : IDisposable
 
     private HourlySegmentMerger NewMerger(DateTime now)
         => new(_segments, new LegalHoldRepository(_store), _remuxer,
-            clock: () => now, logPath: _logPath);
+            clock: () => now, logPath: _logPath,
+            cooldown: new MergeFailureCooldown(new SettingsRepository(_store)));
 
     [Fact]
     public void 超過一小時的完整小時會被合併並換成單一索引列()
@@ -213,6 +214,42 @@ public sealed class HourlySegmentMergerTests : IDisposable
         Assert.Contains("merge-failed", log);
         Assert.Contains("DurationMismatch", log);
         Assert.Contains(failure.FolderPath, log);
+    }
+
+    /// <summary>
+    /// 合併掉的內容要連同 remux 自己的錯誤行一起留進診斷。
+    /// </summary>
+    /// <remarks>
+    /// 2026-12-15 實測：這些段檔會壞在<b>位元流</b>裡（相機送來的 sample 長度與容器不符），
+    /// 而 ffmpeg 的 concat demuxer 遇到那種 packet 會<b>以退出碼 0 結束</b>、只寫出前半段
+    /// （攝影機11\20261214\06：輸入合計 2321 秒 → 輸出 413.87 秒、rc=0）。
+    /// 長度驗證擋得住內容損失，但只寫 <c>out/index/inputs</c> 時沒有人看得出「為什麼」——
+    /// 現場的結論只能是「合併壞了」，然後用 ffmpeg 手工重現一次（本輪就是這樣花的時間）。
+    /// </remarks>
+    [Fact]
+    public void 合併掉的內容會連同remux的錯誤訊息寫進診斷()
+    {
+        var rows = SeedHour(Hour14, segments: 2, minutesEach: 20);
+        _remuxer.Probe = p => p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ? 400 : 1200;
+        _remuxer.Diagnostics = "[h264 @ 000001ec9faf1240] Invalid NAL unit size (138324 > 64220).";
+
+        var now = Hour14.AddHours(2);
+        var report = NewMerger(now).Run(now);
+
+        var failure = Assert.Single(report.Failures!);
+        Assert.Equal(MergeFailureReason.DurationMismatch, failure.Reason);
+        Assert.Contains("Invalid NAL unit size (138324 > 64220)", failure.Detail);
+        Assert.Contains("remux=", failure.Detail);
+        Assert.Contains("Invalid NAL unit size", File.ReadAllText(_logPath));
+
+        // 原檔與索引都不動：這個小時只是「合併不了」，不是「錄影沒了」。
+        Assert.Equal(2, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
+        foreach (var row in rows)
+        {
+            Assert.True(File.Exists(row.FilePath), row.FilePath);
+        }
+
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(rows[0].FilePath)!, "merged-*.mp4"));
     }
 
     [Fact]
@@ -486,6 +523,53 @@ public sealed class HourlySegmentMergerTests : IDisposable
         Assert.Equal(2, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
     }
 
+    /// <summary>
+    /// 內容合併不了的小時要進冷卻，不能每一輪都重寫一次 <c>.tmp</c>。
+    /// </summary>
+    /// <remarks>
+    /// 現場量測（2026-12-15 本機 <c>%TEMP%\helivms-merge.log</c>）：67 個不同小時、
+    /// 853 次 <c>DurationMismatch</c>。<c>MaxHoursPerSweep</c> 只計成功的小時，
+    /// 所以每一個註定失敗的小時每一輪都會再 remux 一次——在錄影碟上寫幾十 MB 再刪掉，
+    /// 只換來同一行。冷卻之後同一小時一天最多重試兩次。
+    /// </remarks>
+    [Fact]
+    public void 內容合併不了的小時在冷卻期間不會每輪重試()
+    {
+        SeedHour(Hour14, segments: 2, minutesEach: 20);
+        _remuxer.Probe = _ => 400; // 輸出遠短於輸入內容：位元流真的壞了
+        var now = Hour14.AddHours(2);
+
+        Assert.Equal(1, NewMerger(now).Run(now).FailedHours);
+        var attempts = _remuxer.Calls.Count;
+        Assert.Equal(1, attempts);
+
+        // 一小時後：冷卻中，連 remux 都不該再跑一次，也不算失敗（沒有回報就沒有人會去追）。
+        var soon = NewMerger(now.AddHours(1)).Run(now.AddHours(1));
+        Assert.Equal(0, soon.FailedHours);
+        Assert.Equal(attempts, _remuxer.Calls.Count);
+
+        // 冷卻過後仍然會再試：壞檔被保留策略汰除之後，這一小時其實就合併得起來了。
+        var later = now.AddHours(HourlyMergePolicy.FailureCooldownHours + 1);
+        Assert.Equal(1, NewMerger(later).Run(later).FailedHours);
+        Assert.Equal(attempts + 1, _remuxer.Calls.Count);
+    }
+
+    [Fact]
+    public void 環境型失敗不會進冷卻下一輪就會再試()
+    {
+        // ffmpeg 不在 PATH、檔案被鎖住這類原因是環境問題，冷卻它等於把「修好了卻不重試」
+        // 變成新的故障模式。
+        SeedHour(Hour14, segments: 2, minutesEach: 20);
+        _remuxer.FailRemux = true;
+        var now = Hour14.AddHours(2);
+
+        var first = NewMerger(now).Run(now);
+        Assert.Equal(MergeFailureReason.RemuxFailed, Assert.Single(first.Failures!).Reason);
+
+        var again = NewMerger(now.AddHours(1)).Run(now.AddHours(1));
+        Assert.Equal(1, again.FailedHours);
+    }
+
     private List<SegmentRecord> SeedHour(
         DateTime hourStartUtc,
         int segments,
@@ -521,6 +605,10 @@ public sealed class HourlySegmentMergerTests : IDisposable
         public bool FailRemux { get; set; }
 
         public Func<string, double?>? Probe { get; set; }
+
+        public string? Diagnostics { get; set; }
+
+        public string? LastDiagnostics => Diagnostics;
 
         public List<(string Output, int InputCount)> Calls { get; } = [];
 
