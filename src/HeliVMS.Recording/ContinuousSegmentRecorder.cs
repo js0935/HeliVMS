@@ -58,11 +58,13 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     private readonly SegmentRepository _repo;
     private readonly IProcessFactory _processFactory;
     private readonly FfmpegProcessRegistry _registry;
+    private readonly Func<string>? _rootSelector;
     private readonly Func<int, string?>? _folderNameFor;
     private readonly Func<DateTime> _clock;
     private readonly Func<string, double?> _probeDuration;
     private readonly Func<int, TimeSpan> _retryDelay;
     private readonly TimeSpan _gracefulStopTimeout;
+    private readonly Action<string> _log;
     private readonly CancellationTokenSource _cts = new();
 
     private Task? _loop;
@@ -76,20 +78,24 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         SegmentRepository repo,
         IProcessFactory? processFactory = null,
         FfmpegProcessRegistry? registry = null,
+        Func<string>? rootSelector = null,
         Func<int, string?>? folderNameFor = null,
         Func<DateTime>? clock = null,
         Func<string, double?>? probeDuration = null,
         Func<int, TimeSpan>? retryDelay = null,
-        TimeSpan? gracefulStopTimeout = null)
+        TimeSpan? gracefulStopTimeout = null,
+        Action<string>? log = null)
     {
         _repo = repo;
         _processFactory = processFactory ?? new DefaultProcessFactory();
         _registry = registry ?? FfmpegProcessRegistry.Shared;
+        _rootSelector = rootSelector;
         _folderNameFor = folderNameFor;
         _clock = clock ?? (static () => DateTime.UtcNow);
         _probeDuration = probeDuration ?? new Func<string, double?>(static path => MediaDurationProbe.ProbeSeconds(path));
         _retryDelay = retryDelay ?? RetryDelayFor;
         _gracefulStopTimeout = gracefulStopTimeout ?? DefaultGracefulStopTimeout;
+        _log = log ?? DefaultLog;
     }
 
     public int ChannelId { get; private set; }
@@ -216,6 +222,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                 catch (Exception ex)
                 {
                     LastFailure = ex.ToString();
+                    _log($"ch{ChannelId} 例外：{ex.Message}");
                     clean = false;
                 }
 
@@ -270,17 +277,27 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     private async Task<bool> RunHourAsync(CancellationToken token)
     {
         var hourStart = _clock();
+
+        // 整點才重新挑碟（多磁碟溢出）：一個小時只換一次根目錄，換段不換。
+        var root = _rootSelector?.Invoke();
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            root = _root!;
+        }
+
         var dir = Path.Combine(
-            _root!,
+            root,
             string.IsNullOrWhiteSpace(_folderNameFor?.Invoke(ChannelId))
                 ? RecordingFolderNaming.LegacyName(ChannelId)
                 : _folderNameFor!(ChannelId)!,
             hourStart.ToString("yyyyMMdd"),
             hourStart.ToString("HH"));
         Directory.CreateDirectory(dir);
+        _log($"ch{ChannelId} 開始 {dir}");
 
         var psi = BuildStartInfo(dir, SegmentSeconds);
         var proc = _processFactory.Start(psi);
+        _log($"ch{ChannelId} 行程啟動（segment {SegmentSeconds}s）");
         using var job = _registry.Register(FfmpegJobKind.Record, $"ch{ChannelId:000}/{Stream}");
         var stderrTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
 
@@ -333,7 +350,8 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                     currentLive = live;
                     currentStart = StartOfLiveFile(live);
                     currentId = _repo.BeginSegment(
-                        ChannelId, Stream, FinalPathFor(live, currentStart), currentStart);
+                        ChannelId, Stream, FinalPathFor(live), currentStart);
+                    _log($"ch{ChannelId} 新檔 {Path.GetFileName(live)} → 索引 #{currentId}（起點 {currentStart:HH:mm:ss.fff}Z）");
                     lastLength = -1;
                     lastGrowth = _clock();
                 }
@@ -519,11 +537,21 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
     }
 
-    private static string FinalPathFor(string livePath, DateTime startUtc)
-    {
-        var dir = Path.GetDirectoryName(livePath)!;
-        return Path.Combine(dir, $"seg-{startUtc:HHmmssfff}.mp4");
-    }
+    /// <summary>
+    /// 正式檔名＝暫存檔名去掉 <c>.tmp</c>。
+    /// </summary>
+    /// <remarks>
+    /// <b>不能用帶毫秒的名字。</b>回放端（<c>AppendTemporarySegments</c>）找正在寫的檔案時
+    /// 用的是「索引路徑 + <c>.tmp</c>」；segment muxer 的 <c>-strftime</c> 只有秒級，
+    /// 索引若記 <c>seg-082648968.mp4</c>，它會去找 <c>seg-082648968.mp4.tmp</c>——
+    /// 而磁碟上是 <c>seg-082648.mp4.tmp</c>，於是「正在錄的那一段」永遠找不到，
+    /// 回放拖到最右邊就是 NO DATA（實測 2026-12-14 16:28 本機 5171，攝影機03）。
+    /// 段起點仍以檔案建立時刻的毫秒寫進索引，只是檔名不帶毫秒。
+    /// </remarks>
+    private static string FinalPathFor(string livePath)
+        => livePath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+            ? livePath[..^".tmp".Length]
+            : livePath;
 
     /// <summary>把寫完的 <c>.mp4.tmp</c> 改名成正式檔並寫進索引。</summary>
     private void FinalizeLive(long segmentId, string livePath, DateTime startUtc)
@@ -533,7 +561,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             return;
         }
 
-        var finalPath = FinalPathFor(livePath, startUtc);
+        var finalPath = FinalPathFor(livePath);
         if (!TryMove(livePath, finalPath))
         {
             // 改名被回放端開著（sharing violation）：索引那一列維持 tmp、檔案留在原處，
@@ -604,8 +632,31 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
     }
 
-    private static TimeSpan RetryDelayFor(int consecutiveFailures)
+    /// <summary>
+    /// 預設診斷輸出：<c>%TEMP%\helivms-continuous.log</c>。
+    /// </summary>
+    /// <remarks>
+    /// 這個錄影器沒有 UI，出錯時（索引寫不進去、改名被鎖、行程提前結束）只能靠這一條線索。
+    /// 一天一行也不會超過幾百 KB；實測「大部分頻道沒有索引列」時，就是靠它一眼看出
+    /// 「新檔 → 索引 #」根本沒印出來。
+    /// </remarks>
+    private static void DefaultLog(string line)
     {
+        try
+        {
+            var path = Path.Combine(Path.GetTempPath(), "helivms-continuous.log");
+            File.AppendAllText(
+                path,
+                $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}",
+                System.Text.Encoding.UTF8);
+        }
+        catch (Exception)
+        {
+            // 診斷寫不進去不能影響錄影。
+        }
+    }
+
+    private static TimeSpan RetryDelayFor(int consecutiveFailures)    {
         var seconds = BaseRetryDelay.TotalSeconds * Math.Pow(2, Math.Max(0, consecutiveFailures - 1));
         return TimeSpan.FromSeconds(Math.Min(seconds, MaxRetryDelay.TotalSeconds));
     }

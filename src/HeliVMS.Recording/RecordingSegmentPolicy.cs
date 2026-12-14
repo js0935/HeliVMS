@@ -63,6 +63,24 @@ public static class RecordingSegmentPolicy
     /// <summary>允許的最長分段（秒）；上限見類別說明的 HLS 與崩潰損失理由。</summary>
     public const int MaxSeconds = 600;
 
+    /// <summary>
+    /// 「連續錄影」設定鍵：一條 RTSP 連線＋segment muxer，換段不重連。
+    /// </summary>
+    /// <remarks>
+    /// 預設關閉。開啟後換段不再重連 RTSP（實測每五分鐘 13–21 秒的內容洞消失），
+    /// 代價是整點要重開一次行程換資料夾，而且多磁碟溢出只在整點換碟。
+    /// </remarks>
+    public const string ContinuousSettingKey = "recording.continuous_segments";
+
+    /// <summary>讀取「連續錄影」開關；未設定或無法解析時回 false（維持舊路徑）。</summary>
+    public static bool ReadContinuous(SqliteStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var raw = new SettingsRepository(store).Get(ContinuousSettingKey);
+        return raw is not null
+            && (raw == "1" || raw.Equals("true", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>從共用設定讀取分段秒數；未設定或無法解析時回 <see cref="DefaultSeconds"/>。</summary>
     public static int Read(SqliteStore store)
     {

@@ -22,7 +22,7 @@ public sealed class ChannelSession : IDisposable
     private readonly Stopwatch _motionClock = new();
     private long _lastMotionMs;
     private long _lastTamperMs;
-    private SegmentRecorder? _recorder;
+    private ISegmentRecorder? _recorder;
     private bool _disposed;
 
     /// <summary>常駐次流以外的選用主流連線（單畫面才建立）。</summary>
@@ -608,12 +608,20 @@ public sealed class ChannelSession : IDisposable
             }
 
             RecordingBlockedReason = null;
-            var recorder = new SegmentRecorder(
-                new SegmentRepository(_store),
-                rootSelector: RecordingStorage.CreateRootSelector(_store, _recordingsRoot),
-                // 與排程錄影同一套資料夾命名（M311）：監看牆手動錄影若走舊制 ch{id}，
-                // 同一台攝影機會在磁碟上留下兩個不同名稱的目錄。
-                folderNameFor: id => RecordingFolderNaming.ResolveFor(_store, id));
+            var recorderRepository = new SegmentRepository(_store);
+            var rootSelector = RecordingStorage.CreateRootSelector(_store, _recordingsRoot);
+            // 與排程錄影同一套資料夾命名（M311）：監看牆手動錄影若走舊制 ch{id}，
+            // 同一台攝影機會在磁碟上留下兩個不同名稱的目錄。
+            var folderNameFor = new Func<int, string?>(id => RecordingFolderNaming.ResolveFor(_store, id));
+
+            // 換段方式可選（recording.continuous_segments，預設關）：
+            // 舊路徑每段重開 ffmpeg＝換段重連 RTSP（實測每五分鐘 13–21 秒沒有內容）；
+            // 新路徑一條連線＋segment muxer，換段不重連，整點才重開一次。
+            ISegmentRecorder recorder = RecordingSegmentPolicy.ReadContinuous(_store)
+                ? new ContinuousSegmentRecorder(
+                    recorderRepository, rootSelector: rootSelector, folderNameFor: folderNameFor)
+                : new SegmentRecorder(
+                    recorderRepository, rootSelector: rootSelector, folderNameFor: folderNameFor);
 
             // 訂閱要在 StartAsync 之前：錄影機一開就可能失敗，訂閱晚一步就漏掉第一次停滯。
             recorder.RecordingStalled += (_, stall) => RecordingStalled?.Invoke(this, stall);

@@ -36,9 +36,11 @@ public interface ISegmentRecorder : IAsyncDisposable
     /// </remarks>
     event EventHandler<int>? RecordingResumed;
 
+    /// <summary>錄影迴圈是否還在跑（啟動後、停止前都是 true，與「有沒有寫出檔案」無關）。</summary>
+    bool IsRecording { get; }
+
     /// <summary>開始錄影。<paramref name="rtspUrl"/> 來自頻道設定，<paramref name="recordingsRoot"/> 為錄影根目錄。</summary>
-    Task StartAsync(
-        int channelId,
+    Task StartAsync(        int channelId,
         string rtspUrl,
         string recordingsRoot,
         string stream = "main",

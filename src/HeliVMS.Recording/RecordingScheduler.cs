@@ -111,12 +111,21 @@ public sealed class RecordingScheduler : IDisposable
     /// 不必真的啟動 ffmpeg（見 <c>HeliVMS.Recording.Tests/RecordingSchedulerTests</c>）。
     /// </summary>
     private ISegmentRecorder DefaultRecorderFactory()
-        => new SegmentRecorder(
-            new SegmentRepository(_store),
-            rootSelector: RecordingStorage.CreateRootSelector(_store, _recordingsRoot),
-            // 錄影資料夾以頻道名稱命名（M311）。與資料夾搬移共用同一套命名規則，
-            // 否則搬好的目錄名稱會和錄影端寫入的名稱對不上。
-            folderNameFor: id => RecordingFolderNaming.ResolveFor(_store, id));
+    {
+        var rootSelector = RecordingStorage.CreateRootSelector(_store, _recordingsRoot);
+        // 錄影資料夾以頻道名稱命名（M311）。與資料夾搬移共用同一套命名規則，
+        // 否則搬好的目錄名稱會和錄影端寫入的名稱對不上。
+        var folderNameFor = new Func<int, string?>(id => RecordingFolderNaming.ResolveFor(_store, id));
+
+        // 換段方式可選（recording.continuous_segments，預設關）：舊路徑每段重開 ffmpeg＝
+        // 換段重連 RTSP（實測每五分鐘 13–21 秒沒有內容）；新路徑一條連線＋segment muxer。
+        return RecordingSegmentPolicy.ReadContinuous(_store)
+            ? new ContinuousSegmentRecorder(_segments, rootSelector: rootSelector, folderNameFor: folderNameFor)
+            : new SegmentRecorder(
+                new SegmentRepository(_store),
+                rootSelector: rootSelector,
+                folderNameFor: folderNameFor);
+    }
 
     /// <summary>
     /// 主碼流實測碼率的預設來源：近 <see cref="QualityWindow"/> 內已完成的區段。

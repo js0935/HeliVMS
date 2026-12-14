@@ -1218,6 +1218,9 @@ public sealed class RecordingSchedulerTests : IDisposable
 
         public bool Stopped { get; private set; }
 
+        /// <summary>錄影迴圈是否還在跑；排程只用它回答「這台是不是已經在錄」。</summary>
+        public bool IsRecording => !Stopped;
+
         public bool Disposed { get; private set; }
 
         /// <summary>排程實際要求的分段秒數；用來確認設定值真的有傳到錄影機。</summary>
