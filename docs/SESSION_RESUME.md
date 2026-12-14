@@ -4433,3 +4433,20 @@ gh run list -L 3              # 預期全部 success
      （17.8 MB，用 SQLite backup API 取的，WAL 下也一致）。
      回退：把備份覆蓋回 `C:\HeliVMSData\index.db`（App 需先關閉）。
 
+132. **B1：換段洞的真正來源是「重連太快被相機 503」——等 2 秒就解決（2026-12-14）**。
+     連續錄影器上線後，洞還在（10–80 秒）。把 `produced=0` 回合的 ffmpeg stderr 記下來之後
+     原因一目了然（18:32–18:52，20 分鐘、181 輪、50 個空回合、26 筆 stderr）：
+     - `DESCRIBE failed: 503 Service Unavailable` **16 次**
+     - `Invalid data found when processing input` **10 次**
+     連線一結束就<b>馬上</b>重連，相機端還沒釋放舊 session（每台攝影機同時有「錄影」與
+     「即時監看」兩條），於是每一次重試都再吃一次 503——洞從「相機斷線」變成「我們自己把
+     相機鎖住」。
+     修正：`ReconnectDelay = 2 秒`，正常結束後先等再連。實測（18:55–19:06，10 分鐘）：
+     94 輪、空回合 13（全是啟動時的第一輪）、**stderr 0 筆**；索引量到的段間隙
+     **中位數 2.7–3.4 秒、最大 4.5–11.3 秒**（原本 10–80 秒）。
+     19:08–19:16 再量：69 輪、**0 個空回合**、所有回合 `exit=0`。
+     **剩下的問題**：相機仍然每 **~32 秒**乾淨地關掉串流（exit=0、無錯誤字串、間隔固定），
+     符合「RTSP session timeout ≈30 秒、客戶端沒送 keepalive」。下一步要驗的是 ffmpeg 的
+     RTSP keepalive（`GET_PARAMETER`／`OPTIONS`）或改用 UDP 傳輸能不能撐過 30 秒；
+     撐不過就接受每 32 秒一個 3 秒洞（已經比原本的 10–80 秒好一個量級）。
+
