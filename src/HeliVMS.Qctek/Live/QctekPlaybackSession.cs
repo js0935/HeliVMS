@@ -901,6 +901,27 @@ public static class QctekPlaybackSession
     }
 
     /// <summary>
+    /// 這一段之後還有沒有「下一段」已經可以播（索引有列、檔案也在）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 錄影端換段時，舊的 tmp 段不會立刻收尾：ffmpeg 停在那裡等 RTSP 逾時才結束，
+    /// 索引列還是 <c>tmp</c>、檔案也不再長大，而<b>下一段已經開始寫了</b>。實測
+    ///（2026-12-14 10:12 本機 5171，攝影機03）：舊段 <c>seg-020726993</c> 的內容停在
+    /// 02:12:26，下一段 <c>seg-021233898</c> 早在 02:12:33 就開始錄，但舊段直到 02:12:50
+    /// 才改名；這 24 秒裡 session 一直掛在「tmp 段讀到目前寫到的位置」等舊段長大，
+    /// 操作員看到的就是每五分鐘一次、每次兩三秒的定格。
+    /// </para>
+    /// <para>
+    /// 判準用既有的 <see cref="FindNextSegment"/>（它會排除「同一段」），所以不會把
+    /// 自己當成下一段；<c>FrameTimes</c> 有快取（路徑＋長度＋mtime），檔案沒長大時
+    /// 每 2.5 秒的這一問不會重跑 ffprobe。
+    /// </para>
+    /// </remarks>
+    private static bool HasNewerSegment(IQctekDeviceContext context, QctekPlaybackSegment segment)
+        => FindNextSegment(context, segment.ChannelIndex, SegmentEndOf(segment), segment) is not null;
+
+    /// <summary>
     /// 續讀一個還在寫入的 tmp 段：從「已送出的最後一格之後」的第一格接著播。
     /// </summary>
     /// <remarks>
@@ -941,14 +962,14 @@ public static class QctekPlaybackSession
         var grown = reader.GrownBytes();
         if (grown <= 0)
         {
-            return ResumeOutcome.Waiting;
+            return HasNewerSegment(context, segment) ? ResumeOutcome.NotTemporary : ResumeOutcome.Waiting;
         }
 
         var next = FrameReader.TryCreateContinuation(
             context, refreshed, lastSent, log, $"#{session}");
         if (next is null)
         {
-            return ResumeOutcome.Waiting;
+            return HasNewerSegment(context, segment) ? ResumeOutcome.NotTemporary : ResumeOutcome.Waiting;
         }
 
         resumed = next;

@@ -581,6 +581,60 @@ public sealed class QctekPlaybackSessionTests
     }
 
     [Fact]
+    public async Task 舊段停住但下一段已經在錄時直接換段而不是等舊段收尾()
+    {
+        // 實測（2026-12-14 10:12 本機 5171，攝影機03）：舊段 seg-020726993 的內容停在
+        // 02:12:26，下一段 seg-021233898 早在 02:12:33 就開始錄，但舊段的 ffmpeg 要到
+        // 02:12:50 才收尾（索引列還是 tmp、檔案也不再長大）。那 24 秒裡 session 一直掛在
+        // 「tmp 段讀到目前寫到的位置」，操作員看到的是每五分鐘一次、每次兩三秒的定格
+        //（探針量到 gap 6.95 秒）。判準：還在等舊段時，只要下一段已經可以播就直接換過去。
+        var tmpPath = NewTemporarySegmentPath();
+        var nextPath = Path.Combine(Path.GetDirectoryName(tmpPath)!, "seg-120200030.mp4");
+        File.WriteAllBytes(tmpPath, new byte[128]);
+        File.WriteAllBytes(nextPath, new byte[128]);
+
+        try
+        {
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 4,
+                FrameTimes: [0.0, 1.0, 2.0], KeyframeTimes: [0.0]);
+            var next = new QctekPlaybackSegment(
+                0, Start.AddSeconds(5), nextPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 0.1], KeyframeTimes: [0.0]);
+
+            var lines = new ConcurrentQueue<string>();
+            var calls = new ConcurrentQueue<string>();
+            var context = new PlaybackContext
+            {
+                Segments = [opened, next],
+                // 續讀查到的永遠是舊段（索引列還是 tmp、內容停在 2 秒）：這就是卡住的那一段。
+                CoverLookup = (_, from) => from <= Start.AddSeconds(2) ? opened : null,
+                SourceFactory = (path, _) =>
+                {
+                    calls.Enqueue(path);
+                    return new FakeSource(
+                        AnnexB(frames: path == tmpPath ? 3 : 2, keyframeInterval: 3));
+                },
+            };
+
+            var started = DateTime.UtcNow;
+            var frames = await PlayToEndAsync(context, liveEdgeHoldMs: 5_000, log: lines.Enqueue);
+            var waitedMs = (DateTime.UtcNow - started).TotalMilliseconds;
+
+            // 舊段三格 + 新段兩格；沒有等舊段收尾（沒有等待日誌，也沒有等到上限）。
+            Assert.Equal(5, frames.Count);
+            Assert.Equal(Start.AddSeconds(5), InstantOf(frames[3]));
+            Assert.DoesNotContain(lines, line => line.Contains("掛著這個 READFILE", StringComparison.Ordinal));
+            Assert.True(waitedMs < 3_000, $"等了 {waitedMs:F0}ms 才換段。");
+            Assert.Contains(nextPath, calls);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task tmp段改名成正式檔後不會再開同一個暫存檔而是換到下一段()
     {
         // 錄影收尾成功時 .tmp 會改名成正式檔，索引那一段也換成正式檔名。續讀的判準
