@@ -4423,3 +4423,13 @@ gh run list -L 3              # 預期全部 success
      得讓攝影機不要每 30 秒斷一次（B1）。
      **回退**：`recording.continuous_segments` 改成 0（或刪掉）並重啟，即回到舊錄影器。
 
+131. **事件中心：19,126 筆「待處理」一次性改成「已確認」（2026-12-14）**。
+     操作員要求「全部待處理事件一次性改成已確認」。做法（與 `AlarmEventRepository.Acknowledge`
+     同一組語意，一個交易）：`alarm_events.acknowledged=1`、補
+     `event_dispositions(status='acknowledged')`、每個事件寫一筆
+     `event_disposition_trail(status='acknowledged', note='批次確認')`。
+     結果：待處理 19,126 → 0；`event_dispositions` 26,902 筆全部 acknowledged；
+     軌跡 8,033 → 27,159。**先備份**：`C:\HeliVMSData\backup\index-before-ack-20261214-161152.db`
+     （17.8 MB，用 SQLite backup API 取的，WAL 下也一致）。
+     回退：把備份覆蓋回 `C:\HeliVMSData\index.db`（App 需先關閉）。
+
