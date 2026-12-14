@@ -139,6 +139,37 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             "整點收尾沒有寫進索引");
     }
 
+    [Fact]
+    public async Task 開段前會把沒有索引列的孤兒暫存檔收編成正式檔()
+    {
+        // 程式被砍或相機斷流時，ffmpeg 先結束、索引還沒寫，磁碟上就留下沒有列名的
+        // seg-*.mp4.tmp。它們永遠不會進索引，保留清理也刪不到——只會一直佔磁碟。
+        // 開段之前先收編（建列＋改名＋探測＋雜湊），與正常收尾同一條路徑。
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+
+        var dir = Path.Combine(_recordingsRoot, "測試頻道", "20261214", "04");
+        Directory.CreateDirectory(dir);
+        var orphan = Path.Combine(dir, "seg-043000.mp4.tmp");
+        File.WriteAllBytes(orphan, new byte[2048]);
+        // 建立時刻要比「現在」早一分鐘以上，才不會被當成別的實例正在寫的檔案。
+        File.SetCreationTimeUtc(orphan, _clock.Now.AddMinutes(-8));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+
+        await WaitUntilAsync(
+            () => Rows().Any(r => r.Status == SegmentStatus.Final && r.FilePath.EndsWith("seg-043000.mp4", StringComparison.Ordinal)),
+            "孤兒暫存檔沒有被收編");
+        Assert.False(File.Exists(orphan));
+        await recorder.StopAsync();
+    }
+
     private IReadOnlyList<SegmentRecord> Rows()
         => _segments.ListByRange(
             _channelId, "main", _clock.Now.AddHours(-2), _clock.Now.AddHours(2));

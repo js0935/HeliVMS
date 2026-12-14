@@ -295,8 +295,11 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         Directory.CreateDirectory(dir);
         _log($"ch{ChannelId} 開始 {dir}");
 
-        var psi = BuildStartInfo(dir, SegmentSeconds);
-        var proc = _processFactory.Start(psi);
+        // 上一個行程留下的孤兒暫存檔（程式被砍、相機斷流時 ffmpeg 先結束但索引還沒寫）：
+        // 先收編成正式檔，否則它們永遠不會進索引，保留清理也刪不到——只會一直佔磁碟。
+        AdoptOrphanTemporaries(dir);
+
+        var psi = BuildStartInfo(dir, SegmentSeconds);        var proc = _processFactory.Start(psi);
         _log($"ch{ChannelId} 行程啟動（segment {SegmentSeconds}s）");
         using var job = _registry.Register(FfmpegJobKind.Record, $"ch{ChannelId:000}/{Stream}");
         var stderrTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
@@ -455,6 +458,38 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             {
                 // 已經結束了。
             }
+        }
+    }
+
+    /// <summary>
+    /// 把「沒有索引列」的孤兒 <c>.tmp</c> 收編成正式檔。
+    /// </summary>
+    /// <remarks>
+    /// 只有「這台錄影器還沒開始寫」的時候會呼叫（每次開段之前）。判斷依據是檔案建立時刻：
+    /// 一分鐘內的檔案可能是別的實例正在寫，不動；更舊的一定是上一個行程留下的。
+    /// 收編＝建索引列＋改名＋探測＋雜湊，與正常收尾同一條路徑。
+    /// </remarks>
+    private void AdoptOrphanTemporaries(string dir)
+    {
+        try
+        {
+            foreach (var path in Directory.EnumerateFiles(dir, "seg-*.mp4.tmp"))
+            {
+                var created = SafeCreationTime(path);
+                if (created is null || _clock() - created.Value < TimeSpan.FromSeconds(60))
+                {
+                    continue;
+                }
+
+                var start = StartOfLiveFile(path);
+                var id = _repo.BeginSegment(ChannelId, Stream, FinalPathFor(path), start);
+                FinalizeLive(id, path, start);
+                _log($"ch{ChannelId} 收編孤兒 {Path.GetFileName(path)} → 索引 #{id}");
+            }
+        }
+        catch (IOException)
+        {
+            // 目錄被鎖住或檔案剛好被搬走：下一輪再試。
         }
     }
 
