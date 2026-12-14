@@ -4297,6 +4297,52 @@ public partial class MainWindow : Window, IWallDisplayOptions
         focus?.Invoke(window);
     }
 
+    /// <summary>
+    /// 開發用：開啟設定中心、等版面排好之後把它渲染成 PNG，然後關掉程式。
+    /// </summary>
+    /// <remarks>
+    /// WPF 走 DirectX，<c>PrintWindow</c>／螢幕擷取都抓不到內容（整張黑），而設定中心又是
+    /// 主視窗的 owned window，UI Automation 也不會把它列在根層。要「看到」實際長相只能從
+    /// 程式內部用 <see cref="RenderTargetBitmap"/> 畫一次。用法：
+    /// <c>HeliVMS.App.exe --snapshot-settings C:\temp\settings.png</c>。
+    /// </remarks>
+    public void SnapshotSettingsTo(string path)
+    {
+        OpenSettingsWindow();
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            try
+            {
+                if (_children.TryGetValue(nameof(SettingsWindow), out var child) && child is SettingsWindow window)
+                {
+                    window.UpdateLayout();
+                    var width = (int)Math.Max(1, window.ActualWidth);
+                    var height = (int)Math.Max(1, window.ActualHeight);
+                    var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(window);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream = File.Create(path);
+                    encoder.Save(stream);
+                }
+                else
+                {
+                    File.WriteAllText(path + ".err", "settings window not found");
+                }
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(path + ".err", ex.ToString());
+            }
+
+            Application.Current.Shutdown();
+        };
+        timer.Start();
+    }
+
     private void OpenSettingsWindow()
     {
         if (!SessionContext.IsAdmin)

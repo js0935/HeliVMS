@@ -20,9 +20,9 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Button x:Name="CloseButton" Content="✕" Click="OnCloseClicked" ToolTip=""
+                Style="{StaticResource Set.CloseButton}"
                 HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="9999"
-                Margin="0,12,12,0" Padding="10,4" FontSize="14"
-                Foreground="White" Background="#C62828" BorderThickness="0"
+                Margin="0,8,8,0"
                 AutomationProperties.AutomationId="SettingsCloseButton"
                 Grid.ColumnSpan="2"/>
 

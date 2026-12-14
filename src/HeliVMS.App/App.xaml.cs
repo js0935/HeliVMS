@@ -106,6 +106,14 @@ public partial class App : Application
             var main = new MainWindow();
             main.Show();
 
+            // 開發用：把設定中心渲染成 PNG 後結束（WPF 走 DirectX，外部抓不到畫面；
+            // 這是唯一能「看到」設定中心實際長相的辦法，UI 改版時用來前後對照）。
+            var shotIndex = Array.FindIndex(e.Args, a => string.Equals(a, "--snapshot-settings", StringComparison.OrdinalIgnoreCase));
+            if (shotIndex >= 0 && shotIndex + 1 < e.Args.Length)
+            {
+                main.SnapshotSettingsTo(e.Args[shotIndex + 1]);
+            }
+
             // 啟動過程中（splash／登入）如果有人再點一次捷徑，喚醒請求會被記在這裡；
             // 視窗一顯示就立刻滿足它，否則那次點擊等於被吞掉。
             if (_activateWhenReady)
