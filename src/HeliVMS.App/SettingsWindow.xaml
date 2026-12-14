@@ -4,11 +4,19 @@
         AutomationProperties.AutomationId="SettingsWindow"
         Title=""
         WindowStyle="None" ResizeMode="NoResize" WindowState="Maximized"
-        Background="#0B1622" Foreground="White" PreviewKeyDown="OnWindowKeyDown">
+        Background="#0B1B2E" Foreground="White" PreviewKeyDown="OnWindowKeyDown">
 
-    <Grid Margin="16">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="SettingsTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="24">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200"/>
+            <ColumnDefinition Width="240"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Button x:Name="CloseButton" Content="✕" Click="OnCloseClicked" ToolTip=""
@@ -19,34 +27,34 @@
                 Grid.ColumnSpan="2"/>
 
         <!-- Left: category navigation -->
-        <Border Background="#12233C" BorderBrush="#1F3A5F" BorderThickness="1" Padding="6">
+        <Border Background="{StaticResource Set.Surface}" BorderBrush="{StaticResource Set.Border}"
+                BorderThickness="1" CornerRadius="12" Padding="10,8">
             <DockPanel>
                 <TextBlock x:Name="NavHeading" DockPanel.Dock="Top" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="4,2,0,8"/>
+                           Foreground="{StaticResource Set.TextFaint}" FontSize="11" FontWeight="SemiBold"
+                           Margin="12,10,12,10"/>
                 <ListBox x:Name="SettingsNav" AutomationProperties.AutomationId="SettingsNav"
                          SelectionChanged="OnNavChanged"
-                         Background="Transparent" BorderThickness="0" Foreground="White">
+                         Background="Transparent" BorderThickness="0" Foreground="{StaticResource Set.Text}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Padding" Value="10,6"/>
-                            <Setter Property="Margin" Value="0,1"/>
-                            <Setter Property="Foreground" Value="White"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Cursor" Value="Hand"/>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource Set.NavItem}">
                             <Style.Triggers>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#1E3A5F"/>
-                                    <Setter Property="Foreground" Value="#7FC8FF"/>
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Foreground" Value="#6F93BC"/>
+                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="group">
+                                    <Setter Property="Padding" Value="12,18,12,6"/>
+                                    <Setter Property="Foreground" Value="{StaticResource Set.TextFaint}"/>
                                     <Setter Property="FontSize" Value="11"/>
-                                    <Setter Property="FontWeight" Value="Bold"/>
-                                    <Setter Property="Padding" Value="6,12,6,4"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="Cursor" Value="Arrow"/>
                                     <Setter Property="Focusable" Value="False"/>
-                                </Trigger>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </ListBox.ItemContainerStyle>
@@ -84,7 +92,7 @@
              ResizeMode="NoResize", so the operator cannot even enlarge it.
              Horizontal scrolling stays disabled on purpose: the page must measure against the
              viewport width, otherwise TextWrapping never wraps and the page becomes one long line. -->
-        <ScrollViewer Grid.Column="1" Margin="12,0,0,0"
+        <ScrollViewer Grid.Column="1" Margin="20,0,0,0"
                       AutomationProperties.AutomationId="SettingsContentScroll"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
@@ -93,39 +101,39 @@
 
             <!-- General -->
             <StackPanel x:Name="PageGeneral" AutomationProperties.AutomationId="SettingsPageGeneral">
-                <TextBlock x:Name="GeneralTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
+                <TextBlock x:Name="GeneralTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,14"/>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="GeneralInfoSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="VersionLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="GeneralInfoSectionTitle" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="VersionLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBlock x:Name="VersionText" Margin="0,2,0,14" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="DataRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="DataRootLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBlock x:Name="DataRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="RecordingsRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="RecordingsRootLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBlock x:Name="RecordingsRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="SnapshotsRootLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="SnapshotsRootLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBlock x:Name="SnapshotsRootText" Margin="0,2,0,14" TextWrapping="Wrap"/>
                         <TextBlock x:Name="DataRootHintText" Text=""
-                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                                   Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="GeneralLocaleSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="LangLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="GeneralLocaleSectionTitle" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="LangLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <ComboBox x:Name="LangCombo" AutomationProperties.AutomationId="LangCombo"
                                       Width="140" SelectionChanged="OnLangChanged"
-                                      Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                                      >
                                 <ComboBoxItem Content="" Tag="zh-Hant"/>
                                 <ComboBoxItem Content="" Tag="zh-Hans"/>
                                 <ComboBoxItem Content="" Tag="en"/>
                             </ComboBox>
                             <TextBlock x:Name="LangHintText" AutomationProperties.AutomationId="LangHintText"
                                        VerticalAlignment="Center" Margin="10,0,0,0"
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                       Style="{StaticResource Set.Label}"/>
                         </StackPanel>
                         <CheckBox x:Name="OskToggleCheck" AutomationProperties.AutomationId="OskToggleCheck"
                                   Content="" Foreground="#EBF3FF"
@@ -134,14 +142,14 @@
                     </StackPanel>
                 </Border>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="GeneralDecodeSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="HwAccelLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="GeneralDecodeSectionTitle" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="HwAccelLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <ComboBox x:Name="HwAccelCombo" AutomationProperties.AutomationId="HwAccelCombo"
                                   Width="180" HorizontalAlignment="Left" Margin="0,6,0,0"
                                   SelectionChanged="OnHwAccelChanged"
-                                  Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                                  >
                             <ComboBoxItem Content="off" Tag="off"/>
                             <ComboBoxItem Content="auto" Tag="auto"/>
                             <ComboBoxItem Content="d3d11va" Tag="d3d11va"/>
@@ -149,29 +157,29 @@
                             <ComboBoxItem Content="dxva2" Tag="dxva2"/>
                         </ComboBox>
                         <TextBlock x:Name="HwAccelHintText" AutomationProperties.AutomationId="HwAccelHintText"
-                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                                   Style="{StaticResource Set.Label}" TextWrapping="Wrap"
                                    Text=""/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="GeneralShareSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="GeneralShareSectionTitle" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
                         <TextBlock x:Name="ShareIntroText" Text=""
-                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                                   Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,6">
                             <CheckBox x:Name="ShareEnabledBox" AutomationProperties.AutomationId="ShareEnabledBox"
                                       Content="" Foreground="White" VerticalAlignment="Center"/>
                             <TextBlock x:Name="SharePortLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                       Style="{StaticResource Set.Label}"/>
                             <TextBox x:Name="SharePortBox" AutomationProperties.AutomationId="SharePortBox"
                                      Width="70" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                                     />
                             <TextBlock x:Name="ShareBaseUrlLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                       Style="{StaticResource Set.Label}"/>
                             <TextBox x:Name="ShareBaseUrlBox" AutomationProperties.AutomationId="ShareBaseUrlBox"
                                      Width="200" Margin="8,0,0,0" VerticalContentAlignment="Center"
-                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                                     />
                             <Button x:Name="ShareApplyButton" AutomationProperties.AutomationId="ShareApplyButton" ToolTip=""
                                     Content="" Click="OnApplyShareClicked" Margin="12,0,0,0" Padding="12,6"
                                     Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
@@ -185,13 +193,13 @@
             <!-- Storage -->
             <StackPanel x:Name="PageStorage" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageStorage">
-                <TextBlock x:Name="StorageTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,8"/>
+                <TextBlock x:Name="StorageTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,8"/>
                 <TextBlock x:Name="RecordingsDiskLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,6">
                     <ComboBox x:Name="RecordingsDiskCombo" AutomationProperties.AutomationId="RecordingsDiskCombo"
                               Width="300" VerticalContentAlignment="Center"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                              />
                     <Button x:Name="AddRecordingsDiskButton" Content="" Click="OnAddRecordingsDiskClicked" ToolTip=""
                             Padding="12,6" Margin="10,0,0,0"
                             Foreground="White" Background="#2A5C8A" BorderThickness="0"
@@ -223,11 +231,11 @@
                             AutomationProperties.AutomationId="ApplyRecordingsDiskButton"/>
                 </StackPanel>
                 <TextBlock x:Name="RecordingsDiskHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                 <TextBlock x:Name="RecordingsDiskStatusText" Text="" TextWrapping="Wrap" Margin="0,4,0,14"
                            AutomationProperties.AutomationId="RecordingsDiskStatusText"/>
                 <TextBlock x:Name="BandwidthBudgetLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,2">
                     <Button x:Name="ApplyBandwidthBudgetButton" Content="" Click="OnApplyBandwidthBudgetClicked" ToolTip=""
                             DockPanel.Dock="Right" Padding="12,6"
@@ -235,15 +243,15 @@
                             AutomationProperties.AutomationId="ApplyBandwidthBudgetButton"/>
                     <TextBox x:Name="BandwidthBudgetTextBox" AutomationProperties.AutomationId="BandwidthBudgetTextBox"
                              Width="120" Margin="0,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
                 <TextBlock x:Name="BandwidthBudgetHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"
                            Margin="0,0,0,4"/>
                 <TextBlock x:Name="BandwidthBudgetStatusText" Text="" TextWrapping="Wrap" Margin="0,0,0,8"
                            AutomationProperties.AutomationId="BandwidthBudgetStatusText"/>
                 <TextBlock x:Name="SegmentSecondsLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,2">
                     <Button x:Name="ApplySegmentSecondsButton" Content="" Click="OnApplySegmentSecondsClicked" ToolTip=""
                             DockPanel.Dock="Right" Padding="12,6"
@@ -251,10 +259,10 @@
                             AutomationProperties.AutomationId="ApplySegmentSecondsButton"/>
                     <TextBox x:Name="SegmentSecondsTextBox" AutomationProperties.AutomationId="SegmentSecondsTextBox"
                              Width="120" Margin="0,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
                 <TextBlock x:Name="SegmentSecondsHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"
                            Margin="0,0,0,4"/>
                 <TextBlock x:Name="SegmentSecondsStatusText" Text="" TextWrapping="Wrap" Margin="0,0,0,8"
                            AutomationProperties.AutomationId="SegmentSecondsStatusText"/>
@@ -262,20 +270,20 @@
                           Checked="OnHourlyMergeToggled" Unchecked="OnHourlyMergeToggled" Margin="0,0,0,4"
                           AutomationProperties.AutomationId="HourlyMergeCheckBox" ToolTip=""/>
                 <TextBlock x:Name="HourlyMergeHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"
                            Margin="0,0,0,8"/>
                 <TextBlock x:Name="ReserveLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,8">
                     <Button x:Name="ApplyReserveButton" Content="" Click="OnApplyReserveClicked" ToolTip=""
                             DockPanel.Dock="Right" Padding="12,6"
                             Foreground="White" Background="#2A5C8A" BorderThickness="0" AutomationProperties.AutomationId="ApplyReserveButton"/>
                     <TextBox x:Name="ReserveTextBox" AutomationProperties.AutomationId="ReserveTextBox"
                              Width="120" Margin="0,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
 
-                <TextBlock x:Name="UsageLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="UsageLabel" Text="" Style="{StaticResource Set.Label}"/>
                 <TextBlock x:Name="UsageText" Margin="0,2,0,2" TextWrapping="Wrap"/>
 
                 <!-- Remaining record time (measured from the last hour of real writes, not from
@@ -287,7 +295,7 @@
                 <!-- Disk health (S.M.A.R.T.): "the disk is dying" is a different failure than
                      "the disk is full", and its treatment is different too (replace vs purge).
                      Unknown (cannot read S.M.A.R.T.) must never render as healthy. -->
-                <TextBlock x:Name="DiskHealthHeading" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="DiskHealthHeading" Text="" Style="{StaticResource Set.Label}"/>
                 <TextBlock x:Name="DiskHealthText" Margin="0,2,0,14" TextWrapping="Wrap"
                            AutomationProperties.AutomationId="DiskHealthText"/>
 
@@ -295,7 +303,7 @@
                      (nothing to measure), and reports RAID parity loss separately because that is
                      the term people forget (see RecordingCapacityPlanner). -->
                 <TextBlock x:Name="PlanHeading" Text="" Margin="0,0,0,4"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -310,31 +318,31 @@
                         <TextBlock x:Name="PlanChannelsLabel" Text="" FontSize="11"
                                    Foreground="{StaticResource Brand.TextDim}"/>
                         <TextBox x:Name="PlanChannelsBox" AutomationProperties.AutomationId="PlanChannelsBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                                 />
                     </StackPanel>
                     <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,4">
                         <TextBlock x:Name="PlanMbpsLabel" Text="" FontSize="11"
                                    Foreground="{StaticResource Brand.TextDim}"/>
                         <TextBox x:Name="PlanMbpsBox" AutomationProperties.AutomationId="PlanMbpsBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                                 />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,0">
                         <TextBlock x:Name="PlanDaysLabel" Text="" FontSize="11"
                                    Foreground="{StaticResource Brand.TextDim}"/>
                         <TextBox x:Name="PlanDaysBox" AutomationProperties.AutomationId="PlanDaysBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                                 />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Grid.Column="1">
                         <TextBlock x:Name="PlanDiskSizeLabel" Text="" FontSize="11"
                                    Foreground="{StaticResource Brand.TextDim}"/>
                         <TextBox x:Name="PlanDiskSizeBox" AutomationProperties.AutomationId="PlanDiskSizeBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                                 />
                     </StackPanel>
                     <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,4,0,0">
                         <TextBlock x:Name="PlanExistingDisksLabel" Text="" FontSize="11"
                                    Foreground="{StaticResource Brand.TextDim}"/>
                         <TextBox x:Name="PlanExistingDisksBox" AutomationProperties.AutomationId="PlanExistingDisksBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                                 />
                     </StackPanel>
                 </Grid>
                 <DockPanel Margin="0,0,0,8">
@@ -343,24 +351,24 @@
                             Foreground="White" Background="#2A5C8A" BorderThickness="0"
                             AutomationProperties.AutomationId="PlanComputeButton"/>
                     <ComboBox x:Name="PlanRaidCombo" AutomationProperties.AutomationId="PlanRaidCombo"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                              />
                 </DockPanel>
                 <TextBlock x:Name="PlanResultText" Text="" Margin="0,0,0,14" TextWrapping="Wrap"
                            AutomationProperties.AutomationId="PlanResultText"/>
 
                 <TextBlock x:Name="SnapshotDaysLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,8">
                     <Button x:Name="ApplySnapshotDaysButton" Content="" Click="OnApplySnapshotDaysClicked" ToolTip=""
                             DockPanel.Dock="Right" Padding="12,6"
                             Foreground="White" Background="#2A5C8A" BorderThickness="0" AutomationProperties.AutomationId="ApplySnapshotDaysButton"/>
                     <TextBox x:Name="SnapshotDaysTextBox" AutomationProperties.AutomationId="SnapshotDaysTextBox"
                              Width="120" Margin="0,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
 
                 <TextBlock x:Name="AlarmRetentionDaysLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,2">
                     <Button x:Name="ApplyAlarmRetentionDaysButton" Content="" Click="OnApplyAlarmRetentionDaysClicked" ToolTip=""
                             DockPanel.Dock="Right" Padding="12,6"
@@ -368,16 +376,16 @@
                             AutomationProperties.AutomationId="ApplyAlarmRetentionDaysButton"/>
                     <TextBox x:Name="AlarmRetentionDaysTextBox" AutomationProperties.AutomationId="AlarmRetentionDaysTextBox"
                              Width="120" Margin="0,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
                 <TextBlock x:Name="AlarmRetentionDaysHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"
                            Margin="0,0,0,4"/>
                 <TextBlock x:Name="AlarmRetentionDaysStatusText" Text="" TextWrapping="Wrap" Margin="0,0,0,8"
                            AutomationProperties.AutomationId="AlarmRetentionDaysStatusText"/>
 
                 <TextBlock x:Name="AuditRetentionDaysLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,2">
                     <Button x:Name="ApplyAuditRetentionDaysButton" Content="" Click="OnApplyAuditRetentionDaysClicked" ToolTip=""
                             DockPanel.Dock="Right" Padding="12,6"
@@ -385,10 +393,10 @@
                             AutomationProperties.AutomationId="ApplyAuditRetentionDaysButton"/>
                     <TextBox x:Name="AuditRetentionDaysTextBox" AutomationProperties.AutomationId="AuditRetentionDaysTextBox"
                              Width="120" Margin="0,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
                 <TextBlock x:Name="AuditRetentionDaysHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"
                            Margin="0,0,0,4"/>
                 <TextBlock x:Name="AuditRetentionDaysStatusText" Text="" TextWrapping="Wrap" Margin="0,0,0,8"
                            AutomationProperties.AutomationId="AuditRetentionDaysStatusText"/>
@@ -402,7 +410,7 @@
                 </DockPanel>
 
                 <TextBlock x:Name="ImportRecordingsHintText" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"
                            Margin="0,4,0,2"/>
                 <DockPanel Margin="0,0,0,8">
                     <Button x:Name="ImportRecordingsButton" Content="" Click="OnImportRecordingsClicked" ToolTip=""
@@ -419,9 +427,9 @@
                  Management logic stays centralized in those windows so the two UIs cannot diverge. -->
             <StackPanel x:Name="PageDevices" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageDevices">
-                <TextBlock x:Name="DevicesTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
+                <TextBlock x:Name="DevicesTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,14"/>
                 <TextBlock x:Name="DevicesDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                     <Button x:Name="OpenCameraManagerButton" AutomationProperties.AutomationId="OpenCameraManagerButton"
                             Content="" Click="OnOpenCameraManagerClicked" Padding="12,6"
@@ -443,13 +451,13 @@
             <!-- License -->
             <StackPanel x:Name="PageLicense" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageLicense">
-                <TextBlock x:Name="LicenseTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
-                <TextBlock x:Name="LicenseStatusLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="LicenseTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,14"/>
+                <TextBlock x:Name="LicenseStatusLabel" Text="" Style="{StaticResource Set.Label}"/>
                 <TextBlock x:Name="LicenseStatusText" Margin="0,2,0,14" TextWrapping="Wrap"/>
                 <TextBlock x:Name="LicenseExpiryText" Visibility="Collapsed" Margin="0,0,0,14" TextWrapping="Wrap"
                            Foreground="#F5D78E" AutomationProperties.AutomationId="LicenseExpiryText"
                            Text=""/>
-                <TextBlock x:Name="LicenseStep1" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="LicenseStep1" Text="" Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,2,0,6">
                     <Button x:Name="CopyMachineButton" Content="" Click="OnCopyMachineClicked" DockPanel.Dock="Right"
                             Padding="10,4" Margin="8,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"
@@ -457,9 +465,9 @@
                     <TextBlock x:Name="MachineText" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBlock x:Name="LicenseSeatsText" Margin="0,0,0,14" TextWrapping="Wrap"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"
+                           Style="{StaticResource Set.Label}"
                            AutomationProperties.AutomationId="LicenseSeatsText" Text=""/>
-                <TextBlock x:Name="LicenseFeaturesLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="LicenseFeaturesLabel" Text="" Style="{StaticResource Set.Label}"/>
                 <ItemsControl x:Name="LicenseFeatureList" Margin="0,2,0,14"
                               AutomationProperties.AutomationId="LicenseFeatureList">
                     <ItemsControl.ItemsPanel>
@@ -474,13 +482,13 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock x:Name="LicenseStep2" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="LicenseStep2" Text="" Style="{StaticResource Set.Label}"/>
                 <TextBox x:Name="LicenseKeyBox" AutomationProperties.AutomationId="LicenseKeyBox"
                          Height="64" Margin="0,6,0,8" AcceptsReturn="True" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto"
-                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                         />
                 <TextBlock x:Name="LicenseStep3" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,6,0,0">
                     <Button x:Name="ApplyLicenseButton" Content="" Click="OnApplyLicenseClicked" ToolTip=""
                             DockPanel.Dock="Left" Padding="12,6"
@@ -493,9 +501,9 @@
             <!-- Features -->
             <StackPanel x:Name="PageLaunch" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageLaunch">
-                <TextBlock x:Name="LaunchTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
+                <TextBlock x:Name="LaunchTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,14"/>
                 <TextBlock x:Name="LaunchDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,12"
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,12"
                            TextWrapping="Wrap"/>
                 <WrapPanel>
                     <Button x:Name="LaunchPlaybackButton" Content="" Click="OnLaunchPlaybackClicked" ToolTip=""
@@ -518,7 +526,7 @@
                 <StackPanel x:Name="WallDisplaySection">
                     <TextBlock x:Name="WallDisplayHeading" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,6"/>
                     <TextBlock x:Name="WallDisplayDesc" Text=""
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10"
+                               Style="{StaticResource Set.Label}" Margin="0,0,0,10"
                                TextWrapping="Wrap"/>
                     <WrapPanel>
                         <CheckBox x:Name="WallQuickBarCheck" AutomationProperties.AutomationId="WallQuickBarCheck"
@@ -542,7 +550,7 @@
                 <StackPanel x:Name="ScreenAssignmentSection">
                     <TextBlock x:Name="ScreenAssignmentHeading" Text="" FontSize="15" FontWeight="Bold" Margin="0,18,0,6"/>
                     <TextBlock x:Name="ScreenAssignmentDesc" Text=""
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10"
+                               Style="{StaticResource Set.Label}" Margin="0,0,0,10"
                                TextWrapping="Wrap"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -600,7 +608,7 @@
                             Foreground="White" AutomationProperties.AutomationId="DewarpButton"/>
                     <ComboBox x:Name="PtzChannelCombo" Width="120" Height="40" Margin="0,0,8,8"
                               DisplayMemberPath="Name" AutomationProperties.AutomationId="PtzChannelCombo"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                              />
                     <Button x:Name="PtzButton" Content="" ToolTip="" Click="OnPtzClicked"
                             Width="92" Height="40" Margin="0,0,8,8" Background="#4A4A7A" BorderThickness="0"
                             Foreground="White" AutomationProperties.AutomationId="PtzButton"/>
@@ -671,24 +679,24 @@
                           Foreground="White" Checked="OnTamperToggled" Unchecked="OnTamperToggled"
                           Content=""/>
                 <TextBlock x:Name="TamperDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,6,0,0"
+                           Style="{StaticResource Set.Label}" Margin="0,6,0,0"
                            TextWrapping="Wrap"/>
             </StackPanel>
 
             <!-- Notifications -->
             <StackPanel x:Name="PageNotify" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageNotify">
-                <TextBlock x:Name="NotifyTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,8"/>
+                <TextBlock x:Name="NotifyTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,8"/>
                 <TextBlock x:Name="NotifyDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10"
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,10"
                            TextWrapping="Wrap"/>
                 <CheckBox x:Name="NotifyEnabledBox" AutomationProperties.AutomationId="NotifyEnabledBox"
                           Content="" Foreground="White" Margin="0,0,0,10"/>
 
-                <TextBlock x:Name="NotifyWebhookLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="NotifyWebhookLabel" Text="" Style="{StaticResource Set.Label}"/>
                 <TextBox x:Name="NotifyWebhookUrlBox" AutomationProperties.AutomationId="NotifyWebhookUrlBox"
                          Width="420" Margin="0,4,0,8"
-                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                          Padding="8,4"/>
 
                 <CheckBox x:Name="NotifySmtpEnabledBox" AutomationProperties.AutomationId="NotifySmtpEnabledBox"
                           Content="" Foreground="White" Margin="0,0,0,8"/>
@@ -698,42 +706,42 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                        <TextBlock x:Name="NotifySmtpHostLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="NotifySmtpHostLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBox x:Name="NotifySmtpHostBox" AutomationProperties.AutomationId="NotifySmtpHostBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4" Margin="0,4,0,10"/>
-                        <TextBlock x:Name="NotifySmtpPortLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                  Padding="8,4" Margin="0,4,0,10"/>
+                        <TextBlock x:Name="NotifySmtpPortLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBox x:Name="NotifySmtpPortBox" AutomationProperties.AutomationId="NotifySmtpPortBox"
-                                 Text="587" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4" Margin="0,4,0,10"/>
-                        <TextBlock x:Name="NotifySmtpFromLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                 Text="587"  Padding="8,4" Margin="0,4,0,10"/>
+                        <TextBlock x:Name="NotifySmtpFromLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBox x:Name="NotifySmtpFromBox" AutomationProperties.AutomationId="NotifySmtpFromBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4" Margin="0,4,0,10"/>
+                                  Padding="8,4" Margin="0,4,0,10"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                        <TextBlock x:Name="NotifySmtpToLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                        <TextBlock x:Name="NotifySmtpToLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBox x:Name="NotifySmtpToBox" AutomationProperties.AutomationId="NotifySmtpToBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4" Margin="0,4,0,10"/>
-                        <TextBlock x:Name="NotifySmtpUserLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                  Padding="8,4" Margin="0,4,0,10"/>
+                        <TextBlock x:Name="NotifySmtpUserLabel" Text="" Style="{StaticResource Set.Label}"/>
                         <TextBox x:Name="NotifySmtpUserBox" AutomationProperties.AutomationId="NotifySmtpUserBox"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4" Margin="0,4,0,10"/>
+                                  Padding="8,4" Margin="0,4,0,10"/>
                         <TextBlock x:Name="NotifySmtpPasswordLabel" Text=""
-                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                   Style="{StaticResource Set.Label}"/>
                         <PasswordBox x:Name="NotifySmtpPasswordBox"
                                      AutomationProperties.AutomationId="NotifySmtpPasswordBox"
-                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4" Margin="0,4,0,10"/>
+                                      Padding="8,4" Margin="0,4,0,10"/>
                     </StackPanel>
                 </Grid>
 
                 <TextBlock x:Name="NotifyQuietLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0"/>
+                           Style="{StaticResource Set.Label}" Margin="0,8,0,0"/>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
-                    <TextBlock x:Name="NotifyQuietStartLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NotifyQuietStartLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyQuietStartBox" AutomationProperties.AutomationId="NotifyQuietStartBox"
                              Width="90" Margin="6,0,14,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="NotifyQuietEndLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                              Padding="8,4"/>
+                    <TextBlock x:Name="NotifyQuietEndLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyQuietEndBox" AutomationProperties.AutomationId="NotifyQuietEndBox"
                              Width="90" Margin="6,0,0,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                 </StackPanel>
 
                 <CheckBox x:Name="NotifyQuietRetransmitBox"
@@ -744,87 +752,87 @@
                 <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
                     <CheckBox x:Name="NotifyMqttEnabledBox" AutomationProperties.AutomationId="NotifyMqttEnabledBox"
                               Content="" Foreground="White" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="NotifyMqttHostLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NotifyMqttHostLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyMqttHostBox" AutomationProperties.AutomationId="NotifyMqttHostBox"
                              Width="130" Margin="6,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="NotifyMqttPortLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                              Padding="8,4"/>
+                    <TextBlock x:Name="NotifyMqttPortLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyMqttPortBox" AutomationProperties.AutomationId="NotifyMqttPortBox"
                              Width="50" Margin="6,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="NotifyMqttTopicLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                              Padding="8,4"/>
+                    <TextBlock x:Name="NotifyMqttTopicLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyMqttTopicBox" AutomationProperties.AutomationId="NotifyMqttTopicBox"
                              Width="120" Margin="6,0,0,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
-                    <TextBlock x:Name="NotifyMqttUserLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NotifyMqttUserLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyMqttUserBox" AutomationProperties.AutomationId="NotifyMqttUserBox"
                              Width="110" Margin="6,0,14,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="NotifyMqttPasswordLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                              Padding="8,4"/>
+                    <TextBlock x:Name="NotifyMqttPasswordLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <PasswordBox x:Name="NotifyMqttPasswordBox" AutomationProperties.AutomationId="NotifyMqttPasswordBox"
                                  Width="150" Margin="6,0,0,0"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                  Padding="8,4"/>
                 </StackPanel>
 
                 <TextBlock x:Name="NotifyPushHeading" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0"/>
+                           Style="{StaticResource Set.Label}" Margin="0,8,0,0"/>
                 <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
                     <CheckBox x:Name="NotifyPushEnabledBox" AutomationProperties.AutomationId="NotifyPushEnabledBox"
                               Content="" Foreground="White" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="NotifyPushEndpointLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NotifyPushEndpointLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyPushEndpointBox" AutomationProperties.AutomationId="NotifyPushEndpointBox"
                              Width="300" Margin="6,0,0,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                 </StackPanel>
                 <TextBlock x:Name="NotifyPushVapidHint" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,8"
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,8"
                            TextWrapping="Wrap"/>
 
                 <TextBlock x:Name="NotifySnmpHeading" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0"/>
+                           Style="{StaticResource Set.Label}" Margin="0,8,0,0"/>
                 <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
                     <CheckBox x:Name="NotifySnmpEnabledBox" AutomationProperties.AutomationId="NotifySnmpEnabledBox"
                               Content="" Foreground="White" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="NotifySnmpHostLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NotifySnmpHostLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifySnmpHostBox" AutomationProperties.AutomationId="NotifySnmpHostBox"
                              Width="130" Margin="6,0,10,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="NotifySnmpPortLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                              Padding="8,4"/>
+                    <TextBlock x:Name="NotifySnmpPortLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifySnmpPortBox" AutomationProperties.AutomationId="NotifySnmpPortBox"
                              Width="50" Margin="6,0,10,0" Text="162"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock Text="Community" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                              Padding="8,4"/>
+                    <TextBlock Text="Community" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifySnmpCommunityBox" AutomationProperties.AutomationId="NotifySnmpCommunityBox"
                              Width="90" Margin="6,0,0,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                 </StackPanel>
 
                 <TextBlock x:Name="NotifyTeamPlusHeading" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0"/>
+                           Style="{StaticResource Set.Label}" Margin="0,8,0,0"/>
                 <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
                     <CheckBox x:Name="NotifyTeamPlusEnabledBox" AutomationProperties.AutomationId="NotifyTeamPlusEnabledBox"
                               Content="" Foreground="White" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="NotifyTeamPlusApiUrlLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NotifyTeamPlusApiUrlLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyTeamPlusApiUrlBox" AutomationProperties.AutomationId="NotifyTeamPlusApiUrlBox"
                              Width="300" Margin="6,0,0,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
-                    <TextBlock x:Name="NotifyTeamPlusAccountLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NotifyTeamPlusAccountLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyTeamPlusAccountBox" AutomationProperties.AutomationId="NotifyTeamPlusAccountBox"
                              Width="110" Margin="6,0,14,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="NotifyTeamPlusApiKeyLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                              Padding="8,4"/>
+                    <TextBlock x:Name="NotifyTeamPlusApiKeyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <PasswordBox x:Name="NotifyTeamPlusApiKeyBox" AutomationProperties.AutomationId="NotifyTeamPlusApiKeyBox"
                                  Width="150" Margin="6,0,14,0"
-                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="NotifyTeamPlusChatSnLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                                  Padding="8,4"/>
+                    <TextBlock x:Name="NotifyTeamPlusChatSnLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="NotifyTeamPlusChatSnBox" AutomationProperties.AutomationId="NotifyTeamPlusChatSnBox"
                              Width="110" Margin="6,0,0,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                 </StackPanel>
 
                 <DockPanel>
@@ -840,23 +848,23 @@
             <!-- Alert rules -->
             <StackPanel x:Name="PageRules" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageRules">
-                <TextBlock x:Name="RulesTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,8"/>
+                <TextBlock x:Name="RulesTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,8"/>
                 <TextBlock x:Name="RulesDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,12" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,12" TextWrapping="Wrap"/>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <TextBox x:Name="RuleNameBox" AutomationProperties.AutomationId="RuleNameBox"
                              Width="120" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <TextBox x:Name="RuleEventTypeBox" AutomationProperties.AutomationId="RuleEventTypeBox"
                              Width="100" Margin="6,0,0,0" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <ComboBox x:Name="RuleChannelCombo" AutomationProperties.AutomationId="RuleChannelCombo"
                               Width="120" Margin="6,0,0,0"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
+                               Padding="2,4"/>
                     <TextBox x:Name="RuleKeywordBox" AutomationProperties.AutomationId="RuleKeywordBox"
                              Width="110" Margin="6,0,0,0" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <Button x:Name="AddRuleButton" AutomationProperties.AutomationId="AddRuleButton" ToolTip=""
                             Content="" Click="OnAddRuleClicked" Margin="6,0,0,0" Padding="8,4"
                             Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
@@ -865,20 +873,20 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                     <TextBox x:Name="RuleMatchTypesBox" AutomationProperties.AutomationId="RuleMatchTypesBox"
                              Width="150" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <TextBox x:Name="RuleFrameMinutesBox" AutomationProperties.AutomationId="RuleFrameMinutesBox"
                              Width="56" Margin="6,0,0,0" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <TextBox x:Name="RuleMinEventsBox" AutomationProperties.AutomationId="RuleMinEventsBox"
                              Width="56" Margin="6,0,0,0" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <TextBlock x:Name="RuleSmartLabel" Text=""
                                VerticalAlignment="Center" Margin="10,0,0,0"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                               Style="{StaticResource Set.Label}"/>
                 </StackPanel>
 
                 <TextBlock x:Name="RuleChannelLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,6"/>
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                     <CheckBox x:Name="RuleChannelWebhookBox" Content="" Foreground="White" AutomationProperties.AutomationId="RuleChannelWebhookBox" ToolTip=""/>
                     <CheckBox x:Name="RuleChannelSmtpBox" Content="" Foreground="White" Margin="18,0,0,0" AutomationProperties.AutomationId="RuleChannelSmtpBox" ToolTip=""/>
@@ -918,9 +926,9 @@
                  bordered box so the page reads as four sections instead of one long form. -->
             <StackPanel x:Name="PageIo" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageIo">
-                <TextBlock x:Name="IoTitles" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,6"/>
+                <TextBlock x:Name="IoTitles" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,6"/>
                 <TextBlock x:Name="IoDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,10" TextWrapping="Wrap"/>
 
                 <!-- Three sub-pages: input contacts, output contacts, device management. -->
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
@@ -945,7 +953,7 @@
                                            Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 <ComboBox x:Name="IoContactFilterCombo" AutomationProperties.AutomationId="IoContactFilterCombo"
-                                          Width="76" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4">
+                                          Width="76"  Padding="2,4">
                                     <ComboBoxItem Content=""/>
                                     <ComboBoxItem Content="DI"/>
                                     <ComboBoxItem Content="DO"/>
@@ -980,24 +988,24 @@
                                        VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <TextBox x:Name="IoIndexBox" AutomationProperties.AutomationId="IoIndexBox"
                                      Width="52" ToolTip="" IsReadOnly="True"
-                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                      Padding="8,4"/>
                             <TextBlock x:Name="IoChannelNameLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                        VerticalAlignment="Center" Margin="10,0,4,0"/>
                             <TextBox x:Name="IoChannelNameBox" AutomationProperties.AutomationId="IoChannelNameBox"
                                      Width="120" ToolTip=""
-                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                      Padding="8,4"/>
                             <TextBlock x:Name="IoChannelDebounceLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                        VerticalAlignment="Center" Margin="10,0,4,0"/>
                             <TextBox x:Name="IoDebounceBox" AutomationProperties.AutomationId="IoDebounceBox"
                                      Text="200" Width="58" ToolTip=""
-                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                      Padding="8,4"/>
                             <CheckBox x:Name="IoNcBox" AutomationProperties.AutomationId="IoNcBox"
                                       Content="" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0"/>
                             <TextBlock x:Name="IoChannelCameraLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                        VerticalAlignment="Center" Margin="10,0,4,0"/>
                             <ComboBox x:Name="IoCameraCombo" AutomationProperties.AutomationId="IoCameraCombo"
                                       Width="150" ToolTip=""
-                                      Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
+                                       Padding="2,4"/>
                         </WrapPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -1030,7 +1038,7 @@
                 <!-- Output-contact page: relay test lives in the contact list (select a row, then ON/OFF). -->
                 <StackPanel x:Name="IoDoPanel" Visibility="Collapsed" Margin="0,0,0,10">
                     <TextBlock x:Name="IoDoHint" Text=""
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                               Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <!-- Device-management page: add-contact form, module add form and camera dry contacts. -->
@@ -1040,12 +1048,12 @@
                         <StackPanel>
                             <TextBlock x:Name="IoAddHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,6"/>
                             <TextBlock x:Name="IoAddGroupHint" Text=""
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                       Style="{StaticResource Set.Label}" Margin="0,0,0,6" TextWrapping="Wrap"/>
                             <WrapPanel Margin="0,0,0,4">
                                 <TextBlock x:Name="IoChannelDirLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 <ComboBox x:Name="IoDirCombo" AutomationProperties.AutomationId="IoDirCombo" Width="70"
-                                          SelectedIndex="0" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4">
+                                          SelectedIndex="0"  Padding="2,4">
                                     <ComboBoxItem Content="DI"/>
                                     <ComboBoxItem Content="DO"/>
                                 </ComboBox>
@@ -1053,35 +1061,35 @@
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <ComboBox x:Name="IoTargetModuleCombo" AutomationProperties.AutomationId="IoTargetModuleCombo"
                                           Width="150" ToolTip=""
-                                          Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
+                                           Padding="2,4"/>
                                 <TextBlock x:Name="IoAddIndexLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoAddIndexBox" AutomationProperties.AutomationId="IoAddIndexBox"
                                          Width="52" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <TextBlock x:Name="IoAddNameLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoAddNameBox" AutomationProperties.AutomationId="IoAddNameBox"
                                          Width="120" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <TextBlock x:Name="IoAddDebounceLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoAddDebounceBox" AutomationProperties.AutomationId="IoAddDebounceBox"
                                          Text="200" Width="58" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <CheckBox x:Name="IoAddNcBox" AutomationProperties.AutomationId="IoAddNcBox"
                                           Content="" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                 <TextBlock x:Name="IoAddCameraLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <ComboBox x:Name="IoAddCameraCombo" AutomationProperties.AutomationId="IoAddCameraCombo"
                                           Width="150" ToolTip=""
-                                          Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
+                                           Padding="2,4"/>
                                 <Button x:Name="IoAddChannelButton" AutomationProperties.AutomationId="IoAddChannelButton" ToolTip=""
                                         Content="" Click="OnIoAddChannelClicked" Margin="10,0,0,0" Padding="8,4"
                                         Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
                             </WrapPanel>
                             <TextBlock x:Name="IoChannelHint" Text=""
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                       Style="{StaticResource Set.Label}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             <TextBlock x:Name="IoAddReportText" AutomationProperties.AutomationId="IoAddReportText"
                                        Margin="0,4,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
@@ -1099,44 +1107,44 @@
                                            VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 <ComboBox x:Name="IoModelCombo" AutomationProperties.AutomationId="IoModelCombo" Width="150"
                                           SelectionChanged="OnIoModelChanged"
-                                          Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
+                                           Padding="2,4"/>
                                 <TextBlock x:Name="IoNameLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoNameBox" AutomationProperties.AutomationId="IoNameBox"
                                          Width="120" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <TextBlock x:Name="IoHostLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoHostBox" AutomationProperties.AutomationId="IoHostBox"
                                          Width="130" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <TextBlock x:Name="IoPortLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoPortBox" AutomationProperties.AutomationId="IoPortBox"
                                          Text="502" Width="60" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <TextBlock x:Name="IoUnitLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoUnitBox" AutomationProperties.AutomationId="IoUnitBox"
                                          Text="1" Width="48" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <TextBlock x:Name="IoPollLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoPollBox" AutomationProperties.AutomationId="IoPollBox"
                                          Text="500" Width="64" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                             </WrapPanel>
                             <WrapPanel Margin="0,4,0,0">
                                 <TextBlock x:Name="IoDiCountLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 <TextBox x:Name="IoDiCountBox" AutomationProperties.AutomationId="IoDiCountBox"
                                          Text="8" Width="52" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <TextBlock x:Name="IoDoCountLabel" Text="" Foreground="{StaticResource Brand.TextDim}"
                                            VerticalAlignment="Center" Margin="10,0,4,0"/>
                                 <TextBox x:Name="IoDoCountBox" AutomationProperties.AutomationId="IoDoCountBox"
                                          Text="8" Width="52" ToolTip=""
-                                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                                          Padding="8,4"/>
                                 <Button x:Name="IoAddDeviceButton" AutomationProperties.AutomationId="IoAddDeviceButton" ToolTip=""
                                         Content="" Click="OnIoAddDeviceClicked" Margin="14,0,0,0" Padding="12,4"
                                         Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
@@ -1152,11 +1160,11 @@
                         <StackPanel>
                             <TextBlock x:Name="IoCamHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,0,0,4"/>
                             <TextBlock x:Name="IoCamDesc" Text=""
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                       Style="{StaticResource Set.Label}" Margin="0,0,0,6" TextWrapping="Wrap"/>
                             <WrapPanel Margin="0,0,0,6">
                                 <ComboBox x:Name="IoCamCombo" AutomationProperties.AutomationId="IoCamCombo" Width="250"
                                           SelectionChanged="OnIoCamComboChanged"
-                                          Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="2,4"/>
+                                           Padding="2,4"/>
                                 <Button x:Name="IoCamReadButton" AutomationProperties.AutomationId="IoCamReadButton" ToolTip=""
                                         Content="" Click="OnIoCamReadClicked" Margin="6,0,0,0" Padding="8,4"
                                         Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
@@ -1190,14 +1198,14 @@
                             <TextBlock x:Name="IoCamStatusText" AutomationProperties.AutomationId="IoCamStatusText"
                                        Margin="0,0,0,4" TextWrapping="Wrap"/>
                             <TextBlock x:Name="IoCamHint" Text=""
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                                       Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
 
                 <WrapPanel Margin="0,0,0,4">
                     <TextBlock x:Name="IoDesc2" Text=""
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                               Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                 </WrapPanel>
 
                 <!-- Connected-device table, always visible below the three sub-pages. -->
@@ -1232,24 +1240,24 @@
             <!-- Maps (M41, §16.1): the editor lives in its own full-screen window; this page only opens it -->
             <StackPanel x:Name="PageMap" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageMap">
-                <TextBlock x:Name="MapTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,6"/>
+                <TextBlock x:Name="MapTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,6"/>
                 <TextBlock x:Name="MapDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,14" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,14" TextWrapping="Wrap"/>
                 <Button x:Name="MapOpenEditorButton" Content="" Click="OnOpenMapEditorClicked" ToolTip=""
                         Padding="16,8" FontSize="14" HorizontalAlignment="Left"
                         Foreground="White" Background="#2A5C8A" BorderThickness="0"
                         AutomationProperties.AutomationId="MapOpenEditorButton"/>
                 <TextBlock x:Name="MapDesc2" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,14,0,0" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" Margin="0,14,0,0" TextWrapping="Wrap"/>
             </StackPanel>
 
 
             <!-- Identity (M42: local login + roles) -->
             <StackPanel x:Name="PageUsers" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageUsers">
-                <TextBlock x:Name="UsersTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,6"/>
+                <TextBlock x:Name="UsersTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,6"/>
                 <TextBlock x:Name="UsersDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,10" TextWrapping="Wrap"/>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <CheckBox x:Name="AuthEnabledBox" AutomationProperties.AutomationId="AuthEnabledBox"
@@ -1257,17 +1265,17 @@
                               Checked="OnAuthEnabledChanged" Unchecked="OnAuthEnabledChanged"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                    <TextBlock x:Name="AuthThresholdLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
+                    <TextBlock x:Name="AuthThresholdLabel" Text="" Style="{StaticResource Set.Label}"
                                VerticalAlignment="Center"/>
                     <TextBox x:Name="AuthThresholdBox" AutomationProperties.AutomationId="AuthThresholdBox"
                              Width="48" Margin="6,0,0,0" Padding="6,3"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <TextBlock x:Name="AuthLockLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
+                             />
+                    <TextBlock x:Name="AuthLockLabel" Text="" Style="{StaticResource Set.Label}"
                                Margin="6,0,0,0" VerticalAlignment="Center"/>
                     <TextBox x:Name="AuthMinutesBox" AutomationProperties.AutomationId="AuthMinutesBox"
                              Width="48" Margin="10,0,0,0" Padding="6,3"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
-                    <TextBlock x:Name="AuthMinutesLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
+                             />
+                    <TextBlock x:Name="AuthMinutesLabel" Text="" Style="{StaticResource Set.Label}"
                                Margin="6,0,0,0" VerticalAlignment="Center"/>
                     <Button x:Name="AuthApplyButton" AutomationProperties.AutomationId="AuthApplyButton" ToolTip=""
                             Content="" Click="OnAuthApplyClicked" Margin="12,0,0,0" Padding="8,4"
@@ -1278,12 +1286,12 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <TextBox x:Name="UserAddNameBox" AutomationProperties.AutomationId="UserAddNameBox"
                              Width="130" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <PasswordBox x:Name="UserAddPasswordBox" AutomationProperties.AutomationId="UserAddPasswordBox"
                                  Width="140" Margin="6,0,0,0" Padding="6,4" ToolTip=""/>
                     <ComboBox x:Name="UserAddRoleCombo" AutomationProperties.AutomationId="UserAddRoleCombo"
                               Width="96" Margin="6,0,0,0" Padding="2,4"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                              >
                         <ComboBoxItem Content="admin"/>
                         <ComboBoxItem Content="viewer"/>
                     </ComboBox>
@@ -1315,52 +1323,52 @@
                             Padding="8,4" Foreground="White" Background="#8A3C2E" BorderThickness="0" AutomationProperties.AutomationId="UserDeleteButton"/>
                     <TextBlock x:Name="UserReportText" AutomationProperties.AutomationId="UserReportText"
                                Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                               Style="{StaticResource Set.Label}"/>
                 </StackPanel>
 
                 <StackPanel x:Name="EnterpriseSection" AutomationProperties.AutomationId="EnterpriseSection">
                 <TextBlock x:Name="EntHeading" Text="" FontSize="14" FontWeight="Bold" Margin="0,16,0,6"/>
                 <TextBlock x:Name="EntDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" Margin="0,0,0,6" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <TextBox x:Name="EntNameBox" AutomationProperties.AutomationId="EntNameBox"
                              Width="130" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <ComboBox x:Name="EntKindCombo" AutomationProperties.AutomationId="EntKindCombo"
                               Width="90" Margin="6,0,0,0" Padding="2,4"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                              >
                         <ComboBoxItem Content="oidc"/>
                         <ComboBoxItem Content="ldap"/>
                     </ComboBox>
                     <TextBox x:Name="EntIssuerBox" AutomationProperties.AutomationId="EntIssuerBox"
                              Width="220" Margin="6,0,0,0" ToolTip=""
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <TextBox x:Name="EntAudienceBox" AutomationProperties.AutomationId="EntAudienceBox"
                              Width="150" Margin="6,0,0,0" ToolTip="OIDC：Audience／Client ID；LDAP：Base DN"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                    <TextBlock x:Name="EntRoleClaimLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="EntRoleClaimLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                     <TextBox x:Name="EntRoleClaimBox" AutomationProperties.AutomationId="EntRoleClaimBox"
                              Width="110" Margin="6,0,0,0" Text="roles"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
-                    <TextBlock x:Name="EntAdminGroupsLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
+                              Padding="8,4"/>
+                    <TextBlock x:Name="EntAdminGroupsLabel" Text="" Style="{StaticResource Set.Label}"
                                Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <TextBox x:Name="EntAdminGroupsBox" AutomationProperties.AutomationId="EntAdminGroupsBox"
                              Width="180" Margin="6,0,0,0"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="8,4"/>
+                              Padding="8,4"/>
                     <ComboBox x:Name="EntDefaultRoleCombo" AutomationProperties.AutomationId="EntDefaultRoleCombo"
                               Width="90" Margin="6,0,0,0" Padding="2,4"
-                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                              >
                         <ComboBoxItem Content="viewer"/>
                         <ComboBoxItem Content="admin"/>
                     </ComboBox>
                 </StackPanel>
-                <TextBlock x:Name="EntJwksLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="EntJwksLabel" Text="" Style="{StaticResource Set.Label}"/>
                 <TextBox x:Name="EntJwksBox" AutomationProperties.AutomationId="EntJwksBox"
                          Height="52" Margin="0,3,0,6" AcceptsReturn="True" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto"
-                         Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="6,4"/>
+                          Padding="6,4"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <Button x:Name="EntAddButton" AutomationProperties.AutomationId="EntAddButton" ToolTip=""
                             Content="" Click="OnEntAddClicked" Padding="8,4"
@@ -1371,7 +1379,7 @@
                             Padding="8,4" Foreground="White" Background="#8A3C2E" BorderThickness="0" AutomationProperties.AutomationId="EntDeleteButton"/>
                     <TextBlock x:Name="EntReportText" AutomationProperties.AutomationId="EntReportText"
                                Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                               Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                               Style="{StaticResource Set.Label}"/>
                 </StackPanel>
                 <ListView x:Name="EnterpriseProviderList" AutomationProperties.AutomationId="EnterpriseProviderList"
                           SelectionMode="Single" Height="110"
@@ -1392,28 +1400,28 @@
             <!-- Backup -->
             <StackPanel x:Name="PageBackup" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageBackup">
-                <TextBlock x:Name="BackupTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
+                <TextBlock x:Name="BackupTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,14"/>
                 <TextBlock x:Name="BackupDesc" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                           Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                 <CheckBox x:Name="BackupEnabledBox" Content="" Margin="0,10,0,8" AutomationProperties.AutomationId="BackupEnabledBox" ToolTip=""
                           HorizontalAlignment="Left"/>
 
-                <TextBlock x:Name="BackupTargetLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="BackupTargetLabel" Text="" Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,10">
                     <Button x:Name="BackupBrowseButton" Content="" Click="OnBackupBrowseClicked" ToolTip=""
                             DockPanel.Dock="Right" Padding="12,4" Margin="8,0,0,0"
                             Foreground="White" Background="#2A5C8A" BorderThickness="0" AutomationProperties.AutomationId="BackupBrowseButton"/>
                     <TextBox x:Name="BackupTargetBox" AutomationProperties.AutomationId="BackupTargetBox"
                              Height="28" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
 
                 <TextBlock x:Name="BackupIntervalLabel" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,10">
                     <TextBox x:Name="BackupIntervalBox" AutomationProperties.AutomationId="BackupIntervalBox"
                              Width="120" Text="24"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -1426,17 +1434,17 @@
                 </StackPanel>
                 <TextBlock x:Name="BackupStatusText" AutomationProperties.AutomationId="BackupStatusText"
                            TextWrapping="Wrap" Margin="0,0,0,8"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
 
                 <TextBlock x:Name="OffsiteHeading" Text=""
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,4"/>
+                           Style="{StaticResource Set.Label}" Margin="0,8,0,4"/>
                 <DockPanel Margin="0,0,0,6">
                     <Button x:Name="OffsiteSourceBrowseButton" Content="" DockPanel.Dock="Right" ToolTip=""
                             Click="OnOffsiteBrowseClicked" Tag="source" Padding="10,3" Margin="4,0,0,0"
                             Foreground="White" Background="#2A5C8A" BorderThickness="0" AutomationProperties.AutomationId="OffsiteSourceBrowseButton"/>
                     <TextBox x:Name="OffsiteSourceBox" AutomationProperties.AutomationId="OffsiteSourceBox"
                              Height="24" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
                 <DockPanel Margin="0,0,0,6">
                     <Button x:Name="OffsiteDestBrowseButton" Content="" DockPanel.Dock="Right" ToolTip=""
@@ -1444,16 +1452,16 @@
                             Foreground="White" Background="#2A5C8A" BorderThickness="0" AutomationProperties.AutomationId="OffsiteDestBrowseButton"/>
                     <TextBox x:Name="OffsiteDestBox" AutomationProperties.AutomationId="OffsiteDestBox"
                              Height="24" VerticalContentAlignment="Center"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
                 <CheckBox x:Name="OffsiteEnabledBox" Content="" Margin="0,2,0,8" AutomationProperties.AutomationId="OffsiteEnabledBox" ToolTip=""
                           HorizontalAlignment="Left" Foreground="White"/>
-                <TextBlock x:Name="OffsiteIntervalLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="OffsiteIntervalLabel" Text="" Style="{StaticResource Set.Label}"/>
                 <DockPanel Margin="0,4,0,10">
                     <TextBox x:Name="OffsiteIntervalBox" AutomationProperties.AutomationId="OffsiteIntervalBox"
                              Width="90" Height="24" VerticalContentAlignment="Center"
                              Text="1440"
-                             Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                             />
                 </DockPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <Button x:Name="OffsiteApplyButton" Content="" ToolTip=""
@@ -1465,9 +1473,9 @@
                 </StackPanel>
                 <TextBlock x:Name="OffsiteStatusText" AutomationProperties.AutomationId="OffsiteStatusText"
                            TextWrapping="Wrap" Margin="0,0,0,8"
-                           Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                           Style="{StaticResource Set.Label}"/>
 
-                <TextBlock x:Name="BackupLogLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,6,0,4"/>
+                <TextBlock x:Name="BackupLogLabel" Text="" Style="{StaticResource Set.Label}" Margin="0,6,0,4"/>
                 <ListView x:Name="BackupLogList" AutomationProperties.AutomationId="BackupLogList" Height="120" Background="#0D1B2B" BorderBrush="#1F3A5F"
                           Foreground="White">
                     <ListView.View>
@@ -1481,7 +1489,7 @@
                     </ListView.View>
                 </ListView>
 
-                <TextBlock x:Name="VersionHeading" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,12,0,4"/>
+                <TextBlock x:Name="VersionHeading" Text="" Style="{StaticResource Set.Label}" Margin="0,12,0,4"/>
                 <WrapPanel Margin="0,0,0,6">
                     <Button x:Name="SnapshotSettingsButton" AutomationProperties.AutomationId="SnapshotSettingsButton"
                             Content="" Click="OnSnapshotSettingsClicked" Padding="12,5" ToolTip=""
@@ -1491,7 +1499,7 @@
                             Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
                 </WrapPanel>
                 <TextBlock x:Name="SettingsVersionStatusText" AutomationProperties.AutomationId="SettingsVersionStatusText"
-                           Margin="0,0,0,6" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                           Margin="0,0,0,6" Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                 <ListView x:Name="SettingsVersionList" AutomationProperties.AutomationId="SettingsVersionList"
                           Height="120" Background="#0D1B2B" BorderBrush="#1F3A5F" Foreground="White">
                     <ListView.View>
@@ -1510,90 +1518,90 @@
             <!-- System -->
                         <StackPanel x:Name="PageSystem" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageSystem">
-                <TextBlock x:Name="SystemTitle" Text="" FontSize="17" FontWeight="Bold" Margin="0,0,0,14"/>
+                <TextBlock x:Name="SystemTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,14"/>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="WebSectionTitle" Text="Web / API" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="WebIntroText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="WebSectionTitle" Text="Web / API" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="WebIntroText" Text="" Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                             <CheckBox x:Name="WebEnabledBox" AutomationProperties.AutomationId="WebEnabledBox" Content="" Foreground="{StaticResource Brand.TextDim}"/>
-                            <TextBlock x:Name="WebPortLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                            <TextBox x:Name="WebPortBox" AutomationProperties.AutomationId="WebPortBox" Width="72" Margin="6,0,0,0" Text="8080" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
+                            <TextBlock x:Name="WebPortLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Style="{StaticResource Set.Label}"/>
+                            <TextBox x:Name="WebPortBox" AutomationProperties.AutomationId="WebPortBox" Width="72" Margin="6,0,0,0" Text="8080"  Padding="4,2"/>
                             <CheckBox x:Name="WebAllowNoKeyBox" AutomationProperties.AutomationId="WebAllowNoKeyBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="16,0,0,0"/>
                             <Button x:Name="WebApplyButton" AutomationProperties.AutomationId="WebApplyButton" Content="" Click="OnApplyWebClicked" Padding="12,4" Margin="12,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0" ToolTip=""/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <CheckBox x:Name="WebAllowLanBox" AutomationProperties.AutomationId="WebAllowLanBox" Content="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="WebAllowLanHintText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="WebAllowLanHintText" Text="" Style="{StaticResource Set.Label}" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </StackPanel>
                         <TextBlock x:Name="WebAllowLanDeniedText" AutomationProperties.AutomationId="WebAllowLanDeniedText" Text="" Foreground="#FFCC66" FontSize="11" Margin="0,4,0,0" Visibility="Collapsed" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="WebServiceStatusText" AutomationProperties.AutomationId="WebServiceStatusText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="WebServiceStatusText" AutomationProperties.AutomationId="WebServiceStatusText" Text="" Style="{StaticResource Set.Label}" Margin="0,10,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="QctekSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="QctekIntroText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="QctekSectionTitle" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="QctekIntroText" Text="" Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                         <CheckBox x:Name="QctekEnabledBox" AutomationProperties.AutomationId="QctekEnabledBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="0,10,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock x:Name="QctekPortLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                            <TextBox x:Name="QctekPortBox" AutomationProperties.AutomationId="QctekPortBox" Width="72" Margin="6,0,0,0" Text="5170" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
-                            <TextBlock x:Name="QctekModelLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                            <ComboBox x:Name="QctekModelBox" AutomationProperties.AutomationId="QctekModelBox" Width="120" Margin="6,0,0,0" SelectedIndex="0" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73">
+                            <TextBlock x:Name="QctekPortLabel" Text="" VerticalAlignment="Center" Style="{StaticResource Set.Label}"/>
+                            <TextBox x:Name="QctekPortBox" AutomationProperties.AutomationId="QctekPortBox" Width="72" Margin="6,0,0,0" Text="5170"  Padding="4,2"/>
+                            <TextBlock x:Name="QctekModelLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Style="{StaticResource Set.Label}"/>
+                            <ComboBox x:Name="QctekModelBox" AutomationProperties.AutomationId="QctekModelBox" Width="120" Margin="6,0,0,0" SelectedIndex="0" >
                                 <ComboBoxItem Content="QC8001"/>
                                 <ComboBoxItem Content="NVR8000"/>
                             </ComboBox>
                             <Button x:Name="QctekApplyButton" AutomationProperties.AutomationId="QctekApplyButton" Content="" Click="OnApplyQctekClicked" Padding="12,4" Margin="12,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0" ToolTip=""/>
                         </StackPanel>
-                        <TextBlock x:Name="QctekModelDescText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="QctekStatusText" AutomationProperties.AutomationId="QctekStatusText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="QctekModelDescText" Text="" Style="{StaticResource Set.Label}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="QctekStatusText" AutomationProperties.AutomationId="QctekStatusText" Text="" Style="{StaticResource Set.Label}" Margin="0,10,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="NtpSectionTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="NtpIntroText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="NtpSectionTitle" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="NtpIntroText" Text="" Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                         <CheckBox x:Name="NtpEnabledBox" AutomationProperties.AutomationId="NtpEnabledBox" Content="" Foreground="{StaticResource Brand.TextDim}" Margin="0,10,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock x:Name="NtpUpstreamLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                            <TextBox x:Name="NtpServerBox" AutomationProperties.AutomationId="NtpServerBox" Width="240" Margin="6,0,0,0" Text="pool.ntp.org" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
-                            <TextBlock x:Name="NtpIntervalLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                            <TextBox x:Name="NtpIntervalBox" AutomationProperties.AutomationId="NtpIntervalBox" Width="52" Margin="6,0,0,0" Text="60" Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,2"/>
+                            <TextBlock x:Name="NtpUpstreamLabel" Text="" VerticalAlignment="Center" Style="{StaticResource Set.Label}"/>
+                            <TextBox x:Name="NtpServerBox" AutomationProperties.AutomationId="NtpServerBox" Width="240" Margin="6,0,0,0" Text="pool.ntp.org"  Padding="4,2"/>
+                            <TextBlock x:Name="NtpIntervalLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Style="{StaticResource Set.Label}"/>
+                            <TextBox x:Name="NtpIntervalBox" AutomationProperties.AutomationId="NtpIntervalBox" Width="52" Margin="6,0,0,0" Text="60"  Padding="4,2"/>
                             <Button x:Name="NtpApplyButton" AutomationProperties.AutomationId="NtpApplyButton" Content="" Click="OnApplyNtpClicked" Padding="12,4" Margin="12,0,0,0" Foreground="White" Background="#2A5C8A" BorderThickness="0" ToolTip=""/>
                             <Button x:Name="NtpSyncButton" AutomationProperties.AutomationId="NtpSyncButton" Content="" Click="OnNtpSyncClicked" Padding="12,4" Margin="8,0,0,0" Foreground="White" Background="#3A5A7A" BorderThickness="0" ToolTip=""/>
                         </StackPanel>
-                        <TextBlock x:Name="NtpHintText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="NtpStatusText" AutomationProperties.AutomationId="NtpStatusText" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="NtpHintText" Text="" Style="{StaticResource Set.Label}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="NtpStatusText" AutomationProperties.AutomationId="NtpStatusText" Text="" Style="{StaticResource Set.Label}" Margin="0,10,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="ConfigXferHeading" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="ConfigXferDesc" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ConfigXferHeading" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="ConfigXferDesc" Text="" Style="{StaticResource Set.Label}" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button x:Name="ConfigExportButton" AutomationProperties.AutomationId="ConfigExportButton" Content="" Click="OnConfigExportClicked" Padding="14,6" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
                             <Button x:Name="ConfigImportButton" AutomationProperties.AutomationId="ConfigImportButton" Content="" Click="OnConfigImportClicked" Padding="14,6" Margin="8,0,0,0" Foreground="White" Background="#5A6A82" BorderThickness="0"/>
-                            <TextBlock x:Name="ConfigXferStatus" AutomationProperties.AutomationId="ConfigXferStatus" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="ConfigXferStatus" AutomationProperties.AutomationId="ConfigXferStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <Border Background="#101B2E" BorderBrush="#243B5E" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+                <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
-                        <TextBlock x:Name="AboutTitle" Text="" FontSize="13" FontWeight="Bold" Foreground="#EBF3FF" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="AboutTitle" Text="" Style="{StaticResource Set.CardTitle}" Margin="0,0,0,8"/>
                         <TextBlock x:Name="AboutProduct" Text="HeliVMS" FontSize="16" FontWeight="SemiBold" Foreground="#EBF3FF"/>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <TextBlock x:Name="VersionCaptionLabel" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="VersionCaptionLabel" Text="" Style="{StaticResource Set.Label}" Margin="0,0,6,0"/>
                             <TextBlock x:Name="AboutVersion" Text="" Foreground="White" FontSize="11"/>
                         </StackPanel>
-                        <TextBlock x:Name="CopyrightText" Text="? 2025-2026 Soundbox Co., Ltd.  All rights reserved." Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="CopyrightText" Text="? 2025-2026 Soundbox Co., Ltd.  All rights reserved." Style="{StaticResource Set.Label}" Margin="0,8,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <CheckBox x:Name="AutoStartBox" AutomationProperties.AutomationId="AutoStartBox" Content="" Foreground="{StaticResource Brand.TextDim}" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged"/>
-                            <TextBlock x:Name="AutoStartHint" Text="" Foreground="{StaticResource Brand.TextDim}" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="AutoStartHint" Text="" Style="{StaticResource Set.Label}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
