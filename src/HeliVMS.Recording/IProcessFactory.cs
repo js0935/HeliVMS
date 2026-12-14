@@ -108,7 +108,10 @@ public sealed class DefaultProcessFactory : IProcessFactory
             {
                 if (!_proc.HasExited)
                 {
-                    _proc.Kill();
+                    // 連子行程一起砍：PATH 上的 ffmpeg 常常是 shim（包裝 .exe），真正的
+                    // ffmpeg 是它的子行程。只砍 shim 會留下還開著輸出檔的孤兒——收尾改名
+                    // 因此失敗、最後一段留在 .tmp（實測 2026-12-14 21:56 關機）。
+                    _proc.Kill(entireProcessTree: true);
                 }
             }
             catch

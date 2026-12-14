@@ -250,7 +250,9 @@ internal sealed class LiveRunSync
 
                 while (pending.HasComplete)
                 {
-                    var rawKa = pending.Peek.Length >= QctekLiveSession.KeepAliveLength ? pending.Peek[..QctekLiveSession.KeepAliveLength].ToArray() : Array.Empty<byte>();
+                    // Peek 是 span：直接傳給記錄器，不要再切一份陣列（每個 keepalive 都配一次
+                    // 長度 256 的 byte[]，25 路就是每秒幾十 KB 的垃圾）。
+                    var rawKa = pending.Peek;
                     if (!pending.TryParseNext(out var subStream, out var bits))
                     {
                         // 運行時實錄：QCC 把 ALARM_HELLO（警報心跳，NEMO 框）發到與
@@ -1158,7 +1160,7 @@ internal sealed class LiveRunSync
     }
 
 
-    private void LogRawKeepAliveIfChanged(byte[] raw, int subStream, bool[] bits)
+    private void LogRawKeepAliveIfChanged(ReadOnlySpan<byte> raw, int subStream, bool[] bits)
     {
         if (raw.Length < QctekLiveSession.KeepAliveLength) return;
         var hash = 17;
@@ -1166,7 +1168,7 @@ internal sealed class LiveRunSync
         if (_rawKeepAliveLogged && hash == _lastRawKeepAliveHash) return;
         _rawKeepAliveLogged = true;
         _lastRawKeepAliveHash = hash;
-        var bitmapHex = Convert.ToHexString(raw, 0x10, 16);
+        var bitmapHex = Convert.ToHexString(raw.Slice(0x10, 16));
         var on = 0;
         for (var i = 0; i < bits.Length && i < _channels.Length; i++) if (bits[i]) on++;
         Log($"LIVE：keepalive 原始位圖（{_remote}）sub={subStream} on={on} hash={hash} bmap16={bitmapHex}");

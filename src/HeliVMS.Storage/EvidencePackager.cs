@@ -287,10 +287,11 @@ public static class EvidencePackager
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
         var plain = File.ReadAllBytes(zipPath);
 
-        var cipher = new byte[plain.Length];
+        // 就地加密（AesGcm 允許 plaintext 與 ciphertext 重疊）：證據包裡是影片，動輒幾百 MB，
+        // 另外配一份同尺寸的緩衝等於峰值記憶體兩倍。格式完全不變。
         var tag = new byte[16];
         using var gcm = new AesGcm(key, TagSize);
-        gcm.Encrypt(nonce, plain, cipher, tag);
+        gcm.Encrypt(nonce, plain, plain, tag);
 
         using var fs = File.Create(outputPath);
         fs.Write(System.Text.Encoding.ASCII.GetBytes(Magic));
@@ -298,7 +299,7 @@ public static class EvidencePackager
         fs.Write(salt);
         fs.Write(nonce);
         fs.Write(tag);
-        fs.Write(cipher);
+        fs.Write(plain);
     }
 
     private static Stream? OpenPackage(string path, string? password, List<string> failures)
