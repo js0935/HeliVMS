@@ -302,6 +302,57 @@ public partial class SettingsWindow : Window
         SettingsNav.SelectedIndex = 0;
     }
 
+    /// <summary>
+    /// 開發用：切到左側導覽的第 <paramref name="index"/> 個項目（索引就是
+    /// <c>SettingsNav.Items</c> 的位置，群組標題也算一格）。
+    /// </summary>
+    /// <remarks>
+    /// 只為了 <c>--snapshot-settings &lt;png&gt; &lt;index&gt;</c>：設定中心每一頁的長相
+    /// 只能從程式內部渲染（WPF 走 DirectX，外部擷取全黑），要逐頁對照就需要能指定頁面。
+    /// </remarks>
+    public void SelectNavIndex(int index)
+    {
+        if (SettingsNav is not null && index >= 0 && index < SettingsNav.Items.Count)
+        {
+            SettingsNav.SelectedIndex = index;
+        }
+    }
+
+    /// <summary>
+    /// 開發用：把內容區捲到指定比例（0＝頂端、1＝底部）。
+    /// </summary>
+    /// <remarks>
+    /// 一頁的內容常常比視窗高，截圖只看得到第一屏——「下面那幾張卡片長什麼樣」同樣是
+    /// 這次改版要確認的事，所以讓 <c>--snapshot-settings</c> 能多帶一個捲動比例。
+    /// </remarks>
+    public void ScrollContentTo(double fraction)
+    {
+        if (SettingsContentScroll is null)
+        {
+            return;
+        }
+
+        SettingsContentScroll.UpdateLayout();
+        var max = SettingsContentScroll.ScrollableHeight;
+        if (max <= 0)
+        {
+            return;
+        }
+
+        var target = Math.Clamp(fraction, 0d, 1d) * max;
+        SettingsContentScroll.ScrollToVerticalOffset(target);
+        SettingsContentScroll.UpdateLayout();
+    }
+
+    /// <summary>
+    /// 開發用：切到 IO 頁的第 <paramref name="page"/> 個子頁（0＝DI、1＝DO、2＝管理設備）。
+    /// </summary>
+    /// <remarks>
+    /// IO 頁把「接點清單」與「管理設備」拆成不同子頁，而截圖工具只能選左側導覽；
+    /// 少了這個入口，管理設備那兩張表單（新增接點／新增模組）改完後沒有任何辦法目視確認。
+    /// </remarks>
+    public void SelectIoSubPage(int page) => ShowIoSubPage(page);
+
     /// <summary>填入「關於」頁的版本與儲存路徑資訊。</summary>
     private void FillAbout()
     {
@@ -400,6 +451,7 @@ public partial class SettingsWindow : Window
         GeneralLocaleSectionTitle.Text = Localizer.T("Settings.GeneralLocaleSection");
         GeneralDecodeSectionTitle.Text = Localizer.T("Settings.GeneralDecodeSection");
         GeneralShareSectionTitle.Text = Localizer.T("Settings.GeneralShareSection");
+        OskRowLabel.Text = Localizer.T("Settings.OskRowLabel");
         VersionLabel.Text = Localizer.T("Settings.VersionLabel");
         DataRootLabel.Text = Localizer.T("Settings.DataRootLabel");
         RecordingsRootLabel.Text = Localizer.T("Settings.RecordingsRootLabel");
@@ -409,6 +461,7 @@ public partial class SettingsWindow : Window
         ShareEnabledBox.Content = Localizer.T("Settings.ShareEnabled");
         SharePortLabel.Text = Localizer.T("Settings.SharePortLabel");
         ShareBaseUrlLabel.Text = Localizer.T("Settings.ShareBaseUrlLabel");
+        ShareBaseUrlHint.Text = Localizer.T("Settings.ShareBaseUrlHint");
         ShareApplyButton.Content = Localizer.T("Settings.Apply");
         ShareApplyButton.ToolTip = Localizer.T("Settings.ShareApplyTip");
         OskToggleCheck.Content = Localizer.T("Settings.OskToggle");
@@ -418,7 +471,6 @@ public partial class SettingsWindow : Window
         ((ComboBoxItem)LangCombo.Items[0]).Content = Localizer.T("Settings.LangZhHant");
         ((ComboBoxItem)LangCombo.Items[1]).Content = Localizer.T("Settings.LangZhHans");
         ((ComboBoxItem)LangCombo.Items[2]).Content = Localizer.T("Settings.LangEn");
-        HwAccelLabel.Text = Localizer.T("Settings.HwAccel");
         HwAccelLabel.Text = Localizer.T("Settings.HwAccel");
         HwAccelHintText.Text = Localizer.T("Settings.HwAccelHint");
 
@@ -449,6 +501,8 @@ public partial class SettingsWindow : Window
         NtpIntroText.Text = Localizer.T("Settings.NtpIntroText");
         NtpEnabledBox.Content = Localizer.T("Settings.NtpEnabled");
         NtpUpstreamLabel.Text = Localizer.T("Settings.NtpServerLabel");
+        NtpApplyButton.Content = Localizer.T("Settings.Apply");
+        NtpApplyButton.ToolTip = Localizer.T("Settings.NtpApplyTip");
         NtpSyncButton.Content = Localizer.T("Settings.NtpSyncNow");
         NtpSyncButton.ToolTip = Localizer.T("Settings.NtpSyncTip");
 
@@ -456,6 +510,14 @@ public partial class SettingsWindow : Window
         // 儲存
         StorageTitle.Text = Localizer.T("Settings.StorageTitle");
         RecordingsDiskLabel.Text = Localizer.T("Settings.RecordingsDiskLabel");
+        RecordingsDiskPickLabel.Text = Localizer.T("Settings.RecordingsDiskPickLabel");
+        CapacitySectionTitle.Text = Localizer.T("Settings.SectionCapacityTitle");
+        RetentionSectionTitle.Text = Localizer.T("Settings.SectionRetentionTitle");
+        UsageSectionTitle.Text = Localizer.T("Settings.SectionUsageTitle");
+        ImportSectionTitle.Text = Localizer.T("Settings.SectionImportTitle");
+        HourlyMergeLabel.Text = Localizer.T("Settings.HourlyMergeRowLabel");
+        RemainingRecordLabel.Text = Localizer.T("Settings.RemainingRecordLabel");
+        PlanRaidLabel.Text = Localizer.T("Settings.PlanRaidLabel");
         ApplyRecordingsDiskButton.Content = Localizer.T("Settings.Apply");
         ApplyRecordingsDiskButton.ToolTip = Localizer.T("Settings.RecordingsDiskApplyTip");
         AddRecordingsDiskButton.Content = Localizer.T("Settings.AddDisk");
@@ -521,16 +583,30 @@ public partial class SettingsWindow : Window
         // 裝置與頻道
         DevicesTitle.Text = Localizer.T("Settings.DevicesTitle");
         DevicesDesc.Text = Localizer.T("Settings.DevicesDesc");
-        OpenCameraManagerButton.Content = Localizer.T("Settings.OpenCameras");
+        DeviceEntriesSectionTitle.Text = Localizer.T("Settings.DeviceEntriesSectionTitle");
+        DeviceCountsSectionTitle.Text = Localizer.T("Settings.DeviceCountsSectionTitle");
+        // 列標籤是視窗名稱、說明是那顆按鈕會開什麼；按鈕本身只寫「開啟」，
+        // 三列排在一起才不會是三個一模一樣的字。
+        OpenCameraManagerLabel.Text = Localizer.T("Settings.OpenCameras");
+        OpenCameraManagerDesc.Text = Localizer.T("Settings.OpenCameraDesc");
+        OpenCameraManagerButton.Content = Localizer.T("Settings.OpenEntry");
         OpenCameraManagerButton.ToolTip = Localizer.T("Settings.OpenCameraTip");
-        OpenChannelManagerButton.Content = Localizer.T("Settings.OpenChannels");
+        OpenChannelManagerLabel.Text = Localizer.T("Settings.OpenChannels");
+        OpenChannelManagerDesc.Text = Localizer.T("Settings.OpenChannelDesc");
+        OpenChannelManagerButton.Content = Localizer.T("Settings.OpenEntry");
         OpenChannelManagerButton.ToolTip = Localizer.T("Settings.OpenChannelTip");
-        OpenMonitorGroupsButton.Content = Localizer.T("Settings.OpenMonitorGroups");
+        OpenMonitorGroupsLabel.Text = Localizer.T("Settings.OpenMonitorGroups");
+        OpenMonitorGroupsDesc.Text = Localizer.T("Settings.OpenMonitorGroupsDesc");
+        OpenMonitorGroupsButton.Content = Localizer.T("Settings.OpenEntry");
         OpenMonitorGroupsButton.ToolTip = Localizer.T("Settings.OpenMonitorGroupsTip");
 
         // 授權
         LicenseTitle.Text = Localizer.T("Settings.LicenseTitle");
         LicenseStatusLabel.Text = Localizer.T("Settings.LicenseStatusLabel");
+        LicenseStatusSectionTitle.Text = Localizer.T("Settings.LicenseStatusSectionTitle");
+        LicenseSeatsLabel.Text = Localizer.T("Settings.LicenseSeatsLabel");
+        LicenseMachineLabel.Text = Localizer.T("Settings.LicenseMachineLabel");
+        LicenseApplySectionTitle.Text = Localizer.T("Settings.LicenseApplySectionTitle");
         LicenseStep1.Text = Localizer.T("Settings.LicenseStep1");
         CopyMachineButton.Content = Localizer.T("Settings.CopyMachine");
         CopyMachineButton.ToolTip = Localizer.T("Settings.CopyMachineTip");
@@ -543,6 +619,7 @@ public partial class SettingsWindow : Window
         // 功能
         LaunchTitle.Text = Localizer.T("Settings.LaunchTitle");
         LaunchDesc.Text = Localizer.T("Settings.LaunchDesc");
+        QuickLaunchSectionTitle.Text = Localizer.T("Settings.SectionQuickLaunch");
         LaunchPlaybackButton.Content = Localizer.T("Settings.LaunchPlayback");
         LaunchPlaybackButton.ToolTip = Localizer.T("Settings.LaunchPlaybackTip");
         LaunchEventsButton.Content = Localizer.T("Settings.LaunchEvents");
@@ -632,6 +709,13 @@ public partial class SettingsWindow : Window
         // 通知
         NotifyTitle.Text = Localizer.T("Settings.NotifyTitle");
         NotifyDesc.Text = Localizer.T("Settings.NotifyDesc");
+        NotifyChannelsSectionTitle.Text = Localizer.T("Settings.SectionNotifyChannels");
+        NotifySmtpSectionTitle.Text = Localizer.T("Settings.SectionSmtp");
+        NotifyQuietSectionTitle.Text = Localizer.T("Settings.SectionQuietHours");
+        NotifyMqttSectionTitle.Text = Localizer.T("Settings.SectionMqtt");
+        NotifyPushSectionTitle.Text = Localizer.T("Settings.SectionPush");
+        NotifySnmpSectionTitle.Text = Localizer.T("Settings.SectionSnmp");
+        NotifyTeamPlusSectionTitle.Text = Localizer.T("Settings.SectionTeamPlus");
         NotifyEnabledBox.Content = Localizer.T("Settings.NotifyEnabled");
         NotifyWebhookLabel.Text = Localizer.T("Settings.NotifyWebhookLabel");
         NotifySmtpEnabledBox.Content = Localizer.T("Settings.NotifySmtpEnabled");
@@ -671,6 +755,18 @@ public partial class SettingsWindow : Window
         // 規則
         RulesTitle.Text = Localizer.T("Settings.RulesTitle");
         RulesDesc.Text = Localizer.T("Settings.RulesDesc");
+        RuleSectionNew.Text = Localizer.T("Settings.RuleSectionNew");
+        RuleSectionList.Text = Localizer.T("Settings.RuleSectionList");
+        RuleNotifyLabel.Text = Localizer.T("Settings.RuleNotifyLabel");
+        RuleNameLabel.Text = Localizer.T("Settings.RuleNameLabel");
+        RuleEventTypeLabel.Text = Localizer.T("Settings.RuleEventTypeLabel");
+        RuleChannelFilterLabel.Text = Localizer.T("Settings.RuleChannelFilterLabel");
+        RuleKeywordLabel.Text = Localizer.T("Settings.RuleKeywordLabel");
+        RuleMatchTypesLabel.Text = Localizer.T("Settings.RuleMatchTypesLabel");
+        RuleFrameMinutesLabel.Text = Localizer.T("Settings.RuleFrameMinutesLabel");
+        RuleMinutesSuffix.Text = Localizer.T("Settings.RuleMinutesSuffix");
+        RuleSmartLabel.Text = Localizer.T("Settings.RuleSmartLabel");
+        RuleMinEventsLabel.Text = Localizer.T("Settings.RuleMinEventsLabel");
         RuleNameBox.ToolTip = Localizer.T("Settings.RuleNameTip");
         RuleEventTypeBox.ToolTip = Localizer.T("Settings.RuleEventTypeTip");
         RuleKeywordBox.ToolTip = Localizer.T("Settings.RuleKeywordTip");
@@ -679,7 +775,6 @@ public partial class SettingsWindow : Window
         RuleMatchTypesBox.ToolTip = Localizer.T("Settings.RuleMatchTypesTip");
         RuleFrameMinutesBox.ToolTip = Localizer.T("Settings.RuleFrameMinutesTip");
         RuleMinEventsBox.ToolTip = Localizer.T("Settings.RuleMinEventsTip");
-        RuleSmartLabel.Text = Localizer.T("Settings.RuleSmartLabel");
         RuleChannelLabel.Text = Localizer.T("Settings.RuleChannelLabel");
         RuleChannelWebhookBox.Content = Localizer.T("Settings.Webhook");
         RuleChannelWebhookBox.ToolTip = Localizer.T("Settings.WebhookTip");
@@ -764,6 +859,7 @@ public partial class SettingsWindow : Window
         IoAddChannelButton.ToolTip = Localizer.T("Settings.IoAddChannelTip");
         IoChannelHint.Text = Localizer.T("Settings.IoChannelHint");
         IoColChannelName.Header = Localizer.T("Settings.IoColChannelName");
+        IoColIndex.Header = Localizer.T("Settings.IoColIndex");
         IoColChannelEnabled.Header = Localizer.T("Settings.IoColChannelEnabled");
         IoColDebounce.Header = Localizer.T("Settings.IoColDebounce");
         IoColCamera.Header = Localizer.T("Settings.IoColCamera");
@@ -810,17 +906,30 @@ public partial class SettingsWindow : Window
 
         // 地圖
         MapTitle.Text = Localizer.T("Settings.MapTitle");
-        MapDesc.Text = Localizer.T("Settings.MapDesc");
-        MapDesc2.Text = Localizer.T("Settings.MapDesc2");
-        MapTitle.Text = Localizer.T("Settings.MapTitle");
+        MapSectionEditorTitle.Text = Localizer.T("Settings.MapSectionEditor");
+        MapEditorLabel.Text = Localizer.T("Settings.MapEditorLabel");
         MapDesc.Text = Localizer.T("Settings.MapDesc");
         MapOpenEditorButton.Content = Localizer.T("Settings.MapOpenEditor");
         MapOpenEditorButton.ToolTip = Localizer.T("Settings.MapOpenEditorTip");
         MapDesc2.Text = Localizer.T("Settings.MapDesc2");
+        MapListSectionTitle.Text = Localizer.T("Settings.MapListSectionTitle");
+        MapPathLabel.Text = string.Format(
+            CultureInfo.CurrentCulture,
+            Localizer.T("Settings.MapPathText"),
+            Path.Combine(_dataRoot, "maps"));
 
         // 身份與權限
         UsersTitle.Text = Localizer.T("Settings.UsersTitle");
         UsersDesc.Text = Localizer.T("Settings.UsersDesc");
+        AuthPolicySectionTitle.Text = Localizer.T("Settings.SectionAuthPolicy");
+        UserNameLabel.Text = Localizer.T("Settings.UserNameLabel");
+        UserPasswordLabel.Text = Localizer.T("Settings.UserPasswordLabel");
+        UserRoleLabel.Text = Localizer.T("Settings.UserRoleLabel");
+        EntNameLabel.Text = Localizer.T("Settings.EntNameLabel");
+        EntKindLabel.Text = Localizer.T("Settings.EntKindLabel");
+        EntIssuerLabel.Text = Localizer.T("Settings.EntIssuerLabel");
+        EntAudienceLabel.Text = Localizer.T("Settings.EntAudienceLabel");
+        EntDefaultRoleLabel.Text = Localizer.T("Settings.EntDefaultRoleLabel");
         AuthEnabledBox.Content = Localizer.T("Settings.AuthEnabled");
         AuthThresholdLabel.Text = Localizer.T("Settings.AuthThresholdLabel");
         AuthLockLabel.Text = Localizer.T("Settings.AuthLockLabel");
@@ -865,18 +974,23 @@ public partial class SettingsWindow : Window
         // 備份與異地
         BackupTitle.Text = Localizer.T("Settings.BackupTitle");
         BackupDesc.Text = Localizer.T("Settings.BackupDesc");
+        BackupSectionTitle.Text = Localizer.T("Settings.BackupSectionTitle");
         BackupEnabledBox.Content = Localizer.T("Settings.BackupEnabled");
         BackupEnabledBox.ToolTip = Localizer.T("Settings.BackupEnabledTip");
         BackupTargetLabel.Text = Localizer.T("Settings.BackupTargetLabel");
         BackupBrowseButton.Content = Localizer.T("Settings.BrowseEllipsis");
         BackupBrowseButton.ToolTip = Localizer.T("Settings.BackupBrowseTip");
+        BackupIntervalRowLabel.Text = Localizer.T("Settings.BackupIntervalRowLabel");
         BackupIntervalLabel.Text = Localizer.T("Settings.BackupIntervalLabel");
+        OffsiteSourceLabel.Text = Localizer.T("Settings.OffsiteSourceLabel");
+        OffsiteDestLabel.Text = Localizer.T("Settings.OffsiteDestLabel");
         OffsiteIntervalLabel.Text = Localizer.T("Settings.OffsiteIntervalLabel");
         ApplyBackupButton.Content = Localizer.T("Settings.BackupApply");
         ApplyBackupButton.ToolTip = Localizer.T("Settings.BackupSaveTip");
         BackupNowButton.Content = Localizer.T("Settings.BackupNow");
         BackupNowButton.ToolTip = Localizer.T("Settings.BackupNowTip");
         OffsiteHeading.Text = Localizer.T("Settings.OffsiteHeading");
+        OffsiteSectionHint.Text = Localizer.T("Settings.OffsiteSectionHint");
         OffsiteSourceBrowseButton.Content = Localizer.T("Settings.SourceEllipsis");
         OffsiteSourceBrowseButton.ToolTip = Localizer.T("Settings.OffsiteSourceTip");
         OffsiteDestBrowseButton.Content = Localizer.T("Settings.TargetEllipsis");
@@ -1025,6 +1139,70 @@ public partial class SettingsWindow : Window
         PageUsers.Visibility = visible == Localizer.T("Settings.NavUsers") ? Visibility.Visible : Visibility.Collapsed;
         PageBackup.Visibility = visible == Localizer.T("Settings.NavBackup") ? Visibility.Visible : Visibility.Collapsed;
         PageSystem.Visibility = visible == Localizer.T("Settings.SystemTitle") ? Visibility.Visible : Visibility.Collapsed;
+
+        // 裝置規模在切到該頁時重算：操作員剛在管理視窗加完攝影機、切回來看的就是現在的數字。
+        if (PageDevices.Visibility == Visibility.Visible)
+        {
+            ReloadDeviceCounts();
+        }
+
+        // 地圖清單同理：在編輯器裡新增或刪除地圖後切回設定中心就會反映。
+        if (PageMap.Visibility == Visibility.Visible)
+        {
+            ReloadMapList();
+        }
+    }
+
+    /// <summary>列出目前資料庫裡的地圖數量與名稱；沒有地圖時說「尚未建立」而不是空白。</summary>
+    private void ReloadMapList()
+    {
+        try
+        {
+            var maps = _maps.ListMaps();
+            MapListText.Text = maps.Count == 0
+                ? Localizer.T("Settings.MapListEmpty")
+                : string.Format(
+                    CultureInfo.CurrentCulture,
+                    Localizer.T("Settings.MapListText"),
+                    maps.Count,
+                    string.Join("、", maps.Select(m => m.Name)));
+        }
+        catch (Exception ex)
+        {
+            MapListText.Text = "—";
+            BoundedFileLog.Append(
+                Path.Combine(Path.GetTempPath(), "helivms-settings.log"),
+                $"{DateTime.Now:O} map-list {ex.GetType().Name}: {ex.Message}{Environment.NewLine}",
+                256 * 1024);
+        }
+    }
+
+    /// <summary>
+    /// 更新「目前規模」那一行（攝影機／頻道／監看群組各幾個）。
+    /// 讀取失敗時顯示破折號而不是 0：0 台攝影機和讀不到索引是兩件事。
+    /// </summary>
+    private void ReloadDeviceCounts()
+    {
+        try
+        {
+            var devices = _devices.List().Count;
+            var channels = _channels.List().Count;
+            var groups = new ChannelGroupRepository(_store).List().Count;
+            DeviceCountsText.Text = string.Format(
+                CultureInfo.CurrentCulture,
+                Localizer.T("Settings.DeviceCountsText"),
+                devices, channels, groups);
+        }
+        catch (Exception ex)
+        {
+            // 這一頁只是顯示數字；讀不到索引就寫破折號，並在診斷日誌留一行，
+            // 免得「0 台攝影機」被當成真的沒有攝影機。
+            DeviceCountsText.Text = "—";
+            BoundedFileLog.Append(
+                Path.Combine(Path.GetTempPath(), "helivms-settings.log"),
+                $"{DateTime.Now:O} device-counts {ex.GetType().Name}: {ex.Message}{Environment.NewLine}",
+                256 * 1024);
+        }
     }
 
     /// <summary>從設定中心開啟攝影機管理（與主視窗共用同一顆視窗；僅 admin）。</summary>

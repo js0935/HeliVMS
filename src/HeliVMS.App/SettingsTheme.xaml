@@ -60,6 +60,22 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
+    <!-- 兩欄式表單列：左邊標籤固定 150、右邊值吃滿（現代設定頁的長相） -->
+    <Style x:Key="Set.RowLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{StaticResource Set.TextDim}" />
+        <Setter Property="Margin" Value="0,0,0,14" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="Set.RowValue" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{StaticResource Set.Text}" />
+        <Setter Property="Margin" Value="0,0,0,14" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
     <Style x:Key="Set.Value" TargetType="TextBlock">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Foreground" Value="{StaticResource Set.Text}" />
@@ -232,6 +248,24 @@
         </Setter>
     </Style>
 
+    <!-- 次要按鈕：中性表面、細邊框。設定頁上「套用」以外的動作都用它，
+         讓一眼看過去的重點只剩真正會改變設定的那顆。 -->
+    <Style x:Key="Set.SecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{StaticResource Set.SurfaceAlt}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Set.BorderStrong}" />
+    </Style>
+
+    <!-- 磚狀按鈕：功能頁那一排入口。固定 104x40，文字過長就省略（入口名稱本來就短）。 -->
+    <Style x:Key="Set.TileButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Width" Value="104" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Margin" Value="0,0,8,8" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Background" Value="{StaticResource Set.SurfaceAlt}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Set.BorderStrong}" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
     <Style x:Key="Set.PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{StaticResource Set.Accent}" />
         <Setter Property="BorderBrush" Value="{StaticResource Set.Accent}" />
@@ -241,6 +275,13 @@
     <Style x:Key="Set.DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{StaticResource Set.Danger}" />
         <Setter Property="BorderBrush" Value="{StaticResource Set.Danger}" />
+    </Style>
+
+    <!-- 正向動作（繼電器 ON、送出測試）：語意與 Primary 不同，顏色也不該一樣，
+         否則「藍色按鈕」在這一頁代表什麼就說不準了。 -->
+    <Style x:Key="Set.SuccessButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="#2A7F6E" />
+        <Setter Property="BorderBrush" Value="#2A7F6E" />
     </Style>
 
     <Style x:Key="Set.CloseButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -270,33 +311,112 @@
 
     <Style TargetType="ScrollBar">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Width" Value="10" />
+        <!-- One template for both orientations, and the thickness only on the axis the bar
+             runs along. The old style fixed Width=10 and hardcoded a reversed vertical
+             track, so a horizontal bar would have been 10 px wide — present, unusable and
+             invisible. -->
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollBar">
                     <Grid Background="Transparent">
-                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                        <Track x:Name="PART_Track" IsDirectionReversed="False"
+                               Orientation="{Binding Orientation, RelativeSource={RelativeSource TemplatedParent}}">
                             <Track.Thumb>
                                 <Thumb>
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#2A4468" CornerRadius="3" Margin="2,0" />
+                                            <Border Background="#2A4468" CornerRadius="3" Margin="2" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
                             </Track.Thumb>
                         </Track>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Vertical">
+                            <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="True" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Vertical">
+                <Setter Property="Width" Value="10" />
+            </Trigger>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Height" Value="10" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ── 表格 ───────────────────────────────────────────────────────── -->
+    <!-- GridView 的預設列在深色底上像一條條白線，而且列高只有 20px 左右——資料一多
+         看起來像舊版 MFC 的清單。設定頁只用一種表格長相：細邊框、表頭 32px 半粗體、
+         資料列 30px、選取整列變色。 -->
+    <Style x:Key="Set.Table" TargetType="ListView" BasedOn="{StaticResource {x:Type ListView}}">
+        <Setter Property="Background" Value="{StaticResource Set.SurfaceAlt}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Set.Border}" />
+        <Setter Property="Foreground" Value="{StaticResource Set.Text}" />
+        <!-- Columns must fit the content column. Setting
+             ScrollViewer.HorizontalScrollBarVisibility to Auto (and then to Visible) made no
+             difference: the ListView's scroll host never reports a horizontal extent, so a
+             GridView wider than the card simply loses its last columns behind the edge.
+             Measured 2026-12-15 in the 1128x753 settings window: 8 columns totalling 890 px
+             inside a 737 px card clipped "通道" and "啟用" with no scrollbar anywhere. The
+             rule table now totals ~714 px; keep new columns inside that budget. -->
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+                    <Setter Property="MinHeight" Value="30" />
+                    <Setter Property="Padding" Value="4,0" />
+                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Set.TableHeader" TargetType="GridViewColumnHeader">
+        <Setter Property="Background" Value="#14263F" />
+        <Setter Property="Foreground" Value="{StaticResource Set.TextDim}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Set.Border}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <!-- 自己畫表頭：Windows 預設樣板的欄位分隔線是淺灰色 (233,233,233)，
+             在深色表格裡會變成一條刺眼的垂直亮線（每個欄位邊界一條，最後一欄右側
+             還會多畫一條沒有標題的線，看起來像多了一欄）。這裡只留一條底線。 -->
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridViewColumnHeader">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <!-- GridView 會在最後補一個「填充」表頭，寬度吃掉剩下的空間；它會畫出一條
+                 沒有標題的直線，看起來像多了一欄空欄位。 -->
+            <Trigger Property="Role" Value="Padding">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- ── 左側導覽 ───────────────────────────────────────────────────── -->
     <Style x:Key="Set.NavGroup" TargetType="ListBoxItem">
         <Setter Property="IsEnabled" Value="False" />
         <Setter Property="Focusable" Value="False" />
-        <Setter Property="Padding" Value="12,16,12,6" />
+        <Setter Property="Padding" Value="12,14,12,4" />
         <Setter Property="Foreground" Value="{StaticResource Set.TextFaint}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -310,10 +430,10 @@
     </Style>
 
     <Style x:Key="Set.NavItem" TargetType="ListBoxItem">
-        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="Padding" Value="12,8" />
         <Setter Property="Margin" Value="0,1" />
         <Setter Property="Foreground" Value="{StaticResource Set.Text}" />
-        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>

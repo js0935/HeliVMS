@@ -43,14 +43,19 @@ public sealed class UiWiringContractTests
         "GotFocus", "LostFocus", "SizeChanged", "Loaded", "Unloaded", "Closing",
     ];
 
-    /// <summary>視窗清單（排除 App.xaml，它是資源字典不是視窗）。</summary>
+    /// <summary>視窗清單（資源字典不是視窗，沒有視窗層級的事件接線）。</summary>
+    /// <remarks>
+    /// <c>SettingsTheme.xaml</c> 只放樣式，它裡面的 <c>ToggleButton</c> 是 ComboBox 的樣板零件
+    /// （IsChecked 綁 IsDropDownOpen），沒有也不需要 Click；把它當成視窗掃，這三條契約都會紅。
+    /// </remarks>
     private static IEnumerable<(string Xaml, string Code)> WindowSources()
     {
         var dir = Path.Combine(SourceContract.RepoRoot(), "src", "HeliVMS.App");
         foreach (var xaml in Directory.EnumerateFiles(dir, "*.xaml").OrderBy(p => p, StringComparer.Ordinal))
         {
             var name = Path.GetFileName(xaml);
-            if (name == "App.xaml")
+            if (name == "App.xaml" ||
+                File.ReadAllText(xaml).Contains("<ResourceDictionary", StringComparison.Ordinal))
             {
                 continue;
             }

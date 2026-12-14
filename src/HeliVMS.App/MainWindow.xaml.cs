@@ -4306,7 +4306,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// 程式內部用 <see cref="RenderTargetBitmap"/> 畫一次。用法：
     /// <c>HeliVMS.App.exe --snapshot-settings C:\temp\settings.png</c>。
     /// </remarks>
-    public void SnapshotSettingsTo(string path)
+    public void SnapshotSettingsTo(string path, int navIndex = 0, double scroll = 0d, int ioSubPage = -1)
     {
         OpenSettingsWindow();
 
@@ -4318,6 +4318,15 @@ public partial class MainWindow : Window, IWallDisplayOptions
             {
                 if (_children.TryGetValue(nameof(SettingsWindow), out var child) && child is SettingsWindow window)
                 {
+                    window.SelectNavIndex(navIndex);
+                    window.UpdateLayout();
+                    if (ioSubPage >= 0)
+                    {
+                        window.SelectIoSubPage(ioSubPage);
+                        window.UpdateLayout();
+                    }
+
+                    window.ScrollContentTo(scroll);
                     window.UpdateLayout();
                     var width = (int)Math.Max(1, window.ActualWidth);
                     var height = (int)Math.Max(1, window.ActualHeight);

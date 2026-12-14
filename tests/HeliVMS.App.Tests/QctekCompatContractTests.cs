@@ -28,11 +28,13 @@ public sealed class QctekCompatContractTests
         // 設定頁後來整併：警報 CMS 的三個欄位不再是本頁的輸入框（警報回報設定
         // 改由設定儲存值直接套用，狀態併進 QctekStatusText——見 OnApplyQctekClicked
         // 的「alarm status merged」三處），所以這裡只鎖本頁真的存在的欄位。
+        // QctekModelBox／QctekModelDescText 曾在清單裡，但沒有任何程式讀過它們
+        // （沒有機型設定這件事），只是一個按了也不會生效的下拉選單——已移除，
+        // 不再要求它存在。
         foreach (var element in new[]
                  {
                      "QctekSectionTitle", "QctekIntroText", "QctekEnabledBox", "QctekPortBox",
                      "QctekApplyButton", "QctekStatusText",
-                     "QctekModelBox", "QctekModelDescText",
                  })
         {
             Assert.Contains($"x:Name=\"{element}\"", xaml);

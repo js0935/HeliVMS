@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -111,7 +112,30 @@ public partial class App : Application
             var shotIndex = Array.FindIndex(e.Args, a => string.Equals(a, "--snapshot-settings", StringComparison.OrdinalIgnoreCase));
             if (shotIndex >= 0 && shotIndex + 1 < e.Args.Length)
             {
-                main.SnapshotSettingsTo(e.Args[shotIndex + 1]);
+                var navIndex = 0;
+                if (shotIndex + 2 < e.Args.Length && int.TryParse(e.Args[shotIndex + 2], out var parsed))
+                {
+                    navIndex = parsed;
+                }
+
+                // 第三個參數是內容區的捲動比例（0＝頂端、1＝底部），
+                // 一頁比視窗高時用它確認下面幾張卡片。
+                var scroll = 0d;
+                if (shotIndex + 3 < e.Args.Length &&
+                    double.TryParse(e.Args[shotIndex + 3], NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedScroll))
+                {
+                    scroll = parsedScroll;
+                }
+
+                // 第五個參數是 IO 頁的子頁（0＝DI、1＝DO、2＝管理設備）。IO 頁把三件事
+                // 分成三個子頁，只截第一屏永遠看不到「管理設備」那兩張表單。
+                var ioSubPage = -1;
+                if (shotIndex + 4 < e.Args.Length && int.TryParse(e.Args[shotIndex + 4], out var parsedIo))
+                {
+                    ioSubPage = parsedIo;
+                }
+
+                main.SnapshotSettingsTo(e.Args[shotIndex + 1], navIndex, scroll, ioSubPage);
             }
 
             // 啟動過程中（splash／登入）如果有人再點一次捷徑，喚醒請求會被記在這裡；

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace HeliVMS.App.Tests;
@@ -69,6 +70,34 @@ public sealed class SettingsLayoutContractTests
         // 導覽列被包進捲動區會跟著內容一起滑走：換到長頁面後就看不到分類，
         // 只能先把內容捲回頂端才能換頁。
         Assert.DoesNotContain(ContentScroll(root).Descendants(), e => e == settingsNav);
+    }
+
+    /// <summary>
+    /// 規則表欄寬合計不能超過卡片內容寬度。這是設定中心最寬的表格（8 欄），一旦超出，
+    /// 右邊幾欄就直接消失在卡片邊緣外——而且沒有任何捲軸可以把它們拉回來。
+    /// </summary>
+    /// <remarks>
+    /// 2026-12-15 量測（1128x753 的設定視窗，卡片內容寬度約 737 px）：欄寬合計 890 px 時
+    /// 「通道」與「啟用」整個被裁掉，右側也沒有出現水平捲軸；把
+    /// <c>ScrollViewer.HorizontalScrollBarVisibility</c> 設成 Auto 再設成 Visible 前後截圖
+    /// 完全相同，因為 ListView 的捲動宿主根本不會回報水平範圍。所以唯一的守門方式是限制
+    /// 欄寬總和，而不是期待捲軸。
+    /// </remarks>
+    [Fact]
+    public void 規則表欄寬總和不會超過卡片內容寬度()
+    {
+        var root = Settings();
+        var list = root.Descendants()
+            .Single(e => (string?)e.Attribute(XName.Get("Name", XamlNs)) == "RuleList");
+
+        var widths = list.Descendants(XName.Get("GridViewColumn", PresentationNs))
+            .Select(c => double.Parse((string)c.Attribute("Width")!, CultureInfo.InvariantCulture))
+            .ToList();
+
+        Assert.Equal(8, widths.Count);
+        Assert.True(
+            widths.Sum() <= 720,
+            $"規則表欄寬合計 {widths.Sum()} px，超過卡片內容寬度（量測約 737 px）：最後幾欄會被裁掉且沒有捲軸。");
     }
 
     private static XElement ContentScroll(XElement? root = null)
