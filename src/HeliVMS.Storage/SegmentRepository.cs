@@ -1396,6 +1396,21 @@ public sealed class SegmentRepository
             });
     }
 
+    /// <summary>索引裡這個檔案路徑的列 id（任何狀態）；沒有則回 <see langword="null"/>。</summary>
+    /// <remarks>
+    /// 孤兒收編會重試（檔案被鎖住時這次改名失敗、下一輪再試），沒有這個檢查就會替
+    /// 同一個檔案插出第二列——時間軸上同一段出現兩次，而且其中一列永遠是 tmp。
+    /// </remarks>
+    public long? FindIdByPath(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var id = _store.Query(
+            "SELECT id FROM segments WHERE file_path = $p LIMIT 1;",
+            static r => r.Read() ? r.GetInt64(0) : -1L,
+            cmd => cmd.Parameters.AddWithValue("$p", filePath));
+        return id < 0 ? null : id;
+    }
+
     /// <summary>
     /// 匯入磁碟上既有的 final 段；若同路徑的列已被標成 <c>missing</c>／<c>tmp</c>／<c>corrupt</c>
     /// 則復活它。

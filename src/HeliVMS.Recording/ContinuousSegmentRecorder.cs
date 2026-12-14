@@ -384,8 +384,14 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
 
                     currentLive = live;
                     currentStart = StartOfLiveFile(live);
-                    currentId = _repo.BeginSegment(
-                        ChannelId, Stream, FinalPathFor(live), currentStart);
+                    // 同一個檔案可能已經有列（收編時改名失敗、或上一次執行留下的 tmp 列）：
+                    // 重用那一列，不要再插第二筆。
+                    // 同一個檔案可能已經有列（收編時改名失敗、或上一次執行留下的 tmp 列）：
+                    // 重用那一列，不要再插第二筆。
+                    // 同一個檔案可能已經有列（收編時改名失敗、或上一次執行留下的 tmp 列）：
+                    // 重用那一列，不要再插第二筆。
+                    currentId = _repo.FindIdByPath(FinalPathFor(live))
+                        ?? _repo.BeginSegment(ChannelId, Stream, FinalPathFor(live), currentStart);
                     _log($"ch{ChannelId} 新檔 {Path.GetFileName(live)} → 索引 #{currentId}（起點 {currentStart:HH:mm:ss.fff}Z）");
                     lastLength = -1;
                     lastGrowth = _clock();
@@ -534,7 +540,14 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
                 }
 
                 var start = StartOfLiveFile(path);
-                var id = _repo.BeginSegment(ChannelId, Stream, FinalPathFor(path), start);
+                var finalPath = FinalPathFor(path);
+                if (_repo.FindIdByPath(finalPath) is not null)
+                {
+                    // 已經有列了（上一次收編改名失敗、檔案還被鎖著）：不要重插第二列。
+                    continue;
+                }
+
+                var id = _repo.BeginSegment(ChannelId, Stream, finalPath, start);
                 await FinalizeLiveAsync(id, path, start).ConfigureAwait(false);
                 _log($"ch{ChannelId} 收編孤兒 {Path.GetFileName(path)} → 索引 #{id}");
             }

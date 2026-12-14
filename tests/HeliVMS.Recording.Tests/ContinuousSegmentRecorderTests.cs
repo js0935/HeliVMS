@@ -212,6 +212,39 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         await recorder.StopAsync();
     }
 
+    [Fact]
+    public async Task 同一個檔案已經有索引列時不會重複插列()
+    {
+        // 孤兒收編會重試（改名時檔案被回放端鎖住就失敗、下一輪再來），而收編與「新檔出現」
+        // 兩條路都會替檔案插列——沒有「先查有沒有列」就會同一個檔案兩列，時間軸上同一段
+        // 出現兩次，其中一列永遠是 tmp。
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+
+        var dir = Path.Combine(_recordingsRoot, "測試頻道", "20261214", "04");
+        Directory.CreateDirectory(dir);
+        var orphan = Path.Combine(dir, "seg-043000.mp4.tmp");
+        File.WriteAllBytes(orphan, new byte[2048]);
+        // 建立時刻在 60 秒內：不會走「孤兒收編」，而是被當成目前正在寫的檔案（NewestLiveFile）。
+        File.SetCreationTimeUtc(orphan, _clock.Now.AddSeconds(-10));
+
+        var finalPath = Path.Combine(dir, "seg-043000.mp4");
+        _segments.BeginSegment(_channelId, "main", finalPath, _clock.Now.AddMinutes(-8));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await Task.Delay(800);
+
+        var rows = Rows().Where(r => r.FilePath.EndsWith("seg-043000.mp4", StringComparison.Ordinal)).ToArray();
+        Assert.Single(rows);
+        await recorder.StopAsync();
+    }
+
     private IReadOnlyList<SegmentRecord> Rows()
         => _segments.ListByRange(
             _channelId, "main", _clock.Now.AddHours(-2), _clock.Now.AddHours(2));
