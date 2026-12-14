@@ -4317,4 +4317,8 @@ gh run list -L 3              # 預期全部 success
      截圖：`%TEMP%\qcc-bench2.png`（對話框、裝置、月曆、12 路矩陣）。本機 QCC 目前停在
      這個對話框（`QC_Live` PID 9172、`QC_Playback` 13552、`QCC` 13968），`C:\QCTek\QCC\log\
      20261214.err` 已建立且只有 `StartLiveReq`，沒有 OOM／Stop NVR 字樣。
+     **不要走的路**：對 `SysMonthCal32` 送 `MCM_SETCURSEL`（0x1002）再對對話框送
+     `WM_NOTIFY`／`MCN_SELECT`（-751）會讓 `QC_Live` 直接結束並由 `QCC` 重開（實測 12:03:08
+     換成新 PID，回到即時監控，`20261214.err` 只有新的 `StartLiveReq`、沒有崩潰字樣）。
+     選日期這一格留給人點；要自動化就改用合成滑鼠點月曆格子，不要碰 MCM 通知。
 
