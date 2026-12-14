@@ -421,6 +421,14 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
         finally
         {
+            // 行程還在跑就先把 ffmpeg 收掉：下面的 stderrTask 要等 stderr 關閉（＝行程結束）
+            // 才會完成，不收它就一路卡到攝影機下一次斷流——實測（2026-12-14 23:09）關機因此
+            // 超過 25 秒被強制清除。先收行程，檔案的鎖也才會放掉，後面的改名才改得成。
+            if (!proc.HasExited)
+            {
+                await QuitAsync(proc, job).ConfigureAwait(false);
+            }
+
             if (currentLive is not null && await FinalizeLiveAsync(currentId, currentLive, currentStart).ConfigureAwait(false))
             {
                 produced++;

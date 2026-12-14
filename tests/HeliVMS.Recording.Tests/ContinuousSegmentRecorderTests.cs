@@ -245,6 +245,143 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         await recorder.StopAsync();
     }
 
+    [Fact]
+    public async Task 停止時會先收掉行程再收尾而不是卡在等待stderr()
+    {
+        // 真實的 ffmpeg 的 stderr 是管線：要等行程結束才會 EOF。取消時若直接進 finally
+        // 去 await stderrTask，就會一路卡到攝影機下一次斷流（實測 2026-12-14 23:09 關機
+        // 超過 25 秒被強制清除）。這裡用「只有行程結束才 EOF」的假管線釘住這個順序。
+        var factory = new BlockingFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            gracefulStopTimeout: TimeSpan.FromMilliseconds(300));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var dir = Path.GetDirectoryName(factory.Processes[0].StartInfo.ArgumentList[^1])!;
+        WriteSegment(dir, "seg-043800.mp4.tmp", 4096);
+        await WaitUntilAsync(() => Rows().Count == 1, "第一段沒有進索引");
+
+        var stop = recorder.StopAsync();
+        var finished = await Task.WhenAny(stop, Task.Delay(TimeSpan.FromSeconds(5))) == stop;
+
+        Assert.True(finished, "StopAsync 卡住了（沒有先收掉行程就去等 stderr）");
+        Assert.True(factory.Processes[0].QuitRequestCount >= 1, "停止時沒有要求行程收尾");
+        await WaitUntilAsync(
+            () => Rows().Count(r => r.Status == SegmentStatus.Final) == 1,
+            "停止後那一段沒有收尾");
+    }
+
+    private sealed class BlockingFactory : IProcessFactory
+    {
+        public List<BlockingProcess> Processes { get; } = [];
+
+        public IProcess Start(ProcessStartInfo startInfo)
+        {
+            var process = new BlockingProcess(startInfo);
+            Processes.Add(process);
+            return process;
+        }
+    }
+
+    /// <summary>stderr 只有在行程結束時才 EOF，模擬真實管線。</summary>
+    private sealed class BlockingProcess(ProcessStartInfo startInfo) : IProcess
+    {
+        private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ProcessStartInfo StartInfo { get; } = startInfo;
+
+        public StreamReader StandardOutput { get; } = new(new MemoryStream());
+
+        private readonly BlockingStderr _stderr = new();
+
+        public StreamReader StandardError => _standardError ??= new StreamReader(_stderr);
+
+        private StreamReader? _standardError;
+
+        public bool HasExited { get; private set; }
+
+        public int ExitCode { get; private set; }
+
+        public int QuitRequestCount { get; private set; }
+
+        public Task WaitForExitAsync(CancellationToken cancellationToken = default)
+            => _exited.Task.WaitAsync(cancellationToken);
+
+        public void RequestQuit()
+        {
+            QuitRequestCount++;
+            HasExited = true;
+            ExitCode = 0;
+            _stderr.Release();
+            _exited.TrySetResult();
+        }
+
+        public void Kill()
+        {
+            HasExited = true;
+            ExitCode = 137;
+            _stderr.Release();
+            _exited.TrySetResult();
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>行程結束前不會 EOF 的假管線（每個行程一個，不能用 static 共用）。</summary>
+    private sealed class BlockingStderr : Stream
+    {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Release() => _gate.TrySetResult();
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => 0;
+
+        public override long Position { get; set; }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            _gate.Task.GetAwaiter().GetResult();
+            return 0;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await _gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => 0;
+
+        public override void SetLength(long value)
+        {
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+        }
+    }
+
     private IReadOnlyList<SegmentRecord> Rows()
         => _segments.ListByRange(
             _channelId, "main", _clock.Now.AddHours(-2), _clock.Now.AddHours(2));
