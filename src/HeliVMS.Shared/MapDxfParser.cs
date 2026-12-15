@@ -55,7 +55,7 @@ public static class MapDxfParser
         state.Skipped = skipped;
         var bounds = Measure(figures)
             ?? throw new MapDxfException(
-                "DXF 裡找不到可繪製的圖形（支援線、聚合線、圓、弧與圖塊插入；文字與剖面線不畫）。");
+                "DXF 裡找不到可繪製的圖形（支援線、聚合線、圓、弧、樣條與圖塊插入；文字與剖面線不畫）。");
 
         return new MapDxfDocument(
             figures,
@@ -421,6 +421,9 @@ public static class MapDxfParser
             case "INSERT":
                 AddInsert(record, target, state);
                 break;
+            case "SPLINE":
+                AddSpline(record, target, state);
+                break;
             default:
                 if (!NonGraphicRecords.Contains(record.Type))
                 {
@@ -503,6 +506,65 @@ public static class MapDxfParser
         }
 
         state.Skipped++;
+    }
+
+    /// <summary>
+    /// <c>SPLINE</c>：控制點（10／20）＋次數（71）＋節點向量（40）→ 取樣成折線（<see cref="MapDxfSpline"/>）。
+    /// 沒有控制點時退回 fit points（11／21）——手寫或轉檔的 DXF 常常只寫 fit points。
+    /// </summary>
+    private static void AddSpline(DxfRecord record, List<RawElement> target, ParseState state)
+    {
+        var control = ReadPointPairs(record, 10, 20);
+        if (control.Count < 2)
+        {
+            control = ReadPointPairs(record, 11, 21);
+        }
+
+        if (control.Count < 2)
+        {
+            state.Skipped++;
+            return;
+        }
+
+        var knots = new List<double>();
+        foreach (var (code, value, line) in record.Values)
+        {
+            if (code == 40)
+            {
+                knots.Add(ParseNumber(value, line));
+            }
+        }
+
+        var closed = ((record.Integer(70) ?? 0) & 1) != 0;
+        var points = MapDxfSpline.Sample(control, record.Integer(71) ?? 3, knots.Count > 0 ? knots : null);
+        if (points.Count < 2)
+        {
+            state.Skipped++;
+            return;
+        }
+
+        target.Add(new RawFigure(new MapDxfPolyline(points, closed)));
+    }
+
+    /// <summary>讀出成對的 x／y 群組碼（樣條的控制點與 fit points 都是重複出現的同一個群組碼）。</summary>
+    private static List<MapDxfPoint> ReadPointPairs(DxfRecord record, int xCode, int yCode)
+    {
+        var points = new List<MapDxfPoint>();
+        double? pendingX = null;
+        foreach (var (code, value, line) in record.Values)
+        {
+            if (code == xCode)
+            {
+                pendingX = ParseNumber(value, line);
+            }
+            else if (code == yCode && pendingX is { } x)
+            {
+                points.Add(new MapDxfPoint(x, ParseNumber(value, line)));
+                pendingX = null;
+            }
+        }
+
+        return points;
     }
 
     private static void AddInsert(DxfRecord record, List<RawElement> target, ParseState state)
