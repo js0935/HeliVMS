@@ -242,7 +242,10 @@ Notes that will save you time:
   `%TEMP%\helivms-*.log` 都停在 512 KB；一次長時間斷線可以把它推到幾十 MB。現在走
   `BoundedFileLog.Append`（`DefaultLogMaxBytes`＝512 KB，保留尾巴），寫入失敗仍然不影響錄影
   （`BoundedFileLog` 自己吞 IO 例外，外層再吞其餘）。Guarded by `預設診斷日誌有大小上限`
-  （突變：改回 `File.AppendAllText` → 檔案 606,027 bytes，紅）。
+  （突變：改回 `File.AppendAllText` → 檔案 606,027 bytes，紅）。**停滯測試的時鐘不能只撥一次**：
+  基準點（`lastGrowth`）是在錄影器「看到這個檔案」的同一輪記下的，而索引列一出現測試就醒——
+  CI 上 `_log` 寫檔慢了幾個 poll，基準點因此落在撥鐘之後，單次撥鐘永遠等不到 30 秒，
+  症狀是無關的逾時（`第 1 輪沒有在停滯後收掉行程`）而不是判準失敗；測試改為持續撥鐘。
 - **Recover `.tmp` segments before purging them.** `TemporarySegmentRecovery` runs as
   the first step of `RetentionCoordinator.Run`; with the order flipped, the stale-tmp
   purge deletes the very files the recovery was about to rescue. Guarded by

@@ -681,10 +681,25 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             await WaitUntilAsync(() => Rows().Count == index + 1, $"第 {index + 1} 段沒有進索引");
 
             // 檔案不再長大，超過停滯門檻：錄影器請 ffmpeg 收尾、重連。
+            //
+            // 時鐘要持續往前撥，不能只撥一次：基準點（lastGrowth）是錄影器「看到這個
+            // 檔案」的同一輪才記下來的，而索引列一出現測試就醒了——CI 上真的發生過
+            // 一次，`_log` 寫檔負載下慢了幾個 poll，基準點因此落在撥鐘之後，只撥一次
+            // 就永遠等不到「超過 30 秒」，測試紅在逾時而不是判準。
+            // 持續撥鐘不影響這條測試守的東西：stall 判定若壞掉，ffmpeg 永遠不會收到
+            // 收尾請求，這裡照樣逾時。
             _clock.Now = _clock.Now.Add(ContinuousSegmentRecorder.StallAfter).AddSeconds(2);
 
             await WaitUntilAsync(
-                () => factory.Processes[index].QuitRequestCount >= 1,
+                () =>
+                {
+                    if (factory.Processes[index].QuitRequestCount == 0)
+                    {
+                        _clock.Now = _clock.Now.AddSeconds(1);
+                    }
+
+                    return factory.Processes[index].QuitRequestCount >= 1;
+                },
                 $"第 {index + 1} 輪沒有在停滯後收掉行程");
             await WaitUntilAsync(
                 () => Rows().Count(r => r.Status == SegmentStatus.Final) == index + 1,
