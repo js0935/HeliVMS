@@ -66,11 +66,14 @@ public sealed class MapDxfParserTests
     }
 
     /// <summary>
-    /// 聚合線的 bulge（圓弧段）以弦線近似。這是刻意的取捨：建築圖的弧牆多半很短，
-    /// 而 bulge 的精確展開需要另一套幾何，換來的差異在螢幕上不到一個像素。
+    /// 聚合線的 bulge（圓弧段）展開成圓弧，不再以弦線近似（2026-12-15 補）。
     /// </summary>
+    /// <remarks>
+    /// 舊版刻意把 bulge 當直線（弦線）近似；結果門的開啟弧、圓角、車道轉彎全部變成尖角，
+    /// 而圖面看起來「沒有壞」。展開本身在 <see cref="MapDxfBulge"/>，這條只釘解析器有接上。
+    /// </remarks>
     [Fact]
-    public void 聚合線的凸度以弦線近似()
+    public void 聚合線的凸度會展開成圓弧()
     {
         var document = MapDxfParser.Parse(Drawing(Entity("LWPOLYLINE",
             (90, "2"), (70, "0"),
@@ -78,7 +81,8 @@ public sealed class MapDxfParserTests
             (10, "10"), (20, "0"))));
 
         var polyline = SinglePolyline(document);
-        Assert.Equal(2, polyline.Points.Count);
+        Assert.True(polyline.Points.Count > 2, "bulge=1 是半圓，要展開成多點");
+        Assert.Contains(polyline.Points, p => Math.Abs(p.X - 5) < 0.01 && Math.Abs(p.Y + 5) < 0.01);
     }
 
     /// <summary>圓與弧要納入邊界；否則一張只有弧線的圖會匯入成空白圖片。</summary>

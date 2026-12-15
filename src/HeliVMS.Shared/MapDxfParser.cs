@@ -358,6 +358,7 @@ public static class MapDxfParser
     private sealed class PendingPolyline
     {
         private readonly List<MapDxfPoint> _points = [];
+        private readonly List<double> _bulges = [];
         private readonly bool _closed;
 
         private PendingPolyline(bool closed)
@@ -375,6 +376,7 @@ public static class MapDxfParser
             if (x is { } px && y is { } py)
             {
                 _points.Add(new MapDxfPoint(px, py));
+                _bulges.Add(record.Number(42) ?? 0);
             }
         }
 
@@ -382,7 +384,9 @@ public static class MapDxfParser
         {
             if (_points.Count >= 2)
             {
-                target.Add(new RawFigure(new MapDxfPolyline([.. _points], _closed)));
+                target.Add(new RawFigure(new MapDxfPolyline(
+                    MapDxfBulge.Expand(_points, _bulges, _closed),
+                    _closed)));
             }
         }
     }
@@ -457,6 +461,7 @@ public static class MapDxfParser
     private static void AddLightWeightPolyline(DxfRecord record, List<RawElement> target, ParseState state)
     {
         var points = new List<MapDxfPoint>();
+        var bulges = new List<double>();
         double? pendingX = null;
         foreach (var (code, value, line) in record.Values)
         {
@@ -467,7 +472,13 @@ public static class MapDxfParser
             else if (code == 20 && pendingX is { } x)
             {
                 points.Add(new MapDxfPoint(x, ParseNumber(value, line)));
+                bulges.Add(0);
                 pendingX = null;
+            }
+            else if (code == 42 && bulges.Count > 0)
+            {
+                // 42（bulge）跟在它那一點的 20 後面：記在最後一個頂點上，展開時管「這一點到下一點」。
+                bulges[^1] = ParseNumber(value, line);
             }
         }
 
@@ -478,7 +489,9 @@ public static class MapDxfParser
         }
 
         var closed = ((record.Integer(70) ?? 0) & 1) != 0;
-        target.Add(new RawFigure(new MapDxfPolyline(points, closed)));
+        target.Add(new RawFigure(new MapDxfPolyline(
+            MapDxfBulge.Expand(points, bulges, closed),
+            closed)));
     }
 
     private static void AddCircle(DxfRecord record, List<RawElement> target, ParseState state)
