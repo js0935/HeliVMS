@@ -75,9 +75,9 @@ public sealed record PlaybackStream(string Kind, string? LocalPath, Uri? Url, lo
 |---|---|---|
 | 2-1a | `HeliVMS.Shared`：`IPlaybackSource`／`PlaybackRangeRequest`／`PlaybackSegmentInfo`／`PlaybackStream`（純值＋介面，零行為） | `PlaybackSourceContractTests`：形狀與不變量（`DurationSeconds >= 0`、`Location` 非空、`Kind` 限三值） |
 | 2-1b | `LocalPlaybackSource`：包 `SegmentRepository`＋`SegmentIndexReconciler`，`ListAsync` 與現有 `ListByRange` 結果逐筆相同 | `LocalPlaybackSourceTests`：範圍過濾、排序、缺失檔剔除、空範圍；**突變**：把範圍過濾改 `>= from` → 紅 |
-| 2-1c | `HlsPlaybackSource`：包現有 playlist 建構與 `CentralPlayback` 改寫；`ListAsync` 只列段、`Location` 為 `/api/stream/segment/{id}/…` | `HlsPlaybackSourceTests`：本機與跨機節點的 `Location` 前綴（`CentralPlayback.Rewrite` 既有測試不改） |
-| 2-1d | `QccNemoPlaybackSource`：包 `QctekPlaybackSession`；`OpenAsync`→`READFILE`、`CloseAsync`→`CLOSEFILE` 射後不理 | `QccNemoPlaybackSourceTests`：開→收→同連線可再開；突變：`CloseAsync` 改成等待回應 → 紅（A7 回歸） |
-| 2-1e | 引擎接線：`PlaybackWindow` 只認 `IPlaybackSource`；三條路各自注入 | 既有回放回歸全綠（`HeliVMS.Recording.Tests`、`HeliVMS.Api.Tests`、`HeliVMS.App.Tests` 的回放類）；`PlaybackEngineTests`：同一組段餵給三個假來源，引擎行為一致 |
+| 2-1c | `HlsPlaybackSource`：包現有 playlist 建構與 `CentralPlayback` 改寫；`ListAsync` 只列段、`Location` 為 `/api/stream/segment/{id}/…`（跨機為 `/api/central/playback/{nodeId}/…`） | `HlsPlaybackSourceTests`（7 條；突變：跨機也走本機路徑 → 紅） |
+| 2-1d | `QccNemoPlaybackSource`：包 `QctekPlaybackSession`；`OpenAsync`→`READFILE`、`CloseAsync`→`CLOSEFILE` 射後不理 | **未做**（需先讀 `QctekPlaybackSession` 的開／收介面） |
+| 2-1e | 引擎接線：`PlaybackWindow` 只認 `IPlaybackSource`；三條路各自注入 | **未做** |
 
 **驗收（2-1 整項）**：本機與遠端同一介面；既有回放行為零變化（上述三套回歸全綠）；
 `IPlaybackSource` 之外沒有任何新程式碼直接呼叫 `SegmentRepository.ListByRange` 或
