@@ -253,7 +253,8 @@ public sealed class NemoServer : IAsyncDisposable
 
                         // 不是 HTTP 就是 NEMO：把已讀到的位元組交給共用的讀寫迴圈，
                         // 由它接手到連線結束（分幀與認證全在 QctekSession；live 交棒也在裡面）。
-                        NemoSessionLoop.RunSync(stream, pending.ToArray(), remote, _context, _log);
+                        NemoSessionLoop.RunSync(
+                            new NemoConnection(stream, pending.ToArray(), remote, _log), _context);
                         return;
                     }
                 }

@@ -24,35 +24,30 @@ namespace HeliVMS.Qctek.Nemo;
 /// 否則只會修好其中一份（症狀：「5170 可以、80 不行」或反過來，兩邊日誌都正常）。
 /// </para>
 /// <para>
-/// <see cref="NemoSessionLoop.RunSync(System.IO.Stream,byte[],string,HeliVMS.Qctek.Nemo.IQctekDeviceContext,Action{string})"/>
-/// 的 <c>initial</c> 是呼叫端為了分辨 NEMO／HTTP 而已經讀掉的位元組；這裡
+/// <see cref="NemoSessionLoop.RunSync(NemoConnection,IQctekDeviceContext)"/>
+/// 的 <c>Initial</c> 是呼叫端為了分辨 NEMO／HTTP 而已經讀掉的位元組；這裡
 /// 接手時必須先處理它們，否則連線的第一個命令會被吞掉。
 /// </para>
 /// </remarks>
 public static class NemoSessionLoop
 {
     /// <summary>
-    /// 把 <paramref name="stream"/> 當 NEMO 對話處理（同步、阻塞），直到對端關閉、
+    /// 把 <paramref name="connection"/> 當 NEMO 對話處理（同步、阻塞），直到對端關閉、
     /// 串流不同步（直接關閉，不猜測重新同步點），或呼叫端關閉串流（取消）。
     /// </summary>
-    /// <param name="stream">已連上的串流（呼叫端負責在取消時關閉它以打斷阻塞讀）。</param>
-    /// <param name="initial">呼叫端已讀取、尚未處理的位元組（可為空）。</param>
-    /// <param name="remote">診斷用的對端位址。</param>
+    /// <param name="connection">連線本身：串流、已讀掉的殘餘位元組、對端位址與日誌。</param>
     /// <param name="context">裝置資訊與憑證政策。</param>
-    /// <param name="log">可選的訊息記錄。</param>
-    public static void RunSync(
-        Stream stream,
-        byte[] initial,
-        string remote,
-        IQctekDeviceContext context,
-        Action<string>? log)
+    public static void RunSync(NemoConnection connection, IQctekDeviceContext context)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-        ArgumentNullException.ThrowIfNull(initial);
+        ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(context);
 
+        var stream = connection.Stream;
+        var remote = connection.Remote;
+        var log = connection.Log;
+
         var pending = new FrameBuffer();
-        pending.Append(initial);
+        pending.Append(connection.Initial);
         var read = new byte[8192];
         var session = new QctekSession(context, log: log);
         var heartbeatSeen = false;
@@ -83,12 +78,7 @@ public static class NemoSessionLoop
                         // 所以必須排在「半個訊框」的 Consumed == 0 判斷之前——排到後面
                         // 就是死碼（2026-11-14 由新的 E2E 測試抓出）。
                         pending.Consume(result.Consumed);
-                        QctekLiveSession.RunSync(
-                            stream,
-                            pending.ToArray(),
-                            remote,
-                            context,
-                            log);
+                        QctekLiveSession.RunSync(connection with { Initial = pending.ToArray() }, context);
                         return;
                     }
 
@@ -148,12 +138,7 @@ public static class NemoSessionLoop
                             // keepalive、收 FRAM。交棒時把尚未耗用的殘餘位元組（可能已是
                             // 半個 keepalive）一起帶過去，否則第一個 keepalive 會丟頭。
                             pending.Consume(result.Consumed);
-                            QctekLiveSession.RunSync(
-                                stream,
-                                pending.ToArray(),
-                                remote,
-                                context,
-                                log);
+                            QctekLiveSession.RunSync(connection with { Initial = pending.ToArray() }, context);
                             return;
                         }
 
@@ -238,12 +223,9 @@ public static class NemoSessionLoop
                             // 連線卡著等資料。
                             pending.Consume(result.Consumed);
                             QctekPtzSession.RunSync(
-                                stream,
-                                pending.ToArray(),
-                                remote,
+                                connection with { Initial = pending.ToArray() },
                                 context,
-                                result.PtzChannel,
-                                log);
+                                result.PtzChannel);
                             return;
                         }
                     }

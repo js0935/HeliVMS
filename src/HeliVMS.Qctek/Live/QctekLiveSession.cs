@@ -89,31 +89,23 @@ public static class QctekLiveSession
     /// 接手一條已回覆 <c>GET_LIVE_START</c> 的連線（同步、單執行緒），直到對端關閉、
     /// 逾時，或呼叫端關閉串流。
     /// </summary>
-    /// <param name="stream">同一條 TCP 串流（<c>OK </c>＋NUL 已由呼叫端寫出）。必須是
+    /// <param name="connection">連線本身（<c>OK </c>＋NUL 已由呼叫端寫出）。串流必須是
     /// 可輪詢的 <see cref="NetworkStream"/>（非阻塞讀 keepalive、33ms tick 共用一條迴圈）。</param>
-    /// <param name="initial">交棒時尚未耗用的殘餘位元組（可能已是半個 keepalive）。</param>
-    /// <param name="remote">診斷用的對端位址。</param>
     /// <param name="context">裝置資訊（頻道數、即時影像來源工廠）。</param>
-    /// <param name="log">可選的訊息記錄。</param>
-    public static void RunSync(
-        Stream stream,
-        byte[] initial,
-        string remote,
-        IQctekDeviceContext context,
-        Action<string>? log)
+    public static void RunSync(NemoConnection connection, IQctekDeviceContext context)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-        ArgumentNullException.ThrowIfNull(initial);
+        ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(context);
 
-        if (stream is not NetworkStream network)
+        if (connection.Stream is not NetworkStream network)
         {
             throw new ArgumentException(
-                "即時影像通道需要可輪詢的 NetworkStream（阻塞讀會讓 33ms tick 停擺）。", nameof(stream));
+                "即時影像通道需要可輪詢的 NetworkStream（阻塞讀會讓 33ms tick 停擺）。",
+                nameof(connection));
         }
 
-        var run = new LiveRunSync(network, remote, context, log);
-        run.RunSync(initial);
+        var run = new LiveRunSync(network, connection.Remote, context, connection.Log);
+        run.RunSync(connection.Initial);
     }
 
     /// <summary>

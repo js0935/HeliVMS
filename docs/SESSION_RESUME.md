@@ -4612,3 +4612,16 @@ gh run list -L 3              # 預期全部 success
      `the caret marks the selected node (CH-11)`、`rects advance down the tree`、
      `microseconds are an offset inside the second`、`FAIL means new build without identity`。
 
+142. **NEMO 連線的四個參數收成一個型別：交棒只剩「同一條連線、換殘餘位元組」（2026-12-15）**。
+     `NemoSessionLoop`／`QctekLiveSession`／`QctekPtzSession` 的 `RunSync` 原本各自排一次
+     `(Stream, byte[], string remote, …, Action<string>?)`，而這四個值的組合只有一個意思：
+     「呼叫端為了分辨 NEMO／HTTP 已經讀掉 `Initial`、之後的診斷掛在 `Remote`、日誌走 `Log`」。
+     收成 `HeliVMS.Qctek.Nemo.NemoConnection(Stream, Initial, Remote, Log)` 之後，三處交棒都是
+     `connection with { Initial = pending.ToArray() }`——「同一條連線、只換殘餘位元組」寫在型別上，
+     而不是在每個呼叫點重排四個參數；日後要加連線代號也只改一個型別。
+     回放通道刻意不改：它的參數是回放協議自己的旋鈕（起播段、seek 基準、等 live edge 的上限），
+     塞進連線型別只是把同一串參數換個地方排。
+     驗證：`HeliVMS.Qctek.Tests` 404/404 綠；App 以 `obj\verify-bin\` 驗證編譯 0 warning 0 error
+     （執行中的 App 鎖著 bin，未強殺）；沒有行為變更，所以沒有新增測試——既有的 loopback 會話測試
+     就是這次重構的回歸網。
+

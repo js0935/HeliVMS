@@ -139,26 +139,20 @@ public static class QctekPtzWire
 public static class QctekPtzSession
 {
     /// <summary>
-    /// 把 <paramref name="stream"/> 當 PTZ 連線處理，直到 <c>PTZ_DisConnect</c>、
+    /// 把 <paramref name="connection"/> 當 PTZ 連線處理，直到 <c>PTZ_DisConnect</c>、
     /// 對端關線或資料不同步。
     /// </summary>
-    /// <param name="stream">已連上的串流。</param>
-    /// <param name="initial">回覆 <c>OK …</c> 之後緩衝裡尚未處理的位元組（可能已是命令或半條）。</param>
-    /// <param name="remote">診斷用的對端位址。</param>
+    /// <param name="connection">連線本身（<c>OK …</c> 的回覆已由呼叫端寫出）。</param>
     /// <param name="context">裝置資訊（提供 <see cref="IQctekDeviceContext.Ptz"/>）。</param>
     /// <param name="channelIndex"><c>PTZ_Connect</c> 指定的頻道（0-based）。</param>
-    /// <param name="log">可選的訊息記錄。</param>
-    public static void RunSync(
-        Stream stream,
-        byte[] initial,
-        string remote,
-        IQctekDeviceContext context,
-        int channelIndex,
-        Action<string>? log)
+    public static void RunSync(NemoConnection connection, IQctekDeviceContext context, int channelIndex)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-        ArgumentNullException.ThrowIfNull(initial);
+        ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(context);
+
+        var remote = connection.Remote;
+        var log = connection.Log;
+        var stream = connection.Stream;
 
         var controller = context.Ptz;
         if (controller is null)
@@ -168,7 +162,7 @@ public static class QctekPtzSession
         }
 
         var pending = new NemoSessionLoop.FrameBuffer();
-        pending.Append(initial);
+        pending.Append(connection.Initial);
         var read = new byte[4096];
 
         try

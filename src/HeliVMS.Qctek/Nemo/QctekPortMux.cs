@@ -356,7 +356,8 @@ public sealed class QctekPortMux : IAsyncDisposable
                     _log?.Invoke(
                         $"MUX：NEMO 連線來自 {remote}（分類前已收 {received} bytes、" +
                         $"{Elapsed(startedAt)}ms）");
-                    NemoSessionLoop.RunSync(stream, pending.ToArray(), remote, _context, _log);
+                    NemoSessionLoop.RunSync(
+                        new NemoConnection(stream, pending.ToArray(), remote, _log), _context);
                 }
                 catch (Exception ex)
                 {

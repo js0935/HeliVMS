@@ -1,4 +1,4 @@
-﻿using System.Buffers.Binary;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
@@ -41,7 +41,7 @@ public sealed class NemoSessionLoopPlaybackTests
             var server = accepted.GetStream();
 
             var run = Task.Run(() =>
-                NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
+                NemoSessionLoop.RunSync(new NemoConnection(server, [], "test", s => logs.Enqueue(s)), context));
 
             var wire = client.GetStream();
             // OPENFILE 的第 5 個數字是本地小時；寫死 0 會在 UTC+8 開發機上查到
@@ -115,7 +115,7 @@ public sealed class NemoSessionLoopPlaybackTests
             var logs = new ConcurrentQueue<string>();
             var server = accepted.GetStream();
             var run = Task.Run(() =>
-                NemoSessionLoop.RunSync(server, [], "test", new CatalogContext(), s => logs.Enqueue(s)));
+                NemoSessionLoop.RunSync(new NemoConnection(server, [], "test", s => logs.Enqueue(s)), new CatalogContext()));
 
             var wire = client.GetStream();
             // CATALOG 不經 QCV8001_AUTH 挑戰（見 QctekCommandHandler.RequiresAuthorization）。
@@ -177,7 +177,7 @@ public sealed class NemoSessionLoopPlaybackTests
             var server = accepted.GetStream();
 
             var run = Task.Run(() =>
-                NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
+                NemoSessionLoop.RunSync(new NemoConnection(server, [], "test", s => logs.Enqueue(s)), context));
 
             var wire = client.GetStream();
             var hour = TimeZoneInfo.ConvertTimeFromUtc(Start, TimeZoneInfo.Local).Hour;
@@ -502,7 +502,7 @@ public sealed class NemoSessionLoopPlaybackTests
             var server = accepted.GetStream();
 
             var run = Task.Run(() =>
-                NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
+                NemoSessionLoop.RunSync(new NemoConnection(server, [], "test", s => logs.Enqueue(s)), context));
 
             var wire = client.GetStream();
             await SendAsync(
@@ -577,7 +577,7 @@ public sealed class NemoSessionLoopPlaybackTests
             var server = accepted.GetStream();
 
             var run = Task.Run(() =>
-                NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
+                NemoSessionLoop.RunSync(new NemoConnection(server, [], "test", s => logs.Enqueue(s)), context));
 
             var wire = client.GetStream();
             // 命令模式的基準線：CATALOG 直接回 NEMO 框（不經 QCV8001_AUTH）。

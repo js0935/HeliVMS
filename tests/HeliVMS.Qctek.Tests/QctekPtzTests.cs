@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using HeliVMS.Qctek.Live;
 using HeliVMS.Qctek.Nemo;
 using Xunit;
@@ -249,7 +249,7 @@ public class QctekPtzTests
         var context = new PtzContext(new QctekPtzController(device));
         var stream = new MemoryStream(Encoding.ASCII.GetBytes("PTZ_Up \0PTZ_Right \0PTZ_DisConnect"));
 
-        QctekPtzSession.RunSync(stream, [], "test", context, 0, _ => { });
+        QctekPtzSession.RunSync(new NemoConnection(stream, [], "test", _ => { }), context, 0);
 
         Assert.Contains(device.Executed, c => c.Action == QctekPtzAction.Up);
         Assert.Contains(device.Executed, c => c.Action == QctekPtzAction.Right);
@@ -267,7 +267,7 @@ public class QctekPtzTests
         var context = new PtzContext(new QctekPtzController(device));
         var stream = new MemoryStream(Encoding.ASCII.GetBytes("PTZ_Left "));
 
-        QctekPtzSession.RunSync(stream, [], "test", context, 0, _ => { });
+        QctekPtzSession.RunSync(new NemoConnection(stream, [], "test", _ => { }), context, 0);
 
         Assert.Contains(device.Executed, c => c.Action == QctekPtzAction.Left);
     }
@@ -279,7 +279,7 @@ public class QctekPtzTests
         var context = new PtzContext(new QctekPtzController(device));
         var stream = new MemoryStream([0x16, 0x03, 0x01, 0x00]);
 
-        QctekPtzSession.RunSync(stream, [], "test", context, 0, _ => { });
+        QctekPtzSession.RunSync(new NemoConnection(stream, [], "test", _ => { }), context, 0);
 
         Assert.Empty(device.Executed);
     }
@@ -305,7 +305,7 @@ public class QctekPtzTests
         var stream = new MemoryStream();
         var initial = Encoding.ASCII.GetBytes("PTZ_Connect 0\0PTZ_STOP \0");
 
-        NemoSessionLoop.RunSync(stream, initial, "test", context, _ => { });
+        NemoSessionLoop.RunSync(new NemoConnection(stream, initial, "test", _ => { }), context);
 
         var written = Encoding.ASCII.GetString(stream.ToArray());
         Assert.StartsWith("OK 0 0 1 2 ", written);
@@ -321,7 +321,7 @@ public class QctekPtzTests
         var stream = new MemoryStream();
         var initial = Encoding.ASCII.GetBytes("PTZ_Connect 0\0PTZ_Up \0");
 
-        NemoSessionLoop.RunSync(stream, initial, "test", context, _ => { });
+        NemoSessionLoop.RunSync(new NemoConnection(stream, initial, "test", _ => { }), context);
 
         Assert.Equal("FAILED", Encoding.ASCII.GetString(stream.ToArray()));
         Assert.Empty(device.Executed);
