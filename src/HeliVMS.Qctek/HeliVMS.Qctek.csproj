@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\HeliVMS.Shared\HeliVMS.Shared.csproj" />
+  </ItemGroup>
+
 </Project>

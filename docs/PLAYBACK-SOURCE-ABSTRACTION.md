@@ -76,7 +76,7 @@ public sealed record PlaybackStream(string Kind, string? LocalPath, Uri? Url, lo
 | 2-1a | `HeliVMS.Shared`：`IPlaybackSource`／`PlaybackRangeRequest`／`PlaybackSegmentInfo`／`PlaybackStream`（純值＋介面，零行為） | `PlaybackSourceContractTests`：形狀與不變量（`DurationSeconds >= 0`、`Location` 非空、`Kind` 限三值） |
 | 2-1b | `LocalPlaybackSource`：包 `SegmentRepository`＋`SegmentIndexReconciler`，`ListAsync` 與現有 `ListByRange` 結果逐筆相同 | `LocalPlaybackSourceTests`：範圍過濾、排序、缺失檔剔除、空範圍；**突變**：把範圍過濾改 `>= from` → 紅 |
 | 2-1c | `HlsPlaybackSource`：包現有 playlist 建構與 `CentralPlayback` 改寫；`ListAsync` 只列段、`Location` 為 `/api/stream/segment/{id}/…`（跨機為 `/api/central/playback/{nodeId}/…`） | `HlsPlaybackSourceTests`（7 條；突變：跨機也走本機路徑 → 紅） |
-| 2-1d | `QccNemoPlaybackSource`：包 `QctekPlaybackSession`；`OpenAsync`→`READFILE`、`CloseAsync`→`CLOSEFILE` 射後不理 | **未做**（需先讀 `QctekPlaybackSession` 的開／收介面） |
+| 2-1d | `QccNemoPlaybackSource`：包 `QctekPlaybackSession`；`OpenAsync`→`READFILE`、`CloseAsync`→`CLOSEFILE` 射後不理 | ✅ 2026-12-15（見 §3a 末「守門」） |
 | 2-1d 備註 | `QctekPlaybackSession` 是**靜態**類別、入口是 `RunSync(...)`（把整段 NEMO 命令迴圈跑完才回傳 `QctekPlaybackResult`），不是「開一個會話物件、之後逐次讀寫」的形狀；`QctekPlaybackSegment` 帶 `ChannelIndex`／`StartUtc`／`FilePath`／`SizeBytes`／`DurationSeconds`／`FrameTimes`／`KeyframeTimes`／`IsTemporary`。所以 2-1d 的轉接器需要先把「一個 `RunSync` 的執行期」包成可 `OpenAsync`／`CloseAsync` 的物件（或把 `RunSync` 拆出可暫停的驅動器），不是薄包一層——動工前先確認不改變 A7（`CLOSEFILE` 射後不理）與 1-1 錨定的時序 | 同上 |
 | 2-1e | 引擎接線：`PlaybackWindow` 只認 `IPlaybackSource`；三條路各自注入 | **未做** |
 
@@ -109,6 +109,29 @@ int liveEdgeHoldMs = 30_000, Func<DateTime>? clock = null, byte[]? initial = nul
    QCC 的檔案路徑是伺服器端的實作細節，不該出現在介面上。
 4. 守門（`QccNemoPlaybackSourceTests`）：`ListAsync` 的頻道換算與 `Location` 格式；
    `CloseAsync` 之後 `RunSync` 的 Task 在有限時間內結束；**突變**：`CloseAsync` 改成等待回應 → 紅（A7 回歸）。
+
+### 3a 實作（2026-12-15 完成）
+
+- `src/HeliVMS.Qctek/Live/QccNemoPlaybackSource.cs`：`QccNemoPlaybackSource`（`Kind = qcc`）＋
+  `QccPlaybackHandle`（`Socket`＋背景 `Run` Task＋`Close()`）。`HeliVMS.Qctek` 加一條
+  `ProjectReference` 到 `HeliVMS.Shared`（介面就在那裡，三個轉接器共用）。
+- `ListAsync`：`ChannelId`（1-based）→ `channelIndex = ChannelId - 1` 問注入的 `SegmentLister`；
+  只留同頻道、起點落在 `[from, to)` 的段，依 `StartUtc` 排序；`Location = {channelIndex}@{startUtc:O}`、
+  `Id = startUtc.Ticks`（QCC 沒有段編號，起點就是它的識別）；`DurationSeconds <= 0` 照實回 0。
+- `OpenAsync`：**不啟動 `RunSync`**，只向注入的 `SessionOpener` 取回已建立好的會話把手，
+  回 `PlaybackStream{ Kind=qcc, Url=qcc://{channelIndex}/{startUtc:O}, Context=handle }`；
+  opener 回 null 丟 `InvalidOperationException`（不回一個沒有 context 的串流）。
+- `CloseAsync`：只呼叫 `handle.Close()`（關 socket；阻塞在 `ReadCommand` 的 `RunSync` 立刻以
+  `PeerClosed` 結束）。**不寫任何位元組、不等對端回應**——A7：`CLOSEFILE` 射後不理。
+- 守門：`tests/HeliVMS.Qctek.Tests/QccNemoPlaybackSourceTests.cs`（5 條）——
+  列段的 1-based→0-based 換算／`Location` 格式／未知長度回 0／範圍與頻道過濾／排序；
+  開流回 `qcc://…` 與同一個把手、且**不啟動** RunSync（Task 仍 `Created`、socket 沒有位元組）；
+  收檔在沉默的對端前 2 秒內完成、`RunSync` Task 5 秒內結束、對端讀到 EOF（0 bytes）；
+  取消權杖在列段前生效；opener 回 null 時開流失敗。
+  突變驗證：`CloseAsync` 改成「寫 `CLOSEFILE` 並 `ReadExactly` 等回應」→
+  `收檔只關socket不送CLOSEFILE也不等對端回應` 紅（2 秒 `TimeoutException`）；還原後 5/5 綠。
+  另一條突變：`ListAsync` 的 `ChannelId - 1` 改成 `ChannelId` → 4 條紅（清單是空的）；還原後全綠。
+  `HeliVMS.Qctek.Tests` 409/409。
 
 ## 4. 已知風險
 

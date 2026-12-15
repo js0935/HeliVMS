@@ -115,6 +115,12 @@
         }
       },
       "helivms.qctek": {
+        "type": "Project",
+        "dependencies": {
+          "HeliVMS.Shared": "[0.1.0, )"
+        }
+      },
+      "helivms.shared": {
         "type": "Project"
       }
     }
