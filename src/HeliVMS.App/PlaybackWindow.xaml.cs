@@ -2045,12 +2045,33 @@ public partial class PlaybackWindow : Window
             return;
         }
 
+        // 這一版面的對時容差（一般 0.4 秒、只解關鍵影格的總覽牆 30 秒）與由它決定的等待上限：
+        // 節拍閘與放棄門檻共用同一把尺，否則總覽牆上等一個 GOP 就會被當成卡住（見 WaitSeconds）。
+        var tolerance = ToleranceForBudget(PaneBudget());
+        var waitSeconds = HeliVMS.Shared.PlaybackReversePump.WaitSeconds(tolerance);
+        var playheadUtc = _current.StartUtc.AddSeconds(_posInside);
+
         // 上一步的首幀還沒到（_pendingFramePause 在首幀到達時才清掉）就跳過本節拍：
-        // 連發 PlayFrom 只會互相打斷，畫面反而什麼都看不到。連續跳過 2 秒＝放棄。
+        // 連發 PlayFrom 只會互相打斷，畫面反而什麼都看不到。連續跳過等待上限＝放棄。
         if (HeliVMS.Shared.PlaybackReversePump.ShouldSkipBeat(previousStepArrived: !_pendingFramePause))
         {
             _reverseSkippedBeats++;
-            if (HeliVMS.Shared.PlaybackReversePump.ShouldGiveUp(_reverseSkippedBeats))
+            if (HeliVMS.Shared.PlaybackReversePump.ShouldGiveUp(_reverseSkippedBeats, waitSeconds))
+            {
+                StopReverse();
+                StatusText.Text = Localizer.T("Playback.ReverseStalled");
+            }
+
+            return;
+        }
+
+        // A2 決策 A（全體變慢但對齊）：母鐘退一步之後，要等每一格都顯示到落點附近才准再退一步。
+        // 只等主畫面就再退一步，等於在慢的那一格還沒出第一張影格前就把它殺掉重開——那一格
+        // 永遠起不來，而其他格看起來正常、日誌也乾淨（見 PlaybackReversePump.GroupArrived）。
+        if (!PanesArrived(playheadUtc))
+        {
+            _reverseSkippedBeats++;
+            if (HeliVMS.Shared.PlaybackReversePump.ShouldGiveUp(_reverseSkippedBeats, waitSeconds))
             {
                 StopReverse();
                 StatusText.Text = Localizer.T("Playback.ReverseStalled");
@@ -2061,7 +2082,6 @@ public partial class PlaybackWindow : Window
 
         _reverseSkippedBeats = 0;
 
-        var playheadUtc = _current.StartUtc.AddSeconds(_posInside);
         if (HeliVMS.Shared.PlaybackReversePump.Next(DaySegments(_current), playheadUtc, GetSpeed()) is not { } step)
         {
             StopReverse();
@@ -2078,6 +2098,39 @@ public partial class PlaybackWindow : Window
             StopReverse();
             StatusText.Text = Localizer.T("Playback.ReverseAtStart");
         }
+    }
+
+    /// <summary>
+    /// 多路同步倒轉：每一格是不是都已經顯示到落點（A2 決策 A：全體變慢但對齊）。
+    /// </summary>
+    /// <remarks>
+    /// 判準與 <see cref="GroupInstant"/> 同一份：還在等第一張影格的格（<c>StartedAtUtc</c> 非 null）
+    /// 不算到了——那時 <c>PosInside</c> 只是跳轉目標，不是畫面上的時刻。落點沒有錄影、
+    /// 因此沒有畫面要等的格（沒有 session）不算未到。容差由 <see cref="ToleranceForBudget"/> 給：
+    /// 一般版面 0.4 秒、只解關鍵影格的總覽牆 30 秒。
+    /// </remarks>
+    private bool PanesArrived(DateTime target)
+    {
+        if (_panes.Count == 0)
+        {
+            return true;
+        }
+
+        var instants = new List<DateTime?>();
+        foreach (var pane in _panes)
+        {
+            if (pane.Session is null)
+            {
+                continue;
+            }
+
+            instants.Add(pane.StartedAtUtc is null && pane.Current is { } segment
+                ? segment.StartUtc.AddSeconds(pane.PosInside)
+                : null);
+        }
+
+        return HeliVMS.Shared.PlaybackReversePump.GroupArrived(
+            instants, target, ToleranceForBudget(PaneBudget()));
     }
 
     /// <summary>
@@ -4740,11 +4793,12 @@ public partial class PlaybackWindow : Window
             // 陪它凍住划算（等待量每一輪都會重算，一直等＝凍住）。
             var sinceStart = pane.StartedAtUtc is { } startedAt ? (now - startedAt).TotalSeconds : 0;
             var sinceLastFrame = pane.LastFrameAtUtc == default ? 0 : (now - pane.LastFrameAtUtc).TotalSeconds;
-            var notMoving = PlaybackSyncPlanner.ShouldRestart(
-                pane.StartedAtUtc is not null,
-                sinceStart,
-                sinceLastFrame,
-                PlaybackSyncPlanner.StallSeconds(budget.KeyframesOnly));
+            var notMoving = !_reversing
+                && PlaybackSyncPlanner.ShouldRestart(
+                    pane.StartedAtUtc is not null,
+                    sinceStart,
+                    sinceLastFrame,
+                    PlaybackSyncPlanner.StallSeconds(budget.KeyframesOnly));
 
             // 只有這三種情況要重新起播，而且都不是「落後」：
             //   ① 操作員動作（force：跳轉、換段、改倍速）
@@ -4762,8 +4816,10 @@ public partial class PlaybackWindow : Window
             {
                 // 剛起播的格這一輪不參與等待：那時 pane.PosInside 是「跳轉目標」，不是畫面上
                 // 的時刻；拿它去等會讓它更晚出畫。
+                // 倒轉時不補啟動延遲（compensate: false）：母鐘是「停著等每一格到齊」（A2 決策 A），
+                // 補上延遲反而讓每一格超前落點、節拍閘永遠等不到「到齊」。
                 pane.HoldSeconds = 0;
-                PlayPane(pane, cursor.Value.Segment, cursor.Value.OffsetSeconds);
+                PlayPane(pane, cursor.Value.Segment, cursor.Value.OffsetSeconds, compensate: !_reversing);
                 continue;
             }
 
@@ -4976,7 +5032,7 @@ public partial class PlaybackWindow : Window
             FfmpegHwAccel.ProbeCached(FfmpegLocator.Ffmpeg, TimeSpan.FromSeconds(5)),
             scalingActive: true) is not null;
 
-    private void PlayPane(Pane pane, SegmentRecord segment, double offsetSeconds)
+    private void PlayPane(Pane pane, SegmentRecord segment, double offsetSeconds, bool compensate = true)
     {
         StopPane(pane);
 
@@ -4991,7 +5047,10 @@ public partial class PlaybackWindow : Window
         pane.HoldSeconds = 0;
 
         // 加上這一格自己的啟動延遲：第一張影格才會落在正確的時刻上（見 StartupLatencySeconds）。
-        var offset = PlaybackSyncPlanner.CompensatedOffset(offsetSeconds, pane.StartupLatencySeconds);
+        // 倒轉時不加（A2 決策 A）：母鐘是停著等每一格到齊，補上延遲只會讓每一格超前落點。
+        var offset = compensate
+            ? PlaybackSyncPlanner.CompensatedOffset(offsetSeconds, pane.StartupLatencySeconds)
+            : offsetSeconds;
         pane.BasePos = offset;
         pane.PosInside = offset;
         pane.NoRecording = false;

@@ -126,6 +126,58 @@ public class PlaybackReversePumpTests
     }
 
     [Fact]
+    public void 多路同步倒轉要等每一格都到齊才再退一步()
+    {
+        var target = Base.AddSeconds(30);
+
+        // 每一格都在落點附近 → 可以再退一步。
+        Assert.True(PlaybackReversePump.GroupArrived(
+            [target, target.AddSeconds(-0.2), target.AddSeconds(0.3)], target, toleranceSeconds: 0.4));
+
+        // 任何一格還沒有影格（null）就不算到齊——那時它的位置只是跳轉目標，不是畫面。
+        Assert.False(PlaybackReversePump.GroupArrived([target, null], target, toleranceSeconds: 0.4));
+
+        // 超出容差也不行（主畫面退了、慢的那一格還在上一個落點）。
+        Assert.False(PlaybackReversePump.GroupArrived(
+            [target, target.AddSeconds(1.5)], target, toleranceSeconds: 0.4));
+
+        // 沒有要等的格＝到齊（單畫面／落點沒有錄影的格不參與）。
+        Assert.True(PlaybackReversePump.GroupArrived([], target, toleranceSeconds: 0.4));
+
+        // 總覽牆（只解關鍵影格）：關鍵影格天生落後一個 GOP，30 秒容差下算到齊，0.4 秒下不算。
+        Assert.True(PlaybackReversePump.GroupArrived(
+            [target, target.AddSeconds(-12)], target, toleranceSeconds: 30));
+        Assert.False(PlaybackReversePump.GroupArrived(
+            [target, target.AddSeconds(-12)], target, toleranceSeconds: 0.4));
+
+        // 容差必須是正的有限值；壞值退回「必須完全等於落點」而不是無限寬容。
+        Assert.False(PlaybackReversePump.GroupArrived(
+            [target, target.AddSeconds(0.1)], target, toleranceSeconds: double.NaN));
+    }
+
+    /// <summary>
+    /// 倒轉的等待上限：一般版面仍是 2 秒（8 拍），總覽牆沿用 30 秒容差——
+    /// 用 2 秒判定等於每一拍都把等關鍵影格的那一格殺掉重開，畫面永遠起不來。
+    /// </summary>
+    [Fact]
+    public void 倒轉等待上限沿用版面容差()
+    {
+        Assert.Equal(2, PlaybackReversePump.WaitSeconds(0.4), precision: 3);
+        Assert.Equal(30, PlaybackReversePump.WaitSeconds(30), precision: 3);
+        Assert.Equal(2, PlaybackReversePump.WaitSeconds(double.NaN), precision: 3);
+        Assert.Equal(2, PlaybackReversePump.WaitSeconds(-5), precision: 3);
+
+        // 一般版面：8 拍（2 秒）放棄，與舊門檻相同。
+        Assert.False(PlaybackReversePump.ShouldGiveUp(PlaybackReversePump.MaxSkippedBeats - 1, 0.4));
+        Assert.True(PlaybackReversePump.ShouldGiveUp(PlaybackReversePump.MaxSkippedBeats, 0.4));
+
+        // 總覽牆：8 拍（2 秒）還不能放棄，要等到 30 秒（120 拍）。
+        Assert.False(PlaybackReversePump.ShouldGiveUp(PlaybackReversePump.MaxSkippedBeats, 30));
+        Assert.False(PlaybackReversePump.ShouldGiveUp(119, 30));
+        Assert.True(PlaybackReversePump.ShouldGiveUp(120, 30));
+    }
+
+    [Fact]
     public void 重複倒轉會單調往回且最終停在開頭()
     {
         // 三個段、兩個空隙：倒轉一圈必須一路往回（單調不增），最後停在第一段開頭。

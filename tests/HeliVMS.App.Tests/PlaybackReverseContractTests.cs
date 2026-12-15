@@ -35,8 +35,9 @@ public sealed class PlaybackReverseContractTests
         Assert.Contains("ShouldSkipBeat(previousStepArrived: !_pendingFramePause)", tick);
         Assert.Contains("_reverseSkippedBeats++", tick);
 
-        // 不能無限等（首幀永遠不來時要收工並說原因）。
-        var giveUp = tick.IndexOf("ShouldGiveUp(_reverseSkippedBeats)", StringComparison.Ordinal);
+        // 不能無限等（首幀永遠不來時要收工並說原因）。等待上限由版面容差決定
+        // （PlaybackReversePump.WaitSeconds：一般 2 秒、只解關鍵影格的總覽牆 30 秒）。
+        var giveUp = tick.IndexOf("ShouldGiveUp(_reverseSkippedBeats, waitSeconds)", StringComparison.Ordinal);
         Assert.True(giveUp >= 0, "連續跳過沒有放棄門檻：seek 卡住時倒轉會永遠停在那裡");
         Assert.Contains("Playback.ReverseStalled", tick);
         Assert.True(

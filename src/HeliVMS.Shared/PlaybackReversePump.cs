@@ -62,6 +62,68 @@ public static class PlaybackReversePump
     /// <summary>連續跳過的節拍是否已達放棄門檻。</summary>
     public static bool ShouldGiveUp(int consecutiveSkippedBeats) => consecutiveSkippedBeats >= MaxSkippedBeats;
 
+    /// <summary>
+    /// 倒轉等待上限（秒）：至少 <see cref="MaxSkippedBeats"/> 拍（2 秒）；大格數的總覽牆
+    /// 沿用排程核心的容差（<c>PlaybackSyncPlanner.OverviewDriftToleranceSeconds</c>＝30 秒）——
+    /// 只解關鍵影格的那一格本來就要等一個 GOP（實測 2–20 秒）才換一張，用 2 秒判定等於
+    /// 每一拍都把剛起好的 ffmpeg 再殺一次，畫面永遠起不來。
+    /// </summary>
+    /// <param name="toleranceSeconds">這一版面的對時容差（秒）；非有限值或負值視為 0。</param>
+    public static double WaitSeconds(double toleranceSeconds)
+        => Math.Max(
+            MaxSkippedBeats * TickSeconds,
+            double.IsFinite(toleranceSeconds) && toleranceSeconds > 0 ? toleranceSeconds : 0);
+
+    /// <summary>依容差決定的放棄門檻：連續跳過 <see cref="WaitSeconds"/> 秒就停（見該方法）。</summary>
+    public static bool ShouldGiveUp(int consecutiveSkippedBeats, double toleranceSeconds)
+        => consecutiveSkippedBeats * TickSeconds >= WaitSeconds(toleranceSeconds);
+
+    /// <summary>
+    /// 多路同步倒轉的一拍閘（A2 決策 A：<b>全體變慢但對齊</b>）：每一格都已經顯示到落點附近，
+    /// 才准再往回退一步——最慢的那一格定調，快的等它。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 為什麼不能只看主畫面：母鐘每退一步就把每一格重新起播（<c>SyncPanes(force: true)</c>），
+    /// 而每一格的 ffmpeg 啟動時間不同。主畫面到了就再退一步，等於在慢的那一格還沒出第一張
+    /// 影格前就把它殺掉重開——反覆下去那一格永遠沒有畫面，而其他格看起來正常，日誌也乾淨。
+    /// </para>
+    /// <para>
+    /// 容差沿用排程核心那一份：一般版面 0.4 秒、只解關鍵影格的總覽牆 30 秒
+    /// （關鍵影格天生落後母鐘一個 GOP，用 0.4 秒判定會讓那一格永遠算「沒到」）。
+    /// </para>
+    /// </remarks>
+    /// <param name="paneInstants">
+    /// 每一格畫面上的時刻（絕對）；<c>null</c>＝這一格還沒有影格（還在等第一張）。
+    /// 落點沒有錄影、因此沒有畫面要等的格，呼叫端不要放進來。
+    /// </param>
+    /// <param name="targetUtc">這一拍的落點（母鐘的位置）。</param>
+    /// <param name="toleranceSeconds">容差（秒）；非有限值或負值視為 0（必須完全等於落點）。</param>
+    /// <returns><c>true</c>＝每一格都到了（含沒有任何格要等的情況）。</returns>
+    public static bool GroupArrived(
+        IEnumerable<DateTime?> paneInstants,
+        DateTime targetUtc,
+        double toleranceSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(paneInstants);
+        var tolerance = double.IsFinite(toleranceSeconds) && toleranceSeconds > 0 ? toleranceSeconds : 0;
+
+        foreach (var instant in paneInstants)
+        {
+            if (instant is not { } shown)
+            {
+                return false;
+            }
+
+            if (Math.Abs((shown - targetUtc).TotalSeconds) > tolerance)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>單步倒退的影片秒數：速度倍率 × 節拍，夾在允許範圍內。</summary>
     public static double StepSeconds(double speed)
     {
