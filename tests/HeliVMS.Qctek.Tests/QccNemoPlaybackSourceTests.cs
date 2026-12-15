@@ -217,9 +217,20 @@ public sealed class QccNemoPlaybackSourceTests
             await handle.Run.WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
 
             // 我們沒有往對端寫任何位元組（沒有 CLOSEFILE、沒有 OK）：對端讀到的是 EOF。
+            // 本機關線是 FIN（讀到 0 bytes）；Windows 上有時是 RST → SocketException／IOException，
+            // 同樣代表「對端沒有送任何資料」，兩種都算通過。
+            var wire = client.GetStream();
+            Assert.Equal(0, client.Available);
             var received = new byte[64];
-            var count = await client.GetStream().ReadAsync(received, timeout.Token);
-            Assert.Equal(0, count);
+            try
+            {
+                var count = await wire.ReadAsync(received, timeout.Token);
+                Assert.Equal(0, count);
+            }
+            catch (Exception ex) when (ex is IOException or SocketException)
+            {
+                // RST：連線被重設，沒有讀到任何位元組。
+            }
         }
         finally
         {
