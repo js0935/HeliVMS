@@ -4589,3 +4589,26 @@ gh run list -L 3              # 預期全部 success
      `讀不到時間時寫成減號而不是現在`、`系統匣標籤用在地時間顯示建置時刻` 與
      `啟動時刻不晚於現在`。
 
+141. **驗證工具自己也需要被驗證：UI 探針現在讀得到回放對白的裝置清單，兩支工具都有自測並接進 CI（2026-12-15）**。
+     回放對白的裝置／頻道清單是 `SysTreeView32`，每一列都是 owner-drawn，UI Automation 只給控件本身
+     （`InvokePattern` 不支援）——「我開的是哪一台、哪一路」這個**目視確認唯一依賴的事實**，原本只能從
+     截圖猜。`scripts/qcc-ui.ps1` 新增 `-Action tree`：`TVM_GETNEXTITEM` 走樹、`TVM_GETITEMW` 取文字、
+     `TVM_GETITEMRECT` 取座標，選取項以 `*` 標記；`-ProcessId` 可指向 `QC_Live` 以外的行程（自測用）。
+     兩個「成功但空白」的坑都踩過並留在程式註解裡：指標必須用 `VirtualAllocEx` 配置在**目標行程**
+     （送本行程指標會回一個空字串，與空清單無法分辨）；WinForms 把控件包在
+     `WindowsForms10.SysTreeView32.app.0.…` 底下，類別比對要用點號分段而不是完全相等。第三個是
+     `TVM_GETITEMRECT` 的 `RECT.left` 是**輸入**（先寫入項目 handle）。
+     自測：`scripts/qcc-ui-selftest.ps1`（13 條）自己開一個 WinForms TreeView 當 fixture，
+     不需要 QCC；`scripts/qcc-playback-probe.py --self-test`（16 條，新增）驗三種握手形狀、媒體標頭
+     的 µs 欄位（`999999`→`.999999`、`999`→`.000999`）與 FRAM 長度算術。兩者都接進 CI 的建置之前
+     （步驟 `Probe self-tests`），壞掉的工具 20 秒內就紅，而不是在現場印出一個看起來合理的答案。
+     突變驗證：`media_instant` 的 `/1e6` 改 `/1e3` → 探針 2 條紅；類別比對拿掉點號分段 →
+     UI 自測 11/11 全紅（訊息就是 `SysTreeView32 not found`）；`pszText` 指到 TVITEM 起點而不是文字
+     緩衝 → 8/13 紅，而表頭、計數、座標仍綠（證明那幾條不是綁在同一條訊號上）。
+     附帶一個檔案層級的教訓：`Set-Content` 把 `qcc-ui.ps1` 從帶 BOM 的 UTF-8 寫成系統 ANSI，
+     42 個中文字變成 58 個替換字元——靠先前的位元組備份還原；改寫要用
+     `[IO.File]::WriteAllText($p, $t, [Text.UTF8Encoding]::new($true))`。
+     Guarded by `reader prints a TREE header with the item count`、
+     `the caret marks the selected node (CH-11)`、`rects advance down the tree`、
+     `microseconds are an offset inside the second`、`FAIL means new build without identity`。
+

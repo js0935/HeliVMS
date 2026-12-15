@@ -48,6 +48,15 @@ jobs:
           ffmpeg -hide_banner -loglevel error -version
           ffmpeg -hide_banner -encoders | Select-String libx264
 
+      # QCC 的工作只有兩支獨立驗證工具：回放探針（Python）與 UI 探針（PowerShell）。
+      # 它們以前沒有任何回歸網，改壞了只會在現場「量不到」時才發現——探針把版本握手
+      # 判成垃圾、UI 探針讀不到裝置清單，兩者都只印出看似合理的結果。兩支都有不需要
+      # QCC／攝影機／主機的自測，放在建置之前，讓壞掉的工具在 20 秒內就紅。
+      - name: Probe self-tests
+        run: |
+          python scripts/qcc-playback-probe.py --self-test
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/qcc-ui-selftest.ps1
+
       - name: Restore (locked)
         run: dotnet restore HeliVMS.slnx --locked-mode
 

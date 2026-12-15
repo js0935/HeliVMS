@@ -45,6 +45,13 @@ apart from a fresh one without a file channel:
 The probe deliberately keeps the wire format in one place instead of importing
 product code: it is the independent side of the measurement. If it disagrees
 with the client, the disagreement is the finding.
+
+`--self-test` runs the same decoders over literals (no server, no camera) so CI can
+pin them: the three handshake shapes, the microsecond field of the media header and
+the FRAM length arithmetic. These are exactly the places where a silent change looks
+like "the server is broken" instead of "the probe is broken":
+
+  python scripts/qcc-playback-probe.py --self-test
 """
 from __future__ import annotations
 
@@ -110,6 +117,43 @@ class Result:
         return sum(
             1 for i in range(1, len(self.frames)) if self.frames[i].ts <= self.frames[i - 1].ts
         )
+
+
+def media_sizes(media: bytes) -> tuple[int, int, int, int]:
+    """(kind, size_video, size_b1, size_b2) from the 0x38-byte media header.
+
+    size_b1 is the keyframe body (SPS/PPS + IDR); QCC's player decides "keyframe" by
+    b1 > 0 and this probe's keyframe count has to agree with the client, or a correct
+    stream reads as "no keyframes".
+    """
+    kind, _codec, size_video, size_b1, size_b2 = struct.unpack("<iiiii", media[0:0x14])
+    return kind, size_video, size_b1, size_b2
+
+
+def media_instant(media: bytes) -> float:
+    """Wall-clock instant of a frame: unix seconds + microseconds inside that second.
+
+    The +0x14 field is MICROseconds (0..999999), not milliseconds. Reading it as
+    milliseconds loses three digits and every reported instant lands ~0.0x s off -
+    small enough to look like clock drift, and only the frame-time deltas show it.
+    """
+    micro, unix = struct.unpack("<Iq", media[0x14:0x20])
+    return unix + micro / 1e6
+
+
+def build_reply_outcome(reply: str) -> tuple[int, str]:
+    """(exit code, detail) for a HELIVMS_BUILD reply.
+
+    Three shapes, and the third one is the point: an unknown command is answered with
+    nothing at all, so silence means "this build is older than the command" - not
+    "the probe failed". Keep 2 for both silence (see build_handshake) and garbage.
+    """
+    parts = reply.split()
+    if len(parts) >= 4 and parts[0] == "OK":
+        return 0, f"version={parts[1]} built={parts[2]} started={parts[3]}"
+    if reply == "FAIL":
+        return 1, "FAIL=新版但主機沒有接上 BuildInfo"
+    return 2, f"reply={reply!r}"
 
 
 class Wire:
@@ -181,8 +225,8 @@ class Wire:
         if status != 0:
             return f"status 0x{status:04x} ch{channel}"
         media = self.read_exact(MEDIA_HEADER, deadline)
-        kind, _codec, size_video, size_b1, size_b2 = struct.unpack("<iiiii", media[0:0x14])
-        micro, unix = struct.unpack("<Iq", media[0x14:0x20])
+        kind, size_video, size_b1, size_b2 = media_sizes(media)
+        ts = media_instant(media)
         body = size_b1 + size_b2 + size_video
         if not 0 <= body <= 8 * 1024 * 1024:
             raise ValueError(
@@ -193,7 +237,7 @@ class Wire:
             self.read_exact(body, deadline)
         if kind != 1:
             return f"type={kind}"
-        return Frame(ts=unix + micro / 1e6, size=8 + MEDIA_HEADER + body, keyframe=size_b1 > 0, at=time.monotonic())
+        return Frame(ts=ts, size=8 + MEDIA_HEADER + body, keyframe=size_b1 > 0, at=time.monotonic())
 
 
 def open_command(channel: int, args: argparse.Namespace) -> str:
@@ -316,15 +360,72 @@ def build_handshake(args: argparse.Namespace) -> int:
     finally:
         wire.close()
 
-    parts = reply.split()
-    if len(parts) >= 4 and parts[0] == "OK":
-        print(f"build host={args.host}:{args.port} version={parts[1]} built={parts[2]} started={parts[3]}")
-        return 0
-    if reply == "FAIL":
-        print(f"build host={args.host}:{args.port} FAIL=新版但主機沒有接上 BuildInfo")
+    code, detail = build_reply_outcome(reply)
+    print(f"build host={args.host}:{args.port} {detail}")
+    return code
+
+
+def self_test() -> int:
+    """Run the wire decoders over literals. No server, no camera, no QCC.
+
+    Every check here stands for a mistake that reports the *server* as broken: a
+    handshake classifier that calls a valid reply garbage, a media header read at the
+    wrong offset, or a frame length that disagrees with the client's own arithmetic.
+    """
+    checks: list[tuple[str, object, object]] = []
+    checks.append(("channels split on commas", parse_channels("0,1,2"), [0, 1, 2]))
+    checks.append(("channels tolerate spaces and a trailing comma", parse_channels("0, 2 ,"), [0, 2]))
+    checks.append(("empty channel list stays empty", parse_channels(""), []))
+
+    # The real reply measured on 2026-12-15 after the E3 handshake shipped.
+    ok, detail = build_reply_outcome("OK 0.1.0 2026-12-15T02:52:05Z 2026-12-15T02:52:09Z")
+    checks.append(("OK reply keeps the three fields", (ok, detail),
+                   (0, "version=0.1.0 built=2026-12-15T02:52:05Z started=2026-12-15T02:52:09Z")))
+    checks.append(("extra fields after started are ignored",
+                   build_reply_outcome("OK 0.1.0 2026-12-15T02:52:05Z 2026-12-15T02:52:09Z extra")[0], 0))
+    checks.append(("FAIL means new build without identity", build_reply_outcome("FAIL")[0], 1))
+    checks.append(("OK without the three fields is not a version", build_reply_outcome("OK 0.1.0")[0], 2))
+    checks.append(("empty reply (old build) is its own outcome", build_reply_outcome("")[0], 2))
+
+    def media(kind: int, video: int, b1: int, b2: int, micro: int, unix: int) -> bytes:
+        head = struct.pack("<iiiii", kind, 0, video, b1, b2)
+        return (head + struct.pack("<Iq", micro, unix)).ljust(MEDIA_HEADER, b"\x00")
+
+    checks.append(("media header decodes all three body sizes",
+                   media_sizes(media(1, 300, 400, 500, 0, 0)), (1, 300, 400, 500)))
+    checks.append(("microseconds are an offset inside the second",
+                   media_instant(media(1, 0, 0, 0, 999999, 1766000000)), 1766000000.999999))
+    # 999 read as milliseconds would be .999 s; read as microseconds it is .000999 s.
+    checks.append(("999 is a millisecond, not a second",
+                   round(media_instant(media(1, 0, 0, 0, 999, 1766000000)), 6), 1766000000.000999))
+    checks.append(("keyframe is decided by the first body size",
+                   media_sizes(media(1, 0, 118, 0, 0, 0))[2] > 0, True))
+    checks.append(("audio frame has an empty first body",
+                   media_sizes(media(2, 0, 0, 1000, 0, 0))[0], 2))
+
+    # Result.max_gap / backwards are what turn a frame list into "smooth" vs "stalls".
+    smooth = [Frame(ts=0.0, size=1, keyframe=True, at=0.0),
+              Frame(ts=1 / 15, size=1, keyframe=False, at=0.066),
+              Frame(ts=2 / 15, size=1, keyframe=False, at=0.133)]
+    result = Result(channel=0, frames=smooth)
+    checks.append(("two frames 66ms apart report ~15fps", round(result.fps, 1), 15.0))
+    jumped = Result(channel=0, frames=[smooth[0], Frame(ts=2.0, size=1, keyframe=False, at=2.0)])
+    checks.append(("a 2s hole is reported as max_gap", jumped.max_gap, 2.0))
+    rewound = Result(channel=0, frames=[smooth[0], smooth[1], Frame(ts=0.0, size=1, keyframe=False, at=0.2)])
+    checks.append(("a backwards timestamp is counted", rewound.backwards, 1))
+
+    failed = 0
+    for name, actual, expected in checks:
+        if actual == expected:
+            print(f"PASS  {name}")
+        else:
+            failed += 1
+            print(f"FAIL  {name}  <- expected {expected!r}, got {actual!r}")
+    if failed:
+        print(f"SELFTEST FAIL: {failed} of {len(checks)} checks failed")
         return 1
-    print(f"build host={args.host}:{args.port} reply={reply!r}")
-    return 2
+    print(f"SELFTEST PASS ({len(checks)} checks)")
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -336,6 +437,11 @@ def main(argv: list[str]) -> int:
         "--build",
         action="store_true",
         help="只問版本握手（HELIVMS_BUILD）就結束，不開回放",
+    )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="不連線，只用固定樣本驗證解碼器（CI 用）",
     )
     parser.add_argument("--latest", action="store_true", help="送 1970-01-01（QCC 沒選日期時的行為）")
     parser.add_argument("--date", default="", help="YYYY-MM-DD（本機時區）")
@@ -354,6 +460,9 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv[1:])
+
+    if args.self_test:
+        return self_test()
 
     if args.build:
         return build_handshake(args)

@@ -2023,6 +2023,25 @@ Notes that will save you time:
   差一點沿著「MSBuild 沒有編譯這個檔案」追下去（真正的解釋是位移）。
   要嘛兩種位移都試、要嘛直接看 `dotnet build -v:diag` 的 `/out:` 確認輸出路徑與時間戳；
   用「DLL 裡有沒有某個字串」當建置驗證時，先拿一個<b>已知存在</b>的字串對照一次。
+- **QCC 的兩支驗證工具本身也需要被驗證：沒有自測時，它們壞掉只會印出「看起來合理」的結果。**
+  `scripts/qcc-playback-probe.py` 是回放量測的獨立一側，`scripts/qcc-ui.ps1` 是 UI 的
+  （`dump`／`click`／`clickxy`／`shot`／`date`／`tree`）。兩者的失效形狀都不是錯誤訊息：
+  ①探針把 `OK <版本> <建置> <啟動>` 判成垃圾 → 現場結論變成「伺服器壞了」，而伺服器是好的；
+  ②`-Action tree` 讀不到裝置清單時印出空字串，看起來像「這台裝置沒有頻道」。`SysTreeView32`
+  的每一列都是 owner-drawn，UI Automation 只給控件本身（`InvokePattern` 不支援），項目只能靠
+  控件自己的訊息讀：`TVM_GETNEXTITEM` 走樹、`TVM_GETITEMW` 取文字、`TVM_GETITEMRECT` 取座標。
+  兩個「成功但空白」的坑：**指標必須配置在目標行程裡**（`VirtualAllocEx`＋`Read/WriteProcessMemory`；
+  送本行程的指標會回一個空字串，與空清單無法分辨），而 WinForms 把控件包在
+  `WindowsForms10.SysTreeView32.app.0.…` 底下（類別要比對點號分段，不能完全相等）。
+  第三個：`TVM_GETITEMRECT` 的 `RECT.left` 是**輸入**（先寫入項目 handle 再送訊息）。
+  兩支因此各有一個不需要 QCC／攝影機／主機的自測，且**在 CI 的建置之前**執行
+  （探針 `--self-test` 16 條；`scripts/qcc-ui-selftest.ps1` 13 條，自己開一個 WinForms TreeView
+  當 fixture）。突變驗證：`media_instant` 的 `/1e6` 改 `/1e3` → 探針 2 條紅；類別比對拿掉點號
+  分段 → UI 自測 11/11 全紅（訊息就是「SysTreeView32 not found」）；`pszText` 指到 TVITEM 起點而
+  不是文字緩衝 → 8/13 紅（表頭、計數、座標仍綠，只有項目文字紅——證明那幾條不是同一條訊號）。
+  **這些 `.ps1` 的寫入方式也是檔案的一部分**：`Set-Content`／`Out-File` 會把帶 BOM 的 UTF-8 改成
+  系統 ANSI，中文註解靜靜變成 58 個替換字元（本輪真的發生，靠先前的位元組備份還原）——改寫要用
+  `[IO.File]::WriteAllText($p, $t, [Text.UTF8Encoding]::new($true))` 或編輯器工具。
 - **`packetsMissed` 一次跳三萬不是掉包：那是別條通道的 RTCP 落到這個 ingest 埠，被當成 RTP 收進來。**
   症狀：現場問「ch121 的 `packetsMissed` 三萬多是不是掉包」，而畫面完全正常（同一時間瀏覽器端
   `currentTime` 穩定前進、`readyState=4`）。原始串流本身乾淨：用 Node 直接收 ffmpeg 的 RTP
