@@ -33,7 +33,7 @@
 | 2 | ~~**三螢幕以上逐窗佈局**~~ ✅ 2026-12-15 | 已修：多面鏡像牆（`wall.mirror.count`）＋`MirrorWindowPlanner` 統籌派置（見 §5「已完成」）。殘留：每窗沉浸模式（本來就不需要） | — | — |
 | 3 | **智慧牆多螢幕拼接** | 版面資料模型＋幾何校驗＋看板時間常數已做（M105 v39） | 只有雙螢幕（§11.3）；「一個頻道橫跨兩台實體螢幕」的拼接輸出未做 | 中 |
 | 4 | ~~**地圖 DXF 匯入**~~ ✅ 2026-12-15 | 已修：`MapDxfParser`／`MapDxfProjection`／`MapDxfRasterizer`（`HeliVMS.Shared`）解析 ASCII DXF（LINE／LWPOLYLINE／POLYLINE／CIRCLE／ARC／BLOCK＋INSERT）並點陣化成 PNG，`MapEditorWindow.AddDxfMap` 接線並依 `$INSUNITS` 自動設比例尺（見 §5「已完成」）。殘留：文字／剖面線／樣條曲線不畫（只計數）、聚合線 bulge 以弦線近似 | — | — |
-| 5 | **回放來源抽象 `IPlaybackSource`** | 本機走索引、遠端 HLS、QCC 走 NEMO，三條路各自成路；新功能要接三處 | 抽「列段／開流／收檔」介面，本機與遠端共用一個引擎 | 中高（動播放核心） |
+| 5 | **回放來源抽象 `IPlaybackSource`** | 本機走索引、遠端 HLS、QCC 走 NEMO，三條路各自成路；新功能要接三處 | 抽「列段／開流／收檔」介面，本機與遠端共用一個引擎。**設計已完成**（`docs/PLAYBACK-SOURCE-ABSTRACTION.md`：事實→設計→2-1a～2-1e 五步與守門），實作未動 | 中高（動播放核心） |
 | 6 | **Windows Service 錄影切換** | `HeliVMS.Agent` 已具備 `RecordingWorker`、`RecordingLeaseRepository` 單一擁有者仲裁、心跳檔、看門狗、保留清理、NTP | 部署面仍以桌面 App 為主：沒有「安裝／卸載服務＋切換誰錄」的 UI，桌面關閉仍停錄 | 中（需管理員權限才驗得完） |
 | 7 | ~~**Web 後端 RBAC**~~ ✅ 2026-12-15 | 已修：`WebRbac`＋`WebRbacMiddleware` 依工作階段角色擋寫入（viewer 的 POST／PUT／PATCH／DELETE 回 403；唯讀查詢與 WHEP 會話例外；API 金鑰不受限），SPA 把 `forbidden` 換成「需要管理員權限」（見 §5「已完成」） | — | — |
 | 8 | ~~**Web 即時監看音軌**~~ ✅ 2026-12-15 | 已修：publisher 第二個 RTP 輸出（Opus／PT 97）、`AudioPresenceProbe` 先問有無音軌、`WhepPeer` 只對有 `m=audio` 的 offer 加音軌、SPA 音訊 transceiver 與「聲音」鈕（見 §5「已完成」）。殘留：未經操作員實聽確認 | — | — |
@@ -109,7 +109,7 @@
 
 | 順序 | 項目 | 前置 | 驗收 |
 |---|---|---|---|
-| 2-1 | **`IPlaybackSource` 來源抽象** | 1-1 完成（錨定是「列段」的一部分） | 本機與遠端同一介面；既有回放行為零變化（回歸測試全綠） |
+| 2-1 | **`IPlaybackSource` 來源抽象** | 1-1 完成（錨定是「列段」的一部分）；設計見 `docs/PLAYBACK-SOURCE-ABSTRACTION.md`（2-1a～2-1e） | 本機與遠端同一介面；既有回放行為零變化（回歸測試全綠） |
 | 2-2 | **Windows Service 錄影切換** | 無（Agent 與 lease 已具備） | 桌面與服務同時啟動只有一個擁有者；`sc query` 可見；關閉桌面仍錄；需管理員 |
 | 2-3 | **智慧牆多螢幕拼接** | 1-2（逐窗佈局） | 一個頻道可跨兩台螢幕；幾何校驗拒絕重疊與負座標 |
 | 2-4 | **多路同步倒轉** | 0-2 決策 | 母鐘倒退時每一格同步後退；不得重開到畫面起不來（沿用 30 秒總覽容差） |

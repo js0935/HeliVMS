@@ -1,0 +1,94 @@
+# 回放來源抽象 `IPlaybackSource`（2-1）設計
+
+> 2026-12-15。本檔是 2-1 的「事實 → 設計 → 守門」三塊；動工順序與其他待辦見
+> `docs/REMAINING-WORK.md`。這一步**只寫設計，不改任何產品行為**。
+
+## 1. 事實：現在有三條互不相干的路
+
+| 路 | 入口 | 列段（有哪些段） | 開流（怎麼播） | 收檔（怎麼收尾） |
+|---|---|---|---|---|
+| 本機桌面 | `HeliVMS.App.PlaybackWindow`（約 210 KB） | `SegmentRepository.ListByRange`（`segments` 表；`SegmentIndexReconciler` 於查詢當下驗檔案在不在） | `PlaybackSession`（`HeliVMS.Recording`）以 ffmpeg 解本機檔案；`-progress` 錨定／seek 由 `PlaybackSeekPlanner`、`PlaybackSegmentTiming` 等純函式決定 | ffmpeg 行程收尾、`PlaybackRecordingFinalizer` |
+| 遠端 Web（HLS） | `HeliVMS.WebApi` 的 `/api/recording/timeline`、`/api/recording/segments`、`/api/stream/{channelId}/playlist.m3u8`、`/api/stream/segment/{id}/init.mp4|media.m4s`；跨機代理 `/api/central/playback/{nodeId}/…`（`CentralPlayback.Rewrite`、`ICentralNodeClient.FetchResourceAsync`） | 同一份 `SegmentRepository`（伺服器端），但以 HLS playlist 呈現 | 瀏覽器 MSE 播 fMP4；伺服器只切 segment 檔（`Mp4BoxReader`／`HlsPlaylist`） | HTTP 連線結束；無狀態 |
+| QCC NEMO | `HeliVMS.Qctek.Live.QctekPlaybackSession`（約 62 KB）、`QctekPlaybackRequest`／`QctekPlaybackSegment`／`QctekPlaybackWindow`；經 `NemoSessionLoop` 說 `SEARCH`／`READFILE`／`CLOSEFILE` | QCC 端的 `SEARCH_EVENT`／時間查詢，索引在 QCC 那台 | 以 `READFILE` 逐段拉，`CLOSEFILE` 射後不理（A7 定案） | 同一連線回到 NEMO 命令迴圈 |
+
+**共同的形狀**：三條路都在回答同一組問題——
+① 這個頻道在 `[from, to)` 有哪些可播的段（含起點、長度、可否播）？
+② 怎麼把某一段打開成「可解碼的位元組來源」？
+③ 播完／換段／關閉時怎麼收？
+
+差別只在「答案從哪裡來」：資料庫＋磁碟（本機）、伺服器上的同一份資料庫＋HTTP（HLS）、
+QCC 的 NEMO 協定（`SEARCH`／`READFILE`／`CLOSEFILE`）。新增一個回放功能（例如書籤、
+事件跳轉、匯出、多路同步）現在要改三處，而三處的「起訖時間」口徑只能靠人工保持一致——
+這正是 1-1（段起點錨定）與 `PlaybackSegmentTiming` 已經踩過的坑。
+
+## 2. 設計：一個介面、三個轉接器、一個引擎
+
+```csharp
+// HeliVMS.Shared（純值＋介面，不依賴 Storage／Recording／Qctek）
+public interface IPlaybackSource
+{
+    /// <summary>"local"／"hls"／"qcc"，只供診斷與測試斷言。</summary>
+    string Kind { get; }
+
+    /// <summary>列段：回傳 [from, to) 內可播的段，依 StartUtc 排序。</summary>
+    Task<IReadOnlyList<PlaybackSegmentInfo>> ListAsync(PlaybackRangeRequest request, CancellationToken token);
+
+    /// <summary>開流：把一段打開成可解碼的位元組來源（本機檔案、HTTP URL、或 QCC 會話）。</summary>
+    Task<PlaybackStream> OpenAsync(PlaybackSegmentInfo segment, CancellationToken token);
+
+    /// <summary>收檔：釋放 OpenAsync 拿到的資源（QCC 送 CLOSEFILE、HLS 不需動作、本機關檔）。</summary>
+    Task CloseAsync(PlaybackStream stream, CancellationToken token);
+}
+
+public sealed record PlaybackRangeRequest(int ChannelId, string Stream, DateTime FromUtc, DateTime ToUtc);
+
+/// <summary>Location 的意義由 Kind 決定：local＝檔案路徑、hls＝URL、qcc＝QCC 端識別碼。</summary>
+public sealed record PlaybackSegmentInfo(
+    long Id, int ChannelId, string Stream, DateTime StartUtc, double DurationSeconds, string Location);
+
+/// <summary>解碼器吃的那一端：LocalPath 與 Url 二選一，另帶一段可放任意狀態的 Context。</summary>
+public sealed record PlaybackStream(string Kind, string? LocalPath, Uri? Url, long SegmentId, object? Context = null);
+```
+
+**轉接器**（各自留在原本的專案，不動既有類別的行為）：
+
+| 轉接器 | 位置 | 對應現有程式 | 備註 |
+|---|---|---|---|
+| `LocalPlaybackSource` | `HeliVMS.Recording`（或 Storage 之上） | `SegmentRepository.ListByRange` ＋ `SegmentIndexReconciler` | `OpenAsync` 只回檔案路徑；解碼仍由 `PlaybackSession` 做（引擎不碰 ffmpeg 細節） |
+| `HlsPlaybackSource` | `HeliVMS.WebApi` | 現有 `/api/recording/*`、`/api/stream/*`、`CentralPlayback` | `Location` 是 playlist／segment URL；`OpenAsync` 不做事，收檔不做事 |
+| `QccNemoPlaybackSource` | `HeliVMS.Qctek` | `QctekPlaybackSession` | `OpenAsync` 送 `READFILE` 並把會話放進 `Context`；`CloseAsync` 送 `CLOSEFILE`（射後不理，A7） |
+
+**引擎**（本機與遠端共用）：以 `IPlaybackSource` 為唯一入口的「列段 → 排序／拼接 → 開流 →
+換段／seek 計畫 → 收檔」流程。既有的純函式（`PlaybackSeekPlanner`、`PlaybackSegmentTiming`、
+`PlaybackClock`、`PlaybackReversePump`、`PlaybackEventNavigation`）不改，只是改由引擎呼叫，
+不再各自去問 `SegmentRepository` 或 NEMO。
+
+**不做的事（刻意）**：
+- 不改 `PlaybackWindow` 的畫面與解碼管線（`PlaybackSession` 仍是唯一的解碼器）。
+- 不改 HLS 的對外 URL 與回應格式（SPA 零變化）。
+- 不改 QCC NEMO 的封包格式與 A7 定案。
+- 不引入 DI 容器到桌面端：轉接器由呼叫端 `new` 出來（`PlaybackWindow` 在建立時決定用哪一個）。
+
+## 3. 施工步驟（每步獨立提交＋獨立守門）
+
+| 步 | 內容 | 守門 |
+|---|---|---|
+| 2-1a | `HeliVMS.Shared`：`IPlaybackSource`／`PlaybackRangeRequest`／`PlaybackSegmentInfo`／`PlaybackStream`（純值＋介面，零行為） | `PlaybackSourceContractTests`：形狀與不變量（`DurationSeconds >= 0`、`Location` 非空、`Kind` 限三值） |
+| 2-1b | `LocalPlaybackSource`：包 `SegmentRepository`＋`SegmentIndexReconciler`，`ListAsync` 與現有 `ListByRange` 結果逐筆相同 | `LocalPlaybackSourceTests`：範圍過濾、排序、缺失檔剔除、空範圍；**突變**：把範圍過濾改 `>= from` → 紅 |
+| 2-1c | `HlsPlaybackSource`：包現有 playlist 建構與 `CentralPlayback` 改寫；`ListAsync` 只列段、`Location` 為 `/api/stream/segment/{id}/…` | `HlsPlaybackSourceTests`：本機與跨機節點的 `Location` 前綴（`CentralPlayback.Rewrite` 既有測試不改） |
+| 2-1d | `QccNemoPlaybackSource`：包 `QctekPlaybackSession`；`OpenAsync`→`READFILE`、`CloseAsync`→`CLOSEFILE` 射後不理 | `QccNemoPlaybackSourceTests`：開→收→同連線可再開；突變：`CloseAsync` 改成等待回應 → 紅（A7 回歸） |
+| 2-1e | 引擎接線：`PlaybackWindow` 只認 `IPlaybackSource`；三條路各自注入 | 既有回放回歸全綠（`HeliVMS.Recording.Tests`、`HeliVMS.Api.Tests`、`HeliVMS.App.Tests` 的回放類）；`PlaybackEngineTests`：同一組段餵給三個假來源，引擎行為一致 |
+
+**驗收（2-1 整項）**：本機與遠端同一介面；既有回放行為零變化（上述三套回歸全綠）；
+`IPlaybackSource` 之外沒有任何新程式碼直接呼叫 `SegmentRepository.ListByRange` 或
+`QctekPlaybackSession`（以原始碼契約測試釘住）。
+
+## 4. 已知風險
+
+- `PlaybackWindow.xaml.cs` 約 210 KB，建構式巨大；`SourceContract.BodyOf` 在這種檔案上
+  會在第一個 `}` 截斷（見 `AGENTS.md`），所以接線步驟的契約測試要用「整份原始碼比對」
+  而不是 `BodyOf`。
+- QCC 的 `READFILE`／`CLOSEFILE` 有既有的射後不理定案（A7）與 1-1 錨定；轉接器只能
+  搬運，不能改變時序。
+- 三條路的「段起點」語意必須一致：本機／HLS 用 `segments.start_time`（1-1 錨定後的 UTC），
+  QCC 用 QCC 回報的時刻。轉接器不回傳「起點未知」的段（寧可漏一段，不要錯一段）。
