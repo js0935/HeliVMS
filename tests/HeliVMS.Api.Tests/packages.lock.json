@@ -608,7 +608,10 @@
         }
       },
       "helivms.qctek": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "HeliVMS.Shared": "[0.1.0, )"
+        }
       },
       "helivms.recording": {
         "type": "Project",
