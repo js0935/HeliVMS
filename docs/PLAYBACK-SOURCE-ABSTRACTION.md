@@ -83,6 +83,10 @@ public sealed record PlaybackStream(string Kind, string? LocalPath, Uri? Url, lo
 **驗收（2-1 整項）**：本機與遠端同一介面；既有回放行為零變化（上述三套回歸全綠）；
 `IPlaybackSource` 之外沒有任何新程式碼直接呼叫 `SegmentRepository.ListByRange` 或
 `QctekPlaybackSession`（以原始碼契約測試釘住）。
+> 收口守門：`PlaybackSourceSingleEntryContractTests`（App.Tests，2026-12-15）——
+> `SegmentRepository.ListByRange` 只由 `LocalPlaybackSource`／`HlsPlaybackSource` 呼叫，
+> `QctekPlaybackSession.RunSync` 只由 `NemoSessionLoop` 啟動（掃 `src/**/*.cs`，排除 `bin`／`obj`；
+> 突變：把 `HlsPlaybackSource.cs` 從白名單拿掉 → 紅）。
 
 ## 3a. 2-1d 的設計決定（QCC 路徑的粒度不同）
 
