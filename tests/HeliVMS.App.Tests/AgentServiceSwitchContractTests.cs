@@ -62,6 +62,8 @@ public sealed class AgentServiceSwitchContractTests
         var publish = SourceContract.Read("scripts/publish-desktop.ps1");
         Assert.Contains("src/HeliVMS.Agent", publish);
         Assert.Contains("agent", publish);
+        // Agent 跑在 LocalSystem（PATH 與登入使用者不同）：發佈腳本要把 ffmpeg\ 也放進 agent\。
+        Assert.Contains("Join-Path $agentOutput 'ffmpeg'", publish);
     }
 
     /// <summary>

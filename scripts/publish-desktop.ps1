@@ -183,6 +183,11 @@ that accompanied your ffmpeg build.
 '@ | Set-Content -Encoding UTF8 (Join-Path $dest 'NOTICE-ffmpeg.txt')
         }
 
+        # Agent 也吃「自己資料夾旁的 ffmpeg\」：它跑在 LocalSystem（PATH 與登入使用者不同），
+        # 少了這一份就會以「找不到 ffmpeg」失敗（recording.stalled，每路每 30 秒一次）。
+        $agentFfmpeg = Join-Path $agentOutput 'ffmpeg'
+        Copy-Item $dest $agentFfmpeg -Recurse -Force
+
         $ffmpegIncluded = $true
         $versionLine = (& $ffmpegExe -version | Select-Object -First 1)
         Write-Host "ffmpeg 隨包：$ffmpegExe"
