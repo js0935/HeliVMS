@@ -151,7 +151,14 @@ public sealed class SingleInstanceContractTests
         // 發佈副本（win-x64）與開發 exe 只隔一個資料夾：建置時間是辨識「跑的是哪一版」的關鍵。
         Assert.Contains("Main.TrayTooltipBuilt", wake);
         Assert.Contains("GetBuildTimeLabel", main);
-        Assert.Contains("GetLastWriteTime", SourceContract.BodyOf(main, "GetBuildTimeLabel"));
+        // 讀檔案時間只有一份（BuildIdentity）：系統匣提示與 NEMO 的 HELIVMS_BUILD 共用，
+        // 兩份各讀一次遲早一邊換了來源、另一邊沒有，操作員就會看到兩個「建置」。
+        Assert.Contains(
+            "File.GetLastWriteTimeUtc",
+            SourceContract.Read("src/HeliVMS.Shared/BuildIdentity.cs"));
+        Assert.Contains(
+            "BuildIdentity.BuiltLabel",
+            SourceContract.BodyOf(main, "GetBuildTimeLabel"));
 
         var wakeBalloon = SourceContract.BodyOf(main, "ShowWakeBalloon");
         Assert.Contains("Main.WakeBodyBuilt", wakeBalloon);

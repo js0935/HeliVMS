@@ -540,6 +540,13 @@ public sealed class QctekCompatHost : IDisposable
         public QctekPtzController? Ptz => _ptz;
 
         /// <summary>
+        /// 版本握手（<c>HELIVMS_BUILD</c>）：遠端沒有系統匣，QCC 也不回報對端版本，
+        /// 所以「這台跑的是哪一輪建置」只能靠這條命令問。內容來自
+        /// <see cref="BuildIdentity.Describe"/>——與系統匣提示同一個來源。
+        /// </summary>
+        public string? BuildInfo => BuildIdentity.Describe();
+
+        /// <summary>
         /// 對 CMS 宣告 <c>QCV8001</c>：QCC 以學到的產品字串決定後續路徑
         /// （<c>NV7.1</c>／<c>QCV8001</c>…），宣告自家產品名最相容。
         /// </summary>

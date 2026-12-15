@@ -1235,12 +1235,35 @@ Notes that will save you time:
   their update didn't take. The build time (the exe's own `LastWriteTime`) is therefore part of
   the instance identity: the tray tooltip reads 「HeliVMS（自 {0} 起；建置 {1}）」 and the wake
   balloon says 「程式建置於 {1}」 (`Main.TrayTooltipBuilt`/`Main.WakeBodyBuilt`, 3 languages;
-  `MainWindow.GetBuildTimeLabel` reads `File.GetLastWriteTime(Environment.ProcessPath)`). No
+  both label and wire now come from `HeliVMS.Shared.BuildIdentity`, whose `BuiltUtc` is the entry
+  assembly's own file time). No
   build time → fall back to the start-time-only text. Compared against "I just updated", a
   build date 11-06 is immediately incriminating.
   Guarded by `系統匣停留提示常駐亮出本行程的啟動時刻` (extended: `Main.TrayTooltipBuilt`,
-  `Main.WakeBodyBuilt`, `GetBuildTimeLabel` + `GetLastWriteTime` in the balloon) —
+  `Main.WakeBodyBuilt`, `GetBuildTimeLabel` + `File.GetLastWriteTimeUtc` in `BuildIdentity`) —
   mutation-verified by removing the build-time branch from the balloon (red, reverted).
+  **A remote site has no tray, so the same fact is a NEMO command.** 192.168.1.153 only exposes
+  TCP 5170, and "which build is the remote running" used to be inferred from behaviour — an
+  inference that is wrong exactly when the build is the broken one (the publish copy was 11
+  rounds behind while behaving identically; the version is `0.1.0` for every build because it
+  comes from one `Directory.Build.props`). `HELIVMS_BUILD` (not a QCV8001 command; QCC never
+  sends it) answers `OK <version> <built> <started>` + NUL, `FAIL` when the host did not wire
+  the identity, and **nothing at all** when the build predates the command — three shapes that
+  separate "stale build" from "wiring missing". **A zero-argument NEMO command must survive the
+  port mux's HTTP/NEMO classifier.** `HELIVMS_BUILD` is the first raw command with no space in it,
+  and `QctekPortMux.Classify` treated any control byte before the first space as "not our
+  protocol → HTTP": the command was relayed to Kestrel, answered 400, and the probe printed
+  「舊版：還不認識 HELIVMS_BUILD」 against a build that *did* know it (measured 2026-12-15 on 5171:
+  `MUX：HTTP（127.0.0.1:59120）`, no NEMO log line at all). A NUL after a printable verb is the NEMO
+  terminator, not garbage; a *leading* NUL still goes to HTTP. Guarded by
+  `沒有參數的NEMO命令以NUL結尾時仍分到NEMO` (mutation: revert to unconditional Http → red).
+  The probe asks it:
+  `python scripts/qcc-playback-probe.py --host <ip> --port 5170 --build`. The headless Agent,
+  which has neither tray nor NEMO port, logs `BuildIdentity.Describe()` before `host.Run()`
+  (Windows service logging → Event Log). All three hosts share `BuildIdentity`; guarded by
+  `版本握手回報版本建置與啟動三個欄位`, `沒有接上身分時回FAIL而不是安靜不回應`,
+  `版本握手不影響原本的版本查詢`, `版本握手由共用身分回答`,
+  `Agent啟動時把建置身分寫進日誌` and `BuildIdentityTests`.
 - **Export jobs orphaned by a dead process must be settled at startup.** The live index had one
   `running` and two `queued` export jobs from 11-01 still sitting in the export centre on 11-12:
   the process died mid-export, ffmpeg died with it, and nothing ever writes finished_at —

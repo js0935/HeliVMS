@@ -758,24 +758,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
     }
 
     /// <summary>執行檔的建置時間（本地時區顯示）；拿不到回 null。</summary>
-    internal static string? GetBuildTimeLabel()
-    {
-        try
-        {
-            var path = Environment.ProcessPath;
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-            {
-                return null;
-            }
-
-            return File.GetLastWriteTime(path).ToString(
-                "MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
+    /// <remarks>
+    /// 讀檔與否在 <see cref="BuildIdentity"/>（NEMO 的 <c>HELIVMS_BUILD</c> 用的是同一份），
+    /// 這裡只負責顯示格式：兩份各讀一次檔案時間，遲早一邊換了來源、另一邊沒有，
+    /// 操作員就會在系統匣與遠端握手看到兩個不同的「建置」。
+    /// </remarks>
+    internal static string? GetBuildTimeLabel() => BuildIdentity.BuiltLabel;
 
     /// <summary>
     /// 重複啟動被喚醒時，用系統匣氣泡告訴操作員「這是同一個行程，不是新的」。

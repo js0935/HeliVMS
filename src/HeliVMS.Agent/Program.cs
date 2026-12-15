@@ -3,6 +3,7 @@ using HeliVMS.Shared;
 using HeliVMS.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace HeliVMS.Agent;
 
@@ -10,7 +11,7 @@ public class Program
 {
     public static void Main(string[] args)
     {
-        Host.CreateDefaultBuilder(args)
+        var host = Host.CreateDefaultBuilder(args)
             .UseWindowsService()
             .ConfigureServices((ctx, services) =>
             {
@@ -63,7 +64,15 @@ public class Program
                 // M320：監看錄影心跳，停擺時告警並（選配）重新拉起錄影程式（§11.1 看門狗）。
                 services.AddHostedService<WatchdogWorker>();
             })
-            .Build()
-            .Run();
+            .Build();
+
+        // 服務沒有系統匣、也沒有 NEMO 埠：發佈副本默默變舊時，唯一的痕跡就是啟動這一行
+        // （Windows 服務的預設記錄器會寫進事件檢視簿）。身分與桌面系統匣、NEMO 的
+        // HELIVMS_BUILD 共用 BuildIdentity——三處各讀一次檔案時間，遲早有一處寫出舊的。
+        host.Services.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("HeliVMS.Agent")
+            .LogInformation("HeliVMS Agent 身分 {Identity}", BuildIdentity.Describe());
+
+        host.Run();
     }
 }

@@ -34,6 +34,14 @@ Run it against the desktop (5171) or a field NVR (5170):
 --latest sends the 1970-01-01 OPENSECOND that QCC sends when no date is picked
 (the "play the newest recording" path). Without it, --date/--hour are used.
 
+--build asks HELIVMS_BUILD instead of opening playback and prints the server's
+build identity (version / build time / start time). A server that does not know
+the command closes nothing and answers nothing - that silence is the answer
+"this build predates the handshake", which is how a stale publish copy is told
+apart from a fresh one without a file channel:
+
+  python scripts/qcc-playback-probe.py --port 5170 --host 192.168.1.153 --build
+
 The probe deliberately keeps the wire format in one place instead of importing
 product code: it is the independent side of the measurement. If it disagrees
 with the client, the disagreement is the finding.
@@ -285,11 +293,50 @@ def parse_channels(text: str) -> list[int]:
     return [int(part) for part in text.split(",") if part.strip() != ""]
 
 
+def build_handshake(args: argparse.Namespace) -> int:
+    """Ask the server which build it is (HELIVMS_BUILD) and exit.
+
+    Why this exists: the remote site (192.168.1.153) only exposes the QCC port, so
+    "is the remote running the new build" had to be inferred from behaviour - and
+    that inference is wrong exactly when the build is the broken one. Three shapes:
+      OK <version> <built> <started>  the build that knows the command
+      FAIL                            new build, but the host never wired the identity
+      no reply / connection gone      a build older than the command (that IS the answer)
+    """
+    wire = Wire(args.host, args.port, args.timeout)
+    try:
+        wire.send("HELIVMS_BUILD")
+        try:
+            reply = wire.read_until_nul(time.monotonic() + args.timeout).strip()
+        except (TimeoutError, ConnectionError) as error:
+            # A build older than the command answers nothing at all (unknown commands are
+            # silent by design). That silence is the answer, not a probe failure.
+            print(f"build host={args.host}:{args.port} no-reply={error}（舊版：還不認識 HELIVMS_BUILD）")
+            return 2
+    finally:
+        wire.close()
+
+    parts = reply.split()
+    if len(parts) >= 4 and parts[0] == "OK":
+        print(f"build host={args.host}:{args.port} version={parts[1]} built={parts[2]} started={parts[3]}")
+        return 0
+    if reply == "FAIL":
+        print(f"build host={args.host}:{args.port} FAIL=新版但主機沒有接上 BuildInfo")
+        return 1
+    print(f"build host={args.host}:{args.port} reply={reply!r}")
+    return 2
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="QCC-style playback probe (see module docstring).")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5171)
     parser.add_argument("--channels", default="0,1,2")
+    parser.add_argument(
+        "--build",
+        action="store_true",
+        help="只問版本握手（HELIVMS_BUILD）就結束，不開回放",
+    )
     parser.add_argument("--latest", action="store_true", help="送 1970-01-01（QCC 沒選日期時的行為）")
     parser.add_argument("--date", default="", help="YYYY-MM-DD（本機時區）")
     parser.add_argument("--hour", type=int, default=0)
@@ -307,6 +354,9 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv[1:])
+
+    if args.build:
+        return build_handshake(args)
 
     if not args.latest and not args.date:
         parser.error("需要 --date YYYY-MM-DD 或 --latest")

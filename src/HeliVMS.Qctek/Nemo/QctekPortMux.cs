@@ -200,6 +200,17 @@ public sealed class QctekPortMux : IAsyncDisposable
                 break;
             }
 
+            // 還沒看到空白就遇到 NUL：這是**沒有參數的 NEMO raw 命令**的結尾
+            // （`HELIVMS_BUILD\0`）。舊版把它當成控制字元丟給 HTTP 端，Kestrel 回 400
+            // 並關線，NEMO 一個位元組都沒收到——於是「這台是新版，只是問錯埠」與
+            // 「這台是舊版、還不認識這個命令」在探針上長成同一句話（2026-12-15 實測：
+            // 本機 5171 已是新版，`--build` 卻印「舊版」，MUX 日誌只有一行
+            // `MUX：HTTP（127.0.0.1:59120）`）。NEMO 的終結字元不是雜訊。
+            if (b == 0)
+            {
+                return i > 0 ? QctekMuxProtocol.Nemo : QctekMuxProtocol.Http;
+            }
+
             // 命令與 HTTP 方法都是可列印 ASCII；出現控制字元／非 ASCII 代表這不是我們
             // 認得的協定，直接交給 HTTP 端（Kestrel 會回 400 並關線，至少不留半開連線）。
             if (b is < 0x21 or > 0x7E)

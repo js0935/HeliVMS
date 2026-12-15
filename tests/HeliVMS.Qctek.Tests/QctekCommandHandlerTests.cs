@@ -48,12 +48,19 @@ public class QctekCommandHandlerTests
             => QctekEventPage.Empty;
 
         public HeliVMS.Qctek.Live.IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds) => null;
+
+        /// <summary>版本握手要回答的身分；預設 null＝這個部署沒有接上。</summary>
+        public string? BuildInfo { get; init; }
     }
 
-    private static byte[]? Handle(string command, bool framed = true, bool hasVnc = false)
+    private static byte[]? Handle(
+        string command,
+        bool framed = true,
+        bool hasVnc = false,
+        string? buildInfo = null)
         => QctekCommandHandler.Handle(
             framed ? QctekRequest.Nemo(command) : QctekRequest.Raw(command),
-            new TestContext { HasVnc = hasVnc });
+            new TestContext { HasVnc = hasVnc, BuildInfo = buildInfo });
 
     private static string TextOf(byte[]? wire)
     {
@@ -92,6 +99,36 @@ public class QctekCommandHandlerTests
         Assert.StartsWith("NEMO 11         ", Encoding.ASCII.GetString(wire!, 0, 16), StringComparison.Ordinal);
         Assert.Equal(28, wire!.Length);
         Assert.Equal("OK QCV8001 ", TextOf(wire));
+    }
+
+    [Fact]
+    public void 版本握手回報版本建置與啟動三個欄位()
+    {
+        // 遠端站台只開 5170，沒有系統匣也沒有檔案通道：磁碟上的那一份是不是最新建置，
+        // 只能靠這條命令問。建置時刻是唯一能分辨「十一輪前的建置」與「剛建的」的欄位——
+        // 版本在同一條 Directory.Build.props 下永遠是 0.1.0。
+        var wire = Handle(
+            "HELIVMS_BUILD",
+            buildInfo: "0.1.0 2026-12-15T02:21:25Z 2026-12-15T03:40:00Z");
+        Assert.Equal("OK 0.1.0 2026-12-15T02:21:25Z 2026-12-15T03:40:00Z ", TextOf(wire));
+        // 與 CHECK_SERVER_VERSION 同一種框法：framed 文字＋結尾 NUL（標頭少宣告 1）。
+        Assert.Equal(16 + "OK 0.1.0 2026-12-15T02:21:25Z 2026-12-15T03:40:00Z ".Length + 1, wire!.Length);
+    }
+
+    [Fact]
+    public void 沒有接上身分時回FAIL而不是安靜不回應()
+    {
+        // 三種結果各自有意義（見 IQctekDeviceContext.BuildInfo）：不回＝舊版根本沒有這條
+        // 命令，FAIL＝新版但主機接線漏了。若這裡也回 null，接線漏掉就永遠查不出來。
+        Assert.Equal("FAIL ", TextOf(Handle("HELIVMS_BUILD")));
+    }
+
+    [Fact]
+    public void 版本握手不影響原本的版本查詢()
+    {
+        // 兩條命令都以 CHECK/HELIVMS 開頭但互不相干；QCC 只送前者，後者是 HeliVMS 專用。
+        Assert.Equal("OK QCV8001 ", TextOf(Handle("CHECK_SERVER_VERSION CLIENT_AUTH QCTEK")));
+        Assert.Equal("OK 0.1.0 - - ", TextOf(Handle("HELIVMS_BUILD", buildInfo: "0.1.0 - -")));
     }
 
     [Fact]

@@ -126,6 +126,28 @@ public interface IQctekDeviceContext
     /// </para>
     /// </summary>
     QctekPtzController? Ptz => null;
+
+    /// <summary>
+    /// 版本握手（<c>HELIVMS_BUILD</c>，HeliVMS 專用、不是 QCV8001 的命令）要回答的身分：
+    /// 版本、建置時刻、啟動時刻，空白分隔。預設 <c>null</c>＝這個部署沒有接上身分，命令回
+    /// <c>FAIL</c>。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 為什麼需要一條線路命令：遠端主機只開 5170（NEMO 與 HTTP 共用同一個埠），沒有系統匣、
+    /// 也沒有檔案通道，於是「遠端跑的是哪一輪建置」只能從行為推——而那個推論在有 bug 的
+    /// 版本上永遠是錯的（發布目錄裡那一份實測落後 main 十一輪，行為與最新版一模一樣）。
+    /// 桌面版把建置時刻寫進系統匣提示；這裡給遠端一個同樣的答案。
+    /// </para>
+    /// <para>
+    /// QCC 從不送這條命令，所以它不影響任何既有流程。三種結果各自有意義：
+    /// <b>沒有回應</b>＝這個版本還沒有這條命令（就是舊版）；
+    /// <c>FAIL</c>＝新版但主機沒接上身分（接線漏了）；
+    /// <c>OK &lt;版本&gt; &lt;建置&gt; &lt;啟動&gt;</c>＝完整答案。時間是 UTC 的
+    /// <c>yyyy-MM-ddTHH:mm:ssZ</c>，讀不到就是 <c>-</c>（不猜）。
+    /// </para>
+    /// </remarks>
+    string? BuildInfo => null;
 }
 
 /// <summary>
@@ -156,6 +178,15 @@ public static class QctekCommandHandler
         if (command.StartsWith("CHECK_SERVER_VERSION", StringComparison.Ordinal))
         {
             return Text(request, $"OK {context.ServerVersion} ", withNul: true);
+        }
+
+        // HeliVMS 的版本握手：QCV8001 沒有這條命令，QCC 也從不送它——它存在只為了回答
+        // 「遠端跑的是哪一輪建置」。三種結果的語意見 IQctekDeviceContext.BuildInfo：
+        // 不回＝舊版（還不認識這條命令）、FAIL＝新版但沒接上身分。
+        if (command.StartsWith("HELIVMS_BUILD", StringComparison.Ordinal))
+        {
+            var identity = context.BuildInfo;
+            return Text(request, identity is null ? "FAIL " : $"OK {identity} ", withNul: true);
         }
 
         if (command.StartsWith("CONNECT ", StringComparison.Ordinal))

@@ -418,4 +418,27 @@ public sealed class QctekCompatContractTests
             Assert.Contains($"\"{token}\"", predicate);
         }
     }
+
+    /// <summary>
+    /// 版本握手（<c>HELIVMS_BUILD</c>）回答的是共用身分，不是另一個版本號。
+    /// </summary>
+    /// <remarks>
+    /// 遠端站台只開 5170：磁碟上那一份發行檔是不是最新建置，只能靠這條命令問。它若自己
+    /// 組一個字串（或改回只回版本），就會與系統匣提示說不同的話，而版本在同一條
+    /// Directory.Build.props 下永遠是 0.1.0——那種握手每次都回答「沒變」。
+    /// </remarks>
+    [Fact]
+    public void 版本握手由共用身分回答()
+    {
+        // BodyOf 抓不到運算式主體的屬性（簽名後面沒有括號），所以用帶距離的正則。
+        var context = SourceContract.Read(Host);
+        Assert.Matches(
+            @"BuildInfo\s*=>\s*BuildIdentity\.Describe\(\)",
+            context);
+
+        // 純函式派送器那一端：命令存在、回的是 context.BuildInfo（沒接上時回 FAIL）。
+        var handler = SourceContract.Read("src/HeliVMS.Qctek/Nemo/QctekCommandHandler.cs");
+        Assert.Contains("\"HELIVMS_BUILD\"", handler);
+        Assert.Contains("context.BuildInfo", handler);
+    }
 }

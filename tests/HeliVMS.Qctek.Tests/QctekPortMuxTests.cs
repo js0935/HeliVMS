@@ -120,6 +120,22 @@ public class QctekPortMuxTests
     }
 
     [Fact]
+    public void 沒有參數的NEMO命令以NUL結尾時仍分到NEMO()
+    {
+        // 版本握手 HELIVMS_BUILD 是目前唯一不帶參數的 raw 命令（其他都有空白）。
+        // 舊的分類器在「還沒遇到空白就讀到 NUL」時判成 HTTP，把它交給 Kestrel；
+        // 探針收到 400 而不是 OK，於是印出「舊版：還不認識 HELIVMS_BUILD」——
+        // 正好是最會誤導人的那一種答案（遠端其實是新版，只是問錯了埠）。
+        Assert.Equal(
+            QctekMuxProtocol.Nemo,
+            QctekPortMux.Classify(Encoding.ASCII.GetBytes("HELIVMS_BUILD\0")));
+        // 動詞收完了但終結字元還沒到：等 NUL，不要先猜（半個動詞也可能是 HTTP）。
+        Assert.Equal(
+            QctekMuxProtocol.NeedMore,
+            QctekPortMux.Classify(Encoding.ASCII.GetBytes("HELIVMS_BUILD")));
+    }
+
+    [Fact]
     public void 只收到半個動詞時會等更多位元組()
     {
         // TCP 不保證一次讀到完整的請求行。太早猜成 HTTP 會把 NEMO 命令送進 Kestrel；
@@ -144,6 +160,9 @@ public class QctekPortMuxTests
         Assert.Equal(
             QctekMuxProtocol.Http,
             QctekPortMux.Classify(Encoding.ASCII.GetBytes(new string('A', 40) + " x")));
+        // 開頭就是 NUL 不是「沒有參數的命令」，是垃圾：不要讓它進 NEMO 狀態機。
+        Assert.Equal(QctekMuxProtocol.Http, QctekPortMux.Classify([0x00]));
+        Assert.Equal(QctekMuxProtocol.Http, QctekPortMux.Classify([0x00, 0x47, 0x45, 0x54]));
     }
 
     // ── 實際連線（loopback TCP）─────────────────────────────────────────────
