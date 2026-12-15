@@ -464,6 +464,12 @@ public partial class MapEditorWindow : Window
             return;
         }
 
+        if (string.Equals(System.IO.Path.GetExtension(source), ".dxf", StringComparison.OrdinalIgnoreCase))
+        {
+            AddDxfMap(name, source);
+            return;
+        }
+
         BitmapImage bitmap;
         try
         {
@@ -490,6 +496,92 @@ public partial class MapEditorWindow : Window
         MapImageBox.Clear();
         Report(string.Format(Localizer.T("Settings.MapAdded"), name, bitmap.PixelWidth, bitmap.PixelHeight));
         ReloadMaps();
+    }
+
+    /// <summary>
+    /// 匯入 DXF：解析 → 投影 → 點陣化成 PNG → 建地圖列。
+    /// </summary>
+    /// <remarks>
+    /// DXF 的圖面單位由 <c>$INSUNITS</c> 宣告，換算出來就是「每個像素幾公尺」，
+    /// 沒有宣告時刻意保持未標定（比例尺 0）而不是猜公尺：猜錯會讓攝影機扇形半徑
+    /// 差一個數量級，而畫面上只是一塊大小不太對的扇形，沒有人會發現是比例尺的問題。
+    /// </remarks>
+    private void AddDxfMap(string name, string source)
+    {
+        MapDxfDocument document;
+        try
+        {
+            document = MapDxfParser.ParseFile(source);
+        }
+        catch (Exception ex) when (ex is MapDxfException or IOException or UnauthorizedAccessException)
+        {
+            Report(string.Format(Localizer.T("Settings.MapDxfFailed"), ex.Message));
+            return;
+        }
+
+        var projection = MapDxfProjection.Create(document.Bounds);
+        var image = MapDxfRasterizer.Render(document, projection);
+
+        Directory.CreateDirectory(_mapsRoot);
+        var target = System.IO.Path.Combine(_mapsRoot, $"map-{Guid.NewGuid():N}.png");
+        int id;
+        try
+        {
+            SavePng(image, target);
+            id = _maps.AddMap(name, target, image.Width, image.Height, sortOrder: _maps.ListMaps().Count);
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                File.Delete(target);
+            }
+            catch
+            {
+                // 匯入已經失敗；殘留一個沒被索引指到的 PNG 不影響操作，不要蓋掉真正的原因。
+            }
+
+            Report(string.Format(Localizer.T("Settings.MapDxfFailed"), ex.Message));
+            return;
+        }
+
+        var report = string.Format(Localizer.T("Settings.MapDxfImported"), name, image.Width, image.Height);
+        if (document.MetersPerUnit is { } metersPerUnit)
+        {
+            var scale = metersPerUnit / projection.PixelsPerUnit;
+            if (double.IsFinite(scale) && scale > 0)
+            {
+                _maps.SetMapScale(id, scale);
+                report += " " + string.Format(Localizer.T("Settings.MapDxfScaleDetected"), MapGeometry.ScaleLabel(scale));
+            }
+        }
+        else
+        {
+            report += " " + Localizer.T("Settings.MapDxfUncalibrated");
+        }
+
+        MapNameBox.Clear();
+        MapImageBox.Clear();
+        Report(report);
+        ReloadMaps();
+    }
+
+    /// <summary>把點陣圖存成 PNG（地圖視窗與編輯器都只吃一般圖檔）。</summary>
+    private static void SavePng(MapDxfImage image, string path)
+    {
+        var bitmap = BitmapSource.Create(
+            image.Width,
+            image.Height,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            palette: null,
+            image.Bgra,
+            image.Width * 4);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
     }
 
     private void OnMapToggleClicked(object sender, RoutedEventArgs e)

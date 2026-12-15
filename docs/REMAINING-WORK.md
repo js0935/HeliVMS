@@ -17,7 +17,7 @@
 
 ## 0. 結論
 
-- **可施工 9 項**，其中 4 項可在下一個批次直接開工（第 1 批，1-1／1-2 已完成）。
+- **可施工 9 項**；第 1 批（5 項）剩 2 項，1-1／1-2／1-3 已完成。
 - **刻意暫緩 5 項**，每一項都有量測結果或明確理由，不是遺漏。
 - **現場／維運 6 項**，程式寫完也不能收案。
 - **外部依賴 5 項**。
@@ -32,7 +32,7 @@
 | 1 | ~~**段起點錨定**~~ ✅ 2026-12-15 | 已修：錄影端以 `-progress` 的 muxer 時鐘即時錨定 `start_time`（見 §5「已完成」）。殘留：`RecordingDiskImporter` 仍由檔名推起點 | — | — |
 | 2 | ~~**三螢幕以上逐窗佈局**~~ ✅ 2026-12-15 | 已修：多面鏡像牆（`wall.mirror.count`）＋`MirrorWindowPlanner` 統籌派置（見 §5「已完成」）。殘留：每窗沉浸模式（本來就不需要） | — | — |
 | 3 | **智慧牆多螢幕拼接** | 版面資料模型＋幾何校驗＋看板時間常數已做（M105 v39） | 只有雙螢幕（§11.3）；「一個頻道橫跨兩台實體螢幕」的拼接輸出未做 | 中 |
-| 4 | **地圖 DXF 匯入** | `MapWindow` 只吃點陣圖（`BitmapImage` + `MapImage.Source`），支援縮放／平移／圖釘／視角扇形 | 文件與對標都寫「PNG／DXF／背景圖」，實際沒有 DXF 解析 | 中（要寫或引入解析器） |
+| 4 | ~~**地圖 DXF 匯入**~~ ✅ 2026-12-15 | 已修：`MapDxfParser`／`MapDxfProjection`／`MapDxfRasterizer`（`HeliVMS.Shared`）解析 ASCII DXF（LINE／LWPOLYLINE／POLYLINE／CIRCLE／ARC／BLOCK＋INSERT）並點陣化成 PNG，`MapEditorWindow.AddDxfMap` 接線並依 `$INSUNITS` 自動設比例尺（見 §5「已完成」）。殘留：文字／剖面線／樣條曲線不畫（只計數）、聚合線 bulge 以弦線近似 | — | — |
 | 5 | **回放來源抽象 `IPlaybackSource`** | 本機走索引、遠端 HLS、QCC 走 NEMO，三條路各自成路；新功能要接三處 | 抽「列段／開流／收檔」介面，本機與遠端共用一個引擎 | 中高（動播放核心） |
 | 6 | **Windows Service 錄影切換** | `HeliVMS.Agent` 已具備 `RecordingWorker`、`RecordingLeaseRepository` 單一擁有者仲裁、心跳檔、看門狗、保留清理、NTP | 部署面仍以桌面 App 為主：沒有「安裝／卸載服務＋切換誰錄」的 UI，桌面關閉仍停錄 | 中（需管理員權限才驗得完） |
 | 7 | **Web 後端 RBAC** | 有登入與 12 小時 session token（`AccountSessionStore`），角色 `admin`／`viewer` | 後端不檢查角色：viewer 的 token 與 admin 同權；角色只控制 SPA 顯示 | 中（要動授權矩陣） |
@@ -101,7 +101,7 @@
 |---|---|---|---|
 | 1-1 ✅ | **段起點錨定**（已於 2026-12-15 完成，見下方「已完成」） | — | — |
 | 1-2 ✅ | **三螢幕以上逐窗佈局**（已於 2026-12-15 完成，見下方「已完成」） | — | — |
-| 1-3 | **地圖 DXF 匯入** | 對標與文件都承諾了；現在只能上傳圖片 | 匯入後圖釘座標、比例尺、縮放與 PNG 一致；純函式解析測試（線段／邊界／單位） |
+| 1-3 ✅ | **地圖 DXF 匯入**（已於 2026-12-15 完成，見下方「已完成」） | — | — |
 | 1-4 | **Web 後端 RBAC** | 現在 viewer 的 token 與 admin 同權，這是安全邊界不是功能 | viewer 打 `POST`／`DELETE /api/*` 回 403，admin 不變；`WebRbacTests`＋SPA 回歸 |
 | 1-5 | **Web 即時監看音軌** | 桌面有聲音、Web 沒有 | WHEP 協商出 Opus 軌且聽得到；`WhepAudioTests`；沒有麥克風的頻道不受影響 |
 
@@ -132,6 +132,7 @@
 |---|---|---|
 | **1-1 段起點錨定** | 2026-12-15 | `SegmentRecorder` 加 `-progress pipe:1 -nostats`、以 `SegmentProgress.TryReadElapsedSeconds` 讀 muxer 自己的內容時鐘，起點 = 讀到進度的時刻 − 內容時鐘（夾回啟動時刻）；`SegmentRepository.AnchorStart` 即時改寫 **tmp** 列的 `start_time`，`RecordOneSegmentAsync` 以錨定值貫穿 `FinalizeSegment`、延後收尾與 `TryCompleteMovedSegment`。舊行為（無進度輸出）退回啟動時刻。守門：`SegmentProgressTests`、`段起點會錨定在第一張影格到達的時刻`、`沒有進度輸出時起點退回啟動時刻`、`進度修正不會把起點推到錄影開始之前`、`進度寫到stdout而統計不留在stderr`、`AnchorStart只會搬動暫存中的段`、`AnchorStart寫入的值與BeginSegment同一種格式`（突變：不套用錨定／不夾回／UPDATE 去掉 `status='tmp'` 皆紅）。已知殘留：`RecordingDiskImporter` 仍由 `seg-HHmmssfff` 檔名推起點。 |
 | **1-2 多面鏡像牆** | 2026-12-15 | `WallMirrorWindow(int index)` 帶序號，每面記 `wall.mirror.{i}.split/group/screen`（第 0 面沿用舊鍵）；「＋」在任一牆右上角開下一面（沒有空閒非主螢幕就收起按鈕），`wall.mirror.count` 記住開幾面並於開機（ApplicationIdle）還原；派置集中到 `HeliVMS.Shared.MirrorWindowPlanner`（記住的 `DeviceName` 優先、重複讓開、拔螢幕遞補、沒有空位就關窗、上限 4），主視窗在 `ReapplyScreenAssignments` 一次重排全部窗；`OnCellFrame`／`PushMirrorBadges` 逐面 fan-out，解碼執行緒讀 `_mirrorSnapshot` 換手快照；設定頁勾選＝還有沒有鏡像牆，取消收掉每一面，關機不寫 count。守門：`MirrorWindowPlannerTests`（9 條）、`WallMirrorContractTests`（10 條；突變：`OnCellFrame` 改 `_mirrors.Take(1)` 紅、移除 `ReplanMirrorWindows()` 紅）。三螢幕目視待操作員。 |
+| **1-3 地圖 DXF 匯入** | 2026-12-15 | `HeliVMS.Shared` 新增 `MapDxfDocument`／`MapDxfParser`／`MapDxfRasterizer`：ASCII DXF 取 LINE／LWPOLYLINE／舊式 POLYLINE＋VERTEX／CIRCLE／ARC 與 BLOCK＋INSERT（旋轉、等比例縮放、鏡射、圖塊陣列、遞迴巢狀，深度上限 16、展開圖形上限 50 萬），邊界由實際圖形量測並對退化軸對稱撐開，`$INSUNITS` 換算「每單位公尺」（0＝未宣告→比例尺未標定，不猜公尺），投影長邊固定 2048 px、留白 8 px、Y 軸翻轉，點陣化為白底深灰線（線寬 2、Bresenham）。`MapEditorWindow.OnMapAddClicked` 遇 `.dxf` 走 `AddDxfMap`：解析→投影→點陣化→`SavePng`（WPF `PngBitmapEncoder`，BGRA32）→`AddMap`→有宣告單位時 `SetMapScale(id, MetersPerUnit / PixelsPerUnit)`；解析錯誤顯示 `Settings.MapDxfFailed`（含行號訊息），建列失敗刪掉剛寫的 PNG。`Settings.MapFileFilter` 三語加 `*.dxf`。守門：`MapDxfParserTests`（25 條：線段／閉合旗標／bulge 近似／圓弧邊界與跨 0°／圖塊旋轉縮放／缺圖塊跳過／遞迴圖塊／鏡射弧方向／單位換算 6 組／退化邊界／投影長邊／每像素公尺／二進位 DXF／截斷行號／非整數群組碼／無圖形／不支援圖形計數）、`MapDxfRasterizerTests`（12 條：尺寸／線落點／Y 翻轉／線寬 1・2・4／四周留白／閉合線／弧只畫掃過段／整圓四方位／線寬越界），`MapDxfImportContractTests`（9 條：三語 filter、`.dxf` 分支、解析→投影→點陣化→存檔→建列、單位換算除法、未宣告不設比例尺、錯誤處理、建列失敗刪檔）。突變驗證：`YToPixel` 不翻轉 → `圖片上下翻轉以對應DXF的Y軸` 紅；停用 INSERT → `圖塊插入會展開並套用旋轉與縮放` 紅；還原後 37/37 綠。`Shared.Tests` 632/632、`App.Tests`（MapDxf＋WpfI18n）144/144、`Storage.Tests` I18n 9/9。App `verify-bin` 建置 0 警告 0 錯誤。地圖編輯器匯入目視待操作員。 |
 
 ---
 

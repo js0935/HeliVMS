@@ -1,0 +1,269 @@
+namespace HeliVMS.Shared;
+
+/// <summary>
+/// DXF 匯入後的點陣圖（BGRA32，可直接交給 WPF 或存成 PNG）。
+/// </summary>
+/// <remarks>
+/// 放在 <c>HeliVMS.Shared</c> 而不是桌面端，是因為它必須能在沒有 WPF 的測試裡逐像素驗證：
+/// 「線有沒有畫出來」「邊界有沒有留白」「翻轉方向對不對」這三件事，是操作員看到的第一眼，
+/// 而它們壞掉時不會有任何例外或日誌。
+/// </remarks>
+public sealed record MapDxfImage(int Width, int Height, byte[] Bgra)
+{
+    /// <summary>取的像素（0 起算，越界丟 <see cref="ArgumentOutOfRangeException"/>）。</summary>
+    public (byte Blue, byte Green, byte Red, byte Alpha) Pixel(int x, int y)
+    {
+        if (x < 0 || x >= Width || y < 0 || y >= Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(x), "像素座標超出圖片範圍。");
+        }
+
+        var index = ((y * Width) + x) * 4;
+        return (Bgra[index], Bgra[index + 1], Bgra[index + 2], Bgra[index + 3]);
+    }
+
+    /// <summary>這個像素是不是墨色（非白）。用來斷言「這裡應該有線／這裡應該留白」。</summary>
+    public bool IsInk(int x, int y) => Pixel(x, y).Red < 128;
+}
+
+/// <summary>
+/// 把解析完成的 DXF 畫成點陣圖。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 白底墨線、無反鋸齒：平面圖縮到視窗大小之後，2 像素寬的線在雙線性縮放後仍看得見，
+/// 而反鋸齒只會讓線變灰、在深色底上更難辨認。線寬是參數（預設 2），不要為了「更清楚」
+/// 加成 3 以上——牆線會黏在一起，門窗的缺口就消失了。
+/// </para>
+/// <para>
+/// 圓與弧以弦線逼近（弦長 ≤ 約 2 像素），不是直接畫理想圓：投影只有等比例縮放，
+/// 所以「逼近」的誤差在畫面上不到一個像素，而逐點畫圓的程式碼反而多一份要維護的幾何。
+/// </para>
+/// </remarks>
+public static class MapDxfRasterizer
+{
+    /// <summary>背景色（白）。</summary>
+    public const byte BackgroundChannel = 255;
+
+    /// <summary>墨色（深灰；純黑在縮圖上會顯得刺眼）。</summary>
+    public const byte InkChannel = 0x33;
+
+    public const int DefaultThickness = 2;
+
+    /// <summary>
+    /// 依 <paramref name="projection"/> 把 <paramref name="document"/> 畫成點陣圖。
+    /// </summary>
+    public static MapDxfImage Render(
+        MapDxfDocument document,
+        MapDxfProjection projection,
+        int thickness = DefaultThickness)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(projection);
+        if (thickness < 1 || thickness > 16)
+        {
+            throw new ArgumentOutOfRangeException(nameof(thickness), "線寬必須介於 1 與 16 像素之間。");
+        }
+
+        var canvas = new Canvas(projection.Width, projection.Height, thickness);
+        foreach (var figure in document.Figures)
+        {
+            switch (figure)
+            {
+                case MapDxfPolyline polyline:
+                    DrawPolyline(canvas, projection, polyline);
+                    break;
+                case MapDxfCircle circle:
+                    DrawArcLike(canvas, projection, circle.Center, circle.Radius, 0, 360);
+                    break;
+                case MapDxfArc arc:
+                    DrawArcLike(canvas, projection, arc.Center, arc.Radius, arc.StartDegrees, arc.EndDegrees);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return new MapDxfImage(canvas.Width, canvas.Height, canvas.Bgra);
+    }
+
+    private static void DrawPolyline(Canvas canvas, MapDxfProjection projection, MapDxfPolyline polyline)
+    {
+        var points = polyline.Points;
+        if (points.Count < 2)
+        {
+            return;
+        }
+
+        var previousX = projection.XToPixel(points[0].X);
+        var previousY = projection.YToPixel(points[0].Y);
+        for (var i = 1; i < points.Count; i++)
+        {
+            var x = projection.XToPixel(points[i].X);
+            var y = projection.YToPixel(points[i].Y);
+            canvas.Line(previousX, previousY, x, y);
+            previousX = x;
+            previousY = y;
+        }
+
+        if (polyline.Closed)
+        {
+            canvas.Line(previousX, previousY, projection.XToPixel(points[0].X), projection.YToPixel(points[0].Y));
+        }
+    }
+
+    /// <summary>
+    /// 畫圓或弧。<paramref name="startDegrees"/>／<paramref name="endDegrees"/> 以 DXF 的
+    /// 逆時針方向由起角掃到迄角；整圓傳 0 與 360。
+    /// </summary>
+    private static void DrawArcLike(
+        Canvas canvas,
+        MapDxfProjection projection,
+        MapDxfPoint center,
+        double radius,
+        double startDegrees,
+        double endDegrees)
+    {
+        var radiusPixels = radius * projection.PixelsPerUnit;
+        if (!double.IsFinite(radiusPixels) || radiusPixels <= 0)
+        {
+            return;
+        }
+
+        // 弦長控制在約 2 像素：段數隨半徑成長，但要有上限，否則一張含巨大圓的檔案
+        // 會把匯入時間從毫秒拉長到分鐘（而且那些線大多在畫布外）。
+        var span = endDegrees - startDegrees;
+        if (Math.Abs(span) < 1e-9)
+        {
+            return;
+        }
+
+        if (span > 360 || span < -360)
+        {
+            span = Math.Sign(span) * 360;
+        }
+
+        var spanRadians = Math.Abs(span) * Math.PI / 180;
+        var segments = (int)Math.Ceiling(radiusPixels * spanRadians / 2);
+        segments = Math.Clamp(segments, 16, 8192);
+
+        var centerX = projection.XToPixel(center.X);
+        var centerY = projection.YToPixel(center.Y);
+        var firstAngle = startDegrees * Math.PI / 180;
+        var previousX = centerX + (radiusPixels * Math.Cos(firstAngle));
+        var previousY = centerY - (radiusPixels * Math.Sin(firstAngle));
+        for (var i = 1; i <= segments; i++)
+        {
+            var angle = (startDegrees + (span * i / segments)) * Math.PI / 180;
+            var x = centerX + (radiusPixels * Math.Cos(angle));
+            var y = centerY - (radiusPixels * Math.Sin(angle));
+            canvas.Line(previousX, previousY, x, y);
+            previousX = x;
+            previousY = y;
+        }
+    }
+
+    /// <summary>
+    /// 繪圖畫布：白底、以整數像素蓋章的墨線。
+    /// </summary>
+    /// <remarks>
+    /// 座標一律用 <see cref="double"/> 進來、這裡才取整：取整發生在「每一段線」而不是「每一個點」，
+    /// 否則長斜線的斜率會被提前量化，牆線在縮圖上看起來會抖。
+    /// </remarks>
+    private sealed class Canvas
+    {
+        private readonly int _thickness;
+
+        public Canvas(int width, int height, int thickness)
+        {
+            Width = width;
+            Height = height;
+            _thickness = thickness;
+            Bgra = new byte[width * height * 4];
+            for (var i = 0; i < Bgra.Length; i += 4)
+            {
+                Bgra[i] = BackgroundChannel;
+                Bgra[i + 1] = BackgroundChannel;
+                Bgra[i + 2] = BackgroundChannel;
+                Bgra[i + 3] = 255;
+            }
+        }
+
+        public int Width { get; }
+
+        public int Height { get; }
+
+        public byte[] Bgra { get; }
+
+        /// <summary>Bresenham 直線，線寬以方形筆刷向外擴。</summary>
+        public void Line(double x0, double y0, double x1, double y1)
+        {
+            if (!IsDrawable(x0, y0) || !IsDrawable(x1, y1))
+            {
+                return;
+            }
+
+            var ix0 = (int)Math.Round(x0);
+            var iy0 = (int)Math.Round(y0);
+            var ix1 = (int)Math.Round(x1);
+            var iy1 = (int)Math.Round(y1);
+
+            var dx = Math.Abs(ix1 - ix0);
+            var dy = -Math.Abs(iy1 - iy0);
+            var stepX = ix0 < ix1 ? 1 : -1;
+            var stepY = iy0 < iy1 ? 1 : -1;
+            var error = dx + dy;
+
+            while (true)
+            {
+                Stamp(ix0, iy0);
+                if (ix0 == ix1 && iy0 == iy1)
+                {
+                    return;
+                }
+
+                var doubled = 2 * error;
+                if (doubled >= dy)
+                {
+                    error += dy;
+                    ix0 += stepX;
+                }
+
+                if (doubled <= dx)
+                {
+                    error += dx;
+                    iy0 += stepY;
+                }
+            }
+        }
+
+        private static bool IsDrawable(double x, double y)
+            => double.IsFinite(x) && double.IsFinite(y) && Math.Abs(x) < 1e7 && Math.Abs(y) < 1e7;
+
+        private void Stamp(int x, int y)
+        {
+            var offset = _thickness / 2;
+            for (var py = y - offset; py < y - offset + _thickness; py++)
+            {
+                if (py < 0 || py >= Height)
+                {
+                    continue;
+                }
+
+                for (var px = x - offset; px < x - offset + _thickness; px++)
+                {
+                    if (px < 0 || px >= Width)
+                    {
+                        continue;
+                    }
+
+                    var index = ((py * Width) + px) * 4;
+                    Bgra[index] = InkChannel;
+                    Bgra[index + 1] = InkChannel;
+                    Bgra[index + 2] = InkChannel;
+                    Bgra[index + 3] = 255;
+                }
+            }
+        }
+    }
+}
