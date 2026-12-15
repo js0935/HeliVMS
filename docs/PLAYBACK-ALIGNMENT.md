@@ -76,8 +76,8 @@
 | 1 | **倒轉播放** | REA 引擎明列為核心能力 | `PlaybackReversePump`＋`PlaybackWindow` | 低 | **已做（`62b1bb7`，CI success）** |
 | 2 | 倒轉的節拍保護 | seek 比 250ms 慢時連發 `PlayFrom` 互相打斷 | `ShouldSkipBeat`／`ShouldGiveUp`（連續跳過 2 秒收工） | 低 | **已做（`f5012c3`）** |
 | 3 | **書籤的時間軸刻度** | REA 的 timeline 有 bookmark 標記；我們只有清單 | `RenderChannelBands` 焦點台那排加黃色刻度（事件白 1px／書籤黃 2px） | 低 | **已做（本輪）** |
-| 4 | **來源抽象**（本機/遠端同一引擎） | REA 的核心架構決策；我們現在遠端（HLS／NEMO／中央代理）與本機各自成路，新功能要接三處 | 抽 `IPlaybackSource`（列段、開流、seal），本機走索引、遠端走既有代理 | 中高（動播放核心） | 未做 |
+| 4 | **來源抽象**（本機/遠端同一引擎） | REA 的核心架構決策；我們現在遠端（HLS／NEMO／中央代理）與本機各自成路，新功能要接三處 | 抽 `IPlaybackSource`（列段、開流、seal），本機走索引、遠端走既有代理 | 中高（動播放核心） | **已做（2-1a～2-1e，2026-12-15：`5fbb474`／`d03d790`／`b9cd39c`／`b46c3eb`，見 `PLAYBACK-SOURCE-ABSTRACTION.md`）** |
 | 5 | 遠端回放的快取（`RemoteCache` 等價物） | 遠端 HLS 每次 seek 都重抓 manifest／片段 | 既有 HLS 路徑上加 LRU 快取 | 低中 | 未做（**先量**：目前沒有現場證據說它是瓶頸） |
-| 6 | 倒轉在多路同步下的行為 | 現在只有焦點台倒轉；同步牆仍以母鐘正向 | 由母鐘統一倒退（`SyncPanes` 支援負向，每步 N 條行程重啟） | 中 | 未做（**先問現場**：多路回放時倒轉的使用頻率；直接動已量測的同步核心不划算） |
+| 6 | 倒轉在多路同步下的行為 | 現在只有焦點台倒轉；同步牆仍以母鐘正向 | 由母鐘統一倒退（`SyncPanes` 支援負向，每步 N 條行程重啟） | 中 | **已做（2-4，2026-12-15 `4a4009e`：A2 決策 A「全體變慢但對齊」——`PlaybackReversePump.GroupArrived`／`WaitSeconds`，`OnReverseTick` 等每一格到齊才再退一步，總覽牆沿用 30 秒容差）** |
 
 > 每一項都要獨立提交、獨立守門；施工前先在本文件補「事實 → 設計 → 守門」三塊。
