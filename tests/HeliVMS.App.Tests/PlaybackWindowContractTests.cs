@@ -1611,7 +1611,10 @@ public sealed class PlaybackWindowContractTests
         var load = SourceContract.BodyOf(source, "LoadSegments");
 
         Assert.Contains("Playback.FailedSegments", load);
-        Assert.Contains("SegmentStatus.Corrupt", load);
+        // 失敗段只有 corrupt 一種來源；2-1e 起可播的段走 IPlaybackSource，
+        // corrupt 不是「可播的段」，改由索引端的 ListCorruptByRange 回答。
+        Assert.Contains("ListCorruptByRange(", load);
+        Assert.Contains("row.Status == SegmentStatus.Corrupt", SourceContract.Read("src/HeliVMS.Storage/SegmentRepository.cs"));
         Assert.Contains("LoadHint.ToolTip", load);
 
         var empty = SourceContract.BodyOf(source, "ShowEmptyState");

@@ -78,7 +78,7 @@ public sealed record PlaybackStream(string Kind, string? LocalPath, Uri? Url, lo
 | 2-1c | `HlsPlaybackSource`：包現有 playlist 建構與 `CentralPlayback` 改寫；`ListAsync` 只列段、`Location` 為 `/api/stream/segment/{id}/…`（跨機為 `/api/central/playback/{nodeId}/…`） | `HlsPlaybackSourceTests`（7 條；突變：跨機也走本機路徑 → 紅） |
 | 2-1d | `QccNemoPlaybackSource`：包 `QctekPlaybackSession`；`OpenAsync`→`READFILE`、`CloseAsync`→`CLOSEFILE` 射後不理 | ✅ 2026-12-15（見 §3a 末「守門」） |
 | 2-1d 備註 | `QctekPlaybackSession` 是**靜態**類別、入口是 `RunSync(...)`（把整段 NEMO 命令迴圈跑完才回傳 `QctekPlaybackResult`），不是「開一個會話物件、之後逐次讀寫」的形狀；`QctekPlaybackSegment` 帶 `ChannelIndex`／`StartUtc`／`FilePath`／`SizeBytes`／`DurationSeconds`／`FrameTimes`／`KeyframeTimes`／`IsTemporary`。所以 2-1d 的轉接器需要先把「一個 `RunSync` 的執行期」包成可 `OpenAsync`／`CloseAsync` 的物件（或把 `RunSync` 拆出可暫停的驅動器），不是薄包一層——動工前先確認不改變 A7（`CLOSEFILE` 射後不理）與 1-1 錨定的時序 | 同上 |
-| 2-1e | 引擎接線：`PlaybackWindow` 只認 `IPlaybackSource`；三條路各自注入 | **未做** |
+| 2-1e | 引擎接線：`PlaybackWindow` 只認 `IPlaybackSource`；三條路各自注入 | ✅ 2026-12-15（見 §3b） |
 
 **驗收（2-1 整項）**：本機與遠端同一介面；既有回放行為零變化（上述三套回歸全綠）；
 `IPlaybackSource` 之外沒有任何新程式碼直接呼叫 `SegmentRepository.ListByRange` 或
@@ -132,6 +132,34 @@ int liveEdgeHoldMs = 30_000, Func<DateTime>? clock = null, byte[]? initial = nul
   `收檔只關socket不送CLOSEFILE也不等對端回應` 紅（2 秒 `TimeoutException`）；還原後 5/5 綠。
   另一條突變：`ListAsync` 的 `ChannelId - 1` 改成 `ChannelId` → 4 條紅（清單是空的）；還原後全綠。
   `HeliVMS.Qctek.Tests` 409/409。
+
+### 3b 實作（2-1e，2026-12-15 完成）
+
+- `PlaybackWindow` 建構式新增 `IPlaybackSource? playbackSource = null`，欄位 `_source`；
+  沒給時注入 `new LocalPlaybackSource(_segments)`（**刻意不帶對帳器**：`LoadSegments` 的
+  `ReconcileSegments` 需要 `Missing`／`Unverified` 兩個計數來說明提示列，轉接器只回「可播的段」，
+  不會把這兩個數字帶回來）。
+- 三條列段路徑（`LoadSegments`、`SegmentsForDay`、`LoadPaneSegments`）都改走同一個入口
+  `ListSourceSegments` → `_source.ListAsync`，再由 `ToSegmentRecord` 轉回視窗內部的
+  `SegmentRecord`（`PlaybackSession` 與既有純函式都吃這個型別；長度未知時 `DurationSec`／`EndUtc`
+  保持 null，讓 `PlaybackSegmentTiming` 的 10 秒 fallback 與之前一致）。
+- 開流：`CreateSession` → `OpenSourceStream` → `_source.OpenAsync`；收檔：`DisposeQuietly`
+  → `_source.CloseAsync`（不 await：UI 執行緒的收尾路徑）。`CreateSession` 是主畫面與次畫面
+  唯一的建立點，`DisposeQuietly` 是所有 session 唯一的收尾漏斗，所以開／收各只有一個入口。
+- **corrupt 段不是「可播的段」**：`LoadSegments` 的失敗提示（`Playback.FailedSegments` 與
+  `LoadHint.ToolTip` 的原因）改問 `SegmentRepository.ListCorruptByRange`（只回 `corrupt` 列、
+  同時帶回索引讀取失敗的原因）。`PlaybackWindow` 自此**不再呼叫 `_segments.ListByRange`**；
+  仍留在索引端的是索引健康診斷（corrupt 列、`HasSegmentsInWindows`、`CountByStatusInRange`、
+  `ListFinalFoldersInRange`），它們不是「有哪些可播的段」。
+- 守門：`tests/HeliVMS.App.Tests/PlaybackSourceWiringContractTests.cs`（2 條）——
+  注入點與預設本機轉接器、三條列段路徑走 `ListSourceSegments`（內含 `_source.ListAsync`）、
+  `CreateSession`→`OpenSourceStream`→`_source.OpenAsync`、`DisposeQuietly`→`_source.CloseAsync`、
+  `PlaybackWindow` 不含 `_segments.ListByRange(`、三條路各有一個實作 `IPlaybackSource` 的轉接器；
+  `SegmentRepositoryTests.ListCorruptByRange只回corrupt段並帶回失敗原因`。
+  突變驗證：`LoadSegments` 的 `ListSourceSegments(` 改回 `_segments.ListByRange(` →
+  `回放視窗只透過IPlaybackSource列段開流收檔` 紅（找不到 `ListSourceSegments(`）；還原後綠。
+  `HeliVMS.App.Tests` 964/964（`SolutionCoverageTests` 在本機因未入版控的 `Tools/` 目錄而紅，
+  與本次改動無關）、`HeliVMS.Storage.Tests` 相關 53/53。
 
 ## 4. 已知風險
 

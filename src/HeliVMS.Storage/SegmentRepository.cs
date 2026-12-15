@@ -782,6 +782,26 @@ public sealed class SegmentRepository
     }
 
     /// <summary>
+    /// 某頻道某段時間內「錄影當下失敗」的段（<c>status='corrupt'</c>），並帶回索引讀取失敗的原因。
+    /// </summary>
+    /// <remarks>
+    /// 可播的段自 2-1e 起一律走 <c>IPlaybackSource</c>（<see cref="LocalPlaybackSource"/> 等）；
+    /// 但 corrupt 段不是「可播的段」——它們從來沒有存成檔案，任何來源轉接器都不該把它們列成
+    /// 可播。回放提示列要說明時間軸上的洞是誰留下的（以及 <see cref="SegmentRecord.FailureReason"/>），
+    /// 所以這一問留在索引端。
+    /// </remarks>
+    public IReadOnlyList<SegmentRecord> ListCorruptByRange(
+        int channelId,
+        string stream,
+        DateTime fromUtc,
+        DateTime toUtc,
+        out string? error)
+    {
+        var rows = ListByRange(channelId, stream, fromUtc, toUtc, out error);
+        return [.. rows.Where(static row => row.Status == SegmentStatus.Corrupt)];
+    }
+
+    /// <summary>
     /// 與 <paramref name="fromUtc"/>..<paramref name="toUtc"/> 重疊、且真的還能播的段。
     ///
     /// <para>

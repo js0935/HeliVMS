@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
@@ -24,6 +25,21 @@ public partial class PlaybackWindow : Window
     private readonly SqliteStore _store;
     private readonly ChannelRepository _channels;
     private readonly SegmentRepository _segments;
+
+    /// <summary>
+    /// 回放來源（2-1e）：列段／開流／收檔一律只認這個介面。桌面注入本機索引轉接器
+    /// （<see cref="LocalPlaybackSource"/>，索引＋磁碟）；遠端 HLS／QCC 由各自的宿主
+    /// 注入自己的轉接器（<c>HlsPlaybackSource</c>／<c>QccNemoPlaybackSource</c>）。
+    /// </summary>
+    /// <remarks>
+    /// <c>_segments</c> 仍然留著：它不是「可播的段」的入口，而是索引健康診斷
+    /// （corrupt 段的失敗原因、索引讀取錯誤、日曆粗體、對帳資料夾）的查詢端。
+    /// </remarks>
+    private readonly IPlaybackSource _source;
+
+    /// <summary>開著的來源串流（<see cref="CreateSession"/> 開、<see cref="DisposeQuietly"/> 收）。</summary>
+    private readonly ConcurrentDictionary<PlaybackSession, PlaybackStream> _openedStreams = new();
+
     private readonly SegmentIndexReconciler _reconciler;
     private readonly RedactionRepository _redactions;
     private readonly BookmarkRepository _bookmarkRepo;
@@ -418,12 +434,18 @@ public partial class PlaybackWindow : Window
     /// 而畫面上完全看不出來少了什麼（錄影是一段一個檔，正在寫的那一段在分段時間到期前
     /// 不存在於索引）。null 時照舊載入索引現況。
     /// </param>
+    /// <param name="playbackSource">
+    /// 回放來源（2-1e）。<c>null</c> 時用本機索引轉接器（<see cref="LocalPlaybackSource"/>）；
+    /// 遠端 HLS／QCC 由呼叫端注入各自的轉接器——視窗本身不再直接問 <c>SegmentRepository</c>
+    /// 「有哪些可播的段」。
+    /// </param>
     public PlaybackWindow(
         SqliteStore store,
         long? focusChannelId = null,
         DateTime? focusUtc = null,
         bool autoPlayLatest = false,
-        IPlaybackRecordingFinalizer? playbackFinalizer = null)
+        IPlaybackRecordingFinalizer? playbackFinalizer = null,
+        IPlaybackSource? playbackSource = null)
     {
         _store = store;
         _focusChannelId = focusChannelId;
@@ -433,6 +455,10 @@ public partial class PlaybackWindow : Window
         _channels = new ChannelRepository(_store);
         _segments = new SegmentRepository(_store);
         _reconciler = new SegmentIndexReconciler(_segments);
+        // 對帳器不交給來源：LoadSegments 的 ReconcileSegments 需要 missing／unverified 的
+        // 計數來說明提示列（「N 段錄影檔已不存在」與「磁碟未就緒」是兩件事），來源轉接器
+        // 只回「可播的段」，不會把這兩個數字帶回來。
+        _source = playbackSource ?? new LocalPlaybackSource(_segments);
         _redactions = new RedactionRepository(_store);
         _bookmarkRepo = new BookmarkRepository(_store);
         _keyframes = new SegmentKeyframeRepository(_store);
@@ -1480,6 +1506,96 @@ public partial class PlaybackWindow : Window
         }
     }
 
+    /// <summary>
+    /// 列段（2-1e）：一律經 <see cref="IPlaybackSource.ListAsync"/>，再轉回視窗內部的
+    /// <see cref="SegmentRecord"/>（解碼器 <c>PlaybackSession</c> 與既有純函式都吃這個型別）。
+    /// </summary>
+    /// <remarks>
+    /// <see cref="LocalPlaybackSource"/> 的 <c>ListAsync</c> 是同步完成的（SQLite 查詢），
+    /// 這裡才可以直接等；非同步來源要接進桌面視窗時得把三條列段路徑一起改成非同步，
+    /// 不在這一步（2-1e 只換入口，不改既有回放行為）。
+    /// </remarks>
+    private IReadOnlyList<SegmentRecord> ListSourceSegments(
+        int channelId, string stream, DateTime fromUtc, DateTime toUtc)
+    {
+        var request = new PlaybackRangeRequest(channelId, stream, fromUtc, toUtc);
+        var segments = _source.ListAsync(request, CancellationToken.None).GetAwaiter().GetResult();
+        return [.. segments.Select(ToSegmentRecord)];
+    }
+
+    /// <summary>
+    /// 來源的段資訊 → 視窗內部的段記錄。長度未知（<c>DurationSeconds == 0</c>）時
+    /// <see cref="SegmentRecord.DurationSec"/>／<c>EndUtc</c> 保持 null，讓
+    /// <c>PlaybackSegmentTiming</c> 的 10 秒 fallback 與 2-1e 之前一致。
+    /// </summary>
+    private static SegmentRecord ToSegmentRecord(PlaybackSegmentInfo segment) => new()
+    {
+        Id = segment.Id,
+        ChannelId = segment.ChannelId,
+        Stream = segment.Stream,
+        StartUtc = segment.StartUtc,
+        EndUtc = segment.DurationSeconds > 0 ? segment.EndUtc : null,
+        FilePath = segment.Location,
+        DurationSec = segment.DurationSeconds > 0 ? segment.DurationSeconds : null,
+        Status = SegmentStatus.Final,
+    };
+
+    /// <summary>視窗內部的段記錄 → 來源的段資訊（開流用；同一段在兩邊的識別必須一致）。</summary>
+    private static PlaybackSegmentInfo ToSegmentInfo(SegmentRecord segment)
+        => new(
+            segment.Id,
+            segment.ChannelId,
+            segment.Stream,
+            segment.StartUtc,
+            segment.DurationSec is { } duration && duration > 0 ? duration : 0,
+            segment.FilePath);
+
+    /// <summary>
+    /// 開流（2-1e）：一段要播之前一律經 <see cref="IPlaybackSource.OpenAsync"/>。
+    /// </summary>
+    /// <remarks>
+    /// 解碼器（<c>PlaybackSession</c>）只吃本機檔案路徑，所以只有
+    /// <see cref="PlaybackStream.LocalPath"/> 餵得進去；來源說開不了（檔案不見、索引不一致）
+    /// 時照舊把原段交給 <c>PlaybackSession</c> 回報播放失敗——不在這裡把整個視窗炸掉，
+    /// 與 2-1e 之前的行為一致。
+    /// </remarks>
+    private PlaybackStream? OpenSourceStream(SegmentRecord segment, out SegmentRecord resolved)
+    {
+        resolved = segment;
+        try
+        {
+            var opened = _source.OpenAsync(ToSegmentInfo(segment), CancellationToken.None)
+                .GetAwaiter().GetResult();
+            if (opened.LocalPath is { Length: > 0 } path
+                && !string.Equals(path, segment.FilePath, StringComparison.Ordinal))
+            {
+                resolved = new SegmentRecord
+                {
+                    Id = segment.Id,
+                    ChannelId = segment.ChannelId,
+                    Stream = segment.Stream,
+                    StartUtc = segment.StartUtc,
+                    EndUtc = segment.EndUtc,
+                    FilePath = path,
+                    SizeBytes = segment.SizeBytes,
+                    DurationSec = segment.DurationSec,
+                    Format = segment.Format,
+                    Status = segment.Status,
+                    Sha256 = segment.Sha256,
+                    Tier = segment.Tier,
+                    OriginPath = segment.OriginPath,
+                    FailureReason = segment.FailureReason,
+                };
+            }
+
+            return opened;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     /// <summary>依頻道與日期載入當日錄影片段（Final 限定）。</summary>
     private void LoadSegments()
     {
@@ -1519,11 +1635,13 @@ public partial class PlaybackWindow : Window
 
         try
         {
-            var segs = _segments.ListByRange(ch.Id, "main", startUtc, endUtc, out var indexError);
+            // 可播的段一律經 IPlaybackSource（2-1e）；corrupt 段不是「可播的段」，
+            // 另外問索引——它們從來沒有存成檔案，任何來源轉接器都不該把它們列成可播。
+            var segs = ListSourceSegments(ch.Id, "main", startUtc, endUtc);
             var (playable, missingCount, unverifiedCount) = ReconcileSegments(segs);
             // 錄影當下失敗的段（連不上攝影機、磁碟寫入失敗）：它們不會出現在清單裡，
             // 但時間軸上的洞就是它們留下的——不講，操作員會以為是沒錄或被汰除。
-            var failed = segs.Where(s => s.Status == SegmentStatus.Corrupt).ToList();
+            var failed = _segments.ListCorruptByRange(ch.Id, "main", startUtc, endUtc, out var indexError);
             var items = playable
                 .Where(s => s.Status == SegmentStatus.Final)
                 .OrderBy(s => s.StartUtc)
@@ -2979,7 +3097,7 @@ public partial class PlaybackWindow : Window
         try
         {
             var (playable, _, _) = ReconcileSegments(
-                _segments.ListByRange(ch.Id, stream, dayStartUtc, dayStartUtc.AddDays(1)));
+                ListSourceSegments(ch.Id, stream, dayStartUtc, dayStartUtc.AddDays(1)));
             return [.. playable.Where(s => s.Status == SegmentStatus.Final).OrderBy(s => s.StartUtc)];
         }
         catch
@@ -4165,6 +4283,14 @@ public partial class PlaybackWindow : Window
             return;
         }
 
+        // 收檔（2-1e）：走來源介面（本機是 no-op；QCC 是關 socket，A7 射後不理）。
+        // 不 await：這是 UI 執行緒的收尾路徑，等一個遠端收檔會把整個視窗卡住。
+        if (_openedStreams.TryRemove(session, out var opened))
+        {
+            _ = _source.CloseAsync(opened, CancellationToken.None)
+                .ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        }
+
         _ = session.DisposeAsync().AsTask().ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
     }
 
@@ -4506,7 +4632,7 @@ public partial class PlaybackWindow : Window
         try
         {
             var (playable, _, _) = ReconcileSegments(
-                _segments.ListByRange(channelId, "main", startUtc, startUtc.AddDays(1)));
+                ListSourceSegments(channelId, "main", startUtc, startUtc.AddDays(1)));
             return playable
                 .Where(s => s.Status == SegmentStatus.Final)
                 .OrderBy(s => s.StartUtc)
@@ -4779,7 +4905,8 @@ public partial class PlaybackWindow : Window
     private PlaybackSession CreateSession(SegmentRecord segment)
     {
         var budget = PaneBudget();
-        return new PlaybackSession(segment)
+        var opened = OpenSourceStream(segment, out var resolved);
+        var session = new PlaybackSession(resolved)
         {
             Speed = GetSpeed(),
             DisplayWidth = budget.DisplayWidth,
@@ -4788,6 +4915,12 @@ public partial class PlaybackWindow : Window
             KeyframesOnly = budget.KeyframesOnly,
             HwAccel = HardwareDecodeSetting(),
         };
+        if (opened is not null)
+        {
+            _openedStreams[session] = opened;
+        }
+
+        return session;
     }
 
     /// <summary>硬體解碼設定值（<c>decode.hwaccel</c>）；未設定或 off 時為 <c>null</c>。</summary>

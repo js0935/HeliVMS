@@ -213,6 +213,29 @@ public class SegmentRepositoryTests : IDisposable
     }
 
     /// <summary>
+    /// 回放提示列的「失敗段」只回 corrupt 段（2-1e：可播的段改走 IPlaybackSource，
+    /// corrupt 不是可播的段，所以另開這一問）。final／tmp 混進來時提示列會說謊：
+    /// 「N 段錄影失敗」卻指著一段能播的檔案，或指著正在錄的段。
+    /// </summary>
+    [Fact]
+    public void ListCorruptByRange只回corrupt段並帶回失敗原因()
+    {
+        var t = DateTime.UtcNow;
+        var good = _repo.BeginSegment(3, "main", @"D:\tmp\good.mp4", t.AddHours(-2));
+        _repo.CompleteSegment(good, t.AddHours(-1), 100, 3600, "g");
+        var corrupt = _repo.BeginSegment(3, "main", @"D:\tmp\bad.mp4", t.AddHours(-1));
+        _repo.MarkCorrupt(corrupt, "連線被拒");
+        _repo.BeginSegment(3, "main", @"D:\tmp\live.tmp", t);
+
+        var failed = _repo.ListCorruptByRange(3, "main", t.AddHours(-3), t.AddHours(1), out var error);
+
+        Assert.Null(error);
+        var row = Assert.Single(failed);
+        Assert.Equal(corrupt, row.Id);
+        Assert.Equal("連線被拒", row.FailureReason);
+    }
+
+    /// <summary>
     /// 用量摘要要同時給出位元組與段數，且只算 final 段。
     ///
     /// 設定畫面以前是自己列舉錄影目錄算用量，但用
