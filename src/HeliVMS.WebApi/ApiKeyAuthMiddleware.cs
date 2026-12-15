@@ -103,14 +103,23 @@ public sealed class ApiKeyAuthMiddleware
 
         // 金鑰與工作階段 token 是同一層的憑證：登入成功簽發的 token 享有與 API 金鑰相同的
         // 存取權限（M306），既有以金鑰為憑的呼叫端（腳本等）完全不受影響。
-        if (provided is null || !(MatchesKey(provided) || MatchesSession(provided)))
+        if (provided is not null && MatchesKey(provided))
         {
-            RecordFailure(context);
-            await Unauthorized(context);
+            await _next(context);
             return;
         }
 
-        await _next(context);
+        // 帳號工作階段：記到 Items 讓後面的 WebRbacMiddleware 依角色擋寫入（M306 的角色在此之前
+        // 只是顯示用）。API 金鑰不設定，維持機器等級的完全權限。
+        if (provided is not null && _sessions.TryGet(provided, out var session))
+        {
+            context.Items[WebRbac.SessionItemKey] = session;
+            await _next(context);
+            return;
+        }
+
+        RecordFailure(context);
+        await Unauthorized(context);
     }
 
     /// <summary>不需要金鑰或工作階段即可到達的端點：健康檢查，以及帳號登入／登出本身。</summary>
@@ -138,9 +147,6 @@ public sealed class ApiKeyAuthMiddleware
         return candidate.Length == _expected.Length &&
                CryptographicOperations.FixedTimeEquals(candidate, _expected);
     }
-
-    private bool MatchesSession(string provided)
-        => _sessions.TryGet(provided, out _);
 
     /// <summary>認可 1/true/yes/on（不分大小寫、可含空白），其餘（含空值）視為未設定。</summary>
     private static bool IsTruthy(string? value)

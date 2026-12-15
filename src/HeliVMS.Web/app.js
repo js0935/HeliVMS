@@ -8,6 +8,7 @@ import {
   buildRecordingClock,
   centralChannelRows,
   configCard,
+  errorLine,
   esc,
   eventRow,
   formatLocalClock,
@@ -1086,7 +1087,7 @@ async function resolvePtzProfiles(channelId, msg) {
       return null;
     }
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('ptz.connectFailed', { reason: info?.error ?? t('state.failed') });
+    msg.textContent = t('ptz.connectFailed', { reason: errorLine(info, resp.status, t('state.failed')) });
     return null;
   }
   const body = await resp.json().catch(() => null);
@@ -1143,7 +1144,7 @@ async function ptzReport(resp, okText = '', msg = $('ptz-msg')) {
   }
   const info = await resp.json().catch(() => null);
   if (!resp.ok) {
-    msg.textContent = t('ptz.moveFailed', { reason: info?.error ?? t('state.failed') });
+    msg.textContent = t('ptz.moveFailed', { reason: errorLine(info, resp.status, t('state.failed')) });
     return false;
   }
   msg.textContent = okText;
@@ -1551,7 +1552,7 @@ async function switchIoRelay(button) {
     return;
   }
   const info = await resp.json().catch(() => null);
-  msg.textContent = t('io.switchFailed', { reason: info?.error ?? resp.status });
+  msg.textContent = t('io.switchFailed', { reason: errorLine(info, resp.status) });
 }
 
 // 必須是函式而不是模組層級常數：常數會在 import 時就把譯文定死，切換語言後這張表不會更新。
@@ -1871,7 +1872,7 @@ async function submitExport(event) {
     });
     if (!response.ok) {
       const info = await response.json().catch(() => null);
-      if (msg) msg.textContent = info?.error ?? t('export.createFailed');
+      if (msg) msg.textContent = errorLine(info, response.status, t('export.createFailed'));
       return;
     }
     if (msg) msg.textContent = t('export.created');
@@ -1932,7 +1933,7 @@ async function saveSettings(event) {
     });
     if (!response.ok) {
       const info = await response.json().catch(() => null);
-      if (msg) msg.textContent = info?.error ?? t('setting.saveFailed');
+      if (msg) msg.textContent = errorLine(info, response.status, t('setting.saveFailed'));
       return;
     }
     if (msg) msg.textContent = t('setting.saved');

@@ -135,6 +135,7 @@ const CATALOGS = {
 
     'state.disconnected': '連線中斷',
     'state.failed': '失敗',
+    'state.forbidden': '需要管理員權限',
     'state.ok': '成功',
     'state.saved': '已儲存',
     'state.badResponse': '回應異常',
@@ -613,6 +614,7 @@ const CATALOGS = {
 
     'state.disconnected': 'Connection lost',
     'state.failed': 'Failed',
+    'state.forbidden': 'Requires administrator permission',
     'state.ok': 'OK',
     'state.saved': 'Saved',
     'state.badResponse': 'Unexpected response',

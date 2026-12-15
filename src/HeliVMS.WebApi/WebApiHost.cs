@@ -293,6 +293,8 @@ public static class WebApiHost
 
         app.UseWebSockets();
         app.UseMiddleware<ApiKeyAuthMiddleware>();
+        // 角色閘門：viewer 的寫入（POST／PUT／PATCH／DELETE）回 403，讀取與觀看照常。
+        app.UseMiddleware<WebRbacMiddleware>();
         app.UseMiddleware<LicenseGateMiddleware>();
         ApiEndpoints.MapAll(app);
         PtzEndpoints.Map(app);

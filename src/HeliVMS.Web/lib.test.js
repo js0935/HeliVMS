@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { t } from './i18n.js';
 import {
   ackPayload,
   ackRate,
@@ -26,6 +27,7 @@ import {
   canAct,
   configCard,
   dailyCard,
+  errorLine,
   esc,
   escPct,
   eventRow,
@@ -386,6 +388,14 @@ describe('login gating', () => {
     expect(canAct('admin')).toBe(true);
     expect(canAct('viewer')).toBe(false);
     expect(canAct(null)).toBe(false);
+  });
+
+  it('turns the RBAC 403 into a readable message', () => {
+    expect(errorLine({ error: 'forbidden' }, 403)).toBe(t('state.forbidden'));
+    expect(errorLine({ error: 'forbidden' }, 403)).not.toBe('forbidden');
+    expect(errorLine({ error: '包檔不存在' }, 400)).toBe('包檔不存在');
+    expect(errorLine(null, 500, 'fallback')).toBe('fallback');
+    expect(errorLine(null, 500)).toBe('500');
   });
 
   it('allows polling only when visible and not typing or pressing', () => {

@@ -693,6 +693,18 @@ export function canAct(role) {
   return role === 'admin';
 }
 
+/**
+ * 後端錯誤轉成給操作員看的一行字。
+ *
+ * 角色閘門（viewer 寫入）回的是 403 `{ error: 'forbidden' }`——那是給程式看的代號；
+ * 直接把 "forbidden" 顯示在畫面上，操作員只會以為系統壞了，而真正的原因（要用管理員
+ * 帳號）就寫在回應裡卻沒人看得懂。其他錯誤照舊顯示後端原文（例如授權缺項、路徑政策）。
+ */
+export function errorLine(info, status, fallback = '') {
+  if (status === 403 && info?.error === 'forbidden') return t('state.forbidden');
+  return info?.error ?? (fallback || String(status));
+}
+
 export function pollGate(activeTagName, docHidden) {
   if (docHidden) return false;
   if (typeof activeTagName === 'string' && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(activeTagName.toUpperCase())) {
