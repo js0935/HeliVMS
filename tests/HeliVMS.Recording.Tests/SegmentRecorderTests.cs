@@ -218,6 +218,136 @@ public sealed class SegmentRecorderTests : IDisposable
         await recorder.DisposeAsync();
     }
 
+    // ===== 段的真正起點（第一張影格，而不是 ffmpeg 啟動）=====
+
+    /// <summary>
+    /// 索引起點必須是「第一張影格被寫進容器」的時刻，也就是讀到 <c>out_time</c> 的那一刻
+    /// 減去內容時鐘——而且 <c>end_time</c> 要用同一個起點換算。
+    ///
+    /// <para>
+    /// 現場症狀：每一段都比畫面早幾秒（慢相機 2–14 秒、攝影機11 整點重連後 86 秒）。
+    /// 多路同步的每一格都宣稱比內容早，操作員看到的是「各自播不同的時刻」而不只是黑畫面，
+    /// 而且日誌完全乾淨——檔案本身沒有 wall clock，這個偏移只能在錄的時候觀察。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task 段起點會錨定在第一張影格到達的時刻()
+    {
+        var clock = new ManualClock();
+        var launched = clock.Now;
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            var process = new FakeProcess(psi, exitCode: 0);
+            if (index == 0)
+            {
+                // 剛啟動、還沒有影格：這一行出現時不能當成起點。
+                process.EmitProgress("frame=0\nout_time_us=0\nprogress=continue\n");
+
+                // 攝影機 3 秒後才送第一格。進度區塊每 0.5 秒一次，所以「讀到」時牆鐘是
+                // 3.5 秒、內容時鐘是 3.0 秒 → 起點 = 3.5 − 3.0 = 0.5 秒。
+                clock.Advance(TimeSpan.FromSeconds(3.5));
+                process.EmitProgress("frame=45\nout_time_us=3000000\nprogress=continue\n");
+                process.ProduceAndExit();
+            }
+
+            return process;
+        });
+
+        await using var recorder = new SegmentRecorder(
+            _segments, factory, _ => string.Empty, clock: () => clock.Now, probeDuration: _ => 30);
+        var completed = new TaskCompletionSource<SegmentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
+        recorder.SegmentCompleted += (_, segment) => completed.TrySetResult(segment);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+        var segment = await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var anchored = launched.AddSeconds(0.5);
+        Assert.Equal(anchored, segment.StartUtc, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(anchored.AddSeconds(30), segment.EndUtc);
+
+        // 事件與索引必須是同一個起點：只改其中一邊，時間軸（讀索引）與 QCC/匯出（讀事件）
+        // 就會對同一段影片給出不同的時刻。
+        var row = Assert.IsType<SegmentRecord>(_segments.Get(segment.Id));
+        Assert.Equal(anchored, row.StartUtc, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(anchored.AddSeconds(30), row.EndUtc!.Value);
+        Assert.Equal(30d, row.DurationSec!.Value, 3);
+    }
+
+    /// <summary>
+    /// 完全沒有進度輸出（ffmpeg 太舊、管線被關、行程秒退）時，起點退回啟動時刻——
+    /// 也就是修正前的行為，而不是把起點丟成預設值或讓整段錄影失敗。
+    /// </summary>
+    [Fact]
+    public async Task 沒有進度輸出時起點退回啟動時刻()
+    {
+        var clock = new ManualClock();
+        var launched = clock.Now;
+        var completed = new TaskCompletionSource<SegmentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new FakeProcessFactory(FirstCompletesThenPending);
+
+        await using var recorder = new SegmentRecorder(
+            _segments, factory, _ => string.Empty, clock: () => clock.Now, probeDuration: _ => 12);
+        recorder.SegmentCompleted += (_, segment) => completed.TrySetResult(segment);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+        var segment = await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(launched, segment.StartUtc, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(launched.AddSeconds(12), segment.EndUtc);
+    }
+
+    /// <summary>
+    /// 攝影機連上後一次倒出積壓封包時，內容時鐘會超過「啟動至今」的時間；換算出來的起點
+    /// 就跑到啟動之前——那個時刻根本還沒有這個檔案。夾回啟動時刻而不是照減。
+    /// </summary>
+    [Fact]
+    public async Task 進度修正不會把起點推到錄影開始之前()
+    {
+        var clock = new ManualClock();
+        var launched = clock.Now;
+        var completed = new TaskCompletionSource<SegmentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new FakeProcessFactory((index, psi) =>
+        {
+            var process = new FakeProcess(psi, exitCode: 0);
+            if (index == 0)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                process.EmitProgress("out_time_us=50000000\nprogress=continue\n");
+                process.ProduceAndExit();
+            }
+
+            return process;
+        });
+
+        await using var recorder = new SegmentRecorder(
+            _segments, factory, _ => string.Empty, clock: () => clock.Now, probeDuration: _ => 30);
+        recorder.SegmentCompleted += (_, segment) => completed.TrySetResult(segment);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", SegmentSeconds);
+        var segment = await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(launched, segment.StartUtc, TimeSpan.FromMilliseconds(1));
+    }
+
+    /// <summary>
+    /// 進度要寫到 stdout 並把統計從 stderr 關掉：stderr 的尾端是「為什麼失敗」的來源
+    /// （<see cref="SegmentRecorder.LastFfError"/> → <c>SummarizeFailure</c>），
+    /// 每秒十幾行 <c>out_time_us=…</c> 會把真正的錯誤（例如 401、Invalid data）擠掉。
+    /// </summary>
+    [Fact]
+    public async Task 進度寫到stdout而統計不留在stderr()
+    {
+        var (recorder, factory, first) = BeginFirstSegment(FirstCompletesThenPending);
+        await first.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var psi = factory.Processes[0].StartInfo;
+        Assert.Equal("pipe:1", ValueAfter(psi.ArgumentList, "-progress"));
+        Assert.Contains("-nostats", psi.ArgumentList);
+        Assert.True(psi.RedirectStandardOutput, "stdout 沒有重導時進度會寫到主控台，管線也讀不到");
+
+        await recorder.DisposeAsync();
+    }
+
     /// <summary>
     /// ffmpeg 以非零退出碼結束時，絕不能留下正式檔或 final 索引：暫存檔要刪掉、
     /// 索引要標成 corrupt，而且不得發出 <see cref="SegmentRecorder.SegmentCompleted"/>。
@@ -1866,6 +1996,7 @@ public sealed class SegmentRecorderTests : IDisposable
     {
         private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly string _outputPath;
+        private readonly FakeProgressStream _stdout = new();
 
         public FakeProcess(ProcessStartInfo startInfo, int exitCode, string stderr = "")
         {
@@ -1874,7 +2005,10 @@ public sealed class SegmentRecorderTests : IDisposable
             Output = Encoding.UTF8.GetBytes($"fake-mp4-{Guid.NewGuid():N}");
             ExitCode = exitCode;
             StandardError = new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(stderr)));
-            StandardOutput = new StreamReader(new MemoryStream());
+
+            // stdout 是「邊寫邊讀」的串流：`-progress` 的觀察是「影格出現的時刻」，
+            // 預先寫好再讀的 MemoryStream 測不出「還沒有影格」與「N 秒後才有影格」的差別。
+            StandardOutput = new StreamReader(_stdout);
         }
 
         public ProcessStartInfo StartInfo { get; }
@@ -1887,6 +2021,11 @@ public sealed class SegmentRecorderTests : IDisposable
         public StreamReader StandardOutput { get; }
 
         public StreamReader StandardError { get; }
+
+        /// <summary>模擬 ffmpeg 把一個 <c>-progress</c> 區塊寫到 stdout。</summary>
+        public void EmitProgress(string text) => _stdout.Write(text);
+
+        private void CloseStdout() => _stdout.Complete();
 
         public bool HasExited { get; private set; }
 
@@ -1908,6 +2047,7 @@ public sealed class SegmentRecorderTests : IDisposable
         {
             File.WriteAllBytes(_outputPath, Output);
             HasExited = true;
+            CloseStdout();
             _exited.TrySetResult();
         }
 
@@ -1942,18 +2082,133 @@ public sealed class SegmentRecorderTests : IDisposable
         {
             KillCount++;
             HasExited = true;
+            CloseStdout();
             _exited.TrySetCanceled();
         }
 
         /// <summary>行程是否已被釋放；用來確認錄影收尾會歸還管線控制代碼。</summary>
         public bool Disposed { get; private set; }
 
-        public void Dispose() => Disposed = true;
+        public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
         public ValueTask DisposeAsync()
         {
             Disposed = true;
+            CloseStdout();
+            StandardOutput.Dispose();
             return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// 假 ffmpeg 的 stdout：可以先寫進度、之後才結束，讓「第一張影格什麼時候到」真的可測。
+    ///
+    /// <para>
+    /// 為什麼不用 <see cref="System.IO.Pipes.AnonymousPipeServerStream"/> 或真的行程：同一行程
+    /// 裡的匿名管線共用控制代碼，關閉寫入端時讀取端一起失效，緩衝中的進度行會跟著消失
+    /// （實測：假行程寫出的 <c>out_time_us</c> 一行都沒讀到，段被記成「Pipe is broken」）。
+    /// 這裡只做「有資料就回、沒有就等」兩件事，關閉＝EOF，與真的 ffmpeg 結束時的形狀相同。
+    /// </para>
+    /// </summary>
+    private sealed class FakeProgressStream : Stream
+    {
+        private readonly object _gate = new();
+        private readonly Queue<byte> _pending = new();
+        private TaskCompletionSource _signal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _completed;
+
+        public void Write(string text)
+        {
+            TaskCompletionSource signal;
+            lock (_gate)
+            {
+                foreach (var b in Encoding.UTF8.GetBytes(text))
+                {
+                    _pending.Enqueue(b);
+                }
+
+                signal = _signal;
+            }
+
+            signal.TrySetResult();
+        }
+
+        /// <summary>模擬行程結束：讀到緩衝用完之後回 EOF。</summary>
+        public void Complete()
+        {
+            TaskCompletionSource signal;
+            lock (_gate)
+            {
+                _completed = true;
+                signal = _signal;
+            }
+
+            signal.TrySetResult();
+        }
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            while (true)
+            {
+                Task wait;
+                lock (_gate)
+                {
+                    if (_pending.Count > 0)
+                    {
+                        var read = 0;
+                        while (read < buffer.Length && _pending.Count > 0)
+                        {
+                            buffer.Span[read++] = _pending.Dequeue();
+                        }
+
+                        return read;
+                    }
+
+                    if (_completed)
+                    {
+                        return 0;
+                    }
+
+                    wait = _signal.Task;
+                }
+
+                await wait.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+            => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            // 讀取端還掛在那裡時關閉：先讓它看到 EOF，否則收尾會等滿逾時。
+            Complete();
+            base.Dispose(disposing);
         }
     }
 }

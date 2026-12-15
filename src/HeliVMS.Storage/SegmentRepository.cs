@@ -49,6 +49,39 @@ public sealed class SegmentRepository
     }
 
     /// <summary>
+    /// 把一個還在錄的區段起點移到「第一張影格到達」的時刻。
+    /// </summary>
+    /// <param name="id">區段 ID。</param>
+    /// <param name="firstFrameUtc">錄影端觀察到第一張影格被寫進容器的時刻。</param>
+    /// <remarks>
+    /// <para>
+    /// <see cref="BeginSegment"/> 寫的是 ffmpeg 的<b>啟動</b>時刻（連 RTSP 之前），而檔案的
+    /// 第一格要等工作階段建立後才到：實測健康相機 0.6–0.9 秒、慢相機 2–14 秒。這段偏移
+    /// 會原封不動地傳給時間軸、事件跳轉與多路同步——每一格都宣稱比內容早幾秒。
+    /// 檔案本身沒有 wall clock（PTS 從 0 起、沒有 <c>creation_time</c>），所以只能在錄的
+    /// 時候記下來。
+    /// </para>
+    /// <para>
+    /// 只改 <c>tmp</c> 列：<c>final</c> 的結束時刻已經用「起點＋段長」寫死，事後搬動起點
+    /// 會讓 <c>end_time</c> 與 <c>duration_sec</c> 互相矛盾（時間軸畫到 45 秒、點下去卻
+    /// 回報沒有錄影）。<c>corrupt</c> 同理，而且它已經沒有可回放的內容。
+    /// </para>
+    /// </remarks>
+    public void AnchorStart(long id, DateTime firstFrameUtc)
+    {
+        _store.Execute(
+            """
+            UPDATE segments SET start_time = $st
+            WHERE id = $id AND status = 'tmp';
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$st", SqliteStore.Iso(firstFrameUtc));
+                cmd.Parameters.AddWithValue("$id", id);
+            });
+    }
+
+    /// <summary>
     /// 完成錄影區段（status=final，含 SHA-256 與時長）。
     /// </summary>
     /// <remarks>

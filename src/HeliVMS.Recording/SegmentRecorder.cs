@@ -521,10 +521,20 @@ public sealed class SegmentRecorder : ISegmentRecorder
         // 留在它自己的小時資料夾裡，每小時合併才能產出 01:00–02:00 這種整點區間。
         var segmentSeconds = RecordingSegmentPolicy.PlanSeconds(SegmentSeconds, startUtc);
 
+        // 段的真正起點＝第一張影格到達的時刻（見 SegmentProgress）。ffmpeg 啟動到第一格
+        // 之間是 RTSP 工作階段建立與解碼器探測，健康相機 0.6–0.9 秒、慢相機 2–14 秒；
+        // 用啟動時刻當起點，時間軸、事件跳轉與多路同步就一起早這麼多。
+        var anchorUtc = startUtc;
+
         try
         {
-            var ok = await RunSegmentAsync(tmpPath, audioEncoderArgs, segmentSeconds, token);
-            if (ok)
+            var run = await RunSegmentAsync(tmpPath, audioEncoderArgs, segmentSeconds, startUtc, token);
+            if (run.FirstFrameUtc is { } firstFrameUtc && firstFrameUtc > startUtc)
+            {
+                anchorUtc = firstFrameUtc;
+            }
+
+            if (run.Ok)
             {
                 // 結束時間取真實收尾時刻，而不是 `start + 設定分段秒數`：攝影機 RTSP 突然中斷時，
                 // ffmpeg 會提早以退出碼 0 結束，檔案只有幾秒，卻被記成完整一段——時間軸與 HLS
@@ -547,14 +557,14 @@ public sealed class SegmentRecorder : ISegmentRecorder
                     LastFailure = "收尾時暫存檔仍被回放端開著，已保留暫存段並在背景完成。";
                     var deferredStopUtc = _clock();
                     _ = FinalizeWhenReleasedAsync(
-                        _activeSegmentId, startUtc, deferredStopUtc, tmpPath, finalPath);
+                        _activeSegmentId, anchorUtc, deferredStopUtc, tmpPath, finalPath);
                     return SegmentOutcome.FinalizeDeferred;
                 }
 
                 // 收尾時刻要在探測與雜湊之前取：ffprobe 與 SHA-256 都要讀檔，算進牆鐘長度就白多一段。
                 // （重試改名的那幾秒只會落在「探測失敗」的牆鐘後備裡；段長以檔案自身長度為準。）
                 var stoppedUtc = _clock();
-                FinalizeSegment(_activeSegmentId, startUtc, stoppedUtc, finalPath);
+                FinalizeSegment(_activeSegmentId, anchorUtc, stoppedUtc, finalPath);
                 return SegmentOutcome.Completed;
             }
 
@@ -572,7 +582,7 @@ public sealed class SegmentRecorder : ISegmentRecorder
             // 不是壞檔。以前這裡一律 TryDeleteTmp + MarkCorrupt，而 .tmp 早就被搬走了，
             // 結果是「檔案好好地在資料夾裡、索引記成 corrupt」，回放只讀 final 所以看不到，
             // 磁碟匯入又會把它當成「已索引」跳過——那段影片就永遠消失了。
-            if (TryCompleteMovedSegment(_repo, _activeSegmentId, finalPath, tmpPath, startUtc, _probeDuration))
+            if (TryCompleteMovedSegment(_repo, _activeSegmentId, finalPath, tmpPath, anchorUtc, _probeDuration))
             {
                 return SegmentOutcome.Completed;
             }
@@ -731,6 +741,11 @@ public sealed class SegmentRecorder : ISegmentRecorder
             return;
         }
     }
+
+    /// <summary>
+    /// 一次錄影的結果：是否正常收尾，以及第一張影格到達的時刻（沒觀察到時為 <c>null</c>）。
+    /// </summary>
+    private readonly record struct SegmentRunResult(bool Ok, DateTime? FirstFrameUtc);
 
     /// <summary>一段錄影的收尾結果。</summary>
     private enum SegmentOutcome
@@ -993,12 +1008,14 @@ public sealed class SegmentRecorder : ISegmentRecorder
         }
     }
 
-    /// <summary>執行一段錄影，回傳是否正常收尾。</summary>
+    /// <summary>執行一段錄影，回傳是否正常收尾與第一張影格到達的時刻。</summary>
     /// <param name="tmpPath">暫存檔路徑。</param>
     /// <param name="audioEncoderArgs">音訊參數（空字串＝不錄音）。</param>
     /// <param name="segmentSeconds">這一段的長度；已由 <see cref="RecordingSegmentPolicy.PlanSeconds"/> 整點對齊。</param>
+    /// <param name="startUtc">ffmpeg 的啟動時刻；第一張影格的錨定不得早於它。</param>
     /// <param name="token">停止訊號（收到時請 ffmpeg 收尾，不硬砍）。</param>
-    private async Task<bool> RunSegmentAsync(string tmpPath, string audioEncoderArgs, int segmentSeconds, CancellationToken token)
+    private async Task<SegmentRunResult> RunSegmentAsync(
+        string tmpPath, string audioEncoderArgs, int segmentSeconds, DateTime startUtc, CancellationToken token)
     {
         var psi = new ProcessStartInfo
         {
@@ -1013,6 +1030,15 @@ public sealed class SegmentRecorder : ISegmentRecorder
         psi.ArgumentList.Add("-hide_banner");
         psi.ArgumentList.Add("-loglevel");
         psi.ArgumentList.Add("error");
+
+        // 段的真正起點只能靠進度輸出觀察（見 SegmentProgress）：`frame=` 是封包交給
+        // muxer 的計數，比輪詢檔案大小早一整個 GOP。stdout 必須被讀掉——管線沒有人讀，
+        // 緩衝滿了之後 ffmpeg 會卡在寫入，與 stderr 是同一個病灶。
+        // `-nostats` 讓 stderr 維持乾淨：它同時是失敗原因的來源（SummarizeFailure）。
+        psi.ArgumentList.Add("-progress");
+        psi.ArgumentList.Add("pipe:1");
+        psi.ArgumentList.Add("-nostats");
+
         psi.ArgumentList.Add("-rtsp_transport");
         psi.ArgumentList.Add("tcp");
         psi.ArgumentList.Add("-i");
@@ -1060,6 +1086,11 @@ public sealed class SegmentRecorder : ISegmentRecorder
         // 因此在等待結束之前就先啟動讀取，結束後再取結果。（-loglevel error 讓輸出通常很小，
         // 但一台反覆連不上的攝影機足以把緩衝區塞滿。）
         var stderrTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
+
+        // 第一張影格的觀察工作與 stderr 一樣必須「邊跑邊讀」：`-progress` 每 0.5 秒寫一個
+        // 區塊，沒有人讀就會把 stdout 管線塞滿，ffmpeg 接著卡在寫入而不結束。
+        using var progressCts = new CancellationTokenSource();
+        var firstFrameTask = ReadFirstFrameAsync(proc.StandardOutput, _activeSegmentId, startUtc, progressCts.Token);
 
         try
         {
@@ -1122,21 +1153,20 @@ public sealed class SegmentRecorder : ISegmentRecorder
                 LastUtfError.Append(stderr);
             }
 
-            if (killed)
-            {
-                // 硬砍之後 ffmpeg 不會再寫任何東西，但「砍掉」不等於「沒有內容」：輸出是 fMP4
-                // （frag_keyframe+empty_moov），每寫完一個 fragment 就是一個完整可讀單位，
-                // 被砍掉的只有最後那個沒寫完的 fragment。實測（2026-12-04，複製正在寫的
-                // .tmp 再 ffprobe）長度 63.07 秒、945 個封包，只有尾端被回報 partial file。
-                //
-                // 舊行為一律回 false（刪 .tmp＋記 corrupt），停頓前已經錄好的幾分鐘畫面因此
-                // 連索引一起消失——現場 2026-12-04 攝影機05／11／12 一天數十段 corrupt 就是這樣。
-                // 能不能收成 final 交給 ffprobe 決定（見 CanAdoptKilledSegment）：連不上攝影機時
-                // .tmp 只有 28 bytes 的 ftyp，收下去會是一段點不開的假錄影。
-                return CanAdoptKilledSegment(tmpPath, _probeDuration);
-            }
+            // 硬砍之後 ffmpeg 不會再寫任何東西，但「砍掉」不等於「沒有內容」：輸出是 fMP4
+            // （frag_keyframe+empty_moov），每寫完一個 fragment 就是一個完整可讀單位，
+            // 被砍掉的只有最後那個沒寫完的 fragment。實測（2026-12-04，複製正在寫的
+            // .tmp 再 ffprobe）長度 63.07 秒、945 個封包，只有尾端被回報 partial file。
+            //
+            // 舊行為一律回 false（刪 .tmp＋記 corrupt），停頓前已經錄好的幾分鐘畫面因此
+            // 連索引一起消失——現場 2026-12-04 攝影機05／11／12 一天數十段 corrupt 就是這樣。
+            // 能不能收成 final 交給 ffprobe 決定（見 CanAdoptKilledSegment）：連不上攝影機時
+            // .tmp 只有 28 bytes 的 ftyp，收下去會是一段點不開的假錄影。
+            var ok = killed
+                ? CanAdoptKilledSegment(tmpPath, _probeDuration)
+                : proc.ExitCode == 0;
 
-            if (proc.ExitCode != 0)
+            if (!killed && proc.ExitCode != 0)
             {
                 job.Fail(stderr);
 
@@ -1151,7 +1181,11 @@ public sealed class SegmentRecorder : ISegmentRecorder
                 }
             }
 
-            return proc.ExitCode == 0;
+            // 第一張影格的觀察結果必須在收尾之前拿到：索引起點與結束時刻都由它換算。
+            // 管線在行程結束後通常立刻 EOF；沒關（理論上不該發生）最多等 2 秒再退回啟動時刻。
+            var firstFrameUtc = await AwaitFirstFrameAsync(firstFrameTask).ConfigureAwait(false);
+            progressCts.Cancel();
+            return new SegmentRunResult(ok, firstFrameUtc);
         }
         finally
         {
@@ -1159,6 +1193,83 @@ public sealed class SegmentRecorder : ISegmentRecorder
             _testProcess = null;
             // 明確釋放行程與管線控制代碼；否則每個區段、每次重試都漏一組 handle 直到 GC 回收。
             await proc.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// 讀 ffmpeg 的 <c>-progress</c> 管線，記下第一張影格被寫進容器的時刻。
+    /// </summary>
+    /// <param name="output">ffmpeg 的 stdout。</param>
+    /// <param name="segmentId">索引列（<c>tmp</c>）的 ID；錨定要立刻寫回索引。</param>
+    /// <param name="startUtc">ffmpeg 的啟動時刻；錨定不得早於它。</param>
+    /// <param name="token">結束時用來收掉讀取。</param>
+    /// <remarks>
+    /// <para>
+    /// 必須讀到 EOF：管線沒有人讀，緩衝滿了之後 ffmpeg 會卡在寫進度而不結束（與 stderr
+    /// 同一個病灶）。取消只用在「行程已經結束、管線卻沒關」的異常情況。
+    /// </para>
+    /// <para>
+    /// 起點是「現在 − 已寫入內容秒數」而不是「現在」：進度區塊每 0.5 秒才寫一次，直接拿
+    /// 讀到的時刻當起點會把起點推遲最多半秒，時間軸尾端因此多出一段沒有畫面的區間。
+    /// </para>
+    /// </remarks>
+    private async Task<DateTime?> ReadFirstFrameAsync(
+        StreamReader output, long segmentId, DateTime startUtc, CancellationToken token)
+    {
+        DateTime? firstFrameUtc = null;
+        try
+        {
+            while (await output.ReadLineAsync(token).ConfigureAwait(false) is { } line)
+            {
+                if (firstFrameUtc is not null || !SegmentProgress.TryReadElapsedSeconds(line, out var elapsed))
+                {
+                    continue;
+                }
+
+                // 攝影機若在連上後一次倒出積壓的封包，內容時鐘會超過「啟動至今」的時間，
+                // 換算出來的起點就跑到啟動之前——那個時刻根本還沒有這個檔案，夾回啟動時刻。
+                var seenAt = _clock();
+                firstFrameUtc = elapsed < (seenAt - startUtc).TotalSeconds
+                    ? seenAt.AddSeconds(-elapsed)
+                    : startUtc;
+
+                try
+                {
+                    _repo.AnchorStart(segmentId, firstFrameUtc.Value);
+                }
+                catch (Exception)
+                {
+                    // 索引寫不進去只會讓這一段的起點退回啟動時刻（收尾仍用記憶體裡的值算
+                    // 結束時刻），不值得讓整段錄影失敗。
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 行程已結束而管線沒關：就用手上已有的觀察值。
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // 管線被關掉（行程被砍、控制代碼回收）：同上。
+        }
+
+        return firstFrameUtc;
+    }
+
+    /// <summary>等第一張影格的觀察結果；管線沒關時最多等 2 秒，之後退回啟動時刻。</summary>
+    /// <remarks>
+    /// 觀察失敗（管線異常、排程延遲）只會讓這一段的起點退回舊口徑——那是這一輪之前的行為，
+    /// 不是錄影失敗，所以一律吞掉。
+    /// </remarks>
+    private static async Task<DateTime?> AwaitFirstFrameAsync(Task<DateTime?> task)
+    {
+        try
+        {
+            return await task.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

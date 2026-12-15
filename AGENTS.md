@@ -447,19 +447,40 @@ Notes that will save you time:
 - **The wall-clock anchor of a segment lives in the index, not in the file — and it is the ffmpeg
   *launch* time.** `segments.start_time` is written by `BeginSegment` before ffmpeg connects, while
   the file's first frame arrives after the RTSP session is established. Measured on the live system:
-  healthy cameras start 0.6–0.9 s late (harmless, and it is why the pane hold rule exists), but one
-  camera takes 2–14 s per segment, so its claimed instants are that far *earlier* than the content
-  really is — a constant per-segment offset that no playback-side change can recover, because the
-  file carries no wall clock (PTS starts at 0, no `creation_time` tag). Two consequences: (1) a
-  heading like "multi-pane playback is off by N seconds for camera X" is this, not the sync logic —
-  check `duration_sec` against the file's real span (`ffprobe -show_entries packet=pts_time`, last
-  minus first) before touching `PlaybackSyncPlanner`; (2) **do not "correct" it at playback time by
-  shifting every instant by `duration_sec − content span`**: an internal stall (camera stalls
-  mid-segment) is indistinguishable from a slow session start, and shifting a whole segment by the
-  stall total moves the early part *further* off. Fixing the anchor properly means recording the
-  first frame's arrival (or `-use_wallclock_as_timestamps`) and teaching `RecordingDiskImporter` the
-  same value, since the importer derives `start_time` from the `seg-HHmmssfff.mp4` filename (the
-  launch time). Until then the offset is at most part of a second on healthy cameras.
+  healthy cameras start 0.6–0.9 s late, but one camera takes 2–14 s per segment, so its claimed
+  instants are that far *earlier* than the content really is — a constant per-segment offset that no
+  playback-side change can recover, because the file carries no wall clock (PTS starts at 0, no
+  `creation_time` tag). Two consequences: (1) a heading like "multi-pane playback is off by N seconds
+  for camera X" is this, not the sync logic — check `duration_sec` against the file's real span
+  (`ffprobe -show_entries packet=pts_time`, last minus first) before touching
+  `PlaybackSyncPlanner`; (2) **do not "correct" it at playback time by shifting every instant by
+  `duration_sec − content span`**: an internal stall (camera stalls mid-segment) is indistinguishable
+  from a slow session start, and shifting a whole segment by the stall total moves the early part
+  *further* off.
+  **The anchor is now recorded while recording, from the muxer's own clock.** `SegmentRecorder`
+  passes `-progress pipe:1 -nostats` and reads stdout (unread stdout is the same defect as unread
+  stderr: ffmpeg blocks writing into a full pipe and never exits). The first `out_time_us` > 0 line
+  means a packet reached the muxer, and the start is `now − out_time_us` — not `now`, because the
+  progress block is emitted every 0.5 s and taking `now` pushes the claimed start half a second late
+  (the timeline's tail then shows a span with no picture). `SegmentProgress.TryReadElapsedSeconds` is
+  the only parser (`frame=` is deliberately not used: with `-c copy` it lags the block, and
+  `out_time_ms` is microseconds, so trusting it shifts the start by 1000×); a value larger than
+  "time since launch" means the camera bursted its backlog, and the anchor is clamped to the launch
+  time. `SegmentRepository.AnchorStart` writes it immediately and **only for `tmp` rows** — `final`
+  rows already have `end_time = start + duration`, so moving their start later would make the
+  timeline draw a block whose instants report "no recording here". `RecordOneSegmentAsync` then uses
+  that anchored start for `FinalizeSegment`, for the deferred retry and for
+  `TryCompleteMovedSegment`; the fallback (no progress at all: ancient ffmpeg, killed pipe) is the
+  old launch time, i.e. no regression. `ContinuousSegmentRecorder` needs no progress feed — its file
+  is created when the first packet is written, so `StartOfLiveFile` prefers the file's creation time
+  over the `HHmmss` name. `RecordingDiskImporter` still derives `start_time` from the
+  `seg-HHmmssfff.mp4` filename (the launch time): importing files from disk cannot recover this and
+  is the one remaining path with the old offset. Guarded by `段起點會錨定在第一張影格到達的時刻`
+  (also pins end = anchor + duration on both the event and the index row),
+  `沒有進度輸出時起點退回啟動時刻`, `進度修正不會把起點推到錄影開始之前`,
+  `進度寫到stdout而統計不留在stderr`, `AnchorStart只會搬動暫存中的段`,
+  `AnchorStart寫入的值與BeginSegment同一種格式` and `SegmentProgressTests` (mutations verified:
+  not applying the anchor → red; not clamping → red; dropping `status = 'tmp'` from the UPDATE → red).
   **The segment *length*, in contrast, is not a wall clock at all — it is the file's own duration.**
   It used to be `_clock() − startUtc`, i.e. how long the process was scheduled, and that number
   grows without bound when Windows sleeps or the clock is corrected: measured on the live index,

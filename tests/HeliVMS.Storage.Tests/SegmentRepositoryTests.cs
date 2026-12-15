@@ -61,6 +61,63 @@ public class SegmentRepositoryTests : IDisposable
     }
 
     /// <summary>
+    /// 錨定只搬動「還在錄」的列。現場症狀是每一段都宣稱比畫面早幾秒（慢相機 2–14 秒），
+    /// 起點必須在第一張影格到達時改寫；但 final 的結束時刻早就用「起點＋段長」寫死，
+    /// 事後再搬起點會讓時間軸畫到 45 秒、點下去回報沒有錄影。
+    /// </summary>
+    [Fact]
+    public void AnchorStart只會搬動暫存中的段()
+    {
+        var start = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc);
+        var anchored = start.AddSeconds(3.4);
+
+        var tmpId = _repo.BeginSegment(1, "main", @"D:\tmp\seg-anchor-tmp.mp4", start);
+        _repo.AnchorStart(tmpId, anchored);
+
+        var tmp = Assert.IsType<SegmentRecord>(_repo.Get(tmpId));
+        Assert.Equal(anchored, tmp.StartUtc, TimeSpan.FromMilliseconds(1));
+
+        var finalId = _repo.BeginSegment(1, "main", @"D:\tmp\seg-anchor-final.mp4", start);
+        _repo.CompleteSegment(finalId, start.AddSeconds(60), 4096, 60, new string('b', 64));
+
+        _repo.AnchorStart(finalId, anchored);
+
+        var final = Assert.IsType<SegmentRecord>(_repo.Get(finalId));
+        Assert.Equal(start, final.StartUtc, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(start.AddSeconds(60), final.EndUtc!.Value, TimeSpan.FromMilliseconds(1));
+    }
+
+    /// <summary>
+    /// 錨定與 <see cref="SegmentRepository.BeginSegment"/> 必須寫出同一種時間字串。
+    ///
+    /// <para>
+    /// 時間欄位是 TEXT，查詢以字串比較；一個寫 <c>2026-03-04T05:06:07.400Z</c>、另一個寫
+    /// <c>2026/03/04 下午 1:06:07</c>，同一份索引在 UTC+8 開發機與 UTC runner 上就會排出
+    /// 不同順序（CI 上真的紅過一次的形狀）。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnchorStart寫入的值與BeginSegment同一種格式()
+    {
+        var tmpId = _repo.BeginSegment(1, "main", @"D:\tmp\seg-anchor-format.mp4", DateTime.UtcNow);
+        var anchored = DateTime.UtcNow.AddSeconds(2.25);
+        _repo.AnchorStart(tmpId, anchored);
+
+        var raw = _store.Query(
+            "SELECT start_time FROM segments WHERE id = $id;",
+            r =>
+            {
+                r.Read();
+                return r.GetString(0);
+            },
+            cmd => cmd.Parameters.AddWithValue("$id", tmpId));
+
+        // 時區綁定不一致（raw DateTime 拿到的是本地時間、Iso 拿到的是 UTC）會讓同一份索引
+        // 在 UTC+8 開發機與 UTC runner 上排出不同順序——這一條釘住「只有一種格式」。
+        Assert.Equal(SqliteStore.Iso(anchored), raw);
+    }
+
+    /// <summary>
     /// 資料夾搬移只該掃到舊制 <c>ch…</c> 目錄的區段：已命名為頻道名稱的列（絕大多數）必須在 SQL
     /// 就濾掉，否則 24/7 錄影累積到千萬列時，每次啟動都會為了確認而整表載入。
     /// </summary>

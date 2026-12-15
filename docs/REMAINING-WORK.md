@@ -29,7 +29,7 @@
 
 | # | 項目 | 現況 | 缺口 | 風險 |
 |---|---|---|---|---|
-| 1 | **段起點錨定** | `segments.start_time` 是 ffmpeg **啟動**時刻（`BeginSegment` 在連線前寫），檔案第一格在 RTSP 建立後才到（健康相機 +0.6–0.9 秒，慢相機 +2–14 秒） | 檔案沒有 wall clock（PTS 從 0 起、無 `creation_time`），索引與內容有一個固定的段內偏移。修法＝錄影端記首格到達（或 `-use_wallclock_as_timestamps`）＋`RecordingDiskImporter` 同口徑 | 中低 |
+| 1 | ~~**段起點錨定**~~ ✅ 2026-12-15 | 已修：錄影端以 `-progress` 的 muxer 時鐘即時錨定 `start_time`（見 §5「已完成」）。殘留：`RecordingDiskImporter` 仍由檔名推起點 | — | — |
 | 2 | **三螢幕以上逐窗佈局** | 只支援**一個**第二螢幕鏡像窗（`wall.mirror.group`），位置／分割／釘選群組各自記住 | 第三螢幕以上沒有逐窗記憶與派置 | 低 |
 | 3 | **智慧牆多螢幕拼接** | 版面資料模型＋幾何校驗＋看板時間常數已做（M105 v39） | 只有雙螢幕（§11.3）；「一個頻道橫跨兩台實體螢幕」的拼接輸出未做 | 中 |
 | 4 | **地圖 DXF 匯入** | `MapWindow` 只吃點陣圖（`BitmapImage` + `MapImage.Source`），支援縮放／平移／圖釘／視角扇形 | 文件與對標都寫「PNG／DXF／背景圖」，實際沒有 DXF 解析 | 中（要寫或引入解析器） |
@@ -99,7 +99,7 @@
 
 | 順序 | 項目 | 價值 | 驗收 |
 |---|---|---|---|
-| 1-1 | **段起點錨定** | 修好後多路回放、事件跳轉、QCC seek 的「這一刻是哪一刻」全部變準；目前健康相機差 0.6–0.9 秒、慢相機差 2–14 秒 | 索引 `start_time` 與檔案首包 PTS 換算的牆鐘差 < 0.5 秒；`SegmentStartAnchorTests`；磁碟匯入同口徑；突變驗證 |
+| 1-1 ✅ | **段起點錨定**（已於 2026-12-15 完成，見下方「已完成」） | — | — |
 | 1-2 | **三螢幕以上逐窗佈局** | 現場多螢幕是常態，現在只有一個鏡像窗 | 三個螢幕各自記住分割／群組／位置，拔插後回到合法螢幕；契約測試＋目視 |
 | 1-3 | **地圖 DXF 匯入** | 對標與文件都承諾了；現在只能上傳圖片 | 匯入後圖釘座標、比例尺、縮放與 PNG 一致；純函式解析測試（線段／邊界／單位） |
 | 1-4 | **Web 後端 RBAC** | 現在 viewer 的 token 與 admin 同權，這是安全邊界不是功能 | viewer 打 `POST`／`DELETE /api/*` 回 403，admin 不變；`WebRbacTests`＋SPA 回歸 |
@@ -125,6 +125,12 @@
 | 3-3 | 雲端整合／GPS | 基礎設施／硬體 |
 | 3-4 | 真機 CLIP／ONNX 與影片摘要推論 | 模型與資料集 |
 | 3-5 | 廠牌專有 API／ONVIF Media2 | 設備與文件 |
+
+### 已完成（本輪起算）
+
+| 項目 | 完成日 | 實作＋守門 |
+|---|---|---|
+| **1-1 段起點錨定** | 2026-12-15 | `SegmentRecorder` 加 `-progress pipe:1 -nostats`、以 `SegmentProgress.TryReadElapsedSeconds` 讀 muxer 自己的內容時鐘，起點 = 讀到進度的時刻 − 內容時鐘（夾回啟動時刻）；`SegmentRepository.AnchorStart` 即時改寫 **tmp** 列的 `start_time`，`RecordOneSegmentAsync` 以錨定值貫穿 `FinalizeSegment`、延後收尾與 `TryCompleteMovedSegment`。舊行為（無進度輸出）退回啟動時刻。守門：`SegmentProgressTests`、`段起點會錨定在第一張影格到達的時刻`、`沒有進度輸出時起點退回啟動時刻`、`進度修正不會把起點推到錄影開始之前`、`進度寫到stdout而統計不留在stderr`、`AnchorStart只會搬動暫存中的段`、`AnchorStart寫入的值與BeginSegment同一種格式`（突變：不套用錨定／不夾回／UPDATE 去掉 `status='tmp'` 皆紅）。已知殘留：`RecordingDiskImporter` 仍由 `seg-HHmmssfff` 檔名推起點。 |
 
 ---
 
