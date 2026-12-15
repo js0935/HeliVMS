@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using HeliVMS.App.Services;
 using HeliVMS.Shared;
 
 namespace HeliVMS.App;
@@ -16,16 +17,25 @@ namespace HeliVMS.App;
 /// 那個大小。跨兩台螢幕的頻道因此是「左邊畫左半、右邊畫右半」，而不是兩邊各畫一份完整畫面。
 /// </para>
 /// <para>
-/// 這裡不解碼影像：智慧牆的畫面來源（各格解碼）不在這一步的範圍，這一步是幾何與輸出接線——
-/// 方塊位置、尺寸與頻道名稱都要正確，接上解碼時只需要把方塊內容換成影像控制項。
+/// 畫面的裁切用 <see cref="ImageBrush"/> 的 <see cref="TileBrush.Viewbox"/>：
+/// 解碼端給的是整張畫面（解析度是解碼預算決定的，跟版面畫布的像素不一定一樣），所以 Viewbox 走
+/// <see cref="BrushMappingMode.RelativeToBoundingBox"/>，比例取自 <c>Source / Tile</c>——
+/// 用絕對像素會在高倍縮小的格子上裁錯位置。
 /// </para>
 /// </remarks>
 public partial class SpliceWallWindow : Window
 {
     public SpliceWallWindow() => InitializeComponent();
 
-    /// <summary>把這一面的方塊畫到 <see cref="Surface"/> 上（先清空，再依輸出順序放）。</summary>
-    public void Render(SmartwallScreenOutput output, IReadOnlyDictionary<int, string> channelNames)
+    /// <summary>
+    /// 把這一面的方塊畫到 <see cref="Surface"/> 上（先清空，再依輸出順序放）。
+    /// 有解碼來源的頻道用影像筆刷（由 <see cref="SpliceWallHost"/> 送第一張影格時填上），
+    /// 沒有來源的頻道保留頻道名稱的文字方塊。
+    /// </summary>
+    internal void Render(
+        SmartwallScreenOutput output,
+        IReadOnlyDictionary<int, string> channelNames,
+        IReadOnlyDictionary<int, SpliceFeed>? feeds = null)
     {
         Surface.Children.Clear();
         foreach (var placement in output.Tiles)
@@ -48,6 +58,32 @@ public partial class SpliceWallWindow : Window
                     Margin = new Thickness(6),
                 },
             };
+
+            if (placement.ChannelId is { } channelId
+                && feeds is not null
+                && feeds.TryGetValue(channelId, out var feed)
+                && placement.Tile.Width > 0
+                && placement.Tile.Height > 0)
+            {
+                var brush = new ImageBrush
+                {
+                    Stretch = Stretch.Fill,
+                    ViewboxUnits = BrushMappingMode.RelativeToBoundingBox,
+                    Viewbox = new Rect(
+                        (double)placement.Source.X / placement.Tile.Width,
+                        (double)placement.Source.Y / placement.Tile.Height,
+                        (double)placement.Source.Width / placement.Tile.Width,
+                        (double)placement.Source.Height / placement.Tile.Height),
+                };
+                if (feed.Bitmap is not null)
+                {
+                    brush.ImageSource = feed.Bitmap;
+                }
+
+                feed.Brushes.Add(brush);
+                box.Background = brush;
+            }
+
             Canvas.SetLeft(box, placement.Dest.X);
             Canvas.SetTop(box, placement.Dest.Y);
             Surface.Children.Add(box);

@@ -54,6 +54,33 @@ public sealed class SmartwallSpliceWiringContractTests
         Assert.Contains("window.Render(", host);
     }
 
+    /// <summary>
+    /// 拼接牆每個頻道只解一次（<c>SpliceFeed</c>）：兩個視窗引用同一張
+    /// 點陣圖、各自裁自己那一半；收拼接時把解碼一起收掉。
+    /// </summary>
+    [Fact]
+    public void 拼接牆每個頻道只解一次並用比例裁切()
+    {
+        var host = SourceContract.Read(Host);
+        Assert.Contains("new RtspClient(", host);
+        Assert.Contains("FrameDecoded", host);
+        Assert.Contains("Feeds[channelId] = feed", host);
+        Assert.Contains("WriteableBitmap", host);
+        Assert.Contains("DisposeAsync()", host);
+
+        var feed = SourceContract.Read("src/HeliVMS.App/Services/SpliceFeed.cs");
+        Assert.Contains("ImageBrush", feed);
+        Assert.Contains("Brushes", feed);
+
+        var window = SourceContract.Read(WindowCode);
+        // 裁切用比例（Source / Tile），不是像素座標：解碼解析度由預算決定，與版面畫布不同。
+        // 比對整句指派：只比對型別名會被上面的說明註解（<see cref="BrushMappingMode.…"/>）滿足。
+        Assert.Contains("ViewboxUnits = BrushMappingMode.RelativeToBoundingBox", window);
+        Assert.Contains("placement.Source.", window);
+        Assert.Contains("placement.Tile.", window);
+        Assert.Contains("feed.Brushes.Add(brush)", window);
+    }
+
     /// <summary>拼接視窗是無邊框的，必須自帶關閉（✕ 與 Esc）。</summary>
     [Fact]
     public void 拼接視窗自帶關閉且逐塊放置()

@@ -30,6 +30,8 @@ public class SmartwallSplicePlanTests
         var left = Assert.Single(plan[0].Tiles);
         Assert.Equal(1, left.TileId);
         Assert.Equal(7, left.ChannelId);
+        // 方塊在畫布上是整張 3840x1080；兩面螢幕各取其中一半（比例裁切用）。
+        Assert.Equal(new SmartwallRect(0, 0, 3840, 1080), left.Tile);
         Assert.Equal(new SmartwallRect(0, 0, 1920, 1080), left.Source);
         Assert.Equal(new SmartwallRect(0, 0, 1920, 1080), left.Dest);
 

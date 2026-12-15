@@ -20,12 +20,18 @@ public sealed record SmartwallTileInput(
     int View);
 
 /// <summary>
-/// 一面螢幕上的一塊輸出：來源矩形（在方塊內）與目的矩形（在該螢幕內）。
+/// 一面螢幕上的一塊輸出：方塊在畫布上的整塊矩形、來源矩形（在方塊內）與目的矩形（在該螢幕內）。
 /// </summary>
+/// <remarks>
+/// <see cref="Tile"/> 是「這個頻道的整張畫面」在畫布上的像素矩形；<see cref="Source"/> 是它在方塊內的
+/// 那一塊。解碼端拿到的是整張畫面（解析度可能與 <see cref="Tile"/> 不同），所以裁切要用
+/// <c>Source / Tile</c> 的<b>比例</b>，不是像素座標（見 <c>SpliceWallWindow</c> 的 ImageBrush）。
+/// </remarks>
 public sealed record SmartwallPlacement(
     long TileId,
     int? ChannelId,
     int View,
+    SmartwallRect Tile,
     SmartwallRect Source,
     SmartwallRect Dest);
 
@@ -91,7 +97,7 @@ public static class SmartwallSplicePlan
         var byScreen = new SortedDictionary<int, List<SmartwallPlacement>>();
         foreach (var tile in tiles.OrderBy(static t => t.Row).ThenBy(static t => t.Col).ThenBy(static t => t.Id))
         {
-            var slices = SmartwallSplice.SliceTile(
+            var rect = SmartwallSplice.CellRect(
                 canvasWidth,
                 canvasHeight,
                 rows,
@@ -99,9 +105,8 @@ public static class SmartwallSplicePlan
                 tile.Row,
                 tile.Col,
                 tile.RowSpan,
-                tile.ColSpan,
-                screens);
-            foreach (var slice in slices)
+                tile.ColSpan);
+            foreach (var slice in SmartwallSplice.Slice(rect, screens))
             {
                 if (!byScreen.TryGetValue(slice.ScreenIndex, out var list))
                 {
@@ -113,6 +118,7 @@ public static class SmartwallSplicePlan
                     tile.Id,
                     tile.ChannelId,
                     tile.View,
+                    rect,
                     new SmartwallRect(slice.SourceX, slice.SourceY, slice.Width, slice.Height),
                     new SmartwallRect(slice.DestX, slice.DestY, slice.Width, slice.Height)));
             }
