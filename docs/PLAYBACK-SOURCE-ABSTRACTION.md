@@ -77,6 +77,7 @@ public sealed record PlaybackStream(string Kind, string? LocalPath, Uri? Url, lo
 | 2-1b | `LocalPlaybackSource`：包 `SegmentRepository`＋`SegmentIndexReconciler`，`ListAsync` 與現有 `ListByRange` 結果逐筆相同 | `LocalPlaybackSourceTests`：範圍過濾、排序、缺失檔剔除、空範圍；**突變**：把範圍過濾改 `>= from` → 紅 |
 | 2-1c | `HlsPlaybackSource`：包現有 playlist 建構與 `CentralPlayback` 改寫；`ListAsync` 只列段、`Location` 為 `/api/stream/segment/{id}/…`（跨機為 `/api/central/playback/{nodeId}/…`） | `HlsPlaybackSourceTests`（7 條；突變：跨機也走本機路徑 → 紅） |
 | 2-1d | `QccNemoPlaybackSource`：包 `QctekPlaybackSession`；`OpenAsync`→`READFILE`、`CloseAsync`→`CLOSEFILE` 射後不理 | **未做**（需先讀 `QctekPlaybackSession` 的開／收介面） |
+| 2-1d 備註 | `QctekPlaybackSession` 是**靜態**類別、入口是 `RunSync(...)`（把整段 NEMO 命令迴圈跑完才回傳 `QctekPlaybackResult`），不是「開一個會話物件、之後逐次讀寫」的形狀；`QctekPlaybackSegment` 帶 `ChannelIndex`／`StartUtc`／`FilePath`／`SizeBytes`／`DurationSeconds`／`FrameTimes`／`KeyframeTimes`／`IsTemporary`。所以 2-1d 的轉接器需要先把「一個 `RunSync` 的執行期」包成可 `OpenAsync`／`CloseAsync` 的物件（或把 `RunSync` 拆出可暫停的驅動器），不是薄包一層——動工前先確認不改變 A7（`CLOSEFILE` 射後不理）與 1-1 錨定的時序 | 同上 |
 | 2-1e | 引擎接線：`PlaybackWindow` 只認 `IPlaybackSource`；三條路各自注入 | **未做** |
 
 **驗收（2-1 整項）**：本機與遠端同一介面；既有回放行為零變化（上述三套回歸全綠）；
