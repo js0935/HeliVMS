@@ -50,6 +50,9 @@
                     <Button x:Name="RenameLayoutButton" AutomationProperties.AutomationId="SmartwallRenameButton"
                             Content="" Click="OnRenameLayoutClicked" Margin="0,6,0,0" Padding="0,6"
                             Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                    <Button x:Name="SpliceWallButton" AutomationProperties.AutomationId="SmartwallSpliceButton"
+                            Content="" Click="OnSpliceWallClicked" Margin="0,6,0,0" Padding="0,6"
+                            Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
                 </StackPanel>
             </Border>
 

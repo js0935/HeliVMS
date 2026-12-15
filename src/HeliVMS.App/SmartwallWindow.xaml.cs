@@ -14,6 +14,7 @@ namespace HeliVMS.App;
 /// </summary>
 public partial class SmartwallWindow : Window
 {
+    private readonly SqliteStore _store;
     private readonly SmartwallLayoutRepository _layouts;
     private readonly AlarmEventRepository _events;
     private readonly AlarmTriageRepository _triage;
@@ -32,6 +33,7 @@ public partial class SmartwallWindow : Window
 
     public SmartwallWindow(SqliteStore store)
     {
+        _store = store;
         _layouts = new SmartwallLayoutRepository(store);
         _events = new AlarmEventRepository(store);
         _triage = new AlarmTriageRepository(store);
@@ -49,6 +51,8 @@ public partial class SmartwallWindow : Window
         Closed += (_, _) =>
         {
             _timer.Stop();
+            // 拼接輸出是這個視窗的子視窗：關掉智慧牆時一起收，否則兩面螢幕上會留著沒有主人的牆。
+            Services.SpliceWallHost.CloseAll();
             if (_mqttGate.Wait(TimeSpan.FromSeconds(2)))
             {
                 try { _mqtt.Dispose(); }
@@ -67,6 +71,7 @@ public partial class SmartwallWindow : Window
         SmartwallColsLabel.Text = Localizer.T("Smartwall.Cols");
         CreateLayoutButton.Content = Localizer.T("Smartwall.CreateLayout");
         RenameLayoutButton.Content = Localizer.T("Smartwall.Rename");
+        SpliceWallButton.Content = Localizer.T("Smartwall.SpliceWall");
         SmartwallTileRowLabel.Text = Localizer.T("Smartwall.Rows");
         SmartwallTileColLabel.Text = Localizer.T("Smartwall.Cols");
         SmartwallRowSpanLabel.Text = Localizer.T("Smartwall.RowSpan");
@@ -153,6 +158,24 @@ public partial class SmartwallWindow : Window
         {
             TileStatusText.Text = string.Format(Localizer.T("Smartwall.RenameFailed"), ex.Message);
         }
+    }
+
+    /// <summary>
+    /// 把選取的版面鋪到所有實體螢幕（2-3 拼接輸出）：每面螢幕一個無邊框視窗，
+    /// 只畫自己那一塊（跨兩台的頻道在兩邊各畫一半，見 <see cref="HeliVMS.Shared.SmartwallSplice"/>）。
+    /// </summary>
+    private void OnSpliceWallClicked(object sender, RoutedEventArgs e)
+    {
+        if (LayoutList.SelectedItem is not SmartwallLayout layout)
+        {
+            TileStatusText.Text = Localizer.T("Smartwall.NeedLayout");
+            return;
+        }
+
+        var screens = Services.SpliceWallHost.OpenLayout(_store, layout.Id);
+        TileStatusText.Text = screens > 0
+            ? string.Format(Localizer.T("Smartwall.SpliceWallOpened"), screens)
+            : Localizer.T("Smartwall.SpliceWallEmpty");
     }
 
     private bool TryReadNewLayout(out string name, out int rows, out int cols)
