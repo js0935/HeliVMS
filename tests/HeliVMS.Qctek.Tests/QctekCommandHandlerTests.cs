@@ -270,6 +270,27 @@ public class QctekCommandHandlerTests
     }
 
     [Fact]
+    public void 檔案模式命令留在命令模式時不回任何位元組()
+    {
+        // 2026-12-15 17:01 現場：OPENSECOND 回 FAIL 之後，QCC 在同一個封包內補送
+        // CLOSEFILE 收尾；日誌把它記成「未知命令，不回應」——命令不是未知，而是
+        // **已知且真機不回**。REA（QC_IPCAM_Aver 五個送出點）證明客戶端送出
+        // CLOSEFILE 之後立刻把 handle 設成 -1、接著送下一道命令，不設 pending、
+        // 不讀回應。多回一個 OK 會被當成下一道 CATALOG／OPENSECOND 的回應，
+        // 之後每一道命令都錯位一格（畫面與清單全空，兩邊日誌乾淨）。
+        foreach (var verb in new[] { "CLOSEFILE", "SEEKFILE 1000ms" })
+        {
+            var request = QctekRequest.Nemo(verb);
+            Assert.True(QctekCommandHandler.IsSilentNoReply(request.Command));
+            Assert.Null(QctekCommandHandler.Handle(request, new TestContext()));
+            // 心跳與檔案模式命令要分得開：兩者在日誌說明的成因完全不同。
+            Assert.False(QctekCommandHandler.IsSilentHeartbeat(request.Command));
+        }
+
+        Assert.False(QctekCommandHandler.IsSilentNoReply("CATALOG 2026 11 10 0"));
+    }
+
+    [Fact]
     public void 只有黃金抓包證明需要的命令才要求授權()
     {
         // GET_IOCONFIG 在同一次對話中沒有挑戰（stream 18）：擋下它會讓 QCC 卡在等挑戰。

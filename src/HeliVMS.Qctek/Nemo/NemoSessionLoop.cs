@@ -115,6 +115,16 @@ public static class NemoSessionLoop
                                         "（心跳；真機不回覆，同一連線後續不再記錄）");
                                 }
                             }
+                            else if (QctekCommandHandler.IsSilentNoReply(result.Command))
+                            {
+                                // CLOSEFILE／SEEKFILE 在命令模式（沒有交棒到回放通道）收到時
+                                // 正確答案就是「0 bytes」：客戶端送出後立刻作廢 handle 並接著
+                                // 送下一道命令，不會停下來等回應。寫成「未知命令」會讓現場
+                                // 以為我們漏了一條命令，而實際上多回一個位元組才是缺陷。
+                                log?.Invoke(
+                                    $"NEMO ← {QctekDiagnostics.Summarize(result.Command)}" +
+                                    "（檔案模式命令；真機不回覆）");
+                            }
                             else
                             {
                                 // 未知命令不回覆（維持 null 語意）——但一定要留痕：
@@ -184,9 +194,32 @@ public static class NemoSessionLoop
                                     $"NEMO → 回放通道（{QctekChannelLabels.Of(QctekChannelLabels.Snapshot(context), first.ChannelIndex)}、" +
                                     $"起播={first.StartUtc:u}、檔={first.FilePath}）");
                                 pending.Consume(result.Consumed);
-                                QctekPlaybackSession.RunSync(
-                                    stream, first, context, log, result.PlaybackStartUtc);
-                                return;
+                                var playback = QctekPlaybackSession.RunSync(
+                                    stream,
+                                    first,
+                                    context,
+                                    log,
+                                    result.PlaybackStartUtc,
+                                    initial: pending.ToArray());
+                                if (playback.End != QctekPlaybackEnd.CloseFile)
+                                {
+                                    return; // 對端關閉：這條連線結束
+                                }
+
+                                // CLOSEFILE 只是離開「檔案模式」，不是關線。QCC 的
+                                // dvrProxy_pb 五個送出路徑（解構子、GetMonthDate、GetCatalog、
+                                // PlaybackAutuor、CheckFileOpened）都是「送出 CLOSEFILE 後
+                                // 立刻把 handle 設成 -1，接著送下一道命令」，**從不為它設
+                                // pending、也從不讀回應**——所以這裡不能回任何位元組（回一個
+                                // OK 會讓下一道 CATALOG／OPENSECOND 的回應錯位一格），而是把
+                                // 殘餘位元組接回命令迴圈。舊版回 OK 之後直接關線，QCC 那一格
+                                // 就得重新連線：現場症狀是「按結尾再按播放那一格不會恢復」。
+                                pending.Clear();
+                                pending.Append(playback.Leftover);
+                                log?.Invoke(
+                                    $"NEMO：回放收檔，同一條連線回到命令模式" +
+                                    $"（殘餘 {playback.Leftover.Length} bytes）");
+                                continue;
                             }
 
                             // OK 已寫出但段不見了：這是「QCC 收到 OK 卻永遠黑屏」的另一種
@@ -305,7 +338,8 @@ public static class NemoSessionLoop
 
     /// <summary>連線的累積緩衝：附加、取用、消耗前綴（量小，位移即可）。</summary>
     internal sealed class FrameBuffer
-    {        private byte[] _buffer = new byte[8192];
+    {
+        private byte[] _buffer = new byte[8192];
         private int _length;
 
         public int Length => _length;
@@ -339,5 +373,8 @@ public static class NemoSessionLoop
             _buffer.AsSpan(count, _length - count).CopyTo(_buffer);
             _length -= count;
         }
+
+        /// <summary>整段丟掉（回放交棒回來的殘餘位元組要換成新內容時用）。</summary>
+        public void Clear() => _length = 0;
     }
 }

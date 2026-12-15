@@ -237,8 +237,13 @@ public static class QctekCommandHandler
         if (command.StartsWith("SEEKFILE", StringComparison.Ordinal) ||
             command.StartsWith("CLOSEFILE", StringComparison.Ordinal))
         {
-            // 回放通道內由 QctekPlaybackSession 處理（SEEK 重定位、CLOSE 結束）；
-            // 未在回放中收到時不回應（維持 null 語意，QCC 端自行逾時）。
+            // 檔案模式命令：交棒到回放通道後由 QctekPlaybackSession 處理（SEEK 重定位、
+            // CLOSE 回到命令模式）。留在命令模式時收到（實測：OPENSECOND 回 FAIL 之後
+            // QCC 會補送 CLOSEFILE 收尾）正確答案是「0 bytes」。
+            // 事證（QC_IPCAM_Aver，五個送出點：~dvrProxy_pb、GetMonthDate、GetCatalog、
+            // PlaybackAutuor、CheckFileOpened）：send 之後立刻把 handle 設成 -1，
+            // **沒有為它設 pending（+0x28），也沒有任何讀取路徑**——多回一個 OK 會讓
+            // 下一道 CATALOG／OPENSECOND 拿到上一道的回應，整條連線錯位一格。
             return null;
         }
 
@@ -276,6 +281,30 @@ public static class QctekCommandHandler
     /// </summary>
     public static bool IsSilentHeartbeat(string command)
         => QctekRequest.Raw(command).Verb is "ALARM_HELLO";
+
+    /// <summary>
+    /// 已知、但真機<b>不回任何位元組</b>的命令（與心跳同類，但理由不同）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>SEEKFILE</c>／<c>CLOSEFILE</c> 屬於「檔案模式」命令：在回放通道內由
+    /// <see cref="Live.QctekPlaybackSession"/> 處理；如果它們出現在命令模式（實測
+    /// 2026-12-15 17:01：<c>OPENSECOND</c> 回 FAIL 之後 QCC 同一個封包內補送
+    /// <c>CLOSEFILE</c> 收尾），正確答案就是 0 bytes。
+    /// </para>
+    /// <para>
+    /// 事證：<c>QC_IPCAM_Aver</c> 的五個送出點（<c>~dvrProxy_pb</c>、<c>GetMonthDate</c>、
+    /// <c>GetCatalog</c>、<c>PlaybackAutuor</c>、<c>CheckFileOpened</c>）都是「送出後立刻把
+    /// handle（+0x4c）設成 -1，接著送下一道命令」，沒有任何一處為它設 pending（+0x28）
+    /// 或讀取回應。回一個 <c>OK</c> 會被當成下一道 CATALOG／OPENSECOND 的回應，之後
+    /// 整條連線的每一道命令都錯位一格——畫面與清單全空，兩邊日誌都乾淨。
+    /// </para>
+    /// </remarks>
+    public static bool IsSilentNoReply(string command)
+    {
+        var verb = QctekRequest.Raw(command).Verb;
+        return verb is "SEEKFILE" or "CLOSEFILE";
+    }
 
     /// <summary>keepalive 交棒時在診斷記錄裡用的命令名（<c>QctekSession</c> 的
     /// live 交棒結果帶這個名字；它不是線路上的文字命令，只出現在日誌）。</summary>

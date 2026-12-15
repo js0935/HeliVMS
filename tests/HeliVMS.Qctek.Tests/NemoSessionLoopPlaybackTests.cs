@@ -83,6 +83,9 @@ public sealed class NemoSessionLoopPlaybackTests
             Assert.Contains(logs, s => s.Contains("回放通道", StringComparison.Ordinal));
 
             await SendAsync(wire, "CLOSEFILE\0"u8.ToArray(), timeout.Token);
+            // 收檔不再關線（見「收檔後同一條連線會回到命令模式接下一道命令」）：
+            // 這條測試只關心交棒與 pull 節奏，結尾由客戶端關閉結束連線。
+            client.Close();
             await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
         }
         finally
@@ -208,6 +211,8 @@ public sealed class NemoSessionLoopPlaybackTests
             Assert.Equal([@"C:\rec\a.mp4", @"C:\rec\b.mp4"], context.Opened.ToArray());
 
             await SendAsync(wire, "CLOSEFILE\0"u8.ToArray(), timeout.Token);
+            // 收檔之後連線仍在命令模式（見回歸測試），這條測試的結尾交給客戶端關閉。
+            client.Close();
             await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
             Assert.Contains(logs, s => s.Contains("沒有錄影", StringComparison.Ordinal));
         }
@@ -429,6 +434,17 @@ public sealed class NemoSessionLoopPlaybackTests
         return buffer;
     }
 
+    private static async Task<(string Header, byte[] Payload)> ReadNemoFrameAsync(
+        Stream stream, CancellationToken ct)
+    {
+        var header = await ReadExactlyAsync(stream, NemoMessage.HeaderLength, ct);
+        var text = Encoding.ASCII.GetString(header);
+        Assert.StartsWith("NEMO ", text, StringComparison.Ordinal);
+        var length = int.Parse(text[5..].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        var payload = await ReadExactlyAsync(stream, length, ct);
+        return (text, payload);
+    }
+
     private static async Task<string> ReadUntilNulAsync(Stream stream, CancellationToken ct)
     {
         var bytes = new List<byte>();
@@ -512,7 +528,93 @@ public sealed class NemoSessionLoopPlaybackTests
             // 交棒必須真的發生（沒有這一行就回到「OK 之後不交棒」的缺陷）。
             Assert.Contains(logs, s => s.Contains("回放通道", StringComparison.Ordinal));
 
-            await SendAsync(wire, "CLOSEFILE\0"u8.ToArray(), timeout.Token);
+            // 收檔後同一條連線回到命令模式，而且 CLOSEFILE 本身不回任何位元組：
+            // 把 CLOSEFILE 與下一道 CATALOG 寫在同一個封包（QCC 就是這樣送的），
+            // 讀到的第一段文字必須直接是 CATALOG 的 NEMO 回應，而不是 "OK "。
+            await SendAsync(
+                wire,
+                Encoding.ASCII.GetBytes("CLOSEFILE\0CATALOG 2026 11 10 0\0"),
+                timeout.Token);
+            var catalog = await ReadUntilNulAsync(wire, timeout.Token);
+            Assert.StartsWith("NEMO ", catalog, StringComparison.Ordinal);
+            Assert.Contains("OK", catalog, StringComparison.Ordinal);
+            Assert.Contains(logs, s => s.Contains("回到命令模式", StringComparison.Ordinal));
+
+            client.Close();
+            await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task 收檔後同一條連線會回到命令模式接下一道命令()
+    {
+        // 2026-12-15 現場（A7）：按下「結尾」之後再按「播放」，那一格不會恢復；日誌裡
+        // 是 OPENSECOND 回 FAIL → 同一封包內 CLOSEFILE →「未知命令，不回應」→ 再也沒有
+        // 任何命令。REA（QC_IPCAM_Aver 五個送出點）證明 CLOSEFILE 是「送出後立刻作廢
+        // handle、接著送下一道命令」的射後不理命令，真機不回任何位元組、也不關線——
+        // 舊版回 "OK \0" 後直接關線，等於叫 QCC 重新連線。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var segment = new QctekPlaybackSegment(
+                2, Start, @"C:\rec\a.mp4", SizeBytes: 1234, DurationSeconds: 60,
+                FrameTimes: [0.0, 0.1]);
+            var context = new MultiSegmentContext([segment]);
+            var logs = new ConcurrentQueue<string>();
+            var server = accepted.GetStream();
+
+            var run = Task.Run(() =>
+                NemoSessionLoop.RunSync(server, [], "test", context, s => logs.Enqueue(s)));
+
+            var wire = client.GetStream();
+            // 命令模式的基準線：CATALOG 直接回 NEMO 框（不經 QCV8001_AUTH）。
+            await SendAsync(wire, "CATALOG 2026 11 10 0\0"u8.ToArray(), timeout.Token);
+            var baseline = await ReadNemoFrameAsync(wire, timeout.Token);
+            Assert.Contains("OK", Encoding.ASCII.GetString(baseline.Payload), StringComparison.Ordinal);
+
+            // 開一條回放（epoch 日期由 HandleOpenFile 救援到最新一段）。
+            await SendAsync(
+                wire,
+                Encoding.ASCII.GetBytes("OPENSECOND 2 1970 1 1 9 admin QCV8001_AUTH\0"),
+                timeout.Token);
+            await ReadExactlyAsync(wire, QctekChallenge.TotalLength, timeout.Token);
+            await SendAsync(
+                wire,
+                Encoding.ASCII.GetBytes("QCV8001_AUTH_SENDCODE 0123456789abcdef0123456789abcdef\0"),
+                timeout.Token);
+            var reopened = await ReadUntilNulAsync(wire, timeout.Token);
+            Assert.StartsWith("OK ", reopened, StringComparison.Ordinal);
+
+            await SendAsync(wire, "SEEKFILE 0ms\0"u8.ToArray(), timeout.Token);
+            var frame = await ReadFrameAsync(wire, timeout.Token);
+            Assert.Equal(0, frame.Status);
+
+            // QCC 的實際順序：CLOSEFILE 與下一道查詢同一個封包，不等待 CLOSEFILE 的回應。
+            await SendAsync(
+                wire,
+                Encoding.ASCII.GetBytes("CLOSEFILE\0GET_MONTH_DATE 2026 11 1 2026 12 1\0"),
+                timeout.Token);
+            var month = await ReadNemoFrameAsync(wire, timeout.Token);
+
+            // 若 CLOSEFILE 被回了一個 "OK \0"，這裡的 16 bytes 會是 "OK " 而不是 NEMO 標頭。
+            Assert.Contains("OK", Encoding.ASCII.GetString(month.Payload), StringComparison.Ordinal);
+            Assert.Contains(logs, s => s.Contains("回到命令模式", StringComparison.Ordinal));
+            Assert.DoesNotContain(logs, s => s.Contains("未知命令", StringComparison.Ordinal));
+
+            client.Close();
             await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
         }
         finally

@@ -1759,6 +1759,23 @@ Notes that will save you time:
   falls back to the old target-as-base. Guarded by `QctekFrameAnchorTests`,
   `QctekSourceArgumentsFfmpegTests`, `QctekTimestampsTests`, `QctekTimestampCallSiteTests`,
   `QctekPlaybackSessionTests` and `遠端回放的段會帶上段長與檔案時間戳`.
+- **QCC's `CLOSEFILE` is fire-and-forget: answer zero bytes and keep the connection.** Field symptom:
+  during playback press 「結尾」 then 「播放」 (or change the date) and that cell freezes on its last
+  frame; QCC never sends another command on that connection, so the operator has to reopen the
+  playback dialog. The log shape is `OPENSECOND <ch> <hour>` → `FAIL ` (no segment in that hour) →
+  **`CLOSEFILE` in the same packet** → 「未知命令，不回應」 → silence. REA on `QC_IPCAM_Aver` settled
+  it: all five send sites (`~dvrProxy_pb`, `GetMonthDate`, `GetCatalog`, `PlaybackAutuor`,
+  `CheckFileOpened`) send `CLOSEFILE` and then immediately invalidate the handle (`+0x4c = -1`) and
+  send the next command — **none of them sets pending (`+0x28`) or reads a reply**. So the correct
+  answer is both "0 bytes" and "do not close": an `OK` reply is consumed as the response to the next
+  CATALOG/OPENSECOND (everything shifts by one; empty lists and a black cell with clean logs), and
+  closing the connection forces QCC to reconnect, which is exactly the "resume does not work" symptom.
+  `QctekPlaybackSession.RunSync` returns `QctekPlaybackResult` (`CloseFile`/`PeerClosed` plus the
+  leftover bytes already read into the buffer) and writes nothing on `CLOSEFILE`;
+  `NemoSessionLoop` feeds the leftover back into the command loop and keeps the connection (and its
+  authorization state). Guarded by `收檔後同一條連線會回到命令模式接下一道命令` (mutation: replying
+  `OK \0` reads back as `OK \0NEMO 64`; mutation: `return` instead of `continue` resets the socket),
+  `找不到段時回NO_DATA後收檔不回任何位元組` and `檔案模式命令留在命令模式時不回任何位元組`.
 - **ffprobe ignores the field order in `-show_entries` — `KeyframeProbe.Parse` must accept both
   `pts_time,pos,flags` and `pts_time,flags,pos`.** Measured here with ffprobe 8.0.1: asking for
   `packet=pts_time,flags,pos`, `packet=pos,flags,pts_time` or any other permutation all print

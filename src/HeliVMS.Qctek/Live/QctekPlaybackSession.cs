@@ -4,6 +4,39 @@ using HeliVMS.Qctek.Nemo;
 
 namespace HeliVMS.Qctek.Live;
 
+/// <summary>回放通道結束的原因：決定同一條連線要關閉還是回到 NEMO 命令模式。</summary>
+public enum QctekPlaybackEnd
+{
+    /// <summary>對端關閉或連線失敗（含呼叫端關閉串流的取消）：連線直接結束。</summary>
+    PeerClosed = 0,
+
+    /// <summary>
+    /// 收到 <c>CLOSEFILE</c>，且已回覆 <c>"OK \0"</c>：同一條連線要回到 NEMO 命令模式。
+    /// </summary>
+    /// <remarks>
+    /// 真機的「檔案模式」是同一條 NEMO 連線上的一個狀態，不是另一條連線：收檔之後
+    /// QCC 會在這條連線上接著送 CATALOG／OPENSECOND（換日期、換頻道）。我們舊版在
+    /// 交棒後直接關線，QCC 那一格就得重新連線；而它送出的收檔命令若沒有人回覆，
+    /// 那一條連線之後不會再出現任何命令（實測 16 筆「CLOSEFILE（未知命令，不回應）」）。
+    /// </remarks>
+    CloseFile = 1,
+}
+
+/// <summary>
+/// <see cref="QctekPlaybackSession.RunSync"/> 的結果。
+/// </summary>
+/// <param name="End">回放通道結束的原因（決定連線要關閉還是回到命令模式）。</param>
+/// <param name="Leftover">
+/// 已經讀進緩衝、還沒處理的位元組（CLOSEFILE 之後黏在同一段 TCP 資料裡的下一道命令）。
+/// 呼叫端必須把它接回自己的命令迴圈——舊版把交棒前的殘餘位元組直接丟掉，
+/// QCC 把 OPENSECOND 與 CLOSEFILE 寫在同一個封包時，收檔命令就消失了。
+/// </param>
+public readonly record struct QctekPlaybackResult(QctekPlaybackEnd End, byte[] Leftover)
+{
+    /// <summary>對端關閉：沒有殘餘命令要交回。</summary>
+    public static QctekPlaybackResult PeerClosed { get; } = new(QctekPlaybackEnd.PeerClosed, []);
+}
+
 /// <summary>
 /// QCC 遠端回放的通道：OPENFILE 授權成功後，<b>每收到一格 READFILE 才回一格 FRAM</b>
 /// （時戳＝錄影時刻），直到 CLOSEFILE 或對端關閉。
@@ -105,14 +138,18 @@ public static class QctekPlaybackSession
     /// 牆鐘（測試用）。只用來判斷「落點是不是還在現在附近」（換段空窗 vs 舊空檔）；
     /// 正式路徑一律用 <see cref="DateTime.UtcNow"/>。
     /// </param>
-    public static void RunSync(
+    /// <param name="initial">
+    /// 呼叫端交棒時已經讀掉的位元組（可能已是半個命令，或 CLOSEFILE 之後的下一個命令）。
+    /// </param>
+    public static QctekPlaybackResult RunSync(
         Stream stream,
         QctekPlaybackSegment first,
         IQctekDeviceContext context,
         Action<string>? log,
         DateTime? seekBaseUtc = null,
         int liveEdgeHoldMs = LiveEdgeHoldDefaultMs,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        byte[]? initial = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(first);
@@ -132,6 +169,13 @@ public static class QctekPlaybackSession
         var seekBase = seekBaseUtc ?? first.StartUtc;
         var nowUtc = clock ?? (() => DateTime.UtcNow);
         var command = new NemoSessionLoop.FrameBuffer();
+        // 交棒的殘餘位元組：QCC 會把 OPENSECOND 與下一道命令（實測是 CLOSEFILE）
+        // 寫在同一個封包裡。不接回來，那道命令就永遠不會被處理。
+        if (initial is { Length: > 0 })
+        {
+            command.Append(initial);
+        }
+
         var buffer = new byte[4096];
 
         // 診斷行一律用攝影機名稱（規則在 QctekChannelLabels，與即時監看同一份）：
@@ -313,14 +357,19 @@ public static class QctekPlaybackSession
                 if (text is null)
                 {
                     Log(log, $"PB #{session}：結束（對端關閉），已送 {sentFrames} 幀，{CloseDetail()}");
-                    return; // 對端關閉（ReadCommand 已留原因是「連線結束」還是「對端關閉」）
+                    return QctekPlaybackResult.PeerClosed; // 對端關閉（ReadCommand 已留原因是「連線結束」還是「對端關閉」）
                 }
 
                 if (text.StartsWith("CLOSEFILE", StringComparison.Ordinal))
                 {
-                    WriteOk(network);
                     Log(log, $"PB #{session}：CLOSEFILE 已送 {sentFrames} 幀，{CloseDetail()}");
-                    return;
+                    // 收檔只是離開「檔案模式」：**不能回任何位元組**。QCC 的
+                    // dvrProxy_pb 送出 CLOSEFILE 之後立刻作廢 handle 並接著送下一道命令
+                    // （CATALOG／OPENSECOND），並不為它設 pending——回一個 OK 會被當成
+                    // 下一道命令的回應，之後每一道命令都錯位一格。同一條連線上可能已經
+                    // 有下一道命令（QCC 常把它們寫在同一個封包），交給 NemoSessionLoop
+                    // 接回命令狀態機。
+                    return new QctekPlaybackResult(QctekPlaybackEnd.CloseFile, command.ToArray());
                 }
 
                 if (text.StartsWith("SEEKFILE", StringComparison.Ordinal))
@@ -554,6 +603,7 @@ public static class QctekPlaybackSession
         catch (Exception ex)
         {
             Log(log, $"PB #{session}：連線結束：{ex.Message}，{CloseDetail()}");
+            return QctekPlaybackResult.PeerClosed;
         }
         finally
         {
@@ -1086,11 +1136,6 @@ public static class QctekPlaybackSession
         milliseconds = 0;
         return number.Success && long.TryParse(number.Value, out milliseconds);
     }
-
-    private static readonly byte[] OkBytes = "OK \0"u8.ToArray();
-
-    private static void WriteOk(NetworkStream network)
-        => network.Write(OkBytes, 0, OkBytes.Length);
 
     /// <summary>
     /// QC_Server.dll <c>FUN_18000bd90</c>（REA 568c0ce2, x86_64）：讀檔/seek 無資料時，

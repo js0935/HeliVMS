@@ -1614,12 +1614,14 @@ public sealed class QctekPlaybackSessionTests
     }
 
     [Fact]
-    public async Task 找不到段時回NO_DATA後仍可處理CLOSEFILE()
+    public async Task 找不到段時回NO_DATA後收檔不回任何位元組()
     {
         // 153 實測：SEEKFILE 越界後沒有 FRAM，後續 READFILE/CLOSEFILE 逾時。
         // REA QC_Server.dll FUN_18000bd90 (568c0ce2, x86_64): 無資料時回 "NO DATA"。
         // REA QC_IPCAM_Aver.dll ReadFileResponseQCV8001/readQCV8001frame (13aaaaf5, x86_64):
         // "NO DATA" 使 pending gate 清除，客戶端可再送 SEEKFILE/CLOSEFILE。
+        // 而 CLOSEFILE 本身**不回任何位元組**（客戶端五個送出點都沒有為它設 pending），
+        // 回 "OK \0" 會被當成下一道命令的回應，整條連線之後全部錯位一格。
         var context = new PlaybackContext
         {
             Segments = [],
@@ -1648,10 +1650,16 @@ public sealed class QctekPlaybackSessionTests
             Assert.Equal((ushort)0xFFFF, noData.Status);
 
             await SendCloseFileAsync(wire, timeout.Token);
-            var ok = new byte[4];
-            await wire.ReadExactlyAsync(ok, timeout.Token);
-            Assert.Equal("OK \0"u8.ToArray(), ok);
-            await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+            var result = await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+            Assert.Equal(QctekPlaybackEnd.CloseFile, result.End);
+            Assert.Empty(result.Leftover);
+
+            // 「完全沒有位元組」才是正確答案：用短逾時讀一格，讀不到（取消）才算通過。
+            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            quiet.CancelAfter(TimeSpan.FromMilliseconds(400));
+            var extra = new byte[1];
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                async () => await wire.ReadExactlyAsync(extra, quiet.Token));
         }
         finally
         {
