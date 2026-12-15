@@ -17,7 +17,7 @@
 
 ## 0. 結論
 
-- **可施工 11 項**，其中 5 項可在下一個批次直接開工（第 1 批）。
+- **可施工 9 項**，其中 4 項可在下一個批次直接開工（第 1 批，1-1／1-2 已完成）。
 - **刻意暫緩 5 項**，每一項都有量測結果或明確理由，不是遺漏。
 - **現場／維運 6 項**，程式寫完也不能收案。
 - **外部依賴 5 項**。
@@ -30,7 +30,7 @@
 | # | 項目 | 現況 | 缺口 | 風險 |
 |---|---|---|---|---|
 | 1 | ~~**段起點錨定**~~ ✅ 2026-12-15 | 已修：錄影端以 `-progress` 的 muxer 時鐘即時錨定 `start_time`（見 §5「已完成」）。殘留：`RecordingDiskImporter` 仍由檔名推起點 | — | — |
-| 2 | **三螢幕以上逐窗佈局** | 只支援**一個**第二螢幕鏡像窗（`wall.mirror.group`），位置／分割／釘選群組各自記住 | 第三螢幕以上沒有逐窗記憶與派置 | 低 |
+| 2 | ~~**三螢幕以上逐窗佈局**~~ ✅ 2026-12-15 | 已修：多面鏡像牆（`wall.mirror.count`）＋`MirrorWindowPlanner` 統籌派置（見 §5「已完成」）。殘留：每窗沉浸模式（本來就不需要） | — | — |
 | 3 | **智慧牆多螢幕拼接** | 版面資料模型＋幾何校驗＋看板時間常數已做（M105 v39） | 只有雙螢幕（§11.3）；「一個頻道橫跨兩台實體螢幕」的拼接輸出未做 | 中 |
 | 4 | **地圖 DXF 匯入** | `MapWindow` 只吃點陣圖（`BitmapImage` + `MapImage.Source`），支援縮放／平移／圖釘／視角扇形 | 文件與對標都寫「PNG／DXF／背景圖」，實際沒有 DXF 解析 | 中（要寫或引入解析器） |
 | 5 | **回放來源抽象 `IPlaybackSource`** | 本機走索引、遠端 HLS、QCC 走 NEMO，三條路各自成路；新功能要接三處 | 抽「列段／開流／收檔」介面，本機與遠端共用一個引擎 | 中高（動播放核心） |
@@ -100,7 +100,7 @@
 | 順序 | 項目 | 價值 | 驗收 |
 |---|---|---|---|
 | 1-1 ✅ | **段起點錨定**（已於 2026-12-15 完成，見下方「已完成」） | — | — |
-| 1-2 | **三螢幕以上逐窗佈局** | 現場多螢幕是常態，現在只有一個鏡像窗 | 三個螢幕各自記住分割／群組／位置，拔插後回到合法螢幕；契約測試＋目視 |
+| 1-2 ✅ | **三螢幕以上逐窗佈局**（已於 2026-12-15 完成，見下方「已完成」） | — | — |
 | 1-3 | **地圖 DXF 匯入** | 對標與文件都承諾了；現在只能上傳圖片 | 匯入後圖釘座標、比例尺、縮放與 PNG 一致；純函式解析測試（線段／邊界／單位） |
 | 1-4 | **Web 後端 RBAC** | 現在 viewer 的 token 與 admin 同權，這是安全邊界不是功能 | viewer 打 `POST`／`DELETE /api/*` 回 403，admin 不變；`WebRbacTests`＋SPA 回歸 |
 | 1-5 | **Web 即時監看音軌** | 桌面有聲音、Web 沒有 | WHEP 協商出 Opus 軌且聽得到；`WhepAudioTests`；沒有麥克風的頻道不受影響 |
@@ -131,6 +131,7 @@
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
 | **1-1 段起點錨定** | 2026-12-15 | `SegmentRecorder` 加 `-progress pipe:1 -nostats`、以 `SegmentProgress.TryReadElapsedSeconds` 讀 muxer 自己的內容時鐘，起點 = 讀到進度的時刻 − 內容時鐘（夾回啟動時刻）；`SegmentRepository.AnchorStart` 即時改寫 **tmp** 列的 `start_time`，`RecordOneSegmentAsync` 以錨定值貫穿 `FinalizeSegment`、延後收尾與 `TryCompleteMovedSegment`。舊行為（無進度輸出）退回啟動時刻。守門：`SegmentProgressTests`、`段起點會錨定在第一張影格到達的時刻`、`沒有進度輸出時起點退回啟動時刻`、`進度修正不會把起點推到錄影開始之前`、`進度寫到stdout而統計不留在stderr`、`AnchorStart只會搬動暫存中的段`、`AnchorStart寫入的值與BeginSegment同一種格式`（突變：不套用錨定／不夾回／UPDATE 去掉 `status='tmp'` 皆紅）。已知殘留：`RecordingDiskImporter` 仍由 `seg-HHmmssfff` 檔名推起點。 |
+| **1-2 多面鏡像牆** | 2026-12-15 | `WallMirrorWindow(int index)` 帶序號，每面記 `wall.mirror.{i}.split/group/screen`（第 0 面沿用舊鍵）；「＋」在任一牆右上角開下一面（沒有空閒非主螢幕就收起按鈕），`wall.mirror.count` 記住開幾面並於開機（ApplicationIdle）還原；派置集中到 `HeliVMS.Shared.MirrorWindowPlanner`（記住的 `DeviceName` 優先、重複讓開、拔螢幕遞補、沒有空位就關窗、上限 4），主視窗在 `ReapplyScreenAssignments` 一次重排全部窗；`OnCellFrame`／`PushMirrorBadges` 逐面 fan-out，解碼執行緒讀 `_mirrorSnapshot` 換手快照；設定頁勾選＝還有沒有鏡像牆，取消收掉每一面，關機不寫 count。守門：`MirrorWindowPlannerTests`（9 條）、`WallMirrorContractTests`（10 條；突變：`OnCellFrame` 改 `_mirrors.Take(1)` 紅、移除 `ReplanMirrorWindows()` 紅）。三螢幕目視待操作員。 |
 
 ---
 

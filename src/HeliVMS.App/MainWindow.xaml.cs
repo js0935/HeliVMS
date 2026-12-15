@@ -157,21 +157,49 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private readonly List<System.Windows.Controls.Primitives.ToggleButton> _quickButtons = [];
 
     /// <summary>
-    /// 第二螢幕鏡像牆（QC_Live 的多螢幕監看對齊）：主牆已解碼的幀轉發到第二螢幕的格位。
+    /// 鏡像牆（QC_Live 的多螢幕監看對齊）：主牆已解碼的幀轉發到非主螢幕的格位。
     /// 控制權完全留在主視窗；鏡像窗只讀（<see cref="WallMirrorWindow.PostFrame"/>）。
-    /// 開窗與否不持久化（螢幕配置每次開機可能不同，操作員開了才有），但格數與來源記在
-    /// <c>wall.mirror.split</c>／<c>wall.mirror.group</c>——不然每天開機都要重設一次。
     /// </summary>
-    private WallMirrorWindow? _mirror;
+    /// <remarks>
+    /// <para>
+    /// 可以有<b>多面</b>（一台機器接三個以上螢幕是現場常態）：設定中心那一顆勾選控制第 0 面，
+    /// 其餘由任一面牆右上角的「＋」開啟，開幾面記在 <c>wall.mirror.count</c>。哪一面去哪裡
+    /// 由 <see cref="MirrorWindowPlanner"/> 統籌——每個窗自己挑「第一個非主螢幕」時，
+    /// 第二面會與第一面疊在同一個螢幕上（其中一面永遠看不到，日誌乾淨）。
+    /// </para>
+    /// <para>
+    /// 每一面各自記住分割、來源與所在螢幕（<c>wall.mirror.split</c>／<c>wall.mirror.group</c>／
+    /// <c>wall.mirror.screen</c>；第二面起是 <c>wall.mirror.1.*</c>）。不記的話每天開機都要
+    /// 重設一次，而「昨天明明是 9 格」這種回報永遠查不到原因。
+    /// </para>
+    /// </remarks>
+    private readonly List<WallMirrorWindow> _mirrors = [];
 
-    /// <summary>鏡像牆的分割數（1／2／4／9／16，由 <see cref="MirrorWallBudget"/> 決定合法值）。</summary>
-    private const string MirrorSplitKey = "wall.mirror.split";
+    /// <summary>
+    /// 給解碼執行緒讀的那一份（整份換手，不就地改）。<see cref="OnCellFrame"/> 在解碼執行緒上
+    /// 逐面轉發，若直接走 <see cref="_mirrors"/>，操作員在那一瞬間開／關一面牆就會撞到
+    /// 「集合已修改」——症狀是某一路影格突然不再更新，日誌只有一行未處理例外。
+    /// </summary>
+    private volatile WallMirrorWindow[] _mirrorSnapshot = [];
 
-    /// <summary>鏡像牆的頻道來源（群組 id；<see cref="FollowTabSource"/>＝跟隨主牆頁簽）。</summary>
-    private const string MirrorSourceKey = "wall.mirror.group";
+    /// <summary>把 UI 執行緒手上的清單換手成解碼執行緒讀的那一份（新增／移除後呼叫）。</summary>
+    private void SyncMirrorSnapshot() => _mirrorSnapshot = _mirrors.ToArray();
+
+    /// <summary>已經開了幾面鏡像牆（開機時照它還原；0＝一面都沒有）。</summary>
+    private const string MirrorCountKey = "wall.mirror.count";
 
     /// <summary>「跟隨主牆頁簽」在設定裡的字面值；必須與 <see cref="MirrorGroupId"/> 的非數字判定一致。</summary>
     private const string FollowTabSource = "follow";
+
+    /// <summary>
+    /// 第 <paramref name="index"/> 面鏡像牆的設定鍵。<c>index 0</c> 刻意沿用舊鍵
+    /// （<c>wall.mirror.split</c>／<c>wall.mirror.group</c>）：升級後的機器不必重新設定一次，
+    /// 而第二面起才是 <c>wall.mirror.1.*</c>。
+    /// </summary>
+    private static string MirrorKey(int index, string suffix)
+        => index == 0
+            ? $"wall.mirror.{suffix}"
+            : $"wall.mirror.{index}.{suffix}";
 
     /// <summary>
     /// 牆上事件面板（QC_Live 的 modeless event view 對齊）：左緣列出最近的事件列
@@ -1317,6 +1345,11 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 全自動啟動：連線全部已設定頻道，並讓排程器立刻開始全時錄影（見 AutoStartMonitoringAsync）。
         _ = AutoStartMonitoringAsync();
 
+        // 上次開著的鏡像牆照原樣還原（分割、來源、所在螢幕都各自記著）。排在頻道清單之後：
+        // 鏡像牆的格位對應取自 _channelList，太早開會是一片空白，而下一秒的 Reconcile 又
+        // 會把它當成「操作員剛改過」。螢幕不夠時多出來的面不開——設定留著，接回螢幕按「＋」即可。
+        Dispatcher.BeginInvoke(new Action(RestoreMirrorWindows), DispatcherPriority.ApplicationIdle);
+
         // 通知外送的 Activity 訂閱：外送失敗／靜默跳過／批次送達都會經過這裡。
         // 沒有訂閱時這些資訊只存在於 log 檔，操作員在畫面上看不到通知到底送沒送出去。
         _notify.Activity += (_, msg) => Dispatcher.BeginInvoke(new Action(() =>
@@ -1395,7 +1428,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         // 頻道清單變了（改名、加入、刪除），鏡像牆的來源內容也跟著變；不重送的話第二螢幕
         // 會停在舊名稱／舊成員，而群組成員是「加入頻道」時才對得上的東西。
-        _mirror?.SetChannels(MirrorChannels());
+        foreach (var mirror in _mirrors)
+        {
+            mirror.SetChannels(MirrorChannels(mirror));
+        }
     }
 
     // ---- 監看群組（監控中心頁簽）------------------------------------------------
@@ -1453,14 +1489,17 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
             // 鏡像牆的來源清單是同一份群組（它可以把第二螢幕固定在某一組）。群組被改名／刪除後
             // 不重送，第二螢幕上的來源鈕會顯示一個已經不存在的名字，而且再也切不回來。
-            _mirror?.SetSources(MirrorSources(), _mirror.SourceGroupId);
-            _mirror?.SetChannels(MirrorChannels());
-
-            // 群組被刪除時來源可能正好指著它：SetSources 會退回「跟隨主牆頁簽」，但設定裡
-            // 還留著那個 id，下次開窗會再退回一次（而畫面已經正確）。一併寫回才不會有兩種說法。
-            if (_mirror is { } mirror && mirror.SourceGroupId is null && _store is not null)
+            foreach (var mirror in _mirrors)
             {
-                new SettingsRepository(_store).Set(MirrorSourceKey, FollowTabSource);
+                mirror.SetSources(MirrorSources(), mirror.SourceGroupId);
+                mirror.SetChannels(MirrorChannels(mirror));
+
+                // 群組被刪除時來源可能正好指著它：SetSources 會退回「跟隨主牆頁簽」，但設定裡
+                // 還留著那個 id，下次開窗會再退回一次（而畫面已經正確）。一併寫回才不會有兩種說法。
+                if (mirror.SourceGroupId is null && _store is not null)
+                {
+                    new SettingsRepository(_store).Set(MirrorKey(mirror.Index, "group"), FollowTabSource);
+                }
             }
         }
         finally
@@ -2492,8 +2531,11 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         // 頻道快速列跟著目前頁簽的牆序重建（按鈕編號＝牆序，與跳台/改派同一口徑）。
         RebuildQuickBar();
-        // 鏡像窗的格位對應跟著目前頁簽重設（前四台）。
-        _mirror?.SetChannels(MirrorChannels());
+        // 鏡像窗的格位對應跟著目前頁簽重設（前 N 台）。
+        foreach (var mirror in _mirrors)
+        {
+            mirror.SetChannels(MirrorChannels(mirror));
+        }
     }
 
     /// <summary>依目標格數與監看區大小，決定格線的列×欄與外框尺寸（每格維持畫面比例、置中）。</summary>
@@ -3458,12 +3500,19 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     private void OnCellFrame(int cell, int channelId, VideoFrame frame)
     {
-        // 第二螢幕鏡像牆可能顯示「不在主牆格位上的頻道」（它有自己的來源，見
-        // MirrorChannels）：所以要在「格位過濾」之前先問鏡像牆要不要這一台。鏡像端比對的是
-        // 頻道而不是格位，而且它自己會把繪製排到 UI 執行緒（WriteableBitmap 只能在 UI 執行緒寫）。
-        if (_mirror is { } mirror && mirror.WantsChannel(channelId))
+        // 鏡像牆可能顯示「不在主牆格位上的頻道」（它有自己的來源，見 MirrorChannels）：所以要在
+        // 「格位過濾」之前先問每一面牆要不要這一台。鏡像端比對的是頻道而不是格位，而且它自己
+        // 會把繪製排到 UI 執行緒（WriteableBitmap 只能在 UI 執行緒寫）。
+        //
+        // 一面牆以上時逐面問：只看第一面的話，第二、第三面永遠停在第一張影格上，
+        // 而且沒有任何錯誤訊息（畫面「看起來有畫面」）。讀的是換手快照，不是 UI 執行緒
+        // 正在增刪的 List——這裡是解碼執行緒。
+        foreach (var mirror in _mirrorSnapshot)
         {
-            mirror.PostFrame(channelId, frame);
+            if (mirror.WantsChannel(channelId))
+            {
+                mirror.PostFrame(channelId, frame);
+            }
         }
 
         if (cell is < 0 or >= MaxCells)
@@ -4248,6 +4297,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
         {
             ApplyAssignedScreen(map, ScreenAssignment.EMapKey);
         }
+
+        // 鏡像牆的派置也在同一次重排裡：螢幕拔插時「主視窗搬到哪」與「每一面鏡像牆搬到哪」
+        // 是同一個事實的兩半，分開處理就會出現兩者搶同一個螢幕、或拔掉的那一面留在畫面上。
+        ReplanMirrorWindows();
     }
 
     private void OpenChild(Window window, Action<Window>? focus = null, string? key = null)
@@ -5351,13 +5404,14 @@ public partial class MainWindow : Window, IWallDisplayOptions
     }
 
     /// <summary>
-    /// 開/關第二螢幕鏡像牆（QC_Live 的多螢幕監看對齊）。開：建窗、放到第二螢幕、依
-    /// <c>wall.mirror.split</c> 與 <c>wall.mirror.group</c> 決定格數與來源；關：Shutdown 解除轉發。
+    /// 開/關第 0 面鏡像牆（QC_Live 的多螢幕監看對齊）。開：建窗、交給
+    /// <see cref="MirrorWindowPlanner"/> 派置、依 <c>wall.mirror.split</c> 與
+    /// <c>wall.mirror.group</c> 決定格數與來源；關：Shutdown 解除轉發。
     /// 幀轉發點在 <see cref="OnCellFrame"/>（解碼執行緒、格位過濾之前），不另開解碼行程、不重連。
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 鏡像窗右上角的 ✕、Esc、以及「第二螢幕被拔掉」都會關掉它，而這三條路都不是走這裡的
+    /// 鏡像窗右上角的 ✕、Esc、以及「螢幕被拔掉」都會關掉它，而這三條路都不是走這裡的
     /// 開關分支——所以 <c>Closed</c> 必須把設定頁的勾選清掉。少了那一步，
     /// 勾選會一直顯示「開著」而畫面已經沒有第二份，操作員的結論是「這個開關壞了」。
     /// </para>
@@ -5370,57 +5424,102 @@ public partial class MainWindow : Window, IWallDisplayOptions
     {
         if (!enabled)
         {
-            _mirror?.Close();
+            // 這裡是操作員在設定中心「取消第二螢幕」：把<b>所有</b>鏡像牆都收掉，不只是第 0 面。
+            // 勾選狀態由 GetWallDisplayOption 回答「現在還有沒有鏡像牆」，只收第 0 面的話
+            // 取消會立刻彈回勾選（還有第 1 面），看起來就是「這個開關按不動」。
+            foreach (var mirror in _mirrors.ToArray())
+            {
+                mirror.Close();
+            }
+
             return false;
         }
 
-        if (_mirror is not null)
+        return OpenMirrorWindow(0) is not null;
+    }
+
+    /// <summary>
+    /// 開一面鏡像牆。<paramref name="index"/> 是它的序號（設定鍵與 Alt-Tab 標題都用它），
+    /// 已經開著就回傳現有那一面。
+    /// </summary>
+    /// <remarks>
+    /// 沒有空閒的非主螢幕時不開（回 <see langword="null"/>）：主螢幕上多一塊鏡像縮圖會蓋住
+    /// 主牆，操作員看到的是「主畫面多了奇怪的圖」。唯一的例外是<b>單螢幕</b>上操作員自己
+    /// 按的第 0 面——那是他明確要求的，沿用視窗化備用位置。
+    /// </remarks>
+    private WallMirrorWindow? OpenMirrorWindow(int index)
+    {
+        var existing = _mirrors.FirstOrDefault(m => m.Index == index);
+        if (existing is not null)
         {
-            return true;
+            return existing;
         }
 
-        var mirror = new WallMirrorWindow { Owner = this };
+        var plan = MirrorWindowPlanner.Plan(ScreensNow(), RememberedMirrorScreens(index + 1));
+        var target = index < plan.Count ? plan[index].Screen : null;
+        var singleScreen = System.Windows.Forms.Screen.AllScreens.Count(screen => !screen.Primary) == 0;
+        var allowWindowed = index == 0 && singleScreen;
+        if (target is null && !allowWindowed)
+        {
+            return null;
+        }
+
+        var mirror = new WallMirrorWindow(index) { Owner = this };
         if (_store is not null)
         {
             var settings = new SettingsRepository(_store);
-            mirror.SetSplit(MirrorWallBudget.Resolve(settings.Get(MirrorSplitKey)));
+            mirror.SetSplit(MirrorWallBudget.Resolve(settings.Get(MirrorKey(index, "split"))));
             mirror.SplitChanged += (_, cells) =>
             {
-                settings.Set(MirrorSplitKey, cells.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                settings.Set(MirrorKey(mirror.Index, "split"), cells.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
                 // 格數變了就要補一次狀態，不然新出現的格子要等下一秒才有徽章與燈。
                 PushMirrorBadges();
             };
 
-            mirror.SetSources(
-                MirrorSources(),
-                MirrorGroupId(settings.Get(MirrorSourceKey)));
+            mirror.SetSources(MirrorSources(), MirrorGroupId(settings.Get(MirrorKey(index, "group"))));
             mirror.SourceChanged += (_, _) =>
             {
                 var groupId = mirror.SourceGroupId;
                 settings.Set(
-                    MirrorSourceKey,
+                    MirrorKey(mirror.Index, "group"),
                     groupId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? FollowTabSource);
 
                 // 換來源就整面換人：重送格位（並清掉上一組的殘影）＋立刻補一次徽章。
-                mirror.SetChannels(MirrorChannels());
+                mirror.SetChannels(MirrorChannels(mirror));
                 PushMirrorBadges();
             };
         }
 
+        mirror.PlaceOn(target, allowWindowedFallback: allowWindowed);
+        // 建窗後才寫：PlaceOn 在沒有落點時會關掉它（那個時候還不該記進「已開」）。
+        _mirrors.Add(mirror);
+        SyncMirrorSnapshot();
+
+        mirror.AddRequested += (_, _) => AddMirrorWindow();
         mirror.Closed += (_, _) =>
         {
             mirror.Shutdown();
-            if (ReferenceEquals(_mirror, mirror))
+            _mirrors.Remove(mirror);
+            SyncMirrorSnapshot();
+            PersistMirrorCount();
+            UpdateMirrorCanAdd();
+
+            // 這條路是 ✕／Esc／螢幕被拔掉：牆面自己改的狀態要回拋，設定頁的勾選才會跟著退。
+            if (mirror.Index == 0)
             {
-                _mirror = null;
-                // 這條路是 ✕／Esc／螢幕被拔掉：牆面自己改的狀態要回拋，設定頁的勾選才會跟著退。
                 RaiseWallDisplayOptionChanged(WallDisplayOption.SecondScreen);
             }
         };
-        _mirror = mirror;
-        mirror.SetChannels(MirrorChannels());
+
+        mirror.SetChannels(MirrorChannels(mirror));
+        if (target is not null && _store is not null)
+        {
+            new SettingsRepository(_store).Set(MirrorKey(index, "screen"), target.DeviceName);
+        }
+
         PushMirrorBadges();
+        UpdateMirrorCanAdd();
         try
         {
             mirror.Show();
@@ -5428,12 +5527,182 @@ public partial class MainWindow : Window, IWallDisplayOptions
         catch (Exception)
         {
             // 沒有可用桌面／視窗建立失敗：勾選要退回，不能讓設定頁說謊。
-            _mirror = null;
             mirror.Shutdown();
-            return false;
+            _mirrors.Remove(mirror);
+            SyncMirrorSnapshot();
+            return null;
         }
 
-        return true;
+        PersistMirrorCount();
+        return mirror;
+    }
+
+    /// <summary>
+    /// 「＋」：在還空著的螢幕上加一面。序號取目前最小的未用值（關掉第 0 面再開新的，
+    /// 新的仍是第 0 面——設定頁那顆勾選管的就是它）。
+    /// </summary>
+    private void AddMirrorWindow()
+    {
+        var index = 0;
+        while (_mirrors.Any(m => m.Index == index))
+        {
+            index++;
+        }
+
+        if (index >= MirrorWindowPlanner.MaxWindows)
+        {
+            return;
+        }
+
+        OpenMirrorWindow(index);
+    }
+
+    /// <summary>把「開了幾面」寫回設定：下次開機照它還原（0＝不要自動開）。</summary>
+    /// <remarks>
+    /// 關機時<b>不寫</b>：主視窗關閉會連帶關掉每一面鏡像牆，照著寫就變成「離開前開了三面，
+    /// 下次啟動剩零面」——還原功能等於失效。收拾期間資料庫也可能已經收起來，寫入失敗
+    /// 不該讓收尾多一條未處理例外。
+    /// </remarks>
+    private void PersistMirrorCount()
+    {
+        if (_store is null || _exiting)
+        {
+            return;
+        }
+
+        try
+        {
+            new SettingsRepository(_store).Set(
+                MirrorCountKey, _mirrors.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception)
+        {
+            // 記不住開幾面不影響本次執行。
+        }
+    }
+
+    /// <summary>
+    /// 開機時還原上次開著的鏡像牆。螢幕比當時少時，多出來的牆不開（設定仍留著，
+    /// 螢幕接回來再按「＋」就回到原本的分割與來源）。
+    /// </summary>
+    private void RestoreMirrorWindows()
+    {
+        if (_store is null || _exiting)
+        {
+            return;
+        }
+
+        var stored = new SettingsRepository(_store).Get(MirrorCountKey);
+        if (!int.TryParse(
+                stored,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var count))
+        {
+            return;
+        }
+
+        count = Math.Clamp(count, 0, MirrorWindowPlanner.MaxWindows);
+        for (var index = 0; index < count; index++)
+        {
+            // 還原失敗（螢幕不夠）就停：繼續往後開只會得到一堆沒有落點的窗。
+            if (OpenMirrorWindow(index) is null)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 每一面牆所在的螢幕（給 <see cref="MirrorWindowPlanner"/>）。長度＝<paramref name="windows"/> 與
+    /// 「已開著的最大序號＋1」取大者：序號有洞時（關掉第 0 面、只留第 2 面）不能只算開著幾面，
+    /// 否則第 0 面會被派到第 2 面正在用的螢幕上。
+    /// </summary>
+    private IReadOnlyList<string?> RememberedMirrorScreens(int windows)
+    {
+        var settings = _store is null ? null : new SettingsRepository(_store);
+        var highest = _mirrors.Count == 0 ? -1 : _mirrors.Max(mirror => mirror.Index);
+        var remembered = new string?[Math.Clamp(Math.Max(windows, highest + 1), 0, MirrorWindowPlanner.MaxWindows)];
+        for (var index = 0; index < remembered.Length; index++)
+        {
+            // 已經開著的那一面以「現在實際在哪個螢幕」為準，比設定檔裡的舊值可靠
+            // （操作員可能剛拔插過，設定還來不及更新）。
+            remembered[index] = _mirrors.FirstOrDefault(m => m.Index == index)?.ScreenDeviceName
+                ?? settings?.Get(MirrorKey(index, "screen"));
+        }
+
+        return remembered;
+    }
+
+    /// <summary>螢幕清單（給派置決策用的那一份；主螢幕也在裡面，由 planner 自己排除）。</summary>
+    private static IReadOnlyList<MirrorScreenInfo> ScreensNow()
+        => System.Windows.Forms.Screen.AllScreens
+            .Select(screen => new MirrorScreenInfo(
+                screen.DeviceName,
+                screen.Primary,
+                screen.WorkingArea.Left,
+                screen.WorkingArea.Top,
+                screen.WorkingArea.Width,
+                screen.WorkingArea.Height))
+            .ToArray();
+
+    /// <summary>
+    /// 螢幕拔插／換解析度後重新派置每一面鏡像牆。螢幕被拔掉的那一面關窗（不縮成主螢幕小窗），
+    /// 其餘留在原地或遞補到空出來的螢幕。
+    /// </summary>
+    private void ReplanMirrorWindows()
+    {
+        if (_mirrors.Count == 0)
+        {
+            return;
+        }
+
+        var plan = MirrorWindowPlanner.Plan(ScreensNow(), RememberedMirrorScreens(0));
+
+        // 用序號對應而不是清單順序：關掉第 0 面之後再按「＋」開回來，新那一面會排在清單尾端，
+        // 用清單索引對 plan 會讓它的落點指到別人的螢幕（兩面牆疊在一起）。
+        foreach (var placement in plan)
+        {
+            var mirror = _mirrors.FirstOrDefault(m => m.Index == placement.Index);
+            if (mirror is null)
+            {
+                continue;
+            }
+
+            if (placement.Screen is not { } target)
+            {
+                mirror.Close();
+                continue;
+            }
+
+            mirror.PlaceOn(target);
+            if (_store is not null)
+            {
+                new SettingsRepository(_store).Set(MirrorKey(mirror.Index, "screen"), target.DeviceName);
+            }
+        }
+
+        UpdateMirrorCanAdd();
+    }
+
+    /// <summary>還有空閒的非主螢幕時才顯示每一面牆的「＋」。</summary>
+    private void UpdateMirrorCanAdd()
+    {
+        if (_mirrors.Count == 0 || _exiting)
+        {
+            return;
+        }
+
+        // 用「全部可能的序號」去問一次，再看有沒有某個沒開著的序號拿得到螢幕：
+        // 只比數量（還有幾個螢幕 vs 開著幾面）會在序號有洞時說謊——那時還空著的螢幕
+        // 可能被某個已開著的窗記住，新開的一面會被派到同一個螢幕上。
+        var plan = MirrorWindowPlanner.Plan(ScreensNow(), RememberedMirrorScreens(MirrorWindowPlanner.MaxWindows));
+        var canAdd = plan.Any(placement =>
+            placement.HasScreen && _mirrors.All(mirror => mirror.Index != placement.Index));
+        foreach (var mirror in _mirrors)
+        {
+            mirror.SetCanAdd(canAdd);
+        }
     }
 
     /// <summary>鏡像牆目前的頻道來源（依 <c>wall.mirror.group</c> 還原；無效值退回「跟隨頁簽」）。</summary>
@@ -5461,16 +5730,17 @@ public partial class MainWindow : Window, IWallDisplayOptions
     }
 
     /// <summary>
-    /// 鏡像牆要顯示的頻道：指定群組時是該群組的成員（依群組順序），否則與主牆目前頁簽相同。
+    /// <paramref name="mirror"/> 這面牆要顯示的頻道：指定群組時是該群組的成員（依群組順序），
+    /// 否則與主牆目前頁簽相同。每一面牆各自決定——三面牆可以固定三個不同群組。
     /// </summary>
     /// <remarks>
     /// 指定群組的頻道可能不在主牆格位上（<c>Cell = -1</c>）——那些工作階段仍在解碼（錄影需要），
     /// 所以在 <see cref="OnCellFrame"/> 比對頻道就送得到影格；少了那一條，第二螢幕只會是一片黑，
     /// 而且沒有任何錯誤訊息。
     /// </remarks>
-    private IReadOnlyList<ChannelInfo> MirrorChannels()
+    private IReadOnlyList<ChannelInfo> MirrorChannels(WallMirrorWindow mirror)
     {
-        if (_mirror?.SourceGroupId is not long groupId || _groups is null)
+        if (mirror.SourceGroupId is not long groupId || _groups is null)
         {
             return WallChannels();
         }
@@ -5519,7 +5789,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         WallDisplayOption.QuickBar => _quickBarEnabled,
         WallDisplayOption.EventPanel => _eventPanelEnabled,
         WallDisplayOption.AlarmPopup => _alarmPopupEnabled,
-        WallDisplayOption.SecondScreen => _mirror is not null,
+        WallDisplayOption.SecondScreen => _mirrors.Count > 0,
         WallDisplayOption.AiOverlay => _aiVisible,
         _ => false,
     };
@@ -6920,39 +7190,38 @@ public partial class MainWindow : Window, IWallDisplayOptions
     }
 
     /// <summary>
-    /// 把鏡像牆前 N 台（N＝鏡像格數）的徽章文字與錄影方式指示燈推給第二螢幕。
+    /// 把每一面鏡像牆前 N 台（N＝該面牆的格數）的徽章文字與錄影方式指示燈推給它。
     /// </summary>
     /// <remarks>
     /// 順序與 <see cref="WallMirrorWindow.SetChannels"/> 相同（都取自 <see cref="MirrorChannels"/>），
     /// 所以第 i 筆一定對到第 i 格。鏡像窗顯示的可能是主牆格位看不到的頻道（自己的群組、
-    /// 或格數比主牆多），因此來源是頻道清單而不是主牆的格位。
+    /// 或格數比主牆多），因此來源是頻道清單而不是主牆的格位。每一面牆各自算一份——
+    /// 三面牆固定三個群組時，共用一份徽章會讓第二、第三面顯示別人的名稱。
     /// </remarks>
     private void PushMirrorBadges()
     {
-        if (_mirror is null)
+        foreach (var mirror in _mirrors)
         {
-            return;
+            var channels = MirrorChannels(mirror);
+            var count = Math.Min(mirror.CurrentSplit, channels.Count);
+            var badges = new List<MirrorBadge>(count);
+            for (var i = 0; i < count; i++)
+            {
+                var id = channels[i].Id;
+                var mode = ChannelMode(id);
+                var modeLabel = ModeLabel(mode);
+                var recording = _manager?.IsRecording(id) == true;
+                var why = recording ? null : BlockLabel(_scheduler?.BlockReasonFor(id), mode);
+
+                badges.Add(new MirrorBadge(
+                    Text: WallBadgeTextPlanner.Compose(ChannelName(id), modeLabel, recording, why),
+                    Tip: modeLabel is null ? null : string.Format(Localizer.T("Main.ModeTip"), modeLabel),
+                    DotBrush: ModeBrush(mode),
+                    DotOpacity: WallModeDotPalette.OpacityFor(recording)));
+            }
+
+            mirror.ApplyBadges(badges);
         }
-
-        var channels = MirrorChannels();
-        var count = Math.Min(_mirror.CurrentSplit, channels.Count);
-        var badges = new List<MirrorBadge>(count);
-        for (var i = 0; i < count; i++)
-        {
-            var id = channels[i].Id;
-            var mode = ChannelMode(id);
-            var modeLabel = ModeLabel(mode);
-            var recording = _manager?.IsRecording(id) == true;
-            var why = recording ? null : BlockLabel(_scheduler?.BlockReasonFor(id), mode);
-
-            badges.Add(new MirrorBadge(
-                Text: WallBadgeTextPlanner.Compose(ChannelName(id), modeLabel, recording, why),
-                Tip: modeLabel is null ? null : string.Format(Localizer.T("Main.ModeTip"), modeLabel),
-                DotBrush: ModeBrush(mode),
-                DotOpacity: WallModeDotPalette.OpacityFor(recording)));
-        }
-
-        _mirror.ApplyBadges(badges);
     }
 
     /// <summary>目前頁簽「配了頻道但狀態不是串流中」的格位（升冪）。</summary>

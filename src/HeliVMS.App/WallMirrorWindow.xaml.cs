@@ -54,9 +54,12 @@ public sealed record MirrorSource(long? GroupId, string Name);
 /// 重排上百次，同 <c>PaneOsdInterval</c> 的教訓）。
 /// </para>
 /// <para>
-/// 拔插：訂閱 <c>SystemEvents.DisplaySettingsChanged</c>。所在螢幕被拔掉時，搬到另一個非主螢幕；
-/// 一個都不剩就<b>關窗</b>而不是縮成主螢幕上的小窗——小窗會蓋在主牆上，操作員看到的是
-/// 「主畫面多了一塊奇怪的縮圖」，而真正該發生的是回到單螢幕（主視窗的勾選也會同步取消）。
+/// 拔插與多螢幕：這扇窗<b>不自己挑螢幕</b>。哪一面牆去哪裡由主視窗的
+/// <see cref="MirrorWindowPlanner"/> 統籌（拔插、編號改變、兩面牆記住同一個螢幕都在那裡決定），
+/// 因為每個窗各自挑「第一個非主螢幕」時，第二面牆會與第一面疊在同一個螢幕上——其中一面永遠
+/// 看不到，而且沒有任何錯誤訊息。<see cref="PlaceOn"/> 只負責「照著指定座標搬過去」；
+/// 沒有落點（螢幕被拔掉）就關窗，不縮成主螢幕上的小窗（小窗會蓋在主牆上，操作員看到的是
+/// 「主畫面多了一塊奇怪的縮圖」）。
 /// </para>
 /// </remarks>
 public partial class WallMirrorWindow : Window
@@ -100,13 +103,26 @@ public partial class WallMirrorWindow : Window
     /// <summary>頻道來源被操作員改變（要寫回設定並重送格位）。</summary>
     public event EventHandler? SourceChanged;
 
-    public WallMirrorWindow()
+    /// <summary>操作員按了「再加一面」：主視窗負責找下一個空螢幕。</summary>
+    public event EventHandler? AddRequested;
+
+    /// <summary>
+    /// 這是第幾面鏡像牆（0 起算）。設定鍵（<c>wall.mirror.{i}.split</c>）、
+    /// Alt-Tab 的標題與「再加一面」的順序都由它決定。
+    /// </summary>
+    public WallMirrorWindow(int index)
     {
+        Index = index;
         InitializeComponent();
         ApplyI18n();
         SetSplit(MirrorWallBudget.DefaultCells);
-        PlaceOnSecondary(closeWhenNoSecondary: false);
     }
+
+    /// <summary>這面牆的序號（0 起算，與設定鍵一致）。</summary>
+    public int Index { get; }
+
+    /// <summary>目前所在的螢幕裝置名；<see langword="null"/>＝視窗化備用位置（單螢幕時）。</summary>
+    public string? ScreenDeviceName => _screenDeviceName;
 
     /// <summary>目前的格數。</summary>
     public int CurrentSplit => _cells.Length;
@@ -116,11 +132,20 @@ public partial class WallMirrorWindow : Window
 
     private void ApplyI18n()
     {
-        Title = Localizer.T("Main.MirrorTitle");
+        // 多面牆時 Alt-Tab／工作列會並排好幾個同名視窗，序號是唯一能分辨它們的東西。
+        Title = $"{Localizer.T("Main.MirrorTitle")} {Index + 1}";
         CloseButton.ToolTip = Localizer.T("Main.MirrorCloseTip");
         SplitButton.ToolTip = Localizer.T("Main.MirrorSplitTip");
         SourceButton.ToolTip = Localizer.T("Main.MirrorSourceTip");
+        AddButton.ToolTip = Localizer.T("Main.MirrorAddTip");
     }
+
+    /// <summary>
+    /// 這面牆現在能不能再加一面（還有空閒的非主螢幕）。
+    /// 不能加時把按鈕收起來：一顆按了沒反應的按鈕比沒有按鈕更讓人困惑。
+    /// </summary>
+    public void SetCanAdd(bool canAdd)
+        => AddButton.Visibility = canAdd ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// 改變格數並重建格位；非法值由 <see cref="MirrorWallBudget.Clamp"/> 夾回預設。
@@ -284,35 +309,44 @@ public partial class WallMirrorWindow : Window
         }
     }
 
-    /// <summary>有第二個螢幕就放第二螢幕（工作區最大化），否則退回主螢幕的視窗化備用位置。</summary>
-    private void PlaceOnSecondary(bool closeWhenNoSecondary)
+    /// <summary>
+    /// 把這面牆搬到指定的螢幕（工作區最大化）。<paramref name="screen"/> 為
+    /// <see langword="null"/> 時：<paramref name="allowWindowedFallback"/> 為真就開在視窗化備用
+    /// 位置（操作員自己在單螢幕上按「第二螢幕」的情形），否則關窗——螢幕被拔掉時不縮成
+    /// 主螢幕上的小窗，那會蓋住主牆。
+    /// </summary>
+    /// <remarks>
+    /// 座標是 <c>Screen.WorkingArea</c> 的實體像素，直接當 WPF 的裝置獨立單位用：主螢幕與
+    /// 鏡像螢幕同 DPI 時完全正確（現場都是同一批 1080p 螢幕），混 DPI 時會有縮放差。
+    /// 精確的混 DPI 派置要用 <c>SetWindowPos</c> 的物理座標，那是另一件事——這裡刻意維持
+    /// 與先前相同的機制，先讓多面牆彼此不重疊，不順手改掉已經被目視確認過的行為。
+    /// </remarks>
+    public void PlaceOn(MirrorScreenInfo? screen, bool allowWindowedFallback = false)
     {
-        var screens = System.Windows.Forms.Screen.AllScreens;
-
-        // 原本所在的螢幕還在（只是換了解析度）就留在原地：Windows 會自己把最大化視窗
-        // 重排到新的工作區，這裡再動一次只會閃一下。只有「那個螢幕不見了」才需要搬家。
-        var target = screens.FirstOrDefault(s => string.Equals(s.DeviceName, _screenDeviceName, StringComparison.Ordinal))
-            ?? screens.FirstOrDefault(s => !s.Primary);
-
-        if (target is null)
+        if (_closed)
         {
-            if (closeWhenNoSecondary)
-            {
-                // 第二螢幕被拔掉：關窗而不是縮在主螢幕上蓋住主牆。
-                Close();
-                return;
-            }
-
-            // 初次開窗時本來就只有一個螢幕（使用者自己按的）：沿用視窗化備用位置。
-            WindowState = WindowState.Normal;
-            Left = 80;
-            Top = 80;
-            _screenDeviceName = screens.FirstOrDefault()?.DeviceName;
             return;
         }
 
-        var moved = !string.Equals(target.DeviceName, _screenDeviceName, StringComparison.Ordinal);
-        _screenDeviceName = target.DeviceName;
+        if (screen is null)
+        {
+            if (allowWindowedFallback)
+            {
+                WindowState = WindowState.Normal;
+                Left = 80;
+                Top = 80;
+                _screenDeviceName = null;
+                return;
+            }
+
+            Close();
+            return;
+        }
+
+        // 同一個螢幕（只換了解析度）就不要再動：Windows 自己會把最大化視窗重排到新的工作區，
+        // 這裡再搬一次只會閃一下。
+        var moved = !string.Equals(screen.DeviceName, _screenDeviceName, StringComparison.Ordinal);
+        _screenDeviceName = screen.DeviceName;
         if (!moved)
         {
             return;
@@ -320,35 +354,11 @@ public partial class WallMirrorWindow : Window
 
         // 最大化視窗的 Left/Top 會被忽略，要先回到 Normal 才能指定新的工作區。
         WindowState = WindowState.Normal;
-        Left = target.WorkingArea.Left;
-        Top = target.WorkingArea.Top;
-        Width = target.WorkingArea.Width;
-        Height = target.WorkingArea.Height;
+        Left = screen.Left;
+        Top = screen.Top;
+        Width = screen.Width;
+        Height = screen.Height;
         WindowState = WindowState.Maximized;
-    }
-
-    protected override void OnSourceInitialized(EventArgs e)
-    {
-        base.OnSourceInitialized(e);
-
-        // 螢幕拔插／換解析度。事件可能從系統執行緒送來，視窗屬性只能在 UI 執行緒動。
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-    }
-
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
-    {
-        if (_closed)
-        {
-            return;
-        }
-
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (!_closed)
-            {
-                PlaceOnSecondary(closeWhenNoSecondary: true);
-            }
-        }));
     }
 
     /// <summary>
@@ -487,6 +497,9 @@ public partial class WallMirrorWindow : Window
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
 
+    /// <summary>「再加一面」：螢幕的選擇留給主視窗（它才知道哪個螢幕還沒被拿走）。</summary>
+    private void OnAddClicked(object sender, RoutedEventArgs e) => AddRequested?.Invoke(this, EventArgs.Empty);
+
     /// <summary>循環切換分割（1→2→4→9→16→1）。</summary>
     private void OnSplitClicked(object sender, RoutedEventArgs e)
     {
@@ -505,9 +518,6 @@ public partial class WallMirrorWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        // 一定要退訂：SystemEvents 是行程層級的靜態事件，留著就是每次開窗多一個永久的
-        // 訂閱者（視窗關了還在收事件，然後對著已釋放的 Dispatcher 排工作）。
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         Shutdown();
         base.OnClosed(e);
     }

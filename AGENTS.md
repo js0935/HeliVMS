@@ -878,9 +878,29 @@ Notes that will save you time:
   frame per cell and schedules the draw on the UI thread (`PostFrame` → `RenderCell`); writing
   `WriteableBitmap.WritePixels` from `PostFrame` throws "The calling thread cannot access this
   object", and rendering in `RenderCellFrame` again would double-draw and re-break the -1 cells.
-  Cell assignment and badges both come from `MirrorChannels()` (one source of truth), and
+  Cell assignment and badges both come from `MirrorChannels(mirror)` (one source of truth), and
   `ReloadGroupTabs` re-sends the source list so a renamed/deleted group cannot leave the second
   screen pointing at a name that no longer exists. Guarded by `WallMirrorContractTests`.
+- **Three or more screens means several mirror walls, and only one place may decide which wall goes
+  where.** 現場一台機器接滿 3–5 個輸出是常態；設定中心那顆「第二螢幕」管第 0 面，其餘由任一面
+  牆右上角的「＋」開啟（`wall.mirror.count` 記住開幾面，開機還原），每一面各自記
+  `wall.mirror.{i}.split/group/screen`（第 0 面沿用舊鍵，升級的機器不必重設）。三件事不要改回去：
+  (1) **派置只由 `HeliVMS.Shared.MirrorWindowPlanner` 決定**，主視窗在
+  `ReapplyScreenAssignments`（`DisplaySettingsChanged`）一次重排全部窗；記住的
+  `DeviceName` 優先於順序（操作員把「大門」放左邊那台，不該因 Windows 重新編號而對調），
+  兩個窗記住同一個螢幕時第二個讓開，記住的螢幕被拔掉就遞補空位、沒有空位就關窗——每個窗各自挑
+  「第一個非主螢幕」時，第二面會與第一面疊在同一個螢幕上，其中一面永遠看不到而日誌乾淨。
+  (2) **影格與徽章要逐面 fan-out**：`OnCellFrame` 讀 `_mirrorSnapshot`（整份換手），不能在
+  解碼執行緒上列舉 UI 執行緒正在增刪的 `_mirrors` List——症狀是開／關一面牆的瞬間某一路影格
+  突然不再更新，只有一行未處理例外；`PushMirrorBadges` 每面各算一份，三面牆固定三個群組時
+  共用一份會讓第二、第三面顯示別人的名稱。
+  (3) **設定頁勾選＝「還有沒有鏡像牆」，取消時收掉每一面**（只收第 0 面會立刻彈回勾選），
+  而**關機時不寫 `wall.mirror.count`**：主視窗關閉會連帶關掉每一面牆，照著寫就變成
+  「離開前開了三面、下次啟動剩零面」，還原等於失效。
+  Guarded by `MirrorWindowPlannerTests`（9 條行為測試：兩窗不疊、記住優先、拔螢幕遞補、
+  同螢幕讓開、主螢幕永不被指派、序號有洞、上限）與 `WallMirrorContractTests`
+  （逐面 fan-out、快照換手、派置只有一份、勾選收掉每一面、關機不寫、＋ 的顯隱、三語鍵；
+  突變驗證：`OnCellFrame` 改成 `_mirrors.Take(1)` → 紅；移除 `ReplanMirrorWindows()` → 紅）。
 - **Event recording is gated by a time window, and the gate must be re-evaluated immediately.**
   `RecordingMode.Event` records only while the channel had an event within
   `recording.event_seconds` (default 30 s): `RegisterEvent` stamps `_eventTriggers[channel]`,
