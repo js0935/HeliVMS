@@ -427,6 +427,59 @@ public sealed class RecordingDiskImporterTests : IDisposable
     }
 
     /// <summary>
+    /// 連續錄影的檔名只有秒級（<c>seg-HHMMSS</c>），毫秒要靠檔案建立時刻補齊——那正是 muxer
+    /// 開檔、第一張影格寫入的時刻（與 <c>ContinuousSegmentRecorder.StartOfLiveFile</c> 同一條規則）。
+    /// 不補的話，匯入後的起點只有秒級精度，與錄影端即時錨定的值差最多一秒。
+    /// </summary>
+    [Fact]
+    public void 檔名只有秒級時以建立時刻補上毫秒()
+    {
+        var id = AddChannel("攝影機1");
+        var start = new DateTime(2026, 10, 9, 14, 0, 5, DateTimeKind.Utc);
+        var created = start.AddMilliseconds(437);
+
+        var dir = Path.Combine(_root, "攝影機1", "20261009", "14");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "seg-140005.mp4");
+        File.WriteAllBytes(path, new byte[4096]);
+        File.SetCreationTimeUtc(path, created);
+        File.SetLastWriteTimeUtc(path, start.AddSeconds(20));
+
+        var importer = new RecordingDiskImporter(new SegmentRepository(_store), probeDuration: _ => 20);
+        var folder = Assert.Single(importer.Scan([_root], new ChannelRepository(_store).List()));
+        importer.Import([(folder.FolderPath, id)]);
+
+        var row = Assert.Single(new SegmentRepository(_store).ListByRange(id, "main", start.AddMinutes(-1), start.AddMinutes(1)));
+        Assert.Equal(created, row.StartUtc);
+    }
+
+    /// <summary>
+    /// 建立時刻與檔名時間相差很遠時（複製到別台機器的檔案、從 FAT／網路磁碟搬來的檔案，
+    /// 建立時刻是複製時間）不能採用建立時刻：那會把整段搬到未來或過去，時間軸上就多出
+    /// 一段不存在的錄影。維持檔名推得的時間。
+    /// </summary>
+    [Fact]
+    public void 建立時刻與檔名差很遠時維持檔名時間()
+    {
+        var id = AddChannel("攝影機1");
+        var start = new DateTime(2026, 10, 9, 14, 0, 5, DateTimeKind.Utc);
+
+        var dir = Path.Combine(_root, "攝影機1", "20261009", "14");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "seg-140005.mp4");
+        File.WriteAllBytes(path, new byte[4096]);
+        File.SetCreationTimeUtc(path, start.AddDays(1)); // 複製時間：隔天
+        File.SetLastWriteTimeUtc(path, start.AddSeconds(20));
+
+        var importer = new RecordingDiskImporter(new SegmentRepository(_store), probeDuration: _ => 20);
+        var folder = Assert.Single(importer.Scan([_root], new ChannelRepository(_store).List()));
+        importer.Import([(folder.FolderPath, id)]);
+
+        var row = Assert.Single(new SegmentRepository(_store).ListByRange(id, "main", start.AddMinutes(-1), start.AddMinutes(1)));
+        Assert.Equal(start, row.StartUtc);
+    }
+
+    /// <summary>
     /// 匯入時以<b>檔案自己的長度</b>建列，而不是 <c>LastWriteTimeUtc</c> 的差值。
     ///
     /// <para>

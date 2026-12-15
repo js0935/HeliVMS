@@ -323,11 +323,13 @@ public sealed class RecordingDiskImporter
 
             long size;
             DateTime writtenUtc;
+            DateTime createdUtc;
             try
             {
                 var info = new FileInfo(full);
                 size = info.Length;
                 writtenUtc = info.LastWriteTimeUtc;
+                createdUtc = info.CreationTimeUtc;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -357,7 +359,16 @@ public sealed class RecordingDiskImporter
                 }
             }
 
-            if (!TryParseStartUtc(full, out var startUtc) || !starts.Add(startUtc))
+            if (!TryParseStartUtc(full, out var startUtc))
+            {
+                continue;
+            }
+
+            // 連續錄影的檔名只有秒級（seg-HHMMSS，ffmpeg -strftime），毫秒要靠檔案的建立時刻
+            // 補齊——那正是 muxer 開檔、第一張影格寫入的時刻，與 ContinuousSegmentRecorder
+            // 的 StartOfLiveFile 同一條規則。
+            startUtc = PreferCreatedUtc(startUtc, createdUtc);
+            if (!starts.Add(startUtc))
             {
                 continue;
             }
@@ -460,6 +471,37 @@ public sealed class RecordingDiskImporter
 
         return known;
     }
+
+    /// <summary>
+    /// 檔名推得的開始時間（秒級或毫秒級）與檔案建立時刻的取捨。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 只有兩者相差 <see cref="CreationTimeToleranceSeconds"/> 以內才採用建立時刻：
+    /// 連續錄影的檔名沒有毫秒（<c>seg-HHMMSS</c>），建立時刻補上的正是那一段；而兩者相差
+    /// 很遠時（複製到別台機器的檔案、從 FAT／網路磁碟搬來的檔案，建立時刻是複製時間），
+    /// 用建立時刻會把整段搬到未來或過去——寧可留著檔名推得的時間。
+    /// </para>
+    /// <para>
+    /// 容差刻意與 <c>ContinuousSegmentRecorder.StartOfLiveFile</c> 相同（10 秒）：
+    /// 兩條路對同一個檔案要給出同一個起點，否則「錄完看到的位置」與「匯入後看到的位置」
+    /// 會差幾秒，而操作員只會覺得回放跳了一段。
+    /// </para>
+    /// </remarks>
+    internal static DateTime PreferCreatedUtc(DateTime parsedUtc, DateTime createdUtc)
+    {
+        if (createdUtc == default)
+        {
+            return parsedUtc;
+        }
+
+        return Math.Abs((createdUtc - parsedUtc).TotalSeconds) < CreationTimeToleranceSeconds
+            ? DateTime.SpecifyKind(createdUtc, DateTimeKind.Utc)
+            : parsedUtc;
+    }
+
+    /// <summary>建立時刻與檔名時間的最大容差（秒）。</summary>
+    internal const double CreationTimeToleranceSeconds = 10;
 
     /// <summary>
     /// 從 <c>&lt;root&gt;\&lt;頻道&gt;\yyyyMMdd[\HH]\seg-HHmmss[fff].mp4</c> 解析開始時間（UTC）。

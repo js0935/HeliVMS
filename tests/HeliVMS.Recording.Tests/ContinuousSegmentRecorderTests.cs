@@ -116,6 +116,112 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         Assert.False(File.Exists(Path.Combine(dir, "seg-043900.mp4.tmp")));
     }
 
+    /// <summary>
+    /// 行程環境的時區必須固定成 UTC：ffmpeg 的 <c>-strftime</c> 用行程本地時區命名，而資料夾
+    /// （<c>yyyyMMdd\HH</c>）是 UTC。不指定時 UTC+8 的機器上檔名會比資料夾晚 8 小時，
+    /// <c>StartOfLiveFile</c> 解析出未來時間，連帶讓它與建立時刻的 ±10 秒交叉檢查失敗、
+    /// 把正確的建立時刻丟掉。
+    /// </summary>
+    [Fact]
+    public async Task 行程環境的時區固定為UTC()
+    {
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var env = factory.Processes[0].StartInfo.Environment;
+        Assert.True(env.TryGetValue("TZ", out var tz), "行程環境沒有設定 TZ：ffmpeg 會用本地時區命名");
+        Assert.Equal("UTC", tz);
+        await recorder.StopAsync();
+    }
+
+    /// <summary>
+    /// 真的 ffmpeg 要照 <c>TZ</c> 環境變數命名：<c>TZ=XYZ-5</c>（POSIX 寫法＝UTC+5）時，
+    /// 檔名必須是 UTC+5 的時刻。守的是「設了 TZ 真的有用」——Windows 靠 UCRT 讀這個變數，
+    /// 若某個 ffmpeg 建置不認得，固定 <c>TZ=UTC</c> 就只是一個沒人看的變數。
+    /// </summary>
+    [SkippableFact]
+    public async Task ffmpeg的strftime會照TZ環境變數命名()
+    {
+        var outDir = Path.Combine(_recordingsRoot, "tzprobe");
+        Directory.CreateDirectory(outDir);
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = FfmpegLocator.Ffmpeg,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in new[]
+                 {
+                     "-hide_banner", "-loglevel", "error", "-y",
+                     "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5",
+                     "-t", "1", "-c:v", "libx264", "-preset", "ultrafast",
+                     "-f", "segment", "-segment_time", "1", "-strftime", "1",
+                 })
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        psi.ArgumentList.Add(Path.Combine(outDir, "seg-%H%M%S.mp4"));
+        psi.Environment["TZ"] = "XYZ-5"; // POSIX TZ：UTC+5（任何本機時區都能分辨）
+
+        Process? proc;
+        try
+        {
+            proc = Process.Start(psi);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Skip.If(true, "PATH 上沒有可啟動的 ffmpeg，略過 TZ 命名檢查。");
+            return;
+        }
+
+        Assert.NotNull(proc);
+        using var ffmpeg = proc!;
+        var stderrTask = ffmpeg.StandardError.ReadToEndAsync();
+        var stdoutTask = ffmpeg.StandardOutput.ReadToEndAsync();
+        if (!ffmpeg.WaitForExit(60_000))
+        {
+            ffmpeg.Kill(entireProcessTree: true);
+        }
+
+        var stderr = await stderrTask;
+        _ = await stdoutTask;
+        Assert.True(ffmpeg.ExitCode == 0, $"ffmpeg 失敗（exit={ffmpeg.ExitCode}）：{stderr}");
+
+        var produced = Directory.EnumerateFiles(outDir, "seg-*.mp4").Select(Path.GetFileName).ToList();
+        Assert.NotEmpty(produced);
+
+        var expected = DateTime.UtcNow.AddHours(5);
+        var name = produced[0]!;
+        var hh = int.Parse(name.AsSpan(4, 2));
+        var mm = int.Parse(name.AsSpan(6, 2));
+        var ss = int.Parse(name.AsSpan(8, 2));
+        var actual = new TimeSpan(hh, mm, ss);
+        var delta = Math.Abs((actual - expected.TimeOfDay).TotalMinutes);
+        // 跨日時分秒只比時刻：用 12 小時制的圓距離容忍跨午夜。
+        if (delta > 720)
+        {
+            delta = 1440 - delta;
+        }
+
+        Assert.True(
+            delta < 5,
+            $"檔名 {name} 不是 UTC+5 的時刻（UTC+5 現在約 {expected:HH:mm:ss}）：TZ 環境變數沒有生效。");
+    }
+
     [Fact]
     public async Task 整點會收尾並重開行程換到新的小時資料夾()
     {

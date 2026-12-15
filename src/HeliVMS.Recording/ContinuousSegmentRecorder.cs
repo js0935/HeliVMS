@@ -685,6 +685,13 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             psi.ArgumentList.Add(arg);
         }
 
+        // ffmpeg 的 -strftime 1 用的是「行程的本地時區」，而資料夾（yyyyMMdd\HH）是 UTC
+        // （hourStart = _clock()）。不指定時區時，UTC+8 的機器上 seg-155950 會出現在 UTC 07
+        // 的資料夾裡；StartOfLiveFile 把檔名當 UTC 解析就得到 +8 小時的未來時間，而它與
+        // 檔案建立時刻的交叉檢查（±10 秒）會因為差 8 小時而失敗，正確的建立時刻反被丟掉。
+        // TZ=UTC 讓檔名與資料夾同一個時區（Windows 的 UCRT 與 Linux 的 glibc 都吃這個變數）。
+        psi.Environment["TZ"] = "UTC";
+
         psi.ArgumentList.Add(Path.Combine(dir, "seg-%H%M%S.mp4.tmp"));
         return psi;
     }
