@@ -4465,3 +4465,69 @@ gh run list -L 3              # 預期全部 success
      `.tmp`（下次啟動的孤兒收編會補回索引，資料沒掉，但關機多等 15 秒且留下暫存檔）。
      `StopRecordingTimeout` 改成 **25 秒**（8 秒 ffmpeg 收尾＋雜湊與探測的餘裕）。
 
+135. **錄影存活判準換成 ffmpeg progress：檔案大小不是訊號（2026-12-15 02:2x）**。
+     2026-12-14 晚間把 `SegmentFormatOptions` 加上 `frag_duration=2000000` 之後，長 GOP 的相機
+     確實每 6–8 秒落地一次，但現場仍有四台（攝影機02／04／08／12）的 `.tmp` **整段停在 28 bytes**
+     ——那 28 bytes 是 `ftyp`＋空的 `moov`，代表 ffmpeg 有開檔、卻一個 fragment 都沒切。
+     stderr 只有一行 `<b>Timestamps are unset in a packet for stream 0</b>`：封包沒有 DTS，
+     mp4 muxer 無從決定 fragment 邊界，於是把整段積在記憶體裡，收到 `q` 才一次 flush
+     （實測 32 秒／71 KB）。舊的停滯判定只看檔案長度 → 每 30 秒判一次停滯、收掉重連，
+     索引只有 31–52% 的時間有畫面，而日誌看起來「一直在錄」。
+     **修法**：`BuildStartInfo` 加 `-progress pipe:1 -nostats`，背景讀 stdout 解析
+     `out_time_us`（舊版欄位名 `out_time_ms` 的值其實也是微秒，兩者都接受），
+     `lastGrowth` 由「檔案長度變化 <b>或</b> 媒體時間前進」更新；兩者都沒有才算停滯。
+     `-progress` 管線沒有讀取端時 64 KB 緩衝會讓 ffmpeg 阻塞在寫入，所以讀取工作不可省。
+     實機驗證（02:21:30 重啟後 8 分鐘）：**11 路每路只啟動一次行程**，300 秒換段零重連
+     （每路同時存在一列 `final` 300.1 秒＋一列 `tmp`），只有攝影機01（`60.249.37.202`，
+     TCP 完全連不上，手動 ffprobe 掛兩分鐘）仍在 90 秒逾時重試。
+     順手補的三件事：①`LastFailure` 在每輪開頭清掉（它描述的是「這一輪」；不清就會拿上一輪
+     的「串流停滯」去解釋這一輪的連線失敗——與 `SegmentRecorder` 同一個病灶）；
+     ②每輪結束那行日誌帶上 `原因=…`，因為連不上的相機 stderr 是空的，舊日誌只剩
+     `produced=0 exit=-1`；③`ContinuousSegmentRecorder.cs` 有兩條語句被擠在同一行。
+     Guarded by `有進度但檔案沒長大時不會被判停滯`（突變：判定只看 `length` → 紅）、
+     `連不上的相機會在日誌裡說出原因且下一輪不會沿用`（突變：拿掉清空 → 紅；拿掉 `原因=` → 紅）。
+
+136. **小時合併：853 次 `DurationMismatch` 是同 67 個小時在每一輪重跑（2026-12-15）**。
+     `%TEMP%\helivms-merge.log` 累積 927 行、只有 67 個不同的小時，原因是
+     `MaxHoursPerSweep=4` **只計成功的小時**，失敗的不計——於是每一個註定失敗的小時，
+     每一輪都重新 remux 一次（在錄影碟上寫幾十 MB 的 `.tmp` 再刪掉），只換來同一行失敗。
+     remux 本身沒問題：`-bsf:v null`、`-fflags +discardcorrupt`、`-err_detect ignore_err`、
+     `-movflags +faststart` 四種變體全部無效，失敗的小時是真的有段少了內容。
+     修正：`MergeFailureCooldown`（`recording.hourly_merge.retry_after`，
+     `SettingsRepository.SetWithoutAudit`——這是機器狀態不是人為設定）讓
+     **`DurationMismatch` 冷卻 12 小時**再試；`RemuxFailed`／`DurationProbeFailed`／
+     `HashFailed` 等環境型失敗不進冷卻（冷卻它們等於把「修好了卻不重試」變成新故障）。
+     Guarded by `內容合併不了的小時在冷卻期間不會每輪重試`（突變：拿掉 `IsBlocked` → 紅）、
+     `環境型失敗不會進冷卻下一輪就會再試`（突變：所有原因都冷卻 → 紅）。
+
+137. **每輪失敗都要說得出原因：`LastFailure` 是「這一輪」的欄位（2026-12-15）**。
+     `RecordingStalled` 事件帶的是 `LastFailure`，而它只在停滯／逾時兩條路徑被寫入。
+     不清空的後果與 `SegmentRecorder` 已記錄的病灶完全相同：上一輪的「超過牆鐘上限」會留在
+     欄位上，替這一輪的「輸入根本沒開」背書。`ContinuousSegmentRecorder.RunHourAsync` 現在
+     每輪開頭 `LastFailure = null`，並在 `本輪結束` 那行附上 `原因=…`。
+     現場樣本（攝影機01，四輪）：修好前四行一模一樣、修好後第一行就指出
+     「90 秒內沒有收到任何影像」。
+
+138. **QCC「結尾」之後那格不會恢復：CLOSEFILE 是射後不理的命令，不是關線（2026-12-15，A7）**。
+     現場症狀：回放中按「結尾」、再按「播放」或換日期，那一格就停在最後一張影格；QCC 之後
+     不再送任何命令，只能從回放對話框重開。`%TEMP%\helivms-qctek-playback.log` 的形狀是
+     `OPENSECOND <ch> <該小時>` →（授權後重放）→ `FAIL `（該小時沒有段）→ **同一個封包內
+     緊接 `CLOSEFILE`** →「未知命令，不回應」→ 這條連線再也沒有下一道命令。
+     兩個缺陷疊在一起：①舊版在回放通道收到 CLOSEFILE 會回 `"OK \0"` 然後**直接關線**；
+     ②留在命令模式收到 CLOSEFILE 被記成「未知命令」，看起來像我們漏了它。
+     REA（`QC_IPCAM_Aver`）定案：`dvrProxy_pb` 的五個送出點（`~dvrProxy_pb`、`GetMonthDate`、
+     `GetCatalog`、`PlaybackAutuor`、`CheckFileOpened`）都是「送出 CLOSEFILE 之後立刻把
+     handle（+0x4c）設成 -1、接著送下一道命令」——**沒有為它設 pending（+0x28），也沒有任何
+     讀取回應的路徑**。所以正確答案同時是「0 bytes」與「不關線」：多回一個 `OK` 會被當成下一道
+     CATALOG／OPENSECOND 的回應，之後每一道命令都錯位一格（畫面與清單全空、兩邊日誌乾淨）；
+     關線則讓 QCC 那一格必須重新連線，也就是「結尾後再播不會恢復」。
+     修正：`QctekPlaybackSession.RunSync` 回傳 `QctekPlaybackResult`（`CloseFile`／`PeerClosed`
+     ＋**交棒前已讀進緩衝的殘餘位元組**），收檔不回任何位元組；`NemoSessionLoop` 在
+     `CloseFile` 時把殘餘位元組接回命令迴圈（`continue`），續用同一條連線的授權狀態；
+     `QctekCommandHandler.IsSilentNoReply` 讓 SEEKFILE／CLOSEFILE 在日誌裡說出真話
+     （「檔案模式命令；真機不回覆」）。
+     Guarded by `收檔後同一條連線會回到命令模式接下一道命令`（突變：CLOSEFILE 回 `OK \0` → 紅，
+     讀到的 16 bytes 是 `OK \0NEMO 64`；突變：把 `continue` 改成 `return` → 紅，socket 被關閉）、
+     `epoch日期的開檔OK之後必須交棒到最新一段`（延伸：CLOSEFILE 與 CATALOG 寫在同一個封包）、
+     `找不到段時回NO_DATA後收檔不回任何位元組` 與 `檔案模式命令留在命令模式時不回任何位元組`。
+
