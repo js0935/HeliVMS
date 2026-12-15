@@ -21,6 +21,14 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
 {
     private const string RtspUrl = "rtsp://example.invalid/live";
 
+    /// <summary>
+    /// 測試一律用自己的空日誌：不注入時 <see cref="ContinuousSegmentRecorder"/> 會走
+    /// <c>%TEMP%\helivms-continuous.log</c>，也就是**現場操作員的診斷檔**。
+    /// 2026-12-15 實際發生：一次全專案測試寫進幾百行 <c>ch1 行程啟動</c>，而那個檔案
+    /// 剛加上 512 KB 上限，於是測試把真正的錄影線索裁掉了。
+    /// </summary>
+    private static readonly Action<string> SilentLog = _ => { };
+
     private readonly string _dbPath;
     private readonly string _recordingsRoot;
     private readonly SqliteStore _store;
@@ -70,7 +78,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
         await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
@@ -119,7 +128,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
         await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
@@ -153,7 +163,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
 
         var dir = Path.Combine(_recordingsRoot, "測試頻道", "20261214", "04");
         Directory.CreateDirectory(dir);
@@ -186,7 +197,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
         recorder.RecordingStalled += (_, info) => stalls.Add(info);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
@@ -226,7 +238,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
 
         var dir = Path.Combine(_recordingsRoot, "測試頻道", "20261214", "04");
         Directory.CreateDirectory(dir);
@@ -260,6 +273,7 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             clock: () => _clock.Now,
             probeDuration: _ => null,
             retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog,
             gracefulStopTimeout: TimeSpan.FromMilliseconds(300));
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
@@ -396,7 +410,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
         await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
@@ -610,7 +625,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
         await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
@@ -664,7 +680,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
         recorder.RecordingStalled += (_, info) => stalls.Add(info);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
@@ -726,7 +743,8 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             folderNameFor: _ => "測試頻道",
             clock: () => _clock.Now,
             probeDuration: _ => null,
-            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
 
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
         await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");

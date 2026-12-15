@@ -246,6 +246,8 @@ Notes that will save you time:
   基準點（`lastGrowth`）是在錄影器「看到這個檔案」的同一輪記下的，而索引列一出現測試就醒——
   CI 上 `_log` 寫檔慢了幾個 poll，基準點因此落在撥鐘之後，單次撥鐘永遠等不到 30 秒，
   症狀是無關的逾時（`第 1 輪沒有在停滯後收掉行程`）而不是判準失敗；測試改為持續撥鐘。
+  **測試一律要注入 `log:`**：不注入就走 `DefaultLog`，也就是現場的 `helivms-continuous.log`
+  （實測一次全專案測試寫進幾百行 `ch1 行程啟動`，把真正的錄影線索擠出 512 KB 視窗）。
 - **Recover `.tmp` segments before purging them.** `TemporarySegmentRecovery` runs as
   the first step of `RetentionCoordinator.Run`; with the order flipped, the stale-tmp
   purge deletes the very files the recovery was about to rescue. Guarded by
