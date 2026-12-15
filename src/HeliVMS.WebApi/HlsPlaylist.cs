@@ -28,6 +28,47 @@ public static class HlsPlaylist
 
     public static string Build(IReadOnlyList<SegmentRecord> segments)
     {
+        var entries = new List<(long Id, DateTime StartUtc, double DurationSeconds)>(segments.Count);
+        foreach (var segment in segments)
+        {
+            entries.Add((segment.Id, segment.StartUtc, DurationSeconds(segment)));
+        }
+
+        return Write(entries);
+    }
+
+    /// <summary>
+    /// 由 <see cref="IPlaybackSource"/> 的段資訊建播放清單（2-1e 接線）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 刻意不叫 <c>Build</c> 的多載：<c>HlsPlaylist.Build([])</c> 在兩個多載之間無法推斷型別（CS0121），
+    /// 而空清單是最常見的測試寫法。
+    /// </para>
+    /// <para>
+    /// <see cref="HlsPlaybackSource.ListAsync"/> 的 <see cref="PlaybackSegmentInfo.DurationSeconds"/>
+    /// 已經走過同一份 <see cref="DurationSeconds(SegmentRecord)"/> 換算（含 10 秒 fallback），
+    /// 所以這裡輸出的 EXTINF／TARGETDURATION 與舊路徑逐字相同。
+    /// </para>
+    /// </remarks>
+    public static string BuildFromSource(IReadOnlyList<PlaybackSegmentInfo> segments)
+    {
+        var entries = new List<(long Id, DateTime StartUtc, double DurationSeconds)>(segments.Count);
+        foreach (var segment in segments)
+        {
+            entries.Add((
+                segment.Id,
+                segment.StartUtc,
+                segment.DurationSeconds > 0
+                    ? segment.DurationSeconds
+                    : PlaybackSegmentTiming.FallbackDurationSeconds));
+        }
+
+        return Write(entries);
+    }
+
+    private static string Write(IReadOnlyList<(long Id, DateTime StartUtc, double DurationSeconds)> segments)
+    {
         var sb = new StringBuilder();
         sb.Append("#EXTM3U\n");
         sb.Append("#EXT-X-VERSION:7\n");
@@ -84,14 +125,31 @@ public static class HlsPlaylist
         return Math.Max(1, (int)Math.Ceiling(max));
     }
 
+    private static int TargetDuration(IReadOnlyList<(long Id, DateTime StartUtc, double DurationSeconds)> segments)
+    {
+        var max = 0d;
+        foreach (var segment in segments)
+        {
+            max = Math.Max(max, segment.DurationSeconds);
+        }
+
+        return Math.Max(1, (int)Math.Ceiling(max));
+    }
+
     private static void AppendSegment(StringBuilder sb, SegmentRecord segment)
+        => AppendSegment(sb, segment.Id, segment.StartUtc, DurationSeconds(segment));
+
+    private static void AppendSegment(StringBuilder sb, (long Id, DateTime StartUtc, double DurationSeconds) segment)
+        => AppendSegment(sb, segment.Id, segment.StartUtc, segment.DurationSeconds);
+
+    private static void AppendSegment(StringBuilder sb, long id, DateTime startUtc, double durationSeconds)
     {
         sb.Append("#EXT-X-PROGRAM-DATE-TIME:")
-            .Append(segment.StartUtc.ToUniversalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture))
+            .Append(startUtc.ToUniversalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture))
             .Append('\n');
         sb.Append("#EXTINF:")
-            .Append(DurationSeconds(segment).ToString("0.000", CultureInfo.InvariantCulture))
+            .Append(durationSeconds.ToString("0.000", CultureInfo.InvariantCulture))
             .Append(",\n");
-        sb.Append(MediaUri(segment.Id)).Append('\n');
+        sb.Append(MediaUri(id)).Append('\n');
     }
 }

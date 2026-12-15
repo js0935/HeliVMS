@@ -126,6 +126,33 @@ public sealed class HlsPlaylistTests
         }
     }
 
+    /// <summary>
+    /// 由 <c>IPlaybackSource</c> 的段資訊建清單要與索引列那條路逐字相同（2-1e 接線）：
+    /// 兩條路只要有一個欄位的換算不同（例如 EXTINF 的 10 秒 fallback），同一段影片在端點
+    /// 改走轉接器之後就會悄悄換長度，而播放器只會「某一段變短」。
+    /// </summary>
+    [Fact]
+    public void 由來源段資訊建清單與索引列逐字相同()
+    {
+        var start = new DateTime(2026, 9, 30, 12, 0, 0, DateTimeKind.Utc);
+        var records = new[]
+        {
+            Segment(7, start, start.AddSeconds(15)),
+            Segment(9, start.AddSeconds(15), start.AddSeconds(30.4)),
+        };
+        var infos = records
+            .Select(record => new PlaybackSegmentInfo(
+                record.Id,
+                record.ChannelId,
+                record.Stream,
+                record.StartUtc,
+                HlsPlaylist.DurationSeconds(record),
+                HlsPlaylist.MediaUri(record.Id)))
+            .ToArray();
+
+        Assert.Equal(HlsPlaylist.Build(records), HlsPlaylist.BuildFromSource(infos));
+    }
+
     private static SegmentRecord Segment(long id, DateTime start, DateTime end) => new()
     {
         Id = id,

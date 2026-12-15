@@ -133,6 +133,25 @@ public sealed class HlsPlaybackSourceTests : IDisposable
         await source.CloseAsync(stream, CancellationToken.None);
     }
 
+    /// <summary>
+    /// 帳本端點用的 <c>ListRecordsAsync</c>（2-1e）：欄位完整（SizeBytes／Sha256）而且與
+    /// <c>ListAsync</c> 同一份對帳——只回 final、磁碟上被刪掉的段剔除。
+    /// </summary>
+    [Fact]
+    public async Task 列段紀錄保留帳本欄位且與清單同一份對帳()
+    {
+        var id = AddFinalSegment(T0, 20);
+        AddFinalSegment(T0.AddMinutes(1), 20, writeFile: false);
+
+        var source = new HlsPlaybackSource(_segments, new SegmentIndexReconciler(_segments));
+        var rows = await source.ListRecordsAsync(Range(T0.AddMinutes(-1), T0.AddMinutes(10)), CancellationToken.None);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(id, row.Id);
+        Assert.Equal(2048, row.SizeBytes);
+        Assert.Equal("sha", row.Sha256);
+    }
+
     /// <summary>子節點編號必須大於 0：0 或負數是呼叫端的錯，不能靜默當成本機節點。</summary>
     [Theory]
     [InlineData(0)]

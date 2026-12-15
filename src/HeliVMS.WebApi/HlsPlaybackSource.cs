@@ -53,6 +53,42 @@ public sealed class HlsPlaybackSource : IPlaybackSource
     /// <inheritdoc />
     public Task<IReadOnlyList<PlaybackSegmentInfo>> ListAsync(PlaybackRangeRequest request, CancellationToken token)
     {
+        var segments = ListRows(request, token)
+            .Select(row => new PlaybackSegmentInfo(
+                row.Id,
+                row.ChannelId,
+                row.Stream,
+                row.StartUtc,
+                HlsPlaylist.DurationSeconds(row),
+                LocationOf(row.Id)))
+            .OrderBy(static segment => segment.StartUtc)
+            .ThenBy(static segment => segment.Id)
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<PlaybackSegmentInfo>>(segments);
+    }
+
+    /// <summary>
+    /// 列段（索引列的完整欄位）：<c>/api/recording/segments</c>、<c>/api/recording/timeline</c>
+    /// 這種「帳本／時間軸」端點用。
+    /// </summary>
+    /// <remarks>
+    /// 與 <see cref="ListAsync"/> 共用同一份查詢、對帳與排序，差別只在回傳型別——帳本要看
+    /// <c>SizeBytes</c>／<c>Sha256</c>／<c>Format</c>，時間軸要看 <c>EndUtc</c>，而
+    /// <see cref="PlaybackSegmentInfo"/> 只帶可播所需的欄位。端點仍然只認轉接器，不直接問索引。
+    /// </remarks>
+    public Task<IReadOnlyList<SegmentRecord>> ListRecordsAsync(PlaybackRangeRequest request, CancellationToken token)
+    {
+        var rows = ListRows(request, token)
+            .OrderBy(static row => row.StartUtc)
+            .ThenBy(static row => row.Id)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<SegmentRecord>>(rows);
+    }
+
+    /// <summary>共用的列段本體：查詢 → 對帳（剔除磁碟上不存在的段並標 missing）→ 只留 final。</summary>
+    private IReadOnlyList<SegmentRecord> ListRows(PlaybackRangeRequest request, CancellationToken token)
+    {
         ArgumentNullException.ThrowIfNull(request);
         token.ThrowIfCancellationRequested();
 
@@ -67,20 +103,7 @@ public sealed class HlsPlaybackSource : IPlaybackSource
             rows = _reconciler.VerifyExisting(rows).Playable;
         }
 
-        var segments = rows
-            .Where(static row => row.Status == SegmentStatus.Final)
-            .Select(row => new PlaybackSegmentInfo(
-                row.Id,
-                row.ChannelId,
-                row.Stream,
-                row.StartUtc,
-                HlsPlaylist.DurationSeconds(row),
-                LocationOf(row.Id)))
-            .OrderBy(static segment => segment.StartUtc)
-            .ThenBy(static segment => segment.Id)
-            .ToList();
-
-        return Task.FromResult<IReadOnlyList<PlaybackSegmentInfo>>(segments);
+        return rows.Where(static row => row.Status == SegmentStatus.Final).ToList();
     }
 
     /// <inheritdoc />

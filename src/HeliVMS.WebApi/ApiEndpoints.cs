@@ -1892,11 +1892,12 @@ public sealed record RecordingCapacityDrive(
         // 點下去才 404。每次查詢多幾千次 stat，遠小於回應體積本身；被標成 missing 的段之後
         // 連 stat 都不會再做（狀態已不是 final）。
         //
-        // 先走 ListPlayableByRange（只取 final）而非 ListByRange：清單只該列可播放的錄影，
-        // tmp／corrupt／retired 混進 JSON 會讓主控台顯示點不開的列，口徑與播放清單端點一致。
-        var items = reconciler
-            .VerifyExisting(segments.ListPlayableByRange(channelId, stream, fromUtc, toUtc))
-            .Playable;
+        // 可播的段一律經 IPlaybackSource（2-1e）：HlsPlaybackSource 做 final 過濾與查閱時對帳，
+        // 端點不再自己問索引——遠端與桌面的「哪些段能播」是同一份口徑。帳本要看
+        // SizeBytes／Sha256／Format，所以走轉接器的 ListRecordsAsync（與 ListAsync 同一份查詢與對帳）。
+        var items = await new HlsPlaybackSource(segments, reconciler).ListRecordsAsync(
+            new PlaybackRangeRequest(channelId, stream, fromUtc, toUtc),
+            context.RequestAborted);
         var publicItems = items.Select(static s => new SegmentListItem(
             s.Id, s.ChannelId, s.Stream, s.StartUtc, s.EndUtc, s.SizeBytes, s.DurationSec, s.Format, s.Status, s.Sha256)).ToArray();
         await context.Response.WriteAsJsonAsync(new Paged<SegmentListItem>(publicItems, publicItems.Length));
@@ -2082,10 +2083,10 @@ public sealed record RecordingCapacityDrive(
         // 只把真的還在磁碟上的 final 段寫進清單：tmp（正在寫）、corrupt、missing 一旦出現在
         // #EXTINF 序列裡，播放器會在該片請求 init/media 時吃 404 而整段卡住——清單說有、
         // 播放卻停在中間，比整段沒有錄影更難判斷。查閱時對帳同時修正索引（同上）。
-        // ListPlayableByRange 已只取 final，對帳再把檔案不存在的剔除。
-        var items = reconciler
-            .VerifyExisting(segments.ListPlayableByRange(channelId, stream, fromUtc, toUtc))
-            .Playable;
+        // 列段走 IPlaybackSource（2-1e）：HlsPlaybackSource 已含 final 過濾與查閱時對帳。
+        var items = await new HlsPlaybackSource(segments, reconciler).ListAsync(
+            new PlaybackRangeRequest(channelId, stream, fromUtc, toUtc),
+            context.RequestAborted);
         if (items.Count == 0)
         {
             await WriteError(context, StatusCodes.Status404NotFound, "此時段沒有錄影");
@@ -2094,7 +2095,7 @@ public sealed record RecordingCapacityDrive(
 
         context.Response.ContentType = HlsPlaylist.ContentType;
         context.Response.Headers.CacheControl = "private, no-cache";
-        await context.Response.WriteAsync(HlsPlaylist.Build(items));
+        await context.Response.WriteAsync(HlsPlaylist.BuildFromSource(items));
     }
 
     /// <summary>EXT-X-MAP 初始化段（ftyp＋moov）。</summary>
@@ -2224,11 +2225,12 @@ public sealed record RecordingCapacityDrive(
         var dayStart = Utc(day);
         var dayEnd = dayStart.AddSeconds(PlaybackTimeline.DaySeconds);
 
-        // 時間軸欄位＝「點得下去看得到畫面」，口徑必須與播放清單一致：先對帳再只取 final，
-        // 否則已刪掉的錄影在時間軸上仍是一整條藍 bar，點下去卻沒有片可播。
-        var segs = reconciler
-            .VerifyExisting(segments.ListPlayableByRange(channelId, stream, dayStart, dayEnd))
-            .Playable;
+        // 時間軸欄位＝「點得下去看得到畫面」，口徑必須與播放清單一致：列段走同一個轉接器
+        // （2-1e：HlsPlaybackSource 已含對帳與 final 過濾），否則已刪掉的錄影在時間軸上
+        // 仍是一整條藍 bar，點下去卻沒有片可播。時間軸需要 EndUtc，所以走 ListRecordsAsync。
+        var segs = await new HlsPlaybackSource(segments, reconciler).ListRecordsAsync(
+            new PlaybackRangeRequest(channelId, stream, dayStart, dayEnd),
+            context.RequestAborted);
         var evs = events.ListByRange(channelId, dayStart, dayEnd);
         var timeline = PlaybackTimelineBuilder.Build(segs, evs, dayStart);
         await context.Response.WriteAsJsonAsync(timeline);

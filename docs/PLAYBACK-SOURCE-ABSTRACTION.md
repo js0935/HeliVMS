@@ -165,6 +165,21 @@ int liveEdgeHoldMs = 30_000, Func<DateTime>? clock = null, byte[]? initial = nul
   `HeliVMS.App.Tests` 964/964（`SolutionCoverageTests` 在本機因未入版控的 `Tools/` 目錄而紅，
   與本次改動無關）、`HeliVMS.Storage.Tests` 相關 53/53。
 
+### 3c 宿主接線：Web 端點（2026-12-15 完成）
+
+- `ApiEndpoints` 的三個回放端點改走 `HlsPlaybackSource`（不再自己呼叫 `segments.ListPlayableByRange` ＋
+  `reconciler.VerifyExisting`）：
+  - `/api/stream/{channelId}/playlist.m3u8` → `ListAsync` → `HlsPlaylist.BuildFromSource`；
+  - `/api/recording/segments`（原始帳本，要看 `SizeBytes`／`Sha256`／`Format`）→ `ListRecordsAsync`；
+  - `/api/recording/timeline`（要看 `EndUtc`）→ `ListRecordsAsync`。
+- `HlsPlaybackSource` 內部抽 `ListRows`（查詢 → 對帳 → 只留 final），`ListAsync` 與 `ListRecordsAsync`
+  共用同一份口徑；`HlsPlaylist.BuildFromSource(IReadOnlyList<PlaybackSegmentInfo>)` 與 `Build(rows)`
+  共用同一個寫入器（**不叫 `Build` 多載**：`HlsPlaylist.Build([])` 會 CS0121 無法推斷型別）。
+- 守門：`HlsPlaylistTests.由來源段資訊建清單與索引列逐字相同`（突變：`BuildFromSource` 一律用 10 秒
+  fallback → 紅）、`HlsPlaybackSourceTests.列段紀錄保留帳本欄位且與清單同一份對帳`、
+  `PlaybackSourceSingleEntryContractTests.Web回放端點只透過HlsPlaybackSource列段`（突變：時間軸端點改回
+  `ListPlayableByRange(` → 紅）。`Api.Tests` 380/380。
+
 ## 4. 已知風險
 
 - `PlaybackWindow.xaml.cs` 約 210 KB，建構式巨大；`SourceContract.BodyOf` 在這種檔案上
