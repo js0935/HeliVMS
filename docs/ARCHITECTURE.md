@@ -1120,14 +1120,13 @@ L2 比對（人臉/車牌）置「進階·需權限」區，預設關閉（§5.1
 
 #### 11.1.1 現況與目標的差距（別把這張表當現況）
 
-上表是**目標**，不是現況。目前錄影核心跑在 `HeliVMS.App` 程序內（`RecordingScheduler` +
-`SegmentRecorder`），不是獨立服務。差距如下，避免後續有人以為已經服務化：
+上表是**目標**，不是現況。錄影核心已有獨立服務 `HeliVMS.Agent`（`RecordingWorker`，2026-12-15 起可從設定中心安裝／啟動，2-2），但**預設部署仍以桌面 App 為主**：服務沒安裝或沒啟動時，錄影仍在 `HeliVMS.App` 程序內（`RecordingScheduler` + `SegmentRecorder`）。差距如下，避免後續有人以為已經服務化：
 
 | 項目 | 目標 | 現況 |
 |---|---|---|
-| 進程分離 | 錄影核心為 Windows Service | **未做**。錄影在 WPF 程序內；關視窗會先跳「最小化／離開」選擇（`OnClosing` → `ExitChoiceWindow`），選最小化才收進匣（`Hide()`）；但登出／重開機／程序崩潰都會停錄 |
+| 進程分離 | 錄影核心為 Windows Service | **已具備（M321 服務本體 ＋ 2026-12-15 2-2 入口）**。`HeliVMS.Agent` 是獨立 Windows 服務（`UseWindowsService()`，`RecordingWorker`＋`RecordingOwnership` 租約仲裁）；設定中心「Windows 服務」卡片可**安裝／卸載／啟動／停止／查詢**（`AgentServicePlan`＋`AgentServiceControl`，需管理員；「切換誰錄」就是啟停服務）。服務執行時以優先序 2 搶下桌面（1）的租約，**關閉桌面仍繼續錄影**；服務未安裝或停止時錄影仍在 WPF 程序內，登出／重開機／崩潰會停錄（關視窗會先跳「最小化／離開」選擇，`OnClosing` → `ExitChoiceWindow`）。實機管理員驗證待操作員 |
 | 開機恢復 | 開機自啟 | **已做登入自啟**。設定頁「關於」有勾選框，寫入 `HKCU\...\CurrentVersion\Run`，命令為 `"<exe>" --tray`，開機後縮匣不跳視窗。決策邏輯在 `AutoStartService`，Registry 存取在 `RegistryAutoStartStore` |
-| 看門狗 | 崩潰自動重啟並恢復錄影 | **部分做（M320）**。崩潰只寫 `%TEMP%\helivms-crash.log`（上限 5 MB，由 `BoundedFileLog` 裁切）；而「錄影行程還在不在」改由心跳檔 + 看門狗判定（見下列），服務模式偵測到停擺會告警。**自動重啟僅在設了 `recording.watchdog.restart_exe` 時才拉起該執行檔**；未設時只告警（多數部署靠 SCM 復原／登入自啟）。進程分離未做前，桌面關閉仍會停錄 |
+| 看門狗 | 崩潰自動重啟並恢復錄影 | **部分做（M320）**。崩潰只寫 `%TEMP%\helivms-crash.log`（上限 5 MB，由 `BoundedFileLog` 裁切）；而「錄影行程還在不在」改由心跳檔 + 看門狗判定（見下列），服務模式偵測到停擺會告警。**自動重啟僅在設了 `recording.watchdog.restart_exe` 時才拉起該執行檔**；未設時只告警（多數部署靠 SCM 復原／登入自啟）。服務未啟動時桌面關閉仍會停錄（2-2：設定中心可安裝／啟動服務，由服務接管錄影） |
 | 心跳檔 | 錄影行程定期留心跳，外部可判存活 | **已做（M320）**。`RecordingHeartbeat`（`HeliVMS.Storage`）寫 `<資料根目錄>\recording.heartbeat`（原子替換：先寫 `.tmp` 再覆蓋，避免讀到寫一半的內容），內容為 `{UpdatedUtc, ProcessId, ActiveChannels}`。**由排程器每輪調和成功後寫一次**（`RecordingScheduler.WriteHeartbeat`，桌面與 Headless Agent 共用同一程式碼路徑，故不會漏寫），只在整輪成功後寫——每輪都擲例外不會被誤判成健康。刻意**不寫資料庫**：資料庫被鎖住（正是最需要告警的卡住）時仍寫得出來，且不連資料庫的輕量監看程式也讀得到。寫入失敗一律吞掉（只是維運訊號，不該讓錄影停擺） |
 | 停擺告警 | 行程卡死／崩潰要通知 | **已做（M320）**。`RecordingWatchdogMonitor`（`HeliVMS.Recording`）每分鐘讀心跳：超過 2 分鐘沒更新為 Stale、檔案不存在為 Missing（區分「從未啟動」與「曾啟動後停住」）。**只在狀態轉折時動作**：由正常轉異常寫一筆 `recording.watchdog` 稽核並（選配）重啟，轉回正常寫 `recording.watchdog_recovered`——每輪都寫會讓一台真掛掉的機器每分鐘灌一筆、把故障淹掉。判定（`RecordingWatchdog.Evaluate`）與副作用（Monitor）分離，可用「寫一個心跳檔、把時鐘往前撥」直接測。Headless Agent 以 `WatchdogWorker` 每分鐘驅動 |
 | 停滯可見 | 錄影失敗要告警 | **已做**。`SegmentRecorder` 連續 3 段失敗時觸發 `RecordingStalled`，`RecordingScheduler` 寫 `recording.stalled` 稽核。這條是必要的：ffmpeg 連不上時 `IsRecording` 仍為 true、稽核也已寫過 `recording.start`，沒有它則「攝影機離線」與「正常錄影」長得一模一樣。**延後收尾不算失敗**（`SegmentOutcome.FinalizeDeferred`：檔案被回放端鎖住、已保留暫存段並在背景完成）——它不累加連續失敗，否則一台正常錄影的機器每次有人回放最新一段就會發一次假告警，而螢幕上的 REC 一直亮著、三段檔案也都在 |
