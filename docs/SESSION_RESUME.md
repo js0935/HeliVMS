@@ -4625,3 +4625,25 @@ gh run list -L 3              # 預期全部 success
      （執行中的 App 鎖著 bin，未強殺）；沒有行為變更，所以沒有新增測試——既有的 loopback 會話測試
      就是這次重構的回歸網。
 
+143. **連續錄影的預設診斷檔也要有上限：17 小時 874 KB／11,531 行（2026-12-15）**。
+     `ContinuousSegmentRecorder.DefaultLog` 是 `File.AppendAllText`，沒有任何上限，而註解還寫著
+     「一天一行也不會超過幾百 KB」——實測 12-14 18:55 到 12-15 11:27（約 17 小時）已經 874 KB、
+     11,531 行，因為 11 路正常錄影每次換段就寫「新檔／本輪結束／開始」，一台拔線的相機
+     每 5–60 秒再寫 2–4 行；一次長時間斷線可以把它推到幾十 MB。其他 `%TEMP%\helivms-*.log`
+     （live／qctek playback／merge／whep）都停在 512 KB，只有這一支沒有。
+     現在 `DefaultLog` 走 `BoundedFileLog.Append`、上限 `DefaultLogMaxBytes`＝512 KB，保留尾巴；
+     `BoundedFileLog` 自己吞 IO 例外，外層仍吞其餘例外，所以「診斷寫不進去」永遠不會影響錄影。
+     驗證：`HeliVMS.Recording.Tests` 488/488 綠（含新增 `預設診斷日誌有大小上限`）；
+     突變：把 `AppendLog` 改回 `File.AppendAllText` → 測試紅（606,027 bytes），還原後綠。
+     部署後第一個寫入就會把現有 874 KB 的檔案裁到 512 KB 以內。
+
+144. **E1 之後的真實行程驗收：重啟到 HEAD、握手回新時刻、回放基線 3/3（2026-12-15）**。
+     把執行中的 App 換成 HEAD 建置（`735ca69`，建置 11:24:43、啟動 11:24:47，PID 6968），
+     `python scripts\qcc-playback-probe.py --host 127.0.0.1 --port 5171 --build` 回
+     `OK 0.1.0 2026-12-15T03:24:43Z 2026-12-15T03:24:47Z`——`NemoConnection` 重構在真實行程裡
+     沒有改變握手行為。回放基線（`--latest --seek-ms -3000 --channels 1,2,3 --seconds 15`）：
+     3/3 OK、首格 1.23／1.75／1.27 秒、15.6／5.4／15.5 fps、`NO DATA` 0；攝影機03 的 5.4 fps
+     與重啟前一致（是那台相機自己的輸出，不是本輪回歸）。
+     本機索引：今天 `corrupt`＝0、`final` 436 段（11 路；攝影機01／05 仍不通）；CI 三輪
+     （`9243a82`／`18a87df`／`735ca69`）皆 success。
+

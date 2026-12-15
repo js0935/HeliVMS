@@ -802,6 +802,33 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         await recorder.StopAsync();
     }
 
+    [Fact]
+    public void 預設診斷日誌有大小上限()
+    {
+        // 2026-12-15 本機實測：這個檔案 17 小時長到 874 KB（11,531 行），而其他
+        // %TEMP%\helivms-*.log 都停在 512 KB。一台相機拔線時每 5–60 秒寫 2–4 行，
+        // 一個月可以到幾十 MB——診斷檔不該是那個樣子。
+        var path = Path.Combine(Path.GetTempPath(), $"helivms-continuous-{Guid.NewGuid():N}.log");
+        try
+        {
+            // 100 bytes 一行 × 6,000 行 ＝ 600 KB，已超過上限。
+            var old = string.Concat(Enumerable.Repeat(new string('x', 99) + Environment.NewLine, 6_000));
+            File.WriteAllText(path, old);
+
+            ContinuousSegmentRecorder.AppendLog(path, "最後一行");
+
+            var length = new FileInfo(path).Length;
+            Assert.True(
+                length <= ContinuousSegmentRecorder.DefaultLogMaxBytes,
+                $"預設日誌沒有上限：{length} bytes");
+            Assert.Contains("最後一行", File.ReadAllText(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static List<string> Logged(List<string> log, string needle)
     {
         lock (log)

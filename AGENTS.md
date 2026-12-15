@@ -237,6 +237,12 @@ Notes that will save you time:
   的取捨。Guard by `啟動慢的相機在逾時之前就開始寫檔不會被收掉` and
   `退避上限是一分鐘所以相機恢復後不會等五分鐘`（皆突變驗證：改回 90 秒 → 第 100 秒出現第二個
   行程；改回 5 分鐘 → 預期 00:01:00、實際 00:05:00）。
+  **它的診斷檔也要有上限。** `DefaultLog` 原本是 `File.AppendAllText`，`helivms-continuous.log`
+  17 小時長到 874 KB／11,531 行（11 路正常錄影，加一台拔線的相機每 5–60 秒寫 2–4 行），而其他
+  `%TEMP%\helivms-*.log` 都停在 512 KB；一次長時間斷線可以把它推到幾十 MB。現在走
+  `BoundedFileLog.Append`（`DefaultLogMaxBytes`＝512 KB，保留尾巴），寫入失敗仍然不影響錄影
+  （`BoundedFileLog` 自己吞 IO 例外，外層再吞其餘）。Guarded by `預設診斷日誌有大小上限`
+  （突變：改回 `File.AppendAllText` → 檔案 606,027 bytes，紅）。
 - **Recover `.tmp` segments before purging them.** `TemporarySegmentRecovery` runs as
   the first step of `RetentionCoordinator.Run`; with the order flipped, the stale-tmp
   purge deletes the very files the recovery was about to rescue. Guarded by

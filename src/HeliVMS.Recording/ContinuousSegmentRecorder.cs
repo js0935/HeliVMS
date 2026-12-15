@@ -926,29 +926,37 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
     }
 
+    /// <summary>預設診斷日誌的大小上限（與其他 <c>%TEMP%\helivms-*.log</c> 相同）。</summary>
+    internal const long DefaultLogMaxBytes = 512 * 1024;
+
     /// <summary>
     /// 預設診斷輸出：<c>%TEMP%\helivms-continuous.log</c>。
     /// </summary>
     /// <remarks>
     /// 這個錄影器沒有 UI，出錯時（索引寫不進去、改名被鎖、行程提前結束）只能靠這一條線索。
-    /// 一天一行也不會超過幾百 KB；實測「大部分頻道沒有索引列」時，就是靠它一眼看出
-    /// 「新檔 → 索引 #」根本沒印出來。
+    /// 實測「大部分頻道沒有索引列」時，就是靠它一眼看出「新檔 → 索引 #」根本沒印出來。
+    /// 但它不是「一天一行」：2026-12-15 本機量到 17 小時 11,531 行、874 KB，一台相機
+    /// 拔線時每 5–60 秒就寫 2–4 行。其餘 <c>%TEMP%\helivms-*.log</c> 都停在 512 KB；
+    /// 沒有上限的診斷檔最後會變成幾十 MB，而真正需要的只有最近的尾巴。
     /// </remarks>
     private static void DefaultLog(string line)
     {
         try
         {
-            var path = Path.Combine(Path.GetTempPath(), "helivms-continuous.log");
-            File.AppendAllText(
-                path,
-                $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}",
-                System.Text.Encoding.UTF8);
+            AppendLog(Path.Combine(Path.GetTempPath(), "helivms-continuous.log"), line);
         }
         catch (Exception)
         {
             // 診斷寫不進去不能影響錄影。
         }
     }
+
+    /// <summary>把一行寫進有上限的診斷檔（測試直接呼叫以釘住上限）。</summary>
+    internal static void AppendLog(string path, string line)
+        => BoundedFileLog.Append(
+            path,
+            $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}",
+            DefaultLogMaxBytes);
 
     /// <summary>
     /// 連續失敗的退避時間：<see cref="BaseRetryDelay"/> 起指數成長，到
