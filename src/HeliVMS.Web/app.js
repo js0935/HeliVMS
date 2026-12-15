@@ -155,6 +155,24 @@ const snapshotViewer = createLiveViewer({ apiRaw, t });
 let liveCells = [];
 
 /**
+ * 即時監看的聲音開關。預設靜音：多格監看（最多 25 格）同時出聲只會互相蓋掉，
+ * 而瀏覽器的自動播放政策也要求使用者手勢才能出聲——所以由工具列的「聲音」鈕開。
+ */
+let liveSoundOn = false;
+
+/** 套用聲音開關到所有即時畫面（格線與截圖頁）；按鈕的 aria-pressed 跟著更新。 */
+function setLiveSound(on) {
+  liveSoundOn = Boolean(on);
+  const muted = !liveSoundOn;
+  for (const { video } of liveCells) video.muted = muted;
+  const snap = $('snap-video');
+  if (snap) snap.muted = muted;
+  // 不把這顆鈕取成區域變數：i18n 契約測試會把「腳本取用的元素」視為由腳本擁有，
+  // 因而不准它掛 data-i18n——而這顆鈕的文字是翻譯管的，狀態才是腳本管的。
+  $('live-sound')?.setAttribute('aria-pressed', String(liveSoundOn));
+}
+
+/**
  * 懸浮 PTZ 的狀態。一次只開一格：ONVIF ContinuousMove 是速度命令，同時讓兩台轉
  * 是安全事故，而不是「多工方便」。profile 按頻道快取，ONVIF 探索很慢且結果不變。
  */
@@ -359,6 +377,10 @@ async function openLiveView() {
     return { channelId, video, label, viewer: createLiveViewer({ apiRaw, t }) };
   });
 
+  // 新格子的 <video> 是 muted 的（HTML 屬性）；聲音鈕開著時要立刻解除，
+  // 否則每次換版面都得再按一次「聲音」。
+  setLiveSound(liveSoundOn);
+
   const results = await Promise.all(
     liveCells.map(({ viewer, channelId, video, label }) =>
       viewer.open(channelId, video, (text) => {
@@ -428,6 +450,8 @@ async function openSnapshotView(event) {
   const started = await snapshotViewer.open(channelId, $('snap-video'), (text) => {
     $('snap-msg').textContent = text;
   });
+  // 截圖頁的 <video> 也是 muted 的；聲音鈕的狀態要套過來。
+  setLiveSound(liveSoundOn);
   $('snap-meta').textContent = started
     ? t('live.viewerCount', { channel: channelId, viewers: 1 })
     : '';
@@ -1983,6 +2007,7 @@ function wire() {
   showTab('live');
 
   $('live-stop').addEventListener('click', stopLiveView);
+  $('live-sound').addEventListener('click', () => setLiveSound(!liveSoundOn));
   releaseLiveSessionsOnUnload();
   // 版面按鈕同時是開播與分頁：不同格數回到第一批，同一格數換下一批。
   // 用按鈕而不是 select，是因為再選一次相同的值不會觸發 change。

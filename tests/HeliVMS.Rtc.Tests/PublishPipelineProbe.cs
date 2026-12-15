@@ -17,12 +17,16 @@ internal static class PublishPipelineProbe
 {
     private static readonly Lazy<bool> Ffmpeg = new(DetectFfmpeg, isThreadSafe: true);
     private static readonly Lazy<bool> X264 = new(DetectLibx264, isThreadSafe: true);
+    private static readonly Lazy<bool> Opus = new(DetectLibopus, isThreadSafe: true);
 
     /// <summary>ffmpeg 可否啟動。</summary>
     internal static bool FfmpegAvailable => Ffmpeg.Value;
 
     /// <summary>這個 ffmpeg 是否帶 <c>libx264</c>（H.264 編碼器的必要條件）。</summary>
     internal static bool Libx264Available => X264.Value;
+
+    /// <summary>這個 ffmpeg 是否帶 <c>libopus</c>（WHEP 音訊的必要條件）。</summary>
+    internal static bool LibopusAvailable => Opus.Value;
 
     internal static Process StartProbe(params string[] probeArgs)
     {
@@ -57,12 +61,24 @@ internal static class PublishPipelineProbe
     {
         if (!FfmpegAvailable) return false;
 
+        return DetectEncoder("libx264");
+    }
+
+    private static bool DetectLibopus()
+    {
+        if (!FfmpegAvailable) return false;
+
+        return DetectEncoder("libopus");
+    }
+
+    private static bool DetectEncoder(string encoder)
+    {
         try
         {
             using var probe = StartProbe("-hide_banner", "-loglevel", "error", "-encoders");
             var encoders = probe.StandardOutput.ReadToEnd();
             probe.WaitForExit(20_000);
-            return encoders.Contains("libx264", StringComparison.Ordinal);
+            return encoders.Contains(encoder, StringComparison.Ordinal);
         }
         catch (Win32Exception)
         {

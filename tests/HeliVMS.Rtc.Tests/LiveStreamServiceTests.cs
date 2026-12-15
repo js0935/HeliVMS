@@ -33,6 +33,10 @@ public class LiveStreamServiceTests
 
         public void Forward(RtpHeader header, ReadOnlySpan<byte> payload) => Forwarded++;
 
+        public void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload) => AudioForwarded++;
+
+        public int AudioForwarded { get; private set; }
+
         public void Close(string reason)
         {
             Closed = true;
@@ -374,6 +378,30 @@ public async Task 關到不存在的會話回傳null()
 
         Assert.Equal(1, peerA.Forwarded);
         Assert.Equal(0, peerB.Forwarded);
+    }
+
+    /// <summary>
+    /// 音訊轉送走自己的入口：只送給該通道的觀看者，而且不碰視訊計數
+    /// （混在一起時「有畫面沒有聲音」與「有聲音沒有畫面」就分不出來了）。
+    /// </summary>
+    [Fact]
+    public async Task 音訊轉送只送給該通道的觀看者()
+    {
+        var store = new WhepSessionStore();
+        var starter = new RecordingStarter();
+        await using var live = new LiveStreamService(new WhepOptions(), store, starter.Start);
+
+        var peerA = new FakePeer();
+        var peerB = new FakePeer();
+        await live.OpenAsync(Source(7), Offer(), () => peerA, default);
+        await live.OpenAsync(Source(8), Offer(), () => peerB, default);
+
+        var header = new RtpHeader(1, 2, false, LiveEncodeOptions.AudioPayloadType, 3, 12, 2);
+        live.ForwardAudio(7, header, new byte[] { 0xF8, 0xFF, 0xFE });
+
+        Assert.Equal(1, peerA.AudioForwarded);
+        Assert.Equal(0, peerA.Forwarded);
+        Assert.Equal(0, peerB.AudioForwarded);
     }
 
     [Fact]

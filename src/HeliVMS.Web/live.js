@@ -168,6 +168,10 @@ export function createLiveViewer({ apiRaw, t }) {
     // 「Failed to set remote answer sdp: Incompatible receive direction」拒絕 answer，
     // 連線根本建立不起來（C# loopback 用的是 recvonly，所以只有真實瀏覽器會踩到）。
     peer.addTransceiver('video', { direction: 'recvonly' });
+    // 音訊（Opus）：伺服器只在 offer 帶 audio m-line 時才會協商音軌（見 WhepPeer）；
+    // 舊版伺服器沒有音訊軌時這條會被拒絕成 m=audio 0，視訊照常——所以可以無條件加。
+    // 聲音預設是靜音的（多格監看同時出聲會互相蓋掉），由工具列的「聲音」鈕開關。
+    peer.addTransceiver('audio', { direction: 'recvonly' });
     video.srcObject = new MediaStream();
 
     peer.ontrack = (ev) => {

@@ -167,7 +167,16 @@ HeliVMS.Rtc（新增專案）
 
 - 不做 16/25/32 分割的完整多分割布局（§17.1），本里程碑先交付單路即時串流。
 - 不做 PTZ 下推（§17.4）、數位放大（§17.3）、快照（§8.4）。
-- 不做音訊轉送（攝影機音軌編碼多樣，會讓 Safari 相容性複雜化；先純視訊）。
+- ~~不做音訊轉送~~ **已於 1-5 補上（Opus）**：publisher 對有音軌的攝影機加第二個 RTP 輸出
+  （`-map 0:a:0 -vn -c:a libopus -b:a 64k -application lowdelay -frame_duration 20 -ar 48000 -ac 2
+  -f rtp -payload_type 97`，見 `LiveEncodeOptions.BuildAudioOutputArguments`），第二條
+  `RtpIngest` 用 payload type 97 收，`WhepPeer` 只在 offer 帶 `m=audio` 時才加 Opus 音訊軌
+  （RFC 3264：answer 的 m-line 數量必須與 offer 一致，多出來會讓舊 SPA 拒絕整份 answer）。
+  沒有麥克風的頻道由 `AudioPresenceProbe`（ffprobe DESCRIBE，不建立媒體工作階段）先問過再
+  決定要不要開第二個輸出——沒有音軌卻帶 `-map 0:a:0` 時 ffmpeg 會以「Output file does not
+  contain any stream」整個結束（連視訊都沒了），寫成 `0:a:0?` 也一樣。SPA 在 offer 加
+  `addTransceiver('audio', recvonly)`，聲音預設靜音、由工具列「聲音」鈕（`#live-sound`，
+  `aria-pressed`）開關；多格同時出聲會互相蓋掉，而自動播放政策也要求手勢。
 - **不架設 TURN 伺服器**，但支援設定它（見 §3.1）：M244 交付的是「能不能指到 TURN」，
   伺服器本身屬於部署項目（coturn 等），不進這個 repo。沒有 TURN 且沒有 `PUBLIC_HOST`
   時，對稱 NAT 環境會連不上，此限制須在 UI 與文件明說。

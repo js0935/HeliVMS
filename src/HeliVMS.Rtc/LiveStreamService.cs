@@ -15,6 +15,10 @@ namespace HeliVMS.Rtc;
 /// 收到但被丟棄的非本串流封包數（實測是別條通道的 RTCP 落到 port + 1，見 <see cref="RtpIngest"/>）。
 /// 既不算收包也不算漏包；它回答的是「這個埠上是不是還有別人在講話」。
 /// </param>
+/// <param name="AudioPackets">
+/// 音訊 ingest 收到的封包數（Opus）。沒有音軌的攝影機永遠是 0；
+/// 這個數字不長而畫面正常＝這條通道本來就沒有麥克風。
+/// </param>
 public readonly record struct ChannelLiveStatus(
     int ChannelId,
     PublisherState Publisher,
@@ -22,7 +26,8 @@ public readonly record struct ChannelLiveStatus(
     long PacketsReceived,
     long PacketsMissed,
     string? Problem,
-    long PacketsForeign = 0);
+    long PacketsForeign = 0,
+    long AudioPackets = 0);
 
 /// <summary>某通道目前的即時狀態查詢結果。</summary>
 /// <param name="ChannelId">通道 ID。</param>
@@ -121,7 +126,7 @@ public sealed class LiveStreamService : IAsyncDisposable
             var runtime = _channels.GetOrAdd(
                 source.ChannelId,
                 // 傳入同一個 clock：runtime 的閒置回收要能和 Attach/Detach 記下的時間基準比較。
-                id => new ChannelRuntime(id, _options, Forward, _clock));
+                id => new ChannelRuntime(id, _options, Forward, _clock, ForwardAudio));
 
             await runtime.EnsurePublisherAsync(source, _publisherStarter, token).ConfigureAwait(false);
 
@@ -179,6 +184,32 @@ public sealed class LiveStreamService : IAsyncDisposable
     }
 
     /// <summary>
+    /// 轉送一個音訊 RTP 封包（Opus）給所有正在看這條通道的人。
+    /// </summary>
+    /// <remarks>
+    /// 與視訊分開的入口，而不是在 <see cref="Forward"/> 裡依 payload type 分流：兩條路各自
+    /// 對應到 peer 的不同 m-line，混在一起以後「哪一條在送」就只能靠猜，而送錯 m-line
+    /// 的症狀是瀏覽器有畫面沒有聲音（反過來也一樣）。
+    /// </remarks>
+    public void ForwardAudio(int channelId, RtpHeader header, ReadOnlyMemory<byte> payload)
+    {
+        if (_sessions.CountFor(channelId) == 0) return;
+
+        foreach (var session in _sessions.ListFor(channelId))
+        {
+            session.Touch(_clock());
+            try
+            {
+                session.Peer.ForwardAudio(header, payload.Span);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // 這一位觀看者的連線已死。已在別處被移除時不需動作。
+            }
+        }
+    }
+
+    /// <summary>
     /// 關閉一個觀看會話。
     /// <para>
     /// 回傳被關掉的那個會話（而不是單純的 bool）：呼叫端需要它的 <c>ChannelId</c> 才能寫稽核。
@@ -227,7 +258,8 @@ public sealed class LiveStreamService : IAsyncDisposable
             runtime.PacketsReceived,
             runtime.PacketsMissed,
             runtime.Problem,
-            runtime.PacketsForeign);
+            runtime.PacketsForeign,
+            runtime.AudioPacketsReceived);
     }
 
     /// <summary>

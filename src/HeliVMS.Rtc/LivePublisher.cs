@@ -34,6 +34,7 @@ public sealed class LivePublisher : IAsyncDisposable
     private readonly WhepOptions _options;
     private readonly LiveEncodeOptions _encode;
     private readonly Func<string, CancellationToken, Task<FfmpegEncoderStatus>>? _probeEncoder;
+    private readonly Func<string, bool>? _probeAudio;
     private readonly RedactingErrorBuffer _stderr = new();
     private readonly FfmpegProcessRegistry _registry;
     private Process? _process;
@@ -52,17 +53,32 @@ public sealed class LivePublisher : IAsyncDisposable
     /// <param name="registry">
     /// 行程登錄表（§13-2）；傳 <c>null</c> 時使用全域 <see cref="FfmpegProcessRegistry.Shared"/>。
     /// </param>
+    /// <param name="probeAudio">
+    /// 「這條 RTSP 有沒有音軌」的探測；傳 <c>null</c> 時走 <see cref="AudioPresenceProbe.HasAudio"/>。
+    /// 測試注入假探測，才不會為了測參數組裝而真的去連攝影機。
+    /// </param>
     public LivePublisher(
         WhepOptions options,
         LiveEncodeOptions encode,
         Func<string, CancellationToken, Task<FfmpegEncoderStatus>>? probeEncoder = null,
-        FfmpegProcessRegistry? registry = null)
+        FfmpegProcessRegistry? registry = null,
+        Func<string, bool>? probeAudio = null)
     {
         _options = options;
         _encode = encode;
         _probeEncoder = probeEncoder;
         _registry = registry ?? FfmpegProcessRegistry.Shared;
+        _probeAudio = probeAudio;
     }
+
+    /// <summary>
+    /// 音訊 RTP 目標（loopback）；<c>null</c> 表示這條通道不送音訊。
+    /// </summary>
+    /// <remarks>
+    /// 由 <see cref="ChannelRuntime"/> 在啟動前設定。設了也不代表一定會送——<see cref="Start"/>
+    /// 會先探測攝影機有沒有音軌，沒有就不開第二個輸出（見 <see cref="AudioPresenceProbe"/>）。
+    /// </remarks>
+    public IPEndPoint? AudioTarget { get; set; }
 
     /// <summary>目前狀態。</summary>
     public PublisherState State { get; private set; } = PublisherState.Stopped;
@@ -97,6 +113,13 @@ public sealed class LivePublisher : IAsyncDisposable
 
         var target = $"rtp://{rtpTarget.Address}:{rtpTarget.Port}";
 
+        // 有音訊目標、而且攝影機真的有音軌，才開第二個 RTP 輸出。
+        // 沒有音軌卻帶上第二個輸出時 ffmpeg 會整個結束（連視訊都沒了），所以順序是
+        // 「先探測、再組參數」，不是「組了參數再讓 ffmpeg 自己決定」。
+        var audioTarget = AudioTarget is { } audio && HasAudio(rtspUrl)
+            ? $"rtp://{audio.Address}:{audio.Port}"
+            : null;
+
         var psi = new ProcessStartInfo
         {
             FileName = _options.FfmpegPath,
@@ -105,7 +128,7 @@ public sealed class LivePublisher : IAsyncDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var arg in _encode.BuildArguments(rtspUrl, target))
+        foreach (var arg in _encode.BuildArguments(rtspUrl, target, audioTarget))
         {
             psi.ArgumentList.Add(arg);
         }
@@ -178,6 +201,17 @@ public sealed class LivePublisher : IAsyncDisposable
     public void MarkStreaming()
     {
         if (State == PublisherState.Starting) State = PublisherState.Streaming;
+    }
+
+    /// <summary>探測這條 RTSP 有沒有音軌；探測失敗一律當成沒有（退回純視訊）。</summary>
+    private bool HasAudio(string rtspUrl)
+    {
+        if (_probeAudio is not null)
+        {
+            return _probeAudio(rtspUrl);
+        }
+
+        return AudioPresenceProbe.HasAudio(_options.FfmpegPath, rtspUrl);
     }
 
     /// <summary>

@@ -24,6 +24,9 @@ public interface IWhepPeer : IDisposable
     /// <summary>把攝影機來的一個 RTP 封包轉給瀏覽器（不解碼）。</summary>
     void Forward(RtpHeader header, ReadOnlySpan<byte> payload);
 
+    /// <summary>把音訊 RTP 封包轉給瀏覽器；尚未協商出音訊時（對端沒要）應為 no-op。</summary>
+    void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload);
+
     /// <summary>關閉連線並釋放底層資源。</summary>
     void Close(string reason);
 
@@ -64,6 +67,16 @@ public sealed class WhepPeer : IWhepPeer
     /// 所以不會有「用常數送出去」的窗口。
     /// </remarks>
     public int VideoPayloadType { get; private set; } = LiveEncodeOptions.PayloadType;
+
+    /// <summary>
+    /// 這一條會話<b>協商到的</b>音訊 payload type；<c>0</c> 表示瀏覽器沒有要音訊
+    /// （answer 裡 <c>m=audio 0</c> 或根本沒有音訊 m-line），此時 <see cref="ForwardAudio"/> 不送。
+    /// </summary>
+    /// <remarks>
+    /// 不能退回一個預設編號：瀏覽器沒要求音訊時，送過去的封包會被丟棄或當成未知格式；
+    /// 而 <c>m=audio</c> 被拒絕的會話（舊版 SPA、或只要求視訊的用戶端）不該因此讓視訊也壞掉。
+    /// </remarks>
+    public int AudioPayloadType { get; private set; }
 
     public WhepPeer(WhepOptions options)
     {
@@ -120,6 +133,23 @@ public sealed class WhepPeer : IWhepPeer
         var track = new MediaStreamTrack(SDPMediaTypesEnum.video, false, [new SDPAudioVideoMediaFormat(WhepCodec.H264)]);
         _pc.addTrack(track);
         _pc.SetMediaStreamStatus(SDPMediaTypesEnum.video, MediaStreamStatusEnum.SendOnly);
+
+        // 音訊軌不在這裡加：offer 裡沒有 audio m-line 的用戶端（舊版 SPA）若收到一份多出
+        // m=audio 的 answer，RFC 3264 要求 answer 的 m-line 數量與 offer 一致——瀏覽器會直接
+        // 拒絕整份 answer（連視訊都連不上）。所以等看到 offer 再決定要不要加（見 NegotiateAsync）。
+    }
+
+    /// <summary>只在 offer 有 audio m-line 時才把音訊軌加進連線。</summary>
+    private void AddAudioTrackIfOffered(string offerSdp)
+    {
+        if (!WhepPayloadType.OffersMedia(offerSdp, "audio"))
+        {
+            return;
+        }
+
+        var audioTrack = new MediaStreamTrack(SDPMediaTypesEnum.audio, false, [new SDPAudioVideoMediaFormat(WhepCodec.Opus)]);
+        _pc.addTrack(audioTrack);
+        _pc.SetMediaStreamStatus(SDPMediaTypesEnum.audio, MediaStreamStatusEnum.SendOnly);
     }
 
     /// <inheritdoc />
@@ -189,6 +219,9 @@ public sealed class WhepPeer : IWhepPeer
                 $"offer 過大（{offerSdp.Length} bytes，上限 {WhepLimits.MaxOfferBytes}）");
         }
 
+        // 先看 offer 有沒有要音訊，再決定要不要把音訊軌加進連線（見 AddAudioTrackIfOffered）。
+        AddAudioTrackIfOffered(offerSdp);
+
         SetDescriptionResultEnum result;
         try
         {
@@ -219,7 +252,7 @@ public sealed class WhepPeer : IWhepPeer
         // ICE 候選必須收完才能給瀏覽器：本專案刻意不做 trickle（無 PATCH 端點），
         // 所以答案裡若缺候選，瀏覽器永遠選不到路徑。
         var local = _pc.currentLocalDescription.sdp;
-        if (local.Media.Count == 0 || local.Media[0].IceCandidates.Count == 0)
+        if (local.Media.Count == 0 || !local.Media.Any(media => (media.IceCandidates?.Count ?? 0) > 0))
         {
             throw new WhepNegotiationException("ICE 候選收集為空：請檢查 HELIVMS_WHEP_STUN 與網路防火牆設定。");
         }
@@ -231,6 +264,9 @@ public sealed class WhepPeer : IWhepPeer
         // 於是它把 H.264 位元流交給 VP8 解碼器——連得上、一張都解不出來。
         // 這裡把真正協商到的編號記下來，Forward 之後照它送。
         VideoPayloadType = WhepPayloadType.FromAnswerSdp(answerSdp) ?? LiveEncodeOptions.PayloadType;
+
+        // 音訊同樣由對端決定編號；m=audio 0 或沒有音訊 m-line 時為 null → 0（不送音訊）。
+        AudioPayloadType = WhepPayloadType.FromAnswerSdp(answerSdp, "audio", WhepCodec.OpusName) ?? 0;
 
         // 有設定對外位址就改寫 host 候選。改寫不到時要明確報錯：靜默回一個仍然只有內網位址的
         // answer，維運只會看到「設定了還是不行」，而真正的原因是設定值沒被套用。
@@ -267,6 +303,22 @@ public sealed class WhepPeer : IWhepPeer
             // 必須是**協商到的**編號（見 VideoPayloadType）：寫死成我們的常數 96 時，
             // 瀏覽器會照它自己 offer 的對應把位元流交給另一個解碼器，症狀是連得上、沒有畫面。
             VideoPayloadType,
+            header.SequenceNumber);
+    }
+
+    /// <summary>
+    /// 把音訊 RTP 封包轉給瀏覽器。尚未協商出音訊（<see cref="AudioPayloadType"/> 為 0）時不送。
+    /// </summary>
+    public void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload)
+    {
+        if (_disposed || AudioPayloadType == 0) return;
+
+        _pc.SendRtpRaw(
+            SDPMediaTypesEnum.audio,
+            payload.ToArray(),
+            header.Timestamp,
+            header.MarkerBit ? 1 : 0,
+            AudioPayloadType,
             header.SequenceNumber);
     }
 
@@ -332,4 +384,25 @@ public static class WhepCodec
         LiveEncodeOptions.PayloadType,
         90000,
         "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f");
+
+    /// <summary>Opus 在 SDP 裡的編碼名稱（小寫，RFC 7587）。</summary>
+    public const string OpusName = "opus";
+
+    /// <summary>我們自己 offer 用的 Opus 動態 payload type（對端協商後以 answer 的編號為準）。</summary>
+    public const int OpusPayloadType = 111;
+
+    /// <summary>
+    /// Opus：48 kHz、立體聲（<c>opus/48000/2</c>）。
+    /// <para>
+    /// 為什麼是 Opus：Chrome／Safari／Firefox 的 WebRTC 都強制支援它，而且是唯一
+    /// 不需要轉碼授權的選擇。ffmpeg 的 publisher 用 <c>libopus -ar 48000 -ac 2</c>
+    /// 產生同一個格式，SIPSorcery 才能把它當成同一個 RTP 串流轉送（不解碼）。
+    /// </para>
+    /// </summary>
+    public static AudioFormat Opus { get; } = new(
+        OpusPayloadType,
+        OpusName,
+        48000,
+        2,
+        parameters: null);
 }

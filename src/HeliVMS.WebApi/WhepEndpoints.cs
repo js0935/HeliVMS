@@ -208,6 +208,11 @@ public static class WhepEndpoints
             // 但「packetsMissed 以前為什麼會有三萬多」的答案就在這裡（見 RtpIngest 的說明）。
             packetsForeign = status.PacketsForeign,
 
+            // 音訊（Opus）ingest 收到的封包數。一直是 0 而畫面正常＝這條攝影機沒有麥克風，
+            // 不是 WHEP 音軌壞了——這兩件事在畫面上看起來一樣（聽不到聲音）。
+            audioPackets = status.AudioPackets,
+            audioCodec = "OPUS",
+
             // 出錯時要說得出原因；遮蔽憑證由 publisher 自己負責。
             problem = status.Problem,
 

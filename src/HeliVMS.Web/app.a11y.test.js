@@ -85,6 +85,15 @@ describe('keyboard accessibility', () => {
     expect(appSource).toMatch(/btn\.setAttribute\('aria-pressed', String\(active\)\)/);
   });
 
+  it('exposes the live sound toggle as a labeled, pressed button', () => {
+    // 音訊（Opus）預設靜音：多格同時出聲只會互相蓋掉，而自動播放政策也要求手勢。
+    // 這顆鈕是唯一的開關，所以要看得出它按了沒有（aria-pressed），也要有譯文。
+    expect(tagFor('live-sound'), 'live-sound').toMatch(/aria-pressed="(true|false)"/);
+    expect(tagFor('live-sound'), 'live-sound').toMatch(/data-i18n="action\.sound"/);
+    expect(appSource).toMatch(/\$\('live-sound'\)\.addEventListener\('click'/);
+    expect(appSource).toMatch(/video\.muted = muted/);
+  });
+
   it('登入表單住在獨立頁面，主介面未通過憑證前不出現', () => {
     // 舊版把金鑰與登入表單塞進頂列 <details>，未登入時主介面仍整頁亮著。
     // 現在是兩個 HTML：登入頁一載入就看得見，主介面則保持 hidden 直到 hasAccess() 通過。

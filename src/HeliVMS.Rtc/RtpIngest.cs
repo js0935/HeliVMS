@@ -21,6 +21,7 @@ public sealed class RtpIngest : IAsyncDisposable
     private readonly UdpClient _udp;
     private readonly CancellationTokenSource _stopping = new();
     private readonly IPEndPoint _target;
+    private readonly byte _expectedPayloadType;
     private Task? _pump;
 
     /// <summary>
@@ -49,8 +50,13 @@ public sealed class RtpIngest : IAsyncDisposable
     internal const int ReceiveBufferBytes = 1024 * 1024;
 
     /// <summary>綁定 loopback 的隨機可用埠。</summary>
-    public RtpIngest()
+    /// <param name="expectedPayloadType">
+    /// 只收這個 RTP payload type 的封包。預設是視訊（96）；音訊 ingest 傳
+    /// <see cref="LiveEncodeOptions.AudioPayloadType"/>（97），兩條才不會互吃對方的封包。
+    /// </param>
+    public RtpIngest(byte expectedPayloadType = LiveEncodeOptions.PayloadType)
     {
+        _expectedPayloadType = expectedPayloadType;
         // 刻意自己建 socket 再 bind：ReceiveBufferSize 必須在資料進來之前設定，
         // 而 UdpClient(IPEndPoint) 的建構子會先把 socket 綁好。
         _udp = new UdpClient(AddressFamily.InterNetwork);
@@ -162,7 +168,7 @@ public sealed class RtpIngest : IAsyncDisposable
             // 它的「SSRC」欄位是 NTP 秒數高位（每秒加一）。
             // 實測後果（2026-11-17，9 格監看、10 路）：每 5 秒一次 RTCP 讓序號從三萬多「跳回 6」，
             // `packetsMissed` 因此報出 30,000+ 的假漏包，而且那個封包還會被當成 RTP 轉給瀏覽器。
-            if (header.PayloadType != LiveEncodeOptions.PayloadType)
+            if (header.PayloadType != _expectedPayloadType)
             {
                 Interlocked.Increment(ref _foreignPackets);
                 OnForeignPacket?.Invoke(header.PayloadType, header.SequenceNumber);

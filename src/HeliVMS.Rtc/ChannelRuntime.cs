@@ -28,8 +28,10 @@ internal sealed class ChannelRuntime : IAsyncDisposable
     private readonly SemaphoreSlim _startGate = new(1, 1);
     private readonly HashSet<string> _attached = [];
     private readonly Action<int, RtpHeader, ReadOnlyMemory<byte>> _sink;
+    private readonly Action<int, RtpHeader, ReadOnlyMemory<byte>>? _audioSink;
     private readonly Func<long> _clock;
     private RtpIngest? _ingest;
+    private RtpIngest? _audioIngest;
     private LivePublisher? _publisher;
     private TaskCompletionSource<bool>? _firstPacket;
     private long _lastViewerTicks;
@@ -38,21 +40,26 @@ internal sealed class ChannelRuntime : IAsyncDisposable
     /// <summary>建立通道執行期。</summary>
     /// <param name="channelId">通道 ID。</param>
     /// <param name="options">設定。</param>
-    /// <param name="sink">收到 RTP 封包時的回呼（轉發給觀看者）。</param>
+    /// <param name="sink">收到視訊 RTP 封包時的回呼（轉發給觀看者）。</param>
     /// <param name="clock">
     /// 取「現在」的 UTC ticks。<b>必須與呼叫 <see cref="Attach"/>／<see cref="Detach"/> 時用的是同一個時鐘</b>：
     /// 閒置判斷是拿「現在」減去 <c>_lastViewerTicks</c>，若這裡偷偷用系統時間而那邊用注入時鐘，
     /// 測試會得到一個差了好幾十年的區間，於是閒置回收的行為變成無法驗證。
     /// </param>
+    /// <param name="audioSink">
+    /// 收到音訊 RTP 封包時的回呼；<c>null</c> 時只計數不轉送（沒有觀看者的測試情境）。
+    /// </param>
     public ChannelRuntime(
         int channelId,
         WhepOptions options,
         Action<int, RtpHeader, ReadOnlyMemory<byte>> sink,
-        Func<long>? clock = null)
+        Func<long>? clock = null,
+        Action<int, RtpHeader, ReadOnlyMemory<byte>>? audioSink = null)
     {
         _channelId = channelId;
         _options = options;
         _sink = sink;
+        _audioSink = audioSink;
         _clock = clock ?? (static () => DateTimeOffset.UtcNow.UtcTicks);
     }
 
@@ -82,6 +89,9 @@ internal sealed class ChannelRuntime : IAsyncDisposable
 
     /// <summary>已收到的 RTP 封包數。</summary>
     public long PacketsReceived => _ingest?.PacketCount ?? 0;
+
+    /// <summary>已收到的音訊 RTP 封包數（沒有音軌的攝影機永遠是 0）。</summary>
+    public long AudioPacketsReceived => _audioIngest?.PacketCount ?? 0;
 
     /// <summary>
     /// 依序號推算「ffmpeg 送了但 ingest 沒收到」的封包數。
@@ -193,6 +203,12 @@ internal sealed class ChannelRuntime : IAsyncDisposable
                 + "（不是本串流的 RTP：實測是別條通道 ffmpeg 的 RTCP 落到 port+1）");
             _ingest.Start();
 
+            // 音訊走第二條 socket：ffmpeg 的 RTP muxer 一個輸出只能帶一條串流，
+            // 而兩條 ingest 用不同的 payload type（96／97）互相過濾。
+            _audioIngest = new RtpIngest(LiveEncodeOptions.AudioPayloadType);
+            _audioIngest.OnPacket = OnAudioPacket;
+            _audioIngest.Start();
+
             // 這次啟動自己的首包訊號。等待發生在鎖外（見下方），而 TeardownAsync 會把
             // _firstPacket 清成 null——若那時才去讀欄位，拆除動作會被誤讀成「已經有畫面」，
             // 讓 OpenAsync 成功回應，瀏覽器拿到 201 卻永遠沒畫面而且 log 乾淨。
@@ -201,6 +217,9 @@ internal sealed class ChannelRuntime : IAsyncDisposable
                 new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             var publisher = new LivePublisher(_options, LiveEncodeOptions.Default);
+
+            // 告訴 publisher 音訊要送去哪個埠；攝影機沒有音軌時它會自己略過（見 AudioPresenceProbe）。
+            publisher.AudioTarget = _audioIngest.Target;
 
             // 先掛上再啟動：啟動失敗時 Teardown 才會連 publisher 一起收乾淨。
             _publisher = publisher;
@@ -235,6 +254,13 @@ internal sealed class ChannelRuntime : IAsyncDisposable
         _publisher?.MarkStreaming();
         _firstPacket?.TrySetResult(true);
         _sink(_channelId, header, payload);
+    }
+
+    private void OnAudioPacket(RtpHeader header, ReadOnlyMemory<byte> payload)
+    {
+        // 音訊封包不參與「首包就緒」判定：publisher 的狀態是「有沒有畫面」，
+        // 若讓音訊先到就把狀態翻成 Streaming，瀏覽器會在沒有影像時被宣告成功。
+        _audioSink?.Invoke(_channelId, header, payload);
     }
 
     private async Task WaitForFirstPacketAsync(
@@ -323,6 +349,13 @@ internal sealed class ChannelRuntime : IAsyncDisposable
             _ingest.OnPacket = null;
             await _ingest.DisposeAsync().ConfigureAwait(false);
             _ingest = null;
+        }
+
+        if (_audioIngest is not null)
+        {
+            _audioIngest.OnPacket = null;
+            await _audioIngest.DisposeAsync().ConfigureAwait(false);
+            _audioIngest = null;
         }
 
         if (_publisher is not null)

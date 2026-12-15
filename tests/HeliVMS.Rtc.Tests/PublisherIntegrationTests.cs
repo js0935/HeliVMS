@@ -50,6 +50,21 @@ public sealed class PublisherIntegrationTests
             LastSequence = header.SequenceNumber;
         }
 
+        public void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload)
+        {
+            Interlocked.Increment(ref _audioForwards);
+            LastAudioPayloadType = header.PayloadType;
+            LastAudioSequence = header.SequenceNumber;
+        }
+
+        private int _audioForwards;
+
+        public int AudioForwards => Volatile.Read(ref _audioForwards);
+
+        public byte? LastAudioPayloadType { get; private set; }
+
+        public int LastAudioSequence { get; private set; }
+
         public void Close(string reason)
         {
         }

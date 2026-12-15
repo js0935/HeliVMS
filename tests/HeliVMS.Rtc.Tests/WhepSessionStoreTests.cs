@@ -23,6 +23,10 @@ public class WhepSessionStoreTests
 
         public void Forward(RtpHeader header, ReadOnlySpan<byte> payload) => Forwarded++;
 
+        public void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload) => AudioForwarded++;
+
+        public int AudioForwarded { get; private set; }
+
         public void Close(string reason) => Closed = true;
 
         public void Dispose() => Disposed = true;
