@@ -32,6 +32,22 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+# ── 背景錄影服務（HeliVMS.Agent）隨包 ──────────────────────────────
+# 設定中心的「Windows 服務」卡片把 binPath 指到「與桌面同目錄的 HeliVMS.Agent.exe」，
+# 或發佈腳本放在 agent\ 子資料夾的那一份。桌面發佈不含 Agent——少了這一步，安裝服務會成功、
+# 啟動卻回「檔案不存在」（error 2），而操作員看到的是一條裝好卻起不來的服務。
+$agentOutput = Join-Path $Output 'agent'
+dotnet publish src/HeliVMS.Agent -c $Configuration -r $Runtime --self-contained true `
+    -p:PublishReadyToRun=true -o $agentOutput
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "dotnet publish（HeliVMS.Agent）失敗（exit $LASTEXITCODE）"
+    exit $LASTEXITCODE
+}
+if (-not (Test-Path (Join-Path $agentOutput 'HeliVMS.Agent.exe'))) {
+    Write-Error "Agent 沒有被發佈到輸出：$agentOutput"
+    exit 1
+}
+
 # 發佈的還原（帶 -r win-x64）會把 packages.lock.json 改寫成含 RID 的版本——
 # CI 的 locked-mode 還原（無 RID）讀到就 NU1004 全紅。發佈用的資產已寫進 obj，
 # 這裡把 lock 檔還原成 repo 版本即可；發佈輸出不受影響。

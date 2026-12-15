@@ -8,8 +8,11 @@
 
 ## 1. 2-2 Windows 服務錄影切換（需管理員）
 
-**前置**：同一台機器上有 `HeliVMS.App.exe` 與 `HeliVMS.Agent.exe`（同一個發佈目錄）；
-以**系統管理員身分**啟動桌面 App；資料根目錄可寫。
+**前置**：同一台機器上有 `HeliVMS.App.exe` 與 `HeliVMS.Agent.exe`（同一個目錄，或發佈腳本放在
+`agent\` 子目錄的那一份；`scripts/publish-desktop.ps1` 2026-12-15 起會一起發佈 Agent。
+用 dev build 目錄時把 `src\HeliVMS.Agent\bin\Release\net10.0-windows\` 的內容複製到
+`src\HeliVMS.App\bin\Release\net10.0-windows\agent\`——少了它按「安裝服務」會直接顯示
+「找不到 HeliVMS.Agent.exe」，不會建出一條起不來的服務）；以**系統管理員身分**啟動桌面 App；資料根目錄可寫。
 
 | 步 | 動作 | 成功信號 |
 |---|---|---|

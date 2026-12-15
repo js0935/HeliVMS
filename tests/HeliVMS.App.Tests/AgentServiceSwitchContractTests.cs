@@ -39,6 +39,29 @@ public sealed class AgentServiceSwitchContractTests
         Assert.Contains("AgentServicePlan.StopArgs(", code);
         Assert.Contains("AgentServiceControl.QueryAsync(", code);
         Assert.Contains("AgentServiceControl.RunAsync(", code);
+
+        // 沒有 HeliVMS.Agent.exe 就別建服務：sc create 會成功，啟動時才回「檔案不存在」（error 2）。
+        var install = SourceContract.BodyOf(code, "OnInstallAgentServiceClicked");
+        Assert.Contains("File.Exists(exe)", install);
+        Assert.Contains("Settings.AgentServiceAgentMissing", install);
+    }
+
+    /// <summary>
+    /// 服務執行檔的位置：桌面同目錄，或發佈腳本放在 <c>agent\</c> 子資料夾的那一份；
+    /// 發佈腳本也要把 Agent 一起發佈（桌面發佈不含它）。
+    /// </summary>
+    [Fact]
+    public void 服務執行檔會找agent子資料夾且發佈腳本會發佈Agent()
+    {
+        var code = SourceContract.Read(SettingsCode);
+        var path = SourceContract.BodyOf(code, "AgentServiceExecutablePath");
+        Assert.Contains("\"HeliVMS.Agent.exe\"", path);
+        Assert.Contains("\"agent\"", path);
+        Assert.Contains("File.Exists(", path);
+
+        var publish = SourceContract.Read("scripts/publish-desktop.ps1");
+        Assert.Contains("src/HeliVMS.Agent", publish);
+        Assert.Contains("agent", publish);
     }
 
     /// <summary>
@@ -77,6 +100,7 @@ public sealed class AgentServiceSwitchContractTests
             "Settings.AgentServiceStopDone",
             "Settings.AgentServiceFailed",
             "Settings.AgentServiceNeedAdmin",
+            "Settings.AgentServiceAgentMissing",
         ];
 
         foreach (var lang in I18n.Languages)

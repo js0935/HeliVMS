@@ -1644,9 +1644,20 @@ public partial class SettingsWindow : Window
     /// 安裝與卸載需要管理員權限——非管理員時 <c>sc.exe</c> 回 5，這裡把代碼與原因一起顯示。
     /// </remarks>
     private async void OnInstallAgentServiceClicked(object sender, RoutedEventArgs e)
-        => await RunAgentServiceCommandAsync(
-            AgentServicePlan.InstallArgs(AgentServiceExecutablePath()),
+    {
+        var exe = AgentServiceExecutablePath();
+        if (!File.Exists(exe))
+        {
+            // 沒有 Agent 執行檔就別建服務：sc create 會成功，但啟動時才回「檔案不存在」（error 2），
+            // 操作員看到的是一條裝好卻起不來的服務，而設定中心只說「服務已安裝」。
+            AgentServiceStatusText.Text = Localizer.T("Settings.AgentServiceAgentMissing");
+            return;
+        }
+
+        await RunAgentServiceCommandAsync(
+            AgentServicePlan.InstallArgs(exe),
             "Settings.AgentServiceInstalled");
+    }
 
     private async void OnUninstallAgentServiceClicked(object sender, RoutedEventArgs e)
         => await RunAgentServiceCommandAsync(AgentServicePlan.UninstallArgs(), "Settings.AgentServiceUninstalled");
@@ -1660,9 +1671,19 @@ public partial class SettingsWindow : Window
     private async void OnRefreshAgentServiceClicked(object sender, RoutedEventArgs e)
         => await RefreshAgentServiceStatusAsync();
 
-    /// <summary>服務執行檔：與桌面同一個發佈目錄的 <c>HeliVMS.Agent.exe</c>。</summary>
+    /// <summary>服務執行檔：與桌面同一個發佈目錄的 <c>HeliVMS.Agent.exe</c>，或發佈腳本放在
+    /// <c>agent\</c> 子資料夾的那一份（`scripts/publish-desktop.ps1`）。</summary>
     private static string AgentServiceExecutablePath()
-        => Path.Combine(AppContext.BaseDirectory, "HeliVMS.Agent.exe");
+    {
+        var direct = Path.Combine(AppContext.BaseDirectory, "HeliVMS.Agent.exe");
+        if (File.Exists(direct))
+        {
+            return direct;
+        }
+
+        var bundled = Path.Combine(AppContext.BaseDirectory, "agent", "HeliVMS.Agent.exe");
+        return File.Exists(bundled) ? bundled : direct;
+    }
 
     private async Task RunAgentServiceCommandAsync(IReadOnlyList<string> args, string doneKey)
     {
