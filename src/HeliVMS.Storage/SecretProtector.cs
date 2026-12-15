@@ -24,7 +24,8 @@ public static class SecretProtector
             throw new PlatformNotSupportedException("SecretProtector（DPAPI）僅支援 Windows。");
         }
 
-        var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser);
+        // LocalMachine：背景服務（LocalSystem）要讀得到同一份秘密（見 DeviceRepository.Protect 的說明）。
+        var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.LocalMachine);
         return Convert.ToBase64String(encrypted);
     }
 
@@ -56,7 +57,17 @@ public static class SecretProtector
             throw new PlatformNotSupportedException("SecretProtector（DPAPI）僅支援 Windows。");
         }
 
-        var decrypted = ProtectedData.Unprotect(Convert.FromBase64String(stored), Entropy, DataProtectionScope.CurrentUser);
-        return Encoding.UTF8.GetString(decrypted);
+        var bytes = Convert.FromBase64String(stored);
+        try
+        {
+            var decrypted = ProtectedData.Unprotect(bytes, Entropy, DataProtectionScope.LocalMachine);
+            return Encoding.UTF8.GetString(decrypted);
+        }
+        catch (CryptographicException)
+        {
+            // 舊資料（CurrentUser 範圍）仍可讀；背景服務讀不到時要重新存一次。
+            var decrypted = ProtectedData.Unprotect(bytes, Entropy, DataProtectionScope.CurrentUser);
+            return Encoding.UTF8.GetString(decrypted);
+        }
     }
 }

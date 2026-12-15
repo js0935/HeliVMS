@@ -300,7 +300,9 @@ public sealed class DeviceRepository
     }
 
     /// <summary>
-    /// 以 DPAPI（目前使用者，Windows）加密秘密。
+    /// 以 DPAPI 加密秘密（Windows）。<b>LocalMachine</b> 範圍：背景服務（LocalSystem）要讀得到
+    /// 同一份裝置密碼才組得出 RTSP URL；CurrentUser 範圍的舊資料由 <see cref="Unprotect"/> 相容讀取
+    /// （服務讀不到 CurrentUser 範圍的舊資料 → 401 → 錄影全數 stalled）。
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static string Protect(string secret) =>
@@ -308,14 +310,24 @@ public sealed class DeviceRepository
             System.Security.Cryptography.ProtectedData.Protect(
                 System.Text.Encoding.UTF8.GetBytes(secret),
                 null,
-                System.Security.Cryptography.DataProtectionScope.CurrentUser));
+                System.Security.Cryptography.DataProtectionScope.LocalMachine));
 
-    /// <summary>解開 DPAPI 加密（僅 Windows）。</summary>
+    /// <summary>解開 DPAPI 加密（僅 Windows）：先試 LocalMachine（新資料），再退回 CurrentUser（舊資料）。</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public static string Unprotect(string cipherBase64) =>
-        System.Text.Encoding.UTF8.GetString(
-            System.Security.Cryptography.ProtectedData.Unprotect(
-                Convert.FromBase64String(cipherBase64),
-                null,
-                System.Security.Cryptography.DataProtectionScope.CurrentUser));
+    public static string Unprotect(string cipherBase64)
+    {
+        var bytes = Convert.FromBase64String(cipherBase64);
+        try
+        {
+            return System.Text.Encoding.UTF8.GetString(
+                System.Security.Cryptography.ProtectedData.Unprotect(
+                    bytes, null, System.Security.Cryptography.DataProtectionScope.LocalMachine));
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return System.Text.Encoding.UTF8.GetString(
+                System.Security.Cryptography.ProtectedData.Unprotect(
+                    bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+        }
+    }
 }
