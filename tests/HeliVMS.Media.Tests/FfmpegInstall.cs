@@ -83,4 +83,59 @@ internal static class FfmpegInstall
         var pattern = $@"(?<![A-Za-z0-9_]){System.Text.RegularExpressions.Regex.Escape(name)}(?![A-Za-z0-9_])";
         return helpTexts.Any(text => System.Text.RegularExpressions.Regex.IsMatch(text, pattern));
     }
+
+    /// <summary>
+    /// 說明文字<b>沒列出</b>的選項，真的把它交給工具試一次：工具回「不認得這個選項」才算不認得。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 為什麼不能只靠說明文字：ffmpeg 的布林選項以 <c>-no</c> 前綴關閉（<c>-nostats</c>），
+    /// 而 <c>-h full</c> 只列正面的 <c>-stats</c>。錄影端的 stderr 是失敗原因的來源，
+    /// 沒有 <c>-nostats</c> 時統計行會把真正的錯誤擠出尾端，所以那個字面值必須留著；
+    /// 但說明比對會判它「不認得」，CI 因此紅在一個其實存在的選項上。
+    /// </para>
+    /// <para>
+    /// 也不能只比對字面（<c>-no</c> 開頭就放行）：那會讓任何 <c>-noxxx</c> 的錯字通過，
+    /// 而錯字在正式環境是整條路徑 <c>Unrecognized option</c> 結束。所以問工具本人：
+    /// 只認它自己說「不認得」與「選項找不到」這兩句，其餘（含沒有輸入檔案而印用法）都算認得。
+    /// </para>
+    /// </remarks>
+    public static bool AcceptsOption(string tool, string option)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = tool,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("-hide_banner");
+            psi.ArgumentList.Add(option);
+
+            using var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                return false;
+            }
+
+            var stdout = proc.StandardOutput.ReadToEndAsync();
+            var stderr = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(15_000))
+            {
+                proc.Kill(entireProcessTree: true);
+                return false;
+            }
+
+            var text = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
+            return !text.Contains("Unrecognized option", StringComparison.OrdinalIgnoreCase)
+                && !text.Contains("Option not found", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
 }

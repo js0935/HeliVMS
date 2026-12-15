@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using HeliVMS.Shared;
 
 namespace HeliVMS.Media.Tests;
 
@@ -46,11 +47,46 @@ public sealed class FfmpegOptionLiteralsFfmpegTests
         foreach (var option in literals.OrderBy(o => o, StringComparer.Ordinal))
         {
             Assert.True(
-                FfmpegInstall.KnowsOption(helpTexts, option),
+                FfmpegInstall.KnowsOption(helpTexts, option) || AcceptsUnlistedNegation(option),
                 $"本機的 ffmpeg／ffprobe 都不認得 {option}："
                 + "選項被新版本移除時，走到那條路徑的功能會直接以 Unrecognized option 結束，"
                 + "而本機舊版 ffmpeg 的測試仍會全綠。");
         }
+    }
+
+    /// <summary>
+    /// 說明文字只列正面布林選項（<c>-stats</c>），以 <c>-no</c> 關閉的寫法
+    /// （`SegmentRecorder` 的 <c>-nostats</c>）因此查不到——改問工具本人。
+    /// </summary>
+    /// <remarks>
+    /// 只有 <c>-no</c> 開頭才走這條：其餘查不到的選項就是查不到，不拿真實行程去「試試看」，
+    /// 否則一個打錯的選項只要不讓工具當場說 Unrecognized（例如被後面的輸入吃掉）就會假綠。
+    /// </remarks>
+    private static bool AcceptsUnlistedNegation(string option)
+    {
+        if (!option.StartsWith("-no", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return FfmpegInstall.AcceptsOption(FfmpegLocator.Ffmpeg, option)
+            || FfmpegInstall.AcceptsOption(FfmpegLocator.Ffprobe, option);
+    }
+
+    /// <summary>
+    /// 「真的問工具本人」這件事本身要能分辨認得與不認得，否則它只會是一條永遠綠的假守門。
+    /// </summary>
+    [SkippableFact]
+    public void 說明沒列出的否定選項以真實行程判定且錯字仍然不認得()
+    {
+        Skip.If(FfmpegInstall.Help(FfmpegLocator.Ffmpeg) is null, "PATH 上沒有可啟動的 ffmpeg。");
+
+        // -nostats 是 ffmpeg 的正式用法（關閉編碼統計），但 -h full 只列 -stats。
+        Assert.True(FfmpegInstall.AcceptsOption(FfmpegLocator.Ffmpeg, "-nostats"));
+
+        // 反向對照：同樣以 -no 開頭的錯字必須被判定為不認得。少了這一條，
+        // AcceptsOption 回什麼都無所謂（永遠 true 也會讓上面那條綠）。
+        Assert.False(FfmpegInstall.AcceptsOption(FfmpegLocator.Ffmpeg, "-no_such_option_helivms"));
     }
 
     /// <summary>
