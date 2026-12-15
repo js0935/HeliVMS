@@ -84,6 +84,32 @@ public sealed record PlaybackStream(string Kind, string? LocalPath, Uri? Url, lo
 `IPlaybackSource` 之外沒有任何新程式碼直接呼叫 `SegmentRepository.ListByRange` 或
 `QctekPlaybackSession`（以原始碼契約測試釘住）。
 
+## 3a. 2-1d 的設計決定（QCC 路徑的粒度不同）
+
+讀完 `QctekPlaybackSession` 後的事實：`RunSync(Stream stream, QctekPlaybackSegment first,
+IQctekDeviceContext context, Action<string>? log, DateTime? seekBaseUtc = null,
+int liveEdgeHoldMs = 30_000, Func<DateTime>? clock = null, byte[]? initial = null)` 是
+**伺服端**的整段命令迴圈：它從 `NetworkStream` 讀 QCC 的命令（`OPENSECOND`／`SEEKFILE`／
+`READFILE`／`CLOSEFILE`），一直跑到 QCC 端關閉或 `CLOSEFILE` 才回傳 `QctekPlaybackResult`
+（`End`＋`Leftover`）。它**沒有** `CancellationToken`，也不是「一段一開一收」。
+
+因此 QCC 路徑的粒度是**連線會話**，不是段：
+
+| 介面方法 | QCC 轉接器的對應 |
+|---|---|
+| `ListAsync` | 由裝置端以同一份索引組 `QctekPlaybackSegment` 清單（`ChannelIndex` 是 0-based，`ChannelId` 1-based 要換算；`DurationSeconds == 0` 表示未知，回 0 不要編 300 秒） |
+| `OpenAsync` | 不啟動 `RunSync`：回一個 `PlaybackStream`，`Kind = qcc`、`Url = qcc://{channelIndex}/{startUtc:O}`、`Context = QccPlaybackHandle`（承載 socket 與背景執行的 `RunSync` Task） |
+| `CloseAsync` | 關閉該會話的 socket（`RunSync` 讀到 stream 結束即退出）；**不等待**回應（A7：`CLOSEFILE` 射後不理） |
+
+實作要點（2-1d 動工時照這三條）：
+1. `RunSync` 不帶 `CancellationToken`：關閉只能靠關 socket（`NetworkStream` 端），轉接器不得
+   為了加取消而改 `RunSync` 的簽章（那會動到 A7 與 1-1 的時序）。
+2. `PlaybackStream.Context` 放的是 handle（socket＋Task），引擎不讀它，只在 `CloseAsync` 原樣交回。
+3. `ListAsync` 的 `Location` 用 QCC 端識別碼（`{channelIndex}@{startUtc:O}`），不是檔案路徑——
+   QCC 的檔案路徑是伺服器端的實作細節，不該出現在介面上。
+4. 守門（`QccNemoPlaybackSourceTests`）：`ListAsync` 的頻道換算與 `Location` 格式；
+   `CloseAsync` 之後 `RunSync` 的 Task 在有限時間內結束；**突變**：`CloseAsync` 改成等待回應 → 紅（A7 回歸）。
+
 ## 4. 已知風險
 
 - `PlaybackWindow.xaml.cs` 約 210 KB，建構式巨大；`SourceContract.BodyOf` 在這種檔案上
