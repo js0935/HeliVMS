@@ -13,6 +13,7 @@ import {
   eventRow,
   formatLocalClock,
   formatTimestamp,
+  isReadOnly,
   liveChannelIds,
   mseMimeType,
   parseFmp4InitTracks,
@@ -159,6 +160,57 @@ let liveCells = [];
  * 而瀏覽器的自動播放政策也要求使用者手勢才能出聲——所以由工具列的「聲音」鈕開。
  */
 let liveSoundOn = false;
+
+/**
+ * 唯讀帳號（viewer）的管理員控制項要停用，而不是等他按了才看到「需要管理員權限」。
+ * 後端 `WebRbacMiddleware` 會擋，但畫面上按鈕可按本身就是誤導（操作員會以為壞了）。
+ * API 金鑰進來時沒有 session → 不受限（機器等級憑證）。
+ */
+let readOnly = false;
+
+/** 管理員才有的動作按鈕（不含「讀取」類的按鈕：那些是 GET，viewer 照樣能用）。 */
+const ADMIN_ONLY_BUTTON_IDS = [
+  'ptz-stop',
+  'ptz-home',
+  'ptz-preset-save',
+  'ptz-preset-update',
+  'ptz-preset-goto',
+  'ptz-preset-delete',
+];
+
+/** 依目前工作階段的角色停用寫入類控制項，並在訊息列說明唯讀。 */
+function applyRoleGate() {
+  readOnly = isReadOnly(readSession());
+
+  for (const id of ADMIN_ONLY_BUTTON_IDS) {
+    const el = $(id);
+    if (el) el.disabled = readOnly;
+  }
+
+  // 方向盤的按鈕是動態產生的（data-move），整組一次停用。
+  for (const el of $('ptz-pad')?.querySelectorAll('button') ?? []) {
+    el.disabled = readOnly;
+  }
+
+  // 匯出與設定只有「送出」是寫入；欄位本身是讀值，保持可用（停用會看不到目前設定）。
+  for (const formId of ['export-form', 'settings-form']) {
+    const submit = $(formId)?.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = readOnly;
+  }
+
+  // IO 繼電器按鈕在 renderIoOutputs 產生；第一次進來時清單還是空的，
+  // 所以那裡也會依 readOnly 加 disabled。
+  for (const el of $('io-outputs')?.querySelectorAll('[data-io-relay]') ?? []) {
+    el.disabled = readOnly;
+  }
+
+  if (readOnly) {
+    for (const id of ['ptz-msg', 'io-msg', 'export-msg', 'settings-msg']) {
+      const el = $(id);
+      if (el) el.textContent = t('state.readOnly');
+    }
+  }
+}
 
 /** 套用聲音開關到所有即時畫面（格線與截圖頁）；按鈕的 aria-pressed 跟著更新。 */
 function setLiveSound(on) {
@@ -1552,12 +1604,16 @@ function renderIoInputs(rows) {
 }
 
 function renderIoOutputs(rows) {
+  // 唯讀帳號的繼電器按鈕要 disabled（後端會 403，但可按的按鈕本身就是誤導）。
+  // 走 esc() 是為了 security 契約（innerHTML 樣板的每個插值都要是 esc/tx/Number）。
+  const disabled = esc(readOnly ? ' disabled' : '');
   $('io-outputs').querySelector('tbody').innerHTML = rows
-    .map((r) => `<tr><td>${esc(r.token)}</td><td>${esc(r.name || '—')}</td><td>${esc(r.label || '—')}</td><td><button type="button" data-io-relay="${esc(r.token)}" data-io-active="1">${tx('io.activate')}</button> <button type="button" data-io-relay="${esc(r.token)}" data-io-active="0">${tx('io.deactivate')}</button></td></tr>`)
+    .map((r) => `<tr><td>${esc(r.token)}</td><td>${esc(r.name || '—')}</td><td>${esc(r.label || '—')}</td><td><button type="button" data-io-relay="${esc(r.token)}" data-io-active="1"${esc(disabled)}>${tx('io.activate')}</button> <button type="button" data-io-relay="${esc(r.token)}" data-io-active="0"${esc(disabled)}>${tx('io.deactivate')}</button></td></tr>`)
     .join('');
 }
 
 async function switchIoRelay(button) {
+  if (readOnly) return;
   const channelId = Number($('io-channel').value);
   const token = button.dataset.ioRelay;
   const active = button.dataset.ioActive === '1';
@@ -1998,6 +2054,9 @@ function disconnectLive() {
 }
 
 function wire() {
+  // 先依角色停用寫入控制項：之後任何渲染（例如 IO 輸出）都看得到 readOnly。
+  applyRoleGate();
+
   $('logout').addEventListener('click', (e) => {
     e.preventDefault();
     logout();

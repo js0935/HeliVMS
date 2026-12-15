@@ -94,6 +94,18 @@ describe('keyboard accessibility', () => {
     expect(appSource).toMatch(/video\.muted = muted/);
   });
 
+  it('disables write controls for read-only sessions', () => {
+    // 後端 WebRbac 會擋 viewer 的寫入；畫面上按鈕仍可按本身就是誤導。
+    // 先把 // 註解拿掉：否則「呼叫被註解掉」也會被 regex 當成有呼叫。
+    const code = appSource.replace(/\/\/[^\n]*/g, '');
+    expect(appSource).toMatch(/readOnly = isReadOnly\(readSession\(\)\)/);
+    expect(code).toMatch(/function wire\(\) \{[^}]*applyRoleGate\(\)/);
+    expect(appSource).toMatch(/\$\('ptz-pad'\)\?\.querySelectorAll\('button'\)/);
+    expect(appSource).toContain('data-io-active="1"${esc(disabled)}');
+    expect(appSource).toMatch(/if \(readOnly\) return;/);
+    expect(indexSource).toContain('id="ptz-pad"');
+  });
+
   it('登入表單住在獨立頁面，主介面未通過憑證前不出現', () => {
     // 舊版把金鑰與登入表單塞進頂列 <details>，未登入時主介面仍整頁亮著。
     // 現在是兩個 HTML：登入頁一載入就看得見，主介面則保持 hidden 直到 hasAccess() 通過。

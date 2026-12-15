@@ -694,6 +694,17 @@ export function canAct(role) {
 }
 
 /**
+ * 這個工作階段是不是唯讀（後端會對寫入回 403）。
+ *
+ * 只有「帳號工作階段」會受限：`session` 為 null 代表用 API 金鑰進來（機器等級憑證），
+ * 維持完整權限。角色不是 admin（含未知字串）一律當唯讀——與後端 `WebRbac` 的
+ * fail-closed 同一個方向，前端才不會出現「按鈕可按、按了才被擋」。
+ */
+export function isReadOnly(session) {
+  return Boolean(session) && !canAct(session.role);
+}
+
+/**
  * 後端錯誤轉成給操作員看的一行字。
  *
  * 角色閘門（viewer 寫入）回的是 403 `{ error: 'forbidden' }`——那是給程式看的代號；

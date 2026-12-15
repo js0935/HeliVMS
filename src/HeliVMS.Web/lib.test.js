@@ -35,6 +35,7 @@ import {
   focusLayout,
   formatLocalClock,
   formatTimestamp,
+  isReadOnly,
   liveChannelIds,
   evRows,
   backupRows,
@@ -396,6 +397,15 @@ describe('login gating', () => {
     expect(errorLine({ error: '包檔不存在' }, 400)).toBe('包檔不存在');
     expect(errorLine(null, 500, 'fallback')).toBe('fallback');
     expect(errorLine(null, 500)).toBe('500');
+  });
+
+  it('treats only non-admin sessions as read-only', () => {
+    // 沒有 session＝API 金鑰（機器憑證）→ 不受限；viewer 與未知角色都唯讀（fail-closed）。
+    expect(isReadOnly(null)).toBe(false);
+    expect(isReadOnly({ role: 'admin' })).toBe(false);
+    expect(isReadOnly({ role: 'viewer' })).toBe(true);
+    expect(isReadOnly({ role: 'something-else' })).toBe(true);
+    expect(isReadOnly({})).toBe(true);
   });
 
   it('allows polling only when visible and not typing or pressing', () => {
