@@ -1,0 +1,90 @@
+using HeliVMS.Storage;
+using Xunit;
+
+namespace HeliVMS.App.Tests;
+
+/// <summary>
+/// Windows 服務錄影切換的接線契約（2-2）：設定中心有「安裝／卸載服務＋啟動／停止」的入口，
+/// 而「切換誰錄」就是啟動／停止服務（租約仲裁：服務優先序 2 搶下桌面 1）。
+/// </summary>
+/// <remarks>
+/// 桌面沒有 WPF 執行期測試環境，而安裝服務需要管理員權限、也動到機器狀態，所以這裡只釘
+/// 「入口存在且走同一條 sc 命令組字」：命令本身在 <c>AgentServicePlanTests</c> 逐項驗過。
+/// </remarks>
+public sealed class AgentServiceSwitchContractTests
+{
+    private const string SettingsXaml = "src/HeliVMS.App/SettingsWindow.xaml";
+    private const string SettingsCode = "src/HeliVMS.App/SettingsWindow.xaml.cs";
+    private const string Control = "src/HeliVMS.App/Services/AgentServiceControl.cs";
+
+    [Fact]
+    public void 設定中心有服務安裝卸載與啟停的入口()
+    {
+        var xaml = SourceContract.Read(SettingsXaml);
+
+        Assert.Contains("x:Name=\"AgentServiceInstallButton\"", xaml);
+        Assert.Contains("Click=\"OnInstallAgentServiceClicked\"", xaml);
+        Assert.Contains("x:Name=\"AgentServiceUninstallButton\"", xaml);
+        Assert.Contains("Click=\"OnUninstallAgentServiceClicked\"", xaml);
+        Assert.Contains("x:Name=\"AgentServiceStartButton\"", xaml);
+        Assert.Contains("Click=\"OnStartAgentServiceClicked\"", xaml);
+        Assert.Contains("x:Name=\"AgentServiceStopButton\"", xaml);
+        Assert.Contains("Click=\"OnStopAgentServiceClicked\"", xaml);
+        Assert.Contains("x:Name=\"AgentServiceStatusText\"", xaml);
+
+        var code = SourceContract.Read(SettingsCode);
+        Assert.Contains("AgentServicePlan.InstallArgs(", code);
+        Assert.Contains("AgentServicePlan.UninstallArgs(", code);
+        Assert.Contains("AgentServicePlan.StartArgs(", code);
+        Assert.Contains("AgentServicePlan.StopArgs(", code);
+        Assert.Contains("AgentServiceControl.QueryAsync(", code);
+        Assert.Contains("AgentServiceControl.RunAsync(", code);
+    }
+
+    /// <summary>
+    /// 命令走 <c>sc.exe</c> 且參數逐項加入（<c>binPath=</c> 後的空白與含空白的路徑都靠 ArgumentList）。
+    /// </summary>
+    [Fact]
+    public void sc命令用ArgumentList逐項傳參數()
+    {
+        var control = SourceContract.Read(Control);
+
+        Assert.Contains("\"sc.exe\"", control);
+        Assert.Contains("ArgumentList.Add(", control);
+        Assert.Contains("AgentServicePlan.QueryArgs()", control);
+    }
+
+    /// <summary>服務文案三語齊備（狀態、動作、結果與需要管理員的提示）。</summary>
+    [Fact]
+    public void 服務文案三語齊備()
+    {
+        string[] keys =
+        [
+            "Settings.AgentServiceTitle",
+            "Settings.AgentServiceIntro",
+            "Settings.AgentServiceInstall",
+            "Settings.AgentServiceUninstall",
+            "Settings.AgentServiceStart",
+            "Settings.AgentServiceStop",
+            "Settings.AgentServiceRefresh",
+            "Settings.AgentServiceRunning",
+            "Settings.AgentServiceStopped",
+            "Settings.AgentServiceNotInstalled",
+            "Settings.AgentServiceUnknown",
+            "Settings.AgentServiceInstalled",
+            "Settings.AgentServiceUninstalled",
+            "Settings.AgentServiceStarted",
+            "Settings.AgentServiceStopDone",
+            "Settings.AgentServiceFailed",
+            "Settings.AgentServiceNeedAdmin",
+        ];
+
+        foreach (var lang in I18n.Languages)
+        {
+            foreach (var key in keys)
+            {
+                Assert.NotEqual(key, I18n.Get(lang, key));
+            }
+        }
+    }
+}

@@ -506,6 +506,17 @@ public partial class SettingsWindow : Window
         NtpSyncButton.Content = Localizer.T("Settings.NtpSyncNow");
         NtpSyncButton.ToolTip = Localizer.T("Settings.NtpSyncTip");
 
+        // Windows 服務（背景錄影，2-2）
+        AgentServiceTitle.Text = Localizer.T("Settings.AgentServiceTitle");
+        AgentServiceIntro.Text = Localizer.T("Settings.AgentServiceIntro");
+        AgentServiceInstallButton.Content = Localizer.T("Settings.AgentServiceInstall");
+        AgentServiceUninstallButton.Content = Localizer.T("Settings.AgentServiceUninstall");
+        AgentServiceStartButton.Content = Localizer.T("Settings.AgentServiceStart");
+        AgentServiceStopButton.Content = Localizer.T("Settings.AgentServiceStop");
+        AgentServiceRefreshButton.Content = Localizer.T("Settings.AgentServiceRefresh");
+        AgentServiceInstallButton.ToolTip = Localizer.T("Settings.AgentServiceNeedAdmin");
+        AgentServiceUninstallButton.ToolTip = Localizer.T("Settings.AgentServiceNeedAdmin");
+
 
         // 儲存
         StorageTitle.Text = Localizer.T("Settings.StorageTitle");
@@ -1453,6 +1464,9 @@ public partial class SettingsWindow : Window
         NtpStatusText.Text = last is { } value
             ? string.Format(Localizer.T("Settings.NtpLastSync"), value.ServerUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), value.OffsetMs)
             : Localizer.T("Settings.NtpNeverSynced");
+
+        // 服務狀態是非同步查詢（跑一次 sc.exe），不卡載入；查完自己填狀態列。
+        _ = RefreshAgentServiceStatusAsync();
     }
 
     /// <summary>儲存並即時套用內嵌 Web 服務設定（M305）。</summary>
@@ -1618,6 +1632,60 @@ public partial class SettingsWindow : Window
         {
             NtpSyncButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>
+    /// Windows 服務（<c>HeliVMS.Agent</c>）的安裝／卸載／啟停（2-2）。
+    /// </summary>
+    /// <remarks>
+    /// 「切換誰錄」就是啟動／停止服務，沒有第三個開關：錄影由
+    /// <c>RecordingOwnershipCoordinator</c> 的單列租約仲裁，服務（優先序 2）一啟動就搶下桌面（1）
+    /// 的租約，桌面退為待命；服務停止後租約過期，桌面下一輪調和（30 秒）就接管。
+    /// 安裝與卸載需要管理員權限——非管理員時 <c>sc.exe</c> 回 5，這裡把代碼與原因一起顯示。
+    /// </remarks>
+    private async void OnInstallAgentServiceClicked(object sender, RoutedEventArgs e)
+        => await RunAgentServiceCommandAsync(
+            AgentServicePlan.InstallArgs(AgentServiceExecutablePath()),
+            "Settings.AgentServiceInstalled");
+
+    private async void OnUninstallAgentServiceClicked(object sender, RoutedEventArgs e)
+        => await RunAgentServiceCommandAsync(AgentServicePlan.UninstallArgs(), "Settings.AgentServiceUninstalled");
+
+    private async void OnStartAgentServiceClicked(object sender, RoutedEventArgs e)
+        => await RunAgentServiceCommandAsync(AgentServicePlan.StartArgs(), "Settings.AgentServiceStarted");
+
+    private async void OnStopAgentServiceClicked(object sender, RoutedEventArgs e)
+        => await RunAgentServiceCommandAsync(AgentServicePlan.StopArgs(), "Settings.AgentServiceStopDone");
+
+    private async void OnRefreshAgentServiceClicked(object sender, RoutedEventArgs e)
+        => await RefreshAgentServiceStatusAsync();
+
+    /// <summary>服務執行檔：與桌面同一個發佈目錄的 <c>HeliVMS.Agent.exe</c>。</summary>
+    private static string AgentServiceExecutablePath()
+        => Path.Combine(AppContext.BaseDirectory, "HeliVMS.Agent.exe");
+
+    private async Task RunAgentServiceCommandAsync(IReadOnlyList<string> args, string doneKey)
+    {
+        var (exitCode, output) = await AgentServiceControl.RunAsync(args);
+        var failure = AgentServicePlan.ClassifyExitCode(exitCode);
+        var message = failure == AgentServiceFailure.None
+            ? Localizer.T(doneKey)
+            : string.Format(
+                Localizer.T("Settings.AgentServiceFailed"),
+                exitCode,
+                failure == AgentServiceFailure.AccessDenied
+                    ? Localizer.T("Settings.AgentServiceNeedAdmin")
+                    : output);
+
+        await RefreshAgentServiceStatusAsync(message);
+    }
+
+    /// <summary>查服務狀態並寫進狀態列；<paramref name="prefix"/> 有值時接在前面（剛執行完的結果）。</summary>
+    private async Task RefreshAgentServiceStatusAsync(string? prefix = null)
+    {
+        var state = await AgentServiceControl.QueryAsync();
+        var status = Localizer.T(AgentServicePlan.StatusKey(state));
+        AgentServiceStatusText.Text = prefix is null ? status : $"{prefix} · {status}";
     }
 
     private void OnBackupBrowseClicked(object sender, RoutedEventArgs e)

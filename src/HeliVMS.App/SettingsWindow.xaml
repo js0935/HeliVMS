@@ -2242,6 +2242,32 @@
 
                 <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
+                        <TextBlock x:Name="AgentServiceTitle" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="AgentServiceIntro" Text="" Style="{StaticResource Set.Hint}" Margin="0,0,0,14"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AgentServiceInstallButton" AutomationProperties.AutomationId="AgentServiceInstallButton"
+                                    Content="" Click="OnInstallAgentServiceClicked"
+                                    Style="{StaticResource Set.PrimaryButton}"/>
+                            <Button x:Name="AgentServiceUninstallButton" AutomationProperties.AutomationId="AgentServiceUninstallButton"
+                                    Content="" Click="OnUninstallAgentServiceClicked" Margin="8,0,0,0"
+                                    Style="{StaticResource Set.SecondaryButton}"/>
+                            <Button x:Name="AgentServiceStartButton" AutomationProperties.AutomationId="AgentServiceStartButton"
+                                    Content="" Click="OnStartAgentServiceClicked" Margin="8,0,0,0"
+                                    Style="{StaticResource Set.SecondaryButton}"/>
+                            <Button x:Name="AgentServiceStopButton" AutomationProperties.AutomationId="AgentServiceStopButton"
+                                    Content="" Click="OnStopAgentServiceClicked" Margin="8,0,0,0"
+                                    Style="{StaticResource Set.SecondaryButton}"/>
+                            <Button x:Name="AgentServiceRefreshButton" AutomationProperties.AutomationId="AgentServiceRefreshButton"
+                                    Content="" Click="OnRefreshAgentServiceClicked" Margin="8,0,0,0"
+                                    Style="{StaticResource Set.SecondaryButton}"/>
+                        </StackPanel>
+                        <TextBlock x:Name="AgentServiceStatusText" AutomationProperties.AutomationId="AgentServiceStatusText"
+                                   Text="" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Set.Card}">
+                    <StackPanel>
                         <TextBlock x:Name="ConfigXferHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
                         <TextBlock x:Name="ConfigXferDesc" Text="" Style="{StaticResource Set.Hint}" Margin="0,0,0,14"/>
                         <DockPanel>
