@@ -560,7 +560,7 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
     public async Task 連得上卻沒有影像時會在逾時後換一條連線()
     {
         // 一個「接受連線但一張畫面都不送」的鏡頭：沒有檔案就沒有停滯判定，舊版會一路掛到整點
-        // （一小時完全沒有錄影、也沒有任何警示，索引上只是一個洞）。90 秒門檻見 SessionStartTimeout。
+        // （一小時完全沒有錄影、也沒有任何警示，索引上只是一個洞）。門檻見 SessionStartTimeout。
         var log = new List<string>();
         var factory = new FakeFactory();
         await using var recorder = new ContinuousSegmentRecorder(
@@ -593,6 +593,61 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         Assert.Contains("沒有收到任何影像", Logged(log, "本輪結束")[0]);
 
         await recorder.StopAsync();
+    }
+
+    [Fact]
+    public async Task 啟動慢的相機在逾時之前就開始寫檔不會被收掉()
+    {
+        // 2026-12-15 現場（攝影機11，61.220.52.50）：整點重連後的第一個檔案總是在啟動後
+        // 86.5／86.8／100.1 秒才出現——它只是慢，整段時間都在建立 RTSP 工作階段。舊的 90 秒
+        // 閘在檔案落地前 1.7 秒把它收掉，日誌寫「90 秒內沒有收到任何影像」（相機其實有畫面），
+        // 然後再花 90 秒重連一次，每小時固定丟掉近兩分鐘。這條測試把「慢」與「死」分開：
+        // 100 秒沒有任何檔案但行程還在跑＝不能收。
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        _clock.Now = _clock.Now.AddSeconds(100);
+        // 讓錄影器繞好幾輪：這段時間什麼都不該發生（沒有檔案、也還沒到 180 秒）。
+        await Task.Delay(ContinuousSegmentRecorder.PollIntervalMs * 6);
+
+        Assert.Single(factory.Processes);
+        Assert.Equal(0, factory.Processes[0].QuitRequestCount);
+
+        var dir = Path.GetDirectoryName(factory.Processes[0].StartInfo.ArgumentList[^1])!;
+        WriteSegment(dir, "seg-043940.mp4.tmp", 4096);
+        await WaitUntilAsync(() => Rows().Count == 1, "慢相機開始寫檔後沒有進索引");
+        Assert.Single(factory.Processes);
+        Assert.Equal(0, factory.Processes[0].QuitRequestCount);
+
+        await recorder.StopAsync();
+    }
+
+    [Fact]
+    public void 退避上限是一分鐘所以相機恢復後不會等五分鐘()
+    {
+        // SegmentRecorder 的五分鐘上限是為了「每失敗一次寫一筆 corrupt 列」；連續錄影沒有
+        // 那種列可寫，唯一的代價就是相機回來後多久開始錄。2026-12-15 攝影機12 整點換段後
+        // 連續失敗四輪（時間戳差正好是 5→10→20 秒的階梯），第 4 輪才成功，索引於是一個
+        // 51.7 秒的洞；上限留在 5 分鐘時，一次二十分鐘的斷線會讓它回來後再黑五分鐘。
+        Assert.Equal(ContinuousSegmentRecorder.BaseRetryDelay, ContinuousSegmentRecorder.RetryDelayFor(1));
+        Assert.Equal(
+            ContinuousSegmentRecorder.BaseRetryDelay * 2,
+            ContinuousSegmentRecorder.RetryDelayFor(2));
+        Assert.Equal(TimeSpan.FromSeconds(60), ContinuousSegmentRecorder.MaxRetryDelay);
+        Assert.Equal(ContinuousSegmentRecorder.MaxRetryDelay, ContinuousSegmentRecorder.RetryDelayFor(20));
+        Assert.Equal(ContinuousSegmentRecorder.MaxRetryDelay, ContinuousSegmentRecorder.RetryDelayFor(500));
+
+        // 上限不是零：退避算到極端值時仍要是一個真的會被排進去的等待。
+        Assert.True(ContinuousSegmentRecorder.RetryDelayFor(int.MaxValue) > TimeSpan.Zero);
     }
 
     [Fact]
@@ -724,13 +779,15 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
         await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
 
-        // 第一輪：連接建立中，90 秒內一個檔案都沒有 → 工作階段逾時。
-        _clock.Now = _clock.Now.AddSeconds(91);
+        // 第一輪：連接建立中，逾時門檻內一個檔案都沒有 → 工作階段逾時。
+        _clock.Now = _clock.Now.AddSeconds(ContinuousSegmentRecorder.SessionStartTimeout.TotalSeconds + 5);
         await WaitUntilAsync(
             () => Logged(log, "本輪結束 produced=0").Count > 0,
             "沒有等到第一輪結束");
 
-        Assert.Contains("90 秒內沒有收到任何影像", string.Join('\n', log));
+        Assert.Contains(
+            $"{ContinuousSegmentRecorder.SessionStartTimeout.TotalSeconds:0} 秒內沒有收到任何影像",
+            string.Join('\n', log));
 
         // 第二輪：相機連上又立刻收線（ffmpeg 以非零碼結束、一個檔都沒有）。
         await WaitUntilAsync(() => factory.Processes.Count == 2, "第二輪沒有重開行程");
@@ -740,7 +797,7 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             "沒有等到第二輪結束");
 
         var second = Logged(log, "本輪結束")[1];
-        Assert.DoesNotContain("90 秒內沒有收到任何影像", second);
+        Assert.DoesNotContain("沒有收到任何影像", second);
 
         await recorder.StopAsync();
     }

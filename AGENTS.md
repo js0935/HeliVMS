@@ -218,6 +218,25 @@ Notes that will save you time:
   `SegmentRecorderTests` is in the `recording-io` collection because both the success
   path and the adoption path run a real `ffprobe`; in parallel with
   `高倍速會追上排程而不是被Delay粒度綁住` (250 ms budget) it went red at 332/578 ms.
+- **A slow camera is not a dead camera: the session-start gate must exceed the fleet's slowest
+  first frame, or it kills the round one second before it starts recording.** 量測（2026-12-15，
+  本機 5171 現場索引＋`ffprobe -read_intervals %+#1` 逐台量第一格）：攝影機11
+  （`61.220.52.50`）整點重連後的第一個檔案，每小時都在啟動後 **86.5／86.8／100.1 秒**才出現，
+  而 90 秒的 `ContinuousSegmentRecorder.SessionStartTimeout` 在 10:01:41.788 把 10:00:10
+  那一輪收掉——檔案 1.7 秒後就落地，日誌卻是
+  `produced=0 exit=0 stalled=True 原因=90 秒內沒有收到任何影像`（相機明明有畫面），接著再花
+  90 秒重連一次，每小時固定丟掉一到兩分鐘。同一組量測：攝影機01／11 連 60 秒都拿不到第一個
+  封包、攝影機12 要 **43.2 秒**、其餘 2.3–6.5 秒。閘現在是 **180 秒**（最慢實測的兩倍）；
+  它要抓的是「連上了但一片都不送」，不是催一台慢相機。同一個病灶的另一半是
+  `MaxRetryDelay`：`SegmentRecorder` 的五分鐘是為了「每失敗一次寫一筆 corrupt 列」，連續錄影
+  沒有那個代價（失敗只寫一行日誌，`FfmpegProcessRegistry.RecordFailure` 是記憶體計數），
+  所以上限是 **60 秒**——否則一次二十分鐘的斷線會讓相機回來後再黑五分鐘（實測攝影機12 的
+  整點換段就是 5→10→20 秒階梯後第 4 輪才成功，索引上是一個 51.7 秒的洞；換段本身只花
+  0.52 秒，`READFILE 無可送影格`→`段基準`＝8ms、→第一個 FRAM＝519ms）。健康頻道每小時仍有
+  約 6 秒的洞（`-t` 在 :00:01.8 收尾＋2 秒重連延遲＋ffmpeg 啟動），那是「每小時一個資料夾」
+  的取捨。Guard by `啟動慢的相機在逾時之前就開始寫檔不會被收掉` and
+  `退避上限是一分鐘所以相機恢復後不會等五分鐘`（皆突變驗證：改回 90 秒 → 第 100 秒出現第二個
+  行程；改回 5 分鐘 → 預期 00:01:00、實際 00:05:00）。
 - **Recover `.tmp` segments before purging them.** `TemporarySegmentRecovery` runs as
   the first step of `RetentionCoordinator.Run`; with the order flipped, the stale-tmp
   purge deletes the very files the recovery was about to rescue. Guarded by

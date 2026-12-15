@@ -79,13 +79,26 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     /// 行程啟動後多久還沒出現任何檔案就當成「這條連線沒有開始」，收掉重連。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 沒有這道閘，一個「連得上但送不出影像」的鏡頭會讓這一輪一路掛到整點：沒有檔案就沒有
     /// 停滯判定（<c>currentLive is null</c>），一小時後才由整點換目錄收掉。現場的症狀是
     /// 那一格一小時完全沒有錄影、沒有任何警示，索引上只是一個洞。
-    /// 90 秒而不是 30 秒：實測公網攝影機的 <c>DESCRIBE</c>／<c>PLAY</c> 本身就要 19–47 秒
-    /// （見 AGENTS.md 的 web 多分割量測），門檻訂得比建立連線的時間短就等於逼它一直重連。
+    /// </para>
+    /// <para>
+    /// <b>門檻必須高於這一隊攝影機最慢的啟動時間，而 90 秒不是。</b>2026-12-15 量測
+    /// （本機 5171 現場索引＋<c>ffprobe -read_intervals %+#1</c> 逐台量第一格）：
+    /// 攝影機11（<c>61.220.52.50</c>）每一個整點重連後的第一個檔案都在啟動後
+    /// <b>86.5／86.8／100.1 秒</b>才出現（12-15 00／01／02 時），而 90 秒的閘在
+    /// 10:01:41.788 收掉了 10:00:10 啟動的那一輪——檔案在 1.7 秒後就落地，日誌於是有
+    /// <c>produced=0 exit=0 stalled=True 原因=90 秒內沒有收到任何影像</c>，接著再花 90 秒
+    /// 重連一次（同一台 ffprobe 現在連 60 秒都拿不到第一個封包；攝影機12 要 43 秒）。
+    /// 也就是說：門檻訂得比相機的啟動時間短，閘本身就把「快開始錄了」的那一輪殺掉，
+    /// 每小時固定丟掉一個半到兩分鐘的畫面，而且日誌說的原因是錯的（相機有畫面）。
+    /// 180 秒＝最慢實測值（100 秒）的兩倍；這道閘要抓的是「連上了但一片都不送」，
+    /// 不是催一台慢相機。
+    /// </para>
     /// </remarks>
-    public static readonly TimeSpan SessionStartTimeout = TimeSpan.FromSeconds(90);
+    public static readonly TimeSpan SessionStartTimeout = TimeSpan.FromSeconds(180);
 
     /// <summary>請 ffmpeg 收尾後等它寫完的長度。</summary>
     public static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(8);
@@ -106,7 +119,27 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     public static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(2);
 
     public static readonly TimeSpan BaseRetryDelay = TimeSpan.FromSeconds(5);
-    public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// 退避上限：相機恢復之後最多等這麼久就會重連。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="SegmentRecorder"/> 用 5 分鐘，理由在那裡成立：它每失敗一次就往
+    /// <c>segments</c> 寫一筆 <c>corrupt</c>，一台拔掉線的攝影機一天 17,280 筆。
+    /// <b>連續錄影沒有這個代價</b>——它只在檔案真的出現時才建列（<c>BeginSegment</c>），
+    /// 失敗一輪只寫一行日誌（<c>FfmpegProcessRegistry.RecordFailure</c> 是記憶體計數）。
+    /// 所以這裡唯一要付的是「相機回來後多久才開始錄」。
+    /// </para>
+    /// <para>
+    /// 2026-12-15 現場：攝影機12 在整點換段後連續 4 輪 <c>Invalid data found</c>
+    /// （時間戳 10:00:03／10:00:10／10:00:22／10:00:42，就是 5→10→20 秒的退避階梯），
+    /// 第 4 輪才成功，索引上因此是一個 51.7 秒的洞；同一台 ffprobe 現在量到第一個封包
+    /// 要 43 秒。上限留在 5 分鐘時，一次二十分鐘的斷線會讓相機回來後<b>再黑五分鐘</b>，
+    /// 而每一輪只是一次 TCP 連線＋<c>DESCRIBE</c>：一分鐘一次對相機沒有負擔。
+    /// </para>
+    /// </remarks>
+    public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
 
     private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromMilliseconds(200);
     private const int MoveRetryAttempts = 5;
@@ -917,7 +950,16 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
     }
 
-    private static TimeSpan RetryDelayFor(int consecutiveFailures)    {
+    /// <summary>
+    /// 連續失敗的退避時間：<see cref="BaseRetryDelay"/> 起指數成長，到
+    /// <see cref="MaxRetryDelay"/> 為止。
+    /// </summary>
+    /// <remarks>
+    /// 公開是刻意的：上限（一分鐘）是「相機回來後多久開始錄」的唯一參數，
+    /// 突變它不會有任何測試變紅，除非測試直接讀這個函式（<c>退避上限是一分鐘</c>）。
+    /// </remarks>
+    public static TimeSpan RetryDelayFor(int consecutiveFailures)
+    {
         var seconds = BaseRetryDelay.TotalSeconds * Math.Pow(2, Math.Max(0, consecutiveFailures - 1));
         return TimeSpan.FromSeconds(Math.Min(seconds, MaxRetryDelay.TotalSeconds));
     }
