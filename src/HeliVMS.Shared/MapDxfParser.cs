@@ -424,6 +424,9 @@ public static class MapDxfParser
             case "SPLINE":
                 AddSpline(record, target, state);
                 break;
+            case "HATCH":
+                AddHatch(record, target, state);
+                break;
             default:
                 if (!NonGraphicRecords.Contains(record.Type))
                 {
@@ -565,6 +568,224 @@ public static class MapDxfParser
         }
 
         return points;
+    }
+
+    /// <summary>
+    /// <c>HATCH</c> 剖面線：邊界路徑（92 bit 1＝聚合線路徑；否則為邊緣路徑，72 邊型別 1＝直線、
+    /// 2＝圓弧）→ <see cref="MapDxfHatch"/>。圖案線不畫（只畫邊界）；實心（70 bit 0）整塊填滿。
+    /// </summary>
+    private static void AddHatch(DxfRecord record, List<RawElement> target, ParseState state)
+    {
+        var values = record.Values;
+        var loops = new List<IReadOnlyList<MapDxfPoint>>();
+
+        // 第一個 91 之後才是邊界路徑：之前的 10/20 是標高點（elevation），不是頂點。
+        var i = 0;
+        while (i < values.Count && values[i].Code != 91)
+        {
+            i++;
+        }
+
+        if (i < values.Count)
+        {
+            i++;
+            while (i < values.Count)
+            {
+                while (i < values.Count && values[i].Code != 92)
+                {
+                    i++;
+                }
+
+                if (i >= values.Count)
+                {
+                    break;
+                }
+
+                var flags = ParseInteger(values[i].Value, values[i].Line);
+                i++;
+                var end = i;
+                while (end < values.Count && values[end].Code != 92)
+                {
+                    end++;
+                }
+
+                var slice = values.GetRange(i, end - i);
+                i = end;
+
+                var loop = (flags & 2) != 0 ? PolylineHatchLoop(slice) : EdgeHatchLoop(slice);
+                if (loop.Count >= 3)
+                {
+                    loops.Add(loop);
+                }
+            }
+        }
+
+        if (loops.Count == 0)
+        {
+            state.Skipped++;
+            return;
+        }
+
+        var solid = ((record.Integer(70) ?? 0) & 1) != 0;
+        target.Add(new RawFigure(new MapDxfHatch(loops, solid)));
+    }
+
+    /// <summary>聚合線邊界路徑：10／20 成對就是頂點（72＝bulge 旗標、73＝封閉旗標不影響取樣）。</summary>
+    private static List<MapDxfPoint> PolylineHatchLoop(List<(int Code, string Value, int Line)> slice)
+    {
+        var points = new List<MapDxfPoint>();
+        double? pendingX = null;
+        foreach (var (code, value, line) in slice)
+        {
+            if (code == 10)
+            {
+                pendingX = ParseNumber(value, line);
+            }
+            else if (code == 20 && pendingX is { } x)
+            {
+                points.Add(new MapDxfPoint(x, ParseNumber(value, line)));
+                pendingX = null;
+            }
+        }
+
+        return points;
+    }
+
+    /// <summary>邊緣邊界路徑：逐個 72（邊型別）解析，直線與圓弧接成同一條迴圈；其餘邊型別略過。</summary>
+    private static List<MapDxfPoint> EdgeHatchLoop(List<(int Code, string Value, int Line)> slice)
+    {
+        var points = new List<MapDxfPoint>();
+        var i = 0;
+        while (i < slice.Count)
+        {
+            if (slice[i].Code != 72)
+            {
+                i++;
+                continue;
+            }
+
+            var type = ParseInteger(slice[i].Value, slice[i].Line);
+            i++;
+            var end = i;
+            while (end < slice.Count && slice[end].Code != 72)
+            {
+                end++;
+            }
+
+            var edge = slice.GetRange(i, end - i);
+            i = end;
+            if (type == 1)
+            {
+                AppendLineEdge(points, edge);
+            }
+            else if (type == 2)
+            {
+                AppendArcEdge(points, edge);
+            }
+        }
+
+        return points;
+    }
+
+    private static void AppendLineEdge(List<MapDxfPoint> points, List<(int Code, string Value, int Line)> edge)
+    {
+        double? x1 = null;
+        double? y1 = null;
+        double? x2 = null;
+        double? y2 = null;
+        foreach (var (code, value, line) in edge)
+        {
+            switch (code)
+            {
+                case 10:
+                    x1 = ParseNumber(value, line);
+                    break;
+                case 20:
+                    y1 = ParseNumber(value, line);
+                    break;
+                case 11:
+                    x2 = ParseNumber(value, line);
+                    break;
+                case 21:
+                    y2 = ParseNumber(value, line);
+                    break;
+            }
+        }
+
+        if (x1 is { } ax && y1 is { } ay && x2 is { } bx && y2 is { } by)
+        {
+            if (points.Count == 0)
+            {
+                points.Add(new MapDxfPoint(ax, ay));
+            }
+
+            points.Add(new MapDxfPoint(bx, by));
+        }
+    }
+
+    private static void AppendArcEdge(List<MapDxfPoint> points, List<(int Code, string Value, int Line)> edge)
+    {
+        double? cx = null;
+        double? cy = null;
+        double? radius = null;
+        var start = 0.0;
+        var end = 360.0;
+        var counterClockwise = true;
+        foreach (var (code, value, line) in edge)
+        {
+            switch (code)
+            {
+                case 10:
+                    cx = ParseNumber(value, line);
+                    break;
+                case 20:
+                    cy = ParseNumber(value, line);
+                    break;
+                case 40:
+                    radius = ParseNumber(value, line);
+                    break;
+                case 50:
+                    start = ParseNumber(value, line);
+                    break;
+                case 51:
+                    end = ParseNumber(value, line);
+                    break;
+                case 73:
+                    counterClockwise = ParseInteger(value, line) != 0;
+                    break;
+            }
+        }
+
+        if (cx is not { } x || cy is not { } y || radius is not { } r || r <= 0)
+        {
+            return;
+        }
+
+        // DXF 的弧一律由起角逆時針掃到迄角；73＝0（順時針）等於由迄角逆時針掃回起角。
+        var from = counterClockwise ? start : end;
+        var to = counterClockwise ? end : start;
+        var span = NormalizeSpan(from, to);
+        var segments = Math.Clamp((int)Math.Ceiling(span / 5), 4, 720);
+        for (var s = 0; s <= segments; s++)
+        {
+            var angle = (from + (span * s / segments)) * Math.PI / 180;
+            points.Add(new MapDxfPoint(x + (r * Math.Cos(angle)), y + (r * Math.Sin(angle))));
+        }
+    }
+
+    private static int ParseInteger(string text, int line)
+    {
+        if (MapDxfNumbers.TryParseInt(text, out var value))
+        {
+            return value;
+        }
+
+        if (MapDxfNumbers.TryParse(text, out var number) && double.IsFinite(number))
+        {
+            return (int)Math.Round(number);
+        }
+
+        throw new MapDxfException($"第 {line} 行：「{text}」不是整數。", line);
     }
 
     private static void AddInsert(DxfRecord record, List<RawElement> target, ParseState state)
@@ -760,6 +981,20 @@ public static class MapDxfParser
                 }
 
                 return TessellateArc(arc, transform);
+            case MapDxfHatch hatch:
+                var hatchLoops = new List<IReadOnlyList<MapDxfPoint>>(hatch.Loops.Count);
+                foreach (var loop in hatch.Loops)
+                {
+                    var moved = new MapDxfPoint[loop.Count];
+                    for (var index = 0; index < moved.Length; index++)
+                    {
+                        moved[index] = transform.Apply(loop[index]);
+                    }
+
+                    hatchLoops.Add(moved);
+                }
+
+                return new MapDxfHatch(hatchLoops, hatch.Solid);
             default:
                 return figure;
         }
@@ -883,6 +1118,16 @@ public static class MapDxfParser
                             Include(
                                 arc.Center.X + (arc.Radius * Math.Cos(cardinal * Math.PI / 180)),
                                 arc.Center.Y + (arc.Radius * Math.Sin(cardinal * Math.PI / 180)));
+                        }
+                    }
+
+                    break;
+                case MapDxfHatch hatch:
+                    foreach (var loop in hatch.Loops)
+                    {
+                        foreach (var point in loop)
+                        {
+                            Include(point.X, point.Y);
                         }
                     }
 

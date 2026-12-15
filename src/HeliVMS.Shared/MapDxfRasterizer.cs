@@ -79,12 +79,47 @@ public static class MapDxfRasterizer
                 case MapDxfArc arc:
                     DrawArcLike(canvas, projection, arc.Center, arc.Radius, arc.StartDegrees, arc.EndDegrees);
                     break;
+                case MapDxfHatch hatch:
+                    DrawHatch(canvas, projection, hatch);
+                    break;
                 default:
                     break;
             }
         }
 
         return new MapDxfImage(canvas.Width, canvas.Height, canvas.Bgra);
+    }
+
+    /// <summary>
+    /// 剖面線：邊界一律畫（圖案線不畫，沒有邊界整塊剖面線就消失了）；實心剖面線再整塊填滿。
+    /// </summary>
+    private static void DrawHatch(Canvas canvas, MapDxfProjection projection, MapDxfHatch hatch)
+    {
+        foreach (var loop in hatch.Loops)
+        {
+            if (loop.Count < 3)
+            {
+                continue;
+            }
+
+            var pixels = new (double X, double Y)[loop.Count];
+            for (var i = 0; i < loop.Count; i++)
+            {
+                pixels[i] = (projection.XToPixel(loop[i].X), projection.YToPixel(loop[i].Y));
+            }
+
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var a = pixels[i];
+                var b = pixels[(i + 1) % pixels.Length];
+                canvas.Line(a.X, a.Y, b.X, b.Y);
+            }
+
+            if (hatch.Solid)
+            {
+                canvas.FillPolygon(pixels);
+            }
+        }
     }
 
     private static void DrawPolyline(Canvas canvas, MapDxfProjection projection, MapDxfPolyline polyline)
@@ -233,6 +268,62 @@ public static class MapDxfRasterizer
                 {
                     error += dx;
                     iy0 += stepY;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 掃描線填滿多邊形（奇偶規則）：實心剖面線用。每一列取水平掃描線與各邊的交點、
+        /// 排序後兩兩成對填滿——不自寫三角化，也不假設多邊形是凸的。
+        /// </summary>
+        public void FillPolygon(IReadOnlyList<(double X, double Y)> points)
+        {
+            if (points.Count < 3)
+            {
+                return;
+            }
+
+            var minY = double.MaxValue;
+            var maxY = double.MinValue;
+            foreach (var point in points)
+            {
+                if (!IsDrawable(point.X, point.Y))
+                {
+                    return;
+                }
+
+                minY = Math.Min(minY, point.Y);
+                maxY = Math.Max(maxY, point.Y);
+            }
+
+            var firstRow = Math.Max(0, (int)Math.Floor(minY));
+            var lastRow = Math.Min(Height - 1, (int)Math.Ceiling(maxY));
+            var crossings = new List<double>(points.Count);
+
+            for (var y = firstRow; y <= lastRow; y++)
+            {
+                var scan = y + 0.5;
+                crossings.Clear();
+                for (var i = 0; i < points.Count; i++)
+                {
+                    var a = points[i];
+                    var b = points[(i + 1) % points.Count];
+                    if ((a.Y <= scan && b.Y > scan) || (b.Y <= scan && a.Y > scan))
+                    {
+                        var t = (scan - a.Y) / (b.Y - a.Y);
+                        crossings.Add(a.X + (t * (b.X - a.X)));
+                    }
+                }
+
+                crossings.Sort();
+                for (var k = 0; k + 1 < crossings.Count; k += 2)
+                {
+                    var from = Math.Max(0, (int)Math.Ceiling(crossings[k]));
+                    var to = Math.Min(Width - 1, (int)Math.Floor(crossings[k + 1]));
+                    for (var x = from; x <= to; x++)
+                    {
+                        Stamp(x, y);
+                    }
                 }
             }
         }

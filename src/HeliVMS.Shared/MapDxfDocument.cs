@@ -69,7 +69,15 @@ public sealed record MapDxfArc(
     double EndDegrees) : MapDxfFigure;
 
 /// <summary>
-/// 一份解析完成的 DXF（只保留可繪製的線、聚合線、圓、弧）。
+/// 剖面線（<c>HATCH</c>）：一條或多條邊界迴圈；<paramref name="Solid"/> 為真時整塊填滿墨色，
+/// 否則只畫邊界（圖案線不畫）。
+/// </summary>
+/// <param name="Loops">邊界迴圈（每條至少 3 點，座標已展開圖塊插入變換）。</param>
+/// <param name="Solid">DXF 群組碼 70 bit 0：實心填滿。</param>
+public sealed record MapDxfHatch(IReadOnlyList<IReadOnlyList<MapDxfPoint>> Loops, bool Solid) : MapDxfFigure;
+
+/// <summary>
+/// 一份解析完成的 DXF（只保留可繪製的線、聚合線、圓、弧、樣條與剖面線）。
 /// </summary>
 /// <param name="Figures">已展開圖塊插入的圖形。</param>
 /// <param name="Bounds">圖形實際佔用的邊界（已撐開退化軸）。</param>
