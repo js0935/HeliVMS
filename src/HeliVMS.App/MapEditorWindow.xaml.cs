@@ -520,7 +520,8 @@ public partial class MapEditorWindow : Window
         }
 
         var projection = MapDxfProjection.Create(document.Bounds);
-        var image = MapDxfRasterizer.Render(document, projection);
+        // 非 ASCII（中文）文字交給 GDI+ 字型引擎畫成點陣；沒有可用字型時退回 5×7 ASCII 字型。
+        var image = MapDxfRasterizer.Render(document, projection, textRenderer: Services.DxfTextRenderer.Render);
 
         Directory.CreateDirectory(_mapsRoot);
         var target = System.IO.Path.Combine(_mapsRoot, $"map-{Guid.NewGuid():N}.png");

@@ -27,6 +27,22 @@ public sealed record MapDxfImage(int Width, int Height, byte[] Bgra)
 }
 
 /// <summary>
+/// 以字型引擎畫好的文字點陣（非 ASCII 文字用；Shared 沒有字型引擎，由 App 以 GDI+ 提供）。
+/// </summary>
+/// <param name="Width">點陣寬（像素）。</param>
+/// <param name="Height">點陣高（像素）。</param>
+/// <param name="Coverage">墨跡覆蓋（<c>Width × Height</c>，0＝空白、大於 0＝墨）。</param>
+/// <param name="OffsetX">點陣左上角相對錨點的 X 位移（像素，向右為正）。</param>
+/// <param name="TopY">點陣左上角相對錨點的 Y 位移（像素，<b>向上為正</b>；尚未套用旋轉）。</param>
+public sealed record MapDxfTextBitmap(int Width, int Height, byte[] Coverage, double OffsetX, double TopY);
+
+/// <summary>
+/// 文字點陣化接縫：給定文字與字高（像素）回傳畫好的點陣；回 <c>null</c>（或沒有接縫）時
+/// 退回內建 5×7 ASCII 字型（非 ASCII 略過）。
+/// </summary>
+public delegate MapDxfTextBitmap? MapDxfTextRenderer(MapDxfText text, double heightPixels);
+
+/// <summary>
 /// 把解析完成的 DXF 畫成點陣圖。
 /// </summary>
 /// <remarks>
@@ -53,10 +69,17 @@ public static class MapDxfRasterizer
     /// <summary>
     /// 依 <paramref name="projection"/> 把 <paramref name="document"/> 畫成點陣圖。
     /// </summary>
+    /// <param name="document">解析完成的 DXF。</param>
+    /// <param name="projection">投影（圖面 → 像素）。</param>
+    /// <param name="thickness">線寬（1–16）。</param>
+    /// <param name="textRenderer">
+    /// 非 ASCII 文字（中文等）的點陣化接縫；<c>null</c> 時非 ASCII 字元略過（只畫 5×7 ASCII 字型）。
+    /// </param>
     public static MapDxfImage Render(
         MapDxfDocument document,
         MapDxfProjection projection,
-        int thickness = DefaultThickness)
+        int thickness = DefaultThickness,
+        MapDxfTextRenderer? textRenderer = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(projection);
@@ -83,7 +106,7 @@ public static class MapDxfRasterizer
                     DrawHatch(canvas, projection, hatch);
                     break;
                 case MapDxfText text:
-                    DrawText(canvas, projection, text);
+                    DrawText(canvas, projection, text, textRenderer);
                     break;
                 default:
                     break;
@@ -94,10 +117,15 @@ public static class MapDxfRasterizer
     }
 
     /// <summary>
-    /// 文字：5×7 點陣字型（ASCII）、依字高縮放、繞錨點旋轉；非 ASCII 字元略過。
+    /// 文字：5×7 點陣字型（ASCII）、依字高縮放、繞錨點旋轉；非 ASCII 字元略過（除非接了
+    /// <paramref name="textRenderer"/>，則整段交給字型引擎畫成點陣再旋轉貼上）。
     /// 依 TEXT 的對齊碼（72 水平／73 垂直）把整段文字對到錨點上；<c>\n</c> 分行（MTEXT 的 <c>\P</c>）。
     /// </summary>
-    private static void DrawText(Canvas canvas, MapDxfProjection projection, MapDxfText text)
+    private static void DrawText(
+        Canvas canvas,
+        MapDxfProjection projection,
+        MapDxfText text,
+        MapDxfTextRenderer? textRenderer)
     {
         var heightPixels = text.Height * projection.PixelsPerUnit;
         if (!double.IsFinite(heightPixels) || heightPixels <= 0 || string.IsNullOrEmpty(text.Text))
@@ -105,12 +133,26 @@ public static class MapDxfRasterizer
             return;
         }
 
-        var cell = Math.Max(1.0, heightPixels / MapDxfTextFont.GlyphHeight);
         var originX = projection.XToPixel(text.Position.X);
         var originY = projection.YToPixel(text.Position.Y);
         var radians = text.RotationDegrees * Math.PI / 180;
         var cos = Math.Cos(radians);
         var sin = Math.Sin(radians);
+
+        // 非 ASCII（中文等）在 5×7 字型裡沒有字形：整段交給字型引擎（App 的 GDI+）畫成一塊點陣，
+        // 這裡只負責對齊與旋轉貼上；引擎畫不出來（沒接縫、沒字型）時退回 ASCII 路徑。
+        if (textRenderer is not null && ContainsNonAscii(text.Text))
+        {
+            var bitmap = textRenderer(text, heightPixels);
+            if (bitmap is { Width: > 0, Height: > 0 }
+                && bitmap.Coverage.Length >= bitmap.Width * bitmap.Height)
+            {
+                BlitBitmap(canvas, originX, originY, cos, sin, bitmap);
+                return;
+            }
+        }
+
+        var cell = Math.Max(1.0, heightPixels / MapDxfTextFont.GlyphHeight);
 
         var lines = text.Text.Split('\n');
         var inkHeight = MapDxfTextFont.GlyphHeight * cell;
@@ -171,6 +213,50 @@ public static class MapDxfRasterizer
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// 把字型引擎畫好的文字點陣貼到畫布上：先繞錨點旋轉（<paramref name="cos"/>／<paramref name="sin"/>），
+    /// 再逐格蓋章。點陣的 (OffsetX, TopY) 是左上角相對錨點的位移（Y 向上為正）。
+    /// </summary>
+    private static void BlitBitmap(
+        Canvas canvas,
+        double originX,
+        double originY,
+        double cos,
+        double sin,
+        MapDxfTextBitmap bitmap)
+    {
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            var row = y * bitmap.Width;
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.Coverage[row + x] == 0)
+                {
+                    continue;
+                }
+
+                var localX = bitmap.OffsetX + x + 0.5;
+                var localY = bitmap.TopY - y - 0.5;
+                var pixelX = originX + (localX * cos) - (localY * sin);
+                var pixelY = originY - ((localX * sin) + (localY * cos));
+                canvas.Dot(pixelX, pixelY);
+            }
+        }
+    }
+
+    private static bool ContainsNonAscii(string text)
+    {
+        foreach (var c in text)
+        {
+            if (c > 0x7F)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -431,8 +517,33 @@ public static class MapDxfRasterizer
             }
         }
 
+        /// <summary>點一個像素（文字點陣用；不擴線寬）。</summary>
+        public void Dot(double x, double y)
+        {
+            if (!IsDrawable(x, y))
+            {
+                return;
+            }
+
+            StampPixel((int)Math.Round(x), (int)Math.Round(y));
+        }
+
         private static bool IsDrawable(double x, double y)
             => double.IsFinite(x) && double.IsFinite(y) && Math.Abs(x) < 1e7 && Math.Abs(y) < 1e7;
+
+        private void StampPixel(int x, int y)
+        {
+            if (x < 0 || x >= Width || y < 0 || y >= Height)
+            {
+                return;
+            }
+
+            var index = ((y * Width) + x) * 4;
+            Bgra[index] = InkChannel;
+            Bgra[index + 1] = InkChannel;
+            Bgra[index + 2] = InkChannel;
+            Bgra[index + 3] = 255;
+        }
 
         private void Stamp(int x, int y)
         {

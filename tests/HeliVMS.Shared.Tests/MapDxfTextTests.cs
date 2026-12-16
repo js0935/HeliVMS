@@ -271,10 +271,81 @@ public class MapDxfTextTests
         Assert.InRange(box.MinY, projection.YToPixel(0) - 3, projection.YToPixel(0) + 3);
     }
 
-    private static (int MinX, int MinY, int MaxX, int MaxY) InkBounds(
-        MapDxfDocument document, MapDxfProjection projection, int maxYExclusive = int.MaxValue)
+    /// <summary>接了文字點陣化器（字型引擎）時，非 ASCII 文字會畫出墨點。</summary>
+    [Fact]
+    public void 提供文字點陣化器時非ASCII文字會畫出墨點()
     {
-        var image = MapDxfRasterizer.Render(document, projection);
+        var text = Entity("TEXT", (10, "0"), (20, "0"), (40, "10"), (1, "會議室"));
+        var document = MapDxfParser.Parse(Drawing(text));
+        var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);
+
+        var image = MapDxfRasterizer.Render(
+            document,
+            projection,
+            textRenderer: (_, _) => new MapDxfTextBitmap(2, 2, [255, 255, 255, 255], 0, 0));
+
+        Assert.True(CountInk(image) > 0, "接了點陣化器時非 ASCII 文字應該畫出墨點");
+    }
+
+    /// <summary>點陣化器回 null（沒有可用字型）時退回舊行為：非 ASCII 不畫。</summary>
+    [Fact]
+    public void 文字點陣化器回null時非ASCII文字不畫()
+    {
+        var text = Entity("TEXT", (10, "0"), (20, "0"), (40, "10"), (1, "會議室"));
+        var document = MapDxfParser.Parse(Drawing(text));
+        var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);
+
+        var image = MapDxfRasterizer.Render(document, projection, textRenderer: (_, _) => null);
+
+        Assert.Equal(0, CountInk(image));
+    }
+
+    /// <summary>字型引擎畫好的橫向點陣，旋轉 90 度後要變成直向（繞錨點旋轉）。</summary>
+    [Fact]
+    public void 文字點陣會依旋轉角旋轉()
+    {
+        var line = Entity("LINE", (10, "0"), (20, "0"), (11, "100"), (21, "0"));
+        var flat = Entity("TEXT", (10, "50"), (20, "20"), (40, "10"), (50, "0"), (1, "會議室"));
+        var upright = Entity("TEXT", (10, "50"), (20, "20"), (40, "10"), (50, "90"), (1, "會議室"));
+        MapDxfTextBitmap Mask(MapDxfText text, double heightPixels) =>
+            new(20, 2, Enumerable.Repeat((byte)255, 40).ToArray(), 0, 0);
+
+        var flatDoc = MapDxfParser.Parse(Drawing(line, flat));
+        var flatProj = MapDxfProjection.Create(flatDoc.Bounds, MaxPixels);
+        var flatBox = InkBounds(flatDoc, flatProj, (int)flatProj.YToPixel(10), Mask);
+
+        var uprightDoc = MapDxfParser.Parse(Drawing(line, upright));
+        var uprightProj = MapDxfProjection.Create(uprightDoc.Bounds, MaxPixels);
+        var uprightBox = InkBounds(uprightDoc, uprightProj, (int)uprightProj.YToPixel(10), Mask);
+
+        Assert.True(flatBox.MaxX - flatBox.MinX > flatBox.MaxY - flatBox.MinY, $"未旋轉應為橫向：{flatBox}");
+        Assert.True(uprightBox.MaxY - uprightBox.MinY > uprightBox.MaxX - uprightBox.MinX, $"旋轉 90 度應為直向：{uprightBox}");
+    }
+
+    private static int CountInk(MapDxfImage image)
+    {
+        var count = 0;
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                if (image.IsInk(x, y))
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static (int MinX, int MinY, int MaxX, int MaxY) InkBounds(
+        MapDxfDocument document,
+        MapDxfProjection projection,
+        int maxYExclusive = int.MaxValue,
+        MapDxfTextRenderer? textRenderer = null)
+    {
+        var image = MapDxfRasterizer.Render(document, projection, textRenderer: textRenderer);
         var minX = int.MaxValue;
         var minY = int.MaxValue;
         var maxX = int.MinValue;
