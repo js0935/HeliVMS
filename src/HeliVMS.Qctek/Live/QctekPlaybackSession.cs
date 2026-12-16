@@ -625,6 +625,21 @@ public static class QctekPlaybackSession
         private bool _ended;
         private long _auIndex;
 
+        /// <summary>
+        /// 預先讀取的緩衝上限（格）。120 格＝288p 約 0.5 MB、8 秒內容：夠讓 QCC 的
+        /// 每一輪 READFILE 都拿到現成的格，又不會把記憶體拖到無上限。
+        /// </summary>
+        private const int MaxQueuedUnits = 120;
+
+        /// <summary>
+        /// 預讀執行緒與 <see cref="TryNext"/> 之間的閘。ffmpeg 的 stdout 是一次幾 KB
+        /// 的寫入（Windows 匿名管線預設 4 KB），舊版在 TryNext 裡才讀：QCC 每一輪讀十格，
+        /// 每一格都可能撞上「等下一個 4 KB」的阻塞——日誌的 `做` 平均 3 ms 就是它。
+        /// </summary>
+        private readonly object _gate = new();
+        private Thread? _pump;
+        private volatile bool _stopped;
+
         /// <summary>上一格送出的錄影時刻（單調性檢查用；每條連線各自一份）。</summary>
         private DateTime _lastInstant = DateTime.MinValue;
         private readonly DateTime _instantBaseUtc;
@@ -658,6 +673,77 @@ public static class QctekPlaybackSession
             _frameIndexBase = frameIndexBase;
             _openedLength = openedLength;
             _dropThroughUtc = dropThroughUtc;
+
+            _pump = new Thread(PumpLoop)
+            {
+                IsBackground = true,
+                Name = $"qctek-pb-{segment.StartUtc:HHmmss}",
+            };
+            _pump.Start();
+        }
+
+        /// <summary>
+        /// 背景預讀：ffmpeg 的 stdout 一有資料就讀進來、分組後放進 <see cref="_ready"/>，
+        /// 讓 <see cref="TryNext"/> 不必在 QCC 的 READFILE 當下等管線（見 <see cref="_gate"/>）。
+        /// 佇列滿了就等 TryNext 取走再讀——反壓一路傳回 ffmpeg（管線滿了它自己停）。
+        /// </summary>
+        private void PumpLoop()
+        {
+            try
+            {
+                while (true)
+                {
+                    lock (_gate)
+                    {
+                        while (!_stopped && _ready.Count >= MaxQueuedUnits)
+                        {
+                            Monitor.Wait(_gate, 50);
+                        }
+
+                        if (_stopped)
+                        {
+                            return;
+                        }
+                    }
+
+                    var count = _source.Output.Read(_buffer, 0, _buffer.Length);
+                    if (count <= 0)
+                    {
+                        lock (_gate)
+                        {
+                            foreach (var last in _grouper.Flush())
+                            {
+                                _ready.Enqueue(last);
+                            }
+
+                            _ended = true;
+                            Monitor.PulseAll(_gate);
+                        }
+
+                        return;
+                    }
+
+                    var completed = _grouper.Append(_buffer.AsSpan(0, count));
+                    lock (_gate)
+                    {
+                        foreach (var unit in completed)
+                        {
+                            _ready.Enqueue(unit);
+                        }
+
+                        Monitor.PulseAll(_gate);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // 來源被收掉（Dispose／行程結束）或管線斷了：當成讀完，讓 TryNext 走收尾。
+                lock (_gate)
+                {
+                    _ended = true;
+                    Monitor.PulseAll(_gate);
+                }
+            }
         }
 
         public QctekPlaybackSegment Segment { get; }
@@ -800,45 +886,40 @@ public static class QctekPlaybackSession
                 // 唯一的例外是「跳轉後的第一格」：QCC 的 pre-roll 需要帶 SPS/PPS 的
                 // 關鍵影格才會呼叫 start（見 QctekFrameAnchor 與 AlignToKeyframe），
                 // 那一格由呼叫端先對齊，不在這裡處理。
-                if (_ready.Count > 0)
+                QctekAccessUnit? next = null;
+                lock (_gate)
                 {
-                    unit = _ready.Dequeue();
-                    var instant = FrameInstant(_auIndex++);
-                    if (instant <= _dropThroughUtc)
+                    while (_ready.Count == 0 && !_ended && !_stopped)
                     {
-                        // 續讀時 ffmpeg 從「落點前」的關鍵影格開始輸出：那些影格上一輪已經
-                        // 送過，再送一次會讓 QCC 的畫面往回跳（時間戳卻只能往前），
-                        // 所以直接吃掉、不推進單調時鐘。
-                        continue;
+                        Monitor.Wait(_gate, 50);
                     }
 
-                    frameUtc = Monotonic(instant);
-                    return true;
+                    if (_ready.Count > 0)
+                    {
+                        next = _ready.Dequeue();
+                        Monitor.PulseAll(_gate);
+                    }
                 }
 
-                if (_ended)
+                if (next is null)
                 {
                     unit = null!;
                     frameUtc = default;
                     return false;
                 }
 
-                var count = _source.Output.Read(_buffer, 0, _buffer.Length);
-                if (count == 0)
+                var instant = FrameInstant(_auIndex++);
+                if (instant <= _dropThroughUtc)
                 {
-                    _ended = true;
-                    foreach (var last in _grouper.Flush())
-                    {
-                        _ready.Enqueue(last);
-                    }
+                    // 續讀時 ffmpeg 從「落點前」的關鍵影格開始輸出：那些影格上一輪已經
+                    // 送過，再送一次會讓 QCC 的畫面往回跳（時間戳卻只能往前），
+                    // 所以直接吃掉、不推進單調時鐘。
+                    continue;
                 }
-                else
-                {
-                    foreach (var completed in _grouper.Append(_buffer.AsSpan(0, count)))
-                    {
-                        _ready.Enqueue(completed);
-                    }
-                }
+
+                unit = next;
+                frameUtc = Monotonic(instant);
+                return true;
             }
         }
 
@@ -847,7 +928,16 @@ public static class QctekPlaybackSession
             _pushed = (unit, frameUtc);
         }
 
-        public void Dispose() => DisposeQuietly(_source);
+        public void Dispose()
+        {
+            _stopped = true;
+            lock (_gate)
+            {
+                Monitor.PulseAll(_gate);
+            }
+
+            DisposeQuietly(_source);
+        }
 
         /// <summary>
         /// 送出去的時戳一定嚴格遞增。實測（2026-12-05 00:14，遠端 192.168.1.153 的

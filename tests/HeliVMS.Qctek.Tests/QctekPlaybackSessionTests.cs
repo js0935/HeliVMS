@@ -1,4 +1,4 @@
-﻿using System.Buffers.Binary;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
@@ -61,6 +61,68 @@ public sealed class QctekPlaybackSessionTests
             Disposed++;
             _stream.Dispose();
             return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// 像真的 ffmpeg 一樣「一次只寫一格、隔一段時間再寫下一格」的來源。
+    /// Windows 匿名管線預設 4 KB、360p 一格約 2–4 KB，所以沒有預讀時每一個 READFILE
+    /// 都可能撞上一次寫入（實測伺服器端每格平均「做」3 ms 就是這個等待）。
+    /// </summary>
+    private sealed class PacedSource(byte[] annexB, TimeSpan interval) : IQctekLiveSource
+    {
+        private readonly PacedStream _stream = new(annexB, interval);
+
+        public Stream Output => _stream;
+
+        public ValueTask DisposeAsync()
+        {
+            _stream.Dispose();
+            return ValueTask.CompletedTask;
+        }
+
+        private sealed class PacedStream(byte[] data, TimeSpan interval) : Stream
+        {
+            private const int FrameBytes = 12;
+            private int _offset;
+
+            public override bool CanRead => true;
+
+            public override bool CanSeek => false;
+
+            public override bool CanWrite => false;
+
+            public override long Length => data.Length;
+
+            public override long Position
+            {
+                get => _offset;
+                set => throw new NotSupportedException();
+            }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                if (_offset >= data.Length)
+                {
+                    return 0;
+                }
+
+                Thread.Sleep(interval);
+                var n = Math.Min(Math.Min(count, FrameBytes), data.Length - _offset);
+                Array.Copy(data, _offset, buffer, offset, n);
+                _offset += n;
+                return n;
+            }
+
+            public override void Flush()
+            {
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
     }
 
@@ -356,6 +418,45 @@ public sealed class QctekPlaybackSessionTests
     }
 
     private static readonly DateTime Start = new(2026, 11, 19, 12, 0, 0, DateTimeKind.Utc);
+
+    // ── 預讀 ────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task 背景預讀讓一次要五格不必等管線()
+    {
+        // 現場（2026-12-17）：QCC 十格同時回放，每一輪讀十格；伺服器日誌每格平均
+        // 「做」3 ms 就是卡在等 ffmpeg 的 stdout（Windows 匿名管線 4 KB，一次寫入
+        // 常常只有一格）。預讀執行緒先把資料讀進來之後，QCC 要的格應該已經是現成的。
+        // 來源每 150 ms 才產出一格：等 1500 ms 讓預讀先跑（約 10 格），再一次要 5 格——
+        // 有預讀是立刻（量到 2 ms，門檻留到 200 ms 以耐 CI 負載），沒有預讀是
+        // 4 × 150 = 600 ms 起跳。
+        var context = new PlaybackContext
+        {
+            Segments = [new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60)],
+            SourceFactory = (_, _) => new PacedSource(
+                AnnexB(frames: 30, keyframeInterval: 30), TimeSpan.FromMilliseconds(150)),
+        };
+
+        await WithPlaybackSessionAsync(context, null, async (wire, ct) =>
+        {
+            await SendReadFileAsync(wire, ct);
+            _ = await ReadFrameAsync(wire, ct);      // 第一格：等來源產出
+
+            await Task.Delay(1500, ct);              // 預讀先跑約 10 格
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < 5; i++)
+            {
+                await SendReadFileAsync(wire, ct);
+                _ = await ReadFrameAsync(wire, ct);
+            }
+
+            watch.Stop();
+            Assert.True(
+                watch.ElapsedMilliseconds < 200,
+                $"五格花了 {watch.ElapsedMilliseconds} ms：READFILE 仍在等管線（預讀沒有生效）。");
+        });
+    }
 
     // ── 段與段 ──────────────────────────────────────────────────────────────
 

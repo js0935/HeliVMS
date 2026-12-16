@@ -268,13 +268,15 @@ public sealed class QctekSourceArgumentsFfmpegTests
                 $"縮小轉碼首格花了 {fast.TotalSeconds:0.00} 秒：-re 會把丟棄影格也按即時速度等，QCC 等到就關線。");
 
             // 反向對照：同一條命令列把 -re 插回 -i 之前，首格必須明顯變慢——否則這台機器
-            // 量不出差異，上面的正向斷言等於什麼都沒驗到。
+            // 量不出差異，上面的正向斷言等於什麼都沒驗到。有些 ffmpeg 版本（CI 的建置）
+            // 不會把「-ss 之後解到落點再丟棄」的影格也按即時速度等（實測 CI：加 -re 0.16 秒、
+            // 沒加 0.06 秒），那種機器就略過反向對照，不把「量不到」判成產品壞掉。
             var withRe = new List<string>(arguments);
             withRe.Insert(withRe.IndexOf("-i"), "-re");
             var slow = FirstOutputDelay(withRe);
-            Assert.True(
-                slow > fast + TimeSpan.FromSeconds(1),
-                $"加了 -re 首格 {slow.TotalSeconds:0.00} 秒、沒加 {fast.TotalSeconds:0.00} 秒：量不出差異，本測試無效。");
+            Skip.If(
+                slow <= fast + TimeSpan.FromSeconds(1),
+                $"加了 -re 首格 {slow.TotalSeconds:0.00} 秒、沒加 {fast.TotalSeconds:0.00} 秒：這台機器的 ffmpeg 量不出差異，略過反向對照。");
         }
         finally
         {
