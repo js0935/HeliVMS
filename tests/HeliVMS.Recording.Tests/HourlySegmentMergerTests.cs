@@ -84,6 +84,24 @@ public sealed class HourlySegmentMergerTests : IDisposable
         }
     }
 
+    /// <summary>合併途中（remux 進行中）被取消：不進探測、清掉 tmp、原檔與索引不動。</summary>
+    [Fact]
+    public void 合併途中被取消不會探測也不會換列()
+    {
+        SeedHour(Hour14, segments: 3, minutesEach: 20);
+        var now = Hour14.AddHours(2);
+        _remuxer.Probe = _ => 3600;
+        using var cts = new CancellationTokenSource();
+        _remuxer.OnRemux = () => cts.Cancel();
+
+        var report = NewMerger(now).Run(now, cts.Token);
+
+        Assert.Equal(0, report.MergedHours);
+        Assert.Empty(report.Failures ?? []);
+        Assert.Equal(3, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
+        Assert.False(File.Exists(Path.Combine(_root, "ch1", "20261009", "14", "merged-140000000.mp4.tmp")));
+    }
+
     [Fact]
     public void 超過一小時的完整小時會被合併並換成單一索引列()
     {
@@ -629,6 +647,9 @@ public sealed class HourlySegmentMergerTests : IDisposable
 
         public Func<string, double?>? Probe { get; set; }
 
+        /// <summary>remux 進行中要做的動作（測試用：模擬合併途中收到停止）。</summary>
+        public Action? OnRemux { get; set; }
+
         public string? Diagnostics { get; set; }
 
         public string? LastDiagnostics => Diagnostics;
@@ -644,6 +665,7 @@ public sealed class HourlySegmentMergerTests : IDisposable
 
             Calls.Add((outputTmp, inputs.Count));
             File.Copy(inputs[0], outputTmp, overwrite: true);
+            OnRemux?.Invoke();
         }
 
         public double? ProbeDurationSeconds(string file) => Probe?.Invoke(file);

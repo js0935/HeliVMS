@@ -207,7 +207,7 @@ public sealed class HourlySegmentMerger
             }
 
             rows.Sort((a, b) => a.StartUtc.CompareTo(b.StartUtc));
-            var outcome = MergeOne(dir, rows, nowUtc);
+            var outcome = MergeOne(dir, rows, nowUtc, cancellationToken);
             switch (outcome.Verdict)
             {
                 case MergeVerdict.Merged:
@@ -284,8 +284,17 @@ public sealed class HourlySegmentMerger
             => new(MergeVerdict.Failed, 0, reason, detail);
     }
 
-    private MergeOutcome MergeOne(string dir, List<SegmentRecord> rows, DateTime nowUtc)
+    private MergeOutcome MergeOne(
+        string dir,
+        List<SegmentRecord> rows,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return MergeOutcome.Ok(MergeVerdict.Skipped);
+        }
+
         // 小時必須整段結束滿一小時：合併中的小時絕不能還在被錄或剛被回放收檔。
         var groupEnd = rows.Max(r => PlaybackSegmentTiming.EndOf(r));
         if (groupEnd > nowUtc.AddHours(-HourlyMergePolicy.MinAgeHours))
@@ -364,8 +373,20 @@ public sealed class HourlySegmentMerger
         string? remuxDiagnostics = null;
         try
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return MergeOutcome.Ok(MergeVerdict.Skipped);
+            }
+
             _remuxer.Remux([.. todo.Select(r => r.FilePath)], tmpPath);
             remuxDiagnostics = _remuxer.LastDiagnostics;
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // 停止中：不進探測（ffprobe 最長 30 秒），把剛產生的 tmp 清掉就走。
+                TryDelete(tmpPath);
+                return MergeOutcome.Ok(MergeVerdict.Skipped);
+            }
 
             var actual = _remuxer.ProbeDurationSeconds(tmpPath);
             if (actual is null)
@@ -387,7 +408,13 @@ public sealed class HourlySegmentMerger
             contentSeconds = indexedSeconds;
             if (Math.Abs(actual.Value - indexedSeconds) > Tolerance(indexedSeconds))
             {
-                var measured = TrySumInputSeconds(todo);
+                var measured = TrySumInputSeconds(todo, cancellationToken);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    TryDelete(tmpPath);
+                    return MergeOutcome.Ok(MergeVerdict.Skipped);
+                }
+
                 if (measured is null || Math.Abs(actual.Value - measured.Value) > Tolerance(measured.Value))
                 {
                     // 輸出與「輸入內容合計」也對不上＝封裝過程真的掉了內容。這個檔不能換上去：
@@ -502,11 +529,16 @@ public sealed class HourlySegmentMerger
     /// 探測每一個輸入檔的長度並加總；任何一個探測不到就回 <c>null</c>
     /// （呼叫端據此保守地維持「不能換列」的判斷）。
     /// </summary>
-    private double? TrySumInputSeconds(IReadOnlyList<SegmentRecord> todo)
+    private double? TrySumInputSeconds(IReadOnlyList<SegmentRecord> todo, CancellationToken cancellationToken)
     {
         var total = 0.0;
         foreach (var row in todo)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+
             double? seconds;
             try
             {
