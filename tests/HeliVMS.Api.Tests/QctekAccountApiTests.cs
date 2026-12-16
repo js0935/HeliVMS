@@ -206,7 +206,16 @@ public sealed class QctekAccountApiTests : IClassFixture<ApiFactory>
         // 整段寫進日誌等於把密碼落地。這裡釘住「有留痕、但沒有內容」。
         Assert.True(File.Exists(log), "帳號端點必須留下診斷日誌");
 
-        var text = await File.ReadAllTextAsync(log);
+        // 這份日誌是全行程共用的（其他測試類別同時在寫）：File.ReadAllText 以 FileShare.Read 開檔，
+        // 碰上正在寫入的 AppendAllText（FileAccess.Write）就會擲 sharing violation——CI 偶發紅
+        // （2026-12-16）。改用 FileShare.ReadWrite 讀，和寫入端並存。
+        string text;
+        await using (var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream))
+        {
+            text = await reader.ReadToEndAsync();
+        }
+
         Assert.Contains("/QCUpdateAccount.bin", text);
         Assert.DoesNotContain(payload[..32], text);
     }

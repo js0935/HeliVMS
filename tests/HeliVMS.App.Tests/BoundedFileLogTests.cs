@@ -130,23 +130,41 @@ public sealed class BoundedFileLogTests : IDisposable
     /// 日誌被別的執行緒／行程佔用時要重試而不是直接丟掉那一行：多條連線與多個測試類別共用
     /// 同一份 <c>%TEMP%\helivms-*.log</c>，舊寫法把 IOException 吞掉，那一行就永久消失。
     /// </summary>
+    /// <remarks>
+    /// 放行（<c>hold.Dispose</c>）必須在測試執行緒上同步做：原本用 <c>await Task.Delay(40)</c>，
+    /// 續行要排進執行緒池，CI 滿載時續行可能晚到 200ms 以上，重試 4 次（合計 120ms）早就放棄了——
+    /// 這條測試因此在 CI 偶發紅（2026-12-16，實測 append 已放棄、檔案只有 first）。
+    /// </remarks>
     [Fact]
-    public async Task 日誌被別人佔用時會重試而不是直接丟掉()
+    public void 日誌被別人佔用時會重試而不是直接丟掉()
     {
         File.WriteAllText(_path, "first\n");
         var hold = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Exception? failure = null;
+        var append = new Thread(() =>
+        {
+            try
+            {
+                BoundedFileLog.Append(_path, "second\n", maxBytes: 1024);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
         try
         {
-            var append = Task.Run(() => BoundedFileLog.Append(_path, "second\n", maxBytes: 1024));
-            await Task.Delay(40);
+            append.Start();
+            Thread.Sleep(40);
             hold.Dispose();
-            await append.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(append.Join(TimeSpan.FromSeconds(5)), "重試沒有在期限內完成");
         }
         finally
         {
             hold.Dispose();
         }
 
+        Assert.Null(failure);
         Assert.Contains("second", File.ReadAllText(_path));
     }
 }
