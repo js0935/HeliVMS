@@ -215,6 +215,41 @@ public class MapDxfTextTests
         Assert.InRange(box.MinX, projection.XToPixel(50) - 3, projection.XToPixel(50) + 3);
     }
 
+    /// <summary>MTEXT 的附著點 71 換算成水平／垂直對齊（1 左上 … 9 右下；預設 1 左上）。</summary>
+    [Fact]
+    public void MTEXT附著點71會換算成水平與垂直對齊()
+    {
+        var defaultTopLeft = Entity("MTEXT", (10, "0"), (20, "0"), (40, "2.5"), (1, "ROOM"));
+        var center = Entity("MTEXT", (10, "0"), (20, "0"), (40, "2.5"), (71, "5"), (1, "ROOM"));
+        var bottomRight = Entity("MTEXT", (10, "0"), (20, "0"), (40, "2.5"), (71, "9"), (1, "ROOM"));
+
+        var a = Assert.IsType<MapDxfText>(Assert.Single(MapDxfParser.Parse(Drawing(defaultTopLeft)).Figures));
+        var b = Assert.IsType<MapDxfText>(Assert.Single(MapDxfParser.Parse(Drawing(center)).Figures));
+        var c = Assert.IsType<MapDxfText>(Assert.Single(MapDxfParser.Parse(Drawing(bottomRight)).Figures));
+
+        Assert.Equal(0, a.HorizontalAlign);
+        Assert.Equal(3, a.VerticalAlign);
+        Assert.Equal(1, b.HorizontalAlign);
+        Assert.Equal(2, b.VerticalAlign);
+        Assert.Equal(2, c.HorizontalAlign);
+        Assert.Equal(0, c.VerticalAlign);
+    }
+
+    /// <summary>MTEXT 預設左上附著：文字要掛在插入點下方（墨跡頂端落在錨點）。</summary>
+    [Fact]
+    public void MTEXT預設左上附著文字會掛在插入點下方()
+    {
+        var line = Entity("LINE", (10, "0"), (20, "0"), (11, "100"), (21, "0"));
+        var text = Entity("MTEXT", (10, "50"), (20, "20"), (40, "10"), (1, "AB"));
+        var document = MapDxfParser.Parse(Drawing(line, text));
+        var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);
+
+        var box = InkBounds(document, projection, (int)projection.YToPixel(10));
+
+        Assert.InRange(box.MinY, projection.YToPixel(20) - 3, projection.YToPixel(20) + 3);
+        Assert.InRange(box.MinX, projection.XToPixel(50) - 3, projection.XToPixel(50) + 3);
+    }
+
     private static (int MinX, int MinY, int MaxX, int MaxY) InkBounds(
         MapDxfDocument document, MapDxfProjection projection, int maxYExclusive = int.MaxValue)
     {

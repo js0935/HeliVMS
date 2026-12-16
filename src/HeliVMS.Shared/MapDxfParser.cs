@@ -589,21 +589,44 @@ public static class MapDxfParser
 
     /// <summary>
     /// <c>TEXT</c>／<c>MTEXT</c>：插入點 10／20、字高 40、旋轉 50、內容 1（MTEXT 可能拆成 3＋1 多段）。
-    /// <c>TEXT</c> 另讀對齊：72（水平）／73（垂直），非 0 時依 DXF 規格改以對齊點 11／21 定位
-    /// （10／20 的插入點此時不參與放置）。
+    /// <c>TEXT</c> 讀對齊：72（水平）／73（垂直），非 0 時依 DXF 規格改以對齊點 11／21 定位
+    /// （10／20 的插入點此時不參與放置）；<c>MTEXT</c> 讀附著點 71（1 左上 … 9 右下，預設 1 左上，
+    /// 所以文字掛在插入點下方），換算成同一組水平／垂直對齊。
     /// MTEXT 的格式碼（<c>\P</c> 換行、<c>{…}</c>、<c>\A1;</c> 之類）清掉，只留文字。
     /// </summary>
     private static void AddText(DxfRecord record, List<RawElement> target, ParseState state)
     {
-        var horizontalAlign = (int)Math.Round(record.Number(72) ?? 0);
-        var verticalAlign = (int)Math.Round(record.Number(73) ?? 0);
+        int horizontalAlign;
+        int verticalAlign;
+        double? x;
+        double? y;
 
-        // 對齊點（11／21）只在 72／73 非 0 時有意義；此時它才是真正的錨點。
-        var aligned = (horizontalAlign != 0 || verticalAlign != 0)
-            && record.Number(11) is not null
-            && record.Number(21) is not null;
-        var x = aligned ? record.Number(11) : record.Number(10);
-        var y = aligned ? record.Number(21) : record.Number(20);
+        if (record.Type == "MTEXT")
+        {
+            var attachment = (int)Math.Round(record.Number(71) ?? 1);
+            if (attachment is < 1 or > 9)
+            {
+                attachment = 1;
+            }
+
+            horizontalAlign = attachment switch { 2 or 5 or 8 => 1, 3 or 6 or 9 => 2, _ => 0 };
+            verticalAlign = attachment switch { 1 or 2 or 3 => 3, 4 or 5 or 6 => 2, _ => 0 };
+            x = record.Number(10);
+            y = record.Number(20);
+        }
+        else
+        {
+            horizontalAlign = (int)Math.Round(record.Number(72) ?? 0);
+            verticalAlign = (int)Math.Round(record.Number(73) ?? 0);
+
+            // 對齊點（11／21）只在 72／73 非 0 時有意義；此時它才是真正的錨點。
+            var aligned = (horizontalAlign != 0 || verticalAlign != 0)
+                && record.Number(11) is not null
+                && record.Number(21) is not null;
+            x = aligned ? record.Number(11) : record.Number(10);
+            y = aligned ? record.Number(21) : record.Number(20);
+        }
+
         var height = record.Number(40) ?? 0;
         var text = ReadTextContent(record);
         if (x is not { } px || y is not { } py || height <= 0 || string.IsNullOrWhiteSpace(text))
