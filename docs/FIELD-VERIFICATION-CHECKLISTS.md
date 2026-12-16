@@ -16,6 +16,7 @@
 
 | 步 | 動作 | 成功信號 |
 |---|---|---|
+| 0 | （一鍵自檢）系統管理員 PowerShell：`powershell -ExecutionPolicy Bypass -File scripts\verify-agent-service.ps1` | 腳本會做 1～4、6～7 步並把 `sc` 輸出與心跳寫到 `%TEMP%\helivms-agent-verify.txt`（注意：會真的開錄約 40 秒，結尾自動停用並卸載） |
 | 1 | 設定中心 → 「Windows 服務（背景錄影）」→ 狀態列 | 顯示「服務狀態：未安裝（由桌面錄影）」或「已停止」 |
 | 2 | 按「安裝服務」 | 狀態列出現「服務已安裝」；`sc query HeliVMS.Agent` 看得到 `STATE : 1 STOPPED`；`sc qc HeliVMS.Agent` 的 `BINARY_PATH_NAME` 指到 `HeliVMS.Agent.exe`、`START_TYPE : 2 AUTO_START` |
 | 3 | 按「啟動服務」 | 狀態列「服務已啟動（已接管錄影）」＋「服務狀態：執行中」；`sc query HeliVMS.Agent` → `STATE : 4 RUNNING` |
