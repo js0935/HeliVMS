@@ -30,18 +30,33 @@ public static class BoundedFileLog
         long maxBytes,
         Action<Exception>? onError = null)
     {
-        try
+        // 併發寫入同一份日誌（多條連線、多個測試類別）時 File.AppendAllText 會因分享違規擲
+        // IOException，舊寫法直接吞掉——那一行就永久消失，而診斷日誌是唯一線索。
+        // 重試幾次（20／40／60ms）讓對方寫完，仍然失敗才交給 onError。
+        const int attempts = 4;
+        for (var attempt = 1; ; attempt++)
         {
-            File.AppendAllText(path, content);
-
-            if (maxBytes > 0 && new FileInfo(path).Length > maxBytes)
+            try
             {
-                TrimToTail(path, maxBytes);
+                File.AppendAllText(path, content);
+
+                if (maxBytes > 0 && new FileInfo(path).Length > maxBytes)
+                {
+                    TrimToTail(path, maxBytes);
+                }
+
+                return;
             }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            onError?.Invoke(ex);
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= attempts)
+                {
+                    onError?.Invoke(ex);
+                    return;
+                }
+
+                Thread.Sleep(20 * attempt);
+            }
         }
     }
 

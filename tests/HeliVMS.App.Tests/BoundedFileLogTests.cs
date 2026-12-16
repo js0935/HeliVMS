@@ -125,4 +125,28 @@ public sealed class BoundedFileLogTests : IDisposable
             Directory.Delete(asDirectory, recursive: true);
         }
     }
+
+    /// <summary>
+    /// 日誌被別的執行緒／行程佔用時要重試而不是直接丟掉那一行：多條連線與多個測試類別共用
+    /// 同一份 <c>%TEMP%\helivms-*.log</c>，舊寫法把 IOException 吞掉，那一行就永久消失。
+    /// </summary>
+    [Fact]
+    public async Task 日誌被別人佔用時會重試而不是直接丟掉()
+    {
+        File.WriteAllText(_path, "first\n");
+        var hold = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var append = Task.Run(() => BoundedFileLog.Append(_path, "second\n", maxBytes: 1024));
+            await Task.Delay(40);
+            hold.Dispose();
+            await append.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            hold.Dispose();
+        }
+
+        Assert.Contains("second", File.ReadAllText(_path));
+    }
 }
