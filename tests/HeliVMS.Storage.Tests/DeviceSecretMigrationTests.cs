@@ -84,6 +84,32 @@ public class DeviceSecretMigrationTests : IDisposable
         Assert.Null(StoredSecret(id));
     }
 
+    /// <summary>解不開的 DPAPI 密文不能被當成密碼回傳（否則攝影機收到 Base64 亂碼只回 401）。</summary>
+    [Fact]
+    public void 解不開的DPAPI密文不會被當成密碼回傳()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var brokenBlob = "AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAA" + Convert.ToBase64String(Encoding.UTF8.GetBytes("broken"));
+
+        Assert.Equal(string.Empty, DeviceRepository.SafeUnprotect(brokenBlob));
+    }
+
+    /// <summary>舊版明文密碼（不是 DPAPI blob）仍原樣回傳，維持相容。</summary>
+    [Fact]
+    public void 舊版明文密碼仍原樣回傳()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.Equal("root1234", DeviceRepository.SafeUnprotect("root1234"));
+    }
+
     private int InsertDevice(string ip, string? secret)
     {
         return _store.Query(

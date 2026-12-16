@@ -94,9 +94,21 @@ public sealed class DeviceRepository
     }
 
     /// <summary>
+    /// DPAPI 密文的固定開頭（Base64 解碼後是 DPAPI blob 的版本／提供者標頭）。用來分辨
+    /// 「解不開的密文」與「舊版明文密碼」：前者不該被當成密碼送出去。
+    /// </summary>
+    private const string DpapiBlobPrefix = "AQAAANCMnd8BFdERjHoAwE/Cl+sB";
+
+    /// <summary>
     /// DPAPI 解密；失敗（跨機器／舊明文）時原樣回傳，不讓拉流中斷。非 Windows 原樣回傳。
     /// 供需要單獨解密的地方（如 PTZ 視窗）使用，避免直接呼叫 <see cref="Unprotect"/> 因例外而中斷。
     /// </summary>
+    /// <remarks>
+    /// 若字串本身就是<b>解不開的 DPAPI 密文</b>（換了 Windows 帳號、跨機器搬資料庫），回空字串而不是原密文：
+    /// 把 Base64 密文當密碼送給攝影機只會換來 401，畫面與稽核都像「密碼錯了」，真正的原因是「這個行程解不開」
+    /// （2026-12-16 現場：LocalSystem 服務解不開 CurrentUser 密文，12 路全 401）。
+    /// 舊版明文密碼（不是 DPAPI blob）仍原樣回傳，維持相容。
+    /// </remarks>
     public static string SafeUnprotect(string stored)
     {
         if (!OperatingSystem.IsWindows())
@@ -110,7 +122,7 @@ public sealed class DeviceRepository
         }
         catch (Exception)
         {
-            return stored;
+            return stored.StartsWith(DpapiBlobPrefix, StringComparison.Ordinal) ? string.Empty : stored;
         }
     }
 
