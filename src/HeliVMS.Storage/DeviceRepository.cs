@@ -300,6 +300,80 @@ public sealed class DeviceRepository
     }
 
     /// <summary>
+    /// 把裝置密碼改以 DPAPI <b>LocalMachine</b> 範圍重新加密，讓以 LocalSystem 執行的背景服務讀得到同一份秘密。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 舊版 <see cref="Protect"/> 用 <c>CurrentUser</c> 範圍：只有當初加密的那個 Windows 使用者解得出，
+    /// <c>HeliVMS.Agent</c>（LocalSystem）解不開 → <see cref="SafeUnprotect"/> 退回原密文（Base64）→
+    /// 攝影機收到錯的密碼回 401 → 所有頻道錄影停滯（2026-12-16 現場：12 路全 401）。
+    /// </para>
+    /// <para>
+    /// 由「目前登入且能解開舊密文」的行程（桌面 App）呼叫：能解就重新以 LocalMachine 寫回；
+    /// 解不開的列（換了使用者、舊明文、壞資料）原樣保留，不讓遷移中斷啟動。
+    /// 可重複呼叫（每次都以 LocalMachine 重新封裝一次，成本是每台裝置一次 DPAPI）。
+    /// </para>
+    /// </remarks>
+    /// <returns>實際改寫的列數。</returns>
+    public int ReencryptSecretsToLocalMachine()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return 0;
+        }
+
+        var rows = _store.Query(
+            "SELECT id, password_encrypted FROM devices WHERE password_encrypted IS NOT NULL AND password_encrypted <> '';",
+            static r =>
+            {
+                var list = new List<(int Id, string Secret)>();
+                while (r.Read())
+                {
+                    list.Add((r.GetInt32(0), r.GetString(1)));
+                }
+
+                return list;
+            });
+
+        var updated = 0;
+        foreach (var (id, secret) in rows)
+        {
+            string plain;
+            try
+            {
+                plain = Unprotect(secret);
+            }
+            catch (Exception)
+            {
+                // 這個行程解不開（例如換了 Windows 使用者）：留給能解的人下次再試。
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(plain))
+            {
+                continue;
+            }
+
+            var rewrapped = Protect(plain);
+            if (string.Equals(rewrapped, secret, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            _store.Execute(
+                "UPDATE devices SET password_encrypted = $pw WHERE id = $id;",
+                cmd =>
+                {
+                    cmd.Parameters.AddWithValue("$pw", rewrapped);
+                    cmd.Parameters.AddWithValue("$id", id);
+                });
+            updated++;
+        }
+
+        return updated;
+    }
+
+    /// <summary>
     /// 以 DPAPI 加密秘密（Windows）。<b>LocalMachine</b> 範圍：背景服務（LocalSystem）要讀得到
     /// 同一份裝置密碼才組得出 RTSP URL；CurrentUser 範圍的舊資料由 <see cref="Unprotect"/> 相容讀取
     /// （服務讀不到 CurrentUser 範圍的舊資料 → 401 → 錄影全數 stalled）。

@@ -48,6 +48,13 @@ public sealed class RecordingScheduler : IDisposable
     /// <summary>目前在錄的各頻道所使用的串流名稱（<c>main</c>／<c>sub</c>）。</summary>
     private readonly ConcurrentDictionary<int, string> _activeStreams = new();
 
+    /// <summary>
+    /// 目前在錄的各頻道啟動時解析出的實際 RTSP 位址（含憑證）。每輪調和重算一次，
+    /// 不同就重開錄影機——錄影機的 <c>RtspUrl</c> 只在 <c>StartAsync</c> 當下解析一次，
+    /// 操作員在設定中心修正攝影機密碼後，停滯重試中的錄影機會一直拿著舊密碼回 401。
+    /// </summary>
+    private readonly ConcurrentDictionary<int, string> _activeUrls = new();
+
     private readonly ConcurrentDictionary<int, RecordingBlockReason> _blockReasons = new();
     private readonly System.Threading.Timer _timer;
 
@@ -524,14 +531,25 @@ public sealed class RecordingScheduler : IDisposable
         // 在啟動迴圈外讀，避免每個頻道各讀一次設定表。
         var segmentSeconds = RecordingSegmentPolicy.Read(_store);
 
-        // 已經在錄、但新計畫要求換串流的頻道：先收掉，讓下面的啟動迴圈用新串流重開。
-        // 只在設了預算時才會走到這裡（plan 非 null），所以未設定的站台不會有這個中斷。
-        if (plan is not null && !_disposed)
+        // 已經在錄、但新計畫要求換串流（或實際 RTSP 位址變了）的頻道：先收掉，讓下面的啟動迴圈重開。
+        // 位址變更（例如操作員修正攝影機密碼）不論有沒有設預算都要比對：錄影機只在 StartAsync
+        // 當下解析一次含帳密的 URL，不重開就會一直拿舊密碼重試到服務重啟（2026-12-16 現場）。
+        if (!_disposed)
         {
             foreach (var ch in wanted.Values)
             {
-                var wantedStream = StreamName(RecordingQualityCoordinator.StreamFor(plan, ch.Id));
-                if (!_activeStreams.TryGetValue(ch.Id, out var current) || current == wantedStream)
+                if (!_active.ContainsKey(ch.Id))
+                {
+                    continue;
+                }
+
+                var stream = RecordingQualityCoordinator.StreamFor(plan, ch.Id);
+                var wantedStream = StreamName(stream);
+                var streamChanged = _activeStreams.TryGetValue(ch.Id, out var current)
+                    && current != wantedStream;
+                var urlChanged = _activeUrls.TryGetValue(ch.Id, out var currentUrl)
+                    && !string.Equals(currentUrl, ResolveRecordingUrl(ch, stream), StringComparison.Ordinal);
+                if (!streamChanged && !urlChanged)
                 {
                     continue;
                 }
@@ -542,7 +560,10 @@ public sealed class RecordingScheduler : IDisposable
                     await stale.StopAsync();
                     await stale.DisposeAsync();
                     _activeStreams.TryRemove(ch.Id, out _);
-                    Activity?.Invoke(this, $"錄影品質調整：ch{ch.Id:000} {current}→{wantedStream}");
+                    _activeUrls.TryRemove(ch.Id, out _);
+                    Activity?.Invoke(this, streamChanged
+                        ? $"錄影品質調整：ch{ch.Id:000} {current}→{wantedStream}"
+                        : $"錄影位址變更：ch{ch.Id:000} 重新連線");
                 }
             }
         }
@@ -594,10 +615,12 @@ public sealed class RecordingScheduler : IDisposable
         recorder.RecordingResumed += (_, channelId) => RecordingResumed?.Invoke(this, channelId);
             var stream = RecordingQualityCoordinator.StreamFor(plan, ch.Id);
             var streamName = StreamName(stream);
-            await recorder.StartAsync(ch.Id, ResolveRecordingUrl(ch, stream), _recordingsRoot, streamName, segmentSeconds: segmentSeconds);
+            var resolvedUrl = ResolveRecordingUrl(ch, stream);
+            await recorder.StartAsync(ch.Id, resolvedUrl, _recordingsRoot, streamName, segmentSeconds: segmentSeconds);
             if (_active.TryAdd(ch.Id, recorder))
             {
                 _activeStreams[ch.Id] = streamName;
+                _activeUrls[ch.Id] = resolvedUrl;
                 Activity?.Invoke(this, $"錄影開始：ch{ch.Id:000} {ch.Name}");
                 _audit.Record(
                     "system",
@@ -635,6 +658,7 @@ public sealed class RecordingScheduler : IDisposable
                 await recorder.StopAsync();
                 await recorder.DisposeAsync();
                 _activeStreams.TryRemove(id, out _);
+                _activeUrls.TryRemove(id, out _);
                 Activity?.Invoke(this, $"錄影結束：ch{id:000}");
                 // 頻道可能已被刪除，所以來源標不下就老實記 unknown，
                 // 不要因為拿不到就跳過稽核——「發生了卻沒留下紀錄」正是最難查的那種。
@@ -730,6 +754,7 @@ public sealed class RecordingScheduler : IDisposable
         }
 
         _activeStreams.Clear();
+        _activeUrls.Clear();
 
         if (recorders.Count == 0)
         {

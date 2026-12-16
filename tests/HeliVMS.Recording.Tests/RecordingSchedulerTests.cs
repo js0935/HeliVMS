@@ -700,6 +700,35 @@ public sealed class RecordingSchedulerTests : IDisposable
     }
 
     /// <summary>
+    /// 操作員修正攝影機密碼後，下一次調和要用新憑證重開錄影。
+    ///
+    /// 現場症狀（2026-12-16）：服務以 LocalSystem 解不開舊 DPAPI 密文，12 路全 401；
+    /// 把密碼重新封裝後，停滯重試中的錄影機仍拿著啟動時解析的舊 URL（<c>RtspUrl</c> 只在
+    /// <c>StartAsync</c> 解析一次），一直 401 到服務重啟。密碼一改，排程就該收掉舊錄影機、用新 URL 重開。
+    /// </summary>
+    [Fact]
+    public async Task 攝影機密碼變更後下一次調和會用新憑證重開錄影()
+    {
+        ApplyLicense(cameras: 8);
+        var devices = new DeviceRepository(_store, new AuditLogRepository(_store));
+        var deviceId = devices.Add("大門", "10.0.0.9", 554, "admin", "oldpass", "generic");
+        var channelId = _channels.Add("大門", "rtsp://10.0.0.9:554/live", deviceId: deviceId);
+
+        using var scheduler = NewScheduler();
+        await scheduler.ReconcileAsync();
+        var first = Assert.Single(_started);
+        Assert.Contains("admin:oldpass@10.0.0.9", first.RtspUrl);
+
+        devices.SetRtspCredentials(deviceId, "admin", "newpass");
+        await scheduler.ReconcileAsync();
+
+        Assert.Equal(2, _started.Count);
+        Assert.True(first.Stopped);
+        Assert.Contains("admin:newpass@10.0.0.9", _started[1].RtspUrl);
+        Assert.Contains(channelId, scheduler.ActiveChannelIds);
+    }
+
+    /// <summary>
     /// 設了總頻寬上限且主碼流需求超載時，排程要改用子碼流錄影並指向子碼流位址。
     ///
     /// 這是 §14.7 #12「跨設備協調」在排程端唯一可見的效果：錄影管線是 -c:v copy，

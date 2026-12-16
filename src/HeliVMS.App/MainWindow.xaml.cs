@@ -981,6 +981,18 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _store = new SqliteStore(Path.Combine(_dataRoot, "index.db"));
         _store.Initialize();
 
+        // 舊版以 DPAPI CurrentUser 範圍存的裝置密碼，LocalSystem 服務解不開（→ 401 → 錄影全數停滯）。
+        // 這裡以目前登入者（能解舊密文的人）把裝置密碼改以 LocalMachine 重新封裝，讓背景服務讀得到；
+        // 解不開的列維持原樣，失敗不影響啟動。
+        try
+        {
+            new DeviceRepository(_store, new AuditLogRepository(_store)).ReencryptSecretsToLocalMachine();
+        }
+        catch (Exception)
+        {
+            // 遷移失敗不影響啟動；下次開啟或服務下次調和仍會重試。
+        }
+
         // 匯出工作的孤兒對帳（一次性）：上一個行程若在匯出途中被砍（關機、當機、
         // 結束工作），running 工作永遠不會有 finished_at——匯出中心會列著一筆
         // 「執行中」好幾天（實測 11-01 的工作掛到 11-12）。本行程剛啟動、不可能
