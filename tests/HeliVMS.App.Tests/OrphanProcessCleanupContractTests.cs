@@ -23,4 +23,18 @@ public sealed class OrphanProcessCleanupContractTests
         Assert.True(kill >= 0, "RecordingWorker 啟動時要呼叫 OrphanProcessCleanup.KillOrphans");
         Assert.True(start > kill, "孤兒清掃要在 _host.Start() 之前");
     }
+
+    /// <summary>孤兒屬 LocalSystem，一般帳號砍不掉：給管理員一支一鍵清除腳本（預設只列出，-Kill 才終止）。</summary>
+    [Fact]
+    public void 提供管理員清除孤兒ffmpeg的腳本()
+    {
+        var script = SourceContract.Read("scripts/cleanup-orphan-ffmpeg.ps1");
+        Assert.Contains("Where-Object", script);
+        // 判斷孤兒的關鍵：父 PID 不在存活清單裡（改成別的屬性就抓不到孤兒）。
+        Assert.Contains("ContainsKey([int]$_.ParentProcessId)", script);
+        Assert.Contains("-Kill", script);
+        Assert.Contains("IsInRole", script);
+        Assert.Contains("ffmpeg.exe", script);
+        Assert.Contains("ffprobe.exe", script);
+    }
 }
