@@ -98,4 +98,46 @@ public class AgentServicePlanTests
         Assert.Equal("Settings.AgentServiceUnknown", AgentServicePlan.StatusKey(AgentServiceState.Unknown));
         Assert.Equal("Settings.AgentServiceUnknown", AgentServicePlan.StatusKey(AgentServiceState.Pending));
     }
+
+    /// <summary>
+    /// <c>sc qc</c> 的 <c>BINARY_PATH_NAME</c> 解析與「服務指到不同執行檔」的判斷。
+    ///
+    /// 現場症狀（2026-12-16）：服務裝在開發目錄的副本上、發佈目錄更新後服務仍跑舊版，
+    /// 而設定中心只顯示「執行中」。讀出實際路徑才能告訴操作員要重新安裝。
+    /// </summary>
+    [Fact]
+    public void 服務設定會解析執行檔路徑並判斷是否與目前程式不同()
+    {
+        const string Qc = """
+
+            SERVICE_NAME: HeliVMS.Agent
+                    TYPE               : 10  WIN32_OWN_PROCESS
+                    START_TYPE         : 2   AUTO_START
+                    ERROR_CONTROL      : 1   NORMAL
+                    BINARY_PATH_NAME   : D:\HeliVMS\publish\HeliVMS\agent\HeliVMS.Agent.exe
+                    LOAD_ORDER_GROUP   :
+                    DISPLAY_NAME       : HeliVMS Agent
+                    SERVICE_START_NAME : LocalSystem
+
+            """;
+
+        Assert.Equal(["qc", "HeliVMS.Agent"], AgentServicePlan.ConfigArgs());
+        Assert.Equal(@"D:\HeliVMS\publish\HeliVMS\agent\HeliVMS.Agent.exe", AgentServicePlan.ParseBinaryPath(Qc));
+        Assert.Equal(
+            @"C:\Program Files\HeliVMS\HeliVMS.Agent.exe",
+            AgentServicePlan.ParseBinaryPath("BINARY_PATH_NAME   : \"C:\\Program Files\\HeliVMS\\HeliVMS.Agent.exe\""));
+        Assert.Null(AgentServicePlan.ParseBinaryPath(""));
+        Assert.Null(AgentServicePlan.ParseBinaryPath(null));
+
+        Assert.False(AgentServicePlan.IsDifferentExecutable(
+            @"D:\HeliVMS\publish\HeliVMS\agent\HeliVMS.Agent.exe",
+            @"d:\helivms\publish\helivms\agent\helivms.agent.exe"));
+        Assert.True(AgentServicePlan.IsDifferentExecutable(
+            @"D:\HeliVMS\src\HeliVMS.App\bin\Release\net10.0-windows\agent\HeliVMS.Agent.exe",
+            @"D:\HeliVMS\publish\HeliVMS\agent\HeliVMS.Agent.exe"));
+
+        // 任一邊讀不到（未安裝、查詢失敗）就不誤報。
+        Assert.False(AgentServicePlan.IsDifferentExecutable(null, @"D:\x\HeliVMS.Agent.exe"));
+        Assert.False(AgentServicePlan.IsDifferentExecutable(@"D:\x\HeliVMS.Agent.exe", ""));
+    }
 }

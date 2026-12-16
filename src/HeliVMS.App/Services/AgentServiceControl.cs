@@ -42,6 +42,16 @@ internal static class AgentServiceControl
         return AgentServicePlan.ParseQuery(output, exitCode);
     }
 
+    /// <summary>
+    /// 查服務設定（<c>sc qc HeliVMS.Agent</c>）的執行檔路徑；查不到回 <c>null</c>。
+    /// 一般權限即可，不觸發 UAC。
+    /// </summary>
+    public static async Task<string?> QueryBinaryPathAsync()
+    {
+        var (exitCode, output) = await RunDirectAsync(AgentServicePlan.ConfigArgs());
+        return exitCode == 0 ? AgentServicePlan.ParseBinaryPath(output) : null;
+    }
+
     /// <summary>目前行程是否已提升（管理員）。</summary>
     public static bool IsElevated()
     {

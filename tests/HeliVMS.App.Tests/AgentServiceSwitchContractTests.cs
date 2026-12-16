@@ -110,6 +110,26 @@ public sealed class AgentServiceSwitchContractTests
         Assert.Contains("Settings.AgentServiceAlreadyStopped", settings);
     }
 
+    /// <summary>
+    /// 服務指到不同執行檔（例如舊目錄的副本）時，狀態列要說出來並提示重新安裝；
+    /// 查詢走不提升的 <c>sc qc</c>，不該為它跳 UAC。
+    /// </summary>
+    [Fact]
+    public void 服務指向不同執行檔時會提示重新安裝()
+    {
+        var code = SourceContract.Read(SettingsCode);
+        var refresh = SourceContract.BodyOf(code, "RefreshAgentServiceStatusAsync");
+        Assert.Contains("QueryBinaryPathAsync", refresh);
+        Assert.Contains("AgentServicePlan.IsDifferentExecutable", refresh);
+        Assert.Contains("Settings.AgentServicePathMismatch", refresh);
+
+        var control = SourceContract.Read(Control);
+        var query = SourceContract.BodyOf(control, "QueryBinaryPathAsync");
+        Assert.Contains("AgentServicePlan.ConfigArgs()", query);
+        Assert.Contains("RunDirectAsync(", query);
+        Assert.DoesNotContain("RunAsync(", query);
+    }
+
     /// <summary>服務文案三語齊備（狀態、動作、結果與需要管理員的提示）。</summary>
     [Fact]
     public void 服務文案三語齊備()
@@ -138,6 +158,7 @@ public sealed class AgentServiceSwitchContractTests
             "Settings.AgentServiceAlreadyRunning",
             "Settings.AgentServiceAlreadyStopped",
             "Settings.AgentServiceFailedNoDetail",
+            "Settings.AgentServicePathMismatch",
         ];
 
         foreach (var lang in I18n.Languages)

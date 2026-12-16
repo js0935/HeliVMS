@@ -91,6 +91,59 @@ public static class AgentServicePlan
     /// <summary><c>sc query</c> 的參數。</summary>
     public static IReadOnlyList<string> QueryArgs() => ["query", ServiceName];
 
+    /// <summary><c>sc qc</c> 的參數（查服務設定，讀出 <c>BINARY_PATH_NAME</c>）。</summary>
+    public static IReadOnlyList<string> ConfigArgs() => ["qc", ServiceName];
+
+    /// <summary>
+    /// 解析 <c>sc qc HeliVMS.Agent</c> 的輸出，取出 <c>BINARY_PATH_NAME</c>（服務執行檔路徑）；讀不到回 <c>null</c>。
+    /// 路徑可能被引號包住（含空白時 <c>sc</c> 會加引號），一併去掉。
+    /// </summary>
+    /// <param name="output">標準輸出（可為 null）。</param>
+    public static string? ParseBinaryPath(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return null;
+        }
+
+        foreach (var line in output.Split('\n'))
+        {
+            var trimmed = line.Trim();
+            if (!trimmed.StartsWith("BINARY_PATH_NAME", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var colon = trimmed.IndexOf(':');
+            if (colon < 0)
+            {
+                continue;
+            }
+
+            var path = trimmed[(colon + 1)..].Trim().Trim('"').Trim();
+            return path.Length == 0 ? null : path;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 已安裝服務的執行檔與目前程式附的 Agent 是否不同（例如服務還指到舊目錄的副本、換過發佈位置）。
+    /// 任一路徑為空時回 <c>false</c>（無從比較，不誤報）。
+    /// </summary>
+    public static bool IsDifferentExecutable(string? installedPath, string? expectedPath)
+    {
+        if (string.IsNullOrWhiteSpace(installedPath) || string.IsNullOrWhiteSpace(expectedPath))
+        {
+            return false;
+        }
+
+        return !string.Equals(
+            installedPath.Trim().Trim('"'),
+            expectedPath.Trim().Trim('"'),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// 解析 <c>sc query HeliVMS.Agent</c> 的輸出（中英文 Windows 都適用：只看 <c>STATE</c> 後面的數字）。
     /// </summary>

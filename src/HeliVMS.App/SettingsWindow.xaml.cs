@@ -1715,6 +1715,19 @@ public partial class SettingsWindow : Window
     {
         var state = await AgentServiceControl.QueryAsync();
         var status = Localizer.T(AgentServicePlan.StatusKey(state));
+
+        // 已安裝時順便比對服務指到的執行檔是不是目前這份程式附的 Agent。
+        // 換過發佈目錄、或用舊目錄的副本裝過服務之後，服務會一直跑舊版本，而畫面只說「執行中」。
+        if (state is AgentServiceState.Running or AgentServiceState.Stopped)
+        {
+            var expected = AgentServiceExecutablePath();
+            var installed = await AgentServiceControl.QueryBinaryPathAsync();
+            if (File.Exists(expected) && AgentServicePlan.IsDifferentExecutable(installed, expected))
+            {
+                status += " · " + string.Format(Localizer.T("Settings.AgentServicePathMismatch"), installed);
+            }
+        }
+
         AgentServiceStatusText.Text = prefix is null ? status : $"{prefix} · {status}";
     }
 
