@@ -69,18 +69,22 @@ public sealed record MapDxfArc(
     double EndDegrees) : MapDxfFigure;
 
 /// <summary>
-/// 文字（<c>TEXT</c>／<c>MTEXT</c>）：插入點（左下角）、字高（圖面單位）、旋轉角與文字內容。
+/// 文字（<c>TEXT</c>／<c>MTEXT</c>）：錨點、字高（圖面單位）、旋轉角、對齊方式與文字內容。
 /// 只畫 ASCII（5×7 點陣字型）；中文等非 ASCII 字元略過（沒有可用的點陣字型）。
 /// </summary>
-/// <param name="Position">插入點（圖面單位；TEXT 的左下角）。</param>
+/// <param name="Position">錨點（圖面單位）。預設是左下角；<paramref name="HorizontalAlign"/>／<paramref name="VerticalAlign"/> 非 0 時依對齊方式對齊到這裡。</param>
 /// <param name="Height">字高（圖面單位）。</param>
 /// <param name="RotationDegrees">旋轉角（度，逆時針）。</param>
 /// <param name="Text">文字內容（MTEXT 的格式碼已清掉）。</param>
+/// <param name="HorizontalAlign">TEXT 群組碼 72：0 靠左、1 置中、2 靠右、4 正中（其他值視同 0）。</param>
+/// <param name="VerticalAlign">TEXT 群組碼 73：0 基線、1 底部、2 居中、3 頂部（其他值視同 0）。</param>
 public sealed record MapDxfText(
     MapDxfPoint Position,
     double Height,
     double RotationDegrees,
-    string Text) : MapDxfFigure;
+    string Text,
+    int HorizontalAlign = 0,
+    int VerticalAlign = 0) : MapDxfFigure;
 
 /// <summary>
 /// 剖面線（<c>HATCH</c>）：一條或多條邊界迴圈；<paramref name="Solid"/> 為真時整塊填滿墨色，

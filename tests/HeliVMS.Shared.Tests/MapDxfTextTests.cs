@@ -129,6 +129,119 @@ public class MapDxfTextTests
         Assert.True(upright.Height > upright.Width, $"旋轉 90 度應為豎向：{upright}");
     }
 
+    /// <summary>TEXT 的 72／73 非 0 時，DXF 規格說真正的錨點在 11／21（10／20 不再用於放置）。</summary>
+    [Fact]
+    public void TEXT對齊碼非零時會改用對齊點定位()
+    {
+        var text = Entity(
+            "TEXT",
+            (10, "0"), (20, "0"), (11, "50"), (21, "60"),
+            (40, "10"), (72, "1"), (73, "2"), (1, "ROOM"));
+
+        var figure = Assert.IsType<MapDxfText>(Assert.Single(MapDxfParser.Parse(Drawing(text)).Figures));
+
+        Assert.Equal(new MapDxfPoint(50, 60), figure.Position);
+        Assert.Equal(1, figure.HorizontalAlign);
+        Assert.Equal(2, figure.VerticalAlign);
+    }
+
+    /// <summary>72／73 都是 0 時，即使有 11／21 也以插入點 10／20 為準（舊行為不變）。</summary>
+    [Fact]
+    public void TEXT對齊碼為零時仍用插入點()
+    {
+        var text = Entity(
+            "TEXT",
+            (10, "1"), (20, "2"), (11, "50"), (21, "60"),
+            (40, "10"), (72, "0"), (73, "0"), (1, "ROOM"));
+
+        var figure = Assert.IsType<MapDxfText>(Assert.Single(MapDxfParser.Parse(Drawing(text)).Figures));
+
+        Assert.Equal(new MapDxfPoint(1, 2), figure.Position);
+        Assert.Equal(0, figure.HorizontalAlign);
+        Assert.Equal(0, figure.VerticalAlign);
+    }
+
+    /// <summary>置中＋垂直居中（72=1、73=2）的文字要對齊到錨點，不是從錨點往右上長。</summary>
+    [Fact]
+    public void 置中對齊的文字墨跡會以錨點為中心()
+    {
+        var line = Entity("LINE", (10, "0"), (20, "0"), (11, "100"), (21, "0"));
+        var text = Entity(
+            "TEXT",
+            (10, "0"), (20, "0"), (11, "50"), (21, "20"),
+            (40, "10"), (72, "1"), (73, "2"), (1, "AB"));
+        var document = MapDxfParser.Parse(Drawing(line, text));
+        var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);
+
+        var box = InkBounds(document, projection, (int)projection.YToPixel(10));
+
+        var centerX = (box.MinX + box.MaxX) / 2.0;
+        var centerY = (box.MinY + box.MaxY) / 2.0;
+        Assert.InRange(centerX, projection.XToPixel(50) - 3, projection.XToPixel(50) + 3);
+        Assert.InRange(centerY, projection.YToPixel(20) - 3, projection.YToPixel(20) + 3);
+    }
+
+    /// <summary>靠右（72=2）的文字墨跡右緣要落在錨點上。</summary>
+    [Fact]
+    public void 靠右對齊的文字墨跡右緣會落在錨點()
+    {
+        var line = Entity("LINE", (10, "0"), (20, "0"), (11, "100"), (21, "0"));
+        var text = Entity(
+            "TEXT",
+            (10, "0"), (20, "0"), (11, "50"), (21, "20"),
+            (40, "10"), (72, "2"), (1, "AB"));
+        var document = MapDxfParser.Parse(Drawing(line, text));
+        var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);
+
+        var box = InkBounds(document, projection, (int)projection.YToPixel(10));
+
+        Assert.InRange(box.MaxX, projection.XToPixel(50) - 3, projection.XToPixel(50) + 3);
+    }
+
+    /// <summary>靠左（預設）的文字墨跡左緣要落在錨點上——既有行為不能被對齊改動。</summary>
+    [Fact]
+    public void 靠左對齊的文字墨跡左緣會落在錨點()
+    {
+        var line = Entity("LINE", (10, "0"), (20, "0"), (11, "100"), (21, "0"));
+        var text = Entity(
+            "TEXT",
+            (10, "50"), (20, "20"),
+            (40, "10"), (1, "AB"));
+        var document = MapDxfParser.Parse(Drawing(line, text));
+        var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);
+
+        var box = InkBounds(document, projection, (int)projection.YToPixel(10));
+
+        Assert.InRange(box.MinX, projection.XToPixel(50) - 3, projection.XToPixel(50) + 3);
+    }
+
+    private static (int MinX, int MinY, int MaxX, int MaxY) InkBounds(
+        MapDxfDocument document, MapDxfProjection projection, int maxYExclusive = int.MaxValue)
+    {
+        var image = MapDxfRasterizer.Render(document, projection);
+        var minX = int.MaxValue;
+        var minY = int.MaxValue;
+        var maxX = int.MinValue;
+        var maxY = int.MinValue;
+        for (var y = 0; y < Math.Min(image.Height, maxYExclusive); y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                if (!image.IsInk(x, y))
+                {
+                    continue;
+                }
+
+                minX = Math.Min(minX, x);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = Math.Max(maxY, y);
+            }
+        }
+
+        return (minX, minY, maxX, maxY);
+    }
+
     private static (int Width, int Height) InkBox(MapDxfDocument document)
     {
         var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);

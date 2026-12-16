@@ -589,12 +589,21 @@ public static class MapDxfParser
 
     /// <summary>
     /// <c>TEXT</c>／<c>MTEXT</c>：插入點 10／20、字高 40、旋轉 50、內容 1（MTEXT 可能拆成 3＋1 多段）。
+    /// <c>TEXT</c> 另讀對齊：72（水平）／73（垂直），非 0 時依 DXF 規格改以對齊點 11／21 定位
+    /// （10／20 的插入點此時不參與放置）。
     /// MTEXT 的格式碼（<c>\P</c> 換行、<c>{…}</c>、<c>\A1;</c> 之類）清掉，只留文字。
     /// </summary>
     private static void AddText(DxfRecord record, List<RawElement> target, ParseState state)
     {
-        var x = record.Number(10);
-        var y = record.Number(20);
+        var horizontalAlign = (int)Math.Round(record.Number(72) ?? 0);
+        var verticalAlign = (int)Math.Round(record.Number(73) ?? 0);
+
+        // 對齊點（11／21）只在 72／73 非 0 時有意義；此時它才是真正的錨點。
+        var aligned = (horizontalAlign != 0 || verticalAlign != 0)
+            && record.Number(11) is not null
+            && record.Number(21) is not null;
+        var x = aligned ? record.Number(11) : record.Number(10);
+        var y = aligned ? record.Number(21) : record.Number(20);
         var height = record.Number(40) ?? 0;
         var text = ReadTextContent(record);
         if (x is not { } px || y is not { } py || height <= 0 || string.IsNullOrWhiteSpace(text))
@@ -607,7 +616,9 @@ public static class MapDxfParser
             new MapDxfPoint(px, py),
             height,
             record.Number(50) ?? 0,
-            text)));
+            text,
+            horizontalAlign,
+            verticalAlign)));
     }
 
     /// <summary>
@@ -1119,7 +1130,9 @@ public static class MapDxfParser
                     transform.Apply(text.Position),
                     text.Height * (textScale > 1e-12 ? textScale : 1),
                     text.RotationDegrees + textRotation,
-                    text.Text);
+                    text.Text,
+                    text.HorizontalAlign,
+                    text.VerticalAlign);
             default:
                 return figure;
         }
@@ -1258,11 +1271,24 @@ public static class MapDxfParser
 
                     break;
                 case MapDxfText text:
-                    Include(text.Position.X, text.Position.Y);
-                    Include(
-                        text.Position.X + (text.Text.Length * text.Height * 0.7),
-                        text.Position.Y + text.Height);
+                {
+                    var textWidth = text.Text.Length * text.Height * 0.7;
+                    var left = text.HorizontalAlign switch
+                    {
+                        1 or 4 => text.Position.X - (textWidth / 2),
+                        2 => text.Position.X - textWidth,
+                        _ => text.Position.X,
+                    };
+                    var bottom = text.VerticalAlign switch
+                    {
+                        2 => text.Position.Y - (text.Height / 2),
+                        3 => text.Position.Y - text.Height,
+                        _ => text.Position.Y,
+                    };
+                    Include(left, bottom);
+                    Include(left + textWidth, bottom + text.Height);
                     break;
+                }
                 default:
                     break;
             }

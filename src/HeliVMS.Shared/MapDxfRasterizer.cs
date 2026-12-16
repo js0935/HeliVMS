@@ -94,7 +94,8 @@ public static class MapDxfRasterizer
     }
 
     /// <summary>
-    /// 文字：5×7 點陣字型（ASCII）、依字高縮放、繞插入點旋轉；非 ASCII 字元略過。
+    /// 文字：5×7 點陣字型（ASCII）、依字高縮放、繞錨點旋轉；非 ASCII 字元略過。
+    /// 依 TEXT 的對齊碼（72 水平／73 垂直）把整段文字對到錨點上。
     /// </summary>
     private static void DrawText(Canvas canvas, MapDxfProjection projection, MapDxfText text)
     {
@@ -110,6 +111,22 @@ public static class MapDxfRasterizer
         var radians = text.RotationDegrees * Math.PI / 180;
         var cos = Math.Cos(radians);
         var sin = Math.Sin(radians);
+
+        // 墨跡尺寸（以字元格計）：最後一欄也佔滿一個 cell，整段文字才會置中／靠右得準。
+        var inkWidth = (((text.Text.Length - 1) * MapDxfTextFont.Advance) + MapDxfTextFont.GlyphWidth) * cell;
+        var offsetX = text.HorizontalAlign switch
+        {
+            1 or 4 => -inkWidth / 2,
+            2 => -inkWidth,
+            _ => 0,
+        };
+        var inkHeight = MapDxfTextFont.GlyphHeight * cell;
+        var offsetY = text.VerticalAlign switch
+        {
+            2 => -(inkHeight - cell) / 2,
+            3 => -(inkHeight - (cell / 2)),
+            _ => 0,
+        };
 
         for (var index = 0; index < text.Text.Length; index++)
         {
@@ -129,9 +146,9 @@ public static class MapDxfRasterizer
                         continue;
                     }
 
-                    // 字元格座標（x 向右、y 向上；第 0 列在最上面）→ 旋轉 → 像素座標（Y 往下）。
-                    var localX = penX + (col * cell);
-                    var localY = (MapDxfTextFont.GlyphHeight - 1 - row) * cell;
+                    // 字元格座標（x 向右、y 向上；第 0 列在最上面）→ 對齊偏移 → 旋轉 → 像素座標（Y 往下）。
+                    var localX = penX + (col * cell) + offsetX;
+                    var localY = ((MapDxfTextFont.GlyphHeight - 1 - row) * cell) + offsetY;
                     var pixelX = originX + (localX * cos) - (localY * sin);
                     var pixelY = originY - ((localX * sin) + (localY * cos));
                     canvas.Block(pixelX, pixelY, cell);
