@@ -1191,10 +1191,12 @@ public sealed class QctekCompatHost : IDisposable
         }
 
         /// <summary>
-        /// 開一路錄影檔回放來源（Annex-B H.264）。與即時影像共用同一個 ffmpeg 包裝：
-        /// 只 remux、不解碼，CMS 端自行解碼。<paramref name="seekSeconds"/> 是段內起始偏移
-        /// （SEEKFILE 落點），交給 ffmpeg 的 <c>-ss</c> 做索引快轉——沒有它，跳轉要靠
-        /// 上層一格一格解碼跳過，<c>-re</c> 之下等於即時長度（實測 SEEK 2477 秒要等 4.7 分鐘）。
+        /// 開一路錄影檔回放來源（Annex-B H.264）。與即時影像共用同一個 ffmpeg 包裝；
+        /// 預設縮小轉碼到 <see cref="QctekPlaybackQuality.DefaultMaxHeight"/>（見該型別：
+        /// QCC 十格同時解 1080p 只有 2.8 幀/秒），設 <c>qctek.playback_max_height=0</c>
+        /// 才回到純 remux。<paramref name="seekSeconds"/> 是段內起始偏移（SEEKFILE 落點），
+        /// 交給 ffmpeg 的 <c>-ss</c> 做索引快轉——沒有它，跳轉要靠上層一格一格解碼跳過，
+        /// <c>-re</c> 之下等於即時長度（實測 SEEK 2477 秒要等 4.7 分鐘）。
         /// </summary>
         public IQctekLiveSource? CreatePlaybackSource(string filePath, double seekSeconds)
         {
@@ -1203,7 +1205,13 @@ public sealed class QctekCompatHost : IDisposable
                 return null;
             }
 
-            return QctekLiveStreamSource.TryOpen(filePath, QctekCompatHost.Diag, seekSeconds: seekSeconds);
+            // QCC 一次解十幾格：1080p 在它那邊是 28.7 ms/幀，十格 3.5 幀/秒（2026-12-16
+            // 實測多分割回放平均 2.8 幀/秒、每 10 秒卡 45 秒）。縮小轉碼把解碼成本留在
+            // 伺服器（ffmpeg 多執行緒）並讓 QCC 每格只剩 640×360——見 QctekPlaybackQuality。
+            var maxHeight = QctekPlaybackQuality.ResolveMaxHeight(
+                _settings.Get(QctekPlaybackQuality.MaxHeightKey));
+            return QctekLiveStreamSource.TryOpen(
+                filePath, QctekCompatHost.Diag, seekSeconds: seekSeconds, maxHeight: maxHeight);
         }
 
         private static void MarkDays(SegmentRecord segment, int year, int month, bool[] days)

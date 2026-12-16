@@ -209,4 +209,60 @@ public sealed class QctekSourceArgumentsTests
             Assert.True(arguments.IndexOf("-re") < arguments.IndexOf("-i"));
         }
     }
+
+    [Fact]
+    public void 限制回放高度時改成縮小轉碼而不是copy()
+    {
+        // QCC 十格同時解 1080p 只有 2.8 幀/秒（2026-12-16 實測）。限制高度必須真的把
+        // copy 換成縮小轉碼，而且 -vf 要是輸出選項（排在 -i 之後）——排在前面 ffmpeg
+        // 會當成輸入選項直接結束，症狀是「回放連得上、沒畫面」。
+        List<string> arguments = [.. QctekSourceArguments.Build(@"D:\rec\seg-120000.mp4", 0, "h264", 0, 360)];
+
+        Assert.DoesNotContain("copy", arguments);
+        Assert.Equal("libx264", arguments[arguments.IndexOf("-c:v") + 1]);
+        Assert.Equal("ultrafast", arguments[arguments.IndexOf("-preset") + 1]);
+        Assert.Equal("baseline", arguments[arguments.IndexOf("-profile:v") + 1]);
+        Assert.Equal("0", arguments[arguments.IndexOf("-bf") + 1]);
+        Assert.True(arguments.IndexOf("-vf") > arguments.IndexOf("-i"), "-vf 必須是輸出選項。");
+        Assert.Equal(@"scale=-2:min(ih\,360)", arguments[arguments.IndexOf("-vf") + 1]);
+        Assert.Equal("h264", arguments[arguments.IndexOf("-f") + 1]);
+        Assert.Equal("-", arguments[^1]);
+
+        // 縮小轉碼不帶 -re：-re 會把 -ss 之後「解到落點再丟掉」的影格也按即時速度等，
+        // 落點落在 GOP 中間時首格要 4–9 秒才出來（實測 8.6 秒），QCC 等到就關線。
+        Assert.DoesNotContain("-re", arguments);
+
+        // 跳過去塊濾波是解碼器選項，必須排在 -i 之前（排在後面 ffmpeg 會當成輸出選項而失敗）。
+        Assert.True(
+            arguments.IndexOf("-skip_loop_filter") > 0
+            && arguments.IndexOf("-skip_loop_filter") < arguments.IndexOf("-i"),
+            "-skip_loop_filter 必須是輸入選項（在 -i 之前）。");
+        Assert.Equal("all", arguments[arguments.IndexOf("-skip_loop_filter") + 1]);
+    }
+
+    [Fact]
+    public void 回放高度為零時與原本的copy行為逐項相同()
+    {
+        // 設定值 0＝原畫質：引數必須逐項等於沒有這個參數時的命令列，否則「關掉縮小」
+        // 會偷偷變成另一種轉碼。
+        var file = @"D:\rec\seg-120000.mp4";
+        Assert.Equal(Build(file), [.. QctekSourceArguments.Build(file, 0, null, 0, 0)]);
+        Assert.Equal(Build(file, 0, "h264"), [.. QctekSourceArguments.Build(file, 0, "h264", 0, 0)]);
+        Assert.DoesNotContain("-vf", Build(file));
+    }
+
+    [Fact]
+    public void 回放高度為負數時直接擋下來() =>
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => QctekSourceArguments.Build(@"D:\rec\seg-120000.mp4", 0, "h264", 0, -1));
+
+    [Fact]
+    public void 縮放濾鏡把高度夾在上限內且寬度自動取偶數()
+    {
+        // min(ih,H) 而不是固定 H：比 H 小的來源不放大。逗號一定要跳脫——濾鏡圖裡
+        // 逗號是濾鏡分隔符，沒跳脫時 ffmpeg 會把 min(ih,360) 拆成兩個濾鏡而失敗。
+        Assert.Equal(@"scale=-2:min(ih\,360)", QctekSourceArguments.ScaleFilter(360));
+        Assert.Equal(@"scale=-2:min(ih\,720)", QctekSourceArguments.ScaleFilter(720));
+        Assert.Throws<ArgumentOutOfRangeException>(() => QctekSourceArguments.ScaleFilter(0));
+    }
 }

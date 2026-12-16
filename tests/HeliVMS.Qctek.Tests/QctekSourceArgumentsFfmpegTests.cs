@@ -184,6 +184,154 @@ public sealed class QctekSourceArgumentsFfmpegTests
         }
     }
 
+    [SkippableFact]
+    public void 限制回放高度的來源真的被縮到指定高度以內()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"helivms-qctek-scale-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            var file = Path.Combine(directory, "input.mp4");
+            if (!TryRun(
+                    ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15",
+                     "-t", "1", "-pix_fmt", "yuv420p", "-y", file],
+                    out _))
+            {
+                Skip.If(true, "PATH 上沒有可用的 ffmpeg（或 lavfi 不可用），略過縮放檢查。");
+            }
+
+            // 正向：320×240 的來源限制在 120 → 160×120（寬度依比例、取偶數）。
+            var scaled = Path.Combine(directory, "scaled.h264");
+            var arguments = new List<string> { "ffmpeg" };
+            arguments.AddRange(QctekSourceArguments.Build(file, 0, "h264", 0, 120));
+            Assert.True(TryRunToFile(arguments, scaled, out var scaleStderr),
+                $"縮小轉碼失敗：{scaleStderr}");
+            Assert.True(new FileInfo(scaled).Length > 0, "縮小轉碼成功但 stdout 零位元組：QCC 只會看到黑格。");
+            Assert.Contains("160x120", DescribeVideo(scaled, directory));
+
+            // 反向對照：同一個來源不限制高度時維持 copy，輸出的仍是原尺寸——
+            // 否則「有縮小」可能只是這台機器的 ffmpeg 自己縮了。
+            var copied = Path.Combine(directory, "copied.h264");
+            var plain = new List<string> { "ffmpeg" };
+            plain.AddRange(QctekSourceArguments.Build(file, 0, "h264", 0, 0));
+            Assert.True(TryRunToFile(plain, copied, out var copyStderr), $"原畫質 remux 失敗：{copyStderr}");
+            Assert.Contains("320x240", DescribeVideo(copied, directory));
+
+            // 比上限小的來源不放大：上限 480 對 320×240 的來源必須維持 320×240
+            // （放大只會多花位元與 QCC 的解碼，不會多出資訊）。
+            var kept = Path.Combine(directory, "kept.h264");
+            var capped = new List<string> { "ffmpeg" };
+            capped.AddRange(QctekSourceArguments.Build(file, 0, "h264", 0, 480));
+            Assert.True(TryRunToFile(capped, kept, out var capStderr), $"上限高於來源時失敗：{capStderr}");
+            Assert.Contains("320x240", DescribeVideo(kept, directory));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, true);
+            }
+            catch (Exception)
+            {
+                // 暫存目錄清不掉不影響結論。
+            }
+        }
+    }
+
+    [SkippableFact]
+    public void 縮小轉碼的來源在GOP中間跳轉時首格不會等到即時長度()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"helivms-qctek-ttfb-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            // 8 秒 GOP（120 幀 @15fps）的素材，跳轉到 GOP 中間（第 4 秒）：
+            // -ss 之後 ffmpeg 要從第 0 秒的關鍵影格解到第 4 秒再把前面丟掉。
+            var file = Path.Combine(directory, "gop120.mp4");
+            if (!TryRun(
+                    ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15",
+                     "-t", "12", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast",
+                     "-g", "120", "-keyint_min", "120", "-sc_threshold", "0", "-y", file],
+                    out _))
+            {
+                Skip.If(true, "PATH 上沒有可用的 ffmpeg（或 lavfi／libx264 不可用），略過首格延遲檢查。");
+            }
+
+            var arguments = new List<string> { "ffmpeg" };
+            arguments.AddRange(QctekSourceArguments.Build(file, 0, "h264", 4, 120));
+            Assert.DoesNotContain("-re", arguments);
+            var fast = FirstOutputDelay(arguments);
+            Assert.True(
+                fast < TimeSpan.FromSeconds(2),
+                $"縮小轉碼首格花了 {fast.TotalSeconds:0.00} 秒：-re 會把丟棄影格也按即時速度等，QCC 等到就關線。");
+
+            // 反向對照：同一條命令列把 -re 插回 -i 之前，首格必須明顯變慢——否則這台機器
+            // 量不出差異，上面的正向斷言等於什麼都沒驗到。
+            var withRe = new List<string>(arguments);
+            withRe.Insert(withRe.IndexOf("-i"), "-re");
+            var slow = FirstOutputDelay(withRe);
+            Assert.True(
+                slow > fast + TimeSpan.FromSeconds(1),
+                $"加了 -re 首格 {slow.TotalSeconds:0.00} 秒、沒加 {fast.TotalSeconds:0.00} 秒：量不出差異，本測試無效。");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, true);
+            }
+            catch (Exception)
+            {
+                // 暫存目錄清不掉不影響結論。
+            }
+        }
+    }
+
+    /// <summary>啟動行程後量「stdout 第一個位元組」要多久（首格延遲），量完直接砍掉。</summary>
+    private static TimeSpan FirstOutputDelay(IReadOnlyList<string> arguments)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = arguments[0],
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments.Skip(1))
+        {
+            psi.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(psi)!;
+        var stderr = process.StandardError.ReadToEndAsync();
+        var stopwatch = Stopwatch.StartNew();
+        var buffer = new byte[1024];
+        _ = process.StandardOutput.BaseStream.Read(buffer, 0, buffer.Length);
+        stopwatch.Stop();
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception)
+        {
+            // 已經自己結束。
+        }
+
+        _ = stderr.Result;
+        return stopwatch.Elapsed;
+    }
+
+    /// <summary>用 ffmpeg 自己讀一次輸出檔，從 stderr 取「Video: h264 ..., WxH」那一行。</summary>
+    private static string DescribeVideo(string path, string directory)
+    {
+        var probe = Path.Combine(directory, "probe.txt");
+        TryRunToFile(["ffmpeg", "-v", "info", "-i", path, "-f", "null", "-"], probe, out var stderr);
+        return stderr;
+    }
+
     /// <summary>跑一次 ffmpeg，把 stdout 寫進檔案並回傳 stderr（命令列驗證要看 muxer 的錯誤）。</summary>
     private static bool TryRunToFile(IReadOnlyList<string> arguments, string outputPath, out string stderr)
     {

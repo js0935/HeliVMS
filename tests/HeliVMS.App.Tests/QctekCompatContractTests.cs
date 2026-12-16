@@ -261,6 +261,27 @@ public sealed class QctekCompatContractTests
     }
 
     [Fact]
+    public void 遠端回放會把縮小高度設定一路帶進ffmpeg引數()
+    {
+        // 2026-12-16 現場：QCC 十格同時回放平均 2.8 幀/秒、每 10 秒卡 45 秒；同一時間
+        // scripts/qcc-playback-probe.py 以同一協定拉同十格是 15.4 幀/秒 → 慢的是 QCC 的
+        // 解碼（1080p 解碼＋色轉 28.7 ms/幀 × 十格 = 3.5 幀/秒）。解法是把解碼成本留在
+        // 伺服器：設定 qctek.playback_max_height（預設 288）→ CreatePlaybackSource →
+        // TryOpen → Build。三處接線缺一不可：只改純函式會全綠但成品仍然送 1080p。
+        var host = SourceContract.Read(Host);
+        var create = SourceContract.BodyOf(host, "CreatePlaybackSource");
+        Assert.NotEqual(string.Empty, create);
+        Assert.Contains("QctekPlaybackQuality.ResolveMaxHeight(", create);
+        Assert.Contains("QctekPlaybackQuality.MaxHeightKey", create);
+        Assert.Contains("maxHeight: maxHeight", create);
+
+        // 即時影像不套這個設定：QCC 即時走的是攝影機的 sub stream，縮小只會多花伺服器 CPU。
+        var live = SourceContract.BodyOf(host, "CreateLiveSource");
+        Assert.NotEqual(string.Empty, live);
+        Assert.DoesNotContain("maxHeight", live);
+    }
+
+    [Fact]
     public void PTZ接線走桌面端裝置出口且有短逾時()
     {
         // PTZ 是 QCC 唯一會「連續送命令」的功能：搖桿按住時每秒十幾條，而每一條都要換成
@@ -332,8 +353,9 @@ public sealed class QctekCompatContractTests
         // 埠要在行程啟動前綁好（埠號是 ffmpeg 的引數），而且音訊輸出必須由共用引數函式組出。
         var source = SourceContract.Read("src/HeliVMS.App/Services/QctekLiveStreamSource.cs");
         Assert.Contains("QctekUdpAudio", source);
-        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds)", source);
-        Assert.Contains("double seekSeconds = 0)", source);
+        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds, maxHeight)", source);
+        Assert.Contains("double seekSeconds = 0,", source);
+        Assert.Contains("int maxHeight = 0)", source);
         Assert.Contains("public IQctekLiveAudio? Audio => _audio;", source);
     }
 
@@ -363,7 +385,7 @@ public sealed class QctekCompatContractTests
         var source = SourceContract.Read("src/HeliVMS.App/Services/QctekLiveStreamSource.cs");
         Assert.Contains("string? videoCodec = null,", source);
         Assert.Contains("QctekSourceArguments.CanRemux(videoCodec)", source);
-        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds)", source);
+        Assert.Contains("QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds, maxHeight)", source);
 
         var arguments = SourceContract.Read("src/HeliVMS.Qctek/Live/QctekSourceArguments.cs");
         Assert.Contains("public static bool CanRemux(string? videoCodec)", arguments);

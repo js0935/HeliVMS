@@ -125,22 +125,29 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
     /// 錄影檔來源的段內起始偏移（<c>-ss</c>，輸入端索引快轉）。僅回放跳轉使用；
     /// 即時來源保持 0。
     /// </param>
+    /// <param name="maxHeight">
+    /// 輸出影像最大高度（像素）；0＝不縮小。回放用（<see cref="QctekPlaybackQuality"/>）：
+    /// 縮小轉碼把 QCC 每格的解碼成本壓到 1/8，十格同時回放才跑得動 15 幀/秒。
+    /// </param>
     public static QctekLiveStreamSource? TryOpen(
         string url,
         Action<string>? log,
         bool withAudio = false,
         string? videoCodec = null,
-        double seekSeconds = 0)
+        double seekSeconds = 0,
+        int maxHeight = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         var safe = RtspUri.Redact(url);
 
-        var transcode = !QctekSourceArguments.CanRemux(videoCodec);
+        var transcode = maxHeight > 0 || !QctekSourceArguments.CanRemux(videoCodec);
         if (transcode)
         {
             // 這一行是「為什麼這一格在吃 CPU」的唯一證據：非 H.264 來源轉碼是必要的，
             // 但如果是探測誤判把 H.264 也轉了，沒有它就只能看工作管理員猜。
-            log?.Invoke($"QCTEK live：來源影像編碼 {videoCodec} 無法直接 remux，改為即時轉成 H.264（{safe}）");
+            log?.Invoke(maxHeight > 0
+                ? $"QCTEK live：來源縮小轉碼到高度 <= {maxHeight}px（QCC 多分割解碼預算；{safe}）"
+                : $"QCTEK live：來源影像編碼 {videoCodec} 無法直接 remux，改為即時轉成 H.264（{safe}）");
         }
 
         // 埠必須在行程啟動前就綁好：埠號是 ffmpeg 的引數，而「先綁著沒人讀」不會
@@ -171,7 +178,7 @@ internal sealed class QctekLiveStreamSource : IQctekLiveSource
 
         // 引數由 Qctek 專案的純函式組出（即時影像與遠端回放共用；檔案來源會加 -re，
         // 且 -re 必須在 -i 之前——見 QctekSourceArguments）。回放跳轉的 -ss 也在 -i 之前。
-        foreach (var argument in QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds))
+        foreach (var argument in QctekSourceArguments.Build(url, audio?.Port ?? 0, videoCodec, seekSeconds, maxHeight))
         {
             psi.ArgumentList.Add(argument);
         }

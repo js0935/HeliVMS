@@ -69,11 +69,21 @@ public static class QctekSourceArguments
     /// <c>-re</c> 把那個跳等於即時長度（實測 2026-11-28：SEEK 2477 秒等了 4.7 分鐘才有
     /// 第一格，QCC 早就放棄了）。
     /// </param>
-    public static IReadOnlyList<string> Build(string source, int audioPort = 0, string? videoCodec = null, double seekSeconds = 0)
+    /// <param name="maxHeight">
+    /// 輸出影像的最大高度（像素）；0＝不縮小（維持 <c>-c:v copy</c> 或原本的轉碼判定）。
+    /// 大於 0 時一律縮小轉碼（見 <see cref="ScaleFilter"/> 與 QCC 多分割回放的解碼預算）。
+    /// </param>
+    public static IReadOnlyList<string> Build(
+        string source,
+        int audioPort = 0,
+        string? videoCodec = null,
+        double seekSeconds = 0,
+        int maxHeight = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentOutOfRangeException.ThrowIfNegative(audioPort);
         ArgumentOutOfRangeException.ThrowIfNegative(seekSeconds);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxHeight);
 
         var live = IsLiveSource(source);
         var remux = CanRemux(videoCodec);
@@ -106,13 +116,42 @@ public static class QctekSourceArguments
             // 檔案來源：依時間戳的速率讀，不要用磁碟速度一次倒完（見型別說明）。
             // pull 協定下 QCC 的 READFILE 決定節奏；-re 同時也是記憶體的擋土牆
             // （ffmpeg 輸出管線 64KB 滿了就會阻塞，佇列不會無上限）。
-            arguments.Add("-re");
+            //
+            // 縮小轉碼時<b>不能</b>加 -re：-ss 之後 ffmpeg 要從前一個關鍵影格解到落點
+            // （本機 GOP 8 秒，落點在 GOP 中間），-re 會把那段「丟棄影格」也按即時速度
+            // 等——實測（2026-12-16，merged-090005708.mp4 落點 1718.420s）首格
+            // 8.6 秒才出來，拿掉 -re 是 0.39 秒。QCC 等不到首格就是黑格或直接關線。
+            // 沒有 -re 也不會倒太多：伺服器只在 QCC 送 READFILE 時才讀 stdout，
+            // 管線滿了 ffmpeg 自己會停（64KB ≈ 21 格 360p ≈ 1.4 秒）。
+            if (maxHeight == 0)
+            {
+                arguments.Add("-re");
+            }
+            else
+            {
+                // 解碼器層的省工：跳過去塊濾波（deblocking）。縮小轉碼的瓶頸是 1080p
+                // 解碼（這台 i5-1035G1 十路同時只剩 12 幀/秒/格），跳過迴圈濾波實測
+                // 由 14.2 → 15.9 幀/秒/格（2026-12-17 十路並行），畫面在 288p 幾乎看不出差別。
+                arguments.Add("-skip_loop_filter");
+                arguments.Add("all");
+            }
         }
 
         arguments.Add("-i");
         arguments.Add(source);
         arguments.Add("-an");              // CMS 端只要視訊
-        if (remux)
+        if (maxHeight > 0)
+        {
+            // 舊 CMS（QCC）一次解十幾格：1080p 在它那邊是 28.7 ms/幀，十格就是 3.5 幀/秒
+            // （實測 2026-12-16 多分割回放平均 2.8 幀/秒、每 10 秒卡 45 秒）。把解碼成本
+            // 搬回伺服器（ffmpeg 多執行緒、1080p→360p 約 150 幀/秒／行程）並把畫面縮小，
+            // QCC 每格只剩 640×360（3.5 ms/幀）——成本與畫面大小成正比，這是唯一能讓
+            // 十格同時順跑的槓桿。
+            arguments.Add("-vf");
+            arguments.Add(ScaleFilter(maxHeight));
+            arguments.AddRange(TranscodeVideoArguments);
+        }
+        else if (remux)
         {
             arguments.Add("-c:v");
             arguments.Add("copy");         // H.264 純 remux，不解碼、不花 CPU
@@ -179,9 +218,27 @@ public static class QctekSourceArguments
     [
         "-c:v", "libx264",
         "-preset", "ultrafast",
+        "-profile:v", "baseline",   // 無 CABAC／B 框：舊解碼器（QCC）每幀的算術最省
+        "-bf", "0",
         "-pix_fmt", "yuv420p",
         "-g", "15",
     ];
+
+    /// <summary>
+    /// 把輸出高度限制在 <paramref name="maxHeight"/> 以內的縮放濾鏡（寬度依比例、取偶數）。
+    /// </summary>
+    /// <remarks>
+    /// <c>min(ih,H)</c> 而不是固定 <c>H</c>：比 H 小的來源（sub stream 320×240）不放大，
+    /// 放大只會多花位元與解碼又不增加資訊。濾鏡圖裡 <c>,</c> 是濾鏡分隔符，所以
+    /// <c>min()</c> 的逗號必須以反斜線跳脫（<c>\,</c>）——引數走 ArgumentList，
+    /// 沒有 shell 會幫忙吃掉引號，這一點在 ffmpeg 8.0.1 實測過（兩種寫法都可用，
+    /// 反斜線寫法不依賴 shell 引號規則）。
+    /// </remarks>
+    public static string ScaleFilter(int maxHeight)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxHeight, 1);
+        return $"scale=-2:min(ih\\,{maxHeight})";
+    }
 
     private static readonly HashSet<string> RemuxableCodecs = new(StringComparer.OrdinalIgnoreCase)
     {
