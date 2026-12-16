@@ -61,7 +61,11 @@ public static class RetentionCoordinator
     /// 依共用設定（錄影根目錄、配額、快照／警報／稽核保管天數）組裝並執行一輪清理。
     /// 供 Headless Agent 使用：它沒有桌面既有的根目錄／區段索引快取，需每圈自設定重推。
     /// </summary>
-    public static RetentionSweepResult RunConfigured(SqliteStore store, string dataRoot, DateTime nowUtc)
+    public static RetentionSweepResult RunConfigured(
+        SqliteStore store,
+        string dataRoot,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
     {
         var settings = new SettingsRepository(store);
         var recordingsRoot = RecordingStorage.ResolveConfiguredRoot(
@@ -90,7 +94,8 @@ public static class RetentionCoordinator
             auditDays,
             nowUtc,
             segments,
-            hourlyMergeEnabled: HourlyMergePolicy.Read(store));
+            hourlyMergeEnabled: HourlyMergePolicy.Read(store),
+            cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -119,7 +124,8 @@ public static class RetentionCoordinator
         bool hourlyMergeEnabled = false,
         HourlySegmentMerger.IRemuxer? mergeRemuxer = null,
         Func<string, (long TotalBytes, long FreeBytes)>? driveUsageFor = null,
-        string? mergeLogPath = null)
+        string? mergeLogPath = null,
+        CancellationToken cancellationToken = default)
     {
         // 先救援、再清理。順序是契約的一部分：PurgeStaleTmp 會把超過十分鐘的 .tmp 直接刪掉，
         // 先清再救等於每次關程式前的錄影都被判死；反過來先救，救回的段已經改名成正式檔，
@@ -161,7 +167,7 @@ public static class RetentionCoordinator
                 new LegalHoldRepository(store),
                 mergeRemuxer,
                 logPath: mergeLogPath,
-                cooldown: new MergeFailureCooldown(new SettingsRepository(store))).Run(nowUtc)
+                cooldown: new MergeFailureCooldown(new SettingsRepository(store))).Run(nowUtc, cancellationToken)
             : default;
 
         return new RetentionSweepResult(

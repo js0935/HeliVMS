@@ -37,7 +37,7 @@ internal sealed class RetentionWorker : BackgroundService
         {
             try
             {
-                RunOnce(DateTime.UtcNow);
+                RunOnce(DateTime.UtcNow, stoppingToken);
             }
             catch (Exception ex)
             {
@@ -58,13 +58,14 @@ internal sealed class RetentionWorker : BackgroundService
         _logger.LogInformation("Retention worker stopped");
     }
 
-    private void RunOnce(DateTime nowUtc)
+    private void RunOnce(DateTime nowUtc, CancellationToken stoppingToken)
     {
         var dataRoot = DataRootLayout.ResolveRoot(v => Environment.GetEnvironmentVariable(v));
 
         // 錄影根目錄與桌面、WebApi 共用同一條規則：以設定中心寫進共用資料庫的 recording.root
         // 為準，未設定時才退回環境變數與「避開系統碟」的推導值。設定每圈重讀。
-        var sweep = RetentionCoordinator.RunConfigured(_store, dataRoot, nowUtc);
+        // stoppingToken 傳下去讓小時合併在服務停止時於每個小時之間停下（否則 sc stop 要等整輪 remux）。
+        var sweep = RetentionCoordinator.RunConfigured(_store, dataRoot, nowUtc, stoppingToken);
 
         if (sweep.AnythingRemoved)
         {

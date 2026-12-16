@@ -145,7 +145,7 @@ public sealed class HourlySegmentMerger
         _cooldown = cooldown;
     }
 
-    public HourlyMergeReport Run(DateTime nowUtc)
+    public HourlyMergeReport Run(DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         var from = nowUtc.AddDays(-HourlyMergePolicy.MaxLookbackDays);
         var cutoff = nowUtc.AddHours(-HourlyMergePolicy.MinAgeHours);
@@ -186,6 +186,13 @@ public sealed class HourlySegmentMerger
         foreach (var (dir, rows) in groups
                      .OrderBy(g => g.Value.Min(r => r.StartUtc)))
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // 服務停止中：合併每個小時都要 remux＋探測＋雜湊（數秒到數十秒），
+                // 不中斷的話服務停止會超過 SCM／Host 的關機逾時（現場 2026-12-16：`sc stop` 43 秒）。
+                break;
+            }
+
             if (merged >= HourlyMergePolicy.MaxHoursPerSweep)
             {
                 break;

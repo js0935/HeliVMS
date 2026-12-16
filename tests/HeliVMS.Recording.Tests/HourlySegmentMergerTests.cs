@@ -61,6 +61,29 @@ public sealed class HourlySegmentMergerTests : IDisposable
             clock: () => now, logPath: _logPath,
             cooldown: new MergeFailureCooldown(new SettingsRepository(_store)));
 
+    /// <summary>
+    /// 服務停止（取消）時不再合併：每個小時都要 remux＋探測＋雜湊，不中斷會讓 `sc stop` 超過關機逾時
+    /// （現場 2026-12-16：`sc stop` 43 秒才停）。已取消的 token → 一小時都不合併、原檔不動。
+    /// </summary>
+    [Fact]
+    public void 取消時不會合併任何小時()
+    {
+        var rows = SeedHour(Hour14, segments: 3, minutesEach: 20);
+        var now = Hour14.AddHours(2);
+        _remuxer.Probe = _ => 3600;
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var report = NewMerger(now).Run(now, cts.Token);
+
+        Assert.Equal(0, report.MergedHours);
+        Assert.Equal(3, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
+        foreach (var row in rows)
+        {
+            Assert.True(File.Exists(row.FilePath));
+        }
+    }
+
     [Fact]
     public void 超過一小時的完整小時會被合併並換成單一索引列()
     {
