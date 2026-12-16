@@ -1,4 +1,4 @@
-# 2-2 Windows 服務錄影切換：一鍵自檢（需要系統管理員）
+﻿# 2-2 Windows 服務錄影切換：一鍵自檢（需要系統管理員）
 #
 # 用法（系統管理員 PowerShell）：
 #   powershell -ExecutionPolicy Bypass -File scripts\verify-agent-service.ps1
