@@ -1689,14 +1689,20 @@ public partial class SettingsWindow : Window
     {
         var (exitCode, output) = await AgentServiceControl.RunAsync(args);
         var failure = AgentServicePlan.ClassifyExitCode(exitCode);
-        var message = failure == AgentServiceFailure.None
-            ? Localizer.T(doneKey)
-            : string.Format(
+        var message = failure switch
+        {
+            AgentServiceFailure.None => Localizer.T(doneKey),
+            // UAC 按了「否」：是取消，不是失敗——不要嚇操作員說「失敗（代碼 1223）」。
+            AgentServiceFailure.Cancelled => Localizer.T("Settings.AgentServiceCancelled"),
+            AgentServiceFailure.AccessDenied => string.Format(
                 Localizer.T("Settings.AgentServiceFailed"),
                 exitCode,
-                failure == AgentServiceFailure.AccessDenied
-                    ? Localizer.T("Settings.AgentServiceNeedAdmin")
-                    : output);
+                Localizer.T("Settings.AgentServiceNeedAdmin")),
+            // 提升後的行程無法重新導向輸出：沒有訊息時只寫代碼，不要把空字串接成「失敗（代碼 5）：」。
+            _ => string.IsNullOrWhiteSpace(output)
+                ? string.Format(Localizer.T("Settings.AgentServiceFailedNoDetail"), exitCode)
+                : string.Format(Localizer.T("Settings.AgentServiceFailed"), exitCode, output),
+        };
 
         await RefreshAgentServiceStatusAsync(message);
     }

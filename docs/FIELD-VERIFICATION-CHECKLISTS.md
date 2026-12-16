@@ -12,7 +12,9 @@
 `agent\` 子目錄的那一份；`scripts/publish-desktop.ps1` 2026-12-15 起會一起發佈 Agent。
 用 dev build 目錄時把 `src\HeliVMS.Agent\bin\Release\net10.0-windows\` 的內容複製到
 `src\HeliVMS.App\bin\Release\net10.0-windows\agent\`——少了它按「安裝服務」會直接顯示
-「找不到 HeliVMS.Agent.exe」，不會建出一條起不來的服務）；以**系統管理員身分**啟動桌面 App；資料根目錄可寫。
+「找不到 HeliVMS.Agent.exe」，不會建出一條起不來的服務）；資料根目錄可寫。
+**桌面 App 用一般權限開即可**（2026-12-16 起按「安裝／卸載／啟動／停止」會跳 UAC 由你按「是」；
+按「否」顯示「已取消（未取得管理員確認）」；想避免每次跳 UAC 才用管理員身分開 App）。
 
 | 步 | 動作 | 成功信號 |
 |---|---|---|

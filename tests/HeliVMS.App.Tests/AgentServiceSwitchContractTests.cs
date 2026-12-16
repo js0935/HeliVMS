@@ -77,6 +77,32 @@ public sealed class AgentServiceSwitchContractTests
         Assert.Contains("AgentServicePlan.QueryArgs()", control);
     }
 
+    /// <summary>
+    /// 非管理員時改用 UAC 提升（<c>Verb = "runas"</c>）：按下去跳確認視窗，使用者按「是」才跑 sc；
+    /// 按「否」是取消（1223）不是失敗；查詢（<c>sc query</c>）不提升，不該為它跳 UAC。
+    /// </summary>
+    [Fact]
+    public void 非管理員時用UAC提升且查詢不跳UAC()
+    {
+        var control = SourceContract.Read(Control);
+
+        // 比對整句指派：只比對 `Verb = "runas"` 會被說明註解的 <c>Verb = "runas"</c> 滿足。
+        Assert.Contains("Verb = \"runas\",", control);
+        Assert.Contains("IsElevated()", control);
+        Assert.Contains("CancelledExitCode", control);
+        Assert.Contains("RunElevatedAsync(", control);
+        Assert.Contains("RunDirectAsync(", control);
+
+        // QueryAsync 走不提升的那一條（sc query 一般權限就讀得到）。
+        var query = SourceContract.BodyOf(control, "QueryAsync");
+        Assert.Contains("RunDirectAsync(", query);
+        Assert.DoesNotContain("RunAsync(", query);
+
+        var settings = SourceContract.Read(SettingsCode);
+        Assert.Contains("AgentServiceFailure.Cancelled", settings);
+        Assert.Contains("Settings.AgentServiceCancelled", settings);
+    }
+
     /// <summary>服務文案三語齊備（狀態、動作、結果與需要管理員的提示）。</summary>
     [Fact]
     public void 服務文案三語齊備()
@@ -101,6 +127,8 @@ public sealed class AgentServiceSwitchContractTests
             "Settings.AgentServiceFailed",
             "Settings.AgentServiceNeedAdmin",
             "Settings.AgentServiceAgentMissing",
+            "Settings.AgentServiceCancelled",
+            "Settings.AgentServiceFailedNoDetail",
         ];
 
         foreach (var lang in I18n.Languages)
