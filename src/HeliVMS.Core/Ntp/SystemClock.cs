@@ -77,26 +77,52 @@ public static class SystemClock
         }
     }
 
-    private static SystemTime ToSystemTime(DateTime utc) => new()
+    /// <summary>
+    /// 把 UTC 時間轉成 Win32 <c>SYSTEMTIME</c>。
+    /// </summary>
+    /// <remarks>
+    /// 欄位順序與 Windows 定義逐位元組相同：<c>wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute,
+    /// wSecond, wMilliseconds</c>（16 位元組）。這裡少任何一個欄位（曾經漏掉 <c>Day</c>）都會讓
+    /// <see cref="SetSystemTime"/> 收到整排位移的欄位：時鐘被設成錯的時間，或直接回「參數錯誤」。
+    /// </remarks>
+    public static SystemTime ToSystemTime(DateTime utc) => new()
     {
         Year = (ushort)utc.Year,
         Month = (ushort)utc.Month,
         DayOfWeek = (ushort)utc.DayOfWeek,
+        Day = (ushort)utc.Day,
         Hour = (ushort)utc.Hour,
         Minute = (ushort)utc.Minute,
         Second = (ushort)utc.Second,
         Milliseconds = (ushort)utc.Millisecond,
     };
 
+    /// <summary>Win32 <c>SYSTEMTIME</c>（UTC 用；16 位元組，欄位順序與 Windows 相同）。</summary>
     [StructLayout(LayoutKind.Sequential)]
-    private struct SystemTime
+    public struct SystemTime
     {
+        /// <summary>年（1601–30827）。</summary>
         public ushort Year;
+
+        /// <summary>月（1–12）。</summary>
         public ushort Month;
+
+        /// <summary>星期（0＝星期日）。</summary>
         public ushort DayOfWeek;
+
+        /// <summary>日（1–31）。</summary>
+        public ushort Day;
+
+        /// <summary>時（0–23）。</summary>
         public ushort Hour;
+
+        /// <summary>分（0–59）。</summary>
         public ushort Minute;
+
+        /// <summary>秒（0–59）。</summary>
         public ushort Second;
+
+        /// <summary>毫秒（0–999）。</summary>
         public ushort Milliseconds;
     }
 
