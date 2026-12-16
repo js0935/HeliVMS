@@ -1694,6 +1694,9 @@ public partial class SettingsWindow : Window
             AgentServiceFailure.None => Localizer.T(doneKey),
             // UAC 按了「否」：是取消，不是失敗——不要嚇操作員說「失敗（代碼 1223）」。
             AgentServiceFailure.Cancelled => Localizer.T("Settings.AgentServiceCancelled"),
+            // 已經在執行中（1056）／已經停止（1062）：狀態本來就是那樣，不是失敗。
+            AgentServiceFailure.AlreadyRunning => Localizer.T("Settings.AgentServiceAlreadyRunning"),
+            AgentServiceFailure.NotRunning => Localizer.T("Settings.AgentServiceAlreadyStopped"),
             AgentServiceFailure.AccessDenied => string.Format(
                 Localizer.T("Settings.AgentServiceFailed"),
                 exitCode,

@@ -31,6 +31,9 @@ public enum AgentServiceFailure
 
     /// <summary>使用者在 UAC 視窗按了「否」（<c>ERROR_CANCELLED</c>＝1223）：不是失敗，是取消。</summary>
     Cancelled = 6,
+
+    /// <summary>服務已經在執行中（<c>ERROR_SERVICE_ALREADY_RUNNING</c>＝1056）：不是失敗。</summary>
+    AlreadyRunning = 7,
 }
 
 /// <summary>
@@ -149,6 +152,7 @@ public static class AgentServicePlan
         1073 => AgentServiceFailure.AlreadyExists,  // ERROR_SERVICE_EXISTS
         1060 => AgentServiceFailure.NotInstalled,   // ERROR_SERVICE_DOES_NOT_EXIST
         1062 => AgentServiceFailure.NotRunning,     // ERROR_SERVICE_NOT_ACTIVE
+        1056 => AgentServiceFailure.AlreadyRunning, // ERROR_SERVICE_ALREADY_RUNNING：再按一次「啟動」
         1223 => AgentServiceFailure.Cancelled,      // ERROR_CANCELLED：UAC 按了「否」
         _ => AgentServiceFailure.Unknown,
     };

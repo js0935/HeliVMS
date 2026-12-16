@@ -101,6 +101,11 @@ public sealed class AgentServiceSwitchContractTests
         var settings = SourceContract.Read(SettingsCode);
         Assert.Contains("AgentServiceFailure.Cancelled", settings);
         Assert.Contains("Settings.AgentServiceCancelled", settings);
+        // 1056（已在執行中）／1062（已停止）是狀態本來就那樣，不是失敗。
+        Assert.Contains("AgentServiceFailure.AlreadyRunning", settings);
+        Assert.Contains("Settings.AgentServiceAlreadyRunning", settings);
+        Assert.Contains("AgentServiceFailure.NotRunning", settings);
+        Assert.Contains("Settings.AgentServiceAlreadyStopped", settings);
     }
 
     /// <summary>服務文案三語齊備（狀態、動作、結果與需要管理員的提示）。</summary>
@@ -128,6 +133,8 @@ public sealed class AgentServiceSwitchContractTests
             "Settings.AgentServiceNeedAdmin",
             "Settings.AgentServiceAgentMissing",
             "Settings.AgentServiceCancelled",
+            "Settings.AgentServiceAlreadyRunning",
+            "Settings.AgentServiceAlreadyStopped",
             "Settings.AgentServiceFailedNoDetail",
         ];
 

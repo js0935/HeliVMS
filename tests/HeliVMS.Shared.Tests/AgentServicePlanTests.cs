@@ -81,6 +81,8 @@ public class AgentServicePlanTests
         Assert.Equal(AgentServiceFailure.AlreadyExists, AgentServicePlan.ClassifyExitCode(1073));
         Assert.Equal(AgentServiceFailure.NotInstalled, AgentServicePlan.ClassifyExitCode(1060));
         Assert.Equal(AgentServiceFailure.NotRunning, AgentServicePlan.ClassifyExitCode(1062));
+        // 1056＝服務已經在跑：再按一次「啟動」不是失敗。
+        Assert.Equal(AgentServiceFailure.AlreadyRunning, AgentServicePlan.ClassifyExitCode(1056));
         // 1223＝使用者在 UAC 按了「否」：是取消，不是失敗。
         Assert.Equal(AgentServiceFailure.Cancelled, AgentServicePlan.ClassifyExitCode(1223));
         Assert.Equal(AgentServiceFailure.Unknown, AgentServicePlan.ClassifyExitCode(87));
