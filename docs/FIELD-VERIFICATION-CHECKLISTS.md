@@ -32,6 +32,21 @@
 **注意**：桌面與服務**同時**在跑時只有一個擁有者（租約優先序：服務 2 ＞ 桌面 1）——若兩邊都在錄（索引出現重複段），
 把 `segments` 該分鐘的列與兩個 `ProcessId` 一起抓回來。
 
+### 1.1 服務停止後若還看到 ffmpeg 沒收（2026-12-16）
+
+舊版服務停止時 `Task.Delay` 的取消例外會跳過收尾，留下孤兒 ffmpeg（父行程是已停掉的服務 PID，屬 LocalSystem，
+一般帳號砍不掉）；新版（`96f65bb` 起停止收尾在 `finally`、`9714c42` 起啟動時清孤兒）不會再發生。
+既有孤兒用管理員腳本收：
+
+| 步 | 動作 | 成功信號 |
+|---|---|---|
+| 1 | 系統管理員 PowerShell：`powershell -ExecutionPolicy Bypass -File scripts\cleanup-orphan-ffmpeg.ps1`（只列出） | 列出 `pid=… parent=… ffmpeg.exe`；parent 是**已停掉**的服務 PID 才會列，服務／桌面正在錄的不列 |
+| 2 | 同一支加 `-Kill`：`powershell -ExecutionPolicy Bypass -File scripts\cleanup-orphan-ffmpeg.ps1 -Kill` | 「已終止 N / N 個孤兒」；再跑一次第 1 步 → 「沒有孤兒 ffmpeg／ffprobe。」 |
+| 3 | 等一輪調和（30 秒） | 服務的 12 路 ffmpeg 重新連上、`segments` 繼續長；`D:` 空間不再被孤兒佔用 |
+
+**失敗時要抓**：腳本輸出與 `%TEMP%\helivms-orphan-ffmpeg.txt`、`Get-CimInstance Win32_Process -Filter "Name='ffmpeg.exe'"`
+的 `ProcessId`／`ParentProcessId` 清單。
+
 ---
 
 ## 2. 2-3 智慧牆多螢幕拼接（需雙螢幕）
