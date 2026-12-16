@@ -75,7 +75,7 @@ public sealed record MapDxfArc(
 /// <param name="Position">錨點（圖面單位）。預設是左下角；<paramref name="HorizontalAlign"/>／<paramref name="VerticalAlign"/> 非 0 時依對齊方式對齊到這裡。</param>
 /// <param name="Height">字高（圖面單位）。</param>
 /// <param name="RotationDegrees">旋轉角（度，逆時針）。</param>
-/// <param name="Text">文字內容（MTEXT 的格式碼已清掉）。</param>
+/// <param name="Text">文字內容（MTEXT 的格式碼已清掉；<c>\P</c> 換行保留為 <c>\n</c>）。</param>
 /// <param name="HorizontalAlign">TEXT 群組碼 72：0 靠左、1 置中、2 靠右、4 正中（其他值視同 0）。</param>
 /// <param name="VerticalAlign">TEXT 群組碼 73：0 基線、1 底部、2 居中、3 頂部（其他值視同 0）。</param>
 public sealed record MapDxfText(

@@ -95,7 +95,7 @@ public static class MapDxfRasterizer
 
     /// <summary>
     /// 文字：5×7 點陣字型（ASCII）、依字高縮放、繞錨點旋轉；非 ASCII 字元略過。
-    /// 依 TEXT 的對齊碼（72 水平／73 垂直）把整段文字對到錨點上。
+    /// 依 TEXT 的對齊碼（72 水平／73 垂直）把整段文字對到錨點上；<c>\n</c> 分行（MTEXT 的 <c>\P</c>）。
     /// </summary>
     private static void DrawText(Canvas canvas, MapDxfProjection projection, MapDxfText text)
     {
@@ -112,46 +112,62 @@ public static class MapDxfRasterizer
         var cos = Math.Cos(radians);
         var sin = Math.Sin(radians);
 
-        // 墨跡尺寸（以字元格計）：最後一欄也佔滿一個 cell，整段文字才會置中／靠右得準。
-        var inkWidth = (((text.Text.Length - 1) * MapDxfTextFont.Advance) + MapDxfTextFont.GlyphWidth) * cell;
-        var offsetX = text.HorizontalAlign switch
-        {
-            1 or 4 => -inkWidth / 2,
-            2 => -inkWidth,
-            _ => 0,
-        };
+        var lines = text.Text.Split('\n');
         var inkHeight = MapDxfTextFont.GlyphHeight * cell;
-        var offsetY = text.VerticalAlign switch
+        // 行距：一個字高再加兩格字元格；單行時不影響位置。
+        var linePitch = inkHeight + (cell * 2);
+
+        // 垂直對齊以「整塊文字」為準（底部 0／1、居中 2、頂部 3）；單行時與舊版逐格位移相同。
+        var topLineY = text.VerticalAlign switch
         {
-            2 => -(inkHeight - cell) / 2,
+            2 => (((lines.Length - 1) * linePitch) / 2) - ((inkHeight - cell) / 2),
             3 => -(inkHeight - (cell / 2)),
-            _ => 0,
+            _ => (lines.Length - 1) * linePitch,
         };
 
-        for (var index = 0; index < text.Text.Length; index++)
+        for (var lineIndex = 0; lineIndex < lines.Length; lineIndex++)
         {
-            if (!MapDxfTextFont.TryGetGlyph(text.Text[index], out var rows))
+            var line = lines[lineIndex];
+            if (line.Length == 0)
             {
                 continue;
             }
 
-            var penX = index * MapDxfTextFont.Advance * cell;
-            for (var row = 0; row < MapDxfTextFont.GlyphHeight; row++)
+            // 墨跡寬度（以字元格計）：最後一欄也佔滿一個 cell，整行才會置中／靠右得準。
+            var inkWidth = (((line.Length - 1) * MapDxfTextFont.Advance) + MapDxfTextFont.GlyphWidth) * cell;
+            var offsetX = text.HorizontalAlign switch
             {
-                var bits = rows[row];
-                for (var col = 0; col < MapDxfTextFont.GlyphWidth; col++)
-                {
-                    if ((bits & (1 << (MapDxfTextFont.GlyphWidth - 1 - col))) == 0)
-                    {
-                        continue;
-                    }
+                1 or 4 => -inkWidth / 2,
+                2 => -inkWidth,
+                _ => 0,
+            };
+            var offsetY = topLineY - (lineIndex * linePitch);
 
-                    // 字元格座標（x 向右、y 向上；第 0 列在最上面）→ 對齊偏移 → 旋轉 → 像素座標（Y 往下）。
-                    var localX = penX + (col * cell) + offsetX;
-                    var localY = ((MapDxfTextFont.GlyphHeight - 1 - row) * cell) + offsetY;
-                    var pixelX = originX + (localX * cos) - (localY * sin);
-                    var pixelY = originY - ((localX * sin) + (localY * cos));
-                    canvas.Block(pixelX, pixelY, cell);
+            for (var index = 0; index < line.Length; index++)
+            {
+                if (!MapDxfTextFont.TryGetGlyph(line[index], out var rows))
+                {
+                    continue;
+                }
+
+                var penX = index * MapDxfTextFont.Advance * cell;
+                for (var row = 0; row < MapDxfTextFont.GlyphHeight; row++)
+                {
+                    var bits = rows[row];
+                    for (var col = 0; col < MapDxfTextFont.GlyphWidth; col++)
+                    {
+                        if ((bits & (1 << (MapDxfTextFont.GlyphWidth - 1 - col))) == 0)
+                        {
+                            continue;
+                        }
+
+                        // 字元格座標（x 向右、y 向上；第 0 列在最上面）→ 對齊偏移 → 旋轉 → 像素座標（Y 往下）。
+                        var localX = penX + (col * cell) + offsetX;
+                        var localY = ((MapDxfTextFont.GlyphHeight - 1 - row) * cell) + offsetY;
+                        var pixelX = originX + (localX * cos) - (localY * sin);
+                        var pixelY = originY - ((localX * sin) + (localY * cos));
+                        canvas.Block(pixelX, pixelY, cell);
+                    }
                 }
             }
         }

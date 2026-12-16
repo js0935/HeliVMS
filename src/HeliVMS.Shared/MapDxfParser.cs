@@ -662,7 +662,7 @@ public static class MapDxfParser
     }
 
     /// <summary>
-    /// 清掉 MTEXT 的格式碼：<c>\P</c> → 空白、<c>{</c>／<c>}</c> 去掉、<c>~</c> → 空白，
+    /// 清掉 MTEXT 的格式碼：<c>\P</c> → 換行（多行文字會分行畫）、<c>{</c>／<c>}</c> 去掉、<c>~</c> → 空白，
     /// <c>\A1;</c>／<c>\fArial|b0;</c> 之類的參數碼跳到分號為止。
     /// </summary>
     private static string CleanMText(string text)
@@ -696,7 +696,7 @@ public static class MapDxfParser
             var next = text[i + 1];
             if (next is 'P' or 'p')
             {
-                builder.Append(' ');
+                builder.Append('\n');
                 i++;
                 continue;
             }
@@ -1295,7 +1295,17 @@ public static class MapDxfParser
                     break;
                 case MapDxfText text:
                 {
-                    var textWidth = text.Text.Length * text.Height * 0.7;
+                    var lines = text.Text.Split('\n');
+                    var longest = 0;
+                    foreach (var line in lines)
+                    {
+                        longest = Math.Max(longest, line.Length);
+                    }
+
+                    var textWidth = longest * text.Height * 0.7;
+                    // 多行文字：行距約 1.3 個字高（與點陣化端的 linePitch 同一個量級），
+                    // 不乘上這個量，第二行以後會掉出圖片下緣被裁掉。
+                    var textHeight = text.Height * (1 + ((lines.Length - 1) * 1.3));
                     var left = text.HorizontalAlign switch
                     {
                         1 or 4 => text.Position.X - (textWidth / 2),
@@ -1304,12 +1314,12 @@ public static class MapDxfParser
                     };
                     var bottom = text.VerticalAlign switch
                     {
-                        2 => text.Position.Y - (text.Height / 2),
-                        3 => text.Position.Y - text.Height,
+                        2 => text.Position.Y - (textHeight / 2),
+                        3 => text.Position.Y - textHeight,
                         _ => text.Position.Y,
                     };
                     Include(left, bottom);
-                    Include(left + textWidth, bottom + text.Height);
+                    Include(left + textWidth, bottom + textHeight);
                     break;
                 }
                 default:

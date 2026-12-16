@@ -52,7 +52,7 @@ public class MapDxfTextTests
         var document = MapDxfParser.Parse(Drawing(text));
 
         var figure = Assert.IsType<MapDxfText>(Assert.Single(document.Figures));
-        Assert.Equal("ROOM 101 2F", figure.Text);
+        Assert.Equal("ROOM\n101 2F", figure.Text);
     }
 
     /// <summary>沒有文字內容或字高非正的 TEXT 要計入「不支援」而不是畫出空字。</summary>
@@ -248,6 +248,27 @@ public class MapDxfTextTests
 
         Assert.InRange(box.MinY, projection.YToPixel(20) - 3, projection.YToPixel(20) + 3);
         Assert.InRange(box.MinX, projection.XToPixel(50) - 3, projection.XToPixel(50) + 3);
+    }
+
+    /// <summary>MTEXT 的 <c>\P</c> 要畫成兩行（第二行在第一行下方），不是擠成一行。</summary>
+    [Fact]
+    public void MTEXT的換行會畫成多行()
+    {
+        var line = Entity("LINE", (10, "0"), (20, "-30"), (11, "100"), (21, "-30"));
+        var text = Entity("MTEXT", (10, "50"), (20, "0"), (40, "10"), (1, "A\\PB"));
+        var document = MapDxfParser.Parse(Drawing(line, text));
+        var projection = MapDxfProjection.Create(document.Bounds, MaxPixels);
+
+        var figure = Assert.IsType<MapDxfText>(Assert.Single(document.Figures, f => f is MapDxfText));
+        Assert.Equal("A\nB", figure.Text);
+
+        var box = InkBounds(document, projection, (int)projection.YToPixel(-29));
+        var singleLineHeight = 10 * projection.PixelsPerUnit;
+
+        Assert.True(
+            box.MaxY - box.MinY > singleLineHeight * 1.5,
+            $"兩行文字的高度應大於單行的 1.5 倍：{box.MaxY - box.MinY} vs {singleLineHeight}");
+        Assert.InRange(box.MinY, projection.YToPixel(0) - 3, projection.YToPixel(0) + 3);
     }
 
     private static (int MinX, int MinY, int MaxX, int MaxY) InkBounds(
