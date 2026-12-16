@@ -35,6 +35,18 @@ public sealed class AgentRetentionContractTests
         Assert.Matches(@"(?m)^\s*var dataRoot = DataRootLayout\.ResolveRoot\(", worker);
     }
 
+    /// <summary>
+    /// 整輪清理要在背景跑，停止時放手不等它做完：否則服務停止要等一小時合併的 remux／ffprobe 做完，
+    /// 超過 SCM／Host 的關機逾時，行程被硬砍、ffmpeg 變孤兒（現場 2026-12-16：`sc stop` 32–43 秒）。
+    /// </summary>
+    [Fact]
+    public void 清理迴圈在背景執行且停止時不等整輪做完()
+    {
+        var worker = Read(WorkerCode);
+        Assert.Contains("Task.Run(() => RunOnce(", worker);
+        Assert.Contains("Task.WhenAny(sweep, cancelled)", worker);
+    }
+
     private static string Read(string relativePath)
         => File.ReadAllText(Path.Combine(RepoRoot(), relativePath));
 

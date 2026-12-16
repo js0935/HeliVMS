@@ -767,11 +767,32 @@ public sealed class RecordingScheduler : IDisposable
         // 16 台就變成兩分鐘以上的關機等待，遠超過使用者願意等的時間——而關機等待太久，
         // 就是「收尾沒做完、行程被硬砍、留下 seg-*.mp4.tmp」的成因。並行之後總時間只等於
         // 最慢的那一台。
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        StopDiag($"scheduler stop begin n={recorders.Count}");
         await Task.WhenAll(recorders.Select(StopQuietlyAsync));
+        StopDiag($"scheduler stop whenAll done {sw.Elapsed.TotalSeconds:0.0}s");
 
         foreach (var recorder in recorders)
         {
             await recorder.DisposeAsync();
+        }
+
+        StopDiag($"scheduler stop end {sw.Elapsed.TotalSeconds:0.0}s");
+    }
+
+    /// <summary>停止流程的診斷（%TEMP%\helivms-agent-stop.log）。</summary>
+    private static void StopDiag(string line)
+    {
+        try
+        {
+            BoundedFileLog.Append(
+                Path.Combine(Path.GetTempPath(), "helivms-agent-stop.log"),
+                $"{DateTime.UtcNow:O} {line}{Environment.NewLine}",
+                64 * 1024);
+        }
+        catch (Exception)
+        {
+            // 診斷失敗不影響停止。
         }
     }
 

@@ -35,9 +35,19 @@ internal sealed class RetentionWorker : BackgroundService
         _logger.LogInformation("Retention worker starting (interval {Interval})", Interval);
         while (!stoppingToken.IsCancellationRequested)
         {
+            // 整輪清理（含小時合併的 remux／ffprobe）在背景執行緒跑：停止訊號一到就放手，
+            // 不讓服務停機等一整輪 remux 做完（實測 `sc stop` 要 32–43 秒，超過 SCM／Host 的關機逾時，
+            // 行程被硬砍、ffmpeg 變孤兒）。未做完的合併 tmp 由下一輪的合併覆寫或清理接手。
+            var sweep = Task.Run(() => RunOnce(DateTime.UtcNow, stoppingToken), CancellationToken.None);
+            var cancelled = Task.Delay(Timeout.Infinite, stoppingToken);
+            if (await Task.WhenAny(sweep, cancelled).ConfigureAwait(false) != sweep)
+            {
+                break;
+            }
+
             try
             {
-                RunOnce(DateTime.UtcNow, stoppingToken);
+                await sweep.ConfigureAwait(false);
             }
             catch (Exception ex)
             {

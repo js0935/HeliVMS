@@ -31,7 +31,13 @@ internal sealed class RecordingWorker : BackgroundService
         {
             while (!stoppingToken.IsCancellationRequested)
             {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 _host.Reconcile();
+                if (sw.ElapsedMilliseconds > 2000)
+                {
+                    StopDiag($"reconcile slow {sw.ElapsedMilliseconds}ms");
+                }
+
                 await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
             }
         }
@@ -44,8 +50,27 @@ internal sealed class RecordingWorker : BackgroundService
             // 收尾一定要在 finally：以前寫在迴圈後面，停止時 Task.Delay 一擲 OperationCanceledException
             // 就跳過這裡——服務停了，但所有 ffmpeg 都還活著（沒有行程在管它們、繼續寫 .tmp、繼續佔磁碟）。
             // 現場 2026-12-16：服務停止後留下 13 個孤兒 ffmpeg（parent 是被停掉的服務 PID）。
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            StopDiag("recording stop begin");
             _host.Stop();
+            StopDiag("recording stop end " + sw.Elapsed.TotalSeconds.ToString("0.0") + "s");
             _logger.LogInformation("Recording agent stopped");
+        }
+    }
+
+    /// <summary>停止流程的診斷（%TEMP%\helivms-agent-stop.log）：服務停止過慢時要知道卡在哪一段。</summary>
+    private static void StopDiag(string line)
+    {
+        try
+        {
+            BoundedFileLog.Append(
+                Path.Combine(Path.GetTempPath(), "helivms-agent-stop.log"),
+                $"{DateTime.UtcNow:O} {line}{Environment.NewLine}",
+                64 * 1024);
+        }
+        catch (Exception)
+        {
+            // 診斷失敗不影響停止。
         }
     }
 }

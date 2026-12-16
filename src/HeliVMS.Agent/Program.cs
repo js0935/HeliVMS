@@ -55,6 +55,11 @@ public class Program
                 });
                 services.AddSingleton<IRecordingHost>(sp => new RecordingHostBridge(sp.GetRequiredService<RecordingScheduler>()));
                 services.AddHostedService<RecordingWorker>();
+
+                // 關機寬限：SCM 給服務的停止時間有限，而停止流程（收掉 12 路 ffmpeg＋收尾探測／雜湊）
+                // 可能超過預設 30 秒；預設值一到，Host 會用取消例外把行程砍掉、ffmpeg 變孤兒
+                // （現場 2026-12-16：`sc stop` 後留下 12 個孤兒）。拉長讓有界的停止流程跑完。
+                services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(90));
                 // M310：服務以 LocalSystem 執行時預設持有校時權限，代桌面校正系統時鐘。
                 services.AddHostedService<NtpSyncWorker>();
                 // M316：Headless Agent 過去只錄不刪；補上與桌面／WebApi 共用的保留清理迴圈。
