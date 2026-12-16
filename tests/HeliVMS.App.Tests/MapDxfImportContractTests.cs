@@ -68,6 +68,8 @@ public sealed class MapDxfImportContractTests
         // 沒有可用字型或 GDI+ 失敗時回 null（退回 5×7 字型），不能讓整張圖匯不進來。
         Assert.Contains("return null;", renderer);
         Assert.Contains("catch (Exception", renderer);
+        // 字型框上下有空白：先裁到墨跡再對齊，置中／頂部對齊才會對到字。
+        Assert.Contains("CropToInk()", renderer);
     }
 
     /// <summary>

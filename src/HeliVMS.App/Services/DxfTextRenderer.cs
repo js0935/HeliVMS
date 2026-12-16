@@ -70,20 +70,22 @@ public static class DxfTextRenderer
             using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
             format.FormatFlags |= StringFormatFlags.NoWrap;
 
-            // 先量測，再配一張剛好大小的點陣。
+            // 先量測，再配一張剛好大小的點陣（逐行記下寬度：多行的置中／靠右要逐行對齊）。
+            var lineWidths = new float[lines.Length];
             var maxWidth = 0f;
             using (var probe = new Bitmap(1, 1))
             using (var g = Graphics.FromImage(probe))
             {
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                foreach (var line in lines)
+                for (var i = 0; i < lines.Length; i++)
                 {
-                    if (line.Length == 0)
+                    if (lines[i].Length == 0)
                     {
                         continue;
                     }
 
-                    var size = g.MeasureString(line, font, int.MaxValue, format);
+                    var size = g.MeasureString(lines[i], font, int.MaxValue, format);
+                    lineWidths[i] = size.Width;
                     maxWidth = Math.Max(maxWidth, size.Width);
                 }
             }
@@ -105,7 +107,14 @@ public static class DxfTextRenderer
                             continue;
                         }
 
-                        g.DrawString(lines[i], font, Brushes.White, 0, i * lineHeight, format);
+                        // 每行在自己的行框內對齊：置中／靠右的多行文字不會全部貼左邊。
+                        var lineX = text.HorizontalAlign switch
+                        {
+                            1 or 4 => (maxWidth - lineWidths[i]) / 2,
+                            2 => maxWidth - lineWidths[i],
+                            _ => 0,
+                        };
+                        g.DrawString(lines[i], font, Brushes.White, lineX, i * lineHeight, format);
                     }
                 }
 
@@ -131,21 +140,28 @@ public static class DxfTextRenderer
                 }
             }
 
+            // 裁到墨跡再對齊：字型框上下有行距與 descender 空間，用字型框對齊會讓「居中」看起來偏下。
+            var cropped = new MapDxfTextBitmap(width, height, coverage, 0, 0).CropToInk();
+            if (cropped is null)
+            {
+                return null;
+            }
+
             // 對齊（相對錨點；Y 向上為正）：TopY 是點陣「左上角」的 Y。
             var offsetX = text.HorizontalAlign switch
             {
-                1 or 4 => -width / 2.0,
-                2 => -width,
+                1 or 4 => -cropped.Width / 2.0,
+                2 => -cropped.Width,
                 _ => 0.0,
             };
             var topY = text.VerticalAlign switch
             {
                 3 => 0.0,
-                2 => height / 2.0,
-                _ => (double)height,
+                2 => cropped.Height / 2.0,
+                _ => (double)cropped.Height,
             };
 
-            return new MapDxfTextBitmap(width, height, coverage, offsetX, topY);
+            return cropped with { OffsetX = offsetX, TopY = topY };
         }
         catch (Exception ex) when (ex is ArgumentException or ExternalException or InvalidOperationException)
         {

@@ -322,6 +322,48 @@ public class MapDxfTextTests
         Assert.True(uprightBox.MaxY - uprightBox.MinY > uprightBox.MaxX - uprightBox.MinX, $"旋轉 90 度應為直向：{uprightBox}");
     }
 
+    /// <summary>字型引擎的字型框上下有空白：裁到墨跡再對齊，錨點才會真的對到字。</summary>
+    [Fact]
+    public void 文字點陣會裁掉四周空白並保留墨跡()
+    {
+        // 4×3 點陣，只有 (2,1) 有墨。
+        var coverage = new byte[12];
+        coverage[(1 * 4) + 2] = 255;
+        var bitmap = new MapDxfTextBitmap(4, 3, coverage, 10, 20);
+
+        var cropped = bitmap.CropToInk();
+
+        Assert.NotNull(cropped);
+        Assert.Equal(1, cropped!.Width);
+        Assert.Equal(1, cropped.Height);
+        Assert.Equal(255, cropped.Coverage[0]);
+        Assert.Equal(12, cropped.OffsetX);   // 10 + minX(2)
+        Assert.Equal(19, cropped.TopY);      // 20 - minY(1)
+    }
+
+    [Fact]
+    public void 文字點陣全空白時裁切回null()
+    {
+        var bitmap = new MapDxfTextBitmap(3, 2, new byte[6], 0, 0);
+
+        Assert.Null(bitmap.CropToInk());
+    }
+
+    [Fact]
+    public void 文字點陣沒有空白時裁切不變()
+    {
+        var bitmap = new MapDxfTextBitmap(2, 1, [1, 2], 5, 7);
+
+        var cropped = bitmap.CropToInk();
+
+        Assert.NotNull(cropped);
+        Assert.Equal(2, cropped!.Width);
+        Assert.Equal(1, cropped.Height);
+        Assert.Equal(5, cropped.OffsetX);
+        Assert.Equal(7, cropped.TopY);
+        Assert.Equal(new byte[] { 1, 2 }, cropped.Coverage);
+    }
+
     private static int CountInk(MapDxfImage image)
     {
         var count = 0;

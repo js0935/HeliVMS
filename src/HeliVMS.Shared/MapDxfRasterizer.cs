@@ -34,7 +34,54 @@ public sealed record MapDxfImage(int Width, int Height, byte[] Bgra)
 /// <param name="Coverage">墨跡覆蓋（<c>Width × Height</c>，0＝空白、大於 0＝墨）。</param>
 /// <param name="OffsetX">點陣左上角相對錨點的 X 位移（像素，向右為正）。</param>
 /// <param name="TopY">點陣左上角相對錨點的 Y 位移（像素，<b>向上為正</b>；尚未套用旋轉）。</param>
-public sealed record MapDxfTextBitmap(int Width, int Height, byte[] Coverage, double OffsetX, double TopY);
+public sealed record MapDxfTextBitmap(int Width, int Height, byte[] Coverage, double OffsetX, double TopY)
+{
+    /// <summary>
+    /// 裁掉四周空白（沒有墨的列／欄），回傳只含墨跡的點陣；整張都是空白時回 <c>null</c>。
+    /// </summary>
+    /// <remarks>
+    /// 字型引擎畫出來的是整個字型框（em box），上下留著行距與 descender 空間；拿字型框對齊會讓
+    /// 「垂直居中」的文字看起來偏下。裁到墨跡再對齊，錨點才是真的對到字。
+    /// </remarks>
+    public MapDxfTextBitmap? CropToInk()
+    {
+        var minX = int.MaxValue;
+        var minY = int.MaxValue;
+        var maxX = int.MinValue;
+        var maxY = int.MinValue;
+        for (var y = 0; y < Height; y++)
+        {
+            var row = y * Width;
+            for (var x = 0; x < Width; x++)
+            {
+                if (Coverage[row + x] == 0)
+                {
+                    continue;
+                }
+
+                minX = Math.Min(minX, x);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = Math.Max(maxY, y);
+            }
+        }
+
+        if (maxX < minX)
+        {
+            return null;
+        }
+
+        var width = maxX - minX + 1;
+        var height = maxY - minY + 1;
+        var cropped = new byte[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            Array.Copy(Coverage, ((minY + y) * Width) + minX, cropped, y * width, width);
+        }
+
+        return new MapDxfTextBitmap(width, height, cropped, OffsetX + minX, TopY - minY);
+    }
+}
 
 /// <summary>
 /// 文字點陣化接縫：給定文字與字高（像素）回傳畫好的點陣；回 <c>null</c>（或沒有接縫）時
