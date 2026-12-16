@@ -1660,7 +1660,19 @@ public partial class SettingsWindow : Window
     }
 
     private async void OnUninstallAgentServiceClicked(object sender, RoutedEventArgs e)
-        => await RunAgentServiceCommandAsync(AgentServicePlan.UninstallArgs(), "Settings.AgentServiceUninstalled");
+    {
+        // 對執行中的服務直接 sc delete 只會「標記為刪除」：服務其實還在跑，而 sc query 已經回 1060，
+        // 設定中心就再也停不掉它（現場 2026-12-16：卸載後服務行程還在錄，停止時又漏出孤兒 ffmpeg）。
+        // 先要求停止（已停止／未安裝時只會回 1062／1060，忽略），再刪除。
+        var state = await AgentServiceControl.QueryAsync();
+        if (state is AgentServiceState.Running or AgentServiceState.Pending)
+        {
+            await AgentServiceControl.RunAsync(AgentServicePlan.StopArgs());
+            await Task.Delay(2000);
+        }
+
+        await RunAgentServiceCommandAsync(AgentServicePlan.UninstallArgs(), "Settings.AgentServiceUninstalled");
+    }
 
     private async void OnStartAgentServiceClicked(object sender, RoutedEventArgs e)
         => await RunAgentServiceCommandAsync(AgentServicePlan.StartArgs(), "Settings.AgentServiceStarted");

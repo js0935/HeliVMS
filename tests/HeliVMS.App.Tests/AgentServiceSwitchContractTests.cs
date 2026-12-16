@@ -130,6 +130,25 @@ public sealed class AgentServiceSwitchContractTests
         Assert.DoesNotContain("RunAsync(", query);
     }
 
+    /// <summary>
+    /// 卸載前要先停止服務：對執行中的服務直接 <c>sc delete</c> 只會標記為刪除，服務其實還在跑，
+    /// 而 <c>sc query</c> 已回 1060（設定中心再也停不掉它；現場 2026-12-16）。
+    /// </summary>
+    [Fact]
+    public void 卸載服務前會先停止執行中的服務()
+    {
+        var code = SourceContract.Read(SettingsCode);
+        var body = SourceContract.BodyOf(code, "OnUninstallAgentServiceClicked");
+        Assert.NotEqual(string.Empty, body);
+        Assert.Contains("AgentServiceControl.QueryAsync(", body);
+        Assert.Contains("AgentServicePlan.StopArgs()", body);
+        Assert.Contains("AgentServicePlan.UninstallArgs()", body);
+
+        var stop = body.IndexOf("StopArgs()", StringComparison.Ordinal);
+        var delete = body.IndexOf("UninstallArgs()", StringComparison.Ordinal);
+        Assert.True(stop >= 0 && delete > stop, "要先要求停止服務，再刪除");
+    }
+
     /// <summary>服務文案三語齊備（狀態、動作、結果與需要管理員的提示）。</summary>
     [Fact]
     public void 服務文案三語齊備()
