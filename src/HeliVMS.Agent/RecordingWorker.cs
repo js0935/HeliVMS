@@ -58,13 +58,14 @@ internal sealed class RecordingWorker : BackgroundService
         }
     }
 
-    /// <summary>停止流程的診斷（%TEMP%\helivms-agent-stop.log）：服務停止過慢時要知道卡在哪一段。</summary>
+    /// <summary>停止流程的診斷（資料根目錄的 helivms-agent-stop.log）：服務停止過慢時要知道卡在哪一段。</summary>
     private static void StopDiag(string line)
     {
         try
         {
+            var root = DataRootLayout.ResolveRoot(v => Environment.GetEnvironmentVariable(v));
             BoundedFileLog.Append(
-                Path.Combine(Path.GetTempPath(), "helivms-agent-stop.log"),
+                Path.Combine(root, "helivms-agent-stop.log"),
                 $"{DateTime.UtcNow:O} {line}{Environment.NewLine}",
                 64 * 1024);
         }
