@@ -20,6 +20,12 @@ internal sealed class RecordingWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("Recording agent starting");
+
+        // 前一次服務被硬砍／逾時終止時留下的 ffmpeg 孤兒：父行程已死、沒有行程收尾，會一直寫 .tmp
+        // 佔磁碟（現場 2026-12-16：服務停止後留下 13 個孤兒，重啟後仍與新錄影並行寫檔）。
+        // 只清父行程已不存在的；桌面 App 正在錄的 ffmpeg（父行程＝App，還活著）不動。
+        OrphanProcessCleanup.KillOrphans("ffmpeg", "ffprobe");
+
         _host.Start();
         try
         {

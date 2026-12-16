@@ -374,36 +374,10 @@ public partial class App : Application
     /// </remarks>
     internal static void KillOrphanChildren()
     {
-        foreach (var name in OrphanChildNames)
-        {
-            try
-            {
-                foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
-                {
-                    try
-                    {
-                        using (p)
-                        {
-                            if (p.Id == System.Diagnostics.Process.GetCurrentProcess().Id)
-                            {
-                                continue;
-                            }
-
-                            try { p.Kill(entireProcessTree: true); } catch { }
-                            try { p.Kill(); } catch { }
-                        }
-                    }
-                    catch
-                    {
-                        // 行程在列舉與砍殺之間自己結束：正常，繼續下一個。
-                    }
-                }
-            }
-            catch
-            {
-                // 列舉失敗（權限、WMI 不可用）不該影響啟動或關閉。
-            }
-        }
+        // 只砍「父行程已不存在」或「父行程是本行程」的 ffmpeg／ffprobe（見 OrphanProcessCleanup）。
+        // 以前是「按名字全殺」：服務（HeliVMS.Agent）正在錄影時開關桌面，會把服務的 12 路 ffmpeg
+        // 一起砍掉（現場 2026-12-16）。
+        OrphanProcessCleanup.KillOrphans(OrphanChildNames);
     }
 
     /// <summary>本程式會直接啟動的子行程名稱（不含 <c>.exe</c>）。</summary>
