@@ -103,6 +103,19 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     /// <summary>請 ffmpeg 收尾後等它寫完的長度。</summary>
     public static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(8);
 
+    /// <summary>
+    /// 停止時等迴圈收尾的上限；超過就強制砍掉目前的 ffmpeg 再等一小段。
+    /// </summary>
+    /// <remarks>
+    /// SCM／Host 的關機逾時只有約 30 秒：舊版 StopAsync 等 30 秒、DisposeAsync 又再等 30 秒，
+    /// 加上收尾時的 ffprobe（最長 30 秒）與雜湊，服務停止時行程被硬砍、ffmpeg 全變孤兒
+    /// （現場 2026-12-16：停止後留下 10 個孤兒）。停止要有預算：等不到就砍行程，讓 QuitAsync 立刻返回。
+    /// </remarks>
+    public static readonly TimeSpan DefaultStopWaitTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>強制砍掉 ffmpeg 之後再等迴圈收尾的上限。</summary>
+    public static readonly TimeSpan DefaultStopForceWaitTimeout = TimeSpan.FromSeconds(5);
+
     /// <summary>連續幾次失敗才發停滯警示（與 <see cref="SegmentRecorder"/> 同一個門檻）。</summary>
     public const int FailureReportThreshold = 3;
 
@@ -153,6 +166,8 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     private readonly Func<string, double?> _probeDuration;
     private readonly Func<int, TimeSpan> _retryDelay;
     private readonly TimeSpan _gracefulStopTimeout;
+    private readonly TimeSpan _stopWaitTimeout;
+    private readonly TimeSpan _stopForceWaitTimeout;
     private readonly string _rtspTransport;
     private readonly Action<string> _log;
     private readonly CancellationTokenSource _cts = new();
@@ -163,6 +178,8 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
     private bool _stallReported;
     private bool _disposed;
     private volatile bool _cutRequested;
+    private volatile bool _stopRequested;
+    private volatile IProcess? _activeProcess;
 
     public ContinuousSegmentRecorder(
         SegmentRepository repo,
@@ -175,7 +192,9 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         Func<int, TimeSpan>? retryDelay = null,
         TimeSpan? gracefulStopTimeout = null,
         Action<string>? log = null,
-        string rtspTransport = "tcp")
+        string rtspTransport = "tcp",
+        TimeSpan? stopWaitTimeout = null,
+        TimeSpan? stopForceWaitTimeout = null)
     {
         _repo = repo;
         _processFactory = processFactory ?? new DefaultProcessFactory();
@@ -186,6 +205,8 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         _probeDuration = probeDuration ?? new Func<string, double?>(static path => MediaDurationProbe.ProbeSeconds(path));
         _retryDelay = retryDelay ?? RetryDelayFor;
         _gracefulStopTimeout = gracefulStopTimeout ?? DefaultGracefulStopTimeout;
+        _stopWaitTimeout = stopWaitTimeout ?? DefaultStopWaitTimeout;
+        _stopForceWaitTimeout = stopForceWaitTimeout ?? DefaultStopForceWaitTimeout;
         _rtspTransport = string.Equals(rtspTransport, "udp", StringComparison.OrdinalIgnoreCase) ? "udp" : "tcp";
         _log = log ?? DefaultLog;
     }
@@ -243,14 +264,57 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             return;
         }
 
+        _stopRequested = true;
         _cts.Cancel();
+
+        // 停止要有預算：等不到迴圈收尾（可能卡在 ffprobe 30 秒或雜湊大檔）就強制砍掉目前的 ffmpeg，
+        // 讓迴圈的 QuitAsync 立刻返回，再給一小段時間收尾；無論如何要在 SCM／Host 的關機逾時前返回，
+        // 否則行程被硬砍、ffmpeg 全變孤兒（現場 2026-12-16：停止後留下 10 個孤兒）。
+        if (!await CompletesWithinAsync(_loop, _stopWaitTimeout).ConfigureAwait(false))
+        {
+            ForceKillActiveProcess();
+            await CompletesWithinAsync(_loop, _stopForceWaitTimeout).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>等 <paramref name="task"/> 完成，逾時回 <c>false</c>；完成（含失敗）回 <c>true</c>。</summary>
+    private static async Task<bool> CompletesWithinAsync(Task task, TimeSpan timeout)
+    {
         try
         {
-            await _loop.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            await task.WaitAsync(timeout).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
         }
         catch (Exception)
         {
-            // 停不下來也不該讓呼叫端炸：行程已經被要求收尾，檔案與索引都在。
+            // 迴圈以例外結束也算結束（停不下來不該讓呼叫端炸）。
+            return true;
+        }
+    }
+
+    /// <summary>強制砍掉目前這一輪的 ffmpeg（停止逾時用）。</summary>
+    private void ForceKillActiveProcess()
+    {
+        var proc = _activeProcess;
+        if (proc is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!proc.HasExited)
+            {
+                proc.Kill();
+            }
+        }
+        catch (Exception)
+        {
+            // 已經結束或無權限：下面仍會回報停止完成。
         }
     }
 
@@ -292,8 +356,16 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
         }
 
         _disposed = true;
-        await StopAsync().ConfigureAwait(false);
-        _cts.Dispose();
+        if (!_stopRequested)
+        {
+            await StopAsync().ConfigureAwait(false);
+        }
+
+        // 迴圈還沒結束（停止逾時）時不 dispose CTS：迴圈還在讀 token，dispose 會讓它擲 ObjectDisposedException。
+        if (_loop is null || _loop.IsCompleted)
+        {
+            _cts.Dispose();
+        }
     }
 
     private async Task LoopAsync(CancellationToken token)
@@ -409,6 +481,7 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
 
         var psi = BuildStartInfo(dir, SegmentSeconds);
         var proc = _processFactory.Start(psi);
+        _activeProcess = proc;
         _log($"ch{ChannelId} 行程啟動（segment {SegmentSeconds}s）");
         using var job = _registry.Register(FfmpegJobKind.Record, $"ch{ChannelId:000}/{Stream}");
         var stderrTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
@@ -567,6 +640,8 @@ public sealed class ContinuousSegmentRecorder : ISegmentRecorder
             {
                 // 進度輸出只是診斷訊號，讀不到不影響收檔。
             }
+
+            _activeProcess = null;
         }
 
         if (token.IsCancellationRequested || cut)

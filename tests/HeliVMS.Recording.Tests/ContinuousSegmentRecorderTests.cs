@@ -399,6 +399,127 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
             "停止後那一段沒有收尾");
     }
 
+    /// <summary>
+    /// 停止時行程不收尾超過預算：要強制砍掉目前的 ffmpeg 並在期限內返回。
+    /// </summary>
+    /// <remarks>
+    /// 現場（2026-12-16）：服務停止後 10 個 ffmpeg 全留下變孤兒——停止流程（StopAsync 等 30 秒、
+    /// DisposeAsync 又等 30 秒）超過 SCM／Host 的關機逾時，行程被硬砍，ffmpeg 沒人收。
+    /// 停止必須有預算：等不到就砍行程（讓 QuitAsync 立刻返回），再給一小段時間收尾。
+    /// </remarks>
+    [Fact]
+    public async Task 停止時行程不收尾超過預算會強制砍掉並在期限內返回()
+    {
+        var factory = new StuckQuitFactory(respondToQuit: false);
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog,
+            gracefulStopTimeout: TimeSpan.FromSeconds(30),
+            stopWaitTimeout: TimeSpan.FromMilliseconds(200),
+            stopForceWaitTimeout: TimeSpan.FromMilliseconds(300));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var sw = Stopwatch.StartNew();
+        var stop = recorder.StopAsync();
+        var finished = await Task.WhenAny(stop, Task.Delay(TimeSpan.FromSeconds(5))) == stop;
+        sw.Stop();
+
+        Assert.True(finished, "StopAsync 卡住了（沒有在停止預算內返回）");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"StopAsync 花了 {sw.Elapsed.TotalSeconds:0.0} 秒");
+        Assert.True(factory.Processes[0].KillCount >= 1, "迴圈卡住時沒有強制砍掉 ffmpeg");
+    }
+
+    /// <summary>行程正常回應收尾時，停止不應該動到強制砍殺（KillCount 為 0）。</summary>
+    [Fact]
+    public async Task 停止時行程正常收尾不會被強制砍掉()
+    {
+        var factory = new StuckQuitFactory(respondToQuit: true);
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog,
+            gracefulStopTimeout: TimeSpan.FromMilliseconds(300),
+            stopWaitTimeout: TimeSpan.FromMilliseconds(300),
+            stopForceWaitTimeout: TimeSpan.FromMilliseconds(300));
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        await recorder.StopAsync();
+
+        Assert.Equal(0, factory.Processes[0].KillCount);
+    }
+
+    /// <summary>RequestQuit 沒反應（模擬 ffmpeg 卡在 RTSP 握手）或正常回應，只有 Kill 一定結束。</summary>
+    private sealed class StuckQuitFactory(bool respondToQuit) : IProcessFactory
+    {
+        public List<StuckQuitProcess> Processes { get; } = [];
+
+        public IProcess Start(ProcessStartInfo startInfo)
+        {
+            var process = new StuckQuitProcess(startInfo, respondToQuit);
+            Processes.Add(process);
+            return process;
+        }
+    }
+
+    private sealed class StuckQuitProcess(ProcessStartInfo startInfo, bool respondToQuit) : IProcess
+    {
+        private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ProcessStartInfo StartInfo { get; } = startInfo;
+
+        public StreamReader StandardOutput { get; } = new(new MemoryStream());
+
+        public StreamReader StandardError { get; } = new(new MemoryStream());
+
+        public bool HasExited { get; private set; }
+
+        public int ExitCode { get; private set; }
+
+        public int KillCount { get; private set; }
+
+        public Task WaitForExitAsync(CancellationToken cancellationToken = default)
+            => _exited.Task.WaitAsync(cancellationToken);
+
+        public void RequestQuit()
+        {
+            if (!respondToQuit || HasExited)
+            {
+                return;
+            }
+
+            HasExited = true;
+            ExitCode = 0;
+            _exited.TrySetResult();
+        }
+
+        public void Kill()
+        {
+            KillCount++;
+            HasExited = true;
+            ExitCode = 137;
+            _exited.TrySetResult();
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private sealed class BlockingFactory : IProcessFactory
     {
         public List<BlockingProcess> Processes { get; } = [];
