@@ -431,6 +431,10 @@ public static class MapDxfParser
             case "HATCH":
                 AddHatch(record, target, state);
                 break;
+            case "TEXT":
+            case "MTEXT":
+                AddText(record, target, state);
+                break;
             default:
                 if (!NonGraphicRecords.Contains(record.Type))
                 {
@@ -581,6 +585,106 @@ public static class MapDxfParser
         }
 
         return points;
+    }
+
+    /// <summary>
+    /// <c>TEXT</c>／<c>MTEXT</c>：插入點 10／20、字高 40、旋轉 50、內容 1（MTEXT 可能拆成 3＋1 多段）。
+    /// MTEXT 的格式碼（<c>\P</c> 換行、<c>{…}</c>、<c>\A1;</c> 之類）清掉，只留文字。
+    /// </summary>
+    private static void AddText(DxfRecord record, List<RawElement> target, ParseState state)
+    {
+        var x = record.Number(10);
+        var y = record.Number(20);
+        var height = record.Number(40) ?? 0;
+        var text = ReadTextContent(record);
+        if (x is not { } px || y is not { } py || height <= 0 || string.IsNullOrWhiteSpace(text))
+        {
+            state.Skipped++;
+            return;
+        }
+
+        target.Add(new RawFigure(new MapDxfText(
+            new MapDxfPoint(px, py),
+            height,
+            record.Number(50) ?? 0,
+            text)));
+    }
+
+    /// <summary>
+    /// 文字內容：MTEXT 的前段在群組碼 3（每段 250 字元）、最後一段在 1；TEXT 只有 1。
+    /// </summary>
+    private static string ReadTextContent(DxfRecord record)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var (code, value, _) in record.Values)
+        {
+            if (code == 3 || code == 1)
+            {
+                builder.Append(value);
+            }
+        }
+
+        return CleanMText(builder.ToString());
+    }
+
+    /// <summary>
+    /// 清掉 MTEXT 的格式碼：<c>\P</c> → 空白、<c>{</c>／<c>}</c> 去掉、<c>~</c> → 空白，
+    /// <c>\A1;</c>／<c>\fArial|b0;</c> 之類的參數碼跳到分號為止。
+    /// </summary>
+    private static string CleanMText(string text)
+    {
+        if (text.Length == 0)
+        {
+            return text;
+        }
+
+        var builder = new System.Text.StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c is '{' or '}')
+            {
+                continue;
+            }
+
+            if (c == '~')
+            {
+                builder.Append(' ');
+                continue;
+            }
+
+            if (c != '\\' || i + 1 >= text.Length)
+            {
+                builder.Append(c);
+                continue;
+            }
+
+            var next = text[i + 1];
+            if (next is 'P' or 'p')
+            {
+                builder.Append(' ');
+                i++;
+                continue;
+            }
+
+            if (next is '\\' or '{' or '}')
+            {
+                builder.Append(next);
+                i++;
+                continue;
+            }
+
+            var semicolon = text.IndexOf(';', i + 1);
+            if (semicolon > 0)
+            {
+                i = semicolon;
+                continue;
+            }
+
+            i++;
+        }
+
+        return builder.ToString().Trim();
     }
 
     /// <summary>
@@ -1008,6 +1112,14 @@ public static class MapDxfParser
                 }
 
                 return new MapDxfHatch(hatchLoops, hatch.Solid);
+            case MapDxfText text:
+                var textScale = Math.Sqrt((transform.A * transform.A) + (transform.C * transform.C));
+                var textRotation = Math.Atan2(transform.C, transform.A) * 180 / Math.PI;
+                return new MapDxfText(
+                    transform.Apply(text.Position),
+                    text.Height * (textScale > 1e-12 ? textScale : 1),
+                    text.RotationDegrees + textRotation,
+                    text.Text);
             default:
                 return figure;
         }
@@ -1144,6 +1256,12 @@ public static class MapDxfParser
                         }
                     }
 
+                    break;
+                case MapDxfText text:
+                    Include(text.Position.X, text.Position.Y);
+                    Include(
+                        text.Position.X + (text.Text.Length * text.Height * 0.7),
+                        text.Position.Y + text.Height);
                     break;
                 default:
                     break;

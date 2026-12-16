@@ -82,12 +82,62 @@ public static class MapDxfRasterizer
                 case MapDxfHatch hatch:
                     DrawHatch(canvas, projection, hatch);
                     break;
+                case MapDxfText text:
+                    DrawText(canvas, projection, text);
+                    break;
                 default:
                     break;
             }
         }
 
         return new MapDxfImage(canvas.Width, canvas.Height, canvas.Bgra);
+    }
+
+    /// <summary>
+    /// 文字：5×7 點陣字型（ASCII）、依字高縮放、繞插入點旋轉；非 ASCII 字元略過。
+    /// </summary>
+    private static void DrawText(Canvas canvas, MapDxfProjection projection, MapDxfText text)
+    {
+        var heightPixels = text.Height * projection.PixelsPerUnit;
+        if (!double.IsFinite(heightPixels) || heightPixels <= 0 || string.IsNullOrEmpty(text.Text))
+        {
+            return;
+        }
+
+        var cell = Math.Max(1.0, heightPixels / MapDxfTextFont.GlyphHeight);
+        var originX = projection.XToPixel(text.Position.X);
+        var originY = projection.YToPixel(text.Position.Y);
+        var radians = text.RotationDegrees * Math.PI / 180;
+        var cos = Math.Cos(radians);
+        var sin = Math.Sin(radians);
+
+        for (var index = 0; index < text.Text.Length; index++)
+        {
+            if (!MapDxfTextFont.TryGetGlyph(text.Text[index], out var rows))
+            {
+                continue;
+            }
+
+            var penX = index * MapDxfTextFont.Advance * cell;
+            for (var row = 0; row < MapDxfTextFont.GlyphHeight; row++)
+            {
+                var bits = rows[row];
+                for (var col = 0; col < MapDxfTextFont.GlyphWidth; col++)
+                {
+                    if ((bits & (1 << (MapDxfTextFont.GlyphWidth - 1 - col))) == 0)
+                    {
+                        continue;
+                    }
+
+                    // 字元格座標（x 向右、y 向上；第 0 列在最上面）→ 旋轉 → 像素座標（Y 往下）。
+                    var localX = penX + (col * cell);
+                    var localY = (MapDxfTextFont.GlyphHeight - 1 - row) * cell;
+                    var pixelX = originX + (localX * cos) - (localY * sin);
+                    var pixelY = originY - ((localX * sin) + (localY * cos));
+                    canvas.Block(pixelX, pixelY, cell);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -324,6 +374,26 @@ public static class MapDxfRasterizer
                     {
                         Stamp(x, y);
                     }
+                }
+            }
+        }
+
+        /// <summary>填一個約 <paramref name="size"/> 像素見方的方塊（文字點陣格用）。</summary>
+        public void Block(double x, double y, double size)
+        {
+            if (!IsDrawable(x, y))
+            {
+                return;
+            }
+
+            var width = Math.Max(1, (int)Math.Round(size));
+            var x0 = (int)Math.Round(x - (width / 2.0));
+            var y0 = (int)Math.Round(y - (width / 2.0));
+            for (var py = y0; py < y0 + width; py++)
+            {
+                for (var px = x0; px < x0 + width; px++)
+                {
+                    Stamp(px, py);
                 }
             }
         }

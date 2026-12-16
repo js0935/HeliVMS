@@ -69,6 +69,20 @@ public sealed record MapDxfArc(
     double EndDegrees) : MapDxfFigure;
 
 /// <summary>
+/// 文字（<c>TEXT</c>／<c>MTEXT</c>）：插入點（左下角）、字高（圖面單位）、旋轉角與文字內容。
+/// 只畫 ASCII（5×7 點陣字型）；中文等非 ASCII 字元略過（沒有可用的點陣字型）。
+/// </summary>
+/// <param name="Position">插入點（圖面單位；TEXT 的左下角）。</param>
+/// <param name="Height">字高（圖面單位）。</param>
+/// <param name="RotationDegrees">旋轉角（度，逆時針）。</param>
+/// <param name="Text">文字內容（MTEXT 的格式碼已清掉）。</param>
+public sealed record MapDxfText(
+    MapDxfPoint Position,
+    double Height,
+    double RotationDegrees,
+    string Text) : MapDxfFigure;
+
+/// <summary>
 /// 剖面線（<c>HATCH</c>）：一條或多條邊界迴圈；<paramref name="Solid"/> 為真時整塊填滿墨色，
 /// 否則只畫邊界（圖案線不畫）。
 /// </summary>
