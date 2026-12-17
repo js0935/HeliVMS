@@ -413,3 +413,82 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 新增字串三語齊備 | `IO頁新增的字串三語齊備` |
 
 
+## 11. 警報設定介面（事實→設計→守門，2026-12-17）
+
+### 11.1 事實（QCV8001 警報設定 UI）
+
+證據：`D:\sdk\rea\NVRSetting\decompiled\functions.txt` 約 11578–13057 行
+（`FUN_18000f400`／`FUN_18000f5a0`／`FUN_18000f810`／`FUN_180010030`／`FUN_180010a10`／
+`FUN_180010ed0`／`FUN_180011180`／`FUN_180011370`／`FUN_180011500`／`FUN_1800117e0`）、
+`D:\sdk\rea\QC_Alarm\README.md`、`D:\sdk\rea\QC_Setting\decompiled\functions.txt`（`0x124`／`__QCC_ALARM_LIST`）。
+
+| 區域 | 對照機實際形狀 |
+|---|---|
+| 主清單 | 欄位 ID、Name（`wchar[0x41]`，`+0x04`）、Urgency（5 級 `[Urgency1..5]` 字串，0-based 存 `+0x00`）、Comment（`+0x86`）。重名由 `FindAlarmInfoByName` 拒絕；列示時跳過 `*(int*)p_Var2 == 100` 的列。 |
+| 主畫面按鈕 | `0x41e` Add、`0x41f` Delete、`0x41b` Schedule、`0x41c` Conditions、`0x41d` Action、`0x42f` Reset、`0x43e` ResetTime、`0x44a` TriggerAny、`0x44b`（1099）TriggerAll。 |
+| 排程與復歸 | 7×24 週排程以 bitmask 存在 `+0x108` 起（每小時 24 bits）；ResetTime 在 `+0x1270`（bit0 啟用、bits1–13 時間、bits14+ 三選一 `[Interval0..2]`）；TriggerAny／TriggerAll 為 `+0x124` bit0 單選。 |
+| 條件分頁（9 頁，`FUN_180010a10`） | Abnormal（`[SystemReboot]`／`[AbnormalReboot]`／`[HDFail]`／`[SysStop]`／`[CamAlarmTrig]`）、Motion（TriggerDuration／Interval／AreaSel／Area）、Video Loss、Voice Detect、Sensor（Link／LevelTrig）、Alarm Button、Alarm NetCGI、VisionAI、Keyword。`FUN_18000f400` 依攝影機數同步 AI 區域。 |
+| 動作列表（12 項，`FUN_180010ed0` 索引 0–11） | Full（`+0x440`）、Relay（`+0x44c`）、Sound（`+0x850`）、Mail（`+0xa60`）、Notify／LINE（`+0x1274`，`[IDD_Alarm_Notify]` 的 Title／Name／Token／URL）、Ftp（`+0xaa0`）、Record（`+0xb2a`）、PTZ（`+0xbb0`）、SOP（`+0xbc0`）、Program（`+0xc4a`）、Snapshot（`+0x105c`）、CamWin（`+0x446` 附近）。每列有勾選＋Setting（`FUN_18000f810` 依索引開子對話框，0x7b–0x85／0xbc，default 無 case 11）。 |
+| 執行動作語意（`QC_Alarm`） | `CActionMailProc`／`CActionFtp`／`CActionKbro`（KBRO 模式 `mode=eventAlarm`）／`CActionSnapshot`／`CActionSound`／Notify 等；`QC_Alarm/README.md` 另記 `Alarm_To_CMS` 與 `AdvSessionRecLog`。 |
+
+### 11.2 設計
+
+1. **三個分頁＋保留既有控制項。** `RulesWindow` 由 9 列平鋪三區改為 `TabControl`
+   （`RulesTabs`：`RulesTabEvents`／`RulesTabIo`／`RulesTabTasks`），對齊參考機
+   「主清單＋分頁／專用子面板」的資訊架構，讓每個區域都有完整的清單高度而不是互相擠壓。
+   既有 `x:Name`、`AutomationId`、事件處理器與 `ApplyI18n()` 全部保留；視窗補上 Esc 關閉
+   （`PreviewKeyDown` → `Key.Escape` → `Close()`），並列入 `WindowExitContractTests`。
+2. **事件規則簡易表單支援多條件＋任一／全部（對齊 TriggerAny／TriggerAll）。**
+   `RuleExpressionBuilder` 新增 `RuleMatchMode`（`All`／`Any`）、`RuleConditionForm`、
+   `BuildGroup(conditions, mode, timeStart, timeEnd)`；`RuleFormValues` 改以
+   `Conditions`／`Mode` 為主、保留 `EventType`／`ChannelId`／`CountAtLeast`／`CountSeconds`
+   便利屬性讓既有呼叫端與測試不變。`Build` 舊簽名不變且產生相同 JSON
+   （單一 match、單一 count、`all[timeBetween, 葉]`）。正規形狀固定為：
+   - 單一條件：葉節點（`match` 或 `count`），模式 `Any`／`All` 都收斂為單一葉。
+   - 多條件 `All`：`all[葉, 葉, ...]`，有時段則 `all[timeBetween, 葉, ...]`。
+   - 多條件 `Any`：`any[葉, 葉, ...]`，有時段則 `all[timeBetween, any[葉, ...]]`。
+   `TryParseExpression` 只認這些形狀與舊形狀；`not`／`within`／巢狀／`any` 單葉仍回 `null`
+   讓編輯器退回進階 JSON。簡易表單新增「條件組合」下拉（`RulesSimpleMatchModeCombo`）、
+   「新增條件」鈕與動態附加條件列（`RulesSimpleExtraConditionsPanel`）。
+   **不可建立的靜默死規則**：`All` 模式的多個條件會被同一筆事件求值，不同事件類型或
+   互斥頻道永遠不會同時成立；`IsSatisfiableOnSingleEvent(conditions, mode)` 先擋下並顯示
+   `Rules.SimpleAllSameEvent`，不讓操作員存出一條永遠不觸發的規則。
+3. **Comment 與 Urgency 誠實對應。** QCV8001 的 5 級 Urgency 不對應 HeliVMS 的 3 級
+   `RuleSeverity`（info／warning／critical）；不假造 5 級，介面提示明講是收斂對應。
+   `RuleActions` 新增 `Comment`（JSON 讀寫相容大小寫），`BuildActions` 增可選參數
+   `comment = null`、`TryParseActions` 回 4-tuple；空白備註不寫入 JSON。
+   `MainWindow.ApplyEventRules` 在通知 Detail 前綴加 `comment=...`（與 `severity=`／`tag=` 同格式）；
+   `RulesWindow.Eval()` 的 `RULE_MATCH:` 行同步顯示。
+4. **規則清單顯示可讀摘要而不是原始 JSON。** `RuleExpressionBuilder.DescribeExpression` 把
+   可解析形狀寫成 `motion @ch7`、`ai_person x3/45s`、`08:00-18:00 motion @ch2`、
+   多條件以 ` AND `／` OR ` 串接；不可解析的進階 JSON 原樣退回。
+   `DescribeActions` 依序組出 `severity=…`／`tag=…`／`notify=off`／`comment=…`，空動作回空字串。
+5. **能力對照公開且不假裝支援。** 事件規則分頁顯示 `RulesSupportHintText`（三語）說明
+   HeliVMS 可落地的部分與未支援的部分：
+   - 已支援：事件類型比對（motion／ai_person／ai_vehicle／io_input／tamper／line_cross／
+     intrusion／offline／online／smart_alert）、計數窗、時段、全部／任一多條件、
+     嚴重度、標籤、通知開關、備註；IO 連動支援繼電器輸出（`OutputSeconds`）、截圖、聲音、
+     地圖、帶畫面（全螢幕）、佈局復歸（`ResetSeconds`）、攝影機乾接點與 Modbus DI。
+   - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、SOP、Program、Alarm Button、
+     NetCGI、Keyword、VisionAI、PTZ、CamWin、Mail、FTP、LED、事件規則層級的 Record 與
+     Snapshot（截圖在 IO 連動才有）、每條規則獨立的 7×24 週排程與 ResetTime（事件規則
+     只有每日 `HH:MM–HH:MM` 時段 `timeBetween`）、9 條件分頁中的 Abnormal／Video Loss／
+     Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件。
+6. **三語字串齊備且不重複。** 新 key 置於 `I18n.cs` 三語表的 `Rules.*` 區段，
+   `WpfI18nContractTests` 逐一確認 `RulesWindow.xaml.cs` 引用的每個 key 在三語都非 fallback。
+
+### 11.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 舊單一條件／時段 JSON 形狀不變，可無損往返 | `舊的單一條件與時段形狀JSON不變`、既有往返測試 |
+| 多條件 `any`／`all` 與時段可無損往返 | `組裝的任一多條件能無損解回表單值`、`組裝的全部多條件與時段能無損解回表單值`、`時段包任一條件與時段包全部條件的形狀都能往返` |
+| 巢狀／`within`／`not` 仍退回進階模式 | `巢狀與混合形狀仍拒絕解回表單`、既有 `進階形狀與壞JSON拒絕解回表單` |
+| `all` 不可能成立的組合會被擋下 | `全部符合的不同事件類型會被判定為不可能成立` |
+| 任一條件規則真的能由任一事件觸發，時段限制仍生效 | `任一條件規則會對任一符合的事件命中`、`時段加任一條件的規則只會在時段內符合任一事件時命中` |
+| 清單摘要可讀、進階形狀退回原文 | `條件摘要會把多條件與時段寫成可讀文字`、`進階形狀的條件摘要退回原始JSON`、`動作摘要會列出嚴重度標籤通知與備註` |
+| 備註可讀寫、空白不寫入、進通知詳情 | `動作JSON解回嚴重度標籤通知開關與備註`、`空白備註不會寫進動作JSON`、`事件規則會把備註放進通知詳情前綴` |
+| 規則視窗三分頁且保留既有控制項、Esc 關閉 | `警報規則視窗改為三個分頁且保留既有控制項`、`警報規則視窗可用Esc關閉`、`WindowExitContractTests` |
+| 簡易表單有多條件與備註控制項並呼叫共用組裝器 | `警報規則簡易表單支援多條件與註解` |
+| 清單改用共用摘要 | `規則清單以可讀摘要顯示條件與動作` |
+| 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
