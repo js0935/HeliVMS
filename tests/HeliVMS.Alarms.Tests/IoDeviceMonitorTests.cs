@@ -355,6 +355,47 @@ public class IoDeviceMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task 只有DO的模組也會輪詢並回報離線與線上()
+    {
+        // ADAM-6256 是 0 DI／16 DO：舊寫法沒有 DI 就直接 return，從不連線，
+        // UI 的「連線」欄永遠是「—」／未知，操作員無法分辨「離線」與「沒在輪詢」。
+        var devId = _io.AddDevice("繼電器模組", "127.0.0.1");
+        _io.AddChannel(devId, "DO", 0, "警報燈");
+
+        var online = new FakeModbusClient([false]);
+        var monitor = new IoDeviceMonitor(_io.GetDevice(devId)!, _io, _events, client: online);
+        monitor.RefreshChannels();
+        Assert.Null(monitor.LastPollUtc);
+
+        await monitor.PollOnceAsync();
+        Assert.Equal(1, online.CoilReads);
+        Assert.Equal(1, monitor.PollCount);
+        Assert.True(monitor.LastPollSucceeded);
+        Assert.NotNull(monitor.LastPollUtc);
+
+        var offline = new IoDeviceMonitor(_io.GetDevice(devId)!, _io, _events, client: new ThrowingModbusClient());
+        offline.RefreshChannels();
+        await offline.PollOnceAsync();
+        Assert.False(offline.LastPollSucceeded);
+        Assert.NotNull(offline.LastPollUtc);
+        Assert.Equal(0, offline.PollCount);
+
+        // 沒有 DI 也沒有 DO 的模組才不輪詢。
+        var emptyDevId = _io.AddDevice("空模組", "127.0.0.2");
+        var emptyFake = new FakeModbusClient([false]);
+        var empty = new IoDeviceMonitor(_io.GetDevice(emptyDevId)!, _io, _events, client: emptyFake);
+        empty.RefreshChannels();
+        await empty.PollOnceAsync();
+        Assert.Equal(0, emptyFake.CoilReads);
+        Assert.Null(empty.LastPollUtc);
+        Assert.Equal(0, empty.PollCount);
+
+        monitor.Dispose();
+        offline.Dispose();
+        empty.Dispose();
+    }
+
+    [Fact]
     public async Task 模組DI觸發會帶出連動動作()
     {
         // 模組 DI 的連動（帶畫面／截圖／播音／地圖／復歸）過去在 FeedRuleEngine 被丟掉：
@@ -442,6 +483,7 @@ public class IoDeviceMonitorTests : IDisposable
         }
 
         public int CoilWrites { get; private set; }
+        public int CoilReads { get; private set; }
         public bool LastOn { get; private set; }
         public int DiscreteReads { get; private set; }
 
@@ -462,7 +504,10 @@ public class IoDeviceMonitorTests : IDisposable
         }
 
         public Task<IReadOnlyList<bool>> ReadCoilsAsync(byte unitId, ushort start, ushort count, CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<bool>>(new bool[count]);
+        {
+            CoilReads++;
+            return Task.FromResult<IReadOnlyList<bool>>(new bool[count]);
+        }
 
         public Task<bool> WriteSingleCoilAsync(byte unitId, ushort address, bool on, CancellationToken ct = default)
         {

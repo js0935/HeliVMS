@@ -22,6 +22,7 @@ public sealed class IoDeviceMonitor : IDisposable
     private readonly System.Threading.Timer _timer;
     private readonly object _gate = new();
     private IReadOnlyList<IoChannel> _diChannels = [];
+    private IReadOnlyList<IoChannel> _doChannels = [];
     private readonly Dictionary<int, bool> _lastStable = [];
     private readonly Dictionary<int, bool> _candidate = [];
     private readonly Dictionary<int, long> _candidateSinceMs = [];
@@ -79,7 +80,7 @@ public sealed class IoDeviceMonitor : IDisposable
     /// <summary>成功輪詢次數（診斷）。</summary>
     public long PollCount { get; private set; }
 
-    /// <summary>最近一次輪詢的時刻；<c>null</c>＝還沒輪詢過（剛啟動，或這個模組沒有 DI）。</summary>
+    /// <summary>最近一次輪詢的時刻；<c>null</c>＝還沒輪詢過（剛啟動，或這個模組既沒有 DI 也沒有 DO）。</summary>
     public DateTimeOffset? LastPollUtc { get; private set; }
 
     /// <summary>
@@ -122,6 +123,7 @@ public sealed class IoDeviceMonitor : IDisposable
         lock (_gate)
         {
             _diChannels = _io.ListChannels(deviceId: _device.Id, direction: "DI", enabledOnly: true);
+            _doChannels = _io.ListChannels(deviceId: _device.Id, direction: "DO", enabledOnly: true);
             var ids = new HashSet<int>(_diChannels.Select(c => c.Id));
             foreach (var k in _lastStable.Keys.Except(ids).ToList())
             {
@@ -214,12 +216,20 @@ public sealed class IoDeviceMonitor : IDisposable
     {
         IReadOnlyList<IoChannel> channels;
         var maxIndex = -1;
+        var coilsOnly = false;
         lock (_gate)
         {
             channels = _diChannels;
             if (channels.Count > 0)
             {
                 maxIndex = channels.Max(c => c.IoIndex);
+            }
+            else if (_doChannels.Count > 0)
+            {
+                // 只有 DO 的模組（例如 ADAM-6256，0 DI／16 DO）也要有連線狀態：
+                // 舊寫法在沒有 DI 時直接 return，從不連線，UI 的「連線」欄永遠是「—」／未知。
+                coilsOnly = true;
+                maxIndex = _doChannels.Max(c => c.IoIndex);
             }
         }
 
@@ -228,11 +238,19 @@ public sealed class IoDeviceMonitor : IDisposable
             return;
         }
 
-        IReadOnlyList<bool> raw;
+        IReadOnlyList<bool>? raw = null;
         try
         {
-            raw = await _client.ReadDiscreteInputsAsync(
-                (byte)_device.UnitId, 0, (ushort)(maxIndex + 1)).ConfigureAwait(false);
+            if (coilsOnly)
+            {
+                _ = await _client.ReadCoilsAsync(
+                    (byte)_device.UnitId, 0, (ushort)(maxIndex + 1)).ConfigureAwait(false);
+            }
+            else
+            {
+                raw = await _client.ReadDiscreteInputsAsync(
+                    (byte)_device.UnitId, 0, (ushort)(maxIndex + 1)).ConfigureAwait(false);
+            }
         }
         catch (Exception)
         {
@@ -245,6 +263,11 @@ public sealed class IoDeviceMonitor : IDisposable
         PollCount++;
         LastPollSucceeded = true;
         LastPollUtc = DateTimeOffset.UtcNow;
+        if (raw is null)
+        {
+            return;
+        }
+
         var nowMs = Environment.TickCount64;
         foreach (var ch in channels)
         {
