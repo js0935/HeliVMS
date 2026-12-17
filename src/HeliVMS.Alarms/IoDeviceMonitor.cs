@@ -144,13 +144,17 @@ public sealed class IoDeviceMonitor : IDisposable
         return await WriteOutputAsync(ch, on, ct).ConfigureAwait(false);
     }
 
-    /// <summary>直接對某 DO 通道寫出。</summary>
+    /// <summary>直接對某 DO 通道寫出（<paramref name="on"/> 是邏輯值：true＝閉合／通電）。</summary>
     public async Task<bool> WriteOutputAsync(IoChannel doChannel, bool on, CancellationToken ct = default)
     {
         try
         {
+            // 常閉（Normal State High）在靜止時線圈本來就是通電的：邏輯 on 對應的物理線圈值要反相一次。
+            // 換算只在這裡做；規則引擎、設定頁與 ModbusIoOutputWriter 一律傳邏輯值，
+            // 否則常閉輸出會寫成相反狀態（操作員按 ON，現場繼電器卻放開）且沒有任何錯誤。
+            var coilOn = doChannel.Polarity ? !on : on;
             return await _client.WriteSingleCoilAsync(
-                (byte)_device.UnitId, (ushort)doChannel.IoIndex, on, ct).ConfigureAwait(false);
+                (byte)_device.UnitId, (ushort)doChannel.IoIndex, coilOn, ct).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -251,11 +255,11 @@ public sealed class IoDeviceMonitor : IDisposable
 
             var bit = raw[ch.IoIndex];
             var active = ch.Polarity ? !bit : bit;
-            ApplyDebounce(ch, active, nowMs);
+            ApplyDebounce(ch, bit, active, nowMs);
         }
     }
 
-    private void ApplyDebounce(IoChannel ch, bool rawActive, long nowMs)
+    private void ApplyDebounce(IoChannel ch, bool physical, bool logical, long nowMs)
     {
         var trigger = false;
         lock (_gate)
@@ -263,22 +267,22 @@ public sealed class IoDeviceMonitor : IDisposable
             if (!_lastStable.TryGetValue(ch.Id, out var stable))
             {
                 // 首次見到直接採納為基準，避免開機瞬間的雜訊假觸發
-                _lastStable[ch.Id] = rawActive;
-                _candidate[ch.Id] = rawActive;
+                _lastStable[ch.Id] = logical;
+                _candidate[ch.Id] = logical;
                 _candidateSinceMs[ch.Id] = nowMs;
                 return;
             }
 
-            if (rawActive == stable)
+            if (logical == stable)
             {
                 _candidate[ch.Id] = stable;
                 _candidateSinceMs[ch.Id] = nowMs;
                 return;
             }
 
-            if (!_candidate.TryGetValue(ch.Id, out var cand) || cand != rawActive)
+            if (!_candidate.TryGetValue(ch.Id, out var cand) || cand != logical)
             {
-                _candidate[ch.Id] = rawActive;
+                _candidate[ch.Id] = logical;
                 _candidateSinceMs[ch.Id] = nowMs;
                 return;
             }
@@ -288,14 +292,16 @@ public sealed class IoDeviceMonitor : IDisposable
                 return;
             }
 
-            _lastStable[ch.Id] = rawActive;
+            _lastStable[ch.Id] = logical;
             trigger = true;
         }
 
         if (trigger)
         {
-            OnStableChangeLocked(ch, rawActive);
-            FeedRuleEngine(ch, rawActive);
+            OnStableChangeLocked(ch, logical);
+            // 餵規則引擎的是原始物理位（引擎自己依接點極性做 ToLogical）。傳已反相的 logical
+            // 會讓常閉接點被反相兩次：物理斷開不觸發、反而在閉合時觸發，日誌卻完全乾淨。
+            FeedRuleEngine(ch, physical);
         }
     }
 
@@ -306,7 +312,7 @@ public sealed class IoDeviceMonitor : IDisposable
     /// 通道沒有對應的接點（尚未同步）就不餵；餵入失敗也不影響既有的 io_input 事件——
     /// 規則是加值功能，不能因為它壞掉把感測器的既有行為打斷。
     /// </remarks>
-    private void FeedRuleEngine(IoChannel ch, bool active)
+    private void FeedRuleEngine(IoChannel ch, bool physicalOn)
     {
         if (_ruleHost is null || _ports is null)
         {
@@ -324,7 +330,7 @@ public sealed class IoDeviceMonitor : IDisposable
             IReadOnlyList<IoAction> actions;
             try
             {
-                actions = await _ruleHost.FeedAsync(id, active).ConfigureAwait(false);
+                actions = await _ruleHost.FeedAsync(id, physicalOn).ConfigureAwait(false);
             }
             catch (Exception)
             {

@@ -110,6 +110,62 @@ public class IoDeviceMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task 常閉接點的物理斷開會觸發規則而不是閉合()
+    {
+        // 常閉（NC）接點的極性由兩邊處理：監視器用它決定事件與狀態，規則引擎用接點極性把
+        // 物理值換成邏輯值。若監視器把已反相的邏輯值再餵給引擎，等於反相兩次——物理斷開
+        // 不觸發、反而在閉合時觸發，日誌完全乾淨。
+        var devId = _io.AddDevice("門禁模組", "127.0.0.1");
+        var chId = _io.AddChannel(devId, "DI", 0, "緊急鈕", debounceMs: 0, polarity: true, cameraId: _cameraId);
+        var ports = new IoPortRepository(_store);
+        IoPortMirror.Sync(_io, ports);
+        var port = ports.List().Single(p => p.IoChannelId == chId);
+        Assert.Equal(IoPolarity.NormallyClosed, port.Polarity);
+
+        var rules = new IoRuleRepository(_store);
+        rules.Add(port.Id, IoActionKind.Alarm, outputPortId: null, eventType: "io_trigger",
+            retriggerSec: 0, enabled: true, linkChannelId: _cameraId);
+
+        var ruleHost = new IoRuleHost(ports, rules, _events);
+        var fake = new FakeModbusClient([true]);   // 物理閉合＝常閉接點的靜止狀態
+        var monitor = new IoDeviceMonitor(_io.GetDevice(devId)!, _io, _events, ruleHost, ports, fake);
+        monitor.RefreshChannels();
+        var raised = new TaskCompletionSource<IReadOnlyList<IoAction>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        monitor.LinkTriggered += (_, actions) => raised.TrySetResult(actions);
+
+        await monitor.PollOnceAsync();             // 基準：raw=true → 邏輯 inactive
+        fake.Push([false]);                        // 物理斷開（常閉接點的觸發條件）
+        await monitor.PollOnceAsync();             // 候選
+        fake.Push([false]);
+        await monitor.PollOnceAsync();             // 穩定變化 → 規則引擎應觸發
+
+        var actions = await raised.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var action = Assert.Single(actions);
+        Assert.Equal(port.Id, action.InputPortId);
+        monitor.Dispose();
+    }
+
+    [Fact]
+    public async Task 常閉輸出邏輯開啟時寫出關閉的線圈()
+    {
+        // 常閉輸出（Normal State High）靜止時線圈就是通電的：邏輯 ON 要寫物理 OFF、邏輯 OFF 要寫物理 ON。
+        // 沒套極性時操作員按 ON、現場繼電器卻放開，而且兩邊都沒有錯誤訊息。
+        var devId = _io.AddDevice("門禁模組", "127.0.0.1");
+        var doId = _io.AddChannel(devId, "DO", 1, "警報燈", polarity: true);
+        var fake = new FakeModbusClient([false]);
+        var monitor = new IoDeviceMonitor(_io.GetDevice(devId)!, _io, _events, client: fake);
+        monitor.RefreshChannels();
+
+        Assert.True(await monitor.WriteOutputByChannelAsync(doId, on: true));
+        Assert.False(fake.LastOn);
+
+        Assert.True(await monitor.WriteOutputByChannelAsync(doId, on: false));
+        Assert.True(fake.LastOn);
+        monitor.Dispose();
+    }
+
+    [Fact]
     public async Task Debounce_FiltersShortGlitch()
     {
         // debounce 極大：短暫閃爍不應觸發。
