@@ -95,7 +95,7 @@ public sealed class RulesUiImprovementContractTests
         Assert.Contains("CollectSimpleConditions()", confirm);
         Assert.Contains("RuleExpressionBuilder.IsSatisfiableOnSingleEvent(conditions, mode)", confirm);
         Assert.Contains("Rules.SimpleAllSameEvent", confirm);
-        Assert.Contains("RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd)", confirm);
+        Assert.Contains("RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd, weekHours)", confirm);
         Assert.Contains("RulesSimpleCommentBox.Text", confirm);
 
         // 編輯既有規則時要把附加條件、模式與備註都載回表單，否則一存就把多條件規則壓成單條件。
@@ -110,6 +110,45 @@ public sealed class RulesUiImprovementContractTests
         Assert.Contains("OnSimpleRemoveConditionClicked", addExtra);
         Assert.Contains("PopulateEventCombo(eventCombo)", addExtra);
         Assert.Contains("PopulateChannelCombo(channelCombo)", addExtra);
+    }
+
+    [Fact]
+    public void 警報規則簡易表單支援每週排程()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        Assert.Contains("x:Name=\"RulesSimpleWeekCheck\"", xaml);
+        Assert.Contains("x:Name=\"RulesSimpleWeekPanel\"", xaml);
+        Assert.Contains("Checked=\"OnSimpleWeekToggled\"", xaml);
+        Assert.Contains("Unchecked=\"OnSimpleWeekToggled\"", xaml);
+        Assert.DoesNotMatch(@"[\u4e00-\u9fff]", xaml);
+
+        var build = SourceContract.BodyOf(code, "BuildWeekScheduleGrid");
+        Assert.Contains("RuleWeekSchedulePredicate.DayCount", build);
+        Assert.Contains("RuleWeekSchedulePredicate.HoursPerDay", build);
+        Assert.Contains("_weekChecks[day, hour] = cell", build);
+
+        var read = SourceContract.BodyOf(code, "ReadWeekSchedule");
+        Assert.Contains("RulesSimpleWeekCheck.IsChecked", read);
+        Assert.Contains("_weekChecks[day, hour].IsChecked", read);
+
+        var set = SourceContract.BodyOf(code, "SetWeekSchedule");
+        Assert.Contains("RulesSimpleWeekCheck.IsChecked = has", set);
+        Assert.Contains("_weekChecks[day, hour].IsChecked", set);
+
+        var apply = SourceContract.BodyOf(code, "ApplyI18n");
+        Assert.Contains("RulesSimpleWeekCheck.Content = Localizer.T(\"Rules.SimpleWeekSchedule\")", apply);
+        Assert.Contains("\"Rules.WeekDay0\"", apply);
+
+        var confirm = SourceContract.BodyOf(code, "OnAddConfirmed");
+        Assert.Contains("ReadWeekSchedule()", confirm);
+        Assert.Contains("RuleExpressionBuilder.IsValidWeekSchedule(weekHours)", confirm);
+        Assert.Contains("Rules.SimpleWeekEmpty", confirm);
+        Assert.Contains("RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd, weekHours)", confirm);
+
+        var edit = SourceContract.BodyOf(code, "OnEditClicked");
+        Assert.Contains("SetWeekSchedule(values.WeekHours)", edit);
     }
 
     [Fact]
@@ -145,6 +184,16 @@ public sealed class RulesUiImprovementContractTests
             "Rules.SimpleComment",
             "Rules.SimpleCommentTip",
             "Rules.SimpleSeverityHint",
+            "Rules.SimpleWeekSchedule",
+            "Rules.SimpleWeekHint",
+            "Rules.SimpleWeekEmpty",
+            "Rules.WeekDay0",
+            "Rules.WeekDay1",
+            "Rules.WeekDay2",
+            "Rules.WeekDay3",
+            "Rules.WeekDay4",
+            "Rules.WeekDay5",
+            "Rules.WeekDay6",
             "Rules.SupportHint",
         ];
 

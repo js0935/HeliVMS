@@ -138,6 +138,13 @@
                                         <TextBox x:Name="RulesSimpleEndBox" Width="52" Margin="0,0,0,0" Text="2359" Foreground="Black"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <CheckBox x:Name="RulesSimpleWeekCheck" Content="" Foreground="White" VerticalAlignment="Center"
+                                                  Checked="OnSimpleWeekToggled" Unchecked="OnSimpleWeekToggled" ToolTip=""/>
+                                        <TextBlock x:Name="RulesSimpleWeekHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RulesSimpleWeekPanel" Visibility="Collapsed" Margin="0,4,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <TextBlock x:Name="RulesSimpleSeverityLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                         <ComboBox x:Name="RulesSimpleSeverityCombo" Width="110" Margin="8,0,0,0"/>
                                         <TextBlock x:Name="RulesSimpleTagLabel" Text="" VerticalAlignment="Center" Margin="14,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>

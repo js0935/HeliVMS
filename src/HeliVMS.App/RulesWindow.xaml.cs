@@ -79,6 +79,12 @@ public partial class RulesWindow : Window
 
     private readonly List<ExtraConditionRow> _extraConditions = new();
 
+    /// <summary>每週排程格線（對齊 QCV8001 7x24 週排程）：7 天 × 24 小時的核取格。</summary>
+    private readonly CheckBox[,] _weekChecks =
+        new CheckBox[RuleWeekSchedulePredicate.DayCount, RuleWeekSchedulePredicate.HoursPerDay];
+
+    private readonly TextBlock[] _weekDayLabels = new TextBlock[RuleWeekSchedulePredicate.DayCount];
+
     private sealed class RuleRowViewModel
     {
         public required AiRuleRecord Rule { get; init; }
@@ -113,6 +119,7 @@ public partial class RulesWindow : Window
         _eventRulesChanged = eventRulesChanged;
         _runTaskNow = runTaskNow;
         InitializeComponent();
+        BuildWeekScheduleGrid();
 
         _taskRefreshTimer = new System.Windows.Threading.DispatcherTimer(
             TimeSpan.FromSeconds(30), System.Windows.Threading.DispatcherPriority.Background,
@@ -227,6 +234,18 @@ public partial class RulesWindow : Window
         RulesSimpleCommentLabel.Text = Localizer.T("Rules.SimpleComment");
         RulesSimpleCommentBox.ToolTip = Localizer.T("Rules.SimpleCommentTip");
         RulesSimpleSeverityHintText.Text = Localizer.T("Rules.SimpleSeverityHint");
+        RulesSimpleWeekCheck.Content = Localizer.T("Rules.SimpleWeekSchedule");
+        RulesSimpleWeekCheck.ToolTip = Localizer.T("Rules.SimpleWeekHint");
+        RulesSimpleWeekHintText.Text = Localizer.T("Rules.SimpleWeekHint");
+        string[] weekDayKeys =
+        [
+            "Rules.WeekDay0", "Rules.WeekDay1", "Rules.WeekDay2", "Rules.WeekDay3",
+            "Rules.WeekDay4", "Rules.WeekDay5", "Rules.WeekDay6",
+        ];
+        for (var day = 0; day < _weekDayLabels.Length; day++)
+        {
+            _weekDayLabels[day].Text = Localizer.T(weekDayKeys[day]);
+        }
 
         RulesSimpleSeverityCombo.Items.Clear();
         foreach (var severity in RuleSeverity.All)
@@ -469,6 +488,126 @@ public partial class RulesWindow : Window
         RulesSimpleExtraConditionsPanel.Children.Clear();
     }
 
+    /// <summary>
+    /// 建出每週排程格線：列＝週日到週六，欄＝00..23 時（與 QCV8001 AlarmSchedule 同一佈局）。
+    /// </summary>
+    private void BuildWeekScheduleGrid()
+    {
+        var grid = new Grid();
+        for (var column = 0; column < RuleWeekSchedulePredicate.HoursPerDay + 1; column++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = column == 0 ? GridLength.Auto : new GridLength(20),
+            });
+        }
+
+        for (var row = 0; row < RuleWeekSchedulePredicate.DayCount + 1; row++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        for (var hour = 0; hour < RuleWeekSchedulePredicate.HoursPerDay; hour++)
+        {
+            var header = new TextBlock
+            {
+                Text = hour.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
+                FontSize = 9,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x9F, 0xB8, 0xD8)),
+            };
+            Grid.SetRow(header, 0);
+            Grid.SetColumn(header, hour + 1);
+            grid.Children.Add(header);
+        }
+
+        for (var day = 0; day < RuleWeekSchedulePredicate.DayCount; day++)
+        {
+            var label = new TextBlock
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 11,
+                Margin = new Thickness(0, 0, 4, 0),
+            };
+            _weekDayLabels[day] = label;
+            Grid.SetRow(label, day + 1);
+            Grid.SetColumn(label, 0);
+            grid.Children.Add(label);
+
+            for (var hour = 0; hour < RuleWeekSchedulePredicate.HoursPerDay; hour++)
+            {
+                var cell = new CheckBox
+                {
+                    Width = 16,
+                    Height = 16,
+                    Margin = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                _weekChecks[day, hour] = cell;
+                Grid.SetRow(cell, day + 1);
+                Grid.SetColumn(cell, hour + 1);
+                grid.Children.Add(cell);
+            }
+        }
+
+        RulesSimpleWeekPanel.Children.Add(grid);
+    }
+
+    private void OnSimpleWeekToggled(object sender, RoutedEventArgs e)
+    {
+        if (RulesSimpleWeekPanel is null || RulesSimpleWeekCheck is null)
+        {
+            return;
+        }
+
+        RulesSimpleWeekPanel.Visibility = RulesSimpleWeekCheck.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    /// <summary>讀出 7x24 每週排程；未勾選時回 null（規則沒有週排程閘）。</summary>
+    private int[]? ReadWeekSchedule()
+    {
+        if (RulesSimpleWeekCheck.IsChecked != true)
+        {
+            return null;
+        }
+
+        var hours = new int[RuleWeekSchedulePredicate.DayCount];
+        for (var day = 0; day < RuleWeekSchedulePredicate.DayCount; day++)
+        {
+            var mask = 0;
+            for (var hour = 0; hour < RuleWeekSchedulePredicate.HoursPerDay; hour++)
+            {
+                if (_weekChecks[day, hour].IsChecked == true)
+                {
+                    mask |= 1 << hour;
+                }
+            }
+
+            hours[day] = mask;
+        }
+
+        return hours;
+    }
+
+    /// <summary>把規則的 7x24 遮罩載回格線；null＝清空並取消勾選。</summary>
+    private void SetWeekSchedule(int[]? hours)
+    {
+        var has = hours is { Length: RuleWeekSchedulePredicate.DayCount };
+        RulesSimpleWeekCheck.IsChecked = has;
+        RulesSimpleWeekPanel.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        for (var day = 0; day < RuleWeekSchedulePredicate.DayCount; day++)
+        {
+            for (var hour = 0; hour < RuleWeekSchedulePredicate.HoursPerDay; hour++)
+            {
+                _weekChecks[day, hour].IsChecked =
+                    has && (hours![day] & (1 << hour)) != 0;
+            }
+        }
+    }
+
     private static RuleConditionForm ReadCondition(
         ComboBox eventCombo,
         ComboBox channelCombo,
@@ -638,6 +777,8 @@ public partial class RulesWindow : Window
                 AddExtraCondition(condition);
             }
 
+            SetWeekSchedule(values.WeekHours);
+
             var (severity, tag, notify, comment) = RuleExpressionBuilder.TryParseActions(rule.ActionsJson);
             SelectComboItem(
                 RulesSimpleSeverityCombo,
@@ -649,6 +790,7 @@ public partial class RulesWindow : Window
         else
         {
             ClearExtraConditions();
+            SetWeekSchedule(null);
             RulesSimpleCommentBox.Clear();
             _simpleMode = false;
             RulesModeCombo.SelectedItem = RulesModeAdvanced;
@@ -704,8 +846,14 @@ public partial class RulesWindow : Window
 
                 var timeStart = RulesSimpleTimeCheck.IsChecked == true && int.TryParse(RulesSimpleStartBox.Text.Trim(), out var t0) ? t0 : (int?)null;
                 var timeEnd = RulesSimpleTimeCheck.IsChecked == true && int.TryParse(RulesSimpleEndBox.Text.Trim(), out var t1) ? t1 : (int?)null;
+                var weekHours = ReadWeekSchedule();
+                if (weekHours is not null && !RuleExpressionBuilder.IsValidWeekSchedule(weekHours))
+                {
+                    RulesStatusText.Text = Localizer.T("Rules.SimpleWeekEmpty");
+                    return;
+                }
 
-                expr = RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd);
+                expr = RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd, weekHours);
                 actions = RuleExpressionBuilder.BuildActions(
                     RulesSimpleSeverityCombo.SelectedItem as string,
                     RulesSimpleTagBox.Text,
@@ -750,6 +898,7 @@ public partial class RulesWindow : Window
             RulesActionsBox.Clear();
             RulesSimpleCommentBox.Clear();
             ClearExtraConditions();
+            SetWeekSchedule(null);
             RulesEnabledBox.IsChecked = true;
             RulesEditPanel.Visibility = Visibility.Collapsed;
             Refresh();
