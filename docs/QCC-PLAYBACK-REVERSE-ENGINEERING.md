@@ -202,3 +202,44 @@ CQC_MultiPlayer::CreatePlayer (0x18000dd00)
 - 操作員目視 11 路畫面是否「持續、流暢」——日誌不能代替目視；0.3–0.4× 的
   內容推進速率是否可接受，由操作員判斷。
 - 跨段（12:00–12:10 → 12:10–12:20）的長時間連續播放未在本次觀察窗內完成。
+
+## 7. 停滯的 tmp 列不得用「現在」合成段尾（2026-12-17）
+
+### 7.1 事實
+
+- 2026-12-17 現場索引殘留兩筆早已停止成長的 `status='tmp'` 列：ch02 `id=70595`
+  `seg-061004`、ch03 `id=70600` `seg-061009`；對應 `.tmp` 檔的 mtime 分別停在
+  06:15:04／06:15:14，之後數小時沒有再寫入（行程中途死亡留下的列，不是正在錄的段）。
+- `QctekCompatHost.AppendTemporarySegments` 把每一筆可播 tmp 的段尾都合成 `nowUtc`
+  （`var end = nowUtc > tmp.StartUtc ? nowUtc : tmp.StartUtc.AddSeconds(1);`），
+  於是這筆 06:10 的舊 tmp 在 10:00 仍宣稱覆蓋到「現在」。
+- `FindSegmentCovering`／`FindSegmentFrom` 對 `SegmentsBetween` 的結果取
+  `FirstOrDefault`；`ListTemporary(64)` 由舊至新排列，舊 tmp 排在真正正在錄的新 tmp
+  前面。當下段尚未 final（`ListPlayableByRange` 只回 final）時，兩筆都「覆蓋現在」，
+  先命中的就是 06:10 的舊檔——QCC 回放當下時段會播到幾小時前的內容，日誌乾淨。
+
+### 7.2 設計
+
+- tmp 的段尾不再直接等於 `nowUtc`，改由 `QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(startUtc, lastWriteUtc, nowUtc)`
+  唯一計算：以可播檔（`.tmp` 優先，rename 完成讀正式檔）的 `LastWriteTimeUtc`
+  加寬限 `TemporaryWriteGraceSeconds`（360 秒）為段尾，並夾在 `nowUtc` 以下；
+  至少保留一秒（與舊行為一致，讓剛起步的 tmp 仍能成立 covering）。
+- 360 秒的上界不是猜的：ffmpeg 的片段要等關鍵影格才落地，現場量到的內容落後
+  10–21 秒、停滯段硬砍上限是 330 秒；寬限必須蓋過兩者，才不會讓「還活著但正在
+  停滯」的段在當下查詢時消失。同時 6 分鐘遠小於到後續段的小時級距離，06:15 停止
+  成長的舊 tmp 最晚 06:21 就退出 coverage，不可能在 10:00 蓋掉真正的段。
+- 讀不到 mtime（stat 失敗）時退回舊行為（段尾＝`nowUtc`）：live 可播優先於清理，
+  而且 stat 失敗時無從判斷新舊。
+- `FindSegmentCovering`／`FindSegmentFrom` 不必另加規則：它們吃的是同一份
+  `SegmentRecord.EndUtc`，段尾修正後舊 tmp 自然不再涵蓋後來的時刻；final 仍排在
+  tmp 之前，正常時段不受影響。
+
+### 7.3 守門
+
+- 行為測試（`QctekPlaybackSegmentVisibilityTests`）：正在寫的 tmp（mtime≈now）
+  段尾仍等於 now；mtime 停在數小時前的舊 tmp 段尾是 mtime＋寬限而不是 now；
+  讀不到 mtime 時退回 now；剛起步的 tmp 至少一秒。
+- 契約測試（`QctekCompatContractTests`）：宿主必須取 `LastWriteTimeUtc` 並呼叫
+  `ResolveTemporaryEnd`，不得再出現以 `nowUtc` 直接當段尾的舊寫法。
+- 突變驗證：把 `ResolveTemporaryEnd` 改回直接回 `nowUtc` → Shared 測試紅；
+  把宿主的段尾改回 `nowUtc` → App 契約紅；各自還原 touch 後重建全綠。
