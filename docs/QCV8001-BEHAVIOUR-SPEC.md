@@ -492,3 +492,61 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 簡易表單有多條件與備註控制項並呼叫共用組裝器 | `警報規則簡易表單支援多條件與註解` |
 | 清單改用共用摘要 | `規則清單以可讀摘要顯示條件與動作` |
 | 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
+
+## 12. 警報規則每週排程（QCV8001 `+0x108`，事實→設計→守門，2026-12-17）
+
+### 12.1 事實（QCV8001 7x24 週排程與 ResetTime）
+
+證據：`D:\sdk\rea\NVRSetting\decompiled\functions.txt` 的 `AlarmSchedule`（`FUN_18000cd50` 建構、
+`FUN_18000cee0` 繪製、`FUN_18000d1b0` 點擊、`FUN_18000db90` 確認）與主對話框
+`FUN_180010030`／`FUN_1800125d0`／`FUN_180012660`／`FUN_1800126e0`／`FUN_1800128a0`／`FUN_180012900`；
+語言表 `D:\sdk\rea\QCV8001\xls-dump\qc_language.xls.dump.txt`。
+
+| 區域 | 對照機實際形狀 |
+|---|---|
+| 週排程資料 | 每條警報規則自帶 7 天 × 24 小時位元遮罩：`+0x108` 起 7 個 uint（0x1c bytes），每天 24 bits，bit h＝該日 h 時（`FUN_18000cee0` 逐日寫入 4 bytes、`FUN_18000d1b0` 以 `1 << hour` 切換）。 |
+| 星期順序 | 列 0..6 的標籤是 `[Date]` + `[Weeks0]`..`[Weeks6]`；語言表 `[Weeks0]`=Sun、`[Weeks1]`=Mon … `[Weeks6]`=Sat，**週日在前**。 |
+| 小時軸 | 24 欄，欄標 `%02d` 00..23；點擊座標 `x` 以 `* 0x18` 映到 0..23、`y` 以 `* 7` 映到 0..6。 |
+| 儲存與呼叫 | 主清單把 `alarm + 0x108` 傳給 `AlarmSchedule` 對話框（`local_148 = *(param_1 + 0x1c0) + 0x108`），確認後寫回該規則。 |
+| TriggerAny／All | `+0x124` bit0：0＝Any（`0x44a` 勾選）、1＝All（`1099`／`0x44b` 勾選）；`FUN_1800125d0`／`FUN_180012660` 互斥設定。 |
+| ResetTime | `+0x1270` ushort：bit0 啟用（`0x43e`）、bits1–13 時間值（`0x3ffe`，編輯端 `_wtoi` 後 `<<1`）、bits14–15 三選一（`0x147` 取值／`0x14e` 設定）；啟用時預設值寫成 `0x000A`（5）。 |
+
+### 12.2 設計
+
+1. **事件規則新增 `weekSchedule` 條件節點（與 QCV8001 同一份遮罩佈局）。**
+   `RuleEngine.cs` 新增 `RuleWeekSchedulePredicate`（`hours`：7 個 24-bit 遮罩，索引 0＝週日…6＝週六，
+   bit h＝h 時）與 `RuleExpressionNode.WeekSchedule`；`RuleEvaluator` 以事件本機時間的
+   `DayOfWeek`（週日＝0）與 `Hour` 查表，`hours` 長度不是 7 或該格未勾即不命中（fail-closed）。
+   `TimeBetween` 與 `WeekSchedule` 共用同一個本機時間換算。
+2. **正規形狀固定：閘門在前（`weekSchedule` → `timeBetween` → 主體）。**
+   `BuildGroup` 新增可選參數 `weekHours`；沒有週排程時舊 JSON 一個位元組都不變。有時段的舊形狀
+   `all[timeBetween, 葉]`、`all[timeBetween, any[...]]` 保持原樣；加了週排程是
+   `all[weekSchedule, 葉...]`、`all[weekSchedule, timeBetween, 葉...]`、
+   `all[weekSchedule, any[...]]`、`all[weekSchedule, timeBetween, any[...]]`。
+   `TryParseExpression` 只認這個順序；`weekSchedule` 出現在時段之後、或只有閘門沒有主體都回 `null`
+   退回進階 JSON。不合法的遮罩（長度非 7、超出 24 bits、全 0）一律拒收，不讓操作員存出一條
+   永遠不觸發的規則。
+3. **簡易表單提供 7x24 格線。** `RulesWindow` 事件分頁的簡易表單新增「每週排程」勾選
+   （`RulesSimpleWeekCheck`）與容器（`RulesSimpleWeekPanel`）；勾選時在 code-behind 動態建出
+   週日到週六 × 00..23 的 7x24 核取格（與 QCV8001 同佈局），讀回 `int[7]` 交給
+   `RuleExpressionBuilder.IsValidWeekSchedule` 驗證、`BuildGroup` 組裝；編輯既有規則時
+   `TryParseExpression` 的 `WeekHours` 會還原格線，切回進階模式或新增完成時清空。
+4. **摘要可讀。** `RuleExpressionBuilder.DescribeWeekSchedule` 把遮罩寫成
+   `Sun-Sat 08-18`、`Mon-Fri 00-24, Sat off` 這種格式（連續同內容的星期合併，連續小時合併成
+   `HH-HH`，結束為下一個整點、24 表示到午夜）；`DescribeExpression` 把週排程與時段放在主體前面。
+5. **能力對照誠實更新。** `Rules.SupportHint` 把「每條規則的 7x24 每週排程」移進已支援；
+   ResetTime 仍列未支援並註明原因（HeliVMS 事件規則沒有 QCV8001 的警報鎖存狀態可自動復歸）。
+
+### 12.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 週排程 JSON 形狀固定且可無損往返（含與時段並存） | `每週排程與條件能無損解回表單值`、`每週排程與時段並存時正規形狀固定且能往返` |
+| 週排程排在時段之後或只有閘門時退回進階模式 | `非正規順序的週排程形狀拒絕解回表單` |
+| 不合法遮罩被拒絕（長度、範圍、全 0） | `不合法的每週排程會被拒絕` |
+| 週排程只命中勾選的星期與小時（週日在前） | `每週排程只會在勾選的星期與小時命中` |
+| 週排程與時段同時存在時兩者都要成立 | `每週排程與時段同時存在時兩者都要成立` |
+| 遮罩無效時不命中（fail-closed） | `每週排程的遮罩無效時不命中` |
+| 摘要可讀（合併連續星期與小時） | `每週排程的摘要會合併連續的星期與小時` |
+| 簡易表單有 7x24 格線、驗證與共用組裝器 | `警報規則簡易表單支援每週排程` |
+| 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
