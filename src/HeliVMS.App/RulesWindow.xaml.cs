@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using HeliVMS.Alarms;
 using HeliVMS.App.Services;
 using HeliVMS.Shared;
@@ -60,6 +61,24 @@ public partial class RulesWindow : Window
     /// <summary>正在編輯的排程任務 Id；null＝新增模式。</summary>
     private long? _editingTaskId;
 
+    /// <summary>簡易表單的附加條件列（主條件之外的每一列各有一組控制項）。</summary>
+    private sealed class ExtraConditionRow
+    {
+        public required StackPanel Root { get; init; }
+
+        public required ComboBox EventCombo { get; init; }
+
+        public required ComboBox ChannelCombo { get; init; }
+
+        public required CheckBox CountCheck { get; init; }
+
+        public required TextBox CountBox { get; init; }
+
+        public required TextBox SecondsBox { get; init; }
+    }
+
+    private readonly List<ExtraConditionRow> _extraConditions = new();
+
     private sealed class RuleRowViewModel
     {
         public required AiRuleRecord Rule { get; init; }
@@ -70,9 +89,9 @@ public partial class RulesWindow : Window
 
         public string EnabledColor => Rule.Enabled ? "#8AE08A" : "#E0B0B0";
 
-        public string ExpressionSummary => Shorten(Rule.ExpressionJson, 60);
+        public string ExpressionSummary => RuleExpressionBuilder.DescribeExpression(Rule.ExpressionJson);
 
-        public string ActionsSummary => Shorten(Rule.ActionsJson, 40);
+        public string ActionsSummary => RuleExpressionBuilder.DescribeActions(Rule.ActionsJson);
 
         public string ToggleText => Rule.Enabled ? Localizer.T("Rules.Disabled") : Localizer.T("Rules.Enabled");
 
@@ -107,6 +126,16 @@ public partial class RulesWindow : Window
     }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>Esc 關閉視窗（無邊框最大化視窗必備的出路）。</summary>
+    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            Close();
+            e.Handled = true;
+        }
+    }
 
     protected override void OnClosed(EventArgs e)
     {
@@ -189,19 +218,37 @@ public partial class RulesWindow : Window
         RulesSimpleSeverityLabel.Text = Localizer.T("Rules.SimpleSeverity");
         RulesSimpleTagLabel.Text = Localizer.T("Rules.SimpleTag");
         RulesSimpleNotifyCheck.Content = Localizer.T("Rules.SimpleNotify");
+        RulesTabEvents.Header = Localizer.T("Rules.TabEvents");
+        RulesTabIo.Header = Localizer.T("Rules.TabIo");
+        RulesTabTasks.Header = Localizer.T("Rules.TabTasks");
+        RulesSupportHintText.Text = Localizer.T("Rules.SupportHint");
+        RulesSimpleMatchModeLabel.Text = Localizer.T("Rules.SimpleMatchMode");
+        RulesSimpleAddConditionButton.Content = Localizer.T("Rules.SimpleAddCondition");
+        RulesSimpleCommentLabel.Text = Localizer.T("Rules.SimpleComment");
+        RulesSimpleCommentBox.ToolTip = Localizer.T("Rules.SimpleCommentTip");
+        RulesSimpleSeverityHintText.Text = Localizer.T("Rules.SimpleSeverityHint");
 
+        RulesSimpleSeverityCombo.Items.Clear();
         foreach (var severity in RuleSeverity.All)
         {
             RulesSimpleSeverityCombo.Items.Add(severity);
         }
         RulesSimpleSeverityCombo.SelectedIndex = 1;
 
-        RulesSimpleEventCombo.Items.Clear();
-        foreach (var type in EventTypeText.KnownTypes)
+        RulesSimpleMatchModeCombo.Items.Clear();
+        RulesSimpleMatchModeCombo.Items.Add(new ComboBoxItem
         {
-            RulesSimpleEventCombo.Items.Add(new ComboBoxItem { Content = EventTypeText.Label(type), Tag = type });
-        }
-        RulesSimpleEventCombo.SelectedIndex = 0;
+            Content = Localizer.T("Rules.SimpleMatchAll"),
+            Tag = RuleMatchMode.All,
+        });
+        RulesSimpleMatchModeCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Rules.SimpleMatchAny"),
+            Tag = RuleMatchMode.Any,
+        });
+        RulesSimpleMatchModeCombo.SelectedIndex = 0;
+
+        PopulateEventCombo(RulesSimpleEventCombo);
         ReloadSimpleChannels();
 
         // Scheduled maintenance tasks (reboot / snapshot / reconnect).
@@ -258,21 +305,223 @@ public partial class RulesWindow : Window
 
     private void ReloadSimpleChannels()
     {
-        RulesSimpleChannelCombo.Items.Clear();
-        RulesSimpleChannelCombo.Items.Add(new ComboBoxItem
+        PopulateChannelCombo(RulesSimpleChannelCombo);
+    }
+
+    private static void PopulateEventCombo(ComboBox combo)
+    {
+        combo.Items.Clear();
+        foreach (var type in EventTypeText.KnownTypes)
+        {
+            combo.Items.Add(new ComboBoxItem { Content = EventTypeText.Label(type), Tag = type });
+        }
+
+        combo.SelectedIndex = 0;
+    }
+
+    private void PopulateChannelCombo(ComboBox combo)
+    {
+        combo.Items.Clear();
+        combo.Items.Add(new ComboBoxItem
         {
             Content = Localizer.T("Rules.SimpleAnyChannel"),
             Tag = null,
         });
         foreach (var channel in _channels.List())
         {
-            RulesSimpleChannelCombo.Items.Add(new ComboBoxItem
+            combo.Items.Add(new ComboBoxItem
             {
                 Content = $"#{channel.Id} ({channel.Name})",
                 Tag = channel.Id,
             });
         }
-        RulesSimpleChannelCombo.SelectedIndex = 0;
+        combo.SelectedIndex = 0;
+    }
+
+    private static void SelectComboItem(ComboBox combo, object? value)
+    {
+        for (var i = 0; i < combo.Items.Count; i++)
+        {
+            if (Equals(combo.Items[i], value))
+            {
+                combo.SelectedIndex = i;
+                return;
+            }
+        }
+
+        combo.SelectedIndex = combo.Items.Count > 0 ? 0 : -1;
+    }
+
+    private void OnSimpleAddConditionClicked(object sender, RoutedEventArgs e)
+    {
+        AddExtraCondition(null);
+    }
+
+    private void OnSimpleRemoveConditionClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ExtraConditionRow row })
+        {
+            _extraConditions.Remove(row);
+            RulesSimpleExtraConditionsPanel.Children.Remove(row.Root);
+        }
+    }
+
+    private void AddExtraCondition(RuleConditionForm? initial)
+    {
+        var eventCombo = new ComboBox { Width = 170 };
+        PopulateEventCombo(eventCombo);
+        var channelCombo = new ComboBox { Width = 170, Margin = new Thickness(8, 0, 0, 0) };
+        PopulateChannelCombo(channelCombo);
+        var countCheck = new CheckBox
+        {
+            Content = Localizer.T("Rules.SimpleCount"),
+            Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+        };
+        var countBox = new TextBox
+        {
+            Width = 46,
+            Margin = new Thickness(6, 0, 0, 0),
+            Text = "3",
+            Foreground = Brushes.Black,
+        };
+        var withinLabel = new TextBlock
+        {
+            Text = Localizer.T("Rules.SimpleCountWithin"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0),
+            FontSize = 11,
+        };
+        withinLabel.SetResourceReference(TextBlock.ForegroundProperty, "Brand.TextDim");
+        var secondsBox = new TextBox
+        {
+            Width = 46,
+            Margin = new Thickness(6, 0, 0, 0),
+            Text = "60",
+            Foreground = Brushes.Black,
+        };
+        var unit = new TextBlock
+        {
+            Text = Localizer.T("Rules.SimpleSecondsUnit"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 0, 0),
+            FontSize = 11,
+        };
+        unit.SetResourceReference(TextBlock.ForegroundProperty, "Brand.TextDim");
+
+        var root = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        root.Children.Add(eventCombo);
+        root.Children.Add(channelCombo);
+        root.Children.Add(countCheck);
+        root.Children.Add(countBox);
+        root.Children.Add(withinLabel);
+        root.Children.Add(secondsBox);
+        root.Children.Add(unit);
+
+        var row = new ExtraConditionRow
+        {
+            Root = root,
+            EventCombo = eventCombo,
+            ChannelCombo = channelCombo,
+            CountCheck = countCheck,
+            CountBox = countBox,
+            SecondsBox = secondsBox,
+        };
+
+        if (initial is not null)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            SelectComboByTag(eventCombo, initial.EventType);
+            SelectComboByTag(channelCombo, initial.ChannelId);
+            if (initial.CountAtLeast is int atLeast)
+            {
+                countCheck.IsChecked = true;
+                countBox.Text = atLeast.ToString(culture);
+                secondsBox.Text = (initial.CountSeconds ?? 60).ToString(culture);
+            }
+        }
+
+        var remove = new Button
+        {
+            Content = Localizer.T("Rules.SimpleRemoveCondition"),
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromRgb(0x7A, 0x3A, 0x3A)),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(6, 2, 6, 2),
+            Margin = new Thickness(12, 0, 0, 0),
+            Tag = row,
+        };
+        remove.Click += OnSimpleRemoveConditionClicked;
+        root.Children.Add(remove);
+
+        _extraConditions.Add(row);
+        RulesSimpleExtraConditionsPanel.Children.Add(root);
+    }
+
+    private void ClearExtraConditions()
+    {
+        _extraConditions.Clear();
+        RulesSimpleExtraConditionsPanel.Children.Clear();
+    }
+
+    private static RuleConditionForm ReadCondition(
+        ComboBox eventCombo,
+        ComboBox channelCombo,
+        CheckBox countCheck,
+        TextBox countBox,
+        TextBox secondsBox)
+    {
+        var eventType = (eventCombo.SelectedItem as ComboBoxItem)?.Tag as string
+            ?? EventTypeText.KnownTypes[0];
+        var channel = (channelCombo.SelectedItem as ComboBoxItem)?.Tag as int?;
+        var atLeast = countCheck.IsChecked == true
+            ? int.TryParse(countBox.Text.Trim(), out var n) && n > 1 ? n : 2
+            : (int?)null;
+        var seconds = int.TryParse(secondsBox.Text.Trim(), out var s) && s > 0 ? s : 60;
+        return new RuleConditionForm(eventType, channel, atLeast, seconds);
+    }
+
+    private List<RuleConditionForm> CollectSimpleConditions()
+    {
+        var conditions = new List<RuleConditionForm>
+        {
+            ReadCondition(
+                RulesSimpleEventCombo,
+                RulesSimpleChannelCombo,
+                RulesSimpleCountCheck,
+                RulesSimpleCountBox,
+                RulesSimpleSecondsBox),
+        };
+        foreach (var row in _extraConditions)
+        {
+            conditions.Add(ReadCondition(row.EventCombo, row.ChannelCombo, row.CountCheck, row.CountBox, row.SecondsBox));
+        }
+
+        return conditions;
+    }
+
+    private RuleMatchMode SelectedMatchMode =>
+        (RulesSimpleMatchModeCombo.SelectedItem as ComboBoxItem)?.Tag is RuleMatchMode mode
+            ? mode
+            : RuleMatchMode.All;
+
+    private void SelectMatchMode(RuleMatchMode mode)
+    {
+        for (var i = 0; i < RulesSimpleMatchModeCombo.Items.Count; i++)
+        {
+            if (RulesSimpleMatchModeCombo.Items[i] is ComboBoxItem item && Equals(item.Tag, mode))
+            {
+                RulesSimpleMatchModeCombo.SelectedIndex = i;
+                return;
+            }
+        }
+
+        RulesSimpleMatchModeCombo.SelectedIndex = 0;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -314,9 +563,9 @@ public partial class RulesWindow : Window
             };
             foreach (var hit in eval.Feed(evt))
             {
+                var prefix = RuleExpressionBuilder.BuildDetailPrefix(hit.Actions);
                 lines.Add($"RULE_MATCH:{hit.Name} @ t+{evt.StartUtc.Subtract(start).TotalSeconds:F0}s" +
-                    (hit.Actions.Severity is null ? "" : $" (severity={hit.Actions.Severity})") +
-                    (hit.Actions.Tag is null ? "" : $",tag={hit.Actions.Tag}"));
+                    (string.IsNullOrEmpty(prefix) ? string.Empty : $" ({prefix})"));
             }
         }
 
@@ -363,13 +612,18 @@ public partial class RulesWindow : Window
             var culture = System.Globalization.CultureInfo.InvariantCulture;
             _simpleMode = true;
             RulesModeCombo.SelectedItem = RulesModeSimple;
-            SelectComboByTag(RulesSimpleEventCombo, values.EventType);
-            SelectComboByTag(RulesSimpleChannelCombo, values.ChannelId);
-            if (values.CountAtLeast is int atLeast)
+            SelectMatchMode(values.Mode);
+            ClearExtraConditions();
+            var first = values.Conditions.Count > 0
+                ? values.Conditions[0]
+                : new RuleConditionForm(values.EventType, values.ChannelId, values.CountAtLeast, values.CountSeconds);
+            SelectComboByTag(RulesSimpleEventCombo, first.EventType);
+            SelectComboByTag(RulesSimpleChannelCombo, first.ChannelId);
+            if (first.CountAtLeast is int atLeast)
             {
                 RulesSimpleCountCheck.IsChecked = true;
                 RulesSimpleCountBox.Text = atLeast.ToString(culture);
-                RulesSimpleSecondsBox.Text = (values.CountSeconds ?? 60).ToString(culture);
+                RulesSimpleSecondsBox.Text = (first.CountSeconds ?? 60).ToString(culture);
             }
 
             if (values.TimeStartHhmm is int start && values.TimeEndHhmm is int end)
@@ -379,13 +633,23 @@ public partial class RulesWindow : Window
                 RulesSimpleEndBox.Text = end.ToString(culture);
             }
 
-            var (severity, tag, notify) = RuleExpressionBuilder.TryParseActions(rule.ActionsJson);
-            RulesSimpleSeverityCombo.SelectedItem = severity ?? RuleSeverity.Warning;
+            foreach (var condition in values.Conditions.Skip(1))
+            {
+                AddExtraCondition(condition);
+            }
+
+            var (severity, tag, notify, comment) = RuleExpressionBuilder.TryParseActions(rule.ActionsJson);
+            SelectComboItem(
+                RulesSimpleSeverityCombo,
+                RuleExpressionBuilder.NormalizeSeverity(severity) ?? RuleSeverity.Warning);
             RulesSimpleTagBox.Text = tag ?? string.Empty;
             RulesSimpleNotifyCheck.IsChecked = notify;
+            RulesSimpleCommentBox.Text = comment ?? string.Empty;
         }
         else
         {
+            ClearExtraConditions();
+            RulesSimpleCommentBox.Clear();
             _simpleMode = false;
             RulesModeCombo.SelectedItem = RulesModeAdvanced;
             RulesExprBox.Text = rule.ExpressionJson;
@@ -430,21 +694,23 @@ public partial class RulesWindow : Window
 
             if (_simpleMode)
             {
-                var eventType = (RulesSimpleEventCombo.SelectedItem as ComboBoxItem)?.Tag as string
-                    ?? EventTypeText.KnownTypes[0];
-                var channel = (RulesSimpleChannelCombo.SelectedItem as ComboBoxItem)?.Tag as int?;
-                var atLeast = RulesSimpleCountCheck.IsChecked == true
-                    ? int.TryParse(RulesSimpleCountBox.Text.Trim(), out var n) && n > 1 ? n : 2
-                    : (int?)null;
-                var seconds = int.TryParse(RulesSimpleSecondsBox.Text.Trim(), out var s) && s > 0 ? s : 60;
+                var conditions = CollectSimpleConditions();
+                var mode = SelectedMatchMode;
+                if (!RuleExpressionBuilder.IsSatisfiableOnSingleEvent(conditions, mode))
+                {
+                    RulesStatusText.Text = Localizer.T("Rules.SimpleAllSameEvent");
+                    return;
+                }
+
                 var timeStart = RulesSimpleTimeCheck.IsChecked == true && int.TryParse(RulesSimpleStartBox.Text.Trim(), out var t0) ? t0 : (int?)null;
                 var timeEnd = RulesSimpleTimeCheck.IsChecked == true && int.TryParse(RulesSimpleEndBox.Text.Trim(), out var t1) ? t1 : (int?)null;
 
-                expr = RuleExpressionBuilder.Build(eventType, channel, atLeast, seconds, timeStart, timeEnd);
+                expr = RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd);
                 actions = RuleExpressionBuilder.BuildActions(
                     RulesSimpleSeverityCombo.SelectedItem as string,
                     RulesSimpleTagBox.Text,
-                    RulesSimpleNotifyCheck.IsChecked == true);
+                    RulesSimpleNotifyCheck.IsChecked == true,
+                    RulesSimpleCommentBox.Text);
             }
             else
             {
@@ -482,6 +748,8 @@ public partial class RulesWindow : Window
             RulesNameBox.Clear();
             RulesExprBox.Clear();
             RulesActionsBox.Clear();
+            RulesSimpleCommentBox.Clear();
+            ClearExtraConditions();
             RulesEnabledBox.IsChecked = true;
             RulesEditPanel.Visibility = Visibility.Collapsed;
             Refresh();
@@ -1230,11 +1498,5 @@ public partial class RulesWindow : Window
 
         _taskRepo.Delete(row.Task.Id);
         RefreshTasks();
-    }
-
-    private static string Shorten(string json, int max)
-    {
-        var flat = json.Replace("\n", " ").Replace("\r", " ");
-        return flat.Length <= max ? flat : flat[..max] + "…";
     }
 }

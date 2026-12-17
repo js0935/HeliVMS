@@ -16,6 +16,8 @@ public sealed class WindowExitContractTests
         // 第二螢幕鏡像牆也是無邊框最大化（放在第二螢幕、ResizeMode=NoResize）：它的操作員
         // 離鍵盤最遠，卻最需要「怎麼關掉這塊」的答案。
         "WallMirrorWindow",
+        // 警報規則視窗同樣是無邊框最大化：分頁改版後仍保留右上角紅 X 與 Esc。
+        "RulesWindow",
     ];
 
     [Fact]

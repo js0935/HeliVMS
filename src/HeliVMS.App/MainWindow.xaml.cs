@@ -3453,7 +3453,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
 
     /// <summary>
-    /// 把警報事件餵入複合事件規則；回傳要通知的事件（套用嚴重度／標籤後的副本）。
+    /// 把警報事件餵入複合事件規則；回傳要通知的事件（套用嚴重度／標籤／備註後的副本）。
     /// </summary>
     /// <remarks>
     /// 規則由警報中心的「複合事件規則」設定（運算式為 JSON DSL，簡易表單會組出來）；
@@ -3472,9 +3472,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         foreach (var match in evaluator.Feed(record))
         {
             var actions = match.Actions;
-            var severity = actions.Severity is { } s ? $"severity={s}" : null;
-            var tag = actions.Tag is { } t ? $"tag={t}" : null;
-            var prefix = string.Join(";", new[] { severity, tag }.Where(x => x is not null));
+            var prefix = RuleExpressionBuilder.BuildDetailPrefix(actions);
             var detail = string.IsNullOrEmpty(prefix)
                 ? record.Detail
                 : string.IsNullOrEmpty(record.Detail)
