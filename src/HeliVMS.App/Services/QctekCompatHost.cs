@@ -922,9 +922,25 @@ public sealed class QctekCompatHost : IDisposable
                     continue;
                 }
 
+                // 段尾不能一律填現在：行程中途死亡留下的 tmp 列（現場 2026-12-17：ch02/ch03
+                // 的 .tmp mtime 停在 06:15 數小時）會宣稱覆蓋到現在，FindSegmentCovering
+                // 取 FirstOrDefault 時就命中這筆舊檔而不是當下正在錄的新段。
+                // 以檔案的 LastWriteTimeUtc 加寬限為段尾；正在寫的檔（mtime≈now）仍覆蓋至今。
+                DateTime? lastWriteUtc = null;
+                try
+                {
+                    lastWriteUtc = new FileInfo(playablePath).LastWriteTimeUtc;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // 防毒鎖檔／磁碟瞬斷時讀不到 mtime：交由 ResolveTemporaryEnd 退回 now，
+                    // 寧可保留 live 可播，也不要因為清理判斷把正在錄的段藏起來。
+                }
+
                 // 錄影剛起步的段（BeginSegment 先寫列、ffmpeg 才開檔）還沒有內容可播，
                 // 交給 ffmpeg 自然失敗會拖一輪重試；至少給一秒，讓「covering」判定成立。
-                var end = nowUtc > tmp.StartUtc ? nowUtc : tmp.StartUtc.AddSeconds(1);
+                var end = QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(
+                    tmp.StartUtc, lastWriteUtc, nowUtc);
                 if (end <= fromUtc)
                 {
                     continue;

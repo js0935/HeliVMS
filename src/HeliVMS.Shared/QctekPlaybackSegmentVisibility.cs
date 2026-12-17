@@ -36,4 +36,54 @@ public static class QctekPlaybackSegmentVisibility
     /// </remarks>
     public static string? ResolveTemporaryPath(string formalPath, bool temporaryExists, bool formalExists)
         => temporaryExists ? formalPath + ".tmp" : formalExists ? formalPath : null;
+
+    /// <summary>
+    /// tmp 檔最後寫入時刻離「現在」最多可落後多久，仍視為這段涵蓋至今。
+    /// </summary>
+    /// <remarks>
+    /// ffmpeg 要等關鍵影格才落一個 fragment，現場量到內容落後牆鐘 10–21 秒，停滯段被
+    /// 牆鐘上限硬砍是 330 秒；寬限蓋得過兩者，才不會讓「還活著但正在停滯」的段在當下
+    /// 查詢時消失。同時 6 分鐘遠小於到後續段的小時級距離，停止成長的舊 tmp 不可能在
+    /// 幾小時後還宣稱覆蓋現在。
+    /// </remarks>
+    public const int TemporaryWriteGraceSeconds = 360;
+
+    /// <summary>
+    /// 計算 tmp 段實際覆蓋的結束時刻：以檔案的 <c>LastWriteTimeUtc</c> 加寬限為準，
+    /// 不是無條件用 <c>nowUtc</c>。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 舊寫法把每一筆 tmp 的段尾都合成現在時刻。行程中途死亡留下的舊 tmp 列（現場
+    /// 2026-12-17：ch02/ch03 的 <c>.tmp</c> mtime 停在 06:15 數小時）於是宣稱覆蓋到
+    /// 10:00，而 <c>FindSegmentCovering</c> 對由舊至新的清單取 <c>FirstOrDefault</c>，
+    /// 會命中這筆舊檔而不是當下正在錄的新 tmp——QCC 回放當下時段播到幾小時前的畫面。
+    /// </para>
+    /// <para>
+    /// 讀不到 mtime（<paramref name="fileLastWriteUtc"/> 為 <see langword="null"/>）時
+    /// 退回舊行為（段尾＝<paramref name="nowUtc"/>）：live 可播優先於清理，而且沒有
+    /// mtime 就無從判斷新舊。剛起步的暫存段（start 等於或晚於現在）仍保留一秒，讓
+    /// 「covering」判定成立。
+    /// </para>
+    /// </remarks>
+    public static DateTime ResolveTemporaryEnd(
+        DateTime startUtc, DateTime? fileLastWriteUtc, DateTime nowUtc)
+    {
+        var start = DateTime.SpecifyKind(startUtc, DateTimeKind.Utc);
+        var now = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+        var floor = start.AddSeconds(1);
+        if (fileLastWriteUtc is not { } lastWrite)
+        {
+            return now > floor ? now : floor;
+        }
+
+        var written = DateTime.SpecifyKind(lastWrite, DateTimeKind.Utc);
+        var end = written.AddSeconds(TemporaryWriteGraceSeconds);
+        if (end > now)
+        {
+            end = now;
+        }
+
+        return end > floor ? end : floor;
+    }
 }

@@ -111,8 +111,8 @@ public sealed class QctekCompatContractTests
 
         Assert.Contains("AppendTemporarySegments", host);
         Assert.Contains("_segments.ListTemporary(64)", host);
-        // tmp 的結束時刻用現在時刻，而不是 60 秒 fallback。
-        Assert.Contains("var end = nowUtc > tmp.StartUtc ? nowUtc : tmp.StartUtc.AddSeconds(1);", host);
+        // tmp 的結束時刻以檔案最後寫入時刻計算（見下一條），不是 60 秒 fallback。
+        Assert.Contains("QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(", host);
         // 只補 main 串流（QCC 走主碼流）。
         Assert.Contains("tmp.Stream != \"main\"", host);
 
@@ -136,6 +136,29 @@ public sealed class QctekCompatContractTests
         // OPENFILE 的 size 來自檔案當下長度（tmp 列的 size_bytes 是 0），
         // 回 0 會讓 QCC 的進度條失去依據。
         Assert.Contains("new FileInfo(segment.FilePath).Length", host);
+    }
+
+    [Fact]
+    public void 停止成長的舊tmp段段尾取檔案時間而不是現在()
+    {
+        // 2026-12-17 現場：ch02 id=70595（seg-061004）、ch03 id=70600（seg-061009）
+        // 的 .tmp mtime 停在 06:15，索引列仍是 tmp；舊寫法把段尾合成 nowUtc，
+        // 讓 06:10 的舊檔在 10:00 仍宣稱覆蓋現在。ListTemporary 由舊至新，
+        // FindSegmentCovering 取 FirstOrDefault 時先命中這筆舊檔而不是當下正在錄的新段，
+        // QCC 回放當下時段播到幾小時前的畫面，兩邊日誌乾淨。
+        var host = SourceContract.Read(Host);
+        var append = SourceContract.BodyOf(host, "AppendTemporarySegments");
+        Assert.NotEqual(string.Empty, append);
+
+        Assert.Contains("new FileInfo(playablePath).LastWriteTimeUtc", append);
+        Assert.Contains("QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(", append);
+        Assert.Contains("tmp.StartUtc, lastWriteUtc, nowUtc", append);
+        Assert.DoesNotContain("nowUtc > tmp.StartUtc ? nowUtc", append);
+
+        // 換算本身只能有一份，住在 Shared（行為測試在 QctekPlaybackSegmentVisibilityTests）。
+        var visibility = SourceContract.Read("src/HeliVMS.Shared/QctekPlaybackSegmentVisibility.cs");
+        Assert.Contains("public static DateTime ResolveTemporaryEnd(", visibility);
+        Assert.Contains("public const int TemporaryWriteGraceSeconds = 360;", visibility);
     }
 
     [Fact]

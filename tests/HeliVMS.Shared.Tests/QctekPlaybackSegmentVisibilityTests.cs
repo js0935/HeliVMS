@@ -73,4 +73,65 @@ public class QctekPlaybackSegmentVisibilityTests
         Assert.Null(QctekPlaybackSegmentVisibility.ResolveTemporaryPath(
             @"D:\rec\seg-030000223.mp4", temporaryExists: false, formalExists: false));
     }
+
+    [Fact]
+    public void 正在寫的暫存段段尾仍是現在()
+    {
+        // 還活著的 tmp 檔 mtime 跟著 ffmpeg 寫入前進，段尾必須仍涵蓋到現在，
+        // 否則 QCC 查當下時段會找不到正在錄的段（回到 2026-11-28 的「全部 FAIL」）。
+        var start = Now.AddMinutes(-10);
+        var lastWrite = Now.AddSeconds(-2);
+
+        Assert.Equal(
+            Now,
+            QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(start, lastWrite, Now));
+    }
+
+    [Fact]
+    public void 停止成長的舊暫存段只覆蓋到最後寫入時刻加寬限()
+    {
+        // 現場 2026-12-17：ch02/ch03 的 .tmp mtime 停在 06:15，索引列還是 tmp。
+        // 舊寫法段尾＝nowUtc，讓 06:10 的舊檔在 10:00 仍宣稱覆蓋現在，
+        // FindSegmentCovering 先命中它而不是當下正在錄的新段。
+        var start = new DateTime(2026, 12, 17, 6, 10, 4, DateTimeKind.Utc);
+        var stopped = new DateTime(2026, 12, 17, 6, 15, 4, DateTimeKind.Utc);
+        var now = new DateTime(2026, 12, 17, 10, 0, 0, DateTimeKind.Utc);
+
+        var end = QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(start, stopped, now);
+
+        Assert.Equal(stopped.AddSeconds(QctekPlaybackSegmentVisibility.TemporaryWriteGraceSeconds), end);
+        Assert.True(end <= now);
+        // 幾小時後不能再被 FindSegmentCovering 當成涵蓋「現在」。
+        Assert.False(end > now.AddHours(-1));
+    }
+
+    [Fact]
+    public void 讀不到最後寫入時刻時段尾退回現在()
+    {
+        // 防毒鎖檔／磁碟瞬斷讓 stat 失敗時沒有依據判斷新舊：寧可保留 live 可播。
+        Assert.Equal(
+            Now,
+            QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(Now.AddMinutes(-5), null, Now));
+    }
+
+    [Fact]
+    public void 剛起步或時間校正的暫存段仍至少保留一秒且不超過現在()
+    {
+        // 剛起步：start == now，沒有內容可播但仍要成立 covering；給一秒。
+        Assert.Equal(
+            Now.AddSeconds(1),
+            QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(Now, Now, Now));
+
+        // mtime 在未來（時鐘校正）：段尾不得被推到現在之後。
+        Assert.Equal(
+            Now,
+            QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(
+                Now.AddMinutes(-5), Now.AddMinutes(10), Now));
+
+        // mtime 早於起點很多：仍以起點後一秒為下限。
+        Assert.Equal(
+            Now.AddMinutes(-5).AddSeconds(1),
+            QctekPlaybackSegmentVisibility.ResolveTemporaryEnd(
+                Now.AddMinutes(-5), Now.AddHours(-2), Now));
+    }
 }
