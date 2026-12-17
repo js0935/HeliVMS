@@ -5,12 +5,81 @@ using HeliVMS.Storage;
 
 namespace HeliVMS.Alarms;
 
+/// <summary>自動復歸設定（對齊 QCV8001 ResetTime 的 value／unit 兩欄）。</summary>
+/// <param name="Value">數值（QCV8001 bits1–13，0–8191；有效值 1–8191）。</param>
+/// <param name="Unit">單位（QCV8001 bits14–15）：0＝秒、1＝分、2＝時、3＝日。</param>
+public sealed record RuleResetSetting(
+    [property: JsonPropertyName("value")] int Value,
+    [property: JsonPropertyName("unit")] int Unit);
+
+/// <summary>
+/// QCV8001 ResetTime（<c>+0x1270</c> ushort <c>__INTERVAL_SET2</c>）的編碼與換算（純函式）。
+/// </summary>
+/// <remarks>
+/// bit0 啟用、bits1–13 數值（0x1FFF）、bits14–15 單位；換算與 <c>QC_Setting!GetIntervalSec</c>
+/// 一致：單位 0＝×1 秒、1＝×60、2＝×3600、3＝×86400。UI 與 JSON 只存 value／unit，
+/// 執行期才換成秒數，編輯時不會被單位換算吃掉原本的選擇。
+/// </remarks>
+public static class RuleResetTime
+{
+    public const int MaxValue = 0x1FFF;
+
+    public const int UnitSeconds = 0;
+
+    public const int UnitMinutes = 1;
+
+    public const int UnitHours = 2;
+
+    public const int UnitDays = 3;
+
+    public const int UnitCount = 4;
+
+    /// <summary>把 value／unit 編成 QCV8001 的 ushort（disabled 時只寫 value／unit、bit0 為 0）。</summary>
+    public static ushort Encode(bool enabled, int value, int unit)
+    {
+        if (!IsValid(value, unit))
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "ResetTime value/unit out of range");
+        }
+
+        return (ushort)((enabled ? 1 : 0) | (value << 1) | ((unit & 3) << 14));
+    }
+
+    /// <summary>解出 QCV8001 的 ushort：啟用、數值、單位。</summary>
+    public static (bool Enabled, int Value, int Unit) Decode(ushort raw) =>
+        ((raw & 1) != 0, (raw >> 1) & MaxValue, (raw >> 14) & 3);
+
+    /// <summary>單位換算成秒（與 <c>GetIntervalSec</c> 相同的乘數）。</summary>
+    public static int ToSeconds(int value, int unit) => unit switch
+    {
+        UnitMinutes => value * 60,
+        UnitHours => value * 3600,
+        UnitDays => value * 86400,
+        _ => value,
+    };
+
+    /// <summary>數值 1–8191、單位 0–3 才合法（0 或超出 13 bits 不寫進規則）。</summary>
+    public static bool IsValid(int value, int unit) =>
+        value is >= 1 and <= MaxValue && unit is >= 0 and < UnitCount;
+
+    /// <summary>摘要用的短單位（s／m／h／d）；非法單位回空字串。</summary>
+    public static string UnitSuffix(int unit) => unit switch
+    {
+        UnitSeconds => "s",
+        UnitMinutes => "m",
+        UnitHours => "h",
+        UnitDays => "d",
+        _ => string.Empty,
+    };
+}
+
 /// <summary>規則觸發後行為（M62；actions_json，可選，缺省即不變更）。</summary>
 public sealed record RuleActions(
     string? Severity = null,
     string? Tag = null,
     bool? Notify = null,
-    string? Comment = null)
+    string? Comment = null,
+    [property: JsonPropertyName("reset")] RuleResetSetting? Reset = null)
 {
     public string ToJson() => JsonSerializer.Serialize(this, RuleJson.Options);
 
@@ -129,6 +198,15 @@ public sealed class RuleExpressionNode
 /// <summary>規則命中結果（M62）。</summary>
 public sealed record RuleMatch(int RuleId, string Name, RuleActions Actions);
 
+/// <summary>
+/// 規則的警報鎖存狀態（active／到期）：對應 QCV8001 的 active 旗標與 ResetTime。
+/// </summary>
+public readonly record struct RuleAlarmState(DateTime LastTriggerUtc, DateTime ResetAtUtc)
+{
+    /// <summary>在 <paramref name="nowUtc"/> 這一刻是否仍鎖存（尚未到期）。</summary>
+    public bool IsActiveAt(DateTime nowUtc) => nowUtc < ResetAtUtc;
+}
+
 internal static class RuleJson
 {
     internal static readonly JsonSerializerOptions Options = new()
@@ -146,6 +224,7 @@ public sealed class RuleEvaluator
 {
     private readonly List<(AiRuleRecord Rule, RuleExpressionNode Expr)> _rules = new();
     private readonly List<AlarmEventRecord> _buffer = new();
+    private readonly Dictionary<(int RuleId, int ChannelId), RuleAlarmState> _alarms = new();
     private readonly TimeSpan _bufferSpan;
 
     public RuleEvaluator(IEnumerable<AiRuleRecord> enabledRules, TimeSpan? bufferSpan = null)
@@ -181,21 +260,73 @@ public sealed class RuleEvaluator
     /// <summary>目前緩衝事件數（供測試／診斷）。</summary>
     public int BufferCount => _buffer.Count;
 
-    public void Reset() => _buffer.Clear();
+    /// <summary>目前鎖存中的規則數（供測試／診斷）。</summary>
+    public int ActiveAlarmCount => _alarms.Count;
+
+    public void Reset()
+    {
+        _buffer.Clear();
+        _alarms.Clear();
+    }
+
+    /// <summary>清掉所有已到期的鎖存狀態（事件時刻或牆鐘皆可傳入）。</summary>
+    public void AutoReset(DateTime nowUtc)
+    {
+        if (_alarms.Count == 0)
+        {
+            return;
+        }
+
+        var expired = _alarms
+            .Where(pair => nowUtc >= pair.Value.ResetAtUtc)
+            .Select(pair => pair.Key)
+            .ToList();
+        foreach (var key in expired)
+        {
+            _alarms.Remove(key);
+        }
+    }
+
+    /// <summary>手動確認（對應 QCV8001 的 Reset 按鈕）：提前解除該規則在該頻道的鎖存。</summary>
+    public bool Acknowledge(int ruleId, int channelId) => _alarms.Remove((ruleId, channelId));
+
+    /// <summary>手動確認全部規則。</summary>
+    public void AcknowledgeAll() => _alarms.Clear();
+
+    /// <summary>查詢某條規則在該頻道此刻是否鎖存中。</summary>
+    public bool IsLatched(int ruleId, int channelId, DateTime nowUtc) =>
+        _alarms.TryGetValue((ruleId, channelId), out var state) && state.IsActiveAt(nowUtc);
 
     public IReadOnlyList<RuleMatch> Feed(AlarmEventRecord evt)
     {
         Prune(evt.StartUtc);
+        AutoReset(evt.StartUtc);
         var matches = new List<RuleMatch>();
         foreach (var (rule, expr) in _rules)
         {
-            if (Matches(expr, evt))
+            if (!Matches(expr, evt))
             {
-                matches.Add(new RuleMatch(
-                    rule.Id,
-                    rule.Name,
-                    RuleActions.FromJson(rule.ActionsJson)));
+                continue;
             }
+
+            var actions = RuleActions.FromJson(rule.ActionsJson);
+            if (actions.Reset is { } reset && RuleResetTime.IsValid(reset.Value, reset.Unit))
+            {
+                var key = (rule.Id, evt.ChannelId);
+                var resetAt = evt.StartUtc.AddSeconds(
+                    RuleResetTime.ToSeconds(reset.Value, reset.Unit));
+                if (_alarms.TryGetValue(key, out var state) && state.IsActiveAt(evt.StartUtc))
+                {
+                    // 鎖存期間重複命中：不重複發出，但把最後觸發與到期往後延
+                    //（事件持續期間維持 active，最後一次事件後才開始倒數）。
+                    _alarms[key] = new RuleAlarmState(evt.StartUtc, resetAt);
+                    continue;
+                }
+
+                _alarms[key] = new RuleAlarmState(evt.StartUtc, resetAt);
+            }
+
+            matches.Add(new RuleMatch(rule.Id, rule.Name, actions));
         }
 
         _buffer.Add(evt);

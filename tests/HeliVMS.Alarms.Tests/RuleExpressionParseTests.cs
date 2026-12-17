@@ -470,4 +470,71 @@ public class RuleExpressionParseTests
                 timeEndHhmm: 1800,
                 weekHours: week)));
     }
+
+    [Fact]
+    public void ResetTime的編碼解碼與QCV8001位元佈局一致()
+    {
+        Assert.Equal((false, 0, 0), RuleResetTime.Decode(0));
+        Assert.Equal((ushort)0x000B, RuleResetTime.Encode(true, 5, RuleResetTime.UnitSeconds));
+        Assert.Equal((true, 5, 0), RuleResetTime.Decode(0x000B));
+        Assert.Equal((ushort)0xC00B, RuleResetTime.Encode(true, 5, RuleResetTime.UnitDays));
+        Assert.Equal((true, 0x1FFF, 3), RuleResetTime.Decode(0xFFFF));
+        Assert.Equal((false, 3, 1), RuleResetTime.Decode((ushort)((3 << 1) | (1 << 14))));
+    }
+
+    [Fact]
+    public void ResetTime的單位換算與GetIntervalSec一致()
+    {
+        Assert.Equal(5, RuleResetTime.ToSeconds(5, RuleResetTime.UnitSeconds));
+        Assert.Equal(180, RuleResetTime.ToSeconds(3, RuleResetTime.UnitMinutes));
+        Assert.Equal(7200, RuleResetTime.ToSeconds(2, RuleResetTime.UnitHours));
+        Assert.Equal(86400, RuleResetTime.ToSeconds(1, RuleResetTime.UnitDays));
+        Assert.Equal("s", RuleResetTime.UnitSuffix(RuleResetTime.UnitSeconds));
+        Assert.Equal("m", RuleResetTime.UnitSuffix(RuleResetTime.UnitMinutes));
+        Assert.Equal("h", RuleResetTime.UnitSuffix(RuleResetTime.UnitHours));
+        Assert.Equal("d", RuleResetTime.UnitSuffix(RuleResetTime.UnitDays));
+    }
+
+    [Fact]
+    public void 不合法的ResetTime會被拒絕()
+    {
+        Assert.False(RuleResetTime.IsValid(0, RuleResetTime.UnitSeconds));
+        Assert.False(RuleResetTime.IsValid(8192, RuleResetTime.UnitSeconds));
+        Assert.False(RuleResetTime.IsValid(1, 4));
+        Assert.False(RuleResetTime.IsValid(1, -1));
+        Assert.True(RuleResetTime.IsValid(8191, RuleResetTime.UnitDays));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => RuleResetTime.Encode(true, 0, RuleResetTime.UnitSeconds));
+
+        // 不合法的 reset 不寫進動作 JSON（規則照常運作，不會被壞設定鎖死）。
+        Assert.Equal(
+            string.Empty,
+            RuleExpressionBuilder.BuildActions(null, null, notify: true, reset: new RuleResetSetting(0, 0)));
+        Assert.Null(RuleExpressionBuilder.TryParseReset(
+            RuleExpressionBuilder.BuildActions(null, null, notify: true, reset: new RuleResetSetting(9000, 0))));
+        Assert.Null(RuleExpressionBuilder.TryParseReset("{broken"));
+    }
+
+    [Fact]
+    public void 動作JSON可往返ResetTime且摘要會列出()
+    {
+        var json = RuleExpressionBuilder.BuildActions(
+            "warning",
+            "夜班",
+            notify: true,
+            reset: new RuleResetSetting(3, RuleResetTime.UnitMinutes));
+
+        Assert.Contains("\"reset\":{\"value\":3,\"unit\":1}", json);
+
+        var reset = RuleExpressionBuilder.TryParseReset(json);
+        Assert.NotNull(reset);
+        Assert.Equal(3, reset!.Value);
+        Assert.Equal(RuleResetTime.UnitMinutes, reset.Unit);
+        Assert.Equal("severity=warning tag=夜班 reset=3m", RuleExpressionBuilder.DescribeActions(json));
+        Assert.Equal(
+            "reset=5s",
+            RuleExpressionBuilder.DescribeActions(
+                RuleExpressionBuilder.BuildActions(null, null, notify: true, reset: new RuleResetSetting(5, 0))));
+    }
 }

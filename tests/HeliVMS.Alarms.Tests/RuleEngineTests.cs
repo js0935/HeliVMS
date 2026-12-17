@@ -333,4 +333,111 @@ public class RuleEngineTests
         Assert.Empty(eval.Feed(At(2026, 1, 4, 0)));
         Assert.Empty(eval.Feed(At(2026, 1, 4, 10)));
     }
+
+    private static string ResetActions(int value, int unit)
+        => RuleExpressionBuilder.BuildActions(
+            "critical",
+            null,
+            notify: true,
+            reset: new RuleResetSetting(value, unit));
+
+    [Fact]
+    public void ResetTime鎖存期間不重複命中且到期後自動復歸()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "latch", """{"match":{"eventType":"motion","channelId":1}}""",
+                ResetActions(10, RuleResetTime.UnitSeconds)),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion")));
+        Assert.Empty(eval.Feed(Evt(T(5), "motion")));
+        Assert.Empty(eval.Feed(Evt(T(9), "motion")));
+        var again = Assert.Single(eval.Feed(Evt(T(19), "motion")));
+        Assert.Equal("latch", again.Name);
+        Assert.Equal(1, eval.ActiveAlarmCount);
+    }
+
+    [Fact]
+    public void ResetTime鎖存期間重複命中會延後到期()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "latch", """{"match":{"eventType":"motion","channelId":1}}""",
+                ResetActions(10, RuleResetTime.UnitSeconds)),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion")));
+        Assert.Empty(eval.Feed(Evt(T(8), "motion")));
+        Assert.Empty(eval.Feed(Evt(T(12), "motion")));
+        Assert.Single(eval.Feed(Evt(T(22), "motion")));
+    }
+
+    [Fact]
+    public void ResetTime的鎖存以規則與頻道為單位()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "latch", """{"match":{"eventType":"motion"}}""",
+                ResetActions(10, RuleResetTime.UnitSeconds)),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion", channel: 1)));
+        Assert.Single(eval.Feed(Evt(T(1), "motion", channel: 2)));
+        Assert.Empty(eval.Feed(Evt(T(2), "motion", channel: 1)));
+        Assert.Empty(eval.Feed(Evt(T(3), "motion", channel: 2)));
+        Assert.Single(eval.Feed(Evt(T(12), "motion", channel: 1)));
+        Assert.Single(eval.Feed(Evt(T(13), "motion", channel: 2)));
+    }
+
+    [Fact]
+    public void ResetTime手動確認後可以再命中()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "latch", """{"match":{"eventType":"motion","channelId":1}}""",
+                ResetActions(60, RuleResetTime.UnitSeconds)),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion")));
+        Assert.Empty(eval.Feed(Evt(T(1), "motion")));
+        Assert.True(eval.IsLatched(1, 1, T(2)));
+        Assert.True(eval.Acknowledge(1, 1));
+        Assert.False(eval.IsLatched(1, 1, T(2)));
+        Assert.Single(eval.Feed(Evt(T(2), "motion")));
+
+        eval.AcknowledgeAll();
+        Assert.Equal(0, eval.ActiveAlarmCount);
+        Assert.Single(eval.Feed(Evt(T(3), "motion")));
+    }
+
+    [Fact]
+    public void 沒有ResetTime的規則每次命中都發出()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "plain", """{"match":{"eventType":"motion","channelId":1}}"""),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion")));
+        Assert.Single(eval.Feed(Evt(T(1), "motion")));
+        Assert.Equal(0, eval.ActiveAlarmCount);
+    }
+
+    [Fact]
+    public void ResetTime的主動自動復歸會清掉到期狀態()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "latch", """{"match":{"eventType":"motion","channelId":1}}""",
+                ResetActions(5, RuleResetTime.UnitSeconds)),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion")));
+        eval.AutoReset(T(4));
+        Assert.Equal(1, eval.ActiveAlarmCount);
+        eval.AutoReset(T(5));
+        Assert.Equal(0, eval.ActiveAlarmCount);
+        Assert.Single(eval.Feed(Evt(T(5), "motion")));
+    }
 }
