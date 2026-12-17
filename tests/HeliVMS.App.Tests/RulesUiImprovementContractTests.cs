@@ -152,6 +152,39 @@ public sealed class RulesUiImprovementContractTests
     }
 
     [Fact]
+    public void 警報規則簡易表單支援ResetTime()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        Assert.Contains("x:Name=\"RulesSimpleResetCheck\"", xaml);
+        Assert.Contains("x:Name=\"RulesSimpleResetValueBox\"", xaml);
+        Assert.Contains("x:Name=\"RulesSimpleResetUnitCombo\"", xaml);
+        Assert.Contains("x:Name=\"RulesSimpleResetHintText\"", xaml);
+        Assert.DoesNotMatch(@"[\u4e00-\u9fff]", xaml);
+
+        var apply = SourceContract.BodyOf(code, "ApplyI18n");
+        Assert.Contains("RulesSimpleResetCheck.Content = Localizer.T(\"Rules.SimpleReset\")", apply);
+        Assert.Contains("\"Rules.SimpleResetUnitSeconds\"", apply);
+        Assert.Contains("\"Rules.SimpleResetUnitDays\"", apply);
+
+        var edit = SourceContract.BodyOf(code, "OnEditClicked");
+        Assert.Contains("SetSimpleReset(RuleExpressionBuilder.TryParseReset(rule.ActionsJson))", edit);
+
+        var confirm = SourceContract.BodyOf(code, "OnAddConfirmed");
+        Assert.Contains("RulesSimpleResetCheck.IsChecked == true", confirm);
+        Assert.Contains("RuleResetTime.IsValid(resetValue, unit)", confirm);
+        Assert.Contains("Rules.SimpleResetInvalid", confirm);
+        Assert.Contains("reset = new RuleResetSetting(resetValue, unit)", confirm);
+        Assert.Contains("reset);", confirm);
+
+        var set = SourceContract.BodyOf(code, "SetSimpleReset");
+        Assert.Contains("RulesSimpleResetCheck.IsChecked = reset is not null", set);
+        Assert.Contains("RulesSimpleResetValueBox.Text", set);
+        Assert.Contains("RulesSimpleResetUnitCombo", set);
+    }
+
+    [Fact]
     public void 規則清單以可讀摘要顯示條件與動作()
     {
         var code = SourceContract.Read(Code);
@@ -194,6 +227,14 @@ public sealed class RulesUiImprovementContractTests
             "Rules.WeekDay4",
             "Rules.WeekDay5",
             "Rules.WeekDay6",
+            "Rules.SimpleReset",
+            "Rules.SimpleResetTip",
+            "Rules.SimpleResetHint",
+            "Rules.SimpleResetUnitSeconds",
+            "Rules.SimpleResetUnitMinutes",
+            "Rules.SimpleResetUnitHours",
+            "Rules.SimpleResetUnitDays",
+            "Rules.SimpleResetInvalid",
             "Rules.SupportHint",
         ];
 

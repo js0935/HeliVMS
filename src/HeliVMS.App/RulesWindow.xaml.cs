@@ -237,6 +237,32 @@ public partial class RulesWindow : Window
         RulesSimpleWeekCheck.Content = Localizer.T("Rules.SimpleWeekSchedule");
         RulesSimpleWeekCheck.ToolTip = Localizer.T("Rules.SimpleWeekHint");
         RulesSimpleWeekHintText.Text = Localizer.T("Rules.SimpleWeekHint");
+        RulesSimpleResetCheck.Content = Localizer.T("Rules.SimpleReset");
+        RulesSimpleResetCheck.ToolTip = Localizer.T("Rules.SimpleResetTip");
+        RulesSimpleResetValueBox.ToolTip = Localizer.T("Rules.SimpleResetTip");
+        RulesSimpleResetHintText.Text = Localizer.T("Rules.SimpleResetHint");
+        RulesSimpleResetUnitCombo.Items.Clear();
+        RulesSimpleResetUnitCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Rules.SimpleResetUnitSeconds"),
+            Tag = RuleResetTime.UnitSeconds,
+        });
+        RulesSimpleResetUnitCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Rules.SimpleResetUnitMinutes"),
+            Tag = RuleResetTime.UnitMinutes,
+        });
+        RulesSimpleResetUnitCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Rules.SimpleResetUnitHours"),
+            Tag = RuleResetTime.UnitHours,
+        });
+        RulesSimpleResetUnitCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Rules.SimpleResetUnitDays"),
+            Tag = RuleResetTime.UnitDays,
+        });
+        RulesSimpleResetUnitCombo.SelectedIndex = 0;
         string[] weekDayKeys =
         [
             "Rules.WeekDay0", "Rules.WeekDay1", "Rules.WeekDay2", "Rules.WeekDay3",
@@ -608,6 +634,17 @@ public partial class RulesWindow : Window
         }
     }
 
+    /// <summary>把規則的 ResetTime 載回表單；null＝取消勾選並回到 QCV8001 預設值 5 秒。</summary>
+    private void SetSimpleReset(RuleResetSetting? reset)
+    {
+        RulesSimpleResetCheck.IsChecked = reset is not null;
+        RulesSimpleResetValueBox.Text = (reset?.Value ?? 5).ToString(
+            System.Globalization.CultureInfo.InvariantCulture);
+        SelectComboByTag(
+            RulesSimpleResetUnitCombo,
+            reset?.Unit ?? RuleResetTime.UnitSeconds);
+    }
+
     private static RuleConditionForm ReadCondition(
         ComboBox eventCombo,
         ComboBox channelCombo,
@@ -786,11 +823,13 @@ public partial class RulesWindow : Window
             RulesSimpleTagBox.Text = tag ?? string.Empty;
             RulesSimpleNotifyCheck.IsChecked = notify;
             RulesSimpleCommentBox.Text = comment ?? string.Empty;
+            SetSimpleReset(RuleExpressionBuilder.TryParseReset(rule.ActionsJson));
         }
         else
         {
             ClearExtraConditions();
             SetWeekSchedule(null);
+            SetSimpleReset(null);
             RulesSimpleCommentBox.Clear();
             _simpleMode = false;
             RulesModeCombo.SelectedItem = RulesModeAdvanced;
@@ -853,12 +892,29 @@ public partial class RulesWindow : Window
                     return;
                 }
 
+                RuleResetSetting? reset = null;
+                if (RulesSimpleResetCheck.IsChecked == true)
+                {
+                    var unit = (RulesSimpleResetUnitCombo.SelectedItem as ComboBoxItem)?.Tag is int selectedUnit
+                        ? selectedUnit
+                        : RuleResetTime.UnitSeconds;
+                    if (!int.TryParse(RulesSimpleResetValueBox.Text.Trim(), out var resetValue)
+                        || !RuleResetTime.IsValid(resetValue, unit))
+                    {
+                        RulesStatusText.Text = Localizer.T("Rules.SimpleResetInvalid");
+                        return;
+                    }
+
+                    reset = new RuleResetSetting(resetValue, unit);
+                }
+
                 expr = RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd, weekHours);
                 actions = RuleExpressionBuilder.BuildActions(
                     RulesSimpleSeverityCombo.SelectedItem as string,
                     RulesSimpleTagBox.Text,
                     RulesSimpleNotifyCheck.IsChecked == true,
-                    RulesSimpleCommentBox.Text);
+                    RulesSimpleCommentBox.Text,
+                    reset);
             }
             else
             {
@@ -899,6 +955,7 @@ public partial class RulesWindow : Window
             RulesSimpleCommentBox.Clear();
             ClearExtraConditions();
             SetWeekSchedule(null);
+            SetSimpleReset(null);
             RulesEnabledBox.IsChecked = true;
             RulesEditPanel.Visibility = Visibility.Collapsed;
             Refresh();
