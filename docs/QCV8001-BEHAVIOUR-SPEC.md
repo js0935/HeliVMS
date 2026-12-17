@@ -306,4 +306,75 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 （主流在單畫面／手動切流時才建立）、以及 `ConfigureAi` 在 AI 開關**變動當下**重新套用
 （`ReapplyDecodeWidthAsync`）——否則同一台攝影機的偵測精度會取決於「先勾 AI 還是先切版面」。
 
+---
+
+## 10. IO 接點與模組（Sensor list／Relay list，2026-12-17）
+
+本節只寫反編譯能直接指認的事實與 HeliVMS 的對應設計；沒有證據的欄位不猜。
+
+### 10.1 事實：QCV8001 的 Sensor／Relay 清單語意
+
+| # | 行為 | 證據 |
+|---|---|---|
+| 1 | **128 槽清單模型**：每槽 0x110 bytes，`Name`（wchar[0x41]，`+0x00`）、`Comment`（wchar[0x41]，`+0x82`）、1 byte `flag`（`+0x104`）、device serial（`+0x108`，`-1`＝未對應）、port（`+0x10C`，`-1`＝未對應）；Sensor 與 Relay 各一張 | `QC_Setting` `__XLS_SENSOR_LIST`／`__XLS_RELAY_LIST`（XLS col0..4＝name/comment/serial/port/flag） |
+| 2 | **flag 的語意依方向不同**：Sensor 的 flag 是**觸發電位**（0＝low potential、非 0＝high potential）；Relay 的標籤是 **Normal State**（初始狀態，0＝low、非 0＝high） | `NVRSetting` Sensor／Relay 對話框 radio `0x426`/`0x427` 與 `flag` 寫回 |
+| 3 | **已對應的判定**：`GetMapped*` 要求 device 與 port 都 `>= 0`；`Update*Info` 先 `memcmp` 整筆，有差異才寫回、計數器（`DAT_18005f784`）加 1、通知 16 個 callback（sensor opcode `0xb`、relay `0xc`）；有變更但 device 或 port 為負值回傳 false | `QC_Setting` `GetMapped*`／`Update*Info` |
+| 4 | **解除全部對應**：`RemoveMappedAll` 把 sensor、relay 與第三張清單（`+0x104`/`+0x108`）的 device/port 清成 `-1` | `QC_Setting` `RemoveMappedAll` |
+| 5 | **Relay 對話框的脈波欄位是沒有作用的控件**：`0x3f8`、`0x402`/`0x403`、`0x472`、`0x473`/`0x474` 只在初始化時設定文字並 `SetWindowTheme`，`NVRSetting` 沒有讀寫這兩個控制項的 handler，記錄裡也沒有 interval/retrieve 欄位；脈波對應警報動作層 `IDD_Alarm_Relay` 的 Retrieve Time／Toggle | `NVRSetting` 對話框 handler、`QC_Setting` 0x110 record |
+| 6 | **Relay 列與操作**：列表以 device serial 查裝置並用 `RemoteDeviceName` 填 Interface、port 以 `port+1` 填 Input（未對應皆空字串）；Select 開 dialog resource 143 選裝置與埠並重建該列；Test 切換 `[Test]`/`[Stop]` 呼叫裝置回呼 `vtable+0x1d8(dev+8, port, newState)`；切列與關閉時只在 dirty 時呼叫 `UpdateRelayInfo`，失敗寫 Error 且不關閉；timer 重註冊回呼並繪製狀態（狀態 1 藍底，否則紅底顯示 on/off） | `FUN_18003b820`、`FUN_18003b960`、`FUN_18003b490`、`FUN_18003c9b0`、`FUN_18003c7e0`、`FUN_18003c6a0`/`c130`、`FUN_18003c1e0`/`c2c0` |
+| 7 | **Sensor 對話框**：flag 0→low（0x426）／非 0→high（0x427）；裝置與埠都存在才啟用 Test 並填 Vendor/Model/Interface/Input（port==0x50 特殊格式，其餘 `%s:%d`、Input＝port+1）；預設選第 0 筆，100 ms timer；只在切換選取與關閉時呼叫 `UpdateSensorInfo` | `NVRSetting` Sensor 對話框 handler、`param_1+0x1c4` 工作結構 |
+| 8 | **不是每個 IO 模組都是 Modbus/TCP**：`GetIODevModules` 回 0x3e9 Advantech/ADAM＝3、0x3ea Moxa＝1、0x3eb DFU＝1、0x3ec CHIYU＝2；`GetIODevModuleInfo` 指向 0x48-byte 靜態表（vendor/model char[32]、`+0x40` sensorPorts、`+0x44` relayPorts），預設埠 ADAM/Moxa 502、DFU 3000、CHIYU 80 | `QC_IODevice` `GetIODevModules`／`GetIODevModuleInfo` |
+| 9 | **靜態表機型與點數**：ADAM-6250＝8 DI／**7 DO**、ADAM-6251＝16 DI／0 DO、ADAM-6256＝0 DI／16 DO、CHIYU CYT-133SC＝3/3、CHIYU BF-1010＝10/10、Moxa ioLogik 4000 series 與 DFU DF-1604 表值為 0/0（實際點數依 MXIO 型別與 DFU 型別 2/3/5/9 決定） | `QC_IODevice` 靜態表讀值 |
+| 10 | **各廠牌協定不同**：ADAM 走 Modbus（32-bit 讀、DO 只在 desired≠current 時寫、最多 16 路）；CHIYU 走 HTTP `/query.php`（`DI=…&DO=…`）與 `/set_relay_%d.php`／`/clear_relay_%d.php`（1-based）；Moxa 走 MXIO.dll（最多 32 槽）；DFU 8 槽專有輪詢 | `IO_ADAM_PROC`、CHIYU handler、MXIO 包裝、`IO_DFU_PROC` |
+
+### 10.2 設計：HeliVMS 對應
+
+1. **機型表照實對齊 Modbus 機型。** `IoModuleProfile` 改為 ADAM-6250＝8 DI／7 DO、
+   新增 ADAM-6251＝16 DI／0 DO、ADAM-6256＝0 DI／16 DO，一般 Modbus 維持 8/8。
+   ADAM-6250 表值就是 7 路繼電器，舊值 8/8 是抄手冊而不是抄對照機的實際能力表；多出來的第 8 路
+   在對照機上不存在，操作員照我們的清單接線只會得到一個永遠不動作的 DO。
+   點數仍可於表單覆寫（`ResolveDiCount`/`ResolveDoCount` 不變）。
+2. **CHIYU／Moxa／DFU 不假裝成 Modbus 機型。** 三者協定不是 Modbus/TCP（HTTP、MXIO.dll、DFU
+   專有協定），`io_devices.protocol` 目前只有 `modbus_tcp`；把它們放進機型下拉只會讓
+   `IoDeviceMonitor` 用 FC02 去問一台不吃 Modbus 的裝置，兩個日誌都乾淨而畫面永遠離線。
+   因此本輪只收有確認點數的 ADAM 機型；非 Modbus 驅動是獨立缺口，等有裝置與協定樣本再做。
+3. **極性只有一個欄位、一份換算。** `io_channels.polarity`（鏡射到 `io_ports.polarity`）
+   對應 QCV8001 的 flag，依方向解釋，但只在一處換算成物理值：
+   - **DI**：`polarity=false`＝高電位觸發（active＝bit）；`polarity=true`（NC）＝低電位觸發
+     （active＝`!bit`）。`IoDeviceMonitor` 用邏輯 active 寫事件／狀態，餵規則引擎時傳**原始
+     physical bit**（引擎自己依 port polarity 做 `ToLogical`）。過去 monitor 傳的是已反相的
+     `active`，而鏡射又把同一極性帶到 port，等於反相兩次：常閉接點在物理斷開時不觸發、
+     反而在閉合時觸發。修正後兩邊共用同一條口徑。
+   - **DO**：`logicalOn=true`＝閉合／通電。物理線圈＝`polarity ? !logicalOn : logicalOn`，
+     在 `IoDeviceMonitor.WriteOutputAsync` 換算一次；`ModbusIoOutputWriter` 與設定頁 ON/OFF
+     都只傳邏輯值。`polarity=true`（NC）即 QCV8001 Relay 的 Normal State High（靜止時線圈通電），
+     `false` 即 Normal State Low。過去 DO 完全沒套用極性，NC 輸出被寫反。
+4. **Comment 與 Normal State 的呈現。** `io_channels.comment`／`io_ports.comment` 以 additive 欄位
+   加入（`EnsureAdditiveColumns`，舊庫不需重建），由 `IoPortMirror.Sync` 同步到接點；設定頁清單
+   與表單可編輯 Comment。電位欄位不另開第二個欄位，沿用 `polarity`（見第 3 點），表單標籤依
+   方向切換：DI 為「低電位觸發（NC）」、DO 為「Normal State 高（NC）」；清單欄顯示 NC 或高低。
+5. **DO-only 模組也要有連線狀態。** ADAM-6256（0 DI／16 DO）在舊 `PollOnceAsync` 因
+   `maxIndex < 0` 直接 return，從不連線，UI 的連線欄永遠是「—」／未知。現在沒有 DI 但有 DO 時
+   仍輪詢線圈（FC01）以更新 `LastPollUtc`/`LastPollSucceeded`/`PollCount`，DI 與 DO 都沒有的模組
+   才不輪詢。
+6. **測試功能。** Relay 的測試就是輸出頁既有的 ON/OFF（打在選取的那一列，含相機繼電器與 Modbus
+   線圈，且通過與規則相同的極性換算）；Sensor 的「現在狀態」就是清單的狀態欄。參考機 Relay
+   對話框的脈波控件已證明沒有作用，不模仿；脈波輸出沿用既有的 `OutputSeconds`（警報動作層）。
+7. **128 槽上限**：QCV8001 是固定 128 槽的靜態表；HeliVMS 以資料列儲存、沒有硬性 128 上限，
+   對操作員只會更多不會更少，本輪不加上限（以免為了對齊反而擋掉合法的更多接點）。
+   裝置／埠的顯式對應 HeliVMS 已有 `io_ports.terminal_token`（相機）與 `io_channel_id`（模組），
+   語意相同。
+
+### 10.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 機型表點數與 QCV8001 靜態表一致（ADAM-6250 8/7、6251 16/0、6256 0/16） | `機型表的點數與QCV8001能力表一致` |
+| 新增 ADAM-6250 建立 8 DI／7 DO 共 15 點 | `新增ADAM6250會建立八個DI與七個DO`、`新增ADAM6250後DI變化會觸發規則並對同一台模組寫出DO` |
+| 常閉 DI 物理斷開時觸發規則（不二次反相） | `常閉接點的物理斷開會觸發規則而不是閉合` |
+| NC DO 的邏輯 ON 寫出物理 OFF、OFF 寫出 ON | `常閉輸出邏輯開啟時寫出關閉的線圈` |
+| 只有 DO 的模組仍會輪詢線圈並回報連線 | `只有DO的模組也會輪詢並回報離線與線上` |
+| Comment 可儲存、鏡射到接點並由 UI 更新 | `Comment會儲存並鏡射到接點`、`IO頁可以編輯Comment且電位標籤依方向切換` |
+| 升冪/降冪與 NC 事件行為不退化 | 既有 `RisingEdge_WritesIoInputEvent_AndRaisesEvent`、`NcPolarity_InvertsReportedState` 等 |
+
 
