@@ -377,4 +377,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | Comment 可儲存、鏡射到接點並由 UI 更新 | `Comment會儲存並鏡射到接點`、`IO頁可以編輯Comment且電位標籤依方向切換` |
 | 升冪/降冪與 NC 事件行為不退化 | 既有 `RisingEdge_WritesIoInputEvent_AndRaisesEvent`、`NcPolarity_InvertsReportedState` 等 |
 
+### 10.4 IO 模組的帳號密碼（事實→設計→守門，2026-12-17）
+
+**事實。** 反編譯 QCV8001 `NVRSetting` 的 Add I/O Device 對話框
+（`FUN_18001d600`／`FUN_18001d460`／`FUN_18001d410`）只有 Protocol（`0x45d`）、Model（`0x45e`）與
+預設 Port（`0x3fa`），`qc_language.xls` 的 `[IDD_Device_IO]`／`[IDD_Device_Setting]` 也沒有帳號或密碼欄位；
+`QC_IODevice.dll` 的 ADAM 走 Modbus/TCP、CHIYU 走無認證的 HTTP `/query.php` 與 `/set_relay_%d.php`，
+都沒有可對齊的登入握手。Modbus/TCP 協定本身沒有原生認證。
+
+**設計。** 帳號密碼欄位是 HeliVMS 自己的要求（操作員要為每顆 IO 模組登記登入身分），不是假裝 QCV8001 的
+線路驗證：
+
+1. `io_devices` 新增 additive 欄位 `username`、`password_encrypted`（`CreateIoTablesV9` 與
+   `EnsureAdditiveColumns` 兩處），舊庫不需重建。
+2. 密碼以 DPAPI（LocalMachine 範圍，沿用 `DeviceRepository.Protect`／`SafeUnprotect`，與攝影機憑證同一套）
+   加密後才寫入；明文不落庫、不寫稽核、不寫日誌、不出現在模組清單；讀回明文只經
+   `IoRepository.GetDeviceCredentials`。
+3. 新增 IO 模組表單（`IoUserBox`／`IoPassBox`）**必填**帳號與密碼，缺一不可；`IoModuleEnroller.Enroll`
+   一併寫入。同一位址重複新增（補點）時，有提供新帳密才更新（`UpdateDeviceCredentials`），空白則保留既有
+   憑證。稽核只記帳號（`user=…`）。
+4. 模組清單多一欄「帳號」顯示 `username`，永遠不顯示密碼。
+5. **不宣稱線上登入驗證**：Modbus/TCP 沒有原生認證，連線仍以 FC01/FC02/FC05 輪詢；這兩個欄位是 HeliVMS 的
+   模組憑證管理，未來若接入有認證的協定才有可用的握手。
+6. 設定匯出檔會帶 DPAPI 密文；跨機器匯入時 `SafeUnprotect` 解不開回空字串（與攝影機密碼相同），需重新輸入。
+
+**守門（突變驗證過）。**
+
+| 保證 | 測試 |
+|---|---|
+| 密碼加密儲存且可解回明文 | `新增IO模組的密碼會以DPAPI加密儲存且可解回` |
+| 稽核只記帳號，不含密碼明文 | `IO模組稽核只記帳號不記密碼` |
+| 補點時提供新帳密才更新、空白不清掉既有 | `同一台模組補點時提供新帳密會更新而空白不會清掉` |
+| 舊庫缺 `username`／`password_encrypted` 欄位會補上 | `舊庫的io_devices沒有帳密欄時初始化會補上` |
+| 新增表單有帳號＋密碼欄、必填並傳進 Enroll | `新增IO模組表單有帳號密碼欄且必填` |
+| 新增字串三語齊備 | `IO頁新增的字串三語齊備` |
+
 
