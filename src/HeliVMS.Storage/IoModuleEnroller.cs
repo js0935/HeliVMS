@@ -45,6 +45,8 @@ public static class IoModuleEnroller
     /// <param name="diCount">DI 點數覆寫；<c>null</c>／0 時用機型預設。</param>
     /// <param name="doCount">DO 點數覆寫；<c>null</c>／0 時用機型預設。</param>
     /// <param name="actor">稽核記錄的操作者。</param>
+    /// <param name="username">模組登入帳號（桌面新增表單必填；空白相容舊呼叫端）。</param>
+    /// <param name="password">模組登入密碼（加密儲存，永不出現在稽核或日誌）。</param>
     public static IoModuleEnrollment Enroll(
         IoRepository io,
         IoModuleProfile profile,
@@ -55,7 +57,9 @@ public static class IoModuleEnroller
         string? name = null,
         int? diCount = null,
         int? doCount = null,
-        string? actor = null)
+        string? actor = null,
+        string username = "",
+        string password = "")
     {
         ArgumentNullException.ThrowIfNull(io);
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
@@ -65,6 +69,8 @@ public static class IoModuleEnroller
         var resolvedPort = port is > 0 and <= 65535 ? port.Value : profile.DefaultPort;
         var resolvedUnit = unitId is >= 1 and <= 247 ? unitId.Value : profile.DefaultUnitId;
         var resolvedPoll = pollMs is >= 50 and <= 60000 ? pollMs.Value : 500;
+        var resolvedUser = username?.Trim() ?? string.Empty;
+        var resolvedPassword = password ?? string.Empty;
         var wantedDi = profile.ResolveDiCount(diCount);
         var wantedDo = profile.ResolveDoCount(doCount);
 
@@ -86,7 +92,15 @@ public static class IoModuleEnroller
         }
 
         var deviceId = existing?.Id
-                       ?? io.AddDevice(resolvedName, resolvedHost, resolvedPort, resolvedUnit, resolvedPoll, actor);
+                       ?? io.AddDevice(resolvedName, resolvedHost, resolvedPort, resolvedUnit, resolvedPoll, actor,
+                           resolvedUser, resolvedPassword);
+
+        // 同一位址補點時：只有操作員真的填了完整的新帳密才更新；留白或只填一半都保留既有憑證
+        // （否則只為了補通道而重按新增，會把已存的密碼清空，而畫面不會有任何錯誤）。
+        if (existing is not null && resolvedUser.Length > 0 && resolvedPassword.Length > 0)
+        {
+            io.UpdateDeviceCredentials(existing.Id, resolvedUser, resolvedPassword, actor);
+        }
 
         var channelsCreated = 0;
         channelsCreated += EnsureChannels(io, deviceId, "DI", wantedDi, actor);

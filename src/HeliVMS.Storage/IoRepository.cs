@@ -2,7 +2,10 @@ using Microsoft.Data.Sqlite;
 
 namespace HeliVMS.Storage;
 
-/// <summary>一筆網路 IO 模組（DI/DO 乾接點；§16.2）。protocol 目前僅 modbus_tcp。</summary>
+/// <summary>
+/// 一筆網路 IO 模組（DI/DO 乾接點；§16.2）。protocol 目前僅 modbus_tcp。
+/// <see cref="PasswordEncrypted"/> 是 DPAPI 密文；明文只經 <see cref="IoRepository.GetDeviceCredentials"/> 取得。
+/// </summary>
 public sealed record IoDevice(
     int Id,
     string Name,
@@ -11,7 +14,9 @@ public sealed record IoDevice(
     int Port,
     int UnitId,
     bool Enabled,
-    int PollMs);
+    int PollMs,
+    string Username = "",
+    string PasswordEncrypted = "");
 
 /// <summary>一條 IO 通道：DI（數位輸入）或 DO（數位輸出）。camera_id 為 DI 綁定鏡頭（可 null）。</summary>
 public sealed record IoChannel(
@@ -42,13 +47,25 @@ public sealed class IoRepository
         _audit = audit ?? new AuditLogRepository(store);
     }
 
-    /// <summary>新增模組，回傳新 ID。</summary>
-    public int AddDevice(string name, string host, int port = 502, int unitId = 1, int pollMs = 500, string? actor = null)
+    /// <summary>
+    /// 新增模組，回傳新 ID。帳號密碼以選填參數加入是為了相容既有呼叫端；
+    /// 桌面新增表單要求兩者必填，密碼以 DPAPI 加密後才寫入，稽核只記帳號。
+    /// </summary>
+    public int AddDevice(
+        string name,
+        string host,
+        int port = 502,
+        int unitId = 1,
+        int pollMs = 500,
+        string? actor = null,
+        string username = "",
+        string password = "")
     {
+        var normalizedUser = username?.Trim() ?? string.Empty;
         var id = _store.Query(
             """
-            INSERT INTO io_devices (name, protocol, host, port, unit_id, enabled, poll_ms)
-            VALUES ($n, 'modbus_tcp', $h, $p, $u, 1, $pm);
+            INSERT INTO io_devices (name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted)
+            VALUES ($n, 'modbus_tcp', $h, $p, $u, 1, $pm, $un, $pw);
             SELECT last_insert_rowid();
             """,
             static r =>
@@ -63,9 +80,59 @@ public sealed class IoRepository
                 cmd.Parameters.AddWithValue("$p", port);
                 cmd.Parameters.AddWithValue("$u", unitId);
                 cmd.Parameters.AddWithValue("$pm", pollMs);
+                cmd.Parameters.AddWithValue("$un", normalizedUser);
+                cmd.Parameters.AddWithValue("$pw", ProtectPassword(password));
             });
-        _audit.Record(actor, "io.device.add", AuditCategories.Config, "io_device", id, $"{name}@{host}:{port}");
+        var detail = normalizedUser.Length == 0
+            ? $"{name}@{host}:{port}"
+            : $"{name}@{host}:{port} user={normalizedUser}";
+        _audit.Record(actor, "io.device.add", AuditCategories.Config, "io_device", id, detail);
         return id;
+    }
+
+    /// <summary>
+    /// 更新模組登入帳密（補點時操作員重新輸入，或未來提供改密入口）。密碼加密後寫入，
+    /// 稽核只記帳號，絕不寫密碼明文。回傳是否命中既有列。
+    /// </summary>
+    public bool UpdateDeviceCredentials(int id, string username, string password, string? actor = null)
+    {
+        var normalizedUser = username?.Trim() ?? string.Empty;
+        var affected = _store.Query(
+            """
+            UPDATE io_devices SET username = $un, password_encrypted = $pw
+            WHERE id = $id;
+            SELECT changes();
+            """,
+            static r => r.Read() ? r.GetInt32(0) : 0,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.Parameters.AddWithValue("$un", normalizedUser);
+                cmd.Parameters.AddWithValue("$pw", ProtectPassword(password));
+            });
+
+        if (affected > 0)
+        {
+            _audit.Record(actor, "io.device.credentials", AuditCategories.Config, "io_device", id,
+                $"user={normalizedUser}");
+        }
+
+        return affected > 0;
+    }
+
+    /// <summary>取得模組的帳密（密碼已 DPAPI 解密，失敗或舊明文依 <see cref="DeviceRepository.SafeUnprotect"/> 處理）。</summary>
+    public (string Username, string Password) GetDeviceCredentials(int id)
+    {
+        var device = GetDevice(id);
+        if (device is null)
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        var password = string.IsNullOrEmpty(device.PasswordEncrypted)
+            ? string.Empty
+            : DeviceRepository.SafeUnprotect(device.PasswordEncrypted);
+        return (device.Username, password);
     }
 
     /// <summary>列出全部模組（按 id）。</summary>
@@ -73,7 +140,7 @@ public sealed class IoRepository
     {
         return _store.Query(
             """
-            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms
+            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted
             FROM io_devices ORDER BY id;
             """,
             static r =>
@@ -93,7 +160,7 @@ public sealed class IoRepository
     {
         return _store.Query(
             """
-            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms
+            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted
             FROM io_devices WHERE id = $id;
             """,
             static r => r.Read() ? ReadDevice(r) : null,
@@ -309,7 +376,20 @@ public sealed class IoRepository
             r.GetInt32(4),
             r.GetInt32(5),
             r.GetInt32(6) != 0,
-            r.GetInt32(7));
+            r.GetInt32(7),
+            r.IsDBNull(8) ? string.Empty : r.GetString(8),
+            r.IsDBNull(9) ? string.Empty : r.GetString(9));
+
+    /// <summary>密碼加密：Windows 用 DPAPI LocalMachine（與攝影機憑證同一套，背景服務讀得到）；非 Windows 原樣。</summary>
+    private static string ProtectPassword(string? password)
+    {
+        if (string.IsNullOrEmpty(password))
+        {
+            return string.Empty;
+        }
+
+        return OperatingSystem.IsWindows() ? DeviceRepository.Protect(password) : password;
+    }
 
     private static string NormalizeComment(string? comment) => comment?.Trim() ?? string.Empty;
 

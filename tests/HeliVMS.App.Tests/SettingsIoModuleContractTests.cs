@@ -334,6 +334,46 @@ public sealed class SettingsIoModuleContractTests
     }
 
     [Fact]
+    public void 新增IO模組表單有帳號密碼欄且必填()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        // 操作員要求新增 IO 模組要輸入帳號密碼（Modbus/TCP 無原生認證，見 QCV8001-BEHAVIOUR-SPEC §10.4）。
+        Assert.Contains("x:Name=\"IoUserLabel\"", xaml);
+        Assert.Contains("x:Name=\"IoUserBox\"", xaml);
+        Assert.Contains("x:Name=\"IoPassLabel\"", xaml);
+        Assert.Contains("<PasswordBox Grid.Row=\"4\" Grid.Column=\"3\" x:Name=\"IoPassBox\"", xaml);
+        Assert.Contains("x:Name=\"IoColUser\"", xaml);
+        Assert.Contains("DisplayMemberBinding=\"{Binding Username}\"", xaml);
+
+        // 清單與 XAML 永遠拿不到密碼（只有 DPAPI 密文與解開後的明文在 repository 內）。
+        Assert.DoesNotContain("PasswordEncrypted", xaml);
+
+        var apply = SourceContract.BodyOf(code, "ApplyI18n");
+        Assert.Contains("IoUserLabel.Text = Localizer.T(\"Settings.IoUserLabel\")", apply);
+        Assert.Contains("IoUserBox.ToolTip = Localizer.T(\"Settings.IoUserTip\")", apply);
+        Assert.Contains("IoPassLabel.Text = Localizer.T(\"Settings.IoPassLabel\")", apply);
+        Assert.Contains("IoPassBox.ToolTip = Localizer.T(\"Settings.IoPassTip\")", apply);
+        Assert.Contains("IoColUser.Header = Localizer.T(\"Settings.IoColUser\")", apply);
+
+        // 缺帳號或密碼要擋下並說明，不能悄悄建出沒有憑證的模組；密碼要真的傳進 Enroll，否則只存了帳號。
+        var add = SourceContract.BodyOf(code, "OnIoAddDeviceClicked");
+        Assert.Contains("IoPassBox.Password", add);
+        Assert.Contains("IoUserBox.Text", add);
+        Assert.Contains("Settings.IoCredentialsRequired", add);
+        Assert.Contains("username: username", add);
+        Assert.Contains("password: password", add);
+        Assert.Contains("IoPassBox.Clear()", add);
+        Assert.Contains("IoUserBox.Clear()", add);
+
+        // 模組清單只顯示帳號，不顯示密碼。
+        var reload = SourceContract.BodyOf(code, "ReloadIo");
+        Assert.Contains("d.Username", reload);
+        Assert.DoesNotContain("PasswordEncrypted", reload);
+    }
+
+    [Fact]
     public void IO頁新增的字串三語齊備()
     {
         string[] keys =
@@ -372,6 +412,12 @@ public sealed class SettingsIoModuleContractTests
             "Settings.IoContactFilterLabel",
             "Settings.IoChannelFormLabel",
             "Settings.IoAddModuleLabel",
+            "Settings.IoColUser",
+            "Settings.IoUserLabel",
+            "Settings.IoUserTip",
+            "Settings.IoPassLabel",
+            "Settings.IoPassTip",
+            "Settings.IoCredentialsRequired",
             "Settings.IoSubDi",
             "Settings.IoSubDo",
             "Settings.IoSubManage",

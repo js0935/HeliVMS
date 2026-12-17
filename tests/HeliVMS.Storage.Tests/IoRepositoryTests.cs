@@ -179,6 +179,58 @@ public class IoRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void 新增IO模組的密碼會以DPAPI加密儲存且可解回()
+    {
+        // 密碼不能以明文落 sqlite：任何人拿到 index.db 或設定匯出檔就能讀到模組憑證。
+        var id = _repo.AddDevice(
+            "門禁模組", "127.0.0.1", username: "  operator  ", password: "S3cret!密碼");
+
+        var raw = _store.Query(
+            "SELECT username, password_encrypted FROM io_devices WHERE id = $id;",
+            static r =>
+            {
+                r.Read();
+                return (Username: r.GetString(0), Cipher: r.GetString(1));
+            },
+            cmd => cmd.Parameters.AddWithValue("$id", id));
+
+        Assert.Equal("operator", raw.Username);
+        Assert.NotEqual(string.Empty, raw.Cipher);
+        Assert.DoesNotContain("S3cret", raw.Cipher, StringComparison.Ordinal);
+        Assert.StartsWith("AQAAANCMnd8BFdERjHoAwE/Cl+sB", raw.Cipher);   // DPAPI blob
+
+        var dev = _repo.GetDevice(id)!;
+        Assert.Equal("operator", dev.Username);
+        Assert.Equal(raw.Cipher, dev.PasswordEncrypted);
+
+        var creds = _repo.GetDeviceCredentials(id);
+        Assert.Equal(("operator", "S3cret!密碼"), creds);
+        Assert.Equal((string.Empty, string.Empty), _repo.GetDeviceCredentials(999));
+    }
+
+    [Fact]
+    public void IO模組稽核只記帳號不記密碼()
+    {
+        var audit = new AuditLogRepository(_store);
+        var repo = new IoRepository(_store, audit);
+
+        var id = repo.AddDevice(
+            "門禁模組", "10.0.0.9", actor: "admin", username: "operator", password: "P@ssw0rd-very-secret");
+        Assert.True(repo.UpdateDeviceCredentials(id, "operator2", "N3w-secret", "admin"));
+
+        var rows = audit.List(new AuditLogQuery());
+        var add = Assert.Single(rows, r => r.Action == "io.device.add");
+        Assert.Contains("user=operator", add.Detail);
+        Assert.DoesNotContain("P@ssw0rd-very-secret", add.Detail ?? string.Empty);
+
+        var update = Assert.Single(rows, r => r.Action == "io.device.credentials");
+        Assert.Contains("user=operator2", update.Detail);
+        Assert.DoesNotContain("N3w-secret", update.Detail ?? string.Empty);
+
+        Assert.Equal(("operator2", "N3w-secret"), repo.GetDeviceCredentials(id));
+    }
+
+    [Fact]
     public void AddChannel_DuplicateIndex_Throws()
     {
         var devId = _repo.AddDevice("測試", "127.0.0.1");

@@ -1580,6 +1580,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" x:Name="IoModelLabel" Text=""
@@ -1627,7 +1628,18 @@
                                          AutomationProperties.AutomationId="IoDoCountBox"
                                          Text="8" Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
 
-                                <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal">
+                                <TextBlock Grid.Row="4" Grid.Column="0" x:Name="IoUserLabel" Text=""
+                                           Style="{StaticResource Set.RowLabel}"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" x:Name="IoUserBox"
+                                         AutomationProperties.AutomationId="IoUserBox"
+                                         Width="200" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="4" Grid.Column="2" x:Name="IoPassLabel" Text=""
+                                           Style="{StaticResource Set.RowLabel}"/>
+                                <PasswordBox Grid.Row="4" Grid.Column="3" x:Name="IoPassBox"
+                                             AutomationProperties.AutomationId="IoPassBox"
+                                             Width="200" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
+
+                                <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal">
                                     <Button x:Name="IoAddDeviceButton" AutomationProperties.AutomationId="IoAddDeviceButton"
                                             ToolTip="" Content="" Click="OnIoAddDeviceClicked"
                                             Style="{StaticResource Set.PrimaryButton}"/>
@@ -1702,6 +1714,7 @@
                                     <GridViewColumn Header="ID" Width="48" DisplayMemberBinding="{Binding Id}"/>
                                     <GridViewColumn x:Name="IoColName" Header="" Width="180" DisplayMemberBinding="{Binding Name}"/>
                                     <GridViewColumn x:Name="IoColHost" Header="" Width="200" DisplayMemberBinding="{Binding Host}"/>
+                                    <GridViewColumn x:Name="IoColUser" Header="" Width="100" DisplayMemberBinding="{Binding Username}"/>
                                     <GridViewColumn x:Name="IoColEndpoint" Header="" Width="100" DisplayMemberBinding="{Binding EndpointLabel}"/>
                                     <GridViewColumn x:Name="IoColLink" Header="" Width="70" DisplayMemberBinding="{Binding LinkLabel}"/>
                                     <GridViewColumn x:Name="IoColEnabled" Header="" Width="60" DisplayMemberBinding="{Binding EnabledLabel}"/>

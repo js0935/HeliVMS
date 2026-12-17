@@ -142,6 +142,30 @@ public sealed class IoModuleEnrollerTests : IDisposable
     }
 
     [Fact]
+    public void 同一台模組補點時提供新帳密會更新而空白不會清掉()
+    {
+        var first = IoModuleEnroller.Enroll(
+            _io, IoModuleProfile.Adam6250, "192.168.0.70", username: "operator", password: "first-secret");
+        Assert.Equal(("operator", "first-secret"), _io.GetDeviceCredentials(first.DeviceId));
+
+        // 只為了補點數而重按新增（表單帳密留白）：既有憑證保留，不能被清成空字串。
+        var toppedUp = IoModuleEnroller.Enroll(_io, IoModuleProfile.Adam6250, "192.168.0.70", diCount: 16);
+        Assert.False(toppedUp.DeviceCreated);
+        Assert.Equal(first.DeviceId, toppedUp.DeviceId);
+        Assert.Equal(("operator", "first-secret"), _io.GetDeviceCredentials(first.DeviceId));
+
+        // 只填一半也不算提供新帳密，避免只換帳號卻把密碼清掉的半套狀態。
+        var half = IoModuleEnroller.Enroll(_io, IoModuleProfile.Adam6250, "192.168.0.70", username: "only-user");
+        Assert.Equal(("operator", "first-secret"), _io.GetDeviceCredentials(half.DeviceId));
+
+        // 完整填了新帳密才更新，而且仍然只有一台模組。
+        var updated = IoModuleEnroller.Enroll(
+            _io, IoModuleProfile.Adam6250, "192.168.0.70", username: "admin2", password: "second-secret");
+        Assert.Equal(("admin2", "second-secret"), _io.GetDeviceCredentials(updated.DeviceId));
+        Assert.Single(_io.ListDevices());
+    }
+
+    [Fact]
     public void 點數可以依表單覆寫()
     {
         var result = IoModuleEnroller.Enroll(_io, IoModuleProfile.Adam6250, "192.168.0.53", diCount: 4, doCount: 2);

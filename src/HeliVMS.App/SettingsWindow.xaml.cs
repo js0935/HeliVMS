@@ -66,7 +66,7 @@ public partial class SettingsWindow : Window
 
     /// <summary>IO 模組頁顯示列。</summary>
     /// <remarks><paramref name="LinkLabel"/> 是最近一次 Modbus 輪詢的結果（線上／離線／還沒輪詢）。</remarks>
-    private sealed record IoDeviceRow(int Id, string Name, string Host, string EndpointLabel, string EnabledLabel, int PollMs, string LinkLabel);
+    private sealed record IoDeviceRow(int Id, string Name, string Host, string EndpointLabel, string EnabledLabel, int PollMs, string LinkLabel, string Username = "");
 
     /// <summary>IO 接點頁顯示列。</summary>
     /// <remarks>
@@ -830,6 +830,10 @@ public partial class SettingsWindow : Window
         IoNameBox.ToolTip = Localizer.T("Settings.IoNameTip");
         IoHostLabel.Text = Localizer.T("Settings.IoHostLabel");
         IoHostBox.ToolTip = Localizer.T("Settings.IoHostTip");
+        IoUserLabel.Text = Localizer.T("Settings.IoUserLabel");
+        IoUserBox.ToolTip = Localizer.T("Settings.IoUserTip");
+        IoPassLabel.Text = Localizer.T("Settings.IoPassLabel");
+        IoPassBox.ToolTip = Localizer.T("Settings.IoPassTip");
         IoPortLabel.Text = Localizer.T("Settings.IoPortLabel");
         IoPortBox.ToolTip = Localizer.T("Settings.IoPortTip");
         IoUnitLabel.Text = Localizer.T("Settings.IoUnitLabel");
@@ -846,6 +850,7 @@ public partial class SettingsWindow : Window
         IoRefreshButton.ToolTip = Localizer.T("Settings.IoRefreshTip");
         IoColName.Header = Localizer.T("Settings.IoColName");
         IoColHost.Header = Localizer.T("Settings.IoColHost");
+        IoColUser.Header = Localizer.T("Settings.IoColUser");
         IoColEndpoint.Header = Localizer.T("Settings.IoColEndpoint");
         IoColEnabled.Header = Localizer.T("Settings.IoColEnabled");
         IoColPoll.Header = Localizer.T("Settings.IoColPoll");
@@ -2222,7 +2227,8 @@ public partial class SettingsWindow : Window
             $"{d.Port}/{d.UnitId}",
             d.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
             d.PollMs,
-            IoLinkLabel(d.Id))).ToList();
+            IoLinkLabel(d.Id),
+            d.Username)).ToList();
 
         // 「管理」新增接點表單的所屬模組下拉：重載後保留操作員上次選的模組。
         var previousTarget = IoTargetModuleCombo.SelectedItem is ComboBoxItem { Tag: int pt } ? pt : (int?)null;
@@ -2573,6 +2579,16 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // 新增 IO 模組要有帳號密碼登入（兩者必填，缺一就擋下）；密碼只交給 Enroll 加密儲存，
+        // 不進稽核、日誌或清單。
+        var username = IoUserBox.Text.Trim();
+        var password = IoPassBox.Password;
+        if (username.Length == 0 || password.Length == 0)
+        {
+            IoReportText.Text = Localizer.T("Settings.IoCredentialsRequired");
+            return;
+        }
+
         if (!int.TryParse(IoPortBox.Text, out var port) || port is <= 0 or > 65535)
         {
             IoReportText.Text = Localizer.T("Settings.PortInvalid");
@@ -2610,7 +2626,9 @@ public partial class SettingsWindow : Window
             pollMs,
             name,
             diCount,
-            doCount);
+            doCount,
+            username: username,
+            password: password);
 
         // 通道要立刻變成接點（規則與地圖只認 io_ports）。RefreshAndStart 也會再同步一次，
         // 這裡先做一次只是為了把「共幾個接點」寫進回報——重複同步是冪等的。
@@ -2619,6 +2637,8 @@ public partial class SettingsWindow : Window
 
         IoNameBox.Clear();
         IoHostBox.Clear();
+        IoUserBox.Clear();
+        IoPassBox.Clear();
         ReloadIo();
 
         // 選取剛建立的模組：不選的話通道清單會列出「全部」模組的接點，

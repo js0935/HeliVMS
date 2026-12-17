@@ -104,6 +104,42 @@ public sealed class SchemaDriftTests : IDisposable
             },
             cmd => cmd.Parameters.AddWithValue("$n", index));
 
+    [Fact]
+    public void 舊庫的io_devices沒有帳密欄時初始化會補上()
+    {
+        // 舊庫的 io_devices 只有九欄，版號卻已是最新（重建／還原／較新元件先建過庫）。
+        // 少了 username／password_encrypted，ListDevices 的 SELECT 會整批失敗——
+        // 症狀是「IO 模組清單是空的」，而且所有 IO 頁面都跟著空。
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText =
+                """
+                CREATE TABLE io_devices (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    protocol TEXT NOT NULL,
+                    host TEXT NOT NULL,
+                    port INTEGER NOT NULL,
+                    unit_id INTEGER NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    poll_ms INTEGER NOT NULL DEFAULT 500,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                );
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using var store = new SqliteStore(_dbPath);
+        store.Initialize();
+        var io = new IoRepository(store);
+        var id = io.AddDevice("舊庫模組", "127.0.0.1", username: "operator", password: "legacy-secret");
+
+        Assert.Equal(("operator", "legacy-secret"), io.GetDeviceCredentials(id));
+        Assert.Equal("operator", Assert.Single(io.ListDevices()).Username);
+    }
+
     public void Dispose()
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();

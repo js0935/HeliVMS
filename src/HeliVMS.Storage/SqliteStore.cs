@@ -502,6 +502,8 @@ public sealed class SqliteStore : IDisposable
                 unit_id     INTEGER NOT NULL DEFAULT 1,
                 enabled     INTEGER NOT NULL DEFAULT 1,
                 poll_ms     INTEGER NOT NULL DEFAULT 500,
+                username           TEXT NOT NULL DEFAULT '',
+                password_encrypted TEXT NOT NULL DEFAULT '',
                 created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
             );
 
@@ -1103,6 +1105,10 @@ public sealed class SqliteStore : IDisposable
         // 由 IoPortMirror.Sync 從 io_channels.comment 同步到 io_ports.comment。
         EnsureColumn("io_channels", "comment", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn("io_ports", "comment", "TEXT NOT NULL DEFAULT ''");
+        // IO 模組的登入帳密（操作員要求；Modbus/TCP 本身沒有原生認證，密碼以 DPAPI 加密儲存，
+        // 見 docs/QCV8001-BEHAVIOUR-SPEC.md §10.4）。舊庫補欄不需重建。
+        EnsureColumn("io_devices", "username", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn("io_devices", "password_encrypted", "TEXT NOT NULL DEFAULT ''");
 
         // 這兩個部分索引以 checked_at_utc 為條件，欄位剛補上時才建得起來；
         // 少了它們，抽驗進度查詢會退回整表掃描（見 AddSegmentCheckedAtV54 的說明）。
