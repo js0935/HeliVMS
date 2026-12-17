@@ -44,8 +44,11 @@ public sealed class ModbusIoRuleContractTests
         var source = SourceContract.Read(Monitor);
 
         Assert.Contains("IoRuleHost? _ruleHost", source);
-        Assert.Contains("FeedRuleEngine(", SourceContract.BodyOf(source, "ApplyDebounce"));
-        Assert.Contains("await _ruleHost.FeedAsync(id, active)", SourceContract.BodyOf(source, "FeedRuleEngine"));
+        var apply = SourceContract.BodyOf(source, "ApplyDebounce");
+        // 餵規則引擎的是原始物理位（引擎自己依接點極性反相）；傳 active 會讓常閉接點二次反相。
+        Assert.Contains("FeedRuleEngine(ch, physical)", apply);
+        Assert.DoesNotContain("FeedRuleEngine(ch, active)", apply);
+        Assert.Contains("await _ruleHost.FeedAsync(id, physicalOn)", SourceContract.BodyOf(source, "FeedRuleEngine"));
     }
 
     [Fact]
