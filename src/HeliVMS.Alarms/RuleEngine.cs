@@ -75,6 +75,22 @@ public sealed class RuleTimeBetweenPredicate
     public int EndHhmm { get; set; }
 }
 
+/// <summary>
+/// 每週排程（對齊 QCV8001 警報規則的 7x24 時段表，+0x108）：7 個 24-bit 遮罩，
+/// 索引 0＝週日 … 6＝週六，bit h＝該日 h 時（本機時間）。
+/// </summary>
+public sealed class RuleWeekSchedulePredicate
+{
+    public const int DayCount = 7;
+
+    public const int HoursPerDay = 24;
+
+    public const int FullDayMask = (1 << HoursPerDay) - 1;
+
+    [JsonPropertyName("hours")]
+    public int[]? Hours { get; set; }
+}
+
 /// <summary>規則條件樹（M62，§5.10）：葉 match、組合 all／any／not、窗 within／count、時段 timeBetween。</summary>
 public sealed class RuleExpressionNode
 {
@@ -98,6 +114,9 @@ public sealed class RuleExpressionNode
 
     [JsonPropertyName("timeBetween")]
     public RuleTimeBetweenPredicate? TimeBetween { get; set; }
+
+    [JsonPropertyName("weekSchedule")]
+    public RuleWeekSchedulePredicate? WeekSchedule { get; set; }
 
     public static RuleExpressionNode? Parse(string json)
         => string.IsNullOrWhiteSpace(json)
@@ -226,6 +245,11 @@ public sealed class RuleEvaluator
             return TimeBetweenHit(tb, evt);
         }
 
+        if (node.WeekSchedule is { } ws)
+        {
+            return WeekScheduleHit(ws, evt);
+        }
+
         return false;
     }
 
@@ -273,9 +297,7 @@ public sealed class RuleEvaluator
 
     private static bool TimeBetweenHit(RuleTimeBetweenPredicate tb, AlarmEventRecord evt)
     {
-        var local = evt.StartUtc.Kind == DateTimeKind.Unspecified
-            ? evt.StartUtc
-            : evt.StartUtc.ToLocalTime();
+        var local = LocalTime(evt);
         var hhmm = (local.Hour * 100) + local.Minute;
         var start = tb.StartHhmm;
         var end = tb.EndHhmm;
@@ -288,4 +310,29 @@ public sealed class RuleEvaluator
             ? hhmm >= start && hhmm < end
             : hhmm >= start || hhmm < end;
     }
+
+    private static bool WeekScheduleHit(RuleWeekSchedulePredicate ws, AlarmEventRecord evt)
+    {
+        if (ws.Hours is not { Length: RuleWeekSchedulePredicate.DayCount } hours)
+        {
+            return false;
+        }
+
+        foreach (var value in hours)
+        {
+            if (value < 0 || value > RuleWeekSchedulePredicate.FullDayMask)
+            {
+                return false;
+            }
+        }
+
+        var local = LocalTime(evt);
+        var mask = hours[(int)local.DayOfWeek];
+        return (mask & (1 << local.Hour)) != 0;
+    }
+
+    private static DateTime LocalTime(AlarmEventRecord evt) =>
+        evt.StartUtc.Kind == DateTimeKind.Unspecified
+            ? evt.StartUtc
+            : evt.StartUtc.ToLocalTime();
 }

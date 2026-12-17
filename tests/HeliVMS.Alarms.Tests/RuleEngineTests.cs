@@ -263,4 +263,74 @@ public class RuleEngineTests
         Assert.NotNull(reparsed.All[1].Within!.Match);
         Assert.Equal("motion", reparsed.All[1].Within!.Match!.EventType);
     }
+
+    private static AlarmEventRecord At(int year, int month, int day, int hour, string type = "motion", int channel = 1)
+        => new()
+        {
+            StartUtc = new DateTime(year, month, day, hour, 30, 0, DateTimeKind.Unspecified),
+            EventType = type,
+            ChannelId = channel,
+        };
+
+    [Fact]
+    public void 每週排程只會在勾選的星期與小時命中()
+    {
+        // 2026-01-04 是週日（QCV8001 的列 0）；遮罩只勾週日 10 時。
+        Assert.Equal(DayOfWeek.Sunday, new DateTime(2026, 1, 4).DayOfWeek);
+
+        var hours = new int[7];
+        hours[0] = 1 << 10;
+        var expr = RuleExpressionBuilder.BuildGroup(
+            [new RuleConditionForm("motion", 1)],
+            RuleMatchMode.All,
+            weekHours: hours);
+        var eval = new RuleEvaluator(new[] { Rule(1, "sunday 10", expr!) });
+
+        Assert.Single(eval.Feed(At(2026, 1, 4, 10)));
+        Assert.Empty(eval.Feed(At(2026, 1, 4, 11)));
+        Assert.Empty(eval.Feed(At(2026, 1, 5, 10)));
+    }
+
+    [Fact]
+    public void 每週排程與時段同時存在時兩者都要成立()
+    {
+        var hours = Enumerable.Repeat(1 << 9, 7).ToArray();
+        var expr = RuleExpressionBuilder.BuildGroup(
+            [new RuleConditionForm("motion", 1)],
+            RuleMatchMode.All,
+            timeStartHhmm: 800,
+            timeEndHhmm: 1800,
+            weekHours: hours);
+        var eval = new RuleEvaluator(new[] { Rule(1, "nine only", expr!) });
+
+        Assert.Single(eval.Feed(At(2026, 1, 5, 9)));
+        Assert.Empty(eval.Feed(At(2026, 1, 5, 10)));
+
+        var allDay = Enumerable.Repeat(RuleWeekSchedulePredicate.FullDayMask, 7).ToArray();
+        var dayExpr = RuleExpressionBuilder.BuildGroup(
+            [new RuleConditionForm("motion", 1)],
+            RuleMatchMode.All,
+            timeStartHhmm: 800,
+            timeEndHhmm: 1800,
+            weekHours: allDay);
+        var dayEval = new RuleEvaluator(new[] { Rule(2, "daytime", dayExpr!) });
+
+        Assert.Single(dayEval.Feed(At(2026, 1, 5, 10)));
+        Assert.Empty(dayEval.Feed(At(2026, 1, 5, 20)));
+    }
+
+    [Fact]
+    public void 每週排程的遮罩無效時不命中()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "short", """{"weekSchedule":{"hours":[1,0,0]}}"""),
+            Rule(2, "empty", """{"weekSchedule":{}}"""),
+            Rule(3, "negative", """{"weekSchedule":{"hours":[-1,0,0,0,0,0,0]}}"""),
+            Rule(4, "overflow", """{"weekSchedule":{"hours":[16777216,0,0,0,0,0,0]}}"""),
+        });
+
+        Assert.Empty(eval.Feed(At(2026, 1, 4, 0)));
+        Assert.Empty(eval.Feed(At(2026, 1, 4, 10)));
+    }
 }

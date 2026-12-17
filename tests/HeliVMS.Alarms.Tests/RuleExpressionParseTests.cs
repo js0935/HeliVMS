@@ -330,4 +330,144 @@ public class RuleExpressionParseTests
         Assert.True(badNotify);
         Assert.Null(badComment);
     }
+
+    [Fact]
+    public void 每週排程與條件能無損解回表單值()
+    {
+        var week = new[] { 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0 };
+
+        var json = RuleExpressionBuilder.BuildGroup(
+            [new RuleConditionForm("motion", 3)],
+            RuleMatchMode.All,
+            weekHours: week);
+
+        Assert.Equal(
+            """{"all":[{"weekSchedule":{"hours":[0,255,255,255,255,255,0]}},{"match":{"eventType":"motion","channelId":3}}]}""",
+            json);
+
+        var form = RuleExpressionBuilder.TryParseExpression(json);
+
+        Assert.NotNull(form);
+        Assert.True(form!.HasWeekSchedule);
+        Assert.Equal(week, form.WeekHours);
+        Assert.Equal(RuleMatchMode.All, form.Mode);
+        Assert.Single(form.Conditions);
+        Assert.Equal("motion", form.Conditions[0].EventType);
+        Assert.Equal(3, form.Conditions[0].ChannelId);
+        Assert.Null(form.TimeStartHhmm);
+    }
+
+    [Fact]
+    public void 每週排程與時段並存時正規形狀固定且能往返()
+    {
+        var week = new[] { 1 << 8, 0, 0, 0, 0, 0, 1 << 8 };
+
+        var anyJson = RuleExpressionBuilder.BuildGroup(
+        [
+            new RuleConditionForm("motion", 1),
+            new RuleConditionForm("tamper", 2),
+        ],
+            RuleMatchMode.Any,
+            timeStartHhmm: 800,
+            timeEndHhmm: 1800,
+            weekHours: week);
+
+        Assert.Equal(
+            """{"all":[{"weekSchedule":{"hours":[256,0,0,0,0,0,256]}},{"timeBetween":{"start":800,"end":1800}},{"any":[{"match":{"eventType":"motion","channelId":1}},{"match":{"eventType":"tamper","channelId":2}}]}]}""",
+            anyJson);
+
+        var anyForm = RuleExpressionBuilder.TryParseExpression(anyJson);
+        Assert.NotNull(anyForm);
+        Assert.Equal(RuleMatchMode.Any, anyForm!.Mode);
+        Assert.Equal(2, anyForm.Conditions.Count);
+        Assert.Equal(800, anyForm.TimeStartHhmm);
+        Assert.Equal(1800, anyForm.TimeEndHhmm);
+        Assert.Equal(week, anyForm.WeekHours);
+
+        var leafJson = RuleExpressionBuilder.BuildGroup(
+            [new RuleConditionForm("motion", 1)],
+            RuleMatchMode.All,
+            timeStartHhmm: 800,
+            timeEndHhmm: 1800,
+            weekHours: week);
+        Assert.Equal(
+            """{"all":[{"weekSchedule":{"hours":[256,0,0,0,0,0,256]}},{"timeBetween":{"start":800,"end":1800}},{"match":{"eventType":"motion","channelId":1}}]}""",
+            leafJson);
+
+        var leafForm = RuleExpressionBuilder.TryParseExpression(leafJson);
+        Assert.NotNull(leafForm);
+        Assert.Equal(RuleMatchMode.All, leafForm!.Mode);
+        Assert.Single(leafForm.Conditions);
+        Assert.Equal(800, leafForm.TimeStartHhmm);
+        Assert.Equal(1800, leafForm.TimeEndHhmm);
+        Assert.Equal(week, leafForm.WeekHours);
+    }
+
+    [Theory]
+    [InlineData("""{"all":[{"timeBetween":{"start":800,"end":1800}},{"weekSchedule":{"hours":[1,0,0,0,0,0,0]}},{"match":{"eventType":"motion"}}]}""")]
+    [InlineData("""{"weekSchedule":{"hours":[1,0,0,0,0,0,0]}}""")]
+    [InlineData("""{"all":[{"weekSchedule":{"hours":[1,0,0,0,0,0,0]}}]}""")]
+    [InlineData("""{"all":[{"weekSchedule":{"hours":[1,0,0,0,0,0,0]}},{"timeBetween":{"start":800,"end":1800}}]}""")]
+    [InlineData("""{"match":{"eventType":"motion"},"weekSchedule":{"hours":[1,0,0,0,0,0,0]}}""")]
+    public void 非正規順序的週排程形狀拒絕解回表單(string json)
+    {
+        Assert.Null(RuleExpressionBuilder.TryParseExpression(json));
+    }
+
+    [Fact]
+    public void 不合法的每週排程會被拒絕()
+    {
+        Assert.False(RuleExpressionBuilder.IsValidWeekSchedule(null));
+        Assert.False(RuleExpressionBuilder.IsValidWeekSchedule(new[] { 1, 0, 0, 0, 0, 0 }));
+        Assert.False(RuleExpressionBuilder.IsValidWeekSchedule(new[] { 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.False(RuleExpressionBuilder.IsValidWeekSchedule(new[] { 1 << 24, 0, 0, 0, 0, 0, 0 }));
+        Assert.False(RuleExpressionBuilder.IsValidWeekSchedule(new[] { -1, 0, 0, 0, 0, 0, 0 }));
+        Assert.True(RuleExpressionBuilder.IsValidWeekSchedule(new[] { 0, 0, 0, 0, 0, 0, 1 }));
+
+        Assert.Null(RuleExpressionBuilder.BuildGroup(
+            [new RuleConditionForm("motion")],
+            RuleMatchMode.All,
+            weekHours: new[] { 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.Null(RuleExpressionBuilder.BuildGroup(
+            [new RuleConditionForm("motion")],
+            RuleMatchMode.All,
+            weekHours: new[] { 1, 0, 0 }));
+    }
+
+    [Fact]
+    public void 每週排程的摘要會合併連續的星期與小時()
+    {
+        var full = RuleWeekSchedulePredicate.FullDayMask;
+
+        Assert.Equal(
+            "Sun-Sat 08-18",
+            RuleExpressionBuilder.DescribeWeekSchedule(Enumerable.Repeat(0x3FF00, 7).ToArray()));
+        Assert.Equal(
+            "Sun off, Mon-Fri 00-24, Sat off",
+            RuleExpressionBuilder.DescribeWeekSchedule(new[] { 0, full, full, full, full, full, 0 }));
+        Assert.Equal(
+            "Sun 00-02,22-24, Mon-Sat off",
+            RuleExpressionBuilder.DescribeWeekSchedule(
+                new[] { (1 << 22) | (1 << 23) | 1 | 2, 0, 0, 0, 0, 0, 0 }));
+        Assert.Equal(string.Empty, RuleExpressionBuilder.DescribeWeekSchedule(null));
+
+        var week = Enumerable.Repeat(0x3FF00, 7).ToArray();
+        Assert.Equal(
+            "Sun-Sat 08-18 motion @ch2",
+            RuleExpressionBuilder.DescribeExpression(RuleExpressionBuilder.BuildGroup(
+                [new RuleConditionForm("motion", 2)],
+                RuleMatchMode.All,
+                weekHours: week)));
+        Assert.Equal(
+            "Sun-Sat 08-18 08:00-18:00 (motion @ch1 AND tamper @ch2)",
+            RuleExpressionBuilder.DescribeExpression(RuleExpressionBuilder.BuildGroup(
+            [
+                new RuleConditionForm("motion", 1),
+                new RuleConditionForm("tamper", 2),
+            ],
+                RuleMatchMode.All,
+                timeStartHhmm: 800,
+                timeEndHhmm: 1800,
+                weekHours: week)));
+    }
 }

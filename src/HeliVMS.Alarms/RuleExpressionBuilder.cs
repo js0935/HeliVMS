@@ -61,22 +61,38 @@ public static class RuleExpressionBuilder
             timeEndHhmm);
 
     /// <summary>
-    /// 組出多條件 JSON（全部／任一，可帶時段）；空清單或任一條件缺事件類型時回 null。
+    /// 組出多條件 JSON（全部／任一，可帶時段與每週排程）；空清單、任一條件缺事件類型或
+    /// 週排程遮罩不合法時回 null。
     /// </summary>
     /// <remarks>
     /// 正規形狀是穩定的：單一條件一律收斂成葉節點；多條件全部符合是
-    /// <c>all[葉...]</c>（有時段時把 <c>timeBetween</c> 插在最前）；多條件任一符合是
-    /// <c>any[葉...]</c>（有時段時是 <c>all[timeBetween, any[...]]</c>）。
+    /// <c>all[葉...]</c>；多條件任一符合是 <c>any[葉...]</c>。閘門一律排在主體前面，
+    /// 順序固定為 <c>weekSchedule</c> → <c>timeBetween</c>：有時段時是
+    /// <c>all[timeBetween, 葉...]</c> 或 <c>all[timeBetween, any[...]]</c>；
+    /// 有週排程時是 <c>all[weekSchedule, timeBetween?, 葉...]</c> 或
+    /// <c>all[weekSchedule, timeBetween?, any[...]]</c>。沒有週排程時產生的 JSON 與舊版相同。
     /// </remarks>
     public static string? BuildGroup(
         IReadOnlyList<RuleConditionForm>? conditions,
         RuleMatchMode mode = RuleMatchMode.All,
         int? timeStartHhmm = null,
-        int? timeEndHhmm = null)
+        int? timeEndHhmm = null,
+        IReadOnlyList<int>? weekHours = null)
     {
         if (conditions is null || conditions.Count == 0)
         {
             return null;
+        }
+
+        int[]? week = null;
+        if (weekHours is not null)
+        {
+            if (!IsValidWeekSchedule(weekHours))
+            {
+                return null;
+            }
+
+            week = weekHours.ToArray();
         }
 
         var leaves = new List<RuleExpressionNode>(conditions.Count);
@@ -111,40 +127,71 @@ public static class RuleExpressionBuilder
             }
         }
 
-        var time = timeStartHhmm is int start && timeEndHhmm is int end
-            ? new RuleExpressionNode
+        var gates = new List<RuleExpressionNode>(2);
+        if (week is not null)
+        {
+            gates.Add(new RuleExpressionNode
+            {
+                WeekSchedule = new RuleWeekSchedulePredicate { Hours = week },
+            });
+        }
+
+        if (timeStartHhmm is int start && timeEndHhmm is int end)
+        {
+            gates.Add(new RuleExpressionNode
             {
                 TimeBetween = new RuleTimeBetweenPredicate { StartHhmm = start, EndHhmm = end },
-            }
-            : null;
+            });
+        }
 
         RuleExpressionNode expression;
         if (leaves.Count == 1)
         {
-            expression = time is null
+            expression = gates.Count == 0
                 ? leaves[0]
-                : new RuleExpressionNode { All = [time, leaves[0]] };
+                : new RuleExpressionNode { All = [.. gates, leaves[0]] };
         }
         else if (mode == RuleMatchMode.Any)
         {
             var any = new RuleExpressionNode { Any = leaves };
-            expression = time is null
+            expression = gates.Count == 0
                 ? any
-                : new RuleExpressionNode { All = [time, any] };
+                : new RuleExpressionNode { All = [.. gates, any] };
         }
         else
         {
-            var all = new List<RuleExpressionNode>();
-            if (time is not null)
-            {
-                all.Add(time);
-            }
-
-            all.AddRange(leaves);
-            expression = new RuleExpressionNode { All = all };
+            expression = new RuleExpressionNode { All = [.. gates, .. leaves] };
         }
 
         return expression.ToJson();
+    }
+
+    /// <summary>
+    /// 每週排程遮罩是否合法：必須 7 天、每天 0..0xFFFFFF、且至少勾一個小時。
+    /// </summary>
+    /// <remarks>
+    /// 全 0 的遮罩會讓規則永遠不命中；介面要在儲存前擋下，執行期也要 fail-closed，
+    /// 不讓操作員以為規則建好了卻一輩子無聲。
+    /// </remarks>
+    public static bool IsValidWeekSchedule(IReadOnlyList<int>? hours)
+    {
+        if (hours is null || hours.Count != RuleWeekSchedulePredicate.DayCount)
+        {
+            return false;
+        }
+
+        var any = 0;
+        foreach (var mask in hours)
+        {
+            if (mask < 0 || mask > RuleWeekSchedulePredicate.FullDayMask)
+            {
+                return false;
+            }
+
+            any |= mask;
+        }
+
+        return any != 0;
     }
 
     /// <summary>
@@ -237,7 +284,8 @@ public static class RuleExpressionBuilder
         IReadOnlyList<RuleConditionForm> Conditions,
         RuleMatchMode Mode,
         int? TimeStartHhmm,
-        int? TimeEndHhmm)
+        int? TimeEndHhmm,
+        int[]? WeekHours = null)
     {
         public string EventType => Conditions.Count > 0 ? Conditions[0].EventType : string.Empty;
 
@@ -246,6 +294,8 @@ public static class RuleExpressionBuilder
         public int? CountAtLeast => Conditions.Count > 0 ? Conditions[0].CountAtLeast : null;
 
         public int? CountSeconds => Conditions.Count > 0 ? Conditions[0].CountSeconds : null;
+
+        public bool HasWeekSchedule => WeekHours is not null;
     }
 
     /// <summary>
@@ -254,8 +304,10 @@ public static class RuleExpressionBuilder
     /// <remarks>
     /// 只認得 <see cref="BuildGroup"/> 會產生的形狀：單一葉節點、all[葉...]、
     /// any[葉...]、all[timeBetween, 葉...]、all[timeBetween, any[葉...]]（含舊的
-    /// all[timeBetween, 主條件]）。其餘（not／within／巢狀組合、單葉 any）是進階模式的手寫
-    /// JSON，硬解回表單會把規則改壞——寧可讓操作員在進階模式裡看到原始 JSON。
+    /// all[timeBetween, 主條件]），以及閘門在前的 all[weekSchedule, timeBetween?, 葉...]／
+    /// all[weekSchedule, timeBetween?, any[葉...]]。其餘（not／within／巢狀組合、單葉 any、
+    /// 週排程排在時段之後、只有閘門沒有主體）是進階模式的手寫 JSON，硬解回表單會把規則
+    /// 改壞——寧可讓操作員在進階模式裡看到原始 JSON。
     /// </remarks>
     public static RuleFormValues? TryParseExpression(string? json)
     {
@@ -299,29 +351,47 @@ public static class RuleExpressionBuilder
             return null;
         }
 
-        // 形狀三／四／舊形狀：all[timeBetween, ...]。
-        if (OnlyTimeBetween(allList[0]) && allList[0].TimeBetween is { } between)
+        // 形狀三／四／舊形狀：all[weekSchedule?, timeBetween?, ...]（閘門順序固定）。
+        var rest = allList;
+        int[]? weekHours = null;
+        if (OnlyWeekSchedule(rest[0]) && rest[0].WeekSchedule is { } week)
         {
-            var rest = allList.Skip(1).ToList();
-            if (rest.Count == 1 && OnlyAny(rest[0]) && rest[0].Any is { Count: >= 2 } anyUnderTime)
+            if (!IsValidWeekSchedule(week.Hours))
             {
-                var anyWithTime = ParseLeaves(anyUnderTime);
-                return anyWithTime is null
-                    ? null
-                    : new RuleFormValues(anyWithTime, RuleMatchMode.Any, between.StartHhmm, between.EndHhmm);
+                return null;
             }
 
-            var allWithTime = ParseLeaves(rest);
-            return allWithTime is null
-                ? null
-                : new RuleFormValues(allWithTime, RuleMatchMode.All, between.StartHhmm, between.EndHhmm);
+            weekHours = week.Hours!.ToArray();
+            rest = rest.Skip(1).ToList();
         }
 
-        // 形狀五：all[葉, 葉, ...]（至少兩個葉）。
-        var allConditions = ParseLeaves(allList);
+        int? timeStart = null;
+        int? timeEnd = null;
+        if (rest.Count > 0 && OnlyTimeBetween(rest[0]) && rest[0].TimeBetween is { } between)
+        {
+            timeStart = between.StartHhmm;
+            timeEnd = between.EndHhmm;
+            rest = rest.Skip(1).ToList();
+        }
+
+        if (rest.Count == 0)
+        {
+            return null;
+        }
+
+        if (rest.Count == 1 && OnlyAny(rest[0]) && rest[0].Any is { Count: >= 2 } anyUnderGate)
+        {
+            var anyWithGate = ParseLeaves(anyUnderGate);
+            return anyWithGate is null
+                ? null
+                : new RuleFormValues(anyWithGate, RuleMatchMode.Any, timeStart, timeEnd, weekHours);
+        }
+
+        // 形狀五：all[閘門..., 葉, 葉, ...]（至少一個葉）。
+        var allConditions = ParseLeaves(rest);
         return allConditions is null
             ? null
-            : new RuleFormValues(allConditions, RuleMatchMode.All, null, null);
+            : new RuleFormValues(allConditions, RuleMatchMode.All, timeStart, timeEnd, weekHours);
     }
 
     private static List<RuleConditionForm>? ParseLeaves(IEnumerable<RuleExpressionNode> nodes)
@@ -346,14 +416,14 @@ public static class RuleExpressionBuilder
     {
         if (node.Match is { } match && !string.IsNullOrWhiteSpace(match.EventType)
             && node.Count is null && node.TimeBetween is null && node.All is null
-            && node.Any is null && node.Not is null && node.Within is null)
+            && node.Any is null && node.Not is null && node.Within is null && node.WeekSchedule is null)
         {
             return new RuleConditionForm(match.EventType!, match.ChannelId);
         }
 
         if (node.Count is { } count && !string.IsNullOrWhiteSpace(count.Match?.EventType)
             && node.Match is null && node.TimeBetween is null && node.All is null
-            && node.Any is null && node.Not is null && node.Within is null)
+            && node.Any is null && node.Not is null && node.Within is null && node.WeekSchedule is null)
         {
             return new RuleConditionForm(count.Match!.EventType!, count.Match.ChannelId, count.AtLeast, count.Seconds);
         }
@@ -361,20 +431,25 @@ public static class RuleExpressionBuilder
         return null;
     }
 
+    private static bool OnlyWeekSchedule(RuleExpressionNode node) =>
+        node.WeekSchedule is not null
+        && node.Match is null && node.Count is null && node.All is null
+        && node.Any is null && node.Not is null && node.Within is null && node.TimeBetween is null;
+
     private static bool OnlyTimeBetween(RuleExpressionNode node) =>
         node.TimeBetween is not null
         && node.Match is null && node.Count is null && node.All is null
-        && node.Any is null && node.Not is null && node.Within is null;
+        && node.Any is null && node.Not is null && node.Within is null && node.WeekSchedule is null;
 
     private static bool OnlyAny(RuleExpressionNode node) =>
         node.Any is not null
         && node.Match is null && node.Count is null && node.All is null
-        && node.Not is null && node.Within is null && node.TimeBetween is null;
+        && node.Not is null && node.Within is null && node.TimeBetween is null && node.WeekSchedule is null;
 
     private static bool OnlyAll(RuleExpressionNode node) =>
         node.All is not null
         && node.Match is null && node.Count is null && node.Any is null
-        && node.Not is null && node.Within is null && node.TimeBetween is null;
+        && node.Not is null && node.Within is null && node.TimeBetween is null && node.WeekSchedule is null;
 
     /// <summary>動作 JSON 解回表單值（severity／tag／notify／comment）；空字串或解析失敗＝預設值。</summary>
     public static (string? Severity, string? Tag, bool Notify, string? Comment) TryParseActions(string? json)
@@ -437,19 +512,103 @@ public static class RuleExpressionBuilder
             .Select(c => Describe(c.EventType, c.ChannelId, c.CountAtLeast, c.CountSeconds))
             .ToList();
         var body = string.Join(form.Mode == RuleMatchMode.Any ? " OR " : " AND ", parts);
+        var gates = new List<string>();
+        if (form.WeekHours is not null)
+        {
+            gates.Add(DescribeWeekSchedule(form.WeekHours));
+        }
+
         if (form.TimeStartHhmm is int start && form.TimeEndHhmm is int end)
         {
-            var time = string.Format(
+            gates.Add(string.Format(
                 CultureInfo.InvariantCulture,
                 "{0:00}:{1:00}-{2:00}:{3:00}",
                 start / 100,
                 start % 100,
                 end / 100,
-                end % 100);
-            return parts.Count == 1 ? $"{time} {body}" : $"{time} ({body})";
+                end % 100));
         }
 
-        return body;
+        if (gates.Count == 0)
+        {
+            return body;
+        }
+
+        var gateText = string.Join(" ", gates);
+        return parts.Count == 1 ? $"{gateText} {body}" : $"{gateText} ({body})";
+    }
+
+    private static readonly string[] WeekDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+    /// <summary>
+    /// 每週排程遮罩的可讀摘要（連續同內容的星期合併、連續小時合併成 HH-HH，結束為下一個整點）。
+    /// </summary>
+    /// <remarks>
+    /// 例：每天 08..17 時＝<c>Sun-Sat 08-18</c>；週一至週五 00..23 時、週六日關閉＝
+    /// <c>Sun off, Mon-Fri 00-24, Sat off</c>。格式與 <see cref="BuildGroup"/> 的遮罩佈局一致
+    /// （索引 0＝週日，bit h＝h 時）。
+    /// </remarks>
+    public static string DescribeWeekSchedule(int[]? hours)
+    {
+        if (hours is null || hours.Length != RuleWeekSchedulePredicate.DayCount)
+        {
+            return string.Empty;
+        }
+
+        var perDay = new string[RuleWeekSchedulePredicate.DayCount];
+        for (var day = 0; day < perDay.Length; day++)
+        {
+            perDay[day] = DescribeDayHours(hours[day]);
+        }
+
+        var groups = new List<string>();
+        var index = 0;
+        while (index < perDay.Length)
+        {
+            var last = index;
+            while (last + 1 < perDay.Length && string.Equals(perDay[last + 1], perDay[index], StringComparison.Ordinal))
+            {
+                last++;
+            }
+
+            var dayText = index == last
+                ? WeekDayNames[index]
+                : $"{WeekDayNames[index]}-{WeekDayNames[last]}";
+            groups.Add($"{dayText} {perDay[index]}");
+            index = last + 1;
+        }
+
+        return string.Join(", ", groups);
+    }
+
+    private static string DescribeDayHours(int mask)
+    {
+        mask &= RuleWeekSchedulePredicate.FullDayMask;
+        if (mask == 0)
+        {
+            return "off";
+        }
+
+        var ranges = new List<string>();
+        var hour = 0;
+        while (hour < RuleWeekSchedulePredicate.HoursPerDay)
+        {
+            if ((mask & (1 << hour)) == 0)
+            {
+                hour++;
+                continue;
+            }
+
+            var start = hour;
+            while (hour < RuleWeekSchedulePredicate.HoursPerDay && (mask & (1 << hour)) != 0)
+            {
+                hour++;
+            }
+
+            ranges.Add(string.Format(CultureInfo.InvariantCulture, "{0:00}-{1:00}", start, hour));
+        }
+
+        return string.Join(",", ranges);
     }
 
     /// <summary>
