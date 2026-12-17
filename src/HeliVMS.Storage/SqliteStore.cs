@@ -511,6 +511,7 @@ public sealed class SqliteStore : IDisposable
                 direction      TEXT    NOT NULL CHECK (direction IN ('DI', 'DO')),
                 io_index       INTEGER NOT NULL,
                 name           TEXT    NOT NULL,
+                comment        TEXT    NOT NULL DEFAULT '',
                 enabled        INTEGER NOT NULL DEFAULT 1,
                 debounce_ms    INTEGER NOT NULL DEFAULT 200,
                 polarity       INTEGER NOT NULL DEFAULT 0,
@@ -911,6 +912,7 @@ public sealed class SqliteStore : IDisposable
                 kind         TEXT    NOT NULL,
                 number       INTEGER NOT NULL,
                 name         TEXT    NOT NULL,
+                comment      TEXT    NOT NULL DEFAULT '',
                 polarity     TEXT    NOT NULL DEFAULT 'normally_open',
                 debounce_ms  INTEGER NOT NULL DEFAULT 0,
                 enabled      INTEGER NOT NULL DEFAULT 1,
@@ -1097,6 +1099,10 @@ public sealed class SqliteStore : IDisposable
         EnsureColumn("io_ports", "terminal_token", "TEXT");
         // Modbus 通道對應的接點（接點統一登記在 io_ports，Modbus 與攝影機端子共用規則引擎）。
         EnsureColumn("io_ports", "io_channel_id", "INTEGER");
+        // 接點的備註（對齊 QCV8001 Sensor／Relay 清單的 Comment 欄）。舊庫補欄不需重建，
+        // 由 IoPortMirror.Sync 從 io_channels.comment 同步到 io_ports.comment。
+        EnsureColumn("io_channels", "comment", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn("io_ports", "comment", "TEXT NOT NULL DEFAULT ''");
 
         // 這兩個部分索引以 checked_at_utc 為條件，欄位剛補上時才建得起來；
         // 少了它們，抽驗進度查詢會退回整表掃描（見 AddSegmentCheckedAtV54 的說明）。

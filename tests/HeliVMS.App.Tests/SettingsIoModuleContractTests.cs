@@ -294,6 +294,46 @@ public sealed class SettingsIoModuleContractTests
     }
 
     [Fact]
+    public void IO頁可以編輯Comment且電位標籤依方向切換()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        // QCV8001 的 Sensor／Relay 清單都有 Comment 欄與電位（低／高）欄；
+        // 少了這兩個欄位，操作員只能把備註塞進名稱，也分不清 NC 在 DI 是觸發電位、在 DO 是初始狀態。
+        Assert.Contains("x:Name=\"IoColComment\"", xaml);
+        Assert.Contains("x:Name=\"IoColPolarity\"", xaml);
+        Assert.Contains("x:Name=\"IoCommentBox\"", xaml);
+        Assert.Contains("x:Name=\"IoAddCommentBox\"", xaml);
+
+        var apply = SourceContract.BodyOf(code, "ApplyI18n");
+        Assert.Contains("IoCommentLabel.Text = Localizer.T(\"Settings.IoCommentLabel\")", apply);
+        Assert.Contains("IoColComment.Header = Localizer.T(\"Settings.IoColComment\")", apply);
+
+        // 新增與修改都要把 Comment 送進資料層（只改畫面不存＝重新整理就消失）。
+        var add = SourceContract.BodyOf(code, "OnIoAddChannelClicked");
+        Assert.Contains("IoAddCommentBox.Text", add);
+        var applyChannel = SourceContract.BodyOf(code, "OnIoApplyChannelClicked");
+        Assert.Contains("IoCommentBox.Text", applyChannel);
+        Assert.Contains("_ports.UpdatePort(portId, name, polarity, debounce, comment)", applyChannel);
+        Assert.Contains("_io.UpdateChannel(row.Id, name, debounce, IoNcBox.IsChecked == true, cameraId, comment, \"settings\")", applyChannel);
+
+        // 選取列要帶回 Comment 與布林極性（不是靠 "NC" 字串反推）。
+        var selected = SourceContract.BodyOf(code, "OnIoChannelSelectionChanged");
+        Assert.Contains("IoCommentBox.Text = row.Comment", selected);
+        Assert.Contains("IoNcBox.IsChecked = row.Polarity", selected);
+
+        // 只有一個極性欄位：DI 是低電位觸發（NC），DO 是 Normal State 高（NC）。
+        var label = SourceContract.BodyOf(code, "UpdateIoPolarityLabel");
+        Assert.Contains("Settings.IoPolarityDo", label);
+        Assert.Contains("Settings.IoPolarityDi", label);
+        var reload = SourceContract.BodyOf(code, "ReloadIoChannels");
+        Assert.Contains("IoPolarityLabel(", reload);
+        Assert.Contains("ch.Comment", reload);
+        Assert.Contains("port.Comment", reload);
+    }
+
+    [Fact]
     public void IO頁新增的字串三語齊備()
     {
         string[] keys =
@@ -345,6 +385,15 @@ public sealed class SettingsIoModuleContractTests
             "Settings.IoSourceKindModule",
             "Settings.IoNoContacts",
             "Settings.IoIndexLocked",
+            "Settings.IoColComment",
+            "Settings.IoColPolarity",
+            "Settings.IoCommentLabel",
+            "Settings.IoCommentTip",
+            "Settings.IoPolarityDi",
+            "Settings.IoPolarityDo",
+            "Settings.IoPolarityHigh",
+            "Settings.IoPolarityLow",
+            "Settings.IoPolarityNcFormat",
         ];
 
         // 不靠 I18n.Get 的繁中 fallback：那會讓「英文缺鍵」看起來有翻譯。

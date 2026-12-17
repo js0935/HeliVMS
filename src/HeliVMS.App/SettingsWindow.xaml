@@ -1381,8 +1381,9 @@
                                     <GridViewColumn x:Name="IoColSourceKind" Header="" Width="52" DisplayMemberBinding="{Binding SourceKindLabel}"/>
                                     <GridViewColumn x:Name="IoColSource" Header="" Width="104" DisplayMemberBinding="{Binding SourceLabel}"/>
                                     <GridViewColumn x:Name="IoColChannelName" Header="" Width="112" DisplayMemberBinding="{Binding Name}"/>
+                                    <GridViewColumn x:Name="IoColComment" Header="" Width="140" DisplayMemberBinding="{Binding Comment}"/>
                                     <GridViewColumn x:Name="IoColState" Header="" Width="52" DisplayMemberBinding="{Binding StateLabel}"/>
-                                    <GridViewColumn Header="NC" Width="36" DisplayMemberBinding="{Binding NcLabel}"/>
+                                    <GridViewColumn x:Name="IoColPolarity" Header="" Width="76" DisplayMemberBinding="{Binding PolarityLabel}"/>
                                     <GridViewColumn x:Name="IoColDebounce" Header="" Width="52" DisplayMemberBinding="{Binding DebounceMs}"/>
                                     <GridViewColumn x:Name="IoColCamera" Header="" Width="104" DisplayMemberBinding="{Binding CameraLabel}"/>
                                     <GridViewColumn x:Name="IoColChannelEnabled" Header="" Width="44" DisplayMemberBinding="{Binding EnabledLabel}"/>
@@ -1400,6 +1401,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -1437,6 +1439,13 @@
                                       AutomationProperties.AutomationId="IoNcBox"
                                       Content="" Foreground="White" VerticalAlignment="Center"
                                       HorizontalAlignment="Left" Margin="0,0,0,10"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" x:Name="IoCommentLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="IoCommentBox"
+                                     AutomationProperties.AutomationId="IoCommentBox"
+                                     Width="320" HorizontalAlignment="Left" ToolTip=""
+                                     Padding="8,4" Margin="0,0,0,10"/>
                         </Grid>
 
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -1491,13 +1500,15 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" x:Name="IoChannelDirLabel" Text=""
                                            Style="{StaticResource Set.RowLabel}"/>
                                 <ComboBox Grid.Row="0" Grid.Column="1" x:Name="IoDirCombo"
                                           AutomationProperties.AutomationId="IoDirCombo" Width="90"
-                                          HorizontalAlignment="Left" SelectedIndex="0" Margin="0,0,0,12">
+                                          HorizontalAlignment="Left" SelectedIndex="0" Margin="0,0,0,12"
+                                          SelectionChanged="OnIoAddDirectionChanged">
                                     <ComboBoxItem Content="DI"/>
                                     <ComboBoxItem Content="DO"/>
                                 </ComboBox>
@@ -1537,6 +1548,12 @@
                                         AutomationProperties.AutomationId="IoAddChannelButton" ToolTip=""
                                         Content="" Click="OnIoAddChannelClicked" HorizontalAlignment="Left"
                                         Style="{StaticResource Set.PrimaryButton}"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" x:Name="IoAddCommentLabel" Text=""
+                                           Style="{StaticResource Set.RowLabel}"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" x:Name="IoAddCommentBox"
+                                         AutomationProperties.AutomationId="IoAddCommentBox"
+                                         Width="320" HorizontalAlignment="Left" ToolTip=""/>
                             </Grid>
                             <TextBlock x:Name="IoChannelHint" Text=""
                                        Style="{StaticResource Set.Hint}" Margin="0,14,0,0" TextWrapping="Wrap"/>

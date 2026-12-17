@@ -37,7 +37,7 @@ public static class IoPortMirror
             seen.Add(ch.Id);
             var kind = ch.Direction == "DO" ? IoPortKind.Do : IoPortKind.Di;
             var polarity = ch.Polarity ? IoPolarity.NormallyClosed : IoPolarity.NormallyOpen;
-            ports.EnsureForIoChannel(ch.CameraId ?? 0, ch.Id, kind, ch.IoIndex + 1, ch.Name, polarity, ch.DebounceMs);
+            ports.EnsureForIoChannel(ch.CameraId ?? 0, ch.Id, kind, ch.IoIndex + 1, ch.Name, polarity, ch.DebounceMs, ch.Comment);
             touched++;
         }
 

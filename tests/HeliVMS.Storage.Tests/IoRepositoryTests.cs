@@ -143,6 +143,32 @@ public class IoRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void Comment會儲存並鏡射到接點()
+    {
+        // QCV8001 的 Sensor／Relay 每槽都有 Comment；HeliVMS 原本只有名稱，
+        // 操作員無處寫「這條線接到哪個端子台」。Comment 存在 io_channels 與 io_ports 兩張表，
+        // 由 IoPortMirror.Sync 同步；只寫其中一張，規則與地圖看到的會是不同文字。
+        var devId = _repo.AddDevice("門禁模組", "127.0.0.1");
+        var chId = _repo.AddChannel(devId, "DI", 0, "大門", comment: " 入口磁簧 ");
+        Assert.Equal("入口磁簧", _repo.GetChannel(chId)!.Comment);
+
+        var ports = new IoPortRepository(_store);
+        IoPortMirror.Sync(_repo, ports);
+        Assert.Equal("入口磁簧", ports.FindByIoChannel(chId)!.Comment);
+
+        Assert.True(_repo.UpdateChannel(chId, "大門", 200, polarity: false, cameraId: null, comment: "一樓出入口"));
+        IoPortMirror.Sync(_repo, ports);
+        Assert.Equal("一樓出入口", _repo.GetChannel(chId)!.Comment);
+        Assert.Equal("一樓出入口", ports.FindByIoChannel(chId)!.Comment);
+
+        // 攝影機端子接點沒有 io_channels 可鏡射，直接改 io_ports 的備註。
+        var portId = ports.Add(1, IoPortKind.Do, 5, "繼電器", IoPolarity.NormallyOpen, comment: "原始");
+        Assert.Equal("原始", ports.Get(portId)!.Comment);
+        Assert.True(ports.UpdatePort(portId, "繼電器", IoPolarity.NormallyOpen, 0, "改過"));
+        Assert.Equal("改過", ports.Get(portId)!.Comment);
+    }
+
+    [Fact]
     public void UpdateChannel_不存在的通道回false而且不寫稽核()
     {
         var audit = new AuditLogRepository(_store);

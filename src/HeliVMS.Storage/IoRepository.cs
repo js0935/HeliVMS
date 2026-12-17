@@ -24,7 +24,8 @@ public sealed record IoChannel(
     int DebounceMs,
     bool Polarity,
     int? CameraId,
-    string AlarmPriority);
+    string AlarmPriority,
+    string Comment = "");
 
 /// <summary>
 /// 警報 IO（§16.2）存取：網路 IO 模組與 DI/DO 通道的 CRUD。
@@ -139,13 +140,14 @@ public sealed class IoRepository
         int debounceMs = 200,
         bool polarity = false,
         int? cameraId = null,
+        string comment = "",
         string alarmPriority = "normal",
         string? actor = null)
     {
         var id = _store.Query(
             """
-            INSERT INTO io_channels (device_id, direction, io_index, name, enabled, debounce_ms, polarity, camera_id, alarm_priority)
-            VALUES ($d, $dir, $i, $n, 1, $db, $pol, $cam, $prio);
+            INSERT INTO io_channels (device_id, direction, io_index, name, comment, enabled, debounce_ms, polarity, camera_id, alarm_priority)
+            VALUES ($d, $dir, $i, $n, $cmt, 1, $db, $pol, $cam, $prio);
             SELECT last_insert_rowid();
             """,
             static r =>
@@ -159,6 +161,7 @@ public sealed class IoRepository
                 cmd.Parameters.AddWithValue("$dir", direction);
                 cmd.Parameters.AddWithValue("$i", ioIndex);
                 cmd.Parameters.AddWithValue("$n", name);
+                cmd.Parameters.AddWithValue("$cmt", NormalizeComment(comment));
                 cmd.Parameters.AddWithValue("$db", debounceMs);
                 cmd.Parameters.AddWithValue("$pol", polarity ? 1 : 0);
                 cmd.Parameters.AddWithValue("$cam", (object?)cameraId ?? DBNull.Value);
@@ -195,7 +198,7 @@ public sealed class IoRepository
         var sql = where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where);
         return _store.Query(
             $"""
-            SELECT id, device_id, direction, io_index, name, enabled, debounce_ms, polarity, camera_id, alarm_priority
+            SELECT id, device_id, direction, io_index, name, enabled, debounce_ms, polarity, camera_id, alarm_priority, comment
             FROM io_channels{sql}
             ORDER BY device_id, io_index;
             """,
@@ -217,7 +220,7 @@ public sealed class IoRepository
     {
         return _store.Query(
             """
-            SELECT id, device_id, direction, io_index, name, enabled, debounce_ms, polarity, camera_id, alarm_priority
+            SELECT id, device_id, direction, io_index, name, enabled, debounce_ms, polarity, camera_id, alarm_priority, comment
             FROM io_channels WHERE id = $id;
             """,
             static r => r.Read() ? ReadChannel(r) : null,
@@ -252,12 +255,12 @@ public sealed class IoRepository
     /// io_ports 的名稱與極性由 <c>IoPortMirror.Sync</c> 在下一次 RefreshAndStart 跟上。
     /// 啟用／停用走 <see cref="SetChannelEnabled"/>（表單裡沒有這個欄位，不能被更新蓋掉）。
     /// </remarks>
-    public bool UpdateChannel(int id, string name, int debounceMs, bool polarity, int? cameraId, string? actor = null)
+    public bool UpdateChannel(int id, string name, int debounceMs, bool polarity, int? cameraId, string comment = "", string? actor = null)
     {
         var affected = _store.Query(
             """
             UPDATE io_channels
-            SET name = $n, debounce_ms = $db, polarity = $pol, camera_id = $cam
+            SET name = $n, debounce_ms = $db, polarity = $pol, camera_id = $cam, comment = $cmt
             WHERE id = $id;
             SELECT changes();
             """,
@@ -269,6 +272,7 @@ public sealed class IoRepository
                 cmd.Parameters.AddWithValue("$db", debounceMs);
                 cmd.Parameters.AddWithValue("$pol", polarity ? 1 : 0);
                 cmd.Parameters.AddWithValue("$cam", (object?)cameraId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$cmt", NormalizeComment(comment));
             });
 
         if (affected > 0)
@@ -307,6 +311,8 @@ public sealed class IoRepository
             r.GetInt32(6) != 0,
             r.GetInt32(7));
 
+    private static string NormalizeComment(string? comment) => comment?.Trim() ?? string.Empty;
+
     private static IoChannel ReadChannel(SqliteDataReader r)
     {
         var cam = r.IsDBNull(8) ? (int?)null : r.GetInt32(8);
@@ -320,6 +326,7 @@ public sealed class IoRepository
             r.GetInt32(6),
             r.GetInt32(7) != 0,
             cam,
-            r.GetString(9));
+            r.GetString(9),
+            r.IsDBNull(10) ? string.Empty : r.GetString(10));
     }
 }

@@ -86,12 +86,14 @@ public partial class SettingsWindow : Window
         int IoIndex,
         string Name,
         string EnabledLabel,
-        string NcLabel,
+        bool Polarity,
+        string PolarityLabel,
         int DebounceMs,
         string CameraLabel,
         string StateLabel,
         string? TerminalToken,
-        int? CameraVideoChannelId = null);
+        int? CameraVideoChannelId = null,
+        string Comment = "");
 
     /// <summary>
     /// 攝影機乾接點端子列（設定中心 IO 頁）：設備上實際存在的一個 DI 或 DO 端子，
@@ -863,13 +865,17 @@ public partial class SettingsWindow : Window
         IoChannelNameBox.ToolTip = Localizer.T("Settings.IoChannelNameTip");
         IoChannelDebounceLabel.Text = Localizer.T("Settings.IoChannelDebounceLabel");
         IoDebounceBox.ToolTip = Localizer.T("Settings.IoDebounceTip");
-        IoNcBox.Content = Localizer.T("Settings.IoNc");
+        UpdateIoPolarityLabel(IoNcBox, IoContactDirection ?? "DI");
+        IoCommentLabel.Text = Localizer.T("Settings.IoCommentLabel");
+        IoCommentBox.ToolTip = Localizer.T("Settings.IoCommentTip");
         IoChannelCameraLabel.Text = Localizer.T("Settings.IoChannelCameraLabel");
         IoCameraCombo.ToolTip = Localizer.T("Settings.IoCameraTip");
         IoAddChannelButton.Content = Localizer.T("Settings.IoAddChannel");
         IoAddChannelButton.ToolTip = Localizer.T("Settings.IoAddChannelTip");
         IoChannelHint.Text = Localizer.T("Settings.IoChannelHint");
         IoColChannelName.Header = Localizer.T("Settings.IoColChannelName");
+        IoColComment.Header = Localizer.T("Settings.IoColComment");
+        IoColPolarity.Header = Localizer.T("Settings.IoColPolarity");
         IoColIndex.Header = Localizer.T("Settings.IoColIndex");
         IoColChannelEnabled.Header = Localizer.T("Settings.IoColChannelEnabled");
         IoColDebounce.Header = Localizer.T("Settings.IoColDebounce");
@@ -895,7 +901,9 @@ public partial class SettingsWindow : Window
         IoAddNameBox.ToolTip = Localizer.T("Settings.IoChannelNameTip");
         IoAddDebounceLabel.Text = Localizer.T("Settings.IoChannelDebounceLabel");
         IoAddDebounceBox.ToolTip = Localizer.T("Settings.IoDebounceTip");
-        IoAddNcBox.Content = Localizer.T("Settings.IoNc");
+        UpdateIoPolarityLabel(IoAddNcBox, IoAddDirection);
+        IoAddCommentLabel.Text = Localizer.T("Settings.IoCommentLabel");
+        IoAddCommentBox.ToolTip = Localizer.T("Settings.IoCommentTip");
         IoAddCameraLabel.Text = Localizer.T("Settings.IoChannelCameraLabel");
         IoAddCameraCombo.ToolTip = Localizer.T("Settings.IoCameraTip");
         IoCamHeading.Text = Localizer.T("Settings.IoCamHeading");
@@ -2158,8 +2166,10 @@ public partial class SettingsWindow : Window
 
         IoIndexBox.Text = row.IoIndex.ToString(CultureInfo.InvariantCulture);
         IoChannelNameBox.Text = row.Name;
+        IoCommentBox.Text = row.Comment;
         IoDebounceBox.Text = row.DebounceMs.ToString(CultureInfo.InvariantCulture);
-        IoNcBox.IsChecked = row.NcLabel == "NC";
+        IoNcBox.IsChecked = row.Polarity;
+        UpdateIoPolarityLabel(IoNcBox, row.Direction);
         ReloadIoCameraCombo();
         if (row.SourceKind == "camera")
         {
@@ -2188,8 +2198,10 @@ public partial class SettingsWindow : Window
     {
         IoIndexBox.Clear();
         IoChannelNameBox.Clear();
+        IoCommentBox.Clear();
         IoDebounceBox.Text = "200";
         IoNcBox.IsChecked = false;
+        UpdateIoPolarityLabel(IoNcBox, IoContactDirection ?? "DI");
         IoCameraCombo.IsEnabled = true;
         if (IoCameraCombo.Items.Count > 0)
         {
@@ -2331,7 +2343,42 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        UpdateIoPolarityLabel(IoNcBox, IoContactDirection ?? "DI");
         ReloadIoChannels();
+    }
+
+    /// <summary>極性欄位只有一個（io_channels.polarity）；表單標籤依方向解釋，避免操作員猜 NC 是 DI 還是 DO。</summary>
+    private void UpdateIoPolarityLabel(CheckBox box, string? direction)
+    {
+        if (box is null)
+        {
+            return;
+        }
+
+        box.Content = Localizer.T(direction == "DO" ? "Settings.IoPolarityDo" : "Settings.IoPolarityDi");
+    }
+
+    /// <summary>清單的極性欄：DI 的 true 是低電位觸發（NC）、false 是高電位；DO 的 true 是 Normal State 高（NC）、false 是低。</summary>
+    private string IoPolarityLabel(string direction, bool polarity)
+    {
+        var isHigh = direction == "DO" ? polarity : !polarity;
+        var level = Localizer.T(isHigh ? "Settings.IoPolarityHigh" : "Settings.IoPolarityLow");
+        return polarity
+            ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.IoPolarityNcFormat"), level)
+            : level;
+    }
+
+    private string IoAddDirection
+        => IoDirCombo.SelectedItem is ComboBoxItem { Content: string dir } ? dir : "DI";
+
+    private void OnIoAddDirectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IoAddNcBox is null)
+        {
+            return;
+        }
+
+        UpdateIoPolarityLabel(IoAddNcBox, IoAddDirection);
     }
 
     /// <summary>目前接點過濾選的方向；<c>null</c>＝全部。</summary>
@@ -2370,11 +2417,14 @@ public partial class SettingsWindow : Window
                 ch.IoIndex,
                 ch.Name,
                 ch.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
-                ch.Polarity ? "NC" : "",
+                ch.Polarity,
+                IoPolarityLabel(ch.Direction, ch.Polarity),
                 ch.DebounceMs,
                 ch.CameraId is { } cam && cameras.TryGetValue(cam, out var n) ? n : "無",
                 IoStateLabel(ch),
-                null));
+                null,
+                null,
+                ch.Comment));
         }
 
         // 攝影機端子接點（io_ports 有 terminal_token、不屬於 Modbus 通道）：
@@ -2403,12 +2453,14 @@ public partial class SettingsWindow : Window
                 port.Number,
                 port.Name,
                 port.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
-                port.Polarity == IoPolarity.NormallyClosed ? "NC" : "",
+                port.Polarity == IoPolarity.NormallyClosed,
+                IoPolarityLabel(portDirection, port.Polarity == IoPolarity.NormallyClosed),
                 port.DebounceMs,
                 "—",
                 "—",
                 port.TerminalToken,
-                port.ChannelId));
+                port.ChannelId,
+                port.Comment));
         }
 
         IoChannelList.ItemsSource = rows;
@@ -2696,10 +2748,11 @@ public partial class SettingsWindow : Window
         // 綁攝影機的意義只有一個——讓觸發寫成事件中心的紀錄（alarm_events.channel_id 不可為空），
         // 所以它是選用的，而不是新增通道的前提。
         int? cameraId = IoAddCameraCombo.SelectedItem is ComboBoxItem { Tag: int cam } ? cam : null;
+        var comment = IoAddCommentBox.Text.Trim();
 
         try
         {
-            _io.AddChannel(devId, direction, idx, name, debounce, IoAddNcBox.IsChecked == true, cameraId);
+            _io.AddChannel(devId, direction, idx, name, debounce, IoAddNcBox.IsChecked == true, cameraId, comment);
         }
         catch (Exception ex)
         {
@@ -2710,6 +2763,7 @@ public partial class SettingsWindow : Window
         IoAddIndexBox.Clear();
         IoAddNameBox.Clear();
         IoAddNcBox.IsChecked = false;
+        IoAddCommentBox.Clear();
         IoAddReportText.Text = string.Format(Localizer.T("Settings.ChannelAdded"), name, direction, idx);
         ReloadIoChannels();
         _ioHost?.RefreshAndStart();
@@ -2740,12 +2794,14 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var comment = IoCommentBox.Text.Trim();
+
         if (row.SourceKind == "camera")
         {
-            // 攝影機端子接點：更新 io_ports（名稱／極性／去抖）。id 不變，io_rules 的參照不斷——
+            // 攝影機端子接點：更新 io_ports（名稱／極性／去抖／備註）。id 不變，io_rules 的參照不斷——
             // 與模組通道的 UpdateChannel 同一個原則；編號（端子）是實體接線，不在可編輯欄位裡。
             var polarity = IoNcBox.IsChecked == true ? IoPolarity.NormallyClosed : IoPolarity.NormallyOpen;
-            if (row.PortId is not { } portId || !_ports.UpdatePort(portId, name, polarity, debounce))
+            if (row.PortId is not { } portId || !_ports.UpdatePort(portId, name, polarity, debounce, comment))
             {
                 // 選取的接點已經在別處被刪掉：重載清單讓畫面回到實際狀況。
                 ReloadIoChannels();
@@ -2761,7 +2817,7 @@ public partial class SettingsWindow : Window
 
         int? cameraId = IoCameraCombo.SelectedItem is ComboBoxItem { Tag: int cam } ? cam : null;
 
-        var updated = _io.UpdateChannel(row.Id, name, debounce, IoNcBox.IsChecked == true, cameraId, "settings");
+        var updated = _io.UpdateChannel(row.Id, name, debounce, IoNcBox.IsChecked == true, cameraId, comment, "settings");
         if (!updated)
         {
             // 選取的接點已經在別處被刪掉：重載清單讓畫面回到實際狀況。

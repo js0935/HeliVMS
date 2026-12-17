@@ -39,7 +39,8 @@ public sealed record IoPortRecord(
     int DebounceMs,
     bool Enabled,
     string TerminalToken = "",
-    int? IoChannelId = null);
+    int? IoChannelId = null,
+    string Comment = "");
 
 /// <summary>
 /// 感測器埠設定存取（M74，§14.1 #16）。每 (channel, kind, number) 唯一定義一埠；
@@ -64,7 +65,8 @@ public sealed class IoPortRepository
         int debounceMs = 0,
         bool enabled = true,
         string? terminalToken = null,
-        int? ioChannelId = null)
+        int? ioChannelId = null,
+        string comment = "")
     {
         // channelId = 0 是「網路 IO 模組的接點」：它不屬於任何攝影機，但仍然要有接點才能掛規則
         // 與放上地圖（見 IoPortMirror）。舊版把 0 與負數一起擋掉，症狀是「加了一顆 ADAM-6250
@@ -91,8 +93,8 @@ public sealed class IoPortRepository
 
         return _store.Query(
             """
-            INSERT INTO io_ports (channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id)
-            VALUES ($c, $k, $n, $m, $p, $d, $e, $t, $ic);
+            INSERT INTO io_ports (channel_id, kind, number, name, comment, polarity, debounce_ms, enabled, terminal_token, io_channel_id)
+            VALUES ($c, $k, $n, $m, $cmt, $p, $d, $e, $t, $ic);
             SELECT last_insert_rowid();
             """,
             static r =>
@@ -102,7 +104,7 @@ public sealed class IoPortRepository
             },
             cmd =>
             {
-                Fill(cmd, channelId, kind, number, name, polarity, debounceMs, enabled, terminalToken, ioChannelId);
+                Fill(cmd, channelId, kind, number, name, polarity, debounceMs, enabled, terminalToken, ioChannelId, comment);
             });
     }
 
@@ -118,7 +120,7 @@ public sealed class IoPortRepository
 
         var list = _store.Query(
             """
-            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id
+            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id, comment
             FROM io_ports
             WHERE channel_id = $c AND kind = $k AND terminal_token = $t
             LIMIT 1;
@@ -169,7 +171,7 @@ public sealed class IoPortRepository
     /// <c>IoRepository.UpdateChannel</c> 同一個原則：設定走更新，不走刪除重加。
     /// 編號（number）是實體端子，不在可編輯欄位裡。
     /// </remarks>
-    public bool UpdatePort(long id, string name, IoPolarity polarity, int debounceMs)
+    public bool UpdatePort(long id, string name, IoPolarity polarity, int debounceMs, string comment = "")
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -178,7 +180,7 @@ public sealed class IoPortRepository
 
         var affected = _store.Query(
             """
-            UPDATE io_ports SET name = $m, polarity = $p, debounce_ms = $d
+            UPDATE io_ports SET name = $m, polarity = $p, debounce_ms = $d, comment = $cmt
             WHERE id = $id;
             SELECT changes();
             """,
@@ -189,6 +191,7 @@ public sealed class IoPortRepository
                 cmd.Parameters.AddWithValue("$m", name.Trim());
                 cmd.Parameters.AddWithValue("$p", PolarityText(polarity));
                 cmd.Parameters.AddWithValue("$d", debounceMs);
+                cmd.Parameters.AddWithValue("$cmt", comment?.Trim() ?? string.Empty);
             });
         return affected > 0;
     }
@@ -272,7 +275,7 @@ public sealed class IoPortRepository
     public IReadOnlyList<IoPortRecord> List()
     {
         return _store.Query(
-            "SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id FROM io_ports ORDER BY kind, number;",
+            "SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id, comment FROM io_ports ORDER BY kind, number;",
             ReadRecords);
     }
 
@@ -281,7 +284,7 @@ public sealed class IoPortRepository
     {
         return _store.Query(
             """
-            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id
+            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id, comment
             FROM io_ports
             WHERE channel_id = $c
             ORDER BY kind, number;
@@ -295,7 +298,7 @@ public sealed class IoPortRepository
     {
         var list = _store.Query(
             """
-            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id
+            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id, comment
             FROM io_ports WHERE id = $id;
             """,
             ReadRecords,
@@ -329,7 +332,7 @@ public sealed class IoPortRepository
     {
         var list = _store.Query(
             """
-            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id
+            SELECT id, channel_id, kind, number, name, polarity, debounce_ms, enabled, terminal_token, io_channel_id, comment
             FROM io_ports WHERE io_channel_id = $ic LIMIT 1;
             """,
             ReadRecords,
@@ -352,12 +355,13 @@ public sealed class IoPortRepository
         int startNumber,
         string name,
         IoPolarity polarity,
-        int debounceMs = 0)
+        int debounceMs = 0,
+        string comment = "")
     {
         var existing = FindByIoChannel(ioChannelId);
         if (existing is not null)
         {
-            UpdateIoChannelFields(existing.Id, videoChannelId, kind, existing.Number, name, polarity, debounceMs);
+            UpdateIoChannelFields(existing.Id, videoChannelId, kind, existing.Number, name, polarity, debounceMs, comment);
             return (existing.Id, false);
         }
 
@@ -367,11 +371,11 @@ public sealed class IoPortRepository
             number++;
         }
 
-        var id = Add(videoChannelId, kind, number, name, polarity, debounceMs, enabled: true, ioChannelId: ioChannelId);
+        var id = Add(videoChannelId, kind, number, name, polarity, debounceMs, enabled: true, ioChannelId: ioChannelId, comment: comment);
         return (id, true);
     }
 
-    /// <summary>更新 Modbus 通道對應接點的欄位（名字改了、極性改了要跟著）。</summary>
+    /// <summary>更新 Modbus 通道對應接點的欄位（名字、極性、備註改了要跟著）。</summary>
     private void UpdateIoChannelFields(
         long id,
         int videoChannelId,
@@ -379,12 +383,13 @@ public sealed class IoPortRepository
         int number,
         string name,
         IoPolarity polarity,
-        int debounceMs)
+        int debounceMs,
+        string comment)
     {
         _store.Execute(
             """
             UPDATE io_ports SET channel_id = $c, kind = $k, number = $n, name = $m,
-                polarity = $p, debounce_ms = $d
+                polarity = $p, debounce_ms = $d, comment = $cmt
             WHERE id = $id;
             """,
             cmd =>
@@ -396,6 +401,7 @@ public sealed class IoPortRepository
                 cmd.Parameters.AddWithValue("$m", name);
                 cmd.Parameters.AddWithValue("$p", PolarityText(polarity));
                 cmd.Parameters.AddWithValue("$d", debounceMs);
+                cmd.Parameters.AddWithValue("$cmt", comment?.Trim() ?? string.Empty);
             });
     }
 
@@ -430,12 +436,14 @@ public sealed class IoPortRepository
         int debounceMs,
         bool enabled,
         string? terminalToken,
-        int? ioChannelId)
+        int? ioChannelId,
+        string comment)
     {
         cmd.Parameters.AddWithValue("$c", channelId);
         cmd.Parameters.AddWithValue("$k", KindText(kind));
         cmd.Parameters.AddWithValue("$n", number);
         cmd.Parameters.AddWithValue("$m", name);
+        cmd.Parameters.AddWithValue("$cmt", comment?.Trim() ?? string.Empty);
         cmd.Parameters.AddWithValue("$p", PolarityText(polarity));
         cmd.Parameters.AddWithValue("$d", debounceMs);
         cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
@@ -460,7 +468,8 @@ public sealed class IoPortRepository
                 reader.GetInt32(6),
                 reader.GetInt32(7) == 1,
                 reader.IsDBNull(8) ? string.Empty : reader.GetString(8),
-                reader.IsDBNull(9) ? null : reader.GetInt32(9)));
+                reader.IsDBNull(9) ? null : reader.GetInt32(9),
+                reader.IsDBNull(10) ? string.Empty : reader.GetString(10)));
         }
 
         return list;
