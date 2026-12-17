@@ -59,7 +59,7 @@ public sealed class IoModuleEndToEndTests : IDisposable
     {
         _adam.Start();
 
-        // ① 新增模組：8 DI + 8 DO
+        // ① 新增模組：8 DI + 7 DO（QCV8001 能力表）
         var enrollment = IoModuleEnroller.Enroll(
             _io,
             IoModuleProfile.Adam6250,
@@ -67,10 +67,10 @@ public sealed class IoModuleEndToEndTests : IDisposable
             port: _adam.Port,
             pollMs: 50);
         Assert.Equal(8, enrollment.DiCount);
-        Assert.Equal(8, enrollment.DoCount);
+        Assert.Equal(7, enrollment.DoCount);
 
         // ② 通道映成接點（規則掛在接點上；桌面端由 IoMonitorHost 呼叫同一個 IoPortMirror）
-        Assert.Equal(16, IoPortMirror.Sync(_io, _ports));
+        Assert.Equal(15, IoPortMirror.Sync(_io, _ports));
         var diPort = _ports.List().Single(p => p.IoChannelId == _io.ListChannels(direction: "DI").Single(c => c.IoIndex == 2).Id);
         var doPort = _ports.List().Single(p => p.IoChannelId == _io.ListChannels(direction: "DO").Single(c => c.IoIndex == 0).Id);
         Assert.Equal(IoPortKind.Di, diPort.Kind);

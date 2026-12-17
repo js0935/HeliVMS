@@ -5,7 +5,7 @@ using Xunit;
 namespace HeliVMS.Storage.Tests;
 
 /// <summary>
-/// 「新增一顆 ADAM-6250」＝一次呼叫就要把模組與它的 8 DI／8 DO 全部建好。
+/// 「新增一顆 ADAM-6250」＝一次呼叫就要把模組與它的 8 DI／7 DO 全部建好。
 /// </summary>
 /// <remarks>
 /// 現場需求是「我加一顆 ADAM-6250，要在 IO 裡看到 DI/DO 接點、要能掛規則、要能放上地圖」。
@@ -35,21 +35,45 @@ public sealed class IoModuleEnrollerTests : IDisposable
     }
 
     [Fact]
-    public void 新增ADAM6250會建立八個DI與八個DO()
+    public void 新增ADAM6250會建立八個DI與七個DO()
     {
         var result = IoModuleEnroller.Enroll(_io, IoModuleProfile.Adam6250, "192.168.0.50");
 
         Assert.True(result.DeviceCreated);
         Assert.Equal(8, result.DiCount);
-        Assert.Equal(8, result.DoCount);
-        Assert.Equal(16, result.ChannelsCreated);
+        Assert.Equal(7, result.DoCount);
+        Assert.Equal(15, result.ChannelsCreated);
 
         var channels = _io.ListChannels(deviceId: result.DeviceId);
         Assert.Equal(["DI 1", "DI 2", "DI 3", "DI 4", "DI 5", "DI 6", "DI 7", "DI 8"],
             channels.Where(c => c.Direction == "DI").OrderBy(c => c.IoIndex).Select(c => c.Name));
-        Assert.Equal(["DO 1", "DO 8"],
+        Assert.Equal(["DO 1", "DO 7"],
             new[] { channels.Where(c => c.Direction == "DO").OrderBy(c => c.IoIndex).First().Name,
                     channels.Where(c => c.Direction == "DO").OrderBy(c => c.IoIndex).Last().Name });
+    }
+
+    [Fact]
+    public void 機型表的點數與QCV8001能力表一致()
+    {
+        // QCV8001 的 GetIODevModuleInfo 靜態表：ADAM-6250 是 8 DI／7 DO，6251 是 16 DI／0 DO，
+        // 6256 是 0 DI／16 DO。抄型錄寫成 8/8 會讓操作員多接一個永遠不動作的繼電器。
+        Assert.Equal((8, 7, 502, 1), (
+            IoModuleProfile.Adam6250.DefaultDiCount,
+            IoModuleProfile.Adam6250.DefaultDoCount,
+            IoModuleProfile.Adam6250.DefaultPort,
+            IoModuleProfile.Adam6250.DefaultUnitId));
+        Assert.Equal((16, 0), (IoModuleProfile.Adam6251.DefaultDiCount, IoModuleProfile.Adam6251.DefaultDoCount));
+        Assert.Equal((0, 16), (IoModuleProfile.Adam6256.DefaultDiCount, IoModuleProfile.Adam6256.DefaultDoCount));
+        Assert.Equal((8, 8), (IoModuleProfile.GenericModbus.DefaultDiCount, IoModuleProfile.GenericModbus.DefaultDoCount));
+
+        Assert.Equal("adam6251", IoModuleProfile.FromKind("adam6251").Kind);
+        Assert.Equal("adam6256", IoModuleProfile.FromKind("adam6256").Kind);
+
+        // CHIYU／Moxa／DFU 不是 Modbus/TCP，不能混進這張 Modbus 機型表。
+        Assert.DoesNotContain(IoModuleProfile.All, p => p.Kind is "chiyu" or "moxa" or "dfu");
+        Assert.Equal(
+            ["adam6250", "adam6251", "adam6256", "modbus"],
+            IoModuleProfile.All.Select(p => p.Kind));
     }
 
     [Fact]
@@ -110,7 +134,7 @@ public sealed class IoModuleEnrollerTests : IDisposable
         Assert.Equal(first.DeviceId, again.DeviceId);
         Assert.Equal(8, again.ChannelsCreated);      // 只補了 8 個新的 DI
         Assert.Equal(16, again.DiCount);
-        Assert.Equal(8, again.DoCount);
+        Assert.Equal(7, again.DoCount);
 
         var after = _io.ListChannels(deviceId: first.DeviceId, direction: "DI");
         Assert.Equal("大門磁簧", after.Single(c => c.IoIndex == 2).Name);   // 名字不被重建蓋掉

@@ -4,7 +4,7 @@ namespace HeliVMS.App.Tests;
 
 /// <summary>
 /// 「新增一顆 ADAM-6250」在桌面端應該是一個動作：選機型、填位址、按下新增，
-/// 然後 8 個 DI／8 個 DO 就出現在 IO 頁面上、可以掛警報規則、可以放上地圖。
+/// 然後 8 個 DI／7 個 DO 就出現在 IO 頁面上、可以掛警報規則、可以放上地圖。
 /// </summary>
 /// <remarks>
 /// <para>

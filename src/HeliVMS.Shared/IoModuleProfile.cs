@@ -6,14 +6,13 @@ namespace HeliVMS.Shared;
 /// <remarks>
 /// <para>
 /// 需要這一層的理由是「新增一顆 ADAM-6250」對操作員來說是<b>一件事</b>——填位址、按下新增，
-/// 然後就該有 8 個 DI 與 8 個 DO 出現在 IO 頁面上、可以掛規則、可以放到地圖上。若要求他先
+/// 然後就該有 8 個 DI 與 7 個 DO 出現在 IO 頁面上、可以掛規則、可以放到地圖上。若要求他先
 /// 自己算出「這台有幾個點、編號從幾開始」，那他多半會少填幾個點，而症狀是「有一半的接點
 /// 看不到」，沒有任何錯誤訊息。
 /// </para>
 /// <para>
-/// 點數<b>可以覆寫</b>：機型表只是預設值。同樣叫 ADAM 的模組有 8DI/8DO、16DI、16DO、8 繼電器
-/// 等不同型號，與其讓程式猜（猜錯就是少幾個點），不如讓操作員在表單上改一個數字——但預設值
-/// 必須是對的那一個。
+/// 點數<b>可以覆寫</b>：機型表只是預設值。同樣叫 ADAM 的模組有 8DI/7DO、16DI、16DO 等不同型號，
+/// 與其讓程式猜（猜錯就是少幾個點），不如讓操作員在表單上改一個數字——但預設值必須是對的那一個。
 /// </para>
 /// <para>
 /// 這張表刻意只收「一般 Modbus/TCP 模組」的共通部分：DI 讀離散輸入（FC 02）、DO 讀寫線圈
@@ -29,16 +28,32 @@ public readonly record struct IoModuleProfile(
     int DefaultPort = 502,
     int DefaultUnitId = 1)
 {
-    /// <summary>研華 ADAM-6250：8 個數位輸入 ＋ 8 個數位輸出（Modbus/TCP，埠 502）。</summary>
-    public static IoModuleProfile Adam6250 { get; } = new("adam6250", "ADAM-6250", 8, 8);
+    /// <summary>
+    /// 研華 ADAM-6250：8 個數位輸入 ＋ 7 個繼電器輸出（Modbus/TCP，埠 502）。
+    /// </summary>
+    /// <remarks>
+    /// 點數取自 QCV8001 的 IO 模組能力靜態表（不是抄一般 ADAM 型錄）：表值是 8 DI／7 DO。
+    /// 多寫一個第 8 路只會讓操作員在清單上看到一個永遠不動作的 DO。
+    /// </remarks>
+    public static IoModuleProfile Adam6250 { get; } = new("adam6250", "ADAM-6250", 8, 7);
+
+    /// <summary>研華 ADAM-6251：16 個數位輸入、沒有繼電器輸出（Modbus/TCP，埠 502）。</summary>
+    public static IoModuleProfile Adam6251 { get; } = new("adam6251", "ADAM-6251", 16, 0);
+
+    /// <summary>研華 ADAM-6256：沒有數位輸入、16 個繼電器輸出（Modbus/TCP，埠 502）。</summary>
+    public static IoModuleProfile Adam6256 { get; } = new("adam6256", "ADAM-6256", 0, 16);
 
     /// <summary>
-    /// 一般 Modbus/TCP 模組：點數由操作員在表單上指定（預設 8／8，與 ADAM-6250 相同）。
+    /// 一般 Modbus/TCP 模組：點數由操作員在表單上指定（預設 8／8）。
     /// </summary>
+    /// <remarks>
+    /// CHIYU（HTTP）、Moxa（MXIO.dll）與 DFU（專有協定）不是 Modbus/TCP，不能放進這張表：
+    /// 放進來只會讓監視器用 FC02 去問一台不吃 Modbus 的裝置，畫面永遠離線而兩邊日誌都乾淨。
+    /// </remarks>
     public static IoModuleProfile GenericModbus { get; } = new("modbus", "Modbus/TCP 模組", 8, 8);
 
     /// <summary>表單可選的機型（順序即畫面順序：最常用的在最前面）。</summary>
-    public static IReadOnlyList<IoModuleProfile> All { get; } = [Adam6250, GenericModbus];
+    public static IReadOnlyList<IoModuleProfile> All { get; } = [Adam6250, Adam6251, Adam6256, GenericModbus];
 
     /// <summary>依儲存的值取回機型；認不得時回 <see cref="GenericModbus"/>（舊資料不該讓模組打不開）。</summary>
     public static IoModuleProfile FromKind(string? kind)

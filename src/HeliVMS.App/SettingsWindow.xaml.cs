@@ -2263,7 +2263,7 @@ public partial class SettingsWindow : Window
             _suppressIoModelChanged = false;
         }
 
-        // 第一次載入時把表單填成第一項機型的預設值（埠 502／Unit 1／8DI／8DO）。
+        // 第一次載入時把表單填成第一項機型的預設值（埠 502／Unit 1／8DI／7DO）。
         ApplyIoProfileDefaults(IoModuleProfile.All[0]);
     }
 

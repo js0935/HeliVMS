@@ -21,7 +21,7 @@ public readonly record struct IoModuleEnrollment(
 /// <remarks>
 /// <para>
 /// 為什麼要有這一層：模組（<c>io_devices</c>）與通道（<c>io_channels</c>）是兩張表，而操作員
-/// 的心智模型是「一台模組有 8 進 8 出」。只建立模組、忘了建立通道的症狀是「模組加好了，但
+/// 的心智模型是「一台模組有 8 進 7 出」。只建立模組、忘了建立通道的症狀是「模組加好了，但
 /// IO 頁面上一條接點都沒有」——沒有任何錯誤，因為兩張表都寫入成功。
 /// </para>
 /// <para>
