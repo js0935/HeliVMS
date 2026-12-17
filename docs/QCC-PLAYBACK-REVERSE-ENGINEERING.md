@@ -187,8 +187,14 @@ CQC_MultiPlayer::CreatePlayer (0x18000dd00)
 - `PB → FRAM` 覆蓋 **ch1–ch11 全部 11 路**；首格 `b1=46`（SPS/PPS+IDR），
   後續 `b1=0` P 影格連續送出（85660c8 的行為在真 QCC 上成立）。
 - `NO DATA`=0、`L:536`=0、`Player Crash`=0；僅啟動時 3 筆 `L:75`（首格 prime 嘗試）。
-- 節奏由 QCC 的 READFILE 決定（~20/s 全局、每路 ~2–2.5 AU/s）；`FrameReader`
-  每次 READFILE 交出一格，伺服器端不另外 pacing（與 §2 的 pool 行為一致）。
+- 節奏原先由 QCC 的 READFILE 決定（~20/s 全局、每路 ~2–2.5 AU/s）；`FrameReader`
+  每次 READFILE 交出一格。**2026-12-17 修正**：縮小轉碼（`qctek.playback_max_height>0`）
+  拿掉 `-re` 之後單路被 QCC 全速拉取（`PB #7/#8` 172.5／145.8 幀/秒、5 秒 864 格、內容
+  推進 112 秒 ≈22×），所以伺服器端改為依錄影時刻相對錨點 pacing（`QctekPlaybackPacer`）：
+  每輪第一格記 `(牆鐘, 影格時刻)`，初始領先 3 秒（＝QCC `PlayerCache` 的 48 格，先填滿
+  預緩衝池，與 §2 的 pool 行為一致），之後以 1× 放行；SEEKFILE 正常重置／換段／續讀
+  重置錨點；單格等待上限 5 秒並重錨，等待中每 50ms 檢查 `DataAvailable` 讓
+  CLOSEFILE／SEEKFILE 可打斷（未送出的格 `PushBack`）。
 - 快照：`%TEMP%\opencode\qcc-playback-success-132427\`（playback.log + qcc err）。
 
 ### 6.4 仍待驗證

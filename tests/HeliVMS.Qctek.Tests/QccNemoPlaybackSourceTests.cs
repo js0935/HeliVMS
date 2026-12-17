@@ -198,7 +198,9 @@ public sealed class QccNemoPlaybackSourceTests
             var serverSocket = accepted.GetStream();
             var handle = new QccPlaybackHandle(
                 serverSocket,
-                Task.Run(() => QctekPlaybackSession.RunSync(serverSocket, first, new SilentContext(), null)));
+                Task.Run(() => QctekPlaybackSession.RunSync(
+                    serverSocket, first, new SilentContext(), null,
+                    pacing: NoWaitPlaybackPacing.Create())));
 
             var source = new QccNemoPlaybackSource((_, _, _) => [first], (_, _) => handle);
             var segment = Assert.Single(await source.ListAsync(

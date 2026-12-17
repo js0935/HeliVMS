@@ -141,6 +141,10 @@ public static class QctekPlaybackSession
     /// <param name="initial">
     /// 呼叫端交棒時已經讀掉的位元組（可能已是半個命令，或 CLOSEFILE 之後的下一個命令）。
     /// </param>
+    /// <param name="pacing">
+    /// 節奏控制（正式路徑一律 <see cref="QctekPlaybackPacing.RealTime"/>；測試注入不真正等待的
+    /// 牆鐘與睡眠）。每輪第一格記錨點後，以 1× 把 FRAM 相對錄影時刻放行。
+    /// </param>
     public static QctekPlaybackResult RunSync(
         Stream stream,
         QctekPlaybackSegment first,
@@ -149,11 +153,14 @@ public static class QctekPlaybackSession
         DateTime? seekBaseUtc = null,
         int liveEdgeHoldMs = LiveEdgeHoldDefaultMs,
         Func<DateTime>? clock = null,
-        byte[]? initial = null)
+        byte[]? initial = null,
+        QctekPlaybackPacing? pacing = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(context);
+
+        var pace = pacing ?? QctekPlaybackPacing.RealTime;
 
         if (stream is not NetworkStream network)
         {
@@ -193,6 +200,10 @@ public static class QctekPlaybackSession
         // 由 streamed 越過它；SEEKFILE 之後清掉，跳轉回同一段是合法操作。
         QctekPlaybackSegment? streamed = null;
         FrameReader? reader = null;
+
+        // 1× pacing 的這一輪錨點。新來源（換段／SEEKFILE 正常重置）與 tmp 續讀時歸零，
+        // 讓該輪第一格重新取得 3 秒初始領先（QCC 每次重開都重新預緩衝）。
+        QctekPlaybackPaceAnchor? paceAnchor = null;
 
         // 段尾／來源失敗時，把「這一個 READFILE」留著問下一段：QCC 的 pending 旗標
         // 只會在收到一格 FRAM 後清除，不回任何東西會讓它永遠等下去。
@@ -416,6 +427,7 @@ public static class QctekPlaybackSession
                         streamed = null;
                         reader?.Dispose();
                         reader = null;
+                        paceAnchor = null;
                         idleHoldMs = 0;
                         restartCount++;
                         pendingRead = true;
@@ -536,11 +548,44 @@ public static class QctekPlaybackSession
                     // 照舊的 `fUtc >= fromUtc` 會多餘地再跳一格；而且它會把第一個 FRAM 的
                     // 時戳留給 P-frame，pre-roll 反而湊不出關鍵影格。
                     AlignToKeyframe(reader);
+                    paceAnchor = null;
                 }
 
                 // 2) 一個 READFILE 只回一格：多給一格就會撞上 QCC 的 frame slot lock。
                 if (reader.TryNext(out var unit, out var frameUtc))
                 {
+                    // 1× 節奏：QCC 的預緩衝池（48 格）先靠初始領先填滿，之後每一格的
+                    // FRAM 不得早於「錨點牆鐘 + (錄影時刻 − 錨點錄影時刻) − 3 秒」。
+                    var paced = QctekPlaybackPacer.Decide(
+                        frameUtc, pace.Clock(), paceAnchor, pace.LeadMs, pace.MaxWaitMs);
+                    paceAnchor = paced.Anchor;
+                    if (paced.WaitMs > 0)
+                    {
+                        var remaining = paced.WaitMs;
+                        var interrupted = false;
+                        while (remaining > 0)
+                        {
+                            var slice = Math.Min(pace.PollMs, remaining);
+                            pace.Sleep(slice);
+                            remaining -= slice;
+                            if (network.DataAvailable)
+                            {
+                                interrupted = true;
+                                break;
+                            }
+                        }
+
+                        if (interrupted)
+                        {
+                            // 等待期間對端送了下一道命令（操作員按停止／拖時間軸）：這一格
+                            // 不能先送出去，放回 reader 讓命令立刻被處理（CLOSEFILE 不打斷
+                            // 就等滿才發現，畫面多定格一次；SEEKFILE 則要先用新落點）。
+                            reader.PushBack(unit, frameUtc);
+                            pendingRead = false;
+                            continue;
+                        }
+                    }
+
                     // 時戳蓋「錄影時刻」而不是牆鐘（2026-11-28 實機改回）：QCC 的 playhead／
                     // SEEKFILE／OSD 全部以錄影時刻運算，實測蓋牆鐘時（playhead 在 19:53:40、
                     // 幀戳在 20:04）QCC 對每一條回放連線收一格就 RST，12 格全黑且兩邊日誌
@@ -576,6 +621,7 @@ public static class QctekPlaybackSession
                 {
                     reader.Dispose();
                     reader = resumed;
+                    paceAnchor = null;
                     resumeCount++;
                     idleHoldMs = 0;
                     pendingRead = true;
@@ -612,9 +658,9 @@ public static class QctekPlaybackSession
     }
 
     /// <summary>
-    /// 目前段的一格一取reader：ffmpeg 輸出 → AU 分組 → 待發佇列。一次 <see cref="TryNext"/>
+    /// 目前段的一格一取 reader：ffmpeg 輸出 → AU 分組 → 待發佇列。一次 <see cref="TryNext"/>
     /// 只交出一格；組不出新 AU 時才阻塞讀本機 ffmpeg 的輸出（QCC 那邊的 READFILE 節奏
-    /// 自然成為回放速度，不需要額外 pacing）。
+    /// 決定何時來要下一格，回放的 1× 節奏由 <see cref="QctekPlaybackPacer"/> 在命令迴圈放行）。
     /// </summary>
     private sealed class FrameReader : IDisposable
     {

@@ -207,11 +207,101 @@ public sealed class QctekPlaybackSessionTests
 
     }
 
+    /// <summary>可觀察模擬牆鐘的 pacing：Sleep 直接推進時鐘並累加等待量，不真正等待。</summary>
+    private sealed class SimulatedPacing
+    {
+        private readonly object _gate = new();
+        private DateTime _now = new(2026, 12, 17, 0, 0, 0, DateTimeKind.Utc);
+        private int _sleptMs;
+        private int _sleepCalls;
+
+        public int LeadMs { get; init; } = QctekPlaybackPacer.DefaultLeadMs;
+
+        public int MaxWaitMs { get; init; } = QctekPlaybackPacer.DefaultMaxWaitMs;
+
+        public QctekPlaybackPacing Pacing => new()
+        {
+            LeadMs = LeadMs,
+            MaxWaitMs = MaxWaitMs,
+            Clock = () =>
+            {
+                lock (_gate)
+                {
+                    return _now;
+                }
+            },
+            Sleep = ms =>
+            {
+                lock (_gate)
+                {
+                    _now = _now.AddMilliseconds(ms);
+                    _sleptMs += ms;
+                    _sleepCalls++;
+                }
+            },
+        };
+
+        public int SleptMs
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _sleptMs;
+                }
+            }
+        }
+
+        public int SleepCalls
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _sleepCalls;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 第一次 Sleep 就通知測試並等放行：讓測試在伺服器正卡在 pacing 等待時送命令，
+    /// 驗證等待能被命令打斷而不是等滿才處理。
+    /// </summary>
+    private sealed class GatedPacing : IDisposable
+    {
+        private DateTime _now = new(2026, 12, 17, 0, 0, 0, DateTimeKind.Utc);
+
+        public TaskCompletionSource EnteredSleep { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ManualResetEventSlim ReleaseSleep { get; } = new(false);
+
+        public QctekPlaybackPacing Pacing => new()
+        {
+            Clock = () => _now,
+            Sleep = ms =>
+            {
+                EnteredSleep.TrySetResult();
+                ReleaseSleep.Wait(TimeSpan.FromSeconds(5));
+                _now = _now.AddMilliseconds(ms);
+            },
+        };
+
+        public void Dispose()
+        {
+            ReleaseSleep.Dispose();
+        }
+    }
+
     // ── 通道測試工具 ────────────────────────────────────────────────────────
 
     /// <summary>真的跑一次回放通道（loopback TCP），每一格先用 READFILE 索取，讀回 <paramref name="expectedFrames"/> 個 FRAM。</summary>
     private static async Task<List<Frame>> PlayAsync(
-        PlaybackContext context, int expectedFrames, Action<string>? log = null)
+        PlaybackContext context,
+        int expectedFrames,
+        Action<string>? log = null,
+        QctekPlaybackPacing? pacing = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -227,7 +317,9 @@ public sealed class QctekPlaybackSessionTests
 
             var serverStream = accepted.GetStream();
             var run = Task.Run(() =>
-                QctekPlaybackSession.RunSync(serverStream, context.Segments[0], context, log));
+                QctekPlaybackSession.RunSync(
+                    serverStream, context.Segments[0], context, log,
+                    pacing: pacing ?? NoWaitPlaybackPacing.Create()));
 
             var wire = client.GetStream();
             var frames = new List<Frame>();
@@ -265,7 +357,8 @@ public sealed class QctekPlaybackSessionTests
         PlaybackContext context,
         int liveEdgeHoldMs = 20_000,
         Action<string>? log = null,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        QctekPlaybackPacing? pacing = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -285,7 +378,8 @@ public sealed class QctekPlaybackSessionTests
                 {
                     QctekPlaybackSession.RunSync(
                         accepted.GetStream(), context.Segments[0], context, log,
-                        liveEdgeHoldMs: liveEdgeHoldMs, clock: clock);
+                        liveEdgeHoldMs: liveEdgeHoldMs, clock: clock,
+                        pacing: pacing ?? NoWaitPlaybackPacing.Create());
                 }
                 finally
                 {
@@ -370,7 +464,8 @@ public sealed class QctekPlaybackSessionTests
         Func<Stream, CancellationToken, Task> script,
         Action<string>? log = null,
         int liveEdgeHoldMs = 20_000,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        QctekPlaybackPacing? pacing = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -386,7 +481,7 @@ public sealed class QctekPlaybackSessionTests
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(
                     accepted.GetStream(), context.Segments[0], context, log, seekBaseUtc,
-                    liveEdgeHoldMs, clock));
+                    liveEdgeHoldMs, clock, pacing: pacing ?? NoWaitPlaybackPacing.Create()));
 
             var wire = client.GetStream();
             await script(wire, timeout.Token);
@@ -1144,7 +1239,8 @@ public sealed class QctekPlaybackSessionTests
 
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(
-                    accepted.GetStream(), context.Segments[0], context, null));
+                    accepted.GetStream(), context.Segments[0], context, null,
+                    pacing: NoWaitPlaybackPacing.Create()));
 
             var wire = client.GetStream();
             await SendReadFileAsync(wire, timeout.Token);
@@ -1406,7 +1502,8 @@ public sealed class QctekPlaybackSessionTests
 
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(
-                    accepted.GetStream(), context.Segments[0], context, null));
+                    accepted.GetStream(), context.Segments[0], context, null,
+                    pacing: NoWaitPlaybackPacing.Create()));
 
             // 一格 READFILE 就該讓「建立失敗 → 往前推進 → 找不到下一段」收斂。
             // REA QC_Server.dll FUN_18000bd90 (568c0ce2) / QC_IPCAM_Aver.dll ReadFileResponseQCV8001
@@ -1461,7 +1558,7 @@ public sealed class QctekPlaybackSessionTests
             var run = Task.Run(() =>
                 QctekPlaybackSession.RunSync(
                     accepted.GetStream(), context.Segments[0], context, null,
-                    seekBaseUtc: Start));
+                    seekBaseUtc: Start, pacing: NoWaitPlaybackPacing.Create()));
 
             var wire = client.GetStream();
             await SendReadFileAsync(wire, timeout.Token);
@@ -1743,7 +1840,9 @@ public sealed class QctekPlaybackSessionTests
             var start = new DateTime(2026, 11, 19, 12, 0, 0, DateTimeKind.Utc);
             var first = new QctekPlaybackSegment(0, start, @"C:\rec\none.mp4", DurationSeconds: 60);
             var run = Task.Run(() =>
-                QctekPlaybackSession.RunSync(accepted.GetStream(), first, context, null, seekBaseUtc: start));
+                QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), first, context, null, seekBaseUtc: start,
+                    pacing: NoWaitPlaybackPacing.Create()));
 
             var wire = client.GetStream();
             await SendReadFileAsync(wire, timeout.Token);
@@ -1766,5 +1865,374 @@ public sealed class QctekPlaybackSessionTests
         {
             listener.Stop();
         }
+    }
+
+    // ── 1× pacing ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task 初始領先讓前十三格不用等之後每格按錄影時刻放行()
+    {
+        // 2026-12-17 實測：縮小轉碼拿掉 -re 後 QCC 單路回放 172–224 幀/秒。
+        // 規則：每輪第一格記 (牆鐘, 錄影時刻) 錨點，前 3 秒內容（此處每 0.25 秒一格
+        // 共 13 格）一次放行讓 QCC 填滿 48 格預緩衝池；之後每格以 1× 放行。
+        var times = Enumerable.Range(0, 30).Select(i => i * 0.25).ToArray();
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 10)),
+        };
+        var pacing = new SimulatedPacing();
+
+        await WithPlaybackSessionAsync(
+            context,
+            seekBaseUtc: null,
+            script: async (wire, ct) =>
+            {
+                for (var i = 0; i < 13; i++)
+                {
+                    await SendReadFileAsync(wire, ct);
+                    var frame = await ReadFrameAsync(wire, ct);
+                    AssertFrameInstant(frame, Start, i, times);
+                }
+
+                Assert.Equal(0, pacing.SleptMs);
+
+                await SendReadFileAsync(wire, ct);
+                AssertFrameInstant(await ReadFrameAsync(wire, ct), Start, 13, times);
+                Assert.Equal(250, pacing.SleptMs);
+
+                await SendReadFileAsync(wire, ct);
+                AssertFrameInstant(await ReadFrameAsync(wire, ct), Start, 14, times);
+                Assert.Equal(500, pacing.SleptMs);
+            },
+            pacing: pacing.Pacing);
+    }
+
+    [Fact]
+    public async Task SEEKFILE之後重新取得初始領先不必追舊錨點()
+    {
+        // SEEKFILE 是操作員拖時間軸：QCC 會重新預緩衝。新落點的第一格必須重新錨定
+        // （等待 0），而不是拿舊錨點去算「跳了 10 秒要等 10−3 秒」把畫面掛住。
+        var times = Enumerable.Range(0, 121).Select(i => i * 0.25).ToArray();
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 10)),
+        };
+        var pacing = new SimulatedPacing();
+
+        await WithPlaybackSessionAsync(
+            context,
+            seekBaseUtc: Start,
+            script: async (wire, ct) =>
+            {
+                for (var i = 0; i < 14; i++)
+                {
+                    await SendReadFileAsync(wire, ct);
+                    AssertFrameInstant(await ReadFrameAsync(wire, ct), Start, i, times);
+                }
+
+                Assert.Equal(250, pacing.SleptMs);
+
+                // 跳到 10 秒處：沒有關鍵影格表時 fail-open 以落點為基準，第一格＝10.0 秒。
+                await SendSeekFileAsync(wire, 10_000, ct);
+                var seeked = await ReadFrameAsync(wire, ct);
+                AssertFrameInstant(seeked, Start.AddSeconds(10), auIndex: 0, times);
+                Assert.Equal(250, pacing.SleptMs);
+
+                // 新輪的 3 秒領先內：下一格不必等。
+                await SendReadFileAsync(wire, ct);
+                AssertFrameInstant(await ReadFrameAsync(wire, ct), Start.AddSeconds(10), auIndex: 1, times);
+                Assert.Equal(250, pacing.SleptMs);
+            },
+            pacing: pacing.Pacing);
+    }
+
+    [Fact]
+    public async Task 換段後重新取得初始領先而不沿用上一段的錨點()
+    {
+        // 一段播完自動接下一段時 QCC 不會重開連線（同一個讀檔迴圈），新的段等於新一輪：
+        // 錨點若沿用上一段，兩段之間的空檔會被算成「落後」或「跳躍」，第一格白白等一輪。
+        // 領先縮成 100ms（模擬時鐘），讓兩段的差異表現在等待量上。
+        var first = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", FrameTimes: [0.0, 1.0]);
+        var second = new QctekPlaybackSegment(
+            0, Start.AddSeconds(1.5), @"C:\rec\b.mp4", FrameTimes: [0.0, 1.0]);
+        var context = new PlaybackContext
+        {
+            Segments = [first, second],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2, keyframeInterval: 2)),
+        };
+        var pacing = new SimulatedPacing { LeadMs = 100 };
+
+        await WithPlaybackSessionAsync(
+            context,
+            seekBaseUtc: null,
+            script: async (wire, ct) =>
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    await SendReadFileAsync(wire, ct);
+                    var frame = await ReadFrameAsync(wire, ct);
+                    Assert.Equal(Start.AddSeconds(i), InstantOf(frame));
+                }
+
+                Assert.Equal(900, pacing.SleptMs);
+
+                // 第二段第一格（Start+1.5s）：重新錨定 → 不等。
+                await SendReadFileAsync(wire, ct);
+                var switched = await ReadFrameAsync(wire, ct);
+                Assert.Equal(Start.AddSeconds(1.5), InstantOf(switched));
+                Assert.Equal(900, pacing.SleptMs);
+
+                // 第二段第二格（+1 秒）：只等 1 秒減領先 100ms＝900ms（不是舊錨點的 1000ms）。
+                await SendReadFileAsync(wire, ct);
+                var next = await ReadFrameAsync(wire, ct);
+                Assert.Equal(Start.AddSeconds(2.5), InstantOf(next));
+                Assert.Equal(1800, pacing.SleptMs);
+            },
+            pacing: pacing.Pacing);
+    }
+
+    [Fact]
+    public async Task tmp續讀後重新取得初始領先而不沿用舊錨點()
+    {
+        // tmp 段讀到目前寫到的位置後重開來源續讀：QCC 沒重開連線，但對我們來說是
+        // 新的 ffmpeg／新的影格序號，必須重新錨定；沿用舊錨點會把續讀的第一格多等一輪。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+        try
+        {
+            var times = new[] { 0.0, 0.1, 0.2, 0.3, 0.4, 0.5 };
+            var keyframes = new[] { 0.0, 0.2 };
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: times[..4], KeyframeTimes: keyframes);
+            var refreshed = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: times, KeyframeTimes: keyframes);
+
+            var sourceCalls = 0;
+            var sources = new Queue<byte[]>(
+            [
+                AnnexB(frames: 4, keyframeInterval: 2),
+                AnnexB(frames: 4, keyframeInterval: 2),
+            ]);
+            var context = new PlaybackContext
+            {
+                Segments = [opened],
+                CoverLookup = (_, from) => from > Start ? refreshed : null,
+                SourceFactory = (_, _) =>
+                {
+                    if (Interlocked.Increment(ref sourceCalls) == 1)
+                    {
+                        Grow(tmpPath, 64);
+                    }
+
+                    return new FakeSource(sources.Dequeue());
+                },
+            };
+            var pacing = new SimulatedPacing { LeadMs = 100 };
+
+            var frames = await PlayAsync(context, expectedFrames: 6, pacing: pacing.Pacing);
+
+            for (var i = 0; i < times.Length; i++)
+            {
+                Assert.Equal(Start.AddSeconds(times[i]), InstantOf(frames[i]));
+            }
+
+            // 前 0.0/0.1/0.2/0.3：0.2 與 0.3 各等 100ms。續讀（0.4／0.5）重新錨定後都在
+            // 新領先 100ms 內＝不再等；沿用舊錨點會再多等 200ms。
+            Assert.Equal(2, sourceCalls);
+            Assert.Equal(200, pacing.SleptMs);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task 大幅跳躍的影格在等滿上限後重錨且後續只等正常間隔()
+    {
+        // 攝影機停頓造成相鄰影格錄影時刻差 60 秒：不能等 57 秒，上限 5 秒；
+        // 等滿後錨點要移到「這一格剛好到期」的位置，下一格（只晚 0.25 秒）才恢復 250ms，
+        // 而不是因牆鐘仍落後再等第二次 5 秒或連環全送。
+        var times = new[] { 0.0, 60.0, 60.25 };
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 120, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 2)),
+        };
+        var pacing = new SimulatedPacing();
+
+        var frames = await PlayAsync(context, expectedFrames: 3, pacing: pacing.Pacing);
+
+        Assert.Equal(Start, InstantOf(frames[0]));
+        Assert.Equal(Start.AddSeconds(60), InstantOf(frames[1]));
+        Assert.Equal(Start.AddSeconds(60.25), InstantOf(frames[2]));
+        Assert.Equal(5000 + 250, pacing.SleptMs);
+        // 預設每 50ms 輪詢一次：5000/50 + 250/50 = 105 次。
+        Assert.Equal(105, pacing.SleepCalls);
+    }
+
+    [Fact]
+    public async Task 等待pacing時收到CLOSEFILE會打斷等待且不送出該格()
+    {
+        // 操作員按停止時 QCC 送 CLOSEFILE；如果伺服器正卡在 pacing 等待裡，
+        // 不能等滿才處理（畫面多定格），也不能先把那一格送出去（多出一格）。
+        var times = Enumerable.Range(0, 20).Select(i => i * 0.25).ToArray();
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 10)),
+        };
+        using var pacing = new GatedPacing();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var run = Task.Run(() =>
+                QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), segment, context, null, pacing: pacing.Pacing));
+
+            var wire = client.GetStream();
+            for (var i = 0; i < 13; i++)
+            {
+                await SendReadFileAsync(wire, timeout.Token);
+                AssertFrameInstant(await ReadFrameAsync(wire, timeout.Token), Start, i, times);
+            }
+
+            Assert.False(pacing.EnteredSleep.Task.IsCompleted);
+
+            // 第 14 格（3.25 秒）要等 250ms；等伺服器進到 Sleep 之後才送 CLOSEFILE。
+            await SendReadFileAsync(wire, timeout.Token);
+            await pacing.EnteredSleep.Task.WaitAsync(timeout.Token);
+            await SendCloseFileAsync(wire, timeout.Token);
+            await Task.Delay(100, timeout.Token);
+            pacing.ReleaseSleep.Set();
+
+            var result = await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+            Assert.Equal(QctekPlaybackEnd.CloseFile, result.End);
+            Assert.Empty(result.Leftover);
+
+            // 那一格不能送出來：等待被打斷後直接回去讀 CLOSEFILE 並結束。
+            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            quiet.CancelAfter(TimeSpan.FromMilliseconds(400));
+            var probe = new byte[8];
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                async () => await wire.ReadExactlyAsync(probe, quiet.Token));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task 等待pacing時收到往前繼續的SEEKFILE會把該格放回而不漏一格()
+    {
+        // SEEKFILE 落在目前段之前時「繼續往前播、不重開來源」：等待被打斷的那一格
+        // 必須 PushBack 回 reader，否則下一次 READFILE 會直接拿下一格——畫面不知不覺
+        // 少了一格，而且錨點還在原處。這裡用負毫秒讓 SEEKFILE 落到段起點之前。
+        var times = new[] { 0.0, 3.25, 3.5 };
+        var segment = new QctekPlaybackSegment(
+            0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 2)),
+        };
+        using var pacing = new GatedPacing();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var run = Task.Run(() =>
+                QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), segment, context, null,
+                    seekBaseUtc: Start, pacing: pacing.Pacing));
+
+            var wire = client.GetStream();
+            await SendReadFileAsync(wire, timeout.Token);
+            Assert.Equal(Start, InstantOf(await ReadFrameAsync(wire, timeout.Token)));
+
+            // 第 2 格（3.25 秒）要等 250ms；等伺服器進到 Sleep 之後送落在段前的 SEEKFILE。
+            await SendReadFileAsync(wire, timeout.Token);
+            await pacing.EnteredSleep.Task.WaitAsync(timeout.Token);
+            await SendSeekFileAsync(wire, -1000, timeout.Token);
+            await Task.Delay(100, timeout.Token);
+            pacing.ReleaseSleep.Set();
+
+            // 收到的是被打斷的 3.25 秒那一格，不是被跳過的 3.5 秒。
+            var kept = await ReadFrameAsync(wire, timeout.Token);
+            Assert.Equal(Start.AddSeconds(3.25), InstantOf(kept));
+
+            await SendCloseFileAsync(wire, timeout.Token);
+            var result = await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+            Assert.Equal(QctekPlaybackEnd.CloseFile, result.End);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task 兩條回放連線的節奏錨點各自獨立不會互相拖累()
+    {
+        // 十條連線共用一份日誌、同一個行程：錨點只能是每次 RunSync 的區域狀態。
+        // 若意外共用，第二條連線（不同小時的段）第一格會被第一條的錨點判成跳了一小時。
+        QctekPlaybackSegment SegmentAt(DateTime start) => new(
+            0, start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0, 4.0]);
+
+        var firstStart = Start;
+        var firstContext = new PlaybackContext
+        {
+            Segments = [SegmentAt(firstStart)],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2, keyframeInterval: 2)),
+        };
+        var firstPacing = new SimulatedPacing();
+        var firstFrames = await PlayAsync(firstContext, expectedFrames: 2, pacing: firstPacing.Pacing);
+        Assert.Equal(firstStart, InstantOf(firstFrames[0]));
+        Assert.Equal(firstStart.AddSeconds(4), InstantOf(firstFrames[1]));
+        Assert.Equal(1000, firstPacing.SleptMs);
+
+        var secondStart = Start.AddHours(1);
+        var secondContext = new PlaybackContext
+        {
+            Segments = [SegmentAt(secondStart)],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2, keyframeInterval: 2)),
+        };
+        var secondPacing = new SimulatedPacing();
+        var secondFrames = await PlayAsync(secondContext, expectedFrames: 2, pacing: secondPacing.Pacing);
+        Assert.Equal(secondStart, InstantOf(secondFrames[0]));
+        Assert.Equal(secondStart.AddSeconds(4), InstantOf(secondFrames[1]));
+        // 自己的第一格重新錨定（不等），4 秒處才等 1 秒；若共用前一條的錨點會多等 5 秒上限。
+        Assert.Equal(1000, secondPacing.SleptMs);
     }
 }
