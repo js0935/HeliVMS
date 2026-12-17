@@ -6,7 +6,11 @@ using HeliVMS.Storage;
 namespace HeliVMS.Alarms;
 
 /// <summary>規則觸發後行為（M62；actions_json，可選，缺省即不變更）。</summary>
-public sealed record RuleActions(string? Severity = null, string? Tag = null, bool? Notify = null)
+public sealed record RuleActions(
+    string? Severity = null,
+    string? Tag = null,
+    bool? Notify = null,
+    string? Comment = null)
 {
     public string ToJson() => JsonSerializer.Serialize(this, RuleJson.Options);
 

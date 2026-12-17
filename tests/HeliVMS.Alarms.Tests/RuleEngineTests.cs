@@ -64,6 +64,42 @@ public class RuleEngineTests
     }
 
     [Fact]
+    public void 任一條件規則會對任一符合的事件命中()
+    {
+        var expr = RuleExpressionBuilder.BuildGroup(
+        [
+            new RuleConditionForm("tamper", 1),
+            new RuleConditionForm("ai_intrusion", 2),
+        ],
+            RuleMatchMode.Any);
+        var eval = new RuleEvaluator(new[] { Rule(1, "either", expr!) });
+
+        // 兩條條件各自命中，但事件類型與頻道不符時不命中。
+        Assert.Single(eval.Feed(Evt(T(0), "tamper", channel: 1)));
+        Assert.Empty(eval.Feed(Evt(T(1), "tamper", channel: 2)));
+        Assert.Single(eval.Feed(Evt(T(2), "ai_intrusion", channel: 2)));
+        Assert.Empty(eval.Feed(Evt(T(3), "motion", channel: 1)));
+    }
+
+    [Fact]
+    public void 時段加任一條件的規則只會在時段內符合任一事件時命中()
+    {
+        var expr = RuleExpressionBuilder.BuildGroup(
+        [
+            new RuleConditionForm("motion", 1),
+            new RuleConditionForm("tamper", 1),
+        ],
+            RuleMatchMode.Any,
+            timeStartHhmm: 800,
+            timeEndHhmm: 1800);
+        var eval = new RuleEvaluator(new[] { Rule(1, "daytime either", expr!) });
+
+        Assert.Single(eval.Feed(new AlarmEventRecord { StartUtc = Local(9, 0), EventType = "motion", ChannelId = 1 }));
+        Assert.Empty(eval.Feed(new AlarmEventRecord { StartUtc = Local(20, 0), EventType = "tamper", ChannelId = 1 }));
+        Assert.Empty(eval.Feed(new AlarmEventRecord { StartUtc = Local(10, 0), EventType = "offline", ChannelId = 1 }));
+    }
+
+    [Fact]
     public void Not_Inverts()
     {
         var eval = new RuleEvaluator(new[]
