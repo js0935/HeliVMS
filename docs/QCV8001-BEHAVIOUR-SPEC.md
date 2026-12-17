@@ -550,3 +550,62 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 摘要可讀（合併連續星期與小時） | `每週排程的摘要會合併連續的星期與小時` |
 | 簡易表單有 7x24 格線、驗證與共用組裝器 | `警報規則簡易表單支援每週排程` |
 | 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
+
+## 13. 警報規則自動復歸（QCV8001 ResetTime `+0x1270`，事實→設計→守門，2026-12-18）
+
+### 13.1 事實（QCV8001 ResetTime 與警報鎖存）
+
+證據：`D:\sdk\rea\NVRSetting\decompiled\functions.txt`（`FUN_1800126e0` 啟用時寫入預設值、
+`FUN_180012900` 編輯時間值）、`D:\sdk\rea\QC_Setting\decompiled\functions.txt`
+（`GetIntervalSec` 0x180033330、`CheckIntervalPast` 0x180032d0）、
+`D:\sdk\rea\QC_Alarm\decompiled\functions.txt`（`FUN_1800111e0` 自動復歸迴圈）。
+
+| 區域 | 對照機實際形狀 |
+|---|---|
+| 編碼 | `+0x1270` 是 ushort `__INTERVAL_SET2`：bit0 啟用、bits1–13 數值（遮罩 `0x1FFF`，0–8191）、bits14–15 單位（0–3）。 |
+| 單位換算 | `GetIntervalSec`：單位 0＝秒（×1）、1＝分（×60）、2＝時（×3600）、3＝日（×86400）；`CheckIntervalPast` 用同一份換算，條件是「經過秒數 ≥ 間隔秒數」。 |
+| 預設值 | 主對話框勾選啟用時把值寫成 `0x000B`（bit0、bits1、bits3；`& 0xc00b | 10` 保留 bit0）＝啟用、數值 5、單位 0＝5 秒；同時清掉 bits14–15。 |
+| 自動復歸 | `QC_Alarm::FUN_1800111e0` 逐筆檢查 active 中的警報（`+0xa6c8 == 1`）：`intervalSec = GetIntervalSec(alarm + 0x1270)`，門檻 `now - intervalSec`；若最後觸發時刻（`+0xa6b8`）早於門檻就把 active 清成 0 並寫復歸時刻（`+0xa6c0 = now`），否則維持 active。 |
+| 手動復歸 | 主畫面 `0x42f` Reset 按鈕是另一條路徑，與 ResetTime 無關（手動清 active）。 |
+
+### 13.2 設計
+
+1. **規則動作 JSON 帶 `reset`（與 QCV8001 同一組 value／unit）。**
+   `RuleEngine.cs` 新增 `RuleResetSetting(Value, Unit)` 與 `RuleResetTime`（`Encode`／`Decode`／
+   `ToSeconds`／`IsValid`）：bit 佈局、單位換算與 `GetIntervalSec` 逐項一致；`RuleActions` 新增
+   可選 `Reset`（JSON 屬性 `reset`，舊 JSON 沒有此欄位＝不啟用，行為不變）。
+   `BuildActions` 新增可選 `reset = null`，`TryParseReset` 解回表單值，`DescribeActions` 在
+   摘要尾端加 `reset=5s`／`reset=3m`／`reset=2h`／`reset=1d`。
+2. **事件規則求值器引入 active／ack／自動復歸狀態層（以規則＋頻道為單位）。**
+   `RuleEvaluator` 為每條規則的每個頻道維護一份鎖存狀態（`RuleAlarmState`：最後觸發時刻、
+   到期時刻）。規則命中時：
+   - 未鎖存或已到期 → 發出 `RuleMatch` 並鎖存，到期時刻＝事件時刻＋ResetTime 秒數；
+   - 鎖存期間再次命中 → **不重複發出 `RuleMatch`**（不重複通知），但把最後觸發時刻與到期時刻
+     往後延（事件持續期間警報維持 active，最後一次事件後才開始倒數）；
+   - 事件時刻 ≥ 到期時刻 → 先自動復歸（清鎖存），再依同一筆命中重新鎖存並發出。
+   `RuleEvaluator.AutoReset(nowUtc)` 可主動清掉所有已到期狀態；`Acknowledge(ruleId, channelId)`／
+   `AcknowledgeAll()` 是手動確認（對應 QCV8001 的 Reset 按鈕）——目前是引擎 API，UI 尚未接確認鈕，
+   不假裝有按鈕。沒有 `reset` 的規則完全沿用舊行為（每次命中都發出）。
+3. **簡易表單可設定 ResetTime。** 事件分頁簡易表單新增「自動復歸」勾選
+   （`RulesSimpleResetCheck`）、數值框（`RulesSimpleResetValueBox`）與單位下拉
+   （`RulesSimpleResetUnitCombo`：秒／分／時／日，對應 bits14–15 的 0–3）；預設值 5 秒（對齊
+   QCV8001 `0x000B`）。值域 1–8191，超出或空白時顯示 `Rules.SimpleResetInvalid` 並擋下儲存；
+   編輯既有規則時由 `TryParseReset` 還原勾選、數值與單位。
+4. **能力對照誠實更新。** `Rules.SupportHint` 把每條規則的 ResetTime 移進已支援，並註明手動確認
+   目前只到引擎 API。
+
+### 13.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| ResetTime 編碼／解碼與 QCV8001 bit 佈局一致 | `ResetTime的編碼解碼與QCV8001位元佈局一致` |
+| 單位換算與 GetIntervalSec 一致、非法值被拒絕 | `ResetTime的單位換算與GetIntervalSec一致`、`不合法的ResetTime會被拒絕` |
+| 動作 JSON 可往返並出現在摘要 | `動作JSON可往返ResetTime且摘要會列出` |
+| 鎖存期間不重複命中、到期自動復歸後可再命中 | `ResetTime鎖存期間不重複命中且到期後自動復歸` |
+| 鎖存期間的重複命中會延後到期 | `ResetTime鎖存期間重複命中會延後到期` |
+| 不同頻道各自鎖存、互不影響 | `ResetTime的鎖存以規則與頻道為單位` |
+| 手動確認可提前解除鎖存 | `ResetTime手動確認後可以再命中` |
+| 主動自動復歸只清到期狀態 | `ResetTime的主動自動復歸會清掉到期狀態` |
+| 沒有 ResetTime 的規則維持每次命中 | `沒有ResetTime的規則每次命中都發出` |
+| 簡易表單有 ResetTime 控制項與驗證 | `警報規則簡易表單支援ResetTime` |
+| 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
