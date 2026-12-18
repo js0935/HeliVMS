@@ -469,13 +469,17 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    HeliVMS 可落地的部分與未支援的部分：
    - 已支援：事件類型比對（motion／ai_person／ai_vehicle／io_input／tamper／line_cross／
      intrusion／offline／online／smart_alert）、計數窗、時段、全部／任一多條件、
-     嚴重度、標籤、通知開關、備註；IO 連動支援繼電器輸出（`OutputSeconds`）、截圖、聲音、
-     地圖、帶畫面（全螢幕）、佈局復歸（`ResetSeconds`）、攝影機乾接點與 Modbus DI。
-   - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、SOP、Program、Alarm Button、
-     NetCGI、Keyword、VisionAI、PTZ、CamWin、Mail、FTP、LED、事件規則層級的 Record 與
-     Snapshot（截圖在 IO 連動才有）、每條規則獨立的 7×24 週排程與 ResetTime（事件規則
-     只有每日 `HH:MM–HH:MM` 時段 `timeBetween`）、9 條件分頁中的 Abnormal／Video Loss／
-     Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件。
+     嚴重度、標籤、通知開關、備註；IO 連動（§17）支援邊緣（edge）與持續（level／Follow）
+     觸發、有序多動作、延遲、失敗隔離、多個 DO、產生警報事件、路由警報（RouteAlarm）、
+     帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知、SOP 動作群組、
+     繼電器輸出秒數與佈局復歸秒數；觸發來源涵蓋攝影機乾接點、Modbus DI 與智慧分析事件。
+   - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
+     NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、事件規則層級的 Record 與
+     Snapshot（截圖在 IO 連動才有）、每條事件規則獨立的 7×24 週排程與 ResetTime（IO 連動
+     規則只有單一冷卻秒數 `retrigger_sec`）、9 條件分頁中的 Abnormal／Video Loss／
+     Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件、SOP 腳本語言
+     （SOP 只支援可重用的動作群組，不是腳本）；PTZ 僅支援以「預設點名稱」前往，不支援
+     軌跡巡航、巡檢排程與 PTZ 動作序列。
 6. **三語字串齊備且不重複。** 新 key 置於 `I18n.cs` 三語表的 `Rules.*` 區段，
    `WpfI18nContractTests` 逐一確認 `RulesWindow.xaml.cs` 引用的每個 key 在三語都非 fallback。
 
@@ -726,3 +730,69 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | IO 連動編輯器四段式欄位與清單摘要完整、四段小標與欄位不遺漏 | `IO連動編輯器是觸發動作輸出連動四段式` |
 | 新增 `Settings.IoSubRules` 三語齊備且不重複 | `IO頁新增的字串三語齊備`、`WpfI18nContractTests` |
 | 接點標籤（模組名／攝影機名）與既有 `IoContactLabel` 管線共用 | `規則與地圖上的接點都帶上來源名稱` |
+
+## 17. IO 連動規則升級為 QCV8001 Action 語意（事實→設計→守門，2026-12-19）
+
+### 17.1 事實
+
+- QCV8001 的 Action 分頁（參考機 `FUN_180010a10` 的動作設定頁）不是「一條規則一個動作」，
+  而是每條規則可設定觸發語意（邊緣／持續，Follow）並掛上一串有先後次序的動作；同一條規則
+  可以同時產生警報、驅動多個繼電器、帶畫面、截圖、播音、開地圖、移動 PTZ 預設點、發通知，
+  各動作可有延遲，也可把一組常用動作存成可重用的 SOP 群組。動作失敗只影響該動作，後續動作
+  照常執行。
+- HeliVMS 現況（§16 完成後）：`io_rules` 只有單一動作欄位（`action_kind` 僅 `Alarm` 或
+  `ToggleDo`）、觸發只看上升沿、沒有延遲、沒有多 DO、沒有通知、沒有 PTZ 預設點、
+  沒有把規則產生的警報事件送回主視窗事件平面（RouteAlarm），也沒有可重用的動作群組。
+- `IoRuleEngine`／`IoRuleHost` 的既有行為（上升沿、冷卻、常閉反相、`ToggleDo` 反相、
+  未知埠 `ArgumentOutOfRangeException("未知埠。")`、`OutputSeconds` 計時復歸、寫入器
+  可執行期替換）已被多個測試直接使用，升級不能破壞舊簽名與舊資料。
+
+### 17.2 設計
+
+1. **觸發語意 `io_rules.trigger_mode`（`edge`／`level`），由 `IoRuleEngine` 決定。**
+   `edge`（預設）維持只在邏輯值假→真時觸發；`level`（Follow）在邏輯值為真期間每次饋入
+   狀態都視為可觸發，受 `retrigger_sec` 冷卻節流。即使 `output_port_id` 為 null，
+   `_lastTrigger` 仍更新，冷卻對所有動作種類一致。`trigger_mode` 走 `EnsureAdditiveColumns`
+   補欄，不改 schema 版本。
+2. **有序多動作子表 `io_rule_actions`。** 欄位：`id, rule_id, seq, action_kind,
+   output_port_id, event_type, target_channel_id, link_fullscreen, link_snapshot, link_map,
+   sound_path, reset_seconds, output_seconds, delay_ms, param`。`seq` 決定執行順序，
+   `delay_ms` 為進入動作前的等待。`IoRuleExecutor` 逐項執行，單一動作拋例外只記錄不外洩，
+   後續動作照常。`IoRuleHost` 改為組裝引擎輸出並交給執行器，同時保留既有 `FeedAsync`
+   回傳形狀與 Alarm／ToggleDo／輸出秒數行為。
+3. **動作種類完整落地。** `Alarm`（寫 `alarm_events`，維持 `ChannelId > 0` 才寫、事件類型
+   fallback `"io_trigger"`）、`RouteAlarm`（經主視窗 `RouteAlarm` 進入事件平面／事件錄影閘與
+   通知政策）、`ToggleDo`（多個 DO，各自獨立）、`BringToWall`（`LinkCameraOnWall`，可全螢幕）、
+   `Snapshot`（`CaptureChannelSnapshot`）、`Sound`（主機播音）、`MapFocus`（開地圖並定位）、
+   `ResetLayout`（`ResetSeconds` 後復歸，同埠新動作取消舊計時）、`PtzPreset`（以預設點名稱
+   呼叫 ONVIF `GotoPtzPresetAsync`）、`Notify`（重用 `NotificationService.Enqueue`，
+   非阻塞佇列，需通知設定啟用且有通道）、`Sop`（展開動作群組）。
+4. **SOP 是可重用動作群組，不是腳本語言。** 以 `io_sop_groups`＋`io_sop_steps` 儲存群組與
+   有序步驟；規則動作引用群組時依步驟順序展開並沿用同一套 `IoRuleExecutor`，不提供條件、
+   迴圈或變數。SOP 群組與步驟同 `io_rule_actions` 納入 `SettingsBackupService.ExportTables`
+   （排在 `io_rules` 之後，匯入依父表先於子表的順序）。
+5. **相容舊資料。** 舊 `IoRuleRepository.Add`／`Update` 簽名保留，內部同時把舊單一動作轉成
+   一筆 legacy `io_rule_actions` 子列；讀取時優先使用子表，子表為空才由舊欄位合成一筆動作，
+   讓既有資料庫與測試不必遷移。刪除規則、刪除接點（`IoPortRepository.Delete`／
+   `DeleteByIoChannel`）時一併清除參照的動作列與群組步驟，避免孤兒列或懸空外鍵。
+6. **能力誠實標示。** `Rules.SupportHint` 三語同步把 IO 連動的上述能力列入已支援，未支援
+   明列 KBRO、Program、Alarm Button、NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、
+   事件規則層級的 Record／Snapshot、每條事件規則獨立 7×24 排程與 ResetTime、9 條件分頁的
+   專屬條件、SOP 腳本語言與 PTZ 巡航／巡檢／動作序列；§11.2 同步更新。
+
+### 17.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| `edge` 只在上升沿觸發、`level`（Follow）在邏輯值為真期間受冷卻節流地持續觸發 | `邊緣模式只在上升沿觸發`、`持續模式在邏輯值為真期間會再觸發` |
+| 多動作依 `seq` 順序與 `delay_ms` 延遲執行 | `多動作依序號順序且尊重延遲執行` |
+| 單一動作失敗不影響後續動作 | `單一動作失敗不會中止後續動作` |
+| 一條規則可驅動多個 DO、多個 DO 各自獨立 | `一條規則可以驅動多個DO輸出` |
+| 舊 `Add`／`Update` 與 legacy 資料讀取仍可用單一動作 | `舊版新增規則會轉成一筆動作子列`、`沒有動作子列時會由舊欄位合成動作` |
+| `RouteAlarm` 經主視窗事件平面路由 | `路由警報會經過主視窗的事件平面` |
+| 通知動作重用 `NotificationService` 且不阻塞 | `通知動作會排入通知佇列而不是同步等待` |
+| PTZ 動作以預設點名稱解析 token 後執行 | `PTZ動作以預設點名稱解析後才送出` |
+| SOP 群組依步驟順序展開且不支援腳本語意 | `SOP動作群組會依序展開步驟` |
+| 刪除規則／接點會清除子表列 | `刪除規則會清掉動作子列`、`刪除接點會清掉參照它的動作子列` |
+| 新表納入設定備份且不在憑證資料白名單 | `設定備份包含IO動作與SOP子表`、`ConfigXferContractTests` |
+| `Rules.SupportHint` 三語如實更新且不重複 | `IO規則能力提示三語齊備`、`WpfI18nContractTests` |
