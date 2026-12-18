@@ -642,3 +642,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 全部確認回傳清除筆數且清空所有鎖存 | `確認全部會回傳清除的鎖存筆數` |
 | 規則視窗有鎖存欄與兩種確認鈕、主視窗有接線 | `警報規則視窗可確認鎖存規則` |
 | 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
+
+## 15. 條件分頁事件類型對應：Voice Detect 與 Video Loss（事實→設計→守門，2026-12-18）
+
+### 15.1 事實
+
+- QCV8001 條件分頁（`FUN_180010a10`）有 Voice Detect 與 Video Loss 兩頁（見 §11.1）。
+- HeliVMS 的 `AudioTriggerEngine` 已經會把音訊事件寫進 `alarm_events`：`audio_burst`（爆音）、
+  `audio_sustained`（持續噪音）、`audio_break`（音訊斷路）；但 `EventTypeText.KnownTypes`
+  沒有列這三種，規則編輯器的簡易表單下拉選不到，等於規則無法用語音事件觸發。
+- HeliVMS 沒有獨立的 `video_loss` 事件；頻道斷線由 `OfflineEventTracker` 寫 `offline`／`online`。
+  因此 QCV8001 的 Video Loss 只能誠實對應到 `offline`，不假造一個永遠不會出現的 `video_loss`。
+
+### 15.2 設計
+
+1. `EventTypeText.KnownTypes` 新增 `audio_burst`、`audio_sustained`、`audio_break`，`Label` 加上
+   三語顯示名（`EventCenter.TypeAudioBurst`／`TypeAudioSustained`／`TypeAudioBreak`）。
+   規則簡易表單的事件下拉直接吃 `KnownTypes`，三種語音事件因此可選、可組規則、可顯示摘要。
+2. Video Loss 不新增事件類型；`Rules.SupportHint` 明確寫出「Video Loss 以 offline 事件對應」，
+   並把 Voice Detect 對應的三種語音事件列入已支援、從未支援清單移除 Voice Detect／Video Loss。
+3. 不在 UI 假裝有 QCV8001 的 Voice Detect 專屬參數（門檻／區間）；HeliVMS 的語音事件門檻在
+   音訊偵測設定，規則端只做事件類型比對。
+
+### 15.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 規則編輯器的事件類型含三種語音事件且有顯示名 | `警報規則事件類型涵蓋語音偵測事件` |
+| 語音事件顯示名三語齊備且不重複 | `語音偵測事件的三語顯示名齊備` |
+| 能力提示如實說明 Voice Detect／Video Loss 對應 | `警報規則事件類型涵蓋語音偵測事件` |
