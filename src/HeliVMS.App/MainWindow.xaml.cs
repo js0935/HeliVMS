@@ -6306,31 +6306,16 @@ public partial class MainWindow : Window, IWallDisplayOptions
             return;
         }
 
-        // 兩個回呼都必須接：ioRulesChanged 重建 IO 連動引擎（兩個宿主）、
-        // eventRulesChanged 重建複合事件規則求值器。漏接任何一個，操作員改完規則
-        // 都要重啟軟體才生效——清單看起來存好了，執行期卻還是舊的一套，日誌乾淨無聲。
+        // eventRulesChanged 重建複合事件規則求值器；IO 連動規則由設定中心直接通知
+        // 攝影機乾接點與 Modbus 兩個宿主，規則視窗不再經手 IO 設定。
+        // 漏接事件回呼的話，複合規則改完要重啟才生效。
         OpenChild(new RulesWindow(
             _store!,
-            ioRulesChanged: ReloadIoRuleEngines,
             eventRulesChanged: RebuildEventRules,
             runTaskNow: id => _taskHost is null ? Task.FromResult<string?>(null) : _taskHost.RunNowAsync(id),
             alarmCounts: GetRuleAlarmCounts,
             acknowledgeRule: AcknowledgeRuleAlarms,
             acknowledgeAll: AcknowledgeAllRuleAlarms));
-    }
-
-    /// <summary>
-    /// IO 連動規則變更後重建「兩個」宿主的引擎。
-    /// </summary>
-    /// <remarks>
-    /// 攝影機乾接點（<see cref="CameraDiHost"/>）與 Modbus 接點（<see cref="IoMonitorHost"/>）
-    /// 各自持有一份 <c>IoRuleHost</c> 引擎、只共用路由寫入器。只重載攝影機側的話，
-    /// Modbus 接點的連動（改繼電器輸出秒數、換 DO 目標…）要重啟軟體才生效。
-    /// </remarks>
-    private void ReloadIoRuleEngines()
-    {
-        _cameraDiHost?.ReloadRules();
-        _ioHost?.ReloadRules();
     }
 
     private void OnRulesClicked(object sender, RoutedEventArgs e) => OpenRulesWindow();

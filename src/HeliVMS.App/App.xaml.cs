@@ -127,8 +127,9 @@ public partial class App : Application
                     scroll = parsedScroll;
                 }
 
-                // 第五個參數是 IO 頁的子頁（0＝DI、1＝DO、2＝管理設備）。IO 頁把三件事
-                // 分成三個子頁，只截第一屏永遠看不到「管理設備」那兩張表單。
+                // 第五個參數是 IO 頁的子頁（0＝DI、1＝DO、2＝管理設備、3＝連動規則）。
+                // IO 頁把接點清單、管理設備與連動規則分成四個子頁，只截第一屏永遠看不到
+                // 「管理設備」那兩張表單與第 4 個子頁的規則編輯器。
                 var ioSubPage = -1;
                 if (shotIndex + 4 < e.Args.Length && int.TryParse(e.Args[shotIndex + 4], out var parsedIo))
                 {

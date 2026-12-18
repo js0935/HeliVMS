@@ -15,29 +15,11 @@ public partial class RulesWindow : Window
     private readonly SqliteStore _store;
     private readonly RuleRepository _rules;
 
-    private readonly IoPortRepository _ioPorts;
-    private readonly IoRuleRepository _ioRules;
     private readonly ChannelRepository _channels;
-    private readonly IoRepository _io;
     private readonly ScheduledTaskRepository _taskRepo;
-
-    /// <summary>
-    /// 接點標籤用的來源名稱（模組名／攝影機名），由 <see cref="RefreshPortLabelSources"/> 一次填好。
-    /// </summary>
-    /// <remarks>
-    /// 為什麼要標來源：ADAM-6250 的通道名固定是 <c>DI 1</c>／<c>DO 1</c>，兩顆模組的接點在規則下拉裡
-    /// 就長得一模一樣；選錯一顆等於驅動錯的繼電器，而且事後只看規則清單也分不出來。攝影機端子的
-    /// 名稱同樣可能重複（<c>di_i1</c>）。這裡把「模組名／攝影機名」放在最前面，一眼就能分辨。
-    /// </remarks>
-    private Dictionary<int, IoChannel> _ioChannelById = new();
-    private Dictionary<int, string> _ioDeviceNames = new();
-    private Dictionary<int, string> _channelNames = new();
 
     /// <summary>是否處於簡易（表單）模式；false＝進階（直接寫 JSON）。</summary>
     private bool _simpleMode = true;
-
-    /// <summary>IO 連動規則變更後的回呼（讓執行中的監視器重建引擎，不必重啟軟體）。</summary>
-    private readonly Action? _ioRulesChanged;
 
     /// <summary>複合事件規則變更後的回呼（讓執行期求值器重建，不必重啟軟體）。</summary>
     private readonly Action? _eventRulesChanged;
@@ -63,9 +45,6 @@ public partial class RulesWindow : Window
 
     /// <summary>正在編輯的複合事件規則 Id；null＝新增模式。</summary>
     private int? _editingRuleId;
-
-    /// <summary>正在編輯的 IO 連動規則 Id；null＝新增模式。</summary>
-    private long? _editingIoRuleId;
 
     /// <summary>正在編輯的排程任務 Id；null＝新增模式。</summary>
     private long? _editingTaskId;
@@ -132,7 +111,6 @@ public partial class RulesWindow : Window
 
     public RulesWindow(
         SqliteStore store,
-        Action? ioRulesChanged = null,
         Action? eventRulesChanged = null,
         Func<long, Task<string?>>? runTaskNow = null,
         Func<DateTime, IReadOnlyDictionary<int, int>>? alarmCounts = null,
@@ -141,12 +119,8 @@ public partial class RulesWindow : Window
     {
         _store = store;
         _rules = new RuleRepository(store);
-        _ioPorts = new IoPortRepository(store);
-        _ioRules = new IoRuleRepository(store);
         _channels = new ChannelRepository(store);
-        _io = new IoRepository(store);
         _taskRepo = new ScheduledTaskRepository(store);
-        _ioRulesChanged = ioRulesChanged;
         _eventRulesChanged = eventRulesChanged;
         _runTaskNow = runTaskNow;
         _alarmCounts = alarmCounts;
@@ -160,8 +134,6 @@ public partial class RulesWindow : Window
             (_, _) => { RefreshTasks(); RefreshAlarmStates(); }, Dispatcher);
         _taskRefreshTimer.Start();
         ApplyI18n();
-        ReloadIoRuleChoices();
-        RefreshIoRules();
         ReloadTaskChannels();
         RefreshTasks();
     }
@@ -211,45 +183,6 @@ public partial class RulesWindow : Window
         RulesAckAllButton.IsEnabled = _acknowledgeAll is not null;
         RulesEvalHeaderText.Text = Localizer.T("Rules.EvalHeader");
 
-        // IO 連動（接點在設定中心 → IO 登記；這裡只設定觸發後做什麼）。
-        // 四段式表單：觸發 → 動作 → 輸出與復歸 → 連動，各段有自己的小標。
-        IoRulesHeaderText.Text = Localizer.T("Rules.IoHeader");
-        IoRuleTriggerSectionText.Text = Localizer.T("Rules.IoTriggerSection");
-        IoRuleActionSectionText.Text = Localizer.T("Rules.IoActionSection");
-        IoRuleOutputSectionText.Text = Localizer.T("Rules.IoOutputSection");
-        IoRuleLinkSectionText.Text = Localizer.T("Rules.IoLinkSection");
-        IoRuleSoundLabel.Text = Localizer.T("Rules.IoSoundLabel");
-        IoRulesAddToggleButton.Content = Localizer.T("Rules.IoAddToggle");
-        IoRulesAddToggleButton.ToolTip = Localizer.T("Rules.IoAddToggleTip");
-        IoRulesRefreshButton.Content = Localizer.T("Rules.IoRefresh");
-        IoRulesRefreshButton.ToolTip = Localizer.T("Rules.IoRefreshTip");
-        IoRuleInputLabel.Text = Localizer.T("Rules.IoInputLabel");
-        IoRuleActionLabel.Text = Localizer.T("Rules.IoActionLabel");
-        IoRuleActionAlarmItem.Content = Localizer.T("Rules.IoActionAlarm");
-        IoRuleActionDoItem.Content = Localizer.T("Rules.IoActionDo");
-        IoRuleEnabledBox.Content = Localizer.T("Rules.Enable");
-        IoRuleEnabledBox.ToolTip = Localizer.T("Rules.IoEnableTip");
-        IoRuleTargetLabel.Text = Localizer.T("Rules.IoTargetLabel");
-        IoRuleRetriggerLabel.Text = Localizer.T("Rules.IoRetriggerLabel");
-        IoRuleOutputSecLabel.Text = Localizer.T("Rules.IoOutputSecLabel");
-        IoRuleOutputSecBox.ToolTip = Localizer.T("Rules.IoOutputSecTip");
-        IoRuleResetLabel.Text = Localizer.T("Rules.IoResetLabel");
-        IoRuleResetBox.ToolTip = Localizer.T("Rules.IoResetTip");
-        IoRuleLinkLabel.Text = Localizer.T("Rules.IoLinkLabel");
-        IoRuleFullscreenBox.Content = Localizer.T("Rules.IoFullscreen");
-        IoRuleSnapshotBox.Content = Localizer.T("Rules.IoSnapshot");
-        IoRuleMapBox.Content = Localizer.T("Rules.IoMap");
-        IoRuleSoundBox.ToolTip = Localizer.T("Rules.IoSoundTip");
-        IoRuleSoundBrowseButton.Content = Localizer.T("Talk.Browse");
-        IoRuleConfirmButton.Content = Localizer.T("Rules.Confirm");
-        IoRuleConfirmButton.ToolTip = Localizer.T("Rules.ConfirmTip");
-        IoRuleCancelButton.Content = Localizer.T("Rules.Cancel");
-        IoRuleColInput.Header = Localizer.T("Rules.IoColInput");
-        IoRuleColAction.Header = Localizer.T("Rules.IoColAction");
-        IoRuleColRetrigger.Header = Localizer.T("Rules.IoColRetrigger");
-        IoRuleColState.Header = Localizer.T("Rules.IoColState");
-        IoRuleColOps.Header = Localizer.T("Rules.IoColOps");
-
         // 簡易／進階模式與簡易表單。
         RulesModeLabel.Text = Localizer.T("Rules.ModeLabel");
         RulesModeSimple.Content = Localizer.T("Rules.ModeSimple");
@@ -264,7 +197,6 @@ public partial class RulesWindow : Window
         RulesSimpleTagLabel.Text = Localizer.T("Rules.SimpleTag");
         RulesSimpleNotifyCheck.Content = Localizer.T("Rules.SimpleNotify");
         RulesTabEvents.Header = Localizer.T("Rules.TabEvents");
-        RulesTabIo.Header = Localizer.T("Rules.TabIo");
         RulesTabTasks.Header = Localizer.T("Rules.TabTasks");
         RulesSupportHintText.Text = Localizer.T("Rules.SupportHint");
         RulesSimpleMatchModeLabel.Text = Localizer.T("Rules.SimpleMatchMode");
@@ -741,8 +673,6 @@ public partial class RulesWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Refresh();
-        ReloadIoRuleChoices();
-        RefreshIoRules();
     }
 
     private void Refresh()
@@ -1073,370 +1003,6 @@ public partial class RulesWindow : Window
         }
 
     _eventRulesChanged?.Invoke();
-    }
-
-    // ── IO 連動（io_rules）：接點在設定中心 → IO 登記，這裡只設定觸發後做什麼。
-    // 對照 Home Assistant 的分工：裝置／實體（這裡的「接點」）與自動化（這裡的「連動」）分離，
-    // 才不會出現「接點設定頁兼管規則」的雙頭馬車。
-    private sealed class IoRuleRowViewModel
-    {
-        public required IoRuleRecord Rule { get; init; }
-
-        public required string InputText { get; init; }
-
-        public required string ActionText { get; init; }
-
-        public string RetriggerText => Rule.RetriggerSec.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-        public string EnabledText => Rule.Enabled ? Localizer.T("Rules.Enabled") : Localizer.T("Rules.Disabled");
-
-        public string EnabledColor => Rule.Enabled ? "#8AE08A" : "#E0B0B0";
-
-        public string ToggleText => Rule.Enabled ? Localizer.T("Rules.Disabled") : Localizer.T("Rules.Enabled");
-
-        public string EditText => Localizer.T("Rules.Edit");
-
-        public string DeleteText => Localizer.T("Rules.Delete");
-    }
-
-    private void ReloadIoRuleChoices()
-    {
-        RefreshPortLabelSources();
-        var ports = _ioPorts.List();
-
-        // 只列登記過的接點：沒登記的端子在這裡選不到，規則才不會指向不存在的硬體。
-        IoRuleInputCombo.Items.Clear();
-        foreach (var port in ports.Where(p => p.Kind == IoPortKind.Di))
-        {
-            IoRuleInputCombo.Items.Add(new ComboBoxItem
-            {
-                Content = DescribePort(port),
-                Tag = port.Id,
-            });
-        }
-
-        IoRuleOutputCombo.Items.Clear();
-        foreach (var port in ports.Where(p => p.Kind == IoPortKind.Do))
-        {
-            IoRuleOutputCombo.Items.Add(new ComboBoxItem
-            {
-                Content = DescribePort(port),
-                Tag = port.Id,
-            });
-        }
-
-        // 連動攝影機：觸發時把該台帶到監看牆上（或展開單畫面）。
-        IoRuleLinkCombo.Items.Clear();
-        IoRuleLinkCombo.Items.Add(new ComboBoxItem
-        {
-            Content = Localizer.T("Rules.IoLinkNone"),
-            Tag = null,
-        });
-        foreach (var channel in _channels.List())
-        {
-            IoRuleLinkCombo.Items.Add(new ComboBoxItem
-            {
-                Content = $"#{channel.Id} ({channel.Name})",
-                Tag = channel.Id,
-            });
-        }
-        IoRuleLinkCombo.SelectedIndex = 0;
-    }
-
-    /// <summary>把接點標籤需要的來源名稱一次讀齊（模組清單／通道清單／攝影機清單各一次查詢）。</summary>
-    private void RefreshPortLabelSources()
-    {
-        _ioDeviceNames = _io.ListDevices().ToDictionary(d => d.Id, d => d.Name);
-        _ioChannelById = _io.ListChannels().ToDictionary(c => c.Id);
-        _channelNames = _channels.List().ToDictionary(c => c.Id, c => c.Name);
-    }
-
-    /// <summary>
-    /// 接點在規則下拉與規則清單裡的名字，前面帶上它的來源。
-    /// </summary>
-    /// <remarks>
-    /// 模組通道（<c>io_channel_id</c> 有值）顯示模組名，攝影機端子顯示攝影機名；兩者都可能重名，
-    /// 只寫 <c>DI#1 di_i1</c> 時操作員無法分辨自己選的是哪一顆模組／哪一台攝影機。
-    /// 拼字串只有一份實作（<see cref="IoContactLabel"/>），規則、地圖與地圖設定頁才不會漂移。
-    /// </remarks>
-    private string DescribePort(IoPortRecord port)
-    {
-        var kind = port.Kind == IoPortKind.Di ? "DI" : "DO";
-
-        if (port.IoChannelId is int ioChannelId
-            && _ioChannelById.TryGetValue(ioChannelId, out var ioChannel))
-        {
-            return IoContactLabel.ModuleChannel(
-                ioChannel.Name,
-                _ioDeviceNames.GetValueOrDefault(ioChannel.DeviceId),
-                ioChannel.DeviceId);
-        }
-
-        var camera = port.ChannelId > 0 && _channelNames.TryGetValue(port.ChannelId, out var name)
-            ? name
-            : null;
-        return IoContactLabel.Port(kind, port.Number, port.Name, camera);
-    }
-
-    private void RefreshIoRules()
-    {
-        RefreshPortLabelSources();
-        var portById = _ioPorts.List().ToDictionary(p => p.Id);
-        var rows = _ioRules.List().Select(r =>
-        {
-            var input = portById.TryGetValue(r.InputPortId, out var p) ? DescribePort(p) : $"#{r.InputPortId}";
-            var action = r.ActionKind == IoActionKind.Alarm
-                ? string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoActionAlarm"), EventTypeText.Label(r.EventType ?? string.Empty))
-                : string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoActionDo"),
-                    portById.TryGetValue(r.OutputPortId ?? 0, out var o) ? DescribePort(o) : $"#{r.OutputPortId}");
-
-            // 清單要能一眼看到整條鏈：動作之外還有連動（帶畫面／截圖／地圖／播音）與復歸秒數。
-            var links = new List<string>();
-            if (r.LinkChannelId is not null)
-            {
-                links.Add(Localizer.T("Rules.IoLinkCamera"));
-                if (r.LinkFullscreen)
-                {
-                    links.Add(Localizer.T("Rules.IoFullscreen"));
-                }
-            }
-
-            if (r.LinkSnapshot)
-            {
-                links.Add(Localizer.T("Rules.IoLinkSnapshot"));
-            }
-
-            if (r.LinkMap)
-            {
-                links.Add(Localizer.T("Rules.IoLinkMap"));
-            }
-
-            if (!string.IsNullOrWhiteSpace(r.LinkSoundPath))
-            {
-                links.Add(Localizer.T("Rules.IoLinkSound"));
-            }
-
-            if (r.OutputSeconds > 0)
-            {
-                links.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoLinkOutput"), r.OutputSeconds));
-            }
-
-            if (r.ResetSeconds > 0)
-            {
-                links.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoLinkReset"), r.ResetSeconds));
-            }
-
-            if (links.Count > 0)
-            {
-                action += "；" + string.Join("、", links);
-            }
-
-            return new IoRuleRowViewModel
-            {
-                Rule = r,
-                InputText = input,
-                ActionText = action,
-            };
-        }).ToList();
-        IoRuleList.ItemsSource = rows;
-    }
-
-    private void OnIoRuleAddToggleClicked(object sender, RoutedEventArgs e)
-    {
-        if (IoRulesEditPanel.Visibility != Visibility.Visible)
-        {
-            _editingIoRuleId = null;
-        }
-
-        IoRulesEditPanel.Visibility = IoRulesEditPanel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-    }
-
-    private void OnIoRuleRefreshClicked(object sender, RoutedEventArgs e)
-    {
-        ReloadIoRuleChoices();
-        RefreshIoRules();
-    }
-
-    private void OnIoRuleActionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-    {
-        if (IoRuleOutputCombo is null || IoRuleEventTypeBox is null)
-        {
-            return;
-        }
-
-        var isDo = ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionDoItem);
-        IoRuleOutputCombo.Visibility = isDo ? Visibility.Visible : Visibility.Collapsed;
-        IoRuleEventTypeBox.Visibility = isDo ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private static long? SelectedPortId(System.Windows.Controls.ComboBox combo)
-        => (combo.SelectedItem as ComboBoxItem)?.Tag as long?;
-
-    private static string? NullIfEmpty(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-
-    private static int ParseSeconds(string text) =>
-        int.TryParse(text.Trim(), out var value) && value > 0 ? value : 0;
-
-    /// <summary>挑選對講／警報音檔（觸發時主機播放）。</summary>
-    private void OnIoRuleSoundBrowseClicked(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = Localizer.T("Talk.PickTitle"),
-            Filter = Localizer.T("Talk.FileFilter"),
-            CheckFileExists = true,
-        };
-        if (dialog.ShowDialog(this) == true)
-        {
-            IoRuleSoundBox.Text = dialog.FileName;
-        }
-    }
-
-    /// <summary>點「編輯」：把這條 IO 連動的值載回表單並切到編輯模式。</summary>
-    private void OnIoRuleEditClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button { DataContext: IoRuleRowViewModel row })
-        {
-            return;
-        }
-
-        var rule = row.Rule;
-        _editingIoRuleId = rule.Id;
-
-        SelectComboByTag(IoRuleInputCombo, rule.InputPortId);
-        var isDo = rule.ActionKind == IoActionKind.ToggleDo;
-        IoRuleActionCombo.SelectedItem = isDo ? IoRuleActionDoItem : IoRuleActionAlarmItem;
-        if (isDo)
-        {
-            SelectComboByTag(IoRuleOutputCombo, rule.OutputPortId);
-        }
-        else
-        {
-            IoRuleEventTypeBox.Text = rule.EventType ?? string.Empty;
-        }
-
-        var culture = System.Globalization.CultureInfo.InvariantCulture;
-        IoRuleRetriggerBox.Text = rule.RetriggerSec.ToString(culture);
-        IoRuleEnabledBox.IsChecked = rule.Enabled;
-        SelectComboByTag(IoRuleLinkCombo, rule.LinkChannelId);
-        IoRuleFullscreenBox.IsChecked = rule.LinkFullscreen;
-        IoRuleSnapshotBox.IsChecked = rule.LinkSnapshot;
-        IoRuleMapBox.IsChecked = rule.LinkMap;
-        IoRuleSoundBox.Text = rule.LinkSoundPath ?? string.Empty;
-        IoRuleOutputSecBox.Text = rule.OutputSeconds.ToString(culture);
-        IoRuleResetBox.Text = rule.ResetSeconds.ToString(culture);
-
-        IoRulesEditPanel.Visibility = Visibility.Visible;
-    }
-
-    private void OnIoRuleConfirmed(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var input = SelectedPortId(IoRuleInputCombo);
-            if (input is null)
-            {
-                RulesStatusText.Text = Localizer.T("Rules.IoNeedInput");
-                return;
-            }
-
-            var isDo = ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionDoItem);
-            var output = isDo ? SelectedPortId(IoRuleOutputCombo) : null;
-            if (isDo && output is null)
-            {
-                RulesStatusText.Text = Localizer.T("Rules.IoNeedTarget");
-                return;
-            }
-
-            var eventType = isDo ? null : (IoRuleEventTypeBox.Text ?? string.Empty).Trim();
-            if (!isDo && string.IsNullOrWhiteSpace(eventType))
-            {
-                RulesStatusText.Text = Localizer.T("Rules.IoNeedEventType");
-                return;
-            }
-
-            if (!int.TryParse(IoRuleRetriggerBox.Text.Trim(), out var retrigger) || retrigger < 0)
-            {
-                RulesStatusText.Text = Localizer.T("Rules.IoNeedTarget");
-                return;
-            }
-
-            var enabled = IoRuleEnabledBox.IsChecked == true;
-            var linkChannel = (IoRuleLinkCombo.SelectedItem as ComboBoxItem)?.Tag as int?;
-            var wasEdit = _editingIoRuleId is not null;
-            long ruleId;
-            if (_editingIoRuleId is long editingIoRuleId)
-            {
-                _ioRules.Update(
-                    editingIoRuleId,
-                    input.Value,
-                    isDo ? IoActionKind.ToggleDo : IoActionKind.Alarm,
-                    output,
-                    eventType,
-                    retrigger,
-                    enabled,
-                    linkChannel,
-                    IoRuleFullscreenBox.IsChecked == true,
-                    IoRuleSnapshotBox.IsChecked == true,
-                    NullIfEmpty(IoRuleSoundBox.Text),
-                    IoRuleMapBox.IsChecked == true,
-                    ParseSeconds(IoRuleResetBox.Text),
-                    ParseSeconds(IoRuleOutputSecBox.Text));
-                ruleId = editingIoRuleId;
-                _editingIoRuleId = null;
-            }
-            else
-            {
-                ruleId = _ioRules.Add(
-                    input.Value,
-                    isDo ? IoActionKind.ToggleDo : IoActionKind.Alarm,
-                    output,
-                    eventType,
-                    retrigger,
-                    enabled,
-                    linkChannel,
-                    IoRuleFullscreenBox.IsChecked == true,
-                    IoRuleSnapshotBox.IsChecked == true,
-                    NullIfEmpty(IoRuleSoundBox.Text),
-                    IoRuleMapBox.IsChecked == true,
-                    ParseSeconds(IoRuleResetBox.Text),
-                    ParseSeconds(IoRuleOutputSecBox.Text));
-            }
-            IoRulesEditPanel.Visibility = Visibility.Collapsed;
-            RefreshIoRules();
-            RulesStatusText.Text = string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T(wasEdit ? "Rules.IoUpdated" : "Rules.IoAdded"), ruleId);
-            _ioRulesChanged?.Invoke();
-        }
-        catch (Exception ex)
-        {
-            RulesStatusText.Text = string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoFailed"), ex.Message);
-        }
-    }
-
-    private void OnIoRuleToggleClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button { DataContext: IoRuleRowViewModel row })
-        {
-            return;
-        }
-
-        _ioRules.SetEnabled(row.Rule.Id, !row.Rule.Enabled);
-        RefreshIoRules();
-        _ioRulesChanged?.Invoke();
-    }
-
-    private void OnIoRuleDeleteClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button { DataContext: IoRuleRowViewModel row })
-        {
-            return;
-        }
-
-        _ioRules.Delete(row.Rule.Id);
-        RefreshIoRules();
-        _ioRulesChanged?.Invoke();
     }
 
     // ── 排程任務（scheduled_tasks）：重開機／定時截圖／重連攝影機。
