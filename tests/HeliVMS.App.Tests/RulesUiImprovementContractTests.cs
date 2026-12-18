@@ -185,6 +185,46 @@ public sealed class RulesUiImprovementContractTests
     }
 
     [Fact]
+    public void 警報規則視窗可確認鎖存規則()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+        var main = SourceContract.Read(Main);
+
+        Assert.Contains("x:Name=\"RulesAckAllButton\"", xaml);
+        Assert.Contains("Click=\"OnAckAllClicked\"", xaml);
+        Assert.Contains("x:Name=\"RulesColAlarm\"", xaml);
+        Assert.Contains("Click=\"OnAckRuleClicked\"", xaml);
+        Assert.Contains("{Binding AlarmStateText}", xaml);
+        Assert.Contains("{Binding AckText}", xaml);
+        Assert.DoesNotMatch(@"[\u4e00-\u9fff]", xaml);
+
+        var apply = SourceContract.BodyOf(code, "ApplyI18n");
+        Assert.Contains("RulesColAlarm.Header = Localizer.T(\"Rules.ColAlarm\")", apply);
+        Assert.Contains("RulesAckAllButton.Content = Localizer.T(\"Rules.AckAll\")", apply);
+
+        var refresh = SourceContract.BodyOf(code, "RefreshAlarmStates");
+        Assert.Contains("_alarmCounts?.Invoke(DateTime.UtcNow)", refresh);
+        Assert.Contains("ActiveCount", refresh);
+
+        var ackRule = SourceContract.BodyOf(code, "OnAckRuleClicked");
+        Assert.Contains("_acknowledgeRule?.Invoke(row.Rule.Id)", ackRule);
+        Assert.Contains("Rules.AckResult", ackRule);
+        Assert.Contains("RefreshAlarmStates()", ackRule);
+
+        var ackAll = SourceContract.BodyOf(code, "OnAckAllClicked");
+        Assert.Contains("_acknowledgeAll?.Invoke()", ackAll);
+        Assert.Contains("Rules.AckResult", ackAll);
+
+        Assert.Contains("alarmCounts: GetRuleAlarmCounts", main);
+        Assert.Contains("acknowledgeRule: AcknowledgeRuleAlarms", main);
+        Assert.Contains("acknowledgeAll: AcknowledgeAllRuleAlarms", main);
+        Assert.Contains("_eventRules?.ActiveCountsByRule(nowUtc)", SourceContract.BodyOf(main, "GetRuleAlarmCounts"));
+        Assert.Contains("_eventRules?.AcknowledgeRule(ruleId)", SourceContract.BodyOf(main, "AcknowledgeRuleAlarms"));
+        Assert.Contains("_eventRules?.AcknowledgeAll()", SourceContract.BodyOf(main, "AcknowledgeAllRuleAlarms"));
+    }
+
+    [Fact]
     public void 規則清單以可讀摘要顯示條件與動作()
     {
         var code = SourceContract.Read(Code);
@@ -235,6 +275,12 @@ public sealed class RulesUiImprovementContractTests
             "Rules.SimpleResetUnitHours",
             "Rules.SimpleResetUnitDays",
             "Rules.SimpleResetInvalid",
+            "Rules.ColAlarm",
+            "Rules.AlarmLatchedCount",
+            "Rules.Ack",
+            "Rules.AckAll",
+            "Rules.AckAllTip",
+            "Rules.AckResult",
             "Rules.SupportHint",
         ];
 

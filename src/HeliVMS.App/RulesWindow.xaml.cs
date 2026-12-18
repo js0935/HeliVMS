@@ -45,6 +45,15 @@ public partial class RulesWindow : Window
     /// <summary>手動執行一顆排程任務（回傳結果字串供狀態列顯示）；宿主由主視窗提供。</summary>
     private readonly Func<long, Task<string?>>? _runTaskNow;
 
+    /// <summary>目前鎖存中的規則彙總（規則 Id → 頻道數）；宿主沒接時視為沒有鎖存狀態。</summary>
+    private readonly Func<DateTime, IReadOnlyDictionary<int, int>>? _alarmCounts;
+
+    /// <summary>手動確認整條規則；宿主沒接時確認鈕停用。</summary>
+    private readonly Func<int, int>? _acknowledgeRule;
+
+    /// <summary>手動確認全部規則；回傳清除筆數。</summary>
+    private readonly Func<int>? _acknowledgeAll;
+
     /// <summary>
     /// 任務清單自動刷新（30 秒）：宿主在背景輪詢執行任務後，結果寫在資料庫的
     /// last_result——視窗開著不重讀的話，操作員看到的永遠是開窗那一刻的舊結果，
@@ -89,6 +98,8 @@ public partial class RulesWindow : Window
     {
         public required AiRuleRecord Rule { get; init; }
 
+        public int ActiveCount { get; init; }
+
         public string Name => Rule.Name;
 
         public string EnabledText => Rule.Enabled ? Localizer.T("Rules.Enabled") : Localizer.T("Rules.Disabled");
@@ -99,6 +110,19 @@ public partial class RulesWindow : Window
 
         public string ActionsSummary => RuleExpressionBuilder.DescribeActions(Rule.ActionsJson);
 
+        public bool AckEnabled => ActiveCount > 0;
+
+        public string AckText => Localizer.T("Rules.Ack");
+
+        public string AlarmStateText => ActiveCount > 0
+            ? string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                Localizer.T("Rules.AlarmLatchedCount"),
+                ActiveCount)
+            : string.Empty;
+
+        public string AlarmStateColor => ActiveCount > 0 ? "#FFB74D" : "#9FB8D8";
+
         public string ToggleText => Rule.Enabled ? Localizer.T("Rules.Disabled") : Localizer.T("Rules.Enabled");
 
         public string EditText => Localizer.T("Rules.Edit");
@@ -106,7 +130,14 @@ public partial class RulesWindow : Window
         public string DeleteText => Localizer.T("Rules.Delete");
     }
 
-    public RulesWindow(SqliteStore store, Action? ioRulesChanged = null, Action? eventRulesChanged = null, Func<long, Task<string?>>? runTaskNow = null)
+    public RulesWindow(
+        SqliteStore store,
+        Action? ioRulesChanged = null,
+        Action? eventRulesChanged = null,
+        Func<long, Task<string?>>? runTaskNow = null,
+        Func<DateTime, IReadOnlyDictionary<int, int>>? alarmCounts = null,
+        Func<int, int>? acknowledgeRule = null,
+        Func<int>? acknowledgeAll = null)
     {
         _store = store;
         _rules = new RuleRepository(store);
@@ -118,12 +149,15 @@ public partial class RulesWindow : Window
         _ioRulesChanged = ioRulesChanged;
         _eventRulesChanged = eventRulesChanged;
         _runTaskNow = runTaskNow;
+        _alarmCounts = alarmCounts;
+        _acknowledgeRule = acknowledgeRule;
+        _acknowledgeAll = acknowledgeAll;
         InitializeComponent();
         BuildWeekScheduleGrid();
 
         _taskRefreshTimer = new System.Windows.Threading.DispatcherTimer(
             TimeSpan.FromSeconds(30), System.Windows.Threading.DispatcherPriority.Background,
-            (_, _) => RefreshTasks(), Dispatcher);
+            (_, _) => { RefreshTasks(); RefreshAlarmStates(); }, Dispatcher);
         _taskRefreshTimer.Start();
         ApplyI18n();
         ReloadIoRuleChoices();
@@ -169,8 +203,12 @@ public partial class RulesWindow : Window
         RulesCancelButton.ToolTip = Localizer.T("Rules.CancelTip");
         RulesColName.Header = Localizer.T("Rules.ColName");
         RulesColState.Header = Localizer.T("Rules.ColState");
+        RulesColAlarm.Header = Localizer.T("Rules.ColAlarm");
         RulesColExpr.Header = Localizer.T("Rules.ColExpr");
         RulesColActions.Header = Localizer.T("Rules.ColActions");
+        RulesAckAllButton.Content = Localizer.T("Rules.AckAll");
+        RulesAckAllButton.ToolTip = Localizer.T("Rules.AckAllTip");
+        RulesAckAllButton.IsEnabled = _acknowledgeAll is not null;
         RulesEvalHeaderText.Text = Localizer.T("Rules.EvalHeader");
 
         // IO 連動（接點在設定中心 → IO 登記；這裡只設定觸發後做什麼）。
@@ -709,10 +747,52 @@ public partial class RulesWindow : Window
 
     private void Refresh()
     {
-        var rows = _rules.List().Select(r => new RuleRowViewModel { Rule = r }).ToList();
+        var counts = _alarmCounts?.Invoke(DateTime.UtcNow) ?? new Dictionary<int, int>();
+        var rows = _rules.List()
+            .Select(r => new RuleRowViewModel { Rule = r, ActiveCount = counts.GetValueOrDefault(r.Id) })
+            .ToList();
         RulesList.ItemsSource = rows;
         RulesStatusText.Text = string.Format(Localizer.T("Rules.StatusCount"), rows.Count, rows.Count(x => x.Rule.Enabled));
         Eval();
+    }
+
+    /// <summary>只更新鎖存欄（30 秒計時器與確認後用），不重建求值器也不重跑樣本。</summary>
+    private void RefreshAlarmStates()
+    {
+        if (RulesList.ItemsSource is not IEnumerable<RuleRowViewModel> current)
+        {
+            return;
+        }
+
+        var counts = _alarmCounts?.Invoke(DateTime.UtcNow) ?? new Dictionary<int, int>();
+        RulesList.ItemsSource = current
+            .Select(row => new RuleRowViewModel { Rule = row.Rule, ActiveCount = counts.GetValueOrDefault(row.Rule.Id) })
+            .ToList();
+    }
+
+    private void OnAckRuleClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: RuleRowViewModel row })
+        {
+            return;
+        }
+
+        var cleared = _acknowledgeRule?.Invoke(row.Rule.Id) ?? 0;
+        RulesStatusText.Text = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            Localizer.T("Rules.AckResult"),
+            cleared);
+        RefreshAlarmStates();
+    }
+
+    private void OnAckAllClicked(object sender, RoutedEventArgs e)
+    {
+        var cleared = _acknowledgeAll?.Invoke() ?? 0;
+        RulesStatusText.Text = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            Localizer.T("Rules.AckResult"),
+            cleared);
+        RefreshAlarmStates();
     }
 
     private void Eval()

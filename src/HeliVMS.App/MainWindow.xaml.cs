@@ -3507,6 +3507,16 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _eventRules = new RuleEvaluator(_eventRuleRepo.ListEnabled());
     }
 
+    /// <summary>規則視窗查詢鎖存狀態用：讀目前的求值器（規則變更重建後也拿到最新的一份）。</summary>
+    private IReadOnlyDictionary<int, int> GetRuleAlarmCounts(DateTime nowUtc) =>
+        _eventRules?.ActiveCountsByRule(nowUtc) ?? new Dictionary<int, int>();
+
+    /// <summary>規則視窗的手動確認（單條規則）。</summary>
+    private int AcknowledgeRuleAlarms(int ruleId) => _eventRules?.AcknowledgeRule(ruleId) ?? 0;
+
+    /// <summary>規則視窗的手動確認（全部規則）。</summary>
+    private int AcknowledgeAllRuleAlarms() => _eventRules?.AcknowledgeAll() ?? 0;
+
 
     private void OnCellFrame(int cell, int channelId, VideoFrame frame)
     {
@@ -6303,7 +6313,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
             _store!,
             ioRulesChanged: ReloadIoRuleEngines,
             eventRulesChanged: RebuildEventRules,
-            runTaskNow: id => _taskHost is null ? Task.FromResult<string?>(null) : _taskHost.RunNowAsync(id)));
+            runTaskNow: id => _taskHost is null ? Task.FromResult<string?>(null) : _taskHost.RunNowAsync(id),
+            alarmCounts: GetRuleAlarmCounts,
+            acknowledgeRule: AcknowledgeRuleAlarms,
+            acknowledgeAll: AcknowledgeAllRuleAlarms));
     }
 
     /// <summary>

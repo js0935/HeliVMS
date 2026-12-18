@@ -89,6 +89,10 @@
                                     Content="" Click="OnRefreshClicked"
                                     Width="92" Padding="0,6" Margin="8,0,0,0"
                                     Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                            <Button x:Name="RulesAckAllButton" AutomationProperties.AutomationId="RulesAckAllButton" ToolTip=""
+                                    Content="" Click="OnAckAllClicked"
+                                    Width="100" Padding="0,6" Margin="8,0,0,0"
+                                    Foreground="White" Background="#8A6A2A" BorderThickness="0"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -213,6 +217,11 @@
                                         <DataTemplate><TextBlock Text="{Binding EnabledText}" FontSize="12" Foreground="{Binding EnabledColor}"/></DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
+                                <GridViewColumn x:Name="RulesColAlarm" Header="" Width="70">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding AlarmStateText}" FontSize="12" Foreground="{Binding AlarmStateColor}"/></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
                                 <GridViewColumn x:Name="RulesColExpr" Header="" Width="330">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate><TextBlock Text="{Binding ExpressionSummary}" FontSize="12" TextWrapping="Wrap" Foreground="#C9D8E8"/></DataTemplate>
@@ -227,6 +236,9 @@
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal">
+                                                <Button Content="{Binding AckText}" Click="OnAckRuleClicked" IsEnabled="{Binding AckEnabled}"
+                                                        Foreground="White" Background="#8A6A2A" BorderThickness="0"
+                                                        Padding="6,2" Margin="0,0,6,0"/>
                                                 <Button Content="{Binding ToggleText}" Click="OnToggleClicked"
                                                         Foreground="White" Background="#3A5A7A" BorderThickness="0"
                                                         Padding="6,2" Margin="0,0,6,0"/>

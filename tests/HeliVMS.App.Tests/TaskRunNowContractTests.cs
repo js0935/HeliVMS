@@ -80,7 +80,7 @@ public sealed class TaskRunNowContractTests
         // 以為任務沒跑。
         var source = SourceContract.Read(Code);
         Assert.Contains("_taskRefreshTimer = new System.Windows.Threading.DispatcherTimer(", source);
-        Assert.Contains("(_, _) => RefreshTasks()", source);
+        Assert.Contains("(_, _) => { RefreshTasks(); RefreshAlarmStates(); }", source);
 
         // 計時器綁在 Dispatcher 上，關窗不停就是洩漏（對照巡邏宿主的收法）。
         var closed = SourceContract.BodyOf(source, "OnClosed");
