@@ -350,6 +350,9 @@ public sealed class SqliteStore : IDisposable
         // 永遠是空的。操作員看到的是「磁碟裡有錄影、回放裡沒有資料」，日誌一片乾淨。
         // 所以「純加欄」一律無條件補一次（EnsureColumn 是一次 pragma_table_info，成本可忽略）。
         EnsureAdditiveColumns();
+        // IO 連動的多動作子表與 SOP 動作群組也是「純加表」：舊庫的版號已是最新，不能靠
+        // version < N 的分支建立（同 EnsureAdditiveColumns 的 SchemaDrift 教訓）。
+        EnsureIoAutomationTables();
 
         Execute("PRAGMA user_version = CURRENT_SCHEMA_VERSION;".Replace(
             "CURRENT_SCHEMA_VERSION", CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture)));
@@ -1084,6 +1087,8 @@ public sealed class SqliteStore : IDisposable
         EnsureColumn("io_rules", "link_map", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("io_rules", "reset_seconds", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("io_rules", "output_seconds", "INTEGER NOT NULL DEFAULT 0");
+        // 觸發語意：edge＝只在上升沿觸發（舊行為）；level＝邏輯值為真期間依冷卻持續觸發（Follow）。
+        EnsureColumn("io_rules", "trigger_mode", "TEXT NOT NULL DEFAULT 'edge'");
         EnsureColumn("channels", "listen_enabled", "INTEGER NOT NULL DEFAULT 0");
         // 每台攝影機的收音音量（QC_Live 的 CameraVolume 對齊；0＝這台靜音）。
         EnsureColumn("channels", "listen_volume", "INTEGER NOT NULL DEFAULT 100");
@@ -1121,6 +1126,66 @@ public sealed class SqliteStore : IDisposable
             """
             CREATE INDEX IF NOT EXISTS idx_seg_checked_null
                 ON segments(start_time) WHERE status = 'final' AND checked_at_utc IS NULL;
+            """);
+    }
+
+    /// <summary>
+    /// IO 連動的多動作子表與 SOP 動作群組表（純加表，一律以 IF NOT EXISTS 無條件執行）。
+    /// </summary>
+    /// <remarks>
+    /// 與 <see cref="EnsureAdditiveColumns"/> 同一個理由：既有資料庫的 <c>user_version</c>
+    /// 已是 57，若把建表放在 <c>version &lt; 58</c> 的分支，重建或還原的舊庫只要版號被寫成
+    /// 最新就永遠不會補表——查詢會擲出 no such table，而外層的容忍 catch 會把它變成空清單。
+    /// </remarks>
+    private void EnsureIoAutomationTables()
+    {
+        Execute(
+            """
+            CREATE TABLE IF NOT EXISTS io_rule_actions (
+                id                INTEGER PRIMARY KEY AUTOINCREMENT,
+                rule_id           INTEGER NOT NULL,
+                seq               INTEGER NOT NULL,
+                action_kind       TEXT    NOT NULL DEFAULT 'alarm',
+                output_port_id    INTEGER,
+                event_type        TEXT,
+                target_channel_id INTEGER,
+                link_fullscreen   INTEGER NOT NULL DEFAULT 0,
+                link_snapshot     INTEGER NOT NULL DEFAULT 0,
+                link_map          INTEGER NOT NULL DEFAULT 0,
+                sound_path        TEXT,
+                reset_seconds     INTEGER NOT NULL DEFAULT 0,
+                output_seconds    INTEGER NOT NULL DEFAULT 0,
+                delay_ms          INTEGER NOT NULL DEFAULT 0,
+                param             TEXT,
+                sop_group_id      INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_io_rule_actions_rule_seq
+                ON io_rule_actions (rule_id, seq);
+            CREATE TABLE IF NOT EXISTS io_sop_groups (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                name    TEXT    NOT NULL,
+                comment TEXT    NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS io_sop_steps (
+                id                INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id          INTEGER NOT NULL,
+                seq               INTEGER NOT NULL,
+                action_kind       TEXT    NOT NULL DEFAULT 'alarm',
+                output_port_id    INTEGER,
+                event_type        TEXT,
+                target_channel_id INTEGER,
+                link_fullscreen   INTEGER NOT NULL DEFAULT 0,
+                link_snapshot     INTEGER NOT NULL DEFAULT 0,
+                link_map          INTEGER NOT NULL DEFAULT 0,
+                sound_path        TEXT,
+                reset_seconds     INTEGER NOT NULL DEFAULT 0,
+                output_seconds    INTEGER NOT NULL DEFAULT 0,
+                delay_ms          INTEGER NOT NULL DEFAULT 0,
+                param             TEXT,
+                sop_group_id      INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_io_sop_steps_group_seq
+                ON io_sop_steps (group_id, seq);
             """);
     }
 

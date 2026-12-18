@@ -322,9 +322,23 @@ public sealed class IoPortRepository
             return false;
         }
 
-        _store.Execute("DELETE FROM io_rules WHERE input_port_id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
-        _store.Execute("DELETE FROM io_ports WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+        _store.InTransaction(() => DeletePortCascade(id));
         return true;
+    }
+
+    /// <summary>
+    /// 刪除埠與其牽連的規則、動作子列（§17）：規則先清子列再刪規則列；其他規則
+    /// （或 SOP 步驟）若以此埠當輸出對象，其動作列也一併移除，不留懸空的埠 Id。
+    /// </summary>
+    private void DeletePortCascade(long id)
+    {
+        _store.Execute(
+            "DELETE FROM io_rule_actions WHERE rule_id IN (SELECT id FROM io_rules WHERE input_port_id = $id);",
+            cmd => cmd.Parameters.AddWithValue("$id", id));
+        _store.Execute("DELETE FROM io_rules WHERE input_port_id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+        _store.Execute("DELETE FROM io_rule_actions WHERE output_port_id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+        _store.Execute("DELETE FROM io_sop_steps WHERE output_port_id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+        _store.Execute("DELETE FROM io_ports WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
     }
 
     /// <summary>依 Modbus 通道找對應的接點；不存在回 <c>null</c>。</summary>
@@ -414,8 +428,7 @@ public sealed class IoPortRepository
             return;
         }
 
-        _store.Execute("DELETE FROM io_rules WHERE input_port_id = $id;", cmd => cmd.Parameters.AddWithValue("$id", port.Id));
-        _store.Execute("DELETE FROM io_ports WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", port.Id));
+        _store.InTransaction(() => DeletePortCascade(port.Id));
     }
 
     internal static string KindText(IoPortKind kind) => kind == IoPortKind.Di ? "DI" : "DO";
