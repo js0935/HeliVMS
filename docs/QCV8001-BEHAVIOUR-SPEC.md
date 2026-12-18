@@ -584,15 +584,15 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      往後延（事件持續期間警報維持 active，最後一次事件後才開始倒數）；
    - 事件時刻 ≥ 到期時刻 → 先自動復歸（清鎖存），再依同一筆命中重新鎖存並發出。
    `RuleEvaluator.AutoReset(nowUtc)` 可主動清掉所有已到期狀態；`Acknowledge(ruleId, channelId)`／
-   `AcknowledgeAll()` 是手動確認（對應 QCV8001 的 Reset 按鈕）——目前是引擎 API，UI 尚未接確認鈕，
-   不假裝有按鈕。沒有 `reset` 的規則完全沿用舊行為（每次命中都發出）。
+   `AcknowledgeAll()` 是手動確認（對應 QCV8001 的 Reset 按鈕），規則視窗已接確認鈕（見 §14）。
+   沒有 `reset` 的規則完全沿用舊行為（每次命中都發出）。
 3. **簡易表單可設定 ResetTime。** 事件分頁簡易表單新增「自動復歸」勾選
    （`RulesSimpleResetCheck`）、數值框（`RulesSimpleResetValueBox`）與單位下拉
    （`RulesSimpleResetUnitCombo`：秒／分／時／日，對應 bits14–15 的 0–3）；預設值 5 秒（對齊
    QCV8001 `0x000B`）。值域 1–8191，超出或空白時顯示 `Rules.SimpleResetInvalid` 並擋下儲存；
    編輯既有規則時由 `TryParseReset` 還原勾選、數值與單位。
-4. **能力對照誠實更新。** `Rules.SupportHint` 把每條規則的 ResetTime 移進已支援，並註明手動確認
-   目前只到引擎 API。
+4. **能力對照誠實更新。** `Rules.SupportHint` 把每條規則的 ResetTime 移進已支援，並註明
+   鎖存期間不重複通知、可在規則視窗手動確認（§14）。
 
 ### 13.3 守門（突變驗證過）
 
