@@ -609,3 +609,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 沒有 ResetTime 的規則維持每次命中 | `沒有ResetTime的規則每次命中都發出` |
 | 簡易表單有 ResetTime 控制項與驗證 | `警報規則簡易表單支援ResetTime` |
 | 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
+
+## 14. 警報規則手動確認（QCV8001 Reset 按鈕 `0x42f`，事實→設計→守門，2026-12-18）
+
+### 14.1 事實（QCV8001 手動復歸與 HeliVMS 現況）
+
+- QCV8001 主畫面的 `0x42f` Reset 按鈕與 ResetTime 是兩條路徑：ResetTime 由 `QC_Alarm!FUN_1800111e0`
+  在到期時清掉 active（`+0xa6c8 = 0`）；Reset 按鈕是操作員主動清 active。
+- HeliVMS 在 §13 已把 active／ack／自動復歸放進 `RuleEvaluator`，但 `RulesWindow` 只看得到規則清單，
+  看不到目前哪些規則鎖存中，也沒有任何按鈕能提前解除鎖存（手動確認只到引擎 API）。
+
+### 14.2 設計
+
+1. **引擎提供彙總與整條確認。** `RuleEvaluator` 新增
+   `ActiveCountsByRule(nowUtc)`（規則 Id → 目前鎖存中的頻道數）、`AcknowledgeRule(ruleId)`
+   （清掉該規則所有頻道的鎖存並回傳清除筆數）；`AcknowledgeAll()` 改為回傳清除筆數。
+2. **主視窗把執行期求值器的狀態與確認動作交給規則視窗。**
+   `MainWindow` 新增 `GetRuleAlarmCounts`／`AcknowledgeRuleAlarms`／`AcknowledgeAllRuleAlarms`
+   三個轉呼叫，於 `OpenRulesWindow` 以 `alarmCounts`／`acknowledgeRule`／`acknowledgeAll`
+   委派傳入 `RulesWindow`；每次呼叫都讀目前的 `_eventRules`，規則變更重建求值器後不會拿到舊物件。
+   從設定中心開的 `RulesWindow` 沒有執行期求值器，確認鈕保持停用（不假裝有作用）。
+3. **規則清單顯示鎖存狀態並可確認。**
+   `RulesWindow` 事件規則清單新增「鎖存」欄（`RulesColAlarm`，顯示「N 路」）、列內「確認」鈕
+   （`OnAckRuleClicked`，只清該規則）與表頭「全部確認」鈕（`RulesAckAllButton`，
+   `OnAckAllClicked`）；30 秒刷新計時器同時更新鎖存欄。狀態列顯示 `Rules.AckResult` 的清除筆數。
+
+### 14.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 鎖存狀態可依規則彙總、整條確認只清該規則 | `規則鎖存狀態可依規則彙總並整條確認` |
+| 全部確認回傳清除筆數且清空所有鎖存 | `確認全部會回傳清除的鎖存筆數` |
+| 規則視窗有鎖存欄與兩種確認鈕、主視窗有接線 | `警報規則視窗可確認鎖存規則` |
+| 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
