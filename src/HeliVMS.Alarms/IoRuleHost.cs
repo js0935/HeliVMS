@@ -1,3 +1,4 @@
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Alarms;
@@ -13,12 +14,14 @@ public interface IIoOutputWriter
 }
 
 /// <summary>
-/// 感測器動作鏈收尾（M74 落地層）：把 <see cref="IoRuleEngine"/> 接上真實效果。
+/// 感測器動作鏈收尾（M74 落地層；§17 改由 <see cref="IoRuleExecutor"/> 執行有序多動作）：
+/// 把 <see cref="IoRuleEngine"/> 接上真實效果。
 /// <para>
 /// M74 只交付純 BCL 引擎、M75 只交付手動模擬視窗，兩者都沒有把引擎產出的動作落到任何地方——
 /// 規則「觸發」後 alarm_events 沒有事件、DO 也沒有真的切換，畫面看起來有反應、系統卻什麼都沒記。
-/// 這個宿主補上這一段：DI 變化餵入引擎後，Alarm 動作寫入 <c>alarm_events</c>（綁該埠的頻道）、
-/// ToggleDo 動作交給注入的 <see cref="IIoOutputWriter"/>。
+/// 這個宿主補上這一段：DI 變化餵入引擎後，所有產出的動作交給執行器落地
+/// （Alarm／RouteAlarm 寫入 <c>alarm_events</c>、ToggleDo 交給 <see cref="IIoOutputWriter"/>、
+/// Notify 排入通知佇列、SOP 展開步驟、畫面／裝置動作交給注入的處理器）。
 /// </para>
 /// </summary>
 public sealed class IoRuleHost
@@ -30,6 +33,7 @@ public sealed class IoRuleHost
     private readonly TimeProvider _clock;
     private readonly object _gate = new();
     private IoRuleEngine _engine;
+    private readonly IoRuleExecutor _executor;
 
     /// <summary>輸出秒數的賦歸計時器（每埠一個；新的觸發先取消舊的，避免先開後關互相覆寫）。</summary>
     private readonly Dictionary<long, ITimer> _outputResets = new();
@@ -39,7 +43,12 @@ public sealed class IoRuleHost
         IoRuleRepository rules,
         AlarmEventRepository events,
         IIoOutputWriter? outputWriter = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IoSopRepository? sops = null,
+        NotificationService? notifications = null,
+        Func<AlarmEventRecord, Task>? routeAlarm = null,
+        IoRuleHostActionHandler? hostAction = null,
+        Action<string>? log = null)
     {
         _ports = ports;
         _rules = rules;
@@ -47,6 +56,17 @@ public sealed class IoRuleHost
         _writer = outputWriter ?? NullIoOutputWriter.Instance;
         _clock = clock ?? TimeProvider.System;
         _engine = new IoRuleEngine(_ports.List(), _rules.List());
+        _executor = new IoRuleExecutor(
+            events,
+            () => _writer,
+            _clock,
+            sops,
+            notifications,
+            scheduleOutputReset: ScheduleOutputReset,
+            toggleOutputState: ToggleOutputState,
+            routeAlarm: routeAlarm,
+            hostAction: hostAction,
+            log: log);
     }
 
     /// <summary>設定變更後重建引擎（埠／規則重載；引擎狀態歸零，等同重新上電）。</summary>
@@ -95,7 +115,7 @@ public sealed class IoRuleHost
 
     /// <summary>
     /// 餵入一個實體 DI 變化並落地其動作，回傳本次觸發的動作（供介面顯示）。
-    /// 警報動作在方法內同步落地；DO 動作以 <see cref="IIoOutputWriter"/> 非同步寫出。
+    /// 動作依序交 <see cref="IoRuleExecutor"/> 執行：單一動作失敗只留痕，不中止後續動作。
     /// </summary>
     public async Task<IReadOnlyList<IoAction>> FeedAsync(
         long diPortId,
@@ -109,34 +129,7 @@ public sealed class IoRuleHost
             actions = _engine.OnInput(diPortId, physicalOn, now);
         }
 
-        foreach (var action in actions)
-        {
-            if (action.Kind == IoActionKind.Alarm)
-            {
-                // Modbus 接點沒綁攝影機時沒有頻道可綁（alarm_events.channel_id 有 FK）：
-                // 略過事件寫入，其他動作（繼電器／帶畫面等）照常。
-                if (action.ChannelId > 0)
-                {
-                    var detail = $"rule={action.RuleId};port={action.InputPortId};event={action.EventType}";
-                    _events.Insert((int)action.ChannelId, action.EventType ?? "io_trigger", now, null, detail);
-                }
-            }
-            else if (action.Kind == IoActionKind.ToggleDo && action.OutputPortId is long outputId)
-            {
-                if (action.OutputSeconds > 0)
-                {
-                    // 警報連動的「輸出秒數」：輸出 N 秒後自動賦歸（賦歸與否不影響引擎的觸發狀態）。
-                    await _writer.WriteAsync(outputId, true, cancellationToken).ConfigureAwait(false);
-                    ScheduleOutputReset(outputId, action.OutputSeconds);
-                }
-                else
-                {
-                    var state = GetOutputState(outputId) == true;
-                    await _writer.WriteAsync(outputId, state, cancellationToken).ConfigureAwait(false);
-                }
-            }
-        }
-
+        await _executor.ExecuteAsync(actions, cancellationToken).ConfigureAwait(false);
         return actions;
     }
 
@@ -169,6 +162,15 @@ public sealed class IoRuleHost
                 _ = _writer.WriteAsync(outputPortId, logicalOn: false);
             }, null, TimeSpan.FromSeconds(seconds), Timeout.InfiniteTimeSpan);
             _outputResets[outputPortId] = timer;
+        }
+    }
+
+    /// <summary>SOP 步驟的 ToggleDo 與規則的 ToggleDo 共用同一份引擎輸出狀態。</summary>
+    private bool ToggleOutputState(long outputPortId)
+    {
+        lock (_gate)
+        {
+            return _engine.ToggleOutput(outputPortId);
         }
     }
 
