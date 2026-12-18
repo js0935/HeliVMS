@@ -21,6 +21,7 @@ public static class EventTypeText
     [
         "motion", "ai_person", "ai_vehicle", "io_input", "tamper",
         "line_cross", "intrusion", "offline", "online", "smart_alert",
+        "audio_burst", "audio_sustained", "audio_break",
     ];
 
     public static string Label(string eventType) => eventType switch
@@ -36,6 +37,9 @@ public static class EventTypeText
         "intrusion" => Localizer.T("EventCenter.TypeIntrusion"),
         "license_limit" => Localizer.T("EventCenter.TypeLicenseLimit"),
         "smart_alert" => Localizer.T("EventCenter.TypeSmartAlert"),
+        "audio_burst" => Localizer.T("EventCenter.TypeAudioBurst"),
+        "audio_sustained" => Localizer.T("EventCenter.TypeAudioSustained"),
+        "audio_break" => Localizer.T("EventCenter.TypeAudioBreak"),
         _ => eventType,
     };
 }

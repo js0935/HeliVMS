@@ -225,6 +225,61 @@ public sealed class RulesUiImprovementContractTests
     }
 
     [Fact]
+    public void 警報規則事件類型涵蓋語音偵測事件()
+    {
+        var alert = SourceContract.Read("src/HeliVMS.App/Services/AlertText.cs");
+        Assert.Contains("\"audio_burst\"", alert);
+        Assert.Contains("\"audio_sustained\"", alert);
+        Assert.Contains("\"audio_break\"", alert);
+        Assert.Contains("EventCenter.TypeAudioBurst", alert);
+        Assert.Contains("EventCenter.TypeAudioSustained", alert);
+        Assert.Contains("EventCenter.TypeAudioBreak", alert);
+
+        // 不假造 video_loss：Video Loss 以 offline 對應，能力提示要如實寫出來。
+        Assert.DoesNotContain("\"video_loss\"", alert);
+        var hint = I18n.ForLang("zh-Hant")["Rules.SupportHint"];
+        Assert.Contains("audio_burst", hint);
+        Assert.Contains("Video Loss", hint);
+        Assert.Contains("offline", hint);
+    }
+
+    [Fact]
+    public void 語音偵測事件的三語顯示名齊備()
+    {
+        string[] keys =
+        [
+            "EventCenter.TypeAudioBurst",
+            "EventCenter.TypeAudioSustained",
+            "EventCenter.TypeAudioBreak",
+        ];
+
+        foreach (var lang in I18n.Languages)
+        {
+            var table = I18n.ForLang(lang);
+            foreach (var key in keys)
+            {
+                Assert.True(table.ContainsKey(key), $"{lang} 缺 {key}");
+                Assert.False(string.IsNullOrWhiteSpace(table[key]), $"{lang} 的 {key} 是空白");
+            }
+        }
+
+        var catalogue = SourceContract.Read("src/HeliVMS.Storage/I18n.cs");
+        foreach (var key in keys)
+        {
+            var token = "[\"" + key + "\"]";
+            var count = 0;
+            var i = 0;
+            while ((i = catalogue.IndexOf(token, i, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                i += token.Length;
+            }
+
+            Assert.Equal(3, count);
+        }
+    }
+
+    [Fact]
     public void 規則清單以可讀摘要顯示條件與動作()
     {
         var code = SourceContract.Read(Code);
