@@ -1247,7 +1247,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
             notifications: _notify,
             routeAlarm: RouteIoRuleAlarmAsync,
             hostAction: OnIoRuleHostActionAsync,
-            log: OnIoRuleActionLog);
+            log: OnIoRuleActionLog,
+            acknowledgeAlarms: AcknowledgeAllAlarms);
         _ioHost.RefreshAndStart();
         _ioHost.EventInserted += (_, record) => RouteAlarm(record);
 
@@ -1262,7 +1263,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
             notifications: _notify,
             routeAlarm: RouteIoRuleAlarmAsync,
             hostAction: OnIoRuleHostActionAsync,
-            log: OnIoRuleActionLog);
+            log: OnIoRuleActionLog,
+            acknowledgeAlarms: AcknowledgeAllAlarms);
         _cameraDiHost.RefreshAndStart();
         _ioHost.SetCameraWriter(_cameraDiHost.OutputWriter);
         _ioHost.ReloadRules();
@@ -3675,6 +3677,27 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     /// <summary>規則視窗的手動確認（全部規則）。</summary>
     private int AcknowledgeAllRuleAlarms() => _eventRules?.AcknowledgeAll() ?? 0;
+
+    /// <summary>
+    /// 實體復歸按鈕（IO 連動的「確認警報」動作）：清除事件規則鎖存並確認目前未確認事件。
+    /// </summary>
+    /// <remarks>
+    /// 兩件事都要做：<see cref="RuleEvaluator"/> 的鎖存決定事件規則是否會再通知，
+    /// <c>alarm_events</c> 的未確認狀態決定事件中心與未確認徽章；只清其中一邊，
+    /// 操作員按了復歸按鈕仍會看到未確認事件或規則不再通知。回傳清除總筆數供執行器留痕。
+    /// </remarks>
+    private int AcknowledgeAllAlarms()
+    {
+        var latches = _eventRules?.AcknowledgeAll() ?? 0;
+        var events = _alarmEvents?.AcknowledgeAllPending() ?? 0;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            HintText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Main.IoAlarmAcknowledged"), latches, events);
+            RefreshUnackBadge();
+        }), DispatcherPriority.Background);
+        return latches + events;
+    }
 
 
     private void OnCellFrame(int cell, int channelId, VideoFrame frame)

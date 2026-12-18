@@ -35,6 +35,9 @@ public enum IoActionKind
 
     /// <summary>展開可重用的 SOP 動作群組。</summary>
     Sop,
+
+    /// <summary>確認目前未確認警報並清除事件規則鎖存（實體復歸按鈕）。</summary>
+    AcknowledgeAlarms,
 }
 
 /// <summary>IO 連動規則的觸發語意（§17）。</summary>
@@ -630,6 +633,9 @@ public sealed class IoRuleRepository
 
                 break;
 
+            case IoActionKind.AcknowledgeAlarms:
+                break;
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(action), action.ActionKind, "未知動作種類。");
         }
@@ -802,6 +808,7 @@ public sealed class IoRuleRepository
         IoActionKind.PtzPreset => "ptz_preset",
         IoActionKind.Notify => "notify",
         IoActionKind.Sop => "sop",
+        IoActionKind.AcknowledgeAlarms => "acknowledge_alarms",
         _ => "alarm",
     };
 
@@ -818,6 +825,7 @@ public sealed class IoRuleRepository
         "ptz_preset" => IoActionKind.PtzPreset,
         "notify" => IoActionKind.Notify,
         "sop" => IoActionKind.Sop,
+        "acknowledge_alarms" => IoActionKind.AcknowledgeAlarms,
         _ => IoActionKind.ToggleDo,
     };
 

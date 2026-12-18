@@ -292,6 +292,36 @@ public sealed class IoRuleExecutorTests : IDisposable
     }
 
     [Fact]
+    public async Task 確認警報動作會呼叫確認處理器()
+    {
+        var di = _ports.Add(1, IoPortKind.Di, 1, "復歸按鈕", IoPolarity.NormallyOpen);
+        _rules.Add(
+            di,
+            [new IoRuleActionRecord(0, 0, 0, IoActionKind.AcknowledgeAlarms)],
+            IoTriggerMode.Edge,
+            retriggerSec: 0);
+
+        var calls = 0;
+        var logs = new List<string>();
+        var host = new IoRuleHost(
+            _ports,
+            _rules,
+            _events,
+            Writer,
+            log: logs.Add,
+            acknowledgeAlarms: () =>
+            {
+                calls++;
+                return 3;
+            });
+
+        await host.FeedAsync(di, physicalOn: true);
+
+        Assert.Equal(1, calls);
+        Assert.Contains(logs, line => line.Contains("清除 3 筆"));
+    }
+
+    [Fact]
     public async Task 舊規則的畫面連動欄位交給宿主處理器執行一次()
     {
         var di = _ports.Add(1, IoPortKind.Di, 1, "門磁", IoPolarity.NormallyOpen);

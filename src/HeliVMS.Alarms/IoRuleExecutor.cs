@@ -40,6 +40,7 @@ public sealed class IoRuleExecutor
     private readonly Func<AlarmEventRecord, Task>? _routeAlarm;
     private readonly IoRuleHostActionHandler? _hostAction;
     private readonly Action<string>? _log;
+    private readonly Func<int>? _acknowledgeAlarms;
     private readonly Dictionary<long, bool> _fallbackOutputState = new();
     private readonly object _fallbackGate = new();
 
@@ -53,7 +54,8 @@ public sealed class IoRuleExecutor
         Func<long, bool>? toggleOutputState = null,
         Func<AlarmEventRecord, Task>? routeAlarm = null,
         IoRuleHostActionHandler? hostAction = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<int>? acknowledgeAlarms = null)
     {
         _events = events;
         _writer = writer;
@@ -65,6 +67,7 @@ public sealed class IoRuleExecutor
         _routeAlarm = routeAlarm;
         _hostAction = hostAction;
         _log = log;
+        _acknowledgeAlarms = acknowledgeAlarms;
     }
 
     /// <summary>依清單順序逐項執行動作（延遲、失敗隔離皆在此套用）。</summary>
@@ -131,6 +134,10 @@ public sealed class IoRuleExecutor
 
             case IoActionKind.Sop:
                 await ExecuteSopAsync(action, cancellationToken, depth, activeSopGroups).ConfigureAwait(false);
+                break;
+
+            case IoActionKind.AcknowledgeAlarms:
+                ExecuteAcknowledgeAlarms(action);
                 break;
 
             case IoActionKind.BringToWall:
@@ -263,6 +270,18 @@ public sealed class IoRuleExecutor
             StartUtc = _clock.GetUtcNow().UtcDateTime,
             Detail = action.Param,
         });
+    }
+
+    private void ExecuteAcknowledgeAlarms(IoAction action)
+    {
+        if (_acknowledgeAlarms is null)
+        {
+            _log?.Invoke($"規則 {action.RuleId} 的確認警報動作未設定處理器。");
+            return;
+        }
+
+        var cleared = _acknowledgeAlarms();
+        _log?.Invoke($"規則 {action.RuleId} 確認警報：清除 {cleared} 筆鎖存或未確認事件。");
     }
 
     private async Task ExecuteSopAsync(

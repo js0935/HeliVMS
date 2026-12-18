@@ -143,6 +143,7 @@ public partial class IoWindow : Window
                 IoActionKind.PtzPreset => Localizer.T("Io.ActionPtzPreset"),
                 IoActionKind.Notify => Localizer.T("Io.ActionNotify"),
                 IoActionKind.Sop => Localizer.T("Io.ActionSop"),
+                IoActionKind.AcknowledgeAlarms => Localizer.T("Io.ActionAcknowledgeAlarms"),
                 _ => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.ActionSwitchDo"), _ports.Get(r.OutputPortId ?? 0)?.Number ?? 0),
             };
             _ruleRows.Add(new RuleRow(
@@ -201,6 +202,7 @@ public partial class IoWindow : Window
         IoActionKind.PtzPreset => Localizer.T("Io.SummaryPtzPreset"),
         IoActionKind.Notify => Localizer.T("Io.SummaryNotify"),
         IoActionKind.Sop => Localizer.T("Io.SummarySop"),
+        IoActionKind.AcknowledgeAlarms => Localizer.T("Io.SummaryAcknowledgeAlarms"),
         _ => action.Kind.ToString(),
     };
 

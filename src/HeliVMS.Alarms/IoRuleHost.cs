@@ -48,7 +48,8 @@ public sealed class IoRuleHost
         NotificationService? notifications = null,
         Func<AlarmEventRecord, Task>? routeAlarm = null,
         IoRuleHostActionHandler? hostAction = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<int>? acknowledgeAlarms = null)
     {
         _ports = ports;
         _rules = rules;
@@ -66,7 +67,8 @@ public sealed class IoRuleHost
             toggleOutputState: ToggleOutputState,
             routeAlarm: routeAlarm,
             hostAction: hostAction,
-            log: log);
+            log: log,
+            acknowledgeAlarms: acknowledgeAlarms);
     }
 
     /// <summary>設定變更後重建引擎（埠／規則重載；引擎狀態歸零，等同重新上電）。</summary>

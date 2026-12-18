@@ -766,7 +766,9 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    `Snapshot`（`CaptureChannelSnapshot`）、`Sound`（主機播音）、`MapFocus`（開地圖並定位）、
    `ResetLayout`（`ResetSeconds` 後復歸，同埠新動作取消舊計時）、`PtzPreset`（以預設點名稱
    呼叫 ONVIF `GotoPtzPresetAsync`）、`Notify`（重用 `NotificationService.Enqueue`，
-   非阻塞佇列，需通知設定啟用且有通道）、`Sop`（展開動作群組）。
+   非阻塞佇列，需通知設定啟用且有通道）、`Sop`（展開動作群組）、`AcknowledgeAlarms`
+   （確認目前 pending 的 `alarm_events` 並清除事件規則求值器的鎖存，供實體復歸按鈕接 DI 觸發；
+   已處置的事件不改，事件本身不刪除，只更新處置狀態與軌跡）。
 4. **SOP 是可重用動作群組，不是腳本語言。** 以 `io_sop_groups`＋`io_sop_steps` 儲存群組與
    有序步驟；規則動作引用群組時依步驟順序展開並沿用同一套 `IoRuleExecutor`，不提供條件、
    迴圈或變數。SOP 群組與步驟同 `io_rule_actions` 納入 `SettingsBackupService.ExportTables`
@@ -802,3 +804,4 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | IO 視窗摘要涵蓋全部動作種類且新字串三語齊備 | `IO視窗摘要涵蓋全部動作種類且三語齊備` |
 | 設定中心 IO 編輯器支援有序多動作、延遲、參數與 edge／level 觸發語意 | `IO規則編輯器支援有序多動作與觸發語意` |
 | SOP 動作群組可在設定中心建立、加步驟、移除與刪除，且不是腳本語言 | `IO規則編輯器管理SOP動作群組` |
+| 實體復歸按鈕（DI → 確認警報）會確認 pending 事件並清除事件規則鎖存 | `確認警報動作會呼叫確認處理器`、`全部確認會只確認未確認事件並保留其他處置`、`實體復歸按鈕可確認警報並清除事件規則鎖存` |

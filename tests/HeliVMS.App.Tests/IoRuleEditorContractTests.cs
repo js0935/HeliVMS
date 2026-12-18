@@ -28,7 +28,7 @@ public sealed class IoRuleEditorContractTests
                      "IoRuleActionAlarmItem", "IoRuleActionDoItem", "IoRuleActionRouteAlarmItem",
                      "IoRuleActionBringToWallItem", "IoRuleActionSnapshotItem", "IoRuleActionSoundItem",
                      "IoRuleActionMapFocusItem", "IoRuleActionResetLayoutItem", "IoRuleActionPtzPresetItem",
-                     "IoRuleActionNotifyItem", "IoRuleActionSopItem",
+                     "IoRuleActionNotifyItem", "IoRuleActionSopItem", "IoRuleActionAcknowledgeAlarmsItem",
                  })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -55,7 +55,7 @@ public sealed class IoRuleEditorContractTests
                      "IoActionKind.Alarm", "IoActionKind.ToggleDo", "IoActionKind.RouteAlarm",
                      "IoActionKind.BringToWall", "IoActionKind.Snapshot", "IoActionKind.Sound",
                      "IoActionKind.MapFocus", "IoActionKind.ResetLayout", "IoActionKind.PtzPreset",
-                     "IoActionKind.Notify", "IoActionKind.Sop",
+                     "IoActionKind.Notify", "IoActionKind.Sop", "IoActionKind.AcknowledgeAlarms",
                  })
         {
             Assert.Contains(kind, build);

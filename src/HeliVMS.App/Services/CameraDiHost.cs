@@ -43,7 +43,8 @@ public sealed class CameraDiHost : IDisposable
         NotificationService? notifications = null,
         Func<AlarmEventRecord, Task>? routeAlarm = null,
         IoRuleHostActionHandler? hostAction = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<int>? acknowledgeAlarms = null)
     {
         _channels = new ChannelRepository(store);
         _audit = new AuditLogRepository(store);
@@ -68,7 +69,8 @@ public sealed class CameraDiHost : IDisposable
             notifications: notifications,
             routeAlarm: routeAlarm,
             hostAction: hostAction,
-            log: log);
+            log: log,
+            acknowledgeAlarms: acknowledgeAlarms);
     }
 
     /// <summary>依資料庫現況同步監視器集合（新增有 DI 埠的設備、移除不再需要的）。</summary>

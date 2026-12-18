@@ -93,6 +93,33 @@ public class AlarmEventRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void 全部確認會只確認未確認事件並保留其他處置()
+    {
+        var now = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc);
+        var pending1 = _repo.Insert(1, "motion", now);
+        var pending2 = _repo.Insert(1, "io_input", now.AddSeconds(1));
+        var actioned = _repo.Insert(1, "ai_person", now.AddSeconds(2));
+        var falseAlarm = _repo.Insert(1, "tamper", now.AddSeconds(3));
+        _repo.SetDisposition(actioned, AlarmEventStatus.Actioned, "alice", "已派工", now);
+        _repo.SetDisposition(falseAlarm, AlarmEventStatus.FalseAlarm, null, "誤報", now);
+
+        var count = _repo.AcknowledgeAllPending(now.AddMinutes(1));
+
+        Assert.Equal(2, count);
+        var rows = _repo.ListByRange(null, DateTime.MinValue, DateTime.MaxValue).ToDictionary(r => r.Id);
+        Assert.Equal(AlarmEventStatus.Acknowledged, rows[pending1].Status);
+        Assert.True(rows[pending1].Acknowledged);
+        Assert.Equal(AlarmEventStatus.Acknowledged, rows[pending2].Status);
+        Assert.True(rows[pending2].Acknowledged);
+        Assert.Equal(AlarmEventStatus.Actioned, rows[actioned].Status);
+        Assert.Equal("alice", rows[actioned].AssignedTo);
+        Assert.Equal(AlarmEventStatus.FalseAlarm, rows[falseAlarm].Status);
+        Assert.Equal(0, _repo.CountUnacknowledged());
+        Assert.Equal(AlarmEventStatus.Acknowledged, Assert.Single(_repo.ListDispositionTrail(pending1)).Status);
+        Assert.Equal(0, _repo.AcknowledgeAllPending(now.AddMinutes(2)));
+    }
+
+    [Fact]
     public void CountUnacknowledged_CountsOnlyUnacked()
     {
         var id1 = _repo.Insert(1, "motion", DateTime.UtcNow);

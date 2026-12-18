@@ -984,6 +984,7 @@ public partial class SettingsWindow : Window
         IoRuleActionPtzPresetItem.Content = Localizer.T("Rules.IoActionKindPtzPreset");
         IoRuleActionNotifyItem.Content = Localizer.T("Rules.IoActionKindNotify");
         IoRuleActionSopItem.Content = Localizer.T("Rules.IoActionKindSop");
+        IoRuleActionAcknowledgeAlarmsItem.Content = Localizer.T("Rules.IoActionKindAcknowledgeAlarms");
         IoRuleDelayLabel.Text = Localizer.T("Rules.IoDelayLabel");
         IoRuleDelayBox.ToolTip = Localizer.T("Rules.IoDelayTip");
         IoRuleParamLabel.Text = Localizer.T("Rules.IoParamLabel");
@@ -2750,6 +2751,7 @@ public partial class SettingsWindow : Window
             IoActionKind.PtzPreset => string.Format(culture, Localizer.T("Rules.IoActionPtzPreset"), ChannelLabel(action.TargetChannelId), action.Param ?? string.Empty),
             IoActionKind.Notify => string.Format(culture, Localizer.T("Rules.IoActionNotify"), action.Param ?? string.Empty),
             IoActionKind.Sop => string.Format(culture, Localizer.T("Rules.IoActionSop"), SopName(action.SopGroupId)),
+            IoActionKind.AcknowledgeAlarms => Localizer.T("Rules.IoActionAcknowledgeAlarms"),
             _ => action.ActionKind.ToString(),
         };
     }
@@ -2875,6 +2877,7 @@ public partial class SettingsWindow : Window
         if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionPtzPresetItem)) return IoActionKind.PtzPreset;
         if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionNotifyItem)) return IoActionKind.Notify;
         if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionSopItem)) return IoActionKind.Sop;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionAcknowledgeAlarmsItem)) return IoActionKind.AcknowledgeAlarms;
         return IoActionKind.Alarm;
     }
 
@@ -2892,6 +2895,7 @@ public partial class SettingsWindow : Window
             IoActionKind.PtzPreset => IoRuleActionPtzPresetItem,
             IoActionKind.Notify => IoRuleActionNotifyItem,
             IoActionKind.Sop => IoRuleActionSopItem,
+            IoActionKind.AcknowledgeAlarms => IoRuleActionAcknowledgeAlarmsItem,
             _ => IoRuleActionAlarmItem,
         };
     }
@@ -3114,6 +3118,10 @@ public partial class SettingsWindow : Window
                 }
 
                 action = new IoRuleActionRecord(0, 0, 0, kind, SopGroupId: sopGroupId, DelayMs: delay);
+                return true;
+
+            case IoActionKind.AcknowledgeAlarms:
+                action = new IoRuleActionRecord(0, 0, 0, kind, DelayMs: delay);
                 return true;
 
             default:

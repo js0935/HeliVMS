@@ -27,7 +27,8 @@ public sealed class IoMonitorHost : IDisposable
         NotificationService? notifications = null,
         Func<AlarmEventRecord, Task>? routeAlarm = null,
         IoRuleHostActionHandler? hostAction = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<int>? acknowledgeAlarms = null)
     {
         _io = new IoRepository(store);
         _events = new AlarmEventRepository(store);
@@ -44,7 +45,8 @@ public sealed class IoMonitorHost : IDisposable
             notifications: notifications,
             routeAlarm: routeAlarm,
             hostAction: hostAction,
-            log: log);
+            log: log,
+            acknowledgeAlarms: acknowledgeAlarms);
     }
 
     /// <summary>讓警報中心剛改完的 IO 連動規則立即生效（重建引擎）。</summary>

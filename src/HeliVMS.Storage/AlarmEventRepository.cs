@@ -281,6 +281,67 @@ public sealed class AlarmEventRepository
     }
 
     /// <summary>
+    /// 確認目前所有未確認（pending）的事件；回傳確認筆數。
+    /// </summary>
+    /// <remarks>
+    /// 實體復歸按鈕（DI）走這條路徑：只把 pending 的事件改成已確認並寫處置軌跡，
+    /// 已處置（actioned／false_alarm）的事件不動，避免復歸按鈕把人工判定結果洗掉。
+    /// </remarks>
+    public int AcknowledgeAllPending(DateTime? changedAtUtc = null)
+    {
+        var at = changedAtUtc ?? DateTime.UtcNow;
+        var ids = _store.Query(
+            """
+            SELECT a.id
+            FROM alarm_events a
+            LEFT JOIN event_dispositions d ON d.event_id = a.id
+            WHERE COALESCE(d.status, 'pending') = $pending
+            ORDER BY a.id;
+            """,
+            static r =>
+            {
+                var list = new List<long>();
+                while (r.Read())
+                {
+                    list.Add(r.GetInt64(0));
+                }
+
+                return list;
+            },
+            cmd => cmd.Parameters.AddWithValue("$pending", AlarmEventStatus.Pending));
+
+        if (ids.Count == 0)
+        {
+            return 0;
+        }
+
+        _store.InTransaction(() =>
+        {
+            foreach (var id in ids)
+            {
+                _store.Execute(
+                    "UPDATE alarm_events SET acknowledged = 1 WHERE id = $id;",
+                    cmd => cmd.Parameters.AddWithValue("$id", id));
+                _store.Execute(
+                    """
+                    INSERT INTO event_dispositions (event_id, status, updated_at)
+                    VALUES ($id, $s, $t)
+                    ON CONFLICT(event_id) DO UPDATE SET status = $s, updated_at = $t;
+                    """,
+                    cmd =>
+                    {
+                        cmd.Parameters.AddWithValue("$id", id);
+                        cmd.Parameters.AddWithValue("$s", AlarmEventStatus.Acknowledged);
+                        cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(at));
+                    });
+                AppendTrail(id, AlarmEventStatus.Acknowledged, null, null, at);
+            }
+        });
+
+        return ids.Count;
+    }
+
+    /// <summary>
     /// 設定事件處置（M38 §14.4）：狀態＋指派＋備註，並寫入一筆軌跡。
     /// status 非 pending 時同步 legacy acknowledged=1（LiveView 未確認計數相容）。
     /// </summary>

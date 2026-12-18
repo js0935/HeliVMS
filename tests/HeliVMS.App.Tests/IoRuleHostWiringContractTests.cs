@@ -3,7 +3,7 @@ using HeliVMS.Storage;
 namespace HeliVMS.App.Tests;
 
 /// <summary>
-/// §17 App 端接線契約：IO 規則的 11 種動作必須有唯一執行出口。
+/// §17 App 端接線契約：IO 規則的 12 種動作必須有唯一執行出口。
 /// </summary>
 /// <remarks>
 /// 兩個宿主各自持有一份 <c>IoRuleHost</c>；沒有注入通知／路由／SOP／畫面處理器時，
@@ -30,6 +30,7 @@ public sealed class IoRuleHostWiringContractTests
             Assert.Contains("notifications: notifications", host);
             Assert.Contains("routeAlarm: routeAlarm", host);
             Assert.Contains("hostAction: hostAction", host);
+            Assert.Contains("acknowledgeAlarms: acknowledgeAlarms", host);
             Assert.Contains("IoRuleHost(", host);
         }
 
@@ -39,6 +40,27 @@ public sealed class IoRuleHostWiringContractTests
         Assert.Contains("routeAlarm: RouteIoRuleAlarmAsync", main);
         Assert.Contains("hostAction: OnIoRuleHostActionAsync", main);
         Assert.Contains("log: OnIoRuleActionLog", main);
+        Assert.Contains("acknowledgeAlarms: AcknowledgeAllAlarms", main);
+    }
+
+    [Fact]
+    public void 實體復歸按鈕可確認警報並清除事件規則鎖存()
+    {
+        var main = SourceContract.Read(Main);
+        var ack = SourceContract.BodyOf(main, "AcknowledgeAllAlarms");
+        Assert.Contains("_eventRules?.AcknowledgeAll()", ack);
+        Assert.Contains("_alarmEvents?.AcknowledgeAllPending()", ack);
+        Assert.Contains("RefreshUnackBadge()", ack);
+        Assert.Contains("Main.IoAlarmAcknowledged", ack);
+
+        var executor = SourceContract.Read(Executor);
+        Assert.Contains("IoActionKind.AcknowledgeAlarms", executor);
+        Assert.Contains("acknowledgeAlarms", executor);
+
+        var editorXaml = SourceContract.Read("src/HeliVMS.App/SettingsWindow.xaml");
+        Assert.Contains("IoRuleActionAcknowledgeAlarmsItem", editorXaml);
+        var editorCode = SourceContract.Read("src/HeliVMS.App/SettingsWindow.xaml.cs");
+        Assert.Contains("IoActionKind.AcknowledgeAlarms", editorCode);
     }
 
     [Fact]
@@ -118,9 +140,9 @@ public sealed class IoRuleHostWiringContractTests
         {
             "Io.ActionRouteAlarm", "Io.ActionBringToWall", "Io.ActionSnapshot", "Io.ActionSound",
             "Io.ActionMapFocus", "Io.ActionResetLayout", "Io.ActionPtzPreset", "Io.ActionNotify",
-            "Io.ActionSop", "Io.SummaryRouteAlarm", "Io.SummaryBringToWall", "Io.SummarySnapshot",
+            "Io.ActionSop", "Io.ActionAcknowledgeAlarms", "Io.SummaryRouteAlarm", "Io.SummaryBringToWall", "Io.SummarySnapshot",
             "Io.SummarySound", "Io.SummaryMapFocus", "Io.SummaryResetLayout", "Io.SummaryPtzPreset",
-            "Io.SummaryNotify", "Io.SummarySop",
+            "Io.SummaryNotify", "Io.SummarySop", "Io.SummaryAcknowledgeAlarms",
         };
 
         foreach (var key in keys)
@@ -137,6 +159,7 @@ public sealed class IoRuleHostWiringContractTests
                      "IoActionKind.RouteAlarm", "IoActionKind.BringToWall", "IoActionKind.Snapshot",
                      "IoActionKind.Sound", "IoActionKind.MapFocus", "IoActionKind.ResetLayout",
                      "IoActionKind.PtzPreset", "IoActionKind.Notify", "IoActionKind.Sop",
+                     "IoActionKind.AcknowledgeAlarms",
                  })
         {
             Assert.Contains(kind, summary);

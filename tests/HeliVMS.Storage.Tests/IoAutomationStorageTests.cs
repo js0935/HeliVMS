@@ -74,6 +74,21 @@ public sealed class IoAutomationStorageTests : IDisposable
     }
 
     [Fact]
+    public void 確認警報動作可寫入並讀回()
+    {
+        var di = AddPort(IoPortKind.Di, 1);
+        var ruleId = _rules.Add(
+            di,
+            [new IoRuleActionRecord(0, 0, 0, IoActionKind.AcknowledgeAlarms, DelayMs: 120)],
+            IoTriggerMode.Edge,
+            retriggerSec: 0);
+
+        var action = Assert.Single(_rules.ListActions(ruleId));
+        Assert.Equal(IoActionKind.AcknowledgeAlarms, action.ActionKind);
+        Assert.Equal(120, action.DelayMs);
+    }
+
+    [Fact]
     public void 沒有動作子列時會由舊欄位合成動作()
     {
         var di = AddPort(IoPortKind.Di, 1);
