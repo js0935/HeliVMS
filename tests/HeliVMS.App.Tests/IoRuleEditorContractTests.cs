@@ -1,0 +1,112 @@
+using HeliVMS.Storage;
+
+namespace HeliVMS.App.Tests;
+
+/// <summary>
+/// §17 設定中心 IO 第 4 子頁編輯器契約：有序多動作、觸發語意（edge／level）、SOP 動作群組。
+/// </summary>
+/// <remarks>
+/// 編輯器若只寫回舊的單動作欄位，規則清單看起來設定完成、引擎也觸發了，
+/// 但第二個動作之後與延遲、PTZ、通知、SOP 都不存在——這一頁是操作員唯一能設定它們的地方。
+/// </remarks>
+public sealed class IoRuleEditorContractTests
+{
+    private const string SettingsXaml = "src/HeliVMS.App/SettingsWindow.xaml";
+    private const string SettingsCode = "src/HeliVMS.App/SettingsWindow.xaml.cs";
+
+    [Fact]
+    public void IO規則編輯器支援有序多動作與觸發語意()
+    {
+        var xaml = SourceContract.Read(SettingsXaml);
+
+        foreach (var name in new[]
+                 {
+                     "IoRuleTriggerModeCombo", "IoRuleTriggerEdgeItem", "IoRuleTriggerLevelItem",
+                     "IoRuleDelayBox", "IoRuleParamBox", "IoRuleSopCombo",
+                     "IoRuleActionsList", "IoRuleActionAddButton", "IoRuleActionUpdateButton",
+                     "IoRuleActionRemoveButton", "IoRuleActionUpButton", "IoRuleActionDownButton",
+                     "IoRuleActionAlarmItem", "IoRuleActionDoItem", "IoRuleActionRouteAlarmItem",
+                     "IoRuleActionBringToWallItem", "IoRuleActionSnapshotItem", "IoRuleActionSoundItem",
+                     "IoRuleActionMapFocusItem", "IoRuleActionResetLayoutItem", "IoRuleActionPtzPresetItem",
+                     "IoRuleActionNotifyItem", "IoRuleActionSopItem",
+                 })
+        {
+            Assert.Contains($"x:Name=\"{name}\"", xaml);
+        }
+
+        var code = SourceContract.Read(SettingsCode);
+        Assert.Contains("IoTriggerMode.Level", code);
+        Assert.Contains("new IoRuleActionRecord(", code);
+        Assert.Contains("_ioRules.Add(input.Value, actions, triggerMode, retrigger, enabled)", code);
+        Assert.Contains("_ioRules.Update(editingIoRuleId, input.Value, actions, triggerMode, retrigger, enabled)", code);
+
+        var confirm = SourceContract.BodyOf(code, "OnIoRuleConfirmed");
+        Assert.Contains("_editingIoRuleActions", confirm);
+        Assert.Contains("TryBuildIoRuleActionFromForm", confirm);
+        Assert.Contains("ReloadIoRuleEngines()", confirm);
+
+        var edit = SourceContract.BodyOf(code, "OnIoRuleEditClicked");
+        Assert.Contains("rule.Actions", edit);
+        Assert.Contains("LoadIoRuleActionIntoForm", edit);
+
+        var build = SourceContract.BodyOf(code, "TryBuildIoRuleActionFromForm");
+        foreach (var kind in new[]
+                 {
+                     "IoActionKind.Alarm", "IoActionKind.ToggleDo", "IoActionKind.RouteAlarm",
+                     "IoActionKind.BringToWall", "IoActionKind.Snapshot", "IoActionKind.Sound",
+                     "IoActionKind.MapFocus", "IoActionKind.ResetLayout", "IoActionKind.PtzPreset",
+                     "IoActionKind.Notify", "IoActionKind.Sop",
+                 })
+        {
+            Assert.Contains(kind, build);
+        }
+    }
+
+    [Fact]
+    public void IO規則編輯器管理SOP動作群組()
+    {
+        var xaml = SourceContract.Read(SettingsXaml);
+        foreach (var name in new[]
+                 {
+                     "IoSopSectionText", "IoSopNameBox", "IoSopGroupList", "IoSopStepsList",
+                     "IoSopAddButton", "IoSopDeleteButton", "IoSopStepAddButton", "IoSopStepRemoveButton",
+                 })
+        {
+            Assert.Contains($"x:Name=\"{name}\"", xaml);
+        }
+
+        var code = SourceContract.Read(SettingsCode);
+        Assert.Contains("new IoSopRepository(store)", code);
+
+        var add = SourceContract.BodyOf(code, "OnIoSopAddClicked");
+        Assert.Contains("_ioSops.Add(name, null, [action!])", add);
+
+        var stepAdd = SourceContract.BodyOf(code, "OnIoSopStepAddClicked");
+        Assert.Contains("_ioSops.Get(id)", stepAdd);
+        Assert.Contains("_ioSops.Update(id, group.Name, group.Comment, steps)", stepAdd);
+
+        var stepRemove = SourceContract.BodyOf(code, "OnIoSopStepRemoveClicked");
+        Assert.Contains("_ioSops.Update(id, group.Name, group.Comment, steps)", stepRemove);
+
+        // SOP 是可重用動作群組，不是腳本語言：編輯器不提供條件／迴圈／變數欄位。
+        foreach (var forbidden in new[] { "IoScript", "IoCondition", "IoLoop", "IoVariable" })
+        {
+            Assert.DoesNotContain(forbidden, xaml);
+        }
+    }
+
+    [Fact]
+    public void IO規則能力提示三語齊備()
+    {
+        foreach (var lang in I18n.Languages)
+        {
+            var hint = I18n.Get(lang, "Rules.SupportHint");
+            Assert.NotEqual("Rules.SupportHint", hint);
+            Assert.Contains("edge", hint, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("level", hint, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("SOP", hint);
+            Assert.Contains("PTZ", hint);
+            Assert.Contains("RouteAlarm", hint);
+        }
+    }
+}

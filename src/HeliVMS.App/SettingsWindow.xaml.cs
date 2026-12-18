@@ -163,6 +163,15 @@ public partial class SettingsWindow : Window
 
     /// <summary>正在編輯的 IO 連動規則 Id；null＝新增模式。</summary>
     private long? _editingIoRuleId;
+
+    /// <summary>§17：SOP 動作群組存取（可重用動作序列，不含條件或迴圈）。</summary>
+    private readonly IoSopRepository _ioSops;
+
+    /// <summary>編輯中的有序動作清單（確認時整批寫入 io_rule_actions）。</summary>
+    private readonly List<IoRuleActionRecord> _editingIoRuleActions = [];
+    private int _editingIoActionIndex = -1;
+    private bool _suppressIoActionSelection;
+    private long? _selectedIoSopGroupId;
     private readonly MapRepository _maps;
     private readonly string _mapsRoot;
     private readonly UserRepository _users;
@@ -235,6 +244,7 @@ public partial class SettingsWindow : Window
         _io = new IoRepository(store);
         _ports = new IoPortRepository(store);
         _ioRules = new IoRuleRepository(store);
+        _ioSops = new IoSopRepository(store);
         _ioHost = ioHost;
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
@@ -310,6 +320,8 @@ public partial class SettingsWindow : Window
         ApplyI18n();
         ReloadIoRuleChoices();
         RefreshIoRules();
+        RefreshIoSopGroups();
+        ResetIoRuleForm();
         SetupWallDisplay();
         SetupScreenAssignments();
         ReloadTools();
@@ -957,9 +969,36 @@ public partial class SettingsWindow : Window
         IoRulesRefreshButton.Content = Localizer.T("Rules.IoRefresh");
         IoRulesRefreshButton.ToolTip = Localizer.T("Rules.IoRefreshTip");
         IoRuleInputLabel.Text = Localizer.T("Rules.IoInputLabel");
+        IoRuleTriggerModeLabel.Text = Localizer.T("Rules.IoTriggerModeLabel");
+        IoRuleTriggerEdgeItem.Content = Localizer.T("Rules.IoTriggerEdge");
+        IoRuleTriggerLevelItem.Content = Localizer.T("Rules.IoTriggerLevel");
         IoRuleActionLabel.Text = Localizer.T("Rules.IoActionLabel");
-        IoRuleActionAlarmItem.Content = Localizer.T("Rules.IoActionAlarm");
-        IoRuleActionDoItem.Content = Localizer.T("Rules.IoActionDo");
+        IoRuleActionAlarmItem.Content = Localizer.T("Rules.IoActionKindAlarm");
+        IoRuleActionDoItem.Content = Localizer.T("Rules.IoActionKindDo");
+        IoRuleActionRouteAlarmItem.Content = Localizer.T("Rules.IoActionKindRouteAlarm");
+        IoRuleActionBringToWallItem.Content = Localizer.T("Rules.IoActionKindBringToWall");
+        IoRuleActionSnapshotItem.Content = Localizer.T("Rules.IoActionKindSnapshot");
+        IoRuleActionSoundItem.Content = Localizer.T("Rules.IoActionKindSound");
+        IoRuleActionMapFocusItem.Content = Localizer.T("Rules.IoActionKindMapFocus");
+        IoRuleActionResetLayoutItem.Content = Localizer.T("Rules.IoActionKindResetLayout");
+        IoRuleActionPtzPresetItem.Content = Localizer.T("Rules.IoActionKindPtzPreset");
+        IoRuleActionNotifyItem.Content = Localizer.T("Rules.IoActionKindNotify");
+        IoRuleActionSopItem.Content = Localizer.T("Rules.IoActionKindSop");
+        IoRuleDelayLabel.Text = Localizer.T("Rules.IoDelayLabel");
+        IoRuleDelayBox.ToolTip = Localizer.T("Rules.IoDelayTip");
+        IoRuleParamLabel.Text = Localizer.T("Rules.IoParamLabel");
+        IoRuleParamBox.ToolTip = Localizer.T("Rules.IoParamTip");
+        IoRuleSopLabel.Text = Localizer.T("Rules.IoSopLabel");
+        IoRuleSopCombo.ToolTip = Localizer.T("Rules.IoSopComboTip");
+        IoRuleActionAddButton.Content = Localizer.T("Rules.IoActionAdd");
+        IoRuleActionAddButton.ToolTip = Localizer.T("Rules.IoActionAddTip");
+        IoRuleActionUpdateButton.Content = Localizer.T("Rules.IoActionUpdate");
+        IoRuleActionRemoveButton.Content = Localizer.T("Rules.IoActionRemove");
+        IoRuleActionUpButton.Content = Localizer.T("Rules.IoActionUp");
+        IoRuleActionDownButton.Content = Localizer.T("Rules.IoActionDown");
+        IoRuleActionListHeader.Text = Localizer.T("Rules.IoActionListHeader");
+        IoRuleActionsColSeq.Header = Localizer.T("Rules.IoColSeq");
+        IoRuleActionsColText.Header = Localizer.T("Rules.IoColStep");
         IoRuleEnabledBox.Content = Localizer.T("Rules.Enable");
         IoRuleEnabledBox.ToolTip = Localizer.T("Rules.IoEnableTip");
         IoRuleTargetLabel.Text = Localizer.T("Rules.IoTargetLabel");
@@ -982,6 +1021,16 @@ public partial class SettingsWindow : Window
         IoRuleColRetrigger.Header = Localizer.T("Rules.IoColRetrigger");
         IoRuleColState.Header = Localizer.T("Rules.IoColState");
         IoRuleColOps.Header = Localizer.T("Rules.IoColOps");
+        IoSopSectionText.Text = Localizer.T("Rules.IoSopSection");
+        IoSopNameLabel.Text = Localizer.T("Rules.IoSopNameLabel");
+        IoSopAddButton.Content = Localizer.T("Rules.IoSopAdd");
+        IoSopDeleteButton.Content = Localizer.T("Rules.IoSopDelete");
+        IoSopStepAddButton.Content = Localizer.T("Rules.IoSopStepAdd");
+        IoSopStepRemoveButton.Content = Localizer.T("Rules.IoSopStepRemove");
+        IoSopColName.Header = Localizer.T("Rules.IoSopColName");
+        IoSopColCount.Header = Localizer.T("Rules.IoSopColCount");
+        IoSopStepColSeq.Header = Localizer.T("Rules.IoColSeq");
+        IoSopStepColText.Header = Localizer.T("Rules.IoColStep");
 
         // 地圖
         MapTitle.Text = Localizer.T("Settings.MapTitle");
@@ -2189,11 +2238,14 @@ public partial class SettingsWindow : Window
         // 切頁就收起規則編輯面板並清掉編輯中的 Id，否則在別頁繞一圈回來會沿用舊的編輯模式。
         IoRulesEditPanel.Visibility = Visibility.Collapsed;
         _editingIoRuleId = null;
+        _editingIoRuleActions.Clear();
+        _editingIoActionIndex = -1;
 
         if (page == 3)
         {
             ReloadIoRuleChoices();
             RefreshIoRules();
+            RefreshIoSopGroups();
             return;
         }
 
@@ -2569,6 +2621,15 @@ public partial class SettingsWindow : Window
         public string DeleteText => Localizer.T("Rules.Delete");
     }
 
+    private sealed record IoRuleActionRowViewModel(int Index, string SeqText, string Text);
+
+    private sealed record IoSopRowViewModel(long Id, string Name, int StepCount)
+    {
+        public string StepCountText => StepCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private sealed record IoSopStepRowViewModel(string SeqText, string Text);
+
     private void ReloadIoRuleChoices()
     {
         RefreshPortLabelSources();
@@ -2595,7 +2656,7 @@ public partial class SettingsWindow : Window
             });
         }
 
-        // 連動攝影機：觸發時把該台帶到監看牆上（或展開單畫面）。
+        // 連動攝影機：觸發時把該台帶到監看牆上（或展開單畫面／截圖／地圖／PTZ）。
         IoRuleLinkCombo.Items.Clear();
         IoRuleLinkCombo.Items.Add(new ComboBoxItem
         {
@@ -2611,6 +2672,7 @@ public partial class SettingsWindow : Window
             });
         }
         IoRuleLinkCombo.SelectedIndex = 0;
+        RefreshIoSopGroups();
     }
 
     /// <summary>把接點標籤需要的來源名稱一次讀齊（模組清單／通道清單／攝影機清單各一次查詢）。</summary>
@@ -2648,6 +2710,50 @@ public partial class SettingsWindow : Window
         return IoContactLabel.Port(kind, port.Number, port.Name, camera);
     }
 
+    private string ChannelLabel(int? channelId)
+    {
+        if (channelId is not > 0)
+        {
+            return Localizer.T("Rules.IoLinkNone");
+        }
+
+        return _channelNames.TryGetValue(channelId.Value, out var name)
+            ? $"#{channelId.Value} ({name})"
+            : $"#{channelId.Value}";
+    }
+
+    private string SopName(long? sopGroupId)
+    {
+        if (sopGroupId is not > 0)
+        {
+            return "#";
+        }
+
+        return _ioSops.Get(sopGroupId.Value)?.Name ?? $"#{sopGroupId.Value}";
+    }
+
+    /// <summary>一個動作的摘要文字（清單與 SOP 步驟共用同一份，不讓兩邊說法漂移）。</summary>
+    private string DescribeIoAction(IoRuleActionRecord action, IReadOnlyDictionary<long, IoPortRecord> portById)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        return action.ActionKind switch
+        {
+            IoActionKind.Alarm => string.Format(culture, Localizer.T("Rules.IoActionAlarm"), EventTypeText.Label(action.EventType ?? string.Empty)),
+            IoActionKind.ToggleDo => string.Format(culture, Localizer.T("Rules.IoActionDo"),
+                portById.TryGetValue(action.OutputPortId ?? 0, out var o) ? DescribePort(o) : $"#{action.OutputPortId}"),
+            IoActionKind.RouteAlarm => string.Format(culture, Localizer.T("Rules.IoActionRouteAlarm"), EventTypeText.Label(action.EventType ?? string.Empty)),
+            IoActionKind.BringToWall => string.Format(culture, Localizer.T("Rules.IoActionBringToWall"), ChannelLabel(action.TargetChannelId)),
+            IoActionKind.Snapshot => string.Format(culture, Localizer.T("Rules.IoActionSnapshot"), ChannelLabel(action.TargetChannelId)),
+            IoActionKind.Sound => Localizer.T("Rules.IoActionSound"),
+            IoActionKind.MapFocus => string.Format(culture, Localizer.T("Rules.IoActionMapFocus"), ChannelLabel(action.TargetChannelId)),
+            IoActionKind.ResetLayout => string.Format(culture, Localizer.T("Rules.IoActionResetLayout"), action.ResetSeconds),
+            IoActionKind.PtzPreset => string.Format(culture, Localizer.T("Rules.IoActionPtzPreset"), ChannelLabel(action.TargetChannelId), action.Param ?? string.Empty),
+            IoActionKind.Notify => string.Format(culture, Localizer.T("Rules.IoActionNotify"), action.Param ?? string.Empty),
+            IoActionKind.Sop => string.Format(culture, Localizer.T("Rules.IoActionSop"), SopName(action.SopGroupId)),
+            _ => action.ActionKind.ToString(),
+        };
+    }
+
     private void RefreshIoRules()
     {
         RefreshPortLabelSources();
@@ -2655,50 +2761,65 @@ public partial class SettingsWindow : Window
         var rows = _ioRules.List().Select(r =>
         {
             var input = portById.TryGetValue(r.InputPortId, out var p) ? DescribePort(p) : $"#{r.InputPortId}";
-            var action = r.ActionKind == IoActionKind.Alarm
-                ? string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoActionAlarm"), EventTypeText.Label(r.EventType ?? string.Empty))
-                : string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoActionDo"),
-                    portById.TryGetValue(r.OutputPortId ?? 0, out var o) ? DescribePort(o) : $"#{r.OutputPortId}");
+            var mode = r.TriggerMode == IoTriggerMode.Level
+                ? Localizer.T("Rules.IoTriggerLevel")
+                : Localizer.T("Rules.IoTriggerEdge");
+            input = $"{input} · {mode}";
 
-            // 清單要能一眼看到整條鏈：動作之外還有連動（帶畫面／截圖／地圖／播音）與復歸秒數。
-            var links = new List<string>();
-            if (r.LinkChannelId is not null)
+            var actions = r.Actions is { Count: > 0 } list ? list : [];
+            var parts = actions.OrderBy(a => a.Seq)
+                .Select(a => DescribeIoAction(a, portById))
+                .ToList();
+            var action = parts.Count > 0
+                ? string.Join(" → ", parts)
+                : (r.ActionKind == IoActionKind.Alarm
+                    ? string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoActionAlarm"), EventTypeText.Label(r.EventType ?? string.Empty))
+                    : string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoActionDo"),
+                        portById.TryGetValue(r.OutputPortId ?? 0, out var o) ? DescribePort(o) : $"#{r.OutputPortId}"));
+
+            // 清單要能一眼看到整條鏈：舊式單動作規則的連動（帶畫面／截圖／地圖／播音）與復歸秒數
+            // 仍以既有欄位摘要；新式規則已由上面的動作清單各自呈現，不重複列出。
+            if (r.ActionKind is IoActionKind.Alarm or IoActionKind.ToggleDo)
             {
-                links.Add(Localizer.T("Rules.IoLinkCamera"));
-                if (r.LinkFullscreen)
+                var links = new List<string>();
+                if (r.LinkChannelId is not null)
                 {
-                    links.Add(Localizer.T("Rules.IoFullscreen"));
+                    links.Add(Localizer.T("Rules.IoLinkCamera"));
+                    if (r.LinkFullscreen)
+                    {
+                        links.Add(Localizer.T("Rules.IoFullscreen"));
+                    }
                 }
-            }
 
-            if (r.LinkSnapshot)
-            {
-                links.Add(Localizer.T("Rules.IoLinkSnapshot"));
-            }
+                if (r.LinkSnapshot)
+                {
+                    links.Add(Localizer.T("Rules.IoLinkSnapshot"));
+                }
 
-            if (r.LinkMap)
-            {
-                links.Add(Localizer.T("Rules.IoLinkMap"));
-            }
+                if (r.LinkMap)
+                {
+                    links.Add(Localizer.T("Rules.IoLinkMap"));
+                }
 
-            if (!string.IsNullOrWhiteSpace(r.LinkSoundPath))
-            {
-                links.Add(Localizer.T("Rules.IoLinkSound"));
-            }
+                if (!string.IsNullOrWhiteSpace(r.LinkSoundPath))
+                {
+                    links.Add(Localizer.T("Rules.IoLinkSound"));
+                }
 
-            if (r.OutputSeconds > 0)
-            {
-                links.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoLinkOutput"), r.OutputSeconds));
-            }
+                if (r.OutputSeconds > 0)
+                {
+                    links.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoLinkOutput"), r.OutputSeconds));
+                }
 
-            if (r.ResetSeconds > 0)
-            {
-                links.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoLinkReset"), r.ResetSeconds));
-            }
+                if (r.ResetSeconds > 0)
+                {
+                    links.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoLinkReset"), r.ResetSeconds));
+                }
 
-            if (links.Count > 0)
-            {
-                action += "；" + string.Join("、", links);
+                if (links.Count > 0)
+                {
+                    action += "；" + string.Join("、", links);
+                }
             }
 
             return new IoRuleRowViewModel
@@ -2711,35 +2832,113 @@ public partial class SettingsWindow : Window
         IoRuleList.ItemsSource = rows;
     }
 
-    private void OnIoRuleAddToggleClicked(object sender, RoutedEventArgs e)
+    private void RefreshIoRuleActionsList(int? selectIndex = null)
     {
-        if (IoRulesEditPanel.Visibility != Visibility.Visible)
+        var portById = _ports.List().ToDictionary(p => p.Id);
+        var rows = _editingIoRuleActions
+            .Select((a, i) => new IoRuleActionRowViewModel(
+                i,
+                (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                DescribeIoAction(a, portById)))
+            .ToList();
+
+        _suppressIoActionSelection = true;
+        try
         {
-            _editingIoRuleId = null;
+            IoRuleActionsList.ItemsSource = rows;
+            if (selectIndex is int index && index >= 0 && index < rows.Count)
+            {
+                IoRuleActionsList.SelectedIndex = index;
+                _editingIoActionIndex = index;
+            }
+            else
+            {
+                IoRuleActionsList.SelectedIndex = -1;
+                _editingIoActionIndex = -1;
+            }
         }
-
-        IoRulesEditPanel.Visibility = IoRulesEditPanel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        finally
+        {
+            _suppressIoActionSelection = false;
+        }
     }
 
-    private void OnIoRuleRefreshClicked(object sender, RoutedEventArgs e)
+    private IoActionKind SelectedIoActionKind()
     {
-        ReloadIoRuleChoices();
-        RefreshIoRules();
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionDoItem)) return IoActionKind.ToggleDo;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionRouteAlarmItem)) return IoActionKind.RouteAlarm;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionBringToWallItem)) return IoActionKind.BringToWall;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionSnapshotItem)) return IoActionKind.Snapshot;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionSoundItem)) return IoActionKind.Sound;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionMapFocusItem)) return IoActionKind.MapFocus;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionResetLayoutItem)) return IoActionKind.ResetLayout;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionPtzPresetItem)) return IoActionKind.PtzPreset;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionNotifyItem)) return IoActionKind.Notify;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionSopItem)) return IoActionKind.Sop;
+        return IoActionKind.Alarm;
     }
 
-    private void OnIoRuleActionChanged(object sender, SelectionChangedEventArgs e)
+    private void SelectIoActionKind(IoActionKind kind)
+    {
+        IoRuleActionCombo.SelectedItem = kind switch
+        {
+            IoActionKind.ToggleDo => IoRuleActionDoItem,
+            IoActionKind.RouteAlarm => IoRuleActionRouteAlarmItem,
+            IoActionKind.BringToWall => IoRuleActionBringToWallItem,
+            IoActionKind.Snapshot => IoRuleActionSnapshotItem,
+            IoActionKind.Sound => IoRuleActionSoundItem,
+            IoActionKind.MapFocus => IoRuleActionMapFocusItem,
+            IoActionKind.ResetLayout => IoRuleActionResetLayoutItem,
+            IoActionKind.PtzPreset => IoRuleActionPtzPresetItem,
+            IoActionKind.Notify => IoRuleActionNotifyItem,
+            IoActionKind.Sop => IoRuleActionSopItem,
+            _ => IoRuleActionAlarmItem,
+        };
+    }
+
+    private IoTriggerMode SelectedIoTriggerMode()
+        => ReferenceEquals(IoRuleTriggerModeCombo.SelectedItem, IoRuleTriggerLevelItem)
+            ? IoTriggerMode.Level
+            : IoTriggerMode.Edge;
+
+    private void UpdateIoRuleActionFieldVisibility()
     {
         if (IoRuleOutputCombo is null || IoRuleEventTypeBox is null)
         {
             return;
         }
 
-        var isDo = ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionDoItem);
-        IoRuleOutputCombo.Visibility = isDo ? Visibility.Visible : Visibility.Collapsed;
-        IoRuleEventTypeBox.Visibility = isDo ? Visibility.Collapsed : Visibility.Visible;
+        var kind = SelectedIoActionKind();
+        IoRuleOutputCombo.Visibility = kind == IoActionKind.ToggleDo ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleEventTypeBox.Visibility = kind is IoActionKind.Alarm or IoActionKind.RouteAlarm
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        var needParam = kind is IoActionKind.PtzPreset or IoActionKind.Notify;
+        if (IoRuleParamBox is not null)
+        {
+            IoRuleParamBox.Visibility = needParam ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (IoRuleParamLabel is not null)
+        {
+            IoRuleParamLabel.Visibility = needParam ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        var needSop = kind == IoActionKind.Sop;
+        if (IoRuleSopCombo is not null)
+        {
+            IoRuleSopCombo.Visibility = needSop ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (IoRuleSopLabel is not null)
+        {
+            IoRuleSopLabel.Visibility = needSop ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
+
+    private void OnIoRuleActionChanged(object sender, SelectionChangedEventArgs e)
+        => UpdateIoRuleActionFieldVisibility();
 
     private static long? SelectedPortId(ComboBox combo)
         => (combo.SelectedItem as ComboBoxItem)?.Tag as long?;
@@ -2749,7 +2948,18 @@ public partial class SettingsWindow : Window
     private static int ParseSeconds(string text) =>
         int.TryParse(text.Trim(), out var value) && value > 0 ? value : 0;
 
-    /// <summary>依 Tag 選下拉項目（接點／連動頻道）；找不到退回第一個。</summary>
+    private static bool TryParseNonNegative(string? text, out int value)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            value = 0;
+            return true;
+        }
+
+        return int.TryParse(text.Trim(), out value) && value >= 0;
+    }
+
+    /// <summary>依 Tag 選下拉項目（接點／連動頻道／SOP 群組）；找不到退回第一個。</summary>
     private static void SelectComboByTag(ComboBox combo, object? tag)
     {
         for (var i = 0; i < combo.Items.Count; i++)
@@ -2762,6 +2972,312 @@ public partial class SettingsWindow : Window
         }
 
         combo.SelectedIndex = combo.Items.Count > 0 ? 0 : -1;
+    }
+
+    /// <summary>把表單上的單一動作設定轉成 <see cref="IoRuleActionRecord"/>（依動作種類檢查必填欄位）。</summary>
+    private bool TryBuildIoRuleActionFromForm(out IoRuleActionRecord? action, out string errorKey)
+    {
+        action = null;
+        errorKey = string.Empty;
+
+        var kind = SelectedIoActionKind();
+        if (!TryParseNonNegative(IoRuleDelayBox.Text, out var delay))
+        {
+            errorKey = "Rules.IoNeedDelay";
+            return false;
+        }
+
+        var output = kind == IoActionKind.ToggleDo ? SelectedPortId(IoRuleOutputCombo) : null;
+        var eventType = kind is IoActionKind.Alarm or IoActionKind.RouteAlarm
+            ? NullIfEmpty(IoRuleEventTypeBox.Text)
+            : null;
+        var targetChannel = (IoRuleLinkCombo.SelectedItem as ComboBoxItem)?.Tag as int?;
+        var fullscreen = IoRuleFullscreenBox.IsChecked == true;
+        var snapshot = IoRuleSnapshotBox.IsChecked == true;
+        var map = IoRuleMapBox.IsChecked == true;
+        var sound = NullIfEmpty(IoRuleSoundBox.Text);
+        var outputSeconds = ParseSeconds(IoRuleOutputSecBox.Text);
+        var resetSeconds = ParseSeconds(IoRuleResetBox.Text);
+        var param = NullIfEmpty(IoRuleParamBox.Text);
+        var sopGroupId = (IoRuleSopCombo.SelectedItem as ComboBoxItem)?.Tag as long?;
+
+        switch (kind)
+        {
+            case IoActionKind.Alarm:
+                if (string.IsNullOrWhiteSpace(eventType))
+                {
+                    errorKey = "Rules.IoNeedEventType";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(
+                    0, 0, 0, kind, EventType: eventType, TargetChannelId: targetChannel,
+                    LinkFullscreen: fullscreen, LinkSnapshot: snapshot, LinkMap: map, SoundPath: sound,
+                    ResetSeconds: resetSeconds, OutputSeconds: outputSeconds, DelayMs: delay);
+                return true;
+
+            case IoActionKind.ToggleDo:
+                if (output is null)
+                {
+                    errorKey = "Rules.IoNeedTarget";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(
+                    0, 0, 0, kind, OutputPortId: output, TargetChannelId: targetChannel,
+                    LinkFullscreen: fullscreen, LinkSnapshot: snapshot, LinkMap: map, SoundPath: sound,
+                    ResetSeconds: resetSeconds, OutputSeconds: outputSeconds, DelayMs: delay);
+                return true;
+
+            case IoActionKind.RouteAlarm:
+                if (string.IsNullOrWhiteSpace(eventType))
+                {
+                    errorKey = "Rules.IoNeedEventType";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(0, 0, 0, kind, EventType: eventType, DelayMs: delay);
+                return true;
+
+            case IoActionKind.BringToWall:
+                if (targetChannel is not > 0)
+                {
+                    errorKey = "Rules.IoNeedChannel";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(
+                    0, 0, 0, kind, TargetChannelId: targetChannel, LinkFullscreen: fullscreen, DelayMs: delay);
+                return true;
+
+            case IoActionKind.Snapshot:
+                if (targetChannel is not > 0)
+                {
+                    errorKey = "Rules.IoNeedChannel";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(0, 0, 0, kind, TargetChannelId: targetChannel, DelayMs: delay);
+                return true;
+
+            case IoActionKind.Sound:
+                if (string.IsNullOrWhiteSpace(sound))
+                {
+                    errorKey = "Rules.IoNeedSound";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(0, 0, 0, kind, SoundPath: sound, DelayMs: delay);
+                return true;
+
+            case IoActionKind.MapFocus:
+                action = new IoRuleActionRecord(
+                    0, 0, 0, kind, TargetChannelId: targetChannel is > 0 ? targetChannel : null, DelayMs: delay);
+                return true;
+
+            case IoActionKind.ResetLayout:
+                if (resetSeconds <= 0)
+                {
+                    errorKey = "Rules.IoNeedReset";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(0, 0, 0, kind, ResetSeconds: resetSeconds, DelayMs: delay);
+                return true;
+
+            case IoActionKind.PtzPreset:
+                if (targetChannel is not > 0 || string.IsNullOrWhiteSpace(param))
+                {
+                    errorKey = "Rules.IoNeedPtz";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(
+                    0, 0, 0, kind, TargetChannelId: targetChannel, Param: param, DelayMs: delay);
+                return true;
+
+            case IoActionKind.Notify:
+                if (string.IsNullOrWhiteSpace(param))
+                {
+                    errorKey = "Rules.IoNeedNotify";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(0, 0, 0, kind, Param: param, DelayMs: delay);
+                return true;
+
+            case IoActionKind.Sop:
+                if (sopGroupId is not > 0)
+                {
+                    errorKey = "Rules.IoNeedSop";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(0, 0, 0, kind, SopGroupId: sopGroupId, DelayMs: delay);
+                return true;
+
+            default:
+                errorKey = "Rules.IoNeedActions";
+                return false;
+        }
+    }
+
+    private void LoadIoRuleActionIntoForm(IoRuleActionRecord action)
+    {
+        _suppressIoActionSelection = true;
+        try
+        {
+            SelectIoActionKind(action.ActionKind);
+            SelectComboByTag(IoRuleOutputCombo, action.OutputPortId);
+            IoRuleEventTypeBox.Text = action.EventType ?? string.Empty;
+            SelectComboByTag(IoRuleLinkCombo, action.TargetChannelId);
+            IoRuleFullscreenBox.IsChecked = action.LinkFullscreen;
+            IoRuleSnapshotBox.IsChecked = action.LinkSnapshot;
+            IoRuleMapBox.IsChecked = action.LinkMap;
+            IoRuleSoundBox.Text = action.SoundPath ?? string.Empty;
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            IoRuleOutputSecBox.Text = action.OutputSeconds.ToString(culture);
+            IoRuleResetBox.Text = action.ResetSeconds.ToString(culture);
+            IoRuleDelayBox.Text = action.DelayMs.ToString(culture);
+            IoRuleParamBox.Text = action.Param ?? string.Empty;
+            SelectComboByTag(IoRuleSopCombo, action.SopGroupId);
+        }
+        finally
+        {
+            _suppressIoActionSelection = false;
+        }
+
+        UpdateIoRuleActionFieldVisibility();
+    }
+
+    private void ResetIoRuleForm()
+    {
+        _editingIoRuleActions.Clear();
+        _editingIoActionIndex = -1;
+        SelectIoActionKind(IoActionKind.Alarm);
+        SelectComboByTag(IoRuleTriggerModeCombo, "edge");
+        IoRuleRetriggerBox.Text = "30";
+        IoRuleEnabledBox.IsChecked = true;
+        IoRuleOutputCombo.SelectedIndex = IoRuleOutputCombo.Items.Count > 0 ? 0 : -1;
+        IoRuleEventTypeBox.Text = "io_input";
+        IoRuleLinkCombo.SelectedIndex = IoRuleLinkCombo.Items.Count > 0 ? 0 : -1;
+        IoRuleFullscreenBox.IsChecked = false;
+        IoRuleSnapshotBox.IsChecked = false;
+        IoRuleMapBox.IsChecked = false;
+        IoRuleSoundBox.Text = string.Empty;
+        IoRuleOutputSecBox.Text = "0";
+        IoRuleResetBox.Text = "0";
+        IoRuleDelayBox.Text = "0";
+        IoRuleParamBox.Text = string.Empty;
+        IoRuleSopCombo.SelectedIndex = IoRuleSopCombo.Items.Count > 0 ? 0 : -1;
+        RefreshIoRuleActionsList();
+        UpdateIoRuleActionFieldVisibility();
+    }
+
+    private void OnIoRuleAddToggleClicked(object sender, RoutedEventArgs e)
+    {
+        if (IoRulesEditPanel.Visibility != Visibility.Visible)
+        {
+            _editingIoRuleId = null;
+            ResetIoRuleForm();
+        }
+
+        IoRulesEditPanel.Visibility = IoRulesEditPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void OnIoRuleRefreshClicked(object sender, RoutedEventArgs e)
+    {
+        ReloadIoRuleChoices();
+        RefreshIoRules();
+        RefreshIoSopGroups();
+    }
+
+    private void OnIoRuleActionAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (!TryBuildIoRuleActionFromForm(out var action, out var errorKey))
+        {
+            IoRuleStatusText.Text = Localizer.T(errorKey);
+            return;
+        }
+
+        _editingIoRuleActions.Add(action!);
+        RefreshIoRuleActionsList(_editingIoRuleActions.Count - 1);
+        IoRuleStatusText.Text = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            Localizer.T("Rules.IoActionAdded"),
+            _editingIoRuleActions.Count);
+    }
+
+    private void OnIoRuleActionUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_editingIoActionIndex < 0 || _editingIoActionIndex >= _editingIoRuleActions.Count)
+        {
+            IoRuleStatusText.Text = Localizer.T("Rules.IoActionNeedSelect");
+            return;
+        }
+
+        if (!TryBuildIoRuleActionFromForm(out var action, out var errorKey))
+        {
+            IoRuleStatusText.Text = Localizer.T(errorKey);
+            return;
+        }
+
+        _editingIoRuleActions[_editingIoActionIndex] = action!;
+        RefreshIoRuleActionsList(_editingIoActionIndex);
+    }
+
+    private void OnIoRuleActionRemoveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_editingIoActionIndex < 0 || _editingIoActionIndex >= _editingIoRuleActions.Count)
+        {
+            return;
+        }
+
+        var index = _editingIoActionIndex;
+        _editingIoRuleActions.RemoveAt(index);
+        var next = Math.Min(index, _editingIoRuleActions.Count - 1);
+        RefreshIoRuleActionsList(next >= 0 ? next : null);
+        if (next >= 0)
+        {
+            LoadIoRuleActionIntoForm(_editingIoRuleActions[next]);
+        }
+    }
+
+    private void OnIoRuleActionUpClicked(object sender, RoutedEventArgs e) => MoveIoRuleAction(-1);
+
+    private void OnIoRuleActionDownClicked(object sender, RoutedEventArgs e) => MoveIoRuleAction(1);
+
+    private void MoveIoRuleAction(int delta)
+    {
+        var index = _editingIoActionIndex;
+        var target = index + delta;
+        if (index < 0 || index >= _editingIoRuleActions.Count
+            || target < 0 || target >= _editingIoRuleActions.Count)
+        {
+            return;
+        }
+
+        (_editingIoRuleActions[index], _editingIoRuleActions[target]) =
+            (_editingIoRuleActions[target], _editingIoRuleActions[index]);
+        RefreshIoRuleActionsList(target);
+        LoadIoRuleActionIntoForm(_editingIoRuleActions[target]);
+    }
+
+    private void OnIoRuleActionsSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressIoActionSelection)
+        {
+            return;
+        }
+
+        if (IoRuleActionsList.SelectedItem is IoRuleActionRowViewModel row
+            && row.Index >= 0 && row.Index < _editingIoRuleActions.Count)
+        {
+            _editingIoActionIndex = row.Index;
+            LoadIoRuleActionIntoForm(_editingIoRuleActions[row.Index]);
+        }
     }
 
     /// <summary>
@@ -2802,27 +3318,19 @@ public partial class SettingsWindow : Window
         _editingIoRuleId = rule.Id;
 
         SelectComboByTag(IoRuleInputCombo, rule.InputPortId);
-        var isDo = rule.ActionKind == IoActionKind.ToggleDo;
-        IoRuleActionCombo.SelectedItem = isDo ? IoRuleActionDoItem : IoRuleActionAlarmItem;
-        if (isDo)
-        {
-            SelectComboByTag(IoRuleOutputCombo, rule.OutputPortId);
-        }
-        else
-        {
-            IoRuleEventTypeBox.Text = rule.EventType ?? string.Empty;
-        }
-
+        SelectComboByTag(IoRuleTriggerModeCombo, rule.TriggerMode == IoTriggerMode.Level ? "level" : "edge");
         var culture = System.Globalization.CultureInfo.InvariantCulture;
         IoRuleRetriggerBox.Text = rule.RetriggerSec.ToString(culture);
         IoRuleEnabledBox.IsChecked = rule.Enabled;
-        SelectComboByTag(IoRuleLinkCombo, rule.LinkChannelId);
-        IoRuleFullscreenBox.IsChecked = rule.LinkFullscreen;
-        IoRuleSnapshotBox.IsChecked = rule.LinkSnapshot;
-        IoRuleMapBox.IsChecked = rule.LinkMap;
-        IoRuleSoundBox.Text = rule.LinkSoundPath ?? string.Empty;
-        IoRuleOutputSecBox.Text = rule.OutputSeconds.ToString(culture);
-        IoRuleResetBox.Text = rule.ResetSeconds.ToString(culture);
+
+        _editingIoRuleActions.Clear();
+        _editingIoRuleActions.AddRange(rule.Actions ?? []);
+        _editingIoActionIndex = _editingIoRuleActions.Count > 0 ? 0 : -1;
+        RefreshIoRuleActionsList(_editingIoActionIndex);
+        if (_editingIoActionIndex >= 0)
+        {
+            LoadIoRuleActionIntoForm(_editingIoRuleActions[_editingIoActionIndex]);
+        }
 
         IoRulesEditPanel.Visibility = Visibility.Visible;
     }
@@ -2838,69 +3346,41 @@ public partial class SettingsWindow : Window
                 return;
             }
 
-            var isDo = ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionDoItem);
-            var output = isDo ? SelectedPortId(IoRuleOutputCombo) : null;
-            if (isDo && output is null)
-            {
-                IoRuleStatusText.Text = Localizer.T("Rules.IoNeedTarget");
-                return;
-            }
-
-            var eventType = isDo ? null : (IoRuleEventTypeBox.Text ?? string.Empty).Trim();
-            if (!isDo && string.IsNullOrWhiteSpace(eventType))
-            {
-                IoRuleStatusText.Text = Localizer.T("Rules.IoNeedEventType");
-                return;
-            }
-
             if (!int.TryParse(IoRuleRetriggerBox.Text.Trim(), out var retrigger) || retrigger < 0)
             {
-                IoRuleStatusText.Text = Localizer.T("Rules.IoNeedTarget");
+                IoRuleStatusText.Text = Localizer.T("Rules.IoNeedRetrigger");
                 return;
+            }
+
+            var actions = new List<IoRuleActionRecord>(_editingIoRuleActions);
+            if (actions.Count == 0)
+            {
+                if (!TryBuildIoRuleActionFromForm(out var action, out var errorKey))
+                {
+                    IoRuleStatusText.Text = Localizer.T(errorKey);
+                    return;
+                }
+
+                actions.Add(action!);
             }
 
             var enabled = IoRuleEnabledBox.IsChecked == true;
-            var linkChannel = (IoRuleLinkCombo.SelectedItem as ComboBoxItem)?.Tag as int?;
+            var triggerMode = SelectedIoTriggerMode();
             var wasEdit = _editingIoRuleId is not null;
             long ruleId;
             if (_editingIoRuleId is long editingIoRuleId)
             {
-                _ioRules.Update(
-                    editingIoRuleId,
-                    input.Value,
-                    isDo ? IoActionKind.ToggleDo : IoActionKind.Alarm,
-                    output,
-                    eventType,
-                    retrigger,
-                    enabled,
-                    linkChannel,
-                    IoRuleFullscreenBox.IsChecked == true,
-                    IoRuleSnapshotBox.IsChecked == true,
-                    NullIfEmpty(IoRuleSoundBox.Text),
-                    IoRuleMapBox.IsChecked == true,
-                    ParseSeconds(IoRuleResetBox.Text),
-                    ParseSeconds(IoRuleOutputSecBox.Text));
+                _ioRules.Update(editingIoRuleId, input.Value, actions, triggerMode, retrigger, enabled);
                 ruleId = editingIoRuleId;
             }
             else
             {
-                ruleId = _ioRules.Add(
-                    input.Value,
-                    isDo ? IoActionKind.ToggleDo : IoActionKind.Alarm,
-                    output,
-                    eventType,
-                    retrigger,
-                    enabled,
-                    linkChannel,
-                    IoRuleFullscreenBox.IsChecked == true,
-                    IoRuleSnapshotBox.IsChecked == true,
-                    NullIfEmpty(IoRuleSoundBox.Text),
-                    IoRuleMapBox.IsChecked == true,
-                    ParseSeconds(IoRuleResetBox.Text),
-                    ParseSeconds(IoRuleOutputSecBox.Text));
+                ruleId = _ioRules.Add(input.Value, actions, triggerMode, retrigger, enabled);
             }
 
             _editingIoRuleId = null;
+            _editingIoRuleActions.Clear();
+            _editingIoActionIndex = -1;
             IoRulesEditPanel.Visibility = Visibility.Collapsed;
             RefreshIoRules();
             IoRuleStatusText.Text = string.Format(System.Globalization.CultureInfo.InvariantCulture, Localizer.T(wasEdit ? "Rules.IoUpdated" : "Rules.IoAdded"), ruleId);
@@ -2939,6 +3419,208 @@ public partial class SettingsWindow : Window
         }
 
         RefreshIoRules();
+        ReloadIoRuleEngines();
+    }
+
+    // ── SOP 動作群組（§17）：可重用動作序列；沒有條件、迴圈或變數。
+    private bool _suppressIoSopSelection;
+
+    private void RefreshIoSopGroups()
+    {
+        var groups = _ioSops.List();
+        var selectedId = _selectedIoSopGroupId
+            ?? (IoSopGroupList.SelectedItem as IoSopRowViewModel)?.Id;
+
+        _suppressIoSopSelection = true;
+        try
+        {
+            IoSopGroupList.ItemsSource = groups
+                .Select(g => new IoSopRowViewModel(g.Id, g.Name, g.Steps?.Count ?? 0))
+                .ToList();
+
+            if (selectedId is long id && groups.Any(g => g.Id == id))
+            {
+                var index = groups.ToList().FindIndex(g => g.Id == id);
+                IoSopGroupList.SelectedIndex = index;
+                _selectedIoSopGroupId = id;
+            }
+            else
+            {
+                IoSopGroupList.SelectedIndex = groups.Count > 0 ? 0 : -1;
+                _selectedIoSopGroupId = groups.Count > 0 ? groups[0].Id : null;
+            }
+        }
+        finally
+        {
+            _suppressIoSopSelection = false;
+        }
+
+        var previousSop = (IoRuleSopCombo.SelectedItem as ComboBoxItem)?.Tag as long?;
+        IoRuleSopCombo.Items.Clear();
+        foreach (var group in groups)
+        {
+            IoRuleSopCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{group.Id} ({group.Name})",
+                Tag = group.Id,
+            });
+        }
+
+        if (previousSop is long keep && groups.Any(g => g.Id == keep))
+        {
+            SelectComboByTag(IoRuleSopCombo, keep);
+        }
+        else
+        {
+            IoRuleSopCombo.SelectedIndex = IoRuleSopCombo.Items.Count > 0 ? 0 : -1;
+        }
+
+        RefreshIoSopSteps(_selectedIoSopGroupId);
+    }
+
+    private void RefreshIoSopSteps(long? groupId)
+    {
+        var group = groupId is long id ? _ioSops.Get(id) : null;
+        var portById = _ports.List().ToDictionary(p => p.Id);
+        var steps = (group?.Steps ?? [])
+            .OrderBy(s => s.Seq)
+            .Select((s, i) => new IoSopStepRowViewModel(
+                (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                DescribeIoAction(s, portById)))
+            .ToList();
+        IoSopStepsList.ItemsSource = steps;
+    }
+
+    private void OnIoSopGroupSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressIoSopSelection)
+        {
+            return;
+        }
+
+        if (IoSopGroupList.SelectedItem is IoSopRowViewModel row)
+        {
+            _selectedIoSopGroupId = row.Id;
+            RefreshIoSopSteps(row.Id);
+        }
+    }
+
+    private void OnIoSopAddClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var name = IoSopNameBox.Text.Trim();
+            if (name.Length == 0)
+            {
+                IoSopStatusText.Text = Localizer.T("Rules.IoSopNeedName");
+                return;
+            }
+
+            if (!TryBuildIoRuleActionFromForm(out var action, out var errorKey))
+            {
+                IoSopStatusText.Text = Localizer.T(errorKey);
+                return;
+            }
+
+            var id = _ioSops.Add(name, null, [action!]);
+            IoSopNameBox.Text = string.Empty;
+            _selectedIoSopGroupId = id;
+            RefreshIoSopGroups();
+            IoSopStatusText.Text = string.Format(
+                System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoSopStatusAdded"), id);
+            ReloadIoRuleEngines();
+        }
+        catch (Exception ex)
+        {
+            IoSopStatusText.Text = string.Format(
+                System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoFailed"), ex.Message);
+        }
+    }
+
+    private void OnIoSopDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_selectedIoSopGroupId is not long id)
+        {
+            IoSopStatusText.Text = Localizer.T("Rules.IoSopNeedGroup");
+            return;
+        }
+
+        _ioSops.Delete(id);
+        _selectedIoSopGroupId = null;
+        RefreshIoSopGroups();
+        IoSopStatusText.Text = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoSopStatusDeleted"), id);
+        ReloadIoRuleEngines();
+    }
+
+    private void OnIoSopStepAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_selectedIoSopGroupId is not long id)
+        {
+            IoSopStatusText.Text = Localizer.T("Rules.IoSopNeedGroup");
+            return;
+        }
+
+        if (!TryBuildIoRuleActionFromForm(out var action, out var errorKey))
+        {
+            IoSopStatusText.Text = Localizer.T(errorKey);
+            return;
+        }
+
+        var group = _ioSops.Get(id);
+        if (group is null)
+        {
+            IoSopStatusText.Text = Localizer.T("Rules.IoSopNeedGroup");
+            return;
+        }
+
+        var steps = (group.Steps ?? []).ToList();
+        steps.Add(action!);
+        _ioSops.Update(id, group.Name, group.Comment, steps);
+        RefreshIoSopGroups();
+        IoSopStatusText.Text = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoSopStatusStepAdded"), id);
+        ReloadIoRuleEngines();
+    }
+
+    private void OnIoSopStepRemoveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_selectedIoSopGroupId is not long id)
+        {
+            IoSopStatusText.Text = Localizer.T("Rules.IoSopNeedGroup");
+            return;
+        }
+
+        if (IoSopStepsList.SelectedIndex < 0)
+        {
+            IoSopStatusText.Text = Localizer.T("Rules.IoSopNeedStep");
+            return;
+        }
+
+        var group = _ioSops.Get(id);
+        if (group is null)
+        {
+            return;
+        }
+
+        var steps = (group.Steps ?? []).OrderBy(s => s.Seq).ToList();
+        var index = IoSopStepsList.SelectedIndex;
+        if (index >= steps.Count)
+        {
+            return;
+        }
+
+        if (steps.Count <= 1)
+        {
+            IoSopStatusText.Text = Localizer.T("Rules.IoSopLastStep");
+            return;
+        }
+
+        steps.RemoveAt(index);
+        _ioSops.Update(id, group.Name, group.Comment, steps);
+        RefreshIoSopGroups();
+        IoSopStatusText.Text = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture, Localizer.T("Rules.IoSopStatusStepRemoved"), id);
         ReloadIoRuleEngines();
     }
 

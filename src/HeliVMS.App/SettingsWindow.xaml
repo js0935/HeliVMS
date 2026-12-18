@@ -1729,6 +1729,13 @@
                                             <TextBlock x:Name="IoRuleInputLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleInputCombo" AutomationProperties.AutomationId="IoRuleInputCombo"
                                                       Width="230" Margin="8,0,0,0"/>
+                                            <TextBlock x:Name="IoRuleTriggerModeLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0"
+                                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                            <ComboBox x:Name="IoRuleTriggerModeCombo" AutomationProperties.AutomationId="IoRuleTriggerModeCombo"
+                                                      Width="140" Margin="8,0,0,0">
+                                                <ComboBoxItem x:Name="IoRuleTriggerEdgeItem" Tag="edge"/>
+                                                <ComboBoxItem x:Name="IoRuleTriggerLevelItem" Tag="level"/>
+                                            </ComboBox>
                                             <CheckBox x:Name="IoRuleEnabledBox" Content="" IsChecked="True" Margin="16,0,0,0"
                                                       Foreground="White" VerticalAlignment="Center" ToolTip=""/>
                                         </StackPanel>
@@ -1742,6 +1749,15 @@
                                                       Width="150" Margin="8,0,0,0" SelectionChanged="OnIoRuleActionChanged">
                                                 <ComboBoxItem x:Name="IoRuleActionAlarmItem"/>
                                                 <ComboBoxItem x:Name="IoRuleActionDoItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionRouteAlarmItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionBringToWallItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionSnapshotItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionSoundItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionMapFocusItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionResetLayoutItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionPtzPresetItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionNotifyItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionSopItem"/>
                                             </ComboBox>
                                             <TextBlock x:Name="IoRuleTargetLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleOutputCombo" AutomationProperties.AutomationId="IoRuleOutputCombo"
@@ -1751,6 +1767,17 @@
                                             <TextBlock x:Name="IoRuleRetriggerLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <TextBox x:Name="IoRuleRetriggerBox" AutomationProperties.AutomationId="IoRuleRetriggerBox"
                                                      Width="46" Margin="6,0,0,0" Text="30" Foreground="Black" ToolTip=""/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <TextBlock x:Name="IoRuleDelayLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                            <TextBox x:Name="IoRuleDelayBox" AutomationProperties.AutomationId="IoRuleDelayBox"
+                                                     Width="60" Margin="8,0,0,0" Text="0" Foreground="Black" ToolTip=""/>
+                                            <TextBlock x:Name="IoRuleParamLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                            <TextBox x:Name="IoRuleParamBox" AutomationProperties.AutomationId="IoRuleParamBox"
+                                                     Width="180" Margin="8,0,0,0" Foreground="Black"/>
+                                            <TextBlock x:Name="IoRuleSopLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                            <ComboBox x:Name="IoRuleSopCombo" AutomationProperties.AutomationId="IoRuleSopCombo"
+                                                      Width="180" Margin="8,0,0,0"/>
                                         </StackPanel>
 
                                         <!-- Section 3: output seconds and layout reset. -->
@@ -1784,6 +1811,37 @@
                                                     Margin="6,0,0,0" Padding="8,3"
                                                     Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
                                         </StackPanel>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button x:Name="IoRuleActionAddButton" AutomationProperties.AutomationId="IoRuleActionAddButton" ToolTip=""
+                                                    Content="" Click="OnIoRuleActionAddClicked"
+                                                    Padding="10,5" Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                                            <Button x:Name="IoRuleActionUpdateButton" AutomationProperties.AutomationId="IoRuleActionUpdateButton" ToolTip=""
+                                                    Content="" Click="OnIoRuleActionUpdateClicked" Margin="6,0,0,0"
+                                                    Padding="10,5" Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                                            <Button x:Name="IoRuleActionRemoveButton" AutomationProperties.AutomationId="IoRuleActionRemoveButton" ToolTip=""
+                                                    Content="" Click="OnIoRuleActionRemoveClicked" Margin="6,0,0,0"
+                                                    Padding="10,5" Foreground="White" Background="#5A3A3A" BorderThickness="0"/>
+                                            <Button x:Name="IoRuleActionUpButton" AutomationProperties.AutomationId="IoRuleActionUpButton" ToolTip=""
+                                                    Content="" Click="OnIoRuleActionUpClicked" Margin="6,0,0,0"
+                                                    Padding="8,5" Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                                            <Button x:Name="IoRuleActionDownButton" AutomationProperties.AutomationId="IoRuleActionDownButton" ToolTip=""
+                                                    Content="" Click="OnIoRuleActionDownClicked" Margin="6,0,0,0"
+                                                    Padding="8,5" Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                                            <TextBlock x:Name="IoRuleActionListHeader" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                        </StackPanel>
+                                        <ListView x:Name="IoRuleActionsList" AutomationProperties.AutomationId="IoRuleActionsList"
+                                                  Height="96" Margin="0,6,0,0" Background="Transparent" BorderThickness="0"
+                                                  Foreground="White" SelectionMode="Single" FontSize="12"
+                                                  SelectionChanged="OnIoRuleActionsSelectionChanged">
+                                            <ListView.View>
+                                                <GridView>
+                                                    <GridViewColumn x:Name="IoRuleActionsColSeq" Header="" Width="40" DisplayMemberBinding="{Binding SeqText}"/>
+                                                    <GridViewColumn x:Name="IoRuleActionsColText" Header="" Width="520" DisplayMemberBinding="{Binding Text}"/>
+                                                </GridView>
+                                            </ListView.View>
+                                        </ListView>
 
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                             <Button x:Name="IoRuleConfirmButton" AutomationProperties.AutomationId="IoRuleConfirmButton" ToolTip=""
@@ -1842,6 +1900,53 @@
                                     </GridView>
                                 </ListView.View>
                             </ListView>
+                            <TextBlock x:Name="IoSopSectionText" Text="" FontSize="12" FontWeight="Bold"
+                                       Foreground="{StaticResource Brand.TextDim}" Margin="0,14,0,0"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <TextBlock x:Name="IoSopNameLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                <TextBox x:Name="IoSopNameBox" AutomationProperties.AutomationId="IoSopNameBox"
+                                         Width="200" Margin="8,0,0,0" Foreground="Black"/>
+                                <Button x:Name="IoSopAddButton" AutomationProperties.AutomationId="IoSopAddButton" ToolTip=""
+                                        Content="" Click="OnIoSopAddClicked" Margin="8,0,0,0" Padding="10,4"
+                                        Foreground="White" Background="#3A6A5A" BorderThickness="0"/>
+                                <Button x:Name="IoSopDeleteButton" AutomationProperties.AutomationId="IoSopDeleteButton" ToolTip=""
+                                        Content="" Click="OnIoSopDeleteClicked" Margin="6,0,0,0" Padding="10,4"
+                                        Foreground="White" Background="#5A3A3A" BorderThickness="0"/>
+                                <Button x:Name="IoSopStepAddButton" AutomationProperties.AutomationId="IoSopStepAddButton" ToolTip=""
+                                        Content="" Click="OnIoSopStepAddClicked" Margin="6,0,0,0" Padding="10,4"
+                                        Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                                <Button x:Name="IoSopStepRemoveButton" AutomationProperties.AutomationId="IoSopStepRemoveButton" ToolTip=""
+                                        Content="" Click="OnIoSopStepRemoveClicked" Margin="6,0,0,0" Padding="10,4"
+                                        Foreground="White" Background="#5A3A3A" BorderThickness="0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="IoSopStatusText" AutomationProperties.AutomationId="IoSopStatusText"
+                                       Text="" Margin="0,6,0,0" Foreground="#9FB8D8" FontSize="12" TextWrapping="Wrap"/>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="230"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ListView x:Name="IoSopGroupList" Grid.Column="0" AutomationProperties.AutomationId="IoSopGroupList"
+                                          Height="110" Background="Transparent" BorderThickness="0" Foreground="White"
+                                          SelectionMode="Single" FontSize="12" SelectionChanged="OnIoSopGroupSelectionChanged">
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn x:Name="IoSopColName" Header="" Width="150" DisplayMemberBinding="{Binding Name}"/>
+                                            <GridViewColumn x:Name="IoSopColCount" Header="" Width="50" DisplayMemberBinding="{Binding StepCountText}"/>
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
+                                <ListView x:Name="IoSopStepsList" Grid.Column="1" AutomationProperties.AutomationId="IoSopStepsList"
+                                          Height="110" Margin="8,0,0,0" Background="Transparent" BorderThickness="0" Foreground="White"
+                                          SelectionMode="Single" FontSize="12">
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn x:Name="IoSopStepColSeq" Header="" Width="40" DisplayMemberBinding="{Binding SeqText}"/>
+                                            <GridViewColumn x:Name="IoSopStepColText" Header="" Width="360" DisplayMemberBinding="{Binding Text}"/>
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
+                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>
