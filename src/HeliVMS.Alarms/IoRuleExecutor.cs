@@ -150,7 +150,32 @@ public sealed class IoRuleExecutor
                 _log?.Invoke($"規則 {action.RuleId} 出現未知動作種類 {action.Kind}。");
                 break;
         }
+
+        // 舊單動作規則（Alarm／ToggleDo）把畫面連動掛在同一筆動作的 legacy 欄位；
+        // §17 起這些欄位也由宿主處理器執行，且必須在執行器內依序等待，
+        // 不能再讓監視器的 LinkTriggered 事後重跑一次（會截兩張圖、播兩次音）。
+        if (!IsHostUiAction(action.Kind)
+            && _hostAction is not null
+            && HasLegacyLinkEffects(action))
+        {
+            await _hostAction(action, cancellationToken).ConfigureAwait(false);
+        }
     }
+
+    private static bool IsHostUiAction(IoActionKind kind) => kind is
+        IoActionKind.BringToWall or
+        IoActionKind.Snapshot or
+        IoActionKind.Sound or
+        IoActionKind.MapFocus or
+        IoActionKind.ResetLayout or
+        IoActionKind.PtzPreset;
+
+    private static bool HasLegacyLinkEffects(IoAction action) =>
+        action.LinkChannelId is not null
+        || action.LinkSnapshot
+        || !string.IsNullOrWhiteSpace(action.LinkSoundPath)
+        || action.LinkMap
+        || action.ResetSeconds > 0;
 
     private static string BuildDetail(IoAction action)
         => $"rule={action.RuleId};port={action.InputPortId};event={action.EventType}";

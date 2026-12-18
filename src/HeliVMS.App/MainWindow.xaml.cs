@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,6 +9,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using HeliVMS.Alarms;
 using HeliVMS.App.Services;
+using HeliVMS.Devices.Ptz;
 using HeliVMS.Licensing;
 using HeliVMS.Media;
 using HeliVMS.Recording;
@@ -1239,7 +1241,13 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         _manager = CreateManager();
 
-        _ioHost = new IoMonitorHost(_store);
+        _ioHost = new IoMonitorHost(
+            _store,
+            sops: new IoSopRepository(_store),
+            notifications: _notify,
+            routeAlarm: RouteIoRuleAlarmAsync,
+            hostAction: OnIoRuleHostActionAsync,
+            log: OnIoRuleActionLog);
         _ioHost.RefreshAndStart();
         _ioHost.EventInserted += (_, record) => RouteAlarm(record);
 
@@ -1249,7 +1257,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _cameraDiHost = new CameraDiHost(_store, new ModbusIoOutputWriter(
             new IoPortRepository(_store),
             (ioChannelId, on) => _ioHost!.WriteOutputByIoChannelAsync(ioChannelId, on),
-            reason => HintText.Text = reason));
+            reason => HintText.Text = reason),
+            sops: new IoSopRepository(_store),
+            notifications: _notify,
+            routeAlarm: RouteIoRuleAlarmAsync,
+            hostAction: OnIoRuleHostActionAsync,
+            log: OnIoRuleActionLog);
         _cameraDiHost.RefreshAndStart();
         _ioHost.SetCameraWriter(_cameraDiHost.OutputWriter);
         _ioHost.ReloadRules();
@@ -3321,19 +3334,117 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// 執行 DI 警報動作（帶畫面／截圖／播音／地圖／賦歸）。
     /// </summary>
     /// <remarks>
-    /// 繼電器（DO）由 <c>IoRuleHost</c> 直接輸出（含輸出秒數的自動賦歸）；
-    /// 畫面側的動作只能在這裡做——監看牆、截圖與地圖都是主視窗的狀態。
-    /// 事件來自背景執行緒，一律排回 Dispatcher 再動 UI。
+    /// §17 起所有動作由 <see cref="IoRuleExecutor"/> 依序執行，畫面動作經注入的
+    /// <c>hostAction</c> 回到這裡（監看牆、截圖與地圖都是主視窗的狀態）。
+    /// 監視器事後發出的 <c>LinkTriggered</c> 只做狀態提示，不再執行一次。
     /// </remarks>
     private void OnCameraDiLinkTriggered(object? sender, IReadOnlyList<IoAction> actions)
     {
-        Dispatcher.BeginInvoke(new Action(() =>
+        if (actions.Count == 0)
         {
-            foreach (var action in actions)
+            return;
+        }
+
+        // 動作已由執行器做完（含畫面動作），這裡只更新提示，避免同一批動作被執行第二次。
+        _ = sender;
+        Dispatcher.BeginInvoke(
+            new Action(() => HintText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Main.IoRuleTriggered"), actions.Count)),
+            DispatcherPriority.Background);
+    }
+
+    /// <summary>把 IO 規則的 RouteAlarm 交給主視窗事件平面（事件錄影閘、事件面板、通知政策）。</summary>
+    private Task RouteIoRuleAlarmAsync(AlarmEventRecord record)
+    {
+        RouteAlarm(record);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>IO 規則動作失敗的診斷日誌（單一動作失敗不影響後續動作）。</summary>
+    private static void OnIoRuleActionLog(string message)
+        => BoundedFileLog.Append(
+            Path.Combine(Path.GetTempPath(), "helivms-iorules.log"),
+            $"{DateTime.UtcNow:O} {message}\n",
+            256 * 1024);
+
+    /// <summary>執行器注入的畫面動作處理器：畫面類動作排回 UI 執行緒，PTZ 則非同步等完。</summary>
+    private Task OnIoRuleHostActionAsync(IoAction action, CancellationToken cancellationToken)
+    {
+        if (action.Kind == IoActionKind.PtzPreset)
+        {
+            return ExecutePtzPresetActionAsync(action, cancellationToken);
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            ExecuteIoLinkAction(action);
+            return Task.CompletedTask;
+        }
+
+        return Dispatcher.InvokeAsync(
+            new Action(() => ExecuteIoLinkAction(action)),
+            DispatcherPriority.Background).Task;
+    }
+
+    private void SetHint(string text)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            HintText.Text = text;
+        }
+        else
+        {
+            Dispatcher.BeginInvoke(new Action(() => HintText.Text = text), DispatcherPriority.Background);
+        }
+    }
+
+    /// <summary>PTZ 預設點動作：以頻道綁定的 ONVIF 裝置解析 profile 後，依名稱送 GotoPreset。</summary>
+    private async Task ExecutePtzPresetActionAsync(IoAction action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (action.LinkChannelId is not int channelId || channelId <= 0
+                || string.IsNullOrWhiteSpace(action.Param)
+                || _store is not SqliteStore store)
             {
-                ExecuteIoLinkAction(action);
+                return;
             }
-        }), DispatcherPriority.Background);
+
+            var channel = new ChannelRepository(store).Get(channelId);
+            if (channel?.DeviceId is not int deviceId)
+            {
+                SetHint(Localizer.T("Main.PtzNotBound"));
+                return;
+            }
+
+            var device = new DeviceRepository(store, new AuditLogRepository(store)).Get(deviceId);
+            if (device is null)
+            {
+                SetHint(Localizer.T("Main.PtzDeviceMissing"));
+                return;
+            }
+
+            using var service = OnvifServiceFactory.Create(device);
+            var profiles = await service.GetProfilesAsync(cancellationToken).ConfigureAwait(false);
+            if (profiles.Count == 0)
+            {
+                OnIoRuleActionLog($"PTZ 動作找不到頻道 {channelId} 的媒體 Profile。");
+                return;
+            }
+
+            var executor = new OnvifPtzExecutor(service, profiles[0].Token);
+            await executor.GotoPresetAsync(action.Param, cancellationToken).ConfigureAwait(false);
+            SetHint(string.Format(CultureInfo.InvariantCulture, Localizer.T("Main.IoPtzPreset"), action.Param));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            OnIoRuleActionLog($"PTZ 預設點動作失敗（頻道 {action.LinkChannelId}、預設點 {action.Param}）：{ex.Message}");
+            SetHint(string.Format(CultureInfo.InvariantCulture, Localizer.T("Main.IoPtzPresetFailed"), action.Param, ex.Message));
+        }
     }
 
     /// <summary>賦歸前的佈局（展開單畫面前先記住，N 秒後還原）。</summary>
@@ -3341,6 +3452,47 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     private void ExecuteIoLinkAction(IoAction action)
     {
+        // §17 typed 動作：每個動作種類只執行自己那一件事，不再重跑 legacy 欄位。
+        switch (action.Kind)
+        {
+            case IoActionKind.BringToWall:
+                if (action.LinkChannelId is int wallChannel)
+                {
+                    LinkCameraOnWall(wallChannel, action.LinkFullscreen);
+                }
+
+                return;
+
+            case IoActionKind.Snapshot:
+                if (action.LinkChannelId is int shotChannel)
+                {
+                    CaptureChannelSnapshot(shotChannel);
+                }
+
+                return;
+
+            case IoActionKind.Sound:
+                PlayLinkSound(action.LinkSoundPath);
+                return;
+
+            case IoActionKind.MapFocus:
+                OpenMapWindow(action.LinkChannelId is > 0 ? action.LinkChannelId : null);
+                return;
+
+            case IoActionKind.ResetLayout:
+                if (action.ResetSeconds > 0)
+                {
+                    ScheduleLinkReset(action.ResetSeconds);
+                }
+
+                return;
+
+            case IoActionKind.PtzPreset:
+                _ = ExecutePtzPresetActionAsync(action, CancellationToken.None);
+                return;
+        }
+
+        // legacy：舊單動作規則（Alarm／ToggleDo）把連動掛在同一筆動作的欄位。
         // 1) 連動攝影機／全畫面：把該台帶到牆上；找不到就說明，不默默吞掉。
         if (action.LinkChannelId is int linkChannel)
         {
@@ -3348,23 +3500,13 @@ public partial class MainWindow : Window, IWallDisplayOptions
         }
 
         // 2) 截圖存證（與右鍵截圖同一條路徑）。
-        if (action.LinkSnapshot && action.LinkChannelId is int shotChannel)
+        if (action.LinkSnapshot && action.LinkChannelId is int legacyShotChannel)
         {
-            CaptureChannelSnapshot(shotChannel);
+            CaptureChannelSnapshot(legacyShotChannel);
         }
 
         // 3) 播放警報音（檔案不存在就略過：聲音是加值，不能因為它壞掉把警報卡住）。
-        if (!string.IsNullOrWhiteSpace(action.LinkSoundPath) && File.Exists(action.LinkSoundPath))
-        {
-            try
-            {
-                new System.Media.SoundPlayer(action.LinkSoundPath).Play();
-            }
-            catch (Exception ex)
-            {
-                HintText.Text = string.Format(Localizer.T("Main.LinkSoundFailed"), ex.Message);
-            }
-        }
+        PlayLinkSound(action.LinkSoundPath);
 
         // 4) 電子地圖（聚焦到地圖頁，圖釘的即時狀態會自己更新）。
         if (action.LinkMap)
@@ -3376,6 +3518,23 @@ public partial class MainWindow : Window, IWallDisplayOptions
         if (action.ResetSeconds > 0)
         {
             ScheduleLinkReset(action.ResetSeconds);
+        }
+
+        void PlayLinkSound(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return;
+            }
+
+            try
+            {
+                new System.Media.SoundPlayer(path).Play();
+            }
+            catch (Exception ex)
+            {
+                HintText.Text = string.Format(Localizer.T("Main.LinkSoundFailed"), ex.Message);
+            }
         }
     }
 
@@ -6235,14 +6394,15 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private void OnMapClicked(object sender, RoutedEventArgs e) => OpenMapWindow();
 
     /// <summary>開啟電子地圖視窗。gis 旗標限定（M209）。</summary>
-    private void OpenMapWindow()
+    /// <param name="locateChannelId">開啟後要定位並閃爍的頻道（IO 規則的地圖動作帶入）。</param>
+    private void OpenMapWindow(int? locateChannelId = null)
     {
         if (!RequireFeature(LicenseFeatures.Gis))
         {
             return;
         }
 
-        var window = new MapWindow(_store!, manager: _manager, playbackFinalizer: _playbackFinalizer);
+        var window = new MapWindow(_store!, locateChannelId, "camera", _manager, _playbackFinalizer);
         ApplyAssignedScreen(window, ScreenAssignment.EMapKey);
         OpenChild(window);
     }

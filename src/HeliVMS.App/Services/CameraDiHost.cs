@@ -36,7 +36,14 @@ public sealed class CameraDiHost : IDisposable
     private readonly object _gate = new();
     private bool _disposed;
 
-    public CameraDiHost(SqliteStore store, IIoOutputWriter? modbusWriter = null)
+    public CameraDiHost(
+        SqliteStore store,
+        IIoOutputWriter? modbusWriter = null,
+        IoSopRepository? sops = null,
+        NotificationService? notifications = null,
+        Func<AlarmEventRecord, Task>? routeAlarm = null,
+        IoRuleHostActionHandler? hostAction = null,
+        Action<string>? log = null)
     {
         _channels = new ChannelRepository(store);
         _audit = new AuditLogRepository(store);
@@ -52,7 +59,16 @@ public sealed class CameraDiHost : IDisposable
         _outputWriter = modbusWriter is null
             ? onvif
             : new RoutingIoOutputWriter(_ports, onvif, modbusWriter);
-        _ruleHost = new IoRuleHost(_ports, _rules, _events, _outputWriter);
+        _ruleHost = new IoRuleHost(
+            _ports,
+            _rules,
+            _events,
+            _outputWriter,
+            sops: sops,
+            notifications: notifications,
+            routeAlarm: routeAlarm,
+            hostAction: hostAction,
+            log: log);
     }
 
     /// <summary>依資料庫現況同步監視器集合（新增有 DI 埠的設備、移除不再需要的）。</summary>

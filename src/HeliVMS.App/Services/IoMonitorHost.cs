@@ -20,7 +20,14 @@ public sealed class IoMonitorHost : IDisposable
     private readonly object _gate = new();
     private bool _disposed;
 
-    public IoMonitorHost(SqliteStore store, IIoOutputWriter? outputWriter = null)
+    public IoMonitorHost(
+        SqliteStore store,
+        IIoOutputWriter? outputWriter = null,
+        IoSopRepository? sops = null,
+        NotificationService? notifications = null,
+        Func<AlarmEventRecord, Task>? routeAlarm = null,
+        IoRuleHostActionHandler? hostAction = null,
+        Action<string>? log = null)
     {
         _io = new IoRepository(store);
         _events = new AlarmEventRepository(store);
@@ -28,7 +35,16 @@ public sealed class IoMonitorHost : IDisposable
         _ioRules = new IoRuleRepository(store);
 
         // 連動規則與攝影機乾接點共用同一套引擎；DO 依接點來源路由（Modbus 線圈 / 攝影機繼電器）。
-        _ruleHost = new IoRuleHost(_ports, _ioRules, _events, outputWriter ?? new ModbusIoOutputWriter(_ports, WriteOutputByIoChannelAsync));
+        _ruleHost = new IoRuleHost(
+            _ports,
+            _ioRules,
+            _events,
+            outputWriter ?? new ModbusIoOutputWriter(_ports, WriteOutputByIoChannelAsync),
+            sops: sops,
+            notifications: notifications,
+            routeAlarm: routeAlarm,
+            hostAction: hostAction,
+            log: log);
     }
 
     /// <summary>讓警報中心剛改完的 IO 連動規則立即生效（重建引擎）。</summary>

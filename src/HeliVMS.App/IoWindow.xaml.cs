@@ -133,6 +133,16 @@ public partial class IoWindow : Window
             var actionText = r.ActionKind switch
             {
                 IoActionKind.Alarm => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.ActionAlarm"), r.EventType),
+                IoActionKind.ToggleDo => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.ActionSwitchDo"), _ports.Get(r.OutputPortId ?? 0)?.Number ?? 0),
+                IoActionKind.RouteAlarm => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.ActionRouteAlarm"), r.EventType),
+                IoActionKind.BringToWall => Localizer.T("Io.ActionBringToWall"),
+                IoActionKind.Snapshot => Localizer.T("Io.ActionSnapshot"),
+                IoActionKind.Sound => Localizer.T("Io.ActionSound"),
+                IoActionKind.MapFocus => Localizer.T("Io.ActionMapFocus"),
+                IoActionKind.ResetLayout => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.ActionResetLayout"), r.ResetSeconds),
+                IoActionKind.PtzPreset => Localizer.T("Io.ActionPtzPreset"),
+                IoActionKind.Notify => Localizer.T("Io.ActionNotify"),
+                IoActionKind.Sop => Localizer.T("Io.ActionSop"),
                 _ => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.ActionSwitchDo"), _ports.Get(r.OutputPortId ?? 0)?.Number ?? 0),
             };
             _ruleRows.Add(new RuleRow(
@@ -168,17 +178,31 @@ public partial class IoWindow : Window
         else
         {
             _triggerCount++;
-            var summary = string.Join(Localizer.T("Io.Separator"), actions.Select(a =>
-                a.Kind == IoActionKind.Alarm
-                    ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.SummaryAlarm"), a.EventType)
-                    : string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.SummaryDo"),
-                        _host.GetOutputState(a.OutputPortId ?? 0) == true ? Localizer.T("Io.Open") : Localizer.T("Io.Close"))));
+            var summary = string.Join(Localizer.T("Io.Separator"), actions.Select(SummaryOfAction));
             IoStatusText.Text = string.Format(
                 CultureInfo.InvariantCulture, Localizer.T("Io.Triggered"), _triggerCount, summary);
         }
 
         RefreshViews();
     }
+
+    /// <summary>動作摘要（狀態列顯示用；涵蓋 §17 全部動作種類）。</summary>
+    private string SummaryOfAction(IoAction action) => action.Kind switch
+    {
+        IoActionKind.Alarm => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.SummaryAlarm"), action.EventType),
+        IoActionKind.ToggleDo => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.SummaryDo"),
+            _host.GetOutputState(action.OutputPortId ?? 0) == true ? Localizer.T("Io.Open") : Localizer.T("Io.Close")),
+        IoActionKind.RouteAlarm => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.SummaryRouteAlarm"), action.EventType),
+        IoActionKind.BringToWall => Localizer.T("Io.SummaryBringToWall"),
+        IoActionKind.Snapshot => Localizer.T("Io.SummarySnapshot"),
+        IoActionKind.Sound => Localizer.T("Io.SummarySound"),
+        IoActionKind.MapFocus => Localizer.T("Io.SummaryMapFocus"),
+        IoActionKind.ResetLayout => string.Format(CultureInfo.InvariantCulture, Localizer.T("Io.SummaryResetLayout"), action.ResetSeconds),
+        IoActionKind.PtzPreset => Localizer.T("Io.SummaryPtzPreset"),
+        IoActionKind.Notify => Localizer.T("Io.SummaryNotify"),
+        IoActionKind.Sop => Localizer.T("Io.SummarySop"),
+        _ => action.Kind.ToString(),
+    };
 
     /// <summary>列出設備繼電器（權杖與名稱）；ONVIF 服務的建立與 Web API 同一條路徑。</summary>
     private static async Task<IReadOnlyList<OnvifRelayRef>> ListRelaysAsync(

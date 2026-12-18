@@ -291,6 +291,84 @@ public sealed class IoRuleExecutorTests : IDisposable
         Assert.True(host.GetOutputState(do2));
     }
 
+    [Fact]
+    public async Task 舊規則的畫面連動欄位交給宿主處理器執行一次()
+    {
+        var di = _ports.Add(1, IoPortKind.Di, 1, "門磁", IoPolarity.NormallyOpen);
+        _rules.Add(
+            di,
+            IoActionKind.Alarm,
+            null,
+            "motion",
+            retriggerSec: 0,
+            linkChannelId: 1,
+            linkFullscreen: true,
+            linkSnapshot: true,
+            linkMap: true,
+            resetSeconds: 5);
+
+        var handled = new List<IoAction>();
+        var host = new IoRuleHost(
+            _ports,
+            _rules,
+            _events,
+            Writer,
+            hostAction: (action, _) =>
+            {
+                lock (handled)
+                {
+                    handled.Add(action);
+                }
+
+                return Task.CompletedTask;
+            });
+
+        await host.FeedAsync(di, physicalOn: true);
+
+        var action = Assert.Single(handled);
+        Assert.Equal(IoActionKind.Alarm, action.Kind);
+        Assert.Equal(1, action.LinkChannelId);
+        Assert.True(action.LinkFullscreen);
+        Assert.True(action.LinkSnapshot);
+        Assert.True(action.LinkMap);
+        Assert.Equal(5, action.ResetSeconds);
+        Assert.Single(_events.ListByRange(null, DateTime.MinValue, DateTime.MaxValue));
+    }
+
+    [Fact]
+    public async Task 新式帶畫面動作只交給宿主處理器一次()
+    {
+        var di = _ports.Add(1, IoPortKind.Di, 1, "門磁", IoPolarity.NormallyOpen);
+        _rules.Add(
+            di,
+            [new IoRuleActionRecord(0, 0, 0, IoActionKind.BringToWall, TargetChannelId: 1, LinkFullscreen: true)],
+            IoTriggerMode.Edge,
+            retriggerSec: 0);
+
+        var handled = new List<IoAction>();
+        var host = new IoRuleHost(
+            _ports,
+            _rules,
+            _events,
+            Writer,
+            hostAction: (action, _) =>
+            {
+                lock (handled)
+                {
+                    handled.Add(action);
+                }
+
+                return Task.CompletedTask;
+            });
+
+        await host.FeedAsync(di, physicalOn: true);
+
+        var action = Assert.Single(handled);
+        Assert.Equal(IoActionKind.BringToWall, action.Kind);
+        Assert.Equal(1, action.LinkChannelId);
+        Assert.True(action.LinkFullscreen);
+    }
+
     public void Dispose()
     {
         _store.Dispose();
