@@ -440,4 +440,47 @@ public class RuleEngineTests
         Assert.Equal(0, eval.ActiveAlarmCount);
         Assert.Single(eval.Feed(Evt(T(5), "motion")));
     }
+
+    [Fact]
+    public void 規則鎖存狀態可依規則彙總並整條確認()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "latch", """{"match":{"eventType":"motion"}}""", ResetActions(60, RuleResetTime.UnitSeconds)),
+            Rule(2, "other", """{"match":{"eventType":"tamper"}}""", ResetActions(60, RuleResetTime.UnitSeconds)),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion", channel: 1)));
+        Assert.Single(eval.Feed(Evt(T(1), "motion", channel: 2)));
+        Assert.Single(eval.Feed(Evt(T(2), "tamper", channel: 1)));
+
+        var counts = eval.ActiveCountsByRule(T(3));
+        Assert.Equal(2, counts[1]);
+        Assert.Equal(1, counts[2]);
+
+        Assert.Equal(2, eval.AcknowledgeRule(1));
+        counts = eval.ActiveCountsByRule(T(4));
+        Assert.False(counts.ContainsKey(1));
+        Assert.Equal(1, counts[2]);
+        Assert.Single(eval.Feed(Evt(T(5), "motion", channel: 1)));
+        Assert.Empty(eval.Feed(Evt(T(6), "tamper", channel: 1)));
+    }
+
+    [Fact]
+    public void 確認全部會回傳清除的鎖存筆數()
+    {
+        var eval = new RuleEvaluator(new[]
+        {
+            Rule(1, "latch", """{"match":{"eventType":"motion"}}""", ResetActions(60, RuleResetTime.UnitSeconds)),
+        });
+
+        Assert.Single(eval.Feed(Evt(T(0), "motion", channel: 1)));
+        Assert.Single(eval.Feed(Evt(T(1), "motion", channel: 2)));
+        Assert.Equal(2, eval.ActiveAlarmCount);
+
+        Assert.Equal(2, eval.AcknowledgeAll());
+        Assert.Equal(0, eval.ActiveAlarmCount);
+        Assert.Empty(eval.ActiveCountsByRule(T(2)));
+        Assert.Single(eval.Feed(Evt(T(2), "motion", channel: 1)));
+    }
 }

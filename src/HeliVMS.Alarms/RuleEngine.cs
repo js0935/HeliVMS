@@ -290,8 +290,42 @@ public sealed class RuleEvaluator
     /// <summary>手動確認（對應 QCV8001 的 Reset 按鈕）：提前解除該規則在該頻道的鎖存。</summary>
     public bool Acknowledge(int ruleId, int channelId) => _alarms.Remove((ruleId, channelId));
 
-    /// <summary>手動確認全部規則。</summary>
-    public void AcknowledgeAll() => _alarms.Clear();
+    /// <summary>手動確認整條規則（所有頻道）；回傳清除的鎖存筆數。</summary>
+    public int AcknowledgeRule(int ruleId)
+    {
+        var keys = _alarms.Keys.Where(key => key.RuleId == ruleId).ToList();
+        foreach (var key in keys)
+        {
+            _alarms.Remove(key);
+        }
+
+        return keys.Count;
+    }
+
+    /// <summary>手動確認全部規則；回傳清除的鎖存筆數。</summary>
+    public int AcknowledgeAll()
+    {
+        var count = _alarms.Count;
+        _alarms.Clear();
+        return count;
+    }
+
+    /// <summary>目前鎖存中的規則彙總（規則 Id → 鎖存中的頻道數）；到期狀態不算。</summary>
+    public IReadOnlyDictionary<int, int> ActiveCountsByRule(DateTime nowUtc)
+    {
+        var counts = new Dictionary<int, int>();
+        foreach (var pair in _alarms)
+        {
+            if (!pair.Value.IsActiveAt(nowUtc))
+            {
+                continue;
+            }
+
+            counts[pair.Key.RuleId] = counts.GetValueOrDefault(pair.Key.RuleId) + 1;
+        }
+
+        return counts;
+    }
 
     /// <summary>查詢某條規則在該頻道此刻是否鎖存中。</summary>
     public bool IsLatched(int ruleId, int channelId, DateTime nowUtc) =>
