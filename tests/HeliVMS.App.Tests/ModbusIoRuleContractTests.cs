@@ -70,10 +70,10 @@ public sealed class ModbusIoRuleContractTests
     [Fact]
     public void 攝影機與Modbus的接點在規則編輯器都能選()
     {
-        var source = SourceContract.Read("src/HeliVMS.App/RulesWindow.xaml.cs");
+        var source = SourceContract.Read("src/HeliVMS.App/SettingsWindow.xaml.cs");
 
         // 規則編輯器的接點來源是 io_ports（Modbus 同步後會出現在清單），不是各自硬體的清單。
-        Assert.Contains("_ioPorts.List()", SourceContract.BodyOf(source, "ReloadIoRuleChoices"));
+        Assert.Contains("_ports.List()", SourceContract.BodyOf(source, "ReloadIoRuleChoices"));
         Assert.Contains("p.Kind == IoPortKind.Di", SourceContract.BodyOf(source, "ReloadIoRuleChoices"));
         Assert.Contains("p.Kind == IoPortKind.Do", SourceContract.BodyOf(source, "ReloadIoRuleChoices"));
     }

@@ -9,14 +9,16 @@ public sealed class RulesWiringContractTests
 {
     private const string Main = "src/HeliVMS.App/MainWindow.xaml.cs";
     private const string Rules = "src/HeliVMS.App/RulesWindow.xaml.cs";
+    private const string Settings = "src/HeliVMS.App/SettingsWindow.xaml.cs";
 
     [Fact]
-    public void 開啟規則視窗要接上事件規則與IO規則兩個回呼()
+    public void 開啟規則視窗只接事件規則回呼()
     {
-        // 教訓：RulesWindow 三個變更點都會呼叫 _eventRulesChanged，
-        // 但主視窗只傳了 ioRulesChanged——複合事件規則改完要重啟程式才生效。
+        // 事件規則改完要重建複合事件規則求值器；IO 連動規則已搬到設定中心，
+        // 規則視窗不再接收或轉送 ioRulesChanged。
         var body = SourceContract.BodyOf(SourceContract.Read(Main), "OpenRulesWindow");
-        Assert.Contains("ioRulesChanged", body);
+        Assert.DoesNotContain("ioRulesChanged", body);
+        Assert.DoesNotContain("ReloadIoRuleEngines", body);
         Assert.Contains("eventRulesChanged", body);
         Assert.Contains("RebuildEventRules", body);
     }
@@ -26,7 +28,7 @@ public sealed class RulesWiringContractTests
     {
         // 教訓：攝影機乾接點（CameraDiHost）與 Modbus 接點（IoMonitorHost）各自持有一份
         // IoRuleHost 引擎、只共用路由寫入器——只重載攝影機側，Modbus 連動改完要重啟。
-        var body = SourceContract.BodyOf(SourceContract.Read(Main), "ReloadIoRuleEngines");
+        var body = SourceContract.BodyOf(SourceContract.Read(Settings), "ReloadIoRuleEngines");
         Assert.Contains("_cameraDiHost?.ReloadRules()", body);
         Assert.Contains("_ioHost?.ReloadRules()", body);
     }
@@ -48,9 +50,11 @@ public sealed class RulesWiringContractTests
     [Fact]
     public void IO連動與排程任務也提供編輯()
     {
+        var settings = SourceContract.Read(Settings);
+        Assert.Contains("OnIoRuleEditClicked", settings);
+        Assert.Contains("_ioRules.Update(", settings);
+
         var source = SourceContract.Read(Rules);
-        Assert.Contains("OnIoRuleEditClicked", source);
-        Assert.Contains("_ioRules.Update(", source);
         Assert.Contains("OnTaskEditClicked", source);
         Assert.Contains("_taskRepo.Update(", source);
     }
@@ -64,7 +68,7 @@ public sealed class RulesWiringContractTests
         var toggle = SourceContract.BodyOf(source, "OnAddToggleClicked");
         Assert.Contains("_editingRuleId = null", toggle);
 
-        var ioToggle = SourceContract.BodyOf(source, "OnIoRuleAddToggleClicked");
+        var ioToggle = SourceContract.BodyOf(SourceContract.Read(Settings), "OnIoRuleAddToggleClicked");
         Assert.Contains("_editingIoRuleId = null", ioToggle);
 
         var taskToggle = SourceContract.BodyOf(source, "OnTaskAddToggleClicked");

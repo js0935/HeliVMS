@@ -4,8 +4,8 @@ namespace HeliVMS.App.Tests;
 
 /// <summary>
 /// QCV8001 警報設定對照改版（QCV8001-BEHAVIOUR-SPEC §11）的桌面端契約：
-/// 規則視窗分成事件規則／IO 連動／排程任務三個分頁，簡易表單支援多條件＋備註，
-/// 清單顯示可讀摘要而不是原始 JSON，且不支援的 QCV8001 能力在介面上誠實列出。
+/// 規則視窗只留事件規則／排程任務兩個分頁（IO 連動編輯器於 §16 移至設定中心 IO 頁），
+/// 簡易表單支援多條件＋備註，清單顯示可讀摘要而不是原始 JSON，且不支援的 QCV8001 能力在介面上誠實列出。
 /// </summary>
 /// <remarks>
 /// 桌面專案沒有 WPF 執行期測試環境，這裡掃原始碼；組裝器本身的行為由
@@ -18,32 +18,31 @@ public sealed class RulesUiImprovementContractTests
     private const string Main = "src/HeliVMS.App/MainWindow.xaml.cs";
 
     [Fact]
-    public void 警報規則視窗改為三個分頁且保留既有控制項()
+    public void 警報規則視窗只留事件與排程兩個分頁()
     {
         var xaml = SourceContract.Read(Xaml);
         var code = SourceContract.Read(Code);
 
         Assert.Contains("x:Name=\"RulesTabs\"", xaml);
         Assert.Contains("x:Name=\"RulesTabEvents\"", xaml);
-        Assert.Contains("x:Name=\"RulesTabIo\"", xaml);
         Assert.Contains("x:Name=\"RulesTabTasks\"", xaml);
+        Assert.DoesNotContain("x:Name=\"RulesTabIo\"", xaml);
+        Assert.DoesNotContain("IoRuleList", xaml);
+        Assert.DoesNotContain("IoRulesEditPanel", xaml);
 
-        // 三區各自在自己的分頁裡，不再平鋪在同一張 9 列 Grid 上互相擠壓。
+        // 兩區各自在自己的分頁裡，不再平鋪在同一張 9 列 Grid 上互相擠壓。
         var eventsTab = xaml.IndexOf("x:Name=\"RulesTabEvents\"", StringComparison.Ordinal);
         var rulesList = xaml.IndexOf("x:Name=\"RulesList\"", StringComparison.Ordinal);
-        var ioTab = xaml.IndexOf("x:Name=\"RulesTabIo\"", StringComparison.Ordinal);
-        var ioList = xaml.IndexOf("x:Name=\"IoRuleList\"", StringComparison.Ordinal);
         var tasksTab = xaml.IndexOf("x:Name=\"RulesTabTasks\"", StringComparison.Ordinal);
         var taskList = xaml.IndexOf("x:Name=\"TaskList\"", StringComparison.Ordinal);
-        Assert.True(eventsTab > 0 && eventsTab < rulesList && rulesList < ioTab, "事件規則清單應在事件分頁內");
-        Assert.True(ioTab < ioList && ioList < tasksTab, "IO 連動清單應在 IO 分頁內");
+        Assert.True(eventsTab > 0 && eventsTab < rulesList && rulesList < tasksTab, "事件規則清單應在事件分頁內");
         Assert.True(tasksTab < taskList, "排程任務清單應在任務分頁內");
 
         // 既有控制項與編輯面板全部保留（既有契約測試與操作員肌肉記憶）。
         foreach (var name in new[]
                  {
                      "RulesEditPanel", "RulesModeCombo", "RulesSimplePanel", "RulesAdvancedPanel",
-                     "RulesNameBox", "RulesList", "IoRulesEditPanel", "IoRuleList",
+                     "RulesNameBox", "RulesList",
                      "TasksEditPanel", "TaskList", "RulesEvalText", "RulesStatusText",
                  })
         {
@@ -53,7 +52,7 @@ public sealed class RulesUiImprovementContractTests
         // 分頁標題與能力對照透過三語字典填入。
         var apply = SourceContract.BodyOf(code, "ApplyI18n");
         Assert.Contains("RulesTabEvents.Header = Localizer.T(\"Rules.TabEvents\")", apply);
-        Assert.Contains("RulesTabIo.Header = Localizer.T(\"Rules.TabIo\")", apply);
+        Assert.DoesNotContain("RulesTabIo", apply);
         Assert.Contains("RulesTabTasks.Header = Localizer.T(\"Rules.TabTasks\")", apply);
         Assert.Contains("RulesSupportHintText.Text = Localizer.T(\"Rules.SupportHint\")", apply);
         Assert.Contains("x:Name=\"RulesSupportHintText\"", xaml);

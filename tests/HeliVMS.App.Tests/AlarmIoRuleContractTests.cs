@@ -14,18 +14,19 @@ public sealed class AlarmIoRuleContractTests
     private const string RulesCode = "src/HeliVMS.App/RulesWindow.xaml.cs";
     private const string RulesXaml = "src/HeliVMS.App/RulesWindow.xaml";
     private const string SettingsCode = "src/HeliVMS.App/SettingsWindow.xaml.cs";
+    private const string SettingsXaml = "src/HeliVMS.App/SettingsWindow.xaml";
     private const string Host = "src/HeliVMS.App/Services/CameraDiHost.cs";
     private const string Main = "src/HeliVMS.App/MainWindow.xaml.cs";
 
     [Fact]
-    public void IO連動規則在警報中心設定()
+    public void IO連動規則在設定中心IO頁設定()
     {
-        // 警報規則視窗有「IO 連動」：清單＋新增／啟停／刪除，輸入接點只列登記過的 DI。
-        var xaml = SourceContract.Read(RulesXaml);
+        // 設定中心 → IO 第 4 子頁有「連動規則」清單＋新增／啟停／刪除，輸入接點只列登記過的接點。
+        var xaml = SourceContract.Read(SettingsXaml);
         Assert.Contains("x:Name=\"IoRuleList\"", xaml);
         Assert.Contains("x:Name=\"IoRulesEditPanel\"", xaml);
 
-        var source = SourceContract.Read(RulesCode);
+        var source = SourceContract.Read(SettingsCode);
         Assert.Contains("new IoRuleRepository(store)", source);
         Assert.Contains("new IoPortRepository(store)", source);
         Assert.Contains("_ioRules.SetEnabled(", source);
@@ -37,19 +38,41 @@ public sealed class AlarmIoRuleContractTests
     }
 
     [Fact]
-    public void 設定中心的IO頁只登記接點不設定規則()
+    public void 設定中心的IO頁設定IO連動規則而規則視窗不含()
     {
-        // 接點頁不得出現 io_rules 的存取：規則寫在這裡，警報頁就是空的權威來源。
-        Assert.DoesNotContain("IoRuleRepository", SourceContract.Read(SettingsCode));
-        Assert.DoesNotContain("IoActionKind", SourceContract.Read(SettingsCode));
+        // 接點登記與「DI 觸發後做什麼」在同一頁：IO 規則存取只在設定中心，規則視窗不可再留一份編輯器。
+        var code = SourceContract.Read(SettingsCode);
+        Assert.Contains("IoRuleRepository", code);
+        Assert.Contains("IoActionKind", code);
+
+        var rulesCode = SourceContract.Read(RulesCode);
+        Assert.DoesNotContain("IoRuleRepository", rulesCode);
+        Assert.DoesNotContain("IoActionKind", rulesCode);
+        Assert.DoesNotContain("_ioRules", rulesCode);
+        Assert.DoesNotContain("_ioPorts", rulesCode);
+
+        var rulesXaml = SourceContract.Read(RulesXaml);
+        Assert.DoesNotContain("IoRuleList", rulesXaml);
+        Assert.DoesNotContain("IoRulesEditPanel", rulesXaml);
+        Assert.DoesNotContain("RulesTabIo", rulesXaml);
     }
 
     [Fact]
     public void 規則變更會讓執行中的監視器立即生效()
     {
-        // 警報視窗帶回呼；主視窗把它接到攝影機 DI 監視器的引擎重建。
-        Assert.Contains("ioRulesChanged", SourceContract.BodyOf(SourceContract.Read(Main), "OpenRulesWindow"));
-        Assert.Contains("ReloadRules", SourceContract.Read(Host));
+        // 設定中心已有兩個宿主，規則異動直接通知它們重建引擎；
+        // 主視窗的規則視窗回呼不再經手 IO 規則。
+        var settings = SourceContract.Read(SettingsCode);
+        var reload = SourceContract.BodyOf(settings, "ReloadIoRuleEngines");
+        Assert.Contains("_cameraDiHost?.ReloadRules()", reload);
+        Assert.Contains("_ioHost?.ReloadRules()", reload);
+
+        foreach (var method in new[] { "OnIoRuleConfirmed", "OnIoRuleToggleClicked", "OnIoRuleDeleteClicked" })
+        {
+            Assert.Contains("ReloadIoRuleEngines()", SourceContract.BodyOf(settings, method));
+        }
+
+        Assert.DoesNotContain("ioRulesChanged", SourceContract.BodyOf(SourceContract.Read(Main), "OpenRulesWindow"));
 
         var host = SourceContract.BodyOf(SourceContract.Read(Host), "ReloadRules");
         Assert.Contains("_ruleHost.Reload()", host);
@@ -95,7 +118,7 @@ public sealed class AlarmIoRuleContractTests
     [Fact]
     public void IO連動編輯器是觸發動作輸出連動四段式()
     {
-        var xaml = SourceContract.Read(RulesXaml);
+        var xaml = SourceContract.Read(SettingsXaml);
 
         // 四段各有小標：觸發 → 動作 → 輸出與復歸 → 連動。全塞在一行的時代，
         // 操作員分不清哪個秒數管繼電器、哪個管畫面。
@@ -111,12 +134,12 @@ public sealed class AlarmIoRuleContractTests
         }
 
         // 清單要能一眼看到整條鏈：ActionText 帶上連動與復歸的摘要。
-        var code = SourceContract.Read(RulesCode);
+        var code = SourceContract.Read(SettingsCode);
         var refresh = SourceContract.BodyOf(code, "RefreshIoRules");
-        Assert.Contains("Rules.IoLinkCamera", refresh);
-        Assert.Contains("Rules.IoLinkSnapshot", refresh);
-        Assert.Contains("Rules.IoLinkMap", refresh);
-        Assert.Contains("Rules.IoLinkReset", refresh);
-        Assert.Contains("Rules.IoLinkOutput", refresh);
+        Assert.Contains("\"Rules.IoLinkCamera\"", refresh);
+        Assert.Contains("\"Rules.IoLinkSnapshot\"", refresh);
+        Assert.Contains("\"Rules.IoLinkMap\"", refresh);
+        Assert.Contains("\"Rules.IoLinkReset\"", refresh);
+        Assert.Contains("\"Rules.IoLinkOutput\"", refresh);
     }
 }
