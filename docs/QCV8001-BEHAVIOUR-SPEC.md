@@ -433,11 +433,13 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 11.2 設計
 
-1. **三個分頁＋保留既有控制項。** `RulesWindow` 由 9 列平鋪三區改為 `TabControl`
-   （`RulesTabs`：`RulesTabEvents`／`RulesTabIo`／`RulesTabTasks`），對齊參考機
-   「主清單＋分頁／專用子面板」的資訊架構，讓每個區域都有完整的清單高度而不是互相擠壓。
-   既有 `x:Name`、`AutomationId`、事件處理器與 `ApplyI18n()` 全部保留；視窗補上 Esc 關閉
-   （`PreviewKeyDown` → `Key.Escape` → `Close()`），並列入 `WindowExitContractTests`。
+1. **分頁化＋保留既有控制項（2026-12-19 §16 後 IO 連動移至設定中心 → IO 第 4 子頁「連動規則」）。**
+   `RulesWindow` 由 9 列平鋪三區改為 `TabControl`（`RulesTabs`，原為
+   `RulesTabEvents`／`RulesTabIo`／`RulesTabTasks`；現只剩事件規則與排程任務兩個分頁，
+   IO 編輯器的控制項、`x:Name`、`AutomationId`、事件處理器整組搬到 `SettingsWindow` 的
+   `IoRulesPanel`），對齊參考機「主清單＋分頁／專用子面板」的資訊架構，讓每個區域都有完整的清單高度
+   而不是互相擠壓。既有 `x:Name`、`AutomationId`、事件處理器與 `ApplyI18n()` 保留；
+   視窗補上 Esc 關閉（`PreviewKeyDown` → `Key.Escape` → `Close()`），並列入 `WindowExitContractTests`。
 2. **事件規則簡易表單支援多條件＋任一／全部（對齊 TriggerAny／TriggerAll）。**
    `RuleExpressionBuilder` 新增 `RuleMatchMode`（`All`／`Any`）、`RuleConditionForm`、
    `BuildGroup(conditions, mode, timeStart, timeEnd)`；`RuleFormValues` 改以
@@ -488,7 +490,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 任一條件規則真的能由任一事件觸發，時段限制仍生效 | `任一條件規則會對任一符合的事件命中`、`時段加任一條件的規則只會在時段內符合任一事件時命中` |
 | 清單摘要可讀、進階形狀退回原文 | `條件摘要會把多條件與時段寫成可讀文字`、`進階形狀的條件摘要退回原始JSON`、`動作摘要會列出嚴重度標籤通知與備註` |
 | 備註可讀寫、空白不寫入、進通知詳情 | `動作JSON解回嚴重度標籤通知開關與備註`、`空白備註不會寫進動作JSON`、`事件規則會把備註放進通知詳情前綴` |
-| 規則視窗三分頁且保留既有控制項、Esc 關閉 | `警報規則視窗改為三個分頁且保留既有控制項`、`警報規則視窗可用Esc關閉`、`WindowExitContractTests` |
+| 規則視窗兩個分頁（事件／排程）且保留既有控制項、Esc 關閉；IO 連動編輯器移至設定中心 IO 第 4 子頁（§16） | `警報規則視窗只留事件與排程兩個分頁`、`警報規則視窗可用Esc關閉`、`WindowExitContractTests` |
 | 簡易表單有多條件與備註控制項並呼叫共用組裝器 | `警報規則簡易表單支援多條件與註解` |
 | 清單改用共用摘要 | `規則清單以可讀摘要顯示條件與動作` |
 | 新增字串三語齊備且不重複 | `警報規則改進的三語字串齊備`、`WpfI18nContractTests` |
@@ -671,3 +673,56 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 規則編輯器的事件類型含三種語音事件且有顯示名 | `警報規則事件類型涵蓋語音偵測事件` |
 | 語音事件顯示名三語齊備且不重複 | `語音偵測事件的三語顯示名齊備` |
 | 能力提示如實說明 Voice Detect／Video Loss 對應 | `警報規則事件類型涵蓋語音偵測事件` |
+
+## 16. IO 連動規則編輯器移至設定中心 → IO 第 4 子頁（事實→設計→守門，2026-12-19）
+
+### 16.1 事實
+
+- 現場回報「設定中心裡看不到 IO 連動」：接點（Modbus 模組通道、攝影機乾接點）在
+  設定中心 → IO 登記，但「DI 觸發後做什麼」的 IO 連動編輯器卻在 `RulesWindow` 的第二個分頁
+  `RulesTabIo`。操作員在同一個 IO 頁加完模組／接點後看不到規則入口，直覺就是功能不存在。
+- 參考機（QCV8001）把「接點清單」與「動作設定」放在同一套 IO／警報管理語境裡；
+  HeliVMS 的 IO 頁已經有子頁切換（DI／DO／管理設備），規則編輯器的四段式表單
+  （觸發 → 動作 → 輸出與復歸 → 連動）本身已是完整控制項組。
+- `SettingsWindow` 已經持有 `_ioHost`（Modbus）與 `_cameraDiHost`（攝影機乾接點）兩個宿主，
+  可直接呼叫它們的 `ReloadRules()` 讓規則異動立即生效，不必再繞 `RulesWindow` 的回呼到主視窗。
+
+### 16.2 設計
+
+1. **把 `RulesTabIo` 整組搬進 `SettingsWindow` 的 IO 頁，成為第 4 子頁「連動規則」。**
+   XAML 新增 `IoSubRulesButton`（`Tag="3"`、`Click="OnIoSubPageClicked"`）與
+   `IoRulesPanel`；原 `IoRulesHeaderText`、`IoRulesAddToggleButton`、`IoRulesRefreshButton`、
+   `IoRulesEditPanel`、四段小標（`IoRuleTriggerSectionText`／`IoRuleActionSectionText`／
+   `IoRuleOutputSectionText`／`IoRuleLinkSectionText`）、全部 `IoRule*` 欄位與
+   `IoRuleList` 的 `x:Name`／`AutomationId`／事件處理器原樣保留。狀態訊息改寫進新的
+   `IoRuleStatusText`（不再與 `RulesStatusText` 共用）。三語 key 新增 `Settings.IoSubRules`，
+   既有 `Rules.Io*`／`Rules.Tab*` 沿用（不重複建 key；`RulesTabIo` 分頁與 `Rules.TabIo` 標題不再使用）。
+2. **`RulesWindow` 只留事件規則與排程任務兩個分頁。**
+   移除 `RulesTabIo`、IO 相關欄位／建構式初始化／`ApplyI18n` 區塊／整段 IO 方法與
+   `IoRuleRowViewModel`、`ReloadIoRuleChoices`、`RefreshIoRules`、`OnIoRule*` 等；
+   `SelectComboByTag` 仍供事件規則與排程表單使用，保留。`RulesWindow` 建構式移除
+   `ioRulesChanged` 參數；`MainWindow.OpenRulesWindow` 不再傳入回呼，`ReloadIoRuleEngines`
+   一併移除。
+3. **即時生效改由 `SettingsWindow` 直接通知兩個宿主。**
+   搬入的 `OnIoRuleConfirmed`／`OnIoRuleToggleClicked`／`OnIoRuleDeleteClicked` 改呼叫
+   `ReloadIoRuleEngines()`（`_cameraDiHost?.ReloadRules(); _ioHost?.ReloadRules();`）。
+   `ShowIoSubPage` 支援 page 0–3：page 3 顯示 `IoRulesPanel` 並重讀接點選項與規則清單，
+   其他頁隱藏 `IoContactGroup`／關閉編輯面板並清 `_editingIoRuleId`；`OnIoSubPageClicked`
+   接受 `page is >= 0 and <= 3`，四顆子頁按鈕同步 active／idle 背景色；
+   `IoChannelHeading` 只在 DI／DO 頁更新。
+4. **接點標籤與查詢邏輯跟著搬移。**
+   `RefreshPortLabelSources`、`DescribePort` 改用 `SettingsWindow` 既有的 `_io`／`_ports`／
+   `_channels`（`_ioPorts` 更名沿用 `_ports`），`IoContactLabel.ModuleChannel`／`IoContactLabel.Port`
+   仍是唯一拼字實作。
+
+### 16.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| IO 連動規則編輯器在設定中心 IO 頁、`RulesWindow` 不含 IO 規則存取 | `IO連動規則在設定中心IO頁設定`、`設定中心的IO頁設定IO連動規則而規則視窗不含` |
+| `RulesWindow` 只留事件／排程兩個分頁且既有控制項保留 | `警報規則視窗只留事件與排程兩個分頁`、`警報規則視窗可用Esc關閉` |
+| 設定中心 IO 頁四個子頁（DI／DO／管理設備／連動規則），設備表永遠可見 | `IO頁用四個子頁且已連接設備表永遠可見` |
+| IO 規則異動會重建攝影機與 Modbus 兩個宿主的引擎、`OpenRulesWindow` 不再傳 ioRulesChanged | `IO規則變更要重建兩個宿主的引擎`、`開啟規則視窗只接事件規則回呼` |
+| IO 連動編輯器四段式欄位與清單摘要完整、四段小標與欄位不遺漏 | `IO連動編輯器是觸發動作輸出連動四段式` |
+| 新增 `Settings.IoSubRules` 三語齊備且不重複 | `IO頁新增的字串三語齊備`、`WpfI18nContractTests` |
+| 接點標籤（模組名／攝影機名）與既有 `IoContactLabel` 管線共用 | `規則與地圖上的接點都帶上來源名稱` |
