@@ -473,7 +473,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      觸發、有序多動作、延遲、失敗隔離、多個 DO、產生警報事件、路由警報（RouteAlarm）、
      帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知、SOP 動作群組、
      確認警報（實體復歸按鈕：確認未確認事件並清除事件規則鎖存）、繼電器輸出秒數與佈局復歸秒數；
-     觸發來源涵蓋攝影機乾接點、Modbus DI 與智慧分析事件。
+     觸發來源目前涵蓋攝影機乾接點與 Modbus DI（智慧分析事件尚未接入 IO 連動，需另做事件→IO 橋接）。
    - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
      NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、事件規則層級的 Record 與
      Snapshot（截圖在 IO 連動才有）、每條事件規則獨立的 7×24 週排程與 ResetTime（IO 連動
