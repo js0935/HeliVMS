@@ -35,6 +35,17 @@ public sealed class IoModuleEnrollerTests : IDisposable
     }
 
     [Fact]
+    public void ADAM模組記錄機型且DO線圈位址從16起算()
+    {
+        var result = IoModuleEnroller.Enroll(_io, IoModuleProfile.Adam6250, "192.168.0.50");
+        var device = _io.GetDevice(result.DeviceId)!;
+        Assert.Equal("adam6250", device.Model);
+        Assert.Equal(0x10, IoModuleProfile.DoCoilOffsetFor(device.Model, device.Name));
+        Assert.Equal(0x10, IoModuleProfile.DoCoilOffsetFor("", "ADAM-6250"));
+        Assert.Equal(0, IoModuleProfile.DoCoilOffsetFor("modbus", "Modbus/TCP 模組"));
+    }
+
+    [Fact]
     public void 新增ADAM6250會建立八個DI與七個DO()
     {
         var result = IoModuleEnroller.Enroll(_io, IoModuleProfile.Adam6250, "192.168.0.50");

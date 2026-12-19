@@ -507,6 +507,7 @@ public sealed class SqliteStore : IDisposable
                 poll_ms     INTEGER NOT NULL DEFAULT 500,
                 username           TEXT NOT NULL DEFAULT '',
                 password_encrypted TEXT NOT NULL DEFAULT '',
+                model              TEXT NOT NULL DEFAULT '',
                 created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
             );
 
@@ -1114,6 +1115,9 @@ public sealed class SqliteStore : IDisposable
         // 見 docs/QCV8001-BEHAVIOUR-SPEC.md §10.4）。舊庫補欄不需重建。
         EnsureColumn("io_devices", "username", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn("io_devices", "password_encrypted", "TEXT NOT NULL DEFAULT ''");
+        // 模組機型（adam6250／adam6256／modbus…）：ADAM 的 DO 線圈位址從 0x10 起算，
+        // 一般 Modbus 從 0 起算，寫出時必須依機型換算。
+        EnsureColumn("io_devices", "model", "TEXT NOT NULL DEFAULT ''");
 
         // 這兩個部分索引以 checked_at_utc 為條件，欄位剛補上時才建得起來；
         // 少了它們，抽驗進度查詢會退回整表掃描（見 AddSegmentCheckedAtV54 的說明）。

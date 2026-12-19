@@ -112,9 +112,9 @@ public sealed class IoModuleEndToEndTests : IDisposable
         // ⑥ 模組上的第 3 點閉合
         _adam.SetDiscreteInput(2, true);
 
-        // ⑦ 規則要求寫出：假模組真的收到 FC05（位址 0 ＝ 第 1 個 DO，值為 ON）
-        await _adam.WaitForCoilWriteAsync(address: 0, on: true, TimeSpan.FromSeconds(10));
-        Assert.Contains(_adam.CoilWrites, w => w is { Address: 0, On: true });
+        // ⑦ 規則要求寫出：假模組真的收到 FC05（ADAM 的 DO 線圈位址＝0x10＋index：DO 1＝16，值為 ON）
+        await _adam.WaitForCoilWriteAsync(address: 16, on: true, TimeSpan.FromSeconds(10));
+        Assert.Contains(_adam.CoilWrites, w => w is { Address: 16, On: true });
 
         // ⑦ 未綁定相機的模組接點**不會**產生事件列（alarm_events.channel_id 是 NOT NULL + FK）：
         //    這是資料模型的事實，所以規則只能驅動輸出。要在事件中心看到它就必須綁一台相機
@@ -210,7 +210,7 @@ public sealed class IoModuleEndToEndTests : IDisposable
     private sealed class FakeAdam : IAsyncDisposable
     {
         private readonly bool[] _discretes = new bool[8];
-        private readonly bool[] _coils = new bool[8];
+        private readonly bool[] _coils = new bool[32];
         private readonly List<(int Address, bool On)> _coilWrites = [];
         private readonly object _gate = new();
         private TcpListener? _listener;

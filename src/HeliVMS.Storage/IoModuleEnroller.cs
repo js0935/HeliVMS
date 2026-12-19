@@ -93,7 +93,11 @@ public static class IoModuleEnroller
 
         var deviceId = existing?.Id
                        ?? io.AddDevice(resolvedName, resolvedHost, resolvedPort, resolvedUnit, resolvedPoll, actor,
-                           resolvedUser, resolvedPassword);
+                           resolvedUser, resolvedPassword, profile.Kind);
+        if (existing is not null && !string.Equals(existing.Model, profile.Kind, StringComparison.OrdinalIgnoreCase))
+        {
+            io.SetDeviceModel(existing.Id, profile.Kind);
+        }
 
         // 同一位址補點時：只有操作員真的填了完整的新帳密才更新；留白或只填一半都保留既有憑證
         // （否則只為了補通道而重按新增，會把已存的密碼清空，而畫面不會有任何錯誤）。

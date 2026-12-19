@@ -364,6 +364,11 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    對操作員只會更多不會更少，本輪不加上限（以免為了對齊反而擋掉合法的更多接點）。
    裝置／埠的顯式對應 HeliVMS 已有 `io_ports.terminal_token`（相機）與 `io_channel_id`（模組），
    語意相同。
+8. **ADAM 的 DO 線圈位址從 0x10 起算。** QCV8001 `QC_IO_ADAM::IO_ADAM_PROC` 寫 DO 時呼叫
+   `uVar6 + 0x10` 的 FC05（0x10～0x1F），FC05 位址 0 會被 ADAM-6250 回 `85 02 Illegal Data Address`。
+   HeliVMS 以 `io_devices.model` 記機型（`adam6250`／`adam6256`／`modbus`；舊資料空值時以名稱含
+   `ADAM` 回退），`IoDeviceMonitor` 寫出時加 `IoModuleProfile.DoCoilOffsetFor(model, name)`；
+   一般 Modbus 維持從 0 起算。這修正了「線上、已啟用但按 DO ON/OFF 寫出失敗」的現場症狀。
 
 ### 10.3 守門（突變驗證過）
 
@@ -376,6 +381,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 只有 DO 的模組仍會輪詢線圈並回報連線 | `只有DO的模組也會輪詢並回報離線與線上` |
 | Comment 可儲存、鏡射到接點並由 UI 更新 | `Comment會儲存並鏡射到接點`、`IO頁可以編輯Comment且電位標籤依方向切換` |
 | 升冪/降冪與 NC 事件行為不退化 | 既有 `RisingEdge_WritesIoInputEvent_AndRaisesEvent`、`NcPolarity_InvertsReportedState` 等 |
+| ADAM 模組的 DO 線圈位址從 16 起算，一般 Modbus 從 0 起算 | `ADAM模組記錄機型且DO線圈位址從16起算`、`ADAM模組的DO線圈位址從16起算`、`新增ADAM6250後DI變化會觸發規則並對同一台模組寫出DO` |
 
 ### 10.4 IO 模組的帳號密碼（事實→設計→守門，2026-12-17）
 

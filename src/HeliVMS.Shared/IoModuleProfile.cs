@@ -26,7 +26,8 @@ public readonly record struct IoModuleProfile(
     int DefaultDiCount,
     int DefaultDoCount,
     int DefaultPort = 502,
-    int DefaultUnitId = 1)
+    int DefaultUnitId = 1,
+    int DoCoilOffset = 0)
 {
     /// <summary>
     /// 研華 ADAM-6250：8 個數位輸入 ＋ 7 個繼電器輸出（Modbus/TCP，埠 502）。
@@ -35,13 +36,35 @@ public readonly record struct IoModuleProfile(
     /// 點數取自 QCV8001 的 IO 模組能力靜態表（不是抄一般 ADAM 型錄）：表值是 8 DI／7 DO。
     /// 多寫一個第 8 路只會讓操作員在清單上看到一個永遠不動作的 DO。
     /// </remarks>
-    public static IoModuleProfile Adam6250 { get; } = new("adam6250", "ADAM-6250", 8, 7);
+    /// <summary>
+    /// ADAM 的 DO 線圈位址從 0x10（16）起算（QCV8001 `IO_ADAM_PROC` 以 `index + 0x10`
+    /// 呼叫 FC05；FC05 位址 0 會被裝置回 Illegal Data Address）。舊資料沒有 model 欄時以名稱含 ADAM 回退。
+    /// </summary>
+    public static int DoCoilOffsetFor(string? model, string? name)
+    {
+        if (string.Equals(model, Adam6250.Kind, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(model, Adam6256.Kind, StringComparison.OrdinalIgnoreCase))
+        {
+            return Adam6250.DoCoilOffset;
+        }
+
+        if (string.IsNullOrWhiteSpace(model)
+            && !string.IsNullOrWhiteSpace(name)
+            && name.Contains("ADAM", StringComparison.OrdinalIgnoreCase))
+        {
+            return Adam6250.DoCoilOffset;
+        }
+
+        return 0;
+    }
+
+    public static IoModuleProfile Adam6250 { get; } = new("adam6250", "ADAM-6250", 8, 7, DoCoilOffset: 0x10);
 
     /// <summary>研華 ADAM-6251：16 個數位輸入、沒有繼電器輸出（Modbus/TCP，埠 502）。</summary>
     public static IoModuleProfile Adam6251 { get; } = new("adam6251", "ADAM-6251", 16, 0);
 
     /// <summary>研華 ADAM-6256：沒有數位輸入、16 個繼電器輸出（Modbus/TCP，埠 502）。</summary>
-    public static IoModuleProfile Adam6256 { get; } = new("adam6256", "ADAM-6256", 0, 16);
+    public static IoModuleProfile Adam6256 { get; } = new("adam6256", "ADAM-6256", 0, 16, DoCoilOffset: 0x10);
 
     /// <summary>
     /// 一般 Modbus/TCP 模組：點數由操作員在表單上指定（預設 8／8）。

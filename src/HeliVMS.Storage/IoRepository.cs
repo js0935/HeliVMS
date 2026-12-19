@@ -16,7 +16,8 @@ public sealed record IoDevice(
     bool Enabled,
     int PollMs,
     string Username = "",
-    string PasswordEncrypted = "");
+    string PasswordEncrypted = "",
+    string Model = "");
 
 /// <summary>一條 IO 通道：DI（數位輸入）或 DO（數位輸出）。camera_id 為 DI 綁定鏡頭（可 null）。</summary>
 public sealed record IoChannel(
@@ -59,13 +60,14 @@ public sealed class IoRepository
         int pollMs = 500,
         string? actor = null,
         string username = "",
-        string password = "")
+        string password = "",
+        string model = "")
     {
         var normalizedUser = username?.Trim() ?? string.Empty;
         var id = _store.Query(
             """
-            INSERT INTO io_devices (name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted)
-            VALUES ($n, 'modbus_tcp', $h, $p, $u, 1, $pm, $un, $pw);
+            INSERT INTO io_devices (name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted, model)
+            VALUES ($n, 'modbus_tcp', $h, $p, $u, 1, $pm, $un, $pw, $model);
             SELECT last_insert_rowid();
             """,
             static r =>
@@ -82,6 +84,7 @@ public sealed class IoRepository
                 cmd.Parameters.AddWithValue("$pm", pollMs);
                 cmd.Parameters.AddWithValue("$un", normalizedUser);
                 cmd.Parameters.AddWithValue("$pw", ProtectPassword(password));
+                cmd.Parameters.AddWithValue("$model", model?.Trim() ?? string.Empty);
             });
         var detail = normalizedUser.Length == 0
             ? $"{name}@{host}:{port}"
@@ -140,7 +143,7 @@ public sealed class IoRepository
     {
         return _store.Query(
             """
-            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted
+            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted, model
             FROM io_devices ORDER BY id;
             """,
             static r =>
@@ -160,11 +163,23 @@ public sealed class IoRepository
     {
         return _store.Query(
             """
-            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted
+            SELECT id, name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted, model
             FROM io_devices WHERE id = $id;
             """,
             static r => r.Read() ? ReadDevice(r) : null,
             cmd => cmd.Parameters.AddWithValue("$id", id));
+    }
+
+    /// <summary>更新模組機型（補點時把 profile.Kind 寫回，舊資料才有 DO 位址偏移依據）。</summary>
+    public void SetDeviceModel(int id, string model)
+    {
+        _store.Execute(
+            "UPDATE io_devices SET model = $model WHERE id = $id;",
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$model", model?.Trim() ?? string.Empty);
+                cmd.Parameters.AddWithValue("$id", id);
+            });
     }
 
     /// <summary>啟用/停用模組（停用＝停止輪詢）。</summary>
@@ -378,7 +393,8 @@ public sealed class IoRepository
             r.GetInt32(6) != 0,
             r.GetInt32(7),
             r.IsDBNull(8) ? string.Empty : r.GetString(8),
-            r.IsDBNull(9) ? string.Empty : r.GetString(9));
+            r.IsDBNull(9) ? string.Empty : r.GetString(9),
+            r.IsDBNull(10) ? string.Empty : r.GetString(10));
 
     /// <summary>密碼加密：Windows 用 DPAPI LocalMachine（與攝影機憑證同一套，背景服務讀得到）；非 Windows 原樣。</summary>
     private static string ProtectPassword(string? password)

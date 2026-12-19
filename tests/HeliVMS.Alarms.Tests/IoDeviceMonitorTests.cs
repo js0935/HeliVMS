@@ -234,6 +234,20 @@ public class IoDeviceMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task ADAM模組的DO線圈位址從16起算()
+    {
+        var devId = _io.AddDevice("ADAM-6250", "127.0.0.1");
+        var doId = _io.AddChannel(devId, "DO", 0, "警報燈");
+        var fake = new FakeModbusClient([false]);
+        var monitor = new IoDeviceMonitor(_io.GetDevice(devId)!, _io, _events, client: fake);
+        monitor.RefreshChannels();
+
+        Assert.True(await monitor.WriteOutputByChannelAsync(doId, on: true));
+        Assert.Equal(16, fake.LastAddress);
+        monitor.Dispose();
+    }
+
+    [Fact]
     public async Task DO寫出失敗會保留最後錯誤原因()
     {
         var devId = _io.AddDevice("離線模組", "127.0.0.1");
@@ -257,6 +271,7 @@ public class IoDeviceMonitorTests : IDisposable
         Assert.True(await monitor.WriteOutputByChannelAsync(doId, on: true));
         Assert.Equal(1, fake.CoilWrites);
         Assert.True(fake.LastOn);
+        Assert.Equal(2, fake.LastAddress);
         Assert.False(await monitor.WriteOutputByChannelAsync(diId, on: true));
         Assert.Equal(1, fake.CoilWrites);   // DI 不寫出
         monitor.Dispose();
@@ -498,6 +513,7 @@ public class IoDeviceMonitorTests : IDisposable
         public int CoilWrites { get; private set; }
         public int CoilReads { get; private set; }
         public bool LastOn { get; private set; }
+        public ushort LastAddress { get; private set; }
         public int DiscreteReads { get; private set; }
 
         public void Push(IReadOnlyList<bool> next) => _pending.Enqueue(next);
@@ -525,6 +541,7 @@ public class IoDeviceMonitorTests : IDisposable
         public Task<bool> WriteSingleCoilAsync(byte unitId, ushort address, bool on, CancellationToken ct = default)
         {
             CoilWrites++;
+            LastAddress = address;
             LastOn = on;
             return Task.FromResult(true);
         }
