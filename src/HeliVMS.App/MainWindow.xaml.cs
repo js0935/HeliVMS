@@ -4648,7 +4648,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
             playbackFinalizer: _playbackFinalizer,
             wallDisplay: this,
             screenAssignmentChanged: OnScreenAssignmentChanged,
-            eventRulesChanged: RebuildEventRules));
+            eventRulesChanged: RebuildEventRules,
+            ruleAlarmCounts: GetRuleAlarmCounts,
+            acknowledgeRule: AcknowledgeRuleAlarms,
+            acknowledgeAll: AcknowledgeAllRuleAlarms));
     }
 
     private void OnScreenAssignmentChanged(string key, string value)

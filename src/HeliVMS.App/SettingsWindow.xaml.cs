@@ -195,6 +195,9 @@ public partial class SettingsWindow : Window
     private readonly PatrolHostService? _patrolHost;
     private readonly Action? _channelsChanged;
     private readonly Action? _eventRulesChanged;
+    private readonly Func<DateTime, IReadOnlyDictionary<int, int>>? _ruleAlarmCounts;
+    private readonly Func<int, int>? _acknowledgeRule;
+    private readonly Func<int>? _acknowledgeAll;
 
     /// <summary>
     /// 監看牆顯示項目的中介（快速列／事件面板／警報窗／第二螢幕／AI 疊加）。
@@ -233,7 +236,10 @@ public partial class SettingsWindow : Window
         IPlaybackRecordingFinalizer? playbackFinalizer = null,
         IWallDisplayOptions? wallDisplay = null,
         Action<string, string>? screenAssignmentChanged = null,
-        Action? eventRulesChanged = null)
+        Action? eventRulesChanged = null,
+        Func<DateTime, IReadOnlyDictionary<int, int>>? ruleAlarmCounts = null,
+        Func<int, int>? acknowledgeRule = null,
+        Func<int>? acknowledgeAll = null)
     {
         _store = store;
         _dataRoot = dataRoot;
@@ -267,6 +273,9 @@ public partial class SettingsWindow : Window
         // 由主視窗傳入：攝影機／頻道管理異動後立即請主視窗重載監看區。
         _channelsChanged = channelsChanged;
         _eventRulesChanged = eventRulesChanged;
+        _ruleAlarmCounts = ruleAlarmCounts;
+        _acknowledgeRule = acknowledgeRule;
+        _acknowledgeAll = acknowledgeAll;
         _recordingsRootChanged = recordingsRootChanged;
         _screenAssignmentChanged = screenAssignmentChanged;
         _offsite = new OffsiteReplicationRepository(store);
@@ -5795,7 +5804,12 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        OpenTool(new RulesWindow(_store, eventRulesChanged: _eventRulesChanged));
+        OpenTool(new RulesWindow(
+            _store,
+            eventRulesChanged: _eventRulesChanged,
+            alarmCounts: _ruleAlarmCounts,
+            acknowledgeRule: _acknowledgeRule,
+            acknowledgeAll: _acknowledgeAll));
     }
 
     private void OnIoClicked(object sender, RoutedEventArgs e)

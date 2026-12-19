@@ -45,6 +45,23 @@ public sealed class RulesWiringContractTests
     }
 
     [Fact]
+    public void 設定中心開啟警報規則也接上鎖存確認()
+    {
+        var main = SourceContract.Read(Main);
+        var open = SourceContract.BodyOf(main, "OpenSettingsWindow");
+        Assert.Contains("ruleAlarmCounts: GetRuleAlarmCounts", open);
+        Assert.Contains("acknowledgeRule: AcknowledgeRuleAlarms", open);
+        Assert.Contains("acknowledgeAll: AcknowledgeAllRuleAlarms", open);
+
+        var settings = SourceContract.Read(Settings);
+        var rules = SourceContract.BodyOf(settings, "OnRulesClicked");
+        Assert.Contains("alarmCounts: _ruleAlarmCounts", rules);
+        Assert.Contains("acknowledgeRule: _acknowledgeRule", rules);
+        Assert.Contains("acknowledgeAll: _acknowledgeAll", rules);
+        Assert.Contains("_ruleAlarmCounts = ruleAlarmCounts", SourceContract.BodyOf(settings, "SettingsWindow"));
+    }
+
+    [Fact]
     public void 複合事件規則提供編輯並走Update而非刪加重加()
     {
         var source = SourceContract.Read(Rules);
