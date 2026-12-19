@@ -1,0 +1,78 @@
+namespace HeliVMS.Alarms;
+
+/// <summary>
+/// 事件規則驅動 DO：事件命中時把指定輸出埠設 ON，N 秒後自動 OFF。
+/// </summary>
+/// <remarks>
+/// 同一個埠再次觸發時先取消舊計時，避免舊事件的 OFF 把新事件的 ON 關掉；
+/// 單次寫入失敗只留 log，不影響事件規則其他動作（例如通知）。
+/// </remarks>
+public sealed class EventDoPulser
+{
+    private readonly Func<IIoOutputWriter> _writer;
+    private readonly TimeProvider _clock;
+    private readonly Action<string>? _log;
+    private readonly Dictionary<long, CancellationTokenSource> _active = new();
+    private readonly object _gate = new();
+
+    public EventDoPulser(
+        Func<IIoOutputWriter> writer,
+        TimeProvider? clock = null,
+        Action<string>? log = null)
+    {
+        _writer = writer;
+        _clock = clock ?? TimeProvider.System;
+        _log = log;
+    }
+
+    /// <summary>觸發一個 DO 脈衝：ON，<paramref name="seconds"/> 秒後 OFF。</summary>
+    public void Trigger(long portId, int seconds)
+    {
+        if (portId <= 0 || seconds <= 0)
+        {
+            return;
+        }
+
+        CancellationTokenSource cts;
+        lock (_gate)
+        {
+            if (_active.Remove(portId, out var previous))
+            {
+                previous.Cancel();
+            }
+
+            cts = new CancellationTokenSource();
+            _active[portId] = cts;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _writer().WriteAsync(portId, true).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(seconds), _clock, cts.Token).ConfigureAwait(false);
+                await _writer().WriteAsync(portId, false).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 新事件接手，舊脈衝的 OFF 不再執行。
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke($"事件規則驅動 DO 埠 {portId} 失敗：{ex.Message}");
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    if (_active.TryGetValue(portId, out var current) && ReferenceEquals(current, cts))
+                    {
+                        _active.Remove(portId);
+                    }
+                }
+
+                cts.Dispose();
+            }
+        });
+    }
+}

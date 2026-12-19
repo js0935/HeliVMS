@@ -265,21 +265,27 @@ public static class RuleExpressionBuilder
         string? tag,
         bool notify,
         string? comment = null,
-        RuleResetSetting? reset = null)
+        RuleResetSetting? reset = null,
+        long? doPortId = null,
+        int doSeconds = 0)
     {
         var normalizedReset = reset is not null && RuleResetTime.IsValid(reset.Value, reset.Unit)
             ? reset
             : null;
+        var normalizedDoPort = doPortId is > 0 && doSeconds is > 0 and <= 3600 ? doPortId : null;
+        var normalizedDoSeconds = normalizedDoPort is null ? 0 : doSeconds;
         var actions = new RuleActions(
             Severity: NormalizeSeverity(severity),
             Tag: string.IsNullOrWhiteSpace(tag) ? null : tag.Trim(),
             Notify: notify ? true : false,
             Comment: string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(),
-            Reset: normalizedReset);
+            Reset: normalizedReset,
+            DoPortId: normalizedDoPort,
+            DoSeconds: normalizedDoSeconds);
 
         // 全預設 → 空字串：ActionsJson 為空代表「不變更」，讀回來就是預設值。
         return actions.Severity is null && actions.Tag is null && actions.Notify is not false
-            && actions.Comment is null && actions.Reset is null
+            && actions.Comment is null && actions.Reset is null && actions.DoPortId is null
             ? string.Empty
             : actions.ToJson();
     }
@@ -480,6 +486,27 @@ public static class RuleExpressionBuilder
             var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
             return actions?.Reset is { } reset && RuleResetTime.IsValid(reset.Value, reset.Unit)
                 ? reset
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>動作 JSON 解回驅動 DO 設定（doPortId／doSeconds）；未設定或非法回 null。</summary>
+    public static (long PortId, int Seconds)? TryParseDoAction(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
+            return actions?.DoPortId is > 0 && actions.DoSeconds is > 0 and <= 3600
+                ? (actions.DoPortId.Value, actions.DoSeconds)
                 : null;
         }
         catch (JsonException)
@@ -698,6 +725,11 @@ public static class RuleExpressionBuilder
         if (actions.Reset is { } reset && RuleResetTime.IsValid(reset.Value, reset.Unit))
         {
             parts.Add($"reset={reset.Value}{RuleResetTime.UnitSuffix(reset.Unit)}");
+        }
+
+        if (actions.DoPortId is > 0 && actions.DoSeconds is > 0 and <= 3600)
+        {
+            parts.Add($"do=#{actions.DoPortId}/{actions.DoSeconds}s");
         }
 
         return string.Join(" ", parts);

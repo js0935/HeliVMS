@@ -175,7 +175,7 @@ public sealed class RulesUiImprovementContractTests
         Assert.Contains("RuleResetTime.IsValid(resetValue, unit)", confirm);
         Assert.Contains("Rules.SimpleResetInvalid", confirm);
         Assert.Contains("reset = new RuleResetSetting(resetValue, unit)", confirm);
-        Assert.Contains("reset);", confirm);
+        Assert.Contains("reset,", confirm);
 
         var set = SourceContract.BodyOf(code, "SetSimpleReset");
         Assert.Contains("RulesSimpleResetCheck.IsChecked = reset is not null", set);

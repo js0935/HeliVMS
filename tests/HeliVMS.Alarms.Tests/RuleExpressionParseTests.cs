@@ -517,6 +517,29 @@ public class RuleExpressionParseTests
     }
 
     [Fact]
+    public void 動作JSON可往返驅動DO埠與秒數()
+    {
+        var json = RuleExpressionBuilder.BuildActions(
+            "warning", null, notify: true, doPortId: 12, doSeconds: 5);
+
+        Assert.Contains("\"doPortId\":12", json);
+        Assert.Contains("\"doSeconds\":5", json);
+
+        var parsed = RuleExpressionBuilder.TryParseDoAction(json);
+        Assert.NotNull(parsed);
+        Assert.Equal(12, parsed!.Value.PortId);
+        Assert.Equal(5, parsed.Value.Seconds);
+        Assert.Contains("do=#12/5s", RuleExpressionBuilder.DescribeActions(json));
+
+        Assert.Null(RuleExpressionBuilder.TryParseDoAction(
+            RuleExpressionBuilder.BuildActions(null, null, notify: true, doPortId: 0, doSeconds: 5)));
+        Assert.Null(RuleExpressionBuilder.TryParseDoAction(
+            RuleExpressionBuilder.BuildActions(null, null, notify: true, doPortId: 12, doSeconds: 0)));
+        Assert.Null(RuleExpressionBuilder.TryParseDoAction(
+            RuleExpressionBuilder.BuildActions(null, null, notify: true, doPortId: 12, doSeconds: 3601)));
+    }
+
+    [Fact]
     public void 動作JSON可往返ResetTime且摘要會列出()
     {
         var json = RuleExpressionBuilder.BuildActions(

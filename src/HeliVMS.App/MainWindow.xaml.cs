@@ -381,6 +381,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private TrayIconHost? _tray;
     private IoMonitorHost? _ioHost;
     private CameraDiHost? _cameraDiHost;
+    private EventDoPulser? _eventDoPulser;
     private ShareHost? _shareHost;
 
     /// <summary>
@@ -1268,6 +1269,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _cameraDiHost.RefreshAndStart();
         _ioHost.SetCameraWriter(_cameraDiHost.OutputWriter);
         _ioHost.ReloadRules();
+        _eventDoPulser = new EventDoPulser(() => _cameraDiHost!.OutputWriter, log: OnIoRuleActionLog);
 
         _shareHost = new ShareHost(_store);
         _shareHost.ApplySettings(
@@ -3667,6 +3669,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
                 : string.IsNullOrEmpty(record.Detail)
                     ? $"[{prefix}]"
                     : $"[{prefix}] {record.Detail}";
+
+            // 事件規則的 DO 動作：命中即脈衝 ON，N 秒後 OFF（與通知開關獨立）。
+            if (actions.DoPortId is long doPortId && actions.DoSeconds > 0)
+            {
+                _eventDoPulser?.Trigger(doPortId, actions.DoSeconds);
+            }
 
             // 規則未明確關閉通知（Notify == false）才送通知平面。
             if (actions.Notify != false)

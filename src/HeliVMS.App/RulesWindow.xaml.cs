@@ -17,6 +17,7 @@ public partial class RulesWindow : Window
 
     private readonly ChannelRepository _channels;
     private readonly ScheduledTaskRepository _taskRepo;
+    private readonly IoPortRepository _doPortRepo;
 
     /// <summary>是否處於簡易（表單）模式；false＝進階（直接寫 JSON）。</summary>
     private bool _simpleMode = true;
@@ -121,6 +122,7 @@ public partial class RulesWindow : Window
         _rules = new RuleRepository(store);
         _channels = new ChannelRepository(store);
         _taskRepo = new ScheduledTaskRepository(store);
+        _doPortRepo = new IoPortRepository(store);
         _eventRulesChanged = eventRulesChanged;
         _runTaskNow = runTaskNow;
         _alarmCounts = alarmCounts;
@@ -134,6 +136,7 @@ public partial class RulesWindow : Window
             (_, _) => { RefreshTasks(); RefreshAlarmStates(); }, Dispatcher);
         _taskRefreshTimer.Start();
         ApplyI18n();
+        ReloadDoPorts();
         ReloadTaskChannels();
         RefreshTasks();
     }
@@ -233,6 +236,10 @@ public partial class RulesWindow : Window
             Tag = RuleResetTime.UnitDays,
         });
         RulesSimpleResetUnitCombo.SelectedIndex = 0;
+        RulesSimpleDoLabel.Text = Localizer.T("Rules.SimpleDoLabel");
+        RulesSimpleDoSecondsUnit.Text = Localizer.T("Rules.SimpleDoSecondsUnit");
+        RulesSimpleDoHintText.Text = Localizer.T("Rules.SimpleDoHint");
+        RulesSimpleDoSecondsBox.ToolTip = Localizer.T("Rules.SimpleDoTip");
         string[] weekDayKeys =
         [
             "Rules.WeekDay0", "Rules.WeekDay1", "Rules.WeekDay2", "Rules.WeekDay3",
@@ -351,6 +358,27 @@ public partial class RulesWindow : Window
             });
         }
         combo.SelectedIndex = 0;
+    }
+
+    private void ReloadDoPorts()
+    {
+        var previous = (RulesSimpleDoCombo.SelectedItem as ComboBoxItem)?.Tag as long?;
+        RulesSimpleDoCombo.Items.Clear();
+        RulesSimpleDoCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Rules.SimpleDoNone"),
+            Tag = null,
+        });
+        foreach (var port in _doPortRepo.List().Where(p => p.Kind == IoPortKind.Do))
+        {
+            RulesSimpleDoCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"DO#{port.Number} ({port.Name})",
+                Tag = port.Id,
+            });
+        }
+
+        SelectComboByTag(RulesSimpleDoCombo, previous);
     }
 
     private static void SelectComboItem(ComboBox combo, object? value)
@@ -834,12 +862,17 @@ public partial class RulesWindow : Window
             RulesSimpleNotifyCheck.IsChecked = notify;
             RulesSimpleCommentBox.Text = comment ?? string.Empty;
             SetSimpleReset(RuleExpressionBuilder.TryParseReset(rule.ActionsJson));
+            var doAction = RuleExpressionBuilder.TryParseDoAction(rule.ActionsJson);
+            SelectComboByTag(RulesSimpleDoCombo, doAction?.PortId);
+            RulesSimpleDoSecondsBox.Text = (doAction?.Seconds ?? 5).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         else
         {
             ClearExtraConditions();
             SetWeekSchedule(null);
             SetSimpleReset(null);
+            SelectComboByTag(RulesSimpleDoCombo, null);
+            RulesSimpleDoSecondsBox.Text = "5";
             RulesSimpleCommentBox.Clear();
             _simpleMode = false;
             RulesModeCombo.SelectedItem = RulesModeAdvanced;
@@ -918,13 +951,24 @@ public partial class RulesWindow : Window
                     reset = new RuleResetSetting(resetValue, unit);
                 }
 
+                long? doPortId = (RulesSimpleDoCombo.SelectedItem as ComboBoxItem)?.Tag as long?;
+                var doSeconds = 0;
+                if (doPortId is > 0
+                    && (!int.TryParse(RulesSimpleDoSecondsBox.Text.Trim(), out doSeconds) || doSeconds is <= 0 or > 3600))
+                {
+                    RulesStatusText.Text = Localizer.T("Rules.SimpleDoInvalid");
+                    return;
+                }
+
                 expr = RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd, weekHours);
                 actions = RuleExpressionBuilder.BuildActions(
                     RulesSimpleSeverityCombo.SelectedItem as string,
                     RulesSimpleTagBox.Text,
                     RulesSimpleNotifyCheck.IsChecked == true,
                     RulesSimpleCommentBox.Text,
-                    reset);
+                    reset,
+                    doPortId,
+                    doSeconds);
             }
             else
             {
@@ -966,6 +1010,8 @@ public partial class RulesWindow : Window
             ClearExtraConditions();
             SetWeekSchedule(null);
             SetSimpleReset(null);
+            SelectComboByTag(RulesSimpleDoCombo, null);
+            RulesSimpleDoSecondsBox.Text = "5";
             RulesEnabledBox.IsChecked = true;
             RulesEditPanel.Visibility = Visibility.Collapsed;
             Refresh();

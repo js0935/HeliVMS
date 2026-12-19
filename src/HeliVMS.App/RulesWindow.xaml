@@ -169,6 +169,17 @@
                                         <TextBlock x:Name="RulesSimpleResetHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
                                                    Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock x:Name="RulesSimpleDoLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                        <ComboBox x:Name="RulesSimpleDoCombo" AutomationProperties.AutomationId="RulesSimpleDoCombo"
+                                                  Width="240" Margin="8,0,0,0"/>
+                                        <TextBox x:Name="RulesSimpleDoSecondsBox" AutomationProperties.AutomationId="RulesSimpleDoSecondsBox"
+                                                 Width="52" Margin="8,0,0,0" Text="5" Foreground="Black" ToolTip=""/>
+                                        <TextBlock x:Name="RulesSimpleDoSecondsUnit" Text="" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                        <TextBlock x:Name="RulesSimpleDoHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                    </StackPanel>
                                     <TextBlock x:Name="RulesSimpleSeverityHintText" Text="" Margin="0,6,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
