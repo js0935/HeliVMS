@@ -34,6 +34,17 @@ public sealed class RulesWiringContractTests
     }
 
     [Fact]
+    public void 設定中心開啟警報規則改完會立即重建求值器()
+    {
+        var main = SourceContract.Read(Main);
+        Assert.Contains("eventRulesChanged: RebuildEventRules", SourceContract.BodyOf(main, "OpenSettingsWindow"));
+
+        var settings = SourceContract.Read(Settings);
+        Assert.Contains("eventRulesChanged: _eventRulesChanged", SourceContract.BodyOf(settings, "OnRulesClicked"));
+        Assert.Contains("_eventRulesChanged = eventRulesChanged", SourceContract.BodyOf(settings, "SettingsWindow"));
+    }
+
+    [Fact]
     public void 複合事件規則提供編輯並走Update而非刪加重加()
     {
         var source = SourceContract.Read(Rules);

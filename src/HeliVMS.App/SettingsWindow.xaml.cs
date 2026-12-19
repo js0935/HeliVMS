@@ -194,6 +194,7 @@ public partial class SettingsWindow : Window
     private readonly IPlaybackRecordingFinalizer? _playbackFinalizer;
     private readonly PatrolHostService? _patrolHost;
     private readonly Action? _channelsChanged;
+    private readonly Action? _eventRulesChanged;
 
     /// <summary>
     /// 監看牆顯示項目的中介（快速列／事件面板／警報窗／第二螢幕／AI 疊加）。
@@ -231,7 +232,8 @@ public partial class SettingsWindow : Window
         NetworkPortCoordinator? networkHost = null,
         IPlaybackRecordingFinalizer? playbackFinalizer = null,
         IWallDisplayOptions? wallDisplay = null,
-        Action<string, string>? screenAssignmentChanged = null)
+        Action<string, string>? screenAssignmentChanged = null,
+        Action? eventRulesChanged = null)
     {
         _store = store;
         _dataRoot = dataRoot;
@@ -264,6 +266,7 @@ public partial class SettingsWindow : Window
         _wallDisplay = wallDisplay;
         // 由主視窗傳入：攝影機／頻道管理異動後立即請主視窗重載監看區。
         _channelsChanged = channelsChanged;
+        _eventRulesChanged = eventRulesChanged;
         _recordingsRootChanged = recordingsRootChanged;
         _screenAssignmentChanged = screenAssignmentChanged;
         _offsite = new OffsiteReplicationRepository(store);
@@ -5784,7 +5787,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        OpenTool(new RulesWindow(_store));
+        OpenTool(new RulesWindow(_store, eventRulesChanged: _eventRulesChanged));
     }
 
     private void OnIoClicked(object sender, RoutedEventArgs e)

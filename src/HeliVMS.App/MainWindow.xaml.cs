@@ -4647,7 +4647,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
             networkHost: _networkHost,
             playbackFinalizer: _playbackFinalizer,
             wallDisplay: this,
-            screenAssignmentChanged: OnScreenAssignmentChanged));
+            screenAssignmentChanged: OnScreenAssignmentChanged,
+            eventRulesChanged: RebuildEventRules));
     }
 
     private void OnScreenAssignmentChanged(string key, string value)
