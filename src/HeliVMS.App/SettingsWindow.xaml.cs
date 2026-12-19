@@ -2951,6 +2951,33 @@ public partial class SettingsWindow : Window
         {
             IoRuleSopLabel.Visibility = needSop ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        // 輸出秒數只對 ToggleDo 有意義；復歸秒數用於 ResetLayout 與舊式 Alarm／ToggleDo 的連動欄位。
+        var showOutputSec = kind == IoActionKind.ToggleDo;
+        IoRuleOutputSecLabel.Visibility = showOutputSec ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleOutputSecBox.Visibility = showOutputSec ? Visibility.Visible : Visibility.Collapsed;
+        var showReset = kind is IoActionKind.ResetLayout or IoActionKind.Alarm or IoActionKind.ToggleDo;
+        IoRuleResetLabel.Visibility = showReset ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleResetBox.Visibility = showReset ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleOutputSectionText.Visibility = showOutputSec || showReset ? Visibility.Visible : Visibility.Collapsed;
+
+        // 連動欄位：舊式 Alarm／ToggleDo 保留全部；新式動作只顯示自己會用到的欄位。
+        var legacyLink = kind is IoActionKind.Alarm or IoActionKind.ToggleDo;
+        var showLink = kind is IoActionKind.Alarm or IoActionKind.ToggleDo
+            or IoActionKind.BringToWall or IoActionKind.Snapshot or IoActionKind.MapFocus
+            or IoActionKind.PtzPreset;
+        IoRuleLinkLabel.Visibility = showLink ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleLinkCombo.Visibility = showLink ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleFullscreenBox.Visibility = kind is IoActionKind.Alarm or IoActionKind.ToggleDo or IoActionKind.BringToWall
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        IoRuleSnapshotBox.Visibility = legacyLink ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleMapBox.Visibility = legacyLink ? Visibility.Visible : Visibility.Collapsed;
+        var showSound = kind is IoActionKind.Alarm or IoActionKind.ToggleDo or IoActionKind.Sound;
+        IoRuleSoundLabel.Visibility = showSound ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleSoundBox.Visibility = showSound ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleSoundBrowseButton.Visibility = showSound ? Visibility.Visible : Visibility.Collapsed;
+        IoRuleLinkSectionText.Visibility = showLink || showSound ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnIoRuleActionChanged(object sender, SelectionChangedEventArgs e)

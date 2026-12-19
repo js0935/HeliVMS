@@ -113,6 +113,20 @@ public sealed class IoRuleEditorContractTests
     }
 
     [Fact]
+    public void IO規則編輯器依動作種類隱藏無關欄位()
+    {
+        var code = SourceContract.Read(SettingsCode);
+        var visibility = SourceContract.BodyOf(code, "UpdateIoRuleActionFieldVisibility");
+        Assert.Contains("var showOutputSec = kind == IoActionKind.ToggleDo", visibility);
+        Assert.Contains("IoRuleOutputSecBox.Visibility = showOutputSec ? Visibility.Visible : Visibility.Collapsed", visibility);
+        Assert.Contains("var showReset = kind is IoActionKind.ResetLayout or IoActionKind.Alarm or IoActionKind.ToggleDo", visibility);
+        Assert.Contains("var legacyLink = kind is IoActionKind.Alarm or IoActionKind.ToggleDo", visibility);
+        Assert.Contains("IoRuleFullscreenBox.Visibility", visibility);
+        Assert.Contains("IoRuleSoundBrowseButton.Visibility = showSound ? Visibility.Visible : Visibility.Collapsed", visibility);
+        Assert.Contains("IoRuleLinkSectionText.Visibility = showLink || showSound ? Visibility.Visible : Visibility.Collapsed", visibility);
+    }
+
+    [Fact]
     public void IO規則能力提示三語齊備()
     {
         foreach (var lang in I18n.Languages)
