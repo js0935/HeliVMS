@@ -35,7 +35,7 @@ public sealed class IoRuleHost
     private IoRuleEngine _engine;
     private readonly IoRuleExecutor _executor;
 
-    /// <summary>輸出秒數的賦歸計時器（每埠一個；新的觸發先取消舊的，避免先開後關互相覆寫）。</summary>
+    /// <summary>輸出秒數的復歸計時器（每埠一個；新的觸發先取消舊的，避免先開後關互相覆寫）。</summary>
     private readonly Dictionary<long, ITimer> _outputResets = new();
 
     public IoRuleHost(
@@ -136,7 +136,7 @@ public sealed class IoRuleHost
     }
 
     /// <summary>
-    /// 排定輸出埠 N 秒後自動賦歸（同一埠再觸發時先取消前一次，順序才不會亂）。
+    /// 排定輸出埠 N 秒後自動復歸（同一埠再觸發時先取消前一次，順序才不會亂）。
     /// </summary>
     /// <remarks>
     /// 現場的閘門與警燈多半要「響一下就停」：繼電器閉合之後沒人記得去放開，
@@ -152,7 +152,7 @@ public sealed class IoRuleHost
             }
 
             // 計時器走注入的時鐘（TimeProvider）而不是直接 new Timer：正式路徑兩者等價，
-            // 但測試能用手動時鐘把「1 秒後賦歸」推進過去，不必真的等——CI 慢機上真的等
+            // 但測試能用手動時鐘把「1 秒後復歸」推進過去，不必真的等——CI 慢機上真的等
             // 會變成「Expected 2 / Actual 1」的假紅（程式其實是對的，只是 Timer 慢到）。
             var timer = _clock.CreateTimer(_ =>
             {

@@ -1079,7 +1079,7 @@ public sealed class SqliteStore : IDisposable
         // 現場收音（麥克風）。user_version 已是最新的舊庫也可能沒有這一欄
         // （AGENTS 的 SchemaDrift 教訓：PRAGMA user_version 不證明欄位存在）。
         // IO 連動規則的「觸發後要做什麼」欄位（接點登記在 io_ports，規則在警報中心設定）。
-        // 現場要的是一套完整的警報動作：帶畫面、截圖、播音、地圖、繼電器輸出秒數與賦歸。
+        // 現場要的是一套完整的警報動作：帶畫面、截圖、播音、地圖、繼電器輸出秒數與復歸。
         EnsureColumn("io_rules", "link_channel_id", "INTEGER");
         EnsureColumn("io_rules", "link_fullscreen", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("io_rules", "link_snapshot", "INTEGER NOT NULL DEFAULT 0");

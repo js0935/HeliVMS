@@ -1282,7 +1282,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _talk = new LiveTalkController(id => BuildTalkRequest(id));
         _talk.StateChanged += (_, _) => Dispatcher.BeginInvoke(new Action(UpdateAudioIcons), DispatcherPriority.Background);
 
-        // 警報動作：DI 觸發後的帶畫面／截圖／播音／地圖／賦歸（繼電器由 IoRuleHost 直接輸出）。
+        // 警報動作：DI 觸發後的帶畫面／截圖／播音／地圖／復歸（繼電器由 IoRuleHost 直接輸出）。
         _cameraDiHost.LinkTriggered += OnCameraDiLinkTriggered;
         _ioHost.LinkTriggered += OnCameraDiLinkTriggered;
 
@@ -3333,7 +3333,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     }
 
     /// <summary>
-    /// 執行 DI 警報動作（帶畫面／截圖／播音／地圖／賦歸）。
+    /// 執行 DI 警報動作（帶畫面／截圖／播音／地圖／復歸）。
     /// </summary>
     /// <remarks>
     /// §17 起所有動作由 <see cref="IoRuleExecutor"/> 依序執行，畫面動作經注入的
@@ -3449,7 +3449,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         }
     }
 
-    /// <summary>賦歸前的佈局（展開單畫面前先記住，N 秒後還原）。</summary>
+    /// <summary>復歸前的佈局（展開單畫面前先記住，N 秒後還原）。</summary>
     private int? _preLinkLayout;
 
     private void ExecuteIoLinkAction(IoAction action)
@@ -3516,7 +3516,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             OpenMapWindow();
         }
 
-        // 5) 賦歸：N 秒後把佈局還原（0＝不自動恢復）。
+        // 5) 復歸：N 秒後把佈局還原（0＝不自動恢復）。
         if (action.ResetSeconds > 0)
         {
             ScheduleLinkReset(action.ResetSeconds);
@@ -3540,7 +3540,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         }
     }
 
-    /// <summary>把連動的攝影機帶到牆上；必要時展開單畫面（展開前記住佈局供賦歸還原）。</summary>
+    /// <summary>把連動的攝影機帶到牆上；必要時展開單畫面（展開前記住佈局供復歸還原）。</summary>
     private void LinkCameraOnWall(int channelId, bool fullscreen)
     {
         for (var cell = 0; cell < CurrentCellCount(); cell++)
@@ -3590,7 +3590,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         }
     }
 
-    /// <summary>警報賦歸：N 秒後把佈局還原（連動展開單畫面時才需要）。</summary>
+    /// <summary>警報復歸：N 秒後把佈局還原（連動展開單畫面時才需要）。</summary>
     private void ScheduleLinkReset(int seconds)
     {
         if (_preLinkLayout is null)

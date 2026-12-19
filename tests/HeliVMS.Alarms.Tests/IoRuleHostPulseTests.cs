@@ -3,7 +3,7 @@ using HeliVMS.Storage;
 namespace HeliVMS.Alarms.Tests;
 
 /// <summary>
-/// 繼電器「輸出秒數」的行為契約：閉合 N 秒後自動放開（賦歸），再觸發時先取消上一次的計時。
+/// 繼電器「輸出秒數」的行為契約：閉合 N 秒後自動放開（復歸），再觸發時先取消上一次的計時。
 /// </summary>
 /// <remarks>
 /// 沒有這一段，繼電器閉合之後就沒人記得去放開——現場回報「警報響了停不下來」。
@@ -53,7 +53,7 @@ public sealed class IoRuleHostPulseTests : IDisposable
     }
 
     /// <summary>
-    /// 可手動推進的時鐘：把「輸出 1 秒後賦歸」變成確定性斷言，而不是真的等。
+    /// 可手動推進的時鐘：把「輸出 1 秒後復歸」變成確定性斷言，而不是真的等。
     /// </summary>
     /// <remarks>
     /// 這一條測試在 CI 上紅過一次（Expected 2／Actual 1）：程式是對的，只是慢機上
@@ -170,7 +170,7 @@ public sealed class IoRuleHostPulseTests : IDisposable
         clock.Advance(TimeSpan.FromMilliseconds(900));
         Assert.Single(_writes);
 
-        // 過了設定的秒數才賦歸。
+        // 過了設定的秒數才復歸。
         clock.Advance(TimeSpan.FromMilliseconds(100));
         Assert.Equal(2, _writes.Count);
         Assert.Equal((doPort, false), _writes[1]);

@@ -61,8 +61,8 @@ public enum IoTriggerMode
 /// <para>
 /// <see cref="LinkChannelId"/>／<see cref="LinkFullscreen"/>／<see cref="LinkSnapshot"/>／
 /// <see cref="LinkSoundPath"/>／<see cref="LinkMap"/> 是畫面側的連動（由 App 層執行）；
-/// <see cref="OutputSeconds"/> 是繼電器輸出秒數（>0 ＝輸出 N 秒後自動賦歸，由宿主層計時）；
-/// <see cref="ResetSeconds"/> 是畫面賦歸秒數（0＝不自動恢復）。
+/// <see cref="OutputSeconds"/> 是繼電器輸出秒數（>0 ＝輸出 N 秒後自動復歸，由宿主層計時）；
+/// <see cref="ResetSeconds"/> 是畫面復歸秒數（0＝不自動恢復）。
 /// </para>
 /// <para>
 /// §17 起 <see cref="Actions"/> 為有序動作清單（來源 <c>io_rule_actions</c>）；舊資料列
@@ -604,7 +604,7 @@ public sealed class IoRuleRepository
             case IoActionKind.ResetLayout:
                 if (action.ResetSeconds <= 0)
                 {
-                    throw new ArgumentException("賦歸動作的秒數須大於 0。", nameof(action.ResetSeconds));
+                    throw new ArgumentException("復歸動作的秒數須大於 0。", nameof(action.ResetSeconds));
                 }
 
                 break;

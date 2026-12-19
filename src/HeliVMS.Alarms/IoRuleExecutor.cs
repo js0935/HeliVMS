@@ -4,7 +4,7 @@ using HeliVMS.Storage;
 namespace HeliVMS.Alarms;
 
 /// <summary>
-/// App 端畫面／裝置動作（帶畫面、截圖、播音、地圖、賦歸、PTZ 預設點）的處理器；
+/// App 端畫面／裝置動作（帶畫面、截圖、播音、地圖、復歸、PTZ 預設點）的處理器；
 /// 由桌面端主視窗注入，未注入時安全略過。
 /// </summary>
 public delegate Task IoRuleHostActionHandler(IoAction action, CancellationToken cancellationToken);
@@ -20,7 +20,7 @@ public delegate Task IoRuleHostActionHandler(IoAction action, CancellationToken 
 /// <para>
 /// Alarm／RouteAlarm 寫入 <c>alarm_events</c>（ChannelId &gt; 0 才寫，事件類型 fallback
 /// <c>io_trigger</c>）；RouteAlarm 另交給注入的路由器（主視窗的 <c>RouteAlarm</c> 事件平面）。
-/// ToggleDo 透過寫入器驅動硬體，<c>OutputSeconds &gt; 0</c> 先寫 ON 再排定自動賦歸；
+/// ToggleDo 透過寫入器驅動硬體，<c>OutputSeconds &gt; 0</c> 先寫 ON 再排定自動復歸；
 /// Notify 重用 <see cref="NotificationService.Enqueue"/>（非阻塞佇列）；SOP 以同一執行器
 /// 遞迴展開群組步驟（限制深度並擋循環引用）。
 /// </para>
@@ -242,7 +242,7 @@ public sealed class IoRuleExecutor
         var writer = _writer();
         if (action.OutputSeconds > 0)
         {
-            // 警報連動的「輸出秒數」：輸出 N 秒後自動放開（賦歸與否不影響引擎的觸發狀態）。
+            // 警報連動的「輸出秒數」：輸出 N 秒後自動放開（復歸與否不影響引擎的觸發狀態）。
             await writer.WriteAsync(outputId, true, cancellationToken).ConfigureAwait(false);
             _scheduleOutputReset?.Invoke(outputId, action.OutputSeconds);
         }
