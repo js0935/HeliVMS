@@ -81,7 +81,7 @@ public sealed record RuleActions(
     string? Comment = null,
     [property: JsonPropertyName("reset")] RuleResetSetting? Reset = null,
     [property: JsonPropertyName("doPortId")] long? DoPortId = null,
-    [property: JsonPropertyName("doSeconds")] int DoSeconds = 0)
+    [property: JsonPropertyName("doSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DoSeconds = 0)
 {
     public string ToJson() => JsonSerializer.Serialize(this, RuleJson.Options);
 

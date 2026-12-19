@@ -537,6 +537,9 @@ public class RuleExpressionParseTests
             RuleExpressionBuilder.BuildActions(null, null, notify: true, doPortId: 12, doSeconds: 0)));
         Assert.Null(RuleExpressionBuilder.TryParseDoAction(
             RuleExpressionBuilder.BuildActions(null, null, notify: true, doPortId: 12, doSeconds: 3601)));
+        Assert.DoesNotContain(
+            "doSeconds",
+            RuleExpressionBuilder.BuildActions("info", null, notify: true));
     }
 
     [Fact]
