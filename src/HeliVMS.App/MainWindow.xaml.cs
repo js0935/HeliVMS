@@ -3452,6 +3452,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// <summary>復歸前的佈局（展開單畫面前先記住，N 秒後還原）。</summary>
     private int? _preLinkLayout;
 
+    /// <summary>佈局復歸的計時器；同一個主視窗的新動作先取消舊計時，避免舊計時把新佈局還原掉。</summary>
+    private CancellationTokenSource? _linkResetCts;
+
     private void ExecuteIoLinkAction(IoAction action)
     {
         // §17 typed 動作：每個動作種類只執行自己那一件事，不再重跑 legacy 欄位。
@@ -3590,26 +3593,51 @@ public partial class MainWindow : Window, IWallDisplayOptions
         }
     }
 
-    /// <summary>警報復歸：N 秒後把佈局還原（連動展開單畫面時才需要）。</summary>
+    /// <summary>警報復歸：N 秒後把佈局還原（連動展開單畫面時才需要；新動作先取消舊計時）。</summary>
     private void ScheduleLinkReset(int seconds)
     {
+        _linkResetCts?.Cancel();
+        _linkResetCts?.Dispose();
+        _linkResetCts = null;
+
         if (_preLinkLayout is null)
         {
             return;
         }
 
         var layout = _preLinkLayout;
-        _ = Task.Delay(TimeSpan.FromSeconds(seconds)).ContinueWith(_ =>
-            Dispatcher.BeginInvoke(new Action(() =>
+        var cts = new CancellationTokenSource();
+        _linkResetCts = cts;
+        _ = Task.Run(async () =>
+        {
+            try
             {
+                await Task.Delay(TimeSpan.FromSeconds(seconds), cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!ReferenceEquals(_linkResetCts, cts))
+                {
+                    cts.Dispose();
+                    return;
+                }
+
                 if (LayoutCombo.SelectedIndex == 0 && layout is > 0 and <= MaxLayoutIndex)
                 {
                     LayoutCombo.SelectedIndex = layout.Value;
                 }
 
                 _preLinkLayout = null;
+                _linkResetCts = null;
+                cts.Dispose();
                 HintText.Text = Localizer.T("Main.LinkReset");
-            })));
+            }));
+        });
     }
 
 

@@ -122,6 +122,17 @@ public sealed class IoRuleHostWiringContractTests
     }
 
     [Fact]
+    public void 佈局復歸的新動作會取消舊計時()
+    {
+        var main = SourceContract.Read(Main);
+        var reset = SourceContract.BodyOf(main, "ScheduleLinkReset");
+        Assert.Contains("_linkResetCts?.Cancel()", reset);
+        Assert.Contains("new CancellationTokenSource()", reset);
+        Assert.Contains("Task.Delay(TimeSpan.FromSeconds(seconds), cts.Token)", reset);
+        Assert.Contains("ReferenceEquals(_linkResetCts, cts)", reset);
+    }
+
+    [Fact]
     public void PTZ動作以預設點名稱解析後才送出()
     {
         var ptz = SourceContract.BodyOf(SourceContract.Read(Main), "ExecutePtzPresetActionAsync");
