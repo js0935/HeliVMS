@@ -474,7 +474,8 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 5. **能力對照公開且不假裝支援。** 事件規則分頁顯示 `RulesSupportHintText`（三語）說明
    HeliVMS 可落地的部分與未支援的部分：
    - 已支援：事件類型比對（motion／ai_person／ai_vehicle／io_input／tamper／line_cross／
-     intrusion／offline／online／smart_alert）、計數窗、時段、全部／任一多條件、
+     intrusion／offline／online／smart_alert）、計數窗、時段、每條規則的 7×24 每週排程、
+     每條規則的自動復歸（ResetTime）、全部／任一多條件、
      嚴重度、標籤、通知開關、備註、事件規則驅動指定 DO（N 秒脈衝）；IO 連動（§17）支援邊緣（edge）與持續（level／Follow）
      觸發、有序多動作、延遲、失敗隔離、多個 DO、產生警報事件、路由警報（RouteAlarm）、
      帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知、SOP 動作群組、
@@ -482,8 +483,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      觸發來源目前涵蓋攝影機乾接點與 Modbus DI（智慧分析事件尚未接入 IO 連動，需另做事件→IO 橋接）。
    - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
      NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、事件規則層級的 Record 與
-     Snapshot（截圖在 IO 連動才有）、每條事件規則獨立的 7×24 週排程與 ResetTime（IO 連動
-     規則只有單一冷卻秒數 `retrigger_sec`）、9 條件分頁中的 Abnormal／Video Loss／
+     Snapshot（截圖在 IO 連動才有）、9 條件分頁中的 Abnormal／Video Loss／
      Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件、SOP 腳本語言
      （SOP 只支援可重用的動作群組，不是腳本）；PTZ 僅支援以「預設點名稱」前往，不支援
      軌跡巡航、巡檢排程與 PTZ 動作序列。

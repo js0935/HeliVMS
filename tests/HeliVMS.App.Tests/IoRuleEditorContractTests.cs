@@ -96,6 +96,23 @@ public sealed class IoRuleEditorContractTests
     }
 
     [Fact]
+    public void 能力提示不把已支援的排程與ResetTime列為未支援()
+    {
+        foreach (var lang in I18n.Languages)
+        {
+            var hint = I18n.Get(lang, "Rules.SupportHint");
+            Assert.DoesNotContain("每條事件規則獨立", hint);
+            Assert.DoesNotContain("每条事件规则独立", hint);
+            Assert.DoesNotContain("per-event-rule independent", hint);
+            Assert.Contains("7x24", hint);
+        }
+
+        var doc = SourceContract.Read("docs/QCV8001-BEHAVIOUR-SPEC.md");
+        Assert.DoesNotContain("每條事件規則獨立的 7×24", doc);
+        Assert.Contains("每條規則的 7×24 每週排程", doc);
+    }
+
+    [Fact]
     public void IO規則能力提示三語齊備()
     {
         foreach (var lang in I18n.Languages)
