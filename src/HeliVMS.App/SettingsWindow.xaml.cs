@@ -4143,18 +4143,26 @@ public partial class SettingsWindow : Window
         }
 
         var ok = await _ioHost.WriteOutputAsync(ch.DeviceId, ch.Id, on);
-        IoDoStatusText.Text = ok
-            ? string.Format(Localizer.T("Settings.DoSet"), ch.Id, on ? "ON" : "OFF")
-            : _ioHost.DiagnoseOutputFailure(ch.DeviceId, ch.Id) switch
-            {
-                IoOutputWriteFailure.ModuleMissing => Localizer.T("Settings.DoWriteModuleMissing"),
-                IoOutputWriteFailure.ModuleDisabled => Localizer.T("Settings.DoWriteModuleDisabled"),
-                IoOutputWriteFailure.ModuleNotRunning => Localizer.T("Settings.DoWriteModuleNotRunning"),
-                IoOutputWriteFailure.ChannelMissing => Localizer.T("Settings.DoWriteChannelMissing"),
-                IoOutputWriteFailure.NotDo => Localizer.T("Settings.DoWriteNotDo"),
-                IoOutputWriteFailure.ModuleOffline => Localizer.T("Settings.DoWriteModuleOffline"),
-                _ => Localizer.T("Settings.DoWriteFailed"),
-            };
+        if (ok)
+        {
+            IoDoStatusText.Text = string.Format(Localizer.T("Settings.DoSet"), ch.Id, on ? "ON" : "OFF");
+            return;
+        }
+
+        var failure = _ioHost.DiagnoseOutputFailure(ch.DeviceId, ch.Id);
+        var detail = failure == IoOutputWriteFailure.WriteFailed ? _ioHost.LastOutputError(ch.DeviceId) : null;
+        IoDoStatusText.Text = failure switch
+        {
+            IoOutputWriteFailure.ModuleMissing => Localizer.T("Settings.DoWriteModuleMissing"),
+            IoOutputWriteFailure.ModuleDisabled => Localizer.T("Settings.DoWriteModuleDisabled"),
+            IoOutputWriteFailure.ModuleNotRunning => Localizer.T("Settings.DoWriteModuleNotRunning"),
+            IoOutputWriteFailure.ChannelMissing => Localizer.T("Settings.DoWriteChannelMissing"),
+            IoOutputWriteFailure.NotDo => Localizer.T("Settings.DoWriteNotDo"),
+            IoOutputWriteFailure.ModuleOffline => Localizer.T("Settings.DoWriteModuleOffline"),
+            _ when !string.IsNullOrWhiteSpace(detail) => string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Settings.DoWriteFailedDetail"), detail),
+            _ => Localizer.T("Settings.DoWriteFailed"),
+        };
     }
 
     // ── 攝影機乾接點（ONVIF）──────────────────────────────────────────────

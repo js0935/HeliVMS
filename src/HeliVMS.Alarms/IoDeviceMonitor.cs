@@ -146,6 +146,9 @@ public sealed class IoDeviceMonitor : IDisposable
         return await WriteOutputAsync(ch, on, ct).ConfigureAwait(false);
     }
 
+    /// <summary>最近一次 DO 寫出失敗的原因（成功後清空）；設定頁顯示用。</summary>
+    public string? LastWriteError { get; private set; }
+
     /// <summary>直接對某 DO 通道寫出（<paramref name="on"/> 是邏輯值：true＝閉合／通電）。</summary>
     public async Task<bool> WriteOutputAsync(IoChannel doChannel, bool on, CancellationToken ct = default)
     {
@@ -155,11 +158,14 @@ public sealed class IoDeviceMonitor : IDisposable
             // 換算只在這裡做；規則引擎、設定頁與 ModbusIoOutputWriter 一律傳邏輯值，
             // 否則常閉輸出會寫成相反狀態（操作員按 ON，現場繼電器卻放開）且沒有任何錯誤。
             var coilOn = doChannel.Polarity ? !on : on;
-            return await _client.WriteSingleCoilAsync(
+            var ok = await _client.WriteSingleCoilAsync(
                 (byte)_device.UnitId, (ushort)doChannel.IoIndex, coilOn, ct).ConfigureAwait(false);
+            LastWriteError = ok ? null : "Modbus FC05 回應與請求不一致（address／value echo 不符）。";
+            return ok;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            LastWriteError = ex.Message;
             return false;
         }
     }

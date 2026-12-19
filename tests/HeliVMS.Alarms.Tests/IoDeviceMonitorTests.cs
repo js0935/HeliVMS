@@ -234,6 +234,19 @@ public class IoDeviceMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task DO寫出失敗會保留最後錯誤原因()
+    {
+        var devId = _io.AddDevice("離線模組", "127.0.0.1");
+        var doId = _io.AddChannel(devId, "DO", 0, "警報燈");
+        var monitor = new IoDeviceMonitor(_io.GetDevice(devId)!, _io, _events, client: new ThrowingModbusClient());
+        monitor.RefreshChannels();
+
+        Assert.False(await monitor.WriteOutputByChannelAsync(doId, on: true));
+        Assert.False(string.IsNullOrWhiteSpace(monitor.LastWriteError));
+        monitor.Dispose();
+    }
+
+    [Fact]
     public async Task WriteOutputByChannelAsync_ControlsDoOnly()
     {
         var devId = _io.AddDevice("門禁模組", "127.0.0.1");

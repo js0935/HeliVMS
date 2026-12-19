@@ -353,12 +353,15 @@ public sealed class SettingsIoModuleContractTests
         var doWrite = SourceContract.BodyOf(code, "OnIoDoWriteClicked");
         Assert.Contains("WriteOutputAsync(", doWrite);
         Assert.Contains("DiagnoseOutputFailure(", doWrite);
+        Assert.Contains("LastOutputError(", doWrite);
+        Assert.Contains("Settings.DoWriteFailedDetail", doWrite);
 
         var keys = new[]
         {
             "Settings.DoWriteModuleMissing", "Settings.DoWriteModuleDisabled",
             "Settings.DoWriteModuleNotRunning", "Settings.DoWriteChannelMissing",
             "Settings.DoWriteNotDo", "Settings.DoWriteModuleOffline",
+            "Settings.DoWriteFailedDetail",
         };
         foreach (var key in keys)
         {
@@ -371,6 +374,7 @@ public sealed class SettingsIoModuleContractTests
 
         var host = SourceContract.Read("src/HeliVMS.App/Services/IoMonitorHost.cs");
         Assert.Contains("DiagnoseOutputFailure(", host);
+        Assert.Contains("LastOutputError(", host);
         Assert.Contains("LastPollSucceeded", host);
         foreach (var failure in new[]
                  {

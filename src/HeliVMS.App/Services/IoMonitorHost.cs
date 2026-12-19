@@ -193,6 +193,17 @@ public sealed class IoMonitorHost : IDisposable
         return await monitor.WriteOutputByChannelAsync(channelId, on).ConfigureAwait(false);
     }
 
+    /// <summary>最近一次 DO 寫出失敗的詳細原因（無錯誤回 null）。</summary>
+    public string? LastOutputError(int deviceId)
+    {
+        lock (_gate)
+        {
+            return !_disposed && _monitors.TryGetValue(deviceId, out var monitor)
+                ? monitor.LastWriteError
+                : null;
+        }
+    }
+
     /// <summary>
     /// 診斷最近一次 DO 寫出失敗的原因：把「模組停用／監視未啟動／通道不是 DO／模組離線」
     /// 分開，避免操作員只看到一句合併訊息而無從查起。
