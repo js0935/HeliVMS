@@ -227,6 +227,7 @@ public sealed class RuleEvaluator
     private readonly List<(AiRuleRecord Rule, RuleExpressionNode Expr)> _rules = new();
     private readonly List<AlarmEventRecord> _buffer = new();
     private readonly Dictionary<(int RuleId, int ChannelId), RuleAlarmState> _alarms = new();
+    private readonly object _gate = new();
     private readonly TimeSpan _bufferSpan;
 
     public RuleEvaluator(IEnumerable<AiRuleRecord> enabledRules, TimeSpan? bufferSpan = null)
@@ -260,80 +261,132 @@ public sealed class RuleEvaluator
     }
 
     /// <summary>目前緩衝事件數（供測試／診斷）。</summary>
-    public int BufferCount => _buffer.Count;
+    public int BufferCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _buffer.Count;
+            }
+        }
+    }
 
     /// <summary>目前鎖存中的規則數（供測試／診斷）。</summary>
-    public int ActiveAlarmCount => _alarms.Count;
+    public int ActiveAlarmCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _alarms.Count;
+            }
+        }
+    }
 
     public void Reset()
     {
-        _buffer.Clear();
-        _alarms.Clear();
+        lock (_gate)
+        {
+            _buffer.Clear();
+            _alarms.Clear();
+        }
     }
 
     /// <summary>清掉所有已到期的鎖存狀態（事件時刻或牆鐘皆可傳入）。</summary>
     public void AutoReset(DateTime nowUtc)
     {
-        if (_alarms.Count == 0)
+        lock (_gate)
         {
-            return;
-        }
+            if (_alarms.Count == 0)
+            {
+                return;
+            }
 
-        var expired = _alarms
-            .Where(pair => nowUtc >= pair.Value.ResetAtUtc)
-            .Select(pair => pair.Key)
-            .ToList();
-        foreach (var key in expired)
-        {
-            _alarms.Remove(key);
+            var expired = _alarms
+                .Where(pair => nowUtc >= pair.Value.ResetAtUtc)
+                .Select(pair => pair.Key)
+                .ToList();
+            foreach (var key in expired)
+            {
+                _alarms.Remove(key);
+            }
         }
     }
 
     /// <summary>手動確認（對應 QCV8001 的 Reset 按鈕）：提前解除該規則在該頻道的鎖存。</summary>
-    public bool Acknowledge(int ruleId, int channelId) => _alarms.Remove((ruleId, channelId));
+    public bool Acknowledge(int ruleId, int channelId)
+    {
+        lock (_gate)
+        {
+            return _alarms.Remove((ruleId, channelId));
+        }
+    }
 
     /// <summary>手動確認整條規則（所有頻道）；回傳清除的鎖存筆數。</summary>
     public int AcknowledgeRule(int ruleId)
     {
-        var keys = _alarms.Keys.Where(key => key.RuleId == ruleId).ToList();
-        foreach (var key in keys)
+        lock (_gate)
         {
-            _alarms.Remove(key);
-        }
+            var keys = _alarms.Keys.Where(key => key.RuleId == ruleId).ToList();
+            foreach (var key in keys)
+            {
+                _alarms.Remove(key);
+            }
 
-        return keys.Count;
+            return keys.Count;
+        }
     }
 
     /// <summary>手動確認全部規則；回傳清除的鎖存筆數。</summary>
     public int AcknowledgeAll()
     {
-        var count = _alarms.Count;
-        _alarms.Clear();
-        return count;
+        lock (_gate)
+        {
+            var count = _alarms.Count;
+            _alarms.Clear();
+            return count;
+        }
     }
 
     /// <summary>目前鎖存中的規則彙總（規則 Id → 鎖存中的頻道數）；到期狀態不算。</summary>
     public IReadOnlyDictionary<int, int> ActiveCountsByRule(DateTime nowUtc)
     {
-        var counts = new Dictionary<int, int>();
-        foreach (var pair in _alarms)
+        lock (_gate)
         {
-            if (!pair.Value.IsActiveAt(nowUtc))
+            var counts = new Dictionary<int, int>();
+            foreach (var pair in _alarms)
             {
-                continue;
+                if (!pair.Value.IsActiveAt(nowUtc))
+                {
+                    continue;
+                }
+
+                counts[pair.Key.RuleId] = counts.GetValueOrDefault(pair.Key.RuleId) + 1;
             }
 
-            counts[pair.Key.RuleId] = counts.GetValueOrDefault(pair.Key.RuleId) + 1;
+            return counts;
         }
-
-        return counts;
     }
 
     /// <summary>查詢某條規則在該頻道此刻是否鎖存中。</summary>
-    public bool IsLatched(int ruleId, int channelId, DateTime nowUtc) =>
-        _alarms.TryGetValue((ruleId, channelId), out var state) && state.IsActiveAt(nowUtc);
+    public bool IsLatched(int ruleId, int channelId, DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            return _alarms.TryGetValue((ruleId, channelId), out var state) && state.IsActiveAt(nowUtc);
+        }
+    }
 
     public IReadOnlyList<RuleMatch> Feed(AlarmEventRecord evt)
+    {
+        lock (_gate)
+        {
+            return FeedLocked(evt);
+        }
+    }
+
+    private IReadOnlyList<RuleMatch> FeedLocked(AlarmEventRecord evt)
     {
         Prune(evt.StartUtc);
         AutoReset(evt.StartUtc);

@@ -96,6 +96,21 @@ public sealed class IoRuleEditorContractTests
     }
 
     [Fact]
+    public void 事件求值器的饋入與確認共用同一把鎖()
+    {
+        var source = SourceContract.Read("src/HeliVMS.Alarms/RuleEngine.cs");
+        foreach (var method in new[]
+                 {
+                     "Feed", "AcknowledgeAll", "AcknowledgeRule", "Acknowledge",
+                     "Reset", "ActiveCountsByRule", "IsLatched",
+                 })
+        {
+            var body = SourceContract.BodyOf(source, method);
+            Assert.Contains("lock (_gate)", body);
+        }
+    }
+
+    [Fact]
     public void 能力提示不把已支援的排程與ResetTime列為未支援()
     {
         foreach (var lang in I18n.Languages)
