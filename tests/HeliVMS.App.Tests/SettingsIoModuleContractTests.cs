@@ -347,6 +347,44 @@ public sealed class SettingsIoModuleContractTests
     }
 
     [Fact]
+    public void DO寫出失敗會依原因顯示可辨識的訊息()
+    {
+        var code = SourceContract.Read(Code);
+        var doWrite = SourceContract.BodyOf(code, "OnIoDoWriteClicked");
+        Assert.Contains("WriteOutputAsync(", doWrite);
+        Assert.Contains("DiagnoseOutputFailure(", doWrite);
+
+        var keys = new[]
+        {
+            "Settings.DoWriteModuleMissing", "Settings.DoWriteModuleDisabled",
+            "Settings.DoWriteModuleNotRunning", "Settings.DoWriteChannelMissing",
+            "Settings.DoWriteNotDo", "Settings.DoWriteModuleOffline",
+        };
+        foreach (var key in keys)
+        {
+            Assert.Contains(key, doWrite);
+            foreach (var lang in I18n.Languages)
+            {
+                Assert.NotEqual(key, I18n.Get(lang, key));
+            }
+        }
+
+        var host = SourceContract.Read("src/HeliVMS.App/Services/IoMonitorHost.cs");
+        Assert.Contains("DiagnoseOutputFailure(", host);
+        Assert.Contains("LastPollSucceeded", host);
+        foreach (var failure in new[]
+                 {
+                     "IoOutputWriteFailure.ModuleMissing", "IoOutputWriteFailure.ModuleDisabled",
+                     "IoOutputWriteFailure.ModuleNotRunning", "IoOutputWriteFailure.ChannelMissing",
+                     "IoOutputWriteFailure.NotDo", "IoOutputWriteFailure.ModuleOffline",
+                     "IoOutputWriteFailure.WriteFailed",
+                 })
+        {
+            Assert.Contains(failure, host);
+        }
+    }
+
+    [Fact]
     public void 新增IO模組表單有帳號密碼欄且必填()
     {
         var xaml = SourceContract.Read(Xaml);

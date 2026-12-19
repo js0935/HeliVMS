@@ -4142,7 +4142,16 @@ public partial class SettingsWindow : Window
         var ok = await _ioHost.WriteOutputAsync(ch.DeviceId, ch.Id, on);
         IoDoStatusText.Text = ok
             ? string.Format(Localizer.T("Settings.DoSet"), ch.Id, on ? "ON" : "OFF")
-            : Localizer.T("Settings.DoWriteFailed");
+            : _ioHost.DiagnoseOutputFailure(ch.DeviceId, ch.Id) switch
+            {
+                IoOutputWriteFailure.ModuleMissing => Localizer.T("Settings.DoWriteModuleMissing"),
+                IoOutputWriteFailure.ModuleDisabled => Localizer.T("Settings.DoWriteModuleDisabled"),
+                IoOutputWriteFailure.ModuleNotRunning => Localizer.T("Settings.DoWriteModuleNotRunning"),
+                IoOutputWriteFailure.ChannelMissing => Localizer.T("Settings.DoWriteChannelMissing"),
+                IoOutputWriteFailure.NotDo => Localizer.T("Settings.DoWriteNotDo"),
+                IoOutputWriteFailure.ModuleOffline => Localizer.T("Settings.DoWriteModuleOffline"),
+                _ => Localizer.T("Settings.DoWriteFailed"),
+            };
     }
 
     // ── 攝影機乾接點（ONVIF）──────────────────────────────────────────────

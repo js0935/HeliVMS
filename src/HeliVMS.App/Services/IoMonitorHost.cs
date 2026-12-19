@@ -4,6 +4,19 @@ using HeliVMS.Storage;
 
 namespace HeliVMS.App.Services;
 
+/// <summary>Modbus DO 寫出失敗的原因（設定中心 ON/OFF 測試顯示用）。</summary>
+public enum IoOutputWriteFailure
+{
+    None,
+    ModuleMissing,
+    ModuleDisabled,
+    ModuleNotRunning,
+    ChannelMissing,
+    NotDo,
+    ModuleOffline,
+    WriteFailed,
+}
+
 /// <summary>
 /// M40：警報 IO（§16.2）服務宿主——替每個啟用中的 io_devices 建立一個
 /// <see cref="IoDeviceMonitor"/> 並承接其 io_input 事件（可接通知平面）；
@@ -178,6 +191,55 @@ public sealed class IoMonitorHost : IDisposable
         }
 
         return await monitor.WriteOutputByChannelAsync(channelId, on).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 診斷最近一次 DO 寫出失敗的原因：把「模組停用／監視未啟動／通道不是 DO／模組離線」
+    /// 分開，避免操作員只看到一句合併訊息而無從查起。
+    /// </summary>
+    public IoOutputWriteFailure DiagnoseOutputFailure(int deviceId, int channelId)
+    {
+        if (_disposed)
+        {
+            return IoOutputWriteFailure.ModuleNotRunning;
+        }
+
+        var device = _io.GetDevice(deviceId);
+        if (device is null)
+        {
+            return IoOutputWriteFailure.ModuleMissing;
+        }
+
+        if (!device.Enabled)
+        {
+            return IoOutputWriteFailure.ModuleDisabled;
+        }
+
+        IoDeviceMonitor? monitor;
+        lock (_gate)
+        {
+            _monitors.TryGetValue(deviceId, out monitor);
+        }
+
+        if (monitor is null)
+        {
+            return IoOutputWriteFailure.ModuleNotRunning;
+        }
+
+        var channel = _io.GetChannel(channelId);
+        if (channel is null)
+        {
+            return IoOutputWriteFailure.ChannelMissing;
+        }
+
+        if (channel.Direction != "DO")
+        {
+            return IoOutputWriteFailure.NotDo;
+        }
+
+        return monitor.LastPollSucceeded
+            ? IoOutputWriteFailure.WriteFailed
+            : IoOutputWriteFailure.ModuleOffline;
     }
 
     /// <summary>
