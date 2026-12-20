@@ -1073,3 +1073,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 設定中心有兩個下拉、載入抑制回寫、寫兩個鍵 | `設定中心可設監看解碼上限` |
 | 監看牆把上限交給 `LiveWallBudget` | `監看牆會套用設定好的解碼上限` |
 | 三語字串齊備 | `監看解碼上限三語字串齊備`、`WpfI18nContractTests` |
+
+## 24. 監看牆桌布（事實→設計→守門，2026-12-19）
+
+### 24.1 事實
+
+- QCV8001（QC_Live）全螢幕監看牆有「每螢幕桌布」；HeliVMS 監看區 `MonitorArea` 的底色
+  固定是 `#06090F`，全 repo 沒有桌布／Wallpaper 相關程式碼。
+- 監看區是 `Border` ＋ `UniformGrid CellGrid`：每格自帶不透明底色（`BrCellBg`），
+  所以只要把桌布鋪在 `MonitorArea` 背景，有畫面的格子與空格都會蓋住它——
+  要讓桌布透出來，只能透在「格子以外的邊距」或把格子改成半透明（會動到既有畫面外觀）。
+
+### 24.2 設計（最小可用版，決策紀錄）
+
+1. **單一圖檔、鋪在監看區背景。** 設定鍵 `wall.wallpaper`（圖檔路徑，空＝預設深色底）；
+   `MainWindow.ApplyWallWallpaper()` 讀鍵 → `WallWallpaper.Resolve` → 載成凍結的
+   `BitmapImage` → `ImageBrush{Stretch=UniformToFill}` 設給 `MonitorArea.Background`。
+   不改任何一格的控制項樹，既有畫面外觀零變化。
+2. **壞掉就退回深色底。** 沒設定、檔案不在、副檔名不是 PNG/JPG/JPEG/BMP/GIF/TIF/TIFF、
+   路徑非法或載入擲例外，一律回到 `#06090F`——桌布是裝飾，不該讓監看牆開不起來。
+3. **設定中心入口。** 「解碼」卡下方新增 `WallWallpaperLabel`／`WallWallpaperBox`（路徑）／
+   `WallWallpaperBrowseButton`（`OpenFileDialog`）／`WallWallpaperClearButton`（清除）／
+   `WallWallpaperHintText`；`ReloadWallWallpaper` 載入時填字並以 `_suppressWallWallpaper`
+   抑制回寫，`OnWallWallpaperChanged` → `SaveWallWallpaper` 寫設定並立刻呼叫
+   `MainWindow.ApplyWallWallpaper()`（不必重開程式）。
+4. **啟動時套用。** `MainWindow` 讀完設定（`monitor.show_status`、OSD、快速列…那一段）
+   之後呼叫一次 `ApplyWallWallpaper()`。
+5. **三語**：`Settings.WallWallpaper`／`WallWallpaperHint`／`WallWallpaperBrowse`／
+   `WallWallpaperClear`／`WallWallpaperFileFilter`。
+6. **範圍**：本版只套主視窗監看區；鏡像牆（多螢幕）沿用各自的深色底，不在此版。
+   每螢幕各自一張桌布（真「每螢幕」）留待有實際需求再擴充（需要每螢幕設定鍵與鏡像牆套用）。
+
+### 24.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 空白／不存在／非圖檔一律沒有桌布，存在的圖檔正規化成絕對路徑 | `空白設定沒有桌布`、`存在的圖檔會被正規化成絕對路徑`、`不存在的檔案或不是圖檔一律沒有桌布` |
+| 設定中心有路徑欄與選擇／清除鈕、寫 `wall.wallpaper` 並立刻通知主視窗 | `設定中心可選監看牆桌布` |
+| 主視窗鋪在監看區背景、壞掉退回深色底、啟動時套用 | `主視窗把桌布鋪在監看區背景並在壞掉時退回深色底` |
+| 三語字串齊備 | `監看牆桌布三語字串齊備`、`WpfI18nContractTests` |

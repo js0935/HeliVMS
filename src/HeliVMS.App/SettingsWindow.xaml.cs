@@ -56,6 +56,9 @@ public partial class SettingsWindow : Window
     /// <summary>ReloadLiveDecodeLimits 的程序化選取不得回寫設定（同 <see cref="_suppressHwAccelChanged"/>）。</summary>
     private bool _suppressLiveLimitChanged;
 
+    /// <summary>ReloadWallWallpaper 的程式化填字不得回寫設定（同 <see cref="_suppressHwAccelChanged"/>）。</summary>
+    private bool _suppressWallWallpaper;
+
     /// <summary>
     /// IO 頁即時狀態的更新節拍（1 秒）。接點的「開／關」與模組的「連線」是操作員加了模組之後
     /// 第一個想看的東西——參考機的 IO 頁就有。只在 IO 頁可見時做事（見 <see cref="OnIoStateTimerTick"/>）。
@@ -337,6 +340,7 @@ public partial class SettingsWindow : Window
         OskToggleCheck.IsChecked = Osk.Enabled;
         ReloadHwAccel();
         ReloadLiveDecodeLimits();
+        ReloadWallWallpaper();
         ApplyI18n();
         ReloadIoRuleChoices();
         RefreshIoRules();
@@ -526,6 +530,10 @@ public partial class SettingsWindow : Window
         LiveMaxWidthHintText.Text = Localizer.T("Settings.LiveMaxWidthHint");
         LiveMaxFpsLabel.Text = Localizer.T("Settings.LiveMaxFps");
         LiveMaxFpsHintText.Text = Localizer.T("Settings.LiveMaxFpsHint");
+        WallWallpaperLabel.Text = Localizer.T("Settings.WallWallpaper");
+        WallWallpaperHintText.Text = Localizer.T("Settings.WallWallpaperHint");
+        WallWallpaperBrowseButton.Content = Localizer.T("Settings.WallWallpaperBrowse");
+        WallWallpaperClearButton.Content = Localizer.T("Settings.WallWallpaperClear");
 
         // 網路
         WebSectionTitle.Text = Localizer.T("Settings.WebSectionTitle");
@@ -1270,6 +1278,73 @@ public partial class SettingsWindow : Window
         {
             _settings.Set(LiveMaxFpsKey, fpsTag);
         }
+    }
+
+    /// <summary>
+    /// 載入監看牆桌布設定（<c>wall.wallpaper</c>）：空＝預設深色底。
+    /// </summary>
+    /// <remarks>
+    /// 填字會觸發 <see cref="OnWallWallpaperChanged"/>，程序化填字要抑制回寫，
+    /// 否則每次打開設定中心都會多一輪 settings.set 稽核（與 <see cref="OnHwAccelChanged"/> 同一個坑）。
+    /// </remarks>
+    private void ReloadWallWallpaper()
+    {
+        _suppressWallWallpaper = true;
+        try
+        {
+            WallWallpaperBox.Text = _settings.Get(HeliVMS.Shared.WallWallpaper.SettingKey) ?? string.Empty;
+        }
+        finally
+        {
+            _suppressWallWallpaper = false;
+        }
+    }
+
+    private void OnWallWallpaperChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressWallWallpaper || !IsLoaded)
+        {
+            return;
+        }
+
+        SaveWallWallpaper();
+    }
+
+    /// <summary>把桌布路徑寫進設定並立刻套到監看牆（不必重開程式）。</summary>
+    private void SaveWallWallpaper()
+    {
+        _settings.Set(HeliVMS.Shared.WallWallpaper.SettingKey, WallWallpaperBox.Text.Trim());
+        if (Application.Current?.MainWindow is MainWindow mw)
+        {
+            mw.ApplyWallWallpaper();
+        }
+    }
+
+    private void OnWallWallpaperBrowseClicked(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = Localizer.T("Settings.WallWallpaper"),
+            Filter = Localizer.T("Settings.WallWallpaperFileFilter"),
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        WallWallpaperBox.Text = dialog.FileName;
+    }
+
+    private void OnWallWallpaperClearClicked(object sender, RoutedEventArgs e)
+    {
+        // 已經是空的時候不要再寫一次設定（避免無意義的 settings.set 稽核列）。
+        if (WallWallpaperBox.Text.Length == 0)
+        {
+            return;
+        }
+
+        WallWallpaperBox.Text = string.Empty;
     }
 
     private void OnLangChanged(object sender, SelectionChangedEventArgs e)

@@ -1057,6 +1057,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _alarmPopupSeconds = Math.Clamp(
             (int)Math.Round(settings.GetDoubleOrDefault(AlarmPopupSecondsKey, 10)), 3, 60);
 
+        // 監看牆桌布（wall.wallpaper）：沒設定或檔案不在就維持原本的深色底。
+        ApplyWallWallpaper();
+
         // 格子在 ApplyLayoutPreference 內就已先建好（那時還讀不到設定），把勾選狀態補正，
         // 否則上次開著的人這次開起來選單會顯示成未勾選，與實際顯示不一致。
         foreach (var item in _cellStatusMenuItems)
@@ -2677,6 +2680,50 @@ public partial class MainWindow : Window, IWallDisplayOptions
         for (var i = 0; i < MaxCells; i++)
         {
             ApplyCellOsdTime(i);
+        }
+    }
+
+    /// <summary>
+    /// 監看牆桌布（QCV8001 每螢幕桌布）：<c>wall.wallpaper</c> 指向的圖檔鋪在監看區底層。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 圖鋪在 <see cref="MonitorArea"/> 的背景（不是格子上）：有畫面的格子仍被畫面蓋住，
+    /// 只有空格與格間邊距透出桌布——那正是桌布要的效果，也不需要動任何一格的控制項樹。
+    /// </para>
+    /// <para>
+    /// 沒設定、檔案不在、格式不認得或載入失敗一律退回原本的深色底（<c>#06090F</c>），
+    /// 不報錯、不留半套狀態：桌布是裝飾，壞掉不該讓監看牆開不起來。
+    /// 設定中心改完會立刻呼叫這裡，不必重開程式。
+    /// </para>
+    /// </remarks>
+    internal void ApplyWallWallpaper()
+    {
+        if (MonitorArea is null || _store is null)
+        {
+            return;
+        }
+
+        var path = WallWallpaper.Resolve(new SettingsRepository(_store).Get(WallWallpaper.SettingKey));
+        if (path is null)
+        {
+            MonitorArea.Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));
+            return;
+        }
+
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.UriSource = new Uri(path, UriKind.Absolute);
+            bitmap.EndInit();
+            bitmap.Freeze();
+            MonitorArea.Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+        }
+        catch (Exception)
+        {
+            MonitorArea.Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));
         }
     }
 

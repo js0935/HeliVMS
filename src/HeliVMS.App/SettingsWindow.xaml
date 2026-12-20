@@ -252,6 +252,31 @@
                                            Margin="0,8,0,0" Text=""/>
                             </StackPanel>
                         </Grid>
+                        <!-- Wall wallpaper behind the monitor wall (wall.wallpaper); empty = default dark background. -->
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" x:Name="WallWallpaperLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <StackPanel Grid.Column="1">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox x:Name="WallWallpaperBox" AutomationProperties.AutomationId="WallWallpaperBox"
+                                             Width="260" Foreground="Black" TextChanged="OnWallWallpaperChanged"/>
+                                    <Button x:Name="WallWallpaperBrowseButton" Content="" Margin="8,0,0,0"
+                                            AutomationProperties.AutomationId="WallWallpaperBrowseButton"
+                                            Click="OnWallWallpaperBrowseClicked"/>
+                                    <Button x:Name="WallWallpaperClearButton" Content="" Margin="8,0,0,0"
+                                            AutomationProperties.AutomationId="WallWallpaperClearButton"
+                                            Click="OnWallWallpaperClearClicked"/>
+                                </StackPanel>
+                                <TextBlock x:Name="WallWallpaperHintText" AutomationProperties.AutomationId="WallWallpaperHintText"
+                                           Style="{StaticResource Set.Hint}" TextWrapping="Wrap"
+                                           Margin="0,8,0,0" Text=""/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Border>
 

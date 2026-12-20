@@ -1,0 +1,83 @@
+using HeliVMS.Storage;
+
+namespace HeliVMS.App.Tests;
+
+/// <summary>
+/// 監看牆桌布的契約：設定中心有路徑欄與選擇／清除鈕、寫 <c>wall.wallpaper</c> 並立刻通知主視窗、
+/// 主視窗把它鋪在 <c>MonitorArea</c> 背景（檔案不在或載入失敗退回深色底）。
+/// </summary>
+public sealed class WallWallpaperContractTests
+{
+    private const string SettingsXaml = "src/HeliVMS.App/SettingsWindow.xaml";
+    private const string SettingsCode = "src/HeliVMS.App/SettingsWindow.xaml.cs";
+    private const string Main = "src/HeliVMS.App/MainWindow.xaml.cs";
+
+    [Fact]
+    public void 設定中心可選監看牆桌布()
+    {
+        var xaml = SourceContract.Read(SettingsXaml);
+        foreach (var name in new[]
+                 {
+                     "WallWallpaperLabel", "WallWallpaperBox", "WallWallpaperBrowseButton",
+                     "WallWallpaperClearButton", "WallWallpaperHintText",
+                 })
+        {
+            Assert.Contains($"x:Name=\"{name}\"", xaml);
+        }
+
+        var code = SourceContract.Read(SettingsCode);
+
+        var reload = SourceContract.BodyOf(code, "ReloadWallWallpaper");
+        Assert.Contains("_suppressWallWallpaper = true;", reload);
+        Assert.Contains("WallWallpaper.SettingKey", reload);
+
+        var save = SourceContract.BodyOf(code, "SaveWallWallpaper");
+        Assert.Contains("WallWallpaper.SettingKey", save);
+        Assert.Contains("mw.ApplyWallWallpaper()", save);
+
+        var changed = SourceContract.BodyOf(code, "OnWallWallpaperChanged");
+        Assert.Contains("_suppressWallWallpaper || !IsLoaded", changed);
+        Assert.Contains("SaveWallWallpaper();", changed);
+
+        Assert.Contains("ReloadWallWallpaper();", code);
+        Assert.Contains("OpenFileDialog", SourceContract.BodyOf(code, "OnWallWallpaperBrowseClicked"));
+        Assert.Contains("WallWallpaperBox.Text = string.Empty;", SourceContract.BodyOf(code, "OnWallWallpaperClearClicked"));
+
+        var apply = SourceContract.BodyOf(code, "ApplyI18n");
+        Assert.Contains("Settings.WallWallpaper", apply);
+        Assert.Contains("Settings.WallWallpaperBrowse", apply);
+    }
+
+    [Fact]
+    public void 主視窗把桌布鋪在監看區背景並在壞掉時退回深色底()
+    {
+        var main = SourceContract.Read(Main);
+
+        var apply = SourceContract.BodyOf(main, "ApplyWallWallpaper");
+        Assert.Contains("WallWallpaper.Resolve(", apply);
+        Assert.Contains("WallWallpaper.SettingKey", apply);
+        Assert.Contains("MonitorArea.Background = new ImageBrush(bitmap)", apply);
+        Assert.Contains("Stretch = Stretch.UniformToFill", apply);
+        // 沒設定／載入失敗都要回到原本的深色底，不能留著上一張桌布。
+        Assert.Contains("MonitorArea.Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));", apply);
+
+        Assert.Contains("ApplyWallWallpaper();", main);
+    }
+
+    [Fact]
+    public void 監看牆桌布三語字串齊備()
+    {
+        foreach (var key in new[]
+                 {
+                     "Settings.WallWallpaper", "Settings.WallWallpaperHint",
+                     "Settings.WallWallpaperBrowse", "Settings.WallWallpaperClear",
+                     "Settings.WallWallpaperFileFilter",
+                 })
+        {
+            foreach (var lang in I18n.Languages)
+            {
+                Assert.NotEqual(key, I18n.Get(lang, key));
+            }
+        }
+    }
+}
