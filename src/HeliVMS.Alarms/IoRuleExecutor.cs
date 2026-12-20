@@ -33,14 +33,14 @@ public sealed class IoRuleExecutor
     private readonly AlarmEventRepository _events;
     private readonly Func<IIoOutputWriter> _writer;
     private readonly TimeProvider _clock;
-    private readonly IoSopRepository? _sops;
-    private readonly NotificationService? _notifications;
+    private IoSopRepository? _sops;
+    private NotificationService? _notifications;
     private readonly Action<long, int>? _scheduleOutputReset;
     private readonly Func<long, bool>? _toggleOutputState;
-    private readonly Func<AlarmEventRecord, Task>? _routeAlarm;
-    private readonly IoRuleHostActionHandler? _hostAction;
-    private readonly Action<string>? _log;
-    private readonly Func<int>? _acknowledgeAlarms;
+    private Func<AlarmEventRecord, Task>? _routeAlarm;
+    private IoRuleHostActionHandler? _hostAction;
+    private Action<string>? _log;
+    private Func<int>? _acknowledgeAlarms;
     private readonly Dictionary<long, bool> _fallbackOutputState = new();
     private readonly object _fallbackGate = new();
 
@@ -64,6 +64,23 @@ public sealed class IoRuleExecutor
         _notifications = notifications;
         _scheduleOutputReset = scheduleOutputReset;
         _toggleOutputState = toggleOutputState;
+        _routeAlarm = routeAlarm;
+        _hostAction = hostAction;
+        _log = log;
+        _acknowledgeAlarms = acknowledgeAlarms;
+    }
+
+    /// <summary>補上動作整合（給先建立宿主、後注入整合的模擬視窗使用）。</summary>
+    public void Configure(
+        IoSopRepository? sops,
+        NotificationService? notifications,
+        Func<AlarmEventRecord, Task>? routeAlarm,
+        IoRuleHostActionHandler? hostAction,
+        Action<string>? log,
+        Func<int>? acknowledgeAlarms)
+    {
+        _sops = sops;
+        _notifications = notifications;
         _routeAlarm = routeAlarm;
         _hostAction = hostAction;
         _log = log;

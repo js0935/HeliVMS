@@ -71,6 +71,16 @@ public sealed class IoRuleHost
             acknowledgeAlarms: acknowledgeAlarms);
     }
 
+    /// <summary>補上動作整合（給先建立宿主、後注入整合的模擬視窗使用）。</summary>
+    public void ConfigureIntegrations(
+        IoSopRepository? sops,
+        NotificationService? notifications,
+        Func<AlarmEventRecord, Task>? routeAlarm,
+        IoRuleHostActionHandler? hostAction,
+        Action<string>? log,
+        Func<int>? acknowledgeAlarms)
+        => _executor.Configure(sops, notifications, routeAlarm, hostAction, log, acknowledgeAlarms);
+
     /// <summary>設定變更後重建引擎（埠／規則重載；引擎狀態歸零，等同重新上電）。</summary>
     public void Reload()
     {

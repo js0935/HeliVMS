@@ -34,7 +34,15 @@ public partial class IoWindow : Window
     private readonly ObservableCollection<RuleRow> _ruleRows = new();
     private int _triggerCount;
 
-    public IoWindow(SqliteStore store, IIoOutputWriter? modbusWriter = null)
+    public IoWindow(
+        SqliteStore store,
+        IIoOutputWriter? modbusWriter = null,
+        IoSopRepository? sops = null,
+        NotificationService? notifications = null,
+        Func<AlarmEventRecord, Task>? routeAlarm = null,
+        IoRuleHostActionHandler? hostAction = null,
+        Func<int>? acknowledgeAlarms = null,
+        Action<string>? log = null)
     {
         _ports = new IoPortRepository(store);
         _rules = new IoRuleRepository(store);
@@ -54,6 +62,7 @@ public partial class IoWindow : Window
             ? onvif
             : new RoutingIoOutputWriter(_ports, onvif, modbusWriter);
         _host = new IoRuleHost(_ports, _rules, new AlarmEventRepository(store), _outputWriter);
+        _host.ConfigureIntegrations(sops, notifications, routeAlarm, hostAction, log, acknowledgeAlarms);
         InitializeComponent();
         ApplyI18n();
 

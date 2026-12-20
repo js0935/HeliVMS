@@ -44,6 +44,25 @@ public sealed class IoRuleHostWiringContractTests
     }
 
     [Fact]
+    public void IO測試視窗也接上新動作整合()
+    {
+        var ioWindow = SourceContract.Read(IoWindow);
+        Assert.Contains("_host = new IoRuleHost(_ports, _rules, new AlarmEventRepository(store), _outputWriter)", ioWindow);
+        Assert.Contains("_host.ConfigureIntegrations(sops, notifications, routeAlarm, hostAction, log, acknowledgeAlarms)", ioWindow);
+
+        var main = SourceContract.Read(Main);
+        var open = SourceContract.BodyOf(main, "OpenIoWindow");
+        Assert.Contains("new IoSopRepository(_store!)", open);
+        Assert.Contains("_notify", open);
+        Assert.Contains("RouteIoRuleAlarmAsync", open);
+        Assert.Contains("OnIoRuleHostActionAsync", open);
+        Assert.Contains("AcknowledgeAllAlarms", open);
+
+        Assert.Contains("ConfigureIntegrations(", SourceContract.Read("src/HeliVMS.Alarms/IoRuleHost.cs"));
+        Assert.Contains("public void Configure(", SourceContract.Read(Executor));
+    }
+
+    [Fact]
     public void 實體復歸按鈕可確認警報並清除事件規則鎖存()
     {
         var main = SourceContract.Read(Main);
