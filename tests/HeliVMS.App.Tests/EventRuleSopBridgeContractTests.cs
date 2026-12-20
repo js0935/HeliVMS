@@ -66,6 +66,21 @@ public sealed class EventRuleSopBridgeContractTests
     }
 
     [Fact]
+    public void 動作群組清單在重新整理時重載()
+    {
+        var code = SourceContract.Read(RulesCode);
+        var reload = SourceContract.BodyOf(code, "ReloadIoChoices");
+        Assert.Contains("ReloadDoPorts();", reload);
+        Assert.Contains("ReloadSopGroups();", reload);
+
+        var loaded = SourceContract.BodyOf(code, "OnLoaded");
+        Assert.Contains("ReloadIoChoices();", loaded);
+
+        var refresh = SourceContract.BodyOf(code, "OnRefreshClicked");
+        Assert.Contains("ReloadIoChoices();", refresh);
+    }
+
+    [Fact]
     public void 動作群組三語字串齊備()
     {
         foreach (var key in new[]

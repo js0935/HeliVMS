@@ -740,6 +740,17 @@ public partial class RulesWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Refresh();
+        ReloadIoChoices();
+    }
+
+    /// <summary>
+    /// 重載 IO 相關下拉（輸出埠、動作群組）：IO 頁在另一個視窗改完，這裡開著時清單是舊的，
+    /// 操作員按「重新整理」或把視窗重新載入就要看到新群組，不必關掉視窗重開。
+    /// </summary>
+    private void ReloadIoChoices()
+    {
+        ReloadDoPorts();
+        ReloadSopGroups();
     }
 
     private void Refresh()
@@ -1080,7 +1091,11 @@ public partial class RulesWindow : Window
         }
     }
 
-    private void OnRefreshClicked(object sender, RoutedEventArgs e) => Refresh();
+    private void OnRefreshClicked(object sender, RoutedEventArgs e)
+    {
+        Refresh();
+        ReloadIoChoices();
+    }
 
     private void OnToggleClicked(object sender, RoutedEventArgs e)
     {

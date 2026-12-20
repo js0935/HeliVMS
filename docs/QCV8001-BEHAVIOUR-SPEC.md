@@ -979,8 +979,9 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    `%TEMP%\helivms-iorules.log`）；事件頻道作為群組內未指定目標頻道步驟的預設頻道。
 4. **表單。** `RulesSimpleSopLabel`／`RulesSimpleSopCombo`（第一項「不執行」，其餘來自
    `IoSopRepository.List()`）／`RulesSimpleSopHintText`；編輯以 `TryParseSopGroup` 回填、
-   新增後歸零；三語 `Rules.SimpleSopLabel`／`SimpleSopNone`／`SimpleSopHint`／
-   `SimpleSopTip`；`Rules.SupportHint` 三語同步加「事件規則可執行動作群組（事件→IO 橋接）」。
+   新增後歸零；`OnLoaded` 與「重新整理」鈕都會走 `ReloadIoChoices()`（輸出埠＋動作群組），
+   IO 頁在另一個視窗改完不必關掉規則視窗重開；三語 `Rules.SimpleSopLabel`／`SimpleSopNone`／
+   `SimpleSopHint`／`SimpleSopTip`；`Rules.SupportHint` 三語同步加「事件規則可執行動作群組（事件→IO 橋接）」。
 
 ### 21.3 守門（突變驗證過）
 
@@ -990,4 +991,5 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 群組步驟由執行器依序執行（含延遲與預設頻道） | `執行動作群組會依序跑完步驟並套用事件頻道` |
 | 表單有動作群組欄位並回填 | `事件規則表單可選動作群組` |
 | 執行期由事件命中驅動群組 | `事件規則命中時執行所選動作群組` |
+| 動作群組下拉在載入與重新整理時重載 | `動作群組清單在重新整理時重載` |
 | 三語字串齊備 | `WpfI18nContractTests`、`動作群組三語字串齊備` |
