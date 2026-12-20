@@ -59,7 +59,7 @@
 ## 3. 現場驗證／維運（寫完程式也不能收案）
 
 > 逐步操作單與「失敗時要抓什麼」：`docs/FIELD-VERIFICATION-CHECKLISTS.md`（2-2 管理員驗證、2-3 雙螢幕拼接、
-> 1-5 音軌實聽、D-1～D-4 目視、D-5～D-7 事件規則與 IO／PTZ 實機）。QCC 跳躍定格（0-1）另見 `docs/QCC-A1-REPRO-PLAYBOOK.md`。
+> 1-5 音軌實聽、D-1～D-4 目視、D-5～D-8 事件規則與 IO／PTZ 實機）。QCC 跳躍定格（0-1）另見 `docs/QCC-A1-REPRO-PLAYBOOK.md`。
 
 | # | 項目 | 收案條件 |
 |---|---|---|
@@ -72,6 +72,7 @@
 | 7 | D-5 事件規則命中截圖與 DO 跟隨 | 依 `FIELD-VERIFICATION-CHECKLISTS.md` §8：規則命中時產生 `rule-<id>-ch<nnn>-<時間>.bmp`，跟隨模式在運動開始即 ON、結束即 OFF |
 | 8 | D-6 ADAM／CHIYU DO 實機寫出 | 依 §9：ADAM-6250 DO 位址 16～22 可寫、CHIYU CYT133SC／BF1010 走 HTTP 寫出與讀 DI、錯誤訊息保留真實原因 |
 | 9 | D-7 PTZ 巡航排程與動作序列 | 依 §10：巡航在時段內循環走預設點、手動操作會 Hold、時段外待命；IO 連動兩個 `PTZ 預設點` 動作依序等待 |
+| 10 | D-8 事件規則執行動作群組（事件→IO 橋接） | 依 §11：規則「動作」欄顯示 `sop=#N`、編輯回填、走動觸發後三步依序執行（`alarm_events` 多一筆、播音、帶畫面隔 2 秒）、改「不執行」後不再觸發 |
 
 ---
 
