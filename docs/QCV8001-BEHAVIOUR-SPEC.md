@@ -205,7 +205,8 @@ CMD_PLAYBACK_AUDIO_OPEN/CLOSE；二進位幀 /device/playback/data
 | F1 分割記憶 | **HeliVMS 既有**：`MonitorLayoutPrefs` 已記「每頁簽格數＋最後頁簽＋佈局索引」並在啟動還原（`MainWindow.ApplyLayoutPreference`）——與 QC_Live `SplitIndex` 等價，不需重做 | `src/HeliVMS.Shared/MonitorLayoutPrefs.cs`；`MainWindow` 2245 起 |
 | F2 輪巡 | **HeliVMS 已有跳台序列**（`AdvanceWallSequence`＋`WallSequenceToggle`，固定 5 秒）。本輪升級為 QC_Live 語意而非另造第二份：推進算術改走 `WallAutoScanPlanner.NextOffset`（尾頁夾住、分割量蓋滿全部頻道時不動）；開關持久化 `wall.auto_scan`、週期 `wall.auto_scan_seconds`（未設定＝5 秒＝既有節奏）。QC_Live 把 `AutoScanEnable`/`AutoScanPeriod` 記在 UsageHabit，重開不會忘——HeliVMS 原本會忘，這是本次補的缺口 | `src/HeliVMS.Shared/WallAutoScanPlanner.cs`＋`WallAutoScanPlannerTests`（7 條，含突變檢查）；`WallSequenceContractTests`（3 條） |
 
-尚未實作：F3（OSD 兩種時間模式＋字色字級）、F4（每攝影機音量）、F5（全螢幕單格自動主/子碼流）、F6（解碼策略設定化）、F7（錄影語意：`RecFileSeconds`、模式對齊、事件型別 23 種、剩餘可錄時間）、F8（回放 ±30s、事件過濾、匯出任務化）。
+F3～F8 的逐項盤點結論見 §7（F3／F4 已在本輪補齊，F5／F6／F7 多數為「HeliVMS 既有或等價物已存在」，
+F8 匯出取消/停止已補上）；本節僅留 F1／F2 的實作紀錄。
 
 ## 7. F3–F8 盤點結論（2026-11-10 自主掃描）
 
