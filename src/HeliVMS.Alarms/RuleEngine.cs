@@ -83,7 +83,8 @@ public sealed record RuleActions(
     [property: JsonPropertyName("doPortId")] long? DoPortId = null,
     [property: JsonPropertyName("doSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DoSeconds = 0,
     [property: JsonPropertyName("snapshot")] bool? Snapshot = null,
-    [property: JsonPropertyName("doMode")] string? DoMode = null)
+    [property: JsonPropertyName("doMode")] string? DoMode = null,
+    [property: JsonPropertyName("sop")] long? SopGroupId = null)
 {
     public const string DoModePulse = "pulse";
 

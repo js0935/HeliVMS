@@ -486,7 +486,9 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      確認警報（實體復歸按鈕：確認未確認事件並清除事件規則鎖存）、繼電器輸出秒數與佈局復歸秒數、
      PTZ 巡航排程（預設點＋停留秒數＋每日時段，PatrolWindow 設定、PatrolHostService 執行）、
      PTZ 動作序列（IO 連動多個預設點動作＋延遲依序前往，見 §20）；
-     觸發來源目前涵蓋攝影機乾接點與 Modbus DI（智慧分析事件尚未接入 IO 連動，需另做事件→IO 橋接）。
+     事件規則可執行動作群組（事件→IO 橋接：智慧分析事件命中時以該頻道為預設頻道執行
+     `io_sop_groups` 的整條動作鏈，見 §21）；IO 連動本身的觸發來源仍是攝影機乾接點與 Modbus DI
+     （事件規則要直接吃 DI 以外的硬體觸發，需另做虛擬接點）。
    - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
      NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、9 條件分頁中的 Abnormal／Video Loss／
      Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件、SOP 腳本語言
@@ -944,3 +946,47 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 巡航排程有執行主機並接到主視窗 | `巡航排程有執行主機並接到主視窗` |
 | PTZ 動作在執行器內逐點等待 | `PTZ動作序列在執行器內依序等待` |
 | 三語能力標示一致 | `PTZ能力標示三語一致` |
+
+## 21. 事件規則執行動作群組（事件→IO 橋接，事實→設計→守門，2026-12-19）
+
+### 21.1 事實
+
+- 事件規則（`rules.actions_json`）目前的動作只有 severity／tag／notify／comment／reset／
+  DO（脈衝與跟隨，§19）／截圖（§18）。
+- IO 連動（§17）有 12 種動作、有序多動作＋每動作延遲，以及可重用動作群組
+  （`io_sop_groups`／`io_sop_steps`）；唯一的執行出口是 `IoRuleExecutor`，
+  主視窗手上的是 `IoMonitorHost` → `IoRuleHost` → `IoRuleExecutor`。
+- 因此智慧分析事件（motion、越線、遺留物、智慧警報…）做不到「帶畫面、播音、開地圖、
+  PTZ 預設點、通知、SOP、確認警報、RouteAlarm」——§11.2 把這件事列為缺口
+  （「智慧分析事件尚未接入 IO 連動，需另做事件→IO 橋接」）。
+
+### 21.2 設計
+
+1. **動作 JSON 加一個欄位。** `RuleActions` 新增
+   `[JsonPropertyName("sop")] long? SopGroupId = null`；`BuildActions` 尾端新增
+   `long? sopGroupId = null`（> 0 才寫、全預設仍回空字串）；另有
+   `WithSopGroup(actionsJson, sopGroupId)` 在既有動作 JSON 上掛／換這一格（簡易表單實際走這條，
+   既有 `BuildActions(...doFollow)` 呼叫端與契約字串不必改）；`TryParseSopGroup(json)` 回
+   `long?`（<= 0 或壞 JSON 回 null）；`DescribeActions` 輸出 `sop=#<群組Id>`。
+2. **執行沿用執行器。** `IoRuleHost.ExecuteSopGroupAsync(groupId, ruleId, channelId,
+   eventType, ct)` 組一筆 `IoAction(IoActionKind.Sop, ruleId, channelId, InputPortId: 0,
+   null, eventType, SopGroupId: groupId)` 交 `_executor.ExecuteAsync`——群組步驟展開、
+   延遲、深度上限、循環引用防護、單一動作失敗隔離全部沿用 §17 那一份；
+   `IoMonitorHost.RunSopGroupAsync(...)` 轉出給主視窗。
+3. **主視窗接線。** `ApplyEventRules` 命中且 `actions.SopGroupId is > 0` 時呼叫
+   `RunEventRuleSopAsync(ruleId, channelId, eventType, groupId)`（背景 Task、例外寫
+   `%TEMP%\helivms-iorules.log`）；事件頻道作為群組內未指定目標頻道步驟的預設頻道。
+4. **表單。** `RulesSimpleSopLabel`／`RulesSimpleSopCombo`（第一項「不執行」，其餘來自
+   `IoSopRepository.List()`）／`RulesSimpleSopHintText`；編輯以 `TryParseSopGroup` 回填、
+   新增後歸零；三語 `Rules.SimpleSopLabel`／`SimpleSopNone`／`SimpleSopHint`／
+   `SimpleSopTip`；`Rules.SupportHint` 三語同步加「事件規則可執行動作群組（事件→IO 橋接）」。
+
+### 21.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 動作 JSON 寫入／讀回／摘要動作群組 | `事件規則可執行動作群組` |
+| 群組步驟由執行器依序執行（含延遲與預設頻道） | `執行動作群組會依序跑完步驟並套用事件頻道` |
+| 表單有動作群組欄位並回填 | `事件規則表單可選動作群組` |
+| 執行期由事件命中驅動群組 | `事件規則命中時執行所選動作群組` |
+| 三語字串齊備 | `WpfI18nContractTests`、`動作群組三語字串齊備` |

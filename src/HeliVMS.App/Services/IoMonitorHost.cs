@@ -66,6 +66,20 @@ public sealed class IoMonitorHost : IDisposable
     public void ReloadRules() => _ruleHost.Reload();
 
     /// <summary>
+    /// 執行一個 SOP 動作群組（事件規則的「執行動作群組」＝事件→IO 橋接，§21）。
+    /// </summary>
+    /// <remarks>
+    /// 主視窗的事件規則命中後呼叫：群組步驟走 §17 同一份執行器（延遲、失敗隔離、深度上限）。
+    /// </remarks>
+    public Task RunSopGroupAsync(
+        long groupId,
+        long ruleId,
+        long channelId,
+        string? eventType,
+        CancellationToken cancellationToken = default)
+        => _ruleHost.ExecuteSopGroupAsync(groupId, ruleId, channelId, eventType, cancellationToken);
+
+    /// <summary>
     /// 換上含攝影機繼電器的路由寫入器：Modbus 接點的連動也能驅動攝影機繼電器（反之亦然）。
     /// </summary>
     /// <remarks>

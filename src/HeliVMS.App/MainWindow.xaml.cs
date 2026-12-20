@@ -3685,6 +3685,13 @@ public partial class MainWindow : Window, IWallDisplayOptions
                 ? CaptureRuleSnapshot(match.RuleId, record.ChannelId)
                 : null;
 
+            // 事件→IO 橋接（§21）：命中時執行所選的 SOP 動作群組（帶畫面／播音／地圖／PTZ／DO…）。
+            // 群組步驟在背景跑（可能含延遲），失敗只留 %TEMP%\helivms-iorules.log，不擋通知與後續事件。
+            if (actions.SopGroupId is long sopGroupId)
+            {
+                _ = RunEventRuleSopAsync(match.RuleId, record.ChannelId, record.EventType, sopGroupId);
+            }
+
             // 規則未明確關閉通知（Notify == false）才送通知平面。
             if (actions.Notify != false)
             {
@@ -3723,6 +3730,33 @@ public partial class MainWindow : Window, IWallDisplayOptions
             ruleId,
             channelId,
             DateTime.Now);
+    }
+
+    /// <summary>
+    /// 事件規則命中的 SOP 動作群組（事件→IO 橋接，§21）：背景執行，例外只留診斷日誌。
+    /// </summary>
+    /// <remarks>
+    /// 事件規則跑在事件進來的執行緒上（同步 <see cref="ApplyEventRules"/>），群組步驟可能含
+    /// 延遲與畫面動作，所以整段丟背景、不讓通知平面等它；IO 監視器還沒起來時（未啟用模組）
+    /// 就當作沒有這條動作。
+    /// </remarks>
+    private async Task RunEventRuleSopAsync(int ruleId, int channelId, string? eventType, long groupId)
+    {
+        try
+        {
+            var host = _ioHost;
+            if (host is null)
+            {
+                OnIoRuleActionLog($"事件規則 {ruleId} 的動作群組 #{groupId} 未執行：IO 監視器尚未建立。");
+                return;
+            }
+
+            await host.RunSopGroupAsync(groupId, ruleId, channelId, eventType).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            OnIoRuleActionLog($"事件規則 {ruleId} 的動作群組 #{groupId} 失敗：{ex.Message}");
+        }
     }
 
     /// <summary>以目前啟用的複合事件規則重建求值器（規則變更、啟停後呼叫）。</summary>

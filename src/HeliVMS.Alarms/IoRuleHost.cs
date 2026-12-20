@@ -146,6 +146,39 @@ public sealed class IoRuleHost
     }
 
     /// <summary>
+    /// 直接執行一個 SOP 動作群組（事件規則的「執行動作群組」＝事件→IO 橋接）。
+    /// </summary>
+    /// <remarks>
+    /// 走的還是 <see cref="IoRuleExecutor"/> 那一份：群組步驟依 <c>Seq</c> 展開、
+    /// 每步延遲、深度上限與循環引用防護、單一動作失敗隔離全部相同。
+    /// <paramref name="ruleId"/> 是事件規則 Id（只進日誌與事件 Detail），
+    /// <paramref name="channelId"/> 是觸發事件所屬頻道，群組內未指定目標頻道的步驟會用它。
+    /// </remarks>
+    public async Task ExecuteSopGroupAsync(
+        long groupId,
+        long ruleId,
+        long channelId,
+        string? eventType,
+        CancellationToken cancellationToken = default)
+    {
+        if (groupId <= 0)
+        {
+            return;
+        }
+
+        var action = new IoAction(
+            IoActionKind.Sop,
+            ruleId,
+            channelId,
+            InputPortId: 0,
+            OutputPortId: null,
+            EventType: eventType,
+            SopGroupId: groupId);
+
+        await _executor.ExecuteAsync([action], cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// 排定輸出埠 N 秒後自動復歸（同一埠再觸發時先取消前一次，順序才不會亂）。
     /// </summary>
     /// <remarks>

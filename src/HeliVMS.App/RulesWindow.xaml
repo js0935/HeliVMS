@@ -192,6 +192,14 @@
                                         <TextBlock x:Name="RulesSimpleSnapshotHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
                                                    Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock x:Name="RulesSimpleSopLabel" Text="" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                        <ComboBox x:Name="RulesSimpleSopCombo" AutomationProperties.AutomationId="RulesSimpleSopCombo"
+                                                  Width="240" Margin="8,0,0,0" ToolTip=""/>
+                                        <TextBlock x:Name="RulesSimpleSopHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                    </StackPanel>
                                     <TextBlock x:Name="RulesSimpleSeverityHintText" Text="" Margin="0,6,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

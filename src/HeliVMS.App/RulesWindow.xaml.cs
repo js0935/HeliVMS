@@ -18,6 +18,7 @@ public partial class RulesWindow : Window
     private readonly ChannelRepository _channels;
     private readonly ScheduledTaskRepository _taskRepo;
     private readonly IoPortRepository _doPortRepo;
+    private readonly IoSopRepository _sopRepo;
 
     /// <summary>是否處於簡易（表單）模式；false＝進階（直接寫 JSON）。</summary>
     private bool _simpleMode = true;
@@ -123,6 +124,7 @@ public partial class RulesWindow : Window
         _channels = new ChannelRepository(store);
         _taskRepo = new ScheduledTaskRepository(store);
         _doPortRepo = new IoPortRepository(store);
+        _sopRepo = new IoSopRepository(store);
         _eventRulesChanged = eventRulesChanged;
         _runTaskNow = runTaskNow;
         _alarmCounts = alarmCounts;
@@ -137,6 +139,7 @@ public partial class RulesWindow : Window
         _taskRefreshTimer.Start();
         ApplyI18n();
         ReloadDoPorts();
+        ReloadSopGroups();
         ReloadTaskChannels();
         RefreshTasks();
     }
@@ -246,6 +249,9 @@ public partial class RulesWindow : Window
         RulesSimpleSnapshotCheck.Content = Localizer.T("Rules.SimpleSnapshot");
         RulesSimpleSnapshotCheck.ToolTip = Localizer.T("Rules.SimpleSnapshotTip");
         RulesSimpleSnapshotHintText.Text = Localizer.T("Rules.SimpleSnapshotHint");
+        RulesSimpleSopLabel.Text = Localizer.T("Rules.SimpleSopLabel");
+        RulesSimpleSopCombo.ToolTip = Localizer.T("Rules.SimpleSopTip");
+        RulesSimpleSopHintText.Text = Localizer.T("Rules.SimpleSopHint");
         string[] weekDayKeys =
         [
             "Rules.WeekDay0", "Rules.WeekDay1", "Rules.WeekDay2", "Rules.WeekDay3",
@@ -385,6 +391,33 @@ public partial class RulesWindow : Window
         }
 
         SelectComboByTag(RulesSimpleDoCombo, previous);
+    }
+
+    /// <summary>
+    /// 動作群組下拉清單（§21）：第一項「不執行」，其餘是 IO 頁建立的 SOP 動作群組。
+    /// </summary>
+    /// <remarks>
+    /// 群組本身（步驟、延遲、循環防護）由 IO 頁編輯、執行器展開；事件規則這裡只選要跑哪一組。
+    /// </remarks>
+    private void ReloadSopGroups()
+    {
+        var previous = (RulesSimpleSopCombo.SelectedItem as ComboBoxItem)?.Tag as long?;
+        RulesSimpleSopCombo.Items.Clear();
+        RulesSimpleSopCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Rules.SimpleSopNone"),
+            Tag = null,
+        });
+        foreach (var group in _sopRepo.List())
+        {
+            RulesSimpleSopCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"#{group.Id} ({group.Name})",
+                Tag = group.Id,
+            });
+        }
+
+        SelectComboByTag(RulesSimpleSopCombo, previous);
     }
 
     private static void SelectComboItem(ComboBox combo, object? value)
@@ -873,6 +906,7 @@ public partial class RulesWindow : Window
             RulesSimpleDoSecondsBox.Text = (doAction?.Seconds is > 0 ? doAction.Value.Seconds : 5).ToString(System.Globalization.CultureInfo.InvariantCulture);
             RulesSimpleDoFollowCheck.IsChecked = RuleExpressionBuilder.TryParseDoMode(rule.ActionsJson);
             RulesSimpleSnapshotCheck.IsChecked = RuleExpressionBuilder.TryParseSnapshot(rule.ActionsJson);
+            SelectComboByTag(RulesSimpleSopCombo, RuleExpressionBuilder.TryParseSopGroup(rule.ActionsJson));
         }
         else
         {
@@ -883,6 +917,7 @@ public partial class RulesWindow : Window
             RulesSimpleDoSecondsBox.Text = "5";
             RulesSimpleDoFollowCheck.IsChecked = false;
             RulesSimpleSnapshotCheck.IsChecked = false;
+            SelectComboByTag(RulesSimpleSopCombo, null);
             RulesSimpleCommentBox.Clear();
             _simpleMode = false;
             RulesModeCombo.SelectedItem = RulesModeAdvanced;
@@ -972,6 +1007,7 @@ public partial class RulesWindow : Window
                 }
 
                 expr = RuleExpressionBuilder.BuildGroup(conditions, mode, timeStart, timeEnd, weekHours);
+                long? sopGroupId = (RulesSimpleSopCombo.SelectedItem as ComboBoxItem)?.Tag as long?;
                 actions = RuleExpressionBuilder.BuildActions(
                     RulesSimpleSeverityCombo.SelectedItem as string,
                     RulesSimpleTagBox.Text,
@@ -982,6 +1018,7 @@ public partial class RulesWindow : Window
                     doSeconds,
                     RulesSimpleSnapshotCheck.IsChecked == true,
                     doFollow);
+                actions = RuleExpressionBuilder.WithSopGroup(actions, sopGroupId);
             }
             else
             {
@@ -1027,6 +1064,7 @@ public partial class RulesWindow : Window
             RulesSimpleDoSecondsBox.Text = "5";
             RulesSimpleDoFollowCheck.IsChecked = false;
             RulesSimpleSnapshotCheck.IsChecked = false;
+            SelectComboByTag(RulesSimpleSopCombo, null);
             RulesEnabledBox.IsChecked = true;
             RulesEditPanel.Visibility = Visibility.Collapsed;
             Refresh();

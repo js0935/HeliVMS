@@ -248,7 +248,7 @@ public static class RuleExpressionBuilder
         return channels.Count <= 1;
     }
 
-    /// <summary>組出動作 JSON（severity／tag／notify／comment／reset／do／snapshot；全空時回空字串＝不變更）。</summary>
+    /// <summary>組出動作 JSON（severity／tag／notify／comment／reset／do／snapshot／sop；全空時回空字串＝不變更）。</summary>
     /// <remarks>
     /// <para>
     /// <c>notify=false</c> 必須真的寫進 JSON：它代表「操作員明確關閉通知」。
@@ -269,7 +269,8 @@ public static class RuleExpressionBuilder
         long? doPortId = null,
         int doSeconds = 0,
         bool snapshot = false,
-        bool doFollow = false)
+        bool doFollow = false,
+        long? sopGroupId = null)
     {
         var normalizedReset = reset is not null && RuleResetTime.IsValid(reset.Value, reset.Unit)
             ? reset
@@ -288,14 +289,47 @@ public static class RuleExpressionBuilder
             DoPortId: normalizedDoPort,
             DoSeconds: normalizedDoSeconds,
             Snapshot: snapshot ? true : null,
-            DoMode: normalizedDoPort is not null && follow ? RuleActions.DoModeFollow : null);
+            DoMode: normalizedDoPort is not null && follow ? RuleActions.DoModeFollow : null,
+            SopGroupId: sopGroupId is > 0 ? sopGroupId : null);
 
         // 全預設 → 空字串：ActionsJson 為空代表「不變更」，讀回來就是預設值。
         return actions.Severity is null && actions.Tag is null && actions.Notify is not false
             && actions.Comment is null && actions.Reset is null && actions.DoPortId is null
-            && actions.Snapshot is not true
+            && actions.Snapshot is not true && actions.SopGroupId is null
             ? string.Empty
             : actions.ToJson();
+    }
+
+    /// <summary>
+    /// 在既有的動作 JSON 上掛（或換掉）SOP 動作群組（§21）；<paramref name="sopGroupId"/> 非正數＝原樣回傳。
+    /// </summary>
+    /// <remarks>
+    /// 簡易表單先以 <see cref="BuildActions"/> 組出既有欄位，再補這一格——既有呼叫端與契約
+    /// 不必為了多一個欄位改簽章。壞 JSON 原樣退回（不把操作員寫的內容吃掉）。
+    /// </remarks>
+    public static string WithSopGroup(string? actionsJson, long? sopGroupId)
+    {
+        if (sopGroupId is not > 0)
+        {
+            return actionsJson ?? string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(actionsJson))
+        {
+            return new RuleActions(SopGroupId: sopGroupId).ToJson();
+        }
+
+        try
+        {
+            var actions = JsonSerializer.Deserialize<RuleActions>(actionsJson, RuleJson.Options);
+            return actions is null
+                ? new RuleActions(SopGroupId: sopGroupId).ToJson()
+                : (actions with { SopGroupId = sopGroupId }).ToJson();
+        }
+        catch (JsonException)
+        {
+            return actionsJson;
+        }
     }
 
     /// <summary>嚴重度正規化：未列的值視為未指定（避免把亂字串寫進通知）。</summary>
@@ -561,6 +595,25 @@ public static class RuleExpressionBuilder
         }
     }
 
+    /// <summary>動作 JSON 解回要執行的 SOP 動作群組 Id（sop=群組Id）；沒有或壞 JSON 回 null。</summary>
+    public static long? TryParseSopGroup(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
+            return actions?.SopGroupId is > 0 ? actions.SopGroupId : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>動作 JSON 解回表單值（severity／tag／notify／comment）；空字串或解析失敗＝預設值。</summary>
     public static (string? Severity, string? Tag, bool Notify, string? Comment) TryParseActions(string? json)
     {
@@ -785,6 +838,11 @@ public static class RuleExpressionBuilder
         if (actions.Snapshot == true)
         {
             parts.Add("snapshot");
+        }
+
+        if (actions.SopGroupId is > 0)
+        {
+            parts.Add($"sop=#{actions.SopGroupId}");
         }
 
         return string.Join(" ", parts);
