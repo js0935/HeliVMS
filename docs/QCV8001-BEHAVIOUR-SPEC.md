@@ -217,7 +217,7 @@ F8 匯出取消/停止已補上）；本節僅留 F1／F2 的實作紀錄。
 | F3 OSD 時間/字色字級 | **部分存在**：單格 OSD（`OsdText`，與主讀數同一格式器）在 1 分割已有；多分割每格 OSD 有更新間隔（`PaneOsdInterval` 模式）。缺的是「畫面上疊時刻＋兩種格式＋字色字級設定」——本質是畫面上的新元素，**需要你同意才加**（預設關閉可做到零視覺變化） | `AGENTS.md` 播放 OSD 條目；`PlaybackClock.FormatInstant` |
 | F4 每攝影機音量 | **不存在**：`channels` 無 volume 欄、`WaveOutPlayer` 無音量 API。要落地需 schema＋`waveOutSetVolume`＋至少一個設定入口（UI）——**暫緩** | 掃描 `src/HeliVMS.Storage`、`src/HeliVMS.App` |
 | F5 單畫面自動主碼流 | **已存在**：`ChannelManager.ApplyDisplayPolicyAsync`——1 分割第 0 格升主流、其餘次流、錄影恆主流、次流常駐不斷線（比 QC_Live 更細：含手動切流覆蓋與回復） | `ChannelManager.cs` 215–229 |
-| F6 解碼策略 | **等價物已存在且更進階**：live 有 `FrameRateGate`（令牌桶丟幀）、`decode.hwaccel` 設定與全域冷卻、回放有 `PlaybackWallBudget`（每格縮放/幀率上限/解碼執行緒/關鍵影格模式）。QC_Live 的 `LimitDispRes`/`LimitOneFPS` 是設定面；HeliVMS 是自動策略＋診斷。設定化屬 UI 範疇——**暫緩** | `AGENTS.md` live/回放 budget 條目 |
+| F6 解碼策略 | **等價物已存在且更進階**：live 有 `FrameRateGate`（令牌桶丟幀）、`decode.hwaccel` 設定與全域冷卻、回放有 `PlaybackWallBudget`（每格縮放/幀率上限/解碼執行緒/關鍵影格模式）。**設定面已於 2026-12-19 補上（§23）**：`decode.live_max_width`／`decode.live_max_fps` 上限（對應 `LimitDispRes`／`LimitOneFPS`），設定中心「解碼」卡兩個下拉，未設定＝自動策略不變 | `AGENTS.md` live/回放 budget 條目；`LiveWallBudget.Limit` |
 | F7 單檔秒數 | **已存在**：`recording.segment_seconds`（`RecordingSegmentPolicy`，預設 3600）＝QC_Live `RecFileSeconds` | `RecordingSegmentPolicy.cs` |
 | F7 錄影模式 | **語意已由映射對齊**：HeliVMS 4 模式（全時/排程/事件/手動）涵蓋 QC_Live 的 MOTION/ALARM/MOTION_ALARM（→event）與手動；`INTENSIVE_*` 是碼流策略不是錄影時機。改 `RecordingMode` 列舉會波及排程/牆上模式點/CS8524——**不做內部對齊**，QCC 相容層已在回應面映射（`QctekEventTypes`） | `QctekEventTypes.cs`；`AGENTS.md` 錄影模式點條目 |
 | F7 事件型別 23 種 | **部分**：`alarm_events.event_type` 已分類且 CMS 映射完成（System/Operation/Network/Event/Alarm）；補滿 23 種 QCV8001 專屬型別（POS/車牌/人臉…）對 HeliVMS 沒有對應資料源——**不做** | `QctekEventTypes.cs` |
@@ -1032,3 +1032,44 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 空白＝全部、只看指定類型並保序、選項去重排序、換日退回全部 | `空白過濾代表全部事件`、`只留下指定類型的事件並保持原順序`、`選項去重去空白並依字母序`、`換日後當天沒有的類型會退回全部` |
 | 視窗有下拉、選項由當日事件組出、清單與 N／P 走過濾後清單、清空狀態一起清 | `回放事件清單可依類型過濾` |
 | 三語字串齊備且佔位符一致 | `事件類型過濾三語字串齊備`、`WpfI18nContractTests` |
+
+## 23. 監看解碼上限設定化（F6，事實→設計→守門，2026-12-19）
+
+### 23.1 事實
+
+- 即時監看每一格的解碼預算由 `LiveWallBudget.For(cells, hardwareDecode)` 依格數決定
+  （1–4 格不縮 15fps、9 格 640、16 格 480、25 格 384、36 格 320、64 格 256；硬解時更新率較高）。
+  `ChannelManager.ApplyDisplayPolicyAsync` 把它交給 `ChannelSession.SetLiveBudgetAsync`。
+- QCV8001 的 `LimitDispRes`（顯示解析度上限）與 `LimitOneFPS`（每秒只顯示一次）是
+  **使用者設定面**；HeliVMS 只有自動策略，沒有地方可以「我這台機器就是只解 640、只更新 1fps」。
+
+### 23.2 設計
+
+1. **上限是純函式。** `LiveWallBudget.Limit(MaxWidth, MaxFramesPerSecond)`（`None`＝兩個都 0＝自動）、
+   `ApplyLimit(window, limit)`、`ParseLimit(maxWidthText, maxFpsText)`；`For(cells, hardwareDecode,
+   limit = default)` 尾端可選參數把上限套上去——**既有呼叫端與測試不必改**，`limit` 沒給時
+   結果與原本逐位元相同。
+2. **上限只往下壓，不放大。** 自動策略在 36 格只解 320 寬，把上限設成 1280 不該反而解更大；
+   寬度 0（原生）在設了上限時直接取上限；更新率取兩者較小值（`1` 就是每秒一次＝`LimitOneFPS`）。
+3. **設定鍵。** `decode.live_max_width`（0＝自動，選項 320／480／640／960／1280）、
+   `decode.live_max_fps`（0＝自動，選項 1／5／10／15／25）；`ParseLimit` 對空白、非數字、
+   0、負值一律當成自動（設定是可被手改的文字，讀不懂不丟例外）。
+4. **讀取端。** `ChannelManager.LiveDecodeLimit()` 每次 `ApplyDisplayPolicyAsync` 重讀兩個鍵
+   （不快取：設定中心改完，下一次改佈局／重新連線就生效），傳進 `LiveWallBudget.For`。
+5. **設定中心 UI。** `SettingsWindow` 的「解碼」卡新增 `LiveMaxWidthLabel`／`LiveMaxWidthCombo`／
+   `LiveMaxWidthHintText` 與 `LiveMaxFpsLabel`／`LiveMaxFpsCombo`／`LiveMaxFpsHintText`；
+   `ReloadLiveDecodeLimits()` 載入時回填（`_suppressLiveLimitChanged` 抑制回寫，與
+   `decode.hwaccel` 同一個坑）、`OnLiveDecodeLimitChanged` 寫兩個鍵；
+   三語 `Settings.LiveMaxWidth`／`LiveMaxWidthHint`／`LiveMaxFps`／`LiveMaxFpsHint`。
+
+### 23.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 沒設定時自動策略逐位元不變 | `沒有設定上限時自動策略不變` |
+| 寬度上限只往下壓、不放大 | `寬度上限只會往下壓不會放大` |
+| 更新率上限可鎖到每秒一次、不放大 | `更新率上限可以鎖到每秒一次` |
+| 設定字串讀不懂＝自動 | `設定字串讀不懂就當成自動` |
+| 設定中心有兩個下拉、載入抑制回寫、寫兩個鍵 | `設定中心可設監看解碼上限` |
+| 監看牆把上限交給 `LiveWallBudget` | `監看牆會套用設定好的解碼上限` |
+| 三語字串齊備 | `監看解碼上限三語字串齊備`、`WpfI18nContractTests` |

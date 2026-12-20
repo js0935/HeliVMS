@@ -46,8 +46,15 @@ public partial class SettingsWindow : Window
     private const string TamperKey = "detect.tamper.enabled";
     private const string HwAccelKey = "decode.hwaccel";
 
+    /// <summary>F6：live 解碼上限（寬度上限／更新率上限）；未設定或 0＝依格數自動。</summary>
+    private const string LiveMaxWidthKey = "decode.live_max_width";
+    private const string LiveMaxFpsKey = "decode.live_max_fps";
+
     /// <summary>ReloadHwAccel 的程序化選取不得回寫設定（368 列 settings.set 的來源）。</summary>
     private bool _suppressHwAccelChanged;
+
+    /// <summary>ReloadLiveDecodeLimits 的程序化選取不得回寫設定（同 <see cref="_suppressHwAccelChanged"/>）。</summary>
+    private bool _suppressLiveLimitChanged;
 
     /// <summary>
     /// IO 頁即時狀態的更新節拍（1 秒）。接點的「開／關」與模組的「連線」是操作員加了模組之後
@@ -329,6 +336,7 @@ public partial class SettingsWindow : Window
         LangCombo.SelectedIndex = langIdx >= 0 ? langIdx : 0;
         OskToggleCheck.IsChecked = Osk.Enabled;
         ReloadHwAccel();
+        ReloadLiveDecodeLimits();
         ApplyI18n();
         ReloadIoRuleChoices();
         RefreshIoRules();
@@ -514,6 +522,10 @@ public partial class SettingsWindow : Window
         ((ComboBoxItem)LangCombo.Items[2]).Content = Localizer.T("Settings.LangEn");
         HwAccelLabel.Text = Localizer.T("Settings.HwAccel");
         HwAccelHintText.Text = Localizer.T("Settings.HwAccelHint");
+        LiveMaxWidthLabel.Text = Localizer.T("Settings.LiveMaxWidth");
+        LiveMaxWidthHintText.Text = Localizer.T("Settings.LiveMaxWidthHint");
+        LiveMaxFpsLabel.Text = Localizer.T("Settings.LiveMaxFps");
+        LiveMaxFpsHintText.Text = Localizer.T("Settings.LiveMaxFpsHint");
 
         // 網路
         WebSectionTitle.Text = Localizer.T("Settings.WebSectionTitle");
@@ -1214,6 +1226,49 @@ public partial class SettingsWindow : Window
         if (HwAccelCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
         {
             _settings.Set(HwAccelKey, tag);
+        }
+    }
+
+    /// <summary>
+    /// 載入 live 解碼上限（F6：<c>decode.live_max_width</c>／<c>decode.live_max_fps</c>）。
+    /// </summary>
+    /// <remarks>
+    /// 未設定、讀不懂或不在選項裡一律選「auto（0）」——那正是依格數自動策略的行為。
+    /// 程序化選取要抑制回寫，否則每次打開設定中心都會多一輪 settings.set 稽核（與
+    /// <see cref="OnHwAccelChanged"/> 同一個坑）。
+    /// </remarks>
+    private void ReloadLiveDecodeLimits()
+    {
+        _suppressLiveLimitChanged = true;
+        try
+        {
+            SelectLiveLimitCombo(LiveMaxWidthCombo, _settings.Get(LiveMaxWidthKey));
+            SelectLiveLimitCombo(LiveMaxFpsCombo, _settings.Get(LiveMaxFpsKey));
+        }
+        finally
+        {
+            _suppressLiveLimitChanged = false;
+        }
+    }
+
+    private static void SelectLiveLimitCombo(ComboBox combo, string? tag)
+        => SelectComboByTag(combo, tag ?? string.Empty);
+
+    private void OnLiveDecodeLimitChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressLiveLimitChanged || !IsLoaded)
+        {
+            return;
+        }
+
+        if (LiveMaxWidthCombo.SelectedItem is ComboBoxItem width && width.Tag is string widthTag)
+        {
+            _settings.Set(LiveMaxWidthKey, widthTag);
+        }
+
+        if (LiveMaxFpsCombo.SelectedItem is ComboBoxItem fps && fps.Tag is string fpsTag)
+        {
+            _settings.Set(LiveMaxFpsKey, fpsTag);
         }
     }
 

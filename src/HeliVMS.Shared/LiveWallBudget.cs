@@ -50,35 +50,97 @@ public static class LiveWallBudget
     /// <summary>依格數決定每一格的預算。</summary>
     /// <param name="cells">牆上的總格數，至少 1（0 或負值視為 1）。</param>
     /// <param name="hardwareDecode">本機硬體解碼可用且已啟用。</param>
-    public static Window For(int cells, bool hardwareDecode = false)
+    /// <param name="limit">使用者設定（F6：上限寬度／上限更新率）；<see cref="Limit.None"/>＝自動策略不變。</param>
+    public static Window For(int cells, bool hardwareDecode = false, Limit limit = default)
     {
         if (cells <= 4)
         {
             // 1–4 格：最常用的版面，維持既有行為（不縮、15fps）。
-            return Window.Native;
+            return ApplyLimit(Window.Native, limit);
         }
 
         if (cells <= 9)
         {
-            return new Window(640, hardwareDecode ? 20 : DefaultMaxFramesPerSecond);
+            return ApplyLimit(new Window(640, hardwareDecode ? 20 : DefaultMaxFramesPerSecond), limit);
         }
 
         if (cells <= 16)
         {
-            return new Window(480, hardwareDecode ? 15 : 10);
+            return ApplyLimit(new Window(480, hardwareDecode ? 15 : 10), limit);
         }
 
         if (cells <= 25)
         {
-            return new Window(384, hardwareDecode ? 12 : 8);
+            return ApplyLimit(new Window(384, hardwareDecode ? 12 : 8), limit);
         }
 
         if (cells <= 36)
         {
-            return new Window(320, hardwareDecode ? 10 : 6);
+            return ApplyLimit(new Window(320, hardwareDecode ? 10 : 6), limit);
         }
 
-        return new Window(256, hardwareDecode ? 8 : 4);
+        return ApplyLimit(new Window(256, hardwareDecode ? 8 : 4), limit);
+    }
+
+    /// <summary>
+    /// 使用者設定的解碼上限（F6，對應 QCV8001 的顯示解析度上限與「只顯示 1fps」）。
+    /// </summary>
+    /// <param name="MaxWidth">解碼寬度上限（0＝依格數自動）；例如 640 表示任何格數都不解超過 640 寬。</param>
+    /// <param name="MaxFramesPerSecond">顯示更新率上限（0＝依格數自動）；1＝每秒只更新一次。</param>
+    public readonly record struct Limit(int MaxWidth, double MaxFramesPerSecond)
+    {
+        /// <summary>不設限：自動策略的結果原樣不變（既有現場零變化）。</summary>
+        public static Limit None => default;
+
+        /// <summary>兩個上限都沒設。</summary>
+        public bool IsNone => MaxWidth <= 0 && MaxFramesPerSecond <= 0;
+    }
+
+    /// <summary>
+    /// 把使用者設定套到依格數算出的預算上：<b>只會往下壓，不會放大</b>。
+    /// </summary>
+    /// <remarks>
+    /// 上限是「上限」不是「目標」：自動策略在 36 格時只解 320 寬，這時把上限設成 1280
+    /// 不該讓它反而解更大——那會把大格數好不容易省下的解碼成本加回去。寬度 0（原生）
+    /// 在設了上限時直接取上限；更新率同理取較小值。
+    /// </remarks>
+    public static Window ApplyLimit(Window window, Limit limit)
+    {
+        if (limit.IsNone)
+        {
+            return window;
+        }
+
+        var width = limit.MaxWidth > 0
+            ? window.DecodeWidth > 0 ? Math.Min(window.DecodeWidth, limit.MaxWidth) : limit.MaxWidth
+            : window.DecodeWidth;
+        var fps = limit.MaxFramesPerSecond > 0 && (window.MaxFramesPerSecond <= 0 || limit.MaxFramesPerSecond < window.MaxFramesPerSecond)
+            ? limit.MaxFramesPerSecond
+            : window.MaxFramesPerSecond;
+        return new Window(width, fps);
+    }
+
+    /// <summary>
+    /// 從設定字串解析上限（<c>decode.live_max_width</c>／<c>decode.live_max_fps</c>）：
+    /// 空白、非數字、0 或負值一律視為「自動」，讀不懂不丟例外（設定檔是使用者可改的文字）。
+    /// </summary>
+    public static Limit ParseLimit(string? maxWidth, string? maxFramesPerSecond)
+    {
+        var width = 0;
+        if (int.TryParse(maxWidth?.Trim(), System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsedWidth) && parsedWidth > 0)
+        {
+            width = parsedWidth;
+        }
+
+        var fps = 0d;
+        if (double.TryParse(maxFramesPerSecond?.Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsedFps) && parsedFps > 0)
+        {
+            fps = parsedFps;
+        }
+
+        return new Limit(width, fps);
     }
 
     /// <summary>

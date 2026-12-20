@@ -203,6 +203,55 @@
                                            Margin="0,8,0,0" Text=""/>
                             </StackPanel>
                         </Grid>
+                        <!-- F6: live decode limits (optional; "auto" keeps the per-cell strategy unchanged). -->
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" x:Name="LiveMaxWidthLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <StackPanel Grid.Column="1">
+                                <ComboBox x:Name="LiveMaxWidthCombo" AutomationProperties.AutomationId="LiveMaxWidthCombo"
+                                          Width="180" HorizontalAlignment="Left"
+                                          SelectionChanged="OnLiveDecodeLimitChanged">
+                                    <ComboBoxItem Content="auto" Tag="0"/>
+                                    <ComboBoxItem Content="1280" Tag="1280"/>
+                                    <ComboBoxItem Content="960" Tag="960"/>
+                                    <ComboBoxItem Content="640" Tag="640"/>
+                                    <ComboBoxItem Content="480" Tag="480"/>
+                                    <ComboBoxItem Content="320" Tag="320"/>
+                                </ComboBox>
+                                <TextBlock x:Name="LiveMaxWidthHintText" AutomationProperties.AutomationId="LiveMaxWidthHintText"
+                                           Style="{StaticResource Set.Hint}" TextWrapping="Wrap"
+                                           Margin="0,8,0,0" Text=""/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" x:Name="LiveMaxFpsLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <StackPanel Grid.Column="1">
+                                <ComboBox x:Name="LiveMaxFpsCombo" AutomationProperties.AutomationId="LiveMaxFpsCombo"
+                                          Width="180" HorizontalAlignment="Left"
+                                          SelectionChanged="OnLiveDecodeLimitChanged">
+                                    <ComboBoxItem Content="auto" Tag="0"/>
+                                    <ComboBoxItem Content="1" Tag="1"/>
+                                    <ComboBoxItem Content="5" Tag="5"/>
+                                    <ComboBoxItem Content="10" Tag="10"/>
+                                    <ComboBoxItem Content="15" Tag="15"/>
+                                    <ComboBoxItem Content="25" Tag="25"/>
+                                </ComboBox>
+                                <TextBlock x:Name="LiveMaxFpsHintText" AutomationProperties.AutomationId="LiveMaxFpsHintText"
+                                           Style="{StaticResource Set.Hint}" TextWrapping="Wrap"
+                                           Margin="0,8,0,0" Text=""/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Border>
 

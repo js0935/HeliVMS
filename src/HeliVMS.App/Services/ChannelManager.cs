@@ -260,7 +260,7 @@ public sealed class ChannelManager : IDisposable
 
         // 每一格的解碼預算：多分割時在解碼端就縮到顯示需要的寬度，並依格數降低更新率。
         // 1–4 格與調整前完全相同（不縮、15fps），所以最常用的比對版面不會有任何變化。
-        var budget = LiveWallBudget.For(cellCount, HardwareDecodeEnabled());
+        var budget = LiveWallBudget.For(cellCount, HardwareDecodeEnabled(), LiveDecodeLimit());
 
         foreach (var (channelId, session) in _sessions)
         {
@@ -309,6 +309,21 @@ public sealed class ChannelManager : IDisposable
 
     /// <summary>設定頁上的硬體解碼選項（未設定時為 null）。</summary>
     private string? HardwareDecodeSetting() => new SettingsRepository(_store).Get("decode.hwaccel");
+
+    /// <summary>
+    /// 使用者設定的 live 解碼上限（F6：<c>decode.live_max_width</c>／<c>decode.live_max_fps</c>）。
+    /// </summary>
+    /// <remarks>
+    /// 未設定或讀不懂＝自動（<see cref="LiveWallBudget.Limit.None"/>），依格數的既有策略不變。
+    /// 刻意不快取：設定中心改完，下一次改佈局或重新載入就生效。
+    /// </remarks>
+    private LiveWallBudget.Limit LiveDecodeLimit()
+    {
+        var settings = new SettingsRepository(_store);
+        return LiveWallBudget.ParseLimit(
+            settings.Get("decode.live_max_width"),
+            settings.Get("decode.live_max_fps"));
+    }
 
     /// <summary>目前採用的顯示碼流（供切流視窗顯示）。</summary>
     public StreamKind GetStreamKind(long channelId) => Switcher.GetCurrent(channelId);
