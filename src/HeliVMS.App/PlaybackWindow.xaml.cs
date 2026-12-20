@@ -93,6 +93,9 @@ public partial class PlaybackWindow : Window
     private int _lastHeight;
     private IReadOnlyList<SegmentItem> _bandSegments = [];
     private List<AlarmEventRecord> _events = [];
+
+    /// <summary>事件清單的類型過濾（§22）；null＝全部。</summary>
+    private string? _eventTypeFilter;
     private List<BookmarkRecord> _bookmarks = [];
 
     /// <summary>已載入日的關鍵幀索引（segment id → 關鍵幀）；背景補建完成後整份換掉。</summary>
@@ -577,6 +580,7 @@ public partial class PlaybackWindow : Window
         PlaybackCameraSelectionLabel.Text = Localizer.T("Playback.CameraSelection");
         PlaybackDayEventsLabel.Text = Localizer.T("Playback.DayEvents");
         PlaybackDayEventsLabel2.Text = Localizer.T("Playback.DayEvents");
+        EventTypeFilterCombo.ToolTip = Localizer.T("Playback.EventTypeFilterTip");
         EvtColStart.Header = Localizer.T("Playback.ColStart");
         EvtColType.Header = Localizer.T("Playback.ColType");
         EvtColDetail.Header = Localizer.T("Playback.ColDetail");
@@ -1659,21 +1663,7 @@ public partial class PlaybackWindow : Window
                 .OrderBy(e => e.StartUtc)
                 .ToList();
 
-            var camNames = new ChannelRepository(_store).List()
-                .ToDictionary(c => c.Id, c => c.Name);
-
-            EventList.ItemsSource = _events
-                .Select(e =>
-                {
-                    var local = TimeZoneInfo.ConvertTimeFromUtc(e.StartUtc, TimeZoneInfo.Local);
-                    return new EventItem(
-                        e.Id,
-                        local.ToString("HH:mm:ss"),
-                        e.EventType,
-                        camNames.TryGetValue(e.ChannelId, out var cn) ? cn : $"ch {e.ChannelId}");
-                })
-                .ToList();
-            EventCountText.Text = _events.Count > 0 ? string.Format(Localizer.T("Playback.EventCount"), _events.Count) : "";
+            ReloadEventTypeChoices();
 
             _dayStartUtc = startUtc;
 
@@ -1751,7 +1741,9 @@ public partial class PlaybackWindow : Window
         _selectedBand = null;
         _bandSegments = [];
         _events = [];
+        _eventTypeFilter = null;
         EventList.ItemsSource = null;
+        EventTypeFilterCombo.Items.Clear();
         EventCountText.Text = string.Empty;
         _bookmarks = [];
         BookmarkList.ItemsSource = null;
@@ -1777,6 +1769,84 @@ public partial class PlaybackWindow : Window
     /// 就是為了壓住那條多餘的自動播放；現在那條路徑不存在了。
     /// </remarks>
     private void SelectSegment(SegmentItem item) => _selectedBand = item;
+
+    /// <summary>
+    /// 事件類型下拉（§22）：第一項「全部」，其餘是當日實際出現的類型（字母序）。
+    /// </summary>
+    /// <remarks>
+    /// 換日後原本選的類型若當天沒有，退回「全部」——下拉停在不存在的一項會變成空白，
+    /// 操作員會以為過濾壞了。選項由當日事件組出來，不列永遠不會有資料的類型。
+    /// </remarks>
+    private void ReloadEventTypeChoices()
+    {
+        var types = PlaybackEventFilter.TypeChoices(_events.Select(e => e.EventType));
+        _eventTypeFilter = PlaybackEventFilter.KeepFilter(_eventTypeFilter, types);
+
+        EventTypeFilterCombo.Items.Clear();
+        EventTypeFilterCombo.Items.Add(new ComboBoxItem
+        {
+            Content = Localizer.T("Playback.EventTypeAll"),
+            Tag = null,
+        });
+        foreach (var type in types)
+        {
+            EventTypeFilterCombo.Items.Add(new ComboBoxItem { Content = type, Tag = type });
+        }
+
+        var index = 0;
+        for (var i = 1; i < EventTypeFilterCombo.Items.Count; i++)
+        {
+            if (EventTypeFilterCombo.Items[i] is ComboBoxItem item
+                && _eventTypeFilter is not null
+                && string.Equals(item.Tag as string, _eventTypeFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        // 設定選取會觸發 OnEventTypeFilterChanged → BindEventList；清空清單時也會先觸發一次
+        // （SelectedIndex 變 -1），所以最後一定綁到新的那一天。
+        EventTypeFilterCombo.SelectedIndex = EventTypeFilterCombo.Items.Count > 0 ? index : -1;
+    }
+
+    private void OnEventTypeFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (EventTypeFilterCombo is null)
+        {
+            return;
+        }
+
+        _eventTypeFilter = (EventTypeFilterCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        BindEventList();
+    }
+
+    /// <summary>
+    /// 把當日事件依目前選的類型過濾後綁到清單（§22）；N／P 跳事件也跟著過濾後的清單走。
+    /// </summary>
+    private void BindEventList()
+    {
+        var visible = PlaybackEventFilter.Apply(_events, _eventTypeFilter, e => e.EventType);
+        var camNames = new ChannelRepository(_store).List()
+            .ToDictionary(c => c.Id, c => c.Name);
+        EventList.ItemsSource = visible
+            .Select(e =>
+            {
+                var local = TimeZoneInfo.ConvertTimeFromUtc(e.StartUtc, TimeZoneInfo.Local);
+                return new EventItem(
+                    e.Id,
+                    local.ToString("HH:mm:ss"),
+                    e.EventType,
+                    camNames.TryGetValue(e.ChannelId, out var cn) ? cn : $"ch {e.ChannelId}");
+            })
+            .ToList();
+
+        EventCountText.Text = _events.Count == 0
+            ? string.Empty
+            : string.IsNullOrEmpty(_eventTypeFilter)
+                ? string.Format(Localizer.T("Playback.EventCount"), _events.Count)
+                : string.Format(Localizer.T("Playback.EventCountFiltered"), visible.Count, _events.Count);
+    }
 
     private void OnEventSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -2487,14 +2557,16 @@ public partial class PlaybackWindow : Window
     /// <param name="direction">+1＝下一個、-1＝上一個。</param>
     private void StepEvent(int direction)
     {
-        if (_events.Count == 0)
+        // 走過濾後的清單（§22）：選了「移動」就只在下一個移動事件之間跳，不會跳到被濾掉的類型。
+        var count = EventList.Items.Count;
+        if (count == 0)
         {
             StatusText.Text = Localizer.T("Playback.NoEvents");
             return;
         }
 
         var index = EventList.SelectedIndex;
-        var target = PlaybackEventNavigation.NextIndex(index, _events.Count, direction);
+        var target = PlaybackEventNavigation.NextIndex(index, count, direction);
         if (target == index)
         {
             StatusText.Text = Localizer.T("Playback.NoMoreEvents");

@@ -124,6 +124,10 @@
                                VerticalAlignment="Center"/>
                     <TextBlock x:Name="EventCountText" Foreground="{StaticResource Brand.TextDim}" FontSize="11"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <!-- Event type filter (§22): choices come from the events of that day, first item is "all". -->
+                    <ComboBox x:Name="EventTypeFilterCombo" AutomationProperties.AutomationId="PlaybackEventTypeFilter"
+                              Width="120" Margin="8,0,0,0" FontSize="11" VerticalAlignment="Center"
+                              SelectionChanged="OnEventTypeFilterChanged" ToolTip=""/>
                 </StackPanel>
                 <ListView x:Name="EventList" Grid.Row="3"
                           SelectionChanged="OnEventSelected"

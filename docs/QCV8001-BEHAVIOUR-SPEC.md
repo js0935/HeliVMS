@@ -225,7 +225,7 @@ F8 匯出取消/停止已補上）；本節僅留 F1／F2 的實作紀錄。
 | F7 剩餘可錄時間 | **基礎存在**（磁碟壓力等級/保留空間）；「剩餘可錄時間估計」需要顯示位置（UI）——**暫緩** | `DiskPressureCoordinator` |
 | F7 關機等錄影收尾 | **已存在且更完整**：`SegmentRecorder` 先 q 後 kill、`ShutdownSequencer` 有界收尾、`ShutdownWatchdog` 兜底 | `AGENTS.md` shutdown 條目 |
 | F8 ±30 秒 | **能力已存在**（±10s/±60s Ctrl/±600s Shift）；QC_Live 的 30 秒是不同步進值。改預設值會動現有操作員肌肉記憶——**保留現值** | `PlaybackSeekPlanner` |
-| F8 事件過濾/匯出任務化 | 事件清單已有；型別過濾與背景匯出佇列都是 UI 面——**暫緩** | `PlaybackWindow`；匯出精靈 |
+| F8 事件過濾/匯出任務化 | 事件清單已有；匯出任務化早已是（見下）；**事件型別過濾已於 2026-12-19 補上（§22）**：`PlaybackWindow` 事件清單多一個類型下拉（選項由當日實際出現的類型組出）、N／P 跳事件走過濾後的清單 | `PlaybackWindow`；匯出精靈；`PlaybackEventFilter` |
 
 結論：**F 系列已全部完成**。F1（分割記憶）、F5（單畫面主流）等為「確認已存在」；
 F2（輪巡）、F3（時間 OSD）、F4（每路音量）、F8（匯出取消/停止）為本輪補齊——
@@ -1000,3 +1000,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 動作群組下拉在載入與重新整理時重載 | `動作群組清單在重新整理時重載` |
 | 同一條規則的動作群組不重疊執行 | `同一條規則的動作群組不會重疊執行`、`事件規則的動作群組不會重疊執行` |
 | 三語字串齊備 | `WpfI18nContractTests`、`動作群組三語字串齊備` |
+## 22. 回放事件清單類型過濾（F8，事實→設計→守門，2026-12-19）
+
+### 22.1 事實
+
+- QCV8001 回放的事件清單可以只看某一種事件；HeliVMS 的 `PlaybackWindow` 當日事件清單
+  （`EventList`）是把 `AlarmEventRepository.ListByRange` 的結果整份綁上去，**沒有類型過濾**；
+  N／P 跳事件（`StepEvent`）也走整份 `_events`。
+- `alarm_events.event_type` 是自由字串（`motion`、`ai_person`、`io_input`…），
+  沒有固定的 23 種對映表——列一堆永遠不會有資料的類型只會讓操作員選到空氣。
+
+### 22.2 設計
+
+1. **純函式先立。** `HeliVMS.Shared.PlaybackEventFilter`：`Matches(filter, type)`（空白＝全部，
+   大小寫無關）、`TypeChoices(types)`（去重、去空白、字母序）、`Apply(items, filter, typeOf)`
+   （保持原順序）、`KeepFilter(filter, dayTypes)`（換日後選的類型不在當天 → 退回全部）。
+2. **下拉選項由當日事件組出。** `EventTypeFilterCombo`（`PlaybackWindow.xaml`，事件列標頭旁）
+   第一項 `Playback.EventTypeAll`（「全部」），其餘是 `TypeChoices(_events)`；
+   `ReloadEventTypeChoices()` 在每次載入日事件後重建並回填原選取（`KeepFilter`）。
+3. **清單與跳事件都走過濾後清單。** `BindEventList()` 用 `PlaybackEventFilter.Apply` 綁
+   `EventList.ItemsSource`；`EventCountText` 有過濾時改顯示 `Playback.EventCountFiltered`
+   （「顯示 {0}／共 {1} 條」）；`StepEvent` 改用 `EventList.Items.Count`（不是 `_events.Count`）。
+4. **清空狀態一起清。** `ShowEmptyState` 把 `_eventTypeFilter` 歸 null 並清空下拉，
+   免得換頻道／換日後留著上一輪的類型。
+5. **三語**：`Playback.EventTypeAll`、`Playback.EventTypeFilterTip`、`Playback.EventCountFiltered`。
+
+### 22.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 空白＝全部、只看指定類型並保序、選項去重排序、換日退回全部 | `空白過濾代表全部事件`、`只留下指定類型的事件並保持原順序`、`選項去重去空白並依字母序`、`換日後當天沒有的類型會退回全部` |
+| 視窗有下拉、選項由當日事件組出、清單與 N／P 走過濾後清單、清空狀態一起清 | `回放事件清單可依類型過濾` |
+| 三語字串齊備且佔位符一致 | `事件類型過濾三語字串齊備`、`WpfI18nContractTests` |
