@@ -3676,6 +3676,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
                 _eventDoPulser?.Trigger(doPortId, actions.DoSeconds);
             }
 
+            // 事件規則層級的截圖（QCV8001 Action 索引 10）：命中當下取該事件頻道的即時影格寫檔。
+            // 事件自帶快照（首動幀）優先，規則截圖只在事件沒有快照時掛上去；兩張都留檔。
+            var ruleSnapshot = actions.Snapshot == true
+                ? CaptureRuleSnapshot(match.RuleId, record.ChannelId)
+                : null;
+
             // 規則未明確關閉通知（Notify == false）才送通知平面。
             if (actions.Notify != false)
             {
@@ -3684,13 +3690,36 @@ public partial class MainWindow : Window, IWallDisplayOptions
                     ChannelId = record.ChannelId,
                     EventType = record.EventType,
                     StartUtc = record.StartUtc,
-                    SnapshotPath = record.SnapshotPath,
+                    SnapshotPath = record.SnapshotPath ?? ruleSnapshot,
                     Detail = detail,
                 });
             }
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// 事件規則截圖：取該頻道目前工作階段的最後一張影格，寫成 <c>rule-…</c> 檔。
+    /// </summary>
+    /// <remarks>
+    /// 頻道不在牆上（沒有工作階段）或還沒出畫時回 null——截圖是附加動作，不能因此
+    /// 讓規則的通知與 DO 動作停擺。
+    /// </remarks>
+    private string? CaptureRuleSnapshot(int ruleId, int channelId)
+    {
+        var frame = _manager?.ChannelSessionFor(channelId)?.LastFrame;
+        if (frame is null)
+        {
+            return null;
+        }
+
+        return RuleSnapshotWriter.TrySave(
+            frame,
+            Path.Combine(_dataRoot, "snapshots"),
+            ruleId,
+            channelId,
+            DateTime.Now);
     }
 
     /// <summary>以目前啟用的複合事件規則重建求值器（規則變更、啟停後呼叫）。</summary>

@@ -240,6 +240,9 @@ public partial class RulesWindow : Window
         RulesSimpleDoSecondsUnit.Text = Localizer.T("Rules.SimpleDoSecondsUnit");
         RulesSimpleDoHintText.Text = Localizer.T("Rules.SimpleDoHint");
         RulesSimpleDoSecondsBox.ToolTip = Localizer.T("Rules.SimpleDoTip");
+        RulesSimpleSnapshotCheck.Content = Localizer.T("Rules.SimpleSnapshot");
+        RulesSimpleSnapshotCheck.ToolTip = Localizer.T("Rules.SimpleSnapshotTip");
+        RulesSimpleSnapshotHintText.Text = Localizer.T("Rules.SimpleSnapshotHint");
         string[] weekDayKeys =
         [
             "Rules.WeekDay0", "Rules.WeekDay1", "Rules.WeekDay2", "Rules.WeekDay3",
@@ -865,6 +868,7 @@ public partial class RulesWindow : Window
             var doAction = RuleExpressionBuilder.TryParseDoAction(rule.ActionsJson);
             SelectComboByTag(RulesSimpleDoCombo, doAction?.PortId);
             RulesSimpleDoSecondsBox.Text = (doAction?.Seconds ?? 5).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            RulesSimpleSnapshotCheck.IsChecked = RuleExpressionBuilder.TryParseSnapshot(rule.ActionsJson);
         }
         else
         {
@@ -873,6 +877,7 @@ public partial class RulesWindow : Window
             SetSimpleReset(null);
             SelectComboByTag(RulesSimpleDoCombo, null);
             RulesSimpleDoSecondsBox.Text = "5";
+            RulesSimpleSnapshotCheck.IsChecked = false;
             RulesSimpleCommentBox.Clear();
             _simpleMode = false;
             RulesModeCombo.SelectedItem = RulesModeAdvanced;
@@ -968,7 +973,8 @@ public partial class RulesWindow : Window
                     RulesSimpleCommentBox.Text,
                     reset,
                     doPortId,
-                    doSeconds);
+                    doSeconds,
+                    RulesSimpleSnapshotCheck.IsChecked == true);
             }
             else
             {
@@ -1012,6 +1018,7 @@ public partial class RulesWindow : Window
             SetSimpleReset(null);
             SelectComboByTag(RulesSimpleDoCombo, null);
             RulesSimpleDoSecondsBox.Text = "5";
+            RulesSimpleSnapshotCheck.IsChecked = false;
             RulesEnabledBox.IsChecked = true;
             RulesEditPanel.Visibility = Visibility.Collapsed;
             Refresh();

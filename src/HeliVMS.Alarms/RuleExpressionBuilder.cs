@@ -248,7 +248,7 @@ public static class RuleExpressionBuilder
         return channels.Count <= 1;
     }
 
-    /// <summary>組出動作 JSON（severity／tag／notify／comment／reset；全空時回空字串＝不變更）。</summary>
+    /// <summary>組出動作 JSON（severity／tag／notify／comment／reset／do／snapshot；全空時回空字串＝不變更）。</summary>
     /// <remarks>
     /// <para>
     /// <c>notify=false</c> 必須真的寫進 JSON：它代表「操作員明確關閉通知」。
@@ -267,7 +267,8 @@ public static class RuleExpressionBuilder
         string? comment = null,
         RuleResetSetting? reset = null,
         long? doPortId = null,
-        int doSeconds = 0)
+        int doSeconds = 0,
+        bool snapshot = false)
     {
         var normalizedReset = reset is not null && RuleResetTime.IsValid(reset.Value, reset.Unit)
             ? reset
@@ -281,11 +282,13 @@ public static class RuleExpressionBuilder
             Comment: string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(),
             Reset: normalizedReset,
             DoPortId: normalizedDoPort,
-            DoSeconds: normalizedDoSeconds);
+            DoSeconds: normalizedDoSeconds,
+            Snapshot: snapshot ? true : null);
 
         // 全預設 → 空字串：ActionsJson 為空代表「不變更」，讀回來就是預設值。
         return actions.Severity is null && actions.Tag is null && actions.Notify is not false
             && actions.Comment is null && actions.Reset is null && actions.DoPortId is null
+            && actions.Snapshot is not true
             ? string.Empty
             : actions.ToJson();
     }
@@ -515,6 +518,25 @@ public static class RuleExpressionBuilder
         }
     }
 
+    /// <summary>動作 JSON 解回是否要在規則命中時截圖（snapshot=true）；沒有或壞 JSON 回 false。</summary>
+    public static bool TryParseSnapshot(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
+            return actions?.Snapshot == true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>動作 JSON 解回表單值（severity／tag／notify／comment）；空字串或解析失敗＝預設值。</summary>
     public static (string? Severity, string? Tag, bool Notify, string? Comment) TryParseActions(string? json)
     {
@@ -730,6 +752,11 @@ public static class RuleExpressionBuilder
         if (actions.DoPortId is > 0 && actions.DoSeconds is > 0 and <= 3600)
         {
             parts.Add($"do=#{actions.DoPortId}/{actions.DoSeconds}s");
+        }
+
+        if (actions.Snapshot == true)
+        {
+            parts.Add("snapshot");
         }
 
         return string.Join(" ", parts);

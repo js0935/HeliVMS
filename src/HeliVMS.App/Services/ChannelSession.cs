@@ -196,6 +196,12 @@ public sealed class ChannelSession : IDisposable
     /// <summary>最後收到畫面之時間（健康監控用）。</summary>
     public DateTime LastFrameUtc { get; private set; } = DateTime.MinValue;
 
+    /// <summary>最近一張送出的影格（事件規則截圖用）；尚未出畫前為 null。</summary>
+    /// <remarks>只換參考、不複製像素：解碼執行緒寫、其他執行緒讀，故為 volatile。</remarks>
+    private volatile VideoFrame? _lastFrame;
+
+    public VideoFrame? LastFrame => _lastFrame;
+
     /// <summary>
     /// 最近一次重連的原因（null 表示尚未重連過）。
     /// </summary>
@@ -697,6 +703,7 @@ public sealed class ChannelSession : IDisposable
     private void EmitFrame(VideoFrame frame)
     {
         LastFrameUtc = DateTime.UtcNow;
+        _lastFrame = frame;
         FrameArrived?.Invoke(this, frame);
 
         // 運動偵測抽樣：約每 250ms 一幀（低解析度網格成本可忽略）

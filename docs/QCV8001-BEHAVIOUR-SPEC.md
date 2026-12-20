@@ -477,14 +477,16 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    - 已支援：事件類型比對（motion／ai_person／ai_vehicle／io_input／tamper／line_cross／
      intrusion／offline／online／smart_alert）、計數窗、時段、每條規則的 7×24 每週排程、
      每條規則的自動復歸（ResetTime）、全部／任一多條件、
-     嚴重度、標籤、通知開關、備註、事件規則驅動指定 DO（N 秒脈衝）；IO 連動（§17）支援邊緣（edge）與持續（level／Follow）
+     嚴重度、標籤、通知開關、備註、事件規則驅動指定 DO（N 秒脈衝）、事件規則命中時截圖
+     （事件規則層級的 Snapshot：以該事件頻道的即時影格寫檔，無影格時沿用事件自帶快照）；
+     事件錄影由頻道 Event 模式對所有偵測事件開錄（等同規則層級 Record，規則不重複指定）；
+     IO 連動（§17）支援邊緣（edge）與持續（level／Follow）
      觸發、有序多動作、延遲、失敗隔離、多個 DO、產生警報事件、路由警報（RouteAlarm）、
      帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知、SOP 動作群組、
      確認警報（實體復歸按鈕：確認未確認事件並清除事件規則鎖存）、繼電器輸出秒數與佈局復歸秒數；
      觸發來源目前涵蓋攝影機乾接點與 Modbus DI（智慧分析事件尚未接入 IO 連動，需另做事件→IO 橋接）。
    - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
-     NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、事件規則層級的 Record 與
-     Snapshot（截圖在 IO 連動才有）、9 條件分頁中的 Abnormal／Video Loss／
+     NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、9 條件分頁中的 Abnormal／Video Loss／
      Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件、SOP 腳本語言
      （SOP 只支援可重用的動作群組，不是腳本）；PTZ 僅支援以「預設點名稱」前往，不支援
      軌跡巡航、巡檢排程與 PTZ 動作序列。
@@ -816,3 +818,49 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | DO 寫出失敗會依原因顯示模組停用／監視未啟動／離線／非 DO | `DO寫出失敗會依原因顯示可辨識的訊息` |
 | 佈局復歸的新動作會取消舊計時 | `佈局復歸的新動作會取消舊計時` |
 | 事件規則可驅動指定 DO（N 秒脈衝），同埠新事件取消舊計時 | `動作JSON可往返驅動DO埠與秒數`、`事件命中後DO會ON並在秒數後OFF`、`同一埠新事件會取消舊計時不讓舊OFF關掉新ON`、`事件規則可設定驅動指定DO` |
+
+## 18. 事件規則層級截圖（QCV8001 Action 索引 10，事實→設計→守門，2026-12-19）
+
+### 18.1 事實
+
+- QCV8001 的 Action 分頁把 Snapshot（索引 10）與 Record（索引 6）列為每條警報規則可勾選的動作；
+  兩者都是「規則命中時」才發生的動作，不是規則條件。
+- HeliVMS 現況：`RuleActions` 只有嚴重度／標籤／通知開關／備註／ResetTime／驅動 DO；
+  截圖動作只存在於 IO 連動（`IoActionKind.Snapshot` → `CaptureChannelSnapshot`），
+  事件規則（`ai_rules`）命中時不會留下任何影像檔。
+- 事件的錄影面已由頻道 Event 錄影模式承擔：`MainWindow.RouteAlarm` 對所有非連線類偵測事件
+  呼叫 `_scheduler?.RegisterEvent(record.ChannelId)`，頻道在 Event 模式時即開錄，
+  因此「規則層級 Record」在 HeliVMS 是頻道級等價行為，不另做每規則開錄開關（做了只會與
+  頻道錄影模式打架，且無法表達「只錄某條規則」的碼流差異）。
+- 事件的快照面：`MotionEventEngine`／`AiEventEngine`／`TamperEventEngine` 會在事件成立時
+  自帶一張快照（`AlarmEventRecord.SnapshotPath`），但其他事件（`io_input`／`audio_*`／
+  `smart_alert`）沒有，且規則想留的是「命中當下」的畫面。
+
+### 18.2 設計
+
+1. **`RuleActions.Snapshot`（JSON `snapshot`，可空 bool）。** 預設 null（不寫進 JSON，舊資料
+   往返不變）；簡易表單勾選才寫 `true`。`BuildActions` 新增尾端可選參數 `snapshot = false`，
+   全預設仍回空字串（＝不變更）。`TryParseSnapshot(json)` 供表單回填，
+   `DescribeActions` 追加 `snapshot` 讓規則清單可讀。
+2. **截圖來源是該事件頻道的即時影格。** `ChannelSession` 新增 `LastFrame`（`EmitFrame` 時
+   換手參考，無額外配置），`MainWindow.CaptureRuleSnapshot(ruleId, channelId)` 取
+   `_manager?.ChannelSessionFor(channelId)?.LastFrame`，交 `RuleSnapshotWriter.TrySave`
+   寫成 `<dataRoot>/snapshots/rule-<ruleId>-ch<channel>-<yyyyMMdd-HHmmss>.bmp`。
+   沒有工作階段或還沒有影格（未開牆、剛連線）就回 null，不假造空圖。
+3. **不覆蓋事件自帶快照。** `MainWindow.ApplyEventRules` 只在事件本身沒有 `SnapshotPath`
+   時把規則截圖路徑掛上去；事件自帶（首動幀）快照優先，兩者都留檔（規則檔以 `rule-` 前綴區分）。
+   截圖失敗（IO／權限）只影響這一張圖，不影響規則的通知與 DO 動作。
+4. **能力誠實標示。** `Rules.SupportHint` 三語與 §11.2 把事件規則層級的 Snapshot 移入已支援，
+   並註明 Record 由頻道事件錄影承擔；`RulesSimpleSnapshotCheck` 的三語字串一併補齊。
+
+### 18.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| `snapshot` 動作可往返 JSON，未勾選不寫進 JSON | `動作JSON可往返截圖旗標`、`未勾選截圖不寫進動作JSON` |
+| 動作摘要會標示截圖 | `動作摘要會標示截圖動作` |
+| 規則截圖以規則與頻道命名並實際寫出檔案 | `規則截圖會以規則與頻道命名並寫出檔案` |
+| 沒有影格時不產生檔案、不假造空圖 | `規則截圖沒有影格時不產生檔案` |
+| 事件規則表單有截圖勾選並寫進動作 JSON | `事件規則可設定命中時截圖` |
+| 執行期以事件頻道即時影格截圖，且不覆蓋事件自帶快照 | `事件規則命中截圖會取即時影格且不覆蓋事件快照` |
+| 三語字串齊備 | `WpfI18nContractTests`、`事件規則截圖三語字串齊備` |

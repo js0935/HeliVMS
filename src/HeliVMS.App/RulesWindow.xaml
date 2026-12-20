@@ -180,6 +180,12 @@
                                         <TextBlock x:Name="RulesSimpleDoHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
                                                    Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <CheckBox x:Name="RulesSimpleSnapshotCheck" Content="" AutomationProperties.AutomationId="RulesSimpleSnapshotCheck"
+                                                  Foreground="White" VerticalAlignment="Center" ToolTip=""/>
+                                        <TextBlock x:Name="RulesSimpleSnapshotHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                    </StackPanel>
                                     <TextBlock x:Name="RulesSimpleSeverityHintText" Text="" Margin="0,6,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
