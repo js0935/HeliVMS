@@ -95,6 +95,9 @@ public sealed class ChannelManager : IDisposable
     /// <summary>單一頻道偵測到運動（rising edge）；在解碼執行緒引發，訂閱者須自行 marshal。</summary>
     public event EventHandler<(int Cell, double Ratio)>? MotionSignal;
 
+    /// <summary>運動窗口關閉（格位、頻道）。事件規則 DO 跟隨模式據此放掉繼電器。</summary>
+    public event EventHandler<(int Cell, int ChannelId)>? MotionEnded;
+
     /// <summary>某格的「顯示的是哪個頻道」已確定或改變。</summary>
     /// <remarks>
     /// 為什麼需要這個事件：改派 cell 時本來就有在跑的 <c>ChannelSession</c> 不會再發
@@ -207,6 +210,7 @@ public sealed class ChannelManager : IDisposable
         session.AiDetections += (_, d) => AiDetections?.Invoke(this, (session.Cell, ch.Id, d));
         session.EventInserted += (_, r) => PublishEvent(session.Cell, r);
         session.MotionSignal += (_, ratio) => MotionSignal?.Invoke(this, (session.Cell, ratio));
+        session.MotionEnded += (_, _) => MotionEnded?.Invoke(this, (session.Cell, session.ChannelId));
 
         // 牆上手動錄影的停滯／解除：排程路徑有自己的事件，但手動錄影的錄影機是工作階段
         // 持有的。不轉發的話，手動錄影失敗在牆上完全看不出來（REC 亮著、磁碟沒有檔案）。

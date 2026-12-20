@@ -181,6 +181,12 @@
                                                    Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <CheckBox x:Name="RulesSimpleDoFollowCheck" Content="" AutomationProperties.AutomationId="RulesSimpleDoFollowCheck"
+                                                  Foreground="White" VerticalAlignment="Center" ToolTip=""/>
+                                        <TextBlock x:Name="RulesSimpleDoFollowHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <CheckBox x:Name="RulesSimpleSnapshotCheck" Content="" AutomationProperties.AutomationId="RulesSimpleSnapshotCheck"
                                                   Foreground="White" VerticalAlignment="Center" ToolTip=""/>
                                         <TextBlock x:Name="RulesSimpleSnapshotHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"

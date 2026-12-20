@@ -99,6 +99,7 @@ public sealed class ChannelSession : IDisposable
             _motion = new MotionEventEngine(channelId, new AlarmEventRepository(_store), snapshotsRoot);
             _motion.EventInserted += (_, r) => EventInserted?.Invoke(this, r);
             _motion.MotionSignal += (_, ratio) => MotionSignal?.Invoke(this, ratio);
+            _motion.MotionEnded += (_, _) => MotionEnded?.Invoke(this, EventArgs.Empty);
             if (detection is not null)
             {
                 _ai = new AiEventEngine(channelId, new AlarmEventRepository(_store), snapshotsRoot, detection);
@@ -282,6 +283,9 @@ public sealed class ChannelSession : IDisposable
 
     /// <summary>運動觸發（rising edge），參數為當下變動比例；在解碼執行緒引發。</summary>
     public event EventHandler<double>? MotionSignal;
+
+    /// <summary>運動窗口關閉（事件規則 DO 跟隨模式用）。</summary>
+    public event EventHandler? MotionEnded;
 
     /// <summary>新增錄影被授權閘門拒絕（UI 以此提示使用者）。</summary>
     public event EventHandler<RecordingGateResult>? RecordingBlocked;

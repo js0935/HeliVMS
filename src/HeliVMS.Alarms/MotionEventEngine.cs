@@ -42,6 +42,9 @@ public sealed class MotionEventEngine : IDisposable
     /// <summary>運動觸發（rising edge）通知 UI（參數為當下變動比例）。</summary>
     public event EventHandler<double>? MotionSignal;
 
+    /// <summary>運動窗口關閉（含太短不成事件、Reset 丟棄）；事件規則 DO 跟隨模式據此放掉繼電器。</summary>
+    public event EventHandler? MotionEnded;
+
     /// <summary>事件已寫入 alarm_events 後引發（呼叫端勿在 handler 內做重工作；此處於鎖內 raise）。</summary>
     public event EventHandler<AlarmEventRecord>? EventInserted;
 
@@ -103,11 +106,18 @@ public sealed class MotionEventEngine : IDisposable
     /// <summary>清空狀態（頻道切換／斷線重連）；進行中的運動窗口直接捨棄，不產生事件。</summary>
     public void Reset()
     {
+        bool wasArmed;
         lock (_gate)
         {
+            wasArmed = _armed;
             _armed = false;
             _snapshotReady = false;
             _detector.Reset();
+        }
+
+        if (wasArmed)
+        {
+            MotionEnded?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -118,6 +128,10 @@ public sealed class MotionEventEngine : IDisposable
     {
         var duration = (resolvedUtc - _armedUtc).TotalMilliseconds;
         _armed = false;
+
+        // 太短不成事件的窗口也要通知：跟隨模式的 DO 是「開始 ON、結束 OFF」，
+        // 這裡不回報會讓繼電器停在 ON 直到下一次走動。
+        MotionEnded?.Invoke(this, EventArgs.Empty);
 
         if (duration < MinEventMs)
         {

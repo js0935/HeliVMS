@@ -268,13 +268,17 @@ public static class RuleExpressionBuilder
         RuleResetSetting? reset = null,
         long? doPortId = null,
         int doSeconds = 0,
-        bool snapshot = false)
+        bool snapshot = false,
+        bool doFollow = false)
     {
         var normalizedReset = reset is not null && RuleResetTime.IsValid(reset.Value, reset.Unit)
             ? reset
             : null;
-        var normalizedDoPort = doPortId is > 0 && doSeconds is > 0 and <= 3600 ? doPortId : null;
-        var normalizedDoSeconds = normalizedDoPort is null ? 0 : doSeconds;
+        var follow = doFollow && doPortId is > 0;
+        var normalizedDoPort = doPortId is > 0 && (follow || doSeconds is > 0 and <= 3600)
+            ? doPortId
+            : null;
+        var normalizedDoSeconds = normalizedDoPort is null || follow ? 0 : doSeconds;
         var actions = new RuleActions(
             Severity: NormalizeSeverity(severity),
             Tag: string.IsNullOrWhiteSpace(tag) ? null : tag.Trim(),
@@ -283,7 +287,8 @@ public static class RuleExpressionBuilder
             Reset: normalizedReset,
             DoPortId: normalizedDoPort,
             DoSeconds: normalizedDoSeconds,
-            Snapshot: snapshot ? true : null);
+            Snapshot: snapshot ? true : null,
+            DoMode: normalizedDoPort is not null && follow ? RuleActions.DoModeFollow : null);
 
         // 全預設 → 空字串：ActionsJson 為空代表「不變更」，讀回來就是預設值。
         return actions.Severity is null && actions.Tag is null && actions.Notify is not false
@@ -508,7 +513,7 @@ public static class RuleExpressionBuilder
         try
         {
             var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
-            return actions?.DoPortId is > 0 && actions.DoSeconds is > 0 and <= 3600
+            return actions?.DoPortId is > 0 && (actions.IsDoFollow || actions.DoSeconds is > 0 and <= 3600)
                 ? (actions.DoPortId.Value, actions.DoSeconds)
                 : null;
         }
@@ -530,6 +535,25 @@ public static class RuleExpressionBuilder
         {
             var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
             return actions?.Snapshot == true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>動作 JSON 解回 DO 是否為跟隨模式（doMode=follow）；沒有或壞 JSON 回 false（脈衝）。</summary>
+    public static bool TryParseDoMode(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
+            return actions?.IsDoFollow == true && actions.DoPortId is > 0;
         }
         catch (JsonException)
         {
@@ -749,7 +773,11 @@ public static class RuleExpressionBuilder
             parts.Add($"reset={reset.Value}{RuleResetTime.UnitSuffix(reset.Unit)}");
         }
 
-        if (actions.DoPortId is > 0 && actions.DoSeconds is > 0 and <= 3600)
+        if (actions.DoPortId is > 0 && actions.IsDoFollow)
+        {
+            parts.Add($"do=#{actions.DoPortId}/follow");
+        }
+        else if (actions.DoPortId is > 0 && actions.DoSeconds is > 0 and <= 3600)
         {
             parts.Add($"do=#{actions.DoPortId}/{actions.DoSeconds}s");
         }

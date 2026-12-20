@@ -25,6 +25,42 @@ public sealed class EventDoPulser
         _log = log;
     }
 
+    /// <summary>
+    /// 跟隨模式：把埠設為 ON（事件持續期間保持）並取消該埠既有的脈衝計時。
+    /// </summary>
+    public void HoldOn(long portId) => SetHold(portId, true);
+
+    /// <summary>跟隨模式：把埠設為 OFF 並取消該埠既有的脈衝計時。</summary>
+    public void HoldOff(long portId) => SetHold(portId, false);
+
+    private void SetHold(long portId, bool on)
+    {
+        if (portId <= 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_active.Remove(portId, out var previous))
+            {
+                previous.Cancel();
+            }
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _writer().WriteAsync(portId, on).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke($"事件規則驅動 DO 埠 {portId} 失敗：{ex.Message}");
+            }
+        });
+    }
+
     /// <summary>觸發一個 DO 脈衝：ON，<paramref name="seconds"/> 秒後 OFF。</summary>
     public void Trigger(long portId, int seconds)
     {

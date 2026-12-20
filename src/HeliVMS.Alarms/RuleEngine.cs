@@ -82,8 +82,16 @@ public sealed record RuleActions(
     [property: JsonPropertyName("reset")] RuleResetSetting? Reset = null,
     [property: JsonPropertyName("doPortId")] long? DoPortId = null,
     [property: JsonPropertyName("doSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DoSeconds = 0,
-    [property: JsonPropertyName("snapshot")] bool? Snapshot = null)
+    [property: JsonPropertyName("snapshot")] bool? Snapshot = null,
+    [property: JsonPropertyName("doMode")] string? DoMode = null)
 {
+    public const string DoModePulse = "pulse";
+
+    public const string DoModeFollow = "follow";
+
+    /// <summary>跟隨模式：事件開始 ON、事件結束 OFF（脈衝模式為預設，N 秒後自動 OFF）。</summary>
+    public bool IsDoFollow => string.Equals(DoMode, DoModeFollow, StringComparison.OrdinalIgnoreCase);
+
     public string ToJson() => JsonSerializer.Serialize(this, RuleJson.Options);
 
     internal static RuleActions FromJson(string? json)
@@ -379,6 +387,49 @@ public sealed class RuleEvaluator
         }
     }
 
+    /// <summary>
+    /// 跟隨模式查詢：回傳此刻在 (<paramref name="channelId"/>, <paramref name="eventType"/>) 應跟隨的 DO 埠。
+    /// </summary>
+    /// <remarks>
+    /// 只認靜態條件（事件比對／時段／週排程）；<c>within</c>／<c>count</c> 這類要看事件窗的條件
+    /// 在跟隨模式下不成立——跟隨的意義是「事件持續期間保持 ON」，而事件開始那一刻還沒有計數窗
+    /// 可以算，硬算會讓「3 次才觸發」的規則在第一次走動就把繼電器吸住。
+    /// </remarks>
+    public IReadOnlyList<long> FollowDoPorts(int channelId, string eventType, DateTime nowUtc)
+    {
+        if (channelId <= 0 || string.IsNullOrWhiteSpace(eventType))
+        {
+            return [];
+        }
+
+        var evt = new AlarmEventRecord
+        {
+            ChannelId = channelId,
+            EventType = eventType,
+            StartUtc = nowUtc,
+        };
+
+        lock (_gate)
+        {
+            var ports = new List<long>();
+            foreach (var (rule, expr) in _rules)
+            {
+                var actions = RuleActions.FromJson(rule.ActionsJson);
+                if (!actions.IsDoFollow || actions.DoPortId is not > 0)
+                {
+                    continue;
+                }
+
+                if (Matches(expr, evt, windows: false) && !ports.Contains(actions.DoPortId.Value))
+                {
+                    ports.Add(actions.DoPortId.Value);
+                }
+            }
+
+            return ports;
+        }
+    }
+
     public IReadOnlyList<RuleMatch> Feed(AlarmEventRecord evt)
     {
         lock (_gate)
@@ -429,7 +480,7 @@ public sealed class RuleEvaluator
         _buffer.RemoveAll(e => e.StartUtc < cutoff);
     }
 
-    private bool Matches(RuleExpressionNode node, AlarmEventRecord evt)
+    private bool Matches(RuleExpressionNode node, AlarmEventRecord evt, bool windows = true)
     {
         if (node.Match is { } m)
         {
@@ -438,27 +489,27 @@ public sealed class RuleEvaluator
 
         if (node.All is { Count: > 0 } all)
         {
-            return all.All(x => Matches(x, evt));
+            return all.All(x => Matches(x, evt, windows));
         }
 
         if (node.Any is { Count: > 0 } any)
         {
-            return any.Any(x => Matches(x, evt));
+            return any.Any(x => Matches(x, evt, windows));
         }
 
         if (node.Not is { } not)
         {
-            return !Matches(not, evt);
+            return !Matches(not, evt, windows);
         }
 
         if (node.Within is { } w)
         {
-            return WindowHit(w, evt);
+            return windows && WindowHit(w, evt);
         }
 
         if (node.Count is { } c)
         {
-            return CountHit(c, evt);
+            return windows && CountHit(c, evt);
         }
 
         if (node.TimeBetween is { } tb)

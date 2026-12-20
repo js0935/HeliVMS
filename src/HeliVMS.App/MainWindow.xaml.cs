@@ -1892,6 +1892,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         manager.FrameArrived += (_, e) => OnCellFrame(e.Cell, e.ChannelId, e.Frame);
         manager.AiDetections += OnManagerAiDetections;
         manager.MotionSignal += (_, e) => OnMotionSignal(e.Cell, e.Ratio);
+        manager.MotionEnded += (_, e) => OnMotionEnded(e.ChannelId);
         manager.CellMappingChanged += (_, e) => OnCellMappingChanged(e.Cell, e.ChannelId);
         manager.StateChanged += (_, e) => OnCellState(e.Cell, e.Channel.Id, e.State);
         manager.HealthRestart += (_, e) =>
@@ -3670,8 +3671,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
                     ? $"[{prefix}]"
                     : $"[{prefix}] {record.Detail}";
 
-            // 事件規則的 DO 動作：命中即脈衝 ON，N 秒後 OFF（與通知開關獨立）。
-            if (actions.DoPortId is long doPortId && actions.DoSeconds > 0)
+            // 事件規則的 DO 動作：脈衝模式＝命中即 ON、N 秒後 OFF；
+            // 跟隨模式（doMode=follow）由運動訊號驅動（OnMotionSignal→HoldOn、OnMotionEnded→HoldOff），
+            // 事件成立時（運動結束）不再重複 HoldOn，否則繼電器會停在 ON。
+            if (actions.DoPortId is long doPortId && !actions.IsDoFollow && actions.DoSeconds > 0)
             {
                 _eventDoPulser?.Trigger(doPortId, actions.DoSeconds);
             }
@@ -7356,6 +7359,36 @@ public partial class MainWindow : Window, IWallDisplayOptions
         }
     }
 
+    /// <summary>運動起點：跟隨運動事件的 DO 埠設 ON（事件持續期間保持）。</summary>
+    private void OnMotionFollowStart(int channelId)
+    {
+        var evaluator = _eventRules;
+        if (evaluator is null || _eventDoPulser is null)
+        {
+            return;
+        }
+
+        foreach (var portId in evaluator.FollowDoPorts(channelId, "motion", DateTime.UtcNow))
+        {
+            _eventDoPulser.HoldOn(portId);
+        }
+    }
+
+    /// <summary>運動窗口關閉：把跟隨運動事件的 DO 埠放掉（跟隨模式＝運動期間 ON、結束 OFF）。</summary>
+    private void OnMotionEnded(int channelId)
+    {
+        var evaluator = _eventRules;
+        if (evaluator is null || _eventDoPulser is null)
+        {
+            return;
+        }
+
+        foreach (var portId in evaluator.FollowDoPorts(channelId, "motion", DateTime.UtcNow))
+        {
+            _eventDoPulser.HoldOff(portId);
+        }
+    }
+
     /// <summary>運動觸發：該格邊框閃一下提醒操作員（運動偵測原本只有事件寫檔，畫面上無任何回饋）。</summary>
     private void OnMotionSignal(int cell, double ratio)
     {
@@ -7368,6 +7401,11 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 事件來自解碼執行緒，邊框必須在 UI 執行緒改。
         Dispatcher.BeginInvoke(new Action(() =>
         {
+            if (_cellChannel[cell] is int channelId)
+            {
+                OnMotionFollowStart(channelId);
+            }
+
             _motionFlashUntil[cell] = DateTime.UtcNow.AddMilliseconds(700);
 
             if (_motionTimer is null)

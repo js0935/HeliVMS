@@ -477,7 +477,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    - 已支援：事件類型比對（motion／ai_person／ai_vehicle／io_input／tamper／line_cross／
      intrusion／offline／online／smart_alert）、計數窗、時段、每條規則的 7×24 每週排程、
      每條規則的自動復歸（ResetTime）、全部／任一多條件、
-     嚴重度、標籤、通知開關、備註、事件規則驅動指定 DO（N 秒脈衝）、事件規則命中時截圖
+     嚴重度、標籤、通知開關、備註、事件規則驅動指定 DO（N 秒脈衝或跟隨運動事件：運動期間 ON、結束 OFF）、事件規則命中時截圖
      （事件規則層級的 Snapshot：以該事件頻道的即時影格寫檔，無影格時沿用事件自帶快照）；
      事件錄影由頻道 Event 模式對所有偵測事件開錄（等同規則層級 Record，規則不重複指定）；
      IO 連動（§17）支援邊緣（edge）與持續（level／Follow）
@@ -864,3 +864,47 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 事件規則表單有截圖勾選並寫進動作 JSON | `事件規則可設定命中時截圖` |
 | 執行期以事件頻道即時影格截圖，且不覆蓋事件自帶快照 | `事件規則命中截圖會取即時影格且不覆蓋事件快照` |
 | 三語字串齊備 | `WpfI18nContractTests`、`事件規則截圖三語字串齊備` |
+
+## 19. 事件規則 DO 跟隨模式（QCV8001 Follow，事實→設計→守門，2026-12-19）
+
+### 19.1 事實
+
+- QCV8001 的 Relay 動作有「Follow（跟隨）」語意：繼電器隨警報狀態吸住，警報解除才放掉；
+  與 HeliVMS 既有的「脈衝 N 秒」是兩種不同的輸出型態。
+- HeliVMS 現況：事件規則的 DO 動作只有 `doPortId`＋`doSeconds`（`EventDoPulser.Trigger`：
+  命中即 ON、N 秒後 OFF）。想讓繼電器「有動靜就吸住、人走開才放掉」做不到。
+- 事件規則層沒有「事件結束」訊號，只有運動事件有明確起訖：
+  `MotionEventEngine` 在運動起點發 `MotionSignal`（rising edge）、在冷卻關窗或 `Reset`
+  收掉窗口（`FinalizeLocked`／`Reset`）——後者原本沒有任何事件通知外部。
+
+### 19.2 設計
+
+1. **`RuleActions.DoMode`（JSON `doMode`，可空字串）。** 值為 `follow` 表示跟隨模式；
+   null／缺省＝脈衝模式（既有行為不變，`WhenWritingNull` 讓既有 JSON 形狀不變）。
+   `BuildActions` 尾端新增 `bool doFollow = false`：跟隨模式時 `doSeconds` 不寫進 JSON，
+   `DescribeActions` 輸出 `do=#12/follow`，`TryParseDoMode(json)` 供表單回填，
+   `TryParseDoAction` 在跟隨模式也回傳埠號（秒數為 0）。
+2. **跟隨模式只對運動事件有效。** 運動起點 `MotionSignal` → `RuleEvaluator.FollowDoPorts(channelId, "motion", nowUtc)`
+   取符合的跟隨埠 → `EventDoPulser.HoldOn(portId)`（ON，並取消該埠既有脈衝計時）；
+   運動窗口關閉 `MotionEnded` → `HoldOff(portId)`（OFF）。
+   求值時只認靜態條件（事件比對／時段／週排程），`within`／`count` 這類要看事件窗的條件
+   在跟隨模式下不成立（事件開始那一刻還沒有窗可算）。
+3. **運動結束訊號。** `MotionEventEngine` 新增 `MotionEnded` 事件，於 `FinalizeLocked`
+   （含太短不成事件的窗口）與 `Reset`（丟棄進行中窗口）時引發；`ChannelSession` 與
+   `ChannelManager` 逐層轉出（帶頻道），`MainWindow` 據此 `HoldOff`。
+   `ApplyEventRules` 對跟隨模式不再 `Trigger`（運動事件在窗口關閉才寫入，重複 HoldOn 會讓
+   繼電器停在 ON）。
+4. **表單與能力標示。** 簡易表單新增 `RulesSimpleDoFollowCheck`（三語 `Rules.SimpleDoFollow*`），
+   勾選時不驗秒數；`Rules.SupportHint` 三語與 §11.2 同步標示跟隨模式，並註明只對運動事件有效。
+
+### 19.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| `doMode=follow` 可往返 JSON，脈衝模式不寫 `doMode` | `跟隨模式動作JSON可往返跟隨旗標` |
+| 求值器只挑跟隨規則，且比對事件類型與頻道；計數窗規則不跟隨 | `事件規則DO跟隨模式只挑跟隨規則且比對事件類型與頻道` |
+| `HoldOn`／`HoldOff` 會實際寫出 ON／OFF | `跟隨模式HoldOn與HoldOff會寫出ON與OFF` |
+| 運動窗口關閉與 Reset 都會引發 `MotionEnded` | `運動窗口關閉會引發MotionEnded` |
+| 事件規則表單有跟隨勾選並寫進動作 JSON | `事件規則可設定DO跟隨模式` |
+| 執行期由運動起訖訊號驅動，事件成立時不重複 HoldOn | `跟隨模式由運動起訖訊號驅動` |
+| 三語字串齊備 | `WpfI18nContractTests`、`跟隨模式三語字串齊備` |

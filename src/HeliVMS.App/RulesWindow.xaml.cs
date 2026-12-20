@@ -240,6 +240,9 @@ public partial class RulesWindow : Window
         RulesSimpleDoSecondsUnit.Text = Localizer.T("Rules.SimpleDoSecondsUnit");
         RulesSimpleDoHintText.Text = Localizer.T("Rules.SimpleDoHint");
         RulesSimpleDoSecondsBox.ToolTip = Localizer.T("Rules.SimpleDoTip");
+        RulesSimpleDoFollowCheck.Content = Localizer.T("Rules.SimpleDoFollow");
+        RulesSimpleDoFollowCheck.ToolTip = Localizer.T("Rules.SimpleDoFollowTip");
+        RulesSimpleDoFollowHintText.Text = Localizer.T("Rules.SimpleDoFollowHint");
         RulesSimpleSnapshotCheck.Content = Localizer.T("Rules.SimpleSnapshot");
         RulesSimpleSnapshotCheck.ToolTip = Localizer.T("Rules.SimpleSnapshotTip");
         RulesSimpleSnapshotHintText.Text = Localizer.T("Rules.SimpleSnapshotHint");
@@ -867,7 +870,8 @@ public partial class RulesWindow : Window
             SetSimpleReset(RuleExpressionBuilder.TryParseReset(rule.ActionsJson));
             var doAction = RuleExpressionBuilder.TryParseDoAction(rule.ActionsJson);
             SelectComboByTag(RulesSimpleDoCombo, doAction?.PortId);
-            RulesSimpleDoSecondsBox.Text = (doAction?.Seconds ?? 5).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            RulesSimpleDoSecondsBox.Text = (doAction?.Seconds is > 0 ? doAction.Value.Seconds : 5).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            RulesSimpleDoFollowCheck.IsChecked = RuleExpressionBuilder.TryParseDoMode(rule.ActionsJson);
             RulesSimpleSnapshotCheck.IsChecked = RuleExpressionBuilder.TryParseSnapshot(rule.ActionsJson);
         }
         else
@@ -877,6 +881,7 @@ public partial class RulesWindow : Window
             SetSimpleReset(null);
             SelectComboByTag(RulesSimpleDoCombo, null);
             RulesSimpleDoSecondsBox.Text = "5";
+            RulesSimpleDoFollowCheck.IsChecked = false;
             RulesSimpleSnapshotCheck.IsChecked = false;
             RulesSimpleCommentBox.Clear();
             _simpleMode = false;
@@ -957,8 +962,9 @@ public partial class RulesWindow : Window
                 }
 
                 long? doPortId = (RulesSimpleDoCombo.SelectedItem as ComboBoxItem)?.Tag as long?;
+                var doFollow = RulesSimpleDoFollowCheck.IsChecked == true;
                 var doSeconds = 0;
-                if (doPortId is > 0
+                if (doPortId is > 0 && !doFollow
                     && (!int.TryParse(RulesSimpleDoSecondsBox.Text.Trim(), out doSeconds) || doSeconds is <= 0 or > 3600))
                 {
                     RulesStatusText.Text = Localizer.T("Rules.SimpleDoInvalid");
@@ -974,7 +980,8 @@ public partial class RulesWindow : Window
                     reset,
                     doPortId,
                     doSeconds,
-                    RulesSimpleSnapshotCheck.IsChecked == true);
+                    RulesSimpleSnapshotCheck.IsChecked == true,
+                    doFollow);
             }
             else
             {
@@ -1018,6 +1025,7 @@ public partial class RulesWindow : Window
             SetSimpleReset(null);
             SelectComboByTag(RulesSimpleDoCombo, null);
             RulesSimpleDoSecondsBox.Text = "5";
+            RulesSimpleDoFollowCheck.IsChecked = false;
             RulesSimpleSnapshotCheck.IsChecked = false;
             RulesEnabledBox.IsChecked = true;
             RulesEditPanel.Visibility = Visibility.Collapsed;
