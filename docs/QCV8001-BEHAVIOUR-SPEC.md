@@ -483,13 +483,15 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      IO 連動（§17）支援邊緣（edge）與持續（level／Follow）
      觸發、有序多動作、延遲、失敗隔離、多個 DO、產生警報事件、路由警報（RouteAlarm）、
      帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知、SOP 動作群組、
-     確認警報（實體復歸按鈕：確認未確認事件並清除事件規則鎖存）、繼電器輸出秒數與佈局復歸秒數；
+     確認警報（實體復歸按鈕：確認未確認事件並清除事件規則鎖存）、繼電器輸出秒數與佈局復歸秒數、
+     PTZ 巡航排程（預設點＋停留秒數＋每日時段，PatrolWindow 設定、PatrolHostService 執行）、
+     PTZ 動作序列（IO 連動多個預設點動作＋延遲依序前往，見 §20）；
      觸發來源目前涵蓋攝影機乾接點與 Modbus DI（智慧分析事件尚未接入 IO 連動，需另做事件→IO 橋接）。
    - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
      NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、9 條件分頁中的 Abnormal／Video Loss／
      Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件、SOP 腳本語言
-     （SOP 只支援可重用的動作群組，不是腳本）；PTZ 僅支援以「預設點名稱」前往，不支援
-     軌跡巡航、巡檢排程與 PTZ 動作序列。
+     （SOP 只支援可重用的動作群組，不是腳本）；PTZ 僅支援以「預設點名稱」前往與預設點序列，
+     不支援軌跡巡航（連續移動路徑）。
 6. **三語字串齊備且不重複。** 新 key 置於 `I18n.cs` 三語表的 `Rules.*` 區段，
    `WpfI18nContractTests` 逐一確認 `RulesWindow.xaml.cs` 引用的每個 key 在三語都非 fallback。
 
@@ -908,3 +910,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 事件規則表單有跟隨勾選並寫進動作 JSON | `事件規則可設定DO跟隨模式` |
 | 執行期由運動起訖訊號驅動，事件成立時不重複 HoldOn | `跟隨模式由運動起訖訊號驅動` |
 | 三語字串齊備 | `WpfI18nContractTests`、`跟隨模式三語字串齊備` |
+
+## 20. PTZ 巡航排程與動作序列的能力對照（事實→設計→守門，2026-12-19）
+
+### 20.1 事實
+
+- QCV8001 的 Action 分頁把 PTZ（索引 7）列為規則動作；PTZ 端另有巡航／巡檢排程。
+- HeliVMS 早就把巡航的三塊做齊並接上線：`PatrolController`（純演算法：時段窗、停留、
+  Hold／Release）、`PatrolRunner`＋`OnvifPtzExecutor`（ONVIF `GotoPreset`）、
+  `PatrolRepository`（每頻道一套排程，步驟＝預設點＋停留秒數）、`PatrolWindow`（編輯）、
+  `PatrolHostService`（心跳迴圈真的讓攝影機走，`MainWindow` 啟動時 `Start()`）。
+- PTZ 動作序列在 HeliVMS 不需要新動作種類：IO 連動已是「有序多動作＋每動作延遲」
+  （§17），多個 `PtzPreset` 動作各帶 `DelayMs` 就是「依序前往多個預設點、每點停留 N 秒」。
+  `IoRuleExecutor` 對 `PtzPreset` 走 `await _hostAction(...)`，序列會逐點等完才送下一點。
+- 真正的缺口只有兩件事：(1) §11.2 與 `Rules.SupportHint` 仍寫「不支援巡檢排程與動作序列」，
+  與實際程式不符；(2) 軌跡巡航（連續移動路徑）沒有 ONVIF ContinuousMove 路徑規劃，無樣本可對。
+
+### 20.2 設計
+
+1. **不動程式能力，先把標示校正。** `Rules.SupportHint` 三語與 §11.2 改為：已支援 PTZ 巡航
+   排程與 PTZ 動作序列；未支援改列「軌跡巡航（PTZ 連續移動路徑）」。
+2. **以測試把既有能力鎖住**（避免日後重構把巡航主機或序列等待拆掉）：
+   - `PTZ動作序列會依序前往多個預設點並尊重延遲`：執行器依序派送三個 `PtzPreset` 並記錄延遲。
+   - `巡航排程有執行主機並接到主視窗`：`MainWindow` 建 `PatrolHostService`、`Start()`、開 `PatrolWindow`。
+   - `PTZ動作序列在執行器內依序等待`：`PtzPreset` 是 host UI 動作且 `await _hostAction(...)`。
+   - `PTZ能力標示三語一致`：三語 `Rules.SupportHint` 同時提到巡航排程與軌跡巡航未支援。
+
+### 20.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| PTZ 動作序列依序前往並尊重延遲 | `PTZ動作序列會依序前往多個預設點並尊重延遲` |
+| 巡航排程有執行主機並接到主視窗 | `巡航排程有執行主機並接到主視窗` |
+| PTZ 動作在執行器內逐點等待 | `PTZ動作序列在執行器內依序等待` |
+| 三語能力標示一致 | `PTZ能力標示三語一致` |
