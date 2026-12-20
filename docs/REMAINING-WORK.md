@@ -210,3 +210,68 @@
 4. 測試一律注入 `log:`（`SilentLog`），不得寫進現場診斷檔。
 5. 動到錄影／回放的測試類別要進 `recording-io`／`rtc-io` collection。
 6. 文件先行：動工前在本檔或對應 alignment 文件補「事實 → 設計 → 守門」三塊。
+
+---
+
+## 8. 剩餘功能總表與施工順序（2026-12-19 盤點）
+
+盤點依據：`docs/QCV8001-BEHAVIOUR-SPEC.md` §7（F 系列結論）、§11.2（能力對照）、§21；
+本檔 §1～§4；程式碼現況掃描（`src/**` 全 repo grep）。
+
+### 8.1 可施工（不需硬體、不需現場）
+
+| # | 項目 | 現況（掃描證據） | 前置 |
+|---|---|---|---|
+| A | **F5 單格全螢幕＋自動主/子碼流** | 只有「整面牆沉浸模式」（`_monitorImmersive`）與 1 分割升主流（`ChannelManager.ApplyDisplayPolicyAsync` 第 267 行 `cellCount <= 1 && session.Cell == 0`）；**沒有雙擊某格放大成單格全螢幕**，多分割時放大格仍吃次流 | 無 |
+| B | **F8 回放事件型別過濾** | `PlaybackWindow` 有方向鍵 ±10 秒與 N/P 跳事件，**沒有事件類型過濾**（`PlaybackWindow` 掃不到 filter 欄位）；`alarm_events.event_type` 資料已在 | 無 |
+| C | **F6 live 解碼策略設定化** | `LiveWallBudget.For(cellCount, hw)` 是**自動策略**（`ChannelManager` 263 行）；沒有 `LimitDispRes`／`LimitOneFPS` 這類使用者設定面（grep 無 `decode.max*`／`max_fps` 設定鍵） | 無 |
+| D | **桌面回放來源注入（HLS／QCC）** | `PlaybackWindow` 只 `new LocalPlaybackSource(_segments)`（`PlaybackWindow.xaml.cs` 461）；`HlsPlaybackSource`／`QccNemoPlaybackSource` 已具備但桌面沒有注入點 | 需知道遠端伺服器位址（設定鍵） |
+| E | **多螢幕桌布**（QCV8001 每螢幕桌布） | 全 repo 無 `桌布`／`Wallpaper` | 無（純視覺，可選） |
+| F | **軌跡巡航（PTZ 連續移動路徑）** | §11.2 明確列未支援；ONVIF 只有預設點前往與預設點序列（`OnvifPtzExecutor`） | 需 ONVIF `ContinuousMove` 路徑設計＋實機 |
+| G | **事件規則 DO 跟隨對非運動事件的語意** | `DoModeFollow` 只由 `MotionEventEngine` 的 `MotionSignal`／`MotionEnded` 驅動；越線／遺留物等非運動事件勾跟隨時**不驅動繼電器**（勾了等於沒作用） | 需決策：要「事件起→ON、Reset 到→OFF」還是維持不驅動 |
+| H | **F8 回放 ±30 秒步進** | 現值 ±10 秒／Ctrl ±60／Shift ±600（`PlaybackSeekPlanner`）；§7 已決策**保留現值** | 需決策改步進表 |
+| I | **M5 磁碟格式對齊**（`YYYY_MM_DD\HH_mm\ChannelNNNN\`＋每小時 idx） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
+| J | **遠端回放快取** | §2 刻意暫緩：沒有現場證據說 manifest 重抓是瓶頸 | 先量測 |
+
+### 8.2 需硬體／現場（寫完也不能在這裡收案）
+
+| # | 項目 | 阻塞 |
+|---|---|---|
+| K | GPU 紋理管線（NV12 → GPU 縮放／色轉 → 整面牆合成） | 需 GPU 機器量測（`d3d11va` 已量到 −52%～−62%） |
+| L | QCC 跳躍後定格（A1） | 需 QCC 實機重現＋目視；`QC_Live` 自身會崩潰重啟 |
+| M | QCC 讀取逾時（A4，探針 34 秒） | 需同一時段兩邊日誌與畫面 |
+| N | 現場驗證 D-1～D-3、D-5～D-8 | 操作員目視（`docs/FIELD-VERIFICATION-CHECKLISTS.md` §4～§6、§8～§11） |
+| O | 攝影機 01／05／11 查修、`192.168.1.153` 換版 | 現場網路／人 |
+| P | 真機 CLIP／ONNX 模型與影片摘要推論 | 需硬體與資料集 |
+
+### 8.3 外部依賴／不做（不是本 repo 的缺口）
+
+- 行動端 App、雲端整合（遠端集中管理／推播）、GPS／移動載具（§4 外部依賴）。
+- 廠牌專有 API（Hikvision ISAPI、Dahua CGI）、ONVIF Media2／Events／Imaging／Analytics 服務。
+- QCV8001 專有且 HeliVMS 沒有資料源：KBRO、Program、Alarm Button、NetCGI、Keyword、VisionAI、
+  CamWin、Mail、FTP、LED、SOP 腳本語言、9 條件分頁專屬條件、事件型別補滿 23 種（§11.2 未支援）。
+- 刻意暫緩且已有理由：TLS（反向代理負責）、內建 TURN（部署工作，用戶端已支援）、
+  .NET 層 i18n（英文是日誌／稽核，翻譯反而對不上文件）、遠端回放快取（先量）。
+
+### 8.4 第 4 批施工順序（可施工者，依序）
+
+| 順序 | 項目 | 為什麼排這裡 | 風險 | 驗收（守門方向） |
+|---|---|---|---|---|
+| 4-1 | **A：F5 單格全螢幕＋自動主/子碼流** | 操作員看得到、風險低：沿用 `ApplyDisplayPolicyAsync` 與 `Switcher`，只多一個「放大格」狀態 | 低（切流不中斷次流已有機制） | 雙擊放大→該格升主流、退出→回次流、錄影恆主流；契約測試＋`ChannelManager` 行為測試 |
+| 4-2 | **B：F8 回放事件型別過濾** | 資料已在 DB、只多一個清單過濾，不動回放引擎 | 低 | `PlaybackWindow` 事件清單依類型過濾（N/P 只在過濾後清單跳）、清空過濾回全部 |
+| 4-3 | **C：F6 live 解碼策略設定化** | 需要動 `LiveWallBudget` 與設定頁；先做前面兩項低風險的，累積手感 | 中（會動到解碼預算，需回歸 1–4 格零變化） | 設定關＝現行自動策略位元組不變；設定開＝依設定縮寬度／鎖 1fps；三語 |
+| 4-4 | **D：桌面回放來源注入（HLS／QCC）** | 轉接器都在，只缺宿主接線與設定鍵；但驗收要遠端伺服器 | 中 | 遠端頻道回放走 `HlsPlaybackSource`、QCC 頻道走 `QccNemoPlaybackSource`、本機不變 |
+| 4-5 | **E：多螢幕桌布** | 純視覺、可選、沒有功能相依 | 低 | 每螢幕可選圖檔、無圖時維持純黑、三語 |
+| 4-6 | **G：事件規則 DO 跟隨非運動事件語意** | **要先決策**（事件起→ON、Reset 到→OFF，或維持不驅動）；決策前不動 | 中（會改繼電器行為） | 決策後補行為測試＋spec §19 更新 |
+| 4-7 | **F：軌跡巡航（PTZ 連續路徑）** | 需 ONVIF `ContinuousMove` 路徑設計＋實機驗證，排在最後 | 高（實機才知效果） | 設計文件→動作→實機目視 |
+| — | H（±30 秒）、J（遠端快取）、I（M5 磁碟格式） | 已決策保留／先量／另估，**不排進本批** | — | — |
+
+### 8.5 現場批（與第 4 批並行，不佔施工順序）
+
+| 順序 | 項目 | 收案條件 |
+|---|---|---|
+| S-1 | D-5／D-6／D-7／D-8（§8～§11） | 依各單成功信號逐格打勾並寫日期與 `HELIVMS_BUILD` |
+| S-2 | D-1～D-3（§4～§6） | 同上 |
+| S-3 | QCC A1／A4（L／M） | 同一時段兩邊日誌＋畫面 |
+| S-4 | 攝影機 01／05／11、`192.168.1.153` | 現場查修與換版 |
+| S-5 | GPU 管線（K） | 有 GPU 機器時做 A/B ≥5 輪取中位數 |
