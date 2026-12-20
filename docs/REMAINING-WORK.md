@@ -222,7 +222,7 @@
 
 | # | 項目 | 現況（掃描證據） | 前置 |
 |---|---|---|---|
-| A | **F5 單格全螢幕＋自動主/子碼流** | 只有「整面牆沉浸模式」（`_monitorImmersive`）與 1 分割升主流（`ChannelManager.ApplyDisplayPolicyAsync` 第 267 行 `cellCount <= 1 && session.Cell == 0`）；**沒有雙擊某格放大成單格全螢幕**，多分割時放大格仍吃次流 | 無 |
+| A | ~~**F5 單格全螢幕＋自動主/子碼流**~~ ✅ 已存在（2026-12-19 複查更正） | 單格展開＝`ToggleExpandCell`（F11／右鍵 `Main.CtxCellExpand`／快速列）把 `LayoutCombo` 切到 1 分割並記 `_pendingSingleCell`，`ApplyWallAsync(startIndex)` → `ReconcileAsync` → `ChannelManager.ApplyDisplayPolicyAsync(1)`：`cellCount <= 1 && session.Cell == 0` 升主流，退出回原佈局即回次流，錄影恆主流。**不是缺口**，原本誤列 | — |
 | B | **F8 回放事件型別過濾** | `PlaybackWindow` 有方向鍵 ±10 秒與 N/P 跳事件，**沒有事件類型過濾**（`PlaybackWindow` 掃不到 filter 欄位）；`alarm_events.event_type` 資料已在 | 無 |
 | C | **F6 live 解碼策略設定化** | `LiveWallBudget.For(cellCount, hw)` 是**自動策略**（`ChannelManager` 263 行）；沒有 `LimitDispRes`／`LimitOneFPS` 這類使用者設定面（grep 無 `decode.max*`／`max_fps` 設定鍵） | 無 |
 | D | **桌面回放來源注入（HLS／QCC）** | `PlaybackWindow` 只 `new LocalPlaybackSource(_segments)`（`PlaybackWindow.xaml.cs` 461）；`HlsPlaybackSource`／`QccNemoPlaybackSource` 已具備但桌面沒有注入點 | 需知道遠端伺服器位址（設定鍵） |
@@ -257,13 +257,12 @@
 
 | 順序 | 項目 | 為什麼排這裡 | 風險 | 驗收（守門方向） |
 |---|---|---|---|---|
-| 4-1 | **A：F5 單格全螢幕＋自動主/子碼流** | 操作員看得到、風險低：沿用 `ApplyDisplayPolicyAsync` 與 `Switcher`，只多一個「放大格」狀態 | 低（切流不中斷次流已有機制） | 雙擊放大→該格升主流、退出→回次流、錄影恆主流；契約測試＋`ChannelManager` 行為測試 |
-| 4-2 | **B：F8 回放事件型別過濾** | 資料已在 DB、只多一個清單過濾，不動回放引擎 | 低 | `PlaybackWindow` 事件清單依類型過濾（N/P 只在過濾後清單跳）、清空過濾回全部 |
-| 4-3 | **C：F6 live 解碼策略設定化** | 需要動 `LiveWallBudget` 與設定頁；先做前面兩項低風險的，累積手感 | 中（會動到解碼預算，需回歸 1–4 格零變化） | 設定關＝現行自動策略位元組不變；設定開＝依設定縮寬度／鎖 1fps；三語 |
-| 4-4 | **D：桌面回放來源注入（HLS／QCC）** | 轉接器都在，只缺宿主接線與設定鍵；但驗收要遠端伺服器 | 中 | 遠端頻道回放走 `HlsPlaybackSource`、QCC 頻道走 `QccNemoPlaybackSource`、本機不變 |
-| 4-5 | **E：多螢幕桌布** | 純視覺、可選、沒有功能相依 | 低 | 每螢幕可選圖檔、無圖時維持純黑、三語 |
-| 4-6 | **G：事件規則 DO 跟隨非運動事件語意** | **要先決策**（事件起→ON、Reset 到→OFF，或維持不驅動）；決策前不動 | 中（會改繼電器行為） | 決策後補行為測試＋spec §19 更新 |
-| 4-7 | **F：軌跡巡航（PTZ 連續路徑）** | 需 ONVIF `ContinuousMove` 路徑設計＋實機驗證，排在最後 | 高（實機才知效果） | 設計文件→動作→實機目視 |
+| 4-1 | **B：F8 回放事件型別過濾** | 資料已在 DB、只多一個清單過濾，不動回放引擎；是本批唯一「零決策、低風險」的 | 低 | `PlaybackWindow` 事件清單依類型過濾（N/P 只在過濾後清單跳）、清空過濾回全部 |
+| 4-2 | **C：F6 live 解碼策略設定化** | 需要動 `LiveWallBudget` 與設定頁 | 中（會動到解碼預算，需回歸 1–4 格零變化） | 設定關＝現行自動策略位元組不變；設定開＝依設定縮 width／鎖 1fps；三語 |
+| 4-3 | **D：桌面回放來源注入（HLS／QCC）** | 轉接器都在，只缺宿主接線與設定鍵；但驗收要遠端伺服器 | 中 | 遠端頻道回放走 `HlsPlaybackSource`、QCC 頻道走 `QccNemoPlaybackSource`、本機不變 |
+| 4-4 | **E：多螢幕桌布** | 純視覺、可選、沒有功能相依 | 低 | 每螢幕可選圖檔、無圖時維持純黑、三語 |
+| 4-5 | **G：事件規則 DO 跟隨非運動事件語意** | **要先決策**（事件起→ON、Reset 到→OFF，或維持不驅動）；決策前不動 | 中（會改繼電器行為） | 決策後補行為測試＋spec §19 更新 |
+| 4-6 | **F：軌跡巡航（PTZ 連續路徑）** | 需 ONVIF `ContinuousMove` 路徑設計＋實機驗證，排在最後 | 高（實機才知效果） | 設計文件→動作→實機目視 |
 | — | H（±30 秒）、J（遠端快取）、I（M5 磁碟格式） | 已決策保留／先量／另估，**不排進本批** | — | — |
 
 ### 8.5 現場批（與第 4 批並行，不佔施工順序）
