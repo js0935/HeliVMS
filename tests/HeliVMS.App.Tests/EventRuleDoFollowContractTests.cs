@@ -73,6 +73,28 @@ public sealed class EventRuleDoFollowContractTests
     }
 
     [Fact]
+    public void 非運動事件的跟隨以自動復歸秒數驅動()
+    {
+        var main = SourceContract.Read(Main);
+        var apply = SourceContract.BodyOf(main, "ApplyEventRules");
+
+        // 跟隨＋非運動事件：以規則的自動復歸秒數當結束點（HoldFor），沒設自動復歸就不驅動。
+        Assert.Contains("actions.IsDoFollow", apply);
+        Assert.Contains("record.EventType, \"motion\"", apply);
+        Assert.Contains("actions.Reset is { } followReset", apply);
+        Assert.Contains("RuleResetTime.IsValid(followReset.Value, followReset.Unit)", apply);
+        Assert.Contains("HoldFor(doPortId, RuleResetTime.ToSeconds(followReset.Value, followReset.Unit))", apply);
+
+        var pulser = SourceContract.Read("src/HeliVMS.Alarms/EventDoPulser.cs");
+        Assert.Contains("public void HoldFor(long portId, int seconds) => Trigger(portId, seconds);", pulser);
+
+        // 表單提示要說清楚非運動事件的跟隨靠自動復歸，否則操作員勾了沒反應又找不到原因。
+        Assert.Contains("自動復歸", I18n.Get("zh-Hant", "Rules.SimpleDoFollowHint"));
+        Assert.Contains("自动复位", I18n.Get("zh-Hans", "Rules.SimpleDoFollowHint"));
+        Assert.Contains("auto-reset", I18n.Get("en", "Rules.SimpleDoFollowHint"));
+    }
+
+    [Fact]
     public void 跟隨模式三語字串齊備()
     {
         foreach (var key in new[]

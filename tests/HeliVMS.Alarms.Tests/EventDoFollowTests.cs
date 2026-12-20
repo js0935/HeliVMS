@@ -86,6 +86,29 @@ public sealed class EventDoFollowTests
     }
 
     [Fact]
+    public async Task 非運動事件的跟隨以自動復歸秒數結束()
+    {
+        var writes = new List<(long PortId, bool On)>();
+        var delays = new List<TimeSpan>();
+        var pulser = new EventDoPulser(() => new RecordingWriter(writes), new ImmediateTimeProvider(delays));
+
+        // 非運動事件沒有結束訊號：跟隨的結束點是規則的自動復歸秒數（HoldFor＝ON 後 N 秒 OFF）。
+        pulser.HoldFor(9, 30);
+
+        await WaitUntilAsync(() => writes.Count >= 2);
+        Assert.Equal((9L, true), writes[0]);
+        Assert.Equal((9L, false), writes[1]);
+        Assert.Contains(TimeSpan.FromSeconds(30), delays);
+
+        // 非正秒數＝不驅動（沒有結束依據就不該把繼電器吸住）。
+        var noopWrites = new List<(long PortId, bool On)>();
+        var noop = new EventDoPulser(() => new RecordingWriter(noopWrites), new ImmediateTimeProvider([]));
+        noop.HoldFor(9, 0);
+        await Task.Delay(60);
+        Assert.Empty(noopWrites);
+    }
+
+    [Fact]
     public void 運動窗口關閉會引發MotionEnded()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"helivms-follow-{Guid.NewGuid():N}.db");
@@ -150,6 +173,36 @@ public sealed class EventDoFollowTests
         for (var i = 0; i < 100 && !condition(); i++)
         {
             await Task.Delay(20);
+        }
+    }
+
+    /// <summary>計時器立即到期的 TimeProvider（記下被要求的延遲，讓 HoldFor 的秒數可斷言）。</summary>
+    private sealed class ImmediateTimeProvider(List<TimeSpan> delays) : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != Timeout.InfiniteTimeSpan)
+            {
+                lock (delays)
+                {
+                    delays.Add(dueTime);
+                }
+
+                ThreadPool.QueueUserWorkItem(_ => callback(state));
+            }
+
+            return new NoopTimer();
+        }
+
+        private sealed class NoopTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
 

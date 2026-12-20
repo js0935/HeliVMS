@@ -3721,12 +3721,26 @@ public partial class MainWindow : Window, IWallDisplayOptions
                     ? $"[{prefix}]"
                     : $"[{prefix}] {record.Detail}";
 
-            // 事件規則的 DO 動作：脈衝模式＝命中即 ON、N 秒後 OFF；
-            // 跟隨模式（doMode=follow）由運動訊號驅動（OnMotionSignal→HoldOn、OnMotionEnded→HoldOff），
-            // 事件成立時（運動結束）不再重複 HoldOn，否則繼電器會停在 ON。
-            if (actions.DoPortId is long doPortId && !actions.IsDoFollow && actions.DoSeconds > 0)
+            // 事件規則的 DO 動作：
+            // - 脈衝模式＝命中即 ON、DoSeconds 秒後 OFF。
+            // - 跟隨模式（doMode=follow）＋運動事件＝由運動訊號驅動（OnMotionSignal→HoldOn、
+            //   OnMotionEnded→HoldOff），事件成立時（運動結束）不重複 HoldOn，否則繼電器會停在 ON。
+            // - 跟隨模式＋非運動事件（越線／遺留物／智慧警報…）：沒有「結束」訊號，改以規則的
+            //   自動復歸（ResetTime）秒數當結束點（HoldFor＝ON 後 N 秒 OFF）；沒設自動復歸就沒有
+            //   結束依據，不驅動（免得繼電器永久 ON）。
+            if (actions.DoPortId is long doPortId)
             {
-                _eventDoPulser?.Trigger(doPortId, actions.DoSeconds);
+                if (!actions.IsDoFollow && actions.DoSeconds > 0)
+                {
+                    _eventDoPulser?.Trigger(doPortId, actions.DoSeconds);
+                }
+                else if (actions.IsDoFollow
+                         && !string.Equals(record.EventType, "motion", StringComparison.OrdinalIgnoreCase)
+                         && actions.Reset is { } followReset
+                         && RuleResetTime.IsValid(followReset.Value, followReset.Unit))
+                {
+                    _eventDoPulser?.HoldFor(doPortId, RuleResetTime.ToSeconds(followReset.Value, followReset.Unit));
+                }
             }
 
             // 事件規則層級的截圖（QCV8001 Action 索引 10）：命中當下取該事件頻道的即時影格寫檔。

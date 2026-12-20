@@ -33,6 +33,16 @@ public sealed class EventDoPulser
     /// <summary>跟隨模式：把埠設為 OFF 並取消該埠既有的脈衝計時。</summary>
     public void HoldOff(long portId) => SetHold(portId, false);
 
+    /// <summary>
+    /// 跟隨模式的定時版：ON，<paramref name="seconds"/> 秒後 OFF（§19 補：非運動事件的跟隨）。
+    /// </summary>
+    /// <remarks>
+    /// 越線、遺留物、智慧警報這類事件沒有 <c>MotionEnded</c> 那種「結束」訊號，跟隨的結束點
+    /// 取規則的自動復歸（ResetTime）秒數——本質上與脈衝相同，差別只在秒數來源是 ResetTime
+    /// 而不是 DoSeconds。同一個埠再觸發時仍先取消前一次計時（沿用 <see cref="Trigger"/>）。
+    /// </remarks>
+    public void HoldFor(long portId, int seconds) => Trigger(portId, seconds);
+
     private void SetHold(long portId, bool on)
     {
         if (portId <= 0)
