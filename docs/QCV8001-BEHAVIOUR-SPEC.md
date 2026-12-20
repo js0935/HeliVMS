@@ -983,6 +983,12 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    IO 頁在另一個視窗改完不必關掉規則視窗重開；三語 `Rules.SimpleSopLabel`／`SimpleSopNone`／
    `SimpleSopHint`／`SimpleSopTip`；`Rules.SupportHint` 三語同步加「事件規則可執行動作群組（事件→IO 橋接）」。
 
+5. **同一條規則的群組不重疊。** `HeliVMS.Alarms.SopGroupRunGuard`（`TryEnter(ruleId)`／
+   `Exit(ruleId)`／`IsRunning(ruleId)`，內部以 `lock` 保護的 `HashSet<long>`）在
+   `RunEventRuleSopAsync` 開頭取執行權、`finally` 釋放；前一輪還在跑（群組含延遲）時
+   略過這一筆並寫一行日誌，語意與 IO 連動的 `retrigger_sec` 同向（略過、不排隊），
+   不同規則互不影響。
+
 ### 21.3 守門（突變驗證過）
 
 | 保證 | 測試 |
@@ -992,4 +998,5 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 表單有動作群組欄位並回填 | `事件規則表單可選動作群組` |
 | 執行期由事件命中驅動群組 | `事件規則命中時執行所選動作群組` |
 | 動作群組下拉在載入與重新整理時重載 | `動作群組清單在重新整理時重載` |
+| 同一條規則的動作群組不重疊執行 | `同一條規則的動作群組不會重疊執行`、`事件規則的動作群組不會重疊執行` |
 | 三語字串齊備 | `WpfI18nContractTests`、`動作群組三語字串齊備` |

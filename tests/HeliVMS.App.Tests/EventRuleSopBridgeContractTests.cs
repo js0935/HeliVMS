@@ -66,6 +66,22 @@ public sealed class EventRuleSopBridgeContractTests
     }
 
     [Fact]
+    public void 事件規則的動作群組不會重疊執行()
+    {
+        var main = SourceContract.Read(Main);
+        Assert.Contains("private readonly SopGroupRunGuard _eventSopRuns = new();", main);
+
+        var run = SourceContract.BodyOf(main, "RunEventRuleSopAsync");
+        Assert.Contains("_eventSopRuns.TryEnter(ruleId)", run);
+        Assert.Contains("_eventSopRuns.Exit(ruleId)", run);
+
+        var guard = SourceContract.Read("src/HeliVMS.Alarms/SopGroupRunGuard.cs");
+        Assert.Contains("public bool TryEnter(long ruleId)", guard);
+        Assert.Contains("public void Exit(long ruleId)", guard);
+        Assert.Contains("lock (_gate)", guard);
+    }
+
+    [Fact]
     public void 動作群組清單在重新整理時重載()
     {
         var code = SourceContract.Read(RulesCode);

@@ -133,6 +133,39 @@ public sealed class EventRuleSopBridgeTests : IDisposable
         Assert.Contains(TimeSpan.FromMilliseconds(2000), delays);
     }
 
+    [Fact]
+    public void 同一條規則的動作群組不會重疊執行()
+    {
+        var guard = new SopGroupRunGuard();
+
+        // 第一輪進來 → 放行；還沒結束前第二筆 → 擋下。
+        Assert.True(guard.TryEnter(7));
+        Assert.False(guard.TryEnter(7));
+        Assert.True(guard.IsRunning(7));
+
+        // 別的規則各跑各的，互不影響。
+        Assert.True(guard.TryEnter(8));
+        Assert.True(guard.IsRunning(8));
+
+        // 跑完（或失敗）釋放後才准下一輪。
+        guard.Exit(7);
+        Assert.False(guard.IsRunning(7));
+        Assert.True(guard.TryEnter(7));
+        Assert.True(guard.IsRunning(8));
+
+        // 多條執行緒同時搶同一條規則：只會有一個進去。
+        var gate = new SopGroupRunGuard();
+        var winners = 0;
+        Parallel.For(0, 16, _ =>
+        {
+            if (gate.TryEnter(9))
+            {
+                Interlocked.Increment(ref winners);
+            }
+        });
+        Assert.Equal(1, winners);
+    }
+
     private sealed class NoopWriter : IIoOutputWriter
     {
         public Task WriteAsync(long outputPortId, bool logicalOn, CancellationToken cancellationToken = default)

@@ -382,6 +382,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private IoMonitorHost? _ioHost;
     private CameraDiHost? _cameraDiHost;
     private EventDoPulser? _eventDoPulser;
+
+    /// <summary>事件規則的動作群組（§21）：同一條規則同時只跑一輪，避免含延遲的群組疊上去。</summary>
+    private readonly SopGroupRunGuard _eventSopRuns = new();
     private ShareHost? _shareHost;
 
     /// <summary>
@@ -3738,10 +3741,17 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// <remarks>
     /// 事件規則跑在事件進來的執行緒上（同步 <see cref="ApplyEventRules"/>），群組步驟可能含
     /// 延遲與畫面動作，所以整段丟背景、不讓通知平面等它；IO 監視器還沒起來時（未啟用模組）
-    /// 就當作沒有這條動作。
+    /// 就當作沒有這條動作。同一條規則前一輪還在跑（群組含延遲）時略過這一筆並留日誌
+    /// ——<see cref="SopGroupRunGuard"/> 擋重疊，免得播音疊音、PTZ 指令互相打斷。
     /// </remarks>
     private async Task RunEventRuleSopAsync(int ruleId, int channelId, string? eventType, long groupId)
     {
+        if (!_eventSopRuns.TryEnter(ruleId))
+        {
+            OnIoRuleActionLog($"事件規則 {ruleId} 的動作群組 #{groupId} 略過：前一輪還在執行。");
+            return;
+        }
+
         try
         {
             var host = _ioHost;
@@ -3756,6 +3766,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
         catch (Exception ex)
         {
             OnIoRuleActionLog($"事件規則 {ruleId} 的動作群組 #{groupId} 失敗：{ex.Message}");
+        }
+        finally
+        {
+            _eventSopRuns.Exit(ruleId);
         }
     }
 
