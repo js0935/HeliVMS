@@ -35,6 +35,18 @@ public sealed class IoModuleEnrollerTests : IDisposable
     }
 
     [Fact]
+    public void CHIYU機型記錄HTTP協定與點數()
+    {
+        var result = IoModuleEnroller.Enroll(_io, IoModuleProfile.ChiyuCyt133sc, "192.168.0.60");
+        var device = _io.GetDevice(result.DeviceId)!;
+        Assert.Equal("chiyu_http", device.Protocol);
+        Assert.Equal("chiyu_cyt133sc", device.Model);
+        Assert.Equal(3, result.DiCount);
+        Assert.Equal(3, result.DoCount);
+        Assert.Equal(80, device.Port);
+    }
+
+    [Fact]
     public void ADAM模組記錄機型且DO線圈位址從16起算()
     {
         var result = IoModuleEnroller.Enroll(_io, IoModuleProfile.Adam6250, "192.168.0.50");
@@ -80,10 +92,20 @@ public sealed class IoModuleEnrollerTests : IDisposable
         Assert.Equal("adam6251", IoModuleProfile.FromKind("adam6251").Kind);
         Assert.Equal("adam6256", IoModuleProfile.FromKind("adam6256").Kind);
 
-        // CHIYU／Moxa／DFU 不是 Modbus/TCP，不能混進這張 Modbus 機型表。
-        Assert.DoesNotContain(IoModuleProfile.All, p => p.Kind is "chiyu" or "moxa" or "dfu");
+        // CHIYU 走 HTTP（不是 Modbus），但已是支援的 IO 機型；Moxa／DFU 仍不混進機型表。
+        Assert.Equal((3, 3, 80, "chiyu_http"), (
+            IoModuleProfile.ChiyuCyt133sc.DefaultDiCount,
+            IoModuleProfile.ChiyuCyt133sc.DefaultDoCount,
+            IoModuleProfile.ChiyuCyt133sc.DefaultPort,
+            IoModuleProfile.ChiyuCyt133sc.Protocol));
+        Assert.Equal((10, 10, 80, "chiyu_http"), (
+            IoModuleProfile.ChiyuBf1010.DefaultDiCount,
+            IoModuleProfile.ChiyuBf1010.DefaultDoCount,
+            IoModuleProfile.ChiyuBf1010.DefaultPort,
+            IoModuleProfile.ChiyuBf1010.Protocol));
+        Assert.DoesNotContain(IoModuleProfile.All, p => p.Kind is "moxa" or "dfu");
         Assert.Equal(
-            ["adam6250", "adam6251", "adam6256", "modbus"],
+            ["adam6250", "adam6251", "adam6256", "chiyu_cyt133sc", "chiyu_bf1010", "modbus"],
             IoModuleProfile.All.Select(p => p.Kind));
     }
 

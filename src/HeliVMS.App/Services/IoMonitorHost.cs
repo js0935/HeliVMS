@@ -125,7 +125,10 @@ public sealed class IoMonitorHost : IDisposable
                 }
                 else
                 {
-                    var monitor = new IoDeviceMonitor(dev, _io, _events, _ruleHost, _ports);
+                    var transport = string.Equals(dev.Protocol, "chiyu_http", StringComparison.OrdinalIgnoreCase)
+                        ? new ChiyuIoTransport(dev.Host, dev.Port)
+                        : null;
+                    var monitor = new IoDeviceMonitor(dev, _io, _events, _ruleHost, _ports, transport: transport);
                     monitor.EventInserted += OnEventInserted;
                     monitor.LinkTriggered += OnLinkTriggered;
                     monitor.Start();

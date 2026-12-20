@@ -61,13 +61,15 @@ public sealed class IoRepository
         string? actor = null,
         string username = "",
         string password = "",
-        string model = "")
+        string model = "",
+        string protocol = "modbus_tcp")
     {
         var normalizedUser = username?.Trim() ?? string.Empty;
+        var normalizedProtocol = string.IsNullOrWhiteSpace(protocol) ? "modbus_tcp" : protocol.Trim();
         var id = _store.Query(
             """
             INSERT INTO io_devices (name, protocol, host, port, unit_id, enabled, poll_ms, username, password_encrypted, model)
-            VALUES ($n, 'modbus_tcp', $h, $p, $u, 1, $pm, $un, $pw, $model);
+            VALUES ($n, $proto, $h, $p, $u, 1, $pm, $un, $pw, $model);
             SELECT last_insert_rowid();
             """,
             static r =>
@@ -78,6 +80,7 @@ public sealed class IoRepository
             cmd =>
             {
                 cmd.Parameters.AddWithValue("$n", name);
+                cmd.Parameters.AddWithValue("$proto", normalizedProtocol);
                 cmd.Parameters.AddWithValue("$h", host);
                 cmd.Parameters.AddWithValue("$p", port);
                 cmd.Parameters.AddWithValue("$u", unitId);

@@ -93,7 +93,7 @@ public static class IoModuleEnroller
 
         var deviceId = existing?.Id
                        ?? io.AddDevice(resolvedName, resolvedHost, resolvedPort, resolvedUnit, resolvedPoll, actor,
-                           resolvedUser, resolvedPassword, profile.Kind);
+                           resolvedUser, resolvedPassword, profile.Kind, profile.Protocol);
         if (existing is not null && !string.Equals(existing.Model, profile.Kind, StringComparison.OrdinalIgnoreCase))
         {
             io.SetDeviceModel(existing.Id, profile.Kind);

@@ -334,10 +334,10 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    ADAM-6250 表值就是 7 路繼電器，舊值 8/8 是抄手冊而不是抄對照機的實際能力表；多出來的第 8 路
    在對照機上不存在，操作員照我們的清單接線只會得到一個永遠不動作的 DO。
    點數仍可於表單覆寫（`ResolveDiCount`/`ResolveDoCount` 不變）。
-2. **CHIYU／Moxa／DFU 不假裝成 Modbus 機型。** 三者協定不是 Modbus/TCP（HTTP、MXIO.dll、DFU
-   專有協定），`io_devices.protocol` 目前只有 `modbus_tcp`；把它們放進機型下拉只會讓
-   `IoDeviceMonitor` 用 FC02 去問一台不吃 Modbus 的裝置，兩個日誌都乾淨而畫面永遠離線。
-   因此本輪只收有確認點數的 ADAM 機型；非 Modbus 驅動是獨立缺口，等有裝置與協定樣本再做。
+2. **非 Modbus 驅動：CHIYU 已接上，Moxa／DFU 仍不假裝。** CHIYU CYT-133SC／BF-1010 走 HTTP
+   `/query.php`（`DI=…`、`DO=…`）與 `/set_relay_N.php`／`/clear_relay_N.php`（1-based），
+   已以 `ChiyuIoTransport` 接入 `IoDeviceMonitor`（`io_devices.protocol='chiyu_http'`）。
+   Moxa（MXIO.dll）與 DFU（專有協定）仍缺設備／協定樣本，未放入機型表。
 3. **極性只有一個欄位、一份換算。** `io_channels.polarity`（鏡射到 `io_ports.polarity`）
    對應 QCV8001 的 flag，依方向解釋，但只在一處換算成物理值：
    - **DI**：`polarity=false`＝高電位觸發（active＝bit）；`polarity=true`（NC）＝低電位觸發
@@ -382,6 +382,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | Comment 可儲存、鏡射到接點並由 UI 更新 | `Comment會儲存並鏡射到接點`、`IO頁可以編輯Comment且電位標籤依方向切換` |
 | 升冪/降冪與 NC 事件行為不退化 | 既有 `RisingEdge_WritesIoInputEvent_AndRaisesEvent`、`NcPolarity_InvertsReportedState` 等 |
 | ADAM 模組的 DO 線圈位址從 16 起算，一般 Modbus 從 0 起算 | `ADAM模組記錄機型且DO線圈位址從16起算`、`ADAM模組的DO線圈位址從16起算`、`新增ADAM6250後DI變化會觸發規則並對同一台模組寫出DO` |
+| CHIYU HTTP IO 以 `/query.php` 讀 DI／DO、1-based relay 端點寫 DO | `查詢回應會解析DI與DO位元`、`讀取DI與DO會走query端點並回傳指定位元`、`寫出DO會走set或clear的1based端點`、`CHIYU機型記錄HTTP協定與點數`、`CHIYU裝置由HTTP傳輸接入監視器` |
 
 ### 10.4 IO 模組的帳號密碼（事實→設計→守門，2026-12-17）
 

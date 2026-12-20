@@ -27,7 +27,8 @@ public readonly record struct IoModuleProfile(
     int DefaultDoCount,
     int DefaultPort = 502,
     int DefaultUnitId = 1,
-    int DoCoilOffset = 0)
+    int DoCoilOffset = 0,
+    string Protocol = "modbus_tcp")
 {
     /// <summary>
     /// 研華 ADAM-6250：8 個數位輸入 ＋ 7 個繼電器輸出（Modbus/TCP，埠 502）。
@@ -66,6 +67,14 @@ public readonly record struct IoModuleProfile(
     /// <summary>研華 ADAM-6256：沒有數位輸入、16 個繼電器輸出（Modbus/TCP，埠 502）。</summary>
     public static IoModuleProfile Adam6256 { get; } = new("adam6256", "ADAM-6256", 0, 16, DoCoilOffset: 0x10);
 
+    /// <summary>CHIYU CYT-133SC：3 DI／3 DO，HTTP `/query.php` 與 `/set_relay_N.php`（1-based）。</summary>
+    public static IoModuleProfile ChiyuCyt133sc { get; } = new(
+        "chiyu_cyt133sc", "CHIYU CYT-133SC", 3, 3, DefaultPort: 80, Protocol: "chiyu_http");
+
+    /// <summary>CHIYU BF-1010：10 DI／10 DO，HTTP `/query.php` 與 `/set_relay_N.php`（1-based）。</summary>
+    public static IoModuleProfile ChiyuBf1010 { get; } = new(
+        "chiyu_bf1010", "CHIYU BF-1010", 10, 10, DefaultPort: 80, Protocol: "chiyu_http");
+
     /// <summary>
     /// 一般 Modbus/TCP 模組：點數由操作員在表單上指定（預設 8／8）。
     /// </summary>
@@ -76,7 +85,8 @@ public readonly record struct IoModuleProfile(
     public static IoModuleProfile GenericModbus { get; } = new("modbus", "Modbus/TCP 模組", 8, 8);
 
     /// <summary>表單可選的機型（順序即畫面順序：最常用的在最前面）。</summary>
-    public static IReadOnlyList<IoModuleProfile> All { get; } = [Adam6250, Adam6251, Adam6256, GenericModbus];
+    public static IReadOnlyList<IoModuleProfile> All { get; } =
+        [Adam6250, Adam6251, Adam6256, ChiyuCyt133sc, ChiyuBf1010, GenericModbus];
 
     /// <summary>依儲存的值取回機型；認不得時回 <see cref="GenericModbus"/>（舊資料不該讓模組打不開）。</summary>
     public static IoModuleProfile FromKind(string? kind)
