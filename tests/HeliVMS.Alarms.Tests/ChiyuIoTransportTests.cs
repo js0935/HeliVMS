@@ -51,6 +51,18 @@ public sealed class ChiyuIoTransportTests
     }
 
     [Fact]
+    public async Task 寫出DO失敗會擲例外讓監視器保留原因()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        using var http = new HttpClient(handler);
+        var transport = new ChiyuIoTransport("127.0.0.1", 80, http);
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(
+            () => transport.WriteSingleCoilAsync(1, address: 0, on: true));
+        Assert.Contains("set_relay_1.php", ex.Message);
+    }
+
+    [Fact]
     public async Task 查詢失敗會擲例外讓監視器回報離線()
     {
         var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));

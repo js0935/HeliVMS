@@ -65,7 +65,12 @@ public sealed class ChiyuIoTransport : IIoTransport
     {
         var path = on ? $"/set_relay_{address + 1}.php" : $"/clear_relay_{address + 1}.php";
         using var response = await _http.GetAsync(_baseUrl + path, ct).ConfigureAwait(false);
-        return response.IsSuccessStatusCode;
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException($"CHIYU {path} 回應 {(int)response.StatusCode}");
+        }
+
+        return true;
     }
 
     /// <summary>解析 `/query.php` 回應：`DI=0,1,0` 與 `DO=1,0,0`（允許有無逗號、前後雜訊）。</summary>

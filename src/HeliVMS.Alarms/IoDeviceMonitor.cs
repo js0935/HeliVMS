@@ -164,7 +164,7 @@ public sealed class IoDeviceMonitor : IDisposable
             var address = (ushort)(IoModuleProfile.DoCoilOffsetFor(_device.Model, _device.Name) + doChannel.IoIndex);
             var ok = await _transport.WriteSingleCoilAsync(
                 (byte)_device.UnitId, address, coilOn, ct).ConfigureAwait(false);
-            LastWriteError = ok ? null : "Modbus FC05 回應與請求不一致（address／value echo 不符）。";
+            LastWriteError = ok ? null : "寫出回應失敗（裝置未接受或回應與請求不符）。";
             return ok;
         }
         catch (Exception ex)
