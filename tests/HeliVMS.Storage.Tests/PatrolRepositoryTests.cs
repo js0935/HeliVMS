@@ -150,6 +150,59 @@ public class PatrolRepositoryTests : IDisposable
         Assert.Equal("23:59", plan.WindowEnd);
     }
 
+    [Fact]
+    public void 軌跡步驟會連同速度向量一起存回()
+    {
+        var steps = new PatrolStepRow[]
+        {
+            new(string.Empty, 10, 0.5, 0, 0),
+            new("入口", 30),
+            new(string.Empty, 5, 0, -0.25, 0.75),
+        };
+
+        var id = _repo.Save(null, "軌跡巡航", 1, true, "08:00", "18:00", _base, steps);
+        var plan = _repo.GetByChannel(1);
+
+        Assert.NotNull(plan);
+        Assert.Equal(id, plan.Id);
+        Assert.Equal(3, plan.Steps.Count);
+
+        Assert.True(plan.Steps[0].IsMove);
+        Assert.Equal(0.5, plan.Steps[0].Pan);
+        Assert.Equal(0, plan.Steps[0].Tilt);
+        Assert.Equal(0, plan.Steps[0].Zoom);
+        Assert.Equal(10, plan.Steps[0].DwellSeconds);
+
+        // 預設點步驟的三軸都是 NULL（不是 0）——否則會被讀成「全 0 的移動」。
+        Assert.False(plan.Steps[1].IsMove);
+        Assert.Null(plan.Steps[1].Pan);
+        Assert.Equal("入口", plan.Steps[1].PresetName);
+
+        Assert.True(plan.Steps[2].IsMove);
+        Assert.Equal(-0.25, plan.Steps[2].Tilt);
+        Assert.Equal(0.75, plan.Steps[2].Zoom);
+    }
+
+    [Fact]
+    public void 軌跡步驟的非法向量與秒數會被擋下()
+    {
+        // 全 0 的移動沒有任何效果。
+        Assert.Throws<ArgumentException>(() =>
+            _repo.Save(null, "p", 1, true, "08:00", "18:00", _base, [new PatrolStepRow(string.Empty, 10, 0, 0, 0)]));
+
+        // 超出 -1～1。
+        Assert.Throws<ArgumentException>(() =>
+            _repo.Save(null, "p", 1, true, "08:00", "18:00", _base, [new PatrolStepRow(string.Empty, 10, 1.5, 0, 0)]));
+
+        // 沒有秒數的連續移動等於一直轉。
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            _repo.Save(null, "p", 1, true, "08:00", "18:00", _base, [new PatrolStepRow(string.Empty, 0, 0.5, 0, 0)]));
+
+        // 預設點步驟仍要求名稱。
+        Assert.Throws<ArgumentException>(() =>
+            _repo.Save(null, "p", 1, true, "08:00", "18:00", _base, [new PatrolStepRow(" ", 10)]));
+    }
+
     public void Dispose()
     {
         _store.Dispose();

@@ -1,7 +1,20 @@
 namespace HeliVMS.Storage;
 
-/// <summary>巡航步驟（M72，§47）：名稱＝ONVIF 預設點名稱；dwell＝停留秒數（欽 PatrolController 等待）。</summary>
-public sealed record PatrolStepRow(string PresetName, int DwellSeconds);
+/// <summary>
+/// 巡航步驟（M72，§47）：預設點步驟＝名稱＋停留秒數；
+/// 軌跡步驟（§26，<see cref="Pan"/>／<see cref="Tilt"/>／<see cref="Zoom"/> 任一非 null）＝速度向量持續
+/// <see cref="DwellSeconds"/> 秒（<see cref="PresetName"/> 留空）。
+/// </summary>
+public sealed record PatrolStepRow(
+    string PresetName,
+    int DwellSeconds,
+    double? Pan = null,
+    double? Tilt = null,
+    double? Zoom = null)
+{
+    /// <summary>這一步是連續移動（軌跡巡航）而不是前往預設點。</summary>
+    public bool IsMove => Pan is not null || Tilt is not null || Zoom is not null;
+}
 
 /// <summary>一筆巡航排程（M72，§47）：每通道單一套；聯欄 window 為每日巡航時窗（HH:mm），範本排程 M69 用。</summary>
 public sealed record StoredPatrol(
@@ -63,7 +76,7 @@ public sealed class PatrolRepository
         string start = string.IsNullOrWhiteSpace(windowStart) ? "00:00" : windowStart.Trim();
         string end = string.IsNullOrWhiteSpace(windowEnd) ? "23:59" : windowEnd.Trim();
         var normalizedSteps = steps?.ToList() ?? new List<PatrolStepRow>();
-        if (normalizedSteps.Any(s => string.IsNullOrWhiteSpace(s.PresetName)))
+        if (normalizedSteps.Any(s => !s.IsMove && string.IsNullOrWhiteSpace(s.PresetName)))
         {
             throw new ArgumentException("預設點名稱不可為空。", nameof(steps));
         }
@@ -71,6 +84,30 @@ public sealed class PatrolRepository
         if (normalizedSteps.Any(s => s.DwellSeconds < 0))
         {
             throw new ArgumentOutOfRangeException(nameof(steps), "停留秒數不可為負。");
+        }
+
+        // 軌跡步驟（§26）：秒數必須大於 0（沒有秒數的連續移動等於一直轉），
+        // 向量各軸 -1～1 且至少一軸非 0（全 0 的移動沒有任何效果）。
+        foreach (var step in normalizedSteps.Where(s => s.IsMove))
+        {
+            if (step.DwellSeconds <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(steps), "軌跡步驟的移動秒數必須大於 0。");
+            }
+
+            var pan = step.Pan ?? 0;
+            var tilt = step.Tilt ?? 0;
+            var zoom = step.Zoom ?? 0;
+            if (Math.Abs(pan) > 1 || Math.Abs(tilt) > 1 || Math.Abs(zoom) > 1
+                || double.IsNaN(pan) || double.IsNaN(tilt) || double.IsNaN(zoom))
+            {
+                throw new ArgumentException("軌跡步驟的速度向量須在 -1～1。", nameof(steps));
+            }
+
+            if (pan == 0 && tilt == 0 && zoom == 0)
+            {
+                throw new ArgumentException("軌跡步驟至少須有一軸速度非 0。", nameof(steps));
+            }
         }
 
         long actualId;
@@ -128,8 +165,8 @@ public sealed class PatrolRepository
             var step = normalizedSteps[i];
             _store.Execute(
                 """
-                INSERT INTO patrol_steps (patrol_id, seq, preset_name, dwell_seconds)
-                VALUES ($p, $s, $n, $d);
+                INSERT INTO patrol_steps (patrol_id, seq, preset_name, dwell_seconds, pan, tilt, zoom)
+                VALUES ($p, $s, $n, $d, $pan, $tilt, $zoom);
                 """,
                 cmd =>
                 {
@@ -137,6 +174,9 @@ public sealed class PatrolRepository
                     cmd.Parameters.AddWithValue("$s", i);
                     cmd.Parameters.AddWithValue("$n", step.PresetName);
                     cmd.Parameters.AddWithValue("$d", step.DwellSeconds);
+                    cmd.Parameters.AddWithValue("$pan", (object?)step.Pan ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("$tilt", (object?)step.Tilt ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("$zoom", (object?)step.Zoom ?? DBNull.Value);
                 });
         }
 
@@ -202,7 +242,7 @@ public sealed class PatrolRepository
         {
             var steps = _store.Query(
                 """
-                SELECT preset_name, dwell_seconds
+                SELECT preset_name, dwell_seconds, pan, tilt, zoom
                 FROM patrol_steps
                 WHERE patrol_id = $p
                 ORDER BY seq;
@@ -212,7 +252,12 @@ public sealed class PatrolRepository
                     var rows = new List<PatrolStepRow>();
                     while (r.Read())
                     {
-                        rows.Add(new PatrolStepRow(r.GetString(0), r.GetInt32(1)));
+                        rows.Add(new PatrolStepRow(
+                            r.GetString(0),
+                            r.GetInt32(1),
+                            r.IsDBNull(2) ? null : r.GetDouble(2),
+                            r.IsDBNull(3) ? null : r.GetDouble(3),
+                            r.IsDBNull(4) ? null : r.GetDouble(4)));
                     }
 
                     return rows;

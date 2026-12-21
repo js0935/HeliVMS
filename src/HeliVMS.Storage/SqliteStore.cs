@@ -1118,6 +1118,10 @@ public sealed class SqliteStore : IDisposable
         // 模組機型（adam6250／adam6256／modbus…）：ADAM 的 DO 線圈位址從 0x10 起算，
         // 一般 Modbus 從 0 起算，寫出時必須依機型換算。
         EnsureColumn("io_devices", "model", "TEXT NOT NULL DEFAULT ''");
+        // 軌跡巡航（§26）：連續移動步驟的速度向量（各軸 -1～1；NULL＝這一列是預設點步驟）。
+        EnsureColumn("patrol_steps", "pan", "REAL");
+        EnsureColumn("patrol_steps", "tilt", "REAL");
+        EnsureColumn("patrol_steps", "zoom", "REAL");
 
         // 這兩個部分索引以 checked_at_utc 為條件，欄位剛補上時才建得起來；
         // 少了它們，抽驗進度查詢會退回整表掃描（見 AddSegmentCheckedAtV54 的說明）。
