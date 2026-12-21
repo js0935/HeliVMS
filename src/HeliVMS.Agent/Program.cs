@@ -68,6 +68,14 @@ public class Program
                 services.AddHostedService<IntegrityWorker>();
                 // M320：監看錄影心跳，停擺時告警並（選配）重新拉起錄影程式（§11.1 看門狗）。
                 services.AddHostedService<WatchdogWorker>();
+                // §29：服務接管錄影時，Event 模式的頻道要自己解碼跑移動偵測才錄得到
+                //（事件寫進 alarm_events 後呼叫 RecordingScheduler.RegisterEvent 開錄）。
+                services.AddSingleton(sp => new DetectionWorker(
+                    sp.GetRequiredService<SqliteStore>(),
+                    sp.GetRequiredService<RecordingScheduler>(),
+                    Path.Combine(dataRoot, "snapshots"),
+                    sp.GetRequiredService<ILogger<DetectionWorker>>()));
+                services.AddHostedService(sp => sp.GetRequiredService<DetectionWorker>());
             })
             .Build();
 
