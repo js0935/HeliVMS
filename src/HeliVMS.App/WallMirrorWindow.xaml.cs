@@ -148,6 +148,39 @@ public partial class WallMirrorWindow : Window
         => AddButton.Visibility = canAdd ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
+    /// 鏡像牆的桌布（§24／§27）：與主視窗同一份 <see cref="WallWallpaper"/>，鋪在視窗底層。
+    /// </summary>
+    /// <remarks>
+    /// 鏡像牆的格子是 <c>Image</c>（沒有不透明底色），所以桌布會直接透在沒收影格的格子後面
+    /// ——這正是「每螢幕桌布」要的效果。路徑空白、檔案不在、載入失敗一律退回原本的深色底
+    /// （<c>#06090F</c>），不報錯也不留半套狀態。
+    /// </remarks>
+    internal void ApplyWallWallpaper(string? path)
+    {
+        var resolved = WallWallpaper.Resolve(path);
+        if (resolved is null)
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));
+            return;
+        }
+
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.UriSource = new Uri(resolved, UriKind.Absolute);
+            bitmap.EndInit();
+            bitmap.Freeze();
+            Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+        }
+        catch (Exception)
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));
+        }
+    }
+
+    /// <summary>
     /// 改變格數並重建格位；非法值由 <see cref="MirrorWallBudget.Clamp"/> 夾回預設。
     /// 重建後立即以最後一次的頻道清單重新對位——否則切一次分割就要等下次切頁簽才有畫面。
     /// </summary>

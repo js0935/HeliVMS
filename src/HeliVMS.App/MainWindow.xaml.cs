@@ -2704,26 +2704,37 @@ public partial class MainWindow : Window, IWallDisplayOptions
             return;
         }
 
-        var path = WallWallpaper.Resolve(new SettingsRepository(_store).Get(WallWallpaper.SettingKey));
+        var settings = new SettingsRepository(_store);
+        var mainPath = settings.Get(WallWallpaper.SettingKey);
+        var path = WallWallpaper.Resolve(mainPath);
         if (path is null)
         {
             MonitorArea.Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));
-            return;
+        }
+        else
+        {
+            try
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.UriSource = new Uri(path, UriKind.Absolute);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                MonitorArea.Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+            }
+            catch (Exception)
+            {
+                MonitorArea.Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));
+            }
         }
 
-        try
+        // 鏡像牆（§27）：每面沿用主牆桌布，可用 wall.wallpaper.<index> 覆寫成該螢幕自己的圖。
+        foreach (var mirror in _mirrors.ToArray())
         {
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.UriSource = new Uri(path, UriKind.Absolute);
-            bitmap.EndInit();
-            bitmap.Freeze();
-            MonitorArea.Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
-        }
-        catch (Exception)
-        {
-            MonitorArea.Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));
+            mirror.ApplyWallWallpaper(WallWallpaper.Choose(
+                settings.Get(WallWallpaper.MirrorKey(mirror.Index)),
+                mainPath));
         }
     }
 
@@ -5878,6 +5889,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 建窗後才寫：PlaceOn 在沒有落點時會關掉它（那個時候還不該記進「已開」）。
         _mirrors.Add(mirror);
         SyncMirrorSnapshot();
+        // 新開的鏡像牆也要拿到桌布（§27）：不補的話它要等下一次改設定才會從深色底變成桌布。
+        ApplyWallWallpaper();
 
         mirror.AddRequested += (_, _) => AddMirrorWindow();
         mirror.Closed += (_, _) =>

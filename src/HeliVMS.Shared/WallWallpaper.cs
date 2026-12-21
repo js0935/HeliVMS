@@ -13,6 +13,13 @@ public static class WallWallpaper
     /// <summary>設定鍵。</summary>
     public const string SettingKey = "wall.wallpaper";
 
+    /// <summary>第 <paramref name="index"/> 面鏡像牆的桌布覆寫鍵（<c>wall.wallpaper.&lt;index&gt;</c>）；空白＝跟隨主牆。</summary>
+    public static string MirrorKey(int index) => $"{SettingKey}.{index}";
+
+    /// <summary>鏡像牆要用哪一個路徑：有覆寫就用覆寫，空白就沿用主牆的設定。</summary>
+    public static string? Choose(string? mirrorPath, string? mainPath)
+        => string.IsNullOrWhiteSpace(mirrorPath) ? mainPath : mirrorPath;
+
     private static readonly string[] AllowedExtensions =
         [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff"];
 

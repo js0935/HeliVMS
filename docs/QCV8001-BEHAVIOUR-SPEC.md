@@ -1200,3 +1200,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 主機轉成 `PatrolMove`、狀態列顯示「（連續移動）」 | `巡航主機會把軌跡步驟轉成連續移動並顯示在狀態列` |
 | ONVIF 送 ContinuousMove、`finally` 保證 Stop | `軌跡步驟由ONVIF連續移動並保證停止` |
 | 三語字串齊備、能力標示一致 | `軌跡巡航三語字串齊備`、`PTZ能力標示三語一致` |
+
+## 27. 鏡像牆桌布（§24 延伸，事實→設計→守門，2026-12-21）
+
+### 27.1 事實
+
+- §24 的監看牆桌布只套主視窗 `MonitorArea`；鏡像牆（`WallMirrorWindow`，多螢幕時第二面起）
+  的 `Window.Background` 仍是固定 `#06090F`，沒有桌布。
+- 鏡像牆的格子是 `Image`（沒有不透明底色），桌布會直接透在沒收影格的格子後面——
+  比主視窗更接近「每螢幕桌布」的原意。
+- 設定鍵目前只有單一 `wall.wallpaper`，沒有「這一面螢幕用另一張」的位置。
+
+### 27.2 設計
+
+1. **鏡像牆沿用主牆桌布，可用每面鍵覆寫。** `WallWallpaper.MirrorKey(index)`＝
+   `wall.wallpaper.<index>`（0 起算，與 `wall.mirror.<i>.*` 同一套序號）；
+   `WallWallpaper.Choose(mirrorPath, mainPath)`：覆寫空白就沿用主牆。
+2. **套用點。** `MainWindow.ApplyWallWallpaper()` 套完主視窗後逐一對 `_mirrors` 呼叫
+   `mirror.ApplyWallWallpaper(WallWallpaper.Choose(settings.Get(MirrorKey(i)), mainPath))`；
+   新開一面鏡像牆（`_mirrors.Add(mirror)` 之後）也立刻呼叫一次 `ApplyWallWallpaper()`，
+   不必等下一次改設定才從深色底變成桌布。
+3. **鏡像端。** `WallMirrorWindow.ApplyWallWallpaper(path)`：`WallWallpaper.Resolve` →
+   凍結 `BitmapImage` → `ImageBrush{Stretch=UniformToFill}` 設 `Window.Background`；
+   空白／檔案不在／格式不認得／載入失敗一律退回 `#06090F`。
+4. **設定面。** 沿用 §24 的設定中心欄位（說明文字三語補上「鏡像牆沿用同一張、可用
+   `wall.wallpaper.<面序號>` 覆寫」）；每面各自的 UI 欄位留待實際需求再加。
+5. **三語**：`Settings.WallWallpaperHint` 三語同步改寫。
+
+### 27.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 每面鍵格式與「覆寫空白沿用主牆」 | `鏡像牆可每面覆寫桌布否則沿用主牆` |
+| 主視窗套完逐一對鏡像牆套、新開鏡像牆立刻套、鏡像端壞掉退回深色底 | `鏡像牆沿用主牆桌布並可每面覆寫` |
+| 設定中心仍可設定桌布、三語齊備 | `設定中心可選監看牆桌布`、`監看牆桌布三語字串齊備` |

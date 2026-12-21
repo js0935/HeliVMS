@@ -22,6 +22,20 @@ public class WallWallpaperTests : IDisposable
     }
 
     [Fact]
+    public void 鏡像牆可每面覆寫桌布否則沿用主牆()
+    {
+        Assert.Equal("wall.wallpaper", WallWallpaper.SettingKey);
+        Assert.Equal("wall.wallpaper.0", WallWallpaper.MirrorKey(0));
+        Assert.Equal("wall.wallpaper.2", WallWallpaper.MirrorKey(2));
+
+        // 有覆寫用覆寫，空白（沒設）沿用主牆。
+        Assert.Equal("b.png", WallWallpaper.Choose("b.png", "a.png"));
+        Assert.Equal("a.png", WallWallpaper.Choose(null, "a.png"));
+        Assert.Equal("a.png", WallWallpaper.Choose("   ", "a.png"));
+        Assert.Null(WallWallpaper.Choose(null, null));
+    }
+
+    [Fact]
     public void 空白設定沒有桌布()
     {
         Assert.Null(WallWallpaper.Resolve(null));

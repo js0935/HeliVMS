@@ -65,6 +65,29 @@ public sealed class WallWallpaperContractTests
     }
 
     [Fact]
+    public void 鏡像牆沿用主牆桌布並可每面覆寫()
+    {
+        var main = SourceContract.Read(Main);
+        var apply = SourceContract.BodyOf(main, "ApplyWallWallpaper");
+
+        // 主視窗套完之後，逐面鏡像牆套桌布：有 wall.wallpaper.<index> 用覆寫，否則沿用主牆。
+        Assert.Contains("foreach (var mirror in _mirrors.ToArray())", apply);
+        Assert.Contains("mirror.ApplyWallWallpaper(WallWallpaper.Choose(", apply);
+        Assert.Contains("settings.Get(WallWallpaper.MirrorKey(mirror.Index))", apply);
+        Assert.Contains("mainPath));", apply);
+
+        // 新開的鏡像牆也要立刻套一次（不然要等下次改設定才從深色底變成桌布）。
+        Assert.Contains("ApplyWallWallpaper();", main);
+
+        var mirror = SourceContract.Read("src/HeliVMS.App/WallMirrorWindow.xaml.cs");
+        var mirrorApply = SourceContract.BodyOf(mirror, "ApplyWallWallpaper");
+        Assert.Contains("WallWallpaper.Resolve(path)", mirrorApply);
+        Assert.Contains("Background = new ImageBrush(bitmap)", mirrorApply);
+        Assert.Contains("Stretch = Stretch.UniformToFill", mirrorApply);
+        Assert.Contains("Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));", mirrorApply);
+    }
+
+    [Fact]
     public void 監看牆桌布三語字串齊備()
     {
         foreach (var key in new[]
