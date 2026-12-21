@@ -43,6 +43,12 @@ public sealed class WallEventPanelFloatContractTests
 
         Assert.Contains("RestoreEventPanelPosition();", code);
         Assert.Contains("Main.EventPanelDragTip", SourceContract.BodyOf(code, "ApplyI18n"));
+
+        // 監看區變小時浮動面板要夾回區內（貼左側整條的 Stretch 模式不用夾）。
+        var clamp = SourceContract.BodyOf(code, "ClampEventPanelToArea");
+        Assert.Contains("WallOverlayPlacement.Clamp(", clamp);
+        Assert.Contains("if (EventPanel.VerticalAlignment != VerticalAlignment.Top)", clamp);
+        Assert.Contains("ClampEventPanelToArea();", SourceContract.BodyOf(code, "OnMonitorAreaSizeChanged"));
     }
 
     [Fact]

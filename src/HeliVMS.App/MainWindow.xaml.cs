@@ -2626,7 +2626,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
         }
     }
 
-    private void OnMonitorAreaSizeChanged(object sender, SizeChangedEventArgs e) => ApplyGridGeometry();
+    private void OnMonitorAreaSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyGridGeometry();
+        // 浮動事件面板（§28）：視窗變小後原本的位置可能落在監看區外，跟著夾回來。
+        ClampEventPanelToArea();
+    }
 
     private static MenuItem AddMenuItem(ContextMenu menu, string header, RoutedEventHandler handler, int cell)
     {
@@ -6273,6 +6278,35 @@ public partial class MainWindow : Window, IWallDisplayOptions
         EventPanel.VerticalAlignment = VerticalAlignment.Top;
         EventPanel.Height = EventPanelFloatHeight;
         EventPanel.Margin = new Thickness(position.Value.X, position.Value.Y, 0, 0);
+    }
+
+    /// <summary>
+    /// 監看區變小時把浮動事件面板夾回區內（§28）；貼左側整條（Stretch）不需要夾。
+    /// </summary>
+    /// <remarks>
+    /// 不做這件事的話，把視窗縮小或拉高縮小率之後面板會有一半落在畫面外——它自己的標題列
+    /// 是唯一的拖曳把手，跑出去就再也拖不回來。
+    /// </remarks>
+    private void ClampEventPanelToArea()
+    {
+        if (EventPanel is null || EventPanel.Parent is not FrameworkElement area)
+        {
+            return;
+        }
+
+        if (EventPanel.VerticalAlignment != VerticalAlignment.Top)
+        {
+            return;
+        }
+
+        var (x, y) = WallOverlayPlacement.Clamp(
+            EventPanel.Margin.Left,
+            EventPanel.Margin.Top,
+            EventPanel.Width,
+            EventPanel.Height,
+            area.ActualWidth,
+            area.ActualHeight);
+        EventPanel.Margin = new Thickness(x, y, 0, 0);
     }
 
     /// <summary>設定中心「監看牆顯示」區塊讀取目前的顯示狀態（回傳牆面真正的狀態）。</summary>
