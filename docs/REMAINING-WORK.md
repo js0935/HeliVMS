@@ -142,6 +142,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **Windows 服務端事件偵測與事件錄影（§29）** | 2026-12-21 | **事實**：`RecordingScheduler.RegisterEvent` 只有桌面 `MainWindow` 呼叫，偵測只在桌面跑——服務接管錄影時 Event 模式不會錄（`ARCHITECTURE` §3.4.1 原限制）。**設計**：`HeliVMS.Recording.EventDetectionPlan`（`ShouldWatch`／`ChannelsToWatch`／`DecodeUrlOf`：只挑 Event 模式、啟用、有串流位址；次流優先）；`HeliVMS.Agent.DetectionWorker`（每 15 秒對齊頻道表；每頻道 `RtspClient` 次流 320 寬 4fps → 250ms 節流 `MotionEventEngine.OnFrame` → `EventInserted` → `RecordingScheduler.RegisterEvent(channel.Id, record.StartUtc)`；單頻道失敗只影響那一台；停止時 Flush＋Stop＋Dispose）；`Program.cs` 註冊 `DetectionWorker`（`snapshotsRoot = dataRoot/snapshots`）。**守門**：`EventDetectionPlanTests`（3 條）、`AgentDetectionContractTests`（3 條）；突變：`ShouldWatch` 拿掉 `RecordingMode.Event` 判斷 → 2 條紅（已還原）。範圍限移動偵測（AI 事件仍只在桌面跑）。 |
 | **文件更正：Event 錄影模式早已接線，並註明服務端沒有偵測的限制** | 2026-12-21 | **事實**：`RecordingScheduler.RegisterEvent` → `RecordingIntent.ShouldRecordEvent`（窗口 `recording.event_seconds`，預設 30 秒）早已接線（桌面 `MainWindow` 收到偵測事件時呼叫），但 `docs/ARCHITECTURE.md` §3.4.1 的 `Event` 列仍寫「尚無移動／警報觸發管線，UI 應明示未實作」，`RecordingIntent.ShouldRecord` 的註解也還寫「等偵測觸發真的接上」——兩者都是過時敘述。查證時順帶確認一個真限制：`RegisterEvent` 只有桌面呼叫、偵測只在桌面跑，**Windows 服務（Agent）接管錄影時 Event 模式不會錄**。**設計**：§3.4.1 的 `Event` 列改寫成實況（含服務端限制與 `REMAINING-WORK` §9 列 W 的連結）；`ShouldRecord` 的 remarks 改成「Event 由 `ShouldRecordEvent` 決定，這裡回 false 是不把事件錄影當常開」。 |
 | **能力標示更正：Mail（SMTP 寄信）早已支援，FTP 改列由通知平面取代** | 2026-12-21 | **事實**：通知平面（`NotificationService`）早已支援 SMTP 寄信（`SmtpNotifier`，`notify.smtp.*`），QCV8001 的 Mail 動作＝事件觸發寄信；`Rules.SupportHint` 三語與 §11.2／`REMAINING-WORK` §8.3 卻把 Mail 列在「未支援」。FTP（事件上傳 FTP）仍沒有，但通知平面已有 Webhook／MQTT／SMTP 取代。**設計**：三語 `Rules.SupportHint` 的「通知（沿用通知服務）」補上「Webhook／SMTP 寄信／MQTT／SNMP Trap／Push／TeamPlus，事件觸發寄信＝QCV8001 的 Mail 動作」，未支援清單把 Mail 拿掉、FTP 改註「改由通知平面的 Webhook／MQTT／SMTP 取代」；§11.2 與 §8.3 同步。**守門**：`PtzCapabilityContractTests.通知能力標示含SMTP寄信且不再把Mail列為未支援`（突變：en 字串拿掉「SMTP mail」→ 紅，已還原）。 |
 | **牆上事件面板浮動化（規格 §28）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §28。**設計**：`HeliVMS.Shared.WallOverlayPlacement`（`Clamp`／`Parse`／`Format`）；`EventPanelHeader` 掛 `MouseLeftButtonDown`／`Move`／`Up`，按下從 `Stretch` 換成 `Top`＋高度 260 並 `CaptureMouse`，移動經 `Clamp` 設 `Margin`，放開寫 `wall.event_panel.pos`；`RestoreEventPanelPosition()` 讀設定後還原；三語 `Main.EventPanelDragTip`。**守門**：`WallOverlayPlacementTests`（3 條）、`WallEventPanelFloatContractTests`（2 條）；突變：`Clamp` 不夾取 → 2 條紅（已還原）。 |
@@ -306,7 +307,7 @@
 | T | **M5 磁碟格式對齊**（§8 列 I） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
 | U | **遠端回放快取**（§8 列 J） | 沒有現場量測證據說 manifest 重抓是瓶頸 | 先量測 |
 | V | **桌面遠端節點回放**（§8 列 D，§2 列 6） | 桌面沒有遠端節點概念（`central_nodes` 只有 WebApi 用、無遠端位址設定面、解碼器只吃本機檔） | 需產品決策 |
-| W | **Windows 服務（`HeliVMS.Agent`）端的偵測與事件錄影** | 2026-12-21 查證：`RecordingScheduler.RegisterEvent` 只有桌面 `MainWindow` 呼叫，偵測（`MotionEventEngine`／AI）只在桌面跑——**服務接管錄影時 Event 模式不會錄**（`docs/ARCHITECTURE.md` §3.4.1 已改寫成實況） | 需設計：Agent 內解碼＋跑偵測（或桌面與服務的偵測分擔），屬大工程 |
+| W | ~~**Windows 服務（`HeliVMS.Agent`）端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已補：`EventDetectionPlan`（只挑 Event 模式、啟用、有串流位址的頻道；次流優先）＋`DetectionWorker`（`RtspClient` 320 寬 4fps → `MotionEventEngine` → `alarm_events` → `RegisterEvent` 開錄）＋`Program.cs` 註冊；`ARCHITECTURE` §3.4.1 已改寫。範圍：移動偵測（AI 事件仍只在桌面跑） | 實機驗證（服務模式＋Event 模式頻道，需現場） |
 
 ### 9.2 需硬體／現場（同 §8.2，另加 D-9）
 
@@ -327,7 +328,7 @@
 | 5-2 | ~~**Q：牆上事件浮動窗**~~ ✅ 2026-12-21（§28） | 已做：`WallOverlayPlacement`（Clamp／Parse／Format）＋`EventPanelHeader` 拖曳（`OnEventPanelHeaderMouseDown/Move/Up`）＋`wall.event_panel.pos` 記住＋`RestoreEventPanelPosition`＋三語 tooltip；`WallOverlayPlacementTests` 3 條、`WallEventPanelFloatContractTests` 2 條（突變驗證過） | — | 已完成 |
 | 5-3 | ⏸ **R：F6 補緩衝長度／頻寬限制** | **暫緩**（§2 列 7）：要先量 jitter buffer 的實際效果，目前沒有可連線攝影機做量測；沒量就改只會多一個沒人懂的設定 | 中 | 量測後再排 |
 | 5-4 | ⏸ **S：回放 ±30 秒步進** | **維持現值**（§7 既有決策：±10／Ctrl ±60／Shift ±600，改步進會動操作員肌肉記憶）；要改再開 | — | 不需動工 |
-| 5-5 | **W：Windows 服務端的偵測與事件錄影** | 大工程（Agent 內解碼＋跑偵測，或偵測分擔設計）；目前服務接管錄影時 Event 模式不會錄，已寫進 `ARCHITECTURE` §3.4.1 | 高 | 設計文件→Agent 偵測→事件寫入 `alarm_events`→`RegisterEvent`→Event 模式錄影 |
+| 5-5 | ~~**W：Windows 服務端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已做：`EventDetectionPlan`（純函式挑頻道）＋`DetectionWorker`（次流 320 寬 4fps → `MotionEventEngine` → `RegisterEvent`）＋`Program.cs` 註冊；`EventDetectionPlanTests` 3 條、`AgentDetectionContractTests` 3 條（突變驗證過）。範圍限移動偵測（AI 事件仍只在桌面） | 中 | 已完成（實機驗證待現場） |
 | — | T（M5 磁碟格式）、U（遠端快取）、V（桌面遠端節點回放） | 另估／先量／需產品決策，**不排進本批** | — | — |
 
 ### 9.4 現場批（與第 5 批並行，不佔施工順序）

@@ -265,7 +265,7 @@ ChannelSession (每路 1 個，可並行 32 個)
 |---|---|---|
 | `Always` | 是，不需要任何排程 | 預設值 |
 | `Scheduled` | 依 `recording_schedules` 任一時段命中（`IsActiveAt`） | |
-| `Event` | 是（最近一次偵測事件後 `recording.event_seconds` 秒內，預設 30 秒） | `RecordingScheduler.RegisterEvent` → `RecordingIntent.ShouldRecordEvent`（排程器走 `ShouldRecordIncludingEvents`）。**限制（2026-12-21 查證）**：`RegisterEvent` 目前只有桌面主視窗呼叫（`MainWindow` 收到偵測事件時），而偵測（`MotionEventEngine`／AI）只在桌面跑——**Windows 服務（`HeliVMS.Agent`）接管錄影時沒有偵測、也沒有事件觸發，Event 模式的頻道不會錄**；要讓服務端也支援，得在 Agent 內解碼＋跑偵測（見 `REMAINING-WORK` §9 列 W） |
+| `Event` | 是（最近一次偵測事件後 `recording.event_seconds` 秒內，預設 30 秒） | `RecordingScheduler.RegisterEvent` → `RecordingIntent.ShouldRecordEvent`（排程器走 `ShouldRecordIncludingEvents`）。桌面由 `MainWindow` 收到偵測事件時呼叫；**Windows 服務（`HeliVMS.Agent`）由 `DetectionWorker`（§29）自己解碼跑移動偵測**（只挑 Event 模式、啟用、有串流位址的頻道，次流 320 寬 4fps）→ 事件寫進 `alarm_events` → `RegisterEvent` 開錄。兩邊各跑各的：桌面在牆上解碼時產事件、服務接管錄影時由服務產事件 |
 | `Manual` | 否 | 人工錄影不受排程覆蓋 |
 
 另外兩個必要條件：頻道 `enabled = 1`（v45 起才有此欄，舊庫以 `EnsureColumn` 遷移）、
