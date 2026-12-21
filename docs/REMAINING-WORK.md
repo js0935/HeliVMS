@@ -18,7 +18,8 @@
 ## 0. 結論
 
 - **可施工 9 項全部完成**（2026-12-15）：第 1 批 1-1～1-5；第 2 批 2-1（`IPlaybackSource`，2-1a～2-1e）、2-2（Windows 服務錄影切換入口）、2-3（智慧牆多螢幕拼接）、2-4（多路同步倒轉，A2 決策 A）。只剩 2-6（GPU 管線，需有 GPU 的機器）與 2-5（遠端回放快取，等 0-1 量測）。
-- **刻意暫緩 4 項**（遠端回放快取先量、TLS 由反向代理負責、TURN 是部署、.NET 層 i18n 刻意不翻），每一項都有量測結果或明確理由，不是遺漏。
+- **刻意暫緩 5 項**（遠端回放快取先量、TLS 由反向代理負責、TURN 是部署、.NET 層 i18n 刻意不翻、桌面遠端節點回放待產品決策），每一項都有量測結果或明確理由，不是遺漏。
+- **2026-12-19～21 的第 4 批全部完成**（F8 事件過濾、F6 解碼上限、監看牆桌布、非運動事件 DO 跟隨、軌跡巡航）；剩下可施工的只剩需 GPU 的 2-6 與需量測的 2-5。
 - **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
 - **外部依賴 5 項**。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
@@ -53,6 +54,7 @@
 | 3 | **TLS** | 設計上就是反向代理的責任（`Program.cs` 不呼叫 `UseHttps`）。自己做憑證管理只會多一個要維護的失敗點 |
 | 4 | **內建 TURN 伺服器** | 用戶端**已支援**（`HELIVMS_WHEP_TURN`＋`TurnServers`＋帳密驗證）。缺的是「部署一台 TURN 並發憑證」，那是維運工作，不是程式缺口 |
 | 5 | **.NET 層全面 i18n** | 使用者可見字串已全部走 `Localizer`／`t()`；`Recording`／`Storage`／`Devices` 裡的英文是**日誌與稽核**，翻譯它們會讓現場比對文件時對不上 |
+| 6 | **桌面回放來源注入（遠端 HLS／QCC）** | **桌面沒有「遠端節點」這個產品概念**：`central_nodes` 只有 WebApi 用，桌面也沒有遠端伺服器位址／API 金鑰設定面，`PlaybackWindow` 的解碼器只吃本機檔（`PlaybackStream.LocalPath`）。要落地得先決策「桌面要不要支援連遠端節點回放、哪個設定面、哪個頻道屬於遠端」——屬產品決策，先不做；`IPlaybackSource` 三個轉接器（`LocalPlaybackSource`／`HlsPlaybackSource`／`QccNemoPlaybackSource`）已具備，屆時只需新增一個 HTTP 轉接器與注入點 |
 
 ---
 
@@ -231,7 +233,7 @@
 | A | ~~**F5 單格全螢幕＋自動主/子碼流**~~ ✅ 已存在（2026-12-19 複查更正） | 單格展開＝`ToggleExpandCell`（F11／右鍵 `Main.CtxCellExpand`／快速列）把 `LayoutCombo` 切到 1 分割並記 `_pendingSingleCell`，`ApplyWallAsync(startIndex)` → `ReconcileAsync` → `ChannelManager.ApplyDisplayPolicyAsync(1)`：`cellCount <= 1 && session.Cell == 0` 升主流，退出回原佈局即回次流，錄影恆主流。**不是缺口**，原本誤列 | — |
 | B | ~~**F8 回放事件型別過濾**~~ ✅ 2026-12-19（§22） | 已補：`PlaybackEventFilter`（純函式）＋`EventTypeFilterCombo`（選項由當日事件組出）＋`BindEventList`／`StepEvent` 走過濾後清單＋`Playback.EventCountFiltered` 三語 | — |
 | C | ~~**F6 live 解碼策略設定化**~~ ✅ 2026-12-19（§23） | 已補：`LiveWallBudget.Limit`／`ApplyLimit`／`ParseLimit`＋`For(..., limit)` 尾端可選參數、`decode.live_max_width`／`decode.live_max_fps`、`ChannelManager.LiveDecodeLimit()`、設定中心兩個下拉＋三語；未設定＝自動策略不變 | — |
-| D | **桌面回放來源注入（HLS／QCC）** | `PlaybackWindow` 只 `new LocalPlaybackSource(_segments)`（`PlaybackWindow.xaml.cs` 461）；`HlsPlaybackSource`／`QccNemoPlaybackSource` 已具備但桌面沒有注入點 | 需知道遠端伺服器位址（設定鍵） |
+| D | ~~**桌面回放來源注入（HLS／QCC）**~~ ⏸ 暫緩（見 §2 列 6） | 桌面沒有遠端節點概念（`central_nodes` 只有 WebApi 用、無遠端位址設定面、解碼器只吃本機檔）；三個轉接器已具備，缺的是產品決策與新的設定面 | 需決策：桌面要不要支援遠端節點回放 |
 | E | ~~**多螢幕桌布**（QCV8001 每螢幕桌布）~~ ✅ 2026-12-19（§24，最小可用版） | 已補：`WallWallpaper`＋設定鍵 `wall.wallpaper`＋`MainWindow.ApplyWallWallpaper`（鋪在 `MonitorArea` 背景、壞掉退回深色底）＋設定中心路徑欄與選擇／清除鈕＋三語。**範圍**：只套主視窗監看區（鏡像牆與每螢幕各一張留待實際需求） | — |
 | F | ~~**軌跡巡航（PTZ 連續移動路徑）**~~ ✅ 2026-12-21（§26） | 已補：`PatrolMove`＋`PatrolStep.Move`、`PatrolActionKind.Move`、`IPtzExecutor.ContinuousMoveAsync`（ONVIF ContinuousMove＋`finally` Stop）、`patrol_steps` 加 `pan`/`tilt`/`zoom`（無條件補欄）、巡航視窗「連續移動」步驟、`Rules.SupportHint` 三語與 §11.2 改列已支援（註明需攝影機支援） | 實機驗證 D-9（清單 §12） |
 | G | ~~**事件規則 DO 跟隨對非運動事件的語意**~~ ✅ 2026-12-19（§25） | 決策＝以規則的自動復歸（ResetTime）秒數當結束點：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動事件分支，沒設自動復歸則不驅動；三語提示改寫 | — |
@@ -265,7 +267,7 @@
 |---|---|---|---|---|
 | 4-1 | ~~**B：F8 回放事件型別過濾**~~ ✅ 2026-12-19（§22） | 已做：純函式 `PlaybackEventFilter`＋下拉＋過濾後清單／N-P＋三語；`PlaybackEventFilterTests` 4 條、`PlaybackEventFilterContractTests` 2 條（突變驗證過） | — | 已完成 |
 | 4-2 | ~~**C：F6 live 解碼策略設定化**~~ ✅ 2026-12-19（§23） | 已做：`LiveWallBudget.Limit`／`ApplyLimit`／`ParseLimit`＋設定中心兩個下拉＋`ChannelManager.LiveDecodeLimit()`；`LiveDecodeLimitTests` 4 條、`LiveDecodeLimitContractTests` 3 條（突變驗證過） | — | 已完成 |
-| 4-3 | **D：桌面回放來源注入（HLS／QCC）** | 轉接器都在，只缺宿主接線與設定鍵；但驗收要遠端伺服器 | 中 | 遠端頻道回放走 `HlsPlaybackSource`、QCC 頻道走 `QccNemoPlaybackSource`、本機不變 |
+| 4-3 | ⏸ **D：桌面回放來源注入（HLS／QCC）** | **暫緩**：桌面沒有遠端節點概念，缺的是產品決策（要不要支援遠端節點回放、設定面與頻道對應），不是單純接線；理由見 §2 列 6 | 中 | 決策後再排 |
 | 4-4 | ~~**E：多螢幕桌布**~~ ✅ 2026-12-19（§24） | 已做：`WallWallpaper`＋`wall.wallpaper`＋設定中心入口＋`ApplyWallWallpaper`；`WallWallpaperTests` 3 條、`WallWallpaperContractTests` 3 條（突變驗證過）。範圍限主視窗監看區 | — | 已完成 |
 | 4-5 | ~~**G：事件規則 DO 跟隨非運動事件語意**~~ ✅ 2026-12-19（§25） | 已做（決策＝自動復歸秒數當結束點）：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動分支＋三語提示；`非運動事件的跟隨以自動復歸秒數結束`、`非運動事件的跟隨以自動復歸秒數驅動`（突變驗證過） | — | 已完成 |
 | 4-6 | ~~**F：軌跡巡航（PTZ 連續路徑）**~~ ✅ 2026-12-21（§26） | 已做：`PatrolMove`／`PatrolStep.Move`／`PatrolActionKind.Move`／`IPtzExecutor.ContinuousMoveAsync`＋儲存三軸＋巡航視窗「連續移動」＋三語；`PatrolMoveTests` 4 條、`PatrolRepositoryTests` 2 條、`PatrolMoveContractTests` 4 條（突變驗證過）。實機列 D-9 | — | 已完成（實機驗證列 D-9） |
