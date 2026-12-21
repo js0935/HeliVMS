@@ -165,23 +165,26 @@ CMD_PLAYBACK_AUDIO_OPEN/CLOSE；二進位幀 /device/playback/data
 
 ## 4. HeliVMS 對照與缺口
 
-| # | 面向 | QCV8001（原生＝對齊目標） | HeliVMS 現況 | 缺口 |
+> 2026-12-21 更新：下表「缺口」欄已按現況改寫（原本是 M1 當時的盤點）。逐項證據見 §6／§7／§12／§22～§26 與
+> `docs/REMAINING-WORK.md` §5。
+
+| # | 面向 | QCV8001（原生＝對齊目標） | HeliVMS 現況 | 缺口（2026-12-21） |
 |---|---|---|---|---|
-| 1 | 監看牆 | `QC_Live.exe` 全螢幕監看牆＋多螢幕＋每螢幕桌布 | WPF 監控中心（分割牆＋群組頁簽） | 多螢幕牆、桌布、`SplitIndex` 分級 |
-| 2 | 分割 | 上限隨通道數分級（36/64/72/100/128/144），`SplitIndex` 記憶 | 1/2/4/9/16/25/36/64（`PlaybackWallBudget`） | 分級上限＋記憶 |
-| 3 | 頻道快速按鈕 | 36 顆四態按鈕＋`ImmedSelAll`（QCC 同名命令來源） | 無（群組頁簽近似） | 新增 |
-| 4 | 輪巡 AutoScan | 週期＋分割量推進＋夾頁，`AutoScanEnable/Split/Period` 記憶 | 無 | 新增 |
-| 5 | 全螢幕單格 | 選取頻道全螢幕＋主/子碼流自動選擇 | 放大格（同碼流） | 碼流選擇 |
-| 6 | OSD | 時間兩模式＋字色字級＋頻道名 | 有（錄影時刻 OSD，格式固定） | 兩種模式＋設定 |
-| 7 | 音訊 | 每攝影機音量 `CameraVolume` | 獨占播放（無每路音量） | 每路音量 |
-| 8 | 浮動窗 | 牆上事件檢視＋警報對話＋e-map 自動開 | 事件中心（獨立窗） | 浮動化（可選） |
-| 9 | 解碼策略 | `LimitDispRes`/`LimitOneFPS`/頻寬限制/緩衝長度 | `PlaybackWallBudget`（回放）；live 有診斷 | live 端設定化 |
-| 10 | 錄影模式 | 6+1 種＋密集 | always/schedule/event/manual 4 種 | 語意對齊 |
-| 11 | 排程 | 7 天×100 槽＋排程管理 | 起訖時段規則 | 一週格子 |
-| 12 | 單檔秒數 | `RecFileSeconds` 可調 | 固定 | 設定化 |
-| 13 | 事件型別 | 23 種 | 自由字串 | 對映表 |
-| 14 | 回放 | 多路同步＋日曆/書籤/剪輯/匯出/視覺搜索＋記住佈局 | 多路同步＋日曆/書籤/匯出精靈 | ±30s、事件過濾、視覺搜索（可選） |
-| 15 | 磁碟格式 | 目錄+每小時 idx 槽位 | `seg-*.mp4`＋SQLite | **建議不動**（M5 另估） |
+| 1 | 監看牆 | `QC_Live.exe` 全螢幕監看牆＋多螢幕＋每螢幕桌布 | WPF 監控中心（分割牆＋群組頁簽） | 已補：多面鏡像牆（§5 已完成 1-2）、監看牆桌布（§24，限主視窗）、分割記憶（§6 F1） |
+| 2 | 分割 | 上限隨通道數分級（36/64/72/100/128/144），`SplitIndex` 記憶 | 1/2/4/9/16/25/36/64（`PlaybackWallBudget`） | 已補：`SplitIndex` 記憶（§6 F1）；上限沿用 64 格分級 |
+| 3 | 頻道快速按鈕 | 36 顆四態按鈕＋`ImmedSelAll`（QCC 同名命令來源） | 監看牆右緣快速列（點號碼＝單格、全部＝還原） | 已補（`RebuildQuickBar`／`OnQuickChannelClicked`／`OnQuickAllClicked`） |
+| 4 | 輪巡 AutoScan | 週期＋分割量推進＋夾頁，`AutoScanEnable/Split/Period` 記憶 | `WallAutoScanPlanner`＋`wall.auto_scan` 持久化 | 已補（§6 F2） |
+| 5 | 全螢幕單格 | 選取頻道全螢幕＋主/子碼流自動選擇 | 單格展開（F11／右鍵）切 1 分割並升主流 | 已存在（`ToggleExpandCell` → `ApplyDisplayPolicyAsync`；見 `REMAINING-WORK` §8 列 A 更正） |
+| 6 | OSD | 時間兩模式＋字色字級＋頻道名 | `WallOsdSettings`＋每秒 OSD | 已補（§6／§7 F3） |
+| 7 | 音訊 | 每攝影機音量 `CameraVolume` | `channels.listen_volume`＋`AudioVolume`＋`WaveOutPlayer` | 已補（§6／§7 F4） |
+| 8 | 浮動窗 | 牆上事件檢視＋警報對話＋e-map 自動開 | 事件中心（獨立窗）＋牆上警報浮動彈窗 | 浮動化（可選，未做） |
+| 9 | 解碼策略 | `LimitDispRes`/`LimitOneFPS`/頻寬限制/緩衝長度 | 自動策略＋設定上限 | 已補上限（§23）；頻寬限制／緩衝長度未做（無現場需求） |
+| 10 | 錄影模式 | 6+1 種＋密集 | always/schedule/event/manual 4 種 | 語意由映射對齊（QCC 相容層），不改內部列舉（§7 F7） |
+| 11 | 排程 | 7 天×100 槽＋排程管理 | 7×24 每週格子 | 已補（§12） |
+| 12 | 單檔秒數 | `RecFileSeconds` 可調 | `recording.segment_seconds`（`RecordingSegmentPolicy`） | 已存在（§7 F7） |
+| 13 | 事件型別 | 23 種 | 自由字串＋`QctekEventTypes` 映射 | 不補滿 23 種（無對應資料源，§7 F7） |
+| 14 | 回放 | 多路同步＋日曆/書籤/剪輯/匯出/視覺搜索＋記住佈局 | 多路同步＋日曆/書籤/匯出中心 | 事件型別過濾已補（§22）；±30 秒保留現值；視覺搜索（`snapshot_hash` 已有，UI 可選未做） |
+| 15 | 磁碟格式 | 目錄+每小時 idx 槽位 | `seg-*.mp4`＋SQLite | **建議不動**（M5 另估，見 `REMAINING-WORK` §8 列 I） |
 
 ---
 
