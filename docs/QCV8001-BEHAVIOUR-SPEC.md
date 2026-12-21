@@ -183,7 +183,7 @@ CMD_PLAYBACK_AUDIO_OPEN/CLOSE；二進位幀 /device/playback/data
 | 11 | 排程 | 7 天×100 槽＋排程管理 | 7×24 每週格子 | 已補（§12） |
 | 12 | 單檔秒數 | `RecFileSeconds` 可調 | `recording.segment_seconds`（`RecordingSegmentPolicy`） | 已存在（§7 F7） |
 | 13 | 事件型別 | 23 種 | 自由字串＋`QctekEventTypes` 映射 | 不補滿 23 種（無對應資料源，§7 F7） |
-| 14 | 回放 | 多路同步＋日曆/書籤/剪輯/匯出/視覺搜索＋記住佈局 | 多路同步＋日曆/書籤/匯出中心 | 事件型別過濾已補（§22）；±30 秒保留現值；視覺搜索（`snapshot_hash` 已有，UI 可選未做） |
+| 14 | 回放 | 多路同步＋日曆/書籤/剪輯/匯出/視覺搜索＋記住佈局 | 多路同步＋日曆/書籤/匯出中心＋視覺搜索（`ImageSearchWindow`／`VisualSearchService`） | 事件型別過濾已補（§22）；±30 秒保留現值；視覺搜索已存在（2026-12-21 更正） |
 | 15 | 磁碟格式 | 目錄+每小時 idx 槽位 | `seg-*.mp4`＋SQLite | **建議不動**（M5 另估，見 `REMAINING-WORK` §8 列 I） |
 
 ---
