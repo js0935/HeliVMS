@@ -1,9 +1,14 @@
 namespace HeliVMS.Devices.Ptz;
 
-/// <summary>把 MoveTo 動作付諸實行的執行者（M70）；真實實作＝ONVIF GotoPreset。</summary>
+/// <summary>把 MoveTo／Move 動作付諸實行的執行者（M70）；真實實作＝ONVIF GotoPreset／ContinuousMove。</summary>
 public interface IPtzExecutor
 {
     Task GotoPresetAsync(string presetName, CancellationToken ct = default);
+
+    /// <summary>
+    /// 軌跡巡航（§26）：以速度向量連續移動 <paramref name="duration"/> 秒，結束後一定要停。
+    /// </summary>
+    Task ContinuousMoveAsync(PatrolMove move, TimeSpan duration, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -29,6 +34,10 @@ public sealed class PatrolRunner
         if (action.Kind == PatrolActionKind.MoveTo)
         {
             await _executor.GotoPresetAsync(action.PresetName!, ct);
+        }
+        else if (action.Kind == PatrolActionKind.Move && action.Move is { } move)
+        {
+            await _executor.ContinuousMoveAsync(move, action.Remaining ?? TimeSpan.Zero, ct);
         }
 
         return action;

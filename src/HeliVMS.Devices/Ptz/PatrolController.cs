@@ -1,7 +1,33 @@
 namespace HeliVMS.Devices.Ptz;
 
-/// <summary>巡航步驟：某預設點＋停留時間（M69）。</summary>
-public sealed record PatrolStep(string PresetName, TimeSpan Dwell);
+/// <summary>軌跡巡航的連續移動速度向量（§26）：各軸 -1～1，0＝該軸不動。</summary>
+/// <param name="Pan">水平速度（-1 最左、+1 最右）。</param>
+/// <param name="Tilt">垂直速度（-1 最下、+1 最上）。</param>
+/// <param name="Zoom">變焦速度（-1 拉遠、+1 拉近）。</param>
+public sealed record PatrolMove(double Pan, double Tilt, double Zoom)
+{
+    /// <summary>是否可用：各軸都在 -1～1 且至少有一軸在動（全 0 的移動沒有任何效果）。</summary>
+    public bool IsValid =>
+        Math.Abs(Pan) <= 1 && Math.Abs(Tilt) <= 1 && Math.Abs(Zoom) <= 1
+        && (Pan != 0 || Tilt != 0 || Zoom != 0);
+
+    /// <summary>正規化：超出範圍夾到 -1～1、非有限值歸 0。</summary>
+    public static PatrolMove Normalize(double pan, double tilt, double zoom) =>
+        new(ClampAxis(pan), ClampAxis(tilt), ClampAxis(zoom));
+
+    private static double ClampAxis(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -1, 1) : 0;
+}
+
+/// <summary>
+/// 巡航步驟（M69）：預設點步驟＝名稱＋停留時間；軌跡步驟（<see cref="Move"/> 非 null，§26）
+/// ＝速度向量持續 <see cref="Dwell"/> 秒（<see cref="PresetName"/> 留空）。
+/// </summary>
+public sealed record PatrolStep(string PresetName, TimeSpan Dwell, PatrolMove? Move = null)
+{
+    /// <summary>這一步是連續移動（軌跡巡航）而不是前往預設點。</summary>
+    public bool IsMove => Move is not null;
+}
 
 /// <summary>巡航排程（每日時段 WindowStart~WindowEnd；Start&gt;End 視為跨午夜）。</summary>
 public sealed record PatrolPlan(
@@ -17,13 +43,17 @@ public enum PatrolActionKind
     Idle,
     MoveTo,
     Wait,
+
+    /// <summary>軌跡巡航：以速度向量連續移動（§26），<see cref="PatrolAction.Move"/> 帶向量。</summary>
+    Move,
 }
 
 /// <summary>巡航控制器每次 Tick 的產出。</summary>
 public sealed record PatrolAction(
     PatrolActionKind Kind,
     string? PresetName = null,
-    TimeSpan? Remaining = null);
+    TimeSpan? Remaining = null,
+    PatrolMove? Move = null);
 
 /// <summary>
 /// PTZ 巡航排程器（M69，L0 純演算法，不觸網）——依注入時鐘決定「現在該到哪個預設點／停留／停擺」。
@@ -127,7 +157,10 @@ public sealed class PatrolController
     {
         _index = index;
         _stepAnchorUtc = now;
-        return new PatrolAction(PatrolActionKind.MoveTo, _plan.Steps[index].PresetName, _plan.Steps[index].Dwell);
+        var step = _plan.Steps[index];
+        return step.IsMove
+            ? new PatrolAction(PatrolActionKind.Move, null, step.Dwell, step.Move)
+            : new PatrolAction(PatrolActionKind.MoveTo, step.PresetName, step.Dwell);
     }
 
     private static PatrolAction Idle() => new(PatrolActionKind.Idle);

@@ -16,6 +16,7 @@ public class PatrolRunnerTests
     private sealed class RecordingExecutor : IPtzExecutor
     {
         public List<string> Presets = new();
+        public List<(PatrolMove Move, TimeSpan Duration)> Moves = new();
         public Exception? Throw { get; set; }
 
         public Task GotoPresetAsync(string presetName, CancellationToken ct = default)
@@ -26,6 +27,17 @@ public class PatrolRunnerTests
             }
 
             Presets.Add(presetName);
+            return Task.CompletedTask;
+        }
+
+        public Task ContinuousMoveAsync(PatrolMove move, TimeSpan duration, CancellationToken ct = default)
+        {
+            if (Throw is not null)
+            {
+                throw Throw;
+            }
+
+            Moves.Add((move, duration));
             return Task.CompletedTask;
         }
     }
