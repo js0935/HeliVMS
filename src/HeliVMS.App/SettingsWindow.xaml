@@ -280,6 +280,46 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Remote node playback (§30): point the playback window at another HeliVMS WebApi. -->
+                <Border Style="{StaticResource Set.Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="RemotePlaybackSectionTitle" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <CheckBox x:Name="RemotePlaybackEnabledBox" AutomationProperties.AutomationId="RemotePlaybackEnabledBox"
+                                  Content="" Foreground="White" VerticalAlignment="Center"
+                                  HorizontalAlignment="Left" Margin="0,0,0,12"
+                                  Checked="OnRemotePlaybackChanged" Unchecked="OnRemotePlaybackChanged"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" x:Name="RemotePlaybackBaseUrlLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <TextBox Grid.Column="1" x:Name="RemotePlaybackBaseUrlBox"
+                                     AutomationProperties.AutomationId="RemotePlaybackBaseUrlBox"
+                                     Width="280" HorizontalAlignment="Left" Foreground="Black"
+                                     TextChanged="OnRemotePlaybackChanged"/>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" x:Name="RemotePlaybackApiKeyLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <TextBox Grid.Column="1" x:Name="RemotePlaybackApiKeyBox"
+                                     AutomationProperties.AutomationId="RemotePlaybackApiKeyBox"
+                                     Width="280" HorizontalAlignment="Left" Foreground="Black"
+                                     TextChanged="OnRemotePlaybackChanged"/>
+                        </Grid>
+                        <TextBlock x:Name="RemotePlaybackHintText" AutomationProperties.AutomationId="RemotePlaybackHintText"
+                                   Style="{StaticResource Set.Hint}" TextWrapping="Wrap"
+                                   Margin="0,8,0,0" Text=""/>
+                    </StackPanel>
+                </Border>
+
                 <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
                         <TextBlock x:Name="GeneralShareSectionTitle" Text="" Style="{StaticResource Set.CardTitle}"/>

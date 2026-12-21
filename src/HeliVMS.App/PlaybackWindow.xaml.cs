@@ -461,7 +461,7 @@ public partial class PlaybackWindow : Window
         // 對帳器不交給來源：LoadSegments 的 ReconcileSegments 需要 missing／unverified 的
         // 計數來說明提示列（「N 段錄影檔已不存在」與「磁碟未就緒」是兩件事），來源轉接器
         // 只回「可播的段」，不會把這兩個數字帶回來。
-        _source = playbackSource ?? new LocalPlaybackSource(_segments);
+        _source = playbackSource ?? CreateDefaultSource(_segments, _store);
         _redactions = new RedactionRepository(_store);
         _bookmarkRepo = new BookmarkRepository(_store);
         _keyframes = new SegmentKeyframeRepository(_store);
@@ -1508,6 +1508,32 @@ public partial class PlaybackWindow : Window
         {
             // 對帳失敗（權限、磁碟忙碌）不該讓日曆標不出來；照舊顯示索引的現況。
         }
+    }
+
+    /// <summary>
+    /// 預設回放來源（§30）：沒注入時，設定了遠端節點（<see cref="RemotePlaybackSettings.IsActive"/>）
+    /// 就走 <see cref="RemotePlaybackSource"/>，否則本機索引。
+    /// </summary>
+    /// <remarks>
+    /// 注意：<see cref="ListSourceSegments"/> 是同步等 <c>ListAsync</c>（本機來源是 SQLite 查詢，
+    /// 幾乎不花時間）；遠端來源是 HTTP，開著遠端回放時列段會短暫卡住 UI 執行緒——
+    /// 三條列段路徑一起改非同步是後續工作（見 §30 的限制）。
+    /// </remarks>
+    private static IPlaybackSource CreateDefaultSource(SegmentRepository segments, SqliteStore store)
+    {
+        var settings = new SettingsRepository(store);
+        var enabled = settings.Get(RemotePlaybackSettings.EnabledKey);
+        var baseUrl = settings.Get(RemotePlaybackSettings.BaseUrlKey);
+        if (RemotePlaybackSettings.IsActive(enabled, baseUrl)
+            && RemotePlaybackSettings.BaseUriOf(baseUrl) is { } baseUri)
+        {
+            return new RemotePlaybackSource(
+                baseUri,
+                RemotePlaybackSettings.CacheRoot(System.IO.Path.GetTempPath()),
+                settings.Get(RemotePlaybackSettings.ApiKeyKey));
+        }
+
+        return new LocalPlaybackSource(segments);
     }
 
     /// <summary>

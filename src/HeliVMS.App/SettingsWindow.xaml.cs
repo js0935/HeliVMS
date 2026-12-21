@@ -59,6 +59,9 @@ public partial class SettingsWindow : Window
     /// <summary>ReloadWallWallpaper 的程式化填字不得回寫設定（同 <see cref="_suppressHwAccelChanged"/>）。</summary>
     private bool _suppressWallWallpaper;
 
+    /// <summary>ReloadRemotePlayback 的程式化填字／勾選不得回寫設定（同 <see cref="_suppressHwAccelChanged"/>）。</summary>
+    private bool _suppressRemotePlayback;
+
     /// <summary>
     /// IO 頁即時狀態的更新節拍（1 秒）。接點的「開／關」與模組的「連線」是操作員加了模組之後
     /// 第一個想看的東西——參考機的 IO 頁就有。只在 IO 頁可見時做事（見 <see cref="OnIoStateTimerTick"/>）。
@@ -341,6 +344,7 @@ public partial class SettingsWindow : Window
         ReloadHwAccel();
         ReloadLiveDecodeLimits();
         ReloadWallWallpaper();
+        ReloadRemotePlayback();
         ApplyI18n();
         ReloadIoRuleChoices();
         RefreshIoRules();
@@ -534,6 +538,11 @@ public partial class SettingsWindow : Window
         WallWallpaperHintText.Text = Localizer.T("Settings.WallWallpaperHint");
         WallWallpaperBrowseButton.Content = Localizer.T("Settings.WallWallpaperBrowse");
         WallWallpaperClearButton.Content = Localizer.T("Settings.WallWallpaperClear");
+        RemotePlaybackSectionTitle.Text = Localizer.T("Settings.RemotePlaybackTitle");
+        RemotePlaybackEnabledBox.Content = Localizer.T("Settings.RemotePlaybackEnabled");
+        RemotePlaybackBaseUrlLabel.Text = Localizer.T("Settings.RemotePlaybackBaseUrl");
+        RemotePlaybackApiKeyLabel.Text = Localizer.T("Settings.RemotePlaybackApiKey");
+        RemotePlaybackHintText.Text = Localizer.T("Settings.RemotePlaybackHint");
 
         // 網路
         WebSectionTitle.Text = Localizer.T("Settings.WebSectionTitle");
@@ -1345,6 +1354,42 @@ public partial class SettingsWindow : Window
         }
 
         WallWallpaperBox.Text = string.Empty;
+    }
+
+    /// <summary>
+    /// 載入遠端節點回放設定（§30：<c>remote.playback.*</c>）。
+    /// </summary>
+    /// <remarks>
+    /// 程式化填字／勾選會觸發 <see cref="OnRemotePlaybackChanged"/>，要抑制回寫，
+    /// 否則每次打開設定中心都會多一輪 settings.set 稽核（與 <see cref="OnHwAccelChanged"/> 同一個坑）。
+    /// </remarks>
+    private void ReloadRemotePlayback()
+    {
+        _suppressRemotePlayback = true;
+        try
+        {
+            RemotePlaybackEnabledBox.IsChecked = _settings.Get(HeliVMS.Shared.RemotePlaybackSettings.EnabledKey) == "1";
+            RemotePlaybackBaseUrlBox.Text = _settings.Get(HeliVMS.Shared.RemotePlaybackSettings.BaseUrlKey) ?? string.Empty;
+            RemotePlaybackApiKeyBox.Text = _settings.Get(HeliVMS.Shared.RemotePlaybackSettings.ApiKeyKey) ?? string.Empty;
+        }
+        finally
+        {
+            _suppressRemotePlayback = false;
+        }
+    }
+
+    private void OnRemotePlaybackChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressRemotePlayback || !IsLoaded)
+        {
+            return;
+        }
+
+        _settings.Set(
+            HeliVMS.Shared.RemotePlaybackSettings.EnabledKey,
+            RemotePlaybackEnabledBox.IsChecked == true ? "1" : "0");
+        _settings.Set(HeliVMS.Shared.RemotePlaybackSettings.BaseUrlKey, RemotePlaybackBaseUrlBox.Text.Trim());
+        _settings.Set(HeliVMS.Shared.RemotePlaybackSettings.ApiKeyKey, RemotePlaybackApiKeyBox.Text.Trim());
     }
 
     private void OnLangChanged(object sender, SelectionChangedEventArgs e)

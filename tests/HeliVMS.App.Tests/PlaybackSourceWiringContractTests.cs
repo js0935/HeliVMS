@@ -30,10 +30,15 @@ public sealed class PlaybackSourceWiringContractTests
     {
         var source = SourceContract.Read(Code);
 
-        // 注入點：來源是建構式參數（三條路各自注入自己的轉接器），預設是本機。
+        // 注入點：來源是建構式參數（三條路各自注入自己的轉接器），預設走 CreateDefaultSource
+        // （§30：沒開遠端節點就是本機轉接器）。
         Assert.Contains("private readonly IPlaybackSource _source;", source);
         Assert.Contains("IPlaybackSource? playbackSource = null", source);
-        Assert.Contains("_source = playbackSource ?? new LocalPlaybackSource(", source);
+        Assert.Contains("_source = playbackSource ?? CreateDefaultSource(_segments, _store);", source);
+        var defaultSource = SourceContract.BodyOf(source, "CreateDefaultSource");
+        Assert.Contains("RemotePlaybackSettings.IsActive(", defaultSource);
+        Assert.Contains("new RemotePlaybackSource(", defaultSource);
+        Assert.Contains("new LocalPlaybackSource(segments)", defaultSource);
 
         // 三條列段路徑（當日清單、跨段跳轉／循環、次畫面）都走同一個入口，入口只認 ListAsync。
         Assert.Contains("_source.ListAsync(", SourceContract.BodyOf(source, "ListSourceSegments"));

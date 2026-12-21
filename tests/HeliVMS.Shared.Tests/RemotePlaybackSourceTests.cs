@@ -1,0 +1,122 @@
+using System.Net;
+using System.Text;
+using HeliVMS.Shared;
+using Xunit;
+
+namespace HeliVMS.Shared.Tests;
+
+/// <summary>
+/// §30 遠端節點回放來源：列段走 <c>/api/recording/segments</c>（只留 final、依起點排序）、
+/// 開流把 init＋media 抓成本機快取檔（第二次重用）、認證用 Bearer。
+/// </summary>
+public class RemotePlaybackSourceTests : IDisposable
+{
+    private readonly string _cache = Path.Combine(Path.GetTempPath(), $"helivms-remote-pb-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_cache))
+        {
+            Directory.Delete(_cache, recursive: true);
+        }
+    }
+
+    private sealed class FakeHandler : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+        public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(Respond(request));
+        }
+    }
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body, Encoding.UTF8, "application/json"),
+    };
+
+    private static HttpResponseMessage Bytes(byte[] body) => new(HttpStatusCode.OK)
+    {
+        Content = new ByteArrayContent(body),
+    };
+
+    [Fact]
+    public async Task 列段只留已封檔的段並依起點排序()
+    {
+        var handler = new FakeHandler
+        {
+            Respond = _ => Json(
+                """
+                {"items":[
+                  {"id":7,"channelId":3,"stream":"main","startUtc":"2026-12-21T10:01:00Z","endUtc":"2026-12-21T10:02:00Z","sizeBytes":10,"durationSec":60,"format":"mp4","status":1,"sha256":null},
+                  {"id":5,"channelId":3,"stream":"main","startUtc":"2026-12-21T10:00:00Z","endUtc":"2026-12-21T10:01:00Z","sizeBytes":10,"durationSec":60,"format":"mp4","status":1,"sha256":null},
+                  {"id":6,"channelId":3,"stream":"main","startUtc":"2026-12-21T10:00:30Z","endUtc":null,"sizeBytes":0,"durationSec":null,"format":"mp4","status":0,"sha256":null},
+                  {"id":8,"channelId":9,"stream":"main","startUtc":"2026-12-21T10:00:00Z","endUtc":"2026-12-21T10:01:00Z","sizeBytes":10,"durationSec":60,"format":"mp4","status":1,"sha256":null}
+                ],"count":4}
+                """),
+        };
+        var source = new RemotePlaybackSource(new Uri("http://node.local:5080"), _cache, apiKey: "secret", handler);
+
+        var list = await source.ListAsync(
+            new PlaybackRangeRequest(3, "main", new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 21, 11, 0, 0, DateTimeKind.Utc)),
+            CancellationToken.None);
+
+        Assert.Equal([5L, 7L], list.Select(s => s.Id));
+        Assert.Equal("main", list[0].Stream);
+        Assert.Equal(60, list[0].DurationSeconds);
+        Assert.Equal("5", list[0].Location);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+        Assert.Equal("secret", request.Headers.Authorization?.Parameter);
+        Assert.Contains("/api/recording/segments?", request.RequestUri!.ToString());
+        Assert.Contains("channelId=3", request.RequestUri!.ToString());
+        Assert.Contains("stream=main", request.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task 開流把初始化段與媒體段串成本機快取並重用()
+    {
+        var handler = new FakeHandler();
+        handler.Respond = request => request.RequestUri!.AbsolutePath.EndsWith("init.mp4", StringComparison.Ordinal)
+            ? Bytes([1, 2])
+            : Bytes([3, 4, 5]);
+        var source = new RemotePlaybackSource(new Uri("http://node.local:5080/"), _cache, apiKey: null, handler);
+        var segment = new PlaybackSegmentInfo(5, 3, "main", DateTime.UtcNow, 60, "5");
+
+        var stream = await source.OpenAsync(segment, CancellationToken.None);
+
+        Assert.Equal(PlaybackSourceKinds.Hls, stream.Kind);
+        Assert.Equal(source.CachePath(3, 5), stream.LocalPath);
+        Assert.Equal([1, 2, 3, 4, 5], await File.ReadAllBytesAsync(stream.LocalPath!));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.EndsWith("/api/stream/segment/5/init.mp4", handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.EndsWith("/api/stream/segment/5/media.m4s", handler.Requests[1].RequestUri!.AbsolutePath);
+
+        // 第二次同一段：直接用快取，不再打 HTTP。
+        var again = await source.OpenAsync(segment, CancellationToken.None);
+        Assert.Equal(stream.LocalPath, again.LocalPath);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task 遠端回錯誤時列段與開流都會失敗而不是回空()
+    {
+        var handler = new FakeHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) };
+        var source = new RemotePlaybackSource(new Uri("http://node.local:5080"), _cache, apiKey: "wrong", handler);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => source.ListAsync(
+            new PlaybackRangeRequest(1, "main", DateTime.UtcNow.AddHours(-1), DateTime.UtcNow),
+            CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(() => source.OpenAsync(
+            new PlaybackSegmentInfo(1, 1, "main", DateTime.UtcNow, 60, "1"),
+            CancellationToken.None));
+
+        // 失敗不該留下半個快取檔（.part 也要清掉）。
+        Assert.False(File.Exists(source.CachePath(1, 1)));
+        Assert.False(File.Exists(source.CachePath(1, 1) + ".part"));
+    }
+}
