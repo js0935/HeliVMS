@@ -18,7 +18,7 @@
 ## 0. 結論
 
 - **可施工 9 項全部完成**（2026-12-15）：第 1 批 1-1～1-5；第 2 批 2-1（`IPlaybackSource`，2-1a～2-1e）、2-2（Windows 服務錄影切換入口）、2-3（智慧牆多螢幕拼接）、2-4（多路同步倒轉，A2 決策 A）。只剩 2-6（GPU 管線，需有 GPU 的機器）與 2-5（遠端回放快取，等 0-1 量測）。
-- **刻意暫緩 4 項**（遠端回放快取先量、TLS 由反向代理負責、TURN 是部署、.NET 層 i18n 刻意不翻），每一項都有量測結果或明確理由，不是遺漏；另有 1 項待量測（F6 緩衝長度，量測腳本已備）。
+- **刻意暫緩 4 項**（遠端回放快取先量、TLS 由反向代理負責、TURN 是部署、.NET 層 i18n 刻意不翻），每一項都有量測結果或明確理由，不是遺漏。
 - **2026-12-19～21 的第 4、5 批全部完成**：第 4 批（F8 事件過濾、F6 解碼上限、監看牆桌布、非運動事件 DO 跟隨、軌跡巡航）、第 5 批（鏡像牆桌布、事件面板浮動、服務端事件偵測、遠端節點回放）；剩下可施工的只剩需 GPU 的 2-6 與需量測的 2-5／5-3。
 - **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
 - **外部依賴 5 項**。
@@ -55,7 +55,7 @@
 | 4 | **內建 TURN 伺服器** | 用戶端**已支援**（`HELIVMS_WHEP_TURN`＋`TurnServers`＋帳密驗證）。缺的是「部署一台 TURN 並發憑證」，那是維運工作，不是程式缺口 |
 | 5 | **.NET 層全面 i18n** | 使用者可見字串已全部走 `Localizer`／`t()`；`Recording`／`Storage`／`Devices` 裡的英文是**日誌與稽核**，翻譯它們會讓現場比對文件時對不上 |
 | 6 | ~~**桌面回放來源注入（遠端 HLS／QCC）**~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`（HTTP 列段＋片段下載快取）＋`RemotePlaybackSettings`（`remote.playback.enabled`／`base_url`／`api_key`）＋`PlaybackWindow.CreateDefaultSource`＋設定中心「遠端節點回放」卡片。已知限制：列段仍同步等（開著遠端回放時 UI 會短暫卡住）；快取不自動清。QCC 的 `QccNemoPlaybackSource` 仍由相容層自己用，桌面不注入 |
-| 7 | **F6 補：解碼緩衝長度／頻寬限制** | 需要實機量測（RTSP 延遲／掉幀對比）才能決定要不要加設定；目前沒有可連線攝影機（01／05／11 不通）做這件事。**量測腳本已備好**：`scripts/measure-live-latency.ps1`（用法與判準見 `docs/LIVEVIEW.md` §3.5），現場有可連線攝影機時跑一次再決定。沒量就加只是多一個沒人懂的設定；`decode.hwaccel`、`decode.live_max_width`、`decode.live_max_fps` 已覆蓋顯示端的縮放與更新率 |
+| 7 | ~~**F6 補：解碼緩衝長度／頻寬限制**~~ ✅ 2026-12-22（§31，opt-in） | 已補「解封裝緩衝上限」：`decode.live_max_delay_ms`（0＝auto 不帶 `-max_delay`，與原本逐字相同）→ `RtspClient.MaxDelayMs` → `BuildDecodeArguments(..., maxDelayMs)`；設定中心下拉＋三語。**頻寬限制不做**（攝影機／網路端的事）。量測腳本 `scripts/measure-live-latency.ps1`（`docs/LIVEVIEW.md` §3.5）用來決定現場要不要調、調多少 | 實機量測決定數值 |
 
 ---
 
@@ -144,6 +144,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **即時監看解封裝緩衝上限（規格 §31，F6 補）** | 2026-12-22 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §31。**設計**：`RtspClient.BuildDecodeArguments(..., int maxDelayMs = 0)`（`>0` 時在 `-i` 前加 `-max_delay <ms*1000>`，0 不帶＝逐字不變）；`RtspClient.MaxDelayMs`；設定鍵 `decode.live_max_delay_ms`；`ChannelSession.ReadMaxDelayMs()` 建子流與主流解碼器時都讀；設定中心「解碼」卡 `LiveMaxDelayCombo`（0／50／100／200／500 ms）共用 `OnLiveDecodeLimitChanged`；三語 `Settings.LiveMaxDelay`／`LiveMaxDelayHint`。**守門**：`LiveBufferDelayTests`（2 條）、`LiveBufferDelayContractTests`（3 條）；突變：`maxDelayMs > 0` 改 `>= 0` → 紅（已還原）。頻寬限制不做；數值待現場用 `scripts/measure-live-latency.ps1` 量測決定。 |
 | **桌面遠端節點回放（規格 §30）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §30。**設計**：`HeliVMS.Shared.RemotePlaybackSource`（`ListAsync`→`GET /api/recording/segments` 只留 final、依起點排序；`OpenAsync`→`init.mp4`＋`media.m4s` 串接寫快取 `ch{頻道}-seg{編號}.mp4`，`.part` 原子改名、失敗刪除；Bearer 認證；HTTP 錯誤丟例外）；`RemotePlaybackSettings`（`remote.playback.enabled`／`base_url`／`api_key`、`BaseUriOf` 只收 http/https、`IsActive`、`CacheRoot`）；`PlaybackWindow.CreateDefaultSource`（沒注入時依設定選遠端或本機）；設定中心「遠端節點回放」卡片（`RemotePlaybackEnabledBox`／`BaseUrlBox`／`ApiKeyBox`／`HintText`，`ReloadRemotePlayback` 抑制回寫、`OnRemotePlaybackChanged` 寫三鍵）；三語 5 鍵。**守門**：`RemotePlaybackSourceTests`（3 條）、`RemotePlaybackSettingsTests`（3 條）、`RemotePlaybackContractTests`（3 條）、更新 `PlaybackSourceWiringContractTests`；突變：`IsActive` 恆 true → 紅（已還原）。已知限制：`ListSourceSegments` 同步等 `ListAsync`（開著遠端回放時 UI 會短暫卡住，三條列段路徑改非同步為後續）；快取不自動清。 |
 | **即時監看延遲量測腳本（`scripts/measure-live-latency.ps1`，LIVEVIEW §3.5）** | 2026-12-21 | **事實**：`REMAINING-WORK` §2 列 7 的 F6「緩衝長度／頻寬限制」缺實機量測才能決定要不要做設定，現場卻沒有工具能量。**設計**：PowerShell 腳本，用與 `RtspClient` 同一組參數（`-rtsp_transport tcp`、`-use_wallclock_as_timestamps 1`、`-progress pipe:2`）跑三個變體（`default`／`max_delay`（`-MaxDelayMs`）／`nobuffer`），延遲＝現在牆鐘 − `out_time_us`，輸出幀數／fps／延遲中位數與最大並寫 `%TEMP%\helivms-live-latency.txt`；判準寫在 `docs/LIVEVIEW.md` §3.5（差異在噪音內就維持現狀、不加設定）。實作踩到三個 PowerShell 5.1（.NET Framework）的坑並修正：沒有 `ProcessStartInfo.ArgumentList`（改組 `Arguments` 字串）、沒有 `Kill(bool)`（改 `Kill()`）、同步 `ReadLine()` 會在 ffmpeg 不吐字時卡死（改 `ReadLineAsync()`＋`Wait(500)` 輪詢逾時）。**守門**：`LiveLatencyScriptContractTests` 2 條（參數與進度欄位、三個變體、避開三個坑）；突變：`-use_wallclock_as_timestamps` 值改 `'0'` → 紅（已還原）。 |
 | **Windows 服務端事件偵測與事件錄影（§29）** | 2026-12-21 | **事實**：`RecordingScheduler.RegisterEvent` 只有桌面 `MainWindow` 呼叫，偵測只在桌面跑——服務接管錄影時 Event 模式不會錄（`ARCHITECTURE` §3.4.1 原限制）。**設計**：`HeliVMS.Recording.EventDetectionPlan`（`ShouldWatch`／`ChannelsToWatch`／`DecodeUrlOf`：只挑 Event 模式、啟用、有串流位址；次流優先）；`HeliVMS.Agent.DetectionWorker`（每 15 秒對齊頻道表；每頻道 `RtspClient` 次流 320 寬 4fps → 250ms 節流 `MotionEventEngine.OnFrame` → `EventInserted` → `RecordingScheduler.RegisterEvent(channel.Id, record.StartUtc)`；單頻道失敗只影響那一台；停止時 Flush＋Stop＋Dispose）；`Program.cs` 註冊 `DetectionWorker`（`snapshotsRoot = dataRoot/snapshots`）。**守門**：`EventDetectionPlanTests`（3 條）、`AgentDetectionContractTests`（3 條）；突變：`ShouldWatch` 拿掉 `RecordingMode.Event` 判斷 → 2 條紅（已還原）。範圍限移動偵測（AI 事件仍只在桌面跑）。 |
@@ -330,7 +331,7 @@
 |---|---|---|---|---|
 | 5-1 | ~~**P：桌布擴充到鏡像牆**~~ ✅ 2026-12-21（§27） | 已做：`WallWallpaper.MirrorKey`／`Choose`＋`MainWindow` 逐面套＋`WallMirrorWindow.ApplyWallWallpaper`；`鏡像牆可每面覆寫桌布否則沿用主牆`、`鏡像牆沿用主牆桌布並可每面覆寫`（突變驗證過） | — | 已完成 |
 | 5-2 | ~~**Q：牆上事件浮動窗**~~ ✅ 2026-12-21（§28） | 已做：`WallOverlayPlacement`（Clamp／Parse／Format）＋`EventPanelHeader` 拖曳（`OnEventPanelHeaderMouseDown/Move/Up`）＋`wall.event_panel.pos` 記住＋`RestoreEventPanelPosition`＋三語 tooltip；`WallOverlayPlacementTests` 3 條、`WallEventPanelFloatContractTests` 2 條（突變驗證過） | — | 已完成 |
-| 5-3 | ⏸ **R：F6 補緩衝長度／頻寬限制** | **暫緩**（§2 列 7）：要先量 jitter buffer 的實際效果；**量測腳本已備**（`scripts/measure-live-latency.ps1`，判準見 `docs/LIVEVIEW.md` §3.5），現場有可連線攝影機時跑一次再決定 | 中 | 量測後再排 |
+| 5-3 | ~~**R：F6 補緩衝長度／頻寬限制**~~ ✅ 2026-12-22（§31） | 已做（opt-in，預設 0＝逐字不變）：`decode.live_max_delay_ms` → `RtspClient.MaxDelayMs` → `-max_delay <ms*1000>`（在 `-i` 前）；設定中心下拉（0／50／100／200／500 ms）＋三語；`LiveBufferDelayTests` 2 條、`LiveBufferDelayContractTests` 3 條（突變驗證過）。頻寬限制不做；實際數值用 `scripts/measure-live-latency.ps1` 量過再定 | 低 | 已完成（數值待量測） |
 | 5-4 | ⏸ **S：回放 ±30 秒步進** | **維持現值**（§7 既有決策：±10／Ctrl ±60／Shift ±600，改步進會動操作員肌肉記憶）；要改再開 | — | 不需動工 |
 | 5-5 | ~~**W：Windows 服務端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已做：`EventDetectionPlan`（純函式挑頻道）＋`DetectionWorker`（次流 320 寬 4fps → `MotionEventEngine` → `RegisterEvent`）＋`Program.cs` 註冊；`EventDetectionPlanTests` 3 條、`AgentDetectionContractTests` 3 條（突變驗證過）。範圍限移動偵測（AI 事件仍只在桌面） | 中 | 已完成（實機驗證待現場） |
 | 5-6 | ~~**V：桌面遠端節點回放**~~ ✅ 2026-12-21（§30） | 已做：`RemotePlaybackSource`／`RemotePlaybackSettings`／`CreateDefaultSource`／設定中心卡片；`RemotePlaybackSourceTests` 3 條、`RemotePlaybackSettingsTests` 3 條、`RemotePlaybackContractTests` 3 條（突變驗證過） | — | 已完成（實機驗證需另一台 HeliVMS） |

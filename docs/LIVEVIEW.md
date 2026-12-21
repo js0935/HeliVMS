@@ -252,9 +252,10 @@ powershell -ExecutionPolicy Bypass -File scripts\measure-live-latency.ps1 `
 延遲＝現在牆鐘 − `out_time_us`（`-use_wallclock_as_timestamps` 讓時間戳就是本機收到那一格的時刻，
 與主視窗診斷列同一口徑）；結果同時寫到 `%TEMP%\helivms-live-latency.txt`。
 
-**怎麼用結果決定要不要做設定**：只有在「某個緩衝變體的延遲中位數或最大明顯低於 default、
-且 fps／幀數沒有掉」時才值得把那個選項做成 `decode.live_*` 設定；三個變體差異在噪音內
-（延遲差 < 50ms、fps 差 < 5%）就維持現狀，不加設定。
+**怎麼用結果決定設定值**：設定中心「解碼」卡的「解封裝緩衝上限（毫秒）」（`decode.live_max_delay_ms`，
+0＝auto＝不帶 `-max_delay`，與原本逐字相同；選項 50／100／200／500）就是這支腳本在量的東西。
+只有在「某個變體的延遲中位數或最大明顯低於 default、且 fps／幀數沒有掉」時才把它設成該值；
+差異在噪音內（延遲差 < 50ms、fps 差 < 5%）就維持 0（auto）。
 
 ## 4. 驗收標準
 1. 四路同時連線虛擬流，開啟 AI 疊加：人身/車流樣本畫面即時出現對應框與 label。

@@ -1324,3 +1324,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 設定中心有三個欄位並寫 `remote.playback.*` | `設定中心可設遠端節點回放` |
 | 回放視窗在開啟遠端節點時改用遠端來源、其餘本機 | `回放視窗在開啟遠端節點時改用遠端來源`、`回放視窗只透過IPlaybackSource列段開流收檔` |
 | 三語字串齊備 | `遠端節點回放三語字串齊備`、`WpfI18nContractTests` |
+
+## 31. 即時監看解封裝緩衝上限（F6 補，事實→設計→守門，2026-12-22）
+
+### 31.1 事實
+
+- QCV8001 的「緩衝長度／頻寬限制」在 HeliVMS 沒有對應設定（§23 只做了顯示端的寬度與更新率上限
+  `decode.live_max_width`／`decode.live_max_fps`）。
+- `RtspClient.BuildDecodeArguments` 的即時解碼參數是固定的（`-rtsp_transport tcp`、
+  `-use_wallclock_as_timestamps 1`、`-progress pipe:2 -stats_period 1`），沒有解封裝緩衝相關選項。
+- 沒有可連線攝影機可做「改選項前後延遲／掉幀對比」，所以先前只備了量測腳本
+  （`scripts/measure-live-latency.ps1`，`docs/LIVEVIEW.md` §3.5）。
+
+### 31.2 設計（預設 0＝逐字不變，opt-in）
+
+1. **`RtspClient.BuildDecodeArguments(..., int maxDelayMs = 0)`**：`> 0` 時在 `-i` 前加
+   `-max_delay <maxDelayMs*1000>`（ffmpeg 的單位是微秒）；`0` 或負值不帶——既有呼叫端與
+   測試的參數清單逐字不變。
+2. **`RtspClient.MaxDelayMs`**（屬性，預設 0）：下一輪（重新）連線時生效（與 `DecodeWidth`
+   同一個語意：參數是啟動 ffmpeg 時寫定的）。
+3. **設定鍵 `decode.live_max_delay_ms`**（毫秒，0＝auto）；`ChannelSession.ReadMaxDelayMs()`
+   在建立子流與主流解碼器時都讀（與 `ReadHwAccel` 同一個時機：每次建立／切換顯示連線重讀，
+   改完切一次佈局或重新連線就生效）。
+4. **設定中心 UI**：「解碼」卡新增 `LiveMaxDelayLabel`／`LiveMaxDelayCombo`
+   （0／50／100／200／500 ms）／`LiveMaxDelayHintText`，與寬度／更新率共用
+   `OnLiveDecodeLimitChanged`（抑制回寫同 `_suppressLiveLimitChanged`）；提示明寫
+   「先用 `scripts\measure-live-latency.ps1` 量過再決定」；三語
+   `Settings.LiveMaxDelay`／`LiveMaxDelayHint`。
+5. **範圍與誠實標示**：只做「解封裝最大延遲」（ffmpeg `-max_delay`），不做頻寬限制（那是
+   攝影機／網路端的事，客戶端限速沒有意義）；預設 0＝與原本完全相同，實際要調多少由現場
+   跑量測腳本決定。
+
+### 31.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 沒設定時參數與原本逐字相同；設了帶在 `-i` 前且換算成微秒 | `沒有設定緩衝上限時參數與原本相同`、`設了緩衝上限時帶在輸入之前且換算成微秒` |
+| 設定中心有下拉並寫 `decode.live_max_delay_ms`、三語 | `設定中心可設解封裝緩衝上限`、`解封裝緩衝上限三語字串齊備` |
+| 子流與主流解碼器都套用、讀不懂當 0 | `子流與主流解碼器都套用緩衝上限` |
