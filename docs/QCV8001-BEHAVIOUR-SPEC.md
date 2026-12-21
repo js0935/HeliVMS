@@ -1234,3 +1234,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 每面鍵格式與「覆寫空白沿用主牆」 | `鏡像牆可每面覆寫桌布否則沿用主牆` |
 | 主視窗套完逐一對鏡像牆套、新開鏡像牆立刻套、鏡像端壞掉退回深色底 | `鏡像牆沿用主牆桌布並可每面覆寫` |
 | 設定中心仍可設定桌布、三語齊備 | `設定中心可選監看牆桌布`、`監看牆桌布三語字串齊備` |
+
+## 28. 牆上事件面板浮動化（事實→設計→守門，2026-12-21）
+
+### 28.1 事實
+
+- 牆上事件面板（`EventPanel`／`wall.event_panel`）早已存在：貼在監看區左緣整條（`Width=280`、
+  `VerticalAlignment=Stretch`），列出最近一天事件，點一列選取該頻道的格位，沉浸模式自動收起。
+- QCV8001 §4 列 8 的「浮動窗」要求的是**可拖移的浮動事件檢視**；HeliVMS 的面板只能貼左緣，
+  操作員想把事件列放到右邊或蓋在角落都不行。
+
+### 28.2 設計
+
+1. **拖標題列＝浮動。** `EventPanelHeader` 掛 `MouseLeftButtonDown`／`MouseMove`／
+   `MouseLeftButtonUp`（`Cursor=SizeAll`）：按下時把面板從 `VerticalAlignment=Stretch`
+   換成 `Top`＋固定高度 `260`（Stretch 之下改 `Margin` 不會動），記下起點與原位置並
+   `CaptureMouse`；移動時依位移算新位置；放開時 `ReleaseMouseCapture` 並寫
+   `wall.event_panel.pos`（`"x,y"`）。
+2. **位置一律夾在監看區內。** `HeliVMS.Shared.WallOverlayPlacement.Clamp(x, y, panelW, panelH,
+   areaW, areaH)`：上限為 `max(0, 區域 − 面板)`，非有限值歸 0——面板拖出畫面外就再也點不到
+   （它自己就是唯一的拖曳把手）。`Parse`／`Format` 用固定文化、小數一位。
+3. **開機還原。** 讀設定後呼叫 `RestoreEventPanelPosition()`：存過且解得開就套成浮動位置
+   （`Top`＋高度＋`Margin`）；沒存過或壞字維持原本貼左側整條。
+4. **沉浸模式不影響位置。** `UpdateEventPanelVisibility` 只切 `Visibility`，浮動的
+   `Margin`／高度不動——退出沉浸回到原本浮著的地方。
+5. **三語**：`Main.EventPanelDragTip`（標題列 tooltip）。
+
+### 28.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 拖到邊界外夾回區域內、區域比面板小貼左上角、壞值歸 0 | `拖到邊界外會被夾回區域內`、`區域比面板還小時貼左上角不是負值` |
+| 存檔字串可往返、壞字回 null | `存檔字串可往返而壞字回空` |
+| 標題列可拖曳、位置經 Clamp、放開存位置、開機還原、三語 tooltip | `事件面板標題列可拖曳成浮動面板`、`事件面板浮動提示三語齊備` |

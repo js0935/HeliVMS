@@ -141,6 +141,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **牆上事件面板浮動化（規格 §28）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §28。**設計**：`HeliVMS.Shared.WallOverlayPlacement`（`Clamp`／`Parse`／`Format`）；`EventPanelHeader` 掛 `MouseLeftButtonDown`／`Move`／`Up`，按下從 `Stretch` 換成 `Top`＋高度 260 並 `CaptureMouse`，移動經 `Clamp` 設 `Margin`，放開寫 `wall.event_panel.pos`；`RestoreEventPanelPosition()` 讀設定後還原；三語 `Main.EventPanelDragTip`。**守門**：`WallOverlayPlacementTests`（3 條）、`WallEventPanelFloatContractTests`（2 條）；突變：`Clamp` 不夾取 → 2 條紅（已還原）。 |
 | **鏡像牆桌布（規格 §27，§24 延伸）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §27。**設計**：`WallWallpaper.MirrorKey(index)`＝`wall.wallpaper.<index>`、`Choose(mirrorPath, mainPath)`（覆寫空白沿用主牆）；`MainWindow.ApplyWallWallpaper()` 套完主視窗後逐一對 `_mirrors` 呼叫 `mirror.ApplyWallWallpaper(Choose(settings.Get(MirrorKey(i)), mainPath))`，新開鏡像牆（`_mirrors.Add` 後）也立刻套一次；`WallMirrorWindow.ApplyWallWallpaper(path)` 以凍結 `BitmapImage`＋`ImageBrush{UniformToFill}` 設 `Window.Background`，壞掉退回 `#06090F`；三語 `Settings.WallWallpaperHint` 改寫。**守門**：`WallWallpaperTests.鏡像牆可每面覆寫桌布否則沿用主牆`、`WallWallpaperContractTests.鏡像牆沿用主牆桌布並可每面覆寫`；突變：`Choose` 恆回主牆 → 紅（已還原）。每面各自的 UI 欄位未做（用設定鍵覆寫）。 |
 | **軌跡巡航（PTZ 連續移動路徑，規格 §26）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §26（§11.2、`Rules.SupportHint` 三語同步改列已支援並註明需攝影機支援 ONVIF ContinuousMove）。**設計**：`PatrolMove(Pan,Tilt,Zoom)`（-1～1、至少一軸非 0、`IsValid`／`Normalize`）；`PatrolStep(..., Move)`＋`IsMove`；`PatrolActionKind.Move`／`PatrolAction.Move`；`IPtzExecutor.ContinuousMoveAsync(move, duration)`；`PatrolRunner` 對 Move 呼叫；`OnvifPtzExecutor`＝ContinuousMove → Delay → `finally` Stop；`patrol_steps` 純加欄 `pan`/`tilt`/`zoom`（`EnsureAdditiveColumns` 無條件補，不動 schema 版號）；`PatrolRepository.Save` 驗秒數 >0、各軸 -1～1、至少一軸非 0；`PatrolHostService` 轉 `PatrolMove.Normalize` 並在狀態列顯示「（連續移動）」；`PatrolWindow` 加 `PatrolStepKindCombo`＋`PatrolMovePanel`（Pan/Tilt/Zoom 欄）＋`OnStepKindChanged`；三語 11 鍵。**守門**：`PatrolMoveTests` 4 條、`PatrolRepositoryTests` 2 條、`PatrolMoveContractTests` 4 條；突變：`PatrolRunner` 不呼叫 ContinuousMove → 2 條紅、`OnvifPtzExecutor` 的 Stop 換成 `Task.Yield()` → 契約紅（皆已還原）。實機驗證列 D-9（清單 §12）。 |
 | **事件規則 DO 跟隨：非運動事件的結束點（規格 §25）** | 2026-12-19 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §25（§11.2 同步）。**設計**：`EventDoPulser.HoldFor(portId, seconds)`＝`Trigger`（ON 後 N 秒 OFF、同埠再觸發先取消前一次）；`MainWindow.ApplyEventRules` 對「跟隨＋非運動事件＋規則有合法 ResetTime」呼叫 `HoldFor(doPortId, RuleResetTime.ToSeconds(...))`，沒設自動復歸就不驅動（沒有結束依據）；運動事件維持由運動起訖訊號驅動；三語 `Rules.SimpleDoFollowHint` 改寫說明。**守門**：`EventDoFollowTests.非運動事件的跟隨以自動復歸秒數結束`、`EventRuleDoFollowContractTests.非運動事件的跟隨以自動復歸秒數驅動`；突變：`HoldFor` 秒數改 0 → 紅、`HoldFor` 改 `HoldOn` → 契約紅（皆已還原）。 |
@@ -296,7 +297,7 @@
 | # | 項目 | 現況（掃描證據） | 前置 |
 |---|---|---|---|
 | P | ~~**監看牆桌布擴充到鏡像牆**（每螢幕各一張）~~ ✅ 2026-12-21（§27） | 已補：`WallWallpaper.MirrorKey(i)`／`Choose`＋`MainWindow` 逐面鏡像牆套桌布＋`WallMirrorWindow.ApplyWallWallpaper`（壞掉退回深色底）；每面 UI 欄位未做（用 `wall.wallpaper.<i>` 覆寫，文件已寫） | — |
-| Q | **牆上事件浮動窗**（QCV8001 §4 列 8：牆上事件檢視＋警報對話浮動化） | 事件中心是獨立窗（`EventCenterWindow`）、牆上只有自動消失的警報彈窗（`AlarmPopup`）；沒有可拖移的浮動事件清單 | 無（純 UI，可選） |
+| Q | ~~**牆上事件浮動窗**（QCV8001 §4 列 8：牆上事件檢視＋警報對話浮動化）~~ ✅ 2026-12-21（§28） | 已補：牆上事件面板（早已存在，貼左緣）改為可拖標題列浮到牆上任何位置、位置夾在監看區內並記住（`wall.event_panel.pos`）、開機還原；警報彈窗與 e-map 自動開（`MapFocus`）本來就有 | — |
 | R | **F6 補：解碼緩衝長度／頻寬限制** | 只有 `decode.hwaccel`、`decode.live_max_width`、`decode.live_max_fps`；沒有緩衝長度（QCV8001 有緩衝長度與頻寬限制） | 需先量 jitter buffer 的實際效果（RTSP 延遲／掉幀對比） |
 | S | **回放 ±30 秒步進**（§8 列 H） | 現值 ±10 秒／Ctrl ±60／Shift ±600（`PlaybackSeekPlanner`） | 需決策：保留現值或改步進表 |
 | T | **M5 磁碟格式對齊**（§8 列 I） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
@@ -319,7 +320,7 @@
 | 順序 | 項目 | 為什麼排這裡 | 風險 | 驗收（守門方向） |
 |---|---|---|---|---|
 | 5-1 | ~~**P：桌布擴充到鏡像牆**~~ ✅ 2026-12-21（§27） | 已做：`WallWallpaper.MirrorKey`／`Choose`＋`MainWindow` 逐面套＋`WallMirrorWindow.ApplyWallWallpaper`；`鏡像牆可每面覆寫桌布否則沿用主牆`、`鏡像牆沿用主牆桌布並可每面覆寫`（突變驗證過） | — | 已完成 |
-| 5-2 | **Q：牆上事件浮動窗** | 純 UI、可選；做完 QCV8001 §4 列 8 的「浮動化（可選）」關閉 | 低 | 牆上可開關的 modeless 事件清單（可拖移、不擋畫面、事件進來即更新）、三語 |
+| 5-2 | ~~**Q：牆上事件浮動窗**~~ ✅ 2026-12-21（§28） | 已做：`WallOverlayPlacement`（Clamp／Parse／Format）＋`EventPanelHeader` 拖曳（`OnEventPanelHeaderMouseDown/Move/Up`）＋`wall.event_panel.pos` 記住＋`RestoreEventPanelPosition`＋三語 tooltip；`WallOverlayPlacementTests` 3 條、`WallEventPanelFloatContractTests` 2 條（突變驗證過） | — | 已完成 |
 | 5-3 | **R：F6 補緩衝長度／頻寬限制** | 要先量 jitter buffer 的實際效果，量到再改；沒量就改只會多一個沒人懂的設定 | 中 | 設定開關前後延遲／掉幀對比；未設定＝現行行為不變 |
 | 5-4 | **S：回放 ±30 秒步進** | 需決策（保留現值或改步進表），決策前不動 | 低 | 決策後改 `PlaybackSeekPlanner` 步進表＋行為測試 |
 | — | T（M5 磁碟格式）、U（遠端快取）、V（桌面遠端節點回放） | 另估／先量／需產品決策，**不排進本批** | — | — |

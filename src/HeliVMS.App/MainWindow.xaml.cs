@@ -211,6 +211,16 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private const string EventPanelEnabledKey = "wall.event_panel";
     private bool _eventPanelEnabled;
 
+    /// <summary>事件面板浮動位置（§28）：<c>"x,y"</c>，空白＝維持原本貼左側整條。</summary>
+    private const string EventPanelPosKey = "wall.event_panel.pos";
+
+    /// <summary>浮動時的面板高度（貼左側整條時是 Stretch，浮動就沒有可撐的邊界了）。</summary>
+    private const double EventPanelFloatHeight = 260;
+
+    private bool _eventPanelDragging;
+    private Point _eventPanelDragStart;
+    private Point _eventPanelDragOrigin;
+
     /// <summary>事件面板單列（時間＋頻道＋型別＋明細；點擊用 <see cref="EventRow.ChannelId"/>）。</summary>
     private sealed record EventRow(string Time, string Text, int ChannelId);
 
@@ -591,6 +601,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         WallSequenceToggle.Content = Localizer.T("Main.WallSequence");
         WallSequenceToggle.ToolTip = Localizer.T("Main.WallSequenceTip");
         EventPanelHeader.Text = Localizer.T("Main.EventPanelHeader");
+        EventPanelHeader.ToolTip = Localizer.T("Main.EventPanelDragTip");
 
         HintText.Text = Localizer.T("Main.EmptyHint");
 
@@ -1059,6 +1070,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         // 監看牆桌布（wall.wallpaper）：沒設定或檔案不在就維持原本的深色底。
         ApplyWallWallpaper();
+
+        // 事件面板的浮動位置（§28）：存過就浮在當初放開的地方。
+        RestoreEventPanelPosition();
 
         // 格子在 ApplyLayoutPreference 內就已先建好（那時還讀不到設定），把勾選狀態補正，
         // 否則上次開著的人這次開起來選單會顯示成未勾選，與實際顯示不一致。
@@ -6177,6 +6191,88 @@ public partial class MainWindow : Window, IWallDisplayOptions
         EventPanel.Visibility = _eventPanelEnabled && !_monitorImmersive
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 事件面板浮動化（§28）：拖標題列可把面板從「貼左側整條」變成浮在牆上的面板，
+    /// 放開時把位置記到 <c>wall.event_panel.pos</c>。
+    /// </summary>
+    /// <remarks>
+    /// 位置一律經 <see cref="WallOverlayPlacement.Clamp"/> 夾在監看區內——拖出畫面外的面板
+    /// 沒有辦法再拖回來（它自己就是唯一的拖曳把手）。沉浸模式收起面板不影響位置，
+    /// 退出沉浸後回到原本浮著的地方。
+    /// </remarks>
+    private void OnEventPanelHeaderMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (EventPanel is null || EventPanel.Parent is not FrameworkElement area)
+        {
+            return;
+        }
+
+        _eventPanelDragging = true;
+        _eventPanelDragStart = e.GetPosition(area);
+        _eventPanelDragOrigin = new Point(EventPanel.Margin.Left, EventPanel.Margin.Top);
+
+        // 開始拖就從 Stretch 換成固定高度：VerticalAlignment 還是 Stretch 的話 Margin 改了也不會動。
+        EventPanel.VerticalAlignment = VerticalAlignment.Top;
+        EventPanel.Height = EventPanelFloatHeight;
+        EventPanel.Margin = new Thickness(_eventPanelDragOrigin.X, _eventPanelDragOrigin.Y, 0, 0);
+        EventPanelHeader.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnEventPanelHeaderMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_eventPanelDragging || EventPanel is null || EventPanel.Parent is not FrameworkElement area)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(area);
+        var (x, y) = WallOverlayPlacement.Clamp(
+            _eventPanelDragOrigin.X + (position.X - _eventPanelDragStart.X),
+            _eventPanelDragOrigin.Y + (position.Y - _eventPanelDragStart.Y),
+            EventPanel.Width,
+            EventPanel.Height,
+            area.ActualWidth,
+            area.ActualHeight);
+        EventPanel.Margin = new Thickness(x, y, 0, 0);
+    }
+
+    private void OnEventPanelHeaderMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_eventPanelDragging || EventPanel is null)
+        {
+            return;
+        }
+
+        _eventPanelDragging = false;
+        EventPanelHeader.ReleaseMouseCapture();
+        if (_store is not null)
+        {
+            new SettingsRepository(_store).Set(
+                EventPanelPosKey,
+                WallOverlayPlacement.Format(EventPanel.Margin.Left, EventPanel.Margin.Top));
+        }
+    }
+
+    /// <summary>開機還原事件面板的浮動位置（§28）；沒存過或壞字維持原本貼左側整條。</summary>
+    private void RestoreEventPanelPosition()
+    {
+        if (EventPanel is null || _store is null)
+        {
+            return;
+        }
+
+        var position = WallOverlayPlacement.Parse(new SettingsRepository(_store).Get(EventPanelPosKey));
+        if (position is null)
+        {
+            return;
+        }
+
+        EventPanel.VerticalAlignment = VerticalAlignment.Top;
+        EventPanel.Height = EventPanelFloatHeight;
+        EventPanel.Margin = new Thickness(position.Value.X, position.Value.Y, 0, 0);
     }
 
     /// <summary>設定中心「監看牆顯示」區塊讀取目前的顯示狀態（回傳牆面真正的狀態）。</summary>

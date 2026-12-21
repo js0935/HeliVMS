@@ -260,8 +260,13 @@
                             Width="280" Background="#E60D1526" BorderBrush="#1F3A5F" BorderThickness="0,0,1,0"
                             Visibility="Collapsed">
                         <DockPanel>
+                            <!-- Drag the header to float the panel anywhere on the wall (§28). -->
                             <TextBlock x:Name="EventPanelHeader" DockPanel.Dock="Top" Margin="8,8,8,4"
-                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Text="" />
+                                       Foreground="{StaticResource Brand.TextDim}" FontSize="11" Text=""
+                                       Cursor="SizeAll"
+                                       MouseLeftButtonDown="OnEventPanelHeaderMouseDown"
+                                       MouseMove="OnEventPanelHeaderMouseMove"
+                                       MouseLeftButtonUp="OnEventPanelHeaderMouseUp"/>
                             <ListBox x:Name="EventPanelList" Background="Transparent" BorderThickness="0"
                                      Foreground="White" FontSize="11"
                                      SelectionChanged="OnEventPanelSelectionChanged"
