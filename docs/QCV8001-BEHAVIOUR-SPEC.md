@@ -1275,3 +1275,52 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 存檔字串可往返、壞字回 null | `存檔字串可往返而壞字回空` |
 | 標題列可拖曳、位置經 Clamp、放開存位置、開機還原、三語 tooltip | `事件面板標題列可拖曳成浮動面板`、`事件面板浮動提示三語齊備` |
 | 監看區變小時浮動面板夾回區內、貼左側整條不夾 | `事件面板標題列可拖曳成浮動面板` |
+
+## 30. 桌面遠端節點回放（事實→設計→守門，2026-12-21）
+
+### 30.1 事實
+
+- 桌面 `PlaybackWindow` 的預設來源是本機索引（`LocalPlaybackSource`）；`IPlaybackSource` 已有
+  三個轉接器（本機／`HlsPlaybackSource`（伺服器端，讀自己的索引）／`QccNemoPlaybackSource`），
+  但桌面沒有任何「回放另一台 HeliVMS 的錄影」的路徑與設定面——先前一直列為「需要產品決策」。
+- 遠端節點的 WebApi 已有現成端點：`GET /api/recording/segments?channelId&stream&from&to`
+  （回 `Paged<SegmentListItem>`，狀態 1＝final）與 `GET /api/stream/segment/{id}/init.mp4`＋
+  `/media.m4s`（fMP4 初始化段＋媒體段，串接即一段可解碼的 mp4）；認證是
+  `Authorization: Bearer <api key>`（`ApiKeyAuthMiddleware` 的 Scheme）。
+- 桌面解碼器（`PlaybackSession`）只吃本機檔案路徑（`PlaybackStream.LocalPath`）。
+
+### 30.2 設計（決策：做成「桌面可切換到遠端節點」的設定）
+
+1. **新的來源轉接器。** `HeliVMS.Shared.RemotePlaybackSource : IPlaybackSource`（`Kind = hls`）：
+   - `ListAsync`：GET `/api/recording/segments`，只留 `Status == Final` 且同頻道的段，依
+     `StartUtc` 排序；`Location` 用段編號。
+   - `OpenAsync`：把 `init.mp4`＋`media.m4s` 串接寫進本機快取
+     `<暫存>\helivms-remote-playback\ch{頻道}-seg{編號}.mp4`（先寫 `.part` 再改名，失敗刪 `.part`），
+     回 `PlaybackStream(kind: hls, localPath: 快取檔)`——解碼器不必改。
+   - `CloseAsync`：不做事（快取保留，同一段第二次直接重用）。
+   - 認證：`Authorization: Bearer <key>`；HTTP 錯誤（401／404）丟 `HttpRequestException`，不當成空清單。
+   - 可注入 `HttpMessageHandler` 供測試用假處理器。
+2. **設定鍵與判準。** `HeliVMS.Shared.RemotePlaybackSettings`：`remote.playback.enabled`（`1`＝開）、
+   `remote.playback.base_url`、`remote.playback.api_key`；`BaseUriOf` 只收 http／https 絕對網址；
+   `IsActive(enabled, baseUrl)`；`CacheRoot(tempRoot)`。
+3. **回放視窗。** `PlaybackWindow.CreateDefaultSource(segments, store)`：沒注入來源時，
+   `IsActive` 成立就走 `RemotePlaybackSource`（快取在 `%TEMP%\helivms-remote-playback`），否則
+   `new LocalPlaybackSource(segments)`——沒開設定時行為與原本完全相同。
+4. **設定中心 UI。** 新卡片「遠端節點回放」：`RemotePlaybackEnabledBox`、
+   `RemotePlaybackBaseUrlBox`、`RemotePlaybackApiKeyBox`、`RemotePlaybackHintText`；
+   `ReloadRemotePlayback` 載入（`_suppressRemotePlayback` 抑制回寫）、`OnRemotePlaybackChanged`
+   寫三個鍵；三語 5 鍵。
+5. **已知限制（誠實標示）。** `PlaybackWindow.ListSourceSegments` 是同步等 `ListAsync`
+   （本機 SQLite 查詢幾乎不花時間）；開著遠端回放時列段會短暫卡住 UI 執行緒（HTTP 往返）。
+   三條列段路徑一起改非同步是後續工作。另外遠端片段下載不自動清快取（檔案小，要清就刪資料夾）。
+
+### 30.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 列段只留 final、同頻道、依起點排序；帶 Bearer 金鑰與正確查詢參數 | `列段只留已封檔的段並依起點排序` |
+| 開流串接 init＋media 成快取檔、第二次重用、HTTP 錯誤失敗且不留 `.part` | `開流把初始化段與媒體段串成本機快取並重用`、`遠端回錯誤時列段與開流都會失敗而不是回空` |
+| 網址只收 http／https、開關＝1 才算啟用、快取路徑 | `只收HTTP與HTTPS的絕對網址`、`開關為1且網址合法才算啟用`、`快取資料夾在暫存目錄下` |
+| 設定中心有三個欄位並寫 `remote.playback.*` | `設定中心可設遠端節點回放` |
+| 回放視窗在開啟遠端節點時改用遠端來源、其餘本機 | `回放視窗在開啟遠端節點時改用遠端來源`、`回放視窗只透過IPlaybackSource列段開流收檔` |
+| 三語字串齊備 | `遠端節點回放三語字串齊備`、`WpfI18nContractTests` |
