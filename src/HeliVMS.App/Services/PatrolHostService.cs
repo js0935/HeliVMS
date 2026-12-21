@@ -93,9 +93,13 @@ public sealed class PatrolHostService : IDisposable
 
             return e.Runner.Controller.CurrentIndex < 0
                 ? Localizer.T("Patrol.StatusStandby")
-                : string.Format(Localizer.T("Patrol.StatusRunning"), e.Runner.Controller.Plan.Steps[e.Runner.Controller.CurrentIndex].PresetName);
+                : string.Format(Localizer.T("Patrol.StatusRunning"), StepLabel(e.Runner.Controller.Plan.Steps[e.Runner.Controller.CurrentIndex]));
         }
     }
+
+    /// <summary>狀態列顯示的步驟名稱：軌跡步驟（§26）沒有預設點名稱，改顯示「連續移動」。</summary>
+    private static string StepLabel(PatrolStep step)
+        => step.IsMove ? Localizer.T("Patrol.StepMove") : step.PresetName;
 
     /// <summary>暫停某頻道巡邏（操作員手動轉向時用），期間停留時間凍結。</summary>
     public void Hold(int channelId, TimeSpan duration)
@@ -347,7 +351,12 @@ public sealed class PatrolHostService : IDisposable
         {
             Plan = plan;
             var steps = plan.Steps
-                .Select(s => new PatrolStep(s.PresetName, TimeSpan.FromSeconds(Math.Max(0, s.DwellSeconds))))
+                .Select(s => new PatrolStep(
+                    s.PresetName,
+                    TimeSpan.FromSeconds(Math.Max(0, s.DwellSeconds)),
+                    s.IsMove
+                        ? PatrolMove.Normalize(s.Pan ?? 0, s.Tilt ?? 0, s.Zoom ?? 0)
+                        : null))
                 .ToArray();
 
             var window = ParseWindow(plan);

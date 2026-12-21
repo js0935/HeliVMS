@@ -40,9 +40,15 @@
                            AutomationProperties.AutomationId="PatrolWindowHintText"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                <TextBlock x:Name="PresetNameLabelText" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBlock x:Name="StepKindLabelText" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <ComboBox x:Name="PatrolStepKindCombo" AutomationProperties.AutomationId="PatrolStepKindCombo"
+                          Width="130" Margin="8,0,0,0" SelectionChanged="OnStepKindChanged">
+                    <ComboBoxItem Content="" Tag="preset"/>
+                    <ComboBoxItem Content="" Tag="move"/>
+                </ComboBox>
+                <TextBlock x:Name="PresetNameLabelText" Text="" VerticalAlignment="Center" Margin="14,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                 <TextBox x:Name="PatrolPresetNameBox" AutomationProperties.AutomationId="PatrolPresetNameBox"
-                         Width="180" Margin="8,0,0,0" Foreground="Black"/>
+                         Width="150" Margin="8,0,0,0" Foreground="Black"/>
                 <TextBlock x:Name="DwellLabelText" Text="" VerticalAlignment="Center" Margin="14,0,0,0"
                            Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                 <TextBox x:Name="PatrolDwellBox" AutomationProperties.AutomationId="PatrolDwellBox"
@@ -56,6 +62,21 @@
                         Width="90" Padding="0,6" Margin="8,0,0,0"
                         Foreground="White" Background="#8A3A2A" BorderThickness="0"/>
             </StackPanel>
+            <!-- Trajectory cruise (§26): continuous move = speed vector for the dwell seconds. -->
+            <StackPanel x:Name="PatrolMovePanel" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                <TextBlock x:Name="PanLabelText" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBox x:Name="PatrolPanBox" AutomationProperties.AutomationId="PatrolPanBox"
+                         Width="54" Margin="8,0,0,0" Foreground="Black" Text="0"/>
+                <TextBlock x:Name="TiltLabelText" Text="" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBox x:Name="PatrolTiltBox" AutomationProperties.AutomationId="PatrolTiltBox"
+                         Width="54" Margin="8,0,0,0" Foreground="Black" Text="0"/>
+                <TextBlock x:Name="ZoomLabelText" Text="" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                <TextBox x:Name="PatrolZoomBox" AutomationProperties.AutomationId="PatrolZoomBox"
+                         Width="54" Margin="8,0,0,0" Foreground="Black" Text="0"/>
+                <TextBlock x:Name="PatrolMoveHintText" Text="" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Foreground="{StaticResource Brand.TextDim}" FontSize="10"
+                           AutomationProperties.AutomationId="PatrolMoveHintText"/>
+            </StackPanel>
         </StackPanel>
 
         <ListView Grid.Row="1" x:Name="PatrolPresetList" AutomationProperties.AutomationId="PatrolPresetList"
@@ -64,7 +85,7 @@
             <ListView.View>
                 <GridView>
                     <GridViewColumn Header="#" Width="40" DisplayMemberBinding="{Binding Seq}"/>
-                    <GridViewColumn x:Name="PatrolColPresetName" Header="" Width="200" DisplayMemberBinding="{Binding PresetName}"/>
+                    <GridViewColumn x:Name="PatrolColPresetName" Header="" Width="200" DisplayMemberBinding="{Binding Label}"/>
                     <GridViewColumn x:Name="PatrolColDwell" Header="" Width="100" DisplayMemberBinding="{Binding DwellSeconds}"/>
                 </GridView>
             </ListView.View>

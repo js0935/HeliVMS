@@ -59,7 +59,7 @@
 ## 3. 現場驗證／維運（寫完程式也不能收案）
 
 > 逐步操作單與「失敗時要抓什麼」：`docs/FIELD-VERIFICATION-CHECKLISTS.md`（2-2 管理員驗證、2-3 雙螢幕拼接、
-> 1-5 音軌實聽、D-1～D-4 目視、D-5～D-8 事件規則與 IO／PTZ 實機）。QCC 跳躍定格（0-1）另見 `docs/QCC-A1-REPRO-PLAYBOOK.md`。
+> 1-5 音軌實聽、D-1～D-4 目視、D-5～D-9 事件規則與 IO／PTZ 實機）。QCC 跳躍定格（0-1）另見 `docs/QCC-A1-REPRO-PLAYBOOK.md`。
 
 | # | 項目 | 收案條件 |
 |---|---|---|
@@ -73,6 +73,7 @@
 | 8 | D-6 ADAM／CHIYU DO 實機寫出 | 依 §9：ADAM-6250 DO 位址 16～22 可寫、CHIYU CYT133SC／BF1010 走 HTTP 寫出與讀 DI、錯誤訊息保留真實原因 |
 | 9 | D-7 PTZ 巡航排程與動作序列 | 依 §10：巡航在時段內循環走預設點、手動操作會 Hold、時段外待命；IO 連動兩個 `PTZ 預設點` 動作依序等待 |
 | 10 | D-8 事件規則執行動作群組（事件→IO 橋接） | 依 §11：規則「動作」欄顯示 `sop=#N`、編輯回填、走動觸發後三步依序執行（`alarm_events` 多一筆、播音、帶畫面隔 2 秒）、改「不執行」後不再觸發 |
+| 11 | D-9 軌跡巡航（PTZ 連續移動路徑） | 依 §12：巡航視窗可加「連續移動」步驟（速度 -1～1、秒數 > 0）、儲存後攝影機連續轉滿秒數才停、與預設點步驟混排循環、不支援的機型如實顯示失敗 |
 
 ---
 
@@ -138,6 +139,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **軌跡巡航（PTZ 連續移動路徑，規格 §26）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §26（§11.2、`Rules.SupportHint` 三語同步改列已支援並註明需攝影機支援 ONVIF ContinuousMove）。**設計**：`PatrolMove(Pan,Tilt,Zoom)`（-1～1、至少一軸非 0、`IsValid`／`Normalize`）；`PatrolStep(..., Move)`＋`IsMove`；`PatrolActionKind.Move`／`PatrolAction.Move`；`IPtzExecutor.ContinuousMoveAsync(move, duration)`；`PatrolRunner` 對 Move 呼叫；`OnvifPtzExecutor`＝ContinuousMove → Delay → `finally` Stop；`patrol_steps` 純加欄 `pan`/`tilt`/`zoom`（`EnsureAdditiveColumns` 無條件補，不動 schema 版號）；`PatrolRepository.Save` 驗秒數 >0、各軸 -1～1、至少一軸非 0；`PatrolHostService` 轉 `PatrolMove.Normalize` 並在狀態列顯示「（連續移動）」；`PatrolWindow` 加 `PatrolStepKindCombo`＋`PatrolMovePanel`（Pan/Tilt/Zoom 欄）＋`OnStepKindChanged`；三語 11 鍵。**守門**：`PatrolMoveTests` 4 條、`PatrolRepositoryTests` 2 條、`PatrolMoveContractTests` 4 條；突變：`PatrolRunner` 不呼叫 ContinuousMove → 2 條紅、`OnvifPtzExecutor` 的 Stop 換成 `Task.Yield()` → 契約紅（皆已還原）。實機驗證列 D-9（清單 §12）。 |
 | **事件規則 DO 跟隨：非運動事件的結束點（規格 §25）** | 2026-12-19 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §25（§11.2 同步）。**設計**：`EventDoPulser.HoldFor(portId, seconds)`＝`Trigger`（ON 後 N 秒 OFF、同埠再觸發先取消前一次）；`MainWindow.ApplyEventRules` 對「跟隨＋非運動事件＋規則有合法 ResetTime」呼叫 `HoldFor(doPortId, RuleResetTime.ToSeconds(...))`，沒設自動復歸就不驅動（沒有結束依據）；運動事件維持由運動起訖訊號驅動；三語 `Rules.SimpleDoFollowHint` 改寫說明。**守門**：`EventDoFollowTests.非運動事件的跟隨以自動復歸秒數結束`、`EventRuleDoFollowContractTests.非運動事件的跟隨以自動復歸秒數驅動`；突變：`HoldFor` 秒數改 0 → 紅、`HoldFor` 改 `HoldOn` → 契約紅（皆已還原）。 |
 | **監看牆桌布（規格 §24）** | 2026-12-19 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §24。**設計**：`HeliVMS.Shared.WallWallpaper`（`SettingKey = "wall.wallpaper"`、`Resolve` 只認存在且副檔名為 PNG/JPG/JPEG/BMP/GIF/TIF/TIFF 的圖檔，其餘回 null）；`MainWindow.ApplyWallWallpaper()` 把圖載成凍結 `BitmapImage` 以 `ImageBrush{UniformToFill}` 鋪在 `MonitorArea` 背景，沒設定／檔案不在／載入失敗退回 `#06090F`，啟動讀設定後呼叫一次；設定中心「解碼」卡新增 `WallWallpaperBox`＋選擇（`OpenFileDialog`）／清除鈕，`ReloadWallWallpaper` 抑制回寫、`SaveWallWallpaper` 寫設定並立刻叫 `MainWindow.ApplyWallWallpaper()`；三語 5 鍵。**守門**：`WallWallpaperTests`（3 條）、`WallWallpaperContractTests`（3 條）；突變：`Resolve` 不看副檔名 → 紅、`Stretch` 改 `None` → 紅（皆已還原）。範圍限主視窗監看區（鏡像牆每螢幕各一張留待需求）。 |
 | **監看解碼上限設定化（F6，規格 §23）** | 2026-12-19 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §23（§7 的 F6 列同步更新）。**設計**：`LiveWallBudget.Limit(MaxWidth, MaxFramesPerSecond)`／`ApplyLimit`／`ParseLimit`，`For(cells, hardwareDecode, limit = default)` 尾端可選參數（沒給時結果與原本逐位元相同）；上限只往下壓不放大、寬度 0 取上限、更新率取較小值（`1`＝`LimitOneFPS`）；設定鍵 `decode.live_max_width`（0／320／480／640／960／1280）、`decode.live_max_fps`（0／1／5／10／15／25）；`ChannelManager.LiveDecodeLimit()` 每次 `ApplyDisplayPolicyAsync` 重讀（不快取）；設定中心「解碼」卡新增 `LiveMaxWidthCombo`／`LiveMaxFpsCombo`＋`ReloadLiveDecodeLimits`（`_suppressLiveLimitChanged` 抑制回寫）＋`OnLiveDecodeLimitChanged`；三語 `Settings.LiveMaxWidth`／`LiveMaxWidthHint`／`LiveMaxFps`／`LiveMaxFpsHint`。**守門**：`LiveDecodeLimitTests`（4 條）、`LiveDecodeLimitContractTests`（3 條）；突變：`ApplyLimit` 恆回原值 → 2 條紅、`ChannelManager` 不傳上限 → 契約紅（皆已還原）。 |
@@ -231,7 +233,7 @@
 | C | ~~**F6 live 解碼策略設定化**~~ ✅ 2026-12-19（§23） | 已補：`LiveWallBudget.Limit`／`ApplyLimit`／`ParseLimit`＋`For(..., limit)` 尾端可選參數、`decode.live_max_width`／`decode.live_max_fps`、`ChannelManager.LiveDecodeLimit()`、設定中心兩個下拉＋三語；未設定＝自動策略不變 | — |
 | D | **桌面回放來源注入（HLS／QCC）** | `PlaybackWindow` 只 `new LocalPlaybackSource(_segments)`（`PlaybackWindow.xaml.cs` 461）；`HlsPlaybackSource`／`QccNemoPlaybackSource` 已具備但桌面沒有注入點 | 需知道遠端伺服器位址（設定鍵） |
 | E | ~~**多螢幕桌布**（QCV8001 每螢幕桌布）~~ ✅ 2026-12-19（§24，最小可用版） | 已補：`WallWallpaper`＋設定鍵 `wall.wallpaper`＋`MainWindow.ApplyWallWallpaper`（鋪在 `MonitorArea` 背景、壞掉退回深色底）＋設定中心路徑欄與選擇／清除鈕＋三語。**範圍**：只套主視窗監看區（鏡像牆與每螢幕各一張留待實際需求） | — |
-| F | **軌跡巡航（PTZ 連續移動路徑）** | §11.2 明確列未支援；ONVIF 只有預設點前往與預設點序列（`OnvifPtzExecutor`） | 需 ONVIF `ContinuousMove` 路徑設計＋實機 |
+| F | ~~**軌跡巡航（PTZ 連續移動路徑）**~~ ✅ 2026-12-21（§26） | 已補：`PatrolMove`＋`PatrolStep.Move`、`PatrolActionKind.Move`、`IPtzExecutor.ContinuousMoveAsync`（ONVIF ContinuousMove＋`finally` Stop）、`patrol_steps` 加 `pan`/`tilt`/`zoom`（無條件補欄）、巡航視窗「連續移動」步驟、`Rules.SupportHint` 三語與 §11.2 改列已支援（註明需攝影機支援） | 實機驗證 D-9（清單 §12） |
 | G | ~~**事件規則 DO 跟隨對非運動事件的語意**~~ ✅ 2026-12-19（§25） | 決策＝以規則的自動復歸（ResetTime）秒數當結束點：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動事件分支，沒設自動復歸則不驅動；三語提示改寫 | — |
 | H | **F8 回放 ±30 秒步進** | 現值 ±10 秒／Ctrl ±60／Shift ±600（`PlaybackSeekPlanner`）；§7 已決策**保留現值** | 需決策改步進表 |
 | I | **M5 磁碟格式對齊**（`YYYY_MM_DD\HH_mm\ChannelNNNN\`＋每小時 idx） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
@@ -266,7 +268,7 @@
 | 4-3 | **D：桌面回放來源注入（HLS／QCC）** | 轉接器都在，只缺宿主接線與設定鍵；但驗收要遠端伺服器 | 中 | 遠端頻道回放走 `HlsPlaybackSource`、QCC 頻道走 `QccNemoPlaybackSource`、本機不變 |
 | 4-4 | ~~**E：多螢幕桌布**~~ ✅ 2026-12-19（§24） | 已做：`WallWallpaper`＋`wall.wallpaper`＋設定中心入口＋`ApplyWallWallpaper`；`WallWallpaperTests` 3 條、`WallWallpaperContractTests` 3 條（突變驗證過）。範圍限主視窗監看區 | — | 已完成 |
 | 4-5 | ~~**G：事件規則 DO 跟隨非運動事件語意**~~ ✅ 2026-12-19（§25） | 已做（決策＝自動復歸秒數當結束點）：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動分支＋三語提示；`非運動事件的跟隨以自動復歸秒數結束`、`非運動事件的跟隨以自動復歸秒數驅動`（突變驗證過） | — | 已完成 |
-| 4-6 | **F：軌跡巡航（PTZ 連續路徑）** | 需 ONVIF `ContinuousMove` 路徑設計＋實機驗證，排在最後 | 高（實機才知效果） | 設計文件→動作→實機目視 |
+| 4-6 | ~~**F：軌跡巡航（PTZ 連續路徑）**~~ ✅ 2026-12-21（§26） | 已做：`PatrolMove`／`PatrolStep.Move`／`PatrolActionKind.Move`／`IPtzExecutor.ContinuousMoveAsync`＋儲存三軸＋巡航視窗「連續移動」＋三語；`PatrolMoveTests` 4 條、`PatrolRepositoryTests` 2 條、`PatrolMoveContractTests` 4 條（突變驗證過）。實機列 D-9 | — | 已完成（實機驗證列 D-9） |
 | — | H（±30 秒）、J（遠端快取）、I（M5 磁碟格式） | 已決策保留／先量／另估，**不排進本批** | — | — |
 
 ### 8.5 現場批（與第 4 批並行，不佔施工順序）

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using HeliVMS.App.Services;
+using HeliVMS.Devices.Ptz;
 using HeliVMS.Shared;
 using HeliVMS.Storage;
 
@@ -42,6 +43,7 @@ public partial class PatrolWindow : Window
         PatrolChannelCombo.SelectedIndex = _channels.Count > 0 ? 0 : -1;
 
         PatrolPresetList.ItemsSource = _steps;
+        PatrolStepKindCombo.SelectedIndex = 0;
     }
 
     /// <summary>
@@ -58,6 +60,13 @@ public partial class PatrolWindow : Window
         WindowLabelText.Text = Localizer.T("Patrol.Window");
         PresetNameLabelText.Text = Localizer.T("Patrol.PresetName");
         DwellLabelText.Text = Localizer.T("Patrol.Dwell");
+        StepKindLabelText.Text = Localizer.T("Patrol.StepKind");
+        ((System.Windows.Controls.ComboBoxItem)PatrolStepKindCombo.Items[0]).Content = Localizer.T("Patrol.StepKindPreset");
+        ((System.Windows.Controls.ComboBoxItem)PatrolStepKindCombo.Items[1]).Content = Localizer.T("Patrol.StepKindMove");
+        PanLabelText.Text = Localizer.T("Patrol.Pan");
+        TiltLabelText.Text = Localizer.T("Patrol.Tilt");
+        ZoomLabelText.Text = Localizer.T("Patrol.Zoom");
+        PatrolMoveHintText.Text = Localizer.T("Patrol.MoveHint");
         PatrolAddPresetButton.Content = Localizer.T("Patrol.AddPreset");
         PatrolAddPresetButton.ToolTip = Localizer.T("Patrol.AddPresetTip");
         PatrolRemovePresetButton.Content = Localizer.T("Patrol.RemovePreset");
@@ -70,7 +79,41 @@ public partial class PatrolWindow : Window
 
     private sealed record ChannelItem(int Id, string Label);
 
-    private sealed record PresetRow(int Seq, string PresetName, int DwellSeconds);
+    private sealed record PresetRow(
+        int Seq,
+        string PresetName,
+        int DwellSeconds,
+        double? Pan = null,
+        double? Tilt = null,
+        double? Zoom = null)
+    {
+        /// <summary>軌跡步驟（§26）：沒有預設點名稱，改看速度向量。</summary>
+        public bool IsMove => Pan is not null || Tilt is not null || Zoom is not null;
+
+        /// <summary>清單顯示用：軌跡步驟顯示「連續移動」，預設點步驟顯示名稱。</summary>
+        public string Label => IsMove ? Localizer.T("Patrol.StepMove") : PresetName;
+    }
+
+    /// <summary>表單目前選的步驟種類是不是連續移動。</summary>
+    private bool IsMoveStepSelected
+        => (PatrolStepKindCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string == "move";
+
+    /// <summary>
+    /// 切換步驟種類（§26）：連續移動顯示方向／速度欄，預設點顯示名稱欄——
+    /// 兩組欄位同時顯示只會讓操作員把名稱填進速度欄。
+    /// </summary>
+    private void OnStepKindChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (PatrolMovePanel is null || PatrolPresetNameBox is null || PresetNameLabelText is null)
+        {
+            return;
+        }
+
+        var move = IsMoveStepSelected;
+        PatrolMovePanel.Visibility = move ? Visibility.Visible : Visibility.Collapsed;
+        PatrolPresetNameBox.Visibility = move ? Visibility.Collapsed : Visibility.Visible;
+        PresetNameLabelText.Visibility = move ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void OnChannelChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
@@ -103,7 +146,7 @@ public partial class PatrolWindow : Window
         for (var i = 0; i < plan.Steps.Count; i++)
         {
             var s = plan.Steps[i];
-            _steps.Add(new PresetRow(i + 1, s.PresetName, s.DwellSeconds));
+            _steps.Add(new PresetRow(i + 1, s.PresetName, s.DwellSeconds, s.Pan, s.Tilt, s.Zoom));
         }
 
         PatrolStatusText.Text = string.Format(Localizer.T("Patrol.Loaded"), plan.Steps.Count, plan.UpdatedAtUtc.ToString("yyyy-MM-dd HH:mm"));
@@ -111,13 +154,6 @@ public partial class PatrolWindow : Window
 
     private void OnAddPresetClicked(object sender, RoutedEventArgs e)
     {
-        var name = PatrolPresetNameBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            PatrolStatusText.Text = Localizer.T("Patrol.NeedPresetName");
-            return;
-        }
-
         if (!int.TryParse(PatrolDwellBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var dwell) ||
             dwell < 0)
         {
@@ -125,10 +161,64 @@ public partial class PatrolWindow : Window
             return;
         }
 
+        if (IsMoveStepSelected)
+        {
+            // 軌跡步驟（§26）：秒數＝連續移動的秒數（必須 > 0，0 秒等於沒有移動）。
+            if (dwell <= 0)
+            {
+                PatrolStatusText.Text = Localizer.T("Patrol.BadMoveSeconds");
+                return;
+            }
+
+            if (!TryParseAxis(PatrolPanBox.Text, out var pan)
+                || !TryParseAxis(PatrolTiltBox.Text, out var tilt)
+                || !TryParseAxis(PatrolZoomBox.Text, out var zoom))
+            {
+                PatrolStatusText.Text = Localizer.T("Patrol.BadMoveAxis");
+                return;
+            }
+
+            var move = PatrolMove.Normalize(pan, tilt, zoom);
+            if (!move.IsValid)
+            {
+                PatrolStatusText.Text = Localizer.T("Patrol.BadMoveAxis");
+                return;
+            }
+
+            _steps.Add(new PresetRow(_steps.Count + 1, string.Empty, dwell, move.Pan, move.Tilt, move.Zoom));
+            PatrolPanBox.Text = "0";
+            PatrolTiltBox.Text = "0";
+            PatrolZoomBox.Text = "0";
+            PatrolDwellBox.Text = "10";
+            PatrolStatusText.Text = string.Format(Localizer.T("Patrol.AddedMove"), move.Pan, move.Tilt, move.Zoom, dwell, _steps.Count);
+            return;
+        }
+
+        var name = PatrolPresetNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            PatrolStatusText.Text = Localizer.T("Patrol.NeedPresetName");
+            return;
+        }
+
         _steps.Add(new PresetRow(_steps.Count + 1, name, dwell));
         PatrolPresetNameBox.Clear();
         PatrolDwellBox.Text = "10";
         PatrolStatusText.Text = string.Format(Localizer.T("Patrol.Added"), name, dwell, _steps.Count);
+    }
+
+    /// <summary>解析一格速度軸（-1～1，空白＝0）；讀不懂回 false（不丟例外）。</summary>
+    private static bool TryParseAxis(string? text, out double value)
+    {
+        value = 0;
+        var trimmed = text?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            return true;
+        }
+
+        return double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+            && double.IsFinite(value) && Math.Abs(value) <= 1;
     }
 
     private void OnRemovePresetClicked(object sender, RoutedEventArgs e)
@@ -142,10 +232,10 @@ public partial class PatrolWindow : Window
         _steps.Remove(row);
         for (var i = 0; i < _steps.Count; i++)
         {
-            _steps[i] = new PresetRow(i + 1, _steps[i].PresetName, _steps[i].DwellSeconds);
+            _steps[i] = new PresetRow(i + 1, _steps[i].PresetName, _steps[i].DwellSeconds, _steps[i].Pan, _steps[i].Tilt, _steps[i].Zoom);
         }
 
-        PatrolStatusText.Text = string.Format(Localizer.T("Patrol.Removed"), row.PresetName, _steps.Count);
+        PatrolStatusText.Text = string.Format(Localizer.T("Patrol.Removed"), row.Label, _steps.Count);
     }
 
     private void OnSaveClicked(object sender, RoutedEventArgs e)
@@ -183,7 +273,7 @@ public partial class PatrolWindow : Window
             }
 
             var steps = _steps
-                .Select(s => new PatrolStepRow(s.PresetName, s.DwellSeconds))
+                .Select(s => new PatrolStepRow(s.PresetName, s.DwellSeconds, s.Pan, s.Tilt, s.Zoom))
                 .ToList();
             var updatedAt = DateTime.UtcNow;
             var id = _patrols.Save(

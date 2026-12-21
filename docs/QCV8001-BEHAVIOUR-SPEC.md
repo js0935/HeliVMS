@@ -487,15 +487,18 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知、SOP 動作群組、
      確認警報（實體復歸按鈕：確認未確認事件並清除事件規則鎖存）、繼電器輸出秒數與佈局復歸秒數、
      PTZ 巡航排程（預設點＋停留秒數＋每日時段，PatrolWindow 設定、PatrolHostService 執行）、
-     PTZ 動作序列（IO 連動多個預設點動作＋延遲依序前往，見 §20）；
+     PTZ 動作序列（IO 連動多個預設點動作＋延遲依序前往，見 §20）、
+     軌跡巡航（巡航視窗的「連續移動」步驟：水平／垂直／變焦速度＋秒數，經 ONVIF
+     ContinuousMove 並保證 Stop，見 §26；需攝影機支援該動作，實機驗證列 D-9）；
      事件規則可執行動作群組（事件→IO 橋接：智慧分析事件命中時以該頻道為預設頻道執行
      `io_sop_groups` 的整條動作鏈，見 §21）；IO 連動本身的觸發來源仍是攝影機乾接點與 Modbus DI
      （事件規則要直接吃 DI 以外的硬體觸發，需另做虛擬接點）。
    - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
      NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、9 條件分頁中的 Abnormal／Video Loss／
      Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件、SOP 腳本語言
-     （SOP 只支援可重用的動作群組，不是腳本）；PTZ 僅支援以「預設點名稱」前往與預設點序列，
-     不支援軌跡巡航（連續移動路徑）。
+     （SOP 只支援可重用的動作群組，不是腳本）；PTZ 支援以「預設點名稱」前往、預設點序列
+     與軌跡巡航（連續移動路徑），後者需攝影機支援 ONVIF ContinuousMove（不支援時執行器
+     如實回報失敗，不假裝有動）。
 6. **三語字串齊備且不重複。** 新 key 置於 `I18n.cs` 三語表的 `Rules.*` 區段，
    `WpfI18nContractTests` 逐一確認 `RulesWindow.xaml.cs` 引用的每個 key 在三語都非 fallback。
 
@@ -1143,3 +1146,51 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | `HoldFor` 會 ON 後 N 秒 OFF、非正秒數不驅動 | `非運動事件的跟隨以自動復歸秒數結束` |
 | `ApplyEventRules` 對非運動事件用 ResetTime 呼叫 `HoldFor`、運動事件不走這條 | `非運動事件的跟隨以自動復歸秒數驅動` |
 | 三語提示都說清楚自動復歸的角色 | `非運動事件的跟隨以自動復歸秒數驅動`、`跟隨模式三語字串齊備` |
+
+## 26. 軌跡巡航（PTZ 連續移動路徑，事實→設計→守門，2026-12-21）
+
+### 26.1 事實
+
+- §20 盤點時把「軌跡巡航（PTZ 連續移動路徑）」列為未支援：巡航步驟只有「預設點名稱＋
+  停留秒數」（`PatrolStep(PresetName, Dwell)`），`PatrolController` 只會產出 `MoveTo`，
+  `IPtzExecutor` 只有 `GotoPresetAsync`。
+- ONVIF 層其實已經有 `ContinuousMove` 與 `Stop`（`OnvifDeviceService.ContinuousMoveAsync`
+  ／`StopPtzAsync`，PTZ 視窗的方向鍵就在用），缺的是巡航這條路：資料模型、控制器、
+  執行器、儲存與 UI 都只認預設點。
+
+### 26.2 設計
+
+1. **步驟多一種：連續移動。** `PatrolMove(Pan, Tilt, Zoom)`（各軸 -1～1、至少一軸非 0，
+   `IsValid`／`Normalize`）；`PatrolStep(PresetName, Dwell, PatrolMove? Move = null)`
+   ——`Move` 非 null 就是軌跡步驟，`Dwell` 即連續移動秒數、`PresetName` 留空。
+2. **控制器與執行器。** `PatrolActionKind.Move`＋`PatrolAction.Move`；`PatrolController`
+   對軌跡步驟產出 `Move`（`Remaining`＝秒數），停留（移動）期滿才進下一點——與預設點
+   同一套狀態機、同一套 Hold 凍結語意。`IPtzExecutor.ContinuousMoveAsync(move, duration)`；
+   `PatrolRunner` 對 `Move` 呼叫它；`OnvifPtzExecutor` 實作＝`ContinuousMove` →
+   `Task.Delay(duration)` → **`finally` 裡 `StopPtzAsync`**（取消或例外都不能讓攝影機一直轉）。
+3. **儲存。** `patrol_steps` 純加欄 `pan`／`tilt`／`zoom`（REAL，NULL＝預設點步驟；
+   `SqliteStore.EnsureAdditiveColumns` 無條件補，不動 schema 版號）；
+   `PatrolStepRow(..., Pan, Tilt, Zoom)`＋`IsMove`；`PatrolRepository.Save` 驗證：
+   軌跡步驟秒數 > 0、各軸 -1～1、至少一軸非 0；預設點步驟仍要求名稱。
+4. **主機與 UI。** `PatrolHostService.Entry` 把 `PatrolStepRow` 轉成 `PatrolStep`（`IsMove`
+   →`PatrolMove.Normalize`）；狀態列對軌跡步驟顯示「（連續移動）」（`StepLabel`）。
+   `PatrolWindow` 新增 `PatrolStepKindCombo`（預設點／連續移動）、`PatrolMovePanel`
+   （`PatrolPanBox`／`PatrolTiltBox`／`PatrolZoomBox`／`PatrolMoveHintText`），
+   `OnStepKindChanged` 切換兩組欄位；`OnAddPresetClicked` 依種類驗值後加入；
+   清單顯示 `Label`（軌跡步驟顯示「（連續移動）」）。
+5. **誠實標示。** `Rules.SupportHint` 三語與 §11.2 把軌跡巡航移進「已支援」並註明
+   「需攝影機支援 ONVIF ContinuousMove」；不支援的裝置執行器丟例外，由巡航主機記失敗重試
+   （不假裝有動）。實機驗證列 D-9（`docs/FIELD-VERIFICATION-CHECKLISTS.md` §12）。
+
+### 26.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 軌跡步驟產生 Move 動作、執行器收到向量與秒數、期滿才進下一點 | `軌跡步驟會產生連續移動動作並交給執行器` |
+| 軌跡與預設點可混排並繞回 | `軌跡與預設點可混合並繞回` |
+| 向量合法範圍與正規化 | `移動向量超範圍或全零視為不合法`、`軌跡步驟的Dwell為移動秒數且預設點欄留空` |
+| 速度向量可存回、非法值被擋下 | `軌跡步驟會連同速度向量一起存回`、`軌跡步驟的非法向量與秒數會被擋下` |
+| 巡航視窗可加入連續移動步驟、存檔帶三軸、載入回填 | `巡航視窗可加入連續移動步驟` |
+| 主機轉成 `PatrolMove`、狀態列顯示「（連續移動）」 | `巡航主機會把軌跡步驟轉成連續移動並顯示在狀態列` |
+| ONVIF 送 ContinuousMove、`finally` 保證 Stop | `軌跡步驟由ONVIF連續移動並保證停止` |
+| 三語字串齊備、能力標示一致 | `軌跡巡航三語字串齊備`、`PTZ能力標示三語一致` |
