@@ -49,8 +49,11 @@ public static class RecordingIntent
     /// 一律回傳 <c>false</c>，就算該頻道剛好有命中當下的排程。
     /// 這不是偷懶，是因為「手動」的意思就是「操作員按下去才錄」；
     /// 讓排程蓋過它，使用者設了手動卻每天照樣被錄滿磁碟，還找不到是哪裡開的。
-    /// <see cref="RecordingMode.Event"/> 則要等偵測觸發真的接上，
-    /// 在那之前假裝它能錄，只會讓人以為事件錄影是好的。
+    /// <see cref="RecordingMode.Event"/> 不靠這裡決定（這裡一律回 <c>false</c>）：
+    /// 事件錄影由 <see cref="ShouldRecordEvent"/> 依「最近一次偵測事件後 N 秒內」判斷，
+    /// 排程器走 <see cref="RecordingScheduler"/> 的 <c>ShouldRecordIncludingEvents</c>。
+    /// 這裡回 false 是為了讓「只看模式本身」的呼叫端不會把事件錄影當成常開——
+    /// 沒有事件的時候它確實不該錄。
     /// </remarks>
     public static bool ShouldRecord(
         ChannelInfo channel,

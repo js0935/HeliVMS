@@ -55,6 +55,7 @@
 | 4 | **內建 TURN 伺服器** | 用戶端**已支援**（`HELIVMS_WHEP_TURN`＋`TurnServers`＋帳密驗證）。缺的是「部署一台 TURN 並發憑證」，那是維運工作，不是程式缺口 |
 | 5 | **.NET 層全面 i18n** | 使用者可見字串已全部走 `Localizer`／`t()`；`Recording`／`Storage`／`Devices` 裡的英文是**日誌與稽核**，翻譯它們會讓現場比對文件時對不上 |
 | 6 | **桌面回放來源注入（遠端 HLS／QCC）** | **桌面沒有「遠端節點」這個產品概念**：`central_nodes` 只有 WebApi 用，桌面也沒有遠端伺服器位址／API 金鑰設定面，`PlaybackWindow` 的解碼器只吃本機檔（`PlaybackStream.LocalPath`）。要落地得先決策「桌面要不要支援連遠端節點回放、哪個設定面、哪個頻道屬於遠端」——屬產品決策，先不做；`IPlaybackSource` 三個轉接器（`LocalPlaybackSource`／`HlsPlaybackSource`／`QccNemoPlaybackSource`）已具備，屆時只需新增一個 HTTP 轉接器與注入點 |
+| 7 | **F6 補：解碼緩衝長度／頻寬限制** | 需要實機量測（RTSP 延遲／掉幀對比）才能決定要不要加設定；目前沒有可連線攝影機（01／05／11 不通）做這件事。沒量就加只是多一個沒人懂的設定；`decode.hwaccel`、`decode.live_max_width`、`decode.live_max_fps` 已覆蓋顯示端的縮放與更新率 |
 
 ---
 
@@ -141,6 +142,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **文件更正：Event 錄影模式早已接線，並註明服務端沒有偵測的限制** | 2026-12-21 | **事實**：`RecordingScheduler.RegisterEvent` → `RecordingIntent.ShouldRecordEvent`（窗口 `recording.event_seconds`，預設 30 秒）早已接線（桌面 `MainWindow` 收到偵測事件時呼叫），但 `docs/ARCHITECTURE.md` §3.4.1 的 `Event` 列仍寫「尚無移動／警報觸發管線，UI 應明示未實作」，`RecordingIntent.ShouldRecord` 的註解也還寫「等偵測觸發真的接上」——兩者都是過時敘述。查證時順帶確認一個真限制：`RegisterEvent` 只有桌面呼叫、偵測只在桌面跑，**Windows 服務（Agent）接管錄影時 Event 模式不會錄**。**設計**：§3.4.1 的 `Event` 列改寫成實況（含服務端限制與 `REMAINING-WORK` §9 列 W 的連結）；`ShouldRecord` 的 remarks 改成「Event 由 `ShouldRecordEvent` 決定，這裡回 false 是不把事件錄影當常開」。 |
 | **能力標示更正：Mail（SMTP 寄信）早已支援，FTP 改列由通知平面取代** | 2026-12-21 | **事實**：通知平面（`NotificationService`）早已支援 SMTP 寄信（`SmtpNotifier`，`notify.smtp.*`），QCV8001 的 Mail 動作＝事件觸發寄信；`Rules.SupportHint` 三語與 §11.2／`REMAINING-WORK` §8.3 卻把 Mail 列在「未支援」。FTP（事件上傳 FTP）仍沒有，但通知平面已有 Webhook／MQTT／SMTP 取代。**設計**：三語 `Rules.SupportHint` 的「通知（沿用通知服務）」補上「Webhook／SMTP 寄信／MQTT／SNMP Trap／Push／TeamPlus，事件觸發寄信＝QCV8001 的 Mail 動作」，未支援清單把 Mail 拿掉、FTP 改註「改由通知平面的 Webhook／MQTT／SMTP 取代」；§11.2 與 §8.3 同步。**守門**：`PtzCapabilityContractTests.通知能力標示含SMTP寄信且不再把Mail列為未支援`（突變：en 字串拿掉「SMTP mail」→ 紅，已還原）。 |
 | **牆上事件面板浮動化（規格 §28）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §28。**設計**：`HeliVMS.Shared.WallOverlayPlacement`（`Clamp`／`Parse`／`Format`）；`EventPanelHeader` 掛 `MouseLeftButtonDown`／`Move`／`Up`，按下從 `Stretch` 換成 `Top`＋高度 260 並 `CaptureMouse`，移動經 `Clamp` 設 `Margin`，放開寫 `wall.event_panel.pos`；`RestoreEventPanelPosition()` 讀設定後還原；三語 `Main.EventPanelDragTip`。**守門**：`WallOverlayPlacementTests`（3 條）、`WallEventPanelFloatContractTests`（2 條）；突變：`Clamp` 不夾取 → 2 條紅（已還原）。 |
 | **鏡像牆桌布（規格 §27，§24 延伸）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §27。**設計**：`WallWallpaper.MirrorKey(index)`＝`wall.wallpaper.<index>`、`Choose(mirrorPath, mainPath)`（覆寫空白沿用主牆）；`MainWindow.ApplyWallWallpaper()` 套完主視窗後逐一對 `_mirrors` 呼叫 `mirror.ApplyWallWallpaper(Choose(settings.Get(MirrorKey(i)), mainPath))`，新開鏡像牆（`_mirrors.Add` 後）也立刻套一次；`WallMirrorWindow.ApplyWallWallpaper(path)` 以凍結 `BitmapImage`＋`ImageBrush{UniformToFill}` 設 `Window.Background`，壞掉退回 `#06090F`；三語 `Settings.WallWallpaperHint` 改寫。**守門**：`WallWallpaperTests.鏡像牆可每面覆寫桌布否則沿用主牆`、`WallWallpaperContractTests.鏡像牆沿用主牆桌布並可每面覆寫`；突變：`Choose` 恆回主牆 → 紅（已還原）。每面各自的 UI 欄位未做（用設定鍵覆寫）。 |
@@ -304,6 +306,7 @@
 | T | **M5 磁碟格式對齊**（§8 列 I） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
 | U | **遠端回放快取**（§8 列 J） | 沒有現場量測證據說 manifest 重抓是瓶頸 | 先量測 |
 | V | **桌面遠端節點回放**（§8 列 D，§2 列 6） | 桌面沒有遠端節點概念（`central_nodes` 只有 WebApi 用、無遠端位址設定面、解碼器只吃本機檔） | 需產品決策 |
+| W | **Windows 服務（`HeliVMS.Agent`）端的偵測與事件錄影** | 2026-12-21 查證：`RecordingScheduler.RegisterEvent` 只有桌面 `MainWindow` 呼叫，偵測（`MotionEventEngine`／AI）只在桌面跑——**服務接管錄影時 Event 模式不會錄**（`docs/ARCHITECTURE.md` §3.4.1 已改寫成實況） | 需設計：Agent 內解碼＋跑偵測（或桌面與服務的偵測分擔），屬大工程 |
 
 ### 9.2 需硬體／現場（同 §8.2，另加 D-9）
 
@@ -322,8 +325,9 @@
 |---|---|---|---|---|
 | 5-1 | ~~**P：桌布擴充到鏡像牆**~~ ✅ 2026-12-21（§27） | 已做：`WallWallpaper.MirrorKey`／`Choose`＋`MainWindow` 逐面套＋`WallMirrorWindow.ApplyWallWallpaper`；`鏡像牆可每面覆寫桌布否則沿用主牆`、`鏡像牆沿用主牆桌布並可每面覆寫`（突變驗證過） | — | 已完成 |
 | 5-2 | ~~**Q：牆上事件浮動窗**~~ ✅ 2026-12-21（§28） | 已做：`WallOverlayPlacement`（Clamp／Parse／Format）＋`EventPanelHeader` 拖曳（`OnEventPanelHeaderMouseDown/Move/Up`）＋`wall.event_panel.pos` 記住＋`RestoreEventPanelPosition`＋三語 tooltip；`WallOverlayPlacementTests` 3 條、`WallEventPanelFloatContractTests` 2 條（突變驗證過） | — | 已完成 |
-| 5-3 | **R：F6 補緩衝長度／頻寬限制** | 要先量 jitter buffer 的實際效果，量到再改；沒量就改只會多一個沒人懂的設定 | 中 | 設定開關前後延遲／掉幀對比；未設定＝現行行為不變 |
-| 5-4 | **S：回放 ±30 秒步進** | 需決策（保留現值或改步進表），決策前不動 | 低 | 決策後改 `PlaybackSeekPlanner` 步進表＋行為測試 |
+| 5-3 | ⏸ **R：F6 補緩衝長度／頻寬限制** | **暫緩**（§2 列 7）：要先量 jitter buffer 的實際效果，目前沒有可連線攝影機做量測；沒量就改只會多一個沒人懂的設定 | 中 | 量測後再排 |
+| 5-4 | ⏸ **S：回放 ±30 秒步進** | **維持現值**（§7 既有決策：±10／Ctrl ±60／Shift ±600，改步進會動操作員肌肉記憶）；要改再開 | — | 不需動工 |
+| 5-5 | **W：Windows 服務端的偵測與事件錄影** | 大工程（Agent 內解碼＋跑偵測，或偵測分擔設計）；目前服務接管錄影時 Event 模式不會錄，已寫進 `ARCHITECTURE` §3.4.1 | 高 | 設計文件→Agent 偵測→事件寫入 `alarm_events`→`RegisterEvent`→Event 模式錄影 |
 | — | T（M5 磁碟格式）、U（遠端快取）、V（桌面遠端節點回放） | 另估／先量／需產品決策，**不排進本批** | — | — |
 
 ### 9.4 現場批（與第 5 批並行，不佔施工順序）
