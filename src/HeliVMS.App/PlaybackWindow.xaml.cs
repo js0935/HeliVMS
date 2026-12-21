@@ -2294,6 +2294,8 @@ public partial class PlaybackWindow : Window
 
         var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        // 方向鍵步進（§32）：預設 10 秒，可在設定中心改成 30 秒（QCV8001 對齊）；Ctrl／Shift 固定。
+        var step = PlaybackSeekSteps.Resolve(new SettingsRepository(_store).Get(PlaybackSeekSteps.SettingKey));
 
         switch (e.Key)
         {
@@ -2307,12 +2309,12 @@ public partial class PlaybackWindow : Window
 
             case Key.Left:
                 e.Handled = true;
-                SeekBy(ctrl ? -60 : shift ? -600 : -10);
+                SeekBy(ctrl ? -PlaybackSeekSteps.CtrlSeconds : shift ? -PlaybackSeekSteps.ShiftSeconds : -step);
                 break;
 
             case Key.Right:
                 e.Handled = true;
-                SeekBy(ctrl ? 60 : shift ? 600 : 10);
+                SeekBy(ctrl ? PlaybackSeekSteps.CtrlSeconds : shift ? PlaybackSeekSteps.ShiftSeconds : step);
                 break;
 
             case Key.F when !ctrl && !shift:

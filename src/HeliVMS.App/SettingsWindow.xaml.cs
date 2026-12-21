@@ -65,6 +65,9 @@ public partial class SettingsWindow : Window
     /// <summary>ReloadRemotePlayback 的程式化填字／勾選不得回寫設定（同 <see cref="_suppressHwAccelChanged"/>）。</summary>
     private bool _suppressRemotePlayback;
 
+    /// <summary>ReloadPlaybackStep 的程序化選取不得回寫設定（同 <see cref="_suppressHwAccelChanged"/>）。</summary>
+    private bool _suppressPlaybackStep;
+
     /// <summary>
     /// IO 頁即時狀態的更新節拍（1 秒）。接點的「開／關」與模組的「連線」是操作員加了模組之後
     /// 第一個想看的東西——參考機的 IO 頁就有。只在 IO 頁可見時做事（見 <see cref="OnIoStateTimerTick"/>）。
@@ -348,6 +351,7 @@ public partial class SettingsWindow : Window
         ReloadLiveDecodeLimits();
         ReloadWallWallpaper();
         ReloadRemotePlayback();
+        ReloadPlaybackStep();
         ApplyI18n();
         ReloadIoRuleChoices();
         RefreshIoRules();
@@ -548,6 +552,9 @@ public partial class SettingsWindow : Window
         RemotePlaybackBaseUrlLabel.Text = Localizer.T("Settings.RemotePlaybackBaseUrl");
         RemotePlaybackApiKeyLabel.Text = Localizer.T("Settings.RemotePlaybackApiKey");
         RemotePlaybackHintText.Text = Localizer.T("Settings.RemotePlaybackHint");
+        PlaybackStepSectionTitle.Text = Localizer.T("Settings.PlaybackStepTitle");
+        PlaybackStepLabel.Text = Localizer.T("Settings.PlaybackStep");
+        PlaybackStepHintText.Text = Localizer.T("Settings.PlaybackStepHint");
 
         // 網路
         WebSectionTitle.Text = Localizer.T("Settings.WebSectionTitle");
@@ -1401,6 +1408,37 @@ public partial class SettingsWindow : Window
             RemotePlaybackEnabledBox.IsChecked == true ? "1" : "0");
         _settings.Set(HeliVMS.Shared.RemotePlaybackSettings.BaseUrlKey, RemotePlaybackBaseUrlBox.Text.Trim());
         _settings.Set(HeliVMS.Shared.RemotePlaybackSettings.ApiKeyKey, RemotePlaybackApiKeyBox.Text.Trim());
+    }
+
+    /// <summary>載入回放方向鍵步進（§32：<c>playback.step_seconds</c>，未設定＝10 秒）。</summary>
+    private void ReloadPlaybackStep()
+    {
+        _suppressPlaybackStep = true;
+        try
+        {
+            var seconds = HeliVMS.Shared.PlaybackSeekSteps.Resolve(
+                _settings.Get(HeliVMS.Shared.PlaybackSeekSteps.SettingKey));
+            SelectLiveLimitCombo(
+                PlaybackStepCombo,
+                seconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            _suppressPlaybackStep = false;
+        }
+    }
+
+    private void OnPlaybackStepChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressPlaybackStep || !IsLoaded)
+        {
+            return;
+        }
+
+        if (PlaybackStepCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+        {
+            _settings.Set(HeliVMS.Shared.PlaybackSeekSteps.SettingKey, tag);
+        }
     }
 
     private void OnLangChanged(object sender, SelectionChangedEventArgs e)

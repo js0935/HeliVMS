@@ -344,6 +344,35 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Playback seek step (§32): arrow-key step in seconds; Ctrl/Shift stay fixed. -->
+                <Border Style="{StaticResource Set.Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="PlaybackStepSectionTitle" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" x:Name="PlaybackStepLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <StackPanel Grid.Column="1">
+                                <ComboBox x:Name="PlaybackStepCombo" AutomationProperties.AutomationId="PlaybackStepCombo"
+                                          Width="180" HorizontalAlignment="Left"
+                                          SelectionChanged="OnPlaybackStepChanged">
+                                    <ComboBoxItem Content="10" Tag="10"/>
+                                    <ComboBoxItem Content="15" Tag="15"/>
+                                    <ComboBoxItem Content="30" Tag="30"/>
+                                    <ComboBoxItem Content="60" Tag="60"/>
+                                </ComboBox>
+                                <TextBlock x:Name="PlaybackStepHintText" AutomationProperties.AutomationId="PlaybackStepHintText"
+                                           Style="{StaticResource Set.Hint}" TextWrapping="Wrap"
+                                           Margin="0,8,0,0" Text=""/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
                 <Border Style="{StaticResource Set.Card}">
                     <StackPanel>
                         <TextBlock x:Name="GeneralShareSectionTitle" Text="" Style="{StaticResource Set.CardTitle}"/>
