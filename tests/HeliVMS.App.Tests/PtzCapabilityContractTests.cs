@@ -38,6 +38,20 @@ public sealed class PtzCapabilityContractTests
     }
 
     [Fact]
+    public void 通知能力標示含SMTP寄信且不再把Mail列為未支援()
+    {
+        // QCV8001 的 Mail 動作＝事件觸發寄信；通知平面早就有 SMTP（NotificationService → SmtpNotifier），
+        // 先前把 Mail 列在未支援清單是錯的。
+        Assert.Contains("SMTP 寄信", I18n.Get("zh-Hant", "Rules.SupportHint"));
+        Assert.Contains("SMTP 寄信", I18n.Get("zh-Hans", "Rules.SupportHint"));
+        Assert.Contains("SMTP mail", I18n.Get("en", "Rules.SupportHint"));
+
+        Assert.DoesNotContain("CamWin、Mail", I18n.Get("zh-Hant", "Rules.SupportHint"));
+        Assert.DoesNotContain("CamWin、Mail", I18n.Get("zh-Hans", "Rules.SupportHint"));
+        Assert.DoesNotContain("CamWin, Mail", I18n.Get("en", "Rules.SupportHint"));
+    }
+
+    [Fact]
     public void PTZ能力標示三語一致()
     {
         Assert.Contains("PTZ 巡航排程", I18n.Get("zh-Hant", "Rules.SupportHint"));

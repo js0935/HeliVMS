@@ -487,7 +487,8 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      事件錄影由頻道 Event 模式對所有偵測事件開錄（等同規則層級 Record，規則不重複指定）；
      IO 連動（§17）支援邊緣（edge）與持續（level／Follow）
      觸發、有序多動作、延遲、失敗隔離、多個 DO、產生警報事件、路由警報（RouteAlarm）、
-     帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知、SOP 動作群組、
+     帶畫面（全螢幕）、截圖、播音、開地圖並定位、PTZ 預設點、通知（沿用通知服務：Webhook／
+     SMTP 寄信／MQTT／SNMP Trap／Push／TeamPlus，事件觸發寄信即 QCV8001 的 Mail 動作）、SOP 動作群組、
      確認警報（實體復歸按鈕：確認未確認事件並清除事件規則鎖存）、繼電器輸出秒數與佈局復歸秒數、
      PTZ 巡航排程（預設點＋停留秒數＋每日時段，PatrolWindow 設定、PatrolHostService 執行）、
      PTZ 動作序列（IO 連動多個預設點動作＋延遲依序前往，見 §20）、
@@ -497,7 +498,9 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
      `io_sop_groups` 的整條動作鏈，見 §21）；IO 連動本身的觸發來源仍是攝影機乾接點與 Modbus DI
      （事件規則要直接吃 DI 以外的硬體觸發，需另做虛擬接點）。
    - 未支援（明確列出，不在 UI 假裝有）：QCV8001 的 KBRO、Program、Alarm Button、
-     NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、9 條件分頁中的 Abnormal／Video Loss／
+     NetCGI、Keyword、VisionAI、CamWin、FTP（事件上傳 FTP；改由通知平面的 Webhook／MQTT／
+     SMTP 取代，2026-12-21 更正：Mail 動作＝事件觸發寄信，通知平面已支援 SMTP）、LED、
+     9 條件分頁中的 Abnormal／Video Loss／
      Voice Detect／Sensor Link／Alarm NetCGI／Keyword／VisionAI 專屬條件、SOP 腳本語言
      （SOP 只支援可重用的動作群組，不是腳本）；PTZ 支援以「預設點名稱」前往、預設點序列
      與軌跡巡航（連續移動路徑），後者需攝影機支援 ONVIF ContinuousMove（不支援時執行器
@@ -800,7 +803,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    讓既有資料庫與測試不必遷移。刪除規則、刪除接點（`IoPortRepository.Delete`／
    `DeleteByIoChannel`）時一併清除參照的動作列與群組步驟，避免孤兒列或懸空外鍵。
 6. **能力誠實標示。** `Rules.SupportHint` 三語同步把 IO 連動的上述能力列入已支援，未支援
-   明列 KBRO、Program、Alarm Button、NetCGI、Keyword、VisionAI、CamWin、Mail、FTP、LED、
+   明列 KBRO、Program、Alarm Button、NetCGI、Keyword、VisionAI、CamWin、FTP（改由通知平面取代）、LED、
    事件規則層級的 Record／Snapshot、每條事件規則獨立 7×24 排程與 ResetTime、9 條件分頁的
    專屬條件、SOP 腳本語言與 PTZ 巡航／巡檢／動作序列；§11.2 同步更新。
 

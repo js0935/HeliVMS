@@ -141,6 +141,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **能力標示更正：Mail（SMTP 寄信）早已支援，FTP 改列由通知平面取代** | 2026-12-21 | **事實**：通知平面（`NotificationService`）早已支援 SMTP 寄信（`SmtpNotifier`，`notify.smtp.*`），QCV8001 的 Mail 動作＝事件觸發寄信；`Rules.SupportHint` 三語與 §11.2／`REMAINING-WORK` §8.3 卻把 Mail 列在「未支援」。FTP（事件上傳 FTP）仍沒有，但通知平面已有 Webhook／MQTT／SMTP 取代。**設計**：三語 `Rules.SupportHint` 的「通知（沿用通知服務）」補上「Webhook／SMTP 寄信／MQTT／SNMP Trap／Push／TeamPlus，事件觸發寄信＝QCV8001 的 Mail 動作」，未支援清單把 Mail 拿掉、FTP 改註「改由通知平面的 Webhook／MQTT／SMTP 取代」；§11.2 與 §8.3 同步。**守門**：`PtzCapabilityContractTests.通知能力標示含SMTP寄信且不再把Mail列為未支援`（突變：en 字串拿掉「SMTP mail」→ 紅，已還原）。 |
 | **牆上事件面板浮動化（規格 §28）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §28。**設計**：`HeliVMS.Shared.WallOverlayPlacement`（`Clamp`／`Parse`／`Format`）；`EventPanelHeader` 掛 `MouseLeftButtonDown`／`Move`／`Up`，按下從 `Stretch` 換成 `Top`＋高度 260 並 `CaptureMouse`，移動經 `Clamp` 設 `Margin`，放開寫 `wall.event_panel.pos`；`RestoreEventPanelPosition()` 讀設定後還原；三語 `Main.EventPanelDragTip`。**守門**：`WallOverlayPlacementTests`（3 條）、`WallEventPanelFloatContractTests`（2 條）；突變：`Clamp` 不夾取 → 2 條紅（已還原）。 |
 | **鏡像牆桌布（規格 §27，§24 延伸）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §27。**設計**：`WallWallpaper.MirrorKey(index)`＝`wall.wallpaper.<index>`、`Choose(mirrorPath, mainPath)`（覆寫空白沿用主牆）；`MainWindow.ApplyWallWallpaper()` 套完主視窗後逐一對 `_mirrors` 呼叫 `mirror.ApplyWallWallpaper(Choose(settings.Get(MirrorKey(i)), mainPath))`，新開鏡像牆（`_mirrors.Add` 後）也立刻套一次；`WallMirrorWindow.ApplyWallWallpaper(path)` 以凍結 `BitmapImage`＋`ImageBrush{UniformToFill}` 設 `Window.Background`，壞掉退回 `#06090F`；三語 `Settings.WallWallpaperHint` 改寫。**守門**：`WallWallpaperTests.鏡像牆可每面覆寫桌布否則沿用主牆`、`WallWallpaperContractTests.鏡像牆沿用主牆桌布並可每面覆寫`；突變：`Choose` 恆回主牆 → 紅（已還原）。每面各自的 UI 欄位未做（用設定鍵覆寫）。 |
 | **軌跡巡航（PTZ 連續移動路徑，規格 §26）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §26（§11.2、`Rules.SupportHint` 三語同步改列已支援並註明需攝影機支援 ONVIF ContinuousMove）。**設計**：`PatrolMove(Pan,Tilt,Zoom)`（-1～1、至少一軸非 0、`IsValid`／`Normalize`）；`PatrolStep(..., Move)`＋`IsMove`；`PatrolActionKind.Move`／`PatrolAction.Move`；`IPtzExecutor.ContinuousMoveAsync(move, duration)`；`PatrolRunner` 對 Move 呼叫；`OnvifPtzExecutor`＝ContinuousMove → Delay → `finally` Stop；`patrol_steps` 純加欄 `pan`/`tilt`/`zoom`（`EnsureAdditiveColumns` 無條件補，不動 schema 版號）；`PatrolRepository.Save` 驗秒數 >0、各軸 -1～1、至少一軸非 0；`PatrolHostService` 轉 `PatrolMove.Normalize` 並在狀態列顯示「（連續移動）」；`PatrolWindow` 加 `PatrolStepKindCombo`＋`PatrolMovePanel`（Pan/Tilt/Zoom 欄）＋`OnStepKindChanged`；三語 11 鍵。**守門**：`PatrolMoveTests` 4 條、`PatrolRepositoryTests` 2 條、`PatrolMoveContractTests` 4 條；突變：`PatrolRunner` 不呼叫 ContinuousMove → 2 條紅、`OnvifPtzExecutor` 的 Stop 換成 `Task.Yield()` → 契約紅（皆已還原）。實機驗證列 D-9（清單 §12）。 |
@@ -259,7 +260,7 @@
 - 行動端 App、雲端整合（遠端集中管理／推播）、GPS／移動載具（§4 外部依賴）。
 - 廠牌專有 API（Hikvision ISAPI、Dahua CGI）、ONVIF Media2／Events／Imaging／Analytics 服務。
 - QCV8001 專有且 HeliVMS 沒有資料源：KBRO、Program、Alarm Button、NetCGI、Keyword、VisionAI、
-  CamWin、Mail、FTP、LED、SOP 腳本語言、9 條件分頁專屬條件、事件型別補滿 23 種（§11.2 未支援）。
+  CamWin、FTP（改由通知平面的 Webhook／MQTT／SMTP 取代）、LED、SOP 腳本語言、9 條件分頁專屬條件、事件型別補滿 23 種（§11.2 未支援）。
 - 刻意暫緩且已有理由：TLS（反向代理負責）、內建 TURN（部署工作，用戶端已支援）、
   .NET 層 i18n（英文是日誌／稽核，翻譯反而對不上文件）、遠端回放快取（先量）。
 
