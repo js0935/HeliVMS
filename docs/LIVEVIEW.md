@@ -232,6 +232,30 @@ CPU 最佳化最貴的錯誤不是「改錯」，而是**改一個沒有佔比�
 2. `wpf=2` 但 `read` 明顯低於攝影機幀率、`backlog` 持續上升 ⇒ 才是解碼端落後。
 3. 錄影（`-c:v copy`）在 CPU 上幾乎是免費的；錄影相關的 CPU 問題要往解碼／顯示找。
 
+### 3.5 延遲量測腳本（`scripts/measure-live-latency.ps1`）
+
+QCV8001 有「緩衝長度／頻寬限制」設定，但 HeliVMS 的即時監看沒有量過「改 ffmpeg 緩衝選項
+到底省不省延遲／掉不掉幀」——沒量就加設定只是多一個沒人懂的旋鈕（`REMAINING-WORK` §2 列 7）。
+這支腳本用與 `RtspClient` 同一組參數（`-rtsp_transport tcp`、`-use_wallclock_as_timestamps 1`、
+`-progress pipe:2`），只換緩衝選項，回報每種變體的「幀數／平均 fps／延遲中位數／延遲最大」：
+
+```powershell
+# 預設三個變體（default／max_delay 200ms／nobuffer），每個量 20 秒
+powershell -ExecutionPolicy Bypass -File scripts\measure-live-latency.ps1 `
+    -Url rtsp://192.168.1.50:554/stream1 -Seconds 20
+
+# 只量預設與指定的 -max_delay
+powershell -ExecutionPolicy Bypass -File scripts\measure-live-latency.ps1 `
+    -Url rtsp://192.168.1.50:554/stream1 -Variants default,max_delay -MaxDelayMs 200
+```
+
+延遲＝現在牆鐘 − `out_time_us`（`-use_wallclock_as_timestamps` 讓時間戳就是本機收到那一格的時刻，
+與主視窗診斷列同一口徑）；結果同時寫到 `%TEMP%\helivms-live-latency.txt`。
+
+**怎麼用結果決定要不要做設定**：只有在「某個緩衝變體的延遲中位數或最大明顯低於 default、
+且 fps／幀數沒有掉」時才值得把那個選項做成 `decode.live_*` 設定；三個變體差異在噪音內
+（延遲差 < 50ms、fps 差 < 5%）就維持現狀，不加設定。
+
 ## 4. 驗收標準
 1. 四路同時連線虛擬流，開啟 AI 疊加：人身/車流樣本畫面即時出現對應框與 label。
 2. 畫格縮放（視窗 resize／切佈局）後框與影像仍對齊。

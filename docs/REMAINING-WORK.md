@@ -55,7 +55,7 @@
 | 4 | **內建 TURN 伺服器** | 用戶端**已支援**（`HELIVMS_WHEP_TURN`＋`TurnServers`＋帳密驗證）。缺的是「部署一台 TURN 並發憑證」，那是維運工作，不是程式缺口 |
 | 5 | **.NET 層全面 i18n** | 使用者可見字串已全部走 `Localizer`／`t()`；`Recording`／`Storage`／`Devices` 裡的英文是**日誌與稽核**，翻譯它們會讓現場比對文件時對不上 |
 | 6 | **桌面回放來源注入（遠端 HLS／QCC）** | **桌面沒有「遠端節點」這個產品概念**：`central_nodes` 只有 WebApi 用，桌面也沒有遠端伺服器位址／API 金鑰設定面，`PlaybackWindow` 的解碼器只吃本機檔（`PlaybackStream.LocalPath`）。要落地得先決策「桌面要不要支援連遠端節點回放、哪個設定面、哪個頻道屬於遠端」——屬產品決策，先不做；`IPlaybackSource` 三個轉接器（`LocalPlaybackSource`／`HlsPlaybackSource`／`QccNemoPlaybackSource`）已具備，屆時只需新增一個 HTTP 轉接器與注入點 |
-| 7 | **F6 補：解碼緩衝長度／頻寬限制** | 需要實機量測（RTSP 延遲／掉幀對比）才能決定要不要加設定；目前沒有可連線攝影機（01／05／11 不通）做這件事。沒量就加只是多一個沒人懂的設定；`decode.hwaccel`、`decode.live_max_width`、`decode.live_max_fps` 已覆蓋顯示端的縮放與更新率 |
+| 7 | **F6 補：解碼緩衝長度／頻寬限制** | 需要實機量測（RTSP 延遲／掉幀對比）才能決定要不要加設定；目前沒有可連線攝影機（01／05／11 不通）做這件事。**量測腳本已備好**：`scripts/measure-live-latency.ps1`（用法與判準見 `docs/LIVEVIEW.md` §3.5），現場有可連線攝影機時跑一次再決定。沒量就加只是多一個沒人懂的設定；`decode.hwaccel`、`decode.live_max_width`、`decode.live_max_fps` 已覆蓋顯示端的縮放與更新率 |
 
 ---
 
@@ -143,6 +143,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **即時監看延遲量測腳本（`scripts/measure-live-latency.ps1`，LIVEVIEW §3.5）** | 2026-12-21 | **事實**：`REMAINING-WORK` §2 列 7 的 F6「緩衝長度／頻寬限制」缺實機量測才能決定要不要做設定，現場卻沒有工具能量。**設計**：PowerShell 腳本，用與 `RtspClient` 同一組參數（`-rtsp_transport tcp`、`-use_wallclock_as_timestamps 1`、`-progress pipe:2`）跑三個變體（`default`／`max_delay`（`-MaxDelayMs`）／`nobuffer`），延遲＝現在牆鐘 − `out_time_us`，輸出幀數／fps／延遲中位數與最大並寫 `%TEMP%\helivms-live-latency.txt`；判準寫在 `docs/LIVEVIEW.md` §3.5（差異在噪音內就維持現狀、不加設定）。實作踩到三個 PowerShell 5.1（.NET Framework）的坑並修正：沒有 `ProcessStartInfo.ArgumentList`（改組 `Arguments` 字串）、沒有 `Kill(bool)`（改 `Kill()`）、同步 `ReadLine()` 會在 ffmpeg 不吐字時卡死（改 `ReadLineAsync()`＋`Wait(500)` 輪詢逾時）。**守門**：`LiveLatencyScriptContractTests` 2 條（參數與進度欄位、三個變體、避開三個坑）；突變：`-use_wallclock_as_timestamps` 值改 `'0'` → 紅（已還原）。 |
 | **Windows 服務端事件偵測與事件錄影（§29）** | 2026-12-21 | **事實**：`RecordingScheduler.RegisterEvent` 只有桌面 `MainWindow` 呼叫，偵測只在桌面跑——服務接管錄影時 Event 模式不會錄（`ARCHITECTURE` §3.4.1 原限制）。**設計**：`HeliVMS.Recording.EventDetectionPlan`（`ShouldWatch`／`ChannelsToWatch`／`DecodeUrlOf`：只挑 Event 模式、啟用、有串流位址；次流優先）；`HeliVMS.Agent.DetectionWorker`（每 15 秒對齊頻道表；每頻道 `RtspClient` 次流 320 寬 4fps → 250ms 節流 `MotionEventEngine.OnFrame` → `EventInserted` → `RecordingScheduler.RegisterEvent(channel.Id, record.StartUtc)`；單頻道失敗只影響那一台；停止時 Flush＋Stop＋Dispose）；`Program.cs` 註冊 `DetectionWorker`（`snapshotsRoot = dataRoot/snapshots`）。**守門**：`EventDetectionPlanTests`（3 條）、`AgentDetectionContractTests`（3 條）；突變：`ShouldWatch` 拿掉 `RecordingMode.Event` 判斷 → 2 條紅（已還原）。範圍限移動偵測（AI 事件仍只在桌面跑）。 |
 | **文件更正：Event 錄影模式早已接線，並註明服務端沒有偵測的限制** | 2026-12-21 | **事實**：`RecordingScheduler.RegisterEvent` → `RecordingIntent.ShouldRecordEvent`（窗口 `recording.event_seconds`，預設 30 秒）早已接線（桌面 `MainWindow` 收到偵測事件時呼叫），但 `docs/ARCHITECTURE.md` §3.4.1 的 `Event` 列仍寫「尚無移動／警報觸發管線，UI 應明示未實作」，`RecordingIntent.ShouldRecord` 的註解也還寫「等偵測觸發真的接上」——兩者都是過時敘述。查證時順帶確認一個真限制：`RegisterEvent` 只有桌面呼叫、偵測只在桌面跑，**Windows 服務（Agent）接管錄影時 Event 模式不會錄**。**設計**：§3.4.1 的 `Event` 列改寫成實況（含服務端限制與 `REMAINING-WORK` §9 列 W 的連結）；`ShouldRecord` 的 remarks 改成「Event 由 `ShouldRecordEvent` 決定，這裡回 false 是不把事件錄影當常開」。 |
 | **能力標示更正：Mail（SMTP 寄信）早已支援，FTP 改列由通知平面取代** | 2026-12-21 | **事實**：通知平面（`NotificationService`）早已支援 SMTP 寄信（`SmtpNotifier`，`notify.smtp.*`），QCV8001 的 Mail 動作＝事件觸發寄信；`Rules.SupportHint` 三語與 §11.2／`REMAINING-WORK` §8.3 卻把 Mail 列在「未支援」。FTP（事件上傳 FTP）仍沒有，但通知平面已有 Webhook／MQTT／SMTP 取代。**設計**：三語 `Rules.SupportHint` 的「通知（沿用通知服務）」補上「Webhook／SMTP 寄信／MQTT／SNMP Trap／Push／TeamPlus，事件觸發寄信＝QCV8001 的 Mail 動作」，未支援清單把 Mail 拿掉、FTP 改註「改由通知平面的 Webhook／MQTT／SMTP 取代」；§11.2 與 §8.3 同步。**守門**：`PtzCapabilityContractTests.通知能力標示含SMTP寄信且不再把Mail列為未支援`（突變：en 字串拿掉「SMTP mail」→ 紅，已還原）。 |
@@ -327,7 +328,7 @@
 |---|---|---|---|---|
 | 5-1 | ~~**P：桌布擴充到鏡像牆**~~ ✅ 2026-12-21（§27） | 已做：`WallWallpaper.MirrorKey`／`Choose`＋`MainWindow` 逐面套＋`WallMirrorWindow.ApplyWallWallpaper`；`鏡像牆可每面覆寫桌布否則沿用主牆`、`鏡像牆沿用主牆桌布並可每面覆寫`（突變驗證過） | — | 已完成 |
 | 5-2 | ~~**Q：牆上事件浮動窗**~~ ✅ 2026-12-21（§28） | 已做：`WallOverlayPlacement`（Clamp／Parse／Format）＋`EventPanelHeader` 拖曳（`OnEventPanelHeaderMouseDown/Move/Up`）＋`wall.event_panel.pos` 記住＋`RestoreEventPanelPosition`＋三語 tooltip；`WallOverlayPlacementTests` 3 條、`WallEventPanelFloatContractTests` 2 條（突變驗證過） | — | 已完成 |
-| 5-3 | ⏸ **R：F6 補緩衝長度／頻寬限制** | **暫緩**（§2 列 7）：要先量 jitter buffer 的實際效果，目前沒有可連線攝影機做量測；沒量就改只會多一個沒人懂的設定 | 中 | 量測後再排 |
+| 5-3 | ⏸ **R：F6 補緩衝長度／頻寬限制** | **暫緩**（§2 列 7）：要先量 jitter buffer 的實際效果；**量測腳本已備**（`scripts/measure-live-latency.ps1`，判準見 `docs/LIVEVIEW.md` §3.5），現場有可連線攝影機時跑一次再決定 | 中 | 量測後再排 |
 | 5-4 | ⏸ **S：回放 ±30 秒步進** | **維持現值**（§7 既有決策：±10／Ctrl ±60／Shift ±600，改步進會動操作員肌肉記憶）；要改再開 | — | 不需動工 |
 | 5-5 | ~~**W：Windows 服務端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已做：`EventDetectionPlan`（純函式挑頻道）＋`DetectionWorker`（次流 320 寬 4fps → `MotionEventEngine` → `RegisterEvent`）＋`Program.cs` 註冊；`EventDetectionPlanTests` 3 條、`AgentDetectionContractTests` 3 條（突變驗證過）。範圍限移動偵測（AI 事件仍只在桌面） | 中 | 已完成（實機驗證待現場） |
 | — | T（M5 磁碟格式）、U（遠端快取）、V（桌面遠端節點回放） | 另估／先量／需產品決策，**不排進本批** | — | — |
