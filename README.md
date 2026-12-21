@@ -6,44 +6,113 @@
 
 # HeliVMS
 
-**智慧 32 路 NVR/VMS 錄影系統**（Windows）
+**智慧 32 路 NVR/VMS 錄影系統**（Windows 桌面＋內嵌 Web 主控台＋Windows 服務錄影）
 
-即時監看 · 錄影 · 回放 · 事件警報的一站式監控管理系統，支援 ONVIF 相容設備與品牌設備，32 路全時／排程／事件錄影。
+即時監看 · 錄影 · 回放 · 事件警報 · IO 連動 · PTZ 巡邏 的一站式監控管理系統。
+支援 ONVIF 相容設備與品牌設備（QCTek QCC／QCV8001 行為對齊），單機最多 32 路
+（授權等級可到 64 路／客製至 1024 路）。
 
 ## 功能總覽
 
-- **即時監看**：多分割布局（1/4/9/16/25/32）、單路放大、ePTZ 數位放大、PTZ 控制
-- **錄影**：全時／排程／事件／混合 Smart 錄影；H.264/H.265 主流直存、區段式存檔、配額汰除
-- **回放**：時間軸搜尋、多路同步、倍速播放、匯出證據包
-- **事件與警報**：移動偵測、失聯偵測、IO 警報、電子地圖、通知、複合事件規則（簡易表單／進階 JSON）
-- **保養與維運**：排程任務（重開機／定時截圖／重連攝影機，可立即執行）、設定檔整份匯出／匯入（含稽核）、攝影機牆一鍵全畫面（Esc 離開）
-- **AI（規劃）**：周界／侵入／目標追蹤／人數／車流／語意搜尋
-- **授權**：RSA-2048 非對稱簽章序號（`HeliVMS-v2`），機器綁定
+### 監看牆
+- 分割 1／2／4／9／16／25／36／64 格、多頁籤群組、**單格展開**（F11／右鍵／快速列，自動升主流）
+- 多螢幕：**鏡像牆**（第二面起，逐面設定分割與來源）＋**智慧牆拼接輸出**（跨螢幕方塊切割）
+- 頻道快速按鈕列、**自動輪巡**（週期＋分割量推進＋夾頁，記住開關與週期）
+- **時間 OSD**（兩種格式、字色字級）、**監看牆桌布**（鏡像牆沿用，可用 `wall.wallpaper.<i>` 每面覆寫）
+- **牆上事件面板**（可拖曳浮動、記住位置）、**警報浮動彈窗**、每格連線狀態色條與錄影方式燈
+- ePTZ 數位放大、單格滾輪縮放、**現場收音**（單路獨占播放、每台音量）與**雙向對講**
+- 解碼策略：依格數自動縮放與降更新率、硬體解碼 `decode.hwaccel`（auto／d3d11va／cuda／dxva2）、
+  **解碼上限設定**（`decode.live_max_width`／`decode.live_max_fps`，未設定＝自動策略不變）
+
+### 錄影
+- 模式：全時／排程（7×24 每週格子）／事件（偵測事件後 N 秒內）／手動
+- H.264／H.265 主流直存、區段式存檔（`recording.segment_seconds`）、磁碟壓力與配額汰除、
+  小時合併、完整性抽驗、孤兒 ffmpeg 清理
+- **Windows 服務錄影**（`HeliVMS.Agent`）：單一擁有者租約仲裁，桌面與服務自動交接
+- 錄影根目錄自動避開系統碟、NTP 校時、關機前收尾（有界等待＋看門狗）
+
+### 回放
+- 多路同步、**同步倒轉**、倍速（0.5×～16×）、時間軸縮放、書籤、片段無錄影區間提示
+- **當日事件清單＋類型過濾**（選項由當日事件組出，N／P 只在過濾後清單跳）
+- **視覺搜索**（感知雜湊相似畫面、框選比對）、遮蔽匯出、匯出中心（批次／佇列／進度／重試／取消）
+- **匯出簽章收據**（RSA 簽章＋離線驗證工具 `Tools/HeliVmsVerify`）
+
+### 事件與警報
+- 13 種事件類型（`motion`、`ai_person`、`ai_vehicle`、`io_input`、`tamper`、`line_cross`、
+  `intrusion`、`offline`、`online`、`smart_alert`、`audio_burst`、`audio_sustained`、`audio_break`）
+- 複合事件規則：全部／任一多條件、計數窗、每日時段、每條規則 7×24 週排程、自動復歸（ResetTime）、
+  嚴重度／標籤／通知開關／備註
+- 規則動作：**DO 脈衝**（N 秒）與**跟隨模式**（運動事件跟隨起訖；非運動事件以自動復歸秒數當結束點）、
+  **命中截圖**、**執行動作群組**（事件→IO 橋接）
+- 通知平面：Webhook、SMTP 寄信、MQTT、SNMP Trap、Push、TeamPlus；安靜時段與重試
+
+### IO 連動
+- 接點：攝影機乾接點、Modbus DI／DO、ADAM-6250／6256、CHIYU HTTP IO（CYT133SC／BF1010）
+- 規則：邊緣（edge）／持續（level・Follow）觸發、**有序多動作＋每動作延遲**、單一動作失敗隔離
+- 12 種動作：產生警報、切換 DO、路由警報、帶畫面（全螢幕）、截圖、播音、地圖定位、佈局復歸、
+  PTZ 預設點、通知、**SOP 動作群組**、確認警報；可重用 **SOP 動作群組**（含遞迴防護）
+
+### PTZ
+- ONVIF PTZ 控制、預設點管理、巡航排程（預設點＋停留秒數＋每日時段，手動操作自動 Hold）
+- **軌跡巡航**：巡航步驟可為「連續移動」（水平／垂直／變焦速度 −1～1＋秒數，經 ONVIF
+  `ContinuousMove` 並保證 `Stop`）
+- IO 連動的 PTZ 動作序列（多個預設點動作＋延遲依序前往）
+
+### 電子地圖與其它
+- 平面圖／**DXF 匯入**（LINE／聚合線／弧／樣條／剖面線／文字含中文）、攝影機圖釘、事件自動定位
+- 備份中心、設定檔整份匯出／匯入（含稽核）、排程任務（重開機／定時截圖／重連，可立即執行）
+- 稽核日誌（設定／操作／授權／裝置／IO／巡航）、多語（繁體中文／简体中文／English）
+
+### Web 主控台
+- 內嵌 **Web API ＋ SPA**（預設 `http://localhost:5080`）：事件搜尋、警報看板、門禁／POS 查詢、
+  報表、排程、IO、PTZ、匯出、稽核、備份、遮蔽、證據簽章驗證
+- **即時監看 WebRTC／WHEP**（H.264＋Opus 音軌）、**遠端回放 HLS VOD**
+- RBAC（admin／viewer，寫入閘門與唯讀例外清單）、API 金鑰、授權閘門
+
+### 授權
+- RSA-2048 非對稱簽章序號（`HeliVMS-v2`）、機器綁定、等級矩陣（基本 4／標準 8／專業 16／進階 32／
+  企業 64／客製 ≤1024）、時鐘回流防護、簽發端稽核（簽章鏈）
+
+### 相容層
+- **QCTek QCC**（`HeliVMS.Qctek`）：NEMO 即時／回放／事件／備份協定、QCV8001 設定行為對齊
+- 支援的未支援項目一律在 UI 與文件如實標示（見 `docs/QCV8001-BEHAVIOUR-SPEC.md` §11.2）
 
 ## 解決方案結構
 
 ```
 HeliVMS.slnx
 ├─ src/
-│  ├─ HeliVMS.App        WPF 殼（啟動畫面＋主視窗）
+│  ├─ HeliVMS.App        WPF 桌面（監看牆／回放／事件／設定／地圖／IO／PTZ／匯出）
+│  ├─ HeliVMS.Agent      Windows 服務錄影（租約、保留清理、完整性檢查、NTP）
 │  ├─ HeliVMS.Core       核心領域（頻道／排程／事件）
-│  ├─ HeliVMS.Licensing  RSA-2048 授權驗證（§19）
-│  ├─ HeliVMS.Media      媒體管線（拉流／解碼）
-│  ├─ HeliVMS.Decoder    FFmpeg 解碼子進程
-│  ├─ HeliVMS.Recording  錄影排程與區段管理
-│  ├─ HeliVMS.Alarms     警報與事件
-│  ├─ HeliVMS.Devices    ONVIF 設備管理
-│  ├─ HeliVMS.Storage    SQLite＋磁碟儲存
-│  └─ HeliVMS.Shared     共型別／工具
-├─ tests/
-│  ├─ HeliVMS.Licensing.Tests
-│  └─ HeliVMS.Storage.Tests
+│  ├─ HeliVMS.Licensing  RSA-2048 授權驗證與簽發核心
+│  ├─ HeliVMS.Media      媒體管線（RTSP 拉流／解碼／硬解）
+│  ├─ HeliVMS.Recording  錄影排程、區段管理、回放解碼會話
+│  ├─ HeliVMS.Alarms     警報、事件規則、通知平面、IO 動作執行器
+│  ├─ HeliVMS.Devices    ONVIF 探索／PTZ／韌體、IO 模組（Modbus／ADAM／CHIYU）
+│  ├─ HeliVMS.Storage    SQLite 索引、儲存庫、遷移
+│  ├─ HeliVMS.Shared     共用型別與純函式（時間軸、預算、對齊工具）
+│  ├─ HeliVMS.WebApi     Web API（REST／WHEP／HLS／RBAC／稽核）
+│  ├─ HeliVMS.Web        Web 主控台 SPA（零外部相依 JS）
+│  ├─ HeliVMS.Rtc        WebRTC（SIPSorcery）即時串流
+│  └─ HeliVMS.Qctek      QCTek QCC／QCV8001 相容層
+├─ tests/                13 個測試專案（Alarms／Api／App／Devices／ExportVerify／
+│                        LicenseProducer／Licensing／Media／Qctek／Recording／Rtc／Shared／Storage）
 ├─ Tools/
-│  ├─ HeliVMS.LicenseProducer  離線授權產生器
+│  ├─ HeliVMS.LicenseProducer  離線授權產生器（金鑰管理／稽核鏈）
+│  ├─ HeliVmsVerify            匯出簽章收據離線驗證
 │  ├─ HeliVMS.Decoder          回放解碼示範
-│  ├─ LicenseKeyGen(停用)      舊 HMAC 版，勿用
-│  └─ LicenseKeyGenUI(停用)    舊 RSA 版雛形
-└─ docs/  ARCHITECTURE.md（21 章藍圖）· BRAND.md（品牌規範）· WEB.md（Web 主控台操作）
+│  ├─ BrandGen／media-server   品牌資源與測試串流
+│  └─ _deprecated              舊授權工具（勿用）
+├─ scripts/              發佈（publish-desktop.ps1）、安裝檔（build-installer.ps1）、
+│                        孤兒 ffmpeg 清理、QCC 診斷工具
+└─ docs/
+   ├─ ARCHITECTURE.md             系統藍圖與各子系統設計
+   ├─ QCV8001-BEHAVIOUR-SPEC.md   QCV8001 行為對齊（事實→設計→守門，§1～§28）
+   ├─ REMAINING-WORK.md           剩餘工作表與施工順序
+   ├─ FIELD-VERIFICATION-CHECKLISTS.md  現場驗證操作單（D-1～D-9）
+   ├─ WEB.md／BRAND.md             Web 主控台操作、品牌規範
+   └─ QCC-*.md／PLAYBACK-*.md     QCTek 診斷、回放對齊與效能
 ```
 
 ## 建置
@@ -55,6 +124,8 @@ dotnet restore HeliVMS.slnx
 dotnet build HeliVMS.slnx -c Release
 dotnet test  HeliVMS.slnx -c Release
 ```
+
+CI（`.github/workflows/ci.yml`）在每次 push 跑建置、全部測試專案、ffmpeg 驗證與自測腳本。
 
 ## 發佈（免安裝 .NET Runtime）
 
@@ -120,14 +191,10 @@ dotnet run -c Release --project Tools/HeliVMS.LicenseProducer -- \
 
 | 里程碑 | 內容 |
 |---|---|
-| M1 | 解決方案／WPF 殼／主題／授權骨架／RTSP 測試流／CI |
-| M2 | 1 路監看＋錄影＋事件閉環 |
-| M3 | 回放／匯出 |
-| M4 | 多路／排程／儲存管理 |
-| M5 | ONVIF 自動探索與大量設備 |
-| M6 | 警報／AI |
-| M7 | 遠程存取（WebRTC／HLS） |
-| M8 | 地圖／證據包／備份／事件工作流 |
+| M1～M8 | 解決方案骨架／監看錄影閉環／回放匯出／多路排程／ONVIF／警報 AI／遠端存取（WebRTC／HLS）／地圖與證據包 |
+| M9～M200 | 儲存對齊、授權體系（RSA v2／等級／稽核鏈）、Web 主控台 i18n、備份與分享、遮蔽、匯出中心、排程任務 |
+| M201～M308 | Web 看板與搜尋、深色主題與可親和、ONVIF 診斷／韌體／重啟、中央節點聚合與跨機回放代理、雙向對講、QCTek 相容層 |
+| 2026-12 | QCV8001 行為對齊：IO 連動多動作＋SOP（§17）、事件規則截圖／DO 跟隨／動作群組（§18／§19／§21）、PTZ 能力標示與軌跡巡航（§20／§26）、解碼上限（§23）、桌布（§24／§27）、事件面板浮動（§28） |
 
 ## 授權
 
