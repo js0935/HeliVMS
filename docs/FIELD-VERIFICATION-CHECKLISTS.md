@@ -1,12 +1,12 @@
-# 現場驗證清單（2-2／2-3／1-5／D-1～D-9）
+# 現場驗證清單（2-2／2-3／1-5／D-1～D-10）
 
 > 2026-12-15。這幾項的程式都已完成並有測試，但**沒有實機／實人看過就不能收案**（見
 > `docs/REMAINING-WORK.md` §3）。每張單都寫了：前置、步驟、成功信號、失敗時要抓什麼。
 > 0-1（QCC 跳躍定格）的操作單在 `docs/QCC-A1-REPRO-PLAYBOOK.md`。
 >
 > **2026-12-16 操作員已完成**：§1（2-2 服務切換，含停止→桌面接手）、§2（2-3 雙螢幕拼接）、§3（1-5 音軌實聽）、§7（D-4 地圖編輯器）。
-> 待完成：§4～§6（D-1 QCC 多分割目視、D-2 設定中心 v2、D-3 IO 頁）、§8～§12（D-5 事件規則截圖與 DO 跟隨、
-> D-6 ADAM／CHIYU DO 實機、D-7 PTZ 巡航排程、D-8 事件規則執行動作群組、D-9 軌跡巡航，2026-12-19～21 新增）。
+> 待完成：§4～§6（D-1 QCC 多分割目視、D-2 設定中心 v2、D-3 IO 頁）、§8～§13（D-5 事件規則截圖與 DO 跟隨、
+> D-6 ADAM／CHIYU DO 實機、D-7 PTZ 巡航排程、D-8 事件規則執行動作群組、D-9 軌跡巡航、D-10 服務端事件錄影，2026-12-19～21 新增）。
 
 ---
 
@@ -240,7 +240,27 @@ CHIYU CYT133SC／BF1010 走 HTTP 埠 80（`GET /query.php` 讀 DI／DO、`GET /s
 
 ---
 
-## 13. 收案規則
+## 13. D-10 服務端事件錄影（Agent 接管＋Event 模式頻道，2026-12-21 新增）
+
+**前置**：Windows 服務（`HeliVMS.Agent`）已安裝並啟動（由服務錄影）；一台 Event 模式的頻道
+（設定中心把該頻道的錄影模式設成「事件」）。
+
+| 步 | 動作 | 成功信號 |
+|---|---|---|
+| 1 | 設定中心 → 錄影模式改成「事件」→ 存檔 | 頻道清單顯示該頻道為事件模式 |
+| 2 | 確認服務是錄影擁有者（服務啟動中、桌面可關） | 設定中心服務狀態「執行中」；桌面關掉後仍有人錄影 |
+| 3 | 在攝影機前走動觸發移動事件 | `alarm_events` 多一筆 `motion`（該頻道）；幾秒內磁碟出現該頻道的錄影段（`Event` 模式開錄） |
+| 4 | 停止走動超過 `recording.event_seconds`（預設 30 秒） | 錄影段收檔，之後不再新增（沒有事件就不錄） |
+| 5 | 把該頻道改回「全時」再等 15 秒 | 服務日誌出現 `Detection session stopped for channel N`（全時頻道不跑偵測） |
+| 6 | 停掉服務（桌面接手） | 桌面有開牆時由桌面偵測事件；桌面關掉時服務接管期間事件錄影照常 |
+
+**失敗時要抓**：服務事件檢視簿（`HeliVMS.Agent` 來源：`Detection worker starting`／`Detection session started for channel N`／
+`Detection reconcile failed`）、`alarm_events` 最近 5 筆、`SELECT id, recording_mode, enabled, main_rtsp, sub_rtsp FROM channels;`、
+`%TEMP%\helivms-live.log`。
+
+---
+
+## 14. 收案規則
 
 每張單跑完，在 `docs/REMAINING-WORK.md` §3 對應列打勾並寫上日期與版本（`HELIVMS_BUILD`）；
 任何一格失敗 → 把「失敗時要抓」的清單一起帶回來，不要只寫「怪怪的」。
