@@ -144,6 +144,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **回放方向鍵步進可設定（規格 §32，F8 補）** | 2026-12-22 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §32。**設計**：`HeliVMS.Shared.PlaybackSeekSteps`（`SettingKey = "playback.step_seconds"`、`Resolve` 1–600 秒、其餘回 10、`CtrlSeconds = 60`、`ShiftSeconds = 600`）；`PlaybackWindow.OnPreviewKeyDown` 每次按鍵讀設定，方向鍵用設定步進、Ctrl／Shift 固定；設定中心新卡片「回放」`PlaybackStepCombo`（10／15／30／60 秒）＋`ReloadPlaybackStep`（抑制回寫）＋`OnPlaybackStepChanged`；三語 3 鍵。**守門**：`PlaybackSeekStepsTests`（2 條）、`PlaybackSeekStepContractTests`（3 條）；突變：`Resolve` 合法值改回 10 → 紅（已還原）。 |
 | **即時監看解封裝緩衝上限（規格 §31，F6 補）** | 2026-12-22 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §31。**設計**：`RtspClient.BuildDecodeArguments(..., int maxDelayMs = 0)`（`>0` 時在 `-i` 前加 `-max_delay <ms*1000>`，0 不帶＝逐字不變）；`RtspClient.MaxDelayMs`；設定鍵 `decode.live_max_delay_ms`；`ChannelSession.ReadMaxDelayMs()` 建子流與主流解碼器時都讀；設定中心「解碼」卡 `LiveMaxDelayCombo`（0／50／100／200／500 ms）共用 `OnLiveDecodeLimitChanged`；三語 `Settings.LiveMaxDelay`／`LiveMaxDelayHint`。**守門**：`LiveBufferDelayTests`（2 條）、`LiveBufferDelayContractTests`（3 條）；突變：`maxDelayMs > 0` 改 `>= 0` → 紅（已還原）。頻寬限制不做；數值待現場用 `scripts/measure-live-latency.ps1` 量測決定。 |
 | **桌面遠端節點回放（規格 §30）** | 2026-12-21 | **事實→設計→守門**寫在 `docs/QCV8001-BEHAVIOUR-SPEC.md` §30。**設計**：`HeliVMS.Shared.RemotePlaybackSource`（`ListAsync`→`GET /api/recording/segments` 只留 final、依起點排序；`OpenAsync`→`init.mp4`＋`media.m4s` 串接寫快取 `ch{頻道}-seg{編號}.mp4`，`.part` 原子改名、失敗刪除；Bearer 認證；HTTP 錯誤丟例外）；`RemotePlaybackSettings`（`remote.playback.enabled`／`base_url`／`api_key`、`BaseUriOf` 只收 http/https、`IsActive`、`CacheRoot`）；`PlaybackWindow.CreateDefaultSource`（沒注入時依設定選遠端或本機）；設定中心「遠端節點回放」卡片（`RemotePlaybackEnabledBox`／`BaseUrlBox`／`ApiKeyBox`／`HintText`，`ReloadRemotePlayback` 抑制回寫、`OnRemotePlaybackChanged` 寫三鍵）；三語 5 鍵。**守門**：`RemotePlaybackSourceTests`（3 條）、`RemotePlaybackSettingsTests`（3 條）、`RemotePlaybackContractTests`（3 條）、更新 `PlaybackSourceWiringContractTests`；突變：`IsActive` 恆 true → 紅（已還原）。已知限制：`ListSourceSegments` 同步等 `ListAsync`（開著遠端回放時 UI 會短暫卡住，三條列段路徑改非同步為後續）；快取不自動清。 |
 | **即時監看延遲量測腳本（`scripts/measure-live-latency.ps1`，LIVEVIEW §3.5）** | 2026-12-21 | **事實**：`REMAINING-WORK` §2 列 7 的 F6「緩衝長度／頻寬限制」缺實機量測才能決定要不要做設定，現場卻沒有工具能量。**設計**：PowerShell 腳本，用與 `RtspClient` 同一組參數（`-rtsp_transport tcp`、`-use_wallclock_as_timestamps 1`、`-progress pipe:2`）跑三個變體（`default`／`max_delay`（`-MaxDelayMs`）／`nobuffer`），延遲＝現在牆鐘 − `out_time_us`，輸出幀數／fps／延遲中位數與最大並寫 `%TEMP%\helivms-live-latency.txt`；判準寫在 `docs/LIVEVIEW.md` §3.5（差異在噪音內就維持現狀、不加設定）。實作踩到三個 PowerShell 5.1（.NET Framework）的坑並修正：沒有 `ProcessStartInfo.ArgumentList`（改組 `Arguments` 字串）、沒有 `Kill(bool)`（改 `Kill()`）、同步 `ReadLine()` 會在 ffmpeg 不吐字時卡死（改 `ReadLineAsync()`＋`Wait(500)` 輪詢逾時）。**守門**：`LiveLatencyScriptContractTests` 2 條（參數與進度欄位、三個變體、避開三個坑）；突變：`-use_wallclock_as_timestamps` 值改 `'0'` → 紅（已還原）。 |
@@ -248,7 +249,7 @@
 | E | ~~**多螢幕桌布**（QCV8001 每螢幕桌布）~~ ✅ 2026-12-19（§24，最小可用版） | 已補：`WallWallpaper`＋設定鍵 `wall.wallpaper`＋`MainWindow.ApplyWallWallpaper`（鋪在 `MonitorArea` 背景、壞掉退回深色底）＋設定中心路徑欄與選擇／清除鈕＋三語。**範圍**：只套主視窗監看區（鏡像牆與每螢幕各一張留待實際需求） | — |
 | F | ~~**軌跡巡航（PTZ 連續移動路徑）**~~ ✅ 2026-12-21（§26） | 已補：`PatrolMove`＋`PatrolStep.Move`、`PatrolActionKind.Move`、`IPtzExecutor.ContinuousMoveAsync`（ONVIF ContinuousMove＋`finally` Stop）、`patrol_steps` 加 `pan`/`tilt`/`zoom`（無條件補欄）、巡航視窗「連續移動」步驟、`Rules.SupportHint` 三語與 §11.2 改列已支援（註明需攝影機支援） | 實機驗證 D-9（清單 §12） |
 | G | ~~**事件規則 DO 跟隨對非運動事件的語意**~~ ✅ 2026-12-19（§25） | 決策＝以規則的自動復歸（ResetTime）秒數當結束點：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動事件分支，沒設自動復歸則不驅動；三語提示改寫 | — |
-| H | **F8 回放 ±30 秒步進** | 現值 ±10 秒／Ctrl ±60／Shift ±600（`PlaybackSeekPlanner`）；§7 已決策**保留現值** | 需決策改步進表 |
+| H | ~~**F8 回放 ±30 秒步進**~~ ✅ 2026-12-22（§32） | 已補（預設不變、opt-in）：`playback.step_seconds`（10／15／30／60 秒）→ 方向鍵步進；Ctrl ±60／Shift ±600 固定；設定中心「回放」卡片＋三語 | — |
 | I | **M5 磁碟格式對齊**（`YYYY_MM_DD\HH_mm\ChannelNNNN\`＋每小時 idx） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
 | J | **遠端回放快取** | §2 刻意暫緩：沒有現場證據說 manifest 重抓是瓶頸 | 先量測 |
 
@@ -282,7 +283,7 @@
 | 4-4 | ~~**E：多螢幕桌布**~~ ✅ 2026-12-19（§24） | 已做：`WallWallpaper`＋`wall.wallpaper`＋設定中心入口＋`ApplyWallWallpaper`；`WallWallpaperTests` 3 條、`WallWallpaperContractTests` 3 條（突變驗證過）。範圍限主視窗監看區 | — | 已完成 |
 | 4-5 | ~~**G：事件規則 DO 跟隨非運動事件語意**~~ ✅ 2026-12-19（§25） | 已做（決策＝自動復歸秒數當結束點）：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動分支＋三語提示；`非運動事件的跟隨以自動復歸秒數結束`、`非運動事件的跟隨以自動復歸秒數驅動`（突變驗證過） | — | 已完成 |
 | 4-6 | ~~**F：軌跡巡航（PTZ 連續路徑）**~~ ✅ 2026-12-21（§26） | 已做：`PatrolMove`／`PatrolStep.Move`／`PatrolActionKind.Move`／`IPtzExecutor.ContinuousMoveAsync`＋儲存三軸＋巡航視窗「連續移動」＋三語；`PatrolMoveTests` 4 條、`PatrolRepositoryTests` 2 條、`PatrolMoveContractTests` 4 條（突變驗證過）。實機列 D-9 | — | 已完成（實機驗證列 D-9） |
-| — | H（±30 秒）、J（遠端快取）、I（M5 磁碟格式） | 已決策保留／先量／另估，**不排進本批** | — | — |
+| — | H（±30 秒，§32 已補）、J（遠端快取）、I（M5 磁碟格式） | 先量／另估，**不排進本批** | — | — |
 
 ### 8.5 現場批（與第 4 批並行，不佔施工順序）
 
@@ -308,7 +309,7 @@
 | P | ~~**監看牆桌布擴充到鏡像牆**（每螢幕各一張）~~ ✅ 2026-12-21（§27） | 已補：`WallWallpaper.MirrorKey(i)`／`Choose`＋`MainWindow` 逐面鏡像牆套桌布＋`WallMirrorWindow.ApplyWallWallpaper`（壞掉退回深色底）；每面 UI 欄位未做（用 `wall.wallpaper.<i>` 覆寫，文件已寫） | — |
 | Q | ~~**牆上事件浮動窗**（QCV8001 §4 列 8：牆上事件檢視＋警報對話浮動化）~~ ✅ 2026-12-21（§28） | 已補：牆上事件面板（早已存在，貼左緣）改為可拖標題列浮到牆上任何位置、位置夾在監看區內並記住（`wall.event_panel.pos`）、開機還原；警報彈窗與 e-map 自動開（`MapFocus`）本來就有 | — |
 | R | **F6 補：解碼緩衝長度／頻寬限制** | 只有 `decode.hwaccel`、`decode.live_max_width`、`decode.live_max_fps`；沒有緩衝長度（QCV8001 有緩衝長度與頻寬限制） | 需先量 jitter buffer 的實際效果（RTSP 延遲／掉幀對比） |
-| S | **回放 ±30 秒步進**（§8 列 H） | 現值 ±10 秒／Ctrl ±60／Shift ±600（`PlaybackSeekPlanner`） | 需決策：保留現值或改步進表 |
+| S | ~~**回放 ±30 秒步進**（§8 列 H）~~ ✅ 2026-12-22（§32） | 已補（預設不變、opt-in）：`playback.step_seconds` → 方向鍵步進；Ctrl ±60／Shift ±600 固定 | — |
 | T | **M5 磁碟格式對齊**（§8 列 I） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
 | U | **遠端回放快取**（§8 列 J） | 沒有現場量測證據說 manifest 重抓是瓶頸 | 先量測 |
 | V | ~~**桌面遠端節點回放**（§8 列 D，§2 列 6）~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`（HTTP 列段＋片段下載快取）＋`remote.playback.enabled`／`base_url`／`api_key`＋設定中心卡片。已知限制：列段仍同步等（UI 短暫卡住）、快取不自動清 | 實機驗證（需另一台 HeliVMS WebApi） |
@@ -332,7 +333,7 @@
 | 5-1 | ~~**P：桌布擴充到鏡像牆**~~ ✅ 2026-12-21（§27） | 已做：`WallWallpaper.MirrorKey`／`Choose`＋`MainWindow` 逐面套＋`WallMirrorWindow.ApplyWallWallpaper`；`鏡像牆可每面覆寫桌布否則沿用主牆`、`鏡像牆沿用主牆桌布並可每面覆寫`（突變驗證過） | — | 已完成 |
 | 5-2 | ~~**Q：牆上事件浮動窗**~~ ✅ 2026-12-21（§28） | 已做：`WallOverlayPlacement`（Clamp／Parse／Format）＋`EventPanelHeader` 拖曳（`OnEventPanelHeaderMouseDown/Move/Up`）＋`wall.event_panel.pos` 記住＋`RestoreEventPanelPosition`＋三語 tooltip；`WallOverlayPlacementTests` 3 條、`WallEventPanelFloatContractTests` 2 條（突變驗證過） | — | 已完成 |
 | 5-3 | ~~**R：F6 補緩衝長度／頻寬限制**~~ ✅ 2026-12-22（§31） | 已做（opt-in，預設 0＝逐字不變）：`decode.live_max_delay_ms` → `RtspClient.MaxDelayMs` → `-max_delay <ms*1000>`（在 `-i` 前）；設定中心下拉（0／50／100／200／500 ms）＋三語；`LiveBufferDelayTests` 2 條、`LiveBufferDelayContractTests` 3 條（突變驗證過）。頻寬限制不做；實際數值用 `scripts/measure-live-latency.ps1` 量過再定 | 低 | 已完成（數值待量測） |
-| 5-4 | ⏸ **S：回放 ±30 秒步進** | **維持現值**（§7 既有決策：±10／Ctrl ±60／Shift ±600，改步進會動操作員肌肉記憶）；要改再開 | — | 不需動工 |
+| 5-4 | ~~**S：回放 ±30 秒步進**~~ ✅ 2026-12-22（§32） | 已做（預設 10 不變、opt-in 可選 30）：`PlaybackSeekSteps`＋`playback.step_seconds`＋設定中心「回放」卡片；`PlaybackSeekStepsTests` 2 條、`PlaybackSeekStepContractTests` 3 條（突變驗證過） | — | 已完成 |
 | 5-5 | ~~**W：Windows 服務端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已做：`EventDetectionPlan`（純函式挑頻道）＋`DetectionWorker`（次流 320 寬 4fps → `MotionEventEngine` → `RegisterEvent`）＋`Program.cs` 註冊；`EventDetectionPlanTests` 3 條、`AgentDetectionContractTests` 3 條（突變驗證過）。範圍限移動偵測（AI 事件仍只在桌面） | 中 | 已完成（實機驗證待現場） |
 | 5-6 | ~~**V：桌面遠端節點回放**~~ ✅ 2026-12-21（§30） | 已做：`RemotePlaybackSource`／`RemotePlaybackSettings`／`CreateDefaultSource`／設定中心卡片；`RemotePlaybackSourceTests` 3 條、`RemotePlaybackSettingsTests` 3 條、`RemotePlaybackContractTests` 3 條（突變驗證過） | — | 已完成（實機驗證需另一台 HeliVMS） |
 | — | T（M5 磁碟格式）、U（遠端快取）、V（桌面遠端節點回放） | 另估／先量／需產品決策，**不排進本批** | — | — |

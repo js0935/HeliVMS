@@ -1362,3 +1362,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 沒設定時參數與原本逐字相同；設了帶在 `-i` 前且換算成微秒 | `沒有設定緩衝上限時參數與原本相同`、`設了緩衝上限時帶在輸入之前且換算成微秒` |
 | 設定中心有下拉並寫 `decode.live_max_delay_ms`、三語 | `設定中心可設解封裝緩衝上限`、`解封裝緩衝上限三語字串齊備` |
 | 子流與主流解碼器都套用、讀不懂當 0 | `子流與主流解碼器都套用緩衝上限` |
+
+## 32. 回放方向鍵步進可設定（F8 補，事實→設計→守門，2026-12-22）
+
+### 32.1 事實
+
+- `PlaybackWindow.OnPreviewKeyDown` 的方向鍵步進是寫死的：←／→ ±10 秒、Ctrl ±60 秒、
+  Shift ±600 秒；QCV8001 的預設是 ±30 秒。§7 先前決策「保留現值」（改預設會動操作員肌肉記憶），
+  所以一直沒有對齊的選項。
+
+### 32.2 設計（預設不變，opt-in 對齊 30 秒）
+
+1. **`HeliVMS.Shared.PlaybackSeekSteps`**：`SettingKey = "playback.step_seconds"`、
+   `DefaultSeconds = 10`、`MinSeconds = 1`、`MaxSeconds = 600`、`CtrlSeconds = 60`、
+   `ShiftSeconds = 600`；`Resolve(raw)` 讀不懂或超範圍一律回 10。
+2. **只有方向鍵步進可設定。** `OnPreviewKeyDown` 每次按鍵讀設定（與
+   `decode.live_max_delay_ms` 同一個做法：改完設定不必重開視窗）；
+   `SeekBy(ctrl ? -PlaybackSeekSteps.CtrlSeconds : shift ? -PlaybackSeekSteps.ShiftSeconds : -step)`，
+   Ctrl（±60 秒）與 Shift（±600 秒）固定——那是「快轉一格」的語意，跟著改會讓操作員按著 Ctrl
+   也跳一大段。
+3. **設定中心 UI**：新卡片「回放」：`PlaybackStepCombo`（10／15／30／60 秒）＋
+   `PlaybackStepHintText`；`ReloadPlaybackStep`（`_suppressPlaybackStep` 抑制回寫）、
+   `OnPlaybackStepChanged` 寫 `playback.step_seconds`；三語 `Settings.PlaybackStepTitle`／
+   `PlaybackStep`／`PlaybackStepHint`。
+4. **預設不變**：沒設定時步進仍是 10 秒，既有操作習慣零變化；要 QCV8001 的 ±30 秒就在設定中心選 30。
+
+### 32.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 沒設定／讀不懂／超範圍一律回 10 秒；合法值原樣採用；Ctrl／Shift 固定 | `沒設定或讀不懂一律回預設十秒`、`合法值原樣採用且Ctrl與Shift固定` |
+| 方向鍵依設定切換、Ctrl／Shift 走固定常數、不再寫死 -10 | `回放方向鍵步進依設定切換且Ctrl與Shift固定` |
+| 設定中心有下拉寫 `playback.step_seconds`、三語 | `設定中心可設回放方向鍵步進`、`回放步進三語字串齊備` |
