@@ -83,7 +83,11 @@ public sealed class ChannelSession : IDisposable
 
         // 次流常駐：多分割直接取用；切到單畫面時，主流尚未出畫前也先用次流頂著，
         // 故切換佈局不會出現「連線中」，也不會黑畫面。
-        Client = new RtspClient(subDisplayUrl, hwAccel: ReadHwAccel()) { MaxFramesPerSecond = 15 };
+        Client = new RtspClient(subDisplayUrl, hwAccel: ReadHwAccel())
+        {
+            MaxFramesPerSecond = 15,
+            MaxDelayMs = ReadMaxDelayMs(),
+        };
         AttachStateLog(Client);
         AttachSubClient(Client);
 
@@ -500,6 +504,26 @@ public sealed class ChannelSession : IDisposable
     private string? ReadHwAccel() => new SettingsRepository(_store).Get("decode.hwaccel");
 
     /// <summary>
+    /// 解封裝器最大延遲（毫秒，§31；<c>decode.live_max_delay_ms</c>，未設定／讀不懂＝0＝不帶選項）。
+    /// </summary>
+    /// <remarks>
+    /// 對應 QCV8001 的「緩衝長度」；與 <see cref="ReadHwAccel"/> 一樣每次建立／切換顯示連線時重讀，
+    /// 所以設定中心改完切一次佈局或重新連線就生效。
+    /// </remarks>
+    private int ReadMaxDelayMs()
+    {
+        var raw = new SettingsRepository(_store).Get("decode.live_max_delay_ms");
+        return int.TryParse(
+                   raw?.Trim(),
+                   System.Globalization.NumberStyles.Integer,
+                   System.Globalization.CultureInfo.InvariantCulture,
+                   out var ms)
+               && ms > 0
+            ? ms
+            : 0;
+    }
+
+    /// <summary>
     /// 切換顯示碼流（<see cref="StreamKind.Main"/>＝高清單畫面，<see cref="StreamKind.Sub"/>＝多分割）。
     /// 次流永遠常駐，切換只是決定要不要「加開」一條主流：主流連上並出畫前，畫面仍由次流供應，
     /// 故切換佈局不會閃「連線中」或黑畫面；切回次流時關閉主流以省資源。
@@ -536,7 +560,11 @@ public sealed class ChannelSession : IDisposable
             return;
         }
 
-        var main = new RtspClient(_mainUrl, hwAccel: ReadHwAccel()) { MaxFramesPerSecond = _budgetMaxFramesPerSecond };
+        var main = new RtspClient(_mainUrl, hwAccel: ReadHwAccel())
+        {
+            MaxFramesPerSecond = _budgetMaxFramesPerSecond,
+            MaxDelayMs = ReadMaxDelayMs(),
+        };
         AttachStateLog(main);
         AttachMainClient(main);
 

@@ -252,6 +252,30 @@
                                            Margin="0,8,0,0" Text=""/>
                             </StackPanel>
                         </Grid>
+                        <!-- Live demuxer max delay (§31, QCV8001 buffer length): 0 = auto (no -max_delay). -->
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" x:Name="LiveMaxDelayLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <StackPanel Grid.Column="1">
+                                <ComboBox x:Name="LiveMaxDelayCombo" AutomationProperties.AutomationId="LiveMaxDelayCombo"
+                                          Width="180" HorizontalAlignment="Left"
+                                          SelectionChanged="OnLiveDecodeLimitChanged">
+                                    <ComboBoxItem Content="auto" Tag="0"/>
+                                    <ComboBoxItem Content="50" Tag="50"/>
+                                    <ComboBoxItem Content="100" Tag="100"/>
+                                    <ComboBoxItem Content="200" Tag="200"/>
+                                    <ComboBoxItem Content="500" Tag="500"/>
+                                </ComboBox>
+                                <TextBlock x:Name="LiveMaxDelayHintText" AutomationProperties.AutomationId="LiveMaxDelayHintText"
+                                           Style="{StaticResource Set.Hint}" TextWrapping="Wrap"
+                                           Margin="0,8,0,0" Text=""/>
+                            </StackPanel>
+                        </Grid>
                         <!-- Wall wallpaper behind the monitor wall (wall.wallpaper); empty = default dark background. -->
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions>

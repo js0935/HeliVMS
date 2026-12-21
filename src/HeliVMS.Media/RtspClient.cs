@@ -100,6 +100,9 @@ public sealed class RtspClient : IAsyncDisposable
     /// 來源寬度（探測到的原生寬度）。只在「真的縮小」時才跳過解環濾波器
     /// （<see cref="VideoScaling.ShouldSkipLoopFilter"/>）；未知時傳 0＝不跳。
     /// </param>
+    /// <param name="maxDelayMs">
+    /// 解封裝器最大延遲（毫秒，§31）；0＝不帶 <c>-max_delay</c>（與原本逐字相同）。
+    /// </param>
     public static IReadOnlyList<string> BuildDecodeArguments(
         string rtspUrl,
         string? hwAccel = null,
@@ -107,7 +110,8 @@ public sealed class RtspClient : IAsyncDisposable
         int audioSampleRate = AudioStreamReceiver.DefaultSampleRate,
         int decodeWidth = 0,
         int decodeHeight = 0,
-        int sourceWidth = 0)
+        int sourceWidth = 0,
+        int maxDelayMs = 0)
     {
         var args = new List<string>
         {
@@ -123,6 +127,14 @@ public sealed class RtspClient : IAsyncDisposable
             // 這是操作員唯一能分辨「延遲在攝影機／網路」還是「在本機管線」的數字。
             "-progress", "pipe:2", "-stats_period", "1",
         };
+
+        // 解封裝器的最大延遲（§31，QCV8001 的「緩衝長度」對應項）：使用者設定 > 0 才帶，
+        // 0＝不帶（與原本逐字相同）。ffmpeg 的 -max_delay 單位是微秒。
+        if (maxDelayMs > 0)
+        {
+            args.Add("-max_delay");
+            args.Add((maxDelayMs * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
 
         var accel = NormalizeHwAccel(hwAccel);
         if (accel is not null)
@@ -200,6 +212,15 @@ public sealed class RtspClient : IAsyncDisposable
 
     /// <summary>監看最大幀率上限（§3.3：防止 32 路塞爆 UI）。</summary>
     public double MaxFramesPerSecond { get; set; } = 15;
+
+    /// <summary>
+    /// 解封裝器的最大延遲（毫秒，§31；0＝不帶 <c>-max_delay</c>，與原本逐字相同）。
+    /// </summary>
+    /// <remarks>
+    /// 對應 QCV8001 的「緩衝長度」設定；只在下一輪（重新）連線生效（參數是啟動 ffmpeg 時寫定的）。
+    /// 要調多大請先用 <c>scripts/measure-live-latency.ps1</c> 量過（`docs/LIVEVIEW.md` §3.5）。
+    /// </remarks>
+    public int MaxDelayMs { get; set; }
 
     /// <summary>
     /// 解碼後縮到的寬度上限（0＝原生）。多分割時由 <see cref="LiveWallBudget"/> 決定。
@@ -855,7 +876,7 @@ public sealed class RtspClient : IAsyncDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var arg in BuildDecodeArguments(RtspUrl, hwAccel, audioPort, AudioSampleRate, outputWidth, outputHeight, width))
+        foreach (var arg in BuildDecodeArguments(RtspUrl, hwAccel, audioPort, AudioSampleRate, outputWidth, outputHeight, width, MaxDelayMs))
         {
             psi.ArgumentList.Add(arg);
         }

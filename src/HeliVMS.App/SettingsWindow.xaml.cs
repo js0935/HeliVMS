@@ -50,6 +50,9 @@ public partial class SettingsWindow : Window
     private const string LiveMaxWidthKey = "decode.live_max_width";
     private const string LiveMaxFpsKey = "decode.live_max_fps";
 
+    /// <summary>§31：解封裝器最大延遲（毫秒）；未設定或 0＝不帶 -max_delay（與原本相同）。</summary>
+    private const string LiveMaxDelayKey = "decode.live_max_delay_ms";
+
     /// <summary>ReloadHwAccel 的程序化選取不得回寫設定（368 列 settings.set 的來源）。</summary>
     private bool _suppressHwAccelChanged;
 
@@ -534,6 +537,8 @@ public partial class SettingsWindow : Window
         LiveMaxWidthHintText.Text = Localizer.T("Settings.LiveMaxWidthHint");
         LiveMaxFpsLabel.Text = Localizer.T("Settings.LiveMaxFps");
         LiveMaxFpsHintText.Text = Localizer.T("Settings.LiveMaxFpsHint");
+        LiveMaxDelayLabel.Text = Localizer.T("Settings.LiveMaxDelay");
+        LiveMaxDelayHintText.Text = Localizer.T("Settings.LiveMaxDelayHint");
         WallWallpaperLabel.Text = Localizer.T("Settings.WallWallpaper");
         WallWallpaperHintText.Text = Localizer.T("Settings.WallWallpaperHint");
         WallWallpaperBrowseButton.Content = Localizer.T("Settings.WallWallpaperBrowse");
@@ -1261,6 +1266,7 @@ public partial class SettingsWindow : Window
         {
             SelectLiveLimitCombo(LiveMaxWidthCombo, _settings.Get(LiveMaxWidthKey));
             SelectLiveLimitCombo(LiveMaxFpsCombo, _settings.Get(LiveMaxFpsKey));
+            SelectLiveLimitCombo(LiveMaxDelayCombo, _settings.Get(LiveMaxDelayKey));
         }
         finally
         {
@@ -1286,6 +1292,11 @@ public partial class SettingsWindow : Window
         if (LiveMaxFpsCombo.SelectedItem is ComboBoxItem fps && fps.Tag is string fpsTag)
         {
             _settings.Set(LiveMaxFpsKey, fpsTag);
+        }
+
+        if (LiveMaxDelayCombo.SelectedItem is ComboBoxItem delay && delay.Tag is string delayTag)
+        {
+            _settings.Set(LiveMaxDelayKey, delayTag);
         }
     }
 
