@@ -13,15 +13,23 @@ public sealed class FrameDifferenceMotionDetector
     private const byte BrightnessThreshold = 14;
 
     private readonly double _sensitivity;
+
+    /// <summary>偵測區域遮罩（§41）：<c>null</c>＝全幅；長度不對也當成全幅（壞設定不該讓偵測停擺）。</summary>
+    private readonly bool[]? _mask;
+
+    private readonly int _activeCells;
     private byte[]? _previous;
 
-    public FrameDifferenceMotionDetector(double sensitivity = 0.5)
+    public FrameDifferenceMotionDetector(double sensitivity = 0.5, bool[]? mask = null)
     {
         _sensitivity = Math.Clamp(sensitivity, 0.05, 0.95);
+        _mask = mask is { Length: HeliVMS.Shared.MotionMask.Cells } ? mask : null;
+        _activeCells = HeliVMS.Shared.MotionMask.CountOn(_mask);
     }
 
     /// <summary>
-    /// 送入一幀（首次預熱不判定），回傳「變動格數／總格數」比例；比例 ≥ 靈敏度即偵測到運動。
+    /// 送入一幀（首次預熱不判定），回傳「遮罩內變動格數／遮罩內格數」比例；
+    /// 比例 ≥ 靈敏度即偵測到運動。沒有遮罩時與原本（變動格數／總格數）完全相同。
     /// </summary>
     public double Update(VideoFrame frame)
     {
@@ -33,9 +41,21 @@ public sealed class FrameDifferenceMotionDetector
             return 0;
         }
 
+        if (_activeCells <= 0)
+        {
+            // 遮罩全關＝沒有偵測區域：不動，但前幀仍要更新（否則下次開回遮罩會拿舊前幀比對）。
+            Array.Copy(grid, _previous, grid.Length);
+            return 0;
+        }
+
         var changed = 0;
         for (var i = 0; i < grid.Length; i++)
         {
+            if (_mask is not null && !_mask[i])
+            {
+                continue;
+            }
+
             var diff = Math.Abs(grid[i] - _previous[i]);
             if (diff >= BrightnessThreshold)
             {
@@ -44,7 +64,7 @@ public sealed class FrameDifferenceMotionDetector
         }
 
         Array.Copy(grid, _previous, grid.Length);
-        return (double)changed / grid.Length;
+        return (double)changed / _activeCells;
     }
 
     /// <summary>是否符合運動觸發門檻。</summary>

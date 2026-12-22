@@ -105,6 +105,12 @@ public sealed class ChannelInfo
 
     public double MotionSensitivity { get; init; } = 0.5;
 
+    /// <summary>
+    /// 移動偵測區域遮罩（§41）：64 個 hex 字元的 16×16 網格（見 <c>MotionMask</c>）；
+    /// <c>null</c>／空白＝全幅偵測（與原本相同）。
+    /// </summary>
+    public string? MotionMask { get; init; }
+
     public RecordingMode RecordingMode { get; init; } = RecordingMode.Always;
 
     public bool Enabled { get; init; } = true;

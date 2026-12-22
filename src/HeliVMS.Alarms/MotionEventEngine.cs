@@ -30,12 +30,12 @@ public sealed class MotionEventEngine : IDisposable
     private double _peakRatio;
 
     public MotionEventEngine(int channelId, AlarmEventRepository repo, string snapshotDir, double sensitivity = 0.5,
-        Func<DateTime>? utcNow = null)
+        Func<DateTime>? utcNow = null, bool[]? motionMask = null)
     {
         _channelId = channelId;
         _repo = repo;
         _snapshotDir = snapshotDir;
-        _detector = new FrameDifferenceMotionDetector(sensitivity);
+        _detector = new FrameDifferenceMotionDetector(sensitivity, motionMask);
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
     }
 
