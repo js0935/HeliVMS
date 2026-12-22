@@ -1526,3 +1526,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 測試 |
 |---|---|
 | `RenderMarkers` 依過濾跳過不符的類型；換過濾時重畫時間軸 | `時間軸事件刻度跟隨類型過濾` |
+
+## 38. 鏡像牆每面桌布設定 UI（§27 後續，事實→設計→守門，2026-12-23）
+
+### 38.1 事實
+
+- §27 已支援「鏡像牆沿用主牆桌布、可用 `wall.wallpaper.<index>` 覆寫」，但設定中心沒有欄位——
+  操作員只能手改 `app_settings`，等於沒人會用。
+
+### 38.2 設計
+
+1. **設定中心動態列。** `WallWallpaper` 那列下方新增 `MirrorWallpaperPanel`（StackPanel），由
+   `RebuildMirrorWallpaperRows()` 在程式裡建 4 列（`MirrorWallpaperRows = 4`，與多螢幕鏡像牆最多
+   4 面一致）：標籤「鏡像牆 N」（`Settings.MirrorWallpaperRow`）＋路徑欄（`MirrorWallpaperBox{i}`）
+   ＋「選擇…」＋「清除」（沿用 `Settings.WallWallpaperBrowse`／`Clear`）。
+2. **列數固定 4。** 設定中心可能在鏡像牆還沒開（或螢幕拔掉）時就要先填好；索引以 closure 帶進
+   handler（不是 XAML 複製四份）。
+3. **寫入與套用。** `OnMirrorWallpaperChanged(index, box)`（`_suppressMirrorWallpaper || !IsLoaded`
+   時不寫）→ 寫 `WallWallpaper.MirrorKey(index)` → `NotifyWallWallpaperChanged()`（主視窗
+   `ApplyWallWallpaper()` 會一併套到每一面鏡像牆）。`SaveWallWallpaper` 改走同一個通知方法。
+4. 三語 `Settings.MirrorWallpaperRow`（「鏡像牆 {0}」）。
+
+### 38.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 設定中心有動態列、寫 `wall.wallpaper.<i>`、通知主視窗重套、三語 | `鏡像牆每面桌布可在設定中心設定` |
+| 主牆桌布設定與三語不變 | `設定中心可選監看牆桌布`、`監看牆桌布三語字串齊備` |

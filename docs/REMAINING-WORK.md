@@ -144,6 +144,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **鏡像牆每面桌布設定 UI（規格 §38，§27 後續）** | 2026-12-23 | **事實**：§27 的覆寫鍵 `wall.wallpaper.<index>` 只能在 `app_settings` 手改。**設計**：設定中心 `MirrorWallpaperPanel` 動態 4 列（`MirrorWallpaperRows = 4`；標籤「鏡像牆 N」＋路徑欄＋選擇＋清除，沿用桌布按鈕文案）；`OnMirrorWallpaperChanged` 寫 `WallWallpaper.MirrorKey(index)` → `NotifyWallWallpaperChanged()`（主視窗 `ApplyWallWallpaper()` 一併套鏡像牆）；`SaveWallWallpaper` 改走同一通知；三語 `Settings.MirrorWallpaperRow`。**守門**：`WallWallpaperContractTests.鏡像牆每面桌布可在設定中心設定`；突變：`MirrorWallpaperRows` 改 0 → 紅（已還原）。 |
 | **時間軸事件刻度跟隨類型過濾（規格 §37，§22 後續）** | 2026-12-22 | **事實**：§22 的事件類型過濾只作用在事件清單與 N／P 跳事件；時間軸刻度（`RenderMarkers`）仍畫全部類型。**設計**：`RenderMarkers` 先問 `PlaybackEventFilter.Matches(_eventTypeFilter, marker.Kind)` 不符就跳過；`OnEventTypeFilterChanged` 在 `BindEventList()` 後呼叫 `RenderBlocks()` 重畫（清舊刻度保留播放頭）；`PlaybackTimelineBuilder` 不動（覆蓋率／缺口算錄影段）。**守門**：`PlaybackEventFilterContractTests.時間軸事件刻度跟隨類型過濾`（突變：拿掉 `RenderBlocks()` → 紅，已還原）。 |
 | **高倍速回放只畫最新影格（規格 §36，2× 與 16× 無差別修正）** | 2026-12-22 | **事實**：`PlaybackSession` 一張不丟（`PlaybackCapacity16xTests` 的契約），但 UI 每張要複製約 6MB 再畫，舊寫法每張都 `Dispatcher.BeginInvoke` → 16× 的 250 張在 0.6 秒內全排進佇列，UI 照序慢慢畫，畫完整段的時間由 UI 決定（約 2×）→ 與倍速無關。**設計**：`HeliVMS.Shared.LatestFrameMailbox<T>`（`Post`／`Take`／`Complete`，最新影格優先）；主畫面 `OnFrame`→`DrainMainFrames`→`RenderMainFrame`（本體原封搬移）、次畫面 `Pane.Frames`＋`DrainPaneFrames`→`OnPaneFrame`；`PlaybackSession` 不動（不丟幀契約保留）。**守門**：`LatestFrameMailboxTests`（3 條）、`PlaybackFrameCoalescingContractTests`（1 條）、既有 4 條契約測試改掃 `RenderMainFrame`；突變：`Post` 恆回 true → 2 條紅（已還原）。 |
 | **主畫面每張影格不重寫狀態列文字（規格 §35）** | 2026-12-22 | **事實**：`OnFrame` 每張影格都 `string.Format`＋指派 `StatusText.Text`（播放期間文字不變，每秒 25 次白工；同段的 `UpdatePlaybackAudioIcon` 已有狀態比對）。**設計**：先算 `playingText`，比對 `StatusText.Text` 目前的字，不同才寫（比 TextBlock 而非自記快取，暫停／停止後回到同一句才不會漏寫）。**守門**：`PlaybackFrameStatusContractTests.播放中狀態列文字沒變就不重寫`（突變：改回直接指派 → 紅，已還原）。 |
@@ -367,7 +368,7 @@
 | # | 項目 | 現況 | 前置 |
 |---|---|---|---|
 | A | ~~**回放時間軸事件刻度跟隨類型過濾**（§22 後續）~~ ✅ 2026-12-22（§37） | 已補：`RenderMarkers` 依 `PlaybackEventFilter.Matches` 跳過不符類型；`OnEventTypeFilterChanged` 之後呼叫 `RenderBlocks()` 重畫時間軸 | — |
-| B | **鏡像牆每面桌布設定 UI**（§27 後續） | §27 已有覆寫鍵 `wall.wallpaper.<index>`，但只能在 `app_settings` 手改，設定中心沒有欄位 | 無 |
+| B | ~~**鏡像牆每面桌布設定 UI**（§27 後續）~~ ✅ 2026-12-23（§38） | 已補：設定中心 `MirrorWallpaperPanel` 動態 4 列（標籤＋路徑＋選擇＋清除），寫 `wall.wallpaper.<i>` 並立刻通知主視窗重套 | — |
 | C | **高倍速跳格透明化**（§36 後續） | §36 在高倍速時只畫最新影格，但畫面上看不出「現在是 16×、中間有跳格」——操作員可能以為掉格是故障 | 無 |
 | D | **移動偵測區域遮罩（VMD 16×16 網格）** | `FrameDifferenceMotionDetector` 對全幅 16×16 網格判定，沒有「只看某幾格」的遮罩；QCV8001 的 VMD 有偵測區域 | 無（要 UI 網格） |
 | E | **排程匯出**（定時自動匯出某頻道某區間） | 排程任務（`MaintenanceTaskKind`）只有重開機／定時截圖／重連攝影機；匯出中心要人工按 | 無 |
@@ -380,7 +381,7 @@
 | 順序 | 項目 | 為什麼排這裡 | 風險 | 驗收（守門方向） |
 |---|---|---|---|---|
 | 6-1 | ~~**A：時間軸事件刻度跟隨類型過濾**~~ ✅ 2026-12-22（§37） | 已做：`RenderMarkers` 依過濾跳過、換過濾 `RenderBlocks()` 重畫；`時間軸事件刻度跟隨類型過濾`（突變驗證過） | — | 已完成 |
-| 6-2 | **B：鏡像牆每面桌布 UI** | 補完 §27 的設定面（覆寫鍵已存在）；設定中心加清單與選擇鈕 | 低 | 每面可選／清除覆寫、空白沿用主牆、三語 |
+| 6-2 | ~~**B：鏡像牆每面桌布 UI**~~ ✅ 2026-12-23（§38） | 已做：`MirrorWallpaperPanel` 動態 4 列＋`RebuildMirrorWallpaperRows`／`OnMirrorWallpaperChanged`／`NotifyWallWallpaperChanged`；`鏡像牆每面桌布可在設定中心設定`（突變驗證過） | — | 已完成 |
 | 6-3 | **C：高倍速跳格透明化** | 操作員看得到「16×（跳格）」才不會誤判故障；狀態列文字＋三語 | 低 | 倍速 ≠ 1× 時狀態列顯示倍速（含跳格提示）；回到 1× 恢復 |
 | 6-4 | **G：回放落後母鐘秒數（除錯開關）** | 只加在診斷模式（預設關），現場回報「不順」時不用翻日誌 | 低 | 開關開時每格 OSD 附落後秒數；關閉時與現在完全相同 |
 | 6-5 | **D：移動偵測區域遮罩** | 需要新的資料欄（`channels.motion_mask`）＋網格 UI＋桌面與 Agent 兩邊套用，是本批最大的一項 | 中 | 遮罩外的變動不觸發事件；全開＝與現在完全相同；Agent 偵測同樣套用 |
