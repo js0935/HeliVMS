@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -1704,6 +1704,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             AudioEncoder = channel.AudioEncoder,
             MotionEnabled = channel.MotionEnabled,
             MotionSensitivity = channel.MotionSensitivity,
+            MotionMask = channel.MotionMask,
             RecordingMode = channel.RecordingMode,
             Enabled = channel.Enabled,
             DisplayCell = channel.DisplayCell,
@@ -1727,6 +1728,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             AudioEncoder = channel.AudioEncoder,
             MotionEnabled = channel.MotionEnabled,
             MotionSensitivity = channel.MotionSensitivity,
+            MotionMask = channel.MotionMask,
             RecordingMode = channel.RecordingMode,
             Enabled = channel.Enabled,
             DisplayCell = displayCell,

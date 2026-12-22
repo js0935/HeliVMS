@@ -135,7 +135,12 @@ internal sealed class DetectionWorker : BackgroundService
         {
             MaxFramesPerSecond = MaxFramesPerSecond,
         };
-        var engine = new MotionEventEngine(channel.Id, new AlarmEventRepository(_store), _snapshotsRoot);
+        var engine = new MotionEventEngine(
+            channel.Id,
+            new AlarmEventRepository(_store),
+            _snapshotsRoot,
+            channel.MotionSensitivity,
+            motionMask: HeliVMS.Shared.MotionMask.Parse(channel.MotionMask));
 
         // 事件寫進 alarm_events 之後，這裡負責把「剛剛有事件」告訴錄影排程器——
         // 少了這一行，Event 模式的頻道就算偵測到移動也永遠不會開錄。

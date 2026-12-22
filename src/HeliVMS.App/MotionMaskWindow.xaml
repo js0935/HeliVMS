@@ -1,0 +1,29 @@
+<Window x:Class="HeliVMS.App.MotionMaskWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="" Width="430" Height="540"
+        Background="#0A1624" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize" ShowInTaskbar="False"
+        AutomationProperties.AutomationId="MotionMaskWindow">
+    <DockPanel Margin="12">
+        <TextBlock x:Name="HintText" DockPanel.Dock="Top" TextWrapping="Wrap"
+                   Foreground="#9FB8D8" FontSize="12" Margin="0,0,0,8"/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button x:Name="AllOnButton" Content="" Click="OnAllOnClicked" Padding="10,6" Margin="0,0,8,0"
+                    Foreground="White" Background="#2A5C8A" BorderThickness="0"
+                    AutomationProperties.AutomationId="MotionMaskAllOnButton"/>
+            <Button x:Name="AllOffButton" Content="" Click="OnAllOffClicked" Padding="10,6" Margin="0,0,8,0"
+                    Foreground="White" Background="#2A5C8A" BorderThickness="0"
+                    AutomationProperties.AutomationId="MotionMaskAllOffButton"/>
+            <Button x:Name="SaveButton" Content="" Click="OnSaveClicked" Padding="10,6" Margin="0,0,8,0"
+                    Foreground="White" Background="#2A8A5A" BorderThickness="0" IsDefault="True"
+                    AutomationProperties.AutomationId="MotionMaskSaveButton"/>
+            <Button x:Name="CancelButton" Content="" Click="OnCancelClicked" Padding="10,6"
+                    Foreground="White" Background="#8A3A2A" BorderThickness="0" IsCancel="True"
+                    AutomationProperties.AutomationId="MotionMaskCancelButton"/>
+        </StackPanel>
+        <Border BorderBrush="#1F3A5F" BorderThickness="1" Background="#06090F" Padding="4">
+            <UniformGrid x:Name="MaskGrid" Rows="16" Columns="16"/>
+        </Border>
+    </DockPanel>
+</Window>

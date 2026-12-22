@@ -183,8 +183,11 @@
                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="6,4"/>
                     <TextBlock x:Name="ChannelEditSensitivityLabel" Text="" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="White" FontSize="12"/>
                     <TextBox x:Name="ChannelEditSensitivityBox" AutomationProperties.AutomationId="ChannelEditSensitivityBox"
-                             Width="60" Margin="6,0,12,0" ToolTip=""
+                             Width="60" Margin="6,0,6,0" ToolTip=""
                              Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="6,4"/>
+                    <Button x:Name="ChannelEditMaskButton" AutomationProperties.AutomationId="ChannelEditMaskButton"
+                            Content="" Click="OnEditMotionMaskClicked" Padding="8,4" Margin="0,0,12,0"
+                            Foreground="White" Background="#2A5C8A" BorderThickness="0" ToolTip=""/>
                     <TextBlock x:Name="ChannelEditCellLabel" Text="" VerticalAlignment="Center" Foreground="White" FontSize="12"/>
                     <ComboBox x:Name="ChannelEditCellCombo" AutomationProperties.AutomationId="ChannelEditCellCombo"
                               Width="80" Margin="6,0,12,0" ToolTip=""

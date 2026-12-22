@@ -70,7 +70,7 @@ public sealed class ChannelSession : IDisposable
     private int _subDecodeWidth;
     private double _budgetMaxFramesPerSecond = LiveWallBudget.DefaultMaxFramesPerSecond;
 
-    public ChannelSession(int channelId, string name, string mainDisplayUrl, string subDisplayUrl, SqliteStore store, string recordingsRoot, string snapshotsRoot, bool motionEnabled, IDetectionEngine? detection, bool tamperEnabled = false, LicenseService? license = null, bool listenEnabled = false, int audioSampleRate = AudioStreamReceiver.DefaultSampleRate)
+    public ChannelSession(int channelId, string name, string mainDisplayUrl, string subDisplayUrl, SqliteStore store, string recordingsRoot, string snapshotsRoot, bool motionEnabled, IDetectionEngine? detection, bool tamperEnabled = false, LicenseService? license = null, bool listenEnabled = false, int audioSampleRate = AudioStreamReceiver.DefaultSampleRate, double motionSensitivity = 0.5, string? motionMask = null)
     {
         ChannelId = channelId;
         Name = name;
@@ -100,7 +100,13 @@ public sealed class ChannelSession : IDisposable
 
         if (motionEnabled)
         {
-            _motion = new MotionEventEngine(channelId, new AlarmEventRepository(_store), snapshotsRoot);
+            // §41：靈敏度與偵測區域遮罩都從頻道設定帶進來（先前只存不用，改了等於沒改）。
+            _motion = new MotionEventEngine(
+                channelId,
+                new AlarmEventRepository(_store),
+                snapshotsRoot,
+                motionSensitivity,
+                motionMask: HeliVMS.Shared.MotionMask.Parse(motionMask));
             _motion.EventInserted += (_, r) => EventInserted?.Invoke(this, r);
             _motion.MotionSignal += (_, ratio) => MotionSignal?.Invoke(this, ratio);
             _motion.MotionEnded += (_, _) => MotionEnded?.Invoke(this, EventArgs.Empty);

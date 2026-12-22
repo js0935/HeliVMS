@@ -183,7 +183,9 @@ public sealed class ChannelManager : IDisposable
             _detection,
             IsTamperEnabled(),
             listenEnabled: ch.ListenEnabled,
-            audioSampleRate: _audioSampleRate);
+            audioSampleRate: _audioSampleRate,
+            motionSensitivity: ch.MotionSensitivity,
+            motionMask: ch.MotionMask);
         session.Cell = cell;
 
         // 一律讀 session.Cell 而非閉包捕捉的 cell：佈局切換改派格位時，

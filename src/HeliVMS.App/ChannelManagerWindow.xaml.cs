@@ -122,6 +122,8 @@ public partial class ChannelManagerWindow : Window
         ChannelEditVolumeLabel.Text = Localizer.T("Channels.VolumeLabel");
         ChannelEditVolumeBox.ToolTip = Localizer.T("Channels.VolumeTip");
         ChannelEditSensitivityLabel.Text = Localizer.T("Channels.SensitivityLabel");
+        ChannelEditMaskButton.Content = Localizer.T("Channels.MotionMask");
+        ChannelEditMaskButton.ToolTip = Localizer.T("Channels.MotionMaskTip");
         ChannelEditSensitivityBox.ToolTip = Localizer.T("Channels.SensitivityTip");
         ChannelEditCellLabel.Text = Localizer.T("Channels.EditCellLabel");
         ChannelEditCellCombo.ToolTip = Localizer.T("Channels.EditCellTip");
@@ -366,6 +368,21 @@ public partial class ChannelManagerWindow : Window
     }
 
     /// <summary>
+    /// 開啟移動偵測區域遮罩編輯（§41）：16×16 網格；儲存時直接寫 <c>channels.motion_mask</c>
+    /// （與靈敏度不同，它不隨「套用」整列覆寫，避免蓋掉剛編好的遮罩）。
+    /// </summary>
+    private void OnEditMotionMaskClicked(object sender, RoutedEventArgs e)
+    {
+        if (_channelEditId is not int id)
+        {
+            return;
+        }
+
+        var window = new MotionMaskWindow(_store, id) { Owner = this };
+        window.ShowDialog();
+    }
+
+    /// <summary>
     /// 以頻道綁定的攝影機重新探索碼流，填回編輯欄位（按「套用」才寫入）。
     /// <para>
     /// 為什麼需要這顆按鈕：既有頻道在建立時複製了設備的碼流，之後即使攝影機重新探索出正確的
@@ -498,6 +515,8 @@ public partial class ChannelManagerWindow : Window
                     : AudioVolume.Default,
                 MotionEnabled = ChannelEditMotionCheck.IsChecked == true,
                 MotionSensitivity = Math.Clamp(sensitivity, 0, 1),
+                // §41：偵測區域遮罩由獨立的網格視窗（MotionMaskWindow）編輯，這裡原值帶回。
+                MotionMask = current.MotionMask,
                 RecordingMode = (RecordingMode)Math.Clamp(ChannelEditModeCombo.SelectedIndex, 0, 3),
                 Enabled = current.Enabled,
                 DisplayCell = displayCell,
