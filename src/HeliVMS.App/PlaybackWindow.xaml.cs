@@ -3024,7 +3024,15 @@ public partial class PlaybackWindow : Window
             // 主畫面到這一刻才算「畫面上有影格」；多路對時從現在起可以拿它當群組時刻的一員。
             _renderedVersion = version;
             ShowPlayheadTime(seg);
-            StatusText.Text = string.Format(Localizer.T("Playback.Playing"), GetSpeed().ToString("0.##"));
+
+            // 狀態列的文字（「播放中（1×）」）在播放期間不變：每張影格都 string.Format＋重寫
+            // TextBlock 只是白做工（每秒 25 次字串配置＋排版）。文字有變才寫（§35）；
+            // 比的是 TextBlock 目前的字，不是自記的快取——暫停／停止改過狀態列之後才不會被誤判成沒變。
+            var playingText = string.Format(Localizer.T("Playback.Playing"), GetSpeed().ToString("0.##"));
+            if (!string.Equals(playingText, StatusText.Text, StringComparison.Ordinal))
+            {
+                StatusText.Text = playingText;
+            }
 
             // 探測結果（這段有沒有音訊軌）在解碼執行緒上回來；第一次有影格時圖示才確定該不該出現。
             UpdatePlaybackAudioIcon();
