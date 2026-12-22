@@ -45,6 +45,21 @@ public sealed class PlaybackEventFilterContractTests
     }
 
     [Fact]
+    public void 時間軸事件刻度跟隨類型過濾()
+    {
+        var code = SourceContract.Read(Code);
+
+        // 刻度（RenderMarkers）也要依同一個過濾條件跳過不符的類型。
+        var markers = SourceContract.BodyOf(code, "RenderMarkers");
+        Assert.Contains("PlaybackEventFilter.Matches(_eventTypeFilter, marker.Kind)", markers);
+
+        // 換過濾時要重畫時間軸（RenderBlocks 會清掉舊刻度再畫一次）。
+        var changed = SourceContract.BodyOf(code, "OnEventTypeFilterChanged");
+        Assert.Contains("BindEventList();", changed);
+        Assert.Contains("RenderBlocks();", changed);
+    }
+
+    [Fact]
     public void 事件類型過濾三語字串齊備()
     {
         foreach (var key in new[]

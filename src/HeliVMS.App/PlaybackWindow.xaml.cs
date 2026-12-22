@@ -1851,6 +1851,8 @@ public partial class PlaybackWindow : Window
 
         _eventTypeFilter = (EventTypeFilterCombo.SelectedItem as ComboBoxItem)?.Tag as string;
         BindEventList();
+        // §37：時間軸的事件刻度也要跟著過濾重畫（RenderBlocks 會清掉舊刻度再畫一次）。
+        RenderBlocks();
     }
 
     /// <summary>
@@ -3971,6 +3973,13 @@ public partial class PlaybackWindow : Window
         var view = View();
         foreach (var marker in markers)
         {
+            // §37：時間軸事件刻度也依事件類型過濾（§22 只過濾清單）——選了「移動」之後，
+            // 刻度上不該還有一堆別的顏色；清掉過濾就全部回來。
+            if (!PlaybackEventFilter.Matches(_eventTypeFilter, marker.Kind))
+            {
+                continue;
+            }
+
             var frac = view.FractionOf(marker.Utc);
             if (frac < 0 || frac > 1)
             {
