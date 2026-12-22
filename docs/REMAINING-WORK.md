@@ -144,6 +144,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **時間軸事件刻度跟隨類型過濾（規格 §37，§22 後續）** | 2026-12-22 | **事實**：§22 的事件類型過濾只作用在事件清單與 N／P 跳事件；時間軸刻度（`RenderMarkers`）仍畫全部類型。**設計**：`RenderMarkers` 先問 `PlaybackEventFilter.Matches(_eventTypeFilter, marker.Kind)` 不符就跳過；`OnEventTypeFilterChanged` 在 `BindEventList()` 後呼叫 `RenderBlocks()` 重畫（清舊刻度保留播放頭）；`PlaybackTimelineBuilder` 不動（覆蓋率／缺口算錄影段）。**守門**：`PlaybackEventFilterContractTests.時間軸事件刻度跟隨類型過濾`（突變：拿掉 `RenderBlocks()` → 紅，已還原）。 |
 | **高倍速回放只畫最新影格（規格 §36，2× 與 16× 無差別修正）** | 2026-12-22 | **事實**：`PlaybackSession` 一張不丟（`PlaybackCapacity16xTests` 的契約），但 UI 每張要複製約 6MB 再畫，舊寫法每張都 `Dispatcher.BeginInvoke` → 16× 的 250 張在 0.6 秒內全排進佇列，UI 照序慢慢畫，畫完整段的時間由 UI 決定（約 2×）→ 與倍速無關。**設計**：`HeliVMS.Shared.LatestFrameMailbox<T>`（`Post`／`Take`／`Complete`，最新影格優先）；主畫面 `OnFrame`→`DrainMainFrames`→`RenderMainFrame`（本體原封搬移）、次畫面 `Pane.Frames`＋`DrainPaneFrames`→`OnPaneFrame`；`PlaybackSession` 不動（不丟幀契約保留）。**守門**：`LatestFrameMailboxTests`（3 條）、`PlaybackFrameCoalescingContractTests`（1 條）、既有 4 條契約測試改掃 `RenderMainFrame`；突變：`Post` 恆回 true → 2 條紅（已還原）。 |
 | **主畫面每張影格不重寫狀態列文字（規格 §35）** | 2026-12-22 | **事實**：`OnFrame` 每張影格都 `string.Format`＋指派 `StatusText.Text`（播放期間文字不變，每秒 25 次白工；同段的 `UpdatePlaybackAudioIcon` 已有狀態比對）。**設計**：先算 `playingText`，比對 `StatusText.Text` 目前的字，不同才寫（比 TextBlock 而非自記快取，暫停／停止後回到同一句才不會漏寫）。**守門**：`PlaybackFrameStatusContractTests.播放中狀態列文字沒變就不重寫`（突變：改回直接指派 → 紅，已還原）。 |
 | **回放對時只在真的要等待時才設等待（規格 §34）** | 2026-12-22 | **事實**：`SyncPanes`／`ApplyMainHold` 在 `AlignmentHold` 回 0 時也呼叫 `HoldUntil(now)`，而 `PlaybackSession` 的迴圈把非 0 的 `_holdUntilUtcTicks` 當成「等待中」，到期就走「解凍 → 重設節奏錨點」——等於每秒重設 6.7 次，畫面微頓。**設計**：`hold > TimeSpan.Zero` 才 `HoldUntil(now + hold)`，否則 `ReleaseHold()`（兩處同一個改法）。**守門**：`PlaybackHoldContractTests.對時只在真的要等待時才設等待`（突變：拿掉 guard 改回直接 HoldUntil → 紅，已還原）。 |
@@ -365,7 +366,7 @@
 
 | # | 項目 | 現況 | 前置 |
 |---|---|---|---|
-| A | **回放時間軸事件刻度跟隨類型過濾**（§22 後續） | §22 只過濾事件清單；時間軸上的事件刻度（`RenderMarkers`）仍畫出當日全部類型——選了「移動」之後，刻度上還是有一堆別的顏色 | 無 |
+| A | ~~**回放時間軸事件刻度跟隨類型過濾**（§22 後續）~~ ✅ 2026-12-22（§37） | 已補：`RenderMarkers` 依 `PlaybackEventFilter.Matches` 跳過不符類型；`OnEventTypeFilterChanged` 之後呼叫 `RenderBlocks()` 重畫時間軸 | — |
 | B | **鏡像牆每面桌布設定 UI**（§27 後續） | §27 已有覆寫鍵 `wall.wallpaper.<index>`，但只能在 `app_settings` 手改，設定中心沒有欄位 | 無 |
 | C | **高倍速跳格透明化**（§36 後續） | §36 在高倍速時只畫最新影格，但畫面上看不出「現在是 16×、中間有跳格」——操作員可能以為掉格是故障 | 無 |
 | D | **移動偵測區域遮罩（VMD 16×16 網格）** | `FrameDifferenceMotionDetector` 對全幅 16×16 網格判定，沒有「只看某幾格」的遮罩；QCV8001 的 VMD 有偵測區域 | 無（要 UI 網格） |
@@ -378,7 +379,7 @@
 
 | 順序 | 項目 | 為什麼排這裡 | 風險 | 驗收（守門方向） |
 |---|---|---|---|---|
-| 6-1 | **A：時間軸事件刻度跟隨類型過濾** | 最小、補完 §22 的一致性缺口；純函式過濾＋一個呼叫點 | 低 | 選了類型後刻度只剩該類型、清空過濾回全部；`PlaybackEventFilter` 測試＋契約 |
+| 6-1 | ~~**A：時間軸事件刻度跟隨類型過濾**~~ ✅ 2026-12-22（§37） | 已做：`RenderMarkers` 依過濾跳過、換過濾 `RenderBlocks()` 重畫；`時間軸事件刻度跟隨類型過濾`（突變驗證過） | — | 已完成 |
 | 6-2 | **B：鏡像牆每面桌布 UI** | 補完 §27 的設定面（覆寫鍵已存在）；設定中心加清單與選擇鈕 | 低 | 每面可選／清除覆寫、空白沿用主牆、三語 |
 | 6-3 | **C：高倍速跳格透明化** | 操作員看得到「16×（跳格）」才不會誤判故障；狀態列文字＋三語 | 低 | 倍速 ≠ 1× 時狀態列顯示倍速（含跳格提示）；回到 1× 恢復 |
 | 6-4 | **G：回放落後母鐘秒數（除錯開關）** | 只加在診斷模式（預設關），現場回報「不順」時不用翻日誌 | 低 | 開關開時每格 OSD 附落後秒數；關閉時與現在完全相同 |

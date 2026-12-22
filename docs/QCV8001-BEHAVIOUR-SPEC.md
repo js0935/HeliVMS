@@ -1503,3 +1503,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 連放只排一次繪製、取到最新一張、畫完有新影格才再排 | `連續放入只排一次繪製並取到最新一張`、`畫完沒新影格就不用再排`、`畫完期間又來新影格就要再排一次` |
 | 主畫面與次畫面都走信箱、不再每張 `Dispatcher.BeginInvoke` | `主畫面與次畫面都只畫最新一張影格` |
 | 每張影格本體的既有保證（狀態列、OSD、區間停止、音訊圖示）仍在 `RenderMainFrame` | `播放中狀態列文字沒變就不重寫`、`滑鼠離開時間軸後時間讀數回到播放頭`、`帶子拖拽選取區間可重播與匯出`、`喇叭圖示只在這一段有音訊軌時出現` |
+
+## 37. 時間軸事件刻度跟隨類型過濾（§22 後續，事實→設計→守門，2026-12-22）
+
+### 37.1 事實
+
+- §22 的事件類型過濾只作用在事件清單（`BindEventList`）與 N／P 跳事件（`StepEvent`）；
+  時間軸上的事件刻度（`RenderMarkers` 由 `_timeline.Markers` 畫）仍畫出當日**全部**類型——
+  選了「移動」之後，刻度上還是一堆別的顏色，操作員會以為過濾沒生效。
+
+### 37.2 設計
+
+1. `RenderMarkers` 對每個 marker 先問 `PlaybackEventFilter.Matches(_eventTypeFilter, marker.Kind)`，
+   不符就跳過（`marker.Kind` 就是 `event_type`）。
+2. `OnEventTypeFilterChanged` 在 `BindEventList()` 之後呼叫 `RenderBlocks()`——它會清掉
+   `BandCanvas` 上舊的刻度（保留播放頭游標）再依新過濾重畫一次。
+3. `PlaybackTimelineBuilder.Build` 不動：`_events` 仍是整份（覆蓋率／缺口算的是錄影段，不是事件）；
+   只有刻度的顯示依過濾。
+
+### 37.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| `RenderMarkers` 依過濾跳過不符的類型；換過濾時重畫時間軸 | `時間軸事件刻度跟隨類型過濾` |
