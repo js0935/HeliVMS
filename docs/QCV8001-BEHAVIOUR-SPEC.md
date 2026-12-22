@@ -1666,3 +1666,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 範圍＝上次執行到現在、最多 24 小時、無效回 null | `排程匯出的範圍是上次執行到現在且最多回看一天` |
 | 到點呼叫匯出中心 Enqueue、頻道必填、稽核 task.export | `排程匯出到點會把上次執行到現在的區間排進匯出中心` |
 | 下拉有排程匯出、三語齊備 | `規則視窗任務種類下拉有排程匯出` |
+
+## 43. 事件規則覆寫通知收件者（事實→設計→守門，2026-12-23）
+
+### 43.1 事實
+
+- 通知平面的 SMTP 收件者只有全域 `notify.smtp.to`（`NotificationSettings.SmtpTo`）；
+  事件規則不能指定「這條規則寄給誰」（例如夜班規則只寄給夜班主管）。
+
+### 43.2 設計
+
+1. **動作 JSON 新增可空欄位 `notifyTo`**（`RuleActions.NotifyTo`；`RuleJson.Options` 有
+   `WhenWritingNull`，舊 JSON 形狀不變）。
+2. **正規化與工具。** `RuleExpressionBuilder.NormalizeNotifyTo`（逗號／分號分隔、去空白、去重不分大小寫，
+   全空回 null）、`WithNotifyTo(actionsJson, notifyTo)`（與 `WithSopGroup` 同一個做法：在既有動作 JSON
+   上掛／換這一格，既有呼叫端不改簽章）、`TryParseNotifyTo(json)`、`DescribeActions` 輸出 `notifyTo=...`。
+3. **事件攜帶覆寫。** `AlarmEventRecord.NotifyTo`（暫態，不進 DB）；`MainWindow.ApplyEventRules`
+   把規則的 `NotifyTo` 正規化後掛在 enriched 事件上。
+4. **SMTP 收件者解析。** `SmtpNotifier.ResolveRecipients(cfg, records)`：有任何一筆帶 `NotifyTo`
+   就只寄那些（跨事件合併去重，批次合併信也一致）；都沒帶沿用全域 `cfg.SmtpTo`；
+   前置條件從「全域 SmtpTo 非空」改成「解析後收件者非空」。
+5. **表單。** `RulesWindow` 簡易表單新增 `RulesSimpleNotifyToLabel`／`RulesSimpleNotifyToBox`／
+   `RulesSimpleNotifyToHintText`：編輯以 `TryParseNotifyTo` 回填、新增用 `WithNotifyTo` 寫入、
+   儲存後清空；三語 `Rules.SimpleNotifyToLabel`／`SimpleNotifyToTip`／`SimpleNotifyToHint`。
+
+### 43.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| notifyTo 寫入／讀回／正規化／摘要；空白＝不覆寫 | `通知收件者覆寫可寫入動作JSON並讀回` |
+| 無覆寫沿用全域；有覆寫只寄那些人且跨事件去重 | `沒有覆寫時收件者沿用全域`、`有覆寫時只寄覆寫的收件者且跨事件合併去重` |
+| 規則命中把覆寫掛在事件上；表單欄位／回填／清空／三語 | `事件規則命中後把收件者覆寫掛在事件上`、`規則表單可填通知收件者並回填與清空`、`通知收件者覆寫三語字串齊備` |

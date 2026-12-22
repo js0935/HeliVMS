@@ -144,6 +144,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **事件規則覆寫通知收件者（規格 §43）** | 2026-12-23 | **事實**：SMTP 收件者只有全域 `notify.smtp.to`，規則不能指定寄給誰。**設計**：`RuleActions.NotifyTo`（`notifyTo`）；`RuleExpressionBuilder.NormalizeNotifyTo`／`WithNotifyTo`／`TryParseNotifyTo`／`DescribeActions` 加 `notifyTo=`；`AlarmEventRecord.NotifyTo`（暫態）＋`MainWindow.ApplyEventRules` 掛上；`SmtpNotifier.ResolveRecipients`（有覆寫只寄那些、跨事件合併去重、前置條件改成解析後非空）；規則表單 `RulesSimpleNotifyToBox` 回填／寫入／清空；三語 3 鍵。**守門**：`EventRuleNotifyToTests` 3 條、`EventRuleNotifyToContractTests` 3 條；突變：`ResolveRecipients` 恆回全域 → 紅（已還原）。 |
 | **排程匯出（規格 §42）** | 2026-12-23 | **事實**：排程任務只有重開機／截圖／重連／重啟，匯出中心只能人工按。**設計**：`MaintenanceTaskKind.Export`；`MaintenanceTaskPlanner.ExportRange`（上次執行→現在、最多 24h、無效回 null）；`MaintenanceTaskHost.RunExport`（頻道必填、`ExportJobRepository.Enqueue(channelId, "main", from, to)`、結果 `queued export #id`、稽核 `task.export`）；規則視窗任務種類下拉 `TaskKindExportItem`＋三語 `Tasks.KindExport`。**守門**：`排程匯出的範圍是上次執行到現在且最多回看一天`、`ScheduledExportContractTests` 2 條；突變：`ExportMaxWindow` 改 1h → 紅（已還原）。 |
 | **移動偵測區域遮罩（規格 §41，VMD 16×16）** | 2026-12-23 | **事實**：`FrameDifferenceMotionDetector` 只看全幅；且 `channels.motion_sensitivity` 從未傳進 `MotionEventEngine`（桌面與 Agent 都是預設 0.5）。**設計**：`HeliVMS.Shared.MotionMask`（64 hex、MSB 先、壞字回 null＝全幅）；偵測器 `(sensitivity, mask)` 比例＝遮罩內變動／遮罩內格數、全關回 0、無遮罩與原本相同；`MotionEventEngine` optional `motionMask`；`ChannelSession` 新增 optional `motionSensitivity`／`motionMask`，`ChannelManager` 與 Agent `DetectionWorker` 都傳頻道值；`channels.motion_mask`（EnsureColumn）＋`ChannelInfo.MotionMask`＋`ChannelRepository.Update`／`SetMotionMask`；頻道編輯「偵測區域…」→ `MotionMaskWindow`（16×16 網格、點切換／拖曳塗亮／全選全清／儲存寫回）；三語 8 鍵。**守門**：`MotionMaskTests`（3）、`MotionMaskDetectionTests`（3）、`移動偵測區域遮罩會存得住且預設沒有遮罩`、`MotionMaskContractTests`（3）；突變：偵測器不跳過遮罩外格 → 紅（已還原）。 |
 | **回放落後母鐘秒數除錯開關（規格 §40）** | 2026-12-23 | **事實**：落後母鐘只有 5 秒一行的 `helivms-playback.log`，畫面上看不到。**設計**：`HeliVMS.Shared.PlaybackDriftLabel`（`SettingKey = "playback.debug_drift"`、`Format`：` Δ+0.42s`／` Δ-1.05s`／` Δ0.00s`）；`PlaybackWindow` 建構讀一次＋`WritePaneDiagnostics` 每 5 秒重讀；`OnPaneFrame` 開關開著才附上（關著與原本完全相同）。**守門**：`PlaybackDriftLabelTests`、`PlaybackDriftDebugContractTests`（突變：`if (_showDriftDebug)` 改 `if (false && _showDriftDebug)` → 紅，已還原）。 |
@@ -376,7 +377,7 @@
 | C | ~~**高倍速跳格透明化**（§36 後續）~~ ✅ 2026-12-23（§39） | 已補：倍速 ≥ 4 時狀態列改用 `Playback.PlayingFast`（「播放中（16×，高倍速只顯示最新畫面）」）＋三語 | — |
 | D | ~~**移動偵測區域遮罩（VMD 16×16 網格）**~~ ✅ 2026-12-23（§41） | 已補：`MotionMask`（64 hex 16×16）＋`FrameDifferenceMotionDetector` 遮罩＋`channels.motion_mask`＋`MotionMaskWindow` 網格 UI；順帶修「`motion_sensitivity` 沒傳進偵測引擎」（桌面與 Agent 都接上） | — |
 | E | ~~**排程匯出**（定時自動匯出某頻道某區間）~~ ✅ 2026-12-23（§42） | 已補：`MaintenanceTaskKind.Export`＋`MaintenanceTaskPlanner.ExportRange`（上次執行→現在，最多 24h）＋宿主 `RunExport`（`ExportJobRepository.Enqueue`、頻道必填、稽核 `task.export`）＋規則視窗下拉＋三語 | — |
-| F | **事件規則可覆寫通知收件者（SMTP to）** | 通知平面用全域 `notify.smtp.*` 的收件者；事件規則不能指定「這條寄給誰」 | 無 |
+| F | ~~**事件規則可覆寫通知收件者（SMTP to）**~~ ✅ 2026-12-23（§43） | 已補：`RuleActions.NotifyTo`（`notifyTo`）＋`WithNotifyTo`／`TryParseNotifyTo`／`NormalizeNotifyTo`＋`AlarmEventRecord.NotifyTo`＋`SmtpNotifier.ResolveRecipients`（有覆寫只寄那些人）＋規則表單欄位＋三語 | — |
 | G | ~~**回放每格 OSD 顯示落後母鐘秒數（除錯開關）**~~ ✅ 2026-12-23（§40） | 已補：`playback.debug_drift`＝1 時每格 OSD 附上 `PlaybackDriftLabel.Format(LastDriftSeconds)`；預設關、每 5 秒重讀 | — |
 | H | **即時監看牆每格顯示目前碼流（主／次）** | 切流視窗看得到，牆上格子沒有標示 | 無 |
 
@@ -390,7 +391,7 @@
 | 6-4 | ~~**G：回放落後母鐘秒數（除錯開關）**~~ ✅ 2026-12-23（§40） | 已做：`PlaybackDriftLabel`＋`playback.debug_drift`＋`OnPaneFrame` 條件附加＋`WritePaneDiagnostics` 重讀；`PlaybackDriftLabelTests` 1 條、`PlaybackDriftDebugContractTests` 1 條（突變驗證過） | — | 已完成 |
 | 6-5 | ~~**D：移動偵測區域遮罩**~~ ✅ 2026-12-23（§41） | 已做：`MotionMask`＋偵測器遮罩＋`channels.motion_mask`＋`MotionMaskWindow`＋靈敏度接線；`MotionMaskTests` 3 條、`MotionMaskDetectionTests` 3 條、`移動偵測區域遮罩會存得住且預設沒有遮罩`、`MotionMaskContractTests` 3 條（突變驗證過） | — | 已完成 |
 | 6-6 | ~~**E：排程匯出**~~ ✅ 2026-12-23（§42） | 已做：`MaintenanceTaskKind.Export`＋`ExportRange`（最多 24h）＋`MaintenanceTaskHost.RunExport`（Enqueue＋稽核）＋規則視窗下拉＋三語；`排程匯出的範圍是上次執行到現在且最多回看一天`、`ScheduledExportContractTests` 2 條（突變驗證過） | — | 已完成 |
-| 6-7 | **F：事件規則覆寫通知收件者** | 動通知平面與規則動作 JSON（新增可空欄位） | 中 | 規則有設收件者時只寄那些人；沒設＝沿用全域 |
+| 6-7 | ~~**F：事件規則覆寫通知收件者**~~ ✅ 2026-12-23（§43） | 已做：`notifyTo` 動作欄位＋`ResolveRecipients`＋`AlarmEventRecord.NotifyTo`＋規則表單欄位＋三語；`EventRuleNotifyToTests` 3 條、`EventRuleNotifyToContractTests` 3 條（突變驗證過） | — | 已完成 |
 | 6-8 | **H：牆上每格顯示碼流** | 純視覺、可選 | 低 | 每格角落顯示「主／次」標記，三語 |
 
 ### 10.3 仍然不列進本批（需硬體／現場／決策）
