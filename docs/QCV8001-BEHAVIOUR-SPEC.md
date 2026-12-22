@@ -1697,3 +1697,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | notifyTo 寫入／讀回／正規化／摘要；空白＝不覆寫 | `通知收件者覆寫可寫入動作JSON並讀回` |
 | 無覆寫沿用全域；有覆寫只寄那些人且跨事件去重 | `沒有覆寫時收件者沿用全域`、`有覆寫時只寄覆寫的收件者且跨事件合併去重` |
 | 規則命中把覆寫掛在事件上；表單欄位／回填／清空／三語 | `事件規則命中後把收件者覆寫掛在事件上`、`規則表單可填通知收件者並回填與清空`、`通知收件者覆寫三語字串齊備` |
+
+## 44. 監看牆每格顯示目前碼流（主／次，事實→設計→守門，2026-12-23）
+
+### 44.1 事實
+
+- 監看牆的碼流由 `ChannelManager.ApplyDisplayPolicyAsync` 自動決定（1 分割升主流、多分割次流），
+  操作員可從切流視窗手動覆蓋——但牆上格子沒有標示，放大看細節前不知道這格現在是主流還是次流。
+
+### 44.2 設計
+
+1. **每格一個小標。** `RebuildCells` 建立 `streamTag`（右上角、錄影方式燈左邊、`IsHitTestVisible = false`），
+   存進 `_cellStreamTags[i]`、加進格子的內層（與狀態文字、徽章同層，不在數位縮放層裡）。
+2. **每秒對齊。** `UpdateBadges`（每秒一次）對有頻道的格子讀 `_manager?.GetStreamKind(id)`：
+   `HeliVMS.Storage.StreamKind.Main` → `Monitor.StreamMain`（「主」），否則 `Monitor.StreamSub`（「次」）；
+   tooltip `Monitor.StreamTip`（「這格目前顯示的是{0}碼流」）。
+3. **空格收起。** `UpdateBadges` 的無頻道分支與 `ClearCellsBeyondChannels` 都把 `_cellStreamTags[i]`
+   收成 `Collapsed`——空格不該留下「主／次」。
+4. 三語 `Monitor.StreamMain`／`StreamSub`／`StreamTip`。範圍：主視窗監看牆（鏡像牆不在本節）。
+
+### 44.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 每格建小標、UpdateBadges 依切流狀態切字、空格收起 | `每格有碼流小標並依切流狀態更新` |
+| 三語字串齊備 | `碼流標示三語字串齊備` |
