@@ -29,7 +29,7 @@ public sealed class ChannelRepository
             SELECT id, device_id, name, main_rtsp, sub_rtsp, codec,
                    audio_enabled, audio_encoder, recording_mode,
                    motion_enabled, motion_sensitivity, enabled, display_cell,
-                   listen_enabled, talk_enabled, listen_volume
+                   listen_enabled, talk_enabled, listen_volume, motion_mask
             FROM channels ORDER BY id;
             """,
             static r =>
@@ -76,6 +76,20 @@ public sealed class ChannelRepository
             });
     }
 
+    /// <summary>設定移動偵測區域遮罩（§41；空白＝全幅偵測）。</summary>
+    public void SetMotionMask(int id, string? mask)
+    {
+        _store.Execute(
+            """
+            UPDATE channels SET motion_mask = $mm WHERE id = $id;
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$mm", string.IsNullOrWhiteSpace(mask) ? DBNull.Value : mask.Trim());
+                cmd.Parameters.AddWithValue("$id", id);
+            });
+    }
+
     public ChannelInfo? Get(int id)
     {
         return _store.Query(
@@ -83,7 +97,7 @@ public sealed class ChannelRepository
             SELECT id, device_id, name, main_rtsp, sub_rtsp, codec,
                    audio_enabled, audio_encoder, recording_mode,
                    motion_enabled, motion_sensitivity, enabled, display_cell,
-                   listen_enabled, talk_enabled, listen_volume
+                   listen_enabled, talk_enabled, listen_volume, motion_mask
             FROM channels WHERE id = $id;
             """,
             static r => r.Read() ? ReadChannel(r) : null,
@@ -155,7 +169,7 @@ public sealed class ChannelRepository
                 audio_enabled = $a, audio_encoder = $ae, recording_mode = $rm,
                 motion_enabled = $me, motion_sensitivity = $ms, enabled = $en,
                 display_cell = $dc, listen_enabled = $le, talk_enabled = $te,
-                listen_volume = $lv
+                listen_volume = $lv, motion_mask = $mm
             WHERE id = $id;
             SELECT changes();
             """,
@@ -179,6 +193,9 @@ public sealed class ChannelRepository
                 cmd.Parameters.AddWithValue("$le", channel.ListenEnabled ? 1 : 0);
                 cmd.Parameters.AddWithValue("$te", channel.TalkEnabled ? 1 : 0);
                 cmd.Parameters.AddWithValue("$lv", HeliVMS.Shared.AudioVolume.Clamp(channel.ListenVolume));
+                cmd.Parameters.AddWithValue(
+                    "$mm",
+                    string.IsNullOrWhiteSpace(channel.MotionMask) ? DBNull.Value : channel.MotionMask.Trim());
             });
 
         if (affected > 0)
@@ -276,6 +293,8 @@ public sealed class ChannelRepository
             // QC_Live 的 CameraVolume：每台各記各的。舊庫經 EnsureAdditiveColumns 補欄後
             // 都是預設 100；這裡仍以防禦式讀法（NULL→100），與欄位 DEFAULT 一致。
             ListenVolume = r.IsDBNull(15) ? 100 : r.GetInt32(15),
+            // §41：移動偵測區域遮罩（NULL＝全幅）；舊庫經 EnsureAdditiveColumns 補欄。
+            MotionMask = r.IsDBNull(16) ? null : r.GetString(16),
         };
     }
 }

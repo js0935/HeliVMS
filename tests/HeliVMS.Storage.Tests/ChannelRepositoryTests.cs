@@ -76,6 +76,30 @@ public sealed class ChannelRepositoryTests : IDisposable
         Assert.Equal(RecordingMode.Event, got.RecordingMode);
     }
 
+    [Fact]
+    public void 移動偵測區域遮罩會存得住且預設沒有遮罩()
+    {
+        var id = _channels.Add("Cam1", "rtsp://10.0.0.5/1");
+        Assert.Null(_channels.Get(id)!.MotionMask);
+
+        // Update 覆寫整列：帶入遮罩要存得住。
+        var channel = _channels.Get(id)!;
+        _channels.Update(new ChannelInfo
+        {
+            Id = id,
+            Name = channel.Name,
+            MainStreamUrl = channel.MainStreamUrl,
+            MotionMask = new string('f', 64),
+        });
+        Assert.Equal(new string('f', 64), _channels.Get(id)!.MotionMask);
+
+        // 獨立寫入（遮罩視窗用）：空白＝清成 NULL（全幅）。
+        _channels.SetMotionMask(id, new string('8', 64));
+        Assert.Equal(new string('8', 64), _channels.Get(id)!.MotionMask);
+        _channels.SetMotionMask(id, "   ");
+        Assert.Null(_channels.Get(id)!.MotionMask);
+    }
+
     /// <summary>
     /// 現場收音（麥克風）開關要存得住、讀得回來，而且預設是關閉。
     /// </summary>
