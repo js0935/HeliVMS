@@ -1470,3 +1470,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 測試 |
 |---|---|
 | `OnFrame` 先算字再比對 `StatusText.Text`、不同才寫 | `播放中狀態列文字沒變就不重寫` |
+
+## 36. 高倍速回放只畫最新影格（2× 與 16× 看起來一樣的修正，事實→設計→守門，2026-12-22）
+
+### 36.1 事實（現場回報）
+
+- 「回放速度倍速為何都不明顯，2× 與 16× 無差別」：`PlaybackSession` 的節流只延後送出、**不丟任何一張**
+  （`PlaybackCapacity16xTests` 明確守住「16× 單路 250 幀一張不少」——那是刻意的契約）。
+- 但 UI 每畫一張主畫面要 `WritePixels` 約 6MB（1080p）＋WPF 繪製，實際能畫的張數約每秒幾十張；
+  舊寫法每一張影格都 `Dispatcher.BeginInvoke`，16× 時 250 張在 0.6 秒內全排進 Dispatcher 佇列，
+  UI 只能照順序一張一張慢慢畫 → **畫完整段要花的牆鐘時間由 UI 決定（約 2×）**，與倍速無關。
+- 結論：問題不在解碼節奏（session 端是對的），在 UI 端「每張都排、每張都畫」。
+
+### 36.2 設計
+
+1. **`HeliVMS.Shared.LatestFrameMailbox<T>`**：解碼執行緒 `Post`（蓋掉未取走的舊影格，回 true＝要排一次 UI 繪製）、
+   UI `Take`（取最新一張）、畫完 `Complete`（回 true＝期間又來新影格，要再排一次）。
+2. **主畫面**：`OnFrame` 只 `Post`；`DrainMainFrames`（UI 執行緒）迴圈 `Take` → `RenderMainFrame`（原
+   `OnFrame` 內的本體原封搬過去）→ `Complete` 必要時再排。舊的「每張 `Dispatcher.BeginInvoke`」移除。
+3. **次畫面**：`Pane.Frames` 信箱＋`QueuePaneFrame`（在 `PlayPane` 的 `FrameDecoded` 訂閱裡）＋
+   `DrainPaneFrames` → `OnPaneFrame`。
+4. **不變的部分**：`PlaybackSession` 一張不丟（`PlaybackCapacity16xTests` 的契約照舊）；時間仍由影格 PTS 決定，
+   跳過的只是「中間那幾張來不及畫的」——倍速真的生效，畫面少一點但走得快；1× 與 2× 在 25fps 來源下
+   牆鐘 25–50fps，UI 畫得完，行為與原本相同。
+5. **文件/測試同步**：既有契約測試（狀態列文字、ShowPlayheadTime、`_rangeStopUtc`、音訊圖示）原本掃
+   `OnFrame` 本體，改掃 `RenderMainFrame`（內容原封搬移）。
+
+### 36.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 連放只排一次繪製、取到最新一張、畫完有新影格才再排 | `連續放入只排一次繪製並取到最新一張`、`畫完沒新影格就不用再排`、`畫完期間又來新影格就要再排一次` |
+| 主畫面與次畫面都走信箱、不再每張 `Dispatcher.BeginInvoke` | `主畫面與次畫面都只畫最新一張影格` |
+| 每張影格本體的既有保證（狀態列、OSD、區間停止、音訊圖示）仍在 `RenderMainFrame` | `播放中狀態列文字沒變就不重寫`、`滑鼠離開時間軸後時間讀數回到播放頭`、`帶子拖拽選取區間可重播與匯出`、`喇叭圖示只在這一段有音訊軌時出現` |
