@@ -3061,7 +3061,13 @@ public partial class PlaybackWindow : Window
             // 狀態列的文字（「播放中（1×）」）在播放期間不變：每張影格都 string.Format＋重寫
             // TextBlock 只是白做工（每秒 25 次字串配置＋排版）。文字有變才寫（§35）；
             // 比的是 TextBlock 目前的字，不是自記的快取——暫停／停止改過狀態列之後才不會被誤判成沒變。
-            var playingText = string.Format(Localizer.T("Playback.Playing"), GetSpeed().ToString("0.##"));
+            // §39：4× 以上是高倍速（§36 只畫最新影格、中間會跳格），狀態列要講清楚，免得操作員
+            // 以為畫面少幾張是故障。金鑰字面寫死（不是三元式組字串）——WpfI18nContractTests 會掃
+            // Localizer.T("…") 的字面金鑰。
+            var speed = GetSpeed();
+            var playingText = speed >= 4
+                ? string.Format(Localizer.T("Playback.PlayingFast"), speed.ToString("0.##"))
+                : string.Format(Localizer.T("Playback.Playing"), speed.ToString("0.##"));
             if (!string.Equals(playingText, StatusText.Text, StringComparison.Ordinal))
             {
                 StatusText.Text = playingText;

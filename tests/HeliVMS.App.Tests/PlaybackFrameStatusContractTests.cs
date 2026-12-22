@@ -9,11 +9,26 @@ public sealed class PlaybackFrameStatusContractTests
     private const string Code = "src/HeliVMS.App/PlaybackWindow.xaml.cs";
 
     [Fact]
+    public void 高倍速播放時狀態列標示只顯示最新畫面()
+    {
+        var frame = SourceContract.BodyOf(SourceContract.Read(Code), "RenderMainFrame");
+
+        Assert.Contains("var speed = GetSpeed();", frame);
+        Assert.Contains("speed >= 4", frame);
+        Assert.Contains("string.Format(Localizer.T(\"Playback.PlayingFast\"), speed.ToString(\"0.##\"))", frame);
+
+        foreach (var lang in HeliVMS.Storage.I18n.Languages)
+        {
+            Assert.NotEqual("Playback.PlayingFast", HeliVMS.Storage.I18n.Get(lang, "Playback.PlayingFast"));
+        }
+    }
+
+    [Fact]
     public void 播放中狀態列文字沒變就不重寫()
     {
         var frame = SourceContract.BodyOf(SourceContract.Read(Code), "RenderMainFrame");
 
-        Assert.Contains("var playingText = string.Format(Localizer.T(\"Playback.Playing\")", frame);
+        Assert.Contains("var playingText = speed >= 4", frame);
         Assert.Contains("if (!string.Equals(playingText, StatusText.Text, StringComparison.Ordinal))", frame);
         Assert.Contains("StatusText.Text = playingText;", frame);
 
