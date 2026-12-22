@@ -36,7 +36,11 @@ public sealed class AgentDetectionContractTests
         var worker = Read(WorkerCode);
 
         Assert.Contains("EventDetectionPlan.ChannelsToWatch(channels)", worker);
-        Assert.Contains("new MotionEventEngine(channel.Id, new AlarmEventRepository(_store), _snapshotsRoot)", worker);
+        // §41：靈敏度與遮罩都從頻道帶進偵測引擎（多行建構，比對關鍵片段）。
+        Assert.Contains("new MotionEventEngine(", worker);
+        Assert.Contains("new AlarmEventRepository(_store),", worker);
+        Assert.Contains("channel.MotionSensitivity,", worker);
+        Assert.Contains("motionMask: HeliVMS.Shared.MotionMask.Parse(channel.MotionMask)", worker);
         Assert.Contains("new RtspClient(url, hwAccel: ReadHwAccel())", worker);
         Assert.Contains("SetDecodeWidthAsync(DecodeWidth)", worker);
     }
