@@ -78,6 +78,9 @@ public partial class PlaybackWindow : Window
     private double _basePos;
     private double _posInside;
 
+    /// <summary>§40：每格 OSD 後面附上「離母鐘多少秒」（設定 <c>playback.debug_drift</c>，預設關）。</summary>
+    private bool _showDriftDebug;
+
     /// <summary>
     /// 最近一次真的畫出影格的 session 版本（0＝還沒畫過）。
     /// </summary>
@@ -473,6 +476,9 @@ public partial class PlaybackWindow : Window
         _keyframes = new SegmentKeyframeRepository(_store);
         InitializeComponent();
         ApplyI18n();
+
+        // §40：每格 OSD 附上落後母鐘秒數的除錯開關（預設關；WritePaneDiagnostics 每 5 秒重讀）。
+        _showDriftDebug = new SettingsRepository(_store).Get(PlaybackDriftLabel.SettingKey) == "1";
 
         // 速度預設 1×。XAML 的 SelectedIndex 在項目還沒建立時可能被忽略，
         // 這裡再設一次才保證是 1×——0.5× 的預設會讓操作員以為「回放怎麼慢慢的」，
@@ -5095,6 +5101,8 @@ public partial class PlaybackWindow : Window
         _paneLogTick = 0;
 
         var now = DateTime.UtcNow;
+        // §40：除錯開關每 5 秒重讀一次（改 app_settings 不必重開回放視窗）。
+        _showDriftDebug = new SettingsRepository(_store).Get(PlaybackDriftLabel.SettingKey) == "1";
         // 預算與容差都沿用這一輪同步算好的那一份：這裡再讀一次設定，只是多一次 SQLite 讀取，
         // 還可能寫出一組與實際判定不同的 tol= 而誤導讀日誌的人。
         var tolerance = ToleranceForBudget(budget);
@@ -5313,6 +5321,12 @@ public partial class PlaybackWindow : Window
         if (pane.Current is { } paneSeg)
         {
             var osdText = OsdText(pane.Channel, paneSeg, pane.PosInside);
+            if (_showDriftDebug)
+            {
+                // §40：除錯開關開著才附上落後母鐘秒數（正＝超前、負＝落後）；關著時字串與原本完全相同。
+                osdText += PlaybackDriftLabel.Format(pane.LastDriftSeconds);
+            }
+
             var sinceLastOsd = DateTime.UtcNow - pane.LastOsdAtUtc;
             if (PlaybackPaneOsd.ShouldUpdate(
                     _panes.Count,
