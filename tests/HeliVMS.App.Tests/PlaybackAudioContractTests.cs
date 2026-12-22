@@ -57,7 +57,7 @@ public sealed class PlaybackAudioContractTests
         Assert.Contains("Visibility.Collapsed", icon);
 
         // 探測結果在解碼執行緒上回來，圖示跟著第一幀出現。
-        Assert.Contains("UpdatePlaybackAudioIcon()", SourceContract.BodyOf(source, "OnFrame"));
+        Assert.Contains("UpdatePlaybackAudioIcon()", SourceContract.BodyOf(source, "RenderMainFrame"));
     }
 
     /// <summary>

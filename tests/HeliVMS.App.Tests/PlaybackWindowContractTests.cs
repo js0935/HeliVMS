@@ -224,14 +224,14 @@ public sealed class PlaybackWindowContractTests
         Assert.Contains("ShowPlayheadTime(", SourceContract.BodyOf(source, "OnBandMouseLeave"));
 
         // 同一個字串原本在三個地方各拼一次，格式一改就會有三處不同調；一律走 ShowPlayheadTime。
-        foreach (var method in new[] { "OnFrame", "OnEnded", "ClearPlaybackHead" })
+        foreach (var method in new[] { "RenderMainFrame", "OnEnded", "ClearPlaybackHead" })
         {
             Assert.Contains($"ShowPlayheadTime(", SourceContract.BodyOf(source, method));
         }
 
         Assert.DoesNotContain(
             "FormatTime(_posInside)} / ",
-            SourceContract.BodyOf(source, "OnFrame"));
+            SourceContract.BodyOf(source, "RenderMainFrame"));
     }
 
     /// <summary>
@@ -1252,7 +1252,7 @@ public sealed class PlaybackWindowContractTests
         Assert.Contains("PlayFrom", replay);
         Assert.Contains("_rangeStopUtc", replay);
 
-        var frame = SourceContract.BodyOf(source, "OnFrame");
+        var frame = SourceContract.BodyOf(source, "RenderMainFrame");
         Assert.Contains("_rangeStopUtc", frame);
 
         var export = SourceContract.BodyOf(source, "OnExportRangeClicked");

@@ -11,7 +11,7 @@ public sealed class PlaybackFrameStatusContractTests
     [Fact]
     public void 播放中狀態列文字沒變就不重寫()
     {
-        var frame = SourceContract.BodyOf(SourceContract.Read(Code), "OnFrame");
+        var frame = SourceContract.BodyOf(SourceContract.Read(Code), "RenderMainFrame");
 
         Assert.Contains("var playingText = string.Format(Localizer.T(\"Playback.Playing\")", frame);
         Assert.Contains("if (!string.Equals(playingText, StatusText.Text, StringComparison.Ordinal))", frame);

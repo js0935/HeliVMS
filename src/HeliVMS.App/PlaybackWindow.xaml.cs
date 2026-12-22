@@ -306,6 +306,9 @@ public partial class PlaybackWindow : Window
         /// <summary>最後一次寫進 OSD 的文字（文字沒變就不重寫，見 <see cref="PlaybackPaneOsd.ShouldUpdate"/>）。</summary>
         public string LastOsdText { get; set; } = string.Empty;
 
+        /// <summary>待畫的最新影格（§36：高倍速時只畫最新的一張，不再每張都排進 Dispatcher）。</summary>
+        public LatestFrameMailbox<PaneFrame> Frames { get; } = new();
+
         /// <summary>最後一張影格到達的時刻（診斷用：這一格還有沒有在更新）。</summary>
         public DateTime LastFrameAtUtc { get; set; }
 
@@ -2999,9 +3002,37 @@ public partial class PlaybackWindow : Window
         return _audio?.StopAsync() ?? Task.CompletedTask;
     }
 
+    /// <summary>主畫面待畫的最新影格（§36：高倍速時只畫最新的一張，不再把每張都排進 Dispatcher）。</summary>
+    private sealed record PendingMainFrame(long Version, SegmentRecord Seg, VideoFrame Frame);
+
+    private readonly LatestFrameMailbox<PendingMainFrame> _mainFrameMailbox = new();
+
     private void OnFrame(long version, SegmentRecord seg, VideoFrame frame)
     {
-        Dispatcher.BeginInvoke(() =>
+        // 解碼執行緒：只放進信箱；真的有排到 UI 繪製才 BeginInvoke（沒排過才排）。
+        if (_mainFrameMailbox.Post(new PendingMainFrame(version, seg, frame)))
+        {
+            Dispatcher.BeginInvoke(DrainMainFrames);
+        }
+    }
+
+    /// <summary>UI 執行緒：每次只畫手上最新的那一張，畫完若期間又來了新影格就再排一次（§36）。</summary>
+    private void DrainMainFrames()
+    {
+        while (_mainFrameMailbox.Take() is { } pending)
+        {
+            RenderMainFrame(pending);
+        }
+
+        if (_mainFrameMailbox.Complete())
+        {
+            Dispatcher.BeginInvoke(DrainMainFrames);
+        }
+    }
+
+    private void RenderMainFrame(PendingMainFrame pending)
+    {
+        var (version, seg, frame) = pending;
         {
             if (version != _sessionVersion || _stopping)
             {
@@ -3063,7 +3094,7 @@ public partial class PlaybackWindow : Window
                 StopPlayback();
                 StatusText.Text = Localizer.T("Playback.Paused");
             }
-        });
+        }
     }
 
     private void OnEnded(long version, SegmentRecord seg, bool completed)
@@ -5194,9 +5225,33 @@ public partial class PlaybackWindow : Window
         var version = ++pane.Version;
         var session = CreateSession(segment);
         pane.Session = session;
-        session.FrameDecoded += (_, frame) => Dispatcher.BeginInvoke(() => OnPaneFrame(pane, version, frame));
+        session.FrameDecoded += (_, frame) =>
+        {
+            // §36：解碼執行緒只放進信箱；沒排過 UI 繪製才 BeginInvoke（高倍速時只畫最新一張）。
+            if (pane.Frames.Post(new PaneFrame(version, frame)))
+            {
+                Dispatcher.BeginInvoke(() => DrainPaneFrames(pane));
+            }
+        };
         session.Ended += (_, args) => Dispatcher.BeginInvoke(() => OnPaneEnded(pane, version, args.Completed));
         _ = session.PlayAsync(offset);
+    }
+
+    /// <summary>次畫面的一張待畫影格（§36）。</summary>
+    private sealed record PaneFrame(long Version, VideoFrame Frame);
+
+    /// <summary>UI 執行緒：每次只畫這一格手上最新的那一張，畫完若期間又來了新影格就再排一次（§36）。</summary>
+    private void DrainPaneFrames(Pane pane)
+    {
+        while (pane.Frames.Take() is { } pending)
+        {
+            OnPaneFrame(pane, pending.Version, pending.Frame);
+        }
+
+        if (pane.Frames.Complete())
+        {
+            Dispatcher.BeginInvoke(() => DrainPaneFrames(pane));
+        }
     }
 
     private void OnPaneFrame(Pane pane, long version, VideoFrame frame)
