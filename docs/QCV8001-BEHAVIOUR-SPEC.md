@@ -1394,3 +1394,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 沒設定／讀不懂／超範圍一律回 10 秒；合法值原樣採用；Ctrl／Shift 固定 | `沒設定或讀不懂一律回預設十秒`、`合法值原樣採用且Ctrl與Shift固定` |
 | 方向鍵依設定切換、Ctrl／Shift 走固定常數、不再寫死 -10 | `回放方向鍵步進依設定切換且Ctrl與Shift固定` |
 | 設定中心有下拉寫 `playback.step_seconds`、三語 | `設定中心可設回放方向鍵步進`、`回放步進三語字串齊備` |
+
+## 33. 次畫面 OSD 更新節拍（多路回放「只有第一路秒數順」修正，事實→設計→守門，2026-12-22）
+
+### 33.1 事實（現場回報）
+
+- 「多路回放時只有第一路秒數是順暢的」：主畫面（焦點）的 OSD 每張影格都更新
+  （`OnFrame` → `ShowPlayheadTime`），次畫面（`OnPaneFrame`）的 OSD 卻被
+  `PaneOsdInterval`（250ms）節流，而且 OSD 文字是 `HH:mm:ss:fff`（含毫秒，與主畫面同一格式）——
+  節流後毫秒位一次跳 250ms 以上，看起來就是「一格一格跳」；2–4 格最常用的比對版面也一樣被節流。
+
+### 33.2 設計
+
+1. **依格數分級。** `HeliVMS.Shared.PlaybackPaneOsd`：`SmoothMaxPanes = 4`、
+   `ThrottleInterval = 250ms`、`IntervalFor(paneCount)`（≤4 格回 `TimeSpan.Zero`＝每張影格都可更新，
+   與主畫面同節奏；>4 格回 250ms）、`ShouldUpdate(paneCount, sinceLastUpdate, textChanged)`。
+2. **文字沒變就不寫。** `Pane` 新增 `LastOsdText`；`OnPaneFrame` 算出的文字和上次相同就不寫
+   （暫停、重複影格時零重排）。
+3. **分級的理由**：2–4 格只有 2–4 個 TextBlock，每張影格更新付得起；9 格以上每格每秒幾十次
+   重排是白工（原本 250ms 節流的立意不變）。與 `PlaybackWallBudget` 的分級對齊（≤4 格不限 fps）。
+4. **移除 `PaneOsdInterval` 常數**（改由 `PlaybackPaneOsd` 單一來源）；`WallMirrorWindow` 的註解
+   同步改指 `PlaybackPaneOsd`。
+
+### 33.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| ≤4 格每張影格都更新；>4 格 250ms 節流；文字沒變不寫 | `四格以內每張影格都更新`、`九格以上維持兩百五十毫秒節流`、`文字沒變就不寫` |
+| `OnPaneFrame` 走 `PlaybackPaneOsd.ShouldUpdate`、不再寫死節流 | `次畫面OSD更新依格數分級且文字沒變不寫` |
