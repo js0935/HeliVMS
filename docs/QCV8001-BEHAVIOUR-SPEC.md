@@ -1422,3 +1422,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | ≤4 格每張影格都更新；>4 格 250ms 節流；文字沒變不寫 | `四格以內每張影格都更新`、`九格以上維持兩百五十毫秒節流`、`文字沒變就不寫` |
 | `OnPaneFrame` 走 `PlaybackPaneOsd.ShouldUpdate`、不再寫死節流 | `次畫面OSD更新依格數分級且文字沒變不寫` |
+
+## 34. 回放對時只在真的要等待時才設等待（事實→設計→守門，2026-12-22）
+
+### 34.1 事實
+
+- `SyncPanes`（同步計時器每 150ms）對每一格、`ApplyMainHold` 對主畫面都呼叫
+  `session.HoldUntil(now + AlignmentHold(...))`——**即使 `AlignmentHold` 回 0 也照樣呼叫**。
+- `PlaybackSession.StreamFramesAsync` 的迴圈把 `_holdUntilUtcTicks != 0` 當成「正在等待」：
+  `holdUntil <= now` 時走「解凍」分支，除了清 0 還會 **`scheduledMs = sw.Elapsed`（重設節奏錨點）**。
+- 於是每一格（含主畫面）每秒被重設節奏錨點約 6.7 次：排定時刻不再累加，等於一直把節奏歸零，
+  多路比對時畫面會微微頓（與 §33 的 OSD 節拍是兩件事）。
+
+### 34.2 設計
+
+1. **只有 `hold > TimeSpan.Zero` 才呼叫 `HoldUntil(now + hold)`**；`hold` 為 0 時呼叫
+   `ReleaseHold()`（把 `_holdUntilUtcTicks` 清 0，解碼迴圈不會進「解凍 → 重設錨點」那一段）。
+2. `SyncPanes` 與 `ApplyMainHold` 兩處同一個改法（主畫面與次畫面共用同一條對時規則）。
+3. 行為不變的部分：`pane.HoldSeconds` 仍記下實際等待秒數（診斷列用）；真的超前時照舊
+   設等待、解凍時重設錨點（那是對的：等待期間累積的排程落後不該在解凍瞬間補送）。
+
+### 34.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| `SyncPanes` 與 `ApplyMainHold` 都只在 `hold > 0` 時設等待、否則 `ReleaseHold` | `對時只在真的要等待時才設等待` |
