@@ -161,6 +161,13 @@
                                                  Width="320" Margin="8,0,0,0" Foreground="Black" ToolTip=""/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock x:Name="RulesSimpleNotifyToLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                        <TextBox x:Name="RulesSimpleNotifyToBox" AutomationProperties.AutomationId="RulesSimpleNotifyToBox"
+                                                 Width="320" Margin="8,0,0,0" Foreground="Black" ToolTip=""/>
+                                        <TextBlock x:Name="RulesSimpleNotifyToHintText" Text="" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <CheckBox x:Name="RulesSimpleResetCheck" Content="" Foreground="White" VerticalAlignment="Center" ToolTip=""/>
                                         <TextBox x:Name="RulesSimpleResetValueBox" AutomationProperties.AutomationId="RulesSimpleResetValueBox"
                                                  Width="52" Margin="8,0,0,0" Text="5" Foreground="Black" ToolTip=""/>

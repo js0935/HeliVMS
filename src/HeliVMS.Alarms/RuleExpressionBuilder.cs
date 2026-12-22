@@ -332,6 +332,59 @@ public static class RuleExpressionBuilder
         }
     }
 
+    /// <summary>
+    /// 在既有的動作 JSON 上掛（或換掉）通知收件者覆寫（§43）；<paramref name="notifyTo"/>
+    /// 空白＝原樣回傳（沿用全域 <c>notify.smtp.to</c>）。
+    /// </summary>
+    /// <remarks>
+    /// 與 <see cref="WithSopGroup"/> 同一個做法：簡易表單先以 <see cref="BuildActions"/> 組出
+    /// 既有欄位再補這一格，既有呼叫端不必改簽章；壞 JSON 原樣退回。
+    /// </remarks>
+    public static string WithNotifyTo(string? actionsJson, string? notifyTo)
+    {
+        var normalized = NormalizeNotifyTo(notifyTo);
+        if (normalized is null)
+        {
+            return actionsJson ?? string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(actionsJson))
+        {
+            return new RuleActions(NotifyTo: normalized).ToJson();
+        }
+
+        try
+        {
+            var actions = JsonSerializer.Deserialize<RuleActions>(actionsJson, RuleJson.Options);
+            return actions is null
+                ? new RuleActions(NotifyTo: normalized).ToJson()
+                : (actions with { NotifyTo = normalized }).ToJson();
+        }
+        catch (JsonException)
+        {
+            return actionsJson;
+        }
+    }
+
+    /// <summary>
+    /// 收件者覆寫正規化（§43）：逗號／分號分隔的 email，去空白、去空項、去重（不分大小寫），
+    /// 用逗號接回去；全空回 <c>null</c>（＝不覆寫）。
+    /// </summary>
+    public static string? NormalizeNotifyTo(string? notifyTo)
+    {
+        if (string.IsNullOrWhiteSpace(notifyTo))
+        {
+            return null;
+        }
+
+        var list = notifyTo
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(t => t.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return list.Count == 0 ? null : string.Join(",", list);
+    }
+
     /// <summary>嚴重度正規化：未列的值視為未指定（避免把亂字串寫進通知）。</summary>
     public static string? NormalizeSeverity(string? severity) =>
         severity is not null && RuleSeverity.All.Contains(severity.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -614,6 +667,25 @@ public static class RuleExpressionBuilder
         }
     }
 
+    /// <summary>動作 JSON 解回通知收件者覆寫（notifyTo）；沒有或壞 JSON 回 null（＝沿用全域）。</summary>
+    public static string? TryParseNotifyTo(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            var actions = JsonSerializer.Deserialize<RuleActions>(json, RuleJson.Options);
+            return NormalizeNotifyTo(actions?.NotifyTo);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>動作 JSON 解回表單值（severity／tag／notify／comment）；空字串或解析失敗＝預設值。</summary>
     public static (string? Severity, string? Tag, bool Notify, string? Comment) TryParseActions(string? json)
     {
@@ -843,6 +915,11 @@ public static class RuleExpressionBuilder
         if (actions.SopGroupId is > 0)
         {
             parts.Add($"sop=#{actions.SopGroupId}");
+        }
+
+        if (NormalizeNotifyTo(actions.NotifyTo) is { } notifyTo)
+        {
+            parts.Add($"notifyTo={notifyTo}");
         }
 
         return string.Join(" ", parts);

@@ -3798,6 +3798,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
                     StartUtc = record.StartUtc,
                     SnapshotPath = record.SnapshotPath ?? ruleSnapshot,
                     Detail = detail,
+                    // §43：規則可覆寫通知收件者（null＝沿用全域 notify.smtp.to）。
+                    NotifyTo = RuleExpressionBuilder.NormalizeNotifyTo(actions.NotifyTo),
                 });
             }
         }

@@ -84,7 +84,8 @@ public sealed record RuleActions(
     [property: JsonPropertyName("doSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DoSeconds = 0,
     [property: JsonPropertyName("snapshot")] bool? Snapshot = null,
     [property: JsonPropertyName("doMode")] string? DoMode = null,
-    [property: JsonPropertyName("sop")] long? SopGroupId = null)
+    [property: JsonPropertyName("sop")] long? SopGroupId = null,
+    [property: JsonPropertyName("notifyTo")] string? NotifyTo = null)
 {
     public const string DoModePulse = "pulse";
 

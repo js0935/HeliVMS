@@ -22,8 +22,14 @@ public sealed class SmtpNotifier
         if (!cfg.SmtpEnabled ||
             string.IsNullOrWhiteSpace(cfg.SmtpHost) ||
             string.IsNullOrWhiteSpace(cfg.SmtpFrom) ||
-            cfg.SmtpTo.Count == 0 ||
             records.Count == 0)
+        {
+            return false;
+        }
+
+        // §43：事件規則可覆寫收件者（AlarmEventRecord.NotifyTo）；沒有覆寫就沿用全域 notify.smtp.to。
+        var recipients = ResolveRecipients(cfg, records);
+        if (recipients.Count == 0)
         {
             return false;
         }
@@ -71,7 +77,7 @@ public sealed class SmtpNotifier
 
             using var msg = new MailMessage(
                 cfg.SmtpFrom,
-                string.Join(",", cfg.SmtpTo),
+                string.Join(",", recipients),
                 subject,
                 body.ToString());
 
@@ -145,5 +151,27 @@ public sealed class SmtpNotifier
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// 收件者（§43）：有任何一筆事件帶 <see cref="AlarmEventRecord.NotifyTo"/>（事件規則覆寫）
+    /// 就只寄那些；都沒帶就沿用全域 <c>cfg.SmtpTo</c>。覆寫是逗號（或分號）分隔的 email，
+    /// 空白略過、重複去除（不分大小寫）。
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveRecipients(
+        NotificationSettings cfg,
+        IReadOnlyList<AlarmEventRecord> records)
+    {
+        ArgumentNullException.ThrowIfNull(cfg);
+        ArgumentNullException.ThrowIfNull(records);
+
+        var overrides = records
+            .Select(r => r.NotifyTo)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .SelectMany(t => t!.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(t => t.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return overrides.Count > 0 ? overrides : cfg.SmtpTo;
     }
 }

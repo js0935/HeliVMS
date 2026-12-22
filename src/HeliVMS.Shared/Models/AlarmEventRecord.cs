@@ -18,6 +18,12 @@ public sealed class AlarmEventRecord
     /// <summary>詳細資料（如影像變動比例）。</summary>
     public string? Detail { get; init; }
 
+    /// <summary>
+    /// 事件規則覆寫的通知收件者（§43，逗號分隔的 email）；<c>null</c>＝沿用全域
+    /// <c>notify.smtp.to</c>。不進資料庫（只是通知平面當下的路由資訊）。
+    /// </summary>
+    public string? NotifyTo { get; init; }
+
     public bool Acknowledged { get; init; }
 
     /// <summary>處置狀態（M38）：pending / acknowledged / actioned / false_alarm。</summary>

@@ -209,6 +209,9 @@ public partial class RulesWindow : Window
         RulesSimpleAddConditionButton.Content = Localizer.T("Rules.SimpleAddCondition");
         RulesSimpleCommentLabel.Text = Localizer.T("Rules.SimpleComment");
         RulesSimpleCommentBox.ToolTip = Localizer.T("Rules.SimpleCommentTip");
+        RulesSimpleNotifyToLabel.Text = Localizer.T("Rules.SimpleNotifyToLabel");
+        RulesSimpleNotifyToBox.ToolTip = Localizer.T("Rules.SimpleNotifyToTip");
+        RulesSimpleNotifyToHintText.Text = Localizer.T("Rules.SimpleNotifyToHint");
         RulesSimpleSeverityHintText.Text = Localizer.T("Rules.SimpleSeverityHint");
         RulesSimpleWeekCheck.Content = Localizer.T("Rules.SimpleWeekSchedule");
         RulesSimpleWeekCheck.ToolTip = Localizer.T("Rules.SimpleWeekHint");
@@ -912,6 +915,7 @@ public partial class RulesWindow : Window
             RulesSimpleTagBox.Text = tag ?? string.Empty;
             RulesSimpleNotifyCheck.IsChecked = notify;
             RulesSimpleCommentBox.Text = comment ?? string.Empty;
+            RulesSimpleNotifyToBox.Text = RuleExpressionBuilder.TryParseNotifyTo(rule.ActionsJson) ?? string.Empty;
             SetSimpleReset(RuleExpressionBuilder.TryParseReset(rule.ActionsJson));
             var doAction = RuleExpressionBuilder.TryParseDoAction(rule.ActionsJson);
             SelectComboByTag(RulesSimpleDoCombo, doAction?.PortId);
@@ -931,6 +935,7 @@ public partial class RulesWindow : Window
             RulesSimpleSnapshotCheck.IsChecked = false;
             SelectComboByTag(RulesSimpleSopCombo, null);
             RulesSimpleCommentBox.Clear();
+            RulesSimpleNotifyToBox.Clear();
             _simpleMode = false;
             RulesModeCombo.SelectedItem = RulesModeAdvanced;
             RulesExprBox.Text = rule.ExpressionJson;
@@ -1031,6 +1036,7 @@ public partial class RulesWindow : Window
                     RulesSimpleSnapshotCheck.IsChecked == true,
                     doFollow);
                 actions = RuleExpressionBuilder.WithSopGroup(actions, sopGroupId);
+                actions = RuleExpressionBuilder.WithNotifyTo(actions, RulesSimpleNotifyToBox.Text);
             }
             else
             {
@@ -1069,6 +1075,7 @@ public partial class RulesWindow : Window
             RulesExprBox.Clear();
             RulesActionsBox.Clear();
             RulesSimpleCommentBox.Clear();
+            RulesSimpleNotifyToBox.Clear();
             ClearExtraConditions();
             SetWeekSchedule(null);
             SetSimpleReset(null);
