@@ -144,6 +144,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **移動偵測區域遮罩（規格 §41，VMD 16×16）** | 2026-12-23 | **事實**：`FrameDifferenceMotionDetector` 只看全幅；且 `channels.motion_sensitivity` 從未傳進 `MotionEventEngine`（桌面與 Agent 都是預設 0.5）。**設計**：`HeliVMS.Shared.MotionMask`（64 hex、MSB 先、壞字回 null＝全幅）；偵測器 `(sensitivity, mask)` 比例＝遮罩內變動／遮罩內格數、全關回 0、無遮罩與原本相同；`MotionEventEngine` optional `motionMask`；`ChannelSession` 新增 optional `motionSensitivity`／`motionMask`，`ChannelManager` 與 Agent `DetectionWorker` 都傳頻道值；`channels.motion_mask`（EnsureColumn）＋`ChannelInfo.MotionMask`＋`ChannelRepository.Update`／`SetMotionMask`；頻道編輯「偵測區域…」→ `MotionMaskWindow`（16×16 網格、點切換／拖曳塗亮／全選全清／儲存寫回）；三語 8 鍵。**守門**：`MotionMaskTests`（3）、`MotionMaskDetectionTests`（3）、`移動偵測區域遮罩會存得住且預設沒有遮罩`、`MotionMaskContractTests`（3）；突變：偵測器不跳過遮罩外格 → 紅（已還原）。 |
 | **回放落後母鐘秒數除錯開關（規格 §40）** | 2026-12-23 | **事實**：落後母鐘只有 5 秒一行的 `helivms-playback.log`，畫面上看不到。**設計**：`HeliVMS.Shared.PlaybackDriftLabel`（`SettingKey = "playback.debug_drift"`、`Format`：` Δ+0.42s`／` Δ-1.05s`／` Δ0.00s`）；`PlaybackWindow` 建構讀一次＋`WritePaneDiagnostics` 每 5 秒重讀；`OnPaneFrame` 開關開著才附上（關著與原本完全相同）。**守門**：`PlaybackDriftLabelTests`、`PlaybackDriftDebugContractTests`（突變：`if (_showDriftDebug)` 改 `if (false && _showDriftDebug)` → 紅，已還原）。 |
 | **高倍速跳格透明化（規格 §39，§36 後續）** | 2026-12-23 | **事實**：§36 高倍速只畫最新影格（會跳格），狀態列仍只寫「播放中（16×）」。**設計**：`RenderMainFrame` 的狀態列文字倍速 ≥ 4 改用 `Playback.PlayingFast`（「播放中（16×，高倍速只顯示最新畫面）」），其餘 `Playback.Playing`（§35 文字沒變不重寫不變）；金鑰字面寫死避免 i18n 掃描誤報；三語。**守門**：`PlaybackFrameStatusContractTests.高倍速播放時狀態列標示只顯示最新畫面`（突變：`PlayingFast` 改回 `Playing` → 紅，已還原）。 |
 | **鏡像牆每面桌布設定 UI（規格 §38，§27 後續）** | 2026-12-23 | **事實**：§27 的覆寫鍵 `wall.wallpaper.<index>` 只能在 `app_settings` 手改。**設計**：設定中心 `MirrorWallpaperPanel` 動態 4 列（`MirrorWallpaperRows = 4`；標籤「鏡像牆 N」＋路徑欄＋選擇＋清除，沿用桌布按鈕文案）；`OnMirrorWallpaperChanged` 寫 `WallWallpaper.MirrorKey(index)` → `NotifyWallWallpaperChanged()`（主視窗 `ApplyWallWallpaper()` 一併套鏡像牆）；`SaveWallWallpaper` 改走同一通知；三語 `Settings.MirrorWallpaperRow`。**守門**：`WallWallpaperContractTests.鏡像牆每面桌布可在設定中心設定`；突變：`MirrorWallpaperRows` 改 0 → 紅（已還原）。 |
@@ -372,7 +373,7 @@
 | A | ~~**回放時間軸事件刻度跟隨類型過濾**（§22 後續）~~ ✅ 2026-12-22（§37） | 已補：`RenderMarkers` 依 `PlaybackEventFilter.Matches` 跳過不符類型；`OnEventTypeFilterChanged` 之後呼叫 `RenderBlocks()` 重畫時間軸 | — |
 | B | ~~**鏡像牆每面桌布設定 UI**（§27 後續）~~ ✅ 2026-12-23（§38） | 已補：設定中心 `MirrorWallpaperPanel` 動態 4 列（標籤＋路徑＋選擇＋清除），寫 `wall.wallpaper.<i>` 並立刻通知主視窗重套 | — |
 | C | ~~**高倍速跳格透明化**（§36 後續）~~ ✅ 2026-12-23（§39） | 已補：倍速 ≥ 4 時狀態列改用 `Playback.PlayingFast`（「播放中（16×，高倍速只顯示最新畫面）」）＋三語 | — |
-| D | **移動偵測區域遮罩（VMD 16×16 網格）** | `FrameDifferenceMotionDetector` 對全幅 16×16 網格判定，沒有「只看某幾格」的遮罩；QCV8001 的 VMD 有偵測區域 | 無（要 UI 網格） |
+| D | ~~**移動偵測區域遮罩（VMD 16×16 網格）**~~ ✅ 2026-12-23（§41） | 已補：`MotionMask`（64 hex 16×16）＋`FrameDifferenceMotionDetector` 遮罩＋`channels.motion_mask`＋`MotionMaskWindow` 網格 UI；順帶修「`motion_sensitivity` 沒傳進偵測引擎」（桌面與 Agent 都接上） | — |
 | E | **排程匯出**（定時自動匯出某頻道某區間） | 排程任務（`MaintenanceTaskKind`）只有重開機／定時截圖／重連攝影機；匯出中心要人工按 | 無 |
 | F | **事件規則可覆寫通知收件者（SMTP to）** | 通知平面用全域 `notify.smtp.*` 的收件者；事件規則不能指定「這條寄給誰」 | 無 |
 | G | ~~**回放每格 OSD 顯示落後母鐘秒數（除錯開關）**~~ ✅ 2026-12-23（§40） | 已補：`playback.debug_drift`＝1 時每格 OSD 附上 `PlaybackDriftLabel.Format(LastDriftSeconds)`；預設關、每 5 秒重讀 | — |
@@ -386,7 +387,7 @@
 | 6-2 | ~~**B：鏡像牆每面桌布 UI**~~ ✅ 2026-12-23（§38） | 已做：`MirrorWallpaperPanel` 動態 4 列＋`RebuildMirrorWallpaperRows`／`OnMirrorWallpaperChanged`／`NotifyWallWallpaperChanged`；`鏡像牆每面桌布可在設定中心設定`（突變驗證過） | — | 已完成 |
 | 6-3 | ~~**C：高倍速跳格透明化**~~ ✅ 2026-12-23（§39） | 已做：倍速 ≥ 4 狀態列改用 `Playback.PlayingFast`＋三語；`高倍速播放時狀態列標示只顯示最新畫面`（突變驗證過） | — | 已完成 |
 | 6-4 | ~~**G：回放落後母鐘秒數（除錯開關）**~~ ✅ 2026-12-23（§40） | 已做：`PlaybackDriftLabel`＋`playback.debug_drift`＋`OnPaneFrame` 條件附加＋`WritePaneDiagnostics` 重讀；`PlaybackDriftLabelTests` 1 條、`PlaybackDriftDebugContractTests` 1 條（突變驗證過） | — | 已完成 |
-| 6-5 | **D：移動偵測區域遮罩** | 需要新的資料欄（`channels.motion_mask`）＋網格 UI＋桌面與 Agent 兩邊套用，是本批最大的一項 | 中 | 遮罩外的變動不觸發事件；全開＝與現在完全相同；Agent 偵測同樣套用 |
+| 6-5 | ~~**D：移動偵測區域遮罩**~~ ✅ 2026-12-23（§41） | 已做：`MotionMask`＋偵測器遮罩＋`channels.motion_mask`＋`MotionMaskWindow`＋靈敏度接線；`MotionMaskTests` 3 條、`MotionMaskDetectionTests` 3 條、`移動偵測區域遮罩會存得住且預設沒有遮罩`、`MotionMaskContractTests` 3 條（突變驗證過） | — | 已完成 |
 | 6-6 | **E：排程匯出** | 新的排程任務種類＋匯出中心佇列接線 | 中 | 到點自動建立匯出工作、可在匯出中心看到與取消 |
 | 6-7 | **F：事件規則覆寫通知收件者** | 動通知平面與規則動作 JSON（新增可空欄位） | 中 | 規則有設收件者時只寄那些人；沒設＝沿用全域 |
 | 6-8 | **H：牆上每格顯示碼流** | 純視覺、可選 | 低 | 每格角落顯示「主／次」標記，三語 |

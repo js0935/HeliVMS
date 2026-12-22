@@ -1598,3 +1598,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 後綴格式（正負號、兩位小數、非有限值） | `落後秒數格式化成帶正負號的後綴` |
 | 開關讀取、`OnPaneFrame` 條件附加、診斷迴圈重讀 | `除錯開關開著時每格OSD附上落後母鐘秒數` |
+
+## 41. 移動偵測區域遮罩（VMD 16×16 網格，事實→設計→守門，2026-12-23）
+
+### 41.1 事實
+
+- `FrameDifferenceMotionDetector` 對整幅 16×16 網格判定（變動格數／總格數 ≥ 靈敏度）；
+  沒有「只看某幾格」的遮罩（QCV8001 的 VMD 有偵測區域）。
+- 查證時另外發現：`channels.motion_sensitivity` 有存也有編輯 UI，但桌面
+  （`ChannelSession`）與 Agent（`DetectionWorker`）建立 `MotionEventEngine` 時都**沒有把
+  靈敏度傳進去**（永遠用預設 0.5）——設定改了等於沒改。本節一併修掉。
+
+### 41.2 設計
+
+1. **格式與解析（Shared）。** `HeliVMS.Shared.MotionMask`：16×16＝256 格、64 個 hex 字元
+   （MSB 先、逐格：第 i 格是 `hex[i/4]` 的 `3-(i%4)` 位）；`AllOn`（64 個 `f`）、`Parse`
+   （空白／長度不對／非 hex 一律回 `null`＝全幅）、`Format`、`IsAllOn`、`CountOn`。
+2. **偵測器。** `FrameDifferenceMotionDetector(sensitivity, mask)`：比例＝遮罩內變動格數 ÷
+   遮罩內格數；遮罩全關＝沒有偵測區域（回 0，但前幀照樣更新）；`mask == null` 時與原本
+   逐位相同（變動格數 ÷ 256）。
+3. **引擎與接線。** `MotionEventEngine(..., bool[]? motionMask = null)`；
+   `ChannelSession` 新增 optional 參數 `motionSensitivity = 0.5, motionMask = null` 並傳給引擎；
+   `ChannelManager` 傳 `ch.MotionSensitivity`／`ch.MotionMask`；Agent `DetectionWorker` 同樣傳。
+4. **儲存。** `channels.motion_mask TEXT`（`EnsureAdditiveColumns` 無條件補欄）、
+   `ChannelInfo.MotionMask`、`ChannelRepository` 讀寫（`Update` 整列帶入、`SetMotionMask` 獨立寫；
+   空白＝NULL）。所有 `new ChannelInfo` 的整列覆寫（改名／格位／編輯套用）都原值帶回遮罩。
+5. **UI。** 頻道編輯加「偵測區域…」按鈕（`ChannelEditMaskButton`）→ `MotionMaskWindow`
+   （16×16 網格：亮格納入偵測、暗格忽略；點一格切換、按住拖曳塗亮；全選／全清／儲存／取消）；
+   儲存寫 `SetMotionMask`（全亮＝NULL＝全幅）。三語 8 鍵。
+
+### 41.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| hex 格式往返、第一格是首位 MSB、空白／壞字回 null | `全開與全關可往返且全開字串是64個f`、`第一格是第一個hex的最高位且可往返`、`空白或壞字回null代表全幅` |
+| 遮罩外變動不算、遮罩內照比例、全關＝無區域、無遮罩與原本相同 | `遮罩外的變動不算而遮罩內才算`、`遮罩全關等於沒有偵測區域`、`沒有遮罩時比例與原本相同` |
+| 頻道遮罩可存回（Update／SetMotionMask、空白清 NULL） | `移動偵測區域遮罩會存得住且預設沒有遮罩` |
+| 桌面與 Agent 都套靈敏度與遮罩；UI 開窗與寫回 | `桌面與服務的偵測引擎都套用靈敏度與遮罩`、`頻道編輯可開遮罩視窗且儲存會寫回頻道`、`移動偵測遮罩三語字串齊備` |
