@@ -1635,3 +1635,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 遮罩外變動不算、遮罩內照比例、全關＝無區域、無遮罩與原本相同 | `遮罩外的變動不算而遮罩內才算`、`遮罩全關等於沒有偵測區域`、`沒有遮罩時比例與原本相同` |
 | 頻道遮罩可存回（Update／SetMotionMask、空白清 NULL） | `移動偵測區域遮罩會存得住且預設沒有遮罩` |
 | 桌面與 Agent 都套靈敏度與遮罩；UI 開窗與寫回 | `桌面與服務的偵測引擎都套用靈敏度與遮罩`、`頻道編輯可開遮罩視窗且儲存會寫回頻道`、`移動偵測遮罩三語字串齊備` |
+
+## 42. 排程匯出（事實→設計→守門，2026-12-23）
+
+### 42.1 事實
+
+- 排程任務（`MaintenanceTaskKind`）只有重開機／定時截圖／重連攝影機／重新啟動程式；
+  `ExportJobRepository.Enqueue(channelId, stream, fromUtc, toUtc)` 與匯出中心佇列早已存在，
+  但只能人工按。
+
+### 42.2 設計
+
+1. **新種類 `MaintenanceTaskKind.Export`**（「排程匯出」）：到點把「上次執行到現在」之間的錄影
+   排進匯出中心佇列（`main` 碼流）。
+2. **範圍（純函式）。** `MaintenanceTaskPlanner.ExportRange(lastRunUtc, nowUtc)`：
+   上次執行 → 現在；最多回看 `ExportMaxWindow = 24 小時`（停用很久再啟用不該一次排好幾週）；
+   沒有上次、上次在未來、範圍為空 → `null`（這次不排）。
+3. **目標頻道必填。** 任務的 `channel_id` 沒填就不動作（結果記 `export skipped: no channel`）——
+   一筆匯出工作是一個頻道，全部頻道會變 N 筆同時跑，操作員也分不清哪一筆是哪台。
+4. **宿主。** `MaintenanceTaskHost.RunTaskAsync` 加 `case Export → RunExport(task)`（先記後跑照舊）：
+   `ExportJobRepository.Enqueue(channelId, "main", from, to)` → 結果 `queued export #id`、
+   稽核 `task.export`（含頻道、工作編號、起迄）、`Activity` 一行提示。
+5. **UI。** 規則視窗任務種類下拉加 `TaskKindExportItem`（`Tasks.KindExport`，三語），
+   編輯回填與新增解析都補上 `Export`。
+
+### 42.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 範圍＝上次執行到現在、最多 24 小時、無效回 null | `排程匯出的範圍是上次執行到現在且最多回看一天` |
+| 到點呼叫匯出中心 Enqueue、頻道必填、稽核 task.export | `排程匯出到點會把上次執行到現在的區間排進匯出中心` |
+| 下拉有排程匯出、三語齊備 | `規則視窗任務種類下拉有排程匯出` |
