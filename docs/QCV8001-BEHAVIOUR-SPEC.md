@@ -1574,3 +1574,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 測試 |
 |---|---|
 | 倍速 ≥ 4 走 `Playback.PlayingFast`、三語齊備；狀態列文字沒變仍不重寫 | `高倍速播放時狀態列標示只顯示最新畫面`、`播放中狀態列文字沒變就不重寫` |
+
+## 40. 回放落後母鐘秒數（除錯開關，事實→設計→守門，2026-12-23）
+
+### 40.1 事實
+
+- 現場回報「多路回放不順」時，唯一線索是 `%TEMP%\helivms-playback.log` 每 5 秒一行的
+  `drift=`（`WritePaneDiagnostics`）；畫面上看不到哪一格落後多少。
+
+### 40.2 設計（預設關，不影響正常畫面）
+
+1. 設定鍵 `playback.debug_drift`（`1`＝開，其餘＝關）；`PlaybackWindow` 建構時讀一次，
+   `WritePaneDiagnostics`（每 5 秒）再重讀——改 `app_settings` 不必重開視窗。
+2. `HeliVMS.Shared.PlaybackDriftLabel.Format(seconds)`：` Δ+0.42s`／` Δ-1.05s`／` Δ0.00s`
+   （正＝超前母鐘、負＝落後；非有限值當 0）。
+3. `OnPaneFrame` 的 OSD 文字在開關開著時附上 `PlaybackDriftLabel.Format(pane.LastDriftSeconds)`
+   （`LastDriftSeconds` 是 `SyncPanes` 每輪算的 `paneUtc − target`）；關著時字串與原本完全相同
+   （§33 的文字比對不受影響）。
+
+### 40.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 後綴格式（正負號、兩位小數、非有限值） | `落後秒數格式化成帶正負號的後綴` |
+| 開關讀取、`OnPaneFrame` 條件附加、診斷迴圈重讀 | `除錯開關開著時每格OSD附上落後母鐘秒數` |

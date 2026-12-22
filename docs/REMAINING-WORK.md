@@ -144,6 +144,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **回放落後母鐘秒數除錯開關（規格 §40）** | 2026-12-23 | **事實**：落後母鐘只有 5 秒一行的 `helivms-playback.log`，畫面上看不到。**設計**：`HeliVMS.Shared.PlaybackDriftLabel`（`SettingKey = "playback.debug_drift"`、`Format`：` Δ+0.42s`／` Δ-1.05s`／` Δ0.00s`）；`PlaybackWindow` 建構讀一次＋`WritePaneDiagnostics` 每 5 秒重讀；`OnPaneFrame` 開關開著才附上（關著與原本完全相同）。**守門**：`PlaybackDriftLabelTests`、`PlaybackDriftDebugContractTests`（突變：`if (_showDriftDebug)` 改 `if (false && _showDriftDebug)` → 紅，已還原）。 |
 | **高倍速跳格透明化（規格 §39，§36 後續）** | 2026-12-23 | **事實**：§36 高倍速只畫最新影格（會跳格），狀態列仍只寫「播放中（16×）」。**設計**：`RenderMainFrame` 的狀態列文字倍速 ≥ 4 改用 `Playback.PlayingFast`（「播放中（16×，高倍速只顯示最新畫面）」），其餘 `Playback.Playing`（§35 文字沒變不重寫不變）；金鑰字面寫死避免 i18n 掃描誤報；三語。**守門**：`PlaybackFrameStatusContractTests.高倍速播放時狀態列標示只顯示最新畫面`（突變：`PlayingFast` 改回 `Playing` → 紅，已還原）。 |
 | **鏡像牆每面桌布設定 UI（規格 §38，§27 後續）** | 2026-12-23 | **事實**：§27 的覆寫鍵 `wall.wallpaper.<index>` 只能在 `app_settings` 手改。**設計**：設定中心 `MirrorWallpaperPanel` 動態 4 列（`MirrorWallpaperRows = 4`；標籤「鏡像牆 N」＋路徑欄＋選擇＋清除，沿用桌布按鈕文案）；`OnMirrorWallpaperChanged` 寫 `WallWallpaper.MirrorKey(index)` → `NotifyWallWallpaperChanged()`（主視窗 `ApplyWallWallpaper()` 一併套鏡像牆）；`SaveWallWallpaper` 改走同一通知；三語 `Settings.MirrorWallpaperRow`。**守門**：`WallWallpaperContractTests.鏡像牆每面桌布可在設定中心設定`；突變：`MirrorWallpaperRows` 改 0 → 紅（已還原）。 |
 | **時間軸事件刻度跟隨類型過濾（規格 §37，§22 後續）** | 2026-12-22 | **事實**：§22 的事件類型過濾只作用在事件清單與 N／P 跳事件；時間軸刻度（`RenderMarkers`）仍畫全部類型。**設計**：`RenderMarkers` 先問 `PlaybackEventFilter.Matches(_eventTypeFilter, marker.Kind)` 不符就跳過；`OnEventTypeFilterChanged` 在 `BindEventList()` 後呼叫 `RenderBlocks()` 重畫（清舊刻度保留播放頭）；`PlaybackTimelineBuilder` 不動（覆蓋率／缺口算錄影段）。**守門**：`PlaybackEventFilterContractTests.時間軸事件刻度跟隨類型過濾`（突變：拿掉 `RenderBlocks()` → 紅，已還原）。 |
@@ -374,7 +375,7 @@
 | D | **移動偵測區域遮罩（VMD 16×16 網格）** | `FrameDifferenceMotionDetector` 對全幅 16×16 網格判定，沒有「只看某幾格」的遮罩；QCV8001 的 VMD 有偵測區域 | 無（要 UI 網格） |
 | E | **排程匯出**（定時自動匯出某頻道某區間） | 排程任務（`MaintenanceTaskKind`）只有重開機／定時截圖／重連攝影機；匯出中心要人工按 | 無 |
 | F | **事件規則可覆寫通知收件者（SMTP to）** | 通知平面用全域 `notify.smtp.*` 的收件者；事件規則不能指定「這條寄給誰」 | 無 |
-| G | **回放每格 OSD 顯示落後母鐘秒數（除錯開關）** | 診斷只有 `%TEMP%\helivms-playback.log` 每 5 秒一行；畫面上看不到 | 無 |
+| G | ~~**回放每格 OSD 顯示落後母鐘秒數（除錯開關）**~~ ✅ 2026-12-23（§40） | 已補：`playback.debug_drift`＝1 時每格 OSD 附上 `PlaybackDriftLabel.Format(LastDriftSeconds)`；預設關、每 5 秒重讀 | — |
 | H | **即時監看牆每格顯示目前碼流（主／次）** | 切流視窗看得到，牆上格子沒有標示 | 無 |
 
 ### 10.2 第 6 批施工順序（依序，低風險先做）
@@ -384,7 +385,7 @@
 | 6-1 | ~~**A：時間軸事件刻度跟隨類型過濾**~~ ✅ 2026-12-22（§37） | 已做：`RenderMarkers` 依過濾跳過、換過濾 `RenderBlocks()` 重畫；`時間軸事件刻度跟隨類型過濾`（突變驗證過） | — | 已完成 |
 | 6-2 | ~~**B：鏡像牆每面桌布 UI**~~ ✅ 2026-12-23（§38） | 已做：`MirrorWallpaperPanel` 動態 4 列＋`RebuildMirrorWallpaperRows`／`OnMirrorWallpaperChanged`／`NotifyWallWallpaperChanged`；`鏡像牆每面桌布可在設定中心設定`（突變驗證過） | — | 已完成 |
 | 6-3 | ~~**C：高倍速跳格透明化**~~ ✅ 2026-12-23（§39） | 已做：倍速 ≥ 4 狀態列改用 `Playback.PlayingFast`＋三語；`高倍速播放時狀態列標示只顯示最新畫面`（突變驗證過） | — | 已完成 |
-| 6-4 | **G：回放落後母鐘秒數（除錯開關）** | 只加在診斷模式（預設關），現場回報「不順」時不用翻日誌 | 低 | 開關開時每格 OSD 附落後秒數；關閉時與現在完全相同 |
+| 6-4 | ~~**G：回放落後母鐘秒數（除錯開關）**~~ ✅ 2026-12-23（§40） | 已做：`PlaybackDriftLabel`＋`playback.debug_drift`＋`OnPaneFrame` 條件附加＋`WritePaneDiagnostics` 重讀；`PlaybackDriftLabelTests` 1 條、`PlaybackDriftDebugContractTests` 1 條（突變驗證過） | — | 已完成 |
 | 6-5 | **D：移動偵測區域遮罩** | 需要新的資料欄（`channels.motion_mask`）＋網格 UI＋桌面與 Agent 兩邊套用，是本批最大的一項 | 中 | 遮罩外的變動不觸發事件；全開＝與現在完全相同；Agent 偵測同樣套用 |
 | 6-6 | **E：排程匯出** | 新的排程任務種類＋匯出中心佇列接線 | 中 | 到點自動建立匯出工作、可在匯出中心看到與取消 |
 | 6-7 | **F：事件規則覆寫通知收件者** | 動通知平面與規則動作 JSON（新增可空欄位） | 中 | 規則有設收件者時只寄那些人；沒設＝沿用全域 |
