@@ -1447,3 +1447,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 測試 |
 |---|---|
 | `SyncPanes` 與 `ApplyMainHold` 都只在 `hold > 0` 時設等待、否則 `ReleaseHold` | `對時只在真的要等待時才設等待` |
+
+## 35. 主畫面每張影格不重寫狀態列文字（事實→設計→守門，2026-12-22）
+
+### 35.1 事實
+
+- `PlaybackWindow.OnFrame`（主畫面每一張影格，UI 執行緒）無條件執行
+  `StatusText.Text = string.Format(Localizer.T("Playback.Playing"), GetSpeed())`——
+  播放期間這句文字根本不變（只有倍速改變才變），卻每秒 25 次重新排版同一個 TextBlock。
+- 同一段裡 `UpdatePlaybackAudioIcon()` 已經有狀態比對（狀態沒變直接 return），這一行沒有。
+
+### 35.2 設計
+
+- 先算出 `playingText`，**比對 `StatusText.Text` 目前的字**，不同才指派。
+- 比的是 TextBlock 目前的字而不是自記的快取：暫停／停止／換段會把狀態列改成別的字，
+  用快取會在「回到同一句」時被誤判成沒變而漏寫。
+- 其餘每影格的工作（`ShowPlayheadTime` 的毫秒讀數、`SeekSlider` 位置）照舊——那是操作員
+  真的在看的會變數字。
+
+### 35.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| `OnFrame` 先算字再比對 `StatusText.Text`、不同才寫 | `播放中狀態列文字沒變就不重寫` |
