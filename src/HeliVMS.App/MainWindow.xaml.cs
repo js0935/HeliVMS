@@ -263,6 +263,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// </summary>
     private readonly Ellipse[] _cellModeDots = new Ellipse[MaxCells];
 
+    /// <summary>§44：每格右上角「主／次」碼流小標（UpdateBadges 每秒對齊一次）。</summary>
+    private readonly TextBlock[] _cellStreamTags = new TextBlock[MaxCells];
+
     /// <summary>
     /// 每格底邊的「連線狀態色條」：綠＝串流中、黃＝連線／重連中、灰＝未連線、紅＝錄影停滯
     /// （與狀態文字同一組筆刷，見 <see cref="ApplyCellState"/>）。狀態文字預設關閉
@@ -1864,6 +1867,11 @@ public partial class MainWindow : Window, IWallDisplayOptions
             // 沒有頻道的格子不留燈：一顆孤零零的紅點會讓操作員以為那格還在錄。
             _cellModeDots[i].Fill = null;
             _cellModeDots[i].Visibility = Visibility.Collapsed;
+            // §44：空格也不留碼流小標。
+            if (_cellStreamTags[i] is { } emptyTag)
+            {
+                emptyTag.Visibility = Visibility.Collapsed;
+            }
         }
     }
 
@@ -2472,6 +2480,21 @@ public partial class MainWindow : Window, IWallDisplayOptions
                 StrokeThickness = 1.5,
                 Visibility = Visibility.Collapsed,
             };
+            // 目前顯示碼流（§44）：右上角、錄影方式燈左邊的「主／次」小標（1 秒跟 UpdateBadges 對齊一次）。
+            // 切流視窗看得到碼流，牆上沒有標示——操作員放大看細節前不知道這格現在是主流還是次流。
+            var streamTag = new TextBlock
+            {
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 6, 26, 0),
+                Padding = new Thickness(5, 1, 5, 1),
+                Background = BrBadgeBg,
+                Foreground = Brushes.White,
+                FontSize = Math.Max(9, 14 - cols),
+                Text = string.Empty,
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false,
+            };
             var audioStrip = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -2510,6 +2533,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             inner.Children.Add(badge);
             inner.Children.Add(osdTime);
             inner.Children.Add(modeDot);
+            inner.Children.Add(streamTag);
             inner.Children.Add(audioStrip);
             inner.Children.Add(stateAccent);
 
@@ -2559,6 +2583,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             _cellOsdTime[i] = osdTime;
             _cellBadges[i] = badge;
             _cellModeDots[i] = modeDot;
+            _cellStreamTags[i] = streamTag;
             _cellStateAccents[i] = stateAccent;
             _cellAudioIcons[i] = audioIcon;
             _cellTalkIcons[i] = talkIcon;
@@ -7728,11 +7753,25 @@ public partial class MainWindow : Window, IWallDisplayOptions
                             modeLabel);
                     dot.Visibility = brush is null ? Visibility.Collapsed : Visibility.Visible;
                 }
+
+                // §44：這格目前顯示的是主流還是次流（切流視窗看得到，牆上也要看得到）。
+                if (_cellStreamTags[i] is { } streamTag)
+                {
+                    var main = _manager?.GetStreamKind(id) == HeliVMS.Storage.StreamKind.Main;
+                    var label = Localizer.T(main ? "Monitor.StreamMain" : "Monitor.StreamSub");
+                    streamTag.Text = label;
+                    streamTag.ToolTip = string.Format(Localizer.T("Monitor.StreamTip"), label);
+                    streamTag.Visibility = Visibility.Visible;
+                }
             }
             else if (dot is not null)
             {
                 dot.Fill = null;
                 dot.Visibility = Visibility.Collapsed;
+                if (_cellStreamTags[i] is { } emptyTag)
+                {
+                    emptyTag.Visibility = Visibility.Collapsed;
+                }
             }
 
             badge.Text = text;
