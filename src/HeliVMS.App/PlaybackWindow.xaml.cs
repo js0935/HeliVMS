@@ -303,6 +303,9 @@ public partial class PlaybackWindow : Window
         /// <summary>最後一次重寫 OSD 文字的時刻（限流用；見 OnPaneFrame）。</summary>
         public DateTime LastOsdAtUtc { get; set; }
 
+        /// <summary>最後一次寫進 OSD 的文字（文字沒變就不重寫，見 <see cref="PlaybackPaneOsd.ShouldUpdate"/>）。</summary>
+        public string LastOsdText { get; set; } = string.Empty;
+
         /// <summary>最後一張影格到達的時刻（診斷用：這一格還有沒有在更新）。</summary>
         public DateTime LastFrameAtUtc { get; set; }
 
@@ -5205,18 +5208,24 @@ public partial class PlaybackWindow : Window
         // 段內 00:35 在兩台上對不到同一個時刻，操作員核對的是「同一瞬間兩邊各拍到什麼」。
         // 格式與主畫面 OSD 共用 OsdText，放大回單畫面時讀起來是同一種字。
         //
-        // 但**不可以每一張影格都重寫**：文字變更會讓 WPF 重新排版那一格的 TextBlock，
-        // 64 格時每秒上千次只是為了顯示一個每秒才變一次的數字（閱讀速度也是 4 次/秒左右）。
-        // 主畫面的讀數不受影響——那一邊只有一條文字，而且是操作員要複製進報告的。
-        if (pane.Current is { } paneSeg && DateTime.UtcNow - pane.LastOsdAtUtc >= PaneOsdInterval)
+        // 更新節拍依格數分級（§33）：2–4 格（最常用的比對版面）每一張影格都更新——文字含毫秒，
+        // 節流成 250ms 一格的話秒數會一格一格跳，看起來「只有第一路是順的」；9 格以上維持
+        // 250ms 節流（64 格時每格每秒幾十次重排是白工）。文字沒變就不寫，暫停時零重排。
+        if (pane.Current is { } paneSeg)
         {
-            pane.LastOsdAtUtc = DateTime.UtcNow;
-            pane.Osd.Text = OsdText(pane.Channel, paneSeg, pane.PosInside);
+            var osdText = OsdText(pane.Channel, paneSeg, pane.PosInside);
+            var sinceLastOsd = DateTime.UtcNow - pane.LastOsdAtUtc;
+            if (PlaybackPaneOsd.ShouldUpdate(
+                    _panes.Count,
+                    sinceLastOsd,
+                    !string.Equals(osdText, pane.LastOsdText, StringComparison.Ordinal)))
+            {
+                pane.LastOsdAtUtc = DateTime.UtcNow;
+                pane.LastOsdText = osdText;
+                pane.Osd.Text = osdText;
+            }
         }
     }
-
-    /// <summary>次畫面 OSD 的更新間隔（秒）：數字一秒才變一次，重排不必跟著影格跑。</summary>
-    private static readonly TimeSpan PaneOsdInterval = TimeSpan.FromMilliseconds(250);
 
     private void OnPaneEnded(Pane pane, long version, bool completed)
     {

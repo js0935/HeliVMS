@@ -51,7 +51,7 @@ public sealed record MirrorSource(long? GroupId, string Name);
 /// <para>
 /// 刻意不做的：拖曳、右鍵、PTZ——控制權留在主視窗（操作員在主螢幕控制、第二螢幕純顯示，
 /// 正是錄影牆的用法）。每格的時間 OSD 每 500ms 才更新一次（每幀改 TextBlock 會讓 WPF 每秒
-/// 重排上百次，同 <c>PaneOsdInterval</c> 的教訓）。
+/// 重排上百次，同 <c>PlaybackPaneOsd</c> 的教訓）。
 /// </para>
 /// <para>
 /// 拔插與多螢幕：這扇窗<b>不自己挑螢幕</b>。哪一面牆去哪裡由主視窗的

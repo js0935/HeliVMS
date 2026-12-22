@@ -100,16 +100,23 @@ public sealed class PlaybackWallScaleContractTests
     }
 
     /// <summary>
-    /// 次畫面的 OSD 文字不可隨每一張影格重排：64 格時那是每秒上千次的白工。
+    /// 次畫面的 OSD 更新依格數分級（§33）：2–4 格每張影格都更新（與主畫面同節奏，秒數才不會
+    /// 一格一格跳）；9 格以上維持 250ms 節流（64 格時每格每秒幾十次重排是白工）；文字沒變不寫。
     /// </summary>
     [Fact]
-    public void 次畫面OSD文字有更新間隔()
+    public void 次畫面OSD更新依格數分級且文字沒變不寫()
     {
         var frame = SourceContract.BodyOf(SourceContract.Read(Code), "OnPaneFrame");
 
         Assert.Contains("OsdText(", frame);
-        Assert.Contains("PaneOsdInterval", frame);
+        Assert.Contains("PlaybackPaneOsd.ShouldUpdate(", frame);
         Assert.Contains("pane.LastOsdAtUtc", frame);
+        Assert.Contains("pane.LastOsdText", frame);
+        Assert.DoesNotContain("PaneOsdInterval", frame);
+
+        var helper = SourceContract.Read("src/HeliVMS.Shared/PlaybackPaneOsd.cs");
+        Assert.Contains("SmoothMaxPanes = 4", helper);
+        Assert.Contains("ThrottleInterval = TimeSpan.FromMilliseconds(250)", helper);
     }
 
     /// <summary>
