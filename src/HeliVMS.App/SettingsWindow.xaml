@@ -301,6 +301,8 @@
                                            Margin="0,8,0,0" Text=""/>
                             </StackPanel>
                         </Grid>
+                        <!-- Per-mirror wallpaper overrides (§38): rows are built in code (one per mirror wall). -->
+                        <StackPanel x:Name="MirrorWallpaperPanel" Margin="0,10,0,0"/>
                     </StackPanel>
                 </Border>
 

@@ -350,6 +350,7 @@ public partial class SettingsWindow : Window
         ReloadHwAccel();
         ReloadLiveDecodeLimits();
         ReloadWallWallpaper();
+        RebuildMirrorWallpaperRows();
         ReloadRemotePlayback();
         ReloadPlaybackStep();
         ApplyI18n();
@@ -1341,6 +1342,120 @@ public partial class SettingsWindow : Window
     private void SaveWallWallpaper()
     {
         _settings.Set(HeliVMS.Shared.WallWallpaper.SettingKey, WallWallpaperBox.Text.Trim());
+        NotifyWallWallpaperChanged();
+    }
+
+    /// <summary>鏡像牆每面桌布覆寫的列數上限（與多螢幕鏡像牆最多 4 面一致）。</summary>
+    private const int MirrorWallpaperRows = 4;
+
+    /// <summary>RebuildMirrorWallpaperRows 建立控制項期間不要回寫設定。</summary>
+    private bool _suppressMirrorWallpaper;
+
+    /// <summary>
+    /// 鏡像牆每面桌布的覆寫列（§38）：索引 0～<see cref="MirrorWallpaperRows"/>−1 各一列
+    /// （標籤＋路徑欄＋選擇＋清除）；空白＝沿用主牆（§27 的 <c>WallWallpaper.Choose</c>）。
+    /// </summary>
+    /// <remarks>
+    /// 列數固定 4 而不是依目前開了幾面鏡像牆：設定中心可能在鏡像牆還沒開（或螢幕拔掉）時就要先填好。
+    /// 控制項在程式裡建（不是 XAML 複製四份），索引用 closure 帶進 handler。
+    /// </remarks>
+    private void RebuildMirrorWallpaperRows()
+    {
+        if (MirrorWallpaperPanel is null)
+        {
+            return;
+        }
+
+        MirrorWallpaperPanel.Children.Clear();
+        _suppressMirrorWallpaper = true;
+        try
+        {
+            var rowLabelStyle = TryFindResource("Set.RowLabel") as Style;
+            for (var index = 0; index < MirrorWallpaperRows; index++)
+            {
+                var row = index;
+                var box = new TextBox
+                {
+                    Width = 260,
+                    Foreground = System.Windows.Media.Brushes.Black,
+                    Text = _settings.Get(HeliVMS.Shared.WallWallpaper.MirrorKey(row)) ?? string.Empty,
+                };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(box, $"MirrorWallpaperBox{row}");
+                box.TextChanged += (_, _) => OnMirrorWallpaperChanged(row, box);
+
+                var browse = new Button
+                {
+                    Content = Localizer.T("Settings.WallWallpaperBrowse"),
+                    Margin = new Thickness(8, 0, 0, 0),
+                };
+                browse.Click += (_, _) =>
+                {
+                    var dialog = new Microsoft.Win32.OpenFileDialog
+                    {
+                        Title = Localizer.T("Settings.WallWallpaper"),
+                        Filter = Localizer.T("Settings.WallWallpaperFileFilter"),
+                        CheckFileExists = true,
+                    };
+                    if (dialog.ShowDialog(this) == true)
+                    {
+                        box.Text = dialog.FileName;
+                    }
+                };
+
+                var clear = new Button
+                {
+                    Content = Localizer.T("Settings.WallWallpaperClear"),
+                    Margin = new Thickness(8, 0, 0, 0),
+                };
+                clear.Click += (_, _) =>
+                {
+                    if (box.Text.Length > 0)
+                    {
+                        box.Text = string.Empty;
+                    }
+                };
+
+                var line = new StackPanel { Orientation = Orientation.Horizontal };
+                line.Children.Add(box);
+                line.Children.Add(browse);
+                line.Children.Add(clear);
+
+                var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var label = new TextBlock
+                {
+                    Text = string.Format(Localizer.T("Settings.MirrorWallpaperRow"), row + 1),
+                    Style = rowLabelStyle,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(label, 0);
+                Grid.SetColumn(line, 1);
+                grid.Children.Add(label);
+                grid.Children.Add(line);
+                MirrorWallpaperPanel.Children.Add(grid);
+            }
+        }
+        finally
+        {
+            _suppressMirrorWallpaper = false;
+        }
+    }
+
+    private void OnMirrorWallpaperChanged(int index, TextBox box)
+    {
+        if (_suppressMirrorWallpaper || !IsLoaded)
+        {
+            return;
+        }
+
+        _settings.Set(HeliVMS.Shared.WallWallpaper.MirrorKey(index), box.Text.Trim());
+        NotifyWallWallpaperChanged();
+    }
+
+    /// <summary>桌布設定改完立刻叫主視窗重套（主視窗會一併套到每一面鏡像牆）。</summary>
+    private void NotifyWallWallpaperChanged()
+    {
         if (Application.Current?.MainWindow is MainWindow mw)
         {
             mw.ApplyWallWallpaper();

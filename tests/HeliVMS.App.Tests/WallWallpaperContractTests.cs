@@ -33,7 +33,7 @@ public sealed class WallWallpaperContractTests
 
         var save = SourceContract.BodyOf(code, "SaveWallWallpaper");
         Assert.Contains("WallWallpaper.SettingKey", save);
-        Assert.Contains("mw.ApplyWallWallpaper()", save);
+        Assert.Contains("NotifyWallWallpaperChanged();", save);
 
         var changed = SourceContract.BodyOf(code, "OnWallWallpaperChanged");
         Assert.Contains("_suppressWallWallpaper || !IsLoaded", changed);
@@ -85,6 +85,36 @@ public sealed class WallWallpaperContractTests
         Assert.Contains("Background = new ImageBrush(bitmap)", mirrorApply);
         Assert.Contains("Stretch = Stretch.UniformToFill", mirrorApply);
         Assert.Contains("Background = new SolidColorBrush(Color.FromRgb(0x06, 0x09, 0x0F));", mirrorApply);
+    }
+
+    [Fact]
+    public void 鏡像牆每面桌布可在設定中心設定()
+    {
+        var xaml = SourceContract.Read(SettingsXaml);
+        Assert.Contains("x:Name=\"MirrorWallpaperPanel\"", xaml);
+
+        var code = SourceContract.Read(SettingsCode);
+        Assert.Contains("private const int MirrorWallpaperRows = 4;", code);
+        Assert.Contains("RebuildMirrorWallpaperRows();", code);
+
+        var rebuild = SourceContract.BodyOf(code, "RebuildMirrorWallpaperRows");
+        Assert.Contains("WallWallpaper.MirrorKey(row)", rebuild);
+        Assert.Contains("OnMirrorWallpaperChanged(row, box)", rebuild);
+        Assert.Contains("Settings.WallWallpaperBrowse", rebuild);
+        Assert.Contains("Settings.WallWallpaperClear", rebuild);
+
+        var changed = SourceContract.BodyOf(code, "OnMirrorWallpaperChanged");
+        Assert.Contains("_suppressMirrorWallpaper || !IsLoaded", changed);
+        Assert.Contains("_settings.Set(HeliVMS.Shared.WallWallpaper.MirrorKey(index)", changed);
+        Assert.Contains("NotifyWallWallpaperChanged();", changed);
+
+        var notify = SourceContract.BodyOf(code, "NotifyWallWallpaperChanged");
+        Assert.Contains("mw.ApplyWallWallpaper();", notify);
+
+        foreach (var lang in I18n.Languages)
+        {
+            Assert.NotEqual("Settings.MirrorWallpaperRow", I18n.Get(lang, "Settings.MirrorWallpaperRow"));
+        }
     }
 
     [Fact]
