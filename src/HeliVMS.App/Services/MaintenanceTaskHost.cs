@@ -190,7 +190,46 @@ public sealed class MaintenanceTaskHost : IDisposable
             case MaintenanceTaskKind.ReconnectChannels:
                 await RunReconnectAsync(task);
                 break;
+            case MaintenanceTaskKind.Export:
+                RunExport(task);
+                break;
         }
+    }
+
+    /// <summary>
+    /// 排程匯出（§42）：把「上次執行到現在」之間的錄影排進匯出中心佇列（main 碼流）。
+    /// </summary>
+    /// <remarks>
+    /// 目標頻道必填（任務的 <c>channel_id</c>）：排程匯出不做「全部頻道一次」——匯出中心
+    /// 一筆工作就是一個頻道，全部頻道會變成 N 筆同時跑、把磁碟與 CPU 一起吃光，操作員也分不清
+    /// 哪一筆是哪一台。沒填頻道就記一行結果不動作（不假裝有匯出）。
+    /// </remarks>
+    private void RunExport(ScheduledTaskRecord task)
+    {
+        if (task.ChannelId is not int channelId || channelId <= 0)
+        {
+            _tasks.SetLastResult(task.Id, "export skipped: no channel");
+            Activity?.Invoke(this, $"[task #{task.Id}] export skipped: no channel");
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (MaintenanceTaskPlanner.ExportRange(task.LastRunUtc, now) is not { } range)
+        {
+            _tasks.SetLastResult(task.Id, "export skipped: empty range");
+            return;
+        }
+
+        var jobId = new ExportJobRepository(_store).Enqueue(channelId, "main", range.FromUtc, range.ToUtc);
+        _tasks.SetLastResult(task.Id, $"queued export #{jobId}");
+        _audit.Record(
+            "system",
+            "task.export",
+            AuditCategories.Config,
+            targetType: "scheduled_task",
+            targetId: task.Id,
+            detail: $"ch={channelId} job={jobId} from={range.FromUtc:O} to={range.ToUtc:O}");
+        Activity?.Invoke(this, $"[task #{task.Id}] export #{jobId} queued (ch {channelId})");
     }
 
     /// <summary>重開機：稽核 → 排定 Windows 重開機（90 秒兜底）→ 請主視窗優雅收尾。</summary>

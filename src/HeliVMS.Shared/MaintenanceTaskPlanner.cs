@@ -14,6 +14,12 @@ public enum MaintenanceTaskKind
 
     /// <summary>重新啟動本程式（長時間執行的行程定期釋放記憶體與控制代碼；不重開機）。</summary>
     RestartApp,
+
+    /// <summary>
+    /// 排程匯出（§42）：到點把「上次執行到現在」之間的錄影排進匯出中心佇列
+    /// （目標頻道必填；沒有頻道就不動作）。
+    /// </summary>
+    Export,
 }
 
 /// <summary>排程任務的週期類型。</summary>
@@ -62,6 +68,25 @@ public static class MaintenanceWeekdays
 /// </remarks>
 public static class MaintenanceTaskPlanner
 {
+    /// <summary>
+    /// 排程匯出的時間範圍（§42）：上次執行到現在，最多回看 24 小時（停用很久再啟用時不該
+    /// 一次排進好幾週的匯出）。沒有上次執行或範圍為空回 null（＝這次不排）。
+    /// </summary>
+    public static (DateTime FromUtc, DateTime ToUtc)? ExportRange(DateTime? lastRunUtc, DateTime nowUtc)
+    {
+        if (lastRunUtc is not { } last || nowUtc <= last)
+        {
+            return null;
+        }
+
+        var earliest = nowUtc - ExportMaxWindow;
+        var from = last < earliest ? earliest : last;
+        return nowUtc > from ? (from, nowUtc) : null;
+    }
+
+    /// <summary>排程匯出一次最多回看多久。</summary>
+    public static readonly TimeSpan ExportMaxWindow = TimeSpan.FromHours(24);
+
     /// <summary>是否到點。<paramref name="lastRunLocal"/> 為 null 表示從未執行（宿主層通常不會讓它發生）。</summary>
     public static bool IsDue(
         MaintenanceTaskKind kind,

@@ -114,4 +114,26 @@ public class MaintenanceTaskPlannerTests
         var at = MaintenanceTaskPlanner.AtToday(330, Now);
         Assert.Equal(Now.Date.AddHours(3).AddMinutes(30), at);
     }
+
+    [Fact]
+    public void 排程匯出的範圍是上次執行到現在且最多回看一天()
+    {
+        var now = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+
+        // 上次 2 小時前 → 範圍就是那 2 小時。
+        var twoHours = MaintenanceTaskPlanner.ExportRange(now.AddHours(-2), now);
+        Assert.NotNull(twoHours);
+        Assert.Equal(now.AddHours(-2), twoHours!.Value.FromUtc);
+        Assert.Equal(now, twoHours.Value.ToUtc);
+
+        // 上次是 3 天前（停用很久）→ 最多回看 24 小時。
+        var capped = MaintenanceTaskPlanner.ExportRange(now.AddDays(-3), now);
+        Assert.NotNull(capped);
+        Assert.Equal(now.AddHours(-24), capped!.Value.FromUtc);
+
+        // 沒有上次、上次在未來、或上次等於現在 → 不排。
+        Assert.Null(MaintenanceTaskPlanner.ExportRange(null, now));
+        Assert.Null(MaintenanceTaskPlanner.ExportRange(now.AddMinutes(1), now));
+        Assert.Null(MaintenanceTaskPlanner.ExportRange(now, now));
+    }
 }
