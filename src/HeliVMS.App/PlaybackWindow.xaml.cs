@@ -4933,7 +4933,18 @@ public partial class PlaybackWindow : Window
                 {
                     var hold = PlaybackSyncPlanner.AlignmentHold(shownAt, groupAt, tolerance);
                     pane.HoldSeconds = hold.TotalSeconds;
-                    session.HoldUntil(now + hold);
+
+                    // 只有真的要等才設等待：hold＝0 時叫 HoldUntil(now) 會讓解碼迴圈每一輪都
+                    // 走「解凍 → 重設節奏錨點」那一支（同步計時器 150ms 一次），等於每 150ms
+                    // 把節奏歸零一次，畫面在比對時會微微頓（§34）。
+                    if (hold > TimeSpan.Zero)
+                    {
+                        session.HoldUntil(now + hold);
+                    }
+                    else
+                    {
+                        session.ReleaseHold();
+                    }
                 }
                 else
                 {
@@ -4993,7 +5004,17 @@ public partial class PlaybackWindow : Window
             return;
         }
 
-        session.HoldUntil(now + PlaybackSyncPlanner.AlignmentHold(target, groupAt, tolerance));
+        // 只有真的要等才設等待（§34）：hold＝0 時 HoldUntil(now) 會讓解碼迴圈每 150ms
+        // 走一次「解凍 → 重設節奏錨點」，等於一直把節奏歸零。
+        var hold = PlaybackSyncPlanner.AlignmentHold(target, groupAt, tolerance);
+        if (hold > TimeSpan.Zero)
+        {
+            session.HoldUntil(now + hold);
+        }
+        else
+        {
+            session.ReleaseHold();
+        }
     }
 
     /// <summary>診斷取樣的節拍（每秒 150ms 的同步計時器 → 每 5 秒寫一行）。</summary>
