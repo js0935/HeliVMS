@@ -799,6 +799,90 @@ public sealed partial class OnvifDeviceService : IDisposable
             cancellationToken, retryable: false);
     }
 
+    /// <summary>Imaging 服務位址（首次呼叫影像調整前以 GetCapabilities／GetServices 解析）。</summary>
+    public string? ImagingXAddr { get; private set; }
+
+    /// <summary>設備是否具備 ONVIF Imaging（需先呼叫 <see cref="EnsureImagingCapabilityAsync"/>）。</summary>
+    public bool HasImaging => !string.IsNullOrWhiteSpace(ImagingXAddr);
+
+    /// <summary>
+    /// 確保已解析 Imaging 服務位址（GetCapabilities Category=Imaging／All，再回退 GetServices）。
+    /// </summary>
+    /// <remarks>
+    /// 解析不到就留空字串（<see cref="HasImaging"/> 為 false）：不支援的設備要在 UI 如實回報，
+    /// 不能假裝有影像調整。與 PTZ 不同，這裡不做路徑探測——Imaging 的 XAddr 沒有業界慣例路徑，
+    /// 猜錯只會拿到一連串 404。
+    /// </remarks>
+    public async Task EnsureImagingCapabilityAsync(CancellationToken cancellationToken = default)
+    {
+        if (ImagingXAddr is not null)
+        {
+            return;
+        }
+
+        await _capabilityLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (ImagingXAddr is not null)
+            {
+                return;
+            }
+
+            var xAddr = await TryResolveCapabilityAsync("Imaging", ["All", "Imaging"], cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(xAddr))
+            {
+                xAddr = await TryResolveServiceAsync("imaging/wsdl", cancellationToken).ConfigureAwait(false);
+            }
+
+            ImagingXAddr = xAddr ?? string.Empty;
+        }
+        finally
+        {
+            _capabilityLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// 讀取影像參數（GetImagingSettings；<paramref name="videoSourceToken"/> 是影像來源 token，
+    /// 取自 profile 的 <see cref="OnvifProfile.VideoSourceToken"/>）。
+    /// </summary>
+    public async Task<OnvifImagingSettings> GetImagingSettingsAsync(
+        string videoSourceToken,
+        CancellationToken cancellationToken = default)
+    {
+        var xAddr = await RequireImagingAsync(cancellationToken).ConfigureAwait(false);
+        var body = await PostAsync(
+            OnvifImagingXml.BuildGetSettings(videoSourceToken),
+            xAddr,
+            OnvifImagingXml.Imaging.NamespaceName + "/GetImagingSettings",
+            cancellationToken).ConfigureAwait(false);
+        return OnvifImagingXml.ParseSettings(body);
+    }
+
+    /// <summary>寫入影像參數（SetImagingSettings；只送有值的欄位，null 不改）。</summary>
+    public async Task SetImagingSettingsAsync(
+        string videoSourceToken,
+        OnvifImagingSettings settings,
+        CancellationToken cancellationToken = default)
+    {
+        var xAddr = await RequireImagingAsync(cancellationToken).ConfigureAwait(false);
+        _ = await PostAsync(
+            OnvifImagingXml.BuildSetSettings(videoSourceToken, settings),
+            xAddr,
+            OnvifImagingXml.Imaging.NamespaceName + "/SetImagingSettings",
+            cancellationToken,
+            retryable: false).ConfigureAwait(false);
+    }
+
+    /// <summary>確認 Imaging 服務可用；不支援時回傳可顯示之型別化錯誤。</summary>
+    private async Task<string> RequireImagingAsync(CancellationToken cancellationToken)
+    {
+        await EnsureImagingCapabilityAsync(cancellationToken).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(ImagingXAddr)
+            ? throw OnvifException.NotSupported("設備不支援 ONVIF Imaging（影像調整）。")
+            : ImagingXAddr;
+    }
+
     /// <summary>取得全部 PTZ 預設點。</summary>
     public async Task<IReadOnlyList<PtzPreset>> GetPtzPresetsAsync(string profileToken, CancellationToken cancellationToken = default)
     {

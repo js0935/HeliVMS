@@ -14,6 +14,9 @@ public static class DeviceOperationTypes
 
     /// <summary>音視探測（以 ffprobe 探測主碼流的解析度、編碼與音訊）。</summary>
     public const string AvTest = "av_test";
+
+    /// <summary>影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度，§45）。</summary>
+    public const string Imaging = "imaging";
 }
 
 /// <summary>設備操作結果（<c>device_operations.result</c>）。</summary>

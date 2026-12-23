@@ -83,6 +83,16 @@ public partial class DeviceToolsWindow : Window
         ColOp.Header = Localizer.T("DeviceTools.ColOp");
         ColResult.Header = Localizer.T("DeviceTools.ColResult");
         ColDetail.Header = Localizer.T("DeviceTools.ColDetail");
+        ImagingHeader.Text = Localizer.T("DeviceTools.ImagingHeader");
+        ImagingBrightnessLabel.Text = Localizer.T("DeviceTools.ImagingBrightness");
+        ImagingContrastLabel.Text = Localizer.T("DeviceTools.ImagingContrast");
+        ImagingSaturationLabel.Text = Localizer.T("DeviceTools.ImagingSaturation");
+        ImagingSharpnessLabel.Text = Localizer.T("DeviceTools.ImagingSharpness");
+        ImagingReadButton.Content = Localizer.T("DeviceTools.ImagingRead");
+        ImagingReadButton.ToolTip = Localizer.T("DeviceTools.ImagingReadTip");
+        ImagingApplyButton.Content = Localizer.T("DeviceTools.ImagingApply");
+        ImagingApplyButton.ToolTip = Localizer.T("DeviceTools.ImagingApplyTip");
+        ImagingHintText.Text = Localizer.T("DeviceTools.ImagingHint");
     }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
@@ -236,6 +246,132 @@ public partial class DeviceToolsWindow : Window
                 StatusText.Text = string.Format(Localizer.T("DeviceTools.AvFailed"), ex.Message);
             }
         });
+    }
+
+    /// <summary>讀取影像參數（ONVIF Imaging GetImagingSettings；唯讀，不寫操作紀錄）。</summary>
+    private async void OnImagingReadClicked(object sender, RoutedEventArgs e)
+    {
+        if (_device is null)
+        {
+            return;
+        }
+
+        var device = _device;
+        await RunExclusiveAsync(async () =>
+        {
+            try
+            {
+                using var service = CreateService(device);
+                var token = await ResolveVideoSourceTokenAsync(service);
+                var settings = await service.GetImagingSettingsAsync(token);
+                ImagingBrightnessBox.Text = FormatImagingValue(settings.Brightness);
+                ImagingContrastBox.Text = FormatImagingValue(settings.Contrast);
+                ImagingSaturationBox.Text = FormatImagingValue(settings.ColorSaturation);
+                ImagingSharpnessBox.Text = FormatImagingValue(settings.Sharpness);
+                ImagingHintText.Text = Localizer.T("DeviceTools.ImagingReadDone");
+                StatusText.Text = Localizer.T("DeviceTools.ImagingReadDone");
+            }
+            catch (Exception ex)
+            {
+                var summary = string.Format(Localizer.T("DeviceTools.ImagingFailed"), ex.Message);
+                ImagingHintText.Text = summary;
+                StatusText.Text = summary;
+            }
+        });
+    }
+
+    /// <summary>
+    /// 套用影像參數（ONVIF Imaging SetImagingSettings）：空白欄位＝不改，至少填一個才送。
+    /// 影像設定是即時可逆的（再調回來就好），不做二次確認。
+    /// </summary>
+    private async void OnImagingApplyClicked(object sender, RoutedEventArgs e)
+    {
+        if (_device is null)
+        {
+            return;
+        }
+
+        var brightness = ParseImagingInput(ImagingBrightnessBox.Text, out var badBrightness);
+        var contrast = ParseImagingInput(ImagingContrastBox.Text, out var badContrast);
+        var saturation = ParseImagingInput(ImagingSaturationBox.Text, out var badSaturation);
+        var sharpness = ParseImagingInput(ImagingSharpnessBox.Text, out var badSharpness);
+        if (badBrightness || badContrast || badSaturation || badSharpness)
+        {
+            ImagingHintText.Text = Localizer.T("DeviceTools.ImagingInvalid");
+            StatusText.Text = Localizer.T("DeviceTools.ImagingInvalid");
+            return;
+        }
+
+        if (brightness is null && contrast is null && saturation is null && sharpness is null)
+        {
+            ImagingHintText.Text = Localizer.T("DeviceTools.ImagingEmpty");
+            StatusText.Text = Localizer.T("DeviceTools.ImagingEmpty");
+            return;
+        }
+
+        var settings = new OnvifImagingSettings(brightness, contrast, saturation, sharpness);
+        var device = _device;
+        await RunExclusiveAsync(async () =>
+        {
+            try
+            {
+                using var service = CreateService(device);
+                var token = await ResolveVideoSourceTokenAsync(service);
+                await service.SetImagingSettingsAsync(token, settings);
+                var detail = FormatImagingSummary(settings);
+                Record(DeviceOperationTypes.Imaging, DeviceOperationResults.Ok, detail);
+                var summary = string.Format(Localizer.T("DeviceTools.ImagingDone"), detail);
+                ImagingHintText.Text = summary;
+                StatusText.Text = summary;
+            }
+            catch (Exception ex)
+            {
+                Record(DeviceOperationTypes.Imaging, DeviceOperationResults.Failed, ex.Message);
+                var summary = string.Format(Localizer.T("DeviceTools.ImagingFailed"), ex.Message);
+                ImagingHintText.Text = summary;
+                StatusText.Text = summary;
+            }
+        });
+    }
+
+    /// <summary>影像來源 token：Imaging 服務吃的是它，不是 profile token。</summary>
+    private static async Task<string> ResolveVideoSourceTokenAsync(OnvifDeviceService service)
+    {
+        var profiles = await service.GetProfilesAsync();
+        return profiles
+            .Select(p => p.VideoSourceToken)
+            .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))
+            ?? throw new InvalidOperationException(Localizer.T("DeviceTools.ImagingNoSource"));
+    }
+
+    private static double? ParseImagingInput(string? text, out bool invalid)
+    {
+        invalid = false;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        {
+            return value;
+        }
+
+        invalid = true;
+        return null;
+    }
+
+    private static string FormatImagingValue(double? value)
+        => value is { } v ? v.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
+
+    private static string FormatImagingSummary(OnvifImagingSettings settings)
+    {
+        var parts = new List<string>();
+        if (settings.Brightness is { } b) parts.Add($"brightness={FormatImagingValue(b)}");
+        if (settings.Contrast is { } c) parts.Add($"contrast={FormatImagingValue(c)}");
+        if (settings.ColorSaturation is { } s) parts.Add($"saturation={FormatImagingValue(s)}");
+        if (settings.Sharpness is { } sh) parts.Add($"sharpness={FormatImagingValue(sh)}");
+        return string.Join(", ", parts);
     }
 
     /// <summary>遠端重啟（破壞性）：管理員、兩段式確認。</summary>
@@ -423,6 +559,7 @@ public partial class DeviceToolsWindow : Window
         DeviceOperationTypes.FirmwareUpgrade => "DeviceTools.OpFirmware",
         DeviceOperationTypes.Diagnostics => "DeviceTools.OpDiagnostics",
         DeviceOperationTypes.AvTest => "DeviceTools.OpAvTest",
+        DeviceOperationTypes.Imaging => "DeviceTools.OpImaging",
         _ => "DeviceTools.OpOther",
     });
 
@@ -461,6 +598,8 @@ public partial class DeviceToolsWindow : Window
         RebootButton.IsEnabled = enabled;
         FirmwareButton.IsEnabled = enabled;
         RefreshButton.IsEnabled = enabled;
+        ImagingReadButton.IsEnabled = enabled;
+        ImagingApplyButton.IsEnabled = enabled;
     }
 
     private static string Actor() => SessionContext.CurrentUser?.Username ?? "system";

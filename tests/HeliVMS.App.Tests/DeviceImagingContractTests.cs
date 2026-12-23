@@ -1,0 +1,72 @@
+using HeliVMS.Storage;
+
+namespace HeliVMS.App.Tests;
+
+/// <summary>
+/// §45 影像調整（ONVIF Imaging）接線契約：設備工具列有四個參數欄＋讀取／套用、
+/// 空白＝不改、套用寫操作紀錄（imaging）、不支援如實回報；三語字串齊備。
+/// </summary>
+public sealed class DeviceImagingContractTests
+{
+    private const string Xaml = "src/HeliVMS.App/DeviceToolsWindow.xaml";
+    private const string Code = "src/HeliVMS.App/DeviceToolsWindow.xaml.cs";
+
+    [Fact]
+    public void 設備工具列有影像調整四個欄位與讀取套用()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        foreach (var name in new[]
+        {
+            "ImagingHeader", "ImagingBrightnessBox", "ImagingContrastBox", "ImagingSaturationBox",
+            "ImagingSharpnessBox", "ImagingReadButton", "ImagingApplyButton", "ImagingHintText",
+        })
+        {
+            Assert.Contains($"x:Name=\"{name}\"", xaml);
+        }
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("private async void OnImagingReadClicked", code);
+        Assert.Contains("private async void OnImagingApplyClicked", code);
+        Assert.Contains("service.GetImagingSettingsAsync(token)", code);
+        Assert.Contains("service.SetImagingSettingsAsync(token, settings)", code);
+
+        // 空白欄位＝不改（ParseImagingInput 空白回 null）；全空不送。
+        var parse = SourceContract.BodyOf(code, "ParseImagingInput");
+        Assert.Contains("if (string.IsNullOrWhiteSpace(text))", parse);
+        Assert.Contains("return null;", parse);
+        Assert.Contains("ImagingEmpty", code);
+
+        // 套用要寫操作紀錄，且 OpLabel 認得 imaging。
+        Assert.Contains("Record(DeviceOperationTypes.Imaging, DeviceOperationResults.Ok, detail);", code);
+        Assert.Contains("DeviceOperationTypes.Imaging => \"DeviceTools.OpImaging\"", code);
+
+        // 命令期間兩個按鈕一起停用。
+        var setEnabled = SourceContract.BodyOf(code, "SetCommandsEnabled");
+        Assert.Contains("ImagingReadButton.IsEnabled = enabled;", setEnabled);
+        Assert.Contains("ImagingApplyButton.IsEnabled = enabled;", setEnabled);
+
+        // Imaging 服務位址解析失敗如實回 NotSupported。
+        var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
+        Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
+    }
+
+    [Fact]
+    public void 影像調整三語字串齊備()
+    {
+        foreach (var key in new[]
+        {
+            "DeviceTools.OpImaging", "DeviceTools.ImagingHeader", "DeviceTools.ImagingBrightness",
+            "DeviceTools.ImagingContrast", "DeviceTools.ImagingSaturation", "DeviceTools.ImagingSharpness",
+            "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
+            "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
+            "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",
+            "DeviceTools.ImagingEmpty", "DeviceTools.ImagingNoSource",
+        })
+        {
+            foreach (var lang in I18n.Languages)
+            {
+                Assert.NotEqual(key, I18n.Get(lang, key));
+            }
+        }
+    }
+}
