@@ -2092,3 +2092,19 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 停擺轉折送出一次停擺通知、恢復轉折送出一次復原通知、健康時不送 | `停擺與恢復轉折各送一次通知`、`健康時不送通知`（`RecordingWatchdogTests`；突變：把通知移到停擺持續分支＝每分鐘都送 → 第一條紅，已還原） |
 | Agent 看門狗把轉折接進通知中心、未設定通道不建立通知服務、停止時釋放 | `看門狗停擺會經通知中心外送`（`AgentWatchdogContractTests`；突變：拿掉 `notify:` 接線 → 紅，已還原） |
+## 60. 整合測試的封包欄位先寫後計數（事實→設計→守門，2026-12-23）
+
+### 60.1 事實
+
+- CI run `51351074338`（僅文件變更）在 `PublisherIntegrationTests.正式啟動器必須讓第一個封包到達觀看者` 失敗於 `peer.LastPayloadType!.Value`（`Nullable object must have a value`）。
+- 測試的 `RecordingPeer.Forward` 先 `Interlocked.Increment(ref _forwards)` 才寫 `LastPayloadType`／`LastSequence`；主執行緒以 `Volatile.Read` 輪詢看到 `Forwards > 0` 時，欄位寫入尚未發布（記憶體可見性），於是間歇性讀到 null。這不是產品程式的缺陷，是測試自己的資料競爭。
+
+### 60.2 設計
+
+- `RecordingPeer.Forward`／`ForwardAudio` 改為先寫 `LastPayloadType`／`LastSequence`（音訊同理）再 `Interlocked.Increment`：計數是發布點，讀端看到計數增加就保證欄位已寫入。
+
+### 60.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 測試看到封包計數遞增時欄位已發布 | `PublisherIntegrationTests.正式啟動器必須讓第一個封包到達觀看者`（原本 CI 失敗的同一條；本機重複執行 3 次通過） |
