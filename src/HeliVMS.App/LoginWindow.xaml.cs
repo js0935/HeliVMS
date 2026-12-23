@@ -128,7 +128,7 @@ public partial class LoginWindow : Window
         PasswordInput.Focus();
     }
 
-    private void OnOidcLoginClicked(object sender, RoutedEventArgs e)
+    private async void OnOidcLoginClicked(object sender, RoutedEventArgs e)
     {
         // ad 旗標限定（M219）：面板藏了還得擋 handler（鍵盤／程式化點擊繞得過）。
         if (EnterpriseDenial() is { } oidcDenial)
@@ -150,20 +150,29 @@ public partial class LoginWindow : Window
             return;
         }
 
-        var result = _enterprise.AuthenticateOidc(provider, token);
-        if (result.Ok)
+        // 遠端 JWKS 是 HTTP（逾時 10 秒）：在 UI 執行緒同步等會讓登入窗整段凍住。
+        OidcLoginButton.IsEnabled = false;
+        try
         {
-            SessionContext.CurrentUser = new SessionUser(result.Username, result.Role, result.DisplayName);
-            DialogResult = true;
-            return;
-        }
+            var result = await Task.Run(() => _enterprise.AuthenticateOidc(provider, token));
+            if (result.Ok)
+            {
+                SessionContext.CurrentUser = new SessionUser(result.Username, result.Role, result.DisplayName);
+                DialogResult = true;
+                return;
+            }
 
-        OidcMessage.Text = result.Error;
-        OidcTokenBox.SelectAll();
-        OidcTokenBox.Focus();
+            OidcMessage.Text = result.Error;
+            OidcTokenBox.SelectAll();
+            OidcTokenBox.Focus();
+        }
+        finally
+        {
+            OidcLoginButton.IsEnabled = true;
+        }
     }
 
-    private void OnLdapLoginClicked(object sender, RoutedEventArgs e)
+    private async void OnLdapLoginClicked(object sender, RoutedEventArgs e)
     {
         // ad 旗標限定（M219）：面板藏了還得擋 handler（鍵盤／程式化點擊繞得過）。
         if (EnterpriseDenial() is { } ldapDenial)
@@ -195,7 +204,9 @@ public partial class LoginWindow : Window
         LdapLoginButton.IsEnabled = false;
         try
         {
-            var result = _enterprise.AuthenticateLdap(provider, username, password, new LdapClient());
+            // LDAP bind 也是網路 I/O：丟到執行緒池，UI 才能重畫與回應取消。
+            var result = await Task.Run(
+                () => _enterprise.AuthenticateLdap(provider, username, password, new LdapClient()));
             if (result.Succeeded)
             {
                 SessionContext.CurrentUser = new SessionUser(username, result.Role, result.DisplayName);
