@@ -27,6 +27,7 @@
 - **2026-12-24 遠端回放列段與開流非同步化（§64）**：`ListSourceSegments`／`OpenSourceStream` 改回 `Task`，三條列段路徑、`CreateSession`、`PlayFrom`、`PlayPane`、`SyncPanes`、`RebuildPanes` 全部 `await`；補上 `_reloadGeneration`／`_sessionVersion`／`pane.Version`／`_paneGeneration` 世代防護與同步／倒轉計時器重入防護，不再以 `GetAwaiter().GetResult()` 在 UI 執行緒等遠端 HTTP。`App.Tests` 全量綠（新增 3 條契約測試，突變驗證過）；遠端片段快取不自動清仍為已知限制。
 - **2026-12-24 非同步回放收尾（§65）**：`PlayFrom` 不再 `await SyncPanes`（改 `_ = SyncPanes(force: true)`），避免逐幀 `_pendingFramePause`／區間 `_rangeStopUtc` 晚於第一張影格；`StepFrame` 等待上一段後檢查播放頭、`TogglePlaybackAudioAsync` 在 `PlayFrom` 被取代時不啟動聲音。新增契約測試並突變驗證。
 - **2026-12-24 §21.3 服務異常推播備註過時修正（§66）**：`ARCHITECTURE.md` §21.3 與 §11.1 停擺告警列改為指向 §59 通知中心外送（未設定通道才只落稽核與服務 log），行為碼不變。
+- **2026-12-24 企業登入網路驗證不阻塞 UI（§67）**：`LoginWindow` 的 OIDC（遠端 JWKS 最長 10 秒）與 LDAP bind 改丟 `Task.Run` 並停用按鈕防連點；`App.Tests` 1089/1089 綠（新增契約測試，突變驗證過）。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
@@ -151,6 +152,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **企業登入網路驗證不阻塞 UI（規格 §67）** | 2026-12-24 | **事實**：OIDC 遠端 JWKS（逾時 10 秒）與 LDAP bind 都在 UI 執行緒同步等待，登入窗凍住且 OIDC 按鈕無防連點。**設計**：兩個 handler 改 `async void`，驗證丟 `Task.Run`，等待期間停用按鈕並於 `finally` 還原。**守門**：`EnterpriseLoginAsyncContractTests.企業登入的網路驗證不阻塞UI執行緒`；突變：OIDC 改回直接呼叫 → 測試紅（已還原）；`App.Tests` 1089/1089 綠。 |
 | **§21.3 服務異常推播備註過時修正（規格 §66）** | 2026-12-24 | **事實**：`ARCHITECTURE.md` §21.3 仍寫服務異常 SMTP/Webhook 推播待做，但 §59 已由 `WatchdogWorker` 在停擺／恢復轉折經通知中心外送。**設計**：只修正 §21.3 與 §11.1 停擺告警列文字。**守門**：既有 `RecordingWatchdogTests`、`AgentWatchdogContractTests`。 |
 | **非同步回放收尾：PlayFrom 不等待次畫面同步（規格 §65）** | 2026-12-24 | **事實**：`PlayFrom` await `SyncPanes` 會讓逐幀 `_pendingFramePause`／區間 `_rangeStopUtc` 晚於第一張影格；`TogglePlaybackAudioAsync` 在 `PlayFrom` 被取代後仍起音；`StepFrame` 等待上一段後未檢查播放頭。**設計**：`PlayFrom` 改 `_ = SyncPanes(force: true)`；`StepFrame` 捕獲 `_current` 並在 await 後比對；`TogglePlaybackAudioAsync` 檢查 `PlayFrom` 回傳。**守門**：`PlaybackAsyncContractTests.回放主畫面起播後不等待次畫面同步才讓呼叫端補狀態`；突變：`_ = SyncPanes` 改回 `await` → 新測試紅（已還原）；`App.Tests` 1088/1088 綠。 |
 | **遠端回放列段與開流非同步化（規格 §64）** | 2026-12-24 | **事實**：`ListSourceSegments`／`OpenSourceStream` 以 `GetAwaiter().GetResult()` 同步等遠端 HTTP，開著遠端回放時卡 UI。**設計**：`ListSourceSegments`／`OpenSourceStream`／`CreateSession` 改回 `Task`，三條列段路徑與 `LoadSegments`／`RebuildPanes`／`ShowEmptyState`／`PlayFrom`／`PlayPane`／`SyncPanes`／`PlayLatestSegment` 全部 `await`；補 `_reloadGeneration`／`_sessionVersion`／`pane.Version`／`_paneGeneration` 世代防護、`SyncPanes` `_syncBusy` 合併重入、`OnReverseTick` `_reverseBusy`；`OnReplayRangeClicked`／`StepFrame`／`OnEnded` 依 await 結果補狀態。**守門**：`PlaybackAsyncContractTests` 3 條、既有 `Playback*ContractTests` 全數保留；突變：拿掉 `ListSourceSegments` 的 `await`、`PlayFrom` 的版本檢查、`SyncPanes` 的 `_syncBusy` → 對應契約紅（皆已還原）；`HeliVMS.App.Tests` 全量綠。 |

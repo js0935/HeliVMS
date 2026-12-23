@@ -2237,3 +2237,23 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 文件不再把已完成的通知外送列成待做 | 文件修正（無程式變更）；既有守門為 `RecordingWatchdogTests`、`AgentWatchdogContractTests`（§59） |
+
+## 67. 企業登入網路驗證不阻塞 UI 執行緒（事實→設計→守門，2026-12-24）
+
+### 67.1 事實
+
+- `LoginWindow.OnOidcLoginClicked` 在 UI 執行緒呼叫 `EnterpriseAuthService.AuthenticateOidc`；提供者沒內嵌 JWKS 時 `JwksFetcher.Fetch` 會同步等 `HttpClient.GetStringAsync(...).GetAwaiter().GetResult()`（逾時 10 秒），登入視窗整段凍住。
+- `OnLdapLoginClicked` 同樣在 UI 執行緒呼叫 `LdapClient.Bind`（TCP 連線＋LDAP bind 應答），網路慢或目錄伺服器不通時登入窗沒有回應；只有 LDAP 按鈕在等待前停用，OIDC 按鈕連防連點都沒有。
+
+### 67.2 設計
+
+- `OnOidcLoginClicked`／`OnLdapLoginClicked` 改 `async void`，把 `AuthenticateOidc`／`AuthenticateLdap`（含 `new LdapClient()`）丟進 `Task.Run`，等完回到 UI 執行緒才設定 `SessionContext`／`DialogResult`／訊息。
+- 兩個按鈕在等待期間都 `IsEnabled = false`，`finally` 還原；OIDC 也補上與 LDAP 相同的防連點。
+- `EnterpriseAuthService`／`JwksFetcher`／`LdapClient` 的同步 API 與既有測試不變（其他非 UI 呼叫端與測試仍可用）。
+
+### 67.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| OIDC 遠端 JWKS 與 LDAP bind 不在 UI 執行緒同步等待，等待期間按鈕停用 | `EnterpriseLoginAsyncContractTests.企業登入的網路驗證不阻塞UI執行緒` |
+| 突變：OIDC 改回直接呼叫 `_enterprise.AuthenticateOidc` → 新測試紅（已還原）；`HeliVMS.App.Tests` 全量綠 | 上述測試與既有 `WpfI18nContractTests`、`LicenseEntryPointContractTests` |
