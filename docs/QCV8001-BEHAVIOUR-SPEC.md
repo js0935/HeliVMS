@@ -1754,3 +1754,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 寫入只放有值的欄位、不變文化格式 | `寫入請求只放有值的欄位且用不變文化格式` |
 | 回應解析相容新舊命名空間、缺欄位回 null | `回應解析相容兩種命名空間且缺欄位回null` |
 | 工具列欄位／讀取套用接線、空白不改、寫紀錄、不支援如實回報、三語 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
+
+## 46. 設備白平衡調整（ONVIF Imaging WhiteBalance，事實→設計→守門，2026-12-23）
+
+### 46.1 事實
+
+- §45 只做了亮度／對比／飽和／銳利度；`ARCHITECTURE.md` §7.3 的影像調整還列著白平衡，
+  操作員調夜間色偏仍得另開瀏覽器進攝影機。
+
+### 46.2 設計
+
+1. **`OnvifImagingSettings` 尾端加三個可空欄位**：`WhiteBalanceMode`（`Auto`／`Manual`）、
+   `CrGain`、`CbGain`（`null`＝不改，既有呼叫端不受影響）。
+2. **XML（`OnvifImagingXml`）。**
+   - `BuildSetSettings`：只有指定模式或增益時才放 `WhiteBalance` 元素（`Mode` 只在有值時寫；
+     `CrGain`／`CbGain` 只在有值時寫），沒指定時請求與 §45 逐字相同。
+   - `ParseSettings`：讀 `WhiteBalance/Mode`（`NormalizeWhiteBalanceMode`：只認 Auto／Manual、大小寫無關，
+     其餘回 null）與 `CrGain`／`CbGain`（相容廠牌別名 `RGain`／`BGain`）；同時改用 `DescendantsAndSelf()`
+     讓根元素就是 `ImagingSettings` 的回應也解析得到。
+3. **設備工具列。** 影像調整區塊第二列：白平衡下拉（不改／自動／手動）＋Cr 增益＋Cb 增益；
+   讀取時回填（模式不認得就停在「不改」）、套用時帶入 `OnvifImagingSettings`、摘要輸出
+   `whiteBalance=…, crGain=…, cbGain=…`；全空不送、非數字擋下照舊。三語 6 鍵。
+
+### 46.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 白平衡模式（大小寫正規化）與增益寫入；沒指定時不產生 WhiteBalance 元素；解析含 RGain／BGain 別名與未知模式回 null | `白平衡模式與增益可寫入並解析` |
+| 工具列白平衡下拉／增益欄／回填／帶入／摘要、三語齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
