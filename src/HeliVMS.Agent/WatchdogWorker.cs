@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using HeliVMS.Alarms;
 using HeliVMS.Recording;
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -27,16 +29,52 @@ internal sealed class WatchdogWorker : BackgroundService
 
     private readonly RecordingWatchdogMonitor _monitor;
     private readonly ILogger<WatchdogWorker> _logger;
+    private readonly SqliteStore _store;
+    private readonly SettingsRepository _settings;
+    private NotificationService? _notifications;
 
     public WatchdogWorker(SqliteStore store, ILogger<WatchdogWorker> logger)
     {
         _logger = logger;
+        _store = store;
+        _settings = new SettingsRepository(store);
         var dataRoot = DataRootLayout.ResolveRoot(v => Environment.GetEnvironmentVariable(v));
         _monitor = new RecordingWatchdogMonitor(
             dataRoot,
             new AuditLogRepository(store),
             restartExe: () => new SettingsRepository(store).Get(RecordingWatchdogMonitor.RestartExeKey),
-            launch: Launch);
+            launch: Launch,
+            // §59：停擺／恢復轉折外送通知。延遲建立通知服務——沒有設定任何通道時
+            // 不啟動它每 2 秒的背景計時器，也不把事件堆進佇列。
+            notify: Notify);
+    }
+
+    private void Notify(AlarmEventRecord record)
+    {
+        NotificationSettings cfg;
+        try
+        {
+            cfg = NotificationSettings.Load(_settings);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Watchdog notification settings read failed");
+            return;
+        }
+
+        if (!cfg.Enabled || !cfg.AnyChannelConfigured)
+        {
+            return;
+        }
+
+        _notifications ??= new NotificationService(_store);
+        _notifications.Enqueue(record);
+    }
+
+    public override void Dispose()
+    {
+        _notifications?.Dispose();
+        base.Dispose();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

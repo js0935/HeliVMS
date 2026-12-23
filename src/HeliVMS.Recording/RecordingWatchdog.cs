@@ -1,3 +1,4 @@
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Recording;
@@ -10,6 +11,42 @@ public sealed record WatchdogVerdict(
 {
     /// <summary>錄影行程活著且在錄。</summary>
     public bool IsHealthy => Status == RecordingHeartbeatStatus.Fresh;
+}
+
+/// <summary>
+/// 看門狗轉折時交給通知中心的內容（§59）。看門狗原本只寫稽核與 Event Log；
+/// 沒人盯事件檢視簿時停錄數天仍然沒人知道，所以停擺／恢復轉折也要能走通知中心外送。
+/// 事件類型與明細都是固定格式，測試與外部接收端可以依此辨識。
+/// </summary>
+public static class RecordingWatchdogNotification
+{
+    public const string DownEventType = "recording_watchdog";
+    public const string RecoveredEventType = "recording_watchdog_recovered";
+
+    public static AlarmEventRecord BuildDown(WatchdogVerdict verdict, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        return new AlarmEventRecord
+        {
+            ChannelId = 0,
+            EventType = DownEventType,
+            StartUtc = nowUtc,
+            Detail = $"status={verdict.Status.ToString().ToLowerInvariant()} age={verdict.Age.TotalSeconds:0}s "
+                + $"active={verdict.Last?.ActiveChannels ?? 0} pid={verdict.Last?.ProcessId ?? 0}",
+        };
+    }
+
+    public static AlarmEventRecord BuildRecovered(WatchdogVerdict verdict, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        return new AlarmEventRecord
+        {
+            ChannelId = 0,
+            EventType = RecoveredEventType,
+            StartUtc = nowUtc,
+            Detail = $"active={verdict.Last?.ActiveChannels ?? 0} pid={verdict.Last?.ProcessId ?? 0}",
+        };
+    }
 }
 
 /// <summary>
@@ -65,6 +102,7 @@ public sealed class RecordingWatchdogMonitor
     private readonly TimeSpan _staleAfter;
     private readonly Func<string?>? _restartExe;
     private readonly Action<string>? _launch;
+    private readonly Action<AlarmEventRecord>? _notify;
     private bool _down;
 
     public RecordingWatchdogMonitor(
@@ -72,7 +110,8 @@ public sealed class RecordingWatchdogMonitor
         AuditLogRepository audit,
         TimeSpan? staleAfter = null,
         Func<string?>? restartExe = null,
-        Action<string>? launch = null)
+        Action<string>? launch = null,
+        Action<AlarmEventRecord>? notify = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
         ArgumentNullException.ThrowIfNull(audit);
@@ -81,6 +120,7 @@ public sealed class RecordingWatchdogMonitor
         _staleAfter = staleAfter ?? RecordingHeartbeat.DefaultStaleAfter;
         _restartExe = restartExe;
         _launch = launch;
+        _notify = notify;
     }
 
     /// <summary>目前是否處於「已知停擺」狀態。</summary>
@@ -103,6 +143,7 @@ public sealed class RecordingWatchdogMonitor
                     RecoveredAction,
                     AuditCategories.Recording,
                     detail: $"active={verdict.Last?.ActiveChannels ?? 0} pid={verdict.Last?.ProcessId ?? 0}");
+                _notify?.Invoke(RecordingWatchdogNotification.BuildRecovered(verdict, nowUtc));
             }
 
             return verdict;
@@ -117,6 +158,7 @@ public sealed class RecordingWatchdogMonitor
                 AuditCategories.Recording,
                 detail: $"status={verdict.Status.ToString().ToLowerInvariant()} age={verdict.Age.TotalSeconds:0}s "
                     + $"active={verdict.Last?.ActiveChannels ?? 0} pid={verdict.Last?.ProcessId ?? 0}");
+            _notify?.Invoke(RecordingWatchdogNotification.BuildDown(verdict, nowUtc));
 
             var exe = _restartExe?.Invoke();
             if (_launch is not null && !string.IsNullOrWhiteSpace(exe))

@@ -1,3 +1,4 @@
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Recording.Tests;
@@ -146,6 +147,46 @@ public sealed class RecordingWatchdogTests : IDisposable
 
         Assert.Empty(launched);
         Assert.Equal(1, AlarmCount());
+    }
+
+    /// <summary>§59：停擺與恢復兩個轉折各送一次通知；停擺持續期間不重送（與稽核同一套去重）。</summary>
+    [Fact]
+    public void 停擺與恢復轉折各送一次通知()
+    {
+        var now = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+        var sent = new List<AlarmEventRecord>();
+        var monitor = new RecordingWatchdogMonitor(_dataRoot, _audit, notify: sent.Add);
+
+        monitor.Evaluate(now);
+        monitor.Evaluate(now.AddMinutes(1));
+        monitor.Evaluate(now.AddMinutes(2));
+
+        var down = Assert.Single(sent);
+        Assert.Equal(RecordingWatchdogNotification.DownEventType, down.EventType);
+        Assert.Equal(0, down.ChannelId);
+        Assert.Equal(now, down.StartUtc);
+        Assert.Contains("status=missing", down.Detail);
+
+        RecordingHeartbeat.Write(_dataRoot, now.AddMinutes(3), 2, 5);
+        monitor.Evaluate(now.AddMinutes(3));
+
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(RecordingWatchdogNotification.RecoveredEventType, sent[1].EventType);
+        Assert.Contains("active=2 pid=5", sent[1].Detail);
+    }
+
+    /// <summary>§59：正常錄影不該產生任何通知（每分鐘一輪會變成通知疲勞）。</summary>
+    [Fact]
+    public void 健康時不送通知()
+    {
+        var now = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+        RecordingHeartbeat.Write(_dataRoot, now, 1, 1);
+        var sent = new List<AlarmEventRecord>();
+        var monitor = new RecordingWatchdogMonitor(_dataRoot, _audit, notify: sent.Add);
+
+        monitor.Evaluate(now);
+
+        Assert.Empty(sent);
     }
 
     private int AlarmCount() =>

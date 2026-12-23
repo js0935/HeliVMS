@@ -41,6 +41,22 @@ public sealed class AgentWatchdogContractTests
         Assert.Contains("RecordingWatchdogMonitor.RestartExeKey", worker);
     }
 
+    /// <summary>
+    /// §59：轉折要接進通知中心，否則停錄只留在本地 Event Log／稽核庫，沒人盯就等於沒告警；
+    /// 未設定通道或停用時不建立服務也不堆佇列，停止時要釋放。
+    /// </summary>
+    [Fact]
+    public void 看門狗停擺會經通知中心外送()
+    {
+        var worker = Read(WorkerCode);
+        Assert.Contains("notify: Notify);", worker);
+        Assert.Contains("NotificationSettings.Load(_settings)", worker);
+        Assert.Contains("!cfg.Enabled || !cfg.AnyChannelConfigured", worker);
+        Assert.Contains("_notifications ??= new NotificationService(_store);", worker);
+        Assert.Contains("_notifications.Enqueue(record);", worker);
+        Assert.Contains("_notifications?.Dispose();", worker);
+    }
+
     private static string Read(string relativePath)
         => File.ReadAllText(Path.Combine(RepoRoot(), relativePath));
 
