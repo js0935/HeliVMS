@@ -66,6 +66,12 @@ public sealed class RecordingScheduler : IDisposable
     private readonly SemaphoreSlim _reconcileGate = new(1, 1);
     private bool _disposed;
 
+    /// <summary>
+    /// 停止全部已開始（關機／服務停止）。設定後不再開新錄影，也不讓進行中的調和
+    /// 在停止快照之後才把 ffmpeg 開起來——那正是「關程式後留下一排孤兒 ffmpeg」的成因。
+    /// </summary>
+    private volatile bool _stopping;
+
     /// <summary>本次啟動是否已跑過錄影資料夾命名搬移（每次行程只需要一次）。</summary>
     private bool _foldersMigrated;
 
@@ -279,7 +285,7 @@ public sealed class RecordingScheduler : IDisposable
 
     private async void OnTick(object? state)
     {
-        if (_disposed)
+        if (_disposed || _stopping)
         {
             return;
         }
@@ -344,6 +350,11 @@ public sealed class RecordingScheduler : IDisposable
     /// <summary>調和一次：讓「該錄的」有錄影機、「不該錄的」沒有。同一時間只允許一輪，重複呼叫會排隊。</summary>
     public async Task ReconcileAsync()
     {
+        if (_disposed || _stopping)
+        {
+            return;
+        }
+
         await _reconcileGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -370,6 +381,11 @@ public sealed class RecordingScheduler : IDisposable
     /// </summary>
     public void RegisterEvent(int channelId, DateTime? whenUtc = null)
     {
+        if (_disposed || _stopping)
+        {
+            return;
+        }
+
         var channel = _channels.Get(channelId);
         if (channel is null || channel.RecordingMode != RecordingMode.Event)
         {
@@ -435,6 +451,11 @@ public sealed class RecordingScheduler : IDisposable
 
     private async Task ReconcileAsyncCore()
     {
+        if (_disposed || _stopping)
+        {
+            return;
+        }
+
         MigrateRecordingFoldersOnce();
 
         var now = DateTime.Now;
@@ -570,7 +591,7 @@ public sealed class RecordingScheduler : IDisposable
 
         foreach (var ch in wanted.Values)
         {
-            if (_disposed)
+            if (_disposed || _stopping)
             {
                 return;
             }
@@ -617,6 +638,14 @@ public sealed class RecordingScheduler : IDisposable
             var streamName = StreamName(stream);
             var resolvedUrl = ResolveRecordingUrl(ch, stream);
             await recorder.StartAsync(ch.Id, resolvedUrl, _recordingsRoot, streamName, segmentSeconds: segmentSeconds);
+            if (_stopping || _disposed)
+            {
+                // 停止已開始：這一台是停止快照之後才啟動的，不能留下來變成孤兒 ffmpeg。
+                await recorder.StopAsync();
+                await recorder.DisposeAsync();
+                return;
+            }
+
             if (_active.TryAdd(ch.Id, recorder))
             {
                 _activeStreams[ch.Id] = streamName;
@@ -744,40 +773,60 @@ public sealed class RecordingScheduler : IDisposable
 
     public async Task StopAllAsync()
     {
-        var recorders = new List<ISegmentRecorder>();
-        foreach (var id in _active.Keys.ToList())
+        // 先立旗標再排隊等調和閘：進行中的那一輪可能正在 await StartAsync，
+        // 沒有這個旗標它會在停止快照之後才把新 ffmpeg 開起來（服務停止後留下的孤兒）。
+        _stopping = true;
+        try
         {
-            if (_active.TryRemove(id, out var recorder))
+            _timer.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+            // 已釋放：不再有計時器回呼。
+        }
+
+        await _reconcileGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var recorders = new List<ISegmentRecorder>();
+            foreach (var id in _active.Keys.ToList())
             {
-                recorders.Add(recorder);
+                if (_active.TryRemove(id, out var recorder))
+                {
+                    recorders.Add(recorder);
+                }
             }
+
+            _activeStreams.Clear();
+            _activeUrls.Clear();
+
+            if (recorders.Count == 0)
+            {
+                return;
+            }
+
+            // 先對每一台送出取消，再一起等收尾。
+            //
+            // 逐一「取消→等」的話，每台 ffmpeg 收尾要幾百毫秒到 8 秒（見 SegmentRecorder.StopAsync），
+            // 16 台就變成兩分鐘以上的關機等待，遠超過使用者願意等的時間——而關機等待太久，
+            // 就是「收尾沒做完、行程被硬砍、留下 seg-*.mp4.tmp」的成因。並行之後總時間只等於
+            // 最慢的那一台。
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            StopDiag($"scheduler stop begin n={recorders.Count}");
+            await Task.WhenAll(recorders.Select(StopQuietlyAsync));
+            StopDiag($"scheduler stop whenAll done {sw.Elapsed.TotalSeconds:0.0}s");
+
+            foreach (var recorder in recorders)
+            {
+                await recorder.DisposeAsync();
+            }
+
+            StopDiag($"scheduler stop end {sw.Elapsed.TotalSeconds:0.0}s");
         }
-
-        _activeStreams.Clear();
-        _activeUrls.Clear();
-
-        if (recorders.Count == 0)
+        finally
         {
-            return;
+            _reconcileGate.Release();
         }
-
-        // 先對每一台送出取消，再一起等收尾。
-        //
-        // 逐一「取消→等」的話，每台 ffmpeg 收尾要幾百毫秒到 8 秒（見 SegmentRecorder.StopAsync），
-        // 16 台就變成兩分鐘以上的關機等待，遠超過使用者願意等的時間——而關機等待太久，
-        // 就是「收尾沒做完、行程被硬砍、留下 seg-*.mp4.tmp」的成因。並行之後總時間只等於
-        // 最慢的那一台。
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        StopDiag($"scheduler stop begin n={recorders.Count}");
-        await Task.WhenAll(recorders.Select(StopQuietlyAsync));
-        StopDiag($"scheduler stop whenAll done {sw.Elapsed.TotalSeconds:0.0}s");
-
-        foreach (var recorder in recorders)
-        {
-            await recorder.DisposeAsync();
-        }
-
-        StopDiag($"scheduler stop end {sw.Elapsed.TotalSeconds:0.0}s");
     }
 
     /// <summary>停止流程的診斷（資料根目錄的 helivms-agent-stop.log）。</summary>
@@ -820,6 +869,7 @@ public sealed class RecordingScheduler : IDisposable
             return;
         }
 
+        _stopping = true;
         _disposed = true;
         _timer.Dispose();
         GC.SuppressFinalize(this);

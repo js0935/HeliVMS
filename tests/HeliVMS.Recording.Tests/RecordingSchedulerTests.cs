@@ -630,6 +630,56 @@ public sealed class RecordingSchedulerTests : IDisposable
     }
 
     /// <summary>
+    /// 停止全部必須排在進行中的調和之後：先立停止旗標、等調和閘，再收掉所有錄影機。
+    ///
+    /// <para>
+    /// 現場症狀（2026-12-24）：Agent 停止時日誌寫「scheduler stop end」，
+    /// 但同一秒有 11 個 ffmpeg 才剛被進行中的調和啟動，沒有被停止快照收到——
+    /// 服務行程結束後它們變成孤兒，繼續寫 .tmp、佔攝影機連線。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task 停止全部會等進行中的調和收完且不再留下晚開的錄影機()
+    {
+        ApplyLicense(cameras: 32);
+        AddChannel("車道 1", RecordingMode.Always);
+
+        var startEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseStart = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var scheduler = NewScheduler(recorderFactory: () =>
+        {
+            var fake = new FakeSegmentRecorder
+            {
+                OnStartAsync = async () =>
+                {
+                    startEntered.TrySetResult();
+                    await releaseStart.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                },
+            };
+            _started.Add(fake);
+            return fake;
+        });
+
+        var reconcile = scheduler.ReconcileAsync();
+        await startEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var stop = scheduler.StopAllAsync();
+
+        // 停止不能繞過進行中的調和先返回：先返回就代表晚開的 ffmpeg 沒人收。
+        await Task.Delay(100);
+        Assert.False(stop.IsCompleted, "StopAllAsync 必須等進行中的調和結束，不能先返回。");
+
+        releaseStart.TrySetResult();
+        await reconcile.WaitAsync(TimeSpan.FromSeconds(5));
+        await stop.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var recorder = Assert.Single(_started);
+        Assert.True(recorder.Stopped);
+        Assert.True(recorder.Disposed);
+        Assert.Empty(scheduler.ActiveChannelIds);
+    }
+
+    /// <summary>
     /// 停止全部時必須「先對每一台送出收尾，再一起等」，不能一台等完再換下一台。
     ///
     /// <para>

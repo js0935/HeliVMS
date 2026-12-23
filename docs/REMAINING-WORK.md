@@ -23,6 +23,7 @@
 - **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
 - **外部依賴 5 項**。
 - **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力、§50 前後對照視窗、§51 可調範圍（GetOptions）、§52 對照快照自動清理、§53 欄位清空回「不改」、§54 Imaging 服務端點行為測試、§55 收尾全量回歸、§56 只送有變動的欄位、§57 D-12 實機驗證操作單、§58 套用成功後更新比對基準、§59 錄影看門狗停擺轉折外送通知、§60 整合測試封包欄位先寫後計數、§61 §8 多螢幕牆備註過時修正、§62 §4 對照表兩列過時備註修正。
+- **2026-12-24 修復停止錄影與調和競態造成的孤兒 ffmpeg（§63）**：`RecordingScheduler.StopAllAsync` 現在先立 `_stopping`、停計時器、等 `_reconcileGate`，並在 `ReconcileAsyncCore` 啟動後檢查停止旗標，避免停止快照之後才開出新 ffmpeg；`Recording.Tests` 529/529 綠（新增競態測試，突變驗證過）。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
@@ -147,6 +148,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **停止全部與調和競態導致孤兒 ffmpeg（規格 §63）** | 2026-12-24 | **事實**：Agent 停止時 `StopAllAsync` 已快照 `_active` 並收尾，但進行中的 `ReconcileAsync` 仍在停止後啟動 11 個 ffmpeg，服務結束後成為孤兒持續寫 `.tmp`。**設計**：`RecordingScheduler` 加 `_stopping`；`StopAllAsync` 先立旗標、停計時器、等 `_reconcileGate`；`OnTick`／`ReconcileAsync`／`ReconcileAsyncCore` 與啟動回圈檢查旗標，`StartAsync` 後若已停止立即收掉不加入 `_active`；`RegisterEvent` 停止後不重設計時器；`Dispose` 同步立旗標。**守門**：`RecordingSchedulerTests.停止全部會等進行中的調和收完且不再留下晚開的錄影機`；突變：拿掉 `StopAllAsync` 的調和閘等待 → 新測試紅（已還原）；`Recording.Tests` 529/529 綠。 |
 | **§4 對照表兩列過時備註修正（規格 §62）** | 2026-12-23 | **事實**：第 4 節對照表第 1 列仍寫桌布「§24，限主視窗」（§27／§38 已擴充至鏡像牆並有 UI）、第 8 列仍寫浮動窗「未做」（§28 已實作拖曳浮動）。**設計**：純文件修正該兩列「缺口」欄，行為碼不變。**守門**：既有 `WallWallpaperTests`／`WallWallpaperContractTests`、`WallOverlayPlacementTests`／`WallEventPanelFloatContractTests`。 |
 | **§8 多螢幕牆備註過時修正（規格 §61）** | 2026-12-23 | **事實**：`QCV8001-BEHAVIOUR-SPEC.md` §8 仍寫「per-window 佈局、同頻道跨窗 multicast、拔插處理仍待做」，與 2026-12-15 多面鏡像牆完成實作（`MirrorWindowPlanner`、`OnCellFrame` 逐面轉發）不符。**設計**：純文件修正 §8 該列，行為碼不變。**守門**：既有 `MirrorWindowPlannerTests` 9 條、`WallMirrorContractTests` 10 條。 |
 | **整合測試封包欄位先寫後計數（規格 §60）** | 2026-12-23 | **事實**：`RecordingPeer.Forward` 先遞增計數才寫欄位，CI 偶發讀到 `LastPayloadType == null`（同一輪 Rtc 測試 168/169）。**設計**：欄位先寫、`Interlocked.Increment` 當發布點（影音皆改）。**守門**：原本失敗的 `正式啟動器必須讓第一個封包到達觀看者` 本機連跑 3 次通過。 |

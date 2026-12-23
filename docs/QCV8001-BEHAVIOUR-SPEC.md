@@ -2145,3 +2145,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 文件不再把已完成功能列成未做 | 文件修正（無程式變更）；既有行為守門為 `WallWallpaperTests`／`WallWallpaperContractTests` 與 `WallOverlayPlacementTests`／`WallEventPanelFloatContractTests` |
+
+## 63. 停止全部與調和競態導致孤兒 ffmpeg（事實→設計→守門，2026-12-24）
+
+### 63.1 事實
+
+- 2026-12-24 01:34 現場：`helivms-agent-stop.log` 顯示 `scheduler stop begin n=12`（17:34:12Z）→ `scheduler stop end`（17:34:18Z），但同一段時間有 11 個 `ffmpeg.exe` 在 17:34:14–16Z 才啟動，服務行程結束後成為父 PID 已不存在的孤兒，持續寫 `.tmp` 並佔用攝影機連線。
+- 根因：`RecordingScheduler.StopAllAsync` 只對當下的 `_active` 做快照並逐一停機，沒有與 `ReconcileAsync` 共用 `_reconcileGate`，也沒有停止旗標。進行中的調和（或計時器回呼）會在停止快照之後才把新錄影機 `StartAsync` 起來；這些晚開的 ffmpeg 不在停止清單裡。
+
+### 63.2 設計
+
+- `RecordingScheduler` 新增 `volatile bool _stopping`；`StopAllAsync` 先立旗標、停掉計時器，再 `await _reconcileGate.WaitAsync()`，之後才快照、並行 `StopQuietlyAsync`、`DisposeAsync`。
+- `OnTick`／`ReconcileAsync`／`ReconcileAsyncCore` 開頭與啟動回圈都檢查 `_disposed || _stopping`；`recorder.StartAsync` 完成後若已停止，立即 `StopAsync`＋`DisposeAsync` 後返回，不加入 `_active`。
+- `RegisterEvent` 在停止後不再重設計時器；`Dispose` 同步立 `_stopping`。
+- 行為不變：正常停止仍先並行送出收尾再一起等；`CutActiveAsync` 不動。
+
+### 63.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 停止全部會等進行中的調和收完，且不留下晚開的錄影機 | `RecordingSchedulerTests.停止全部會等進行中的調和收完且不再留下晚開的錄影機` |
+| 停止全部仍並行收尾、停下並釋放每一台 | `停止全部會同時對所有錄影機送出收尾`、`停止全部會停下並釋放每一台錄影機` |
+| 突變：拿掉 `StopAllAsync` 的調和閘等待 → 新測試紅（已還原）；`HeliVMS.Recording.Tests` 529/529 綠 | 上述測試 |
