@@ -22,8 +22,8 @@
 - **2026-12-19～21 的第 4、5 批全部完成**：第 4 批（F8 事件過濾、F6 解碼上限、監看牆桌布、非運動事件 DO 跟隨、軌跡巡航）、第 5 批（鏡像牆桌布、事件面板浮動、服務端事件偵測、遠端節點回放）；剩下可施工的只剩需 GPU 的 2-6 與需量測的 2-5／5-3。
 - **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
 - **外部依賴 5 項**。
-- **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力、§50 前後對照視窗、§51 可調範圍（GetOptions）、§52 對照快照自動清理、§53 欄位清空回「不改」、§54 Imaging 服務端點行為測試、§55 收尾全量回歸、§56 只送有變動的欄位、§57 D-12 實機驗證操作單、§58 套用成功後更新比對基準。
-- **程式面可自主施工清單已清空（2026-12-23）**：§45～§58 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
+- **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力、§50 前後對照視窗、§51 可調範圍（GetOptions）、§52 對照快照自動清理、§53 欄位清空回「不改」、§54 Imaging 服務端點行為測試、§55 收尾全量回歸、§56 只送有變動的欄位、§57 D-12 實機驗證操作單、§58 套用成功後更新比對基準、§59 錄影看門狗停擺轉折外送通知。
+- **程式面可自主施工清單已清空（2026-12-23）**：§45～§59 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
 ---
@@ -147,6 +147,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **錄影看門狗停擺轉折外送通知（規格 §59）** | 2026-12-23 | **事實**：看門狗偵測錄影停擺只寫稽核與 Event Log，沒人盯事件檢視簿等於沒告警。**設計**：`RecordingWatchdogNotification.BuildDown`／`BuildRecovered`（純函式）；`RecordingWatchdogMonitor` 可選 `notify` 只在停擺／恢復轉折各呼叫一次；`WatchdogWorker` 在 `NotificationSettings.Enabled && AnyChannelConfigured` 時延遲建立 `NotificationService` 並 `Enqueue`，未設定不建服務也不堆佇列，停止時釋放。**守門**：`RecordingWatchdogTests` 2 條、`AgentWatchdogContractTests` 新增 1 條；突變：通知移出轉折分支 → 通知測試紅；拿掉 `notify: Notify` → 契約紅（皆已還原）。 |
 | **影像參數套用成功後更新比對基準（規格 §58）** | 2026-12-23 | **事實**：套用成功後 `_imagingBaseline` 仍停在讀取值，同一份表單再按一次「套用」會把剛送過的欄位重送並多寫一列成功紀錄。**設計**：`SetImagingSettingsAsync(token, effective)` 成功後把 `_imagingBaseline` 換成目前表單的 `settings`（失敗維持原基準）；第二次套用走 `ImagingNoChanges` 不送、不改歷史。**守門**：`DeviceImagingContractTests` 比對 `OnImagingApplyClicked` 內兩個語句先後；突變：拿掉成功後的 `_imagingBaseline = settings;` → 紅（已還原）。 |
 | **設備影像調整實機驗證操作單（D-12，規格 §57）** | 2026-12-23 | **事實**：§45～§56 影像調整沒有實機驗證步驟，清單只到 D-11。**設計**：`FIELD-VERIFICATION-CHECKLISTS.md` 新增 §15 D-12（前置、10 步成功信號、失敗要抓的操作歷史／快照／SOAP 回應），原收案規則改 §16；`REMAINING-WORK.md` §3 新增第 14 列 D-12。**守門**：文件對照（清單 §15、剩餘工作表 §3 第 14 列）。 |
 | **影像調整只送有變動的欄位（規格 §56）** | 2026-12-23 | **事實**：讀取後全部欄位都有值，只改亮度也會把白平衡／寬動態／日夜切換一起重送（部分相機整筆退件，重送 Auto 會覆蓋手動增益）。**設計**：`OnvifImagingDiff.SelectChanges`／`IsEmpty`（純函式；基準 null 原樣送出、只留與讀取值不同的欄位、數值以三位小數比較、字串不分大小寫）；`DeviceToolsWindow._imagingBaseline` 於讀取記下、清空欄位時清掉；套用時 `effective` 為空顯示 `DeviceTools.ImagingNoChanges` 不送，否則 Set 與摘要都用 `effective`；三語 1 鍵。**守門**：`OnvifImagingDiffTests` 4 條、`DeviceImagingContractTests` 擴充；突變：Contrast 不依 baseline 篩選 → 1 條紅；拿掉 `_imagingBaseline = settings;` → 契約紅（皆已還原）。 |

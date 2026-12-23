@@ -2072,3 +2072,23 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 測試 |
 |---|---|
 | 套用成功後基準換成目前表單值（位置在 `SetImagingSettingsAsync(token, effective)` 之後） | `設備工具列有影像調整四個欄位與讀取套用`（`DeviceImagingContractTests`，比對方法內兩個語句的先後；突變：拿掉成功後的 `_imagingBaseline = settings;` → 紅，已還原） |
+
+## 59. 錄影看門狗停擺轉折外送通知（事實→設計→守門，2026-12-23）
+
+### 59.1 事實
+
+- `RecordingWatchdogMonitor` 偵測到錄影心跳 `Missing`／`Stale` 時只寫一筆稽核與分級 Event Log（並可選配重啟），沒有走通知中心。看門狗存在的理由是「錄影停了卻沒人知道」；實際部署若沒人盯著事件檢視簿或稽核頁，停錄數天仍然不會有人收到訊息。
+- 通知中心已有 Webhook／SMTP／MQTT／Push／SNMP／team+、靜默時段與重試，且 `AlarmEventRecord` 位於 `HeliVMS.Shared`，看門狗不需要新相依就能產生通知。
+
+### 59.2 設計
+
+- `RecordingWatchdogNotification`（`HeliVMS.Recording`，純函式）：`BuildDown`／`BuildRecovered` 產生 `ChannelId = 0`、`EventType = recording_watchdog`／`recording_watchdog_recovered`、`Detail` 沿用稽核字樣（`status=… age=…s active=… pid=…`／`active=… pid=…`）的 `AlarmEventRecord`。
+- `RecordingWatchdogMonitor` 新增可選 `notify: Action<AlarmEventRecord>?`（既有呼叫端不需改）：只在健康→停擺與停擺→健康兩個轉折各呼叫一次，延續既有的轉折去重；停擺持續期間不再送。
+- `WatchdogWorker` 接上通知中心：轉折時先讀 `NotificationSettings.Load`，只有 `Enabled && AnyChannelConfigured` 才延遲建立 `NotificationService` 並 `Enqueue`——沒有設定通道時不建立 timer、也不把事件堆在佇列裡；停止時釋放通知服務。靜默時段與重試沿用通知中心既有規則。
+
+### 59.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 停擺轉折送出一次停擺通知、恢復轉折送出一次復原通知、健康時不送 | `停擺與恢復轉折各送一次通知`、`健康時不送通知`（`RecordingWatchdogTests`；突變：把通知移到停擺持續分支＝每分鐘都送 → 第一條紅，已還原） |
+| Agent 看門狗把轉折接進通知中心、未設定通道不建立通知服務、停止時釋放 | `看門狗停擺會經通知中心外送`（`AgentWatchdogContractTests`；突變：拿掉 `notify:` 接線 → 紅，已還原） |
