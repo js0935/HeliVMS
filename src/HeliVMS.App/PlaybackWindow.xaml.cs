@@ -251,8 +251,21 @@ public partial class PlaybackWindow : Window
     private readonly List<Pane> _panes = [];
     private readonly DispatcherTimer _syncTimer;
 
+    /// <summary>
+    /// 次畫面重建的世代：非同步列段期間又重建時，舊的那一輪不得把畫面補回來。
+    /// </summary>
+    private int _paneGeneration;
+
+    /// <summary>同步計時器／強制同步的重入防護（一次只跑一輪，期間的請求合併成下一輪）。</summary>
+    private bool _syncBusy;
+    private bool _syncPending;
+    private bool _syncPendingForce;
+
     /// <summary>倒轉的節拍器（每 250ms 一步；見 <see cref="HeliVMS.Shared.PlaybackReversePump"/>）。</summary>
     private readonly DispatcherTimer _reverseTimer;
+
+    /// <summary>倒轉節拍的非同步重入防護（上一步還在開流時，下一個 Tick 直接略過）。</summary>
+    private bool _reverseBusy;
 
     /// <summary>倒轉進行中；任何使用者操作（播放／停止／拖曳／點時間軸）都要把它關掉。</summary>
     private bool _reversing;
@@ -494,7 +507,7 @@ public partial class PlaybackWindow : Window
 
         // 次畫面不需要每一幀都重算：主畫面時鐘每 150ms 檢查一次，只有明顯飄掉或需要換段時才重啟該格。
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        _syncTimer.Tick += (_, _) => SyncPanes(force: false);
+        _syncTimer.Tick += (_, _) => _ = SyncPanes(force: false);
 
         // 倒轉的節拍：每 250ms 往回退一步（步長由速度決定，見 PlaybackReversePump）。
         // 節拍與步長都放在純函式裡，這裡只負責「問下一步 → 顯示」。
@@ -819,11 +832,11 @@ public partial class PlaybackWindow : Window
             return;
         }
 
-        RebuildPanes();
+        await RebuildPanes();
         if (_session is not null)
         {
             StartSync();
-            SyncPanes(force: true);
+            await SyncPanes(force: true);
         }
     }
 
@@ -923,7 +936,7 @@ public partial class PlaybackWindow : Window
                 StatusText.Text = Localizer.T("Playback.ResumeFellBackToLatest");
             }
 
-            PlayLatestSegment();
+            await PlayLatestSegment();
             return;
         }
 
@@ -931,7 +944,7 @@ public partial class PlaybackWindow : Window
         {
             var last = _bandSegments[^1];
             SelectSegment(last);
-            PlayFrom(last.Segment, 0);
+            await PlayFrom(last.Segment, 0);
         }
     }
 
@@ -980,7 +993,7 @@ public partial class PlaybackWindow : Window
             if (item is not null)
             {
                 SelectSegment(item);
-                PlayFrom(item.Segment, Math.Max(0, (focus - item.Segment.StartUtc).TotalSeconds));
+                await PlayFrom(item.Segment, Math.Max(0, (focus - item.Segment.StartUtc).TotalSeconds));
             }
             else
             {
@@ -994,7 +1007,7 @@ public partial class PlaybackWindow : Window
 
         if (_autoPlayLatest)
         {
-            PlayLatestSegment();
+            await PlayLatestSegment();
         }
     }
 
@@ -1006,7 +1019,7 @@ public partial class PlaybackWindow : Window
     /// 想看更早的再從時間軸或清單往回找。挑不到可播區段時必須出聲：空白播放器
     /// 與「解碼失敗」在畫面上長得一模一樣，不講清楚會變成查錯方向。
     /// </remarks>
-    private void PlayLatestSegment()
+    private async Task PlayLatestSegment()
     {
         if (_bandSegments.Count == 0)
         {
@@ -1016,7 +1029,7 @@ public partial class PlaybackWindow : Window
 
         var last = _bandSegments[^1];
         SelectSegment(last);
-        PlayFrom(last.Segment, 0);
+        await PlayFrom(last.Segment, 0);
     }
 
     /// <summary>
@@ -1045,7 +1058,12 @@ public partial class PlaybackWindow : Window
                 return false;
             }
 
-            LoadSegments();
+            await LoadSegments();
+            if (generation != Volatile.Read(ref _reloadGeneration))
+            {
+                return false;
+            }
+
             return true;
         }
         catch (Exception ex)
@@ -1060,7 +1078,7 @@ public partial class PlaybackWindow : Window
 
             if (generation == Volatile.Read(ref _reloadGeneration))
             {
-                ShowEmptyState(string.Format(Localizer.T("Playback.LoadFailed"), ex.Message));
+                await ShowEmptyState(string.Format(Localizer.T("Playback.LoadFailed"), ex.Message));
             }
 
             return false;
@@ -1527,9 +1545,8 @@ public partial class PlaybackWindow : Window
     /// 就走 <see cref="RemotePlaybackSource"/>，否則本機索引。
     /// </summary>
     /// <remarks>
-    /// 注意：<see cref="ListSourceSegments"/> 是同步等 <c>ListAsync</c>（本機來源是 SQLite 查詢，
-    /// 幾乎不花時間）；遠端來源是 HTTP，開著遠端回放時列段會短暫卡住 UI 執行緒——
-    /// 三條列段路徑一起改非同步是後續工作（見 §30 的限制）。
+    /// 列段已改走非同步（<see cref="ListSourceSegments"/>），遠端來源的 HTTP 往返不會再卡住
+    /// UI 執行緒；三條列段路徑（當日清單、跨段跳轉／循環、次畫面）都一起改成非同步。
     /// </remarks>
     private static IPlaybackSource CreateDefaultSource(SegmentRepository segments, SqliteStore store)
     {
@@ -1553,15 +1570,14 @@ public partial class PlaybackWindow : Window
     /// <see cref="SegmentRecord"/>（解碼器 <c>PlaybackSession</c> 與既有純函式都吃這個型別）。
     /// </summary>
     /// <remarks>
-    /// <see cref="LocalPlaybackSource"/> 的 <c>ListAsync</c> 是同步完成的（SQLite 查詢），
-    /// 這裡才可以直接等；非同步來源要接進桌面視窗時得把三條列段路徑一起改成非同步，
-    /// 不在這一步（2-1e 只換入口，不改既有回放行為）。
+    /// 本機來源的 SQLite 查詢與遠端來源的 HTTP 都走同一條非同步路徑；呼叫端一律 <c>await</c>，
+    /// 不再用 <c>GetAwaiter().GetResult()</c> 在 UI 執行緒上等遠端列段。
     /// </remarks>
-    private IReadOnlyList<SegmentRecord> ListSourceSegments(
+    private async Task<IReadOnlyList<SegmentRecord>> ListSourceSegments(
         int channelId, string stream, DateTime fromUtc, DateTime toUtc)
     {
         var request = new PlaybackRangeRequest(channelId, stream, fromUtc, toUtc);
-        var segments = _source.ListAsync(request, CancellationToken.None).GetAwaiter().GetResult();
+        var segments = await _source.ListAsync(request, CancellationToken.None);
         return [.. segments.Select(ToSegmentRecord)];
     }
 
@@ -1599,15 +1615,14 @@ public partial class PlaybackWindow : Window
     /// 解碼器（<c>PlaybackSession</c>）只吃本機檔案路徑，所以只有
     /// <see cref="PlaybackStream.LocalPath"/> 餵得進去；來源說開不了（檔案不見、索引不一致）
     /// 時照舊把原段交給 <c>PlaybackSession</c> 回報播放失敗——不在這裡把整個視窗炸掉，
-    /// 與 2-1e 之前的行為一致。
+    /// 與 2-1e 之前的行為一致。遠端下載是非同步的，開流期間不阻塞 UI。
     /// </remarks>
-    private PlaybackStream? OpenSourceStream(SegmentRecord segment, out SegmentRecord resolved)
+    private async Task<ValueTuple<PlaybackStream?, SegmentRecord>> OpenSourceStream(SegmentRecord segment)
     {
-        resolved = segment;
+        var resolved = segment;
         try
         {
-            var opened = _source.OpenAsync(ToSegmentInfo(segment), CancellationToken.None)
-                .GetAwaiter().GetResult();
+            var opened = await _source.OpenAsync(ToSegmentInfo(segment), CancellationToken.None);
             if (opened.LocalPath is { Length: > 0 } path
                 && !string.Equals(path, segment.FilePath, StringComparison.Ordinal))
             {
@@ -1630,17 +1645,19 @@ public partial class PlaybackWindow : Window
                 };
             }
 
-            return opened;
+            return (opened, resolved);
         }
         catch (Exception)
         {
-            return null;
+            return (null, segment);
         }
     }
 
     /// <summary>依頻道與日期載入當日錄影片段（Final 限定）。</summary>
-    private void LoadSegments()
+    private async Task LoadSegments()
     {
+        var generation = Volatile.Read(ref _reloadGeneration);
+
         // 換日／換頻道即作廢上一輪的背景關鍵幀探測，避免它把上一天的結果畫到今天。
         var keyframeGeneration = Interlocked.Increment(ref _keyframeGeneration);
         _keyframeCache = new Dictionary<long, IReadOnlyList<SegmentKeyframe>>();
@@ -1660,7 +1677,7 @@ public partial class PlaybackWindow : Window
         _searchHits = [];
         if (ChannelCombo.SelectedItem is not ChannelInfo ch)
         {
-            ShowEmptyState(Localizer.T("Playback.NoChannel"));
+            await ShowEmptyState(Localizer.T("Playback.NoChannel"));
             return;
         }
 
@@ -1668,7 +1685,7 @@ public partial class PlaybackWindow : Window
         {
             // 日期被清空（可以手動清 DatePicker）與沒選頻道同一個下場：清單留著上一天的段，
             // 點下去播的是別天的檔案。寧可整頁空白，也不要留一份對不上的資料。
-            ShowEmptyState(Localizer.T("Playback.NoChannel"));
+            await ShowEmptyState(Localizer.T("Playback.NoChannel"));
             return;
         }
 
@@ -1679,7 +1696,12 @@ public partial class PlaybackWindow : Window
         {
             // 可播的段一律經 IPlaybackSource（2-1e）；corrupt 段不是「可播的段」，
             // 另外問索引——它們從來沒有存成檔案，任何來源轉接器都不該把它們列成可播。
-            var segs = ListSourceSegments(ch.Id, "main", startUtc, endUtc);
+            var segs = await ListSourceSegments(ch.Id, "main", startUtc, endUtc);
+            if (generation != Volatile.Read(ref _reloadGeneration))
+            {
+                return;
+            }
+
             var (playable, missingCount, unverifiedCount) = ReconcileSegments(segs);
             // 錄影當下失敗的段（連不上攝影機、磁碟寫入失敗）：它們不會出現在清單裡，
             // 但時間軸上的洞就是它們留下的——不講，操作員會以為是沒錄或被汰除。
@@ -1713,7 +1735,12 @@ public partial class PlaybackWindow : Window
             LoadKeyframeCache(items);
             StartKeyframeIndexing(ch.Id, items, keyframeGeneration, startUtc, endUtc);
 
-            RebuildPanes();
+            await RebuildPanes();
+            if (generation != Volatile.Read(ref _reloadGeneration))
+            {
+                return;
+            }
+
             RenderBlocks();
             var hint = _events.Count > 0
                 ? string.Format(Localizer.T("Playback.SummaryBoth"), items.Count, _events.Count)
@@ -1757,9 +1784,14 @@ public partial class PlaybackWindow : Window
         }
         catch (Exception ex)
         {
+            if (generation != Volatile.Read(ref _reloadGeneration))
+            {
+                return;
+            }
+
             // 讀取失敗時必須把上一輪的清單與時間軸一併清掉：只寫一行提示碼的話，操作員眼前
             // 還留著前一天的段，點下去播放器一片黑（檔案不屬於這天），而他會以為是解碼壞了。
-            ShowEmptyState(string.Format(Localizer.T("Playback.LoadFailed"), ex.Message));
+            await ShowEmptyState(string.Format(Localizer.T("Playback.LoadFailed"), ex.Message));
         }
     }
 
@@ -1770,7 +1802,7 @@ public partial class PlaybackWindow : Window
     /// 沒選頻道、日期被清空、索引讀取失敗都走這裡：這三種情況畫面上都只剩提示，
     /// 但清單必須一起清掉——留著上一輪的資料等於提供一份「點得到但不屬於這天」的片段。
     /// </remarks>
-    private void ShowEmptyState(string hint)
+    private async Task ShowEmptyState(string hint)
     {
         // 清畫面也要清播放頭：走到這裡可能是「收檔擲例外」這種還沒開始 LoadSegments 的情況，
         // 那時舊的 session 還在跑——只清清單會變成「畫面有影像、清單是空的」。
@@ -1789,7 +1821,7 @@ public partial class PlaybackWindow : Window
         _dayStartUtc = default;
         _view = null;
         _timeline = null;
-        RebuildPanes();
+        await RebuildPanes();
         RenderBlocks();
         HideCursor();
         LoadHint.Text = hint;
@@ -1888,7 +1920,7 @@ public partial class PlaybackWindow : Window
                 : string.Format(Localizer.T("Playback.EventCountFiltered"), visible.Count, _events.Count);
     }
 
-    private void OnEventSelected(object sender, SelectionChangedEventArgs e)
+    private async void OnEventSelected(object sender, SelectionChangedEventArgs e)
     {
         if (EventList.SelectedItem is not EventItem evt)
         {
@@ -1915,7 +1947,7 @@ public partial class PlaybackWindow : Window
         {
             // 讓左側區段清單的高亮跟著事件跳轉一起移動，否則清單停在舊選取、畫面上卻在播別段。
             SelectSegment(band);
-            PlayFrom(found.Segment, found.OffsetSeconds);
+            await PlayFrom(found.Segment, found.OffsetSeconds);
             return;
         }
 
@@ -1972,7 +2004,7 @@ public partial class PlaybackWindow : Window
     }
 
     /// <summary>點書籤跳到其時刻（定位到所含片段並從該處起播）。</summary>
-    private void OnBookmarkSelected(object sender, SelectionChangedEventArgs e)
+    private async void OnBookmarkSelected(object sender, SelectionChangedEventArgs e)
     {
         if (BookmarkList.SelectedItem is not BookmarkItem bm)
         {
@@ -1990,7 +2022,7 @@ public partial class PlaybackWindow : Window
         if (landing is { } found && band is not null)
         {
             SelectSegment(band);
-            PlayFrom(found.Segment, found.OffsetSeconds);
+            await PlayFrom(found.Segment, found.OffsetSeconds);
         }
         else
         {
@@ -2079,7 +2111,7 @@ public partial class PlaybackWindow : Window
     /// 整段錄影只能靠重新點一次清單才能繼續；（2）用按鈕文字判斷目前是播還是停，一旦
     /// ApplyI18n 換語言或按鈕文字被別處改寫，判斷就跟著錯。
     /// </remarks>
-    private void OnPlayPauseClicked(object sender, RoutedEventArgs e)
+    private async void OnPlayPauseClicked(object sender, RoutedEventArgs e)
     {
         // 倒轉中按播放＝接管：先停掉節拍器，否則它會在下一步把畫面拉回去。
         StopReverse();
@@ -2099,7 +2131,7 @@ public partial class PlaybackWindow : Window
             var resumeAt = _playbackEnded || (duration > 0 && _posInside >= duration - 0.5)
                 ? 0
                 : _posInside;
-            PlayFrom(_current, resumeAt);
+            await PlayFrom(_current, resumeAt);
             return;
         }
 
@@ -2147,7 +2179,7 @@ public partial class PlaybackWindow : Window
     }
 
     /// <summary>倒轉的節拍：問下一步、顯示它；到當日開頭就停住。</summary>
-    private void OnReverseTick()
+    private async void OnReverseTick()
     {
         if (!_reversing || _current is null)
         {
@@ -2155,58 +2187,83 @@ public partial class PlaybackWindow : Window
             return;
         }
 
-        // 這一版面的對時容差（一般 0.4 秒、只解關鍵影格的總覽牆 30 秒）與由它決定的等待上限：
-        // 節拍閘與放棄門檻共用同一把尺，否則總覽牆上等一個 GOP 就會被當成卡住（見 WaitSeconds）。
-        var tolerance = ToleranceForBudget(PaneBudget());
-        var waitSeconds = HeliVMS.Shared.PlaybackReversePump.WaitSeconds(tolerance);
-        var playheadUtc = _current.StartUtc.AddSeconds(_posInside);
-
-        // 上一步的首幀還沒到（_pendingFramePause 在首幀到達時才清掉）就跳過本節拍：
-        // 連發 PlayFrom 只會互相打斷，畫面反而什麼都看不到。連續跳過等待上限＝放棄。
-        if (HeliVMS.Shared.PlaybackReversePump.ShouldSkipBeat(previousStepArrived: !_pendingFramePause))
+        if (_reverseBusy)
         {
-            _reverseSkippedBeats++;
-            if (HeliVMS.Shared.PlaybackReversePump.ShouldGiveUp(_reverseSkippedBeats, waitSeconds))
+            return;
+        }
+
+        _reverseBusy = true;
+        try
+        {
+            var current = _current;
+
+            // 這一版面的對時容差（一般 0.4 秒、只解關鍵影格的總覽牆 30 秒）與由它決定的等待上限：
+            // 節拍閘與放棄門檻共用同一把尺，否則總覽牆上等一個 GOP 就會被當成卡住（見 WaitSeconds）。
+            var tolerance = ToleranceForBudget(PaneBudget());
+            var waitSeconds = HeliVMS.Shared.PlaybackReversePump.WaitSeconds(tolerance);
+            var playheadUtc = current.StartUtc.AddSeconds(_posInside);
+
+            // 上一步的首幀還沒到（_pendingFramePause 在首幀到達時才清掉）就跳過本節拍：
+            // 連發 PlayFrom 只會互相打斷，畫面反而什麼都看不到。連續跳過等待上限＝放棄。
+            if (HeliVMS.Shared.PlaybackReversePump.ShouldSkipBeat(previousStepArrived: !_pendingFramePause))
             {
-                StopReverse();
-                StatusText.Text = Localizer.T("Playback.ReverseStalled");
+                _reverseSkippedBeats++;
+                if (HeliVMS.Shared.PlaybackReversePump.ShouldGiveUp(_reverseSkippedBeats, waitSeconds))
+                {
+                    StopReverse();
+                    StatusText.Text = Localizer.T("Playback.ReverseStalled");
+                }
+
+                return;
             }
 
-            return;
-        }
-
-        // A2 決策 A（全體變慢但對齊）：母鐘退一步之後，要等每一格都顯示到落點附近才准再退一步。
-        // 只等主畫面就再退一步，等於在慢的那一格還沒出第一張影格前就把它殺掉重開——那一格
-        // 永遠起不來，而其他格看起來正常、日誌也乾淨（見 PlaybackReversePump.GroupArrived）。
-        if (!PanesArrived(playheadUtc))
-        {
-            _reverseSkippedBeats++;
-            if (HeliVMS.Shared.PlaybackReversePump.ShouldGiveUp(_reverseSkippedBeats, waitSeconds))
+            // A2 決策 A（全體變慢但對齊）：母鐘退一步之後，要等每一格都顯示到落點附近才准再退一步。
+            // 只等主畫面就再退一步，等於在慢的那一格還沒出第一張影格前就把它殺掉重開——那一格
+            // 永遠起不來，而其他格看起來正常、日誌也乾淨（見 PlaybackReversePump.GroupArrived）。
+            if (!PanesArrived(playheadUtc))
             {
-                StopReverse();
-                StatusText.Text = Localizer.T("Playback.ReverseStalled");
+                _reverseSkippedBeats++;
+                if (HeliVMS.Shared.PlaybackReversePump.ShouldGiveUp(_reverseSkippedBeats, waitSeconds))
+                {
+                    StopReverse();
+                    StatusText.Text = Localizer.T("Playback.ReverseStalled");
+                }
+
+                return;
             }
 
-            return;
+            _reverseSkippedBeats = 0;
+
+            var day = await DaySegments(current);
+            if (!_reversing || !ReferenceEquals(_current, current))
+            {
+                return;
+            }
+
+            if (HeliVMS.Shared.PlaybackReversePump.Next(day, playheadUtc, GetSpeed()) is not { } step)
+            {
+                StopReverse();
+                return;
+            }
+
+            // 與逐幀同一個顯示路徑：起播到落點、首幀到達後立刻暫停。
+            if (!await PlayFrom(step.Landing.Segment, step.Landing.OffsetSeconds))
+            {
+                return;
+            }
+
+            _pendingFramePause = true;
+
+            if (step.ReachedStart)
+            {
+                // 到當日開頭就停住，**不繞回**當天最後一段（否則看起來像倒轉跳到晚上）。
+                StopReverse();
+                StatusText.Text = Localizer.T("Playback.ReverseAtStart");
+            }
         }
-
-        _reverseSkippedBeats = 0;
-
-        if (HeliVMS.Shared.PlaybackReversePump.Next(DaySegments(_current), playheadUtc, GetSpeed()) is not { } step)
+        finally
         {
-            StopReverse();
-            return;
-        }
-
-        // 與逐幀同一個顯示路徑：起播到落點、首幀到達後立刻暫停。
-        PlayFrom(step.Landing.Segment, step.Landing.OffsetSeconds);
-        _pendingFramePause = true;
-
-        if (step.ReachedStart)
-        {
-            // 到當日開頭就停住，**不繞回**當天最後一段（否則看起來像倒轉跳到晚上）。
-            StopReverse();
-            StatusText.Text = Localizer.T("Playback.ReverseAtStart");
+            _reverseBusy = false;
         }
     }
 
@@ -2427,7 +2484,7 @@ public partial class PlaybackWindow : Window
     /// 往前＝前一段的尾端），而不是一律跳到當日最後一段：白天錄影一中斷，按一下右方向鍵
     /// 就會從早上跳到晚上，而且真正要看的那一段被靜靜跳過。只有已經越過最後一段才停在尾端。
     /// </remarks>
-    private void SeekBy(double seconds)
+    private async void SeekBy(double seconds)
     {
         if (_current is null || _bandSegments.Count == 0)
         {
@@ -2455,7 +2512,7 @@ public partial class PlaybackWindow : Window
         }
 
         SelectSegment(item);
-        PlayFrom(hit.Segment, hit.OffsetSeconds);
+        await PlayFrom(hit.Segment, hit.OffsetSeconds);
     }
 
     /// <summary>右鍵快照（§8.5）：把目前顯示中的畫面存成 PNG。
@@ -2499,7 +2556,7 @@ public partial class PlaybackWindow : Window
     /// 逐幀（M17）：播放中先暫停，再前進／後退約一幀（依 15fps 估約 66ms），並於首幀到達後再次暫停。
     /// </summary>
     /// <param name="backward">true＝上一張。退到段開頭之前就退到上一段的最後一格。</param>
-    private void StepFrame(bool backward = false)
+    private async void StepFrame(bool backward = false)
     {
         if (_current is null)
         {
@@ -2525,10 +2582,12 @@ public partial class PlaybackWindow : Window
         if (backward && _posInside - frame < 0)
         {
             // 已經在這一段的第一格：退到上一段的最後一格（與前進時「跨到下一段」對稱）。
-            if (FindPreviousSegment(_current) is { } previous)
+            if (await FindPreviousSegment(_current) is { } previous)
             {
-                PlayFrom(previous, HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(previous));
-                _pendingFramePause = true;
+                if (await PlayFrom(previous, HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(previous)))
+                {
+                    _pendingFramePause = true;
+                }
             }
 
             return;
@@ -2539,8 +2598,10 @@ public partial class PlaybackWindow : Window
         var target = backward
             ? Math.Max(0, _posInside - frame)
             : Math.Min(_posInside + frame, HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(_current));
-        PlayFrom(_current, target);
-        _pendingFramePause = true;
+        if (await PlayFrom(_current, target))
+        {
+            _pendingFramePause = true;
+        }
     }
 
     /// <summary>讀不到時間戳時的逐幀步長（秒）。</summary>
@@ -2574,14 +2635,19 @@ public partial class PlaybackWindow : Window
     /// 跳到當天的第一段／最後一段（Home／End）。每次都從該段開頭播：操作員按 End 是想看
     /// 當天最後一段，不是想停在它最後一格。
     /// </summary>
-    private void JumpToDayEdge(bool forward)
+    private async void JumpToDayEdge(bool forward)
     {
         if (_current is not { } current)
         {
             return;
         }
 
-        var day = DaySegments(current);
+        var day = await DaySegments(current);
+        if (!ReferenceEquals(_current, current))
+        {
+            return;
+        }
+
         var target = forward ? day.LastOrDefault() : day.FirstOrDefault();
         if (target is null || ReferenceEquals(target, current))
         {
@@ -2589,7 +2655,7 @@ public partial class PlaybackWindow : Window
             return;
         }
 
-        PlayFrom(target, 0);
+        await PlayFrom(target, 0);
     }
 
     /// <summary>
@@ -2664,7 +2730,7 @@ public partial class PlaybackWindow : Window
             SelectSegment(band);
         }
 
-        PlayFrom(hit.Segment, hit.OffsetSeconds);
+        await PlayFrom(hit.Segment, hit.OffsetSeconds);
         StatusText.Text = Localizer.T("Playback.JumpedToNow");
     }
 
@@ -2672,7 +2738,7 @@ public partial class PlaybackWindow : Window
     /// 跳上一段／下一段（跳過沒錄影的空檔；現場是一段一段核對，不是滑時間軸）。
     /// </summary>
     /// <param name="direction">-1＝上一段、+1＝下一段。</param>
-    private void StepSegment(int direction)
+    private async void StepSegment(int direction)
     {
         if (_current is not { } current)
         {
@@ -2685,30 +2751,40 @@ public partial class PlaybackWindow : Window
             // 也避免只想重看本段卻一路被帶到前一段。
             if (_posInside > SegmentRestartThresholdSeconds)
             {
-                PlayFrom(current, 0);
+                await PlayFrom(current, 0);
                 StatusText.Text = Localizer.T("Playback.SegmentRestarted");
                 return;
             }
 
-            var previous = FindPreviousSegment(current);
+            var previous = await FindPreviousSegment(current);
+            if (!ReferenceEquals(_current, current))
+            {
+                return;
+            }
+
             if (previous is null)
             {
                 StatusText.Text = Localizer.T("Playback.NoPreviousSegment");
                 return;
             }
 
-            PlayFrom(previous, 0);
+            await PlayFrom(previous, 0);
             return;
         }
 
-        var next = FindNextSegment(current);
+        var next = await FindNextSegment(current);
+        if (!ReferenceEquals(_current, current))
+        {
+            return;
+        }
+
         if (next is null)
         {
             StatusText.Text = Localizer.T("Playback.NoNextSegment");
             return;
         }
 
-        PlayFrom(next, 0);
+        await PlayFrom(next, 0);
     }
 
     /// <summary>按「上一段」時，位置超過這麼多秒就先回到本段開頭（而不是直接跳上一段）。</summary>
@@ -2723,7 +2799,7 @@ public partial class PlaybackWindow : Window
     private void OnNextFrameClicked(object sender, RoutedEventArgs e) => StepFrame(backward: false);
 
     /// <summary>多路回放：立刻把次畫面帶到主畫面的時刻（不必等容差判定）。</summary>
-    private void OnSyncNowClicked(object sender, RoutedEventArgs e)
+    private async void OnSyncNowClicked(object sender, RoutedEventArgs e)
     {
         if (_panes.Count == 0)
         {
@@ -2731,7 +2807,7 @@ public partial class PlaybackWindow : Window
             return;
         }
 
-        SyncPanes(force: true);
+        await SyncPanes(force: true);
         StatusText.Text = Localizer.T("Playback.Synced");
     }
 
@@ -2843,7 +2919,7 @@ public partial class PlaybackWindow : Window
         _ => 1,
     };
 
-    private void PlayFrom(SegmentRecord seg, double seekSeconds)
+    private async Task<bool> PlayFrom(SegmentRecord seg, double seekSeconds)
     {
         // 上一次逐幀留下的「首幀後暫停」不能在這裡生效：在段尾按 F 會讓 session 立刻結束、
         // 根本沒有影格可以觸發那次暫停，旗標於是活到下一次正常播放——播一格就停住。
@@ -2865,7 +2941,14 @@ public partial class PlaybackWindow : Window
         SeekSlider.Value = dur > 0 ? Math.Min(seekSeconds / dur, 1) * 10000 : 0;
         UpdateCursor(seekSeconds);
 
-        var session = CreateSession(seg);
+        var session = await CreateSession(seg);
+        if (version != _sessionVersion)
+        {
+            // 開流期間操作員又換了段／換了台／按了停止：這一輪的 session 不能接上播放。
+            DisposeQuietly(session);
+            return false;
+        }
+
         _session = session;
         session.FrameDecoded += (_, frame) => OnFrame(version, seg, frame);
         session.Ended += (_, args) => OnEnded(version, seg, args.Completed);
@@ -2886,7 +2969,8 @@ public partial class PlaybackWindow : Window
 
         // 主畫面（焦點）時鐘就是回放牆的母鐘：一換段／一跳轉，立刻把次畫面帶到同一絕對時刻。
         StartSync();
-        SyncPanes(force: true);
+        await SyncPanes(force: true);
+        return true;
     }
 
     /// <summary>
@@ -2989,7 +3073,7 @@ public partial class PlaybackWindow : Window
             SpeedCombo.SelectedIndex = 1;
             if (_current is not null)
             {
-                PlayFrom(_current, _posInside);
+                await PlayFrom(_current, _posInside);
             }
         }
 
@@ -3135,10 +3219,18 @@ public partial class PlaybackWindow : Window
             // 操作員只看到選好的區間少了大半。上界仍以原本的絕對時刻為準。
             if (completed && _rangeStopUtc is { } rangeStopUtc)
             {
-                var nextInRange = FindNextSegment(seg);
+                var nextInRange = await FindNextSegment(seg);
+                if (version != _sessionVersion)
+                {
+                    return;
+                }
+
                 if (nextInRange is not null && nextInRange.StartUtc < rangeStopUtc)
                 {
-                    PlayFrom(nextInRange, 0);
+                    if (!await PlayFrom(nextInRange, 0))
+                    {
+                        return;
+                    }
 
                     // PlayFrom 會清掉播放上界（它屬於上一次操作），這裡補回來；
                     // 少了這行，區間重播會一路播到當日最後一段。
@@ -3162,20 +3254,38 @@ public partial class PlaybackWindow : Window
             // 循環（現場要一直看重播的那一段）：播完回到本次播放的起點重來。
             // 擺在「區間重播」與「自動續播」之前——勾了循環就是「不要往下走」，
             // 順序顛倒會變成播完直接跳到下一段，操作員永遠看不到第二輪。
-            if (completed && LoopCheck.IsChecked == true && LoopRestartPoint(seg) is { } loopFrom)
+            if (completed && LoopCheck.IsChecked == true)
             {
-                PlayFrom(loopFrom.Segment, loopFrom.OffsetSeconds);
-                StatusText.Text = Localizer.T("Playback.LoopRestarted");
-                return;
+                var loopFrom = await LoopRestartPoint(seg);
+                if (version != _sessionVersion)
+                {
+                    return;
+                }
+
+                if (loopFrom is { } restart)
+                {
+                    if (!await PlayFrom(restart.Segment, restart.OffsetSeconds))
+                    {
+                        return;
+                    }
+
+                    StatusText.Text = Localizer.T("Playback.LoopRestarted");
+                    return;
+                }
             }
 
             if (completed && AutoAdvanceCheck.IsChecked == true)
             {
-                var next = FindNextSegment(seg);
+                var next = await FindNextSegment(seg);
+                if (version != _sessionVersion)
+                {
+                    return;
+                }
+
                 if (next is not null)
                 {
                     _posInside = 0;
-                    PlayFrom(next, 0);
+                    await PlayFrom(next, 0);
                     return;
                 }
 
@@ -3197,10 +3307,13 @@ public partial class PlaybackWindow : Window
         });
     }
 
-    private SegmentRecord? FindNextSegment(SegmentRecord current)
-        => DaySegments(current)
+    private async Task<SegmentRecord?> FindNextSegment(SegmentRecord current)
+    {
+        var day = await DaySegments(current);
+        return day
             .Where(s => s.StartUtc > current.StartUtc)
             .FirstOrDefault();
+    }
 
     /// <summary>自動續播往後找幾天的第一段（跨夜事故不會超過這個範圍；避免整庫掃描）。</summary>
     private const int MaxCrossDayLookaheadDays = 7;
@@ -3221,7 +3334,7 @@ public partial class PlaybackWindow : Window
         for (var ahead = 1; ahead <= MaxCrossDayLookaheadDays; ahead++)
         {
             var candidate = day.AddDays(ahead);
-            var first = SegmentsForDay(candidate, lastOfDay.Stream).FirstOrDefault();
+            var first = (await SegmentsForDay(candidate, lastOfDay.Stream)).FirstOrDefault();
             if (first is null)
             {
                 continue;
@@ -3243,7 +3356,7 @@ public partial class PlaybackWindow : Window
                 return false;
             }
 
-            PlayFrom(first, 0);
+            await PlayFrom(first, 0);
             StatusText.Text = string.Format(
                 Localizer.T("Playback.ContinuedNextDay"),
                 candidate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
@@ -3254,11 +3367,14 @@ public partial class PlaybackWindow : Window
     }
 
     /// <summary>上一段：時間上早於 <paramref name="current"/> 的最近一段（沒有就 null）。</summary>
-    private SegmentRecord? FindPreviousSegment(SegmentRecord current)
-        => DaySegments(current)
+    private async Task<SegmentRecord?> FindPreviousSegment(SegmentRecord current)
+    {
+        var day = await DaySegments(current);
+        return day
             .Where(s => s.StartUtc < current.StartUtc)
             .OrderByDescending(s => s.StartUtc)
             .FirstOrDefault();
+    }
 
     /// <summary>
     /// 循環要回到哪裡：有選取區間就回區間起點所在的那一段（與「重播選取範圍」同一份落點規則），
@@ -3268,12 +3384,12 @@ public partial class PlaybackWindow : Window
     /// 用 <see cref="PlaybackSeekPlanner.Resolve"/> 而不是自己找「第一段」：區間起點可能落在
     /// 缺口或剛好落在段尾，自己寫一份閉區間比對就會挑到別段（AGENTS 已記錄過這個坑）。
     /// </remarks>
-    private PlaybackSeekPlanner.Landing? LoopRestartPoint(SegmentRecord finished)
+    private async Task<PlaybackSeekPlanner.Landing?> LoopRestartPoint(SegmentRecord finished)
     {
         if (_rangeStartUtc is { } rangeStart && _rangeStopUtc is not null)
         {
             // forward: true＝起點落在空檔時往後找下一段（與「重播選取範圍」的起點規則一致）。
-            var cursor = PlaybackSeekPlanner.Resolve(DaySegments(finished), rangeStart, forward: true);
+            var cursor = PlaybackSeekPlanner.Resolve(await DaySegments(finished), rangeStart, forward: true);
             if (cursor is { } start)
             {
                 return start;
@@ -3291,11 +3407,11 @@ public partial class PlaybackWindow : Window
     /// 跳轉前一定要驗：跳到一段幽靈段等於整個跳轉靜靜失敗（ffmpeg 打不開就結束），
     /// 使用者只看到「按了沒反應」。
     /// </remarks>
-    private IReadOnlyList<SegmentRecord> DaySegments(SegmentRecord reference)
-        => SegmentsForDay(reference.StartUtc.ToLocalTime().Date, reference.Stream);
+    private async Task<IReadOnlyList<SegmentRecord>> DaySegments(SegmentRecord reference)
+        => await SegmentsForDay(reference.StartUtc.ToLocalTime().Date, reference.Stream);
 
     /// <summary>某一天（地方時）的某路可播放段（已對帳、只留 final、依時間排序）。</summary>
-    private IReadOnlyList<SegmentRecord> SegmentsForDay(DateTime localDay, string stream)
+    private async Task<IReadOnlyList<SegmentRecord>> SegmentsForDay(DateTime localDay, string stream)
     {
         if (ChannelCombo.SelectedItem is not ChannelInfo ch)
         {
@@ -3306,7 +3422,7 @@ public partial class PlaybackWindow : Window
         try
         {
             var (playable, _, _) = ReconcileSegments(
-                ListSourceSegments(ch.Id, stream, dayStartUtc, dayStartUtc.AddDays(1)));
+                await ListSourceSegments(ch.Id, stream, dayStartUtc, dayStartUtc.AddDays(1)));
             return [.. playable.Where(s => s.Status == SegmentStatus.Final).OrderBy(s => s.StartUtc)];
         }
         catch
@@ -4123,7 +4239,7 @@ public partial class PlaybackWindow : Window
     /// 落在無錄影區間（灰底）時只回報「此時段無錄影」，不再像以前那樣默默跳到最後一段——
     /// 那會讓操作員以為點到的地方有錄影（§8.5 驗收：無錄影區間點擊要有明確回饋）。
     /// </summary>
-    private void OnBandClicked(object sender, MouseButtonEventArgs e)
+    private async void OnBandClicked(object sender, MouseButtonEventArgs e)
     {
         // 時間軸點擊＝自己選時間；倒轉讓開（拖曳那條路在 OnBandScrubStart 已經停過，
         // 這一條涵蓋「沒有拖曳的直接點擊」）。
@@ -4183,7 +4299,7 @@ public partial class PlaybackWindow : Window
         }
 
         SelectSegment(item);
-        PlayFrom(found.Segment, found.OffsetSeconds);
+        await PlayFrom(found.Segment, found.OffsetSeconds);
     }
 
     /// <summary>拖曳中的選擇窗：每像素都在動，只重畫覆蓋層本身，不重畫整條帶子。</summary>
@@ -4278,7 +4394,7 @@ public partial class PlaybackWindow : Window
     }
 
     /// <summary>右鍵選單「重播所選區間」（§8.5「立即可重播此段」）：從區間起點播、越過盡頭自動停。</summary>
-    private void OnReplayRangeClicked(object sender, RoutedEventArgs e)
+    private async void OnReplayRangeClicked(object sender, RoutedEventArgs e)
     {
         if (_rangeSelection is not { } range)
         {
@@ -4305,15 +4421,16 @@ public partial class PlaybackWindow : Window
         SelectSegment(item);
 
         // 起點落在某段內時從那個偏移開播；夾到最後一格，避免萬分之一落在「沒有影格」的段尾。
-        PlayFrom(
+        if (await PlayFrom(
             first,
             Math.Min(
                 Math.Max(0, (range.StartUtc - first.StartUtc).TotalSeconds),
-                HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(first)));
-
-        // 上界與起點都記下來：循環要回到「這次播放的起點」而不是段開頭（見 LoopRestartPoint）。
-        _rangeStopUtc = range.EndUtc;
-        _rangeStartUtc = range.StartUtc;
+                HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(first))))
+        {
+            // 上界與起點都記下來：循環要回到「這次播放的起點」而不是段開頭（見 LoopRestartPoint）。
+            _rangeStopUtc = range.EndUtc;
+            _rangeStartUtc = range.StartUtc;
+        }
     }
 
     /// <summary>右鍵選單「匯出所選區間」（§8.5「立即可匯出此段」）：開匯出精靈並預填精確起止。</summary>
@@ -4430,7 +4547,7 @@ public partial class PlaybackWindow : Window
 
     private void OnSeekDragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e) => _seeking = true;
 
-    private void OnSeekDragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    private async void OnSeekDragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
     {
         _seeking = false;
         if (_current is null)
@@ -4448,7 +4565,7 @@ public partial class PlaybackWindow : Window
 
         // 拖到最右邊＝段長本身，而段尾那一瞬間沒有影格（ffmpeg -ss <段長> 什麼都不產生）：
         // 直接開播會立刻回報「已播放完畢」、畫面停在上一格，看起來像拖到底就壞掉。
-        PlayFrom(
+        await PlayFrom(
             _current,
             Math.Min(offset, HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(_current)));
     }
@@ -4670,7 +4787,7 @@ public partial class PlaybackWindow : Window
     /// 不補這條的話多路時點主畫面完全沒反應。它本來就是焦點，不需要換台，只要把牆收成一格。
     /// 單格時點擊不做事，避免誤觸。
     /// </summary>
-    private void OnMainPlayerClicked(object sender, MouseButtonEventArgs e)
+    private async void OnMainPlayerClicked(object sender, MouseButtonEventArgs e)
     {
         if (_panes.Count == 0)
         {
@@ -4685,17 +4802,18 @@ public partial class PlaybackWindow : Window
             SetCheckedCameras([focusId]);
         }
 
-        RebuildPanes();
+        await RebuildPanes();
         if (_session is not null)
         {
             StartSync();
-            SyncPanes(force: true);
+            await SyncPanes(force: true);
         }
     }
 
     /// <summary>依目前焦點頻道與格數重建次畫面（焦點永遠是主畫面 ChannelCombo 那台）。</summary>
-    private void RebuildPanes()
+    private async Task RebuildPanes()
     {
+        var generation = Interlocked.Increment(ref _paneGeneration);
         StopAllPanes();
         foreach (var pane in _panes)
         {
@@ -4730,9 +4848,20 @@ public partial class PlaybackWindow : Window
                 continue;
             }
 
-            var pane = CreatePane(channel, LoadPaneSegments(id, day));
+            var segments = await LoadPaneSegments(id, day);
+            if (generation != Volatile.Read(ref _paneGeneration))
+            {
+                return;
+            }
+
+            var pane = CreatePane(channel, segments);
             _panes.Add(pane);
             PlayerArea.Children.Add(pane.Frame);
+        }
+
+        if (generation != Volatile.Read(ref _paneGeneration))
+        {
+            return;
         }
 
         // 沒有次畫面就沒有「同步」可言：按鈕留著可按只會讓人以為同步壞了。
@@ -4838,17 +4967,17 @@ public partial class PlaybackWindow : Window
         }
 
         SelectSegment(item);
-        PlayFrom(found.Segment, found.OffsetSeconds);
+        _ = PlayFrom(found.Segment, found.OffsetSeconds);
         return true;
     }
 
-    private IReadOnlyList<SegmentRecord> LoadPaneSegments(int channelId, DateTime day)
+    private async Task<IReadOnlyList<SegmentRecord>> LoadPaneSegments(int channelId, DateTime day)
     {
         var startUtc = TimeZoneInfo.ConvertTimeToUtc(day.Date);
         try
         {
             var (playable, _, _) = ReconcileSegments(
-                ListSourceSegments(channelId, "main", startUtc, startUtc.AddDays(1)));
+                await ListSourceSegments(channelId, "main", startUtc, startUtc.AddDays(1)));
             return playable
                 .Where(s => s.Status == SegmentStatus.Final)
                 .OrderBy(s => s.StartUtc)
@@ -4892,130 +5021,187 @@ public partial class PlaybackWindow : Window
     /// 某格此刻落在空隙（<see cref="PlaybackSyncPlanner.Resolve"/> 回 null）就停在那裡、不硬跳別段，
     /// 否則兩台會看似同步卻在播不同時刻——這正是多路比對最怕的假同步。
     /// </summary>
-    private void SyncPanes(bool force)
+    private async Task SyncPanes(bool force)
     {
-        if (_current is not SegmentRecord focusSegment || _panes.Count == 0)
+        if (_current is null || _panes.Count == 0)
         {
             return;
         }
 
-        var target = focusSegment.StartUtc.AddSeconds(_posInside);
-        var now = DateTime.UtcNow;
-
-        // 這一輪的預算與容差只跟格數、設定有關，所以放在回圈外算一次。舊寫法在每一格裡呼叫
-        // SyncToleranceSeconds()，於是每一格每 150ms 都讀一次 decode.hwaccel（SQLite）並重跑一次
-        // 預算表：8 路＝每秒 53 次磁碟讀取，全部在 UI 執行緒上，比對多路時就是「一同步就卡一下」，
-        // 而日誌與畫面都正常。
-        var budget = PaneBudget();
-        var tolerance = ToleranceForBudget(budget);
-
-        // 群組時刻＝所有「畫面上已經有影格」的格之中最慢的那一個（參考機 TVTPlayer 的
-        // Math.min(各格 timestamp)）。主畫面也只是一格：它比別人快時同樣要停下來等，
-        // 否則母鐘永遠追不上它，其他格就一路落後——現場回報的「除了第一格都慢一拍」。
-        var group = GroupInstant(target);
-
-        foreach (var pane in _panes)
+        if (_syncBusy)
         {
-            var cursor = PlaybackSyncPlanner.Resolve(pane.Segments, target);
-            if (cursor is null)
-            {
-                if (pane.Session is not null)
-                {
-                    StopPane(pane);
-                }
-
-                // 同步計時器每 150ms 跑一次；每次都重寫同一個字串會讓次畫面的 TextBlock
-                // 反覆重新排版（4 路就是每秒 27 次），畫面在比對時看起來會抖。
-                if (!pane.NoRecording)
-                {
-                    pane.NoRecording = true;
-                    pane.Osd.Text = $"{pane.Channel.Name} · {Localizer.T("Playback.NoRecordingHere")}";
-                }
-
-                continue;
-            }
-
-            pane.NoRecording = false;
-
-            // 這一格的檔案已經播完，而母鐘還停在同一段索引區間裡：不再重開。段長是收檔時量的
-            // 牆鐘時間（含 ffmpeg 連線暖機與相機斷流），比檔案內容長——實測有相機每段多 12 秒。
-            // 照舊重開的話每 150ms 就開一個 ffmpeg、立刻又播完，直到母鐘離開這一段為止，
-            // 畫面閃個不停；停在最後一格才是事實（這一段就是沒有更多內容了）。
-            // 母鐘往回拉（target 早於最後一格）＝操作員要看更前面，那時才重開。
-            if (pane.Session is null
-                && pane.FinishedSegmentId == cursor.Value.Segment.Id
-                && target > pane.FinishedAtUtc)
-            {
-                continue;
-            }
-
-            var paneUtc = pane.Current is { } current ? current.StartUtc.AddSeconds(pane.PosInside) : (DateTime?)null;
-            pane.LastDriftSeconds = paneUtc is { } shown ? (shown - target).TotalSeconds : 0;
-
-            // 「等第一張影格等到卡住」或「已經有畫面卻不再更新」＝真的壞掉，重開一次比讓整面牆
-            // 陪它凍住划算（等待量每一輪都會重算，一直等＝凍住）。
-            var sinceStart = pane.StartedAtUtc is { } startedAt ? (now - startedAt).TotalSeconds : 0;
-            var sinceLastFrame = pane.LastFrameAtUtc == default ? 0 : (now - pane.LastFrameAtUtc).TotalSeconds;
-            var notMoving = !_reversing
-                && PlaybackSyncPlanner.ShouldRestart(
-                    pane.StartedAtUtc is not null,
-                    sinceStart,
-                    sinceLastFrame,
-                    PlaybackSyncPlanner.StallSeconds(budget.KeyframesOnly));
-
-            // 只有這三種情況要重新起播，而且都不是「落後」：
-            //   ① 操作員動作（force：跳轉、換段、改倍速）
-            //   ② 還沒起播／換到別段
-            //   ③ 根本沒有在動（見 PlaybackSyncPlanner.ShouldRestart）
-            // 以前④「落後超過容差就重開」是主要的對時手段，而每一次重開都要再付一次啟動延遲，
-            // 追不上的那幾格於是永遠落後、中間還夾著黑畫面（見 PlaybackSyncPlanner.GroupInstant）。
-            var restart = force
-                || pane.Session is null
-                || pane.Current is null
-                || pane.Current.Id != cursor.Value.Segment.Id
-                || notMoving;
-
-            if (restart)
-            {
-                // 剛起播的格這一輪不參與等待：那時 pane.PosInside 是「跳轉目標」，不是畫面上
-                // 的時刻；拿它去等會讓它更晚出畫。
-                // 倒轉時不補啟動延遲（compensate: false）：母鐘是「停著等每一格到齊」（A2 決策 A），
-                // 補上延遲反而讓每一格超前落點、節拍閘永遠等不到「到齊」。
-                pane.HoldSeconds = 0;
-                PlayPane(pane, cursor.Value.Segment, cursor.Value.OffsetSeconds, compensate: !_reversing);
-                continue;
-            }
-
-            // 對時：比群組時刻超前就停下來等（凍結媒體位置；不重開行程、不掉格）。
-            if (pane.Session is { } session)
-            {
-                if (group is { } groupAt && paneUtc is { } shownAt && pane.StartedAtUtc is null)
-                {
-                    var hold = PlaybackSyncPlanner.AlignmentHold(shownAt, groupAt, tolerance);
-                    pane.HoldSeconds = hold.TotalSeconds;
-
-                    // 只有真的要等才設等待：hold＝0 時叫 HoldUntil(now) 會讓解碼迴圈每一輪都
-                    // 走「解凍 → 重設節奏錨點」那一支（同步計時器 150ms 一次），等於每 150ms
-                    // 把節奏歸零一次，畫面在比對時會微微頓（§34）。
-                    if (hold > TimeSpan.Zero)
-                    {
-                        session.HoldUntil(now + hold);
-                    }
-                    else
-                    {
-                        session.ReleaseHold();
-                    }
-                }
-                else
-                {
-                    pane.HoldSeconds = 0;
-                    session.ReleaseHold();
-                }
-            }
+            _syncPending = true;
+            _syncPendingForce |= force;
+            return;
         }
 
-        ApplyMainHold(group, target, tolerance, now);
-        WritePaneDiagnostics(budget);
+        _syncBusy = true;
+        try
+        {
+            var effectiveForce = force;
+            do
+            {
+                if (_syncPending)
+                {
+                    effectiveForce |= _syncPendingForce;
+                }
+
+                _syncPending = false;
+                _syncPendingForce = false;
+
+                if (_current is not SegmentRecord currentFocus || _panes.Count == 0)
+                {
+                    break;
+                }
+
+                var syncSessionVersion = _sessionVersion;
+                var target = currentFocus.StartUtc.AddSeconds(_posInside);
+                var now = DateTime.UtcNow;
+
+                // 這一輪的預算與容差只跟格數、設定有關，所以放在回圈外算一次。舊寫法在每一格裡呼叫
+                // SyncToleranceSeconds()，於是每一格每 150ms 都讀一次 decode.hwaccel（SQLite）並重跑一次
+                // 預算表：8 路＝每秒 53 次磁碟讀取，全部在 UI 執行緒上，比對多路時就是「一同步就卡一下」，
+                // 而日誌與畫面都正常。
+                var budget = PaneBudget();
+                var tolerance = ToleranceForBudget(budget);
+
+                // 群組時刻＝所有「畫面上已經有影格」的格之中最慢的那一個（參考機 TVTPlayer 的
+                // Math.min(各格 timestamp)）。主畫面也只是一格：它比別人快時同樣要停下來等，
+                // 否則母鐘永遠追不上它，其他格就一路落後——現場回報的「除了第一格都慢一拍」。
+                var group = GroupInstant(target);
+
+                foreach (var pane in _panes)
+                {
+                    var cursor = PlaybackSyncPlanner.Resolve(pane.Segments, target);
+                    if (cursor is null)
+                    {
+                        if (pane.Session is not null)
+                        {
+                            StopPane(pane);
+                        }
+
+                        // 同步計時器每 150ms 跑一次；每次都重寫同一個字串會讓次畫面的 TextBlock
+                        // 反覆重新排版（4 路就是每秒 27 次），畫面在比對時看起來會抖。
+                        if (!pane.NoRecording)
+                        {
+                            pane.NoRecording = true;
+                            pane.Osd.Text = $"{pane.Channel.Name} · {Localizer.T("Playback.NoRecordingHere")}";
+                        }
+
+                        continue;
+                    }
+
+                    pane.NoRecording = false;
+
+                    // 這一格的檔案已經播完，而母鐘還停在同一段索引區間裡：不再重開。段長是收檔時量的
+                    // 牆鐘時間（含 ffmpeg 連線暖機與相機斷流），比檔案內容長——實測有相機每段多 12 秒。
+                    // 照舊重開的話每 150ms 就開一個 ffmpeg、立刻又播完，直到母鐘離開這一段為止，
+                    // 畫面閃個不停；停在最後一格才是事實（這一段就是沒有更多內容了）。
+                    // 母鐘往回拉（target 早於最後一格）＝操作員要看更前面，那時才重開。
+                    if (pane.Session is null
+                        && pane.FinishedSegmentId == cursor.Value.Segment.Id
+                        && target > pane.FinishedAtUtc)
+                    {
+                        continue;
+                    }
+
+                    var paneUtc = pane.Current is { } current ? current.StartUtc.AddSeconds(pane.PosInside) : (DateTime?)null;
+                    pane.LastDriftSeconds = paneUtc is { } shown ? (shown - target).TotalSeconds : 0;
+
+                    // 「等第一張影格等到卡住」或「已經有畫面卻不再更新」＝真的壞掉，重開一次比讓整面牆
+                    // 陪它凍住划算（等待量每一輪都會重算，一直等＝凍住）。
+                    var sinceStart = pane.StartedAtUtc is { } startedAt ? (now - startedAt).TotalSeconds : 0;
+                    var sinceLastFrame = pane.LastFrameAtUtc == default ? 0 : (now - pane.LastFrameAtUtc).TotalSeconds;
+                    var notMoving = !_reversing
+                        && PlaybackSyncPlanner.ShouldRestart(
+                            pane.StartedAtUtc is not null,
+                            sinceStart,
+                            sinceLastFrame,
+                            PlaybackSyncPlanner.StallSeconds(budget.KeyframesOnly));
+
+                    // 只有這三種情況要重新起播，而且都不是「落後」：
+                    //   ① 操作員動作（force：跳轉、換段、改倍速）
+                    //   ② 還沒起播／換到別段
+                    //   ③ 根本沒有在動（見 PlaybackSyncPlanner.ShouldRestart）
+                    // 以前④「落後超過容差就重開」是主要的對時手段，而每一次重開都要再付一次啟動延遲，
+                    // 追不上的那幾格於是永遠落後、中間還夾著黑畫面（見 PlaybackSyncPlanner.GroupInstant）。
+                    var restart = effectiveForce
+                        || pane.Session is null
+                        || pane.Current is null
+                        || pane.Current.Id != cursor.Value.Segment.Id
+                        || notMoving;
+
+                    if (restart)
+                    {
+                        // 剛起播的格這一輪不參與等待：那時 pane.PosInside 是「跳轉目標」，不是畫面上
+                        // 的時刻；拿它去等會讓它更晚出畫。
+                        // 倒轉時不補啟動延遲（compensate: false）：母鐘是「停著等每一格到齊」（A2 決策 A），
+                        // 補上延遲反而讓每一格超前落點、節拍閘永遠等不到「到齊」。
+                        pane.HoldSeconds = 0;
+                        await PlayPane(pane, cursor.Value.Segment, cursor.Value.OffsetSeconds, compensate: !_reversing);
+                        if (syncSessionVersion != _sessionVersion
+                            || !ReferenceEquals(_current, currentFocus)
+                            || !_panes.Contains(pane))
+                        {
+                            // 開流期間播放頭或版面已換人：讓新的那一輪接手，舊的不要繼續對時。
+                            _syncPending = true;
+                            _syncPendingForce = true;
+                            break;
+                        }
+
+                        continue;
+                    }
+
+                    // 對時：比群組時刻超前就停下來等（凍結媒體位置；不重開行程、不掉格）。
+                    if (pane.Session is { } session)
+                    {
+                        if (group is { } groupAt && paneUtc is { } shownAt && pane.StartedAtUtc is null)
+                        {
+                            var hold = PlaybackSyncPlanner.AlignmentHold(shownAt, groupAt, tolerance);
+                            pane.HoldSeconds = hold.TotalSeconds;
+
+                            // 只有真的要等才設等待：hold＝0 時叫 HoldUntil(now) 會讓解碼迴圈每一輪都
+                            // 走「解凍 → 重設節奏錨點」那一支（同步計時器 150ms 一次），等於每 150ms
+                            // 把節奏歸零一次，畫面在比對時會微微頓（§34）。
+                            if (hold > TimeSpan.Zero)
+                            {
+                                session.HoldUntil(now + hold);
+                            }
+                            else
+                            {
+                                session.ReleaseHold();
+                            }
+                        }
+                        else
+                        {
+                            pane.HoldSeconds = 0;
+                            session.ReleaseHold();
+                        }
+                    }
+                }
+
+                if (syncSessionVersion != _sessionVersion || !ReferenceEquals(_current, currentFocus))
+                {
+                    break;
+                }
+
+                ApplyMainHold(group, target, tolerance, now);
+                WritePaneDiagnostics(budget);
+            }
+            while (_syncPending);
+        }
+        finally
+        {
+            _syncBusy = false;
+        }
+
+        if (_syncPending)
+        {
+            var pendingForce = _syncPendingForce;
+            _syncPending = false;
+            _syncPendingForce = false;
+            _ = SyncPanes(pendingForce);
+        }
     }
 
     /// <summary>
@@ -5144,10 +5330,10 @@ public partial class PlaybackWindow : Window
     /// <c>decode.hwaccel</c>）解碼成本移到 GPU，每格可以給更高的更新率。
     /// 主畫面與次畫面共用同一個預算——多格時主畫面也只是格子裡的一格。
     /// </remarks>
-    private PlaybackSession CreateSession(SegmentRecord segment)
+    private async Task<PlaybackSession> CreateSession(SegmentRecord segment)
     {
         var budget = PaneBudget();
-        var opened = OpenSourceStream(segment, out var resolved);
+        var (opened, resolved) = await OpenSourceStream(segment);
         var session = new PlaybackSession(resolved)
         {
             Speed = GetSpeed(),
@@ -5218,7 +5404,7 @@ public partial class PlaybackWindow : Window
             FfmpegHwAccel.ProbeCached(FfmpegLocator.Ffmpeg, TimeSpan.FromSeconds(5)),
             scalingActive: true) is not null;
 
-    private void PlayPane(Pane pane, SegmentRecord segment, double offsetSeconds, bool compensate = true)
+    private async Task PlayPane(Pane pane, SegmentRecord segment, double offsetSeconds, bool compensate = true)
     {
         StopPane(pane);
 
@@ -5246,7 +5432,14 @@ public partial class PlaybackWindow : Window
         // 「不再更新」而再重開一次（無限重開）。
         pane.LastFrameAtUtc = default;
         var version = ++pane.Version;
-        var session = CreateSession(segment);
+        var session = await CreateSession(segment);
+        if (version != pane.Version || !_panes.Contains(pane))
+        {
+            // 開流期間這一格已被停止／重建／換段：不能把舊 session 接上去。
+            DisposeQuietly(session);
+            return;
+        }
+
         pane.Session = session;
         session.FrameDecoded += (_, frame) =>
         {
