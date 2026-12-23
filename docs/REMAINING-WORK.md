@@ -22,7 +22,7 @@
 - **2026-12-19～21 的第 4、5 批全部完成**：第 4 批（F8 事件過濾、F6 解碼上限、監看牆桌布、非運動事件 DO 跟隨、軌跡巡航）、第 5 批（鏡像牆桌布、事件面板浮動、服務端事件偵測、遠端節點回放）；剩下可施工的只剩需 GPU 的 2-6 與需量測的 2-5／5-3。
 - **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
 - **外部依賴 5 項**。
-- **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）。
+- **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
 ---
@@ -145,6 +145,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **設備寬動態與日夜切換（規格 §47）** | 2026-12-23 | **事實**：§45／§46 之後寬動態與 IR 日夜切換仍要另開瀏覽器。**設計**：`OnvifImagingSettings` 尾端加 `WideDynamicRangeMode`／`WideDynamicRangeLevel`／`IrCutFilter`；`BuildSetSettings` 有指定才放 `WideDynamicRange`／`IrCutFilter`；`ParseSettings` 讀兩者；`NormalizeOnOff`／`NormalizeIrCutFilter`；設備工具列第三列（WDR 下拉＋等級＋日夜切換下拉，讀取回填、套用帶入、摘要 `wdr=…, irCut=…`）；三語 5 鍵。**守門**：`OnvifImagingTests.寬動態與日夜切換可寫入並解析`、`DeviceImagingContractTests` 擴充；突變：不寫 `IrCutFilter` → 紅（已還原）。 |
 | **設備白平衡調整（規格 §46）** | 2026-12-23 | **事實**：§45 只做亮度／對比／飽和／銳利度，白平衡仍要另開瀏覽器。**設計**：`OnvifImagingSettings` 尾端加 `WhiteBalanceMode`／`CrGain`／`CbGain`；`BuildSetSettings` 有指定才放 `WhiteBalance`（Mode 正規化 Auto／Manual）；`ParseSettings` 讀 WhiteBalance 並相容 `RGain`／`BGain` 別名＋改 `DescendantsAndSelf()`；設備工具列第二列白平衡下拉＋Cr／Cb 增益（讀取回填、套用帶入、摘要 `whiteBalance=…`）；三語 6 鍵。**守門**：`OnvifImagingTests.白平衡模式與增益可寫入並解析`、`DeviceImagingContractTests` 擴充；突變：不寫 `Mode` → 紅（已還原）。 |
 | **設備影像調整（規格 §45，ONVIF Imaging）** | 2026-12-23 | **事實**：`ARCHITECTURE` 把 ONVIF Imaging 列未實作，設備工具列只能診斷／探測／重啟／升級。**設計**：`OnvifImagingXml`（`BuildGetSettings`／`BuildSetSettings` 只送有值欄位、`ParseSettings` 相容 ImagingSettings20 與舊版）；`OnvifDeviceService.EnsureImagingCapabilityAsync`（GetCapabilities／GetServices，解析不到丟 NotSupported）＋`GetImagingSettingsAsync`／`SetImagingSettingsAsync`（吃影像來源 token）；`DeviceToolsWindow` 影像調整區塊（亮度／對比／飽和／銳利度＋讀取＋套用，空白不改、全空不送、寫 `device_operations` 型別 `imaging`）；`DeviceOperationTypes.Imaging`；三語 17 鍵。**守門**：`OnvifImagingTests` 3 條、`DeviceImagingContractTests` 2 條；突變：`BuildSetSettings` 把 null 對比寫成 0 → 紅（已還原）。 |
 | **監看牆每格顯示目前碼流（規格 §44）** | 2026-12-23 | **事實**：牆上格子沒有主／次碼流標示（切流視窗才看得到）。**設計**：`RebuildCells` 建 `streamTag`（右上角、燈左邊、`IsHitTestVisible=false`）存 `_cellStreamTags[i]`；`UpdateBadges` 每秒依 `_manager?.GetStreamKind(id)` 切 `Monitor.StreamMain`／`Monitor.StreamSub`＋tooltip `Monitor.StreamTip`；無頻道與 `ClearCellsBeyondChannels` 收起；三語 3 鍵。**守門**：`MonitorStreamTagContractTests` 2 條；突變：標籤固定「主」→ 紅（已還原）。 |

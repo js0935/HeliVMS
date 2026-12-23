@@ -629,7 +629,7 @@ L0 運動觸發才餵 L1 物件模型；並在**次串流 (e.g. 640×360) + 抽�
 
 ### 7.3 影像與 PTZ 管理
 
-- **影像調整**：ONVIF Imaging — 亮度/對比/銳利/白平衡/寬動態/IR/DSN（日夜切換），修改前後快照對比（**已做**：亮度／對比／飽和／銳利度＋白平衡 Auto／Manual／Cr／Cb 增益，設備工具列 §45／§46；寬動態／IR／DSN 仍待做）
+- **影像調整**：ONVIF Imaging — 亮度/對比/銳利/白平衡/寬動態/IR/DSN（日夜切換），修改前後快照對比（**已做**：亮度／對比／飽和／銳利度＋白平衡＋寬動態＋IR 日夜切換，設備工具列 §45～§47；修改前後快照對比仍待做）
 - **PTZ**：絕對/相對移動、速度曲線、**預設點(Presets) 管理**、**巡視/巡航(Tour) 編輯**、限位設置、H.264 stream 內嵌雲台操作
 - **隱私遮罩(Privacy Mask)**：物理遮罩設定，法律要求之隱私保護
 
@@ -884,7 +884,7 @@ L1 ONVIF 走 Profile S 標準並對非標準實作容錯，不倚賴單一廠牌
 - **WS-Security 時鐘偏差自動校正**（`OnvifClientOptions.AutoClockSkew`，預設開）：設備時鐘與伺服器偏差過大時，PasswordDigest 的 Created 時間戳會落在設備容忍窗（常見 ±5 分鐘）之外，Fault 為 `sender not authorized`；此時以**匿名** `GetSystemDateAndTime` 量測偏差（偏差 < 1 分鐘不採用），後續請求以 `DateTime.UtcNow + skew` 產生時間戳。由 `GetInfo_設備時鐘偏差過大_匿名查詢設備時間校正時間戳後成功` 與 `GetInfo_設備時鐘偏差但關閉自動校正_仍回報未授權` 行為測試守護。
 - **Fault 分級**：`IsWsAuthenticationFault`／`MapFault` 同時檢視 Fault Code 與 Fault Reason Text 的 `not authorized`，避免廠牌把授權失敗包裝成泛用 DeviceFault。
 
-> 尚未實作（列為後續）：Media2／Imaging 寬動態、IR／DSN（亮度、對比、飽和、銳利度、白平衡已做，見 §45／§46）／Analytics 服務、廠牌專有 API（Hikvision ISAPI、Dahua CGI）、`vendor_capabilities` 離線型號庫。
+> 尚未實作（列為後續）：Media2／Imaging 修改前後快照對比（亮度、對比、飽和、銳利度、白平衡、寬動態、IR 日夜切換已做，見 §45～§47）／Analytics 服務、廠牌專有 API（Hikvision ISAPI、Dahua CGI）、`vendor_capabilities` 離線型號庫。
 
 ---
 

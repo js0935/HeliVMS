@@ -1782,3 +1782,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 白平衡模式（大小寫正規化）與增益寫入；沒指定時不產生 WhiteBalance 元素；解析含 RGain／BGain 別名與未知模式回 null | `白平衡模式與增益可寫入並解析` |
 | 工具列白平衡下拉／增益欄／回填／帶入／摘要、三語齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
+
+## 47. 設備寬動態與日夜切換（ONVIF Imaging WDR／IrCutFilter，事實→設計→守門，2026-12-23）
+
+### 47.1 事實
+
+- §45／§46 已做亮度／對比／飽和／銳利度／白平衡；`ARCHITECTURE.md` §7.3 的影像調整還列著
+  寬動態（WDR）與 IR／DSN 日夜切換——逆光與夜間畫面仍是操作員要另外進攝影機調的東西。
+
+### 47.2 設計
+
+1. **`OnvifImagingSettings` 尾端再加三個可空欄位**：`WideDynamicRangeMode`（`ON`／`OFF`）、
+   `WideDynamicRangeLevel`（0～100）、`IrCutFilter`（`ON`／`OFF`／`AUTO`）；`null`＝不改。
+2. **XML（`OnvifImagingXml`）。**
+   - `BuildSetSettings`：有指定 WDR 模式或等級時才放 `WideDynamicRange`（`Mode` 有值才寫、`Level` 有值才寫）；
+     `IrCutFilter` 有合法值才寫元素；都沒指定時請求與 §46 逐字相同。
+   - `ParseSettings`：讀 `WideDynamicRange/Mode`、`Level` 與 `IrCutFilter`。
+   - `NormalizeOnOff`（ON／OFF，大小寫無關）、`NormalizeIrCutFilter`（ON／OFF／AUTO），不認的回 null。
+3. **設備工具列。** 影像調整區塊第三列：寬動態下拉（不改／開／關）＋寬動態等級＋日夜切換下拉
+   （不改／開／關／自動）；讀取回填、套用帶入、摘要輸出 `wdr=…, wdrLevel=…, irCut=…`；
+   全空不送、非數字擋下照舊。三語 5 鍵（開／關沿用下拉共用文案）。
+
+### 47.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| WDR Mode／Level 與 IrCutFilter 寫入（只給等級不寫 Mode、沒指定不出元素）、解析與正規化 | `寬動態與日夜切換可寫入並解析` |
+| 工具列 WDR／日夜切換下拉與等級欄、回填／帶入／摘要、三語齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
