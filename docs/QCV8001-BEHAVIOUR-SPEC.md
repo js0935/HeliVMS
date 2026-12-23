@@ -2055,3 +2055,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | D-12 有操作單可照著跑、失敗時知道要抓什麼 | `docs/FIELD-VERIFICATION-CHECKLISTS.md` §15 |
 | 剩餘工作表列出 D-12 與收案條件 | `docs/REMAINING-WORK.md` §3 第 14 列 |
+
+## 58. 影像參數套用成功後更新比對基準（事實→設計→守門，2026-12-23）
+
+### 58.1 事實
+
+- §56 只把「讀取時的值」記成 `_imagingBaseline`，套用成功後沒有更新。讀取（亮度 50）→ 改 55 → 套用成功一次，再按一次「套用」時表單仍是 55、基準仍是 50，`SelectChanges` 判定有變更並把 `brightness=55` 再送一次；UI 沒有說「沒有變更」，操作歷史也再多一列相同的成功紀錄。
+
+### 58.2 設計
+
+- `DeviceToolsWindow.OnImagingApplyClicked` 在 `SetImagingSettingsAsync(token, effective)` 成功之後、寫入操作紀錄之前，把 `_imagingBaseline` 換成目前表單的 `settings`（設備已接受這份表單值）；失敗時維持原基準，才不會讓一次失敗套用被誤認為已生效。
+- 同一份表單連按兩次「套用」：第二次 `SelectChanges` 為空，顯示 `DeviceTools.ImagingNoChanges`、不送請求、不寫操作歷史；改另一欄後只送該欄。
+
+### 58.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 套用成功後基準換成目前表單值（位置在 `SetImagingSettingsAsync(token, effective)` 之後） | `設備工具列有影像調整四個欄位與讀取套用`（`DeviceImagingContractTests`，比對方法內兩個語句的先後；突變：拿掉成功後的 `_imagingBaseline = settings;` → 紅，已還原） |
