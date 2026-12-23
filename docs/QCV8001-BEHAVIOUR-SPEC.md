@@ -1809,3 +1809,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | WDR Mode／Level 與 IrCutFilter 寫入（只給等級不寫 Mode、沒指定不出元素）、解析與正規化 | `寬動態與日夜切換可寫入並解析` |
 | 工具列 WDR／日夜切換下拉與等級欄、回填／帶入／摘要、三語齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
+
+## 48. 影像調整前後快照對比（事實→設計→守門，2026-12-23）
+
+### 48.1 事實
+
+- §45～§47 的影像調整只能改數字，改完看不出有沒有效——`ARCHITECTURE.md` §7.3 把
+  「修改前後快照對比」列為影像調整的最後一項；設備離線或沒串流時又常常「設了沒感覺」。
+
+### 48.2 設計
+
+1. **套用時自動抓前後各一張。** `DeviceToolsWindow.OnImagingApplyClicked`：套用前先
+   `CaptureImagingSnapshotAsync(device, "before")`（失敗不擋套用），`SetImagingSettingsAsync`
+   成功後等 `ImagingSnapshotDelayMs = 1200` 毫秒（設備套用參數不是瞬時），再抓 `"after"`。
+2. **抓法（`CaptureImagingSnapshotAsync`）。** 沿用 `ResolveStreamUrlAsync` 取主碼流位址、
+   `_devices.GetRtspCredentials` 加帳密、`SnapshotGrabber.Grab(probeUrl, file, 12 秒逾時)`；
+   存到 `%TEMP%\helivms-imaging\dev<id>-<yyyyMMdd-HHmmss>-before.jpg`／`-after.jpg`。
+   沒有串流位址回 null；抓圖例外只記原因、不推翻「已套用」。
+3. **結果。** 兩張都成功：`ReportText` 顯示「對照快照（套用前 → 套用後）：路徑 → 路徑」、
+   `ImagingHintText` 顯示「已套用並存下前後對照快照」；失敗：`ReportText` 顯示「已套用，但對照快照未取得：原因」。
+   三語 5 鍵。
+
+### 48.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 套用流程前後各抓一張、中間等 1200ms、走 SnapshotGrabber 存 %TEMP%\helivms-imaging、結果文案齊備、三語 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
