@@ -1883,3 +1883,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 視窗左右並排、OnLoad＋Freeze、載入失敗只改標籤、關閉 | `對照視窗左右並排並安全載入圖片` |
 | 套用成功自動開、按鈕重開、無快照時停用、三語鍵齊備 | `套用成功自動開對照且可由按鈕重開`、`對照視窗三語字串齊備` |
+
+## 51. 影像參數可調範圍（ONVIF Imaging GetOptions，事實→設計→守門，2026-12-23）
+
+### 51.1 事實
+
+- §45～§50 的欄位全靠操作員猜範圍（亮度 0～100？飽和 0～128？WDR 等級 0～100？）——
+  打超出範圍的值設備直接退件，錯誤訊息還常是泛用 Fault，看不出是哪一欄。
+
+### 51.2 設計
+
+1. **純函式（`OnvifImagingXml`）。** `OnvifImagingRange(Min, Max)`（`Contains`、`Format`「Min～Max」）、
+   `OnvifImagingOptions`（Brightness／Contrast／ColorSaturation／Sharpness／WideDynamicRangeLevel／IrCutFilterModes，
+   沒回報的欄位為 null）；`BuildGetOptions(token)`、`ParseOptions(body)`（相容 `ImagingOptions20`／`ImagingOptions`；
+   WDR 取 `WideDynamicRange/Level` 的 Min／Max，也接受直接 IntRange；`IrCutFilterModes` 正規化 ON／OFF／AUTO、去重）。
+2. **服務。** `OnvifDeviceService.GetImagingOptionsAsync(videoSourceToken)`（GetOptions action）。
+3. **設備工具列。** 讀取影像參數時順手取一次可調範圍（失敗就當沒回報，不影響讀取），
+   顯示在 `ImagingRangeText`（「設備可調範圍：亮度 0～100、對比 …、日夜切換 ON/OFF/AUTO」，
+   全空顯示「設備未回報可調範圍」）；套用前 `ValidateImagingRanges` 先用已知範圍檢查，
+   超界直接顯示「{欄位} {值} 超出設備可調範圍（{min}～{max}）」不送 SOAP。三語 3 鍵。
+
+### 51.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| GetOptions 請求與解析（範圍、WDR 取 Level、日夜模式正規化去重、空回應全 null） | `讀取可調範圍請求與解析` |
+| 工具列取範圍、排成一行、套用前超界擋下、三語鍵齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
