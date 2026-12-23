@@ -168,6 +168,7 @@ public partial class DeviceToolsWindow : Window
         sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagPtz"), FormatCapability(caps.HasPtz, caps.PtzXAddr, caps.PtzProbeError)));
         sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagIo"), FormatCapability(caps.HasIo, caps.IoXAddr, caps.IoProbeError)));
         sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagEvents"), FormatCapability(caps.HasEvents, caps.EventXAddr, caps.EventProbeError)));
+        sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagImaging"), FormatCapability(caps.HasImaging, caps.ImagingXAddr, caps.ImagingProbeError)));
         sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagSnapshot"), FormatSnapshot(caps)));
         sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagWsSecurity"), FormatValue(caps.WsSecurityMode)));
         sb.AppendLine(string.Format(Localizer.T("DeviceTools.DiagHttpAuth"), FormatValue(caps.HttpAuthScheme)));

@@ -266,9 +266,11 @@ public sealed class OnvifCapabilityDiagnostics
     public string? PtzXAddr { get; init; }
     public string? IoXAddr { get; init; }
     public string? EventXAddr { get; init; }
+    public string? ImagingXAddr { get; init; }
     public bool? HasPtz { get; init; }
     public bool? HasIo { get; init; }
     public bool? HasEvents { get; init; }
+    public bool? HasImaging { get; init; }
     public string? WsSecurityMode { get; init; }
     public string? HttpAuthScheme { get; init; }
     public bool ClockSkewResolved { get; init; }
@@ -276,6 +278,7 @@ public sealed class OnvifCapabilityDiagnostics
     public string? PtzProbeError { get; init; }
     public string? IoProbeError { get; init; }
     public string? EventProbeError { get; init; }
+    public string? ImagingProbeError { get; init; }
     public string? SnapshotProfileToken { get; init; }
     public string? SnapshotUri { get; init; }
     public string? SnapshotProbeError { get; init; }

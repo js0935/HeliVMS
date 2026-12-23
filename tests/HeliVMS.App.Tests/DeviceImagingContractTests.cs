@@ -72,6 +72,13 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("ImagingCompareHint", code);
         Assert.Contains("ImagingCompareFailed", code);
 
+        // 診斷報告加入 Imaging 能力列（§49）。
+        var diag = SourceContract.BodyOf(code, "AppendCapabilityDiagnostics");
+        Assert.Contains("DeviceTools.DiagImaging", diag);
+        Assert.Contains("caps.HasImaging", diag);
+        Assert.Contains("caps.ImagingXAddr", diag);
+        Assert.Contains("caps.ImagingProbeError", diag);
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
@@ -91,6 +98,7 @@ public sealed class DeviceImagingContractTests
             "DeviceTools.ImagingCompareHint", "DeviceTools.ImagingCompareDone",
             "DeviceTools.ImagingCompareFailed", "DeviceTools.ImagingCompareFailedShort",
             "DeviceTools.ImagingNoStream",
+            "DeviceTools.DiagImaging",
             "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
             "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
             "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",

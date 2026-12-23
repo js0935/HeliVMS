@@ -56,6 +56,7 @@ public sealed partial class OnvifDeviceService : IDisposable
     private string? _ptzProbeError;
     private string? _ioProbeError;
     private string? _eventProbeError;
+    private string? _imagingProbeError;
 
     /// <summary>以設備 XAddr（慣例 http://ip/onvif/device_service）建立服務端點。</summary>
     public OnvifDeviceService(string deviceXAddr, string? username = null, string? password = null)
@@ -155,9 +156,11 @@ public sealed partial class OnvifDeviceService : IDisposable
         PtzXAddr = PtzXAddr,
         IoXAddr = IoXAddr,
         EventXAddr = EventXAddr,
+        ImagingXAddr = ImagingXAddr,
         HasPtz = PtzXAddr is null ? null : HasPtz,
         HasIo = IoXAddr is null ? null : HasIo,
         HasEvents = EventXAddr is null ? null : HasEvents,
+        HasImaging = ImagingXAddr is null ? null : HasImaging,
         WsSecurityMode = _wsSecurityMode.ToString(),
         HttpAuthScheme = _httpChallenge?.Scheme,
         ClockSkewResolved = _clockSkewResolved,
@@ -165,6 +168,7 @@ public sealed partial class OnvifDeviceService : IDisposable
         PtzProbeError = _ptzProbeError,
         IoProbeError = _ioProbeError,
         EventProbeError = _eventProbeError,
+        ImagingProbeError = _imagingProbeError,
     };
 
     public OnvifCapabilityDiagnostics CreateCapabilityDiagnosticsSnapshot(
@@ -177,9 +181,11 @@ public sealed partial class OnvifDeviceService : IDisposable
         PtzXAddr = PtzXAddr,
         IoXAddr = IoXAddr,
         EventXAddr = EventXAddr,
+        ImagingXAddr = ImagingXAddr,
         HasPtz = PtzXAddr is null ? null : HasPtz,
         HasIo = IoXAddr is null ? null : HasIo,
         HasEvents = EventXAddr is null ? null : HasEvents,
+        HasImaging = ImagingXAddr is null ? null : HasImaging,
         WsSecurityMode = _wsSecurityMode.ToString(),
         HttpAuthScheme = _httpChallenge?.Scheme,
         ClockSkewResolved = _clockSkewResolved,
@@ -187,6 +193,7 @@ public sealed partial class OnvifDeviceService : IDisposable
         PtzProbeError = _ptzProbeError,
         IoProbeError = _ioProbeError,
         EventProbeError = _eventProbeError,
+        ImagingProbeError = _imagingProbeError,
         SnapshotProfileToken = snapshotProfileToken,
         SnapshotUri = snapshotUri,
         SnapshotProbeError = snapshotProbeError,
@@ -203,6 +210,7 @@ public sealed partial class OnvifDeviceService : IDisposable
         await ProbeCapabilityAsync("PTZ", EnsurePtzCapabilityAsync, ex => _ptzProbeError = ex.Message, cancellationToken).ConfigureAwait(false);
         await ProbeCapabilityAsync("IO", EnsureIoCapabilityAsync, ex => _ioProbeError = ex.Message, cancellationToken).ConfigureAwait(false);
         await ProbeCapabilityAsync("Events", EnsureEventCapabilityAsync, ex => _eventProbeError = ex.Message, cancellationToken).ConfigureAwait(false);
+        await ProbeCapabilityAsync("Imaging", EnsureImagingCapabilityAsync, ex => _imagingProbeError = ex.Message, cancellationToken).ConfigureAwait(false);
 
         string? snapshotUri = null;
         string? snapshotError = null;

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Xml.Linq;
 using HeliVMS.Devices.Onvif;
 
@@ -153,5 +154,28 @@ public class OnvifImagingTests
 
         Assert.Null(OnvifImagingXml.NormalizeOnOff("dim"));
         Assert.Null(OnvifImagingXml.NormalizeIrCutFilter("maybe"));
+    }
+
+    [Fact]
+    public async Task 能力診斷回報Imaging端點()
+    {
+        var handler = new ScriptedHandler((_, body) =>
+        {
+            if (body.Contains("GetCapabilities", StringComparison.Ordinal))
+            {
+                return OnvifTestHttp.Soap(OnvifTestHttp.Capabilities(
+                    ("Imaging", "http://10.20.30.40/onvif/imaging")));
+            }
+
+            return OnvifTestHttp.Status(HttpStatusCode.BadRequest, "unexpected");
+        });
+
+        using var service = new OnvifDeviceService(
+            "http://10.20.30.40/onvif/device_service", "admin", "secret", handler);
+        var diag = await service.ProbeCapabilityDiagnosticsAsync();
+
+        Assert.True(diag.HasImaging);
+        Assert.Equal("http://10.20.30.40/onvif/imaging", diag.ImagingXAddr);
+        Assert.Null(diag.ImagingProbeError);
     }
 }
