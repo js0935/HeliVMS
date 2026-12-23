@@ -41,6 +41,9 @@ public partial class DeviceToolsWindow : Window
     private string? _compareBefore;
     private string? _compareAfter;
 
+    /// <summary>§51：最近一次讀取到的影像參數可調範圍（null＝還沒讀／設備沒回報）。</summary>
+    private OnvifImagingOptions? _imagingOptions;
+
     public DeviceToolsWindow(SqliteStore store, int deviceId)
     {
         var audit = new AuditLogRepository(store);
@@ -301,6 +304,19 @@ public partial class DeviceToolsWindow : Window
                 ImagingWdrLevelBox.Text = FormatImagingValue(settings.WideDynamicRangeLevel);
                 SelectIrCutFilter(settings.IrCutFilter);
                 ImagingHintText.Text = Localizer.T("DeviceTools.ImagingReadDone");
+
+                // §51：順手問一次可調範圍（設備不回報就算了，不影響讀取結果）。
+                _imagingOptions = null;
+                try
+                {
+                    _imagingOptions = await service.GetImagingOptionsAsync(token);
+                }
+                catch (Exception)
+                {
+                    _imagingOptions = null;
+                }
+
+                ImagingRangeText.Text = FormatImagingRanges(_imagingOptions);
                 StatusText.Text = Localizer.T("DeviceTools.ImagingReadDone");
             }
             catch (Exception ex)
@@ -341,6 +357,13 @@ public partial class DeviceToolsWindow : Window
         var whiteBalanceMode = SelectedWhiteBalanceMode();
         var wdrMode = SelectedWdrMode();
         var irCutFilter = SelectedIrCutFilter();
+        if (ValidateImagingRanges(brightness, contrast, saturation, sharpness, wdrLevel) is { } rangeError)
+        {
+            ImagingHintText.Text = rangeError;
+            StatusText.Text = rangeError;
+            return;
+        }
+
         if (brightness is null && contrast is null && saturation is null && sharpness is null &&
             whiteBalanceMode is null && crGain is null && cbGain is null &&
             wdrMode is null && wdrLevel is null && irCutFilter is null)
@@ -558,6 +581,73 @@ public partial class DeviceToolsWindow : Window
     {
         var tag = (ImagingIrCutCombo.SelectedItem as ComboBoxItem)?.Tag as string;
         return tag is "ON" or "OFF" or "AUTO" ? tag : null;
+    }
+
+    /// <summary>§51 把設備回報的可調範圍排成一行；設備沒回報任何範圍時說明「未回報」。</summary>
+    private static string FormatImagingRanges(OnvifImagingOptions? options)
+    {
+        if (options is null)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+        AddRangePart(parts, "DeviceTools.ImagingBrightness", options.Brightness);
+        AddRangePart(parts, "DeviceTools.ImagingContrast", options.Contrast);
+        AddRangePart(parts, "DeviceTools.ImagingSaturation", options.ColorSaturation);
+        AddRangePart(parts, "DeviceTools.ImagingSharpness", options.Sharpness);
+        AddRangePart(parts, "DeviceTools.ImagingWdrLevel", options.WideDynamicRangeLevel);
+        if (options.IrCutFilterModes is { Count: > 0 } modes)
+        {
+            parts.Add($"{Localizer.T("DeviceTools.ImagingIrCut")} {string.Join("/", modes)}");
+        }
+
+        return parts.Count == 0
+            ? Localizer.T("DeviceTools.ImagingRangeNone")
+            : string.Format(Localizer.T("DeviceTools.ImagingRange"), string.Join("、", parts));
+    }
+
+    private static void AddRangePart(List<string> parts, string labelKey, OnvifImagingRange? range)
+    {
+        if (range is { } r)
+        {
+            parts.Add($"{Localizer.T(labelKey)} {r.Format()}");
+        }
+    }
+
+    /// <summary>§51 套用前先用設備回報的範圍檢查：超界先擋下來，不要送出去等設備退件。</summary>
+    private string? ValidateImagingRanges(
+        double? brightness,
+        double? contrast,
+        double? saturation,
+        double? sharpness,
+        double? wdrLevel)
+    {
+        if (_imagingOptions is not { } options)
+        {
+            return null;
+        }
+
+        return CheckRange(brightness, options.Brightness, "DeviceTools.ImagingBrightness")
+            ?? CheckRange(contrast, options.Contrast, "DeviceTools.ImagingContrast")
+            ?? CheckRange(saturation, options.ColorSaturation, "DeviceTools.ImagingSaturation")
+            ?? CheckRange(sharpness, options.Sharpness, "DeviceTools.ImagingSharpness")
+            ?? CheckRange(wdrLevel, options.WideDynamicRangeLevel, "DeviceTools.ImagingWdrLevel");
+    }
+
+    private static string? CheckRange(double? value, OnvifImagingRange? range, string labelKey)
+    {
+        if (value is not { } v || range is not { } r || r.Contains(v))
+        {
+            return null;
+        }
+
+        return string.Format(
+            Localizer.T("DeviceTools.ImagingOutOfRange"),
+            Localizer.T(labelKey),
+            FormatImagingValue(v),
+            FormatImagingValue(r.Min),
+            FormatImagingValue(r.Max));
     }
 
     /// <summary>遠端重啟（破壞性）：管理員、兩段式確認。</summary>

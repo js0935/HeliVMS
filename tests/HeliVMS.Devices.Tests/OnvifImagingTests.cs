@@ -157,6 +157,40 @@ public class OnvifImagingTests
     }
 
     [Fact]
+    public void 讀取可調範圍請求與解析()
+    {
+        var req = OnvifImagingXml.BuildGetOptions("src-1");
+        Assert.Equal(Img + "GetOptions", req.Name);
+        Assert.Equal("src-1", req.Element(Img + "VideoSourceToken")?.Value);
+
+        var body = XElement.Parse(
+            "<t:ImagingOptions20 xmlns:t=\"http://www.onvif.org/ver20/imaging/wsdl\">" +
+            "<t:Brightness><t:Min>0</t:Min><t:Max>100</t:Max></t:Brightness>" +
+            "<t:Contrast><t:Min>0</t:Min><t:Max>128</t:Max></t:Contrast>" +
+            "<t:ColorSaturation><t:Min>0</t:Min><t:Max>128</t:Max></t:ColorSaturation>" +
+            "<t:Sharpness><t:Min>0</t:Min><t:Max>128</t:Max></t:Sharpness>" +
+            "<t:WideDynamicRange><t:Level><t:Min>0</t:Min><t:Max>100</t:Max></t:Level></t:WideDynamicRange>" +
+            "<t:IrCutFilterModes>ON</t:IrCutFilterModes>" +
+            "<t:IrCutFilterModes>auto</t:IrCutFilterModes>" +
+            "<t:IrCutFilterModes>OFF</t:IrCutFilterModes>" +
+            "</t:ImagingOptions20>");
+        var opt = OnvifImagingXml.ParseOptions(body);
+        Assert.Equal(0, opt.Brightness!.Min);
+        Assert.Equal(100, opt.Brightness.Max);
+        Assert.Equal(128, opt.Contrast!.Max);
+        Assert.Equal(0, opt.ColorSaturation!.Min);
+        Assert.Equal(128, opt.Sharpness!.Max);
+        Assert.Equal(100, opt.WideDynamicRangeLevel!.Max);
+        Assert.Equal(["ON", "AUTO", "OFF"], opt.IrCutFilterModes);
+
+        // 空回應：全部 null，不猜測。
+        var empty = OnvifImagingXml.ParseOptions(XElement.Parse("<Body/>"));
+        Assert.Null(empty.Brightness);
+        Assert.Null(empty.IrCutFilterModes);
+        Assert.Null(empty.WideDynamicRangeLevel);
+    }
+
+    [Fact]
     public async Task 能力診斷回報Imaging端點()
     {
         var handler = new ScriptedHandler((_, body) =>

@@ -22,6 +22,26 @@ public sealed record OnvifImagingSettings(
     double? WideDynamicRangeLevel = null,
     string? IrCutFilter = null);
 
+/// <summary>ONVIF Imaging 數值可調範圍（§51）：Min／Max（含端點）。</summary>
+public sealed record OnvifImagingRange(double Min, double Max)
+{
+    public bool Contains(double value) => value >= Min && value <= Max;
+
+    public string Format() =>
+        string.Format(CultureInfo.InvariantCulture, "{0:0.###}～{1:0.###}", Min, Max);
+}
+
+/// <summary>
+/// ONVIF Imaging 設備回報的可調範圍（GetOptions，§51）：<c>null</c>＝設備沒回報該欄。
+/// </summary>
+public sealed record OnvifImagingOptions(
+    OnvifImagingRange? Brightness = null,
+    OnvifImagingRange? Contrast = null,
+    OnvifImagingRange? ColorSaturation = null,
+    OnvifImagingRange? Sharpness = null,
+    OnvifImagingRange? WideDynamicRangeLevel = null,
+    IReadOnlyList<string>? IrCutFilterModes = null);
+
 /// <summary>
 /// ONVIF Imaging（ver20）SOAP 請求組裝與回應解析（純函式，行為測試在 Devices.Tests）。
 /// </summary>
@@ -33,6 +53,63 @@ public sealed record OnvifImagingSettings(
 public static class OnvifImagingXml
 {
     public static readonly XNamespace Imaging = "http://www.onvif.org/ver20/imaging/wsdl";
+
+    /// <summary>GetOptions 請求（§51：取各影像參數的可調範圍）。</summary>
+    public static XElement BuildGetOptions(string videoSourceToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoSourceToken);
+        return new XElement(
+            Imaging + "GetOptions",
+            new XElement(Imaging + "VideoSourceToken", videoSourceToken));
+    }
+
+    /// <summary>解析 GetOptions 回應（相容 ImagingOptions20 與舊版 ImagingOptions）。</summary>
+    public static OnvifImagingOptions ParseOptions(XElement body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        var options = body.DescendantsAndSelf().FirstOrDefault(e =>
+            e.Name.LocalName is "ImagingOptions20" or "ImagingOptions");
+        if (options is null)
+        {
+            return new OnvifImagingOptions();
+        }
+
+        // WideDynamicRange 在 ver20 是 { Mode[], Level(IntRange) }，部分固件直接給 IntRange。
+        var wdr = options.Elements().FirstOrDefault(e => e.Name.LocalName == "WideDynamicRange");
+        var wdrLevel = wdr is null
+            ? null
+            : ReadRange(wdr, "Level") ?? ReadRangeElement(wdr);
+
+        var modes = options.Descendants()
+            .Where(e => e.Name.LocalName is "IrCutFilterMode" or "IrCutFilterModes")
+            .Select(e => NormalizeIrCutFilter(e.Value))
+            .Where(m => m is not null)
+            .Select(m => m!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return new OnvifImagingOptions(
+            ReadRange(options, "Brightness"),
+            ReadRange(options, "Contrast"),
+            ReadRange(options, "ColorSaturation"),
+            ReadRange(options, "Sharpness"),
+            wdrLevel,
+            modes.Count > 0 ? modes : null);
+    }
+
+    private static OnvifImagingRange? ReadRange(XElement parent, string name)
+    {
+        var node = parent.Elements().FirstOrDefault(e => e.Name.LocalName == name);
+        return node is null ? null : ReadRangeElement(node);
+    }
+
+    private static OnvifImagingRange? ReadRangeElement(XElement node)
+    {
+        var min = ReadDouble(node, "Min");
+        var max = ReadDouble(node, "Max");
+        return min is { } lo && max is { } hi ? new OnvifImagingRange(lo, hi) : null;
+    }
 
     /// <summary>GetImagingSettings 請求。</summary>
     public static XElement BuildGetSettings(string videoSourceToken)

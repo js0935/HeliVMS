@@ -867,6 +867,22 @@ public sealed partial class OnvifDeviceService : IDisposable
         return OnvifImagingXml.ParseSettings(body);
     }
 
+    /// <summary>
+    /// 讀取影像參數的可調範圍（§51 GetOptions；設備沒回報的欄位為 null，不猜測）。
+    /// </summary>
+    public async Task<OnvifImagingOptions> GetImagingOptionsAsync(
+        string videoSourceToken,
+        CancellationToken cancellationToken = default)
+    {
+        var xAddr = await RequireImagingAsync(cancellationToken).ConfigureAwait(false);
+        var body = await PostAsync(
+            OnvifImagingXml.BuildGetOptions(videoSourceToken),
+            xAddr,
+            OnvifImagingXml.Imaging.NamespaceName + "/GetOptions",
+            cancellationToken).ConfigureAwait(false);
+        return OnvifImagingXml.ParseOptions(body);
+    }
+
     /// <summary>寫入影像參數（SetImagingSettings；只送有值的欄位，null 不改）。</summary>
     public async Task SetImagingSettingsAsync(
         string videoSourceToken,

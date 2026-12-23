@@ -119,6 +119,8 @@
                         <TextBlock x:Name="ImagingHintText" Text="" Margin="10,0,0,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
+                    <TextBlock x:Name="ImagingRangeText" Text="" Margin="0,6,0,0"
+                               Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </StackPanel>

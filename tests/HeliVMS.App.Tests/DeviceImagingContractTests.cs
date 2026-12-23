@@ -23,6 +23,7 @@ public sealed class DeviceImagingContractTests
             "ImagingCrGainBox", "ImagingCbGainBox",
             "ImagingWdrCombo", "ImagingWdrOnItem", "ImagingWdrOffItem", "ImagingWdrLevelBox",
             "ImagingIrCutCombo", "ImagingIrCutOnItem", "ImagingIrCutOffItem", "ImagingIrCutAutoItem",
+            "ImagingRangeText",
         })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -79,6 +80,12 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("caps.ImagingXAddr", diag);
         Assert.Contains("caps.ImagingProbeError", diag);
 
+        // 可調範圍（§51）：讀取時順手取 GetOptions、排成一行、套用前超界先擋下。
+        Assert.Contains("service.GetImagingOptionsAsync(token)", code);
+        Assert.Contains("FormatImagingRanges(_imagingOptions)", code);
+        Assert.Contains("ValidateImagingRanges(brightness, contrast, saturation, sharpness, wdrLevel)", code);
+        Assert.Contains("DeviceTools.ImagingOutOfRange", code);
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
@@ -99,6 +106,7 @@ public sealed class DeviceImagingContractTests
             "DeviceTools.ImagingCompareFailed", "DeviceTools.ImagingCompareFailedShort",
             "DeviceTools.ImagingNoStream",
             "DeviceTools.DiagImaging",
+            "DeviceTools.ImagingRange", "DeviceTools.ImagingRangeNone", "DeviceTools.ImagingOutOfRange",
             "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
             "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
             "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",
