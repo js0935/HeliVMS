@@ -19,6 +19,8 @@ public sealed class DeviceImagingContractTests
         {
             "ImagingHeader", "ImagingBrightnessBox", "ImagingContrastBox", "ImagingSaturationBox",
             "ImagingSharpnessBox", "ImagingReadButton", "ImagingApplyButton", "ImagingHintText",
+            "ImagingWhiteBalanceCombo", "ImagingWbUnchangedItem", "ImagingWbAutoItem", "ImagingWbManualItem",
+            "ImagingCrGainBox", "ImagingCbGainBox",
         })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -45,6 +47,12 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("ImagingReadButton.IsEnabled = enabled;", setEnabled);
         Assert.Contains("ImagingApplyButton.IsEnabled = enabled;", setEnabled);
 
+        // 白平衡（§46）：讀取回填、套用帶入、摘要顯示。
+        Assert.Contains("SelectWhiteBalanceMode(settings.WhiteBalanceMode);", code);
+        Assert.Contains("var whiteBalanceMode = SelectedWhiteBalanceMode();", code);
+        Assert.Contains("whiteBalance={wb}", code);
+        Assert.Contains("crGain={FormatImagingValue(cr)}", code);
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
@@ -57,6 +65,8 @@ public sealed class DeviceImagingContractTests
         {
             "DeviceTools.OpImaging", "DeviceTools.ImagingHeader", "DeviceTools.ImagingBrightness",
             "DeviceTools.ImagingContrast", "DeviceTools.ImagingSaturation", "DeviceTools.ImagingSharpness",
+            "DeviceTools.ImagingWhiteBalance", "DeviceTools.ImagingCrGain", "DeviceTools.ImagingCbGain",
+            "DeviceTools.ImagingWbUnchanged", "DeviceTools.ImagingWbAuto", "DeviceTools.ImagingWbManual",
             "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
             "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
             "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",

@@ -88,6 +88,13 @@ public partial class DeviceToolsWindow : Window
         ImagingContrastLabel.Text = Localizer.T("DeviceTools.ImagingContrast");
         ImagingSaturationLabel.Text = Localizer.T("DeviceTools.ImagingSaturation");
         ImagingSharpnessLabel.Text = Localizer.T("DeviceTools.ImagingSharpness");
+        ImagingWhiteBalanceLabel.Text = Localizer.T("DeviceTools.ImagingWhiteBalance");
+        ImagingCrGainLabel.Text = Localizer.T("DeviceTools.ImagingCrGain");
+        ImagingCbGainLabel.Text = Localizer.T("DeviceTools.ImagingCbGain");
+        ImagingWbUnchangedItem.Content = Localizer.T("DeviceTools.ImagingWbUnchanged");
+        ImagingWbAutoItem.Content = Localizer.T("DeviceTools.ImagingWbAuto");
+        ImagingWbManualItem.Content = Localizer.T("DeviceTools.ImagingWbManual");
+        ImagingWhiteBalanceCombo.SelectedIndex = 0;
         ImagingReadButton.Content = Localizer.T("DeviceTools.ImagingRead");
         ImagingReadButton.ToolTip = Localizer.T("DeviceTools.ImagingReadTip");
         ImagingApplyButton.Content = Localizer.T("DeviceTools.ImagingApply");
@@ -268,6 +275,9 @@ public partial class DeviceToolsWindow : Window
                 ImagingContrastBox.Text = FormatImagingValue(settings.Contrast);
                 ImagingSaturationBox.Text = FormatImagingValue(settings.ColorSaturation);
                 ImagingSharpnessBox.Text = FormatImagingValue(settings.Sharpness);
+                SelectWhiteBalanceMode(settings.WhiteBalanceMode);
+                ImagingCrGainBox.Text = FormatImagingValue(settings.CrGain);
+                ImagingCbGainBox.Text = FormatImagingValue(settings.CbGain);
                 ImagingHintText.Text = Localizer.T("DeviceTools.ImagingReadDone");
                 StatusText.Text = Localizer.T("DeviceTools.ImagingReadDone");
             }
@@ -295,21 +305,26 @@ public partial class DeviceToolsWindow : Window
         var contrast = ParseImagingInput(ImagingContrastBox.Text, out var badContrast);
         var saturation = ParseImagingInput(ImagingSaturationBox.Text, out var badSaturation);
         var sharpness = ParseImagingInput(ImagingSharpnessBox.Text, out var badSharpness);
-        if (badBrightness || badContrast || badSaturation || badSharpness)
+        var crGain = ParseImagingInput(ImagingCrGainBox.Text, out var badCrGain);
+        var cbGain = ParseImagingInput(ImagingCbGainBox.Text, out var badCbGain);
+        if (badBrightness || badContrast || badSaturation || badSharpness || badCrGain || badCbGain)
         {
             ImagingHintText.Text = Localizer.T("DeviceTools.ImagingInvalid");
             StatusText.Text = Localizer.T("DeviceTools.ImagingInvalid");
             return;
         }
 
-        if (brightness is null && contrast is null && saturation is null && sharpness is null)
+        var whiteBalanceMode = SelectedWhiteBalanceMode();
+        if (brightness is null && contrast is null && saturation is null && sharpness is null &&
+            whiteBalanceMode is null && crGain is null && cbGain is null)
         {
             ImagingHintText.Text = Localizer.T("DeviceTools.ImagingEmpty");
             StatusText.Text = Localizer.T("DeviceTools.ImagingEmpty");
             return;
         }
 
-        var settings = new OnvifImagingSettings(brightness, contrast, saturation, sharpness);
+        var settings = new OnvifImagingSettings(
+            brightness, contrast, saturation, sharpness, whiteBalanceMode, crGain, cbGain);
         var device = _device;
         await RunExclusiveAsync(async () =>
         {
@@ -371,7 +386,27 @@ public partial class DeviceToolsWindow : Window
         if (settings.Contrast is { } c) parts.Add($"contrast={FormatImagingValue(c)}");
         if (settings.ColorSaturation is { } s) parts.Add($"saturation={FormatImagingValue(s)}");
         if (settings.Sharpness is { } sh) parts.Add($"sharpness={FormatImagingValue(sh)}");
+        if (settings.WhiteBalanceMode is { } wb) parts.Add($"whiteBalance={wb}");
+        if (settings.CrGain is { } cr) parts.Add($"crGain={FormatImagingValue(cr)}");
+        if (settings.CbGain is { } cb) parts.Add($"cbGain={FormatImagingValue(cb)}");
         return string.Join(", ", parts);
+    }
+
+    private void SelectWhiteBalanceMode(string? mode)
+    {
+        var normalized = OnvifImagingXml.NormalizeWhiteBalanceMode(mode);
+        ImagingWhiteBalanceCombo.SelectedIndex = normalized switch
+        {
+            "Auto" => 1,
+            "Manual" => 2,
+            _ => 0,
+        };
+    }
+
+    private string? SelectedWhiteBalanceMode()
+    {
+        var tag = (ImagingWhiteBalanceCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        return tag is "Auto" or "Manual" ? tag : null;
     }
 
     /// <summary>遠端重啟（破壞性）：管理員、兩段式確認。</summary>

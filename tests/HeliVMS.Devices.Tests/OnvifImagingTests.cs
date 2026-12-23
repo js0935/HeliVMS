@@ -70,4 +70,43 @@ public class OnvifImagingTests
         var empty = OnvifImagingXml.ParseSettings(XElement.Parse("<Body/>"));
         Assert.Null(empty.Brightness);
     }
+
+    [Fact]
+    public void 白平衡模式與增益可寫入並解析()
+    {
+        var xml = OnvifImagingXml.BuildSetSettings(
+            "src-1",
+            new OnvifImagingSettings(WhiteBalanceMode: "manual", CrGain: 1.5, CbGain: null));
+
+        var wb = xml.Element(Img + "ImagingSettings20")!.Element(Img + "WhiteBalance");
+        Assert.NotNull(wb);
+        Assert.Equal("Manual", wb!.Element(Img + "Mode")?.Value);
+        Assert.Equal("1.5", wb.Element(Img + "CrGain")?.Value);
+        Assert.Null(wb.Element(Img + "CbGain"));
+
+        // 沒指定白平衡時不應出現 WhiteBalance 元素。
+        var plain = OnvifImagingXml.BuildSetSettings("src-1", new OnvifImagingSettings(Brightness: 10));
+        Assert.Null(plain.Element(Img + "ImagingSettings20")!.Element(Img + "WhiteBalance"));
+
+        // 解析：標準 CrGain／CbGain 與別名 RGain／BGain 都認；未知模式回 null。
+        var body = XElement.Parse(
+            "<s:Body xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\">" +
+            "<t:GetImagingSettingsResponse xmlns:t=\"http://www.onvif.org/ver20/imaging/wsdl\">" +
+            "<t:ImagingSettings20><t:WhiteBalance><t:Mode>Auto</t:Mode>" +
+            "<t:CrGain>1.25</t:CrGain><t:CbGain>1.75</t:CbGain></t:WhiteBalance>" +
+            "</t:ImagingSettings20></t:GetImagingSettingsResponse></s:Body>");
+        var parsed = OnvifImagingXml.ParseSettings(body);
+        Assert.Equal("Auto", parsed.WhiteBalanceMode);
+        Assert.Equal(1.25, parsed.CrGain);
+        Assert.Equal(1.75, parsed.CbGain);
+
+        var alias = XElement.Parse(
+            "<t:ImagingSettings xmlns:t=\"http://www.onvif.org/ver10/imaging/wsdl\">" +
+            "<t:WhiteBalance><t:Mode>Weird</t:Mode><t:RGain>2</t:RGain><t:BGain>3</t:BGain></t:WhiteBalance>" +
+            "</t:ImagingSettings>");
+        var aliasParsed = OnvifImagingXml.ParseSettings(alias);
+        Assert.Null(aliasParsed.WhiteBalanceMode);
+        Assert.Equal(2, aliasParsed.CrGain);
+        Assert.Equal(3, aliasParsed.CbGain);
+    }
 }
