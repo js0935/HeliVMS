@@ -118,4 +118,30 @@ public sealed class PlaybackAsyncContractTests
         Assert.Contains("_reverseBusy = false;", reverse);
         Assert.Contains("await PlayFrom(step.Landing.Segment, step.Landing.OffsetSeconds)", reverse);
     }
+
+    [Fact]
+    public void 回放主畫面起播後不等待次畫面同步才讓呼叫端補狀態()
+    {
+        var source = SourceContract.Read(Code);
+
+        // 次畫面遠端開流可能很慢；PlayFrom 若 await SyncPanes，逐幀的 _pendingFramePause
+        // 與區間重播的 _rangeStopUtc 會晚到第一張影格之後才設，逐幀可能多播一格。
+        var play = SourceContract.BodyOf(source, "PlayFrom");
+        Assert.Contains("_ = SyncPanes(force: true);", play);
+        Assert.DoesNotContain("await SyncPanes(force: true);", play);
+
+        // 非 1× 點喇叭切回 1× 重播時，若 PlayFrom 被更新的操作取代，不可再拿舊收音埠起音。
+        var toggle = SourceContract.BodyOf(source, "TogglePlaybackAudioAsync");
+        Assert.Contains("if (!await PlayFrom(_current, _posInside))", toggle);
+
+        // 逐幀找上一段是非同步；等待期間播放頭被換掉就不該拿舊段的落點開播。
+        var step = SourceContract.BodyOf(source, "StepFrame");
+        var awaitPrevious = step.IndexOf("await FindPreviousSegment(current)", StringComparison.Ordinal);
+        var guard = awaitPrevious < 0
+            ? -1
+            : step.IndexOf("if (!ReferenceEquals(_current, current))", awaitPrevious, StringComparison.Ordinal);
+        Assert.True(
+            awaitPrevious >= 0 && guard > awaitPrevious,
+            "StepFrame 必須在 await FindPreviousSegment 後確認播放頭沒被換掉。");
+    }
 }
