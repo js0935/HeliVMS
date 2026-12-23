@@ -1835,3 +1835,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 測試 |
 |---|---|
 | 套用流程前後各抓一張、中間等 1200ms、走 SnapshotGrabber 存 %TEMP%\helivms-imaging、結果文案齊備、三語 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
+
+## 49. ONVIF 診斷回報 Imaging 能力（事實→設計→守門，2026-12-23）
+
+### 49.1 事實
+
+- 設備工具列的 ONVIF 診斷（`ProbeCapabilityDiagnosticsAsync`）只探測 PTZ／DeviceIO／Events／Snapshot；
+  §45～§48 做完 Imaging 之後，診斷報告仍看不出這台設備支不支援影像調整——不支援時只能按了才吃錯誤。
+
+### 49.2 設計
+
+1. **`OnvifCapabilityDiagnostics` 加 `ImagingXAddr`／`HasImaging`／`ImagingProbeError`**
+   （未探測欄位為 null，不代表不支援——沿用既有語意）。
+2. **`ProbeCapabilityDiagnosticsAsync` 加一條 `ProbeCapabilityAsync("Imaging", EnsureImagingCapabilityAsync, …)`**；
+   兩個 `CreateCapabilityDiagnosticsSnapshot` 都帶入三個欄位（`HasImaging = ImagingXAddr is null ? null : HasImaging`）。
+3. **設備工具列診斷報告**加一行 `DeviceTools.DiagImaging`（「影像調整（Imaging）：支援（XAddr）／未偵測到／探測失敗：原因」），三語。
+
+### 49.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 設備回報 Imaging 能力時診斷回 `HasImaging=true`、XAddr、無錯誤 | `能力診斷回報Imaging端點` |
+| 診斷報告印 Imaging 列（HasImaging／XAddr／ProbeError）、三語 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
