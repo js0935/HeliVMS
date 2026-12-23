@@ -2199,3 +2199,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 同步／倒轉計時器有非同步重入防護 | `PlaybackAsyncContractTests.計時器非同步重入有防護` |
 | 既有回放、多路同步、倒轉、音訊、區間重播契約不變 | 既有 `Playback*ContractTests`、`PlaybackWindowContractTests`、`PlaybackReloadContractTests`、`PlaybackReverse*`、`PlaybackCameraSelectionContractTests`、`PlaybackAudioContractTests`、`PlaybackSourceWiringContractTests`、`PlaybackFinalizeContractTests`、`RemotePlaybackContractTests` |
 | 突變：拿掉 `ListSourceSegments` 的 `await`／`PlayFrom` 的版本檢查／`SyncPanes` 的 `_syncBusy` → 對應契約紅（已還原）；`HeliVMS.App.Tests` 全量綠 | 上述測試 |
+
+## 65. 非同步回放收尾：PlayFrom 不等待次畫面同步（事實→設計→守門，2026-12-24）
+
+### 65.1 事實
+
+- §64 把 `SyncPanes` 改非同步後，`PlayFrom` 結尾若 `await SyncPanes(force: true)`，次畫面遠端開流（`CreateSession` → `OpenSourceStream`）會拖住 `PlayFrom` 的完成時間。
+- `StepFrame`／`OnReverseTick` 要在 `PlayFrom` 之後才設 `_pendingFramePause = true`，`OnReplayRangeClicked` 要在之後才設 `_rangeStopUtc`；主畫面 session 已 `PlayAsync`，等待次畫面期間 UI 續體可能先收到第一張影格，造成逐幀多播一格或區間上界晚設。
+- 另外 `TogglePlaybackAudioAsync` 在 `await PlayFrom` 被更新的操作取代（回 `false`）後仍會拿收音埠起音；`StepFrame` 等 `FindPreviousSegment` 期間播放頭可能已被換掉，仍會用舊段落點開播。
+
+### 65.2 設計
+
+- `PlayFrom` 啟動主畫面 session 後以 `_ = SyncPanes(force: true);` 交棒，立即回傳 `true`；次畫面同步由 `SyncPanes` 自己的 `_syncBusy`／`_syncPending` 合併處理。
+- `StepFrame` 開頭捕獲 `_current`，`await FindPreviousSegment` 後若 `_current` 已換人就返回；`TogglePlaybackAudioAsync` 在 `PlayFrom` 回 `false` 時直接返回，不啟動聲音。
+- 不改既有契約字面：`StepFrame` 仍保留 `PlaybackSeekPlanner.LastFrameOf(_current)`、`PlayFrom(` 先於 `_pendingFramePause = true`；`TogglePlaybackAudioAsync` 仍含 `PlayFrom(_current, _posInside)`。
+
+### 65.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| `PlayFrom` 不等待次畫面同步才讓呼叫端補逐幀／區間狀態；喇叭重播與逐幀等待後有版本／播放頭防護 | `PlaybackAsyncContractTests.回放主畫面起播後不等待次畫面同步才讓呼叫端補狀態` |
+| 突變：把 `_ = SyncPanes(force: true)` 改回 `await` → 新測試紅（已還原）；`HeliVMS.App.Tests` 全量綠 | 上述測試與既有 `Playback*ContractTests` |
+
+## 66. §21.3 服務異常推播備註過時修正（事實→設計→守門，2026-12-24）
+
+### 66.1 事實
+
+- `docs/ARCHITECTURE.md` §21.3 仍寫「服務異常 SMTP/Webhook 推播仍待做（目前只落稽核與服務 log，未主動推播）」，但 §59（2026-12-23）已讓 `WatchdogWorker` 在停擺／恢復轉折經通知中心外送（`NotificationSettings.Enabled && AnyChannelConfigured` 時才建立 `NotificationService` 並 `Enqueue`）；未設定通道時才只落稽核與服務 log。
+- 同檔 §11.1 的「停擺告警」列也只列稽核／重啟，未提通知中心外送。
+
+### 66.2 設計
+
+- 只更新 `docs/ARCHITECTURE.md` §21.3 與 §11.1 該兩列文字，指向 §59 與 `RecordingWatchdogNotification`／`WatchdogWorker`；行為碼不變。
+
+### 66.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 文件不再把已完成的通知外送列成待做 | 文件修正（無程式變更）；既有守門為 `RecordingWatchdogTests`、`AgentWatchdogContractTests`（§59） |
