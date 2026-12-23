@@ -2558,7 +2558,7 @@ public partial class PlaybackWindow : Window
     /// <param name="backward">true＝上一張。退到段開頭之前就退到上一段的最後一格。</param>
     private async void StepFrame(bool backward = false)
     {
-        if (_current is null)
+        if (_current is not { } current)
         {
             return;
         }
@@ -2569,7 +2569,7 @@ public partial class PlaybackWindow : Window
             OnPlayPauseClicked(this, new RoutedEventArgs());
         }
 
-        var dur = LengthOf(_current);
+        var dur = LengthOf(current);
         if (dur <= 0)
         {
             return;
@@ -2577,19 +2577,30 @@ public partial class PlaybackWindow : Window
 
         // 步長＝這一格與相鄰那一格的實際間距，不是固定的 1/15 秒：名目與實際幀率不同的檔案上，
         // 固定步長會落在同一格（按了像沒反應）或一次跳過好幾格。讀不到時間戳才退回估計值。
-        var frame = FrameStepSeconds(_current.FilePath, _posInside, backward);
+        var frame = FrameStepSeconds(current.FilePath, _posInside, backward);
 
         if (backward && _posInside - frame < 0)
         {
             // 已經在這一段的第一格：退到上一段的最後一格（與前進時「跨到下一段」對稱）。
-            if (await FindPreviousSegment(_current) is { } previous)
+            var previous = await FindPreviousSegment(current);
+            if (!ReferenceEquals(_current, current))
             {
-                if (await PlayFrom(previous, HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(previous)))
+                return;
+            }
+
+            if (previous is { } targetPrevious)
+            {
+                if (await PlayFrom(targetPrevious, HeliVMS.Shared.PlaybackSeekPlanner.LastFrameOf(targetPrevious)))
                 {
                     _pendingFramePause = true;
                 }
             }
 
+            return;
+        }
+
+        if (!ReferenceEquals(_current, current))
+        {
             return;
         }
 
@@ -2968,8 +2979,10 @@ public partial class PlaybackWindow : Window
         _ = session.PlayAsync(seekSeconds);
 
         // 主畫面（焦點）時鐘就是回放牆的母鐘：一換段／一跳轉，立刻把次畫面帶到同一絕對時刻。
+        // 不 await：次畫面遠端開流可能很慢，呼叫端（逐幀、區間重播）要在主畫面起播後立刻補上
+        // _pendingFramePause／_rangeStopUtc，不能被次畫面同步拖到第一張影格之後才設。
         StartSync();
-        await SyncPanes(force: true);
+        _ = SyncPanes(force: true);
         return true;
     }
 
@@ -3073,7 +3086,10 @@ public partial class PlaybackWindow : Window
             SpeedCombo.SelectedIndex = 1;
             if (_current is not null)
             {
-                await PlayFrom(_current, _posInside);
+                if (!await PlayFrom(_current, _posInside))
+                {
+                    return;
+                }
             }
         }
 
