@@ -413,6 +413,9 @@ public partial class DeviceToolsWindow : Window
                 using var service = CreateService(device);
                 var token = await ResolveVideoSourceTokenAsync(service);
                 await service.SetImagingSettingsAsync(token, effective);
+                // §58：設備已接受這份表單值；基準換成現在的表單值，否則同一份表單再按一次
+                // 「套用」仍會與讀取時的舊值比對、把剛送過的欄位重送一次。
+                _imagingBaseline = settings;
                 var detail = FormatImagingSummary(effective);
                 Record(DeviceOperationTypes.Imaging, DeviceOperationResults.Ok, detail);
                 var summary = string.Format(Localizer.T("DeviceTools.ImagingDone"), detail);

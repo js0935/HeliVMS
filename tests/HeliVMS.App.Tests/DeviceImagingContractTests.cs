@@ -116,6 +116,13 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("DeviceTools.ImagingNoChanges", code);
         Assert.Contains("FormatImagingSummary(effective);", code);
 
+        // 套用成功後基準換成現在的表單值（§58）：同一份表單再按一次會判沒有變更。
+        var apply = SourceContract.BodyOf(code, "OnImagingApplyClicked");
+        var setAt = apply.IndexOf("await service.SetImagingSettingsAsync(token, effective);", StringComparison.Ordinal);
+        var rebaseAt = apply.IndexOf("_imagingBaseline = settings;", StringComparison.Ordinal);
+        Assert.True(setAt >= 0, "套用應送 effective");
+        Assert.True(rebaseAt > setAt, "套用成功後應更新基準，否則同一份表單會重送");
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
