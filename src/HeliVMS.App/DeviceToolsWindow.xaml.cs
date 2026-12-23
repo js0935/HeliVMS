@@ -349,6 +349,19 @@ public partial class DeviceToolsWindow : Window
         var device = _device;
         await RunExclusiveAsync(async () =>
         {
+            string? beforeShot = null;
+            string? afterShot = null;
+            string? shotError = null;
+            try
+            {
+                // §48：套用前先抓一張，套用後再抓一張——改參數是盲的，有前後圖才看得出有沒有效。
+                beforeShot = await CaptureImagingSnapshotAsync(device, "before");
+            }
+            catch (Exception ex)
+            {
+                shotError = ex.Message;
+            }
+
             try
             {
                 using var service = CreateService(device);
@@ -366,8 +379,69 @@ public partial class DeviceToolsWindow : Window
                 var summary = string.Format(Localizer.T("DeviceTools.ImagingFailed"), ex.Message);
                 ImagingHintText.Text = summary;
                 StatusText.Text = summary;
+                return;
+            }
+
+            // 設備套用參數需要一點時間，立刻抓會拍到舊畫面。
+            await Task.Delay(ImagingSnapshotDelayMs);
+            try
+            {
+                afterShot = await CaptureImagingSnapshotAsync(device, "after");
+            }
+            catch (Exception ex)
+            {
+                shotError ??= ex.Message;
+            }
+
+            if (beforeShot is not null && afterShot is not null)
+            {
+                ReportText.Text = string.Format(
+                    Localizer.T("DeviceTools.ImagingCompareHint"), beforeShot, afterShot);
+                ImagingHintText.Text = Localizer.T("DeviceTools.ImagingCompareDone");
+            }
+            else
+            {
+                ReportText.Text = string.Format(
+                    Localizer.T("DeviceTools.ImagingCompareFailed"),
+                    shotError ?? Localizer.T("DeviceTools.ImagingNoStream"));
+                ImagingHintText.Text = Localizer.T("DeviceTools.ImagingCompareFailedShort");
             }
         });
+    }
+
+    /// <summary>套用後等多久再抓後快照（毫秒）：設備套用影像參數不是瞬時。</summary>
+    private const int ImagingSnapshotDelayMs = 1200;
+
+    /// <summary>
+    /// §48 對照快照：以主碼流抓一張 JPEG 到 <c>%TEMP%\helivms-imaging</c>，
+    /// 檔名 <c>dev&lt;id&gt;-&lt;時間&gt;-before/after.jpg</c>。沒有串流位址回 null。
+    /// </summary>
+    private async Task<string?> CaptureImagingSnapshotAsync(DeviceRecord device, string suffix)
+    {
+        var url = await ResolveStreamUrlAsync();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        var (user, pass) = _devices.GetRtspCredentials(device.Id);
+        var probeUrl = string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass)
+            ? url
+            : RtspUri.WithCredentials(url, user, pass);
+
+        var dir = Path.Combine(Path.GetTempPath(), "helivms-imaging");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(
+            dir,
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "dev{0}-{1:yyyyMMdd-HHmmss}-{2}.jpg",
+                device.Id,
+                DateTime.Now,
+                suffix));
+
+        await Task.Run(() => SnapshotGrabber.Grab(probeUrl, file, timeout: TimeSpan.FromSeconds(12)));
+        return file;
     }
 
     /// <summary>影像來源 token：Imaging 服務吃的是它，不是 profile token。</summary>

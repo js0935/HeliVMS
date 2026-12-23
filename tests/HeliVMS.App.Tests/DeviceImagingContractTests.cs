@@ -63,6 +63,15 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("wdr={wdr}", code);
         Assert.Contains("irCut={irCut}", code);
 
+        // 修改前後快照對比（§48）：套用前抓 before、套用後等一段時間抓 after、存 %TEMP%\helivms-imaging。
+        Assert.Contains("beforeShot = await CaptureImagingSnapshotAsync(device, \"before\");", code);
+        Assert.Contains("afterShot = await CaptureImagingSnapshotAsync(device, \"after\");", code);
+        Assert.Contains("await Task.Delay(ImagingSnapshotDelayMs);", code);
+        Assert.Contains("SnapshotGrabber.Grab(probeUrl, file, timeout: TimeSpan.FromSeconds(12))", code);
+        Assert.Contains("\"helivms-imaging\"", code);
+        Assert.Contains("ImagingCompareHint", code);
+        Assert.Contains("ImagingCompareFailed", code);
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
@@ -79,6 +88,9 @@ public sealed class DeviceImagingContractTests
             "DeviceTools.ImagingWbUnchanged", "DeviceTools.ImagingWbAuto", "DeviceTools.ImagingWbManual",
             "DeviceTools.ImagingWbOn", "DeviceTools.ImagingWbOff", "DeviceTools.ImagingWdr",
             "DeviceTools.ImagingWdrLevel", "DeviceTools.ImagingIrCut",
+            "DeviceTools.ImagingCompareHint", "DeviceTools.ImagingCompareDone",
+            "DeviceTools.ImagingCompareFailed", "DeviceTools.ImagingCompareFailedShort",
+            "DeviceTools.ImagingNoStream",
             "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
             "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
             "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",
