@@ -45,16 +45,17 @@ public sealed class PublisherIntegrationTests
 
         public void Forward(RtpHeader header, ReadOnlySpan<byte> payload)
         {
-            Interlocked.Increment(ref _forwards);
+            // §60：欄位先寫再遞增計數；計數是發布點，讀端看到 Forwards > 0 才保證欄位已可見。
             LastPayloadType = header.PayloadType;
             LastSequence = header.SequenceNumber;
+            Interlocked.Increment(ref _forwards);
         }
 
         public void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload)
         {
-            Interlocked.Increment(ref _audioForwards);
             LastAudioPayloadType = header.PayloadType;
             LastAudioSequence = header.SequenceNumber;
+            Interlocked.Increment(ref _audioForwards);
         }
 
         private int _audioForwards;
