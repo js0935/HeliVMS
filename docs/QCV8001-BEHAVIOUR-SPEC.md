@@ -1956,3 +1956,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 測試 |
 |---|---|
 | 七個欄位清空、三個下拉回「不改」、按鈕存在、命令期間停用、三語鍵齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
+
+## 54. Imaging 服務端點行為測試（事實→設計→守門，2026-12-23）
+
+### 54.1 事實
+
+- §45～§51 的 Imaging 測試都停在純函式 XML 層；`OnvifDeviceService` 這一層
+  （GetCapabilities 解析 Imaging XAddr、SOAP Action URI、影像來源 token 真的送到對的位址、
+  不支援時丟 NotSupported）沒有任何行為測試守門——把 action 字串打錯照樣全綠。
+
+### 54.2 設計
+
+- 新增 `tests/HeliVMS.Devices.Tests/OnvifImagingServiceTests.cs`：以 `ScriptedHandler` 假 HTTP 走真的
+  `OnvifDeviceService`：
+  1. `GetImagingSettingsAsync` → 請求打到 `GetCapabilities` 回報的 Imaging XAddr、
+     `wsa:Action` 是 `.../ver20/imaging/wsdl/GetImagingSettings`、body 帶 `src-1`、回應解析出亮度 42。
+  2. `SetImagingSettingsAsync` → 打到 Imaging XAddr、Action `.../SetImagingSettings`、
+     只送有值欄位（有 `55`、沒有 `Contrast`）。
+  3. `GetImagingOptionsAsync` → 打到 Imaging XAddr、Action `.../GetOptions`、解析出亮度範圍 0～100。
+  4. 設備只回報 Media、GetServices 也回 `ter:ActionNotSupported` → `GetImagingSettingsAsync` 丟
+     `OnvifException`（`Code == NotSupported`）、`HasImaging` 為 false。
+- 測試用獨立位址（`10.20.30.41`／`10.20.30.42`）避免與既有測試共用靜態能力快取。
+
+### 54.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 讀取／寫入／取範圍都打到 Imaging XAddr、Action URI 正確、token 有帶 | `讀取影像參數走Imaging端點與正確Action`、`寫入影像參數走Imaging端點且只送有值欄位`、`讀取可調範圍走Imaging端點` |
+| 不支援時丟 NotSupported、HasImaging=false | `設備沒回報Imaging時丟NotSupported` |
