@@ -1857,3 +1857,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 設備回報 Imaging 能力時診斷回 `HasImaging=true`、XAddr、無錯誤 | `能力診斷回報Imaging端點` |
 | 診斷報告印 Imaging 列（HasImaging／XAddr／ProbeError）、三語 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
+
+## 50. 影像調整前後對照視窗（事實→設計→守門，2026-12-23）
+
+### 50.1 事實
+
+- §48 把套用前後的快照存到 `%TEMP%\helivms-imaging` 並在報告列印路徑，但要看效果仍得自己開兩次
+  看圖程式比對；「已套用並存下前後對照快照」只是一個字串。
+
+### 50.2 設計
+
+1. **新視窗 `ImagingCompareWindow`（唯讀、非模態）。** 左右兩欄 `BeforeImage`／`AfterImage`
+   （`Stretch=Uniform`），上方標籤「套用前／套用後」，底部「關閉」。建構子吃兩個檔案路徑。
+2. **安全載入（`LoadSnapshot`）。** `BitmapImage` 以 `BitmapCacheOption.OnLoad` 立刻讀完再 `Freeze()`
+   （檔案之後被下一次套用覆寫也不影響畫面）；檔案不存在或壞檔只把標籤改成
+   「{0}：無法載入快照（{1}）」，不丟例外、不擋視窗開啟。
+3. **設備工具列接線。** 套用成功且兩張快照都在時記下 `_compareBefore`／`_compareAfter` 並自動
+   `ShowImagingCompare()`（`{ Owner = this }`、`Show()` 非模態）；影像調整區新增
+   `ImagingCompareButton`（初始停用；`SetCommandsEnabled` 依「有沒有兩張快照」決定可按否），
+   按了重開最近一次的對照。三語 6 鍵。
+
+### 50.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 視窗左右並排、OnLoad＋Freeze、載入失敗只改標籤、關閉 | `對照視窗左右並排並安全載入圖片` |
+| 套用成功自動開、按鈕重開、無快照時停用、三語鍵齊備 | `套用成功自動開對照且可由按鈕重開`、`對照視窗三語字串齊備` |

@@ -22,7 +22,7 @@
 - **2026-12-19～21 的第 4、5 批全部完成**：第 4 批（F8 事件過濾、F6 解碼上限、監看牆桌布、非運動事件 DO 跟隨、軌跡巡航）、第 5 批（鏡像牆桌布、事件面板浮動、服務端事件偵測、遠端節點回放）；剩下可施工的只剩需 GPU 的 2-6 與需量測的 2-5／5-3。
 - **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
 - **外部依賴 5 項**。
-- **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力。
+- **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力、§50 前後對照視窗。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
 ---
@@ -145,6 +145,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **影像調整前後對照視窗（規格 §50）** | 2026-12-23 | **事實**：§48 只存路徑，要比對得自己開兩次看圖程式。**設計**：新 `ImagingCompareWindow`（左右兩欄 `Stretch=Uniform`、`BitmapCacheOption.OnLoad`＋`Freeze`、載入失敗只改標籤、關閉鈕）；設備工具列記 `_compareBefore`／`_compareAfter`、套用成功自動 `ShowImagingCompare()`（`Owner=this`、`Show()` 非模態）；`ImagingCompareButton` 依有無兩張快照決定可按否；三語 6 鍵。**守門**：`ImagingCompareWindowContractTests` 3 條；突變：`Show()` 改 `ShowDialog()` → 紅（已還原）。 |
 | **ONVIF 診斷回報 Imaging 能力（規格 §49）** | 2026-12-23 | **事實**：診斷只探 PTZ／IO／Events／Snapshot，看不出設不支援影像調整。**設計**：`OnvifCapabilityDiagnostics` 加 `ImagingXAddr`／`HasImaging`／`ImagingProbeError`；`ProbeCapabilityDiagnosticsAsync` 加 Imaging 探測；兩個快照建立函式帶入；設備工具列診斷報告加 `DeviceTools.DiagImaging` 一行（三語）。**守門**：`OnvifImagingTests.能力診斷回報Imaging端點`、`DeviceImagingContractTests` 擴充；突變：`HasImaging = null` → 紅（已還原）。 |
 | **影像調整前後快照對比（規格 §48）** | 2026-12-23 | **事實**：影像調整只能改數字，改完看不出效果（`ARCHITECTURE` §7.3 最後一項）。**設計**：`OnImagingApplyClicked` 套用前抓 `before`、套用後等 `ImagingSnapshotDelayMs = 1200`ms 抓 `after`；`CaptureImagingSnapshotAsync` 走 `ResolveStreamUrlAsync`＋`GetRtspCredentials`＋`SnapshotGrabber.Grab`（12 秒逾時），存 `%TEMP%\helivms-imaging\dev<id>-<時間>-before/after.jpg`；抓圖失敗只記原因不推翻已套用；`ReportText` 顯示前後路徑；三語 5 鍵。**守門**：`DeviceImagingContractTests` 擴充；突變：`Task.Delay(ImagingSnapshotDelayMs)` 改 0 → 紅（已還原）。 |
 | **設備寬動態與日夜切換（規格 §47）** | 2026-12-23 | **事實**：§45／§46 之後寬動態與 IR 日夜切換仍要另開瀏覽器。**設計**：`OnvifImagingSettings` 尾端加 `WideDynamicRangeMode`／`WideDynamicRangeLevel`／`IrCutFilter`；`BuildSetSettings` 有指定才放 `WideDynamicRange`／`IrCutFilter`；`ParseSettings` 讀兩者；`NormalizeOnOff`／`NormalizeIrCutFilter`；設備工具列第三列（WDR 下拉＋等級＋日夜切換下拉，讀取回填、套用帶入、摘要 `wdr=…, irCut=…`）；三語 5 鍵。**守門**：`OnvifImagingTests.寬動態與日夜切換可寫入並解析`、`DeviceImagingContractTests` 擴充；突變：不寫 `IrCutFilter` → 紅（已還原）。 |
