@@ -24,6 +24,7 @@
 - **外部依賴 5 項**。
 - **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力、§50 前後對照視窗、§51 可調範圍（GetOptions）、§52 對照快照自動清理、§53 欄位清空回「不改」、§54 Imaging 服務端點行為測試、§55 收尾全量回歸、§56 只送有變動的欄位、§57 D-12 實機驗證操作單、§58 套用成功後更新比對基準、§59 錄影看門狗停擺轉折外送通知、§60 整合測試封包欄位先寫後計數、§61 §8 多螢幕牆備註過時修正、§62 §4 對照表兩列過時備註修正。
 - **2026-12-24 修復停止錄影與調和競態造成的孤兒 ffmpeg（§63）**：`RecordingScheduler.StopAllAsync` 現在先立 `_stopping`、停計時器、等 `_reconcileGate`，並在 `ReconcileAsyncCore` 啟動後檢查停止旗標，避免停止快照之後才開出新 ffmpeg；`Recording.Tests` 529/529 綠（新增競態測試，突變驗證過）。
+- **2026-12-24 遠端回放列段與開流非同步化（§64）**：`ListSourceSegments`／`OpenSourceStream` 改回 `Task`，三條列段路徑、`CreateSession`、`PlayFrom`、`PlayPane`、`SyncPanes`、`RebuildPanes` 全部 `await`；補上 `_reloadGeneration`／`_sessionVersion`／`pane.Version`／`_paneGeneration` 世代防護與同步／倒轉計時器重入防護，不再以 `GetAwaiter().GetResult()` 在 UI 執行緒等遠端 HTTP。`App.Tests` 全量綠（新增 3 條契約測試，突變驗證過）；遠端片段快取不自動清仍為已知限制。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
@@ -57,7 +58,7 @@
 | 3 | **TLS** | 設計上就是反向代理的責任（`Program.cs` 不呼叫 `UseHttps`）。自己做憑證管理只會多一個要維護的失敗點 |
 | 4 | **內建 TURN 伺服器** | 用戶端**已支援**（`HELIVMS_WHEP_TURN`＋`TurnServers`＋帳密驗證）。缺的是「部署一台 TURN 並發憑證」，那是維運工作，不是程式缺口 |
 | 5 | **.NET 層全面 i18n** | 使用者可見字串已全部走 `Localizer`／`t()`；`Recording`／`Storage`／`Devices` 裡的英文是**日誌與稽核**，翻譯它們會讓現場比對文件時對不上 |
-| 6 | ~~**桌面回放來源注入（遠端 HLS／QCC）**~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`（HTTP 列段＋片段下載快取）＋`RemotePlaybackSettings`（`remote.playback.enabled`／`base_url`／`api_key`）＋`PlaybackWindow.CreateDefaultSource`＋設定中心「遠端節點回放」卡片。已知限制：列段仍同步等（開著遠端回放時 UI 會短暫卡住）；快取不自動清。QCC 的 `QccNemoPlaybackSource` 仍由相容層自己用，桌面不注入 |
+| 6 | ~~**桌面回放來源注入（遠端 HLS／QCC）**~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`（HTTP 列段＋片段下載快取）＋`RemotePlaybackSettings`（`remote.playback.enabled`／`base_url`／`api_key`）＋`PlaybackWindow.CreateDefaultSource`＋設定中心「遠端節點回放」卡片。**2026-12-24（§64）列段與開流已改非同步**，不再卡 UI 執行緒；快取仍不自動清（要清就刪資料夾）。QCC 的 `QccNemoPlaybackSource` 仍由相容層自己用，桌面不注入 | 快取清理維持手動（檔案小） |
 | 7 | ~~**F6 補：解碼緩衝長度／頻寬限制**~~ ✅ 2026-12-22（§31，opt-in） | 已補「解封裝緩衝上限」：`decode.live_max_delay_ms`（0＝auto 不帶 `-max_delay`，與原本逐字相同）→ `RtspClient.MaxDelayMs` → `BuildDecodeArguments(..., maxDelayMs)`；設定中心下拉＋三語。**頻寬限制不做**（攝影機／網路端的事）。量測腳本 `scripts/measure-live-latency.ps1`（`docs/LIVEVIEW.md` §3.5）用來決定現場要不要調、調多少 | 實機量測決定數值 |
 
 ---
@@ -148,6 +149,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **遠端回放列段與開流非同步化（規格 §64）** | 2026-12-24 | **事實**：`ListSourceSegments`／`OpenSourceStream` 以 `GetAwaiter().GetResult()` 同步等遠端 HTTP，開著遠端回放時卡 UI。**設計**：`ListSourceSegments`／`OpenSourceStream`／`CreateSession` 改回 `Task`，三條列段路徑與 `LoadSegments`／`RebuildPanes`／`ShowEmptyState`／`PlayFrom`／`PlayPane`／`SyncPanes`／`PlayLatestSegment` 全部 `await`；補 `_reloadGeneration`／`_sessionVersion`／`pane.Version`／`_paneGeneration` 世代防護、`SyncPanes` `_syncBusy` 合併重入、`OnReverseTick` `_reverseBusy`；`OnReplayRangeClicked`／`StepFrame`／`OnEnded` 依 await 結果補狀態。**守門**：`PlaybackAsyncContractTests` 3 條、既有 `Playback*ContractTests` 全數保留；突變：拿掉 `ListSourceSegments` 的 `await`、`PlayFrom` 的版本檢查、`SyncPanes` 的 `_syncBusy` → 對應契約紅（皆已還原）；`HeliVMS.App.Tests` 全量綠。 |
 | **停止全部與調和競態導致孤兒 ffmpeg（規格 §63）** | 2026-12-24 | **事實**：Agent 停止時 `StopAllAsync` 已快照 `_active` 並收尾，但進行中的 `ReconcileAsync` 仍在停止後啟動 11 個 ffmpeg，服務結束後成為孤兒持續寫 `.tmp`。**設計**：`RecordingScheduler` 加 `_stopping`；`StopAllAsync` 先立旗標、停計時器、等 `_reconcileGate`；`OnTick`／`ReconcileAsync`／`ReconcileAsyncCore` 與啟動回圈檢查旗標，`StartAsync` 後若已停止立即收掉不加入 `_active`；`RegisterEvent` 停止後不重設計時器；`Dispose` 同步立旗標。**守門**：`RecordingSchedulerTests.停止全部會等進行中的調和收完且不再留下晚開的錄影機`；突變：拿掉 `StopAllAsync` 的調和閘等待 → 新測試紅（已還原）；`Recording.Tests` 529/529 綠。 |
 | **§4 對照表兩列過時備註修正（規格 §62）** | 2026-12-23 | **事實**：第 4 節對照表第 1 列仍寫桌布「§24，限主視窗」（§27／§38 已擴充至鏡像牆並有 UI）、第 8 列仍寫浮動窗「未做」（§28 已實作拖曳浮動）。**設計**：純文件修正該兩列「缺口」欄，行為碼不變。**守門**：既有 `WallWallpaperTests`／`WallWallpaperContractTests`、`WallOverlayPlacementTests`／`WallEventPanelFloatContractTests`。 |
 | **§8 多螢幕牆備註過時修正（規格 §61）** | 2026-12-23 | **事實**：`QCV8001-BEHAVIOUR-SPEC.md` §8 仍寫「per-window 佈局、同頻道跨窗 multicast、拔插處理仍待做」，與 2026-12-15 多面鏡像牆完成實作（`MirrorWindowPlanner`、`OnCellFrame` 逐面轉發）不符。**設計**：純文件修正 §8 該列，行為碼不變。**守門**：既有 `MirrorWindowPlannerTests` 9 條、`WallMirrorContractTests` 10 條。 |

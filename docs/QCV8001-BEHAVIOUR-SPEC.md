@@ -1310,9 +1310,9 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    `RemotePlaybackBaseUrlBox`、`RemotePlaybackApiKeyBox`、`RemotePlaybackHintText`；
    `ReloadRemotePlayback` 載入（`_suppressRemotePlayback` 抑制回寫）、`OnRemotePlaybackChanged`
    寫三個鍵；三語 5 鍵。
-5. **已知限制（誠實標示）。** `PlaybackWindow.ListSourceSegments` 是同步等 `ListAsync`
-   （本機 SQLite 查詢幾乎不花時間）；開著遠端回放時列段會短暫卡住 UI 執行緒（HTTP 往返）。
-   三條列段路徑一起改非同步是後續工作。另外遠端片段下載不自動清快取（檔案小，要清就刪資料夾）。
+5. **已知限制（誠實標示）。** 列段與開流已於 §64 改為非同步（`ListSourceSegments`／`OpenSourceStream`
+   回傳 `Task`，三條列段路徑與 `CreateSession` 全部 `await`；遠端 HTTP 往返不再卡 UI 執行緒）。
+   仍保留的限制：遠端片段下載不自動清快取（檔案小，要清就刪資料夾）。
 
 ### 30.3 守門（突變驗證過）
 
@@ -1323,6 +1323,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 網址只收 http／https、開關＝1 才算啟用、快取路徑 | `只收HTTP與HTTPS的絕對網址`、`開關為1且網址合法才算啟用`、`快取資料夾在暫存目錄下` |
 | 設定中心有三個欄位並寫 `remote.playback.*` | `設定中心可設遠端節點回放` |
 | 回放視窗在開啟遠端節點時改用遠端來源、其餘本機 | `回放視窗在開啟遠端節點時改用遠端來源`、`回放視窗只透過IPlaybackSource列段開流收檔` |
+| 列段與開流為非同步、不以 `GetAwaiter().GetResult()` 卡 UI；世代／版本防護與計時器防重入 | `遠端列段與開流改為非同步且不再同步等待`、`非同步載入以世代與版本防止舊結果覆蓋`、`計時器非同步重入有防護`（§64） |
 | 三語字串齊備 | `遠端節點回放三語字串齊備`、`WpfI18nContractTests` |
 
 ## 31. 即時監看解封裝緩衝上限（F6 補，事實→設計→守門，2026-12-22）
@@ -2167,3 +2168,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 停止全部會等進行中的調和收完，且不留下晚開的錄影機 | `RecordingSchedulerTests.停止全部會等進行中的調和收完且不再留下晚開的錄影機` |
 | 停止全部仍並行收尾、停下並釋放每一台 | `停止全部會同時對所有錄影機送出收尾`、`停止全部會停下並釋放每一台錄影機` |
 | 突變：拿掉 `StopAllAsync` 的調和閘等待 → 新測試紅（已還原）；`HeliVMS.Recording.Tests` 529/529 綠 | 上述測試 |
+
+## 64. 遠端回放列段與開流非同步化（事實→設計→守門，2026-12-24）
+
+### 64.1 事實
+
+- §30 的 `PlaybackWindow.ListSourceSegments` 以 `_source.ListAsync(...).GetAwaiter().GetResult()` 同步等，`OpenSourceStream` 以 `_source.OpenAsync(...).GetAwaiter().GetResult()` 同步等；本機 SQLite 幾乎不花時間，但遠端 HLS 是 HTTP，開著遠端回放時列段／開流會卡住 UI 執行緒。
+- 連帶三條列段路徑（`LoadSegments`、`SegmentsForDay`、`LoadPaneSegments`）與 `CreateSession`、`PlayFrom`、`PlayPane`、`SyncPanes`、`RebuildPanes` 都是同步呼叫；改成非同步後必須補世代／版本防護，否則遲到的舊結果會覆蓋新選取或把已停止的 session 接回播放。
+- 遠端片段快取仍不自動清除（§30 已知限制保留）。
+
+### 64.2 設計
+
+1. **來源呼叫全部非同步。** `ListSourceSegments` 改回傳 `Task<IReadOnlyList<SegmentRecord>>`，`OpenSourceStream` 改回傳 `Task<ValueTuple<PlaybackStream?, SegmentRecord>>`；`CreateSession` 改回傳 `Task<PlaybackSession>`，內部 `await OpenSourceStream`。不再出現 `GetAwaiter().GetResult()`。
+2. **三條列段路徑與載入流程 `await`。** `LoadSegments`、`SegmentsForDay`、`LoadPaneSegments` 皆 `await ListSourceSegments`；`RebuildPanes`、`ShowEmptyState`、`LoadSegments`、`ReloadForPlaybackAsync` 改為 `Task` 並逐層 `await`。`ListSourceSegments` 失敗維持原本 `catch` 語意（`LoadSegments` 顯示載入失敗、`SegmentsForDay`／`LoadPaneSegments` 回空清單）。
+3. **世代／版本防護。**
+   - `LoadSegments` 開頭記 `_reloadGeneration`，`await ListSourceSegments` 與 `await RebuildPanes` 後都檢查；`ReloadForPlaybackAsync` 在 `await LoadSegments()` 後再檢查一次，舊世代回 `false`。
+   - `PlayFrom` 在 `await CreateSession` 後檢查 `version != _sessionVersion`，不符就 `DisposeQuietly` 回 `false`。
+   - `PlayPane` 在 `await CreateSession` 後檢查 `version != pane.Version || !_panes.Contains(pane)`，不符就 `DisposeQuietly` 回傳。
+   - `RebuildPanes` 以 `_paneGeneration` 防止舊的列段結果把已重建的畫面補回來。
+4. **計時器與重入。** `SyncPanes` 以 `_syncBusy` 防止重入，期間請求合併為 `_syncPending`／`_syncPendingForce` 下一輪；`OnReverseTick` 以 `_reverseBusy` 防止上一拍還在開流時下一拍重入。`SyncPanes` 在 `await PlayPane` 後若播放頭或 session 已換人就中止舊輪，交由新一輪接手。
+5. **既有契約保留。** `PlayFrom` 回傳 `Task<bool>`（開播成功與否），`StepFrame`／`OnReverseTick` 只在成功時設 `_pendingFramePause = true`；`OnReplayRangeClicked` 先 `await PlayFrom` 再補 `_rangeStopUtc`／`_rangeStartUtc`；`OnEnded` 非同步分支在 await 後重新檢查 session 版本；`DisposeQuietly` 維持射後不理收檔（不阻塞 UI）。
+6. **誠實限制。** 遠端片段快取不自動清除；`PlaybackWindow` 仍沒有 WPF 執行期測試環境，故守門以原始碼契約為主。
+
+### 64.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 列段／開流不再同步等待，三條列段路徑與 `CreateSession` 都 `await` | `PlaybackAsyncContractTests.遠端列段與開流改為非同步且不再同步等待` |
+| 舊世代的列段／開流結果不會覆蓋新選取或接回已停止的 session | `PlaybackAsyncContractTests.非同步載入以世代與版本防止舊結果覆蓋` |
+| 同步／倒轉計時器有非同步重入防護 | `PlaybackAsyncContractTests.計時器非同步重入有防護` |
+| 既有回放、多路同步、倒轉、音訊、區間重播契約不變 | 既有 `Playback*ContractTests`、`PlaybackWindowContractTests`、`PlaybackReloadContractTests`、`PlaybackReverse*`、`PlaybackCameraSelectionContractTests`、`PlaybackAudioContractTests`、`PlaybackSourceWiringContractTests`、`PlaybackFinalizeContractTests`、`RemotePlaybackContractTests` |
+| 突變：拿掉 `ListSourceSegments` 的 `await`／`PlayFrom` 的版本檢查／`SyncPanes` 的 `_syncBusy` → 對應契約紅（已還原）；`HeliVMS.App.Tests` 全量綠 | 上述測試 |
