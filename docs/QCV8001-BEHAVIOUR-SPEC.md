@@ -1909,3 +1909,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | GetOptions 請求與解析（範圍、WDR 取 Level、日夜模式正規化去重、空回應全 null） | `讀取可調範圍請求與解析` |
 | 工具列取範圍、排成一行、套用前超界擋下、三語鍵齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
+
+## 52. 影像對照快照自動清理（事實→設計→守門，2026-12-23）
+
+### 52.1 事實
+
+- §48 每次套用影像參數都在 `%TEMP%\helivms-imaging` 多存兩張 before／after，
+  沒有上限也沒有清理——一年下來是幾千張沒人看的 JPEG 佔著系統碟。
+
+### 52.2 設計
+
+1. **純函式 `HeliVMS.Shared.ImagingSnapshotRetention`**：`FolderName = "helivms-imaging"`、
+   `KeepFiles = 20`（＝10 組 before／after）、`SelectObsolete(files, keepFiles = KeepFiles)`——
+   依最後寫入時間新→舊（同時間再依路徑降冪，結果穩定）排序，前 `keepFiles` 張保留、其餘回傳；
+   負數視同 0（全刪）。
+2. **設備工具列 `PruneImagingSnapshots(dir)`**：列舉資料夾 `*.jpg` 取 `LastWriteTimeUtc`，
+   交 `SelectObsolete` 後逐一 `File.Delete`；刪不掉（IO／權限）吞掉，不影響套用流程。
+   抓完一張快照就清一次（`CaptureImagingSnapshotAsync` 尾端呼叫）；資料夾路徑改由
+   `ImagingSnapshotRetention.FolderName` 提供（不再寫死字串）。
+
+### 52.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 只留最新 N 張、其餘列待刪；空集合／剛好等於／負數／同時間排序 | `只留最新的N張其餘列為待刪`、`邊界情況不多刪也不少刪` |
+| 工具列用 `FolderName` 建資料夾、抓完就 `PruneImagingSnapshots`、走 `SelectObsolete` | `設備工具列有影像調整四個欄位與讀取套用` |
