@@ -1722,3 +1722,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 每格建小標、UpdateBadges 依切流狀態切字、空格收起 | `每格有碼流小標並依切流狀態更新` |
 | 三語字串齊備 | `碼流標示三語字串齊備` |
+
+## 45. 設備影像調整（ONVIF Imaging，事實→設計→守門，2026-12-23）
+
+### 45.1 事實
+
+- `ARCHITECTURE.md` 把「影像調整（ONVIF Imaging：亮度／對比／銳利／白平衡）」列為未實作；
+  設備工具列只有診斷、音視探測、重啟、韌體升級——調整一台攝影機的畫面亮度要另外開瀏覽器連進設備。
+
+### 45.2 設計
+
+1. **純函式 XML（`HeliVMS.Devices.Onvif.OnvifImagingXml`）。**
+   - `BuildGetSettings(videoSourceToken)`、`BuildSetSettings(videoSourceToken, OnvifImagingSettings)`：
+     token 是**影像來源 token**（`VideoSourceToken`，取自 profile 的 `VideoSourceConfiguration/SourceToken`），
+     不是 profile token；寫入只放有值的欄位（`null`＝不改），數字用不變文化格式。
+   - `ParseSettings(body)`：相容 ver20 `ImagingSettings20` 與舊版 `ImagingSettings`，缺欄位回 `null`。
+2. **服務端點（`OnvifDeviceService`）。** `EnsureImagingCapabilityAsync` 以
+   `GetCapabilities`（All／Imaging）解析，再回退 `GetServices`（`imaging/wsdl`）；不做路徑探測。
+   解析不到就留空字串，`GetImagingSettingsAsync`／`SetImagingSettingsAsync` 丟
+   `OnvifException.NotSupported("設備不支援 ONVIF Imaging（影像調整）。")`——不支援如實回報。
+3. **設備工具列（`DeviceToolsWindow`）。** 新增「影像調整」區塊：亮度／對比／飽和／銳利度四欄＋
+   「讀取影像參數」（唯讀，不寫操作紀錄）＋「套用影像參數」（空白欄位不改、全空不送、
+   非數字提示、套用成功寫 `device_operations` 型別 `imaging`）。影像設定即時可逆，不做二次確認。
+   `DeviceOperationTypes.Imaging = "imaging"`；三語 17 鍵。
+
+### 45.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 讀取請求帶影像來源 token；空白 token 擋下 | `讀取請求帶影像來源token` |
+| 寫入只放有值的欄位、不變文化格式 | `寫入請求只放有值的欄位且用不變文化格式` |
+| 回應解析相容新舊命名空間、缺欄位回 null | `回應解析相容兩種命名空間且缺欄位回null` |
+| 工具列欄位／讀取套用接線、空白不改、寫紀錄、不支援如實回報、三語 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備` |
