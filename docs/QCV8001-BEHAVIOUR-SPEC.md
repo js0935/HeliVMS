@@ -2007,3 +2007,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 程式面清單清空且狀態可查 | `docs/REMAINING-WORK.md` §0 結論、§5 已完成表 |
 | 全量測試綠燈 | 本機 11 專案 5,940 條 + CI 全量 |
+
+## 56. 影像調整只送有變動的欄位（事實→設計→守門，2026-12-23）
+
+### 56.1 事實
+
+- 設備工具列的「讀取」會把 ONVIF 回報的所有欄位填進表單（亮度、對比、飽和、銳利度、白平衡模式、Cr／Cb 增益、寬動態模式與等級、日夜切換）；之後只改亮度按「套用」時，表單裡其他欄位也都有值，整份被送進 `SetImagingSettings`。
+- 部分相機對它自己不支援寫入的欄位會整筆退件（只改亮度也失敗），而把 `WhiteBalance=Auto`／`IrCutFilter=AUTO` 重送一次也可能覆蓋掉操作員手動調好的增益與狀態。
+
+### 56.2 設計
+
+1. **純函式 `OnvifImagingDiff`（`HeliVMS.Devices.Onvif`）**：
+   - `SelectChanges(current, baseline)`：`baseline == null`（還沒讀過／已清空）原樣回傳 `current`；否則只留下與 `baseline` 不同的欄位（空白欄位＝不改，數值以顯示精度三位小數比較，避免 `42.1234` 顯示成 `42.123` 被當成改動；字串模式不分大小寫）。
+   - `IsEmpty(settings)`：全為 null 視為沒有變更。
+2. **設備工具列接線**：
+   - `_imagingBaseline` 記住最近一次成功讀取到的 `OnvifImagingSettings`；`ResetImagingInputs`（§53 清空欄位）同時把基準清成 null。
+   - 套用時先做原本的「全空＝不改」檢查，再 `effective = OnvifImagingDiff.SelectChanges(settings, _imagingBaseline)`；`effective` 為空就顯示 `DeviceTools.ImagingNoChanges` 不送請求；否則 `SetImagingSettingsAsync(token, effective)` 與摘要都改用 `effective`（只列真正送出的欄位）。
+3. 三語新增 `DeviceTools.ImagingNoChanges` 一鍵。
+
+### 56.3 守門（突變驗證過）
+
+| 保證 | 測試 |
+|---|---|
+| 沒讀取過原樣送出；只改一項時其餘欄位不送；空白欄位不改；全同＝沒有變更；顯示捨入不算改動 | `OnvifImagingDiffTests` 4 條（突變：`Contrast` 不為 null 時固定回傳 `current.Contrast` → 1 條紅，已還原） |
+| 讀取記下基準、清空一併清基準、套用走 `SelectChanges`、真的送 `effective` 且摘要也列 `effective`、三語鍵齊備 | `設備工具列有影像調整四個欄位與讀取套用`、`影像調整三語字串齊備`（突變：拿掉讀取時的 `_imagingBaseline = settings;` → 紅，已還原） |
