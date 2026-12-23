@@ -37,6 +37,10 @@ public partial class DeviceToolsWindow : Window
     private bool _rebootArm;
     private bool _busy;
 
+    /// <summary>§50：最近一次套用影像參數的對照快照路徑（null＝還沒有可看的）。</summary>
+    private string? _compareBefore;
+    private string? _compareAfter;
+
     public DeviceToolsWindow(SqliteStore store, int deviceId)
     {
         var audit = new AuditLogRepository(store);
@@ -111,6 +115,8 @@ public partial class DeviceToolsWindow : Window
         ImagingReadButton.ToolTip = Localizer.T("DeviceTools.ImagingReadTip");
         ImagingApplyButton.Content = Localizer.T("DeviceTools.ImagingApply");
         ImagingApplyButton.ToolTip = Localizer.T("DeviceTools.ImagingApplyTip");
+        ImagingCompareButton.Content = Localizer.T("DeviceTools.ImagingCompareButton");
+        ImagingCompareButton.ToolTip = Localizer.T("DeviceTools.ImagingCompareButtonTip");
         ImagingHintText.Text = Localizer.T("DeviceTools.ImagingHint");
     }
 
@@ -396,9 +402,12 @@ public partial class DeviceToolsWindow : Window
 
             if (beforeShot is not null && afterShot is not null)
             {
+                _compareBefore = beforeShot;
+                _compareAfter = afterShot;
                 ReportText.Text = string.Format(
                     Localizer.T("DeviceTools.ImagingCompareHint"), beforeShot, afterShot);
                 ImagingHintText.Text = Localizer.T("DeviceTools.ImagingCompareDone");
+                ShowImagingCompare();
             }
             else
             {
@@ -409,6 +418,20 @@ public partial class DeviceToolsWindow : Window
             }
         });
     }
+
+    /// <summary>§50 開前後對照視窗（非模態；沒有兩張快照就不開）。</summary>
+    private void ShowImagingCompare()
+    {
+        if (_compareBefore is null || _compareAfter is null)
+        {
+            return;
+        }
+
+        var window = new ImagingCompareWindow(_compareBefore, _compareAfter) { Owner = this };
+        window.Show();
+    }
+
+    private void OnImagingCompareClicked(object sender, RoutedEventArgs e) => ShowImagingCompare();
 
     /// <summary>套用後等多久再抓後快照（毫秒）：設備套用影像參數不是瞬時。</summary>
     private const int ImagingSnapshotDelayMs = 1200;
@@ -763,6 +786,8 @@ public partial class DeviceToolsWindow : Window
         RefreshButton.IsEnabled = enabled;
         ImagingReadButton.IsEnabled = enabled;
         ImagingApplyButton.IsEnabled = enabled;
+        // §50：對照鈕只在真的有兩張快照時才可按（命令執行中也一起停用）。
+        ImagingCompareButton.IsEnabled = enabled && _compareBefore is not null && _compareAfter is not null;
     }
 
     private static string Actor() => SessionContext.CurrentUser?.Username ?? "system";
