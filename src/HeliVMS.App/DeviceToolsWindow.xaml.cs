@@ -95,6 +95,18 @@ public partial class DeviceToolsWindow : Window
         ImagingWbAutoItem.Content = Localizer.T("DeviceTools.ImagingWbAuto");
         ImagingWbManualItem.Content = Localizer.T("DeviceTools.ImagingWbManual");
         ImagingWhiteBalanceCombo.SelectedIndex = 0;
+        ImagingWdrLabel.Text = Localizer.T("DeviceTools.ImagingWdr");
+        ImagingWdrLevelLabel.Text = Localizer.T("DeviceTools.ImagingWdrLevel");
+        ImagingIrCutLabel.Text = Localizer.T("DeviceTools.ImagingIrCut");
+        ImagingWdrUnchangedItem.Content = Localizer.T("DeviceTools.ImagingWbUnchanged");
+        ImagingWdrOnItem.Content = Localizer.T("DeviceTools.ImagingWbOn");
+        ImagingWdrOffItem.Content = Localizer.T("DeviceTools.ImagingWbOff");
+        ImagingIrCutUnchangedItem.Content = Localizer.T("DeviceTools.ImagingWbUnchanged");
+        ImagingIrCutOnItem.Content = Localizer.T("DeviceTools.ImagingWbOn");
+        ImagingIrCutOffItem.Content = Localizer.T("DeviceTools.ImagingWbOff");
+        ImagingIrCutAutoItem.Content = Localizer.T("DeviceTools.ImagingWbAuto");
+        ImagingWdrCombo.SelectedIndex = 0;
+        ImagingIrCutCombo.SelectedIndex = 0;
         ImagingReadButton.Content = Localizer.T("DeviceTools.ImagingRead");
         ImagingReadButton.ToolTip = Localizer.T("DeviceTools.ImagingReadTip");
         ImagingApplyButton.Content = Localizer.T("DeviceTools.ImagingApply");
@@ -278,6 +290,9 @@ public partial class DeviceToolsWindow : Window
                 SelectWhiteBalanceMode(settings.WhiteBalanceMode);
                 ImagingCrGainBox.Text = FormatImagingValue(settings.CrGain);
                 ImagingCbGainBox.Text = FormatImagingValue(settings.CbGain);
+                SelectWdrMode(settings.WideDynamicRangeMode);
+                ImagingWdrLevelBox.Text = FormatImagingValue(settings.WideDynamicRangeLevel);
+                SelectIrCutFilter(settings.IrCutFilter);
                 ImagingHintText.Text = Localizer.T("DeviceTools.ImagingReadDone");
                 StatusText.Text = Localizer.T("DeviceTools.ImagingReadDone");
             }
@@ -307,7 +322,9 @@ public partial class DeviceToolsWindow : Window
         var sharpness = ParseImagingInput(ImagingSharpnessBox.Text, out var badSharpness);
         var crGain = ParseImagingInput(ImagingCrGainBox.Text, out var badCrGain);
         var cbGain = ParseImagingInput(ImagingCbGainBox.Text, out var badCbGain);
-        if (badBrightness || badContrast || badSaturation || badSharpness || badCrGain || badCbGain)
+        var wdrLevel = ParseImagingInput(ImagingWdrLevelBox.Text, out var badWdrLevel);
+        if (badBrightness || badContrast || badSaturation || badSharpness ||
+            badCrGain || badCbGain || badWdrLevel)
         {
             ImagingHintText.Text = Localizer.T("DeviceTools.ImagingInvalid");
             StatusText.Text = Localizer.T("DeviceTools.ImagingInvalid");
@@ -315,8 +332,11 @@ public partial class DeviceToolsWindow : Window
         }
 
         var whiteBalanceMode = SelectedWhiteBalanceMode();
+        var wdrMode = SelectedWdrMode();
+        var irCutFilter = SelectedIrCutFilter();
         if (brightness is null && contrast is null && saturation is null && sharpness is null &&
-            whiteBalanceMode is null && crGain is null && cbGain is null)
+            whiteBalanceMode is null && crGain is null && cbGain is null &&
+            wdrMode is null && wdrLevel is null && irCutFilter is null)
         {
             ImagingHintText.Text = Localizer.T("DeviceTools.ImagingEmpty");
             StatusText.Text = Localizer.T("DeviceTools.ImagingEmpty");
@@ -324,7 +344,8 @@ public partial class DeviceToolsWindow : Window
         }
 
         var settings = new OnvifImagingSettings(
-            brightness, contrast, saturation, sharpness, whiteBalanceMode, crGain, cbGain);
+            brightness, contrast, saturation, sharpness, whiteBalanceMode, crGain, cbGain,
+            wdrMode, wdrLevel, irCutFilter);
         var device = _device;
         await RunExclusiveAsync(async () =>
         {
@@ -389,6 +410,9 @@ public partial class DeviceToolsWindow : Window
         if (settings.WhiteBalanceMode is { } wb) parts.Add($"whiteBalance={wb}");
         if (settings.CrGain is { } cr) parts.Add($"crGain={FormatImagingValue(cr)}");
         if (settings.CbGain is { } cb) parts.Add($"cbGain={FormatImagingValue(cb)}");
+        if (settings.WideDynamicRangeMode is { } wdr) parts.Add($"wdr={wdr}");
+        if (settings.WideDynamicRangeLevel is { } wdrLevel) parts.Add($"wdrLevel={FormatImagingValue(wdrLevel)}");
+        if (settings.IrCutFilter is { } irCut) parts.Add($"irCut={irCut}");
         return string.Join(", ", parts);
     }
 
@@ -407,6 +431,35 @@ public partial class DeviceToolsWindow : Window
     {
         var tag = (ImagingWhiteBalanceCombo.SelectedItem as ComboBoxItem)?.Tag as string;
         return tag is "Auto" or "Manual" ? tag : null;
+    }
+
+    private void SelectWdrMode(string? mode)
+        => ImagingWdrCombo.SelectedIndex = OnvifImagingXml.NormalizeOnOff(mode) switch
+        {
+            "ON" => 1,
+            "OFF" => 2,
+            _ => 0,
+        };
+
+    private string? SelectedWdrMode()
+    {
+        var tag = (ImagingWdrCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        return tag is "ON" or "OFF" ? tag : null;
+    }
+
+    private void SelectIrCutFilter(string? mode)
+        => ImagingIrCutCombo.SelectedIndex = OnvifImagingXml.NormalizeIrCutFilter(mode) switch
+        {
+            "ON" => 1,
+            "OFF" => 2,
+            "AUTO" => 3,
+            _ => 0,
+        };
+
+    private string? SelectedIrCutFilter()
+    {
+        var tag = (ImagingIrCutCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        return tag is "ON" or "OFF" or "AUTO" ? tag : null;
     }
 
     /// <summary>遠端重啟（破壞性）：管理員、兩段式確認。</summary>

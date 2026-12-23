@@ -109,4 +109,49 @@ public class OnvifImagingTests
         Assert.Equal(2, aliasParsed.CrGain);
         Assert.Equal(3, aliasParsed.CbGain);
     }
+
+    [Fact]
+    public void 寬動態與日夜切換可寫入並解析()
+    {
+        var xml = OnvifImagingXml.BuildSetSettings(
+            "src-1",
+            new OnvifImagingSettings(
+                WideDynamicRangeMode: "on",
+                WideDynamicRangeLevel: 60,
+                IrCutFilter: "auto"));
+
+        var inner = xml.Element(Img + "ImagingSettings20")!;
+        var wdr = inner.Element(Img + "WideDynamicRange");
+        Assert.NotNull(wdr);
+        Assert.Equal("ON", wdr!.Element(Img + "Mode")?.Value);
+        Assert.Equal("60", wdr.Element(Img + "Level")?.Value);
+        Assert.Equal("AUTO", inner.Element(Img + "IrCutFilter")?.Value);
+
+        // 只給等級時仍產生 WDR 元素但不寫 Mode；沒指定時兩個元素都不出現。
+        var levelOnly = OnvifImagingXml.BuildSetSettings(
+            "src-1",
+            new OnvifImagingSettings(WideDynamicRangeLevel: 25));
+        var levelOnlyWdr = levelOnly.Element(Img + "ImagingSettings20")!.Element(Img + "WideDynamicRange");
+        Assert.NotNull(levelOnlyWdr);
+        Assert.Null(levelOnlyWdr!.Element(Img + "Mode"));
+        Assert.Equal("25", levelOnlyWdr.Element(Img + "Level")?.Value);
+
+        var plain = OnvifImagingXml.BuildSetSettings("src-1", new OnvifImagingSettings(Brightness: 10));
+        var plainInner = plain.Element(Img + "ImagingSettings20")!;
+        Assert.Null(plainInner.Element(Img + "WideDynamicRange"));
+        Assert.Null(plainInner.Element(Img + "IrCutFilter"));
+
+        // 解析：WDR Mode／Level 與 IrCutFilter（大小寫正規化）；不認的值回 null。
+        var body = XElement.Parse(
+            "<t:ImagingSettings xmlns:t=\"http://www.onvif.org/ver10/imaging/wsdl\">" +
+            "<t:WideDynamicRange><t:Mode>off</t:Mode><t:Level>75</t:Level></t:WideDynamicRange>" +
+            "<t:IrCutFilter>auto</t:IrCutFilter></t:ImagingSettings>");
+        var parsed = OnvifImagingXml.ParseSettings(body);
+        Assert.Equal("OFF", parsed.WideDynamicRangeMode);
+        Assert.Equal(75, parsed.WideDynamicRangeLevel);
+        Assert.Equal("AUTO", parsed.IrCutFilter);
+
+        Assert.Null(OnvifImagingXml.NormalizeOnOff("dim"));
+        Assert.Null(OnvifImagingXml.NormalizeIrCutFilter("maybe"));
+    }
 }

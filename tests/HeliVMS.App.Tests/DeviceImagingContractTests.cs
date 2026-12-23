@@ -21,6 +21,8 @@ public sealed class DeviceImagingContractTests
             "ImagingSharpnessBox", "ImagingReadButton", "ImagingApplyButton", "ImagingHintText",
             "ImagingWhiteBalanceCombo", "ImagingWbUnchangedItem", "ImagingWbAutoItem", "ImagingWbManualItem",
             "ImagingCrGainBox", "ImagingCbGainBox",
+            "ImagingWdrCombo", "ImagingWdrOnItem", "ImagingWdrOffItem", "ImagingWdrLevelBox",
+            "ImagingIrCutCombo", "ImagingIrCutOnItem", "ImagingIrCutOffItem", "ImagingIrCutAutoItem",
         })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -53,6 +55,14 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("whiteBalance={wb}", code);
         Assert.Contains("crGain={FormatImagingValue(cr)}", code);
 
+        // 寬動態與日夜切換（§47）：讀取回填、套用帶入、摘要顯示。
+        Assert.Contains("SelectWdrMode(settings.WideDynamicRangeMode);", code);
+        Assert.Contains("SelectIrCutFilter(settings.IrCutFilter);", code);
+        Assert.Contains("var wdrMode = SelectedWdrMode();", code);
+        Assert.Contains("var irCutFilter = SelectedIrCutFilter();", code);
+        Assert.Contains("wdr={wdr}", code);
+        Assert.Contains("irCut={irCut}", code);
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
@@ -67,6 +77,8 @@ public sealed class DeviceImagingContractTests
             "DeviceTools.ImagingContrast", "DeviceTools.ImagingSaturation", "DeviceTools.ImagingSharpness",
             "DeviceTools.ImagingWhiteBalance", "DeviceTools.ImagingCrGain", "DeviceTools.ImagingCbGain",
             "DeviceTools.ImagingWbUnchanged", "DeviceTools.ImagingWbAuto", "DeviceTools.ImagingWbManual",
+            "DeviceTools.ImagingWbOn", "DeviceTools.ImagingWbOff", "DeviceTools.ImagingWdr",
+            "DeviceTools.ImagingWdrLevel", "DeviceTools.ImagingIrCut",
             "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
             "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
             "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",

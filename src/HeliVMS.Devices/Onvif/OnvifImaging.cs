@@ -4,9 +4,11 @@ using System.Xml.Linq;
 namespace HeliVMS.Devices.Onvif;
 
 /// <summary>
-/// ONVIF Imaging 可調整的影像參數（§45／§46）：只帶有值的欄位，<c>null</c>＝不改。
+/// ONVIF Imaging 可調整的影像參數（§45／§46／§47）：只帶有值的欄位，<c>null</c>＝不改。
 /// 白平衡（§46）：<see cref="WhiteBalanceMode"/> 為 <c>Auto</c>／<c>Manual</c>，
 /// 手動時的增益是 <see cref="CrGain"/>（Cr／R 通道）與 <see cref="CbGain"/>（Cb／B 通道）。
+/// 寬動態與日夜切換（§47）：<see cref="WideDynamicRangeMode"/> 為 <c>ON</c>／<c>OFF</c>、
+/// <see cref="WideDynamicRangeLevel"/> 0～100；<see cref="IrCutFilter"/> 為 <c>ON</c>／<c>OFF</c>／<c>AUTO</c>。
 /// </summary>
 public sealed record OnvifImagingSettings(
     double? Brightness = null,
@@ -15,7 +17,10 @@ public sealed record OnvifImagingSettings(
     double? Sharpness = null,
     string? WhiteBalanceMode = null,
     double? CrGain = null,
-    double? CbGain = null);
+    double? CbGain = null,
+    string? WideDynamicRangeMode = null,
+    double? WideDynamicRangeLevel = null,
+    string? IrCutFilter = null);
 
 /// <summary>
 /// ONVIF Imaging（ver20）SOAP 請求組裝與回應解析（純函式，行為測試在 Devices.Tests）。
@@ -65,6 +70,25 @@ public static class OnvifImagingXml
             inner.Add(wb);
         }
 
+        // §47：寬動態（Mode ON／OFF＋Level 0～100）與日夜切換（IrCutFilter ON／OFF／AUTO）。
+        var wdrMode = NormalizeOnOff(settings.WideDynamicRangeMode);
+        if (wdrMode is not null || settings.WideDynamicRangeLevel is not null)
+        {
+            var wdr = new XElement(Imaging + "WideDynamicRange");
+            if (wdrMode is not null)
+            {
+                wdr.Add(new XElement(Imaging + "Mode", wdrMode));
+            }
+
+            Add(wdr, "Level", settings.WideDynamicRangeLevel);
+            inner.Add(wdr);
+        }
+
+        if (NormalizeIrCutFilter(settings.IrCutFilter) is { } irCut)
+        {
+            inner.Add(new XElement(Imaging + "IrCutFilter", irCut));
+        }
+
         return new XElement(
             Imaging + "SetImagingSettings",
             new XElement(Imaging + "VideoSourceToken", videoSourceToken),
@@ -96,6 +120,20 @@ public static class OnvifImagingXml
             cbGain = ReadDouble(wb, "CbGain") ?? ReadDouble(wb, "BGain");
         }
 
+        // §47：寬動態與日夜切換。
+        string? wdrMode = null;
+        double? wdrLevel = null;
+        var wdr = settings.Elements().FirstOrDefault(e => e.Name.LocalName == "WideDynamicRange");
+        if (wdr is not null)
+        {
+            wdrMode = NormalizeOnOff(
+                wdr.Elements().FirstOrDefault(e => e.Name.LocalName == "Mode")?.Value);
+            wdrLevel = ReadDouble(wdr, "Level");
+        }
+
+        var irCut = NormalizeIrCutFilter(
+            settings.Elements().FirstOrDefault(e => e.Name.LocalName == "IrCutFilter")?.Value);
+
         return new OnvifImagingSettings(
             ReadDouble(settings, "Brightness"),
             ReadDouble(settings, "Contrast"),
@@ -103,7 +141,59 @@ public static class OnvifImagingXml
             ReadDouble(settings, "Sharpness"),
             wbMode,
             crGain,
-            cbGain);
+            cbGain,
+            wdrMode,
+            wdrLevel,
+            irCut);
+    }
+
+    /// <summary>ON／OFF 正規化（§47）：大小寫無關，其餘回 null。</summary>
+    public static string? NormalizeOnOff(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (string.Equals(trimmed, "on", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ON";
+        }
+
+        if (string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            return "OFF";
+        }
+
+        return null;
+    }
+
+    /// <summary>日夜切換濾片正規化（§47）：只認 ON／OFF／AUTO（大小寫無關），其餘回 null。</summary>
+    public static string? NormalizeIrCutFilter(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (string.Equals(trimmed, "on", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ON";
+        }
+
+        if (string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            return "OFF";
+        }
+
+        if (string.Equals(trimmed, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AUTO";
+        }
+
+        return null;
     }
 
     /// <summary>白平衡模式正規化（§46）：只認 Auto／Manual（大小寫無關），其餘回 null。</summary>

@@ -83,6 +83,29 @@
                         <TextBox x:Name="ImagingCbGainBox" AutomationProperties.AutomationId="ImagingCbGainBox"
                                  Width="70" Margin="6,0,0,0" Foreground="Black" />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <TextBlock x:Name="ImagingWdrLabel" Text="" VerticalAlignment="Center"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" />
+                        <ComboBox x:Name="ImagingWdrCombo" AutomationProperties.AutomationId="ImagingWdrCombo"
+                                  Width="100" Margin="6,0,0,0">
+                            <ComboBoxItem x:Name="ImagingWdrUnchangedItem" Content="" Tag="unchanged" />
+                            <ComboBoxItem x:Name="ImagingWdrOnItem" Content="" Tag="ON" />
+                            <ComboBoxItem x:Name="ImagingWdrOffItem" Content="" Tag="OFF" />
+                        </ComboBox>
+                        <TextBlock x:Name="ImagingWdrLevelLabel" Text="" VerticalAlignment="Center" Margin="14,0,0,0"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" />
+                        <TextBox x:Name="ImagingWdrLevelBox" AutomationProperties.AutomationId="ImagingWdrLevelBox"
+                                 Width="70" Margin="6,0,0,0" Foreground="Black" />
+                        <TextBlock x:Name="ImagingIrCutLabel" Text="" VerticalAlignment="Center" Margin="14,0,0,0"
+                                   Foreground="{StaticResource Brand.TextDim}" FontSize="11" />
+                        <ComboBox x:Name="ImagingIrCutCombo" AutomationProperties.AutomationId="ImagingIrCutCombo"
+                                  Width="100" Margin="6,0,0,0">
+                            <ComboBoxItem x:Name="ImagingIrCutUnchangedItem" Content="" Tag="unchanged" />
+                            <ComboBoxItem x:Name="ImagingIrCutOnItem" Content="" Tag="ON" />
+                            <ComboBoxItem x:Name="ImagingIrCutOffItem" Content="" Tag="OFF" />
+                            <ComboBoxItem x:Name="ImagingIrCutAutoItem" Content="" Tag="AUTO" />
+                        </ComboBox>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <Button x:Name="ImagingReadButton" AutomationProperties.AutomationId="ImagingReadButton"
                                 Content="" Click="OnImagingReadClicked" Padding="10,4"
