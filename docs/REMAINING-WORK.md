@@ -23,6 +23,7 @@
 - **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
 - **外部依賴 5 項**。
 - **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力、§50 前後對照視窗、§51 可調範圍（GetOptions）、§52 對照快照自動清理、§53 欄位清空回「不改」、§54 Imaging 服務端點行為測試。
+- **程式面可自主施工清單已清空（2026-12-23）**：§45～§54 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-11 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
 ---
@@ -145,6 +146,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **收尾：剩餘工作表結論與全量回歸（規格 §55）** | 2026-12-23 | **事實**：§45～§54 完成後 §0 結論未明說「程式面已清空」、也沒有一輪全量回歸。**設計**：§0 補結論（剩餘＝現場／硬體／量測／外部依賴）；本機全量回歸 11 個測試專案 5,940 條全綠（`HELIVMS_FFMPEG` 清空、App 排除本機 `SolutionCoverageTests`），CI 跑全量。**守門**：§0 結論與 §5 已完成表；全量回歸結果。 |
 | **Imaging 服務端點行為測試（規格 §54）** | 2026-12-23 | **事實**：Imaging 測試只到純函式 XML，服務層的 XAddr／Action URI／token 沒有守門。**設計**：`OnvifImagingServiceTests` 4 條以 `ScriptedHandler` 走真的 `OnvifDeviceService`：GetImagingSettings／SetImagingSettings（只送有值欄位）／GetOptions 打到 Imaging XAddr 且 Action URI 正確、帶 token；不支援時丟 `OnvifException(NotSupported)`、`HasImaging=false`；用獨立 IP 避開靜態能力快取。**守門**：4 條行為測試；突變：GetOptions action 改 `/GetImagingOptions` → 紅（已還原）。 |
 | **影像調整欄位清空回「不改」（規格 §53）** | 2026-12-23 | **事實**：欄位留著上次回填／填的值，下次只想調一項會把其他欄位一起送出去。**設計**：`ImagingResetButton`＋`ResetImagingInputs`（七個數字欄 `Clear()`、三個下拉 `SelectedIndex = 0`、保留範圍提示、提示「已清空影像調整欄位」）；`SetCommandsEnabled` 一併處理；三語 3 鍵。**守門**：`DeviceImagingContractTests` 擴充；突變：拿掉 `ImagingIrCutCombo.SelectedIndex = 0` → 紅（已還原）。 |
 | **影像對照快照自動清理（規格 §52）** | 2026-12-23 | **事實**：`%TEMP%\helivms-imaging` 每次套用多兩張、永久累積。**設計**：`HeliVMS.Shared.ImagingSnapshotRetention`（`FolderName`／`KeepFiles = 20`／`SelectObsolete` 依最後寫入時間新→舊、同時間依路徑降冪、負數視同 0）；`DeviceToolsWindow.PruneImagingSnapshots` 列舉 `*.jpg` 交 `SelectObsolete` 後刪除（IO／權限錯誤吞掉）；抓完快照即清一次；資料夾路徑改用 `FolderName`。**守門**：`ImagingSnapshotRetentionTests` 2 條、`DeviceImagingContractTests` 擴充；突變：`Skip(keep)` 改 `Skip(keep + 1)` → 2 條紅（已還原）。 |

@@ -1984,3 +1984,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 讀取／寫入／取範圍都打到 Imaging XAddr、Action URI 正確、token 有帶 | `讀取影像參數走Imaging端點與正確Action`、`寫入影像參數走Imaging端點且只送有值欄位`、`讀取可調範圍走Imaging端點` |
 | 不支援時丟 NotSupported、HasImaging=false | `設備沒回報Imaging時丟NotSupported` |
+
+## 55. 收尾：剩餘工作表結論與全量回歸（事實→設計→守門，2026-12-23）
+
+### 55.1 事實
+
+- §45～§54 完成後，`docs/REMAINING-WORK.md` 已沒有「可施工」項目，但 §0 結論還停在 §54 的列舉，
+  沒有明說「程式面已清空、剩下的是什麼」；也還沒有一輪跨專案的全量回歸把這個狀態釘住。
+
+### 55.2 設計
+
+- `docs/REMAINING-WORK.md` §0 補一條結論：程式面可自主施工清單已清空；剩餘＝現場驗證（D-1～D-11 等）、
+  硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）、外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。
+- 本機全量回歸（`HELIVMS_FFMPEG` 清空後）：11 個測試專案、**5,940 條全綠**
+  （Alarms 451／Api 380／App 1084（排除本機 `SolutionCoverageTests`）／Devices 297／Licensing 69／
+  Media 200／Qctek 433／Recording 525／Rtc 169／Shared 757／Storage 1575）；CI 跑全量（含 App 的
+  `SolutionCoverageTests` 與 ffmpeg 測試）。
+
+### 55.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 程式面清單清空且狀態可查 | `docs/REMAINING-WORK.md` §0 結論、§5 已完成表 |
+| 全量測試綠燈 | 本機 11 專案 5,940 條 + CI 全量 |
