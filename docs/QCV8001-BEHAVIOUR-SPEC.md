@@ -170,14 +170,14 @@ CMD_PLAYBACK_AUDIO_OPEN/CLOSE；二進位幀 /device/playback/data
 
 | # | 面向 | QCV8001（原生＝對齊目標） | HeliVMS 現況 | 缺口（2026-12-21） |
 |---|---|---|---|---|
-| 1 | 監看牆 | `QC_Live.exe` 全螢幕監看牆＋多螢幕＋每螢幕桌布 | WPF 監控中心（分割牆＋群組頁簽） | 已補：多面鏡像牆（§5 已完成 1-2）、監看牆桌布（§24，限主視窗）、分割記憶（§6 F1） |
+| 1 | 監看牆 | `QC_Live.exe` 全螢幕監看牆＋多螢幕＋每螢幕桌布 | WPF 監控中心（分割牆＋群組頁簽） | 已補：多面鏡像牆（§5 已完成 1-2）、分割記憶（§6 F1）、監看牆桌布（§24 主視窗；§27／§38 鏡像牆逐面覆寫與設定 UI） |
 | 2 | 分割 | 上限隨通道數分級（36/64/72/100/128/144），`SplitIndex` 記憶 | 1/2/4/9/16/25/36/64（`PlaybackWallBudget`） | 已補：`SplitIndex` 記憶（§6 F1）；上限沿用 64 格分級 |
 | 3 | 頻道快速按鈕 | 36 顆四態按鈕＋`ImmedSelAll`（QCC 同名命令來源） | 監看牆右緣快速列（點號碼＝單格、全部＝還原） | 已補（`RebuildQuickBar`／`OnQuickChannelClicked`／`OnQuickAllClicked`） |
 | 4 | 輪巡 AutoScan | 週期＋分割量推進＋夾頁，`AutoScanEnable/Split/Period` 記憶 | `WallAutoScanPlanner`＋`wall.auto_scan` 持久化 | 已補（§6 F2） |
 | 5 | 全螢幕單格 | 選取頻道全螢幕＋主/子碼流自動選擇 | 單格展開（F11／右鍵）切 1 分割並升主流 | 已存在（`ToggleExpandCell` → `ApplyDisplayPolicyAsync`；見 `REMAINING-WORK` §8 列 A 更正） |
 | 6 | OSD | 時間兩模式＋字色字級＋頻道名 | `WallOsdSettings`＋每秒 OSD | 已補（§6／§7 F3） |
 | 7 | 音訊 | 每攝影機音量 `CameraVolume` | `channels.listen_volume`＋`AudioVolume`＋`WaveOutPlayer` | 已補（§6／§7 F4） |
-| 8 | 浮動窗 | 牆上事件檢視＋警報對話＋e-map 自動開 | 事件中心（獨立窗）＋牆上警報浮動彈窗 | 浮動化（可選，未做） |
+| 8 | 浮動窗 | 牆上事件檢視＋警報對話＋e-map 自動開 | 事件中心（獨立窗）＋牆上警報浮動彈窗 | 已補（§28：事件面板可拖曳浮動並記住位置；警報彈窗與 e-map 自動開既有） |
 | 9 | 解碼策略 | `LimitDispRes`/`LimitOneFPS`/頻寬限制/緩衝長度 | 自動策略＋設定上限 | 已補上限（§23）；頻寬限制／緩衝長度未做（無現場需求） |
 | 10 | 錄影模式 | 6+1 種＋密集 | always/schedule/event/manual 4 種 | 語意由映射對齊（QCC 相容層），不改內部列舉（§7 F7） |
 | 11 | 排程 | 7 天×100 槽＋排程管理 | 7×24 每週格子 | 已補（§12） |
@@ -2126,3 +2126,22 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 文件不再宣稱已完成的功能「仍待做」 | 文件修正（無程式變更）；既有行為守門為 `MirrorWindowPlannerTests` 9 條與 `WallMirrorContractTests` 10 條 |
+
+
+## 62. §4 對照表兩列過時備註修正（事實→設計→守門，2026-12-23）
+
+### 62.1 事實
+
+- `docs/QCV8001-BEHAVIOUR-SPEC.md` 第 4 節對照表（標題註明 2026-12-21 更新）有兩列仍停在更早的狀態：
+  - 第 1 列「監看牆桌布（§24，限主視窗）」：§27（2026-12-21）已把桌布擴充到鏡像牆（每面可用 `wall.wallpaper.<index>` 覆寫）並在 §38（2026-12-23）補了設定中心動態列 UI。
+  - 第 8 列「浮動化（可選，未做）」：§28（2026-12-21）已實作事件面板拖曳浮動、位置夾取與記憶（`WallOverlayPlacement`、`wall.event_panel.pos`），警報彈窗與 e-map 自動開原本就有（`REMAINING-WORK.md` §5 5-2 列）。
+
+### 62.2 設計
+
+- 只更新第 4 節對照表第 1、8 列的「缺口」欄文字，使其指向已有規格與實作；行為碼不變。
+
+### 62.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 文件不再把已完成功能列成未做 | 文件修正（無程式變更）；既有行為守門為 `WallWallpaperTests`／`WallWallpaperContractTests` 與 `WallOverlayPlacementTests`／`WallEventPanelFloatContractTests` |
