@@ -24,6 +24,7 @@ public sealed class DeviceImagingContractTests
             "ImagingWdrCombo", "ImagingWdrOnItem", "ImagingWdrOffItem", "ImagingWdrLevelBox",
             "ImagingIrCutCombo", "ImagingIrCutOnItem", "ImagingIrCutOffItem", "ImagingIrCutAutoItem",
             "ImagingRangeText",
+            "ImagingResetButton",
         })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -88,6 +89,24 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("ValidateImagingRanges(brightness, contrast, saturation, sharpness, wdrLevel)", code);
         Assert.Contains("DeviceTools.ImagingOutOfRange", code);
 
+        // 清空欄位回「不改」（§53）。
+        Assert.Contains("private void OnImagingResetClicked", code);
+        var reset = SourceContract.BodyOf(code, "ResetImagingInputs");
+        foreach (var box in new[]
+        {
+            "ImagingBrightnessBox", "ImagingContrastBox", "ImagingSaturationBox", "ImagingSharpnessBox",
+            "ImagingCrGainBox", "ImagingCbGainBox", "ImagingWdrLevelBox",
+        })
+        {
+            Assert.Contains($"{box}.Clear();", reset);
+        }
+
+        Assert.Contains("ImagingWhiteBalanceCombo.SelectedIndex = 0;", reset);
+        Assert.Contains("ImagingWdrCombo.SelectedIndex = 0;", reset);
+        Assert.Contains("ImagingIrCutCombo.SelectedIndex = 0;", reset);
+        Assert.Contains("ImagingResetButton.IsEnabled = enabled;", setEnabled);
+        Assert.Contains("DeviceTools.ImagingReset", code);
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
@@ -109,6 +128,7 @@ public sealed class DeviceImagingContractTests
             "DeviceTools.ImagingNoStream",
             "DeviceTools.DiagImaging",
             "DeviceTools.ImagingRange", "DeviceTools.ImagingRangeNone", "DeviceTools.ImagingOutOfRange",
+            "DeviceTools.ImagingReset", "DeviceTools.ImagingResetTip", "DeviceTools.ImagingResetDone",
             "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
             "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
             "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",

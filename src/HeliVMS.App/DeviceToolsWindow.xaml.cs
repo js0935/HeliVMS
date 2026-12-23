@@ -120,6 +120,8 @@ public partial class DeviceToolsWindow : Window
         ImagingApplyButton.ToolTip = Localizer.T("DeviceTools.ImagingApplyTip");
         ImagingCompareButton.Content = Localizer.T("DeviceTools.ImagingCompareButton");
         ImagingCompareButton.ToolTip = Localizer.T("DeviceTools.ImagingCompareButtonTip");
+        ImagingResetButton.Content = Localizer.T("DeviceTools.ImagingReset");
+        ImagingResetButton.ToolTip = Localizer.T("DeviceTools.ImagingResetTip");
         ImagingHintText.Text = Localizer.T("DeviceTools.ImagingHint");
     }
 
@@ -455,6 +457,28 @@ public partial class DeviceToolsWindow : Window
     }
 
     private void OnImagingCompareClicked(object sender, RoutedEventArgs e) => ShowImagingCompare();
+
+    private void OnImagingResetClicked(object sender, RoutedEventArgs e) => ResetImagingInputs();
+
+    /// <summary>
+    /// §53 清空影像調整欄位回「不改」：讀取回填的值／上一次填的值若留在欄位裡，
+    /// 下一次只想調一項時會把其他欄位一起送出去。範圍提示留著（還是這台設備的範圍）。
+    /// </summary>
+    private void ResetImagingInputs()
+    {
+        ImagingBrightnessBox.Clear();
+        ImagingContrastBox.Clear();
+        ImagingSaturationBox.Clear();
+        ImagingSharpnessBox.Clear();
+        ImagingCrGainBox.Clear();
+        ImagingCbGainBox.Clear();
+        ImagingWdrLevelBox.Clear();
+        ImagingWhiteBalanceCombo.SelectedIndex = 0;
+        ImagingWdrCombo.SelectedIndex = 0;
+        ImagingIrCutCombo.SelectedIndex = 0;
+        ImagingHintText.Text = Localizer.T("DeviceTools.ImagingResetDone");
+        StatusText.Text = Localizer.T("DeviceTools.ImagingResetDone");
+    }
 
     /// <summary>套用後等多久再抓後快照（毫秒）：設備套用影像參數不是瞬時。</summary>
     private const int ImagingSnapshotDelayMs = 1200;
@@ -907,6 +931,7 @@ public partial class DeviceToolsWindow : Window
         RefreshButton.IsEnabled = enabled;
         ImagingReadButton.IsEnabled = enabled;
         ImagingApplyButton.IsEnabled = enabled;
+        ImagingResetButton.IsEnabled = enabled;
         // §50：對照鈕只在真的有兩張快照時才可按（命令執行中也一起停用）。
         ImagingCompareButton.IsEnabled = enabled && _compareBefore is not null && _compareAfter is not null;
     }

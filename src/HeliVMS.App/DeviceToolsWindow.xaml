@@ -116,6 +116,9 @@
                         <Button x:Name="ImagingCompareButton" AutomationProperties.AutomationId="ImagingCompareButton"
                                 Content="" Click="OnImagingCompareClicked" Margin="6,0,0,0" Padding="10,4"
                                 Foreground="White" Background="#2A4A73" BorderThickness="0" ToolTip="" IsEnabled="False" />
+                        <Button x:Name="ImagingResetButton" AutomationProperties.AutomationId="ImagingResetButton"
+                                Content="" Click="OnImagingResetClicked" Margin="6,0,0,0" Padding="10,4"
+                                Foreground="White" Background="#3A5A7A" BorderThickness="0" ToolTip="" />
                         <TextBlock x:Name="ImagingHintText" Text="" Margin="10,0,0,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource Brand.TextDim}" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
