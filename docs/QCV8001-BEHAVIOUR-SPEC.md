@@ -244,7 +244,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 頻道快速按鈕列（QC_Live `channel%02d` 四態鈕＋`ImmedChannels`/`ImmedSelAll`） | ✅ `7d193fb`：牆右緣直欄、依**目前頁簽的牆序**編號，點號碼＝單格顯示該台（走既有 `ToggleExpandCell`/`ApplyWallAsync`，**不重連**），「全部」還原整面；沉浸模式收起；開關 `wall.quick_bar` 預設開；i18n 三語 |
 | 牆上浮動事件/警報窗 | ✅ `db0c4b4`：左緣事件列（`alarm_events` 最近一天＋`RouteAlarm` 即時接續，上限 20 列），點一列選取那台格位；**預設關**（頁尾警報列已有最近三筆）；沉浸模式收起；開關 `wall.event_panel` |
-| 多螢幕牆 | ✅ `88d32a3`：風險最低的 MVP——**鏡像窗**。主牆已解碼的影格轉發到第二個視窗，不另開解碼（`WallMirrorWindow`＋`wall.mirror` 開關）；per-window 佈局、同頻道跨窗 multicast、拔插處理仍待做 |
+| 多螢幕牆 | ✅ `88d32a3`：風險最低的 MVP——**鏡像窗**。主牆已解碼的影格轉發到第二個視窗，不另開解碼（`WallMirrorWindow`＋`wall.mirror` 開關）。後續 2026-12-15 已補多面鏡像牆（逐面佈局 `wall.mirror.{i}.split/group/screen`）、拔插派置（`MirrorWindowPlanner`＋`DisplaySettingsChanged`）與同頻道跨窗以 `OnCellFrame` 逐面轉發（§61 修正） |
 | 視覺/框選搜索 | ✅ `3cbe73f`＋`0f14b7b`：沿用既有資產（`PerceptualHash` ＋ `alarm_events.snapshot_path`），事件中心可「以圖搜索相似事件」；ROI 框選管線已下放 `HeliVMS.Shared.VisualHash` |
 
 ## 9. 即時監看的解碼預算（2026-11-10，量測後才動手）
@@ -2108,3 +2108,21 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 測試看到封包計數遞增時欄位已發布 | `PublisherIntegrationTests.正式啟動器必須讓第一個封包到達觀看者`（原本 CI 失敗的同一條；本機重複執行 3 次通過） |
+
+## 61. §8 多螢幕牆備註過時修正（事實→設計→守門，2026-12-23）
+
+### 61.1 事實
+
+- `docs/QCV8001-BEHAVIOUR-SPEC.md` §8「多螢幕牆」列（2026-11-10 `88d32a3` 當時）仍寫「per-window 佈局、同頻道跨窗 multicast、拔插處理仍待做」，與現況不符，讀者會誤以為這三項尚未實作。
+- 實際已完成（2026-12-15，見 `docs/REMAINING-WORK.md` §5「1-2 多面鏡像牆」；本檔 §27／§38 為其後延伸）：`WallMirrorWindow(int index)` 每面各記 `wall.mirror.{i}.split/group/screen`（第 0 面沿用舊鍵）；`MirrorWindowPlanner.Plan` 統籌派置（記住的 `DeviceName` 優先、重複讓開、拔螢幕遞補或關窗、主螢幕永不被指派、上限 4）；`MainWindow.OnDisplaySettingsChanged` → `ReapplyScreenAssignments` 重排全部視窗；`OnCellFrame` 讀 `_mirrorSnapshot` 逐面 `PostFrame`，且在格位過濾之前 forward，所以同一頻道可同時餵給多面鏡像牆。
+- 仍成立的設計限制：鏡像牆沿用主牆解碼、不自行開第二條 RTSP；每面螢幕要顯示各自解碼的內容時走智慧牆拼接（`SmartwallSplicePlan`／`SpliceWallHost`）。
+
+### 61.2 設計
+
+- 只修正 §8 表格該列的狀態文字，使其指向已完成的多面鏡像牆與智慧牆拼接；行為碼不變。
+
+### 61.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 文件不再宣稱已完成的功能「仍待做」 | 文件修正（無程式變更）；既有行為守門為 `MirrorWindowPlannerTests` 9 條與 `WallMirrorContractTests` 10 條 |
