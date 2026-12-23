@@ -69,7 +69,9 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("afterShot = await CaptureImagingSnapshotAsync(device, \"after\");", code);
         Assert.Contains("await Task.Delay(ImagingSnapshotDelayMs);", code);
         Assert.Contains("SnapshotGrabber.Grab(probeUrl, file, timeout: TimeSpan.FromSeconds(12))", code);
-        Assert.Contains("\"helivms-imaging\"", code);
+        Assert.Contains("ImagingSnapshotRetention.FolderName", code);
+        Assert.Contains("PruneImagingSnapshots(dir);", code);
+        Assert.Contains("ImagingSnapshotRetention.SelectObsolete(files)", code);
         Assert.Contains("ImagingCompareHint", code);
         Assert.Contains("ImagingCompareFailed", code);
 

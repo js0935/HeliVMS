@@ -476,7 +476,7 @@ public partial class DeviceToolsWindow : Window
             ? url
             : RtspUri.WithCredentials(url, user, pass);
 
-        var dir = Path.Combine(Path.GetTempPath(), "helivms-imaging");
+        var dir = Path.Combine(Path.GetTempPath(), ImagingSnapshotRetention.FolderName);
         Directory.CreateDirectory(dir);
         var file = Path.Combine(
             dir,
@@ -488,7 +488,38 @@ public partial class DeviceToolsWindow : Window
                 suffix));
 
         await Task.Run(() => SnapshotGrabber.Grab(probeUrl, file, timeout: TimeSpan.FromSeconds(12)));
+        PruneImagingSnapshots(dir);
         return file;
+    }
+
+    /// <summary>§52 對照快照只留最近 <see cref="ImagingSnapshotRetention.KeepFiles"/> 張，舊的刪掉（刪不掉就算了，不影響套用）。</summary>
+    private static void PruneImagingSnapshots(string dir)
+    {
+        try
+        {
+            var files = Directory.EnumerateFiles(dir, "*.jpg")
+                .Select(p => (Path: p, LastWriteUtc: File.GetLastWriteTimeUtc(p)))
+                .ToList();
+            foreach (var path in ImagingSnapshotRetention.SelectObsolete(files))
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>影像來源 token：Imaging 服務吃的是它，不是 profile token。</summary>
