@@ -44,6 +44,9 @@ public partial class DeviceToolsWindow : Window
     /// <summary>§51：最近一次讀取到的影像參數可調範圍（null＝還沒讀／設備沒回報）。</summary>
     private OnvifImagingOptions? _imagingOptions;
 
+    /// <summary>§56：最近一次讀取到的影像參數（null＝還沒讀／已清空），套用時只送有變動的欄位。</summary>
+    private OnvifImagingSettings? _imagingBaseline;
+
     public DeviceToolsWindow(SqliteStore store, int deviceId)
     {
         var audit = new AuditLogRepository(store);
@@ -295,6 +298,7 @@ public partial class DeviceToolsWindow : Window
                 using var service = CreateService(device);
                 var token = await ResolveVideoSourceTokenAsync(service);
                 var settings = await service.GetImagingSettingsAsync(token);
+                _imagingBaseline = settings;
                 ImagingBrightnessBox.Text = FormatImagingValue(settings.Brightness);
                 ImagingContrastBox.Text = FormatImagingValue(settings.Contrast);
                 ImagingSaturationBox.Text = FormatImagingValue(settings.ColorSaturation);
@@ -378,6 +382,16 @@ public partial class DeviceToolsWindow : Window
         var settings = new OnvifImagingSettings(
             brightness, contrast, saturation, sharpness, whiteBalanceMode, crGain, cbGain,
             wdrMode, wdrLevel, irCutFilter);
+
+        // §56：有讀取過才比對——與讀取值相同的欄位不送（只改亮度時不會把其他欄位一起送出）。
+        var effective = OnvifImagingDiff.SelectChanges(settings, _imagingBaseline);
+        if (OnvifImagingDiff.IsEmpty(effective))
+        {
+            ImagingHintText.Text = Localizer.T("DeviceTools.ImagingNoChanges");
+            StatusText.Text = Localizer.T("DeviceTools.ImagingNoChanges");
+            return;
+        }
+
         var device = _device;
         await RunExclusiveAsync(async () =>
         {
@@ -398,8 +412,8 @@ public partial class DeviceToolsWindow : Window
             {
                 using var service = CreateService(device);
                 var token = await ResolveVideoSourceTokenAsync(service);
-                await service.SetImagingSettingsAsync(token, settings);
-                var detail = FormatImagingSummary(settings);
+                await service.SetImagingSettingsAsync(token, effective);
+                var detail = FormatImagingSummary(effective);
                 Record(DeviceOperationTypes.Imaging, DeviceOperationResults.Ok, detail);
                 var summary = string.Format(Localizer.T("DeviceTools.ImagingDone"), detail);
                 ImagingHintText.Text = summary;
@@ -466,6 +480,7 @@ public partial class DeviceToolsWindow : Window
     /// </summary>
     private void ResetImagingInputs()
     {
+        _imagingBaseline = null;
         ImagingBrightnessBox.Clear();
         ImagingContrastBox.Clear();
         ImagingSaturationBox.Clear();

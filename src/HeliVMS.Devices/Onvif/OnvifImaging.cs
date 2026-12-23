@@ -311,3 +311,77 @@ public static class OnvifImagingXml
             : null;
     }
 }
+
+/// <summary>
+/// §56 只送與上次讀取值不同的欄位（純函式）。
+/// </summary>
+/// <remarks>
+/// 讀取會把設備回報的所有欄位填進表單；若套用時把整份表單原樣送出，只改亮度的操作
+/// 会把白平衡／寬動態／日夜切換也一起重送——部分相機對沒把握寫入的欄位整筆退件，
+/// 而重送 <c>Auto</c> 白平衡又會把手動增益蓋掉。以「讀取到的值」為基準比對，
+/// 相同的欄位不送；沒讀取過（<c>baseline == null</c>）或欄位空白時照舊語意處理。
+/// </remarks>
+public static class OnvifImagingDiff
+{
+    /// <summary>
+    /// 回傳 <paramref name="current"/> 中真的與 <paramref name="baseline"/> 不同的欄位；
+    /// <paramref name="baseline"/> 為 <c>null</c> 時原樣回傳 <paramref name="current"/>。
+    /// 數值以顯示精度（三位小數）比較——設備回報 42.1234 在表單顯示成 42.123，
+    /// 沒有動它不該被當成改成 42.123 而送出。
+    /// </summary>
+    public static OnvifImagingSettings SelectChanges(
+        OnvifImagingSettings current,
+        OnvifImagingSettings? baseline)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (baseline is null)
+        {
+            return current;
+        }
+
+        return new OnvifImagingSettings(
+            Changed(current.Brightness, baseline.Brightness) ? current.Brightness : null,
+            Changed(current.Contrast, baseline.Contrast) ? current.Contrast : null,
+            Changed(current.ColorSaturation, baseline.ColorSaturation) ? current.ColorSaturation : null,
+            Changed(current.Sharpness, baseline.Sharpness) ? current.Sharpness : null,
+            Changed(current.WhiteBalanceMode, baseline.WhiteBalanceMode) ? current.WhiteBalanceMode : null,
+            Changed(current.CrGain, baseline.CrGain) ? current.CrGain : null,
+            Changed(current.CbGain, baseline.CbGain) ? current.CbGain : null,
+            Changed(current.WideDynamicRangeMode, baseline.WideDynamicRangeMode) ? current.WideDynamicRangeMode : null,
+            Changed(current.WideDynamicRangeLevel, baseline.WideDynamicRangeLevel) ? current.WideDynamicRangeLevel : null,
+            Changed(current.IrCutFilter, baseline.IrCutFilter) ? current.IrCutFilter : null);
+    }
+
+    /// <summary>這份設定沒有任何要送的欄位（全為 null）。</summary>
+    public static bool IsEmpty(OnvifImagingSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings == new OnvifImagingSettings();
+    }
+
+    private static bool Changed(double? current, double? baseline)
+    {
+        if (current is null)
+        {
+            return false;
+        }
+
+        if (baseline is null)
+        {
+            return true;
+        }
+
+        return Math.Round(current.Value, 3) != Math.Round(baseline.Value, 3);
+    }
+
+    private static bool Changed(string? current, string? baseline)
+    {
+        if (current is null)
+        {
+            return false;
+        }
+
+        return baseline is null
+            || !string.Equals(current, baseline, StringComparison.OrdinalIgnoreCase);
+    }
+}

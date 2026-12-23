@@ -34,7 +34,7 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("private async void OnImagingReadClicked", code);
         Assert.Contains("private async void OnImagingApplyClicked", code);
         Assert.Contains("service.GetImagingSettingsAsync(token)", code);
-        Assert.Contains("service.SetImagingSettingsAsync(token, settings)", code);
+        Assert.Contains("service.SetImagingSettingsAsync(token, effective);", code);
 
         // 空白欄位＝不改（ParseImagingInput 空白回 null）；全空不送。
         var parse = SourceContract.BodyOf(code, "ParseImagingInput");
@@ -107,6 +107,15 @@ public sealed class DeviceImagingContractTests
         Assert.Contains("ImagingResetButton.IsEnabled = enabled;", setEnabled);
         Assert.Contains("DeviceTools.ImagingReset", code);
 
+        // 只送有變動的欄位（§56）：讀取記下基準、清空一併清基準、套用前與基準比對且真的送 effective。
+        Assert.Contains("private OnvifImagingSettings? _imagingBaseline;", code);
+        Assert.Contains("_imagingBaseline = settings;", code);
+        Assert.Contains("_imagingBaseline = null;", reset);
+        Assert.Contains("OnvifImagingDiff.SelectChanges(settings, _imagingBaseline)", code);
+        Assert.Contains("OnvifImagingDiff.IsEmpty(effective)", code);
+        Assert.Contains("DeviceTools.ImagingNoChanges", code);
+        Assert.Contains("FormatImagingSummary(effective);", code);
+
         // Imaging 服務位址解析失敗如實回 NotSupported。
         var service = SourceContract.Read("src/HeliVMS.Devices/Onvif/OnvifDeviceService.cs");
         Assert.Contains("OnvifException.NotSupported(\"設備不支援 ONVIF Imaging（影像調整）。\")", service);
@@ -129,6 +138,7 @@ public sealed class DeviceImagingContractTests
             "DeviceTools.DiagImaging",
             "DeviceTools.ImagingRange", "DeviceTools.ImagingRangeNone", "DeviceTools.ImagingOutOfRange",
             "DeviceTools.ImagingReset", "DeviceTools.ImagingResetTip", "DeviceTools.ImagingResetDone",
+            "DeviceTools.ImagingNoChanges",
             "DeviceTools.ImagingRead", "DeviceTools.ImagingReadTip", "DeviceTools.ImagingApply",
             "DeviceTools.ImagingApplyTip", "DeviceTools.ImagingHint", "DeviceTools.ImagingReadDone",
             "DeviceTools.ImagingDone", "DeviceTools.ImagingFailed", "DeviceTools.ImagingInvalid",
