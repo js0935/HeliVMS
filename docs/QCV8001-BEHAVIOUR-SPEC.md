@@ -2257,3 +2257,21 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | OIDC 遠端 JWKS 與 LDAP bind 不在 UI 執行緒同步等待，等待期間按鈕停用 | `EnterpriseLoginAsyncContractTests.企業登入的網路驗證不阻塞UI執行緒` |
 | 突變：OIDC 改回直接呼叫 `_enterprise.AuthenticateOidc` → 新測試紅（已還原）；`HeliVMS.App.Tests` 全量綠 | 上述測試與既有 `WpfI18nContractTests`、`LicenseEntryPointContractTests` |
+
+## 68. Web 文件過時敘述修正（RBAC／WHEP 音軌／逐請求授權，事實→設計→守門，2026-12-24）
+
+### 68.1 事實
+
+- `docs/WEB.md` §3 仍警告「角色只在網頁前端生效：後端沒有 RBAC，viewer 帳號登入後在後端與 admin 同權」，同節又稱角色不控制任何按鈕或分頁；§4 稱後端沒有 RBAC、admin 與 viewer 看到相同分頁；§8 將「後端無 RBAC」與「即時監看無音軌」列為已知限制。
+- 實際上 2026-12-15 已落地 `WebRbacMiddleware`（`src/HeliVMS.WebApi/WebApiHost.cs` 註冊；viewer 的 POST／PUT／PATCH／DELETE 回 403 `forbidden`，例外為 `WebRbac.ViewerPostPaths` 用 POST 表達的查詢與 WHEP 建立／關閉會話；未知或空白角色視為唯讀；API 金鑰沒有工作階段不受限），SPA 也以 `applyRoleGate`／`isReadOnly` 停用寫入控制項並把 403 `forbidden` 換成「需要管理員權限」。WHEP 同樣已支援 Opus 音軌（`LiveEncodeOptions.AudioPayloadType = 97`、`BuildAudioOutputArguments`、`LivePublisher.AudioTarget` 先經 `AudioPresenceProbe`、`WhepPeer.ForwardAudio`、SPA `live-sound`／音訊 transceiver）。
+- `docs/ARCHITECTURE.md` §14.3 管線只記視訊 `-an`、已知限制寫「不支援音軌」、安全現況寫「JWT／逐請求授權尚未做」，與上述實作矛盾；同段 GOP 參數寫 `-g 1 -keyint_min 1`，實際 `LiveEncodeOptions.Default`（30 fps × 1 秒）產生 `-g 30 -keyint_min 30`。
+
+### 68.2 設計
+
+- 只修正 `docs/WEB.md` §3／§4／§8 與 `docs/ARCHITECTURE.md` §14.3 的管線、已知限制與安全現況文字，改為指向既有實作；行為碼不變。
+
+### 68.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 文件不再把已落地的 RBAC、WHEP 音軌與逐請求授權列成未做，GOP 參數與實際參數一致 | 文件修正（無程式變更）；既有守門為 `WebRbacTests`（viewer 寫入 403、唯讀查詢與 WHEP 例外、未知角色唯讀、API 金鑰不受限）、`WhepAudioTests`（Opus 第二輸出、協商與 ingest）與 `lib.test.js`／`app.a11y.test.js`／`live.test.js` |
