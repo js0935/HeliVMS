@@ -2265,17 +2265,17 @@ HeliVms.Decoder  ⇄ 主進程（命名管道，JSON 協定，獨立崩潰域）
 
 > 對整份藍圖的事後檢討（post-mortem），聚焦**「會實際踩到的坑」**，不以功能多寡為焦點。
 
-### 21.1 工程流程治理缺口（M238 核對實作後更新）
+### 21.1 工程流程治理缺口（M238 核對實作後更新；2026-12-24 再核對測試數與 Tools 狀態）
 
 | 缺口 | 現況 | 立即動作 |
 |---|---|---|
 | 版本控管 | **已補**：repo 已是 git，M1–M238 逐里程碑 commit＋push，`.gitignore` 排除 `bin/` `obj/` `*.log` | 已閉合 |
 | CI | **已補**：`.github/workflows/ci.yml`，每次 push 跑 build + 全專案測試（逐專案執行避免 Media/Storage 平行 flaky） | 已閉合 |
-| 自動化測試 | **已補**：**.NET 2045 ＋ vitest 216**（11 個 .NET 測試專案），涵蓋授權/排程/配額/Storage repository/授權簽章重驗/閘門契約/中介軟體順序；Media 管道、SQLite WAL、WHEP 真實 SDP/ICE/DTLS、排程錄影啟停決策、留存清理皆有測試 | 已閉合；**E2E 真實 RTSP 分流仍未做** |
-| 錄影模組測試 | **已補**：新增 `tests/HeliVMS.Recording.Tests` 18 tests（`HeliVMS.Recording` 原本**完全沒有測試專案**）。`RecordingScheduler` 加 `ISegmentRecorder` 接縫，排程決策（無授權不錄、額度用盡不錄、時段外不錄、監看中不重複開錄）用假錄影機驗證，不需 ffmpeg：0% → **90%**。`RetentionService` 覆蓋配額由最舊開始汰除、路徑不得越出錄影根目錄、法律保存豁免、逾時 tmp 清除：**0% → 80%** | 部分閉合；`SegmentRecorder`／`PlaybackSession`／`ExportService`／`DewarpService`／`RedactionService` 的 ffmpeg 行程封裝仍無 integration 測試 |
-| 性能基準 | 有計算無工具（全 repo 無 BenchmarkDotNet 等基準工程） | benchmark 儀表：32 路 CPU/記憶體/磁碟 IOPS 基線；每里程碑量測一次 |
-| NuGet 固定 | **已補**：slnx 內 25 個專案全數具備 `packages.lock.json`，CI 以 `dotnet restore --locked-mode` 把關（`RestorePackagesWithLockFile=true` 為全 repo 設定）。原列的「Sdcb.FFmpeg / Mpv.NET 綁定版本對照表」**已無意義**——兩者最終未採用，改列實際存在的外部 ffmpeg 版本相依 | 已閉合 |
-| 建置覆蓋 | ⚠ **原缺口已修**：`src/HeliVMS.Decoder` 是無任何原始碼的空殼專案，卻被 `App`/`Media` 參照；真正有碼的 `Tools/HeliVMS.Decoder` 不在 slnx，壞掉也沒人知道（CS1587）。空殼已刪、真實工具已納入 slnx 與 CI | 已閉合 |
+| 自動化測試 | **已補**：**.NET 測試方法 5,117 ＋ vitest 395 條**（11 個 .NET 測試專案，2026-12-24 計數），涵蓋授權/排程/配額/Storage repository/授權簽章重驗/閘門契約/中介軟體順序；Media 管道、SQLite WAL、WHEP 真實 SDP/ICE/DTLS、排程錄影啟停決策、留存清理皆有測試 | 已閉合；**E2E 真實 RTSP 分流仍未做** |
+| 錄影模組測試 | **已補**：`tests/HeliVMS.Recording.Tests`（504 條測試方法）已覆蓋排程、保留、段長修正、失敗原因回填、事件偵測與回放對時；`SegmentRecorderTests` 以假行程驗證收尾路徑並含真實 ffprobe 收養路徑，`PlaybackSessionTests` 以假行程釘 ffmpeg 參數／等待／中止，`ExportTrimTests` 釘 `-ss`／`-t` 裁切範圍，`ContinuousSegmentRecorderTests`／`KeyframeProbeTests`／`SegmentPacketTimesTests` 等有真實 ffmpeg／ffprobe 測試（`SkippableFact`） | 已補主要測試；`DewarpService`／`RedactionService` 仍只有濾鏡字串測試，沒有真實 ffmpeg 端到端 |
+| 性能基準 | 有計算無工具（全 repo 無 BenchmarkDotNet 等基準工程；僅有 `scripts/measure-live-latency.ps1` 量即時延遲） | benchmark 儀表：32 路 CPU/記憶體/磁碟 IOPS 基線；每里程碑量測一次 |
+| NuGet 固定 | **已補**：slnx 內 24 個專案（13 個 src＋11 個測試）全數具備 `packages.lock.json`，CI 以 `dotnet restore --locked-mode` 把關（`RestorePackagesWithLockFile=true` 為全 repo 設定）。原列的「Sdcb.FFmpeg / Mpv.NET 綁定版本對照表」**已無意義**——兩者最終未採用，改列實際存在的外部 ffmpeg 版本相依 | 已閉合 |
+| 建置覆蓋 | **已補**：原本 `src/HeliVMS.Decoder` 是空殼、`Tools/HeliVMS.Decoder` 不在 slnx；空殼已刪，後來 `Tools/` 整批刪除（`d23b80a`）並移除依賴它的兩個測試專案（`0268a94`）。現在由 `SolutionCoverageTests` 保證每個 `.csproj` 都在 `HeliVMS.slnx` 內 | 已閉合 |
 | 發布流程 | 無（**仍缺 `CHANGELOG.md`**、semver、簽章安裝包、升級路徑測試） | semver＋CHANGELOG＋簽章安裝包＋升級路徑測試 |
 
 ### 21.2 現在就要避免的工程錯誤（技術陷阱）
@@ -2292,7 +2292,7 @@ HeliVms.Decoder  ⇄ 主進程（命名管道，JSON 協定，獨立崩潰域）
 | 8 | credential 洩漏 | Tools 預設密碼明文、HMAC secret 硬編碼 | §19 已處置；全面盤點剩餘 credential（DB、SDK、SMTP）集中 `.secrets` 加密保存 |
 | 9 | 索引無限成長 | 億級 rows 查詢退化 | retention 配額一併壓縮；定期 `VACUUM`；`EXPLAIN QUERY PLAN` 驗證熱查詢走索引 |
 | 10 | `-c copy` 與設備 mux 差異 | 部分品牌 timebase/extradata 異常 → 壞檔 | 品牌驗證矩陣：每品牌 `ffprobe` 檢驗輸出；異常設備走**轉碼 fallback**（§11.2） |
-| 11 | fMP4 跨段 seek 撕裂 | 回放邊界頓挫 | 關鍵幀索引＋邊界前補 1 GOP overlay（§3.4 已設計，實作必驗） |
+| 11 | fMP4 跨段 seek 撕裂 | 回放邊界頓挫 | 關鍵幀索引已實作（`segment_keyframes`＋`KeyframeProbe`／`SegmentKeyframeRepository`，§3.4；`PlaybackWindow` 已使用）；邊界前補 1 GOP overlay 仍未做，seek 落點由 `PlaybackSeekPlanner` 決定 |
 | 12 | native 綁定版本漂移 | FFmpeg 庫 ABI 不符 → 啟動即 crash | 鎖定綁定版本＋啟動自檢庫版本＋此版本納入 CI 矩陣 |
 
 ### 21.3 營運與產品缺口
