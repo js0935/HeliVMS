@@ -1361,7 +1361,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
   - **`i18n` 元素的「無子元素」與「執行期所有權」是兩條不同的約束**。前者管 DOM 結構（會被刪掉），後者管資料語意（會被蓋回預設值）；兩者都靠掃描 `index.html` 與 `app.js` 的對帳來守護，因為它們都不會讓任何既有斷言變紅。
   - **棘輪擋住中文回流**。`i18n.test.js` 掃 `app.js`／`lib.js` 的字串與樣板字面值，命中 CJK 就紅；範圍含 `U+3000–303F` 與 `U+FF00–FFEF`，因為先前只掃漢字時漏掉了 `join('、')` 與 `（${rows.length}）` 這類全形標點——英文畫面會出現全形逗號與全形括號。`index.html` 端另外驗證：所有可見文字節點與 `placeholder`／`aria-label`／`title` 不得有未標記的中文（以「文字／標籤交替」切分掃描，**不可**用 `>([^<>]*CJK[^<>]*)<` 這種重疊正則，其 `lastIndex` 會吃掉下一個 `<` 而漏掉巢狀文字），且所有 `data-i18n`／`data-i18n-attr` 引用的 key 必須存在。刻意留下的例外僅兩個（以明示清單記錄原因）：`#who` 的 `未登入` 由執行期改寫、語言選單的 `繁體中文` 維持母語（endonym）讓使用者認得出切到哪一種語言。
   - 切換語言走 `applyLocale()`：`applyDom(document)` 更新靜態標記與 `<html lang>`，再 `await refreshLicense()`＋`await refreshAll()` 重繪執行期產生的表格與訊息列（`applyDom` 管不到它們）；選擇存 `localStorage`，讀寫都包 try/catch（隱私模式不可用時仍能操作，只是重載回到預設）。刻意**不整頁重載**——那會清掉使用者已輸入的篩選條件與分頁狀態。
-  - 已知未涵蓋：WPF 桌面程式與 .NET 層訊息仍是硬編繁中，M243 只處理 Web。
+  - 已知未涵蓋：.NET 層非 UI 訊息（日誌、稽核、內部診斷）仍多為繁中或英文，全 repo 無 `.resx`；Web 與 WPF 桌面可見介面文字已分別走 `i18n.js` 與 `Localizer`（見 §14.1 第 7 列）。
 - **即時串流已落地（M244，WebRTC／WHEP）**：`POST /api/stream/{channelId}/whep` 收 `application/sdp` offer、回 `201`＋`application/sdp` answer 與 `Location`；`DELETE /api/stream/whep/{sessionId}` 冪等關閉；`GET /api/stream/{channelId}/whep` 回發佈狀態與觀看人數。
   - **技術選型**：SIPSorcery `10.0.16`（BSD-3-Clause、純託管、`net10.0`）。Pion（原生 AOT 限制）與 Optical Tone UWP `WebRTC` 都排除；SIPSorcery 的授權與本 repo 的 MIT 相容，且是唯一能真正跑在 .NET 10 上的選擇。
   - **管線**：每通道一個 ffmpeg（RTSP → H.264 baseline PT 96、1 秒 GOP、`-g 30 -keyint_min 30 -sc_threshold 0 -tune zerolatency -an`；頻道有音軌時再加第二個輸出 `-map 0:a:0 -vn -c:a libopus -b:a 64k -application lowdelay -frame_duration 20 -ar 48000 -ac 2 -f rtp -payload_type 97`，且先以 `AudioPresenceProbe` 確認有音軌）→ loopback UDP RTP（**不加密，因為只在同一台主機的 loopback 上**）→ `RtpHeader` 純函式解析出 payload → SIPSorcery `SendRtpRaw` 原封不動轉給每個觀看者（**不解碼**，成本隨人數線性但每位都很便宜）。瀏覽器端 DTLS-SRTP。
@@ -1412,7 +1412,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 - **雙向對講**：完成 `ITalkProvider`（海康/大華對講），搭配門禁呼叫燈
   - 現況：**後端縫已落地（M289）**：`ITalkProvider`／`TalkProviderRegistry`（操作者指定網址 → 頻道自身 RTSP 回傳通道）／`TalkCommandBuilder`／`TalkService`，監看格右鍵「對講（送出音訊檔）」已接線。**專用主控台已落地（M300）**：設定中心「對講」開啟 `TalkWindow`，可選頻道與音訊檔、指定對講位址（讓 `ExplicitTalkUrlProvider` 可用）、顯示進行中狀態並可中止。各廠牌推測位址與 ONVIF 音訊輸出探測仍待外部驗證
 - **感測器/乾接點 IO**：隊列通訊（MODBUS/TCP 或 IO 模組）讀門磁/煙霧/紅外主機乾接點 → 寫入 `alarm_events` 並可觸發錄影策略
-  - 現況：**已落地**（`io_devices`/`io_channels`/`io_ports`/`io_rules`＋`ModbusTcpClient`＋`door_events`，M92）；情境套件（周界/靜止車輛/尾隨）未做
+  - 現況：**已落地**（`io_devices`/`io_channels`/`io_ports`/`io_rules`＋`ModbusTcpClient`＋`door_events`，M92）；模組化分析情境套件亦已落地：`IAnalyticsModule`＋`AnalyticsModuleRegistry` 分派，周界／跨線（`LineCrossModule`）、侵入、聚集（M52）、徘徊、靜止、車流、熱區（M58）、尾隨／逆行（M59）皆會寫入 `alarm_events`（見 §14.7 第 6 列與 `AnalyticsModulesTests`）
 
 ### 14.6 P3 建議（法遵 / 商業）
 
