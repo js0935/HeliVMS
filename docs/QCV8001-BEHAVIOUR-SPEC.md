@@ -1312,7 +1312,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    寫三個鍵；三語 5 鍵。
 5. **已知限制（誠實標示）。** 列段與開流已於 §64 改為非同步（`ListSourceSegments`／`OpenSourceStream`
    回傳 `Task`，三條列段路徑與 `CreateSession` 全部 `await`；遠端 HTTP 往返不再卡 UI 執行緒）。
-   仍保留的限制：遠端片段下載不自動清快取（檔案小，要清就刪資料夾）。
+   仍保留的限制：遠端片段下載不自動清快取（檔案小，要清就刪資料夾）；此限制已於 §78 解除（下一次開流清 7 天未使用）。
 
 ### 30.3 守門（突變驗證過）
 
@@ -2175,7 +2175,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - §30 的 `PlaybackWindow.ListSourceSegments` 以 `_source.ListAsync(...).GetAwaiter().GetResult()` 同步等，`OpenSourceStream` 以 `_source.OpenAsync(...).GetAwaiter().GetResult()` 同步等；本機 SQLite 幾乎不花時間，但遠端 HLS 是 HTTP，開著遠端回放時列段／開流會卡住 UI 執行緒。
 - 連帶三條列段路徑（`LoadSegments`、`SegmentsForDay`、`LoadPaneSegments`）與 `CreateSession`、`PlayFrom`、`PlayPane`、`SyncPanes`、`RebuildPanes` 都是同步呼叫；改成非同步後必須補世代／版本防護，否則遲到的舊結果會覆蓋新選取或把已停止的 session 接回播放。
-- 遠端片段快取仍不自動清除（§30 已知限制保留）。
+- 遠端片段快取仍不自動清除（§30 已知限制保留）；已於 §78 解除（下一次開流清 7 天未使用）。
 
 ### 64.2 設計
 
@@ -2188,7 +2188,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
    - `RebuildPanes` 以 `_paneGeneration` 防止舊的列段結果把已重建的畫面補回來。
 4. **計時器與重入。** `SyncPanes` 以 `_syncBusy` 防止重入，期間請求合併為 `_syncPending`／`_syncPendingForce` 下一輪；`OnReverseTick` 以 `_reverseBusy` 防止上一拍還在開流時下一拍重入。`SyncPanes` 在 `await PlayPane` 後若播放頭或 session 已換人就中止舊輪，交由新一輪接手。
 5. **既有契約保留。** `PlayFrom` 回傳 `Task<bool>`（開播成功與否），`StepFrame`／`OnReverseTick` 只在成功時設 `_pendingFramePause = true`；`OnReplayRangeClicked` 先 `await PlayFrom` 再補 `_rangeStopUtc`／`_rangeStartUtc`；`OnEnded` 非同步分支在 await 後重新檢查 session 版本；`DisposeQuietly` 維持射後不理收檔（不阻塞 UI）。
-6. **誠實限制。** 遠端片段快取不自動清除；`PlaybackWindow` 仍沒有 WPF 執行期測試環境，故守門以原始碼契約為主。
+6. **誠實限制。** 遠端片段快取不自動清除（已於 §78 解除）；`PlaybackWindow` 仍沒有 WPF 執行期測試環境，故守門以原始碼契約為主。
 
 ### 64.3 守門（突變驗證過）
 
@@ -2373,7 +2373,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 74.1 事實
 
 - `docs/REMAINING-WORK.md` §0 第 4 點與 §5 第 2 批的 2-2／2-3 仍寫「待操作員／需管理員驗證／待雙螢幕目視」，但同檔 §1 列 2／列 6 與 §5「已完成」已記錄 2026-12-16 操作員完成雙螢幕拼接目視與管理員服務切換實機驗證（安裝→啟動→關閉桌面仍錄→停止零孤兒→租約接手）。
-- §0 第 2 點仍有已淘汰的舊批次編號 `5-3`；§8.1 列 D 與 §9.1 列 V 仍把遠端回放列段寫成同步等 HTTP（§64 已改非同步），只剩片段快取不自動清。
+- §0 第 2 點仍有已淘汰的舊批次編號 `5-3`；§8.1 列 D 與 §9.1 列 V 仍把遠端回放列段寫成同步等 HTTP（§64 已改非同步），只剩片段快取不自動清（已於 §78 解除）。
 
 ### 74.2 設計
 
@@ -2443,3 +2443,21 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 不再把「126 完全不通」與「115／119 逾時」混為一談 | 本輪 TCP 80／554 與未認證 RTSP DESCRIBE 實測（115／119 逾時；126 連上並回 401）；文件修正（無程式變更），既有 Qctek／Recording 測試不受影響 |
+
+## 78. 遠端回放片段快取自動清理（事實→設計→守門，2026-12-25）
+
+### 78.1 事實
+
+- `RemotePlaybackSource.OpenAsync` 把遠端片段下載到 `%TEMP%\helivms-remote-playback\ch{頻道}-seg{編號}.mp4`（先寫 `.part` 再改名）；`RemotePlaybackSource` 類別註解與 `REMAINING-WORK.md`／`QCV8001-BEHAVIOUR-SPEC.md` §30／§64 都把「快取不自動清（檔案小；要清就整個資料夾刪）」列為已知限制，長期使用會累積未使用的片段。
+- `REMAINING-WORK.md` §2 的「遠端回放快取」是效能快取（manifest／片段重抓）且待量測；本節只處理已下載片段的磁碟清理，不改變 2-5 決策。
+
+### 78.2 設計
+
+- `RemotePlaybackSource` 新增 `CacheMaxAge = 7 天`、`PartialMaxAge = 1 小時`；`OpenAsync` 在建立快取目錄後呼叫 `PruneCache()`（best-effort）：刪除 `.mp4` 超過 7 天、`.mp4.part` 超過 1 小時的檔案；正在播放／解碼或權限不足刪不掉時略過，清理失敗不影響開流。
+- 只處理快取根目錄下符合 `.mp4`／`.mp4.part` 的檔案，不動其他檔案；更新類別註解與 `REMAINING-WORK.md`／`QCV8001-BEHAVIOUR-SPEC.md` 的已知限制文字。
+
+### 78.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 超過 7 天的片段與超過 1 小時的 `.part` 在下一次開流時清除，新檔保留且快取命中不重新下載 | `RemotePlaybackSourceTests.開流時清除超過七天的片段與超過一小時的殘檔`；突變：`CacheMaxAge` 改成 30 天 → 測試紅（已還原）；`HeliVMS.Shared.Tests` 758/758 綠 |
