@@ -37,7 +37,7 @@
 | 7 | 書籤 | `PopupBookmark`（timeline 上有 bookmark 標記） | 書籤（新增/改名/刪除/跳轉）＋**2026-11-11 起時間軸上有黃色刻度**（事件是白色 1px，書籤是黃色 2px） | 等價 |
 | 8 | 剪輯/匯出 | `QC_VideoClip`／`CQC_PlayerExport` | `ExportService`（`-ss`/`-t` 裁切）＋匯出中心（批次、取消、收據） | **更強** |
 | 9 | 視覺/區域搜索 | `CQC_VisualSearch`／`SetRegion` | 視覺搜索（感知雜湊）＋框選 ROI（`VisualHash`） | 等價 |
-| 10 | 來源抽象 | 本機/遠端同一引擎＋快取 | 本機（索引＋`RecordingDiskImporter`）／遠端（HLS VOD、QCTek NEMO、中央代理）**各自成路** | 缺口（架構級，見 §4 第 3 項） |
+| 10 | 來源抽象 | 本機/遠端同一引擎＋快取 | 本機（索引＋`RecordingDiskImporter`）／遠端（HLS VOD、QCTek NEMO、中央代理）走同一介面 `IPlaybackSource`（`LocalPlaybackSource`／`HlsPlaybackSource`／`QccNemoPlaybackSource`） | 已補（2-1a～2-1e，2026-12-15；見 §4 第 4 項） |
 | 11 | 播放快取 | `PlayerCache_Template` | `FrameTimestamps`（依路徑＋長度＋mtime，跨窗共用） | 等價 |
 | 12 | 每頻道一列時間軸 | canvas、每頻道 28px、`colorMap` 事件分色 | `ChannelBandsCanvas`（每格一列覆蓋＋焦點台事件刻度）；**2026-11-11 起事件依類別分色**（`TimelineEventPalette`，11 類收成 6 色，書籤另為黃色 2px） | 等價 |
 | 13 | 記住上次佈局 | `GetPlaybackMonitorIdx` | `playback.split`／`speed`／`auto_advance`／`loop`／`channel_id` | 等價 |
