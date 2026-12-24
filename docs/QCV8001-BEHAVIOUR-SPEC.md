@@ -2275,3 +2275,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 文件不再把已落地的 RBAC、WHEP 音軌與逐請求授權列成未做，GOP 參數與實際參數一致 | 文件修正（無程式變更）；既有守門為 `WebRbacTests`（viewer 寫入 403、唯讀查詢與 WHEP 例外、未知角色唯讀、API 金鑰不受限）、`WhepAudioTests`（Opus 第二輸出、協商與 ingest）與 `lib.test.js`／`app.a11y.test.js`／`live.test.js` |
+
+## 69. ARCHITECTURE §14 過時敘述修正（分析情境／i18n，事實→設計→守門，2026-12-24）
+
+### 69.1 事實
+
+- `docs/ARCHITECTURE.md` §14.5 乾接點 IO 列仍寫「情境套件（周界／靜止車輛／尾隨）未做」，但 §14.7 第 6 列、`src/HeliVMS.Alarms/IAnalyticsModule.cs`／`AnalyticsModules.cs`／`AnalyticsZone.cs` 與 `AnalyticsModulesTests` 已顯示八個內建模組（含 `LineCrossModule` 周界、`StationaryModule` 靜止、`TailgatingModule` 尾隨）經 `AnalyticsModuleRegistry` 分派並寫入 `alarm_events`。
+- 同檔 §14.3 Web 主控台段仍寫「已知未涵蓋：WPF 桌面程式與 .NET 層訊息仍是硬編繁中，M243 只處理 Web」，與 §14.1 第 7 列／§14.4 已寫明 WPF 桌面視窗全面 i18n（`Localizer`／`I18n.cs`、`WpfI18nContractTests` 全部 `*Window.xaml` 零硬編中文）矛盾；實際仍為非 UI 的日誌／稽核／內部診斷字串。
+
+### 69.2 設計
+
+- 只修正 `docs/ARCHITECTURE.md` §14.3 未涵蓋範圍與 §14.5 乾接點 IO 列文字，指向既有實作與測試；行為碼不變。
+
+### 69.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 文件不再把已落地的分析情境套件與 WPF i18n 列成未做 | 文件修正（無程式變更）；既有守門為 `AnalyticsModulesTests`（周界／聚集／徘徊／靜止／車流／熱區／尾隨）與 `WpfI18nContractTests`、`AppShellI18nContractTests` |
