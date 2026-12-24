@@ -278,6 +278,12 @@ public static class QctekPlaybackSession
             return frame + (lastCommand is null ? "" : $"，最後命令={lastCommand}");
         }
 
+        // 對端 FIN 不帶任何資料位元組時 NetworkStream.DataAvailable 可能一直是 false
+        //（QctekLiveSession 有同一個註解）；用 Poll(SelectRead)＋Available==0 才是可靠 EOF。
+        static bool HasPendingCommandOrEof(NetworkStream network) =>
+            network.DataAvailable
+            || (network.Socket.Poll(0, SelectMode.SelectRead) && network.Socket.Available == 0);
+
         // 落點超過「現在寫到哪裡」時，把這一個 READFILE 掛著等內容寫進來；
         // 回 false＝等夠了，照舊走「沒有影格可回」的路徑。
         //
@@ -309,14 +315,14 @@ public static class QctekPlaybackSession
                     $"（最多 {liveEdgeHoldMs / 1000.0:F1} 秒）");
             }
 
-            // 睡到下一次探測為止，但每 LiveEdgePollMs 檢查一次命令：探測要 2.5 秒一次
+            // 睡到下一次探測為止，但每 LiveEdgePollMs 檢查一次命令或 EOF：探測要 2.5 秒一次
             // （見 LiveEdgeReprobeMs），而操作員可能在這段時間關掉那一格。
             var nextProbeAtMs = idleHoldMs + LiveEdgeReprobeMs;
             while (idleHoldMs < liveEdgeHoldMs)
             {
-                if (network.DataAvailable)
+                if (HasPendingCommandOrEof(network))
                 {
-                    // 有命令就先回去處理：等待中的玩家關掉那一格時，不該再等滿一輪。
+                    // 有命令或對端已關線就先回去處理：等待中的玩家關掉那一格時，不該再等滿一輪。
                     pendingRead = false;
                     return true;
                 }
@@ -570,7 +576,7 @@ public static class QctekPlaybackSession
                             var slice = Math.Min(pace.PollMs, remaining);
                             pace.Sleep(slice);
                             remaining -= slice;
-                            if (network.DataAvailable)
+                            if (HasPendingCommandOrEof(network))
                             {
                                 interrupted = true;
                                 break;
