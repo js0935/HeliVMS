@@ -2328,3 +2328,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | §21.1 不再出現過時的測試數、專案數與 Tools 仍在 slnx 的敘述；陷阱 11 如實區分已做與未做 | 文件修正（無程式變更）；既有守門為 `SolutionCoverageTests`（每個 `.csproj` 都在 slnx）、`SegmentKeyframeRepositoryTests`、`KeyframeProbeTests`、`PlaybackWindowContractTests` |
+
+## 72. `QCTEK-QCC-CONNECT.md` 全檔亂碼復原（事實→設計→守門，2026-12-24）
+
+### 72.1 事實
+
+- `docs/QCTEK-QCC-CONNECT.md` 在 `5055d2e`（2026-11-10）被以錯誤編碼整檔存回：檔案自帶 BOM、每一行的中文都變成 Big5 誤讀的亂碼（例如標題「↔」變「??」、「：」變「嚗?」），連 `git show 5055d2e -- docs/QCTEK-QCC-CONNECT.md` 的 diff 都是 473 行刪、473 行增的全檔改動。
+- 前一個版本 `9830b68` 仍是可讀的 UTF-8；`5055d2e` 的 commit 訊息表示當時只是確認 `SEARCH_EVENT`＋`GET_MONTH_DATE`＋`CATALOG` 實機可用。Big5 是不可逆替換編碼，亂碼無法反向還原全部字元，因此以 `9830b68` 為底還原並補上該狀態。
+
+### 72.2 設計
+
+- `git checkout 9830b68 -- docs/QCTEK-QCC-CONNECT.md` 還原可讀內容；標題下加註編碼復原與後續權威文件指向，將 `SEARCH_EVENT` 列／標題與 `GET_MONTH_DATE`／`CATALOG` 列改為已實機確認，其餘回放命令指向 `QCC-LIVE-DIAGNOSIS.md`／`QCV8001-BEHAVIOUR-SPEC.md`。行為碼不變。
+
+### 72.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 文件不再是亂碼，且保留 `9830b68` 可讀內容與 `5055d2e` 確認狀態 | 文件修正（無程式變更）；以 `git diff 9830b68 -- docs/QCTEK-QCC-CONNECT.md` 僅為預期的小幅狀態列修改，`rg 'SEARCH_EVENT' docs/QCTEK-QCC-CONNECT.md` 可讀 |
