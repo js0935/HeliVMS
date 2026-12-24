@@ -19,8 +19,8 @@
 
 - **可施工 9 項全部完成**（2026-12-15）：第 1 批 1-1～1-5；第 2 批 2-1（`IPlaybackSource`，2-1a～2-1e）、2-2（Windows 服務錄影切換入口）、2-3（智慧牆多螢幕拼接）、2-4（多路同步倒轉，A2 決策 A）。只剩 2-6（GPU 管線，需有 GPU 的機器）與 2-5（遠端回放快取，等 0-1 量測）。
 - **刻意暫緩 4 項**（遠端回放快取先量、TLS 由反向代理負責、TURN 是部署、.NET 層 i18n 刻意不翻），每一項都有量測結果或明確理由，不是遺漏。
-- **2026-12-19～21 的第 4、5 批全部完成**：第 4 批（F8 事件過濾、F6 解碼上限、監看牆桌布、非運動事件 DO 跟隨、軌跡巡航）、第 5 批（鏡像牆桌布、事件面板浮動、服務端事件偵測、遠端節點回放）；剩下可施工的只剩需 GPU 的 2-6 與需量測的 2-5／5-3。
-- **現場／維運 6 項**，程式寫完也不能收案（2-2 需管理員驗一次安裝→啟動→關閉桌面仍錄；2-3 需雙螢幕目視）。
+- **2026-12-19～21 的第 4、5 批全部完成**：第 4 批（F8 事件過濾、F6 解碼上限、監看牆桌布、非運動事件 DO 跟隨、軌跡巡航）、第 5 批（鏡像牆桌布、事件面板浮動、服務端事件偵測、遠端節點回放）；剩下可施工的只剩需 GPU 的 2-6 與需量測的 2-5。
+- **2-2／2-3 已實機驗證（2026-12-16）**：2-2 Windows 服務切換（安裝→啟動→關閉桌面仍錄→停止零孤兒→桌面租約接手）與 2-3 智慧牆雙螢幕拼接已由操作員完成；剩餘現場項見 §3。
 - **外部依賴 5 項**。
 - **2026-12-23 第 6 批（§37～§44）全部完成**，續補 §45 設備影像調整（ONVIF Imaging：亮度／對比／飽和／銳利度）與 §46 白平衡（Auto／Manual／Cr／Cb 增益）與 §47 寬動態／IR 日夜切換、§48 影像調整前後快照對比與 §49 診斷回報 Imaging 能力、§50 前後對照視窗、§51 可調範圍（GetOptions）、§52 對照快照自動清理、§53 欄位清空回「不改」、§54 Imaging 服務端點行為測試、§55 收尾全量回歸、§56 只送有變動的欄位、§57 D-12 實機驗證操作單、§58 套用成功後更新比對基準、§59 錄影看門狗停擺轉折外送通知、§60 整合測試封包欄位先寫後計數、§61 §8 多螢幕牆備註過時修正、§62 §4 對照表兩列過時備註修正。
 - **2026-12-24 修復停止錄影與調和競態造成的孤兒 ffmpeg（§63）**：`RecordingScheduler.StopAllAsync` 現在先立 `_stopping`、停計時器、等 `_reconcileGate`，並在 `ReconcileAsyncCore` 啟動後檢查停止旗標，避免停止快照之後才開出新 ffmpeg；`Recording.Tests` 529/529 綠（新增競態測試，突變驗證過）。
@@ -34,6 +34,7 @@
 - **2026-12-24 ARCHITECTURE §21 工程治理盤點過時狀態修正（§71）**：§21.1 仍寫 .NET 2045／vitest 216、Recording 18 tests、無 integration 測試、25 個專案、Tools/HeliVMS.Decoder 已納入 slnx；實際為 .NET 5,117 條、vitest 395 條、Recording 504 條、主要 ffmpeg／ffprobe 測試已存在、24 個專案與 24 份 lock、Tools 已於 `d23b80a` 刪除並由 `SolutionCoverageTests` 守門；§21.2 陷阱 11 改為關鍵幀索引已實作、GOP overlay 未做。純文件修正。
 - **2026-12-24 `QCTEK-QCC-CONNECT.md` 全檔亂碼復原（§72）**：`5055d2e` 以錯誤編碼整檔存回（473 行全變 Big5 誤讀亂碼），還原自可讀的 `9830b68` 並補上 `5055d2e` 確認的 `SEARCH_EVENT`／`GET_MONTH_DATE`／`CATALOG` 實機狀態。純文件修正。
 - **2026-12-24 已刪 `Tools/` 餘留引用與 `scripts/test-each.py` 陳舊清單修正（§73）**：`docs/ARCHITECTURE.md` §1／§2／§3／§14／§19／§20／§21 仍把已於 `d23b80a` 移除的 Tools／Decoder 當現役、`PLAYBACK-SOURCE-ABSTRACTION.md` 測試數停在 964/964；`scripts/test-each.py` 仍列已刪的 `HeliVMS.ExportVerify.Tests`／`HeliVMS.LicenseProducer.Tests`。改為現況並新增 `TestEachScriptListContractTests` 以 `HeliVMS.slnx` 守門（突變驗證過）。
+- **2026-12-24 剩餘工作表狀態註記校正（§74）**：§0 與 §5 仍把已於 2026-12-16 實機驗證的 2-2／2-3 寫成待操作員、§0 保留已淘汰的 `5-3` 編號、§8.1 與 §9.1 仍寫遠端回放列段同步等（§64 已非同步）。改為現況（純文件修正，行為碼不變）。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
@@ -138,8 +139,8 @@
 | 順序 | 項目 | 前置 | 驗收 |
 |---|---|---|---|
 | 2-1 | **`IPlaybackSource` 來源抽象** | 1-1 完成（錨定是「列段」的一部分）；設計見 `docs/PLAYBACK-SOURCE-ABSTRACTION.md`（2-1a～2-1e） | 本機與遠端同一介面；既有回放行為零變化（回歸測試全綠） |
-| 2-2 ◐ | **Windows Service 錄影切換** | 無（Agent 與 lease 已具備） | 設定中心入口與 `AgentServicePlan`／`AgentServiceControl` 完成（2026-12-15）；`sc query` 狀態解析與退出碼換算有測試；實機管理員驗證（桌面關閉仍錄）待操作員 |
-| 2-3 ✅ | **智慧牆多螢幕拼接** | 1-2（逐窗佈局） | 已於 2026-12-15 完成（見下方「已完成」）：`SmartwallSplice`＋`SmartwallSplicePlan`＋`SpliceWallWindow`／`SpliceWallHost`（智慧牆視窗「拼接輸出」）；雙螢幕實機目視待操作員 |
+| 2-2 ✅ | **Windows Service 錄影切換** | 無（Agent 與 lease 已具備） | 設定中心入口與 `AgentServicePlan`／`AgentServiceControl` 完成（2026-12-15）；`sc query` 狀態解析與退出碼換算有測試；2026-12-16 實機管理員驗證完成（安裝→啟動→關閉桌面仍錄→停止零孤兒→桌面租約接手） |
+| 2-3 ✅ | **智慧牆多螢幕拼接** | 1-2（逐窗佈局） | 已於 2026-12-15 完成（見下方「已完成」）：`SmartwallSplice`＋`SmartwallSplicePlan`＋`SpliceWallWindow`／`SpliceWallHost`（智慧牆視窗「拼接輸出」）；雙螢幕實機目視已於 2026-12-16 完成 |
 | 2-4 ✅ | **多路同步倒轉** | **A2 已決策 A（全體變慢但對齊）**；同步語意：母鐘落後時全部格子一起等，不接受「各自貼 live edge」 | 已於 2026-12-15 完成（見下方「已完成」）：母鐘倒退時每一格同步後退；等待上限沿用 30 秒總覽容差 |
 | 2-5 | **遠端回放快取** | 0-1 量測 | 只有在量到 manifest／片段重抓是主要等待時才做；命中率與 seek 延遲前後對比 |
 | 2-6 | **GPU 管線** | 有 GPU 的機器 | 與 CPU 路徑 A/B 交錯配對 ≥5 輪取中位數；畫面正確性優先於效能 |
@@ -162,6 +163,7 @@
 | **ARCHITECTURE §21 工程治理盤點過時狀態修正（規格 §71）** | 2026-12-24 | **事實**：`docs/ARCHITECTURE.md` §21.1 仍寫 .NET 2045／vitest 216、Recording 18 tests、無 ffmpeg integration、slnx 25 專案、`Tools/HeliVMS.Decoder` 已納入 slnx；§21.2 陷阱 11 稱關鍵幀索引只有設計。實際 5,117 條 .NET／395 條 vitest、Recording 504 條、主要 ffmpeg／ffprobe 測試已存在、24 專案與 24 份 lock、Tools 已刪除；`segment_keyframes`／`KeyframeProbe` 已實作而 GOP overlay 未做。**設計**：更新 §21.1 數字與狀態、§21.2 陷阱 11 現況；行為碼不變。**守門**：既有 `SolutionCoverageTests`、`SegmentKeyframeRepositoryTests`、`KeyframeProbeTests`、`PlaybackWindowContractTests`。 |
 | **`QCTEK-QCC-CONNECT.md` 全檔亂碼復原（規格 §72）** | 2026-12-24 | **事實**：`5055d2e` 把整份交接文件以錯誤編碼存回（473 行全數 Big5 誤讀亂碼）；前版 `9830b68` 可讀且 `5055d2e` 訊息僅確認 `SEARCH_EVENT`／`GET_MONTH_DATE`／`CATALOG` 實機可用。**設計**：還原自 `9830b68`，加註編碼復原因由與後續權威文件指向，更新三項狀態列；行為碼不變。**守門**：`git diff 9830b68 -- docs/QCTEK-QCC-CONNECT.md` 僅小幅狀態修改、內文可讀。 |
 | **已刪 `Tools/` 餘留引用與 `test-each.py` 陳舊清單修正（規格 §73）** | 2026-12-24 | **事實**：`ARCHITECTURE.md` §1／§2／§3／§14／§19／§20／§21 仍把已於 `d23b80a` 移除的 Tools／Decoder 當現役、`PLAYBACK-SOURCE-ABSTRACTION.md` 寫 964/964；`scripts/test-each.py` 的 `DEFAULT_PROJECTS` 仍列已刪的 `HeliVMS.ExportVerify.Tests`／`HeliVMS.LicenseProducer.Tests`（每次執行印 no csproj skipped）。**設計**：文件改為現役專案、移除歷史與現況測試數；腳本移除兩個已刪專案；新增 `TestEachScriptListContractTests` 以 slnx 測試專案守門。**守門**：`逐專案測試清單與解決方案的測試專案一致`；突變：加回 `HeliVMS.ExportVerify.Tests` → 紅（已還原）。 |
+| **剩餘工作表狀態註記校正（規格 §74）** | 2026-12-24 | **事實**：`REMAINING-WORK.md` §0／§5 仍寫 2-2／2-3 待操作員，但 §1 列 6／列 2 與 §5 已完成表已記 2026-12-16 實機驗證完成；§0 仍有已淘汰的 `5-3` 編號；§8.1／§9.1 仍寫遠端回放列段同步等（§64 已改非同步）。**設計**：只更新狀態註記與已知限制文字，行為碼不變。**守門**：文件對照（無程式變更）；既有 §64 契約測試。 |
 | **ARCHITECTURE §14 過時敘述修正（規格 §69）** | 2026-12-24 | **事實**：`docs/ARCHITECTURE.md` §14.5 仍稱分析情境套件未做（`IAnalyticsModule` 八模組與 `AnalyticsModulesTests` 已落地）；§14.3 仍稱 WPF 桌面為硬編繁中，與 §14.1／§14.4 的 WPF i18n 現況矛盾。**設計**：改寫該兩處為現況並指向實作與測試；非 UI 訊息未全面 i18n 如實保留。**守門**：既有 `AnalyticsModulesTests`、`WpfI18nContractTests`、`AppShellI18nContractTests`。 |
 | **Web 文件過時敘述修正（規格 §68）** | 2026-12-24 | **事實**：`docs/WEB.md` §3／§4／§8 仍稱後端沒有 RBAC、角色不控制任何按鈕、即時監看無音軌；`docs/ARCHITECTURE.md` §14.3 也只寫 `-an` 與「不支援音軌」「逐請求授權尚未做」，GOP 參數寫成 `-g 1`。**設計**：改為描述已落地的 `WebRbacMiddleware`、SPA 角色停用與 `forbidden` 轉譯、Opus 第二輸出（`AudioPayloadType 97`＋`AudioPresenceProbe`）與帳號工作階段／角色閘門，GOP 修正為 `-g 30 -keyint_min 30`。**守門**：既有 `WebRbacTests`、`WhepAudioTests`、`lib.test.js`／`app.a11y.test.js`／`live.test.js`。 |
 | **企業登入網路驗證不阻塞 UI（規格 §67）** | 2026-12-24 | **事實**：OIDC 遠端 JWKS（逾時 10 秒）與 LDAP bind 都在 UI 執行緒同步等待，登入窗凍住且 OIDC 按鈕無防連點。**設計**：兩個 handler 改 `async void`，驗證丟 `Task.Run`，等待期間停用按鈕並於 `finally` 還原。**守門**：`EnterpriseLoginAsyncContractTests.企業登入的網路驗證不阻塞UI執行緒`；突變：OIDC 改回直接呼叫 → 測試紅（已還原）；`App.Tests` 1089/1089 綠。 |
@@ -300,7 +302,7 @@
 | A | ~~**F5 單格全螢幕＋自動主/子碼流**~~ ✅ 已存在（2026-12-19 複查更正） | 單格展開＝`ToggleExpandCell`（F11／右鍵 `Main.CtxCellExpand`／快速列）把 `LayoutCombo` 切到 1 分割並記 `_pendingSingleCell`，`ApplyWallAsync(startIndex)` → `ReconcileAsync` → `ChannelManager.ApplyDisplayPolicyAsync(1)`：`cellCount <= 1 && session.Cell == 0` 升主流，退出回原佈局即回次流，錄影恆主流。**不是缺口**，原本誤列 | — |
 | B | ~~**F8 回放事件型別過濾**~~ ✅ 2026-12-19（§22） | 已補：`PlaybackEventFilter`（純函式）＋`EventTypeFilterCombo`（選項由當日事件組出）＋`BindEventList`／`StepEvent` 走過濾後清單＋`Playback.EventCountFiltered` 三語 | — |
 | C | ~~**F6 live 解碼策略設定化**~~ ✅ 2026-12-19（§23） | 已補：`LiveWallBudget.Limit`／`ApplyLimit`／`ParseLimit`＋`For(..., limit)` 尾端可選參數、`decode.live_max_width`／`decode.live_max_fps`、`ChannelManager.LiveDecodeLimit()`、設定中心兩個下拉＋三語；未設定＝自動策略不變 | — |
-| D | ~~**桌面回放來源注入（HLS／QCC）**~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`＋`RemotePlaybackSettings`（`remote.playback.*`）＋`PlaybackWindow.CreateDefaultSource`＋設定中心「遠端節點回放」卡片 | 已知限制：列段仍同步等（UI 短暫卡住）、快取不自動清 |
+| D | ~~**桌面回放來源注入（HLS／QCC）**~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`＋`RemotePlaybackSettings`（`remote.playback.*`）＋`PlaybackWindow.CreateDefaultSource`＋設定中心「遠端節點回放」卡片 | 已知限制：片段快取不自動清（§64 已將列段與開流改非同步） |
 | E | ~~**多螢幕桌布**（QCV8001 每螢幕桌布）~~ ✅ 2026-12-19（§24，最小可用版） | 已補：`WallWallpaper`＋設定鍵 `wall.wallpaper`＋`MainWindow.ApplyWallWallpaper`（鋪在 `MonitorArea` 背景、壞掉退回深色底）＋設定中心路徑欄與選擇／清除鈕＋三語。**範圍**：只套主視窗監看區（鏡像牆與每螢幕各一張留待實際需求） | — |
 | F | ~~**軌跡巡航（PTZ 連續移動路徑）**~~ ✅ 2026-12-21（§26） | 已補：`PatrolMove`＋`PatrolStep.Move`、`PatrolActionKind.Move`、`IPtzExecutor.ContinuousMoveAsync`（ONVIF ContinuousMove＋`finally` Stop）、`patrol_steps` 加 `pan`/`tilt`/`zoom`（無條件補欄）、巡航視窗「連續移動」步驟、`Rules.SupportHint` 三語與 §11.2 改列已支援（註明需攝影機支援） | 實機驗證 D-9（清單 §12） |
 | G | ~~**事件規則 DO 跟隨對非運動事件的語意**~~ ✅ 2026-12-19（§25） | 決策＝以規則的自動復歸（ResetTime）秒數當結束點：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動事件分支，沒設自動復歸則不驅動；三語提示改寫 | — |
@@ -367,7 +369,7 @@
 | S | ~~**回放 ±30 秒步進**（§8 列 H）~~ ✅ 2026-12-22（§32） | 已補（預設不變、opt-in）：`playback.step_seconds` → 方向鍵步進；Ctrl ±60／Shift ±600 固定 | — |
 | T | **M5 磁碟格式對齊**（§8 列 I） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
 | U | **遠端回放快取**（§8 列 J） | 沒有現場量測證據說 manifest 重抓是瓶頸 | 先量測 |
-| V | ~~**桌面遠端節點回放**（§8 列 D，§2 列 6）~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`（HTTP 列段＋片段下載快取）＋`remote.playback.enabled`／`base_url`／`api_key`＋設定中心卡片。已知限制：列段仍同步等（UI 短暫卡住）、快取不自動清 | 實機驗證（需另一台 HeliVMS WebApi） |
+| V | ~~**桌面遠端節點回放**（§8 列 D，§2 列 6）~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`（HTTP 列段＋片段下載快取）＋`remote.playback.enabled`／`base_url`／`api_key`＋設定中心卡片。§64 已將列段與開流改非同步；快取不自動清 | 實機驗證（需另一台 HeliVMS WebApi） |
 | W | ~~**Windows 服務（`HeliVMS.Agent`）端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已補：`EventDetectionPlan`（只挑 Event 模式、啟用、有串流位址的頻道；次流優先）＋`DetectionWorker`（`RtspClient` 320 寬 4fps → `MotionEventEngine` → `alarm_events` → `RegisterEvent` 開錄）＋`Program.cs` 註冊；`ARCHITECTURE` §3.4.1 已改寫。範圍：移動偵測（AI 事件仍只在桌面跑） | 實機驗證（服務模式＋Event 模式頻道，需現場） |
 
 ### 9.2 需硬體／現場（同 §8.2，另加 D-9）
