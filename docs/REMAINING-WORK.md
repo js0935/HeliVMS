@@ -38,7 +38,7 @@
 - **2026-12-25 0-5／B4 結案（§75／§9.20）**：`QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp` 只有監看視窗／版面 UI，不是預覽解析器；QCV8001 live 的 FRAM 解析與激活條件在 `QC_IPCAM_Aver.dll` 的 `QC_DVR_Aver`／`dvrProxy_live`（`readQCV8001frame`／`GetLive`、`StartStream` 位圖閘門）。不改產品碼。
 - **2026-12-25 0-1 自主前推（§76／§9.21）**：解析 `Crash.dmp` 證實 `Stop NVR 3: Player Crash` 是 `QC_Playback.exe` 的 access violation（`0xc0000005`，`kernel32+0x65c25` 寫野指標 `0xb88db0e368`），不是 OOM；另從 playback log 量到 QCC 對掛住的 READFILE 約 5.5 秒關線重試的樣本（與 2026-12-14 08:59 30 秒成功樣本情境不同，維持 30 秒預設）。新增 `scripts/qcc-crash-dump-summary.py`；並修正 `TryHoldForLiveEdge`／pacing 等待的 FIN 偵測（原本只看 `DataAvailable`，對端關線會等到 30 秒；新增測試 `掛著等內容時對端關閉會立刻結束而不是等滿上限`，突變驗證過）。仍需操作員重現定格／目視與同一時段 QCC 日誌。
 - **2026-12-25 0-3 自主探測（§77）**：由 index.db 查到 ch115（60.249.37.202）、ch119（220.130.205.226）、ch126（61.220.52.50）；本機 TCP 80／554 對 115／119 全逾時，126 兩埠可連、未認證 RTSP `DESCRIBE` 回 `401 Unauthorized`（不是 503）。115／119 仍需現場查電源／網路，126 需現場帳密重測；不改程式。
-- **2026-12-25 遠端片段快取自動清理（§78）**：`RemotePlaybackSource.OpenAsync` 下一次開流時清掉超過 7 天未使用的 `.mp4` 與超過 1 小時的 `.mp4.part`（best-effort，不影響播放）；新增測試並突變驗證（`CacheMaxAge` 改 30 天 → 紅）。不改 2-5 效能快取決策。
+- **2026-12-25 遠端片段快取自動清理（§78）**：`RemotePlaybackSource.OpenAsync` 下一次開流時清掉超過 7 天未使用的 `.mp4` 與超過 1 小時的 `.mp4.part`（best-effort，保留這次要用的片段，不影響播放）；新增測試並突變驗證（`CacheMaxAge` 改 30 天 → 紅）。不改 2-5 效能快取決策。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 

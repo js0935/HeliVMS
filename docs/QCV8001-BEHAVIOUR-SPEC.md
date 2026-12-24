@@ -2453,11 +2453,11 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 78.2 設計
 
-- `RemotePlaybackSource` 新增 `CacheMaxAge = 7 天`、`PartialMaxAge = 1 小時`；`OpenAsync` 在建立快取目錄後呼叫 `PruneCache()`（best-effort）：刪除 `.mp4` 超過 7 天、`.mp4.part` 超過 1 小時的檔案；正在播放／解碼或權限不足刪不掉時略過，清理失敗不影響開流。
+- `RemotePlaybackSource` 新增 `CacheMaxAge = 7 天`、`PartialMaxAge = 1 小時`；`OpenAsync` 在建立快取目錄後呼叫 `PruneCache(keepPath: cached)`（best-effort）：刪除 `.mp4` 超過 7 天、`.mp4.part` 超過 1 小時的檔案，但**保留這次要用的片段（即使超過 7 天）**，避免遠端離線時把唯一可播的快取先刪掉；正在播放／解碼或權限不足刪不掉時略過，清理失敗不影響開流。
 - 只處理快取根目錄下符合 `.mp4`／`.mp4.part` 的檔案，不動其他檔案；更新類別註解與 `REMAINING-WORK.md`／`QCV8001-BEHAVIOUR-SPEC.md` 的已知限制文字。
 
 ### 78.3 守門
 
 | 保證 | 依據 |
 |---|---|
-| 超過 7 天的片段與超過 1 小時的 `.part` 在下一次開流時清除，新檔保留且快取命中不重新下載 | `RemotePlaybackSourceTests.開流時清除超過七天的片段與超過一小時的殘檔`；突變：`CacheMaxAge` 改成 30 天 → 測試紅（已還原）；`HeliVMS.Shared.Tests` 758/758 綠 |
+| 超過 7 天的片段與超過 1 小時的 `.part` 在下一次開流時清除，新檔與這次要用的舊片段保留且快取命中不重新下載 | `RemotePlaybackSourceTests.開流時清除超過七天的片段與超過一小時的殘檔`；突變：`CacheMaxAge` 改成 30 天 → 測試紅（已還原）；`HeliVMS.Shared.Tests` 758/758 綠 |
