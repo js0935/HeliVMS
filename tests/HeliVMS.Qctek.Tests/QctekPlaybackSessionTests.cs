@@ -977,6 +977,71 @@ public sealed class QctekPlaybackSessionTests
     }
 
     [Fact]
+    public async Task 掛著等內容時對端關閉會立刻結束而不是等滿上限()
+    {
+        // QCC 在 READFILE 掛住時可能直接關線（不送任何命令位元組）。TryHoldForLiveEdge
+        // 以 network.DataAvailable 輪詢命令；但 FIN 不帶資料位元組時 DataAvailable 可能
+        // 一直是 false（QctekLiveSession 有同一個註解），若只靠它會等到 liveEdgeHoldMs
+        //（30 秒）才發現對端已關。實測 2026-12-17 14:05–14:07 的 playback log 有 QCC 在
+        // 掛住約 5.5 秒後關線的樣本，這裡釘住「關線要立刻被看到」。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+        try
+        {
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60,
+                FrameTimes: [0.0, 1.0], KeyframeTimes: [0.0]);
+            var lines = new ConcurrentQueue<string>();
+            var context = new PlaybackContext
+            {
+                Segments = [opened],
+                CoverLookup = (_, _) => opened,
+                SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2)),
+            };
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                using var client = new TcpClient();
+                var connecting = client.ConnectAsync(
+                    IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+                using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+                await connecting;
+
+                var run = Task.Run(() => QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), opened, context, lines.Enqueue,
+                    seekBaseUtc: Start, liveEdgeHoldMs: 30_000, clock: () => Start,
+                    pacing: NoWaitPlaybackPacing.Create()));
+
+                var wire = client.GetStream();
+                await SendSeekFileAsync(wire, 10_000, timeout.Token);
+                await SendReadFileAsync(wire, timeout.Token);
+                var entered = DateTime.UtcNow;
+                while (!lines.Any(l => l.Contains("掛著這個 READFILE", StringComparison.Ordinal)))
+                {
+                    if (DateTime.UtcNow - entered > TimeSpan.FromSeconds(5))
+                        throw new TimeoutException("伺服器沒有進入等待狀態：" + string.Join(" | ", lines));
+                    await Task.Delay(50, timeout.Token);
+                }
+
+                client.Close();
+                await run.WaitAsync(TimeSpan.FromSeconds(3), timeout.Token);
+            }
+            finally
+            {
+                listener.Stop();
+            }
+
+            Assert.Contains(lines, l => l.Contains("對端關閉", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task 等待到期時仍會再探測一次而不是直接放棄()
     {
         // 實測（2026-12-14 04:18 本機 5171）：攝影機04 在 17.5 秒那一次探測還差 2 秒才追上落點，
