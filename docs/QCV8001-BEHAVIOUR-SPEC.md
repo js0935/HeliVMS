@@ -2425,3 +2425,21 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | Crash.dmp 可在無 WinDbg 環境摘要出例外、模組與堆疊 | `python scripts/qcc-crash-dump-summary.py C:\QCTek\QCC\log\Crash.dmp` 實跑輸出（0xc0000005、`QC_Playback.exe`、`kernel32.dll+0x65c25`、fault `0xb88db0e368`、stack 命中）；`HeliVMS.Qctek.Tests` 434/434、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1090/1090 綠 |
 | 等待上限不因單一 5.5 秒樣本被縮短 | 既有 `QctekPlaybackSessionTests.等待上限蓋得住實測的內容落後加上一個GOP`（`LiveEdgeHoldDefaultMs >= 30_000`）仍綠；本輪未改常數 |
 | 掛著等內容時對端關閉會立刻結束而不是等滿上限 | `QctekPlaybackSessionTests.掛著等內容時對端關閉會立刻結束而不是等滿上限`（3 秒內結束）；突變：`HasPendingCommandOrEof` 只留 `DataAvailable` → 新測試紅（已還原）；`HeliVMS.Qctek.Tests` 434/434 綠 |
+
+## 77. 0-3 相機 115／119／126 自主網路探測（事實→設計→守門，2026-12-25）
+
+### 77.1 事實
+
+- 由 `C:\HeliVMSData\index.db` 查得三個頻道的 RTSP 來源：ch115 攝影機01 `60.249.37.202:554/live1s1.sdp`（VIVOTEK IP9164-HT）、ch119 攝影機05 `220.130.205.226:554/media/stream.sdp?profile=Profile100`（VIVOTEK SD9368-EHL）、ch126 攝影機11 `61.220.52.50:554/live.sdp`。
+- 2026-12-25 由本機做 TCP 連線探測（5 秒逾時）：`60.249.37.202` 與 `220.130.205.226` 的 TCP 80／554 都逾時；`61.220.52.50` 的 TCP 80／554 都在 0.03–0.05 秒內連上。
+- 對 `61.220.52.50:554` 送未認證 `DESCRIBE rtsp://61.220.52.50:554/live.sdp RTSP/1.0` 回 `RTSP/1.0 401 Unauthorized`，不是先前紀錄的 `503`／`Invalid data`。401 代表 RTSP 服務有回應、只是未帶帳密；先前的 503 可能是帶認證後／特定 stream 或當時網路的行為，仍需現場以攝影機帳密重測。
+
+### 77.2 設計
+
+- 不改程式、不改設定。只把本輪可自主取得的三台連線現況寫回 `docs/REMAINING-WORK.md` §3／§5（0-3 仍待現場）：115／119 需現場查電源／網路（本機到 80／554 全逾時）；126 目前 TCP 可通、未認證回 401，需現場帳密做 `DESCRIBE`／解碼確認。
+
+### 77.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 不再把「126 完全不通」與「115／119 逾時」混為一談 | 本輪 TCP 80／554 與未認證 RTSP DESCRIBE 實測（115／119 逾時；126 連上並回 401）；文件修正（無程式變更），既有 Qctek／Recording 測試不受影響 |
