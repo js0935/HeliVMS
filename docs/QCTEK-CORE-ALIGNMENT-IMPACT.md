@@ -39,7 +39,7 @@ HeliVMS，而是 QCC 自己的「回報警報到 CMS」設定指到 `127.0.0.1:5
 | `GET_IOCONFIG` | 409 | 支援 | 回 280 bytes 全零 |
 | `GET_LIVE_START` | 36 | 支援 | 全部是控制通道（QCC 端 `cfg=1`） |
 | `CHECK_SERVER_VERSION` | 15 | 支援 | 回 `QCV8001` |
-| `SEARCH_EVENT` | 2 | **未支援** | 二進位框（與 `GET_AUTH_USER` 同族） |
+| `SEARCH_EVENT` | 2 | 支援（`4f77874`） | 二進位框（與 `GET_AUTH_USER` 同族）；回總數＋分頁 `NEXT`/`PREV` |
 
 另外三條是 QCC 自己那一側的流量。線路上確實會到我們這裡，但**不需要（也不該）
 補回應**：
@@ -50,12 +50,12 @@ HeliVMS，而是 QCC 自己的「回報警報到 CMS」設定指到 `127.0.0.1:5
 | `ALARM_ISALIVE` | 386 | 同族的存活回報（我方回 `ALIVE`，無害） |
 | `ALARM_REQUEST` | 16 | 同族的警報回報（我方回 `OK 0 1`，無害） |
 
-也就是說，**QCC 實際會碰的管理介面只有 6 個命令**，其中 5 個已經可用。
-真機 QCV8001 安裝目錄有 289 個 exe/dll、110 個 `GET_/SET_/ALARM_/PTZ_/IO_` 類命令名，
-但 QCC 只用得到上面那 6 個。
+也就是說，**QCC 實際會碰的管理介面只有 6 個命令**，而這 6 個現在全部都已可用
+（`SEARCH_EVENT` 已於 `4f77874` 補齊）。真機 QCV8001 安裝目錄有 289 個 exe/dll、
+110 個 `GET_/SET_/ALARM_/PTZ_/IO_` 類命令名，但 QCC 只用得到上面那 6 個。
 
-這個數字直接決定了「重寫核心」的成本效益：**要對齊的是 1 個命令 + 少數協定區塊，
-不是一整套產品。**
+這個數字直接決定了「重寫核心」的成本效益：**要對齊的是這 6 個命令與少數協定區塊
+（皆已補齊），不是一整套產品。**
 
 ---
 
@@ -63,8 +63,8 @@ HeliVMS，而是 QCC 自己的「回報警報到 CMS」設定指到 `127.0.0.1:5
 
 | 層 | 內容 | 要不要一致 | 現在的狀態 |
 |---|---|---|---|
-| A. 線路契約 | NEMO 命令、payload 版型、框法、狀態碼、時序、FRAM、回放 proxy、alarm、HTTP 端點 | **要** | 6 個管理命令中 5 個完成（`SEARCH_EVENT` 未做）；QCC 自己的心跳／警報回報 3 條**不需回應** |
-| B. 裝置模型 | 36 通道視圖、能力位元、名稱、IO 端子、`GET_AUTH_USER` 位移 20 = 36、設定檔版型 | **要，但只在「回應內容」層** | 部分（36 已寫死、通道數仍回 7） |
+| A. 線路契約 | NEMO 命令、payload 版型、框法、狀態碼、時序、FRAM、回放 proxy、alarm、HTTP 端點 | **要** | 6 個管理命令全部完成（`SEARCH_EVENT` 於 `4f77874` 補齊）；QCC 自己的心跳／警報回報 3 條**不需回應**（`ALARM_HELLO` 回 0 bytes） |
+| B. 裝置模型 | 36 通道視圖、能力位元、名稱、IO 端子、`GET_AUTH_USER` 位移 20 = 36、設定檔版型 | **要，但只在「回應內容」層** | 已對齊：`GET_AUTH_USER` 位移 20 固定回 36（`AuthUser(36)`）；`GET_CONFIG_QCTEK` 依實際頻道數回 `0x18 + n×0x120`（`Config(context.ChannelNames)`），與真機固定 36 通道清單不同、如實以實際頻道為準；`SET_CONFIG_QCTEK` 真機未使用（P3 作廢） |
 | C. 產品核心 | RTSP 拉流、分段錄影、索引、保留策略、桌面 UI、資料庫 | **不要** | QCC 看不到 |
 
 判斷依據：QCC 只能透過 A 看見 B，**永遠看不到 C**。C 的任何改動對 QCC 的
@@ -101,10 +101,10 @@ Recording 339 + Alarms 331 + Media 98 ≈ 2,646）**，而其中對 QCC 有可�
 |---|---|---|---|---|
 | P0 | **QCC 端沒有把頻道放進格位** → 顯示通道 `Connect! 1` 從未建立 | **就是「連線但沒畫面」** | 不需要改程式；QCC 操作 + 確認 | `20261109.err` 出現 `Connect! 1`、`GET_LIVE_START cfg=0`；我方送出可解碼 Annex-B。**注意：11/09 之後的觀測被 QCC 每 66 秒自我重啟汙染（機器記憶體壓力，見 §4 註）** |
 | ~~P1~~ | ~~`ALARM_HELLO` 未回應~~ → **已釐清：本來就不該回應，不是缺口** | 無（把心跳當缺口去補，反而會讓客戶端錯位一格） | `QctekCommandHandler.IsSilentHeartbeat`＋`NemoSessionLoop` 只記第一次 | 心跳不再被記成「未知命令」，也不再擠掉 512 KB 診斷日誌（2026-11-10 完成，134 綠） |
-| P2 | `SEARCH_EVENT`（二進位框）未回應 | QCC 事件搜尋頁空白 | `QctekCommandHandler` + 新 payload | QCC 事件頁列出既有事件 |
-| P3 | 裝置模型：通道數回 7（真機 36）、`SET_CONFIG_QCTEK` 未實作 | QCC 設定頁可能顯示不完整；從 QCC 改設定會遺失 | `QctekPayloads` + `DeviceContext` | QCC 設定頁可讀可存且不報錯 |
-| P4 | 回放真機驗證：`OPENFILE` 參數語意、`SEEKFILE` 秒數、ffmpeg 少了 `-re` | 回放可能全速灌幀或跳錯位置 | `QctekPlayback*` | QCC 回放 1× 正常、拖動時間軸可跳 |
-| P5 | 選配：音訊、PTZ、`QCBackupSystem.bin`、`QCUserList.bin`、`QCAmList.bin` | 對應功能在 QCC 不可用 | `HeliVMS.Qctek` + `WebApi` | 逐項手動驗收 |
+| ~~P2~~ | ~~`SEARCH_EVENT`（二進位框）未回應~~ → **已完成（`4f77874`，真機驗證 `5055d2e`）** | QCC 事件搜尋頁空白 | `QctekCommandHandler`＋`QctekEventPayloads`／`QctekEventSearchRequest`（回總數、`NEXT`／`PREV` 分頁） | QCC 事件頁列出既有事件並可翻頁 |
+| ~~P3~~ | ~~裝置模型：通道數回 7（真機 36）、`SET_CONFIG_QCTEK` 未實作~~ → **已作廢**（黃金抓包證明真機未送 `SET_CONFIG_QCTEK`；`GET_CONFIG_QCTEK` 已依實際頻道數動態回傳，`GET_AUTH_USER` 固定 36） | QCC 設定頁可能顯示不完整；從 QCC 改設定會遺失 | 不需實作 | — |
+| ~~P4~~ | ~~回放真機驗證：`OPENFILE` 參數語意、`SEEKFILE` 秒數、ffmpeg 少了 `-re`~~ → **已完成（`6bf0e63`）** | 回放可能全速灌幀或跳錯位置 | `QctekPlayback*`（`-re`、mp4→Annex-B、關鍵影格錨定、段長與時間戳） | QCC 回放 1× 正常、拖動時間軸可跳 |
+| ~~P5~~ | ~~選配：音訊、PTZ、`QCBackupSystem.bin`、`QCUserList.bin`、`QCCamList.bin`~~ → **已完成**（`36146e9` RMCL／RMUL、`bef3982` PTZ、`5540e56` 帳號寫入、`73c7601`／`12f3fe6` live 音訊；`QCAmList.bin` 為誤寫，見上方勘誤） | 對應功能在 QCC 不可用 | `HeliVMS.Qctek` + `WebApi` | 逐項手動驗收 |
 
 > P0 的證據：QC_Live 主視窗停在 `(-64000,-64000)`、所有頁面視窗
 > `IsWindowVisible = False`、日誌每 30–40 秒一行 `Hide Monitor 16`。
@@ -130,6 +130,8 @@ Recording 339 + Alarms 331 + Media 98 ≈ 2,646）**，而其中對 QCC 有可�
 | P3–P4（裝置模型 + 回放驗證） | 3–5 人日 | 中（payload 版型要靠抓包比對） | 能（回放、設定頁） |
 | 核心重寫（Recording/Storage/App 對齊 QCV8001） | 20–40 人日 | **高**：2,600+ 測試、現場錄影/回放行為、`AGENTS.md` 的整串 landmine | **不能**（QCC 看不到） |
 
+> 上表是決策當下的估值；實際結果見上方「現況更新 2026-11-20」：P2／P4／P5 已完成，P3 作廢。
+
 ---
 
 ## 6. 不可跨越的界線
@@ -141,14 +143,16 @@ Recording 339 + Alarms 331 + Media 98 ≈ 2,646）**，而其中對 QCC 有可�
 
 ---
 
-## 7. 建議
+## 7. 建議（2026-11-20 更新為現況）
 
 把「跟 QCV8001 一致」的範圍定義成 **A 層（線路契約）+ B 層（回應內容）**，
 C 層（核心）不動：
 
-1. 先做 P0（打通顯示通道）——這是唯一擋住「有畫面」的事，且與核心無關。
-2. 再做 P2（`SEARCH_EVENT`），把 QCC 的事件搜尋頁補起來。原 P1（`ALARM_HELLO`）
-   已釐清為「真機也不回應的心跳」，程式已改成一條都不回、日誌只記第一次。
-3. 最後做 P3/P4，用黃金抓包逐欄位對齊裝置模型與回放語意。
-4. 只有在某項功能「QCC 真的看得到、而我們的資料模型表達不了」時，才動核心；
+1. P0（打通顯示通道）：伺服器端已由模擬客戶端端到端證明，剩下把頻道放上 QCC 監看牆是操作員端動作。
+2. P1（`ALARM_HELLO`）已釐清為「真機也不回應的心跳」，程式已改成一條都不回、日誌只記第一次。
+3. P2（`SEARCH_EVENT`）已完成（`4f77874`，真機驗證 `5055d2e`），QCC 事件搜尋頁可列出與分頁。
+4. P3 已由黃金抓包否證而作廢（真機不送 `SET_CONFIG_QCTEK`）。
+5. P4 遠端回放（`6bf0e63`）與 P5（RMCL／RMUL 清單 `36146e9`、PTZ `bef3982`、帳號寫入 `5540e56`、
+   live 音訊 `73c7601`／`12f3fe6`）皆已完成。
+6. 只有在某項功能「QCC 真的看得到、而我們的資料模型表達不了」時，才動核心；
    目前清單裡沒有這種項目。
