@@ -2478,3 +2478,22 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | M5 有可追溯的範圍／測試量／人日估價，且不會被誤認為已施工 | `docs/STORAGE-ALIGNMENT.md` §6、`REMAINING-WORK.md` I／T 列；純文件修正（無程式變更），既有 Storage／Recording 測試不受影響 |
+
+## 80. 回放視窗關閉釋放遠端來源 HttpClient（事實→設計→守門，2026-12-25）
+
+### 80.1 事實
+
+- `PlaybackWindow.CreateDefaultSource` 在啟用遠端節點時每次 `new RemotePlaybackSource(...)`，而 `RemotePlaybackSource` 建構式會 `new HttpClient()`；`PlaybackWindow.OnClosing` 原本只收播放 session／音訊，沒有釋放來源，重複開關遠端回放視窗會留下 HttpClient／socket 直到 GC。
+- `RemotePlaybackSource` 原本沒有實作 `IDisposable`。
+
+### 80.2 設計
+
+- `RemotePlaybackSource` 實作 `IDisposable`，`Dispose()` 呼叫 `_http.Dispose()`（可重複呼叫）。
+- `PlaybackWindow.OnClosing` 在清理音訊後，若 `_source is IDisposable` 就 `Dispose()`；本機來源與測試注入的非 `IDisposable` 來源不受影響。
+
+### 80.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 遠端來源可被釋放且可重複呼叫 | `RemotePlaybackSourceTests.遠端來源實作IDisposable以釋放HttpClient`；突變：移除 `IDisposable` → 紅（已還原） |
+| 回放視窗關閉時會釋放來源 | `RemotePlaybackContractTests.回放視窗關閉時釋放遠端來源`；突變：移除 OnClosing 的 dispose 區塊 → 紅（已還原）；`HeliVMS.Shared.Tests` 759/759、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1091/1091 綠 |

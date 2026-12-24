@@ -40,6 +40,7 @@
 - **2026-12-25 0-3 自主探測（§77）**：由 index.db 查到 ch115（60.249.37.202）、ch119（220.130.205.226）、ch126（61.220.52.50）；本機 TCP 80／554 對 115／119 全逾時，126 兩埠可連、未認證 RTSP `DESCRIBE` 回 `401 Unauthorized`；再以 `index.db` 既有 DPAPI 帳密跑 `ffprobe` 成功（exit 0，h264 1920×1080＋pcm_mulaw），126 不再是故障候選。115／119 仍需現場查電源／網路；不改程式。
 - **2026-12-25 遠端片段快取自動清理（§78）**：`RemotePlaybackSource.OpenAsync` 下一次開流時清掉超過 7 天未使用的 `.mp4` 與超過 1 小時的 `.mp4.part`（best-effort，保留這次要用的片段，不影響播放）；新增測試並突變驗證（`CacheMaxAge` 改 30 天 → 紅）。不改 2-5 效能快取決策。
 - **2026-12-25 M5 磁碟格式對齊單獨估價（§79）**：`STORAGE-ALIGNMENT.md` §6 完成估價（23 個 src 檔、46 個測試檔、1,948 測試屬性；A 只改目錄 9–14 人日、B 加 `.idx` 14–22 人日）；依 §4 決策暫不施工，未來舊 QCTek 錄影碟改做唯讀匯入器。不改程式碼。
+- **2026-12-25 回放視窗釋放遠端來源（§80）**：`RemotePlaybackSource` 實作 `IDisposable`（`Dispose()` 釋放 `HttpClient`），`PlaybackWindow.OnClosing` 關窗時釋放來源；新增兩條測試並突變驗證（`HeliVMS.Shared.Tests` 759/759、`HeliVMS.App.Tests` 1091/1091）。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 
@@ -345,7 +346,7 @@
 | 4-4 | ~~**E：多螢幕桌布**~~ ✅ 2026-12-19（§24） | 已做：`WallWallpaper`＋`wall.wallpaper`＋設定中心入口＋`ApplyWallWallpaper`；`WallWallpaperTests` 3 條、`WallWallpaperContractTests` 3 條（突變驗證過）。範圍限主視窗監看區 | — | 已完成 |
 | 4-5 | ~~**G：事件規則 DO 跟隨非運動事件語意**~~ ✅ 2026-12-19（§25） | 已做（決策＝自動復歸秒數當結束點）：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動分支＋三語提示；`非運動事件的跟隨以自動復歸秒數結束`、`非運動事件的跟隨以自動復歸秒數驅動`（突變驗證過） | — | 已完成 |
 | 4-6 | ~~**F：軌跡巡航（PTZ 連續路徑）**~~ ✅ 2026-12-21（§26） | 已做：`PatrolMove`／`PatrolStep.Move`／`PatrolActionKind.Move`／`IPtzExecutor.ContinuousMoveAsync`＋儲存三軸＋巡航視窗「連續移動」＋三語；`PatrolMoveTests` 4 條、`PatrolRepositoryTests` 2 條、`PatrolMoveContractTests` 4 條（突變驗證過）。實機列 D-9 | — | 已完成（實機驗證列 D-9） |
-| — | H（±30 秒，§32 已補）、J（遠端快取）、I（M5 磁碟格式） | 先量／另估，**不排進本批** | — | — |
+| — | H（±30 秒，§32 已補）、J（遠端快取）、I（M5 磁碟格式） | J 先量；I 已估 §79，**不排進本批** | — | — |
 
 ### 8.5 現場批（與第 4 批並行，不佔施工順序）
 
@@ -398,7 +399,7 @@
 | 5-4 | ~~**S：回放 ±30 秒步進**~~ ✅ 2026-12-22（§32） | 已做（預設 10 不變、opt-in 可選 30）：`PlaybackSeekSteps`＋`playback.step_seconds`＋設定中心「回放」卡片；`PlaybackSeekStepsTests` 2 條、`PlaybackSeekStepContractTests` 3 條（突變驗證過） | — | 已完成 |
 | 5-5 | ~~**W：Windows 服務端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已做：`EventDetectionPlan`（純函式挑頻道）＋`DetectionWorker`（次流 320 寬 4fps → `MotionEventEngine` → `RegisterEvent`）＋`Program.cs` 註冊；`EventDetectionPlanTests` 3 條、`AgentDetectionContractTests` 3 條（突變驗證過）。範圍限移動偵測（AI 事件仍只在桌面） | 中 | 已完成（實機驗證待現場） |
 | 5-6 | ~~**V：桌面遠端節點回放**~~ ✅ 2026-12-21（§30） | 已做：`RemotePlaybackSource`／`RemotePlaybackSettings`／`CreateDefaultSource`／設定中心卡片；`RemotePlaybackSourceTests` 3 條、`RemotePlaybackSettingsTests` 3 條、`RemotePlaybackContractTests` 3 條（突變驗證過） | — | 已完成（實機驗證需另一台 HeliVMS） |
-| — | T（M5 磁碟格式）、U（遠端快取）、V（桌面遠端節點回放） | 另估／先量／需產品決策，**不排進本批** | — | — |
+| — | T（M5 磁碟格式）、U（遠端快取）、V（桌面遠端節點回放） | T 已估 §79；U 先量；V 需產品決策，**不排進本批** | — | — |
 
 ### 9.4 現場批（與第 5 批並行，不佔施工順序）
 
@@ -448,6 +449,6 @@
 ### 10.3 仍然不列進本批（需硬體／現場／決策）
 
 - §8.2／§9.2：GPU 管線、QCC A1／A4、D-1～D-11 現場驗證、攝影機查修、`192.168.1.153` 換版、真機 CLIP／ONNX。
-- §8.3／§2：M5 磁碟格式（另估）、遠端回放快取（先量）、TLS／TURN／.NET i18n（刻意暫緩）、
+- §8.3／§2：M5 磁碟格式（已估 §79）、遠端回放快取（先量）、TLS／TURN／.NET i18n（刻意暫緩）、
   QCV8001 專有且無資料源項目（KBRO／Program／Alarm Button／NetCGI／Keyword／VisionAI／CamWin／
   FTP／LED／SOP 腳本語言／事件型別補滿 23 種）、行動端 App／雲端／GPS／廠牌專有 API。
