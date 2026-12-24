@@ -1364,7 +1364,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
   - 已知未涵蓋：WPF 桌面程式與 .NET 層訊息仍是硬編繁中，M243 只處理 Web。
 - **即時串流已落地（M244，WebRTC／WHEP）**：`POST /api/stream/{channelId}/whep` 收 `application/sdp` offer、回 `201`＋`application/sdp` answer 與 `Location`；`DELETE /api/stream/whep/{sessionId}` 冪等關閉；`GET /api/stream/{channelId}/whep` 回發佈狀態與觀看人數。
   - **技術選型**：SIPSorcery `10.0.16`（BSD-3-Clause、純託管、`net10.0`）。Pion（原生 AOT 限制）與 Optical Tone UWP `WebRTC` 都排除；SIPSorcery 的授權與本 repo 的 MIT 相容，且是唯一能真正跑在 .NET 10 上的選擇。
-  - **管線**：每通道一個 ffmpeg（RTSP → H.264 baseline PT 96、1 秒 GOP、`-g 1 -keyint_min 1 -sc_threshold 0 -tune zerolatency -an`）→ loopback UDP RTP（**不加密，因為只在同一台主機的 loopback 上**）→ `RtpHeader` 純函式解析出 payload → SIPSorcery `SendRtpRaw` 原封不動轉給每個觀看者（**不解碼**，成本隨人數線性但每位都很便宜）。瀏覽器端 DTLS-SRTP。
+  - **管線**：每通道一個 ffmpeg（RTSP → H.264 baseline PT 96、1 秒 GOP、`-g 30 -keyint_min 30 -sc_threshold 0 -tune zerolatency -an`；頻道有音軌時再加第二個輸出 `-map 0:a:0 -vn -c:a libopus -b:a 64k -application lowdelay -frame_duration 20 -ar 48000 -ac 2 -f rtp -payload_type 97`，且先以 `AudioPresenceProbe` 確認有音軌）→ loopback UDP RTP（**不加密，因為只在同一台主機的 loopback 上**）→ `RtpHeader` 純函式解析出 payload → SIPSorcery `SendRtpRaw` 原封不動轉給每個觀看者（**不解碼**，成本隨人數線性但每位都很便宜）。瀏覽器端 DTLS-SRTP。
   - **為什麼不解碼**：解 H.264 再重編會讓 CPU 隨人數平方成長，還要處理 SPS/PPS 與編號丟失。直接把 ffmpeg 產生的 payload 餵給 SRTP 層，編碼器只跑一次。
   - **就緒保證**：`ChannelRuntime.EnsurePublisherAsync` 會等到**真的收到第一個 RTP 封包**才回應。少了這一步，瀏覽器會拿到一個看起來成功、卻永遠沒有畫面的連線，而且沒有任何錯誤可查。
   - **短 GOP 的原因**：SIPSorcery 的 answer 只可靠地廣告 `a=rtcp-fb:96 transport-cc`，瀏覽器不會送 PLI，所以不能用 RTCP 要求關鍵幀。1 秒 GOP 是讓「丢包造成的花屏」最多只持續 1 秒的替代方案。
@@ -1372,9 +1372,9 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
   - **授權**：`/api/stream` → `LicenseFeatures.Remote`，順帶補上 M239 HLS 回放原本漏掉的閘門；金鑰仍只認 `Authorization` 標頭（WHEP 是普通 POST，不是 WebSocket 升級，`?key=` 會進 access log）。
   - **SPA**：`src/HeliVMS.Web/live.js` 用原生 `RTCPeerConnection` ＋兩次 fetch，**不引入任何 WHEP 播放器函式庫**，延續 M239/M243「零外部 JS 相依」的原則。伺服器不做 trickle ICE（無 `PATCH` 端點），所以客戶端必須自己等 `iceGatheringState === 'complete'` 才送 offer。
   - **NAT 穿透**：`HELIVMS_WHEP_TURN`（`url[;user;cred]`，可另給 `TURN_USERNAME`／`TURN_CREDENTIAL`，支援 TURN REST 動態密碼）讓瀏覽器取得 relay 候選，解決對稱 NAT；`HELIVMS_WHEP_PUBLIC_HOST`（**必須是 IP**）與 `PUBLIC_PORT` 則由 `IceCandidateRewriter` 把 answer 裡的 host 候選換成 1:1 NAT 背後的對外位址，srflx／relay 候選不動。M244 **不架設** TURN 伺服器，只負責能被指到。
-  - **已知限制**：不支援音軌、不支援 H.265；`PUBLIC_HOST` 只接受 IP（DNS 名稱在設定解析時就被拒並記錄）；沒有 TURN 也沒有 `PUBLIC_HOST` 時，對稱 NAT 的跨網段連線會失敗。
+  - **已知限制**：音訊僅支援 Opus（攝影機無音軌時只出畫面）、不支援 H.265；`PUBLIC_HOST` 只接受 IP（DNS 名稱在設定解析時就被拒並記錄）；沒有 TURN 也沒有 `PUBLIC_HOST` 時，對稱 NAT 的跨網段連線會失敗。
 - 安全：TLS + JWT；與桌面端共用資料庫與稽核（誰遠端看了什麼）——呼應 §11.5
-  - **現況**：已用 Bearer 金鑰（`ApiKeyAuthMiddleware`，非常時外 fail-closed、常時比較、每來源 429、WebSocket 僅 `?key=`）＋授權旗標閘門（`LicenseGateMiddleware`，403 帶 `feature`）；JWT／逐請求授權（檢閱者級別起跳）尚未做
+  - **現況**：已用 Bearer 金鑰（`ApiKeyAuthMiddleware`，非常時外 fail-closed、常時比較、每來源 429、WebSocket 僅 `?key=`）＋帳號工作階段（`POST /api/accounts/authenticate`，記憶體隨機 token、12 小時、可登出撤銷）＋角色閘門（`WebRbacMiddleware`：viewer 寫入回 403，例外為 POST 查詢與 WHEP 會話；API 金鑰不受角色限制）＋授權旗標閘門（`LicenseGateMiddleware`，403 帶 `feature`）；無 JWT（token 非簽章式，主機重啟即失效），逐請求授權已由角色閘門落地
 - 權限：遠程預設更嚴（檢閱者級別起跳）
 - 影響：新增 2 專案入目錄；里程碑 M4 之後並行
 
