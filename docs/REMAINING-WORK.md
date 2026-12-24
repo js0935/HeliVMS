@@ -36,6 +36,7 @@
 - **2026-12-24 已刪 `Tools/` 餘留引用與 `scripts/test-each.py` 陳舊清單修正（§73）**：`docs/ARCHITECTURE.md` §1／§2／§3／§14／§19／§20／§21 仍把已於 `d23b80a` 移除的 Tools／Decoder 當現役、`PLAYBACK-SOURCE-ABSTRACTION.md` 測試數停在 964/964；`scripts/test-each.py` 仍列已刪的 `HeliVMS.ExportVerify.Tests`／`HeliVMS.LicenseProducer.Tests`。改為現況並新增 `TestEachScriptListContractTests` 以 `HeliVMS.slnx` 守門（突變驗證過）。
 - **2026-12-24 剩餘工作表狀態註記校正（§74）**：§0 與 §5 仍把已於 2026-12-16 實機驗證的 2-2／2-3 寫成待操作員、§0 保留已淘汰的 `5-3` 編號、§8.1 與 §9.1 仍寫遠端回放列段同步等（§64 已非同步）。改為現況（純文件修正，行為碼不變）。
 - **2026-12-25 0-5／B4 結案（§75／§9.20）**：`QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp` 只有監看視窗／版面 UI，不是預覽解析器；QCV8001 live 的 FRAM 解析與激活條件在 `QC_IPCAM_Aver.dll` 的 `QC_DVR_Aver`／`dvrProxy_live`（`readQCV8001frame`／`GetLive`、`StartStream` 位圖閘門）。不改產品碼。
+- **2026-12-25 0-1 自主前推（§76／§9.21）**：解析 `Crash.dmp` 證實 `Stop NVR 3: Player Crash` 是 `QC_Playback.exe` 的 access violation（`0xc0000005`，`kernel32+0x65c25` 寫野指標 `0xb88db0e368`），不是 OOM；另從 playback log 量到 QCC 對掛住的 READFILE 約 5.5 秒關線重試的樣本（與 2026-12-14 08:59 30 秒成功樣本情境不同，維持 30 秒預設）。新增 `scripts/qcc-crash-dump-summary.py`。仍需操作員重現定格／目視與同一時段 QCC 日誌。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 
@@ -54,8 +55,8 @@
 | 7 | ~~**Web 後端 RBAC**~~ ✅ 2026-12-15 | 已修：`WebRbac`＋`WebRbacMiddleware` 依工作階段角色擋寫入（viewer 的 POST／PUT／PATCH／DELETE 回 403；唯讀查詢與 WHEP 會話例外；API 金鑰不受限），SPA 把 `forbidden` 換成「需要管理員權限」（見 §5「已完成」） | — | — |
 | 8 | ~~**Web 即時監看音軌**~~ ✅ 2026-12-15 | 已修：publisher 第二個 RTP 輸出（Opus／PT 97）、`AudioPresenceProbe` 先問有無音軌、`WhepPeer` 只對有 `m=audio` 的 offer 加音軌、SPA 音訊 transceiver 與「聲音」鈕（見 §5「已完成」）。2026-12-16 操作員實聽確認 | — | — |
 | 9 | **GPU 管線（解碼→縮放→合成→一次顯示）** | 只有 CPU 解碼＋硬解下載回系統記憶體；`d3d11va` 在縮小情境已量到 −52%～−62% | 真正的 GPU 紋理管線（NV12 → GPU 縮放／色轉 → 整面牆合成）未做 | 高（需 GPU 機器才量得到） |
-| 10 | **QCC 跳躍後定格（A1）** | `CLOSEFILE` 射後不理已定案並修好；跳躍後仍會出現 `L:75` slot lock，之後 QCC 停止送 `READFILE` 超過 100 秒 | 需 QCC 實機重現＋目視；目前 `QC_Live` 按播放會自身崩潰重啟（`20261214.err`：`Stop NVR 3: Player Crash`，非 OOM） | 中（外部行為） |
-| 11 | **QCC 讀取逾時（A4）** | 探針量到 34 秒；QCC 端還沒量到 | 需要同一時段兩邊的日誌與畫面 | 低 |
+| 10 | **QCC 跳躍後定格（A1）** | `CLOSEFILE` 射後不理已定案並修好；跳躍後仍會出現 `L:75` slot lock，之後 QCC 停止送 `READFILE` 超過 100 秒；2026-12-25 `Crash.dmp` 已判 `Player Crash` 非 OOM（崩潰的是 `QC_Playback.exe` 的 `0xc0000005`，見 §9.21） | 需 QCC 實機重現＋目視；仍需 QCC 端符號定位崩潰控制項與操作員重現跳躍定格 | 中（外部行為） |
+| 11 | **QCC 讀取逾時（A4）** | 探針量到 34 秒；QCC 端還沒量到；2026-12-17 14:05–14:07 playback log 另有 QCC 對掛住的 READFILE 約 5.5 秒關線重試樣本（12 次 5.25–6.02s），與 2026-12-14 08:59 的 30 秒成功樣本情境未對齊 | 需要同一時段兩邊的日誌與畫面（並釐清兩個樣本差異） | 低 |
 | 12 | ~~**QCC 多分割回放卡頓（十格同時回放）**~~ ✅ 2026-12-17 | 已修：QCC 十格同時回放由 2.8 幀/秒（每 10 秒卡 45 秒）→ 13.2 幀/秒、無停頓（OSD 0.88–0.90 倍速）。設定 `qctek.playback_max_height`（預設 288，0＝原畫質）把解碼成本搬回伺服器＋回放通道背景預讀，見 §5「已完成」 | 殘留：QCC 自己的迴圈上限約 13 幀/秒（十格），要 1.0 倍速得減格數或換更快的機器 | 低 |
 
 ---
@@ -118,7 +119,7 @@
 
 | 順序 | 項目 | 為什麼排這裡 | 需操作員 |
 |---|---|---|---|
-| 0-1 | QCC 實機重現 A1（確認 `QC_Live` 崩潰不是 OOM，且能穩定重現跳躍定格） | 沒有可重現的畫面，A1／A4 寫任何碼都是猜。**操作單：`docs/QCC-A1-REPRO-PLAYBOOK.md`**（要抄的版本／要記的時間／要交的日誌與封包／判準與判讀表） | 是 |
+| 0-1 | **部分自主完成（2026-12-25）**：QCC 實機重現 A1 | 已由 `Crash.dmp` 判非 OOM（`QC_Playback.exe` 的 `0xc0000005`，`kernel32+0x65c25` 寫野指標 `0xb88db0e368`）；playback log 量到 QCC 對掛住 READFILE 約 5.5 秒關線重試樣本。仍需操作員重現「按播放→跳躍→定格」與目視、同一時段 QCC 日誌／封包；**操作單：`docs/QCC-A1-REPRO-PLAYBOOK.md`**（§9 已先記可自主回答部分） | 是 |
 | 0-2 | **A2 決策：多路同步要「全體變慢但對齊」還是「各自貼 live edge」** | **已決策（2026-12-15）：A＝全體變慢但對齊**——母鐘落後時每一格一起等，畫面同步優先、可接受頓。解鎖 2-4（多路同步倒轉）與 2-5 的設計前提 | 已決 |
 | 0-3 | 相機 115／119／126 現場查修 | 三台故障相機會污染所有「錄影不穩」的量測結論 | 是 |
 | 0-4 | 設定中心／IO／地圖目視 | 前幾輪的 UI 重設計還沒有人看過實機 | 是 |
@@ -316,8 +317,8 @@
 | # | 項目 | 阻塞 |
 |---|---|---|
 | K | GPU 紋理管線（NV12 → GPU 縮放／色轉 → 整面牆合成） | 需 GPU 機器量測（`d3d11va` 已量到 −52%～−62%） |
-| L | QCC 跳躍後定格（A1） | 需 QCC 實機重現＋目視；`QC_Live` 自身會崩潰重啟 |
-| M | QCC 讀取逾時（A4，探針 34 秒） | 需同一時段兩邊日誌與畫面 |
+| L | QCC 跳躍後定格（A1） | 需 QCC 實機重現＋目視；已由 `Crash.dmp` 判非 OOM（崩潰的是 `QC_Playback.exe`，見 §9.21） |
+| M | QCC 讀取逾時（A4，探針 34 秒） | 需同一時段兩邊日誌與畫面；另有 5.5 秒關線樣本待對照（§9.21） |
 | N | 現場驗證 D-1～D-3、D-5～D-8 | 操作員目視（`docs/FIELD-VERIFICATION-CHECKLISTS.md` §4～§6、§8～§11） |
 | O | 攝影機 01／05／11 查修、`192.168.1.153` 換版 | 現場網路／人 |
 | P | 真機 CLIP／ONNX 模型與影片摘要推論 | 需硬體與資料集 |
@@ -378,8 +379,8 @@
 | # | 項目 | 阻塞 |
 |---|---|---|
 | K | GPU 紋理管線 | 需 GPU 機器量測 |
-| L | QCC 跳躍後定格（A1） | 需 QCC 實機重現＋目視 |
-| M | QCC 讀取逾時（A4） | 需同一時段兩邊日誌與畫面 |
+| L | QCC 跳躍後定格（A1） | 需 QCC 實機重現＋目視；Crash.dmp 已判非 OOM（§9.21） |
+| M | QCC 讀取逾時（A4） | 需同一時段兩邊日誌與畫面；5.5 秒樣本待對照（§9.21） |
 | N | 現場驗證 D-1～D-3、D-5～D-9 | 操作員目視（`docs/FIELD-VERIFICATION-CHECKLISTS.md` §4～§6、§8～§12） |
 | O | 攝影機 01／05／11 查修、`192.168.1.153` 換版 | 現場網路／人 |
 | P2 | 真機 CLIP／ONNX 模型與影片摘要推論 | 需硬體與資料集 |

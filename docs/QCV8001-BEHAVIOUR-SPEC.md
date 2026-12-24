@@ -2405,3 +2405,22 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 文件不再把 `nvr_live.cpp`／`remote_channel.cpp` 當成 QCC 預覽解析器；0-5 結案且不宣稱改過產品碼 | 文件修正（無程式變更）；`QCC-LIVE-DIAGNOSIS.md` §9.20 的 REA 位址／函式證據；既有 `QctekLiveSessionTests`（`QctekLiveSession` 推流契約）、`QctekLivePacketsTests`（FRAM 解析雙向核對）、`QctekPlaybackSessionTests`（`ReadFileResponseQCV8001`） |
 | 版本位址不混用：2024 runtime 的 Frida 位址與 2026 REA 位址各自標明 | §9.20 的版本表與位移差 `0x78` 對照；無新增 hook 或程式碼 |
+
+## 76. 0-1 自主前推：Crash.dmp 非 OOM 與 QCC 5.5 秒關線量測（事實→設計→守門，2026-12-25）
+
+### 76.1 事實
+
+- `C:\QCTek\QCC\log\Crash.dmp`（528,100,893 bytes，MDMP）經 `scripts/qcc-crash-dump-summary.py` 解析：dump 時間 `2026-12-14T18:54:24Z`（本地 2026-12-15 02:54:24），程序為 `QC_Playback.exe`（PID 14948，唯一 EXE），例外 `0xc0000005 EXCEPTION_ACCESS_VIOLATION`（write），RIP `kernel32.dll+0x65c25`（日期時間轉換 helper 的 `mov word ptr [rdx], ax`），fault address `0x000000b88db0e368`；崩潰執行緒 25052 堆疊含 `kernel32` → `user32`／`comctl32` → `mfc140u` → `NVRPlayback.dll+0x1d608`／`+0xe376`／`+0xe330` → `QC_Playback.exe+0x78e4`／`+0x15666`。這與 `20261214.err` 第 735 行 `Stop NVR 3: Player Crash '18:54:33'` 時間吻合（QCC log 為 UTC）。`20261214.err` 全檔 `Out of Memory` 為 0 次、同段 `{Mem}` WorkingSet 約 527–529 MB；**不是 OOM，崩潰的是 `QC_Playback.exe` 而非 `QC_Live.exe`**。
+- `%TEMP%\helivms-qctek-playback.log` 2026-12-17 14:05–14:07 有 12 次以上樣本：QCC `SEEKFILE` 到未來落點、`READFILE` 被 `TryHoldForLiveEdge` 掛住後約 5.5 秒（5.25–6.02 秒）關線，0.8 秒後以 +6 秒新目標重開（PB #10～#25）；同一時段 PB #12 正常約 13 幀/秒。
+- 但 `QctekPlaybackSessionTests.等待上限蓋得住實測的內容落後加上一個GOP` 記錄 2026-12-14 08:59 那次 30 秒等待曾讓四路出第一格（最慢 35.9 秒）；兩樣本情境未對齊（是否已 prime、QCC 回放路徑／版本），不能據此縮短 `LiveEdgeHoldDefaultMs`（目前 30,000ms，測試釘 >=30,000）。
+
+### 76.2 設計
+
+- 不改推流、回放或等待上限行為。新增 `scripts/qcc-crash-dump-summary.py`（純 Python 標準庫 MDMP 摘要：例外、模組+位移、存取型態／fault address、崩潰執行緒堆疊命中）；更新 `QctekPlaybackSession.LiveEdgeHoldDefaultMs` 的註解，記下 5.5 秒關線樣本與 08:59 30 秒成功樣本的差異並維持 30 秒預設；更新 `docs/QCC-LIVE-DIAGNOSIS.md` §9.21、`docs/QCC-A1-REPRO-PLAYBOOK.md` §9、`docs/REMAINING-WORK.md` 0-1／A1／A4 為部分完成。
+
+### 76.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| Crash.dmp 可在無 WinDbg 環境摘要出例外、模組與堆疊 | `python scripts/qcc-crash-dump-summary.py C:\QCTek\QCC\log\Crash.dmp` 實跑輸出（0xc0000005、`QC_Playback.exe`、`kernel32.dll+0x65c25`、fault `0xb88db0e368`、stack 命中）；`HeliVMS.Qctek.Tests` 433/433、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1090/1090 綠 |
+| 等待上限不因單一 5.5 秒樣本被縮短 | 既有 `QctekPlaybackSessionTests.等待上限蓋得住實測的內容落後加上一個GOP`（`LiveEdgeHoldDefaultMs >= 30_000`）仍綠；本輪未改常數 |

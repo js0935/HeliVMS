@@ -6,7 +6,7 @@
 
 ## 1. 目的（要回答的三個問題）
 
-1. **`QC_Live` 按播放會自身崩潰重啟**是不是 OOM？（`20261214.err` 的 `Stop NVR 3: Player Crash`）
+1. **按播放會崩潰重啟**是不是 OOM？（`20261214.err` 的 `Stop NVR 3: Player Crash`；2026-12-25 已由 `Crash.dmp` 回答：不是 OOM，崩潰的是 `QC_Playback.exe`，見 §9）
 2. **跳躍後定格**能不能穩定重現？出現時 QCC 是「停送 `READFILE`」還是「送了但我們沒回 FRAM」？
 3. **定格那一刻**，QCC 端日誌的最後一行是什麼？（已知 `access_remote.cpp(L:75) program fail!` 是 frame slot lock）
 
@@ -78,3 +78,29 @@
 | 只有 `Player Crash`、記憶體沒到上限 | 非 OOM → 1-10 需 QCC 端配合（記錄崩潰 dump 條件） |
 | 重現不到 | 1-10 暫緩，先做 1-11（同一時段兩邊日誌比對讀取逾時） |
 | HLS seek 等待以 manifest／片段重抓為主 | 2-5（遠端回放快取）才值得做；否則維持不做 |
+
+## 9. 已由現有證據先回答的部分（2026-12-25）
+
+> 本節不取代第 3 節操作員重現；只是把已經在機器上可查的兩個問題先釘死。完整技術紀錄見 `docs/QCC-LIVE-DIAGNOSIS.md` §9.21。
+
+### 9.1 問題 1（Player Crash 是否 OOM）已有答案：不是 OOM，崩潰的是 `QC_Playback.exe`
+
+- `C:\QCTek\QCC\log\Crash.dmp`（528,100,893 bytes）用 `python scripts/qcc-crash-dump-summary.py C:\QCTek\QCC\log\Crash.dmp` 讀出：
+  - dump 時間 `2026-12-14T18:54:24Z`（本地 2026-12-15 02:54:24），與 `20261214.err` 第 735 行 `Stop NVR 3: Player Crash '18:54:33'` 吻合（QCC log 為 UTC）。
+  - 程序 `QC_Playback.exe`（PID 14948），不是 `QC_Live.exe`。
+  - 例外 `0xc0000005 EXCEPTION_ACCESS_VIOLATION`（write），fault address `0x000000b88db0e368`，RIP `kernel32.dll+0x65c25`（日期／時間轉換 helper 的 `mov word ptr [rdx], ax`）；`rdx` 是 caller 傳入的野指標。
+  - 崩潰執行緒 25052 堆疊含 `kernel32` → `user32`／`comctl32` → `mfc140u` → `NVRPlayback.dll+0x1d608`／`+0xe376`／`+0xe330` → `QC_Playback.exe+0x78e4`／`+0x15666`。
+  - `20261214.err` 全檔沒有 `Out of Memory`（0 次）；同段 `{Mem}` WorkingSet 約 527–529 MB、Physical 7.7–9 GB。這是 access violation，不是 OOM／`bad_alloc`。
+- 仍需 QCC 端符號才能知道是哪個 UI 控制項的指標壞掉；HeliVMS 端無法修。操作員重現時若再看到 `Player Crash`，請一併保存 `QCC\log\Crash.dmp`（會被下一次覆蓋）與當時的 `*.err`。
+
+### 9.2 A4 的候選樣本：QCC 對掛住的 READFILE 約 5.5 秒關線重試
+
+- `%TEMP%\helivms-qctek-playback.log` 2026-12-17 14:05:45–14:07:26（本地）出現連續樣本：QCC `SEEKFILE` 到未來落點 → `READFILE` → HeliVMS 依 `TryHoldForLiveEdge` 掛著等（log 寫「最多 30.0 秒」）→ QCC 約 5.5 秒後關線 → 約 0.8 秒後以 +6 秒的新目標重開，重複十幾次（PB #10～#25；間隔 5.25–6.02 秒）。
+- 同一時段 PB #12（攝影機02）正常每秒約 13 幀，被關的是攝影機03／02 的未來落點；所以不是所有連線都斷，是該條被掛住的連線被 QCC 放棄。
+- 但 `QctekPlaybackSessionTests.等待上限蓋得住實測的內容落後加上一個GOP` 記錄 2026-12-14 08:59 那次 30 秒等待曾讓四路出第一格（最慢 35.9 秒）。兩個樣本情境未對齊，**先維持 30 秒預設**；請操作員重現時同時抄 QCC 版本、回放視窗路徑（`QC_Live` 內建或 `QC_Playback.exe`）與同一時段 QCC 日誌。
+- 同 log 另有 PB #225（攝影機11）03:59:32 `等=272581ms`、PB #226 04:00:15 最後一格 100.7s 前且最後命令 `READFILE` 的樣本；這正是第 4 節要的「QCC 停拉或我們沒回」證據，但缺同時段 QCC 日誌，仍待 0-1 對照。
+
+### 9.3 操作員仍要做的
+
+- 第 3 節的跳躍重現、目視與封包；第 5 節清單。
+- 特別記下：這次崩潰的是 `QC_Playback.exe`（不是 `QC_Live.exe`），以及 5.5 秒關線樣本與 08:59 30 秒成功樣本的差異。

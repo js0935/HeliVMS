@@ -1119,3 +1119,51 @@ frame 長度欄量到 19 / 69 / 3066 / 6349 bytes（真實可變影像框，非�
 - 沒有新增硬體／現場依賴；但「QCC 畫面上看到影像」仍受 §9.18 的 RDP overlay／PrintWindow 限制，需實體顯示環境目視。本節不改變 HeliVMS 程式碼，也不宣稱 QCC 已能顯示 HeliVMS。
 
 **不要改回去的事**：①不要把 `nvr_live.cpp`／`remote_channel.cpp` 當成 parser 去改或加碼；②不要把 2026 REA 位址直接套到 2024 runtime 的 hook；③不要把 `+0x46264`（2024 `+0x461ec`）的 UI 位圖當成 HeliVMS 可以從伺服器端偽造的狀態；④不要據此改推流鏈、FRAM 格式或保留策略——§9.18／§9.19 已證 HeliVMS 推流端正確。
+
+### 9.21 0-1 自主前推：2026-12-14 Crash.dmp 解析（非 OOM）與 QCC 5.5 秒關線樣本（2026-12-25）
+
+承接 §9.20 之後，依 `REMAINING-WORK.md` 第 0 批順序處理 0-1（QCC A1）。本輪沒有操作員，但機器上已有 `C:\QCTek\QCC\log\Crash.dmp`（528,100,893 bytes，2026-12-15 02:54 本地）與 `%TEMP%\helivms-qctek-playback.log`，先把可自主回答的部分做完。
+
+**一、Crash.dmp 已經回答「Player Crash 是不是 OOM」：不是。**
+
+用 `scripts/qcc-crash-dump-summary.py`（本輪新增，純 Python 標準庫解析 MDMP）讀出：
+
+| 欄位 | 值 |
+|---|---|
+| dump 時間 | `2026-12-14T18:54:24Z`（本地 `2026-12-15T02:54:24+08:00`） |
+| 程序 | `QC_Playback.exe`，PID 14948（2026-12-14T18:51:47Z 建立） |
+| 模組數 | 147；唯一 EXE 為 `C:\QCTek\QCC\bin_release\QC_Playback.exe` |
+| 例外 | `0xc0000005 EXCEPTION_ACCESS_VIOLATION`（flags=0） |
+| 執行緒 | TID 25052 |
+| RIP | `0x7fff92125c25` = `kernel32.dll+0x65c25` |
+| 存取 | write，fault address `0x000000b88db0e368` |
+| RSP／RBP | `0x6b557025c0`／`0x6b55702640` |
+
+- `kernel32.dll+0x65c25` 反組譯是 `mov word ptr [rdx], ax`；函式起點 `kernel32+0x65bfc` 先檢查 `[rcx+8] < 0x641`（1601）再拷貝日期／時間欄位，屬 Windows 的日期時間轉換 helper。`rdx`（也就是 caller 傳入的 destination）是 `0xb88db0e368`，不是合法映射記憶體；source `rcx` 則是合法 heap 位址。這是**寫入野指標**，不是配置失敗。
+- 崩潰執行緒堆疊（從 RSP 往上）前段是 `kernel32+0x64304` → `user32`／`comctl32` → `mfc140u`，再往下有 `NVRPlayback.dll+0x1d608`、`+0xe376`、`+0xe330`、`QC_Playback.exe+0x78e4`／`+0x15666` 等（完整前 30 個命中見腳本輸出）。也就是說，**崩潰的是回放子程序 `QC_Playback.exe` 的 UI 執行緒**，不是 `QC_Live.exe`；`20261214.err` 的 `Stop NVR 3: Player Crash '18:54:33'` 是 `QC_Live` 對子程序死亡的記錄，時間與 dump 吻合（log 時間為 UTC，dump 寫入於 18:54:24Z、log 18:54:33）。
+- `20261214.err` 全檔 `Out of Memory` 出現 **0** 次；同一段 `{Mem}` 記錄的 `WorkingSet` 約 527–529 MB，`Physical` 總量 7.7–9 GB。`Crash.dmp` 是 528 MB 的完整記憶體 dump（MDMP），但例外碼是 access violation，不是 OOM／`bad_alloc`。**A1 的第一個問題（是否 OOM）已有答案：不是 OOM；是 `QC_Playback.exe` 的 access violation。** 需要 QCC 端符號／崩潰 dump 才能繼續定位是哪個 UI 控制項的指標壞掉，這不在 HeliVMS 端。
+
+**二、playback log 量到 QCC 對掛住的 READFILE 約 5.5 秒就關線重試（A4 的候選樣本）。**
+
+`%TEMP%\helivms-qctek-playback.log`（2026-12-17 14:05–14:07，本地時間）有一段重複樣本：QCC 開連線 → `OPENFILE` → `SEEKFILE`（目標在目前錄影內容之後）→ `READFILE` → HeliVMS `TryHoldForLiveEdge` 掛住等內容（log 寫「最多 30.0 秒」）→ **約 5.5 秒後 QCC 關線** → 約 0.8 秒後以 +6 秒的新目標重開，重複十幾次。樣本：
+
+| PB | hold 開始 | 對端關閉 | 間隔 |
+|---|---|---|---|
+| #10 | 14:05:45.624 | 14:05:51.123 | 5.499s |
+| #11 | 14:05:52.671 | 14:05:57.923 | 5.252s |
+| #13 | 14:06:05.357 | 14:06:11.376 | 6.019s |
+| #14 | 14:06:11.383 | 14:06:16.891 | 5.508s |
+| #15 | 14:06:18.025 | 14:06:23.542 | 5.517s |
+| #16 | 14:06:24.946 | 14:06:30.467 | 5.521s |
+| #17 | 14:06:31.871 | 14:06:37.376 | 5.505s |
+| #18 | 14:06:38.778 | 14:06:44.543 | 5.765s |
+| #19 | 14:06:45.697 | 14:06:51.463 | 5.766s |
+| #20 | 14:06:52.624 | 14:06:58.132 | 5.508s |
+| #21 | 14:06:59.536 | 14:07:05.033 | 5.497s |
+| #22 | 14:07:06.455 | 14:07:11.965 | 5.510s |
+
+（同一時段 PB #12 攝影機02 正常出格，每秒約 13 幀；被關的是攝影機03／02 的未來落點。）這證明至少有一條 QCC 路徑在「SEEKFILE/READFILE 掛住沒有 FRAM」時約 5.5 秒就放棄重試，而不是等滿 HeliVMS 的 30 秒上限。
+
+**但這不能直接拿來把 `LiveEdgeHoldDefaultMs` 從 30 秒改短**：`QctekPlaybackSessionTests.等待上限蓋得住實測的內容落後加上一個GOP` 的註解記錄 2026-12-14 08:59 那次 30 秒等待讓四路都出第一格（最慢 35.9 秒）。兩個觀測（08:59 等 35.9 秒成功 vs 14:05 約 5.5 秒關線）情境不同（是否已 prime、QCC 是 `QC_Live` 內建回放還是 `QC_Playback.exe`、是否同一個 QCC 版本）尚未對齊；在沒有同一時段 QCC 端日誌／畫面前，**維持 30 秒預設**，只把這個量測寫進註解與文件，避免再被當成「未量測」。
+
+**三、仍是 0-1 需要操作員的部分**：重現「按播放→跳躍→定格」與目視、同一時段 QCC `*.err`／封包、以及 14:05 樣本與 08:59 樣本的差異（QCC 版本／回放視窗路徑／是否已經有第一格）。同一 log 也有 PB #225（攝影機11）03:59:32 `等=272581ms`、PB #226 04:00:15 最後一格 100.7s 前且最後命令 `READFILE` 的樣本，但缺同時段 QCC 日誌，仍待 0-1 對照。本輪不宣稱 A1／A4 已完成，也不改推流或回放行為。
