@@ -75,16 +75,21 @@ dotnet run -c Release --project src/HeliVMS.WebApi
 
 - **登入成功後**：登入頁把 token 存進 `localStorage`（沿用原本的「API 金鑰」機制的
   欄位），所有的 REST 與 WebSockets（`?key=`）都改用它；角色為 `admin`／`viewer`，
-  兩者在主介面看到相同的面板——角色目前不控制 Web 上任何按鈕或分頁的顯示。
+  兩者在主介面看到相同的四個主分頁與次分頁，但 `viewer` 是唯讀：前端依角色停用寫入類
+  控制項（PTZ 移動／停止／回原點／預設點、IO 繼電器、匯出與設定的送出鈕）並在訊息列
+  顯示「唯讀帳號：只能檢視」；後端另有真正的角色閘門（見下方說明）。
 - **登出**：`POST /api/accounts/logout` 撤銷該 token（需帶 `Bearer <token>`），之後
   再帶它就回 401。token 有效 12 小時，主機（或桌面程式）重啟即失效。
 - **API 金鑰仍可用**：以金鑰為憑的舊呼叫端（腳本、中央站）完全不受影響；金鑰與
   token 是同一層憑證，任一個通過即可。
 
-> ⚠️ **角色只在網頁前端生效**：後端沒有 RBAC，任何持有 API 金鑰或工作階段 token 的
-> 呼叫端都能打所有端點。角色只是「少顯示幾個面板」，不是權限邊界；「登入成功即取得
-> API 存取權」也意味著 viewer 帳號登入後在後端與 admin 同權。若需要真正的角色權限
-> 邊界，請自行在後端加上 RBAC（目前的登入閘門只驗證「這個帳號存在且密碼正確」）。
+> 角色在後端也是權限邊界（2026-12-15 起）：`WebRbacMiddleware` 在帳號工作階段不是 `admin`
+> 時，對 `POST`／`PUT`／`PATCH`／`DELETE` 回 `403 {"error":"forbidden","role":…,"requiredRole":"admin"}`，
+> `GET`／`HEAD` 放行。例外只有用 `POST` 表達的查詢／驗證（`WebRbac.ViewerPostPaths`）與 WHEP
+> 觀看會話（`POST /api/stream/{id}/whep`、`DELETE /api/stream/whep/{sessionId}`）；沒有這兩個例外
+> viewer 一登入畫面全黑，而錯誤只會出現在瀏覽器 console。API 金鑰沒有帳號工作階段，不受角色閘門
+> 限制（機器級憑證，等同管理員），仍須妥善保管。未知或空白角色 fail-closed（非 `admin` 一律擋寫入）。
+> 前端只按角色停用寫入控制項並把 `forbidden` 換成「需要管理員權限」，直接打 API 仍由後端擋下。
 >
 > ⚠️ 啟用帳號登入（`auth.enabled=1`）前**必須先有一個啟用中的 admin**，否則會把自己
 > 鎖在門外——桌面端的 `SettingsWindow` 會拒絕這種設定，`App.PerformLogin` 也會 fail-open
@@ -102,8 +107,9 @@ dotnet run -c Release --project src/HeliVMS.WebApi
 - **設定**：次分頁「一般」（憑證／語言等）、「裝置資訊」、「IO 接點」（列出 DI、
   切換 DO）
 
-頂列另有健康、連線、授權徽章、目前登入者、登出與語言選單。後端沒有 RBAC（見 §3
-警告），所以 `admin` 與 `viewer` 目前看到相同的四個主分頁與次分頁。
+頂列另有健康、連線、授權徽章、目前登入者、登出與語言選單。`admin` 與 `viewer` 看到相同的
+四個主分頁與次分頁；差別在寫入動作：viewer 的 PTZ 控制項、IO 繼電器、匯出與設定送出鈕在前端
+停用，後端也會以 `403 forbidden` 擋下（見 §3），只讀查詢與即時觀看照常可用。
 
 ## 5. 授權旗標（後端閘門）
 
@@ -128,8 +134,9 @@ SPA 的 `#lic` 徽章會說明缺哪一項。console 本身不受 `remote` 限�
 **即時監看（WebRTC／WHEP）**：「即時監看 → 監看牆」→ 按版面（1／4／9／16／25 分割），
 立刻依序顯示前面幾路攝影機；**再按一次同一個版面就換下一批**（頁次循環），不需要先選台。
 點「1」是單格主流，2 格以上會要求次碼流以縮短首包時間；次流不存在時自動退回主流。每一格
-各自一條 WHEP 會話，「停止」一次收掉全部。前端是原生 `RTCPeerConnection`（`live.js`，
-不用 WHEP 函式庫）。端點：
+各自一條 WHEP 會話，「停止」一次收掉全部；同一列的「聲音」鈕（預設關）可開啟攝影機麥克風
+（伺服器先以 ffprobe 確認該頻道有音軌才開 Opus 輸出，沒有音軌的頻道只有畫面）。前端是原生
+`RTCPeerConnection`（`live.js`，不用 WHEP 函式庫）。端點：
 
 - `POST /api/stream/{channelId}/whep`（`Content-Type: application/sdp`）→ `201` ＋ answer
 - `DELETE /api/stream/whep/{sessionId}` → `204`（冪等）
@@ -213,6 +220,8 @@ Notification）中回報，所以 DI 只列出有哪些端子，不含即時狀�
 ## 8. 已知限制
 
 - 無 TLS（自行以反向代理處理）。
-- 無 JWT、後端無 RBAC；API 金鑰即最高權限。
-- 即時監看無音軌、不支援 H.265；無 TURN 時對稱 NAT 跨網段會失敗。
+- 無 JWT；帳號工作階段是記憶體隨機 token（主機重啟即失效、可登出撤銷），後端有角色閘門
+  （`WebRbacMiddleware`，viewer 唯讀）；API 金鑰是機器級憑證，不受角色閘門限制。
+- 即時監看不支援 H.265（publisher 固定 libx264／baseline）；音軌僅支援 Opus，攝影機無音軌時
+  只出畫面；無 TURN 時對稱 NAT 跨網段會失敗。
 - SPA 目前提供 `zh-TW`／`en` 兩語系。
