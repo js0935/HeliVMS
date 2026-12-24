@@ -2310,3 +2310,21 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 三份對齊文件不再把已完成的 `SEARCH_EVENT`、`IPlaybackSource`、容量估算列成缺口 | 文件修正（無程式變更）；既有守門為 `QctekEventPayloadsTests`／`QctekEventSearchRequestTests`、`PlaybackSourceContractTests` 等與 `RecordingCapacityTests`／`RecordingCapacityServiceTests`／`RecordingCapacityApiTests` |
+
+## 71. ARCHITECTURE §21 工程治理盤點過時狀態修正（事實→設計→守門，2026-12-24）
+
+### 71.1 事實
+
+- `docs/ARCHITECTURE.md` §21.1 仍停在 M238 的數字與狀態：稱「.NET 2045 ＋ vitest 216」、「`tests/HeliVMS.Recording.Tests` 18 tests」、「`SegmentRecorder`／`PlaybackSession`／`ExportService`／`DewarpService`／`RedactionService` 仍無 integration 測試」、「slnx 內 25 個專案」、「`Tools/HeliVMS.Decoder` 已納入 slnx 與 CI」。
+- 實際（2026-12-24）：11 個 .NET 測試專案的 `[Fact]`／`[Theory]`／`[SkippableFact]`／`[WpfFact]` 共 5,117 條、Web vitest 395 條；`tests/HeliVMS.Recording.Tests` 有 504 條測試方法，`SegmentRecorderTests`／`PlaybackSessionTests`／`ContinuousSegmentRecorderTests`／`KeyframeProbeTests`／`SegmentPacketTimesTests` 等已覆蓋假行程與真實 ffprobe／ffmpeg，`ExportTrimTests` 釘 `-ss`／`-t`（`DewarpService`／`RedactionService` 仍只有濾鏡字串測試）；`HeliVMS.slnx` 共 24 個專案（13 src＋11 測試）且 24 份 `packages.lock.json` 都在版控內；`Tools/` 已於 `d23b80a` 整批刪除、其兩個測試專案於 `0268a94` 移除，目前由 `SolutionCoverageTests` 保證每個 `.csproj` 都在 slnx 內。
+- 同檔 §21.2 陷阱 11 仍寫關鍵幀索引「已設計，實作必驗」，但 `segment_keyframes` 表（`SqliteStore`）、`SegmentKeyframeRepository`、`KeyframeProbe` 與 `PlaybackWindow` 的使用均已落地；仍未做的是「邊界前補 1 GOP overlay」。
+
+### 71.2 設計
+
+- 只更新 `docs/ARCHITECTURE.md` §21.1 的數字／狀態與 §21.2 陷阱 11 的現況文字；行為碼不變。
+
+### 71.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| §21.1 不再出現過時的測試數、專案數與 Tools 仍在 slnx 的敘述；陷阱 11 如實區分已做與未做 | 文件修正（無程式變更）；既有守門為 `SolutionCoverageTests`（每個 `.csproj` 都在 slnx）、`SegmentKeyframeRepositoryTests`、`KeyframeProbeTests`、`PlaybackWindowContractTests` |
