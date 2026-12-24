@@ -2416,11 +2416,12 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 76.2 設計
 
-- 不改推流、回放或等待上限行為。新增 `scripts/qcc-crash-dump-summary.py`（純 Python 標準庫 MDMP 摘要：例外、模組+位移、存取型態／fault address、崩潰執行緒堆疊命中）；更新 `QctekPlaybackSession.LiveEdgeHoldDefaultMs` 的註解，記下 5.5 秒關線樣本與 08:59 30 秒成功樣本的差異並維持 30 秒預設；更新 `docs/QCC-LIVE-DIAGNOSIS.md` §9.21、`docs/QCC-A1-REPRO-PLAYBOOK.md` §9、`docs/REMAINING-WORK.md` 0-1／A1／A4 為部分完成。
+- 不改推流與等待上限；新增 `HasPendingCommandOrEof`（對端 FIN 不帶資料時用 `Socket.Poll(SelectRead)＋Available==0` 偵測 EOF）並套用到 `TryHoldForLiveEdge` 與 1× pacing 等待，讓對端關線不必等滿 30 秒。新增 `scripts/qcc-crash-dump-summary.py`（純 Python 標準庫 MDMP 摘要：例外、模組+位移、存取型態／fault address、崩潰執行緒堆疊命中）；更新 `QctekPlaybackSession.LiveEdgeHoldDefaultMs` 的註解，記下 5.5 秒關線樣本與 08:59 30 秒成功樣本的差異並維持 30 秒預設；更新 `docs/QCC-LIVE-DIAGNOSIS.md` §9.21、`docs/QCC-A1-REPRO-PLAYBOOK.md` §9、`docs/REMAINING-WORK.md` 0-1／A1／A4 為部分完成。
 
 ### 76.3 守門
 
 | 保證 | 依據 |
 |---|---|
-| Crash.dmp 可在無 WinDbg 環境摘要出例外、模組與堆疊 | `python scripts/qcc-crash-dump-summary.py C:\QCTek\QCC\log\Crash.dmp` 實跑輸出（0xc0000005、`QC_Playback.exe`、`kernel32.dll+0x65c25`、fault `0xb88db0e368`、stack 命中）；`HeliVMS.Qctek.Tests` 433/433、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1090/1090 綠 |
+| Crash.dmp 可在無 WinDbg 環境摘要出例外、模組與堆疊 | `python scripts/qcc-crash-dump-summary.py C:\QCTek\QCC\log\Crash.dmp` 實跑輸出（0xc0000005、`QC_Playback.exe`、`kernel32.dll+0x65c25`、fault `0xb88db0e368`、stack 命中）；`HeliVMS.Qctek.Tests` 434/434、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1090/1090 綠 |
 | 等待上限不因單一 5.5 秒樣本被縮短 | 既有 `QctekPlaybackSessionTests.等待上限蓋得住實測的內容落後加上一個GOP`（`LiveEdgeHoldDefaultMs >= 30_000`）仍綠；本輪未改常數 |
+| 掛著等內容時對端關閉會立刻結束而不是等滿上限 | `QctekPlaybackSessionTests.掛著等內容時對端關閉會立刻結束而不是等滿上限`（3 秒內結束）；突變：`HasPendingCommandOrEof` 只留 `DataAvailable` → 新測試紅（已還原）；`HeliVMS.Qctek.Tests` 434/434 綠 |

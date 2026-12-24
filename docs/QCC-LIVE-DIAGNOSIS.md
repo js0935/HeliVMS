@@ -1166,4 +1166,8 @@ frame 長度欄量到 19 / 69 / 3066 / 6349 bytes（真實可變影像框，非�
 
 **但這不能直接拿來把 `LiveEdgeHoldDefaultMs` 從 30 秒改短**：`QctekPlaybackSessionTests.等待上限蓋得住實測的內容落後加上一個GOP` 的註解記錄 2026-12-14 08:59 那次 30 秒等待讓四路都出第一格（最慢 35.9 秒）。兩個觀測（08:59 等 35.9 秒成功 vs 14:05 約 5.5 秒關線）情境不同（是否已 prime、QCC 是 `QC_Live` 內建回放還是 `QC_Playback.exe`、是否同一個 QCC 版本）尚未對齊；在沒有同一時段 QCC 端日誌／畫面前，**維持 30 秒預設**，只把這個量測寫進註解與文件，避免再被當成「未量測」。
 
-**三、仍是 0-1 需要操作員的部分**：重現「按播放→跳躍→定格」與目視、同一時段 QCC `*.err`／封包、以及 14:05 樣本與 08:59 樣本的差異（QCC 版本／回放視窗路徑／是否已經有第一格）。同一 log 也有 PB #225（攝影機11）03:59:32 `等=272581ms`、PB #226 04:00:15 最後一格 100.7s 前且最後命令 `READFILE` 的樣本，但缺同時段 QCC 日誌，仍待 0-1 對照。本輪不宣稱 A1／A4 已完成，也不改推流或回放行為。
+**三、仍是 0-1 需要操作員的部分**：重現「按播放→跳躍→定格」與目視、同一時段 QCC `*.err`／封包、以及 14:05 樣本與 08:59 樣本的差異（QCC 版本／回放視窗路徑／是否已經有第一格）。同一 log 也有 PB #225（攝影機11）03:59:32 `等=272581ms`、PB #226 04:00:15 最後一格 100.7s 前且最後命令 `READFILE` 的樣本，但缺同時段 QCC 日誌，仍待 0-1 對照。本輪不宣稱 A1／A4 已完成，也不改推流行為。
+
+**四、實作修正（2026-12-25）：掛著等內容時要立刻看到對端 FIN。**
+
+在補測時發現 `TryHoldForLiveEdge` 只用 `network.DataAvailable` 輪詢命令，但對端 FIN 不帶資料位元組時 `DataAvailable` 會一直是 false（`QctekLiveSession` 有同一個註解與 `Poll(SelectRead)＋Available==0` 的修法）。新增回歸測試 `掛著等內容時對端關閉會立刻結束而不是等滿上限`，在 `liveEdgeHoldMs=30_000` 下把對端關掉並要求 3 秒內結束——修正前紅（等到 3 秒逾時），修正後綠。實作改為 `HasPendingCommandOrEof(network)`（`DataAvailable || (Socket.Poll(0, SelectRead) && Socket.Available == 0)`），同時套用到 `TryHoldForLiveEdge` 與 1× pacing 等待中的命令檢查；等待上限常數不變。突變驗證：把 helper 改回只看 `DataAvailable` → 新測試紅（已還原）；`HeliVMS.Qctek.Tests` 434/434 綠。
