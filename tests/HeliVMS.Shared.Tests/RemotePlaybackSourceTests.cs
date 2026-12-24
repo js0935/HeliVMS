@@ -166,4 +166,13 @@ public class RemotePlaybackSourceTests : IDisposable
         Assert.True(File.Exists(requestedOld));
         Assert.Empty(handler.Requests);
     }
+
+    [Fact]
+    public void 遠端來源實作IDisposable以釋放HttpClient()
+    {
+        var source = new RemotePlaybackSource(new Uri("http://node.local:5080"), _cache, apiKey: null, handler: new FakeHandler());
+        var disposable = Assert.IsAssignableFrom<IDisposable>(source);
+        disposable.Dispose();
+        disposable.Dispose(); // HttpClient.Dispose 可重複呼叫
+    }
 }

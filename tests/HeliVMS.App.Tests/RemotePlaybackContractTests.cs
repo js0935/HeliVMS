@@ -67,6 +67,15 @@ public sealed class RemotePlaybackContractTests
     }
 
     [Fact]
+    public void 回放視窗關閉時釋放遠端來源()
+    {
+        var code = SourceContract.Read(PlaybackCode);
+        var closing = SourceContract.BodyOf(code, "OnClosing");
+        Assert.Contains("_source is IDisposable disposable", closing);
+        Assert.Contains("disposable.Dispose();", closing);
+    }
+
+    [Fact]
     public void 遠端節點回放三語字串齊備()
     {
         foreach (var key in new[]
