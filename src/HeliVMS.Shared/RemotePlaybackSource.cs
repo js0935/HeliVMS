@@ -117,9 +117,9 @@ public sealed class RemotePlaybackSource : IPlaybackSource
     {
         ArgumentNullException.ThrowIfNull(segment);
         Directory.CreateDirectory(_cacheRoot);
-        PruneCache();
 
         var cached = CachePath(segment.ChannelId, segment.Id);
+        PruneCache(keepPath: cached);
         if (!File.Exists(cached) || new FileInfo(cached).Length == 0)
         {
             var part = cached + ".part";
@@ -153,15 +153,22 @@ public sealed class RemotePlaybackSource : IPlaybackSource
 
     /// <summary>
     /// 清掉超過 <see cref="CacheMaxAge"/> 的片段與超過 <see cref="PartialMaxAge"/> 的
-    /// <c>.part</c> 殘檔。best-effort：檔案正被解碼器使用或權限不足時略過，不能讓播放失敗。
+    /// <c>.part</c> 殘檔，但保留 <paramref name="keepPath"/>（這次要用的片段，即使它很舊）。
+    /// best-effort：檔案正被解碼器使用或權限不足時略過，不能讓播放失敗。
     /// </summary>
-    private void PruneCache()
+    private void PruneCache(string? keepPath = null)
     {
         try
         {
             var now = DateTime.UtcNow;
+            var keep = keepPath is null ? null : Path.GetFullPath(keepPath);
             foreach (var path in Directory.EnumerateFiles(_cacheRoot))
             {
+                if (keep is not null && string.Equals(Path.GetFullPath(path), keep, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 var name = Path.GetFileName(path);
                 TimeSpan? maxAge = name.EndsWith(".mp4.part", StringComparison.OrdinalIgnoreCase)
                     ? PartialMaxAge
