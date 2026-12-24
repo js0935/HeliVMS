@@ -162,8 +162,8 @@ int liveEdgeHoldMs = 30_000, Func<DateTime>? clock = null, byte[]? initial = nul
   `SegmentRepositoryTests.ListCorruptByRange只回corrupt段並帶回失敗原因`。
   突變驗證：`LoadSegments` 的 `ListSourceSegments(` 改回 `_segments.ListByRange(` →
   `回放視窗只透過IPlaybackSource列段開流收檔` 紅（找不到 `ListSourceSegments(`）；還原後綠。
-  `HeliVMS.App.Tests` 964/964（`SolutionCoverageTests` 在本機因未入版控的 `Tools/` 目錄而紅，
-  與本次改動無關）、`HeliVMS.Storage.Tests` 相關 53/53。
+  `HeliVMS.App.Tests` 964/964（2026-12-15 當時；2026-12-24 再測為排除 `SolutionCoverageTests` 後
+  1090/1090，該測試在本機因未入版控的 `Tools/` 目錄而紅，與本次改動無關）、`HeliVMS.Storage.Tests` 相關 53/53。
 
 ### 3c 宿主接線：Web 端點（2026-12-15 完成）
 
