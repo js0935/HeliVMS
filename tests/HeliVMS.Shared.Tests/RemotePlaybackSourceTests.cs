@@ -155,5 +155,15 @@ public class RemotePlaybackSourceTests : IDisposable
         Assert.False(File.Exists(oldSegment));
         Assert.False(File.Exists(oldPart));
         Assert.True(File.Exists(freshPart));
+
+        // 這次要用的片段即使超過 7 天也不清：遠端離線時舊快取仍能播，不能先刪掉再重抓。
+        var requestedOld = source.CachePath(3, 9);
+        File.WriteAllBytes(requestedOld, [9]);
+        File.SetLastWriteTimeUtc(requestedOld, DateTime.UtcNow.AddDays(-8));
+        var reused = await source.OpenAsync(
+            new PlaybackSegmentInfo(9, 3, "main", DateTime.UtcNow, 60, "9"), CancellationToken.None);
+        Assert.Equal(requestedOld, reused.LocalPath);
+        Assert.True(File.Exists(requestedOld));
+        Assert.Empty(handler.Requests);
     }
 }
