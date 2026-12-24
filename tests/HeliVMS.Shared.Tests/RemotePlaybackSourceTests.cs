@@ -119,4 +119,41 @@ public class RemotePlaybackSourceTests : IDisposable
         Assert.False(File.Exists(source.CachePath(1, 1)));
         Assert.False(File.Exists(source.CachePath(1, 1) + ".part"));
     }
+
+    [Fact]
+    public async Task 開流時清除超過七天的片段與超過一小時的殘檔()
+    {
+        var handler = new FakeHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath.EndsWith("init.mp4", StringComparison.Ordinal)
+                ? Bytes([1])
+                : Bytes([2]),
+        };
+        var source = new RemotePlaybackSource(new Uri("http://node.local:5080/"), _cache, apiKey: null, handler);
+        Directory.CreateDirectory(_cache);
+
+        var oldSegment = source.CachePath(3, 5);
+        var freshSegment = source.CachePath(3, 6);
+        var oldPart = source.CachePath(3, 7) + ".part";
+        var freshPart = source.CachePath(3, 8) + ".part";
+        File.WriteAllBytes(oldSegment, [1]);
+        File.WriteAllBytes(freshSegment, [2]);
+        File.WriteAllBytes(oldPart, [3]);
+        File.WriteAllBytes(freshPart, [4]);
+        File.SetLastWriteTimeUtc(oldSegment, DateTime.UtcNow.AddDays(-8));
+        File.SetLastWriteTimeUtc(freshSegment, DateTime.UtcNow.AddMinutes(-5));
+        File.SetLastWriteTimeUtc(oldPart, DateTime.UtcNow.AddHours(-2));
+        File.SetLastWriteTimeUtc(freshPart, DateTime.UtcNow.AddMinutes(-5));
+
+        // 開流本身用現成的 freshSegment（不應再打 HTTP）；順手清掉過期檔。
+        var stream = await source.OpenAsync(
+            new PlaybackSegmentInfo(6, 3, "main", DateTime.UtcNow, 60, "6"), CancellationToken.None);
+
+        Assert.Equal(freshSegment, stream.LocalPath);
+        Assert.Empty(handler.Requests);
+        Assert.True(File.Exists(freshSegment));
+        Assert.False(File.Exists(oldSegment));
+        Assert.False(File.Exists(oldPart));
+        Assert.True(File.Exists(freshPart));
+    }
 }
