@@ -326,3 +326,40 @@ duration_sec, size_bytes, status, tier, origin_path`…），外加 `SegmentShar
 - 不把反編譯的樣板警語抄進來；要追細節就回 `D:\SDK\REA\<模組>\README.md` 與
   `<模組>\decompiled\functions.txt`（以 `// name:` 或 `address` 定位）。
 - 參考側的容器格式仍未動態驗證，本文件不主張任何容器級事實。
+
+## 6. M5 磁碟格式對齊單獨估價（2026-12-25）
+
+> 本節只做估價與影響分析，不動程式碼、不改目錄結構；結論沿用 §4 的「不搬目錄／索引格式」決策。
+
+### 6.1 範圍
+
+M5 的兩個部分要分開估：
+
+| 選項 | 內容 | 是否推薦 |
+|---|---|---|
+| A：只改目錄結構 | `<RecStorage>\YYYY_MM_DD\HH_mm\ChannelNNNN\`，保留 SQLite `segments` 與現有 `seg-`／`merged-` 檔名 | 不推薦（§4 理由；沒有線路需求） |
+| B：A＋每小時 `.idx` | 另寫 3600-byte/小時的 `YYYYMMDD-HH.idx`（1 byte/秒，低 4 bit 型別），與 SQLite 雙寫 | 更不推薦（雙寫一致性、救援／對帳要同時維護兩套事實來源） |
+
+### 6.2 影響面（依實際掃描）
+
+- 直接碰路徑／檔名的原始碼：`src` 約 **23 個 `.cs` 檔**（`RecordingStorage`、`RecordingFolderNaming`、`RecordingFolderMigrator`、`RecordingDiskImporter`、`SegmentRepository`、`SegmentIndexReconciler`、`TemporarySegmentRecovery`、`SegmentRecorder`、`ContinuousSegmentRecorder`、`HourlySegmentMerger`、`RecordingScheduler`、`DataRootLayout`、`QctekCompatHost`、`QctekSourceArguments`、`QctekPlaybackSession`、`RecordedSegmentPolicy` 等）；測試約 **46 個 `.cs` 檔**引用同一批符號。
+- 測試量：`tests/HeliVMS.Storage.Tests` 有 **1,444** 個 `[Fact]`／`[Theory]` 屬性、`tests/HeliVMS.Recording.Tests` 有 **504** 個，合計 **1,948** 個測試屬性（Theory 展開後執行案例更多；`REMAINING-WORK` 舊盤點的 1,656 是較早數字）。另有 App／Qctek／Api 的路徑契約測試。
+- 功能面：錄影寫入、跨小時切段、小時合併、索引對帳、`.tmp` 救援、磁碟匯入、搬移／頻道改名、保留／汰除、多碟根目錄、備份／匯出、QCC 相容層回放（`QctekSourceArguments`／`QctekPlaybackSession`）都依賴目前「頻道資料夾＋`yyyyMMdd\HH`＋`seg-HHmmssfff`」的假設。
+
+### 6.3 工作量估價（人日，含測試）
+
+| 工作 | A：只改目錄 | B：A＋`.idx` |
+|---|---|---|
+| 新路徑模型＋雙讀舊路徑（相容既有錄影） | 2–3 日 | 2–3 日 |
+| 錄影／合併／救援／對帳／匯入／搬移／汰除／多碟改接 | 3–5 日 | 4–6 日 |
+| `.idx` 格式讀寫＋與 SQLite 一致性／回滾（僅 B） | — | 3–5 日 |
+| 測試遷移與新增（1,948 屬性＋契約測試） | 3–4 日 | 4–6 日 |
+| 現場驗證（舊資料升級、回滾、QCC 回放） | 1–2 日 | 1–2 日 |
+| **合計（粗估）** | **9–14 人日** | **14–22 人日** |
+
+風險：高。主要不是寫碼量，而是「既有錄影相容／救援路徑／QCC 回放」同時受影響；若只改一半會出現索引與磁碟對不上、`.tmp` 救援找不到檔、QCC 回放找不到段。任何施工都應獨立分支、先做雙讀與回滾、不可與一般批次混在一起。
+
+### 6.4 結論
+
+- 依 §4 的決策，**M5 不施工**；若未來出現「把舊 QCTek NVR 的錄影碟直接接進 HeliVMS 回放」的需求，應做的是**唯讀匯入器**（讀 `YYYYMMDD-HH.idx` 與其媒體檔），不是改 HeliVMS 的寫入格式。
+- 本節把 M5 從「未動、未估」改為「已估價、依決策暫不施工」，避免日後重複盤點；沒有程式變更。

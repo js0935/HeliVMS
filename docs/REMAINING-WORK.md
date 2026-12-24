@@ -39,6 +39,7 @@
 - **2026-12-25 0-1 自主前推（§76／§9.21）**：解析 `Crash.dmp` 證實 `Stop NVR 3: Player Crash` 是 `QC_Playback.exe` 的 access violation（`0xc0000005`，`kernel32+0x65c25` 寫野指標 `0xb88db0e368`），不是 OOM；另從 playback log 量到 QCC 對掛住的 READFILE 約 5.5 秒關線重試的樣本（與 2026-12-14 08:59 30 秒成功樣本情境不同，維持 30 秒預設）。新增 `scripts/qcc-crash-dump-summary.py`；並修正 `TryHoldForLiveEdge`／pacing 等待的 FIN 偵測（原本只看 `DataAvailable`，對端關線會等到 30 秒；新增測試 `掛著等內容時對端關閉會立刻結束而不是等滿上限`，突變驗證過）。仍需操作員重現定格／目視與同一時段 QCC 日誌。
 - **2026-12-25 0-3 自主探測（§77）**：由 index.db 查到 ch115（60.249.37.202）、ch119（220.130.205.226）、ch126（61.220.52.50）；本機 TCP 80／554 對 115／119 全逾時，126 兩埠可連、未認證 RTSP `DESCRIBE` 回 `401 Unauthorized`（不是 503）。115／119 仍需現場查電源／網路，126 需現場帳密重測；不改程式。
 - **2026-12-25 遠端片段快取自動清理（§78）**：`RemotePlaybackSource.OpenAsync` 下一次開流時清掉超過 7 天未使用的 `.mp4` 與超過 1 小時的 `.mp4.part`（best-effort，保留這次要用的片段，不影響播放）；新增測試並突變驗證（`CacheMaxAge` 改 30 天 → 紅）。不改 2-5 效能快取決策。
+- **2026-12-25 M5 磁碟格式對齊單獨估價（§79）**：`STORAGE-ALIGNMENT.md` §6 完成估價（23 個 src 檔、46 個測試檔、1,948 測試屬性；A 只改目錄 9–14 人日、B 加 `.idx` 14–22 人日）；依 §4 決策暫不施工，未來舊 QCTek 錄影碟改做唯讀匯入器。不改程式碼。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 
@@ -311,7 +312,7 @@
 | F | ~~**軌跡巡航（PTZ 連續移動路徑）**~~ ✅ 2026-12-21（§26） | 已補：`PatrolMove`＋`PatrolStep.Move`、`PatrolActionKind.Move`、`IPtzExecutor.ContinuousMoveAsync`（ONVIF ContinuousMove＋`finally` Stop）、`patrol_steps` 加 `pan`/`tilt`/`zoom`（無條件補欄）、巡航視窗「連續移動」步驟、`Rules.SupportHint` 三語與 §11.2 改列已支援（註明需攝影機支援） | 實機驗證 D-9（清單 §12） |
 | G | ~~**事件規則 DO 跟隨對非運動事件的語意**~~ ✅ 2026-12-19（§25） | 決策＝以規則的自動復歸（ResetTime）秒數當結束點：`EventDoPulser.HoldFor`＋`ApplyEventRules` 非運動事件分支，沒設自動復歸則不驅動；三語提示改寫 | — |
 | H | ~~**F8 回放 ±30 秒步進**~~ ✅ 2026-12-22（§32） | 已補（預設不變、opt-in）：`playback.step_seconds`（10／15／30／60 秒）→ 方向鍵步進；Ctrl ±60／Shift ±600 固定；設定中心「回放」卡片＋三語 | — |
-| I | **M5 磁碟格式對齊**（`YYYY_MM_DD\HH_mm\ChannelNNNN\`＋每小時 idx） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
+| I | **M5 磁碟格式對齊**（`YYYY_MM_DD\HH_mm\ChannelNNNN\`＋每小時 idx） | 已估價（`docs/STORAGE-ALIGNMENT.md` §6，2026-12-25）：約 23 個 src 檔、46 個測試檔、1,948 個測試屬性；A 只改目錄 9–14 人日、B 加 `.idx` 14–22 人日；依 §4 決策**暫不施工** | 已估價；除非產品決策改變才另開分支 |
 | J | **遠端回放快取** | §2 刻意暫緩：沒有現場證據說 manifest 重抓是瓶頸 | 先量測 |
 
 ### 8.2 需硬體／現場（寫完也不能在這裡收案）
@@ -371,7 +372,7 @@
 | Q | ~~**牆上事件浮動窗**（QCV8001 §4 列 8：牆上事件檢視＋警報對話浮動化）~~ ✅ 2026-12-21（§28） | 已補：牆上事件面板（早已存在，貼左緣）改為可拖標題列浮到牆上任何位置、位置夾在監看區內並記住（`wall.event_panel.pos`）、開機還原；警報彈窗與 e-map 自動開（`MapFocus`）本來就有 | — |
 | R | **F6 補：解碼緩衝長度／頻寬限制** | 只有 `decode.hwaccel`、`decode.live_max_width`、`decode.live_max_fps`；沒有緩衝長度（QCV8001 有緩衝長度與頻寬限制） | 需先量 jitter buffer 的實際效果（RTSP 延遲／掉幀對比） |
 | S | ~~**回放 ±30 秒步進**（§8 列 H）~~ ✅ 2026-12-22（§32） | 已補（預設不變、opt-in）：`playback.step_seconds` → 方向鍵步進；Ctrl ±60／Shift ±600 固定 | — |
-| T | **M5 磁碟格式對齊**（§8 列 I） | 未動；影響 Storage／Recording 約 1,656 條測試與既有錄影相容 | **單獨估價**，不排進一般批次 |
+| T | **M5 磁碟格式對齊**（§8 列 I） | 已估價（`docs/STORAGE-ALIGNMENT.md` §6）：約 23 個 src 檔、46 個測試檔、1,948 個測試屬性；A 9–14 人日、B 14–22 人日；依 §4 決策**暫不施工** | 已估價；除非產品決策改變才另開分支 |
 | U | **遠端回放快取**（§8 列 J） | 沒有現場量測證據說 manifest 重抓是瓶頸 | 先量測 |
 | V | ~~**桌面遠端節點回放**（§8 列 D，§2 列 6）~~ ✅ 2026-12-21（§30） | 已補：`RemotePlaybackSource`（HTTP 列段＋片段下載快取）＋`remote.playback.enabled`／`base_url`／`api_key`＋設定中心卡片。§64 已將列段與開流改非同步；§78 已加片段快取自動清理 | 實機驗證（需另一台 HeliVMS WebApi） |
 | W | ~~**Windows 服務（`HeliVMS.Agent`）端的偵測與事件錄影**~~ ✅ 2026-12-21（§29） | 已補：`EventDetectionPlan`（只挑 Event 模式、啟用、有串流位址的頻道；次流優先）＋`DetectionWorker`（`RtspClient` 320 寬 4fps → `MotionEventEngine` → `alarm_events` → `RegisterEvent` 開錄）＋`Program.cs` 註冊；`ARCHITECTURE` §3.4.1 已改寫。範圍：移動偵測（AI 事件仍只在桌面跑） | 實機驗證（服務模式＋Event 模式頻道，需現場） |

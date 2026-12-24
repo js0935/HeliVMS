@@ -2461,3 +2461,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 超過 7 天的片段與超過 1 小時的 `.part` 在下一次開流時清除，新檔與這次要用的舊片段保留且快取命中不重新下載 | `RemotePlaybackSourceTests.開流時清除超過七天的片段與超過一小時的殘檔`；突變：`CacheMaxAge` 改成 30 天 → 測試紅（已還原）；`HeliVMS.Shared.Tests` 758/758 綠 |
+
+## 79. M5 磁碟格式對齊單獨估價（事實→設計→守門，2026-12-25）
+
+### 79.1 事實
+
+- `docs/STORAGE-ALIGNMENT.md` §4 已決策「語意對齊＋對照文件，不搬目錄結構」；但 `docs/REMAINING-WORK.md` 的 M5（§8 列 I／§9 列 T）仍停在「未動、影響 Storage／Recording 約 1,656 條測試」，沒有估價。
+- 2026-12-25 掃描：`src` 約 23 個 `.cs` 檔直接碰錄影路徑／檔名，測試約 46 個 `.cs` 檔引用同一批符號；`HeliVMS.Storage.Tests` 1,444 個、`HeliVMS.Recording.Tests` 504 個測試屬性，合計 1,948 個（Theory 展開更多）。M5 的 A 選項（只改目錄 `YYYY_MM_DD\HH_mm\ChannelNNNN\`）粗估 9–14 人日，B 選項（再加每小時 3600-byte `.idx` 雙寫）14–22 人日；高風險在既有錄影相容、救援／對帳與 QCC 回放。
+
+### 79.2 設計
+
+- 只新增 `docs/STORAGE-ALIGNMENT.md` §6（M5 單獨估價）並更新 `docs/REMAINING-WORK.md` 的 I／T 列為「已估價、依 §4 決策暫不施工」；不改任何路徑、索引或產品碼。若未來要做舊 QCTek 錄影碟，採唯讀匯入器而不是改寫入格式。
+
+### 79.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| M5 有可追溯的範圍／測試量／人日估價，且不會被誤認為已施工 | `docs/STORAGE-ALIGNMENT.md` §6、`REMAINING-WORK.md` I／T 列；純文件修正（無程式變更），既有 Storage／Recording 測試不受影響 |
