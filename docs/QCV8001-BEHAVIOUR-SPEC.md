@@ -2292,3 +2292,21 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 文件不再把已落地的分析情境套件與 WPF i18n 列成未做 | 文件修正（無程式變更）；既有守門為 `AnalyticsModulesTests`（周界／聚集／徘徊／靜止／車流／熱區／尾隨）與 `WpfI18nContractTests`、`AppShellI18nContractTests` |
+
+## 70. 對齊清單文件過時敘述修正（QCTEK／PLAYBACK／STORAGE，事實→設計→守門，2026-12-24）
+
+### 70.1 事實
+
+- `docs/QCTEK-CORE-ALIGNMENT-IMPACT.md` 頂部已有 2026-11-20 現況更新，內文卻仍停在決策當下：§1 表格 `SEARCH_EVENT` 標「未支援」、同節稱「5 個已經可用」「要對齊的是 1 個命令」；§2 稱「6 個管理命令中 5 個完成（`SEARCH_EVENT` 未做）」與「通道數仍回 7」；§4 的 P2 仍列缺口、P3 未標作廢、P4／P5 未標已完成；§7 仍建議「再做 P2」「最後做 P3/P4」。實際 `QctekCommandHandler` 已處理 `SEARCH_EVENT`（`QctekEventPayloads`／`QctekEventSearchRequest`，`4f77874`），`GET_CONFIG_QCTEK` 以實際頻道數回 `0x18 + n×0x120`（`QctekPayloads.Config(context.ChannelNames)`），`GET_AUTH_USER` 固定位移 20 = 36（`AuthUser(36)`），`SET_CONFIG_QCTEK` 真機未使用（P3 作廢）。
+- `docs/PLAYBACK-ALIGNMENT.md` §2 第 10 列「來源抽象」仍寫「缺口（架構級，見 §4 第 3 項）」，但同檔 §4 第 4 項已寫「已做（2-1a～2-1e，2026-12-15）」且專案有 `IPlaybackSource`／`LocalPlaybackSource`／`HlsPlaybackSource`／`QccNemoPlaybackSource`。
+- `docs/STORAGE-ALIGNMENT.md` §3 第 10／11 列「容量需求估算／剩餘可錄時間」仍寫「缺口 1／沒有」，同檔 §5 第 1 列已標「已實作（2026-11-11）」並有 `RecordingCapacity`／`RecordingCapacityService`。
+
+### 70.2 設計
+
+- 只修正上述三份對齊文件的過時列與建議文字，改為指向既已完成實作與 commit；行為碼與程式不變。
+
+### 70.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 三份對齊文件不再把已完成的 `SEARCH_EVENT`、`IPlaybackSource`、容量估算列成缺口 | 文件修正（無程式變更）；既有守門為 `QctekEventPayloadsTests`／`QctekEventSearchRequestTests`、`PlaybackSourceContractTests` 等與 `RecordingCapacityTests`／`RecordingCapacityServiceTests`／`RecordingCapacityApiTests` |
