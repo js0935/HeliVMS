@@ -2384,3 +2384,24 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 剩餘工作表不再把已完成的 2-2／2-3 列為待驗證、不再聲稱遠端列段同步阻塞 | 文件修正（無程式變更）；既有 `AgentServiceSwitchContractTests`、`RemotePlaybackContractTests`、`PlaybackAsyncContractTests` |
+
+## 75. 0-5／B4 QC_Live 預覽解析器 REA 結案（事實→設計→守門，2026-12-25）
+
+### 75.1 事實
+
+- `docs/REMAINING-WORK.md` 第 0 批 0-5／B4 以「QC_Live 預覽解析器 REA（`nvr_live.cpp`／`remote_channel.cpp`）」列為 QCC live 最後未知變數。2026-12-25 以 REA（`C:\QCTek\QCV8001\bin_release` 2026-04-07 素材）查完：`QC_Live.exe` 只有 4 個函式引用 `nvr_live.cpp`（`0x14000aed0`／`0x14000b3e0`／`0x14000b7a0`／`0x14000fab0`）與 8 個引用 `remote_channel.cpp`（`0x140001220`／`0x140001380`／`0x140001710`／`0x1400019d0`／`0x1400081e0`／`0x14000c030`／`0x14000c220`／`0x1400155a0`），呼叫面全為監看視窗、監看牆、分割模式、視窗矩形、頻道對應與設定載入（`modeless_monitor::Create`、`QC_UsageHabit::GetDispMonitors`／`GetCameraGroupInfo`、`ConvertSplitMode`、`GetSplitChannels`、`CalcRect`、`QC_Setting_Accessory::GetCameras`／`GetCameraInfo`、`QC_Reg` 等），沒有任何 `recv`／`WSARecv`／`socket`、`FRAM`、`GET_LIVE_START`、`AUTH_SENDCODE`、`H264` 或 `QC_Stream` 串流 API。
+- `QC_Live.exe` 匯入 `QC_Stream.dll` 的只有版面／AI 顯示輔助（`GetScrollPages`、`ConvertHCam*`、`ConvertHikAIInfo`、`AIParserLoadAllString`、`GetSplitChannels`），匯入 `QC_Display.dll` 只有 `initial_display`／`destroy_display`／`CalcRect` 等，匯入 `QC_Codec.dll` 只有 `initial_decode_multi`／`destroy_decode_multi`；沒有 `ws2_32`／`WININET`／`WinHTTP`，也沒有 `QC_IPCAM_Aver.dll`。`FUN_1400072d0` 只做 `initial_display`→`initial_decode_multi`→`QC_Center::InitialLive` 的初始化。
+- 真正的 QCV8001 live 解析器在 `QC_IPCAM_Aver.dll`（2026 REA sha256 `c78c1f5e…`）的 `QC_DVR_Aver`／`dvrProxy_live`：`QC_DVR_Aver::StartStream`（`0x180014430`）把頻道位元設進 `+0x46264`（2024 runtime 為 `+0x461ec`，差 `0x78`）並註冊 3 個顯示 consumer（`+0x26238`）；`ReadDVR` 計時器 `FUN_1800158e0` 在 `param_2 != 2 && IsMemoryEmpty(+0x46264, 0x80)` 時直接返回；`FUN_180016300` case 4 安裝 frame callback `FUN_180015f30`（`+0x26168`）與 context（`+0x26170`）；`dvrProxy_live::ProcessCallback`（`0x180006c40`）state 3 → `StartLive`、state 0x10 → `GetLive`；`StartLive`（`0x180006cf0`）只在版本前綴 `QCV8`、不是 `QCV8001_WIN7` 變體且 `isLimitBandwidth()==false` 時走 `StartLive_QCV8001`（`0x180008210`）；`GetLive`（`0x180008910`）→ `readQCV8001frame`（`0x1800086d0`）要求 `param_2==2`、8-byte 標頭為 `FRAM`（`0x4d415246`）才解析（`NO DATA` 回 -200、其他標頭 -100），再經 `FUN_180015f30` 派發到 consumer。
+- 版本注意：REA 目標是 `C:\QCTek\QCV8001\bin_release`（2026-04-07）；QCC runtime（`C:\QCTek\QCC\bin_release`）是 2024-10-07 的另一套（`QC_Live.exe` sha `d8dac077…`、`QC_IPCAM_Aver.dll` sha `13aaaaf5…`、`QC_Stream.dll` sha `5951bc3b…`）。§9.17／§9.18 的 Frida 位址（`QC_DVR_Aver::StartStream` RVA `0x11b10`、callback `QC_Stream.dll+0x3ac0`）屬於 2024 runtime；2026 REA 的 `QC_Stream.dll+0x3ac0` 落在 `ConvertHCamAI2Info` 內，不能直接映射。
+
+### 75.2 設計
+
+- 不改產品碼、不改 FRAM／推流／UI。`docs/QCC-LIVE-DIAGNOSIS.md` 新增 §9.20 記錄 REA 事實、函式位址、激活條件與版本限制；`docs/REMAINING-WORK.md` 將 0-5／B4 標為結案（定位到外部模組，無需現場／硬體，不改產品碼）。
+- 先前 §9.10／§9.15／§9.17／§9.18／§9.19 的 HeliVMS 端結論不變：推流、位元組、頻道清單已與真機同形；缺口在 QCC UI 的顯示 consumer 註冊與位圖，不在 HeliVMS。
+
+### 75.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 文件不再把 `nvr_live.cpp`／`remote_channel.cpp` 當成 QCC 預覽解析器；0-5 結案且不宣稱改過產品碼 | 文件修正（無程式變更）；`QCC-LIVE-DIAGNOSIS.md` §9.20 的 REA 位址／函式證據；既有 `QctekLiveSessionTests`（`QctekLiveSession` 推流契約）、`QctekLivePacketsTests`（FRAM 解析雙向核對）、`QctekPlaybackSessionTests`（`ReadFileResponseQCV8001`） |
+| 版本位址不混用：2024 runtime 的 Frida 位址與 2026 REA 位址各自標明 | §9.20 的版本表與位移差 `0x78` 對照；無新增 hook 或程式碼 |

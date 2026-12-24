@@ -35,8 +35,9 @@
 - **2026-12-24 `QCTEK-QCC-CONNECT.md` 全檔亂碼復原（§72）**：`5055d2e` 以錯誤編碼整檔存回（473 行全變 Big5 誤讀亂碼），還原自可讀的 `9830b68` 並補上 `5055d2e` 確認的 `SEARCH_EVENT`／`GET_MONTH_DATE`／`CATALOG` 實機狀態。純文件修正。
 - **2026-12-24 已刪 `Tools/` 餘留引用與 `scripts/test-each.py` 陳舊清單修正（§73）**：`docs/ARCHITECTURE.md` §1／§2／§3／§14／§19／§20／§21 仍把已於 `d23b80a` 移除的 Tools／Decoder 當現役、`PLAYBACK-SOURCE-ABSTRACTION.md` 測試數停在 964/964；`scripts/test-each.py` 仍列已刪的 `HeliVMS.ExportVerify.Tests`／`HeliVMS.LicenseProducer.Tests`。改為現況並新增 `TestEachScriptListContractTests` 以 `HeliVMS.slnx` 守門（突變驗證過）。
 - **2026-12-24 剩餘工作表狀態註記校正（§74）**：§0 與 §5 仍把已於 2026-12-16 實機驗證的 2-2／2-3 寫成待操作員、§0 保留已淘汰的 `5-3` 編號、§8.1 與 §9.1 仍寫遠端回放列段同步等（§64 已非同步）。改為現況（純文件修正，行為碼不變）。
+- **2026-12-25 0-5／B4 結案（§75／§9.20）**：`QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp` 只有監看視窗／版面 UI，不是預覽解析器；QCV8001 live 的 FRAM 解析與激活條件在 `QC_IPCAM_Aver.dll` 的 `QC_DVR_Aver`／`dvrProxy_live`（`readQCV8001frame`／`GetLive`、`StartStream` 位圖閘門）。不改產品碼。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
-- 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
+- 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 
 ---
 
@@ -121,7 +122,7 @@
 | 0-2 | **A2 決策：多路同步要「全體變慢但對齊」還是「各自貼 live edge」** | **已決策（2026-12-15）：A＝全體變慢但對齊**——母鐘落後時每一格一起等，畫面同步優先、可接受頓。解鎖 2-4（多路同步倒轉）與 2-5 的設計前提 | 已決 |
 | 0-3 | 相機 115／119／126 現場查修 | 三台故障相機會污染所有「錄影不穩」的量測結論 | 是 |
 | 0-4 | 設定中心／IO／地圖目視 | 前幾輪的 UI 重設計還沒有人看過實機 | 是 |
-| 0-5 | QC_Live 預覽解析器 REA（`nvr_live.cpp`／`remote_channel.cpp`） | QCC live 最後一個未知變數；與產品碼無關，可並行 | 否 |
+| 0-5 | **已結案（2026-12-25）**：QC_Live 預覽解析器 REA（`nvr_live.cpp`／`remote_channel.cpp`） | 已證實這兩個檔名只含監看視窗／版面 UI，不是預覽解析器；QCV8001 live 的 FRAM 解析與激活條件在外部模組 `QC_IPCAM_Aver.dll`（`dvrProxy_live::readQCV8001frame`／`GetLive`、`QC_DVR_Aver::StartStream` 與 `ReadDVR` 位圖閘門），見 `QCC-LIVE-DIAGNOSIS.md` §9.20／`QCV8001-BEHAVIOUR-SPEC.md` §75；不改產品碼 | 否 |
 | 0-6 | 遠端換版（現場） | 遠端跑的是哪一輪建置已可判（`HELIVMS_BUILD`），但換版要人到 | 是 |
 
 ### 第 1 批：低風險、高回報（可立即開工）
