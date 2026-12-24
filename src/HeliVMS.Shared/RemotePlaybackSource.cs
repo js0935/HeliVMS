@@ -23,7 +23,8 @@ namespace HeliVMS.Shared;
 /// </para>
 /// <para>
 /// 快取：同一段抓過就重用（檔名 <c>ch{頻道}-seg{編號}.mp4</c>）；先寫 <c>.part</c> 再改名，
-/// 中途失敗不會留下半個檔案被當成完整的段。快取不自動清（檔案小；要清就整個資料夾刪）。
+/// 中途失敗不會留下半個檔案被當成完整的段。下一次開流時會順手清掉超過 7 天未使用的
+/// 片段與超過 1 小時的 <c>.part</c> 殘檔（best-effort；清理失敗不影響播放）。
 /// </para>
 /// </remarks>
 public sealed class RemotePlaybackSource : IPlaybackSource
@@ -32,6 +33,12 @@ public sealed class RemotePlaybackSource : IPlaybackSource
     {
         PropertyNameCaseInsensitive = true,
     };
+
+    /// <summary>片段快取保留多久（依最後寫入時間）。</summary>
+    private static readonly TimeSpan CacheMaxAge = TimeSpan.FromDays(7);
+
+    /// <summary>中斷下載留下的 <c>.part</c> 保留多久。</summary>
+    private static readonly TimeSpan PartialMaxAge = TimeSpan.FromHours(1);
 
     private readonly HttpClient _http;
     private readonly Uri _baseUri;
@@ -110,6 +117,7 @@ public sealed class RemotePlaybackSource : IPlaybackSource
     {
         ArgumentNullException.ThrowIfNull(segment);
         Directory.CreateDirectory(_cacheRoot);
+        PruneCache();
 
         var cached = CachePath(segment.ChannelId, segment.Id);
         if (!File.Exists(cached) || new FileInfo(cached).Length == 0)
@@ -142,6 +150,45 @@ public sealed class RemotePlaybackSource : IPlaybackSource
     /// <summary>片段快取路徑（同一段重用）。</summary>
     public string CachePath(int channelId, long segmentId)
         => Path.Combine(_cacheRoot, $"ch{channelId}-seg{segmentId}.mp4");
+
+    /// <summary>
+    /// 清掉超過 <see cref="CacheMaxAge"/> 的片段與超過 <see cref="PartialMaxAge"/> 的
+    /// <c>.part</c> 殘檔。best-effort：檔案正被解碼器使用或權限不足時略過，不能讓播放失敗。
+    /// </summary>
+    private void PruneCache()
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            foreach (var path in Directory.EnumerateFiles(_cacheRoot))
+            {
+                var name = Path.GetFileName(path);
+                TimeSpan? maxAge = name.EndsWith(".mp4.part", StringComparison.OrdinalIgnoreCase)
+                    ? PartialMaxAge
+                    : name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ? CacheMaxAge : null;
+                if (maxAge is null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (now - File.GetLastWriteTimeUtc(path) > maxAge.Value)
+                    {
+                        File.Delete(path);
+                    }
+                }
+                catch
+                {
+                    // 正在播放／解碼的檔案刪不掉是正常的；留給下一次開流再試。
+                }
+            }
+        }
+        catch
+        {
+            // 清理是附加工作，不能把播放失敗的原因從網路錯誤變成清理錯誤。
+        }
+    }
 
     private async Task CopySegmentPartAsync(string relative, Stream output, CancellationToken token)
     {
