@@ -22,8 +22,6 @@ DEFAULT_PROJECTS = [
     "HeliVMS.Api.Tests",
     "HeliVMS.App.Tests",
     "HeliVMS.Devices.Tests",
-    "HeliVMS.ExportVerify.Tests",
-    "HeliVMS.LicenseProducer.Tests",
     "HeliVMS.Licensing.Tests",
     "HeliVMS.Media.Tests",
     "HeliVMS.Qctek.Tests",
@@ -43,8 +41,8 @@ def main(argv: list[str]) -> int:
     for name in projects:
         csproj = ROOT / "tests" / name / f"{name}.csproj"
         if not csproj.exists():
-            # 儲存庫裡有兩個只有 bin/obj、沒有 csproj 的舊資料夾；它們不在 slnx 裡，
-            # 不是可跑的測試專案，略過即可。
+            # 呼叫端若手動指定不存在的專案名（或本機殘留的舊資料夾），明確略過；
+            # 預設清單已與 HeliVMS.slnx 的測試專案同步（TestEachScriptListContractTests 守門）。
             print(f"\n===== {name} (no csproj, skipped) =====", flush=True)
             continue
         cfg_dir = ROOT / "tests" / name / "bin" / "Release" / "net10.0"
