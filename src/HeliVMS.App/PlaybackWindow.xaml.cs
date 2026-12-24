@@ -4789,6 +4789,12 @@ public partial class PlaybackWindow : Window
 
         _audioReceiver?.Dispose();
         _audioReceiver = null;
+
+        // 遠端回放來源持有 HttpClient；視窗關掉就釋放，避免每個回放視窗留下一組 socket。
+        if (_source is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
     }
 
     /// <summary>回放牆路數＝左側勾選的攝影機台數（至少一路，最多由 <see cref="PlaybackWallBudget"/> 的預算表決定）。</summary>

@@ -27,7 +27,7 @@ namespace HeliVMS.Shared;
 /// 片段與超過 1 小時的 <c>.part</c> 殘檔（best-effort；清理失敗不影響播放）。
 /// </para>
 /// </remarks>
-public sealed class RemotePlaybackSource : IPlaybackSource
+public sealed class RemotePlaybackSource : IPlaybackSource, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -146,6 +146,9 @@ public sealed class RemotePlaybackSource : IPlaybackSource
 
     /// <inheritdoc />
     public Task CloseAsync(PlaybackStream stream, CancellationToken token) => Task.CompletedTask;
+
+    /// <summary>釋放內部 <see cref="HttpClient"/>（回放視窗關閉時呼叫；可重複呼叫）。</summary>
+    public void Dispose() => _http.Dispose();
 
     /// <summary>片段快取路徑（同一段重用）。</summary>
     public string CachePath(int channelId, long segmentId)
