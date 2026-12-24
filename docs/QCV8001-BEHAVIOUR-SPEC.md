@@ -2432,17 +2432,17 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - 由 `C:\HeliVMSData\index.db` 查得三個頻道的 RTSP 來源：ch115 攝影機01 `60.249.37.202:554/live1s1.sdp`（VIVOTEK IP9164-HT）、ch119 攝影機05 `220.130.205.226:554/media/stream.sdp?profile=Profile100`（VIVOTEK SD9368-EHL）、ch126 攝影機11 `61.220.52.50:554/live.sdp`。
 - 2026-12-25 由本機做 TCP 連線探測（5 秒逾時）：`60.249.37.202` 與 `220.130.205.226` 的 TCP 80／554 都逾時；`61.220.52.50` 的 TCP 80／554 都在 0.03–0.05 秒內連上。
-- 對 `61.220.52.50:554` 送未認證 `DESCRIBE rtsp://61.220.52.50:554/live.sdp RTSP/1.0` 回 `RTSP/1.0 401 Unauthorized`，不是先前紀錄的 `503`／`Invalid data`。401 代表 RTSP 服務有回應、只是未帶帳密；先前的 503 可能是帶認證後／特定 stream 或當時網路的行為，仍需現場以攝影機帳密重測。
+- 對 `61.220.52.50:554` 送未認證 `DESCRIBE rtsp://61.220.52.50:554/live.sdp RTSP/1.0` 回 `RTSP/1.0 401 Unauthorized`，不是先前紀錄的 `503`／`Invalid data`。再以本機 `index.db` 內既有的 DPAPI 裝置帳密（`DeviceRepository` 同一格式，未輸出密碼）跑 `ffprobe -rtsp_transport tcp`：**exit 0**，`codec_name=h264`、`width=1920`、`height=1080`、`codec_name=pcm_mulaw`（另有第三個 stream `unknown`）——攝影機11 目前在本機可正常讀流，先前的 503／Invalid data 不是現在狀態。
 
 ### 77.2 設計
 
-- 不改程式、不改設定。只把本輪可自主取得的三台連線現況寫回 `docs/REMAINING-WORK.md` §3／§5（0-3 仍待現場）：115／119 需現場查電源／網路（本機到 80／554 全逾時）；126 目前 TCP 可通、未認證回 401，需現場帳密做 `DESCRIBE`／解碼確認。
+- 不改程式、不改設定。只把本輪可自主取得的三台連線現況寫回 `docs/REMAINING-WORK.md` §3／§5（0-3 仍待現場）：115／119 需現場查電源／網路（本機到 80／554 全逾時）；126 目前 TCP 可通、未認證回 401，且以既有帳密 `ffprobe` 已成功讀到 H.264 1920×1080＋pcm_mulaw，不再是故障候選。
 
 ### 77.3 守門
 
 | 保證 | 依據 |
 |---|---|
-| 不再把「126 完全不通」與「115／119 逾時」混為一談 | 本輪 TCP 80／554 與未認證 RTSP DESCRIBE 實測（115／119 逾時；126 連上並回 401）；文件修正（無程式變更），既有 Qctek／Recording 測試不受影響 |
+| 不再把「126 完全不通」與「115／119 逾時」混為一談 | 本輪 TCP 80／554、未認證 RTSP DESCRIBE（115／119 逾時；126 連上並回 401）與既有帳密 ffprobe（126 exit 0，h264 1920×1080＋pcm_mulaw）實測；文件修正（無程式變更），既有 Qctek／Recording 測試不受影響 |
 
 ## 78. 遠端回放片段快取自動清理（事實→設計→守門，2026-12-25）
 
