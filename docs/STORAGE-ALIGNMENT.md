@@ -171,8 +171,8 @@ duration_sec, size_bytes, status, tier, origin_path`…），外加 `SegmentShar
 | 7 | 快照 | `Img_<ch>_<id>_<時間>.jpg` | `snapshots/`＋DB 指標＋感知雜湊 | **更強**（可搜尋、可去識別） |
 | 8 | 儲存池/多碟 | 設定檔列出的多槽輪替 | `CreateRootSelector`＋`ChooseRoot`：依「主要碟排首位」的順序挑第一個還有保留空間的碟，全都不夠時挑空間最多的；錄影一律避開系統碟 | 等價 |
 | 9 | 開機回收/修復 | `CQC_Recovery`／`NVRStorageSystem` | 四個獨立機制（§2.4），順序被測試釘住 | **更強** |
-| 10 | 容量需求估算 | `GetRecordReservedBytes`＋1.25 倍／+1 GiB | 只有保留空間門檻 | **缺口 1** |
-| 11 | 剩餘可錄時間 | Web／原生 `queryRemainRecTime` | **沒有** | **缺口 1**（同一件事的兩個面） |
+| 10 | 容量需求估算 | `GetRecordReservedBytes`＋1.25 倍／+1 GiB | `RecordingCapacity`／`RecordingCapacityService`（實測寫入量推算＋`GET /api/recording/capacity`） | 已實作（2026-11-11，見 §5.1） |
+| 11 | 剩餘可錄時間 | Web／原生 `queryRemainRecTime` | `RecordingCapacity`／`RecordingCapacityService`（未知、低於保留水位、有樣本三態） | 已實作（2026-11-11，見 §5.1；同一件事的兩個面） |
 | 12 | 備援錄影 | `initial_recbkup` | `RecordingOwnership`＋兩條錄影路徑（牆／排程），語意是「不重複錄」 | 語意不同，非缺口 |
 | 13 | JPEG 連拍 | `initial_jpeg_record` | 只有事件單張快照（`SnapshotGrabber`） | 缺口 3（價值未證） |
 | 14 | 事件錄影直出 MP4 | ASR：`ASR<事件>_<起>_<訖>.mp4` | 分段檔＋匯出工具（`ExportService` 裁切） | 缺口 4（我們有匯出，沒有自動成品） |
