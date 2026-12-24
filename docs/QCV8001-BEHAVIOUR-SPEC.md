@@ -2345,3 +2345,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 保證 | 依據 |
 |---|---|
 | 文件不再是亂碼，且保留 `9830b68` 可讀內容與 `5055d2e` 確認狀態 | 文件修正（無程式變更）；以 `git diff 9830b68 -- docs/QCTEK-QCC-CONNECT.md` 僅為預期的小幅狀態列修改，`rg 'SEARCH_EVENT' docs/QCTEK-QCC-CONNECT.md` 可讀 |
+
+## 73. 已刪 `Tools/` 餘留引用、`scripts/test-each.py` 陳舊清單與殘留過時文件（事實→設計→守門，2026-12-24）
+
+### 73.1 事實
+
+- `docs/ARCHITECTURE.md` §1／§2／§3／§14／§19／§20／§21 仍把已於 `d23b80a` 整批刪除的 `Tools/`（`HeliVMS.Decoder`、`BrandGen`、`LicenseProducer`、`LicenseKeyGen`、`LicenseKeyGenUI`、`HeliVmsVerify`）當作現役專案：目錄樹列 `HeliVms.Decoder` 與 `Tools/`、依賴清單稱 `FFmpeg.AutoGen.*` 仍是第 9 個第三方相依、§20 流程圖仍畫命名管道解碼子進程與 LicenseProducer、§21.4／§21.5 仍停在開工前檢討。
+- `scripts/test-each.py` 的 `DEFAULT_PROJECTS` 仍列已刪除的 `HeliVMS.ExportVerify.Tests`、`HeliVMS.LicenseProducer.Tests`，註解稱本機有兩個只有 bin/obj 的舊資料夾；`.github/workflows/ci.yml` 的測試清單只有 11 個現役專案。
+- `docs/PLAYBACK-SOURCE-ABSTRACTION.md` §3b 仍寫 `HeliVMS.App.Tests` 964/964；2026-12-24 為排除 `SolutionCoverageTests` 後 1090/1090（含本節新增守門）。
+- 現行第三方相依實際為 7 個：`Microsoft.Data.Sqlite`、`Microsoft.ML.OnnxRuntime`、`SIPSorcery`、`Serilog`(+File)、`System.Drawing.Common`、`System.Management`、`System.Security.Cryptography.ProtectedData`；產品端無 `FFmpeg.AutoGen` 引用。
+
+### 73.2 設計
+
+- 更新 `ARCHITECTURE.md` §1／§2／§3／§14／§19／§20／§21：把 Tools 與 Decoder 敘述改為已於 `d23b80a`／`0268a94` 移除的歷史；目錄樹與 §20 流程圖改列現役 `src/` 13 專案、11 測試專案、`PlaybackSession`／`RtspClient` ffmpeg 行程與 `HeliVMS.Agent` 租約；§21.4／§21.5 標為已完成之歷史檢討。
+- `scripts/test-each.py` 移除兩個已刪專案，略過註解改為「呼叫端手動指定不存在的名稱」；新增 `tests/HeliVMS.App.Tests/TestEachScriptListContractTests.cs`，比對 `HeliVMS.slnx` 的測試專案集合與 `DEFAULT_PROJECTS` 並檢查各 csproj 存在。
+- 更新 `PLAYBACK-SOURCE-ABSTRACTION.md` 的測試數為當時／現況對照。行為碼不變。
+
+### 73.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `scripts/test-each.py` 的預設清單不列已刪專案、不漏列 slnx 測試專案 | `TestEachScriptListContractTests.逐專案測試清單與解決方案的測試專案一致`；突變：清單加回 `HeliVMS.ExportVerify.Tests` → 紅（已還原） |
+| 文件不再把已刪 `Tools/` 當成現役資產 | 文件修正；`rg -n 'Tools/' docs/ARCHITECTURE.md` 只剩標明已移除的歷史敘述，`HeliVMS.slnx` 與專案清單一致 |
