@@ -54,8 +54,9 @@
 >   （空／`off`／`none`／`false`／`0` 表停用；見 §3.3 D4）。預設停用是因為在沒有對應 GPU/DLL 的機器上
 >   硬解會「連得上卻沒畫面」且日誌乾淨。**現已加上安全網（M287）**：啟用前先用
 >   `FfmpegHwAccel.ProbeCached` 跑一次 `ffmpeg -hwaccels`，本機不支援該加速方式就自動剝除；
->   真的帶上去卻一幀都沒出，也會自動退回軟解一段冷卻時間（見 §3.3 D4）。`Tools/HeliVMS.Decoder`
->   的 D3D11VA/CUDA/QSV/DXVA2 自動偵測仍是獨立工具，其命名管線仍未被產品端啟動。
+>   真的帶上去卻一幀都沒出，也會自動退回軟解一段冷卻時間（見 §3.3 D4）。原 `Tools/HeliVMS.Decoder`
+>   的 D3D11VA/CUDA/QSV/DXVA2 自動偵測與命名管線已於 2026-11-08 隨 `Tools/` 整批移除（`d23b80a`），
+>   產品端解碼一律走 `RtspClient`／`PlaybackSession` 的 ffmpeg 行程。
 > - 因此「每路獨立解碼管道」目前的實際做法是「每路一個 ffmpeg 行程」，32 路 = 32 個 ffmpeg。
 >   這在 CPU 上可行但吃資源，是後續效能优化的主要目標。
 > - 曾列於本表的 `Sdcb.FFmpeg` bindings、`libmpv`/`Mpv.NET`、`onvif` NuGet、
@@ -83,7 +84,8 @@
 > 預設／`off` 為 CPU 軟體解碼。** 啟用前以 `FfmpegHwAccel` 探測本機支援的加速方式
 > （`ffmpeg -hwaccels`，依路徑快取），不支援即剝除；執行期若帶了硬解卻一幀都沒出，
 > 自動退回軟解一段冷卻時間（`RtspClient.HardwareFallbackCooldown`，預設 5 分鐘），
-> 冷卻過後再試。`Tools/HeliVMS.Decoder` 的自動偵測仍未被產品端啟動（見 §1 落差說明）。
+> 冷卻過後再試。原 `Tools/HeliVMS.Decoder` 的自動偵測已於 2026-11-08 隨 `Tools/` 移除（`d23b80a`），
+> 產品端以 `RtspClient`／`PlaybackSession` 的 `-hwaccel` 路線為準（見 §1 落差說明）。
 
 **D5 — 時間索引資料庫 vs 影像檔案分離**
 > 影像位元流存磁碟區段，中繼資料（區段時間、事件、警報）存 SQLite —— Moonfire NVR 的混合架構，
@@ -94,28 +96,29 @@
 ## 2. 系統模組與目錄結構
 
 ```
-HeliVms/
-├─ HeliVms.App/                 # WPF 殼 + 視圖 + ViewModel + 主題樣式
-├─ HeliVms.Core/                # 領域模型（Camera、Channel、RecordingSegment、Event）
-├─ HeliVms.Media/               # FFmpeg/mpv 封裝：拉流、解碼、segment 錄影、硬體加速
-├─ HeliVms.Decoder/             # 回放解碼子進程（源自 Tools/HeliVMS.Decoder，命名管道隔離）
-├─ HeliVms.Recording/           # 錄影排程、區段管理、磁碟保留空間、索引寫入
-├─ HeliVms.Alarms/              # 運動偵測、事件引擎、通知
-├─ HeliVms.Devices/             # ONVIF 探索/控制、RTSP 位址生成、網路健康度
-├─ HeliVms.Storage/             # SQLite 存取層、Schema、遷移
-├─ HeliVms.Licensing/           # 授權驗證核心（公鑰內嵌、設備碼、等級矩陣、導入）— §19
-├─ HeliVms.Shared/              # 事件聚合、擴充方法、Logging(Serilog)
-├─ Tools/                       # 廠商側工具（不入客戶安裝包）
-│  ├─ HeliVMS.LicenseProducer/  # 授權生成器 CLI（RSA 簽章、金鑰對產生、私鑰加密、簽發稽核）— §19.6
-│  ├─ LicenseKeyGen/             # 授權生成器 GUI（HMAC，19 字元金鑰，主要簽發工具）— §19.5.1
-│  ├─ LicenseKeyGenUI/           # 授權生成器 GUI（RSA 金鑰對＋簽署）— §19.5
-│  ├─ HeliVmsVerify/             # 匯出簽章收據離線驗證 CLI（交給警方／律師的工具，只需收據自帶公鑰）— §14.4
-│  └─ _deprecated/                # 已停用工具（LicenseKeyGen 舊複本）— §19.5
-└─ docs/                        # 本規劃、資料庫結構、營運手冊
+src/
+├─ HeliVMS.App/                 # WPF 殼 + 視圖 + 主題樣式 + 可親和
+├─ HeliVMS.Agent/               # Windows 服務（服務端錄影、監控、保留清理、NTP）
+├─ HeliVMS.Core/                # 領域模型（Camera、Channel、RecordingSegment、Event）
+├─ HeliVMS.Media/               # FFmpeg 封裝：拉流、解碼、硬體加速、串流探測
+├─ HeliVMS.Recording/           # 錄影排程、區段管理、關鍵幀索引、通知
+├─ HeliVMS.Alarms/              # 運動偵測、事件引擎、分析模組、通知
+├─ HeliVMS.Devices/             # ONVIF 探索/控制/Imaging、RTSP 位址生成、網路健康度
+├─ HeliVMS.Storage/             # SQLite 存取層、Schema、遷移
+├─ HeliVMS.Licensing/           # 授權驗證核心（公鑰內嵌、設備碼、等級矩陣、導入）— §19
+├─ HeliVMS.Qctek/               # QCTek QCC 相容層（NEMO／回放／事件查詢）
+├─ HeliVMS.Rtc/                 # WHEP 即時串流（SIPSorcery、RTP ingest）
+├─ HeliVMS.Shared/              # 共用純函式、事件聚合、Logging(Serilog)
+├─ HeliVMS.Web/                 # Web SPA（零 runtime npm 相依的 ES modules）
+├─ HeliVMS.WebApi/              # ASP.NET Core Web API 宿主
+tests/                          # 11 個 xUnit 測試專案（逐一對應產品專案）
+docs/                           # 本規劃、行為規格、對齊清單與交接文件
 ```
 
-> Lines 74–77：`HeliVms.Decoder` 已真實存在於 `Tools/HeliVMS.Decoder`（net10.0-windows、命名管道＋JSON 協定，
-> Open/Seek/Rate/Pause 指令與 Frame/Status 事件），M3 回放直接繼承此隔離架構。
+> 原 `Tools/`（`HeliVMS.Decoder`、`BrandGen`、`LicenseProducer`、`HeliVmsVerify`、`LicenseKeyGen`／`LicenseKeyGenUI`）
+> 已於 2026-11-08 整批刪除（`d23b80a`），依賴它的 `HeliVMS.ExportVerify.Tests`／`HeliVMS.LicenseProducer.Tests`
+> 也於 `0268a94` 自 slnx 與 CI 移除；本文件 §14.4／§19 對這些工具的敘述保留為決策歷史。
+> 桌面回放解碼不用獨立命名管道子進程，而是 `PlaybackSession` 的 ffmpeg 行程。
 
 ### 2.1 資料夾 / 檔案儲存結構（磁碟）
 
@@ -1263,10 +1266,10 @@ L2 比對（人臉/車牌）置「進階·需權限」區，預設關閉（§5.1
 | FFmpegView.Wpf | NuGet: FFmpegView.Wpf | FFmpeg→WPF 顯示控制項參考 |
 | GoWVP (owl) | github.com/gowvp/owl | ONVIF 設備接入、多協定、雲端播放模型 |
 
-> 上表是**評估過的參考專案**，不代表已採用。實際採用的第三方相依只有 9 個：
+> 上表是**評估過的參考專案**，不代表已採用。實際採用的第三方相依只有 7 個：
 > `Microsoft.Data.Sqlite`、`Microsoft.ML.OnnxRuntime`、`SIPSorcery`、`Serilog`(+File)、
-> `System.Drawing.Common`、`System.Management`、`System.Security.Cryptography.ProtectedData`，
-> 以及僅限 `Tools/HeliVMS.Decoder` 用的 `FFmpeg.AutoGen.*`。
+> `System.Drawing.Common`、`System.Management`、`System.Security.Cryptography.ProtectedData`。
+> 原 `FFmpeg.AutoGen.*` 僅供已於 `d23b80a` 移除的 `Tools/HeliVMS.Decoder` 使用，產品端不再引用。
 > `Sdcb.FFmpeg`、`Mpv.NET`、`FFMediaToolkit`、`FFmpegView.Wpf`、`onvif` NuGet **皆未採用**。
 
 **授權提醒**：FFmpeg 為 LGPL/GPL（依編譯組態），自有代碼採 LGPL 相容授權（或使用 LGPL build）。
@@ -1291,8 +1294,8 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 > **硬體解碼接上產品路徑** 已於 M287 落地：`RtspClient` 早在設定鍵 `decode.hwaccel` 之下
 > 支援 `-hwaccel`，M287 補上安全網——啟用前以 `FfmpegHwAccel` 探測本機支援清單
 > （`ffmpeg -hwaccels`，依路徑快取；不支援即剝除），執行期硬解一幀都沒出則自動退回軟解
-> 一段冷卻時間（`HardwareFallbackCooldown`，預設 5 分鐘）。`Tools/HeliVMS.Decoder`
-> 的命名管線仍未接上產品端（`RtspClient` 的 `-hwaccel` 路線即為 §13-1 的「或」）。
+> 一段冷卻時間（`HardwareFallbackCooldown`，預設 5 分鐘）。原 `Tools/HeliVMS.Decoder`
+> 的命名管線已於 `d23b80a` 移除，未接上產品端（`RtspClient` 的 `-hwaccel` 路線即為 §13-1 的「或」）。
 
 > **ffmpeg 行程治理** 已於 M286 落地：全域 `FfmpegProcessRegistry`（解碼／錄影／發佈
 > 統一登錄、`FfmpegPoolSnapshot` 彙總、軟性容量逾量告警、最近失敗）＋共用
@@ -1327,7 +1330,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 | 2 | 匯出證據工作流 | 已落地：匯出精靈＋匯出中心＋證據包 `manifest.json`＋SHA-256＋匯出即驗證（`evidence_manifests`、`EvidenceWindow`）＋**匯出簽章收據與離線驗證（M240）** | 司法效力 | P0（已完成） |
 | 3 | 地圖/平面圖檢視（Map View） | 已落地：`MapWindow`（樓層切換、圖釘含 camera 扇形 FOV、事件閃爍、雙向定位）、`maps`/`map_devices`（M41）；FOV 深度／比例尺（M49）與圖釘自動布局（M284 `MapLayout.Resolve`）已完成 | 專業賣點 | P0′（主體已完成） |
 | 4 | 備份與異地備援 | 已落地：`BackupService`＋checkpoint、`offsite_jobs`/`OffsiteReplicationService`、設備 SD 斷線補錄（`edge_backfill_jobs`＋`EdgeFfmpegBackfillRunner`，M89/M94/M96） | 資料安全 | P1（主體已完成） |
-| 5 | 數位簽章與證據包 | **已落地（M240＋M241）**：匯出檔旁自動產生 `.receipt.json` 簽章收據（RSA-2048／PKCS#1 v1.5，私鑰沿用 M53 `EvidenceSigner`），附公鑰與金鑰指紋；私鑰以 DPAPI 保護落庫（M241）、可稽核換發且保留歷史公鑰；離線驗證工具 `Tools/HeliVmsVerify` ＋ 遠端 `GET /api/exports/{id}/verify`；證據包 `manifest.json` 另有簽章 | 證據鏈完整性／司法效力 | **P1**（已完成） |
+| 5 | 數位簽章與證據包 | **已落地（M240＋M241）**：匯出檔旁自動產生 `.receipt.json` 簽章收據（RSA-2048／PKCS#1 v1.5，私鑰沿用 M53 `EvidenceSigner`），附公鑰與金鑰指紋；私鑰以 DPAPI 保護落庫（M241）、可稽核換發且保留歷史公鑰；離線驗證 CLI `Tools/HeliVmsVerify` 已於 2026-11-08 隨 `Tools/` 移除（`d23b80a`），產品端遠端 `GET /api/exports/{id}/verify` 仍在；證據包 `manifest.json` 另有簽章 | 證據鏈完整性／司法效力 | **P1**（已完成） |
 | 6 | 事件回應工作流 | 已落地：四態＋`event_dispositions`/`event_disposition_trail`（M38）、分診面板與工作流 L1（`alarm_triage`/`alarm_notes`/`alarm_escalations`＋`AlarmEscalationPolicy` SLA 升階，M47/M102） | 營運 | P1（已完成） |
 | 7 | 多語言 i18n | **Web 已落地（M243）**：`src/HeliVMS.Web/i18n.js` 提供 `t()`／`tx()`／`setLocale()`／`applyDom()`，`zh-TW`＋`en` 逐 key 對齊，`index.html` 全數掛 `data-i18n`／`data-i18n-attr`，並有棘輪測試擋中文回流；**WPF 桌面已全面落地（所有 `*Window.xaml` 皆零硬編中文）**：`AlarmManagerWindow`、`ReportsWindow`、`PosWindow`、`SystemHealthWindow`、`SigningKeysWindow`、`SynopsisWindow`、`SnapshotRedactWindow`、`MapWindow`、`NotificationLogWindow`、`AuditLogWindow`、`LegalHoldWindow`、`EvidenceWindow`、`IoWindow`、`RedactionWindow`、`DewarpWindow`、`AudioWindow`、`EventCenterWindow` 與 `MainWindow` 全部文字（含狀態／優先序／動態彙總與排程訊息）改走 `Localizer.T`，`I18n` 三語齊備，並有 `AlarmManagerI18nContractTests`／`ReportsI18nContractTests`／`PosI18nContractTests`／`SystemHealthI18nContractTests`／`WpfI18nContractTests` 棘輪（XAML 禁硬編中文、程式碼引用的鍵須三語齊備）；**桌面殘餘硬編中文已收尾（M293）**：全域輸入框的 OSK 呼叫鍵提示改走 `Localizer.T("Osk.CallTip")`、事件中心狀態改走 `AlarmStatus.<status>` 鍵（不再呼叫固定中文的 `AlarmEventStatus.Label`），並新增 `AppShellI18nContractTests`（`App.xaml`／`App.xaml.cs` 去註解後零中文、所有 `*Window.xaml.cs` 不得再呼叫固定中文的 `AlarmEventStatus.Label`／`AlarmPriority.Label`）；**.NET 層非 UI 訊息（如登入復原警告）仍為繁中，全 repo 0 個 `.resx`** | 出口與外文通路 | **P1**（Web＋WPF 垂直切片已完成，其餘待續） |
 | 8 | 智慧搜尋（向量語意） | 已落地：四表 FTS5 統一檢索（`EventSearchRepository`/`UnifiedEventSearch`，M91/M97）＋規則式中文 NLP 查詢解析（M107）＋`clip_embeddings` 資料層與 `/api/clip/*` 端點（M242 修正維度／位元組序，索引維度不符時回 409）＋**FTS×CLIP 向量融合檢索（M281：`ForensicSemanticSearch` 以 `RankFusion` 合併 bm25 與餘弦，向量命中回查來源表補齊片段；端點 `POST /api/events/search/semantic`，受 `ai` 授權閘門）已落地**；**embedding 產生縫已落地（M291：`IEmbeddingProvider` 介面＋決定性 `HashingEmbeddingProvider` 後備，`ForensicSemanticSearch` 與 `/api/clip/*` 皆可就地編碼文字查詢／索引，無須外部模型；真機改接 CLIP/ONNX 只需換實作）**；**影片摘要外部縫已落地（M294：`IVideoSummaryProvider`＋決定性 `CollageVideoSummaryProvider` 後備，`SynopsisWindow` 只依賴抽象；真機換 CLIP/ONNX 級模型或 ffmpeg 合成短片只需換實作）** | 現代 VMS 賣點 | **P2** |
@@ -1396,7 +1399,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 | 功能 | 設計要點 |
 |---|---|
 | 備份與異地備援 | 可排程批次複製錄影區段至第二磁碟/NAS/雲端；事件級錄影可雙寫（**已實作**：`BackupService`＋checkpoint M89/M94、`offsite_jobs`＋`OffsiteReplicationService` M96、設備 SD 斷線補錄 `EdgeFfmpegBackfillRunner`） |
-| 數位簽章 | 匯出影片以私鑰簽署，`HeliVmsVerify` 工具可驗證（司法效力）（**已實作 M240**：`ExportReceiptService` 寫出 `<匯出檔>.receipt.json`（檔名、SHA-256、大小、秒數、通道、起訖時間窗、簽發時間、金鑰指紋、公鑰 PEM、base64url 簽章）；驗證鏈只依賴 BCL，`Tools/HeliVmsVerify <匯出檔> [--signer <指紋>]` 可離線重算雜湊＋驗簽，遠端另有 `GET /api/exports/{id}/verify?signer=`） |
+| 數位簽章 | 匯出影片以私鑰簽署，`HeliVmsVerify` 工具可驗證（司法效力）（**已實作 M240**：`ExportReceiptService` 寫出 `<匯出檔>.receipt.json`（檔名、SHA-256、大小、秒數、通道、起訖時間窗、簽發時間、金鑰指紋、公鑰 PEM、base64url 簽章）；驗證鏈只依賴 BCL，原 `Tools/HeliVmsVerify <匯出檔> [--signer <指紋>]` 可離線重算雜湊＋驗簽（該 CLI 已於 2026-11-08 隨 `Tools/` 移除，`d23b80a`），遠端另有 `GET /api/exports/{id}/verify?signer=`） |
 | 事件回應工作流 | 確認/未決/誤報/已處理四態 + 指派 + 附註 + 時間戳軌跡（**已實作 M38**：`event_dispositions`/`event_disposition_trail`、`AlarmEventRepository.SetDisposition`/`ListDispositionTrail`、事件中心處置列；**M248**：事件中心清單／卡片改 `SelectionMode=Extended`，提供「全選／取消全選」與多選批次確認、批次處置（狀態／指派／備註一次套用到所有選取列），重整後保留同頁選取） |
 | 遮蔽偵測（Tamper） | L0 即可實作：幀亮度突變 / 邊緣能量急降 / 全黑全白偵測 → 「鏡頭被遮、被移、被噴漆」警報（附快照）（**已實作 M39**：`TamperDetector`（16×16 灰階網格／亮暗閾值／邊緣能量基準 EMA）＋`TamperEventEngine`（連續 N 幀開窗、冷卻收尾、寫入 `alarm_events` `event_type='tamper'` 附 BMP 快照）；設定鍵 `detect.tamper.enabled`，設定中心「功能」頁開關） |
 | 多語言 i18n | RESX 資源庫 + 語言切換（繁中/簡中/EN/日本語）；字型與格式全面參數化（**Web 已於 M243 落地**：`i18n.js` ＋ `data-i18n` ＋ 棘輪測試，僅 `zh-TW`／`en`；**WPF 桌面已全面落地**：字串集中於 `I18n.cs`（三語）並走 `Localizer.T`，`WpfI18nContractTests` 逐窗棘輪，所有 `*Window.xaml` 已零硬編中文（含 `SettingsWindow`／`ChannelManagerWindow`／`CameraManagerWindow`／`PtzWindow`／`ExportCenterWindow`／`OnvifWizardWindow` 等）；**其餘 .NET 層未全面 i18n**：全 repo 0 個 `.resx`；**桌面殘餘硬編中文已收尾（M293：OSK 提示與事件中心狀態改走多語鍵）**） |
@@ -1864,15 +1867,17 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 
 ---
 
-## 19. 授權與許可管理（整合 Tools/ 授權系統）
+## 19. 授權與許可管理（原整合 Tools/ 授權系統）
 
+> **2026-11-08 現況**：`Tools/` 已整批刪除（`d23b80a`），下列簽發工具不再位於 repo（`LicenseKeyGen`、`LicenseProducer`、`LicenseKeyGenUI`、`HeliVmsVerify` 與其測試專案已於 `0268a94` 自 slnx／CI 移除）。本節對 Tools 的描述保留為當時決策與格式歷史；產品端保留且有效的權威實作是 `src/HeliVMS.Licensing` 的驗證／解析路徑。若需要重新簽發或離線驗證，請自 git 歷史 `d23b80a^` 取回工具，或依 §19.5.1 格式另行產生。
+>
 > 授權有兩種格式：**HMAC 對稱版**（`Tools/LicenseKeyGen`，`AAAA-BBBB-CCCC-DDDD`）
 > 與 **RSA-2048 非對稱版**（`Tools/HeliVMS.LicenseProducer` / `Tools/LicenseKeyGenUI`，
 > `HELVMS-v2.{payload}.{sig}`）。`LicenseManager.Validate` 先判 HMAC 格式、非 HMAC 才走
-> RSA，兩者並存；新簽發一律走 HMAC（見 §19.5.1 的取捨說明）。
+> RSA，兩者並存；當時新簽發一律走 HMAC（見 §19.5.1 的取捨說明）。
 >
 > **單一真相來源**：`src/HeliVMS.Licensing` 為兩種授權格式的唯一權威實作。
-> 三個簽發工具（`Tools/LicenseKeyGen`、`Tools/HeliVMS.LicenseProducer`、
+> 當時的三個簽發工具（`Tools/LicenseKeyGen`、`Tools/HeliVMS.LicenseProducer`、
 > `Tools/LicenseKeyGenUI`）皆直接引用該專案，不自行實作 MAC／簽章、序列化或設備碼計算，
 > 避免格式漂移。
 
@@ -1997,15 +2002,15 @@ payload 由 `LicensePayload` 序列化（`JsonNamingPolicy.CamelCase`），欄�
 
 | 工具 | 現況 | 處置 |
 |---|---|---|
-| `Tools/LicenseKeyGenUI` | RSA 金鑰對＋簽章；原 payload 欄位與產品端不符（`HELVMS-` 兩段式） | **已修正**：改為引用 `HeliVMS.Licensing`，直接呼叫 `LicenseSerializer.Sign` 與 `MachineIdProvider.GetDeviceCode()`，並納入 `HeliVMS.slnx` 由 CI 建置 |
-| `Tools/HeliVMS.LicenseProducer` | CLI 簽發，引用 `HeliVMS.Licensing` | **正式簽發工具**；`--tier`（展開 §19.3 矩陣）、`--list-tiers`、`--issuer`，並驗證通道數與設備碼格式；M205 另加入 `--gen-key`（金鑰對產生）、`--passphrase-env/--passphrase-file/--prompt-passphrase`（私鑰加密靜置）、`--operator/--audit-log/--audit-verify`（簽發稽核）；M212 加入 `--batch`（CSV 批次簽發，見 §19.6.4） |
-| `Tools/LicenseKeyGen`（HMAC） | 曾經**兩端各自 hardcode 同一份 HMAC secret**，靠 `// MUST keep in sync` 註解同步；註解所指的 `HeliVMS.Services.LicenseService` 從未實作，產品端因此**沒有 HMAC 驗證路徑**，所有此工具簽出的金鑰在產品端都落到 RSA 驗證而顯示「簽章驗證失敗」 | **已復用為主要簽發工具（2026-10-05）**：位元組格式、HMAC 計算與機器碼全部改為引用 `HeliVMS.Licensing.HmacLicenseKey`／`MachineIdProvider`，簽發端與驗證端共用同一份程式碼；已納入 `HeliVMS.slnx` 由 CI 建置。舊 `Tools/_deprecated/LicenseKeyGen/` 為同一份工具的舊複本，僅保留歷史 |
+| `Tools/LicenseKeyGenUI` | RSA 金鑰對＋簽章；原 payload 欄位與產品端不符（`HELVMS-` 兩段式） | **已修正**：改為引用 `HeliVMS.Licensing`，直接呼叫 `LicenseSerializer.Sign` 與 `MachineIdProvider.GetDeviceCode()`，並納入 `HeliVMS.slnx` 由 CI 建置（2026-11-08 隨 `Tools/` 移除，`d23b80a`） |
+| `Tools/HeliVMS.LicenseProducer` | CLI 簽發，引用 `HeliVMS.Licensing` | **正式簽發工具**；`--tier`（展開 §19.3 矩陣）、`--list-tiers`、`--issuer`，並驗證通道數與設備碼格式；M205 另加入 `--gen-key`（金鑰對產生）、`--passphrase-env/--passphrase-file/--prompt-passphrase`（私鑰加密靜置）、`--operator/--audit-log/--audit-verify`（簽發稽核）；M212 加入 `--batch`（CSV 批次簽發，見 §19.6.4）；工具於 2026-11-08 隨 `Tools/` 移除（`d23b80a`） |
+| `Tools/LicenseKeyGen`（HMAC） | 曾經**兩端各自 hardcode 同一份 HMAC secret**，靠 `// MUST keep in sync` 註解同步；註解所指的 `HeliVMS.Services.LicenseService` 從未實作，產品端因此**沒有 HMAC 驗證路徑**，所有此工具簽出的金鑰在產品端都落到 RSA 驗證而顯示「簽章驗證失敗」 | **已復用為主要簽發工具（2026-10-05）**：位元組格式、HMAC 計算與機器碼全部改為引用 `HeliVMS.Licensing.HmacLicenseKey`／`MachineIdProvider`，簽發端與驗證端共用同一份程式碼；已納入 `HeliVMS.slnx` 由 CI 建置。舊 `Tools/_deprecated/LicenseKeyGen/` 為同一份工具的舊複本，僅保留歷史；整個 `Tools/` 於 2026-11-08 移除（`d23b80a`） |
 | `Password.dat` 登入 | SHA-256 無鹽、預設密碼 `hr22619219` 明文於程式碼 | 隨工具一併停用；密碼改由 DB／環境管理 |
-| `Tools/HeliVmsVerify` | 匯出只附 `.sha256`，任何人都能改完影片再重算一份一樣的雜湊；外部無法確認出處 | **M240 新增**：匯出時簽出 `.receipt.json`（RSA-2048、公鑰自帶），此 CLI 離線重算雜湊＋驗簽＋比對預期指紋（`--signer` 可重複以涵蓋 M241 換發前的歷史金鑰）；只引用 `HeliVMS.Shared`（不碰資料庫與私鑰），已納入 `HeliVMS.slnx` 與 CI（`tests/HeliVMS.ExportVerify.Tests`） |
+| `Tools/HeliVmsVerify` | 匯出只附 `.sha256`，任何人都能改完影片再重算一份一樣的雜湊；外部無法確認出處 | **M240 新增**：匯出時簽出 `.receipt.json`（RSA-2048、公鑰自帶），此 CLI 離線重算雜湊＋驗簽＋比對預期指紋（`--signer` 可重複以涵蓋 M241 換發前的歷史金鑰）；只引用 `HeliVMS.Shared`（不碰資料庫與私鑰），已納入 `HeliVMS.slnx` 與 CI（`tests/HeliVMS.ExportVerify.Tests`）；工具與該測試專案於 2026-11-08／`0268a94` 移除 |
 
-> 教學與驗收一律使用 `Tools/LicenseKeyGen`（HMAC，19 字元金鑰，離線、零相依）。
+> 當時教學與驗收一律使用 `Tools/LicenseKeyGen`（HMAC，19 字元金鑰，離線、零相依；工具已於 2026-11-08 隨 `Tools/` 移除）。
 > RSA 的 `HELVMS-v2` 格式仍可驗證（`LicenseManager.Validate` 先判 HMAC 格式、非 HMAC 才走 RSA），
-> 已簽發的 RSA 授權不會失效，但新簽發一律走 HMAC。
+> 已簽發的 RSA 授權不會失效；當時新簽發一律走 HMAC。
 
 ### 19.5.1 HMAC 授權金鑰格式
 
@@ -2021,8 +2026,8 @@ payload 由 `LicensePayload` 序列化（`JsonNamingPolicy.CamelCase`），欄�
 | `[5]` | `HMAC-SHA256([0..4] ‖ ASCII(devicePrefix[0..4]))[0]` |
 | `[6..7]` | 機器碼前 4 個 16 進位字元 |
 
-權威實作在 `src/HeliVMS.Licensing/HmacLicenseKey.cs`；`Tools/LicenseKeyGen` 透過
-`ProjectReference` 呼叫同一份程式碼，因此**沒有**「簽發端與驗證端密鑰不同步」這個失效模式。
+權威實作在 `src/HeliVMS.Licensing/HmacLicenseKey.cs`；`Tools/LicenseKeyGen` 當時透過
+`ProjectReference` 呼叫同一份程式碼，因此**沒有**「簽發端與驗證端密鑰不同步」這個失效模式（該工具已於 `d23b80a` 移除）。
 `HmacLicenseKeyTests.簽發結果維持不變` 以 golden vector 釘住簽發結果，讓 HMAC secret
 被更動時立刻紅燈——共用程式碼的代價是改密鑰不會造成兩邊不一致，而是安靜地讓所有
 已簽發金鑰同時失效。
@@ -2040,7 +2045,9 @@ payload 由 `LicensePayload` 序列化（`JsonNamingPolicy.CamelCase`），欄�
 > 「念金鑰」就能開通。若要回復不可偽造性，必須改回非對稱簽章，且已發出的 HMAC
 > 金鑰需要一條遷移路徑（例如驗證端同時保留舊 secret 一段時間）。
 
-### 19.6 LicenseProducer（廠商側）功能
+### 19.6 LicenseProducer（廠商側；工具已於 2026-11-08 隨 `Tools/` 移除 `d23b80a`）
+
+> 以下為當時已落地的功能與格式說明（M205／M212），保留作決策歷史；現行 repo 不含這些執行檔。
 
 - 金鑰對產生（2048/3072/4096 可選）→ 產出 `public.key`（嵌入用程式碼片段）與受保護私鑰
 - **批次簽發**：匯入 CSV（設備碼/等級/max/到期）一次簽發多張
@@ -2186,36 +2193,39 @@ CREATE INDEX idx_license_verified ON license(last_verified DESC);
 
 > 圖形化總覽：進程部署、資料流、模組依賴。各細節見對應章節。
 
-### 20.1 進程與部署拓樸
+### 20.1 進程與部署拓樸（2026-12-24 更新現役專案）
 
 ```
                         ┌──────────────────────────────────────────────┐
-                        │          用戶端層（多進程可並行）              │
-                        │  HeliVms.App (WPF 桌面)                       │
+                        │          用戶端層                              │
+                        │  HeliVMS.App (WPF 桌面)                       │
                         │   ├ 監看工作台*  ├ 回放工作台*  ├ 管理控制台   │
-                        │  HeliVms.Web (SPA, P0) ／ 行動 App (P0)       │
-                        │  LicenseProducer (廠商側 Tool, 不在客戶機)     │
+                        │  HeliVMS.Web (SPA) ／ 行動 App (P0)           │
                         └───────┬──────────────────┬───────────────────┘
-                                │ 具名管道 MessagePack        │ TLS: REST+WS+WebRTC/HLS
-                                │ (本機)                      │ (遠程, 經反向代理)
+                                │ 同進程服務 ／ SQLite 租約 │ TLS: REST+WS+WebRTC/HLS
+                                │ (本機)                    │ (遠程, 經反向代理)
 ┌───────────────────────────────▼──────────────────┬────────▼────────────────────┐
-│          錄影核心 (HeliVms.Recording Service)     │      遠程服務層 (P0)         │
-│  Devices   Media    Recording   Alarms   Licensing│  HeliVms.WebApi: REST + JWT  │
-│  ONVIF/RTSP FFmpeg  排程/保留   事件+AI   驗證    │  + WS 推送 + WebRTC/轉封裝    │
-│  IO§16    H/W解碼   fMP4區段    Scheduler         │                             │
+│     桌面／服務端核心 (HeliVMS.*)                   │      遠程服務層             │
+│  Devices   Media    Recording   Alarms   Licensing│  HeliVMS.WebApi: REST + JWT  │
+│  ONVIF/RTSP FFmpeg  排程/保留   事件+AI   驗證     │  + WS 推送 + WebRTC/轉封裝    │
+│  IO§16    H/W解碼   fMP4區段    Scheduler   Qctek │   (亦內嵌於桌面版宿主)        │
 └───┬──────┬───────┬──────────┬───┬───────┬─────┬──┴────────────┬─────────────┬──┘
     │      │       │          │   │       │     │               │             │
-    │RTSP/ONVIF│   │ fMP4    │SQLite│ 通知外送│ 回放解碼 IPC     │ 事件/快照     │ Webhook/
-    │+品牌SDK │   │ 區段檔   │index│(SMTP/ │ (命名管道)         │             │ SNMP/SMTP
+    │RTSP/ONVIF│   │ fMP4    │SQLite│ 通知外送│ 回放解碼 (ffmpeg)│ 事件/快照     │ Webhook/
+    │+品牌SDK │   │ 區段檔   │index│(SMTP/ │                 │             │ SNMP/SMTP
     ▼        │   ▼         │ .db  │  Webhook│                 ▼             │
 ┌──────────┐ │ ┌─────────┐ │      │  SNMP)  │        ┌───────────────────┐    │
-│ IP 攝影機 │ │ │recordings│ │ ┌────┴──┐ MQTT │        │ HeliVms.Decoder  │    │
-│ ×32 (雙流)│ │ │+snapshots│ │ │ 稽核/ │ (P3) │        │ 回放解碼子進程     │    │
-└──────────┘ │ └─────────┘ │ │ license│      │        └───────────────────┘    │
-             │ 裝置SD卡(Edge)│ └───────┘                                 ┌─────┴──┐
-             └──────────────┘                                            │ 第三方系統│
-                                                                        └────────┘
+│ IP 攝影機 │ │ │recordings│ │ ┌────┴──┐ MQTT │        │ PlaybackSession / │    │
+│ ×32 (雙流)│ │ │+snapshots│ │ │ 稽核/ │ (P3) │        │ RtspClient ffmpeg │    │
+└──────────┘ │ └─────────┘ │ │ license│      │        │ 解碼行程           │    │
+             │ 裝置SD卡(Edge)│ └───────┘      │        └───────────────────┘    │
+             └──────────────┘                 │                         ┌─────┴──┐
+                                              │                         │ 第三方系統│
+                                              │                         └────────┘
 ```
+
+> `HeliVMS.Agent`（Windows 服務）與桌面版共用同一份核心專案，以 `recording_leases`
+> 仲裁錄影擁有權；已無獨立的命名管道解碼子進程（原 `Tools/HeliVms.Decoder` 於 `d23b80a` 移除）。
 
 ### 20.2 核心資料流（錄影 / 監看 / 事件）
 
@@ -2226,8 +2236,8 @@ CREATE INDEX idx_license_verified ON license(last_verified DESC);
 監看：Camera RTSP ─► Pull ─► 解碼(NVDEC/QSV) ─► YUV ─► 抽幀佇列 ─► 共享記憶體 ─► WPF 格面渲染
         └ 16ms/幀擇一、鎖送「錄影優先」硬性規則（§3）
 
-回放：UI(時間T) ─► Storage 查關鍵幀索引 ─► ≤T 最近 I 幀 ─► Decoder.Open(file,seekUs)
-      ─► YUV 幀 ─► 命名管道 ─► 主進程渲染（0.5×~16× 倍速、逐幀）
+回放：UI(時間T) ─► Storage 查關鍵幀索引 ─► ≤T 最近 I 幀 ─► PlaybackSession（ffmpeg 行程，-ss）
+      ─► 影格 ─► 主進程渲染（0.5×~16× 倍速、逐幀）
 
 事件：L0/L1 偵測 ─► 事件引擎(Session) ──► alarm_events + 快照 + 時間軸標記
       IO(DI) ─► 同事件引擎 ──► 綁定鏡頭 Smart 錄影 / 動作鏈（DO/通知）
@@ -2237,14 +2247,18 @@ CREATE INDEX idx_license_verified ON license(last_verified DESC);
 ### 20.3 模組依賴
 
 ```
-HeliVms.App ─► ViewModels/Views ─► Services(共享管道客戶端)
+HeliVMS.App ─► ViewModels/Views ─► Services（本機服務／內嵌 Web 宿主）
    │
-   ├─► HeliVms.Licensing ◄=== 內嵌公鑰 → 驗證授權碼
-   ├─► HeliVms.Core ────────────────► HeliVms.Storage ─► SQLite
-   ├─► HeliVms.Devices (ONVIF/RTSP)
-   ├─► HeliVms.Shared (Serilog/聚合)
-HeliVms.Recording.Service ─► Media + Devices + Recording + Alarms + Licensing
-HeliVms.Decoder  ⇄ 主進程（命名管道，JSON 協定，獨立崩潰域）
+   ├─► HeliVMS.Licensing ◄=== 內嵌公鑰 → 驗證授權碼
+   ├─► HeliVMS.Core ────────────────► HeliVMS.Storage ─► SQLite
+   ├─► HeliVMS.Devices (ONVIF/Imaging/RTSP)
+   ├─► HeliVMS.Media (ffmpeg 行程)
+   ├─► HeliVMS.Recording（排程／索引／保留／通知）
+   ├─► HeliVMS.Rtc (WHEP)
+   ├─► HeliVMS.Qctek (QCC 相容層)
+   └─► HeliVMS.Shared (Serilog/聚合)
+HeliVMS.Agent ─► Recording + Devices + Storage + Licensing（背景錄影／維護）
+HeliVMS.WebApi ─► Storage + Devices + Recording + Qctek + Rtc
 ```
 
 ### 20.4 資料/事件流總結（對應章節速查）
@@ -2253,10 +2267,10 @@ HeliVms.Decoder  ⇄ 主進程（命名管道，JSON 協定，獨立崩潰域）
 |---|---|---|
 | 拉流→錄影 | Media.Pull → Muxer → recordings\ | §3.2 |
 | 監看低延遲 | 解碼→抽幀→共享記憶體→格面 | §3.3, §17 |
-| 時間軸回放 | Storage 索引 → Decoder → 渲染 | §3.4, §8.5 |
+| 時間軸回放 | Storage 索引 → PlaybackSession(ffmpeg) → 渲染 | §3.4, §8.5 |
 | 事件/警報 | L0/L1/IO → 引擎 → 資料庫+通知 | §5, §16, §18.5 |
 | 遠程存取 | WebApi → WebRTC/HLS | §18.4 |
-| 授權 | LicenseProducer → 授權碼 → Licensing | §19 |
+| 授權 | 授權碼（原 LicenseProducer 工具已於 `d23b80a` 移除）→ Licensing | §19 |
 | 設備離線 | 網路監控 → 事件 → 地圖紅點+通知 | §16.1, §18.8 |
 
 ---
@@ -2289,7 +2303,7 @@ HeliVms.Decoder  ⇄ 主進程（命名管道，JSON 協定，獨立崩潰域）
 | 5 | 時區變更 | 資料路徑錯位、歷史搜尋失敗 | 存檔路徑一律 UTC-date（或序號），與顯示時區完全解耦 |
 | 6 | 服務 session 0 無法開窗 | 無登入時錄影掛掉無人知 | 已進程分離；驗收：登出狀態下服務照常錄影＋看門狗拉起 |
 | 7 | Program Files 防寫 | 更新/錄影寫入失敗 | 資料一律 `C:\HeliVmsData\`（§2.1），設定檔也放資料夾，安裝路徑唯讀 |
-| 8 | credential 洩漏 | Tools 預設密碼明文、HMAC secret 硬編碼 | §19 已處置；全面盤點剩餘 credential（DB、SDK、SMTP）集中 `.secrets` 加密保存 |
+| 8 | credential 洩漏 | Tools 預設密碼明文、HMAC secret 硬編碼（Tools 已於 `d23b80a` 移除） | §19 已處置；全面盤點剩餘 credential（DB、SDK、SMTP）集中 `.secrets` 加密保存 |
 | 9 | 索引無限成長 | 億級 rows 查詢退化 | retention 配額一併壓縮；定期 `VACUUM`；`EXPLAIN QUERY PLAN` 驗證熱查詢走索引 |
 | 10 | `-c copy` 與設備 mux 差異 | 部分品牌 timebase/extradata 異常 → 壞檔 | 品牌驗證矩陣：每品牌 `ffprobe` 檢驗輸出；異常設備走**轉碼 fallback**（§11.2） |
 | 11 | fMP4 跨段 seek 撕裂 | 回放邊界頓挫 | 關鍵幀索引已實作（`segment_keyframes`＋`KeyframeProbe`／`SegmentKeyframeRepository`，§3.4；`PlaybackWindow` 已使用）；邊界前補 1 GOP overlay 仍未做，seek 落點由 `PlaybackSeekPlanner` 決定 |
@@ -2306,15 +2320,15 @@ HeliVms.Decoder  ⇄ 主進程（命名管道，JSON 協定，獨立崩潰域）
 - **多顯示器 DPI 差異**：佈局座標/浮窗在 mixed-DPI 環境驗證（§8.3）
 - ~~**介質/檔案損壞自我檢查**：定期抽查錄影片段 `ffprobe`（已在 §15.7，落地為排程任務）~~ — **已做（M318）**：桌面與 Headless Agent 每小時走 `MediaIntegrityCoordinator`，抽查結果寫 `recording.integrity` 稽核（見 §11.1.1）
 
-### 21.4 現有資產衛生（Repo 檢討，開工即做）
+### 21.4 現有資產衛生（開工前歷史檢討；Tools/ 已於 2026-11-08 整批移除 `d23b80a`）
 
-- `D:\HeliVms` 尚未 git init → 先初始化，再做首次 commit（含 docs/＋Tools/）
+- ~~`D:\HeliVms` 尚未 git init → 先初始化，再做首次 commit（含 docs/＋Tools/）~~ — 已完成（Tools/ 已於 `d23b80a` 移除）
 - `.gitignore`：`**/bin/` `**/obj/` `*.log` `password.dat` `private.key` `*.tmp`
-- 清理工具殘留：`LicenseKeyGen` 的 `error*.log` `output*.log`；標記停用（§19.5） — **已完成**（已移入 `Tools/_deprecated/`，遺殼日誌已刪除）
-- 命名統一：Tools 使用 `HeliVMS.*`、藍圖使用 `HeliVms.*` → 新專案一律 `HeliVms.*`；舊工具遷移時改名
+- 清理工具殘留：`LicenseKeyGen` 的 `error*.log` `output*.log`；標記停用（§19.5） — **已完成**（原移入 `Tools/_deprecated/`，其後隨 `Tools/` 整批移除）
+- 命名統一：Tools 使用 `HeliVMS.*`、藍圖使用 `HeliVms.*` → 新專案一律 `HeliVms.*`；舊工具遷移時改名（現行 src／tests 統一 `HeliVMS.*`）
 - 加入 `.editorconfig`＋.NET 內建 analyzers，CI 將警告視為錯誤，範式（nullable、ImplicitUsings）在 `Directory.Build.props` 全 repo 統一
 
-### 21.5 開工前檢查清單（對應 §13）
+### 21.5 開工前檢查清單（對應 §13；歷史紀錄，皆已完成）
 
 - [ ] `git init` ＋ `.gitignore` ＋ `Directory.Build.props`（統一 TF/net10.0-windows、nullable、Analyzer）
 - [ ] 解決方案結構（§2：App/Core/Media/Decoder/Recording/Alarms/Devices/Storage/Licensing/Shared）
