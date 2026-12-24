@@ -29,6 +29,7 @@
 - **2026-12-24 §21.3 服務異常推播備註過時修正（§66）**：`ARCHITECTURE.md` §21.3 與 §11.1 停擺告警列改為指向 §59 通知中心外送（未設定通道才只落稽核與服務 log），行為碼不變。
 - **2026-12-24 企業登入網路驗證不阻塞 UI（§67）**：`LoginWindow` 的 OIDC（遠端 JWKS 最長 10 秒）與 LDAP bind 改丟 `Task.Run` 並停用按鈕防連點；`App.Tests` 1089/1089 綠（新增契約測試，突變驗證過）。
 - **2026-12-24 Web 文件過時敘述修正（§68）**：`docs/WEB.md` §3／§4／§8 把已落地的後端 RBAC（`WebRbacMiddleware`）與 WHEP Opus 音軌寫成未做／不存在，`docs/ARCHITECTURE.md` §14.3 的管線、已知限制與授權現況也停留在舊版；改為描述現況（純文件修正，行為碼不變）。
+- **2026-12-24 ARCHITECTURE §14 過時敘述修正（§69）**：§14.5 誤稱分析情境套件（周界／靜止車輛／尾隨）未做（實作與測試早已落地），§14.3 誤稱 WPF 桌面仍為硬編繁中（介面字串已走 `Localizer`／`i18n.js`，僅非 UI 訊息未全面 i18n）；改為描述現況（純文件修正，行為碼不變）。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機與 QCC 端的預覽解析器都不在本 repo。
 
@@ -153,6 +154,7 @@
 
 | 項目 | 完成日 | 實作＋守門 |
 |---|---|---|
+| **ARCHITECTURE §14 過時敘述修正（規格 §69）** | 2026-12-24 | **事實**：`docs/ARCHITECTURE.md` §14.5 仍稱分析情境套件未做（`IAnalyticsModule` 八模組與 `AnalyticsModulesTests` 已落地）；§14.3 仍稱 WPF 桌面為硬編繁中，與 §14.1／§14.4 的 WPF i18n 現況矛盾。**設計**：改寫該兩處為現況並指向實作與測試；非 UI 訊息未全面 i18n 如實保留。**守門**：既有 `AnalyticsModulesTests`、`WpfI18nContractTests`、`AppShellI18nContractTests`。 |
 | **Web 文件過時敘述修正（規格 §68）** | 2026-12-24 | **事實**：`docs/WEB.md` §3／§4／§8 仍稱後端沒有 RBAC、角色不控制任何按鈕、即時監看無音軌；`docs/ARCHITECTURE.md` §14.3 也只寫 `-an` 與「不支援音軌」「逐請求授權尚未做」，GOP 參數寫成 `-g 1`。**設計**：改為描述已落地的 `WebRbacMiddleware`、SPA 角色停用與 `forbidden` 轉譯、Opus 第二輸出（`AudioPayloadType 97`＋`AudioPresenceProbe`）與帳號工作階段／角色閘門，GOP 修正為 `-g 30 -keyint_min 30`。**守門**：既有 `WebRbacTests`、`WhepAudioTests`、`lib.test.js`／`app.a11y.test.js`／`live.test.js`。 |
 | **企業登入網路驗證不阻塞 UI（規格 §67）** | 2026-12-24 | **事實**：OIDC 遠端 JWKS（逾時 10 秒）與 LDAP bind 都在 UI 執行緒同步等待，登入窗凍住且 OIDC 按鈕無防連點。**設計**：兩個 handler 改 `async void`，驗證丟 `Task.Run`，等待期間停用按鈕並於 `finally` 還原。**守門**：`EnterpriseLoginAsyncContractTests.企業登入的網路驗證不阻塞UI執行緒`；突變：OIDC 改回直接呼叫 → 測試紅（已還原）；`App.Tests` 1089/1089 綠。 |
 | **§21.3 服務異常推播備註過時修正（規格 §66）** | 2026-12-24 | **事實**：`ARCHITECTURE.md` §21.3 仍寫服務異常 SMTP/Webhook 推播待做，但 §59 已由 `WatchdogWorker` 在停擺／恢復轉折經通知中心外送。**設計**：只修正 §21.3 與 §11.1 停擺告警列文字。**守門**：既有 `RecordingWatchdogTests`、`AgentWatchdogContractTests`。 |
