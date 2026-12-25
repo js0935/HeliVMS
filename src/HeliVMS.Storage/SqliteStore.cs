@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 59;
+    private const int CurrentSchemaVersion = 60;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -349,6 +349,11 @@ public sealed class SqliteStore : IDisposable
         }
 
         if (version < 59)
+        {
+            EnsureAccessControlTables();
+        }
+
+        if (version < 60)
         {
             EnsureAccessControlTables();
         }
@@ -1139,6 +1144,8 @@ public sealed class SqliteStore : IDisposable
         EnsureColumn("access_doors", "compare_card", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("access_doors", "compare_timezone", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("access_doors", "compare_validity", "INTEGER NOT NULL DEFAULT 0");
+        // 門的時段群組（§95）：比對時間區時用它查時段；NULL＝未指定（fail-closed）。
+        EnsureColumn("access_doors", "time_group_id", "INTEGER");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1205,6 +1212,33 @@ public sealed class SqliteStore : IDisposable
                 valid_to   TEXT,
                 enabled    INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            CREATE TABLE IF NOT EXISTS access_timezones (
+                id   INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT    NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS access_timezone_segments (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                timezone_id  INTEGER NOT NULL REFERENCES access_timezones(id) ON DELETE CASCADE,
+                seq          INTEGER NOT NULL CHECK (seq BETWEEN 1 AND 8),
+                days_mask    INTEGER NOT NULL DEFAULT 0 CHECK (days_mask BETWEEN 0 AND 127),
+                start_minute INTEGER NOT NULL CHECK (start_minute BETWEEN 0 AND 1439),
+                end_minute   INTEGER NOT NULL CHECK (end_minute BETWEEN 0 AND 1440),
+                UNIQUE (timezone_id, seq)
+            );
+            CREATE TABLE IF NOT EXISTS access_time_groups (
+                id   INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT    NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS access_time_group_zones (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id    INTEGER NOT NULL REFERENCES access_time_groups(id) ON DELETE CASCADE,
+                timezone_id INTEGER NOT NULL REFERENCES access_timezones(id) ON DELETE CASCADE,
+                UNIQUE (group_id, timezone_id)
+            );
+            CREATE TABLE IF NOT EXISTS access_holidays (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                day     TEXT    NOT NULL UNIQUE
             );
             """);
     }

@@ -30,7 +30,8 @@ public sealed record AccessDoor(
     bool Enabled,
     bool CompareCard = false,
     bool CompareTimezone = false,
-    bool CompareValidity = false);
+    bool CompareValidity = false,
+    long? TimeGroupId = null);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -177,14 +178,15 @@ public sealed class AccessDoorRepository
         bool enabled = true,
         bool compareCard = false,
         bool compareTimezone = false,
-        bool compareValidity = false)
+        bool compareValidity = false,
+        long? timeGroupId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         _store.Execute(
             """
             INSERT INTO access_doors (device_id, address, name, default_direction, enabled,
-                                      compare_card, compare_timezone, compare_validity)
-            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv);
+                                      compare_card, compare_timezone, compare_validity, time_group_id)
+            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg);
             """,
             cmd =>
             {
@@ -196,6 +198,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$cc", compareCard ? 1 : 0);
                 cmd.Parameters.AddWithValue("$ct", compareTimezone ? 1 : 0);
                 cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
+                cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -205,7 +208,7 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity
+                   compare_card, compare_timezone, compare_validity, time_group_id
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -215,7 +218,7 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity
+                   compare_card, compare_timezone, compare_validity, time_group_id
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -238,14 +241,15 @@ public sealed class AccessDoorRepository
         bool enabled = true,
         bool compareCard = false,
         bool compareTimezone = false,
-        bool compareValidity = false)
+        bool compareValidity = false,
+        long? timeGroupId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         _store.Execute(
             """
             UPDATE access_doors
             SET address = $a, name = $n, default_direction = $dir, enabled = $e,
-                compare_card = $cc, compare_timezone = $ct, compare_validity = $cv
+                compare_card = $cc, compare_timezone = $ct, compare_validity = $cv, time_group_id = $tg
             WHERE id = $id;
             """,
             cmd =>
@@ -258,6 +262,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$cc", compareCard ? 1 : 0);
                 cmd.Parameters.AddWithValue("$ct", compareTimezone ? 1 : 0);
                 cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
+                cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
             });
     }
 
@@ -298,5 +303,6 @@ public sealed class AccessDoorRepository
             r.GetInt32(5) != 0,
             r.GetInt32(6) != 0,
             r.GetInt32(7) != 0,
-            r.GetInt32(8) != 0);
+            r.GetInt32(8) != 0,
+            r.IsDBNull(9) ? null : r.GetInt64(9));
 }

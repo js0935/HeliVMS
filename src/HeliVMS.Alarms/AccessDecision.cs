@@ -2,7 +2,7 @@ using HeliVMS.Storage;
 
 namespace HeliVMS.Alarms;
 
-/// <summary>放行判定的拒絕原因（§94）。</summary>
+/// <summary>放行判定的拒絕原因（§94／§95）。</summary>
 public enum AccessDenyReason
 {
     /// <summary>沒有拒絕。</summary>
@@ -20,18 +20,29 @@ public enum AccessDenyReason
     /// <summary>已過有效迄日。</summary>
     Expired,
 
-    /// <summary>門開啟了比對時間區，但目前沒有可用的時區規則（fail-closed）。</summary>
+    /// <summary>門開啟了比對時間區，但沒有可用的時段規則（fail-closed）。</summary>
     TimezoneNotConfigured,
+
+    /// <summary>當日是假日（比對時間區時整天不算在時段內）。</summary>
+    Holiday,
+
+    /// <summary>不在任何時段內。</summary>
+    OutsideTimeWindow,
 }
 
 /// <summary>放行判定結果（§94）：<see cref="ReasonCode"/> 是寫進 <c>door_events.reason</c> 的穩定字串。</summary>
 public sealed record AccessDecisionResult(bool Granted, AccessDenyReason Reason, string ReasonCode);
 
 /// <summary>
-/// 電腦端放行判定（§94）：依門的比對設定（比對卡號／比對有效日期／比對時間區）決定是否放行。
+/// 電腦端放行判定（§94／§95）：依門的比對設定（比對卡號／比對有效日期／比對時間區）決定是否放行。
 /// <para>
-/// 這是純函式：不碰資料庫、不看時間（由呼叫端給 <c>atUtc</c>），所以每一條規則都能直接測。
-/// 預設「全部不比對」＝沿用舊行為（放行），不會讓既有安裝在升級後突然全部拒刷。
+/// 這是純函式：不碰資料庫、不看系統時間（由呼叫端給 <c>atUtc</c> 與可選的 <c>utcOffset</c>），
+/// 所以每一條規則都能直接測。預設「全部不比對」＝沿用舊行為（放行），
+/// 不會讓既有安裝在升級後突然全部拒刷。
+/// </para>
+/// <para>
+/// 時間區判定（§95）：<c>windows</c> 是門的時段群組攤平後的時段清單（<see cref="AccessTimeWindow"/>）。
+/// 開啟比對時間區卻沒有時段（或門沒綁時段群組）→ 一律拒絕（fail-closed），不靜默放行。
 /// </para>
 /// </summary>
 public static class AccessDecision
@@ -43,9 +54,23 @@ public static class AccessDecision
     public const string CodeNotYetValid = "not-yet-valid";
     public const string CodeExpired = "expired";
     public const string CodeTimezoneUnavailable = "timezone-unavailable";
+    public const string CodeHoliday = "holiday";
+    public const string CodeOutsideTimeWindow = "outside-time-window";
 
     /// <summary>依門的比對設定判定這張卡在這個時刻是否放行。</summary>
-    public static AccessDecisionResult Evaluate(AccessCard? card, AccessDoor door, DateTime atUtc)
+    /// <param name="card">名冊裡的卡；比對卡號或有效日期時為 null 代表未知卡。</param>
+    /// <param name="door">門（帶比對設定與時段群組）。</param>
+    /// <param name="atUtc">判定時刻（UTC）。</param>
+    /// <param name="windows">門的時段群組攤平後的時段；比對時間區時必須有值。</param>
+    /// <param name="holidays">假日集合（當地日期）；比對時間區時，假日整天不算在時段內。</param>
+    /// <param name="utcOffset">當地時區相對 UTC 的偏移（預設 0＝以 UTC 判定）。</param>
+    public static AccessDecisionResult Evaluate(
+        AccessCard? card,
+        AccessDoor door,
+        DateTime atUtc,
+        IReadOnlyList<AccessTimeWindow>? windows = null,
+        IReadOnlySet<DateOnly>? holidays = null,
+        TimeSpan? utcOffset = null)
     {
         ArgumentNullException.ThrowIfNull(door);
 
@@ -82,11 +107,63 @@ public static class AccessDecision
 
         if (door.CompareTimezone)
         {
-            // 時間區規則還沒實作（§94 只做 A1–A3）。已開啟比對卻沒有規則時一律拒絕——
-            // 靜默放行會讓「有開比對」的門看起來有效，實際完全沒在擋。
-            return new AccessDecisionResult(false, AccessDenyReason.TimezoneNotConfigured, CodeTimezoneUnavailable);
+            if (windows is null || windows.Count == 0)
+            {
+                return new AccessDecisionResult(false, AccessDenyReason.TimezoneNotConfigured, CodeTimezoneUnavailable);
+            }
+
+            var local = atUtc + (utcOffset ?? TimeSpan.Zero);
+            if (holidays is not null && holidays.Contains(DateOnly.FromDateTime(local)))
+            {
+                return new AccessDecisionResult(false, AccessDenyReason.Holiday, CodeHoliday);
+            }
+
+            if (!IsWithin(local, windows))
+            {
+                return new AccessDecisionResult(false, AccessDenyReason.OutsideTimeWindow, CodeOutsideTimeWindow);
+            }
         }
 
         return new AccessDecisionResult(true, AccessDenyReason.None, CodeGranted);
+    }
+
+    private static bool IsWithin(DateTime local, IReadOnlyList<AccessTimeWindow> windows)
+    {
+        var minutes = (local.Hour * 60) + local.Minute;
+        // ISO 星期：0=週一 … 6=週日（與 DaysMask 的位元一致）。
+        var today = ((int)local.DayOfWeek + 6) % 7;
+        var yesterday = (today + 6) % 7;
+
+        foreach (var w in windows)
+        {
+            if (w.StartMinute == w.EndMinute)
+            {
+                continue;
+            }
+
+            if (w.StartMinute < w.EndMinute)
+            {
+                if ((w.DaysMask & (1 << today)) != 0 && minutes >= w.StartMinute && minutes < w.EndMinute)
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                // 跨午夜：今天 [StartMinute, 24:00) 或昨天 [00:00, EndMinute)。
+                if ((w.DaysMask & (1 << today)) != 0 && minutes >= w.StartMinute)
+                {
+                    return true;
+                }
+
+                if ((w.DaysMask & (1 << yesterday)) != 0 && minutes < w.EndMinute)
+                {
+                    return true;
+                }
+
+            }
+        }
+
+        return false;
     }
 }
