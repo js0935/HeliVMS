@@ -38,6 +38,7 @@ public static class WebRbac
         "/api/image-search",
         "/api/evidence/verify",
         "/api/access/evaluate",
+        "/api/access/decode-preview",
     ];
 
     /// <summary>角色是否為管理員（不分大小寫）；空白或未知角色一律不是。</summary>

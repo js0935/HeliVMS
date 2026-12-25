@@ -112,6 +112,24 @@ public static class ApiEndpoints
     /// <summary>門禁統計的卡號排行（§101）。</summary>
     public sealed record AccessStatsTopCardBody(string CardId, int Total, int Denied);
 
+    /// <summary>記錄解析預覽請求（§109）：<c>Raw</c> 單筆或 <c>Raws</c> 多筆（可同時給）。</summary>
+    public sealed record AccessDecodeRequest(string? Raw = null, IReadOnlyList<string>? Raws = null);
+
+    /// <summary>記錄解析預覽的一筆結果（§109）。</summary>
+    public sealed record AccessDecodeItemBody(
+        string Raw,
+        string Prefix,
+        string Payload,
+        string? Marker,
+        string? TypeCode,
+        int? CapacityCode,
+        string Reason,
+        string RawHex,
+        bool Parsed);
+
+    /// <summary>記錄解析預覽結果（§109）。</summary>
+    public sealed record AccessDecodeResponse(IReadOnlyList<AccessDecodeItemBody> Items);
+
     /// <summary>門連鎖／聯動（§103）。</summary>
     public sealed record AccessDoorLinkBody(long Id, long SourceDoorId, long TargetDoorId, string Mode, bool Enabled);
 
@@ -1152,6 +1170,9 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁統計（§101，A11）：door_events 依日／時段彙總 ＋ top N 卡號。
         api.MapGet("/access/stats", HandleAccessStats);
+
+        // 記錄解析預覽（§109）：拿原始回應字串跑 PongeeRecordParser，不寫任何資料；viewer 可用。
+        api.MapPost("/access/decode-preview", HandleAccessDecodePreview);
 
         // 門連鎖／聯動（§103，A8）：來源門事件 → 對目標門下 lock／unlock。
         api.MapGet("/access/door-links", static (AccessDoorLinkRepository links) =>
@@ -2539,6 +2560,67 @@ public sealed record RecordingCapacityDrive(
     /// 遠端開門（§85）：把門的位址換成 <c>&lt;06&gt;DOaa</c> 送給控制器，只有 <c>T&lt;06&gt;00</c> 才算成功。
     /// 每個結果都寫一筆稽核（成功與失敗都記，操作員才查得出「誰在什麼時候按了開門」）。
     /// </summary>
+    /// <summary>
+    /// 記錄解析預覽（§109）：把操作員貼上的原始回應字串用 <see cref="HeliVMS.Devices.Pongee.PongeeRecordParser"/>
+    /// 跑一遍，回傳前綴／資料段／標記／型別碼／數值／原因碼／十六進位；不寫任何資料。
+    /// 上限：一次 200 筆、每筆 4096 字元。
+    /// </summary>
+    private static async Task HandleAccessDecodePreview(HttpContext context, AccessDecodeRequest body)
+    {
+        var inputs = new List<string>();
+        if (body.Raw is not null)
+        {
+            inputs.Add(body.Raw);
+        }
+
+        if (body.Raws is not null)
+        {
+            inputs.AddRange(body.Raws);
+        }
+
+        if (inputs.Count == 0)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "請提供 raw 或 raws" }, context.RequestAborted);
+            return;
+        }
+
+        if (inputs.Count > 200)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "一次最多 200 筆" }, context.RequestAborted);
+            return;
+        }
+
+        if (inputs.Any(static r => r is { Length: > 4096 }))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "單筆長度不可超過 4096 字元" }, context.RequestAborted);
+            return;
+        }
+
+        var parser = new HeliVMS.Devices.Pongee.PongeeRecordParser();
+        var items = inputs
+            .Select(static r => r ?? string.Empty)
+            .Select(r =>
+            {
+                var parsed = parser.Parse(r);
+                return new AccessDecodeItemBody(
+                    parsed.Raw,
+                    parsed.Prefix,
+                    parsed.Payload,
+                    parsed.Marker,
+                    parsed.TypeCode?.ToString(),
+                    parsed.CapacityCode,
+                    parsed.Reason,
+                    parsed.RawHex,
+                    parsed.Parsed);
+            })
+            .ToList();
+
+        await context.Response.WriteAsJsonAsync(new AccessDecodeResponse(items), context.RequestAborted);
+    }
+
     /// <summary>
     /// 門禁統計（§101）：<c>door_events</c> 在 [from, to) 內依 <c>bucket=day|hour</c> 分桶，
     /// 回總筆數、放行／拒絕數、各桶彙總與 top N 卡號。預設 from＝今天、to＝明天、bucket＝day、top＝5。
