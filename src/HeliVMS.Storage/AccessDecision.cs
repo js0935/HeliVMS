@@ -65,6 +65,9 @@ public static class AccessDecision
     public const string CodeOutsideTimeWindow = "outside-time-window";
     public const string CodeNotPermitted = "not-permitted";
 
+    /// <summary>不管制時段內（§102）：一律放行，不再看卡號／權限／時段。</summary>
+    public const string CodeFreeAccess = "free-access";
+
     /// <summary>依門的比對設定判定這張卡在這個時刻是否放行。</summary>
     /// <param name="card">名冊裡的卡；比對卡號或有效日期時為 null 代表未知卡。</param>
     /// <param name="door">門（帶比對設定與時段群組）。</param>
@@ -76,6 +79,10 @@ public static class AccessDecision
     /// 卡號↔門權限矩陣的結果：<c>true</c>＝明確允許、<c>false</c>＝不允許（拒絕 <c>not-permitted</c>）、
     /// <c>null</c>＝這張卡沒有權限資料（不套用矩陣）。
     /// </param>
+    /// <param name="freeAccessWindows">
+    /// 門的不管制時段（§102）：這段時間內一律放行並回 <c>free-access</c>，不再看卡號／權限／時段；
+    /// <c>null</c> 或空集合＝沒有不管制時段。
+    /// </param>
     public static AccessDecisionResult Evaluate(
         AccessCard? card,
         AccessDoor door,
@@ -83,9 +90,19 @@ public static class AccessDecision
         IReadOnlyList<AccessTimeWindow>? windows = null,
         IReadOnlySet<DateOnly>? holidays = null,
         TimeSpan? utcOffset = null,
-        bool? cardDoorAllowed = null)
+        bool? cardDoorAllowed = null,
+        IReadOnlyList<AccessTimeWindow>? freeAccessWindows = null)
     {
         ArgumentNullException.ThrowIfNull(door);
+
+        if (freeAccessWindows is { Count: > 0 })
+        {
+            var localNow = atUtc + (utcOffset ?? TimeSpan.Zero);
+            if (IsWithin(localNow, freeAccessWindows))
+            {
+                return new AccessDecisionResult(true, AccessDenyReason.None, CodeFreeAccess);
+            }
+        }
 
         if (cardDoorAllowed is false)
         {

@@ -31,7 +31,8 @@ public sealed record AccessDoor(
     bool CompareCard = false,
     bool CompareTimezone = false,
     bool CompareValidity = false,
-    long? TimeGroupId = null);
+    long? TimeGroupId = null,
+    long? FreeAccessGroupId = null);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -179,14 +180,15 @@ public sealed class AccessDoorRepository
         bool compareCard = false,
         bool compareTimezone = false,
         bool compareValidity = false,
-        long? timeGroupId = null)
+        long? timeGroupId = null,
+        long? freeAccessGroupId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         _store.Execute(
             """
             INSERT INTO access_doors (device_id, address, name, default_direction, enabled,
-                                      compare_card, compare_timezone, compare_validity, time_group_id)
-            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg);
+                                      compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id)
+            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg);
             """,
             cmd =>
             {
@@ -199,6 +201,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$ct", compareTimezone ? 1 : 0);
                 cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
                 cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -208,7 +211,7 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -218,7 +221,7 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -242,14 +245,16 @@ public sealed class AccessDoorRepository
         bool compareCard = false,
         bool compareTimezone = false,
         bool compareValidity = false,
-        long? timeGroupId = null)
+        long? timeGroupId = null,
+        long? freeAccessGroupId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         _store.Execute(
             """
             UPDATE access_doors
             SET address = $a, name = $n, default_direction = $dir, enabled = $e,
-                compare_card = $cc, compare_timezone = $ct, compare_validity = $cv, time_group_id = $tg
+                compare_card = $cc, compare_timezone = $ct, compare_validity = $cv,
+                time_group_id = $tg, free_access_group_id = $fg
             WHERE id = $id;
             """,
             cmd =>
@@ -263,6 +268,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$ct", compareTimezone ? 1 : 0);
                 cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
                 cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
             });
     }
 
@@ -304,5 +310,6 @@ public sealed class AccessDoorRepository
             r.GetInt32(6) != 0,
             r.GetInt32(7) != 0,
             r.GetInt32(8) != 0,
-            r.IsDBNull(9) ? null : r.GetInt64(9));
+            r.IsDBNull(9) ? null : r.GetInt64(9),
+            r.IsDBNull(10) ? null : r.GetInt64(10));
 }

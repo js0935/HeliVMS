@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 61;
+    private const int CurrentSchemaVersion = 62;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -359,6 +359,11 @@ public sealed class SqliteStore : IDisposable
         }
 
         if (version < 61)
+        {
+            EnsureAccessControlTables();
+        }
+
+        if (version < 62)
         {
             EnsureAccessControlTables();
         }
@@ -1151,6 +1156,8 @@ public sealed class SqliteStore : IDisposable
         EnsureColumn("access_doors", "compare_validity", "INTEGER NOT NULL DEFAULT 0");
         // 門的時段群組（§95）：比對時間區時用它查時段；NULL＝未指定（fail-closed）。
         EnsureColumn("access_doors", "time_group_id", "INTEGER");
+        // 門的不管制時段（§102）：這段時間內判定一律放行；NULL＝沒有不管制時段。
+        EnsureColumn("access_doors", "free_access_group_id", "INTEGER");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1206,6 +1213,8 @@ public sealed class SqliteStore : IDisposable
                 compare_card      INTEGER NOT NULL DEFAULT 0,
                 compare_timezone  INTEGER NOT NULL DEFAULT 0,
                 compare_validity  INTEGER NOT NULL DEFAULT 0,
+                time_group_id     INTEGER,
+                free_access_group_id INTEGER,
                 UNIQUE (device_id, address)
             );
             CREATE INDEX IF NOT EXISTS idx_access_doors_device ON access_doors(device_id);
