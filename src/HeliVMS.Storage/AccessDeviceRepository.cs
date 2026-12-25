@@ -27,7 +27,10 @@ public sealed record AccessDoor(
     int Address,
     string Name,
     string DefaultDirection,
-    bool Enabled);
+    bool Enabled,
+    bool CompareCard = false,
+    bool CompareTimezone = false,
+    bool CompareValidity = false);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -166,13 +169,22 @@ public sealed class AccessDoorRepository
 
     public AccessDoorRepository(SqliteStore store) => _store = store;
 
-    public long Add(long deviceId, int address, string name, string defaultDirection = "In", bool enabled = true)
+    public long Add(
+        long deviceId,
+        int address,
+        string name,
+        string defaultDirection = "In",
+        bool enabled = true,
+        bool compareCard = false,
+        bool compareTimezone = false,
+        bool compareValidity = false)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         _store.Execute(
             """
-            INSERT INTO access_doors (device_id, address, name, default_direction, enabled)
-            VALUES ($d, $a, $n, $dir, $e);
+            INSERT INTO access_doors (device_id, address, name, default_direction, enabled,
+                                      compare_card, compare_timezone, compare_validity)
+            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv);
             """,
             cmd =>
             {
@@ -181,6 +193,9 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$n", normalizedName);
                 cmd.Parameters.AddWithValue("$dir", normalizedDirection);
                 cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+                cmd.Parameters.AddWithValue("$cc", compareCard ? 1 : 0);
+                cmd.Parameters.AddWithValue("$ct", compareTimezone ? 1 : 0);
+                cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -189,7 +204,8 @@ public sealed class AccessDoorRepository
     public AccessDoor? Get(long id) =>
         _store.Query(
             """
-            SELECT id, device_id, address, name, default_direction, enabled
+            SELECT id, device_id, address, name, default_direction, enabled,
+                   compare_card, compare_timezone, compare_validity
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -198,7 +214,8 @@ public sealed class AccessDoorRepository
     public IReadOnlyList<AccessDoor> ListByDevice(long deviceId) =>
         _store.Query(
             """
-            SELECT id, device_id, address, name, default_direction, enabled
+            SELECT id, device_id, address, name, default_direction, enabled,
+                   compare_card, compare_timezone, compare_validity
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -213,13 +230,22 @@ public sealed class AccessDoorRepository
             },
             cmd => cmd.Parameters.AddWithValue("$d", deviceId));
 
-    public void Update(long id, int address, string name, string defaultDirection = "In", bool enabled = true)
+    public void Update(
+        long id,
+        int address,
+        string name,
+        string defaultDirection = "In",
+        bool enabled = true,
+        bool compareCard = false,
+        bool compareTimezone = false,
+        bool compareValidity = false)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         _store.Execute(
             """
             UPDATE access_doors
-            SET address = $a, name = $n, default_direction = $dir, enabled = $e
+            SET address = $a, name = $n, default_direction = $dir, enabled = $e,
+                compare_card = $cc, compare_timezone = $ct, compare_validity = $cv
             WHERE id = $id;
             """,
             cmd =>
@@ -229,6 +255,9 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$n", normalizedName);
                 cmd.Parameters.AddWithValue("$dir", normalizedDirection);
                 cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+                cmd.Parameters.AddWithValue("$cc", compareCard ? 1 : 0);
+                cmd.Parameters.AddWithValue("$ct", compareTimezone ? 1 : 0);
+                cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
             });
     }
 
@@ -260,5 +289,14 @@ public sealed class AccessDoorRepository
     }
 
     private static AccessDoor Read(SqliteDataReader r) =>
-        new(r.GetInt64(0), r.GetInt64(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetInt32(5) != 0);
+        new(
+            r.GetInt64(0),
+            r.GetInt64(1),
+            r.GetInt32(2),
+            r.GetString(3),
+            r.GetString(4),
+            r.GetInt32(5) != 0,
+            r.GetInt32(6) != 0,
+            r.GetInt32(7) != 0,
+            r.GetInt32(8) != 0);
 }

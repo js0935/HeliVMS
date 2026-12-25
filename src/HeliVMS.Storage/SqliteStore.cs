@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 58;
+    private const int CurrentSchemaVersion = 59;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -344,6 +344,11 @@ public sealed class SqliteStore : IDisposable
         }
 
         if (version < 58)
+        {
+            EnsureAccessControlTables();
+        }
+
+        if (version < 59)
         {
             EnsureAccessControlTables();
         }
@@ -1130,6 +1135,10 @@ public sealed class SqliteStore : IDisposable
         // 軌跡巡航（§26）：連續移動步驟的速度向量（各軸 -1～1；NULL＝這一列是預設點步驟）。
         // 門禁控制器原始回應（§83）：刷卡記錄欄位切法未經實機確認，原樣保留才能離線重解。
         EnsureColumn("door_events", "raw", "TEXT NOT NULL DEFAULT ''");
+        // 門的比對設定（§94）：比對卡號／比對時間區／比對有效日期；預設全部不比對＝沿用舊行為。
+        EnsureColumn("access_doors", "compare_card", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("access_doors", "compare_timezone", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("access_doors", "compare_validity", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1182,9 +1191,21 @@ public sealed class SqliteStore : IDisposable
                 name              TEXT    NOT NULL,
                 default_direction TEXT    NOT NULL DEFAULT 'In' CHECK (default_direction IN ('In','Out')),
                 enabled           INTEGER NOT NULL DEFAULT 1,
+                compare_card      INTEGER NOT NULL DEFAULT 0,
+                compare_timezone  INTEGER NOT NULL DEFAULT 0,
+                compare_validity  INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (device_id, address)
             );
             CREATE INDEX IF NOT EXISTS idx_access_doors_device ON access_doors(device_id);
+            CREATE TABLE IF NOT EXISTS access_cards (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                card_no    TEXT    NOT NULL UNIQUE,
+                name       TEXT    NOT NULL DEFAULT '',
+                valid_from TEXT,
+                valid_to   TEXT,
+                enabled    INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
             """);
     }
 
