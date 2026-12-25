@@ -163,6 +163,7 @@ public partial class SettingsWindow : Window
     private readonly AccessDoorRepository _accessDoors;
     private readonly AccessCardRepository _accessCards;
     private readonly AccessTimeRepository _accessTime;
+    private readonly AccessPermissionRepository _accessPermissions;
 
     /// <summary>
     /// 攝影機 DI 監視主機（規則鏈與事件訂閱）。在這一頁綁定／解除端子後要叫它重掃，
@@ -284,6 +285,7 @@ public partial class SettingsWindow : Window
         _accessDoors = new AccessDoorRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
+        _accessPermissions = new AccessPermissionRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -562,6 +564,11 @@ public partial class SettingsWindow : Window
         AccessCardToLabel.Text = Localizer.T("Settings.AccessColCardTo");
         AccessAddCardButton.Content = Localizer.T("Settings.AccessAddCard");
         AccessDeleteCardButton.Content = Localizer.T("Settings.AccessDeleteCard");
+        AccessColCardDoorName.Header = Localizer.T("Settings.AccessColCardDoorName");
+        AccessColCardDoorMode.Header = Localizer.T("Settings.AccessColCardDoorMode");
+        AccessCardDoorLabel.Text = Localizer.T("Settings.AccessCardDoorLabel");
+        AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
+        AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
         AccessColGroupName.Header = Localizer.T("Settings.AccessColGroupName");
         AccessColGroupZones.Header = Localizer.T("Settings.AccessColGroupZones");
@@ -2666,6 +2673,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
+    private sealed record AccessCardDoorRow(string Door, string Mode);
+
     /// <summary>
     /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
     /// 切頁就重讀清單——在別頁改完設定回來看到的必須是現在的狀態。
@@ -2748,6 +2757,85 @@ public partial class SettingsWindow : Window
                 c.ValidToUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 c.Enabled ? "✓" : "—"))
             .ToList();
+
+        var doors = new List<AccessChoice>();
+        foreach (var device in _accessDevices.List())
+        {
+            foreach (var door in _accessDoors.ListByDevice(device.Id))
+            {
+                doors.Add(new AccessChoice(door.Id, $"{device.Name} / {door.Address:00} {door.Name}"));
+            }
+        }
+
+        AccessCardDoorCombo.ItemsSource = doors;
+        AccessCardDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessCardDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
+        ReloadAccessCardDoors();
+    }
+
+    private void ReloadAccessCardDoors()
+    {
+        if (AccessCardList.SelectedItem is not AccessCardRow card)
+        {
+            AccessCardDoorList.ItemsSource = null;
+            return;
+        }
+
+        var doors = new List<AccessChoice>();
+        foreach (var device in _accessDevices.List())
+        {
+            foreach (var door in _accessDoors.ListByDevice(device.Id))
+            {
+                doors.Add(new AccessChoice(door.Id, $"{device.Name} / {door.Address:00} {door.Name}"));
+            }
+        }
+
+        var byId = doors.ToDictionary(d => d.Id, d => d.Label);
+        AccessCardDoorList.ItemsSource = _accessPermissions.ListByCard(card.Id)
+            .Select(p => new AccessCardDoorRow(byId.TryGetValue(p.DoorId, out var label) ? label : $"#{p.DoorId}", p.Mode))
+            .ToList();
+    }
+
+    private void OnAccessCardSelectionChanged(object sender, SelectionChangedEventArgs e) => ReloadAccessCardDoors();
+
+    private void OnAccessAllowDoorClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessCardList.SelectedItem is not AccessCardRow card || AccessCardDoorCombo.SelectedValue is not long doorId)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            _accessPermissions.Set(card.Id, doorId, allowed: true);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            ReloadAccessCardDoors();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessRevokeDoorClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessCardList.SelectedItem is not AccessCardRow card || AccessCardDoorCombo.SelectedValue is not long doorId)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            _accessPermissions.Revoke(card.Id, doorId);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessCardDoors();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
     }
 
     private void ReloadAccessTimePage()
