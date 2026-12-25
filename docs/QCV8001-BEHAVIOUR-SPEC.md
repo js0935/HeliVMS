@@ -2497,3 +2497,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 |---|---|
 | 遠端來源可被釋放且可重複呼叫 | `RemotePlaybackSourceTests.遠端來源實作IDisposable以釋放HttpClient`；突變：移除 `IDisposable` → 紅（已還原） |
 | 回放視窗關閉時只釋放自己建立的來源 | `RemotePlaybackContractTests.回放視窗關閉時釋放遠端來源`（XAML `Closed="OnClosed"`、`_ownsSource && _source is IDisposable`）；突變：移除 `_ownsSource` 條件 → 紅（已還原）；`HeliVMS.Shared.Tests` 759/759、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1091/1091 綠 |
+
+## 81. Pongee 門禁協定層（事實→設計→守門，2026-12-25）
+
+### 81.1 事實
+
+- `D:\SDK\Pongee` 是 REA 靜態分析產物（27 支 PE 反編譯、`PGA.mdb` dump、`docs.zip`），不是可編譯 SDK；門禁控制器協定已逐指令確認（`ACCESS_CONTROL.md` §3.1／§8）。
+- 協定無 checksum／BCC：封包＝控制字元 ＋ ASCII token，`DO` 命令不加換行、其餘命令以 `CR LF` 結尾；讀取 `<05>DOaa`、開門 `<06>DOaa`；回應 `T<cc>AA<CR><LF>`，無資料 `T<04>00<CR><LF>`、開門成功 `T<06>00<CR><LF>`（aa＝卡機位址 00–99）。
+- HeliVMS 已有門禁事件面（`door_events` M92、`DoorEventRepository.InsertDedupe`、`POST /api/door/events`、FTS M97），但**沒有任何控制器協定層**。
+- 未確認：刷卡記錄 8 字元欄位切法、回應狀態字元完整對照、其餘 13 個命令的 payload layout（都需要實機封包）。
+- 決策（使用者授予自主決策）：宿主先照 `IoMonitorHost` 放 App、傳輸先 TCP（PC-T100 4001／4002），COM 之後以同介面補。
+
+### 81.2 設計
+
+- `src/HeliVMS.Devices/Pongee/PongeeFrame.cs`：只實作已確認的兩個命令——`ReadRequest(byte address)`＝`<05>DOaa`、`OpenDoor(byte address)`＝`<06>DOaa`；位址 0–99 補零成兩位（99 以上或負值丟 `ArgumentOutOfRangeException`，避免送出錯位址打到別的卡機）。
+- `PongeeResponse`（`Kind`／`Address`／`StatusChar`／`Raw`）＋`TryParse`：以 `T` ＋控制字元開頭者視為回應框——`0x04`→`NoData`、`0x06`→`Ack`，其餘→`Unknown`（保留原字元，不誤判成功）；不以 `T` ＋控制字元開頭者視為刷卡記錄 `Record`（保留原始字串，欄位切法等實機對照）。
+- `PongeeResponseReader`：累積位元組、以 `CR LF` 切出完整回應，超過上限（4096 位元組）丟棄緩衝重新開始，避免雜訊讓記憶體無限成長。
+- 不在本節：TCP transport、`access_devices`／`access_doors` 表、`PongeeDoorMonitor`、設定中心頁（後續章節）。
+
+### 81.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 讀取／開門封包是控制字元 5／6 ＋ `DO` ＋兩位位址且不加換行 | `PongeeFrameTests.讀取命令是控制字元5加DO與兩位位址且不加換行`、`PongeeFrameTests.開門命令是控制字元6加DO與兩位位址且不加換行` |
+| 位址補零成兩位，超界拒絕 | `PongeeFrameTests.位址補零成兩位數字`、`PongeeFrameTests.位址超過99會拒絕而不是送出錯誤位址` |
+| 無資料與開門成功分得開 | `PongeeResponseTests.無資料回應解析為NoData`、`PongeeResponseTests.開門成功回應解析為Ack` |
+| 未知狀態字元不誤判成功 | `PongeeResponseTests.未知狀態字元保留原字元不誤判成功` |
+| 刷卡記錄保留原始文字 | `PongeeResponseTests.刷卡記錄解析為Record並保留原始文字` |
+| 分段送達要湊滿換行才回傳 | `PongeeResponseReaderTests.分段送達的回應要湊滿換行才回傳` |
+| 雜訊不會讓緩衝無限成長 | `PongeeResponseReaderTests.超過上限的雜訊會丟棄緩衝而不是無限累積` |
+
+突變驗證：把位址補零改成不補零 → `位址補零成兩位數字` 紅；把 `0x06` 判定改成任何控制字元都算 Ack → `未知狀態字元保留原字元不誤判成功` 紅（均已還原）。
