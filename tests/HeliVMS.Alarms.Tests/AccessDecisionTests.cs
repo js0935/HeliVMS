@@ -84,6 +84,103 @@ public class AccessDecisionTests
         Assert.Equal(AccessDecision.CodeGranted, result.ReasonCode);
     }
 
+    private static AccessTimeWindow Window(int daysMask, int start, int end) => new(daysMask, start, end);
+
+    // 2026-12-21 是週一（DaysMask bit0）。
+    private static DateTime Monday(int hour, int minute = 0) => new(2026, 12, 21, hour, minute, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void 比對時間區時在時段內放行()
+    {
+        var windows = new[] { Window(0b0000001, 8 * 60, 18 * 60) };
+
+        var result = AccessDecision.Evaluate(Card(), Door(compareCard: true, compareTimezone: true), Monday(9), windows);
+
+        Assert.True(result.Granted);
+        Assert.Equal(AccessDecision.CodeGranted, result.ReasonCode);
+    }
+
+    [Fact]
+    public void 比對時間區時在時段外拒絕outside_time_window()
+    {
+        var windows = new[] { Window(0b0000001, 8 * 60, 18 * 60) };
+
+        var result = AccessDecision.Evaluate(Card(), Door(compareCard: true, compareTimezone: true), Monday(20), windows);
+
+        Assert.False(result.Granted);
+        Assert.Equal(AccessDenyReason.OutsideTimeWindow, result.Reason);
+        Assert.Equal(AccessDecision.CodeOutsideTimeWindow, result.ReasonCode);
+    }
+
+    [Fact]
+    public void 比對時間區時非時段的星期不匹配()
+    {
+        var windows = new[] { Window(0b0000001, 8 * 60, 18 * 60) };
+
+        // 2026-12-22 是週二，遮罩只有週一。
+        var result = AccessDecision.Evaluate(
+            Card(),
+            Door(compareCard: true, compareTimezone: true),
+            new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc),
+            windows);
+
+        Assert.False(result.Granted);
+        Assert.Equal(AccessDecision.CodeOutsideTimeWindow, result.ReasonCode);
+    }
+
+    [Fact]
+    public void 跨午夜的時段在午夜後仍算在時段內()
+    {
+        // 週一 22:00 → 週二 06:00（EndMinute < StartMinute）。
+        var windows = new[] { Window(0b0000001, 22 * 60, 6 * 60) };
+
+        var result = AccessDecision.Evaluate(
+            Card(),
+            Door(compareCard: true, compareTimezone: true),
+            new DateTime(2026, 12, 22, 2, 0, 0, DateTimeKind.Utc),
+            windows);
+
+        Assert.True(result.Granted);
+    }
+
+    [Fact]
+    public void 比對時間區時假日的整天拒絕holiday()
+    {
+        var windows = new[] { Window(0b1111111, 0, 1440) };
+        var holidays = new HashSet<DateOnly> { new(2026, 12, 21) };
+
+        var result = AccessDecision.Evaluate(Card(), Door(compareCard: true, compareTimezone: true), Monday(9), windows, holidays);
+
+        Assert.False(result.Granted);
+        Assert.Equal(AccessDenyReason.Holiday, result.Reason);
+        Assert.Equal(AccessDecision.CodeHoliday, result.ReasonCode);
+    }
+
+    [Fact]
+    public void 比對時間區時會用utcOffset換算當地時間()
+    {
+        var windows = new[] { Window(0b0000001, 8 * 60, 18 * 60) };
+
+        // 01:00 UTC + 8 小時 = 當地 09:00（週一）→ 在時段內。
+        var result = AccessDecision.Evaluate(
+            Card(),
+            Door(compareCard: true, compareTimezone: true),
+            Monday(1),
+            windows,
+            utcOffset: TimeSpan.FromHours(8));
+
+        Assert.True(result.Granted);
+    }
+
+    [Fact]
+    public void 比對時間區但門沒綁時段群組時拒絕timezone_unavailable()
+    {
+        var result = AccessDecision.Evaluate(Card(), Door(compareCard: true, compareTimezone: true), Monday(9), []);
+
+        Assert.False(result.Granted);
+        Assert.Equal(AccessDecision.CodeTimezoneUnavailable, result.ReasonCode);
+    }
+
     [Fact]
     public void 開啟比對時間區但目前沒有規則時拒絕timezone_unavailable()
     {
