@@ -2823,3 +2823,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 剩餘工作清單有對應列 | `docs/REMAINING-WORK.md` §3 第 15 列 |
 
 純文件修改，行為碼與測試不變。
+
+## 92. 門禁新程式碼審查（2026-12-26）
+
+### 92.1 範圍
+
+§81–§90 新增的程式：`PongeeFrame`／`PongeeResponse`／`PongeeResponseReader`／`PongeeTcpTransport`／`PongeeDoorCommandService`／`PongeeRecord`／`PongeeDoorMonitor`／`PongeeAccessHost`／`PongeeIoOutputWriter`／`RoutingIoOutputWriter`／`SettingsWindow` 門禁頁／`MainWindow` 接線。
+
+### 92.2 發現並修正
+
+| # | 問題 | 修正 |
+|---|---|---|
+| 1 | `PongeeDoorMonitor.Dispose` 處置 `SemaphoreSlim`；正在進行中的輪詢會在 `finally` 呼叫 `Release()`，對已處置的訊號量擲 `ObjectDisposedException`（關機時輪詢幾乎一定還在跑） | 不處置 `_gate`（沒有 `WaitHandle` 時不需要處置） |
+| 2 | `PongeeTcpTransport.Dispose` 同樣處置 `_gate`，進行中的 `ExchangeAsync` 在 `finally` 會擲 `ObjectDisposedException` | 不處置 `_gate` |
+| 3 | `PongeeDoorMonitor` 不釋放傳輸；`PongeeAccessHost.RefreshAndStart()` 每次重建監看器都新建傳輸 → 設定中心每次改設定就漏一條 TCP 連線 | `Dispose()` 呼叫 `_transport.Dispose()` |
+| 4 | `PongeeTcpTransport.EnsureConnectedAsync`：`ConnectAsync` 失敗時區域 `TcpClient` 未釋放 → 每次重連失敗漏一個 socket | `catch` 內 `client.Dispose()` 後重擲 |
+| 5 | `SettingsWindow` 門禁頁：刪除控制器／刪除門沒有 try/catch；「測試開門」是 `async void` 且未包例外 → DB／服務例外會冒到 WPF 訊息迴圈（未處理例外＝行程終止） | 三個處理常式都包 try/catch 寫進 `AccessStatusText` |
+
+### 92.3 審查過、確認沒問題
+
+- `PongeeAccessHost`：`RefreshAndStart` 在鎖內先停再建；沒有啟用中門的控制器不建監看；`Dispose` → `StopAll`。
+- `MainWindow`：`_accessHost` 在 `_ioHost` 之後建立；關機以 `RunShutdownStep("關閉門禁輪詢", …)` 收尾並先清欄位。
+- `PongeeIoOutputWriter`：`_openDoor` 的例外被 try/catch 轉成 `LastError`；`logicalOn=false` 不送命令。
+- `PongeeTcpTransport`：逾時／例外一律 `Reset()`；`ReadLineAsync` 每次新建 reader，殘留位元組不會串到下一筆。
+- `PongeeDoorMonitor`：`PollOnceAsync` 開頭檢查 `_disposed`；退避上限 8；`TickAsync` 包例外。
+
+### 92.4 守門
+
+| 保證 | 依據 |
+|---|---|
+| 輪詢進行中呼叫 `Dispose` 不會讓輪詢擲例外 | `PongeeDoorMonitorTests.輪詢進行中呼叫Dispose不會讓輪詢擲例外` |
+| `Dispose` 會釋放傳輸 | `PongeeDoorMonitorTests.Dispose會釋放傳輸` |
+| 釋放後再呼叫丟 `ObjectDisposedException`、重複釋放不丟例外 | `PongeeTcpTransportTests.釋放後再呼叫會丟ObjectDisposedException且重複釋放不丟例外` |
+
+突變驗證：把 `_gate.Dispose()` 加回 `PongeeDoorMonitor.Dispose` → 第 1 條紅；拿掉 `_transport.Dispose()` → 第 2 條紅（均已還原）。`Alarms.Tests` 473/473、`Devices.Tests` 327/327、`App.Tests`（排除 `SolutionCoverageTests`）1094/1094 綠。
