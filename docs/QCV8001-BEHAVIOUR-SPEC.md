@@ -3095,3 +3095,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 所有新稽核列類別都是 `access` | 同上（`Assert.All(rows, Category == access)`） |
 
 `HeliVMS.Api.Tests` 389/389（新增 2 條）綠。
+
+## 101. 門禁統計報表（A11，2026-12-26）
+
+### 101.1 事實
+
+- `door_events` 已有查詢（`DoorEventRepository.Query`）與 FTS，但沒有任何聚合統計——操作員想知道「今天刷了幾次、放行幾次、哪張卡最常來、哪個時段最多」只能自己查 SQL。
+- 既有報表（`/api/reports/daily`）的寫法是：`ReportRepository` 在 Storage 做聚合、`ApiEndpoints` 只做參數驗證與組回應。
+
+### 101.2 設計
+
+- `AccessStatsRepository`（Storage）：`Query(fromUtc, toUtc, hourly, top)`——
+  - 時間桶以 `substr(occurred_at_utc, 1, 13)`（小時）或 `substr(…, 1, 10)`（日）分組，`count(*)` 與 `sum(granted=1)`；
+  - 區間左閉右開；`from >= to` 丟 `ArgumentException`、`top < 0` 丟 `ArgumentOutOfRangeException`；
+  - top N 卡號依次數 DESC、卡號 ASC，`top == 0` 不回傳。
+  - 結果型別：`AccessStats(Total, Granted, Denied, Buckets, TopCards)`、`AccessStatsBucket(Key, Total, Granted, Denied)`、`AccessStatsTopCard(CardId, Total, Denied)`。
+- `ApiEndpoints`：`GET /api/access/stats?from=&to=&bucket=day|hour&top=`（`WebApiHost` 註冊 `AccessStatsRepository`）：
+  - 預設 `from`＝今天、`to`＝明天、`bucket`＝`day`、`top`＝5；
+  - `from >= to` → 400；`bucket` 不是 `day`／`hour` → 400；`top` 不在 0–100 → 400；
+  - 回應 `AccessStatsResponse(Total, Granted, Denied, Bucket, Buckets, TopCards)`。
+
+### 101.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 依日分桶回總數與每日放行／拒絕 | `AccessStatsRepositoryTests.依日分桶會回總數與每日放行拒絕` |
+| 依時分桶用小時當鍵 | `AccessStatsRepositoryTests.依時分桶會用小時當鍵` |
+| top N 卡號依次數排序並帶拒絕次數 | `AccessStatsRepositoryTests.卡號排行依次數排序並帶拒絕次數` |
+| 區間左閉右開 | `AccessStatsRepositoryTests.區間是左閉右開` |
+| 起訖顛倒／top 為負被拒絕 | `AccessStatsRepositoryTests.起訖顛倒或top為負會被拒絕` |
+| API 端點聚合與參數驗證（bucket／區間 400） | `ApiTests.Access_Stats_AggregatesByDayAndValidatesParams` |
+
+突變驗證：把小時桶長度改成固定 10 → `依時分桶會用小時當鍵` 紅（已還原）。`Api.Tests` 390/390、`Storage.Tests` 1611/1612（唯一紅是既有 NTP 計時 flake，單跑 10/10 綠）綠。
