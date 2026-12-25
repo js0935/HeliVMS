@@ -3321,3 +3321,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 預設 raw 行為不變（宿主未注入 → `unparsed`） | `PongeeDoorMonitorTests.輪詢讀到刷卡記錄會寫進door_events並保留原始字串`（既有） |
 
 突變驗證：`Normalize` 改成恆回 `structured` → 2 條紅（已還原）。`App.Tests`（排除 `SolutionCoverageTests`）1097/1097、`Storage.Tests` 新增 3 條綠。
+
+## 109. 記錄解析預覽端點（2026-12-26）
+
+### 109.1 事實
+
+- §106 的 `PongeeRecordParser` 與 §108 的設定開關已可選用，但操作員／現場要確認「某條原始回應會被解析成什麼」時，只能靠單元測試——沒有辦法把實際抓到的字串貼進來看結果。
+- `/api/access/evaluate`（§99）已是「唯讀查詢型 POST，列入 `WebRbac.ViewerPostPaths`」的既有慣例。
+
+### 109.2 設計
+
+- `POST /api/access/decode-preview`（`ApiEndpoints.HandleAccessDecodePreview`）：
+  - 請求 `AccessDecodeRequest(string? Raw, IReadOnlyList<string>? Raws)`——單筆或陣列（可同時給，合併處理）；
+  - 以 `PongeeRecordParser` 逐筆解析，回 `AccessDecodeResponse(Items)`，每筆 `AccessDecodeItemBody(Raw, Prefix, Payload, Marker, TypeCode, CapacityCode, Reason, RawHex, Parsed)`；
+  - **不寫任何資料**（不碰資料庫、不寫稽核）；`WebRbac.ViewerPostPaths` 加入 `/api/access/decode-preview`，viewer 可用；
+  - 驗證：沒有任何輸入 → 400；超過 200 筆 → 400；單筆超過 4096 字元 → 400。
+- 用途：現場把 Wireshark／序列埠抓到的原始回應貼進 API（或日後的 Web 頁），立刻看到 `Prefix`／`Payload`／`Marker`／`TypeCode`／`CapacityCode`／`Reason`／`RawHex`，作為 D1–D4 的對照工具。
+
+### 109.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 單筆解析回傳所有欄位與十六進位 | `ApiTests.Access_DecodePreview_DecodesSyntheticRecord` |
+| 陣列可一次解析並各自回報原因碼 | `ApiTests.Access_DecodePreview_AcceptsArrayAndReportsReasons` |
+| 空請求回 400 | `ApiTests.Access_DecodePreview_EmptyRequestReturns400` |
+| viewer 可用（唯讀查詢型 POST） | `ApiTests.Access_DecodePreview_IsViewerSafeMutation` |
+
+`HeliVMS.Api.Tests` 新增 4 條綠。
