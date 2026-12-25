@@ -2667,3 +2667,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 開門沿用同一組傳輸並送出 `<06>DOaa` | `PongeeAccessHostTests.OpenDoorAsync會用同一組傳輸送出開門封包` |
 
 突變驗證：移除「沒有門就跳過」的檢查 → `控制器沒有啟用中的門時不會建立監看` 紅（已還原）。`Alarms.Tests` 462/462、`Devices.Tests` 326/326 綠。
+
+## 87. 設定中心「門禁」頁（事實→設計→守門，2026-12-26）
+
+### 87.1 事實
+
+- §83–§86 已有資料表、輪詢宿主與開門服務，但沒有任何 UI 可以新增控制器／門，也沒有地方按「測試開門」——等於操作員只能用 SQL 設定。
+- 設定中心（`SettingsWindow`）的頁面以 `SettingsNav` 的 `ListBoxItem` ＋ `Page*` 的 `StackPanel` ＋ `OnNavChanged` 的三段式切換；IO 頁用四個子頁按鈕（`Tag` 是字串，要用 `TryParse`）。
+- 既有棘輪測試要求 XAML 不得出現中文（三語字典 `I18n.cs` 才是字串來源）；XAML 註解也要用英文。
+
+### 87.2 設計
+
+- `SettingsWindow.xaml`：`SettingsNav` 新增 `NavAccess`（放在 `NavIo` 之後）；新增 `PageAccess`（`AccessDevicePanel`／`AccessDoorPanel`／`AccessTestPanel` 三個子頁）：
+  - 控制器：`AccessDeviceList`（名稱／位址／輪詢／啟用）＋ 名稱／位址／埠輸入 ＋ 新增／刪除；
+  - 門：`AccessDoorList`（控制器／位址／名稱／方向／啟用）＋ 控制器下拉／位址／名稱／方向下拉 ＋ 新增／刪除；
+  - 測試：門下拉 ＋ `AccessTestOpenButton` ＋ `AccessStatusText`。
+- `SettingsWindow.xaml.cs`：`_accessDevices`／`_accessDoors` 倉儲；`AccessHost` 屬性（由 `MainWindow` 注入）；`ShowAccessSubPage`／`OnAccessSubPageClicked`／`ReloadAccessPage`；新增／刪除後 `ReloadAccessPage()` ＋ `AccessHost?.RefreshAndStart()`；`OnAccessTestOpenClicked` 以 `PongeeDoorCommandService` 送 `<06>DOaa` 並把結果字串顯示在 `AccessStatusText`；`OnNavChanged` 切到門禁頁時回到控制器子頁。
+- `MainWindow.OpenSettingsWindow`：建 `SettingsWindow` 後設 `AccessHost = _accessHost`。
+- `I18n.cs`：三語各新增 29 個 `Settings.Access*` 鍵。
+
+### 87.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定中心有門禁頁與三子頁接線 | `AccessSettingsContractTests.設定中心有門禁頁與三個子頁的接線` |
+| 新增／刪除後重讀清單並通知輪詢宿主 | `AccessSettingsContractTests.門禁頁操作後會通知輪詢宿主重套設定` |
+| 三語字串齊備 | `AccessSettingsContractTests.門禁頁三語字串齊備` |
+| XAML 不出現中文 | `SettingsIoModuleContractTests.IO頁可以直接選機型並覆寫DI與DO點數`（既有棘輪）、`WpfI18nContractTests` |
+
+突變驗證：移除 `OnAccessAddDeviceClicked` 的 `AccessHost?.RefreshAndStart()` → `門禁頁操作後會通知輪詢宿主重套設定` 紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1094/1094 綠。
