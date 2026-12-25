@@ -1670,7 +1670,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 - **資料表（schema v58）**：`access_devices`（name／protocol／host／port／poll_ms／timeout_ms／enabled）、`access_doors`（device_id／address 0–99／name／default_direction In|Out／enabled，`UNIQUE(device_id,address)`、CASCADE）、`door_events.raw`（原始回應字串，`EnsureColumn`）。
 - **元件**：`HeliVMS.Devices.Pongee`（`PongeeFrame`／`PongeeResponse`／`PongeeResponseReader`／`IPongeeTransport`／`PongeeTcpTransport`／`PongeeRecord`＋`IPongeeRecordParser`／`PongeeDoorCommandService`）；`HeliVMS.Alarms`（`PongeeDoorMonitor` 輪詢、`PongeeAccessHost` 宿主、`PongeeIoOutputWriter`）；`HeliVMS.WebApi`（`POST /api/access/doors/{id}/open`，稽核 `access.door.open`）；設定中心「門禁」頁（控制器／門／測試三子頁）；`MainWindow` 啟動 `PongeeAccessHost` 並接上 DO 橋接。
 - **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → `RoutingIoOutputWriter` 第三分支 → `PongeeIoOutputWriter` → `<06>DOaa`；`logicalOn=false` 不重送（脈衝）。
-- **已知限制**：刷卡記錄欄位切法未經實機確認 → `PongeeRawRecordParser` 只保留 raw（`CardId=raw`、`Granted=false`、`Reason=unparsed`）；只有狀態字元 `04`／`06` 已確認，其餘歸 `Unknown`（不當成功）；其餘 13 個命令（`HM`／`PM`／`WS`／`WP`／`YS`／`FE`／`BC`／`PI`／`ZM`／`ZI`／`VM`）未實作；無實機驗證，端到端以 loopback 模擬控制器測試（`PongeeEndToEndTests`）。
+- **已知限制**：刷卡記錄欄位切法未經實機確認 → `PongeeRawRecordParser` 只保留 raw（`CardId=raw`、`Granted=false`、`Reason=unparsed`）；只有狀態字元 `04`／`06` 已確認，其餘歸 `Unknown`（不當成功）；其餘 13 個命令（11 個 token：`HM`、`PM`×2、`WS`、`WP`、`YS`、`FE`×2、`BC`、`PI`、`ZM`、`ZI`、`VM`）未實作；無實機驗證，端到端以 loopback 模擬控制器測試（`PongeeEndToEndTests`）。
 - **文件**：`docs/QCV8001-BEHAVIOUR-SPEC.md` §81–§90。
 
 ### 16.3 地圖 × IO × AI × 錄影 整合案例

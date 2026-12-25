@@ -91,7 +91,7 @@ FROM door_events ORDER BY id DESC LIMIT 10;
 
 ## 8. 目前不做（先記著）
 
-- 其餘 13 個命令（`HM`/`PM`/`WS`/`WP`/`YS`/`FE`/`BC`/`PI`/`ZM`/`ZI`/`VM`）的 payload layout 仍未解（§89 已記錄靜態分析結果）。
+- 其餘 13 個命令（11 個 token：`HM`、`PM`×2、`WS`、`WP`、`YS`、`FE`×2、`BC`、`PI`、`ZM`、`ZI`、`VM`）的 payload layout 仍未解（§89 已記錄靜態分析結果）。
 - COM 序列埠傳輸（`PongeeSerialTransport`）未實作；目前只支援 PC-T100 的 TCP 4001／4002。
 - 門禁控制器參數下載（時區／人員／樓層）不在目前範圍。
 

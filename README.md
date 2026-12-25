@@ -38,7 +38,7 @@
 - **方向鍵步進可設定**（`playback.step_seconds`，預設 10 秒、可選 30 秒對齊 QCV8001；Ctrl／Shift 固定）
 - **遠端節點回放**（`remote.playback.*`）：把回放來源指到另一台 HeliVMS 的 WebApi（列段＋片段下載快取），關掉即回本機
 - **視覺搜索**（感知雜湊相似畫面、框選比對）、遮蔽匯出、匯出中心（批次／佇列／進度／重試／取消）
-- **匯出簽章收據**（RSA 簽章＋離線驗證工具 `Tools/HeliVmsVerify`）
+- **匯出簽章收據**（RSA-2048 簽章＋產品端 `GET /api/exports/{id}/verify`；離線驗證工具 `Tools/HeliVmsVerify` 已於 2026-11-08 隨 `Tools/` 整批移除，見 `docs/ARCHITECTURE.md` §19）
 
 ### 事件與警報
 - 13 種事件類型（`motion`、`ai_person`、`ai_vehicle`、`io_input`、`tamper`、`line_cross`、
@@ -54,6 +54,14 @@
 - 規則：邊緣（edge）／持續（level・Follow）觸發、**有序多動作＋每動作延遲**、單一動作失敗隔離
 - 12 種動作：產生警報、切換 DO、路由警報、帶畫面（全螢幕）、截圖、播音、地圖定位、佈局復歸、
   PTZ 預設點、通知、**SOP 動作群組**、確認警報；可重用 **SOP 動作群組**（含遞迴防護）
+
+### 門禁（Pongee ELE）
+- **Pongee 控制器協定**：`<05>DOaa` 讀取刷卡記錄、`<06>DOaa` 開門、回應 `T<cc>AA<CR><LF>`（無 checksum；PC-T100 走 TCP 4001／4002）
+- **設定中心「門禁」頁**：控制器（位址／埠／輪詢間隔）與門（位址 00–99／方向）管理＋測試開門
+- **事件採集**：`PongeeDoorMonitor` 輪詢 → `door_events`（保留原始回應 `raw`、5 秒去重窗）
+- **遠端開門**：`POST /api/access/doors/{id}/open`（只有 `T<06>00` 算成功，每次結果寫稽核）
+- **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → 開門（規則中心可「刷卡／警報 → 開門」）
+- 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`）；COM 序列埠傳輸未實作
 
 ### PTZ
 - ONVIF PTZ 控制、預設點管理、巡航排程（預設點＋停留秒數＋每日時段，手動操作自動 Hold）
@@ -99,21 +107,16 @@ HeliVMS.slnx
 │  ├─ HeliVMS.Web        Web 主控台 SPA（零外部相依 JS）
 │  ├─ HeliVMS.Rtc        WebRTC（SIPSorcery）即時串流
 │  └─ HeliVMS.Qctek      QCTek QCC／QCV8001 相容層
-├─ tests/                13 個測試專案（Alarms／Api／App／Devices／ExportVerify／
-│                        LicenseProducer／Licensing／Media／Qctek／Recording／Rtc／Shared／Storage）
-├─ Tools/
-│  ├─ HeliVMS.LicenseProducer  離線授權產生器（金鑰管理／稽核鏈）
-│  ├─ HeliVmsVerify            匯出簽章收據離線驗證
-│  ├─ HeliVMS.Decoder          回放解碼示範
-│  ├─ BrandGen／media-server   品牌資源與測試串流
-│  └─ _deprecated              舊授權工具（勿用）
+├─ tests/                11 個測試專案（Alarms／Api／App／Devices／Licensing／Media／
+│                        Qctek／Recording／Rtc／Shared／Storage）
 ├─ scripts/              發佈（publish-desktop.ps1）、安裝檔（build-installer.ps1）、
 │                        孤兒 ffmpeg 清理、QCC 診斷工具
 └─ docs/
    ├─ ARCHITECTURE.md             系統藍圖與各子系統設計
-   ├─ QCV8001-BEHAVIOUR-SPEC.md   QCV8001 行為對齊（事實→設計→守門，§1～§28）
+   ├─ QCV8001-BEHAVIOUR-SPEC.md   QCV8001 行為對齊（事實→設計→守門，§1～§93）
    ├─ REMAINING-WORK.md           剩餘工作表與施工順序
-   ├─ FIELD-VERIFICATION-CHECKLISTS.md  現場驗證操作單（D-1～D-9）
+   ├─ FIELD-VERIFICATION-CHECKLISTS.md  現場驗證操作單（D-1～D-13）
+   ├─ PONGEE-DECODE-PLAYBOOK.md   門禁 <05>DOaa 封包解碼待辦與操作單
    ├─ WEB.md／BRAND.md             Web 主控台操作、品牌規範
    └─ QCC-*.md／PLAYBACK-*.md     QCTek 診斷、回放對齊與效能
 ```
@@ -182,11 +185,9 @@ powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 
 ## 產生授權
 
-```powershell
-dotnet run -c Release --project Tools/HeliVMS.LicenseProducer -- \
-  --private .secrets\test-private.pem --cameras 32 --expire 2027-09-30 \
-  --features core,ai,gis --out .secrets\license.lic
-```
+> 簽發工具（`Tools/HeliVMS.LicenseProducer`、`Tools/LicenseKeyGenUI` 等）已於 2026-11-08 隨 `Tools/` 整批移除（`d23b80a`）；
+> 產品端保留且有效的權威實作是 `src/HeliVMS.Licensing` 的驗證／解析路徑。需要重新簽發或離線驗證時，
+> 請自 git 歷史 `d23b80a^` 取回工具，或依 `docs/ARCHITECTURE.md` §19.5.1 的格式另行產生。
 
 > 私鑰永不進入 repo（`.secrets/` 已加入 `.gitignore`）；測試授權檔位於 `%LOCALAPPDATA%\HeliVMS\license.lic`。
 
@@ -198,6 +199,7 @@ dotnet run -c Release --project Tools/HeliVMS.LicenseProducer -- \
 | M9～M200 | 儲存對齊、授權體系（RSA v2／等級／稽核鏈）、Web 主控台 i18n、備份與分享、遮蔽、匯出中心、排程任務 |
 | M201～M308 | Web 看板與搜尋、深色主題與可親和、ONVIF 診斷／韌體／重啟、中央節點聚合與跨機回放代理、雙向對講、QCTek 相容層 |
 | 2026-12 | QCV8001 行為對齊：IO 連動多動作＋SOP（§17）、事件規則截圖／DO 跟隨／動作群組（§18／§19／§21）、PTZ 能力標示與軌跡巡航（§20／§26）、解碼上限（§23）、桌布（§24／§27）、事件面板浮動（§28） |
+| 2026-12-26 | Pongee 門禁控制器整合：協定層／TCP 傳輸／設定資料（schema v58）／輪詢／遠端開門／設定中心「門禁」頁／DO 橋接（§81–§93） |
 
 ## 授權
 
