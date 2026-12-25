@@ -200,6 +200,7 @@
         "type": "Project",
         "dependencies": {
           "HeliVMS.Core": "[0.1.0, )",
+          "HeliVMS.Devices": "[0.1.0, )",
           "HeliVMS.Shared": "[0.1.0, )",
           "HeliVMS.Storage": "[0.1.0, )",
           "Microsoft.ML.OnnxRuntime": "[1.30.0, )"
@@ -209,6 +210,13 @@
         "type": "Project",
         "dependencies": {
           "HeliVMS.Licensing": "[0.1.0, )",
+          "HeliVMS.Shared": "[0.1.0, )"
+        }
+      },
+      "helivms.devices": {
+        "type": "Project",
+        "dependencies": {
+          "HeliVMS.Core": "[0.1.0, )",
           "HeliVMS.Shared": "[0.1.0, )"
         }
       },
