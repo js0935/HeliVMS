@@ -2759,3 +2759,13 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 已確認的可行下一步（依成本排序）：
   1. 實機抓一次 `<05>DOaa` 有資料的回應全文（§90，最快且無歧義）；
   2. 針對 `functions.txt` 的 `0x54acc0` 區段做專門分析（追 `rtcMidCharVar` 的引數與字串常值），屬獨立的逆向工程回合。
+
+### 89.6 第二輪：`0x54acc0` 的 `rtcMidCharVar` 站點與字串常值（2026-12-26，部分還原）
+
+- 來源：`modules/Acs.zip` → `functions.txt` 的 `0x54acc0` 區段（Ghidra pseudocode 3,902 行），字串常值以安裝包的 `Acs.exe` UTF-16 BSTR 逐一還原（`D:\SDK\Pongee\ACCESS_CONTROL.md` §3.2 已補）。
+- 三個 `rtcMidCharVar` 站點（依引數擺法還原）：
+  1. `0x54bd30`：`Mid(resp, 8)`（起點 8、長度參數是 `VT_ERROR`／`DISP_E_PARAMNOTFOUND`＝省略）→ `__vbaVarCat` → `__vbaStrVarVal` → 呼叫物件方法（vtable `+0x80`）。
+  2. `0x54bf27`：`Mid(resp, InStr(1, resp, tag) + 3, 1)`，`tag` ∈ {`"695"`, `"85"`, `"372"`}；`Trim` 後與 `"L"`／`"M"`／`"N"`／`"P"` 比對 → `1000`／`10000`／`32000`／`8000` → 寫 `DAT_006c0090`，並以 `DooRevNum` 存 registry。
+  3. `0x54c1a4`：`Mid(resp, InStr(0, resp, "T") 位置, 8)` → 版本回應路徑（接 `Lang 1628`＝`Version`）。
+- 可確認的結構事實：**回應字串前 7 個字元是前置段，第 8 個字元起是資料段**；`"695"`／`"85"`／`"372"` 是資料段內的標記，其後第 3 個字元是一個 1 字元的型別碼。
+- **仍未解出**：資料段內部欄位切法（卡號、時間、門號、放行與否、進出方向）。因此 `PongeeRawRecordParser` 維持 raw-only，不改程式、不猜欄位。
