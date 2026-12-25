@@ -15,7 +15,8 @@ describe('access control panel (§104)', () => {
   });
 
   it('loads the card list when the tab opens and through the refresh button', () => {
-    expect(appSource).toMatch(/if \(name === 'access'\) void refreshAccessCards\(\);/);
+    expect(appSource).toMatch(/if \(name === 'access'\) \{/);
+    expect(appSource).toMatch(/void refreshAccessCards\(\);/);
     expect(appSource).toMatch(/\$\('access-cards-refresh'\)\.addEventListener\('click'/);
     expect(appSource).toMatch(/apiRaw\('\/api\/access\/cards'\)/);
   });
@@ -45,6 +46,29 @@ describe('access control panel (§104)', () => {
 
   it('ships both locales for the new keys', () => {
     for (const key of ['nav.access', 'access.title', 'access.addCard', 'access.evaluate', 'access.statsLoad', 'access.evalResult', 'access.statsLoaded']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
+  it('lists time groups and holidays and adds them', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/time-groups'\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/time-groups', \{ method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/holidays'\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/holidays', \{ method: 'POST'/);
+    expect(appSource).toMatch(/closest\('\[data-access-holiday-del\]'\)/);
+    expect(appSource).toMatch(/\$\('access-group-form'\)\.addEventListener\('submit', addAccessGroup\)/);
+    expect(appSource).toMatch(/\$\('access-holiday-form'\)\.addEventListener\('submit', addAccessHoliday\)/);
+  });
+
+  it('allows and revokes card permissions per door', () => {
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/cards\/\$\{cardId\}\/doors\/\$\{doorId\}`, \{ method: allow \? 'POST' : 'DELETE' \}\)/);
+    expect(appSource).toMatch(/\$\('access-perm-form'\)\.addEventListener\('submit'/);
+    expect(appSource).toMatch(/\$\('access-perm-revoke'\)\.addEventListener\('click'/);
+  });
+
+  it('ships both locales for the group, holiday and permission keys', () => {
+    for (const key of ['access.timeTitle', 'access.holidayTitle', 'access.permTitle', 'access.permAllow', 'access.groupsLoaded']) {
       const matches = i18nSource.split(`'${key}':`).length - 1;
       expect(matches, key).toBe(2);
     }
