@@ -1016,6 +1016,29 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Evaluate_FreeAccessWindowAlwaysGrants()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var time = Service<AccessTimeRepository>();
+        var zoneId = time.AddTimezone("不管制");
+        time.SetSegments(zoneId, [new AccessTimeWindow(0b1111111, 0, 1440)]);
+        var groupId = time.AddGroup("午休");
+        time.AddZoneToGroup(groupId, zoneId);
+        var deviceId = devices.Add("不管制門禁", "192.168.1.70");
+        var doorId = doors.Add(deviceId, 1, "大門", "In", true, compareCard: true, freeAccessGroupId: groupId);
+        using var client = Client();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/access/evaluate",
+            new ApiEndpoints.AccessEvaluateRequest(doorId, "UNKNOWN-CARD", new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc)));
+
+        var body = await ReadAsync<ApiEndpoints.AccessEvaluateResponse>(response);
+        Assert.True(body.Granted);
+        Assert.Equal("free-access", body.ReasonCode);
+    }
+
+    [Fact]
     public async Task Access_DoorOpen_UnknownDoorReturns404()
     {
         using var client = Client();

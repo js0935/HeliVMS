@@ -128,6 +128,19 @@ public class AccessTimeRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void 門可以設定不管制時段群組()
+    {
+        var groupId = _time.AddGroup("午休不管制");
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        var doorId = _doors.Add(deviceId, 1, "前門", "In", true, freeAccessGroupId: groupId);
+
+        var door = _doors.Get(doorId);
+
+        Assert.Equal(groupId, door!.FreeAccessGroupId);
+        Assert.Null(door.TimeGroupId);
+    }
+
+    [Fact]
     public void 舊資料庫升級後補回時段表與門的時段群組欄()
     {
         _store.Execute("DROP TABLE access_timezone_segments;");
@@ -136,6 +149,7 @@ public class AccessTimeRepositoryTests : IDisposable
         _store.Execute("DROP TABLE access_time_groups;");
         _store.Execute("DROP TABLE access_holidays;");
         _store.Execute("ALTER TABLE access_doors DROP COLUMN time_group_id;");
+        _store.Execute("ALTER TABLE access_doors DROP COLUMN free_access_group_id;");
 
         _store.Initialize();
 

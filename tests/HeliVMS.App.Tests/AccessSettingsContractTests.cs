@@ -38,6 +38,8 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessCardDoorLabel",
         "Settings.AccessCardAllowDoor",
         "Settings.AccessCardRevokeDoor",
+        "Settings.AccessDoorFreeAccessLabel",
+        "Settings.AccessDoorFreeAccessNone",
     ];
 
     [Fact]
@@ -51,6 +53,7 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("x:Name=\"AccessTestPanel\"", xaml);
         Assert.Contains("Click=\"OnAccessSubPageClicked\"", xaml);
         Assert.Contains("Click=\"OnAccessTestOpenClicked\"", xaml);
+        Assert.Contains("x:Name=\"AccessDoorFreeAccessCombo\"", xaml);
 
         var code = SourceContract.Read(Code);
         Assert.Contains("PageAccess.Visibility = visible == Localizer.T(\"Settings.NavAccess\")", code);

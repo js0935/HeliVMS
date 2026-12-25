@@ -203,6 +203,48 @@ public class AccessDecisionTests
     }
 
     [Fact]
+    public void 不管制時段內一律放行並回free_access()
+    {
+        var freeWindows = new[] { Window(0b0000001, 12 * 60, 13 * 60) };
+
+        var result = AccessDecision.Evaluate(
+            null,
+            Door(compareCard: true, compareTimezone: true),
+            Monday(12, 30),
+            windows: [],
+            cardDoorAllowed: false,
+            freeAccessWindows: freeWindows);
+
+        Assert.True(result.Granted);
+        Assert.Equal(AccessDecision.CodeFreeAccess, result.ReasonCode);
+    }
+
+    [Fact]
+    public void 不管制時段外照原本規則判定()
+    {
+        var freeWindows = new[] { Window(0b0000001, 12 * 60, 13 * 60) };
+
+        var result = AccessDecision.Evaluate(
+            null,
+            Door(compareCard: true),
+            Monday(9),
+            cardDoorAllowed: null,
+            freeAccessWindows: freeWindows);
+
+        Assert.False(result.Granted);
+        Assert.Equal(AccessDecision.CodeUnknownCard, result.ReasonCode);
+    }
+
+    [Fact]
+    public void 沒有不管制時段時不影響判定()
+    {
+        var result = AccessDecision.Evaluate(Card(), Door(compareCard: true), T(15), freeAccessWindows: []);
+
+        Assert.True(result.Granted);
+        Assert.Equal(AccessDecision.CodeGranted, result.ReasonCode);
+    }
+
+    [Fact]
     public void 開啟比對時間區但目前沒有規則時拒絕timezone_unavailable()
     {
         var result = AccessDecision.Evaluate(Card(), Door(compareCard: true, compareTimezone: true), T(15));
