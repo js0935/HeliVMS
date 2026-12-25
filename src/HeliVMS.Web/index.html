@@ -43,6 +43,7 @@
     <button type="button" id="tabbtn-live" class="tab active" role="tab" data-tab="live" aria-selected="true" aria-controls="panel-live"><span data-i18n="nav.liveWatch">即時監看</span></button>
     <button type="button" id="tabbtn-playback" class="tab" role="tab" data-tab="playback" aria-selected="false" aria-controls="panel-playback"><span data-i18n="nav.remotePlayback">遠程回放</span></button>
     <button type="button" id="tabbtn-events" class="tab" role="tab" data-tab="events" aria-selected="false" aria-controls="panel-events"><span data-i18n="nav.events">事件搜尋</span></button>
+    <button type="button" id="tabbtn-access" class="tab" role="tab" data-tab="access" aria-selected="false" aria-controls="panel-access"><span data-i18n="nav.access">門禁</span></button>
     <button type="button" id="tabbtn-settings" class="tab" role="tab" data-tab="settings" aria-selected="false" aria-controls="panel-settings"><span data-i18n="nav.settings">設定</span></button>
   </nav>
 
@@ -236,6 +237,58 @@
       </table>
       <h2><span data-i18n="panel.liveAlarms">即時警報流</span></h2>
       <ul id="live-log" class="log" role="log" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel wide" id="panel-access" data-panel="access" role="tabpanel" aria-labelledby="tabbtn-access" hidden>
+      <h2 data-i18n="access.title">門禁管理</h2>
+
+      <form id="access-card-form" class="row-form">
+        <label class="field"><span data-i18n="access.cardNo">卡號</span>
+          <input id="access-card-no" placeholder="00012345" data-i18n-attr="placeholder:access.cardNoPh,aria-label:access.cardNo" aria-label="Card number" required />
+        </label>
+        <label class="field"><span data-i18n="access.cardName">姓名</span>
+          <input id="access-card-name" placeholder="Name" data-i18n-attr="placeholder:access.cardNamePh,aria-label:access.cardName" aria-label="Card holder name" />
+        </label>
+        <button type="submit" data-i18n="access.addCard">新增卡號</button>
+        <button type="button" id="access-cards-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-cards">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.cardName">姓名</th><th scope="col" data-i18n="access.validFrom">有效起</th><th scope="col" data-i18n="access.validTo">有效迄</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h2 data-i18n="access.evaluateTitle">模擬判定</h2>
+      <form id="access-eval-form" class="row-form">
+        <label class="field"><span data-i18n="access.doorId">門 ID</span>
+          <input id="access-eval-door" type="number" min="1" step="1" aria-label="Door id" data-i18n-attr="aria-label:access.doorId" required />
+        </label>
+        <label class="field"><span data-i18n="access.cardNo">卡號</span>
+          <input id="access-eval-card" aria-label="Card number" data-i18n-attr="aria-label:access.cardNo" />
+        </label>
+        <button type="submit" data-i18n="access.evaluate">試算</button>
+        <span id="access-eval-msg" class="muted" aria-live="polite"></span>
+      </form>
+
+      <h2 data-i18n="access.statsTitle">門禁統計</h2>
+      <form id="access-stats-form" class="row-form">
+        <label class="field"><span data-i18n="access.statsBucket">分桶</span>
+          <select id="access-stats-bucket" aria-label="Bucket" data-i18n-attr="aria-label:access.statsBucket">
+            <option value="day" data-i18n="access.bucketDay">日</option>
+            <option value="hour" data-i18n="access.bucketHour">時</option>
+          </select>
+        </label>
+        <button type="submit" data-i18n="access.statsLoad">查詢統計</button>
+        <span id="access-stats-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-stats">
+        <thead><tr><th scope="col" data-i18n="access.bucket">時間</th><th scope="col" data-i18n="access.total">總筆數</th><th scope="col" data-i18n="access.granted">放行</th><th scope="col" data-i18n="access.denied">拒絕</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <table id="access-top-cards">
+        <thead><tr><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.total">總筆數</th><th scope="col" data-i18n="access.denied">拒絕</th></tr></thead>
+        <tbody></tbody>
+      </table>
     </section>
 
     <section class="panel wide" id="panel-settings" data-panel="settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>

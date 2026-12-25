@@ -164,8 +164,8 @@ describe('tabs and panels are wired together', () => {
   it('points every primary tab at a panel that exists', () => {
     const ids = elementIds(indexSource);
     const tabs = [...indexSource.matchAll(/data-tab="([^"]+)"[^>]*aria-controls="([^"]+)"/g)];
-    // 四個主頁：即時監看、回放、事件、設定。少一個就代表某個功能點不開。
-    expect(tabs.map((m) => m[1]).sort()).toEqual(['events', 'live', 'playback', 'settings']);
+    // 五個主頁：即時監看、回放、事件、門禁、設定。少一個就代表某個功能點不開。
+    expect(tabs.map((m) => m[1]).sort()).toEqual(['access', 'events', 'live', 'playback', 'settings']);
     for (const [, , panel] of tabs) {
       expect(ids, panel).toContain(panel);
     }
@@ -178,7 +178,7 @@ describe('tabs and panels are wired together', () => {
       expect(ids, groups.label).toContain(groups.label);
     }
     const count = indexSource.match(/data-panel="/g) ?? [];
-    expect(count.length).toBe(4);
+    expect(count.length).toBe(5);
   });
 
   it('points every sub-tab at a sub-panel in the same group', () => {

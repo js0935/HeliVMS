@@ -135,6 +135,7 @@ function showTab(name) {
   }
   // 設定值不隨輪詢重載：每 12 秒覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
   if (name === 'settings') void loadSettings();
+  if (name === 'access') void refreshAccessCards();
 }
 
 function bindTabs() {
@@ -2111,6 +2112,18 @@ function wire() {
 
   $('settings-form').addEventListener('submit', saveSettings);
 
+  $('access-card-form').addEventListener('submit', addAccessCard);
+  $('access-cards-refresh').addEventListener('click', () => {
+    void refreshAccessCards();
+  });
+  // 每一列都是動態產生的，用事件委派才不會在重繪後漏掉監聽。
+  $('access-cards').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-card-del]');
+    if (btn) deleteAccessCard(btn).catch(console.error);
+  });
+  $('access-eval-form').addEventListener('submit', evaluateAccess);
+  $('access-stats-form').addEventListener('submit', loadAccessStats);
+
   $('export-form').addEventListener('submit', submitExport);
   $('export-refresh').addEventListener('click', () => {
     void refreshExports();
@@ -2240,6 +2253,113 @@ async function boot() {
  * 未裝示的話使用者只會看到一片空面板。改由這裡主動取一次狀態並說明缺哪幾項。
  * 一律用 textContent，授權訊息不得以 innerHTML 插入。
  */
+// 門禁管理（§104）：卡號清單／模擬判定／統計——資料全部走 /api/access/*（§99–§103）。
+async function refreshAccessCards() {
+  const msg = $('access-msg');
+  const resp = await apiRaw('/api/access/cards').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  const cards = await resp.json();
+  $('access-cards').querySelector('tbody').innerHTML = cards
+    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td><button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('access.cardsLoaded', { count: cards.length });
+}
+
+async function addAccessCard(event) {
+  event.preventDefault();
+  const msg = $('access-msg');
+  const cardNo = $('access-card-no').value.trim();
+  if (!cardNo) {
+    msg.textContent = t('access.needCardNo');
+    return;
+  }
+  const resp = await apiRaw('/api/access/cards', {
+    method: 'POST',
+    body: JSON.stringify({ cardNo, name: $('access-card-name').value.trim() }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  $('access-card-no').value = '';
+  $('access-card-name').value = '';
+  await refreshAccessCards();
+  $('access-msg').textContent = t('access.cardAdded');
+}
+
+async function deleteAccessCard(btn) {
+  const id = btn.dataset.accessCardDel;
+  const resp = await apiRaw(`/api/access/cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp || !resp.ok) {
+    $('access-msg').textContent = t('access.loadFailed', { reason: resp?.status ?? 0 });
+    return;
+  }
+  await refreshAccessCards();
+  $('access-msg').textContent = t('access.cardDeleted');
+}
+
+async function evaluateAccess(event) {
+  event.preventDefault();
+  const msg = $('access-eval-msg');
+  const doorId = Number($('access-eval-door').value);
+  if (!Number.isInteger(doorId) || doorId <= 0) {
+    msg.textContent = t('access.needDoor');
+    return;
+  }
+  const cardNo = $('access-eval-card').value.trim();
+  const resp = await apiRaw('/api/access/evaluate', {
+    method: 'POST',
+    body: JSON.stringify({ doorId, cardNo: cardNo || null }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  const result = await resp.json();
+  msg.textContent = t('access.evalResult', {
+    granted: result.granted ? t('access.evalGranted') : t('access.evalDenied'),
+    reason: result.reasonCode,
+  });
+}
+
+async function loadAccessStats(event) {
+  if (event) event.preventDefault();
+  const msg = $('access-stats-msg');
+  const bucket = $('access-stats-bucket').value === 'hour' ? 'hour' : 'day';
+  const resp = await apiRaw(`/api/access/stats?bucket=${bucket}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.statsFailed', { reason: resp.status });
+    return;
+  }
+  const stats = await resp.json();
+  $('access-stats').querySelector('tbody').innerHTML = (stats.buckets ?? [])
+    .map((b) => `<tr><td>${esc(b.key)}</td><td>${esc(b.total)}</td><td>${esc(b.granted)}</td><td>${esc(b.denied)}</td></tr>`)
+    .join('');
+  $('access-top-cards').querySelector('tbody').innerHTML = (stats.topCards ?? [])
+    .map((c) => `<tr><td>${esc(c.cardId)}</td><td>${esc(c.total)}</td><td>${esc(c.denied)}</td></tr>`)
+    .join('');
+  msg.textContent = t('access.statsLoaded', { total: stats.total, granted: stats.granted, denied: stats.denied });
+}
+
 async function refreshLicense() {
   const el = $('lic');
   try {
