@@ -97,7 +97,8 @@ public sealed class PongeeRecordParser : IPongeeRecordParser
     /// <inheritdoc />
     public PongeeRecord Parse(string raw)
     {
-        var text = raw ?? string.Empty;
+        // 結尾的 CR/LF 是傳輸層的換行（Web 貼上的字串常帶），不屬於記錄內容。
+        var text = (raw ?? string.Empty).TrimEnd('\r', '\n');
         var hex = ToHex(text);
         if (text.Length == 0)
         {
@@ -174,7 +175,8 @@ public sealed class PongeeRecordParser : IPongeeRecordParser
 
     private static string ToHex(string text)
     {
-        var bytes = Encoding.ASCII.GetBytes(text);
+        // 用 UTF-8 而不是 ASCII：非 ASCII 字元在 ASCII 會全變成 0x3F，十六進位就對不上貼上的內容。
+        var bytes = Encoding.UTF8.GetBytes(text);
         var parts = new string[bytes.Length];
         for (var i = 0; i < bytes.Length; i++)
         {

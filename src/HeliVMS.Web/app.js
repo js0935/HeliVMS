@@ -2494,6 +2494,8 @@ async function saveAccessPermission(allow) {
 async function decodeAccessPreview(event) {
   event.preventDefault();
   const msg = $('access-decode-msg');
+  // 先清掉上一次的結果：這次失敗或空白時留著舊表格會讓人以為那是新結果。
+  $('access-decode-result').querySelector('tbody').innerHTML = '';
   const lines = $('access-decode-input').value
     .split(/\r?\n/)
     .map((line) => line.trim())
