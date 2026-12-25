@@ -206,6 +206,46 @@ public class PongeeDoorMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task 注入記錄解析器時reason會是解析結果()
+    {
+        var transport = new FakeTransport();
+        transport.Enqueue("ABCDEFG695L");
+        transport.Enqueue("T\u000400");
+        using var monitor = new PongeeDoorMonitor(
+            Device(),
+            [Door(1, 3)],
+            transport,
+            _events,
+            parser: new PongeeRecordParser());
+
+        await monitor.PollOnceAsync();
+
+        var row = _events.Query(new DoorEventQuery(DeviceId: 1)).Single();
+        Assert.Equal(PongeeRecordParser.ReasonOk, row.Reason);
+        Assert.Equal("ABCDEFG695L", row.Raw);
+    }
+
+    [Fact]
+    public async Task 注入記錄解析器但找不到標記時reason為no_marker()
+    {
+        var transport = new FakeTransport();
+        transport.Enqueue("ABCDEFGXYZ");
+        transport.Enqueue("T\u000400");
+        using var monitor = new PongeeDoorMonitor(
+            Device(),
+            [Door(1, 3)],
+            transport,
+            _events,
+            parser: new PongeeRecordParser());
+
+        await monitor.PollOnceAsync();
+
+        var row = _events.Query(new DoorEventQuery(DeviceId: 1)).Single();
+        Assert.Equal(PongeeRecordParser.ReasonNoMarker, row.Reason);
+        Assert.Equal("ABCDEFGXYZ", row.Raw);
+    }
+
+    [Fact]
     public async Task 停用的門不會被輪詢()
     {
         var transport = new FakeTransport();

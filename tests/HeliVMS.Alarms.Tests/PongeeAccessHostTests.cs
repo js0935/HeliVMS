@@ -74,6 +74,24 @@ public class PongeeAccessHostTests : IDisposable
     }
 
     [Fact]
+    public async Task 宿主注入的記錄解析器會傳給監看()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        _doors.Add(deviceId, 3, "前門");
+        var transport = new StubTransport("ABCDEFG695L");
+        using var host = new PongeeAccessHost(_store, (_, _) => transport, recordParser: new PongeeRecordParser());
+        host.RefreshAndStart();
+
+        var monitor = host.GetMonitor(deviceId);
+        Assert.NotNull(monitor);
+        await monitor!.PollOnceAsync();
+
+        var events = new DoorEventRepository(_store);
+        var row = events.Query(new DoorEventQuery(DeviceId: (int)deviceId)).Single();
+        Assert.Equal(PongeeRecordParser.ReasonOk, row.Reason);
+    }
+
+    [Fact]
     public void StopAll會停掉所有監看()
     {
         var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
