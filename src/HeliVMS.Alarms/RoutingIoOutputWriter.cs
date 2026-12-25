@@ -16,18 +16,31 @@ public sealed class RoutingIoOutputWriter : IIoOutputWriter
     private readonly IoPortRepository _ports;
     private readonly IIoOutputWriter _cameraWriter;
     private readonly IIoOutputWriter _modbusWriter;
+    private readonly IIoOutputWriter? _accessWriter;
 
-    public RoutingIoOutputWriter(IoPortRepository ports, IIoOutputWriter cameraWriter, IIoOutputWriter modbusWriter)
+    public RoutingIoOutputWriter(
+        IoPortRepository ports,
+        IIoOutputWriter cameraWriter,
+        IIoOutputWriter modbusWriter,
+        IIoOutputWriter? accessWriter = null)
     {
         _ports = ports;
         _cameraWriter = cameraWriter;
         _modbusWriter = modbusWriter;
+        _accessWriter = accessWriter;
     }
 
     /// <inheritdoc />
     public async Task WriteAsync(long outputPortId, bool logicalOn, CancellationToken cancellationToken = default)
     {
         var port = _ports.Get(outputPortId);
+        // 門禁（§88）：綁了 access-door:{id} 的 DO 埠走門禁控制器，不是 Modbus 線圈也不是攝影機繼電器。
+        if (_accessWriter is not null && PongeeIoOutputWriter.TryParseDoorId(port?.TerminalToken, out _))
+        {
+            await _accessWriter.WriteAsync(outputPortId, logicalOn, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (port?.IoChannelId is not null)
         {
             await _modbusWriter.WriteAsync(outputPortId, logicalOn, cancellationToken).ConfigureAwait(false);

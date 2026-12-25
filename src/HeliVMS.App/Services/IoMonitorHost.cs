@@ -29,6 +29,8 @@ public sealed class IoMonitorHost : IDisposable
     private readonly IoPortRepository _ports;
     private readonly IoRuleRepository _ioRules;
     private readonly IoRuleHost _ruleHost;
+    private IIoOutputWriter? _cameraWriter;
+    private IIoOutputWriter? _accessWriter;
     private readonly Dictionary<int, IoDeviceMonitor> _monitors = [];
     private readonly object _gate = new();
     private bool _disposed;
@@ -88,7 +90,24 @@ public sealed class IoMonitorHost : IDisposable
     /// </remarks>
     public void SetCameraWriter(IIoOutputWriter cameraWriter)
     {
-        _ruleHost.SetOutputWriter(new RoutingIoOutputWriter(_ports, cameraWriter, new ModbusIoOutputWriter(_ports, WriteOutputByIoChannelAsync)));
+        _cameraWriter = cameraWriter;
+        ApplyRouter();
+    }
+
+    /// <summary>
+    /// 換上含門禁開門的路由寫入器（§88）：<c>terminal_token</c> 綁了 <c>access-door:{{id}}</c> 的 DO 埠
+    /// 會走門禁控制器，讓「刷卡放行 → 開門」「警報 → 開門」在規則中心可用。
+    /// </summary>
+    public void SetAccessWriter(IIoOutputWriter accessWriter)
+    {
+        _accessWriter = accessWriter;
+        ApplyRouter();
+    }
+
+    private void ApplyRouter()
+    {
+        var modbus = new ModbusIoOutputWriter(_ports, WriteOutputByIoChannelAsync);
+        _ruleHost.SetOutputWriter(new RoutingIoOutputWriter(_ports, _cameraWriter ?? modbus, modbus, _accessWriter));
     }
 
     /// <summary>任一監視器寫入 io_input 事件（與 motion/tamper 相同接法餵給通知平面）。</summary>

@@ -1296,6 +1296,11 @@ public partial class MainWindow : Window, IWallDisplayOptions
             acknowledgeAlarms: AcknowledgeAllAlarms);
         _cameraDiHost.RefreshAndStart();
         _ioHost.SetCameraWriter(_cameraDiHost.OutputWriter);
+        // 門禁開門（§88）：terminal_token 綁 access-door:{id} 的 DO 埠走門禁控制器。
+        _ioHost.SetAccessWriter(new PongeeIoOutputWriter(
+            new IoPortRepository(_store),
+            (doorId, ct) => _accessHost!.OpenDoorAsync(doorId, ct),
+            OnIoRuleActionLog));
         _ioHost.ReloadRules();
         _eventDoPulser = new EventDoPulser(() => _cameraDiHost!.OutputWriter, log: OnIoRuleActionLog);
 
