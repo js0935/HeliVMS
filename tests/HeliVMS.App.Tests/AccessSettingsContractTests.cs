@@ -43,6 +43,9 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessSubLink",
         "Settings.AccessLinkHeading",
         "Settings.AccessAddLink",
+        "Settings.AccessParserLabel",
+        "Settings.AccessParserRaw",
+        "Settings.AccessParserStructured",
     ];
 
     [Fact]
@@ -105,6 +108,23 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("ReloadAccessCardDoors()", allow);
         var revoke = SourceContract.BodyOf(code, "OnAccessRevokeDoorClicked");
         Assert.Contains("_accessPermissions.Revoke(", revoke);
+    }
+
+    [Fact]
+    public void 門禁頁有解析器下拉且主視窗依設定注入()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessParserCombo\"", xaml);
+        Assert.Contains("SelectionChanged=\"OnAccessParserChanged\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("AccessRecordParserSetting.Key", code);
+        Assert.Contains("AccessRecordParserSetting.Structured", code);
+
+        var main = SourceContract.Read("src/HeliVMS.App/MainWindow.xaml.cs");
+        Assert.Contains("AccessRecordParserSetting.IsStructured", main);
+        Assert.Contains("new HeliVMS.Devices.Pongee.PongeeRecordParser()", main);
+        Assert.Contains("recordParser: accessParser", main);
     }
 
     [Fact]
