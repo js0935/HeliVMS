@@ -2528,3 +2528,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 雜訊不會讓緩衝無限成長 | `PongeeResponseReaderTests.超過上限的雜訊會丟棄緩衝而不是無限累積` |
 
 突變驗證：把位址補零改成不補零 → `位址補零成兩位數字` 紅；把 `0x06` 判定改成任何控制字元都算 Ack → `未知狀態字元保留原字元不誤判成功` 紅（均已還原）。
+
+## 82. Pongee 傳輸層（事實→設計→守門，2026-12-25）
+
+### 82.1 事實
+
+- §81 只做了封包與回應解析（純函式），沒有任何 I/O；實際要跟卡機通訊還需要傳輸層。
+- 協定是半雙工一問一答：送出 `<05>DOaa`／`<06>DOaa` 後等一行回應（`CR LF` 結尾）；沒有 checksum；PC-T100 走 TCP 4001／4002，TCP 會分段送達。
+- `PongeeResponseReader` 已處理分段與雜訊上限；傳輸層只需「送一個請求、等一行回應、逾時就斷線」。
+
+### 82.2 設計
+
+- `IPongeeTransport.ExchangeAsync(byte[] request, TimeSpan timeout, CancellationToken)` → 回一行回應（已去掉 CR LF）；逾時丟 `TimeoutException`、對端關線丟 `IOException`。
+- `PongeeTcpTransport`：`TcpClient` 延遲連線、`SemaphoreSlim` 序列化問答（協定不能交錯）、逾時或任何例外一律 `Reset()` 斷線（連線狀態未知時不能留著用），下一次呼叫自動重連。
+- 測試用 loopback `FakePongeeServer`（`TcpListener`）放在 `HeliVMS.Devices.Tests`，不碰真機。
+
+### 82.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 送出的位元組就是 §81 的封包，回應原樣回傳 | `PongeeTcpTransportTests.送出讀取命令會收到控制器的一行回應` |
+| TCP 分段送達仍拼成一行 | `PongeeTcpTransportTests.回應被拆成兩段送達時仍能拼成一行` |
+| 逾時丟 TimeoutException 且斷線 | `PongeeTcpTransportTests.控制器沒有回應時會丟逾時例外` |
+| 對端關線後下一次會重連 | `PongeeTcpTransportTests.控制器關閉連線後下一次呼叫會重新連線` |
+| 連續問答不串包 | `PongeeTcpTransportTests.連續兩次問答不會把上一筆回應留給下一筆` |
+
+突變驗證：把逾時改成回空字串不丟例外 → `控制器沒有回應時會丟逾時例外` 紅；把 `Reset()` 拿掉（斷線後不重連）→ `控制器關閉連線後下一次呼叫會重新連線` 紅（均已還原）。
