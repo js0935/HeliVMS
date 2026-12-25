@@ -2642,3 +2642,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 逾時／斷線各自回報 | `PongeeDoorCommandServiceTests.控制器逾時回報逾時`、`控制器斷線回報離線` |
 
 突變驗證：`Ack` 判定改成「任何回應都算成功」→ 2 條紅；移除門停用檢查 → `門停用時不會送出任何封包` 紅（均已還原）。
+
+## 86. 門禁輪詢宿主（事實→設計→守門，2026-12-26）
+
+### 86.1 事實
+
+- §84 的 `PongeeDoorMonitor` 只是一個類別，沒有任何地方依設定把它建起來並啟動；桌面程式啟動後不會去讀卡機。
+- 桌面程式的 IO 監看是 `MainWindow` 建立 `IoMonitorHost` 後 `RefreshAndStart()`，關機時以 `RunShutdownStep` 收尾（§16 既有慣例）。
+- 沒有任何門禁設定的機器上，宿主必須等於「什麼都不做」，否則沒設定的人會看到連線錯誤洗版。
+
+### 86.2 設計
+
+- `src/HeliVMS.Alarms/PongeeAccessHost.cs`：建構子吃 `SqliteStore` 與可選的 `Func<string,int,IPongeeTransport>` 傳輸工廠（預設 `PongeeTcpTransport`）；`RefreshAndStart()` 先停掉全部再依 `access_devices`／`access_doors` 重建——**停用的控制器、沒有啟用中門的控制器都不建立監看**；`StopAll()`、`MonitorCount`、`Log`、`Dispose()`；`OpenDoorAsync(doorId)` 用同一組傳輸工廠走 §85 的 `PongeeDoorCommandService`。
+- `PongeeDoorCommandService` 的傳輸工廠改為 `Func<string,int,IPongeeTransport>`（host, port），讓宿主與 WebApi 都能直接共用；`WebApiHost` 與 `Devices.Tests` 同步調整。
+- `MainWindow`：新增 `_accessHost`，在 `_ioHost.RefreshAndStart()` 之後建立並 `RefreshAndStart()`（`Log = OnIoRuleActionLog`），關機時以 `RunShutdownStep("關閉門禁輪詢", …)` 收尾。
+
+### 86.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 每台啟用控制器建立一個監看 | `PongeeAccessHostTests.RefreshAndStart會為每台啟用控制器建立監看` |
+| 沒有啟用中門的控制器不建立監看 | `PongeeAccessHostTests.控制器沒有啟用中的門時不會建立監看` |
+| `StopAll` 清空所有監看 | `PongeeAccessHostTests.StopAll會停掉所有監看` |
+| 開門沿用同一組傳輸並送出 `<06>DOaa` | `PongeeAccessHostTests.OpenDoorAsync會用同一組傳輸送出開門封包` |
+
+突變驗證：移除「沒有門就跳過」的檢查 → `控制器沒有啟用中的門時不會建立監看` 紅（已還原）。`Alarms.Tests` 462/462、`Devices.Tests` 326/326 綠。
