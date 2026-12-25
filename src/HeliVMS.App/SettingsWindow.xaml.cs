@@ -2703,10 +2703,17 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        _accessDevices.Delete(row.Id);
-        AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
-        ReloadAccessPage();
-        AccessHost?.RefreshAndStart();
+        try
+        {
+            _accessDevices.Delete(row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessPage();
+            AccessHost?.RefreshAndStart();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
     }
 
     private void OnAccessAddDoorClicked(object sender, RoutedEventArgs e)
@@ -2741,10 +2748,17 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        _accessDoors.Delete(row.Id);
-        AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
-        ReloadAccessPage();
-        AccessHost?.RefreshAndStart();
+        try
+        {
+            _accessDoors.Delete(row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessPage();
+            AccessHost?.RefreshAndStart();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
     }
 
     private async void OnAccessTestOpenClicked(object sender, RoutedEventArgs e)
@@ -2772,8 +2786,16 @@ public partial class SettingsWindow : Window
                     : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
             },
             (host, port) => new HeliVMS.Devices.Pongee.PongeeTcpTransport(host, port));
-        var result = await service.OpenDoorAsync(doorId);
-        AccessStatusText.Text = $"{result.Outcome}: {result.Message}";
+        try
+        {
+            var result = await service.OpenDoorAsync(doorId);
+            AccessStatusText.Text = $"{result.Outcome}: {result.Message}";
+        }
+        catch (Exception ex)
+        {
+            // async void：例外冒出去會讓整個 App 掛掉，改成顯示在狀態列。
+            AccessStatusText.Text = ex.Message;
+        }
     }
 
     private void ShowIoSubPage(int page)

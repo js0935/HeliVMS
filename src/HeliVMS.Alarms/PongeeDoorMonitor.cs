@@ -185,7 +185,12 @@ public sealed class PongeeDoorMonitor : IDisposable
 
         _disposed = true;
         Stop();
-        _gate.Dispose();
+        // 不處置 _gate：正在進行中的輪詢會在 finally 呼叫 Release()，對已處置的 SemaphoreSlim
+        // 會擲 ObjectDisposedException 並從輪詢工作冒出去。SemaphoreSlim 沒有 WaitHandle 時
+        // 不需要處置（GC 即可），留著它比關機時炸一個例外安全。
+        // 傳輸由本監看器負責釋放：PongeeAccessHost 每次 RefreshAndStart 都新建一個，
+        // 不釋放就會在設定中心每次改設定時漏一條 TCP 連線。
+        _transport.Dispose();
     }
 
     private async Task TickAsync()

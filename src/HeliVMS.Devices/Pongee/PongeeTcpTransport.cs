@@ -94,7 +94,8 @@ public sealed class PongeeTcpTransport : IPongeeTransport
 
         _disposed = true;
         Reset();
-        _gate.Dispose();
+        // 不處置 _gate：進行中的 ExchangeAsync 會在 finally 呼叫 Release()，
+        // 對已處置的 SemaphoreSlim 會擲 ObjectDisposedException。沒有 WaitHandle 時不需要處置。
     }
 
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
@@ -106,7 +107,17 @@ public sealed class PongeeTcpTransport : IPongeeTransport
 
         Reset();
         var client = new TcpClient();
-        await client.ConnectAsync(_host, _port, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await client.ConnectAsync(_host, _port, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 連線失敗的 TcpClient 也要釋放，否則每次重連失敗都留一個未釋放的 socket 等 GC。
+            client.Dispose();
+            throw;
+        }
+
         _client = client;
         _stream = client.GetStream();
     }
