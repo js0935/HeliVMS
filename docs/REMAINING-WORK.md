@@ -52,6 +52,7 @@
 - **2026-12-26 Pongee 封包補全：反編譯嘗試與限制（§89）**：`TestComport.exe`／`TestTCP.exe` 全檔無命令字面（ASCII／UTF-16／VB6 壓縮字串／原始位元組皆 0 筆），capstone 掃描 15,886 條指令也沒有命令字元群集或字串常值參考，且無程序名可定位處理常式；`door_funcs_disasm.txt` 不含 `0x54acc0`，`resp_fail.txt` 只有 75 行節錄。無法取得可驗證的 13 命令 payload 與記錄切法，**不改程式**（`PongeeRawRecordParser` 維持 raw-only）。另確認 `modules/Acs.zip` 的 `functions.txt` 含 `0x54acc0` 的 Ghidra pseudocode（3,902 行）。第二輪（§89.6）已從該區段還原三個 `rtcMidCharVar` 站點與字串常值（`Mid(resp,8)`、`InStr("695"/"85"/"372")+3,1`、版本路徑 `Mid(resp,pos,8)`；`L/M/N/P` → `1000/10000/32000/8000`），確認「前 7 字元是前置段、第 8 字元起是資料段」；**資料段內部欄位切法仍未解出**，`PongeeRawRecordParser` 維持 raw-only。下一步改走實機抓包（§90）。
 - **2026-12-26 門禁端到端驗證（§90，無硬體替代方案）**：環境檢查確認無序列埠、4001／4002 無監聽、無抓包檔，真機抓包不可行；改以 `PongeeEndToEndTests` 的 loopback `LoopbackController` 跑真 socket 串起 `PongeeTcpTransport → PongeeDoorMonitor → door_events` 與 `PongeeDoorCommandService`（4 條：整條鏈路含 raw、開門只認 T06、未知狀態不寫入、掉線退避後續讀），突變驗證過（`Alarms.Tests` 471/471）。真機封包仍待硬體。
 - **2026-12-26 ARCHITECTURE 門禁模組文件對齊（§90 後續）**：`docs/ARCHITECTURE.md` §14.1 第 16 列與 §14.7 第 8 列補上 Pongee 門禁控制器整合現況；新增 §16.2.1（協定／資料表 v58／元件／DO 橋接／已知限制）；§20.3 模組依賴補 `HeliVMS.Alarms ─► Devices + Storage`、§20.4 資料流補門禁列。純文件修改，行為碼不變。
+- **2026-12-26 門禁實機驗收操作單（D-13，§91）**：`docs/FIELD-VERIFICATION-CHECKLISTS.md` 新增 §16 D-13 門禁（Pongee）——9 步操作單（設定中心新增控制器／門、測試開門、刷卡進 `door_events`、DO 橋接、`<05>DOaa` 有資料回應全文與失敗狀態字元、重啟後輪詢自動恢復）＋失敗要抓的清單；原收案規則順延為 §17；`REMAINING-WORK.md` §3 新增第 15 列。純文件。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 
@@ -111,6 +112,7 @@
 | 12 | D-10 服務端事件錄影（Agent 接管＋Event 模式頻道） | 依 §13：Event 模式頻道由服務錄影時，走動觸發 `motion` 事件後幾秒內出現錄影段、停走超過 `recording.event_seconds` 收檔、改回全時後服務日誌出現偵測會話停止 |
 | 13 | D-11 桌面遠端節點回放 | 依 §14：設定中心填另一台 HeliVMS 的節點網址與 API 金鑰並勾啟用→回放視窗列段與播放都來自那台、片段下載到 `%TEMP%\helivms-remote-playback`；網址／金鑰改錯顯示載入失敗；取消勾選回到本機 |
 | 14 | D-12 設備影像調整（ONVIF Imaging） | 依 `FIELD-VERIFICATION-CHECKLISTS.md` §15：支援的相機讀取回填、只改一項時只送改動欄位、前後對照視窗看得出差異、範圍外先擋下、清空欄位回「不改」、不支援如實回報、快照最多留 20 張、操作歷史有 `imaging` 列 |
+| 15 | D-13 門禁（Pongee） | 依 `FIELD-VERIFICATION-CHECKLISTS.md` §16：設定中心「門禁」頁新增控制器／門、測試開門回 `Opened`（`T<06>00`）、刷卡事件進 `door_events`（含 `raw`）、DO 橋接（`access-door:{id}`）觸發開門；並抓 `<05>DOaa` 有資料的回應全文（解鎖記錄欄位切法）與失敗狀態字元 |
 
 ---
 

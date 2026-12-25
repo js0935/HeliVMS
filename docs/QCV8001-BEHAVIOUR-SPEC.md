@@ -2800,3 +2800,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 90.4 仍未取代的
 
 - 真機封包（`<05>DOaa` 有資料的回應全文、鮑率／位址／RS-422／PC-T100 實測）仍待硬體，列在 `REMAINING-WORK.md` §3 之後的現場項；`PongeeRawRecordParser` 維持 raw-only，等真包到再換。
+
+## 91. 門禁實機驗收操作單（D-13，2026-12-26）
+
+### 91.1 事實
+
+- §81–§90 的門禁功能沒有現場驗收操作單；`docs/FIELD-VERIFICATION-CHECKLISTS.md` 只到 D-12（§15），`docs/REMAINING-WORK.md` §3 也沒有這一列。
+- 真機封包（`<05>DOaa` 有資料的回應全文、失敗狀態字元）仍是解鎖 `PongeeRecordParser` 欄位切法的唯一缺口（§89、§89.6）。
+
+### 91.2 設計
+
+- `docs/FIELD-VERIFICATION-CHECKLISTS.md` 新增 **§16 D-13 門禁（Pongee）**（原 §16 收案規則順延為 §17）：
+  - 9 步：設定中心「門禁」頁新增控制器／門 → 測試開門回 `Opened`（`T<06>00`）→ 刷卡進 `door_events`（含 `raw`）→ DO 橋接（`access-door:{id}`）→ 規則連動 → **`<05>DOaa` 有資料回應全文** → 失敗狀態字元 → 重啟後輪詢自動恢復。
+  - 每步附成功信號與「失敗時要抓」清單（狀態文字、`door_events` 最近 5 列、Wireshark／序列埠 hex、PC-T100 設定、`F4=88aa`／`F4=990x`）。
+- `docs/REMAINING-WORK.md` §3 新增第 15 列（D-13）。
+
+### 91.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 有可照著跑的門禁驗收單且知道失敗要抓什麼 | `docs/FIELD-VERIFICATION-CHECKLISTS.md` §16 |
+| 剩餘工作清單有對應列 | `docs/REMAINING-WORK.md` §3 第 15 列 |
+
+純文件修改，行為碼與測試不變。

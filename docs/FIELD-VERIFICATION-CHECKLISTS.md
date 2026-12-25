@@ -304,7 +304,33 @@ GetImagingSettings／SetImagingSettings 回應（有 ONVIF Device Manager 或瀏
 
 ---
 
-## 16. 收案規則
+## 16. D-13 門禁（Pongee）（2026-12-26 新增）
+
+**前置**：一台 Pongee 門禁控制器（PC-T100 走 TCP 4001／4002；位址 `F4=88aa` 00–99；鮑率 `F4=990x` 與 PC-T100 一致）＋至少一張可刷的卡。
+沒有硬體時第 1–4 步仍可在設定中心走完（測試開門會回 `Timeout`／`Offline`），第 7–8 步的封包才是本單的真正收案條件。
+
+| 步 | 動作 | 成功信號 |
+|---|---|---|
+| 1 | 設定中心 →「門禁」→「控制器」：填名稱、位址（控制器 IP）、埠（預設 4001）→「新增控制器」 | 清單出現該列（啟用 ✓）；設定中心沒有例外對話框 |
+| 2 | 「門」子頁：選控制器、位址 `03`、名稱「前門」、方向 `In` →「新增門」 | 清單出現該列（位址顯示 `03`）；位址填 `100` 會被拒絕 |
+| 3 | 「測試」子頁：選該門 →「送出開門命令」 | 狀態文字 `Opened: 已送出開門命令。`（控制器回 `T<06>00<CR><LF>`）；實機同時聽到門鎖動作。失敗（`Timeout`／`Offline`／`Rejected`）也要如實記錄，不是空白 |
+| 4 | 在控制器刷一張卡 → 等一個輪詢週期（預設 500 ms） | `door_events` 多一列：`device_id`／`door_id` 對應剛建的控制器／門、`raw` 是控制器原始回應、`direction`＝門的預設方向、`reason`＝`unparsed`、`granted`＝0。查詢：`SELECT id, device_id, door_id, card_id, direction, granted, reason, raw, occurred_at_utc FROM door_events ORDER BY id DESC LIMIT 5;` |
+| 5 | DO 橋接：設定中心 → IO → 輸出接點，把某個 DO 埠的 `terminal_token` 設成 `access-door:<門id>` → 規則中心建「觸發 → 輸出該埠」→ 觸發 | 門鎖動作（控制器回 `T<06>00`）；輸出失敗時 `PongeeIoOutputWriter.LastError` 有原因，不拋例外 |
+| 6 | （選）建一條「刷卡事件 → 輸出該埠」規則，再刷一張卡 | 刷卡後門鎖動作；`door_events` 與 `alarm_events`／稽核都看得到 |
+| 7 | **實機封包（最重要）**：Wireshark 過濾 `tcp.port == 4001 || tcp.port == 4002`（或序列埠監控）抓 `<05>DOaa` **有資料**時的回應全文 | 一行以 `T` 開頭、以 CRLF 結尾、長度大於 8（不是 `T<04>00<CR><LF>`）；記下完整字串（含不可見字元，用 hex 表示）、當時刷的卡號、時間、門號、放行與否 |
+| 8 | 失敗封包：刷未登錄卡／位址設錯 | 記下回應的狀態字元（`T<cc>AA` 的 `cc`）；目前只有 `04`（無資料）與 `06`（成功）是已確認的 |
+| 9 | 重啟桌面程式 | 門禁頁清單仍在；輪詢自動恢復（不必再按新增）；關機日誌有「關閉門禁輪詢」一步 |
+
+**失敗時要抓**：設定中心門禁頁的狀態文字、`door_events` 最近 5 列（含 `raw`）、
+Wireshark／序列埠監控的完整 hex、PC-T100 的網頁設定（Socket Port、Baud rate、Interface）、
+`F4=88aa` 與 `F4=990x` 的實際設定值。
+
+**已知（無硬體可確認的）**：`PongeeRawRecordParser` 目前只保留 raw（`card_id`＝raw、`granted`＝0、`reason`＝`unparsed`）；
+第 7 步拿到回應全文後，才是解鎖欄位切法（`ACCESS_CONTROL.md` §3.2：前 7 字元是前置段、第 8 字元起是資料段）的關鍵。
+
+---
+
+## 17. 收案規則
 
 每張單跑完，在 `docs/REMAINING-WORK.md` §3 對應列打勾並寫上日期與版本（`HELIVMS_BUILD`）；
 任何一格失敗 → 把「失敗時要抓」的清單一起帶回來，不要只寫「怪怪的」。
