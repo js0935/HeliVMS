@@ -16,13 +16,18 @@ public sealed class PongeeAccessHost : IDisposable
     private readonly AccessDoorRepository _doors;
     private readonly DoorEventRepository _events;
     private readonly Func<string, int, IPongeeTransport> _transportFactory;
+    private readonly IPongeeRecordParser? _recordParser;
     private readonly Dictionary<long, PongeeDoorMonitor> _monitors = [];
     private readonly object _gate = new();
     private bool _disposed;
 
-    public PongeeAccessHost(SqliteStore store, Func<string, int, IPongeeTransport>? transportFactory = null)
+    public PongeeAccessHost(
+        SqliteStore store,
+        Func<string, int, IPongeeTransport>? transportFactory = null,
+        IPongeeRecordParser? recordParser = null)
     {
         ArgumentNullException.ThrowIfNull(store);
+        _recordParser = recordParser;
         _devices = new AccessDeviceRepository(store);
         _doors = new AccessDoorRepository(store);
         _events = new DoorEventRepository(store);
@@ -67,10 +72,19 @@ public sealed class PongeeAccessHost : IDisposable
                     continue;
                 }
 
-                var monitor = new PongeeDoorMonitor(device, doors, _transportFactory(device.Host, device.Port), _events, log: Log);
+                var monitor = new PongeeDoorMonitor(device, doors, _transportFactory(device.Host, device.Port), _events, parser: _recordParser, log: Log);
                 monitor.Start();
                 _monitors[device.Id] = monitor;
             }
+        }
+    }
+
+    /// <summary>取得某台控制器的監看器（診斷／測試用）；沒有建立時回 null。</summary>
+    public PongeeDoorMonitor? GetMonitor(long deviceId)
+    {
+        lock (_gate)
+        {
+            return _monitors.TryGetValue(deviceId, out var monitor) ? monitor : null;
         }
     }
 
