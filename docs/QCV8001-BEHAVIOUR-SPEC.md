@@ -2981,3 +2981,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 重複讀卡：未啟用／第一次／間隔外放行，間隔內拒絕 | `AccessGuardTests.重複讀卡未啟用時不擋`、`第一次刷卡沒有上次時間時放行`、`間隔內重刷拒絕repeat_card`、`超過間隔後放行`、`間隔為零時不擋` |
 
 突變驗證：同方向判定改成放行 → 2 條紅；重複讀卡判定改成放行 → `間隔內重刷拒絕repeat_card` 紅（均已還原）。`Alarms.Tests` 500/500 綠。
+
+## 97. 設定中心門禁頁：卡號／時段／假日三子頁（A5 UI，2026-12-26）
+
+### 97.1 事實
+
+- §94–§96 已有卡號名冊、時段／時段群組／假日與三條判定（`AccessDecision`／`AccessAntiPassback`／`AccessRepeatCardGate`）的資料層與純函式，但設定中心「門禁」頁只有控制器／門／測試三個子頁——操作員無法在 UI 新增卡號、時段或假日。
+- 既有棘輪：XAML 不得出現中文（三語字典 `I18n.cs` 才是字串來源）、`WpfI18nContractTests` 要求引用的鍵三語齊備。
+
+### 97.2 設計
+
+- `SettingsWindow.xaml`：`PageAccess` 新增三個子頁按鈕（`AccessSubCardButton` Tag=3、`AccessSubTimeButton` Tag=4、`AccessSubHolidayButton` Tag=5）與三個面板：
+  - `AccessCardPanel`：卡號清單（卡號／名稱／有效起／有效迄／啟用）＋ 四個輸入框 ＋ 新增／刪除；
+  - `AccessTimePanel`：時段群組清單（名稱／包含時區）、時區清單（名稱／段數）、所選時區的時段清單（星期遮罩／開始／結束）；新增／刪除群組、新增／刪除時區、把選取時區加入選取群組、新增時段（`DaysMask` 數字＋`HH:mm`～`HH:mm`，附加到所選時區）；
+  - `AccessHolidayPanel`：假日清單（日期）＋ `yyyy-MM-dd` 輸入 ＋ 新增／刪除。
+- `SettingsWindow.xaml.cs`：`_accessCards`／`_accessTime` 倉儲；`ShowAccessSubPage` 擴到 6 頁；`ReloadAccessPage` 分支呼叫 `ReloadAccessCardPage`／`ReloadAccessTimePage`／`ReloadAccessHolidayPage`；每個新增／刪除處理常式都包 try/catch 寫進 `AccessStatusText`（比照 §92 的 `async void` 教訓）。
+- `I18n.cs`：三語各新增 34 個 `Settings.Access*` 鍵。
+- 契約測試：`AccessSettingsContractTests.門禁頁有卡號時段假日三個子頁`＋三語鍵清單擴充。
+
+### 97.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 門禁頁有三個新子頁與接線 | `AccessSettingsContractTests.門禁頁有卡號時段假日三個子頁` |
+| 新鍵三語齊備 | `AccessSettingsContractTests.門禁頁三語字串齊備` |
+| XAML 無中文、鍵齊備（既有棘輪） | `WpfI18nContractTests`、`SettingsIoModuleContractTests` |
+
+`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1095/1095 綠；`Alarms.Tests` 500/500、`Storage.Tests` 1599/1599。
