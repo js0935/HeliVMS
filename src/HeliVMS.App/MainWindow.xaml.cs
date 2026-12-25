@@ -4843,7 +4843,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             return;
         }
 
-        OpenChild(new SettingsWindow(
+        var settingsWindow = new SettingsWindow(
             _store!, _dataRoot, _ioHost, _cameraDiHost, _shareHost, _manager, _patrolHost,
             channelsChanged: () => _ = ReloadChannelsIfChangedAsync(),
             recordingsRootChanged: root => _ = OnRecordingsRootChangedAsync(root),
@@ -4856,7 +4856,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
             eventRulesChanged: RebuildEventRules,
             ruleAlarmCounts: GetRuleAlarmCounts,
             acknowledgeRule: AcknowledgeRuleAlarms,
-            acknowledgeAll: AcknowledgeAllRuleAlarms));
+            acknowledgeAll: AcknowledgeAllRuleAlarms);
+        settingsWindow.AccessHost = _accessHost;
+        OpenChild(settingsWindow);
     }
 
     private void OnScreenAssignmentChanged(string key, string value)

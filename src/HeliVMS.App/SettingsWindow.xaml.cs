@@ -159,6 +159,8 @@ public partial class SettingsWindow : Window
     private readonly IoPortRepository _ports;
     private readonly IoRuleRepository _ioRules;
     private readonly IoMonitorHost? _ioHost;
+    private readonly AccessDeviceRepository _accessDevices;
+    private readonly AccessDoorRepository _accessDoors;
 
     /// <summary>
     /// 攝影機 DI 監視主機（規則鏈與事件訂閱）。在這一頁綁定／解除端子後要叫它重掃，
@@ -239,6 +241,9 @@ public partial class SettingsWindow : Window
 
     private bool _suppressAuthToggle;
 
+    /// <summary>門禁輪詢宿主（§87）：設定改完呼叫 <see cref="PongeeAccessHost.RefreshAndStart"/> 立即生效。</summary>
+    public PongeeAccessHost? AccessHost { get; set; }
+
     public SettingsWindow(
         SqliteStore store,
         string dataRoot,
@@ -273,6 +278,8 @@ public partial class SettingsWindow : Window
         _ioRules = new IoRuleRepository(store);
         _ioSops = new IoSopRepository(store);
         _ioHost = ioHost;
+        _accessDevices = new AccessDeviceRepository(store);
+        _accessDoors = new AccessDoorRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -504,6 +511,38 @@ public partial class SettingsWindow : Window
         NavNotify.Content = Localizer.T("Settings.NavNotify");
         NavRules.Content = Localizer.T("Settings.NavRules");
         NavIo.Content = Localizer.T("Settings.NavIo");
+        NavAccess.Content = Localizer.T("Settings.NavAccess");
+        AccessTitle.Text = Localizer.T("Settings.AccessTitle");
+        AccessDesc.Text = Localizer.T("Settings.AccessDesc");
+        AccessSubDeviceButton.Content = Localizer.T("Settings.AccessSubDevice");
+        AccessSubDoorButton.Content = Localizer.T("Settings.AccessSubDoor");
+        AccessSubTestButton.Content = Localizer.T("Settings.AccessSubTest");
+        AccessDeviceHeading.Text = Localizer.T("Settings.AccessDeviceHeading");
+        AccessColDeviceName.Header = Localizer.T("Settings.AccessColName");
+        AccessColDeviceEndpoint.Header = Localizer.T("Settings.AccessColEndpoint");
+        AccessColDevicePoll.Header = Localizer.T("Settings.AccessColPoll");
+        AccessColDeviceEnabled.Header = Localizer.T("Settings.AccessColEnabled");
+        AccessDeviceNameLabel.Text = Localizer.T("Settings.AccessColName");
+        AccessDeviceHostLabel.Text = Localizer.T("Settings.AccessColEndpoint");
+        AccessDevicePortLabel.Text = Localizer.T("Settings.AccessPortLabel");
+        AccessAddDeviceButton.Content = Localizer.T("Settings.AccessAddDevice");
+        AccessDeleteDeviceButton.Content = Localizer.T("Settings.AccessDeleteDevice");
+        AccessDoorHeading.Text = Localizer.T("Settings.AccessDoorHeading");
+        AccessColDoorDevice.Header = Localizer.T("Settings.AccessColDoorDevice");
+        AccessColDoorAddress.Header = Localizer.T("Settings.AccessColDoorAddress");
+        AccessColDoorName.Header = Localizer.T("Settings.AccessColDoorName");
+        AccessColDoorDirection.Header = Localizer.T("Settings.AccessColDoorDirection");
+        AccessColDoorEnabled.Header = Localizer.T("Settings.AccessColEnabled");
+        AccessDoorDeviceLabel.Text = Localizer.T("Settings.AccessColDoorDevice");
+        AccessDoorAddressLabel.Text = Localizer.T("Settings.AccessColDoorAddress");
+        AccessDoorNameLabel.Text = Localizer.T("Settings.AccessColDoorName");
+        AccessDoorDirectionLabel.Text = Localizer.T("Settings.AccessColDoorDirection");
+        AccessAddDoorButton.Content = Localizer.T("Settings.AccessAddDoor");
+        AccessDeleteDoorButton.Content = Localizer.T("Settings.AccessDeleteDoor");
+        AccessTestHeading.Text = Localizer.T("Settings.AccessTestHeading");
+        AccessTestDoorLabel.Text = Localizer.T("Settings.AccessTestDoorLabel");
+        AccessTestOpenButton.Content = Localizer.T("Settings.AccessTestOpen");
+        AccessStatusText.Text = Localizer.T("Settings.AccessTestIdle");
         NavMap.Content = Localizer.T("Settings.NavMap");
         NavUsers.Content = Localizer.T("Settings.NavUsers");
         NavBackup.Content = Localizer.T("Settings.NavBackup");
@@ -1615,6 +1654,7 @@ public partial class SettingsWindow : Window
         PageNotify.Visibility = visible == Localizer.T("Settings.NavNotify") ? Visibility.Visible : Visibility.Collapsed;
         PageRules.Visibility = visible == Localizer.T("Settings.NavRules") ? Visibility.Visible : Visibility.Collapsed;
         PageIo.Visibility = visible == Localizer.T("Settings.NavIo") ? Visibility.Visible : Visibility.Collapsed;
+        PageAccess.Visibility = visible == Localizer.T("Settings.NavAccess") ? Visibility.Visible : Visibility.Collapsed;
         PageMap.Visibility = visible == Localizer.T("Settings.NavMap") ? Visibility.Visible : Visibility.Collapsed;
         PageUsers.Visibility = visible == Localizer.T("Settings.NavUsers") ? Visibility.Visible : Visibility.Collapsed;
         PageBackup.Visibility = visible == Localizer.T("Settings.NavBackup") ? Visibility.Visible : Visibility.Collapsed;
@@ -1630,6 +1670,12 @@ public partial class SettingsWindow : Window
         if (PageMap.Visibility == Visibility.Visible)
         {
             ReloadMapList();
+        }
+
+        // 門禁頁（§87）：每次切進來都回到「控制器」子頁並重讀清單。
+        if (PageAccess.Visibility == Visibility.Visible)
+        {
+            ShowAccessSubPage(0);
         }
     }
 
@@ -2561,6 +2607,175 @@ public partial class SettingsWindow : Window
     /// IO 頁四個子頁：輸入接點／輸出接點／管理設備／連動規則。底下的「已連接的設備」表格永遠可見，
     /// 這樣操作員在任何子頁都能看到選了哪顆模組、它有沒有連上。
     /// </summary>
+    private sealed record AccessDeviceRow(long Id, string Name, string Endpoint, int Poll, string Enabled);
+
+    private sealed record AccessDoorRow(long Id, string Device, string Address, string Name, string Direction, string Enabled);
+
+    private sealed record AccessChoice(long Id, string Label);
+
+    /// <summary>
+    /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
+    /// 切頁就重讀清單——在別頁改完設定回來看到的必須是現在的狀態。
+    /// </summary>
+    private void ShowAccessSubPage(int page)
+    {
+        AccessDevicePanel.Visibility = page == 0 ? Visibility.Visible : Visibility.Collapsed;
+        AccessDoorPanel.Visibility = page == 1 ? Visibility.Visible : Visibility.Collapsed;
+        AccessTestPanel.Visibility = page == 2 ? Visibility.Visible : Visibility.Collapsed;
+
+        var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
+        var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
+        AccessSubDeviceButton.Background = page == 0 ? active : idle;
+        AccessSubDoorButton.Background = page == 1 ? active : idle;
+        AccessSubTestButton.Background = page == 2 ? active : idle;
+
+        ReloadAccessPage();
+    }
+
+    private void OnAccessSubPageClicked(object sender, RoutedEventArgs e)
+    {
+        // XAML 的 Tag="0" 是字串，不是 int；用 TryParse 才不會永遠不成立。
+        if (sender is Button button && int.TryParse(button.Tag as string, out var page))
+        {
+            ShowAccessSubPage(page);
+        }
+    }
+
+    private void ReloadAccessPage()
+    {
+        var devices = _accessDevices.List();
+        AccessDeviceList.ItemsSource = devices
+            .Select(d => new AccessDeviceRow(d.Id, d.Name, $"{d.Host}:{d.Port}", d.PollMs, d.Enabled ? "✓" : "—"))
+            .ToList();
+
+        var doorRows = new List<AccessDoorRow>();
+        var choices = new List<AccessChoice>();
+        foreach (var device in devices)
+        {
+            foreach (var door in _accessDoors.ListByDevice(device.Id))
+            {
+                doorRows.Add(new AccessDoorRow(
+                    door.Id,
+                    device.Name,
+                    door.Address.ToString("00"),
+                    door.Name,
+                    door.DefaultDirection,
+                    door.Enabled ? "✓" : "—"));
+                choices.Add(new AccessChoice(door.Id, $"{device.Name} / {door.Address:00} {door.Name}"));
+            }
+        }
+
+        AccessDoorList.ItemsSource = doorRows;
+        AccessDoorDeviceCombo.ItemsSource = devices.Select(d => new AccessChoice(d.Id, d.Name)).ToList();
+        AccessDoorDeviceCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessDoorDeviceCombo.SelectedValuePath = nameof(AccessChoice.Id);
+        AccessTestDoorCombo.ItemsSource = choices;
+        AccessTestDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessTestDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
+    }
+
+    private void OnAccessAddDeviceClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessDevicePortBox.Text.Trim(), out var port))
+        {
+            port = 4001;
+        }
+
+        try
+        {
+            _accessDevices.Add(AccessDeviceNameBox.Text, AccessDeviceHostBox.Text, port);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            AccessDeviceNameBox.Text = string.Empty;
+            AccessDeviceHostBox.Text = string.Empty;
+            ReloadAccessPage();
+            AccessHost?.RefreshAndStart();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteDeviceClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDeviceList.SelectedItem is not AccessDeviceRow row)
+        {
+            return;
+        }
+
+        _accessDevices.Delete(row.Id);
+        AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+        ReloadAccessPage();
+        AccessHost?.RefreshAndStart();
+    }
+
+    private void OnAccessAddDoorClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDoorDeviceCombo.SelectedValue is not long deviceId
+            || !int.TryParse(AccessDoorAddressBox.Text.Trim(), out var address))
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        var direction = AccessDoorDirectionCombo.SelectedIndex == 1 ? "Out" : "In";
+        try
+        {
+            _accessDoors.Add(deviceId, address, AccessDoorNameBox.Text, direction);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            AccessDoorAddressBox.Text = string.Empty;
+            AccessDoorNameBox.Text = string.Empty;
+            ReloadAccessPage();
+            AccessHost?.RefreshAndStart();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteDoorClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDoorList.SelectedItem is not AccessDoorRow row)
+        {
+            return;
+        }
+
+        _accessDoors.Delete(row.Id);
+        AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+        ReloadAccessPage();
+        AccessHost?.RefreshAndStart();
+    }
+
+    private async void OnAccessTestOpenClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessTestDoorCombo.SelectedValue is not long doorId)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        AccessStatusText.Text = Localizer.T("Settings.AccessTestBusy");
+        var service = new HeliVMS.Devices.Pongee.PongeeDoorCommandService(
+            id =>
+            {
+                var door = _accessDoors.Get(id);
+                return door is null
+                    ? null
+                    : new HeliVMS.Devices.Pongee.PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address);
+            },
+            id =>
+            {
+                var device = _accessDevices.Get(id);
+                return device is null
+                    ? null
+                    : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
+            },
+            (host, port) => new HeliVMS.Devices.Pongee.PongeeTcpTransport(host, port));
+        var result = await service.OpenDoorAsync(doorId);
+        AccessStatusText.Text = $"{result.Outcome}: {result.Message}";
+    }
+
     private void ShowIoSubPage(int page)
     {
         IoDiPanel.Visibility = page == 0 ? Visibility.Visible : Visibility.Collapsed;

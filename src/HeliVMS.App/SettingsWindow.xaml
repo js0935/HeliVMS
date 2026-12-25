@@ -68,6 +68,7 @@
                     <ListBoxItem x:Name="NavDevices" Content=""/>
                     <ListBoxItem x:Name="NavMap" Content=""/>
                     <ListBoxItem x:Name="NavIo" Content=""/>
+                    <ListBoxItem x:Name="NavAccess" Content=""/>
 
                     <ListBoxItem x:Name="NavGroupStorage" Content="" IsEnabled="False" Tag="group"/>
                     <ListBoxItem x:Name="NavStorage" Content=""/>
@@ -2157,6 +2158,120 @@
             </StackPanel>
             <!-- Maps (M41, §16.1): the editor lives in its own full-screen window;
                  this page only opens it and says what is on disk. -->
+            <!-- Access control (§87): three sub-pages - controllers, doors, test open door.
+                 Pongee is its own domain (request/response record stream, not Modbus contacts),
+                 so it is a sibling page in Settings, not part of the IO page. -->
+            <StackPanel x:Name="PageAccess" Visibility="Collapsed"
+                        AutomationProperties.AutomationId="SettingsPageAccess">
+                <TextBlock x:Name="AccessTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="AccessDesc" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <Button x:Name="AccessSubDeviceButton" AutomationProperties.AutomationId="AccessSubDeviceButton"
+                            Content="" Tag="0" Click="OnAccessSubPageClicked" Width="110" Padding="0,6"
+                            Style="{StaticResource Set.PrimaryButton}"/>
+                    <Button x:Name="AccessSubDoorButton" AutomationProperties.AutomationId="AccessSubDoorButton"
+                            Content="" Tag="1" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubTestButton" AutomationProperties.AutomationId="AccessSubTestButton"
+                            Content="" Tag="2" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessDevicePanel">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessDeviceHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessDeviceList" AutomationProperties.AutomationId="AccessDeviceList"
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColDeviceName" Header="" Width="150" DisplayMemberBinding="{Binding Name}"/>
+                                        <GridViewColumn x:Name="AccessColDeviceEndpoint" Header="" Width="170" DisplayMemberBinding="{Binding Endpoint}"/>
+                                        <GridViewColumn x:Name="AccessColDevicePoll" Header="" Width="80" DisplayMemberBinding="{Binding Poll}"/>
+                                        <GridViewColumn x:Name="AccessColDeviceEnabled" Header="" Width="70" DisplayMemberBinding="{Binding Enabled}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessDeviceNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDeviceNameBox" AutomationProperties.AutomationId="AccessDeviceNameBox" Width="130" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDeviceHostLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDeviceHostBox" AutomationProperties.AutomationId="AccessDeviceHostBox" Width="130" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDevicePortLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDevicePortBox" AutomationProperties.AutomationId="AccessDevicePortBox" Width="56" Margin="6,0,0,0" Text="4001"/>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="AccessAddDeviceButton" AutomationProperties.AutomationId="AccessAddDeviceButton"
+                                        Content="" Click="OnAccessAddDeviceClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteDeviceButton" AutomationProperties.AutomationId="AccessDeleteDeviceButton"
+                                        Content="" Click="OnAccessDeleteDeviceClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessDoorPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessDoorHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessDoorList" AutomationProperties.AutomationId="AccessDoorList"
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColDoorDevice" Header="" Width="140" DisplayMemberBinding="{Binding Device}"/>
+                                        <GridViewColumn x:Name="AccessColDoorAddress" Header="" Width="60" DisplayMemberBinding="{Binding Address}"/>
+                                        <GridViewColumn x:Name="AccessColDoorName" Header="" Width="140" DisplayMemberBinding="{Binding Name}"/>
+                                        <GridViewColumn x:Name="AccessColDoorDirection" Header="" Width="70" DisplayMemberBinding="{Binding Direction}"/>
+                                        <GridViewColumn x:Name="AccessColDoorEnabled" Header="" Width="70" DisplayMemberBinding="{Binding Enabled}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessDoorDeviceLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDoorDeviceCombo" AutomationProperties.AutomationId="AccessDoorDeviceCombo" Width="140" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDoorAddressLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDoorAddressBox" AutomationProperties.AutomationId="AccessDoorAddressBox" Width="50" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDoorNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDoorNameBox" AutomationProperties.AutomationId="AccessDoorNameBox" Width="120" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDoorDirectionLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDoorDirectionCombo" AutomationProperties.AutomationId="AccessDoorDirectionCombo" Width="72" Margin="6,0,0,0" SelectedIndex="0">
+                                    <ComboBoxItem Content="In"/>
+                                    <ComboBoxItem Content="Out"/>
+                                </ComboBox>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="AccessAddDoorButton" AutomationProperties.AutomationId="AccessAddDoorButton"
+                                        Content="" Click="OnAccessAddDoorClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteDoorButton" AutomationProperties.AutomationId="AccessDeleteDoorButton"
+                                        Content="" Click="OnAccessDeleteDoorClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessTestPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessTestHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <WrapPanel Margin="0,0,0,10">
+                                <TextBlock x:Name="AccessTestDoorLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessTestDoorCombo" AutomationProperties.AutomationId="AccessTestDoorCombo" Width="260" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessTestOpenButton" AutomationProperties.AutomationId="AccessTestOpenButton"
+                                        Content="" Click="OnAccessTestOpenClicked" Width="150" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessStatusText" AutomationProperties.AutomationId="AccessStatusText" Text=""
+                                       Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
             <StackPanel x:Name="PageMap" Visibility="Collapsed"
                         AutomationProperties.AutomationId="SettingsPageMap">
                 <TextBlock x:Name="MapTitle" Text="" Style="{StaticResource Set.PageTitle}"/>
