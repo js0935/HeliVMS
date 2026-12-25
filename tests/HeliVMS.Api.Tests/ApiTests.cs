@@ -981,6 +981,41 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Stats_AggregatesByDayAndValidatesParams()
+    {
+        var events = Service<DoorEventRepository>();
+        events.Insert(7, 1, "STAT-1", "In", true, "ok", new DateTime(2025, 3, 1, 9, 0, 0, DateTimeKind.Utc));
+        events.Insert(7, 1, "STAT-1", "In", false, "denied", new DateTime(2025, 3, 1, 10, 0, 0, DateTimeKind.Utc));
+        events.Insert(7, 1, "STAT-2", "In", true, "ok", new DateTime(2025, 3, 2, 8, 0, 0, DateTimeKind.Utc));
+        using var client = Client();
+
+        var response = await client.GetAsync(
+            "/api/access/stats?from=2025-03-01T00:00:00Z&to=2025-03-03T00:00:00Z&bucket=day&top=5");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessStatsResponse>(response);
+        Assert.Equal(3, body.Total);
+        Assert.Equal(2, body.Granted);
+        Assert.Equal(1, body.Denied);
+        Assert.Equal("day", body.Bucket);
+        Assert.Equal(2, body.Buckets.Count);
+        Assert.Equal("2025-03-01", body.Buckets[0].Key);
+        Assert.Equal(2, body.Buckets[0].Total);
+        Assert.Equal("STAT-1", body.TopCards[0].CardId);
+
+        var hourly = await client.GetAsync(
+            "/api/access/stats?from=2025-03-01T00:00:00Z&to=2025-03-03T00:00:00Z&bucket=hour&top=0");
+        var hourlyBody = await ReadAsync<ApiEndpoints.AccessStatsResponse>(hourly);
+        Assert.Equal(3, hourlyBody.Buckets.Count);
+        Assert.Equal("2025-03-01T09", hourlyBody.Buckets[0].Key);
+        Assert.Empty(hourlyBody.TopCards);
+
+        var badBucket = await client.GetAsync("/api/access/stats?bucket=week");
+        Assert.Equal(HttpStatusCode.BadRequest, badBucket.StatusCode);
+        var badRange = await client.GetAsync("/api/access/stats?from=2025-03-03T00:00:00Z&to=2025-03-01T00:00:00Z");
+        Assert.Equal(HttpStatusCode.BadRequest, badRange.StatusCode);
+    }
+
+    [Fact]
     public async Task Access_DoorOpen_UnknownDoorReturns404()
     {
         using var client = Client();
