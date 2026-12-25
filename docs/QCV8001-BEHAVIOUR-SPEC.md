@@ -2554,3 +2554,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 連續問答不串包 | `PongeeTcpTransportTests.連續兩次問答不會把上一筆回應留給下一筆` |
 
 突變驗證：把逾時改成回空字串不丟例外 → `控制器沒有回應時會丟逾時例外` 紅；把 `Reset()` 拿掉（斷線後不重連）→ `控制器關閉連線後下一次呼叫會重新連線` 紅（均已還原）。
+
+## 83. 門禁設定資料（事實→設計→守門，2026-12-25）
+
+### 83.1 事實
+
+- 門禁事件面已存在（`door_events` M92、`DoorEventRepository`、`POST /api/door/events`、FTS M97），但沒有任何「控制器／門」的設定資料，也沒有地方放控制器原始回應。
+- 刷卡記錄的欄位切法（`Mid(resp,pos,8)`）未經實機確認；若只存解析後的欄位，之後修正解析器無法重解歷史。
+- `D:\SDK\Pongee\PGA.mdb` 實機庫（45 表、`Door` 43 欄、`Lang` 1239 筆）佐證了原廠模型，但 `Access`／`Door`／`Reader` 皆 0 列，沒有可用的實務樣本。
+- 既有 `io_devices`／`io_channels` 是接點（DI/DO bit）模型，語意與 Pongee 的「一問一答記錄流」不同，不能混用。
+
+### 83.2 設計
+
+- `SqliteStore` v58：新增 `access_devices`（name／protocol／host／port／poll_ms／timeout_ms／enabled）與 `access_doors`（device_id／address 0–99／name／default_direction In|Out／enabled，`UNIQUE (device_id, address)`、`ON DELETE CASCADE`）。
+- 純加表一律 `CREATE TABLE IF NOT EXISTS`，在 `EnsureAccessControlTables()` 無條件執行（與 `EnsureIoAutomationTables()` 同一個 SchemaDrift 理由：`user_version` 已是最新的舊庫仍可能沒有這張表）。
+- `door_events` 加 `raw` 欄（`EnsureColumn`，`TEXT NOT NULL DEFAULT ''`）；`DoorEvent` 記錄加 `Raw`（預設空字串，既有呼叫端不必改）；`DoorEventRepository` 新增含 `raw` 的 `Insert`／`InsertDedupe` 多載，既有簽名保留並轉呼叫新多載。
+- `AccessDeviceRepository`／`AccessDoorRepository`：Add／Get／List／Update／Delete，位址 0–99、方向只收 In／Out、埠 1–65535、輪詢與逾時須大於 0。
+
+### 83.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 控制器欄位可讀回 | `AccessControlRepositoryTests.控制器新增後可以讀回同樣的欄位` |
+| 同一控制器的同位址門不可重複 | `AccessControlRepositoryTests.同一個控制器的同位址門不能重複新增` |
+| 刪除控制器會連門一起刪 | `AccessControlRepositoryTests.刪除控制器會一併刪掉它的門` |
+| 門位址 0–99、方向只收 In／Out | `AccessControlRepositoryTests.門的位址超出99會被拒絕`、`門的預設方向只接受In或Out` |
+| 刷卡事件保留原始回應字串 | `AccessControlRepositoryTests.刷卡事件會保留控制器原始回應字串` |
+| 舊庫補回門禁表與 raw 欄 | `AccessControlRepositoryTests.舊資料庫補回門禁表與raw欄` |
+| 結構版本收斂到 58 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV58` |
+
+突變驗證：移除 `EnsureColumn("door_events","raw",…)` → 2 條紅；把 `UNIQUE (device_id, address)` 改成 `UNIQUE (device_id, name)` → `同一個控制器的同位址門不能重複新增` 紅（均已還原）。
