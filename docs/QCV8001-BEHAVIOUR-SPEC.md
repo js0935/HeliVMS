@@ -3372,3 +3372,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 新鍵雙語齊備 | 同檔「ships both locales for the decode preview keys」 |
 
 `HeliVMS.Web` vitest **420/420**（12 檔）綠。
+
+## 111. §106–§110 新程式碼審查（2026-12-26）
+
+### 111.1 範圍
+
+`PongeeRecordParser`（§106）、`PongeeAccessHost` 解析器選項（§107）、`AccessRecordParserSetting`（§108）、`POST /api/access/decode-preview`（§109）、Web `decodeAccessPreview`（§110）。
+
+### 111.2 發現並修正
+
+| # | 問題 | 修正 |
+|---|---|---|
+| 1 | `PongeeRecordParser` 的 `RawHex` 用 `Encoding.ASCII`：非 ASCII 字元全變 `0x3F`，十六進位與貼上的內容對不上 | 改用 `Encoding.UTF8`（ASCII 輸入結果不變） |
+| 2 | `PongeeRecordParser.Parse` 沒有去掉結尾的 CR/LF：Web 貼上的字串常帶換行，會讓 `Payload` 多出 `\r\n`、長度多 2 | `TrimEnd('\r', '\n')`（只去結尾換行，不動內容空白） |
+| 3 | Web `decodeAccessPreview` 在失敗或空輸入時沒有清掉上一次的結果表，會留著舊表格讓人誤以為是新結果 | 進函式先把 `tbody.innerHTML` 清空 |
+
+### 111.3 審查過、確認沒問題
+
+- `PongeeRecordParser`：null／空白 → `empty`／`too-short`；超長輸入（10000 字元）不拋例外、`Payload` 完整保留；標記同時出現取最早、同位置取較長；`T`＋控制字元判定正確。
+- `AccessRecordParserSetting`：null／空字串／不認得的值退回 `raw`；`structured` 大小寫與前後空白不拘。
+- `POST /api/access/decode-preview`：空輸入／>200 筆／單筆 >4096 字元 → 400；`Raws` 內 null 元素容忍並回 `empty`；不寫資料庫、viewer 可用。
+- Web `decodeAccessPreview`：所有欄位 `esc()`、缺值顯示 `—`、非 2xx 讀 `error` 顯示、斷線顯示 `state.disconnected`、空輸入顯示 `access.decodeEmpty`。
+
+### 111.4 守門
+
+| 保證 | 依據 |
+|---|---|
+| 結尾換行被去掉 | `PongeeRecordParserTests.結尾的換行會被去掉不影響切段` |
+| 非 ASCII 以 UTF-8 位元組保留十六進位 | `PongeeRecordParserTests.非ASCII字元以UTF8位元組保留十六進位` |
+| 超長輸入不拋例外 | `PongeeRecordParserTests.超長輸入不會拋例外且資料段完整保留` |
+| 過多／過長輸入回 400 | `ApiTests.Access_DecodePreview_RejectsTooManyAndTooLong` |
+| 陣列內 null 元素容忍 | `ApiTests.Access_DecodePreview_ToleratesNullElementInArray` |
+| 解碼前清掉舊結果 | `app.access.test.js`「clears stale preview rows before decoding」 |
+
+突變驗證：拿掉 `TrimEnd` → `結尾的換行會被去掉不影響切段` 紅（已還原）。`Devices.Tests` 343/343、`Api.Tests` 398/398、`HeliVMS.Web` vitest 421/421 綠。
