@@ -2769,3 +2769,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `0x54c1a4`：`Mid(resp, InStr(0, resp, "T") 位置, 8)` → 版本回應路徑（接 `Lang 1628`＝`Version`）。
 - 可確認的結構事實：**回應字串前 7 個字元是前置段，第 8 個字元起是資料段**；`"695"`／`"85"`／`"372"` 是資料段內的標記，其後第 3 個字元是一個 1 字元的型別碼。
 - **仍未解出**：資料段內部欄位切法（卡號、時間、門號、放行與否、進出方向）。因此 `PongeeRawRecordParser` 維持 raw-only，不改程式、不猜欄位。
+
+## 90. 門禁端到端驗證（無硬體的替代方案，2026-12-26）
+
+### 90.1 事實
+
+- 原定 §90「實機抓包」需要硬體。本機環境檢查：`Win32_SerialPort` 無任何序列埠、本機 4001／4002 無監聽、`D:\SDK\Pongee` 與 `C:\Users\JS\Downloads` 底下沒有任何 `.pcap`／`.pcapng`／`.cap`／`.bin`／`.hex`／序列埠 log → **真機抓包不可行**。
+- 各層已有單元測試（§81–§88），但沒有任何一條測試把「真正的 socket → 傳輸 → 輪詢 → `door_events`」與「開門服務 → 真正的 socket」串起來；每層各自綠、接起來仍可能是錯的（位址補零、回應字元、去重、退避）。
+
+### 90.2 設計（替代驗證）
+
+- `tests/HeliVMS.Alarms.Tests/PongeeEndToEndTests.cs` 內建 `LoopbackController`：loopback `TcpListener` 模擬 Pongee 控制器——收到 `<05>DOaa` 回佇列裡的下一個記錄（沒有就 `T<04>00`）、收到 `<06>DOaa` 回 `T<06>aa`、可設「下一次請求不回應直接關線」模擬掉線。
+- 四條端到端測試（真 socket ＋ 真 SQLite）：
+  1. 一筆刷卡走完整條鏈路進 `door_events`（含 `raw`、預設方向、`unparsed`、`Granted=false`、請求是 `<05>DO03`）；
+  2. 開門命令經迴路控制器回 `T<06>` 才算成功（請求是 `<06>DO03`）；
+  3. 控制器回未知狀態（`T<07>12`）不會寫進 `door_events`；
+  4. 掉線 → 退避跳過一次 → 恢復後讀到（`REC-E2E-2`）。
+
+### 90.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 真 socket 的整條鏈路進 `door_events` 且保留 raw | `PongeeEndToEndTests.迴路模擬控制器的一筆刷卡會走完整條鏈路進door_events` |
+| 開門只認 `T<06>` | `PongeeEndToEndTests.迴路模擬控制器的開門命令回T06才算成功` |
+| 未知狀態不寫入 | `PongeeEndToEndTests.迴路模擬控制器回未知狀態時不會寫進door_events` |
+| 掉線退避、恢復後續讀 | `PongeeEndToEndTests.模擬控制器掉線後輪詢會退避並在恢復後繼續讀` |
+
+突變驗證：`PongeeDoorMonitor` 寫入 `raw` 改成 `string.Empty` → 2 條紅（已還原）。`HeliVMS.Alarms.Tests` 471/471 綠。
+
+### 90.4 仍未取代的
+
+- 真機封包（`<05>DOaa` 有資料的回應全文、鮑率／位址／RS-422／PC-T100 實測）仍待硬體，列在 `REMAINING-WORK.md` §3 之後的現場項；`PongeeRawRecordParser` 維持 raw-only，等真包到再換。
