@@ -3185,3 +3185,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 結構版本收斂到 63 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV63` |
 
 突變驗證：解析器拿掉 `Enabled` 過濾 → `解析器只回來源門的啟用連動` 紅（已還原）。`Storage.Tests` 新增 7 條、`Api.Tests` 新增 1 條、`App.Tests` 1096/1096 綠。
+
+## 104. Web 主控台門禁管理頁（2026-12-26）
+
+### 104.1 事實
+
+- §99–§103 的 `/api/access/*` 已齊（卡號、時段、假日、權限、連動、統計、模擬判定），但 `HeliVMS.Web` 只有「門禁事件」查詢來源，沒有管理頁——Web 操作員看不到卡號名冊，也不能試算判定。
+- Web 主控台的既有慣例：主頁用 `data-tab`／`data-panel`、次分頁用 `data-subtab`／`data-subpanel`；字串一律走 `t()`／`tx()`（`i18n.js` 雙語）、XAML 對應的 `data-i18n`；`innerHTML` 只放 `esc()`／`tx()`（`app.security.test.js` 棘輪）；`app.a11y.test.js` 釘住主頁清單與面板數。
+
+### 104.2 設計
+
+- `index.html`：新增主頁 `tabbtn-access`（`data-tab="access"`）與 `panel-access`：
+  - 卡號表（`access-cards`）＋ 新增表單（卡號／姓名）＋ 立即更新 ＋ 刪除按鈕（`data-access-card-del`）；
+  - 模擬判定表單（門 ID／卡號）＋ 結果列（`access-eval-msg`）；
+  - 統計（`access-stats-bucket` day／hour）＋ 時間桶表（`access-stats`）＋ top 卡號表（`access-top-cards`）。
+- `app.js`：`refreshAccessCards`（切到門禁頁與按立即更新時載入）、`addAccessCard`（POST）、`deleteAccessCard`（DELETE，事件委派）、`evaluateAccess`（POST `/api/access/evaluate`，顯示 `granted`＋`reasonCode`）、`loadAccessStats`（GET `/api/access/stats?bucket=…`）；全部走 `apiRaw` 認證傳輸層。
+- `i18n.js`：`zh-TW` 與 `en` 各新增 34 個 `access.*`／`nav.access` 鍵。
+- `app.a11y.test.js`：主頁清單更新為五頁（`access`／`events`／`live`／`playback`／`settings`）、面板數 4→5。
+- 新測試 `app.access.test.js`（8 條）。
+
+### 104.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 門禁主頁與面板接線 | `app.access.test.js`「adds an access tab wired to its panel」 |
+| 切頁與立即更新都會載入卡號清單 | 同檔「loads the card list when the tab opens and through the refresh button」 |
+| 新增／刪除走認證傳輸層、事件委派 | 同檔「adds and deletes cards through the authenticated transport」 |
+| 卡號資料 `esc()`、按鈕文字 `tx()` | 同檔「escapes card data and uses tx() for the delete button label」 |
+| 模擬判定顯示放行與原因碼 | 同檔「evaluates a decision and shows the reason code」 |
+| 統計依選定分桶載入 | 同檔「loads access statistics with the chosen bucket」 |
+| 新鍵雙語齊備、三個 aria-live 區存在 | 同檔「ships both locales for the new keys」「reports results through aria-live regions」 |
+
+`HeliVMS.Web` vitest **414/414**（12 檔）綠。
