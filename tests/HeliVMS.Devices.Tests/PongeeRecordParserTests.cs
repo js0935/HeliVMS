@@ -135,6 +135,37 @@ public class PongeeRecordParserTests
     }
 
     [Fact]
+    public void 結尾的換行會被去掉不影響切段()
+    {
+        var record = _parser.Parse(Prefix7 + "695L\r\n");
+
+        Assert.Equal(Prefix7, record.Prefix);
+        Assert.Equal("695L", record.Payload);
+        Assert.Equal("695", record.Marker);
+        Assert.Equal(PongeeRecordParser.ReasonOk, record.Reason);
+    }
+
+    [Fact]
+    public void 非ASCII字元以UTF8位元組保留十六進位()
+    {
+        var record = _parser.Parse(Prefix7 + "中");
+
+        Assert.Contains("E4 B8 AD", record.RawHex);
+        Assert.Equal(Prefix7 + "中", record.Raw);
+    }
+
+    [Fact]
+    public void 超長輸入不會拋例外且資料段完整保留()
+    {
+        var payload = new string('9', 10000);
+        var record = _parser.Parse(Prefix7 + payload);
+
+        Assert.Equal(Prefix7, record.Prefix);
+        Assert.Equal(payload.Length, record.Payload.Length);
+        Assert.Equal(PongeeRecordParser.ReasonNoMarker, record.Reason);
+    }
+
+    [Fact]
     public void 原始位元組以十六進位保留()
     {
         var record = _parser.Parse("T\u000400");

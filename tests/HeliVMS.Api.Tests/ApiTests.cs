@@ -1118,6 +1118,38 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DecodePreview_RejectsTooManyAndTooLong()
+    {
+        using var client = Client();
+
+        var tooMany = await client.PostAsJsonAsync(
+            "/api/access/decode-preview",
+            new ApiEndpoints.AccessDecodeRequest(Raws: Enumerable.Repeat("ABCDEFG695L", 201).ToList()));
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+
+        var tooLong = await client.PostAsJsonAsync(
+            "/api/access/decode-preview",
+            new ApiEndpoints.AccessDecodeRequest(Raw: new string('A', 4097)));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+    }
+
+    [Fact]
+    public async Task Access_DecodePreview_ToleratesNullElementInArray()
+    {
+        using var client = Client();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/access/decode-preview",
+            new ApiEndpoints.AccessDecodeRequest(Raws: [null!, "ABCDEFG695L"]));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessDecodeResponse>(response);
+        Assert.Equal(2, body.Items.Count);
+        Assert.Equal("empty", body.Items[0].Reason);
+        Assert.Equal("ok", body.Items[1].Reason);
+    }
+
+    [Fact]
     public async Task Access_DecodePreview_EmptyRequestReturns400()
     {
         using var client = Client();

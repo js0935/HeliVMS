@@ -81,6 +81,10 @@ describe('access control panel (§104)', () => {
     expect(appSource).toMatch(/access\.decodeFailed/);
   });
 
+  it('clears stale preview rows before decoding', () => {
+    expect(appSource).toMatch(/\$\('access-decode-result'\)\.querySelector\('tbody'\)\.innerHTML = '';/);
+  });
+
   it('escapes every decoded field when rendering the preview table', () => {
     expect(appSource).toMatch(/<td>\$\{esc\(item\.raw\)\}<\/td>/);
     expect(appSource).toMatch(/esc\(item\.rawHex\)/);
