@@ -2879,3 +2879,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 剩餘工作表指向它 | `docs/REMAINING-WORK.md` §3 |
 
 純文件修改，行為碼與測試不變。
+
+## 94. 門禁卡號名冊與比對設定（A1–A3，2026-12-26）
+
+### 94.1 事實
+
+- §81–§93 已有讀卡事件採集、遠端開門、DO 橋接與設定中心「門禁」頁，但**沒有卡號名冊**，也**沒有「比對／不比對」的門設定**——事件進來只會是 `unparsed`／`granted=0`。
+- Pongee 對應：`Door.CompareID`（比對卡號）、`Door.CompareTG`（比對時間區）、`Door.ValidityDate`（比對有效日期）；卡號名冊對應 `Employee.ID`／`Encode`／`Person`。
+- 刷卡記錄的卡號欄位切法未經實機確認（§89.6、`PONGEE-DECODE-PLAYBOOK.md` D1–D4），所以判定引擎**先做成純函式**，等卡號切法解出後再接到輪詢器（A4）。
+
+### 94.2 設計
+
+- `SqliteStore` **v59**：新增 `access_cards(id, card_no UNIQUE, name, valid_from, valid_to, enabled, created_at)`；`access_doors` 加 `compare_card`／`compare_timezone`／`compare_validity`（`EnsureColumn` 補舊庫，預設 0＝不比對）。
+- `AccessCardRepository`（Storage）：`Add`／`Get`／`FindByCardNo`／`List`／`Update`／`Delete`；卡號不可空白、`valid_from <= valid_to`；日期為 null 表示不設限。
+- `AccessDoor` 記錄與 `AccessDoorRepository` 擴充三個 compare 欄位（`Add`／`Update` 參數可選、預設 false——既有呼叫端不變）。
+- `AccessDecision.Evaluate(card, door, atUtc)`（Alarms，純函式）：不比對任何一項 → 放行 `no-compare`；比對卡號 → 卡不在名冊 `unknown-card`／停用 `card-disabled`；比對有效日期 → `not-yet-valid`／`expired`；比對時間區 → `timezone-unavailable`（規則未實作，**fail-closed** 拒絕而不是靜默放行）；其餘放行 `ok`。
+- 不在本節：時區規則（A4）、假日（A5）、權限矩陣（A9）、把判定接進 `PongeeDoorMonitor`（要等卡號切法）。
+
+### 94.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 卡號欄位往返與唯一 | `AccessCardRepositoryTests.卡號新增後可以讀回同樣的欄位`、`同一個卡號不能重複新增` |
+| 有效期間不可反向、未設時為 null | `AccessCardRepositoryTests.有效迄日早於起日會被拒絕`、`沒有設定有效期間時兩個日期都是空的` |
+| 門的比對設定預設不比對、可儲存讀回 | `AccessCardRepositoryTests.門的比對設定預設全部不比對`、`門的比對設定可以儲存並讀回` |
+| 舊庫升級補表與欄位 | `AccessCardRepositoryTests.舊資料庫升級後補回卡號表與門的比對欄位` |
+| 不比對＝放行（舊行為不變） | `AccessDecisionTests.全部不比對時一律放行且原因為no_compare` |
+| 比對卡號：未知／停用拒絕 | `AccessDecisionTests.比對卡號但名冊裡沒有這張卡時拒絕unknown_card`、`停用的卡號被拒絕card_disabled` |
+| 比對有效日期：未到／過期拒絕；不比對時過期仍放行 | `AccessDecisionTests.比對有效日期時未到起日拒絕not_yet_valid`、`比對有效日期時已過迄日拒絕expired`、`不比對有效日期時過期的卡仍放行` |
+| 比對時間區缺規則時 fail-closed | `AccessDecisionTests.開啟比對時間區但目前沒有規則時拒絕timezone_unavailable` |
+| 結構版本收斂到 59 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV59` |
+
+突變驗證：把「全部不比對」的判斷改掉 → `全部不比對時一律放行且原因為no_compare` 紅；拿掉 `valid_to < valid_from` 檢查 → `有效迄日早於起日會被拒絕` 紅（均已還原）。`Alarms.Tests` 481/481、`Storage.Tests` 1590/1590 綠。
