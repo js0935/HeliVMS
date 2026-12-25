@@ -65,6 +65,9 @@ public static class ApiEndpoints
 
     /// <summary>門禁匯入結果：<c>Inserted=false</c> 代表同一刷卡在去重窗內已存在，回傳既有 Id。</summary>
     public sealed record DoorEventIngestResult(long Id, bool Inserted);
+
+    /// <summary>遠端開門結果（§85）：Outcome 為 PongeeDoorOpenOutcome 的名稱。</summary>
+    public sealed record AccessDoorOpenResponse(bool Opened, string Outcome, string Message);
     public sealed record LoginRequest(string Username, string Password);
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
@@ -949,6 +952,9 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁事件匯入端點：門禁控制器／中介服務可直接推送刷卡事件；以去重窗吸收重送。
         api.MapPost("/door/events", HandleDoorIngest);
+
+        // 門禁遠端開門（§85）：只有控制器回 T<06>00 才算成功；RBAC 對 POST 預設只允許 admin。
+        api.MapPost("/access/doors/{id:long}/open", HandleAccessDoorOpen);
 
         api.MapGet("/detections", static (int? channelId, string? @class, float? minConfidence, DateTime? from, DateTime? to, int? limit, DetectionRepository detections) =>
         {
@@ -2301,6 +2307,42 @@ public sealed record RecordingCapacityDrive(
 
         context.Response.StatusCode = inserted ? StatusCodes.Status201Created : StatusCodes.Status200OK;
         await context.Response.WriteAsJsonAsync(new PosIngestResult(id, inserted));
+    }
+
+    /// <summary>
+    /// 遠端開門（§85）：把門的位址換成 <c>&lt;06&gt;DOaa</c> 送給控制器，只有 <c>T&lt;06&gt;00</c> 才算成功。
+    /// 每個結果都寫一筆稽核（成功與失敗都記，操作員才查得出「誰在什麼時候按了開門」）。
+    /// </summary>
+    private static async Task HandleAccessDoorOpen(
+        long id,
+        HttpContext context,
+        HeliVMS.Devices.Pongee.PongeeDoorCommandService doors,
+        AuditLogRepository audit)
+    {
+        var result = await doors.OpenDoorAsync(id, context.RequestAborted);
+        var actor = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+        audit.Record(actor, "access.door.open", "access", "access_door", id, $"{result.Outcome}: {result.Message}");
+
+        var body = new AccessDoorOpenResponse(result.Opened, result.Outcome.ToString(), result.Message);
+        switch (result.Outcome)
+        {
+            case HeliVMS.Devices.Pongee.PongeeDoorOpenOutcome.Opened:
+                await context.Response.WriteAsJsonAsync(body, context.RequestAborted);
+                return;
+            case HeliVMS.Devices.Pongee.PongeeDoorOpenOutcome.DoorNotFound:
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                break;
+            case HeliVMS.Devices.Pongee.PongeeDoorOpenOutcome.Timeout:
+            case HeliVMS.Devices.Pongee.PongeeDoorOpenOutcome.Offline:
+            case HeliVMS.Devices.Pongee.PongeeDoorOpenOutcome.Rejected:
+                context.Response.StatusCode = StatusCodes.Status502BadGateway;
+                break;
+            default:
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+                break;
+        }
+
+        await context.Response.WriteAsJsonAsync(body, context.RequestAborted);
     }
 
     /// <summary>

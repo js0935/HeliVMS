@@ -138,6 +138,30 @@ public static class WebApiHost
         builder.Services.AddSingleton(static sp => new BackupService(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new BackupRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new DoorEventRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessDeviceRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessDoorRepository(sp.GetRequiredService<SqliteStore>()));
+        // 門禁遠端開門（§85）：查門 → 查控制器 → 開一條 TCP 傳輸送 <06>DOaa。
+        builder.Services.AddSingleton(static sp =>
+        {
+            var doors = sp.GetRequiredService<AccessDoorRepository>();
+            var devices = sp.GetRequiredService<AccessDeviceRepository>();
+            return new HeliVMS.Devices.Pongee.PongeeDoorCommandService(
+                id =>
+                {
+                    var d = doors.Get(id);
+                    return d is null
+                        ? null
+                        : new HeliVMS.Devices.Pongee.PongeeDoorTarget(d.Id, d.Name, d.Enabled, d.DeviceId, d.Address);
+                },
+                id =>
+                {
+                    var d = devices.Get(id);
+                    return d is null
+                        ? null
+                        : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(d.Id, d.Name, d.Enabled, d.Host, d.Port, d.TimeoutMs);
+                },
+                device => new HeliVMS.Devices.Pongee.PongeeTcpTransport(device.Host, device.Port));
+        });
         builder.Services.AddSingleton(static sp => new DetectionRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new NotificationLogRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new ExportJobRepository(sp.GetRequiredService<SqliteStore>()));
