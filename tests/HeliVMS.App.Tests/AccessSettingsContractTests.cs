@@ -40,6 +40,9 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessCardRevokeDoor",
         "Settings.AccessDoorFreeAccessLabel",
         "Settings.AccessDoorFreeAccessNone",
+        "Settings.AccessSubLink",
+        "Settings.AccessLinkHeading",
+        "Settings.AccessAddLink",
     ];
 
     [Fact]
@@ -71,6 +74,8 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("x:Name=\"AccessCardPanel\"", xaml);
         Assert.Contains("x:Name=\"AccessTimePanel\"", xaml);
         Assert.Contains("x:Name=\"AccessHolidayPanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessLinkPanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessSubLinkButton\"", xaml);
         Assert.Contains("x:Name=\"AccessSubCardButton\"", xaml);
         Assert.Contains("x:Name=\"AccessSubTimeButton\"", xaml);
         Assert.Contains("x:Name=\"AccessSubHolidayButton\"", xaml);

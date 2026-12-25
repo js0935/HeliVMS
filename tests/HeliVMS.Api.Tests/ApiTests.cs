@@ -1039,6 +1039,46 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorLinks_Crud()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("連動門禁", "192.168.1.80");
+        var doorA = doors.Add(deviceId, 1, "來源門");
+        var doorB = doors.Add(deviceId, 2, "目標門");
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync(
+            "/api/access/door-links",
+            new ApiEndpoints.AccessDoorLinkRequest(doorA, doorB, "lock"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var linkId = (await created.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorLinkBody>>("/api/access/door-links");
+        Assert.Contains(list!, l => l.Id == linkId && l.SourceDoorId == doorA && l.TargetDoorId == doorB && l.Mode == "lock");
+
+        var dup = await client.PostAsJsonAsync(
+            "/api/access/door-links",
+            new ApiEndpoints.AccessDoorLinkRequest(doorA, doorB, "lock"));
+        Assert.Equal(HttpStatusCode.Conflict, dup.StatusCode);
+
+        var badMode = await client.PostAsJsonAsync(
+            "/api/access/door-links",
+            new ApiEndpoints.AccessDoorLinkRequest(doorA, doorB, "toggle"));
+        Assert.Equal(HttpStatusCode.BadRequest, badMode.StatusCode);
+
+        var same = await client.PostAsJsonAsync(
+            "/api/access/door-links",
+            new ApiEndpoints.AccessDoorLinkRequest(doorA, doorA, "lock"));
+        Assert.Equal(HttpStatusCode.BadRequest, same.StatusCode);
+
+        var deleted = await client.DeleteAsync($"/api/access/door-links/{linkId}");
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        var after = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorLinkBody>>("/api/access/door-links");
+        Assert.DoesNotContain(after!, l => l.Id == linkId);
+    }
+
+    [Fact]
     public async Task Access_DoorOpen_UnknownDoorReturns404()
     {
         using var client = Client();
