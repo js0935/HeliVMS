@@ -2722,3 +2722,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 路由把門禁埠送門禁寫入器而非 Modbus／攝影機 | `PongeeIoOutputWriterTests.路由會把門禁埠送到門禁寫入器而不是Modbus或攝影機` |
 
 突變驗證：移除路由器的門禁分支 → `路由會把門禁埠送到門禁寫入器而不是Modbus或攝影機` 紅（已還原）。`Alarms.Tests` 467/467、`App.Tests`（排除 `SolutionCoverageTests`）1094/1094 綠。
+
+## 89. Pongee 封包補全：反編譯嘗試與限制（2026-12-26）
+
+### 89.1 事實（本輪查證）
+
+- `data/TestComport.exe`（49 KB，VB6 `DemoProtocal`）與 `TestTCP.exe`（40 KB）是原廠測試工具，但**沒有任何命令字面**：
+  - 全檔搜尋 `DO`／`FE`／`ZM`／`VM`／`WS`／`YS`／`PM`／`HM`／`BC`／`PI`／`ZI` 的 ASCII 與 UTF-16 形式皆 0 筆；`\x05DO`／`\x06DO` 原始位元組 0 筆；連 `\x02\x00DO`（VB6 壓縮字串格式）也沒有。
+  - .text 的字串表只有表單資料（控制項名稱與標題：`cmdOpenDoor`、`A00`–`A15`、`opendoor`…`receivedata` 的 `Combo1` 項目、十六進位按鈕 `F`/`E`/`D`/`C`/`A`/`9`…`1`），以及 `VB5!` 標頭（檔內偏移 `0x2f78`）。
+  - capstone 線性掃描（`skipdata`）共 15,886 條指令：`push` 立即值 1–255 的分佈沒有命令字元群集（`0x44` 1 次且是控制項屬性設定、`0x4f` 0 次、`5`/`6`/`13` 皆 0 次）；沒有任何指令參考字串常值的位址（`push imm32` 指向 `.text`/`.data` 皆 0 筆）。
+  - 檔內沒有程序名（`Click`／`_Click` 0 筆），VB6 原生碼不帶符號，無法用名稱定位按鈕處理常式。
+- `tools/door_funcs_disasm.txt` 只涵蓋 18 支巨型函式（`0x519070`…），**不含 `0x54acc0`**；`tools/resp_fail.txt` 只有 `0x54acc0`／`0x54b060` 的 75 行節錄（`InStr("T")`、`pos+7`、`Lang 1200` 查表），沒有記錄欄位切法的完整位移。
+- 因此：**本輪無法從現有靜態資料取得可驗證的 13 命令 payload 或刷卡記錄欄位切法**；`PongeeRawRecordParser` 維持原樣（只保留 raw），不做猜測性改寫。
+
+### 89.2 設計（不變更程式）
+
+- 不改 `PongeeRawRecordParser`、`PongeeFrame`（只保留已確認的兩個命令）、`PongeeResponse`（只有 `04`／`06` 是已確認狀態）。
+- 已保留的退路仍然有效：`door_events.raw`（§83）保存每一筆原始回應，之後解出切法可離線重解，不必重抓卡機。
+
+### 89.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 未確認的欄位不進資料庫的語意欄 | `PongeeRawRecordParser` 回 `Granted=false`／`Reason=unparsed`（§84 既有測試） |
+| 只有已確認的狀態字元算成功 | `PongeeResponseTests.未知狀態字元保留原字元不誤判成功`（§81） |
+
+### 89.4 下一步（需新的輸入）
+
+1. 實機抓一次 `<05>DOaa` 有資料的回應全文（§90）→ 直接對出欄位切法，不必再反編譯。
+2. 或把 `Acs.exe` 的 `0x54acc0`／`0x54b060` 整支函式用 capstone 反組譯（`modules/Acs.zip` 內），追 `Mid(resp,pos,8)` 的位移常數——這一步比 `TestComport.exe` 有機會，因為該函式已被 `resp_fail.txt` 證實是回應解析入口。
