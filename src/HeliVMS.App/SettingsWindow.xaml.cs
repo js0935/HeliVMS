@@ -164,6 +164,7 @@ public partial class SettingsWindow : Window
     private readonly AccessCardRepository _accessCards;
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
+    private readonly AuditLogRepository _accessAudit;
 
     /// <summary>
     /// 攝影機 DI 監視主機（規則鏈與事件訂閱）。在這一頁綁定／解除端子後要叫它重掃，
@@ -286,6 +287,7 @@ public partial class SettingsWindow : Window
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
+        _accessAudit = new AuditLogRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -2809,6 +2811,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessPermissions.Set(card.Id, doorId, allowed: true);
+            _accessAudit.Record(null, "access.permission.allow", AuditCategories.Access, "access_card", card.Id, $"door={doorId}");
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             ReloadAccessCardDoors();
         }
@@ -2829,6 +2832,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessPermissions.Revoke(card.Id, doorId);
+            _accessAudit.Record(null, "access.permission.revoke", AuditCategories.Access, "access_card", card.Id, $"door={doorId}");
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessCardDoors();
         }
@@ -2916,7 +2920,8 @@ public partial class SettingsWindow : Window
             var to = string.IsNullOrWhiteSpace(AccessCardToBox.Text)
                 ? (DateTime?)null
                 : DateTime.SpecifyKind(DateTime.ParseExact(AccessCardToBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture), DateTimeKind.Utc);
-            _accessCards.Add(AccessCardNoBox.Text, AccessCardNameBox.Text, from, to);
+            var newCardId = _accessCards.Add(AccessCardNoBox.Text, AccessCardNameBox.Text, from, to);
+            _accessAudit.Record(null, "access.card.create", AuditCategories.Access, "access_card", newCardId, AccessCardNoBox.Text.Trim());
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessCardNoBox.Text = string.Empty;
             AccessCardNameBox.Text = string.Empty;
@@ -2940,6 +2945,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessCards.Delete(row.Id);
+            _accessAudit.Record(null, "access.card.delete", AuditCategories.Access, "access_card", row.Id, row.CardNo);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessCardPage();
         }
@@ -2953,7 +2959,8 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            _accessTime.AddGroup(AccessTimeGroupNameBox.Text);
+            var newGroupId = _accessTime.AddGroup(AccessTimeGroupNameBox.Text);
+            _accessAudit.Record(null, "access.timegroup.create", AuditCategories.Access, "access_time_group", newGroupId, AccessTimeGroupNameBox.Text.Trim());
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessTimeGroupNameBox.Text = string.Empty;
             ReloadAccessTimePage();
@@ -2974,6 +2981,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessTime.DeleteGroup(row.Id);
+            _accessAudit.Record(null, "access.timegroup.delete", AuditCategories.Access, "access_time_group", row.Id);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessTimePage();
         }
@@ -2987,7 +2995,8 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            _accessTime.AddTimezone(AccessTimezoneNameBox.Text);
+            var newZoneId = _accessTime.AddTimezone(AccessTimezoneNameBox.Text);
+            _accessAudit.Record(null, "access.timezone.create", AuditCategories.Access, "access_timezone", newZoneId, AccessTimezoneNameBox.Text.Trim());
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessTimezoneNameBox.Text = string.Empty;
             ReloadAccessTimePage();
@@ -3008,6 +3017,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessTime.DeleteTimezone(row.Id);
+            _accessAudit.Record(null, "access.timezone.delete", AuditCategories.Access, "access_timezone", row.Id);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessTimePage();
         }
@@ -3029,6 +3039,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessTime.AddZoneToGroup(group.Id, zone.Id);
+            _accessAudit.Record(null, "access.timegroup.zone_add", AuditCategories.Access, "access_time_group", group.Id, $"zone={zone.Id}");
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             ReloadAccessTimePage();
         }
@@ -3054,6 +3065,7 @@ public partial class SettingsWindow : Window
             var windows = _accessTime.ListSegments(zone.Id).ToList();
             windows.Add(new AccessTimeWindow(days, start, end));
             _accessTime.SetSegments(zone.Id, windows);
+            _accessAudit.Record(null, "access.timezone.segments", AuditCategories.Access, "access_timezone", zone.Id, $"segments={windows.Count}");
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             ReloadAccessTimePage();
         }
@@ -3073,7 +3085,8 @@ public partial class SettingsWindow : Window
 
         try
         {
-            _accessTime.AddHoliday(day);
+            var newHolidayId = _accessTime.AddHoliday(day);
+            _accessAudit.Record(null, "access.holiday.create", AuditCategories.Access, "access_holiday", newHolidayId, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessHolidayBox.Text = string.Empty;
             ReloadAccessHolidayPage();
@@ -3094,6 +3107,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessTime.DeleteHoliday(row.Id);
+            _accessAudit.Record(null, "access.holiday.delete", AuditCategories.Access, "access_holiday", row.Id, row.Day);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessHolidayPage();
         }
@@ -3112,7 +3126,8 @@ public partial class SettingsWindow : Window
 
         try
         {
-            _accessDevices.Add(AccessDeviceNameBox.Text, AccessDeviceHostBox.Text, port);
+            var deviceId = _accessDevices.Add(AccessDeviceNameBox.Text, AccessDeviceHostBox.Text, port);
+            _accessAudit.Record(null, "access.device.create", AuditCategories.Access, "access_device", deviceId, AccessDeviceNameBox.Text.Trim());
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessDeviceNameBox.Text = string.Empty;
             AccessDeviceHostBox.Text = string.Empty;
@@ -3135,6 +3150,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessDevices.Delete(row.Id);
+            _accessAudit.Record(null, "access.device.delete", AuditCategories.Access, "access_device", row.Id);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessPage();
             AccessHost?.RefreshAndStart();
@@ -3157,7 +3173,8 @@ public partial class SettingsWindow : Window
         var direction = AccessDoorDirectionCombo.SelectedIndex == 1 ? "Out" : "In";
         try
         {
-            _accessDoors.Add(deviceId, address, AccessDoorNameBox.Text, direction);
+            var newDoorId = _accessDoors.Add(deviceId, address, AccessDoorNameBox.Text, direction);
+            _accessAudit.Record(null, "access.door.create", AuditCategories.Access, "access_door", newDoorId, $"addr={address:00}");
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessDoorAddressBox.Text = string.Empty;
             AccessDoorNameBox.Text = string.Empty;
@@ -3180,6 +3197,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessDoors.Delete(row.Id);
+            _accessAudit.Record(null, "access.door.delete", AuditCategories.Access, "access_door", row.Id);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessPage();
             AccessHost?.RefreshAndStart();
