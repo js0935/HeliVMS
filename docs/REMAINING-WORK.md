@@ -40,7 +40,7 @@
 - **2026-12-25 0-3 自主探測（§77）**：由 index.db 查到 ch115（60.249.37.202）、ch119（220.130.205.226）、ch126（61.220.52.50）；本機 TCP 80／554 對 115／119 全逾時，126 兩埠可連、未認證 RTSP `DESCRIBE` 回 `401 Unauthorized`；再以 `index.db` 既有 DPAPI 帳密跑 `ffprobe` 成功（exit 0，h264 1920×1080＋pcm_mulaw），126 不再是故障候選。115／119 仍需現場查電源／網路；不改程式。
 - **2026-12-25 遠端片段快取自動清理（§78）**：`RemotePlaybackSource.OpenAsync` 下一次開流時清掉超過 7 天未使用的 `.mp4` 與超過 1 小時的 `.mp4.part`（best-effort，保留這次要用的片段，不影響播放）；新增測試並突變驗證（`CacheMaxAge` 改 30 天 → 紅）。不改 2-5 效能快取決策。
 - **2026-12-25 M5 磁碟格式對齊單獨估價（§79）**：`STORAGE-ALIGNMENT.md` §6 完成估價（23 個 src 檔、46 個測試檔、1,948 測試屬性；A 只改目錄 9–14 人日、B 加 `.idx` 14–22 人日）；依 §4 決策暫不施工，未來舊 QCTek 錄影碟改做唯讀匯入器。不改程式碼。
-- **2026-12-25 回放視窗釋放遠端來源（§80）**：`RemotePlaybackSource` 實作 `IDisposable`（`Dispose()` 釋放 `HttpClient`），`PlaybackWindow.OnClosing` 關窗時釋放來源；新增兩條測試並突變驗證（`HeliVMS.Shared.Tests` 759/759、`HeliVMS.App.Tests` 1091/1091）。
+- **2026-12-25 回放視窗釋放遠端來源（§80）**：`RemotePlaybackSource` 實作 `IDisposable`（`Dispose()` 釋放 `HttpClient`），`PlaybackWindow` 在 `Closed` 且只對自己建立的來源釋放（`_ownsSource`）；新增兩條測試並突變驗證（`HeliVMS.Shared.Tests` 759/759、`HeliVMS.App.Tests` 1091/1091）。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 

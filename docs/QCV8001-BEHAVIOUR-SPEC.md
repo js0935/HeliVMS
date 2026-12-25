@@ -2489,11 +2489,11 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 80.2 設計
 
 - `RemotePlaybackSource` 實作 `IDisposable`，`Dispose()` 呼叫 `_http.Dispose()`（可重複呼叫）。
-- `PlaybackWindow.OnClosing` 在清理音訊後，若 `_source is IDisposable` 就 `Dispose()`；本機來源與測試注入的非 `IDisposable` 來源不受影響。
+- `PlaybackWindow` 以 `_ownsSource` 記住來源是否由視窗自己建立（`CreateDefaultSource`）；在 `Closed`（不是可能被取消的 `Closing`）才於 `_ownsSource && _source is IDisposable` 時 `Dispose()`；本機來源與呼叫端注入的來源不受影響。
 
 ### 80.3 守門
 
 | 保證 | 依據 |
 |---|---|
 | 遠端來源可被釋放且可重複呼叫 | `RemotePlaybackSourceTests.遠端來源實作IDisposable以釋放HttpClient`；突變：移除 `IDisposable` → 紅（已還原） |
-| 回放視窗關閉時會釋放來源 | `RemotePlaybackContractTests.回放視窗關閉時釋放遠端來源`；突變：移除 OnClosing 的 dispose 區塊 → 紅（已還原）；`HeliVMS.Shared.Tests` 759/759、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1091/1091 綠 |
+| 回放視窗關閉時只釋放自己建立的來源 | `RemotePlaybackContractTests.回放視窗關閉時釋放遠端來源`（XAML `Closed="OnClosed"`、`_ownsSource && _source is IDisposable`）；突變：移除 `_ownsSource` 條件 → 紅（已還原）；`HeliVMS.Shared.Tests` 759/759、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1091/1091 綠 |
