@@ -2584,3 +2584,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 結構版本收斂到 58 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV58` |
 
 突變驗證：移除 `EnsureColumn("door_events","raw",…)` → 2 條紅；把 `UNIQUE (device_id, address)` 改成 `UNIQUE (device_id, name)` → `同一個控制器的同位址門不能重複新增` 紅（均已還原）。
+
+## 84. 門禁事件採集（事實→設計→守門，2026-12-26）
+
+### 84.1 事實
+
+- §81–§83 已有封包／回應解析、TCP 傳輸與設定表，但還沒有人去輪詢控制器，`door_events` 仍只靠外部 `POST /api/door/events` 匯入。
+- `<05>DOaa` 是破壞性讀取（讀一筆少一筆），無資料回 `T<04>00`；刷卡記錄欄位切法未經實機確認（§81）。
+- `DoorEventRepository.InsertDedupe` 已有 5 秒去重窗與 `raw` 多載（§83）。
+
+### 84.2 設計
+
+- `src/HeliVMS.Devices/Pongee/PongeeRecord.cs`：`PongeeRecord`（`Raw`／`CardId`／`Direction`／`Granted`／`Reason`／`Parsed`）、`IPongeeRecordParser`、預設 `PongeeRawRecordParser`——欄位切法未確認前只保留原始字串：`CardId`＝原始字串、`Direction` 空字串（由門的 `default_direction` 補）、`Granted`＝false、`Reason`＝`unparsed`、`Parsed`＝false。
+- `src/HeliVMS.Alarms/PongeeDoorMonitor.cs`（`HeliVMS.Alarms` 新增對 `HeliVMS.Devices` 的專案參考）：
+  - `PollOnceAsync`：只輪啟用中的門、依 `address` 排序；每門最多讀 `MaxRecordsPerPoll`＝50 筆；`T<04>00` 換下一道門；非記錄回應記日誌並停該門；例外記日誌並停止這一輪（`_consecutiveFailures++`、`_skipRemaining = min(次數, 8)`），成功一次即歸零。
+  - 每筆走 `InsertDedupe`（共用 5 秒去重窗）並寫入 `raw`；`OccurredAtUtc` 先用收到時間（記錄內時間格式未確認）。
+  - `Start`／`Stop` 以 `System.Threading.Timer` 依 `poll_ms` 週期跑（重複 `Start` 不會多開計時器）。
+- 不在本節：`PongeeAccessHost`（依 `access_devices` 建／停 monitor）、開門控制、UI。
+
+### 84.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 讀到記錄就寫 `door_events` 並保留 `raw` | `PongeeDoorMonitorTests.輪詢讀到刷卡記錄會寫進door_events並保留原始字串` |
+| `T<04>00` 之後改問下一道門 | `PongeeDoorMonitorTests.無資料回應後會改問下一道門` |
+| 重送在去重窗內只寫一筆 | `PongeeDoorMonitorTests.同一筆重送在去重窗內只寫一筆` |
+| 讀取失敗記日誌並退避 | `PongeeDoorMonitorTests.讀取失敗會記下錯誤並退避跳過後續週期` |
+| 未知狀態回應記日誌並停該門 | `PongeeDoorMonitorTests.未知狀態回應會記日誌並停止該門的輪詢` |
+| 停用的門不輪詢 | `PongeeDoorMonitorTests.停用的門不會被輪詢` |
+| 解析器給的方向與放行寫進事件 | `PongeeDoorMonitorTests.解析器給的方向與放行會寫進事件` |
+
+突變驗證：非記錄回應的 `break` 改 `continue` → `未知狀態回應會記日誌並停止該門的輪詢` 紅；退避拿掉（`_skipRemaining = 0`）→ `讀取失敗會記下錯誤並退避跳過後續週期` 紅（均已還原）。另記：單獨拿掉 `NoData` 那一行不會紅（非記錄分支同樣會停），守門的是「非記錄就停」這條。
