@@ -9,7 +9,8 @@ public sealed record DoorEvent(
     string Direction,
     bool Granted,
     string Reason,
-    DateTime OccurredAtUtc);
+    DateTime OccurredAtUtc,
+    string Raw = "");
 
 /// <summary>門禁事件查詢條件（M92）：全 null＝不過濾；occurred 區間左閉右開；limit≤0＝無上限。</summary>
 public sealed record DoorEventQuery(
@@ -29,12 +30,26 @@ public sealed class DoorEventRepository
     public DoorEventRepository(SqliteStore store) => _store = store;
 
     public long Insert(int deviceId, int doorId, string cardId, string direction, bool granted, string reason, DateTime occurredAtUtc)
+        => Insert(deviceId, doorId, cardId, direction, granted, reason, occurredAtUtc, string.Empty);
+
+    /// <summary>
+    /// 同 <see cref="Insert(int,int,string,string,bool,string,DateTime)"/>，另存控制器原始回應字串
+    /// （<c>door_events.raw</c>，§83）：刷卡記錄的欄位切法尚未經實機確認，原樣保留才能離線重解。
+    /// </summary>
+    public long Insert(
+        int deviceId,
+        int doorId,
+        string cardId,
+        string direction,
+        bool granted,
+        string reason,
+        DateTime occurredAtUtc,
+        string raw)
     {
         _store.Execute(
             """
-            INSERT INTO door_events (device_id, door_id, card_id, direction, granted, reason, occurred_at_utc)
-            VALUES ($d, $door, $card, $dir, $g, $r, $t);
-            SELECT last_insert_rowid();
+            INSERT INTO door_events (device_id, door_id, card_id, direction, granted, reason, occurred_at_utc, raw)
+            VALUES ($d, $door, $card, $dir, $g, $r, $t, $raw);
             """,
             cmd =>
             {
@@ -45,6 +60,7 @@ public sealed class DoorEventRepository
                 cmd.Parameters.AddWithValue("$g", granted ? 1 : 0);
                 cmd.Parameters.AddWithValue("$r", reason);
                 cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(occurredAtUtc));
+                cmd.Parameters.AddWithValue("$raw", raw ?? string.Empty);
             });
         return _store.Query<long>("SELECT last_insert_rowid();", r => r.Read() ? r.GetInt64(0) : 0);
     }
@@ -59,7 +75,7 @@ public sealed class DoorEventRepository
         if (q.FromUtc is not null) where.Add("occurred_at_utc >= $from");
         if (q.ToUtc is not null) where.Add("occurred_at_utc < $to");
 
-        var sql = "SELECT id, device_id, door_id, card_id, direction, granted, reason, occurred_at_utc FROM door_events";
+        var sql = "SELECT id, device_id, door_id, card_id, direction, granted, reason, occurred_at_utc, raw FROM door_events";
         if (where.Count > 0)
         {
             sql += " WHERE " + string.Join(" AND ", where);
@@ -84,7 +100,8 @@ public sealed class DoorEventRepository
                     reader.GetString(4),
                     reader.GetInt32(5) != 0,
                     reader.GetString(6),
-                    SqliteStore.FromIso(reader.GetString(7))));
+                    SqliteStore.FromIso(reader.GetString(7)),
+                    reader.IsDBNull(8) ? string.Empty : reader.GetString(8)));
             }
 
             return rows;
@@ -113,6 +130,19 @@ public sealed class DoorEventRepository
         string reason,
         DateTime occurredAtUtc,
         TimeSpan keyWindow)
+        => InsertDedupe(deviceId, doorId, cardId, direction, granted, reason, occurredAtUtc, string.Empty, keyWindow);
+
+    /// <summary>同 <see cref="InsertDedupe(int,int,string,string,bool,string,DateTime,TimeSpan)"/>，另存原始回應字串。</summary>
+    public (long Id, bool Inserted) InsertDedupe(
+        int deviceId,
+        int doorId,
+        string cardId,
+        string direction,
+        bool granted,
+        string reason,
+        DateTime occurredAtUtc,
+        string raw,
+        TimeSpan keyWindow)
     {
         var existing = _store.Query<long?>(
             @"SELECT id FROM door_events
@@ -139,7 +169,7 @@ public sealed class DoorEventRepository
             return (existing.Value, false);
         }
 
-        return (Insert(deviceId, doorId, cardId, direction, granted, reason, occurredAtUtc), true);
+        return (Insert(deviceId, doorId, cardId, direction, granted, reason, occurredAtUtc, raw), true);
     }
 
     public long CountByCard(string cardId, DateTime? fromUtc, DateTime? toUtc)

@@ -1,0 +1,264 @@
+using Microsoft.Data.Sqlite;
+
+namespace HeliVMS.Storage;
+
+/// <summary>
+/// 門禁控制器（§83）：一台控制器＝一條連線（PC-T100 走 TCP 4001／4002）＋一組門位址（00–99）。
+/// 與 <c>io_devices</c> 分開：接點模型是 DI/DO bit，Pongee 是一問一答的記錄流，混在一起會讓
+/// IO 路由與設定視窗都要認得第三種硬體。
+/// </summary>
+public sealed record AccessDevice(
+    long Id,
+    string Name,
+    string Protocol,
+    string Host,
+    int Port,
+    int PollMs,
+    int TimeoutMs,
+    bool Enabled);
+
+/// <summary>
+/// 門禁的門（§83）：<c>Address</c> 是卡機位址（<c>F4=88aa</c>，00–99），
+/// <c>DefaultDirection</c> 是卡機回應沒給方向時採用的 In／Out。
+/// </summary>
+public sealed record AccessDoor(
+    long Id,
+    long DeviceId,
+    int Address,
+    string Name,
+    string DefaultDirection,
+    bool Enabled);
+
+/// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
+public sealed class AccessDeviceRepository
+{
+    private readonly SqliteStore _store;
+
+    public AccessDeviceRepository(SqliteStore store) => _store = store;
+
+    public long Add(
+        string name,
+        string host,
+        int port = 4001,
+        string protocol = "pongee_tcp",
+        int pollMs = 500,
+        int timeoutMs = 2000,
+        bool enabled = true)
+    {
+        var normalized = Validate(name, host, port, pollMs, timeoutMs);
+        _store.Execute(
+            """
+            INSERT INTO access_devices (name, protocol, host, port, poll_ms, timeout_ms, enabled)
+            VALUES ($n, $p, $h, $port, $poll, $timeout, $e);
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$n", normalized.Name);
+                cmd.Parameters.AddWithValue("$p", protocol.Trim());
+                cmd.Parameters.AddWithValue("$h", normalized.Host);
+                cmd.Parameters.AddWithValue("$port", port);
+                cmd.Parameters.AddWithValue("$poll", pollMs);
+                cmd.Parameters.AddWithValue("$timeout", timeoutMs);
+                cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+            });
+
+        return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
+    }
+
+    public AccessDevice? Get(long id) =>
+        _store.Query(
+            """
+            SELECT id, name, protocol, host, port, poll_ms, timeout_ms, enabled
+            FROM access_devices WHERE id = $id;
+            """,
+            static r => r.Read() ? Read(r) : null,
+            cmd => cmd.Parameters.AddWithValue("$id", id));
+
+    public IReadOnlyList<AccessDevice> List() =>
+        _store.Query(
+            """
+            SELECT id, name, protocol, host, port, poll_ms, timeout_ms, enabled
+            FROM access_devices ORDER BY id;
+            """,
+            static r =>
+            {
+                var rows = new List<AccessDevice>();
+                while (r.Read())
+                {
+                    rows.Add(Read(r));
+                }
+
+                return rows;
+            });
+
+    public void Update(
+        long id,
+        string name,
+        string host,
+        int port = 4001,
+        string protocol = "pongee_tcp",
+        int pollMs = 500,
+        int timeoutMs = 2000,
+        bool enabled = true)
+    {
+        var normalized = Validate(name, host, port, pollMs, timeoutMs);
+        _store.Execute(
+            """
+            UPDATE access_devices
+            SET name = $n, protocol = $p, host = $h, port = $port,
+                poll_ms = $poll, timeout_ms = $timeout, enabled = $e
+            WHERE id = $id;
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.Parameters.AddWithValue("$n", normalized.Name);
+                cmd.Parameters.AddWithValue("$p", protocol.Trim());
+                cmd.Parameters.AddWithValue("$h", normalized.Host);
+                cmd.Parameters.AddWithValue("$port", port);
+                cmd.Parameters.AddWithValue("$poll", pollMs);
+                cmd.Parameters.AddWithValue("$timeout", timeoutMs);
+                cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+            });
+    }
+
+    public void Delete(long id) =>
+        _store.Execute("DELETE FROM access_devices WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+
+    private static (string Name, string Host) Validate(string name, string host, int port, int pollMs, int timeoutMs)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("控制器名稱不能是空白。", nameof(name));
+        }
+
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            throw new ArgumentException("控制器位址不能是空白。", nameof(host));
+        }
+
+        if (port <= 0 || port > 65535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(port), port, "埠號必須在 1–65535 之間。");
+        }
+
+        if (pollMs <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pollMs), pollMs, "輪詢間隔必須大於 0。");
+        }
+
+        if (timeoutMs <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutMs), timeoutMs, "逾時必須大於 0。");
+        }
+
+        return (name.Trim(), host.Trim());
+    }
+
+    private static AccessDevice Read(SqliteDataReader r) =>
+        new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7) != 0);
+}
+
+/// <summary>門禁的門倉儲（§83，SqliteStore v58）：(device_id,address) 唯一，address 00–99。</summary>
+public sealed class AccessDoorRepository
+{
+    private readonly SqliteStore _store;
+
+    public AccessDoorRepository(SqliteStore store) => _store = store;
+
+    public long Add(long deviceId, int address, string name, string defaultDirection = "In", bool enabled = true)
+    {
+        var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
+        _store.Execute(
+            """
+            INSERT INTO access_doors (device_id, address, name, default_direction, enabled)
+            VALUES ($d, $a, $n, $dir, $e);
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$d", deviceId);
+                cmd.Parameters.AddWithValue("$a", address);
+                cmd.Parameters.AddWithValue("$n", normalizedName);
+                cmd.Parameters.AddWithValue("$dir", normalizedDirection);
+                cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+            });
+
+        return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
+    }
+
+    public AccessDoor? Get(long id) =>
+        _store.Query(
+            """
+            SELECT id, device_id, address, name, default_direction, enabled
+            FROM access_doors WHERE id = $id;
+            """,
+            static r => r.Read() ? Read(r) : null,
+            cmd => cmd.Parameters.AddWithValue("$id", id));
+
+    public IReadOnlyList<AccessDoor> ListByDevice(long deviceId) =>
+        _store.Query(
+            """
+            SELECT id, device_id, address, name, default_direction, enabled
+            FROM access_doors WHERE device_id = $d ORDER BY address;
+            """,
+            static r =>
+            {
+                var rows = new List<AccessDoor>();
+                while (r.Read())
+                {
+                    rows.Add(Read(r));
+                }
+
+                return rows;
+            },
+            cmd => cmd.Parameters.AddWithValue("$d", deviceId));
+
+    public void Update(long id, int address, string name, string defaultDirection = "In", bool enabled = true)
+    {
+        var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
+        _store.Execute(
+            """
+            UPDATE access_doors
+            SET address = $a, name = $n, default_direction = $dir, enabled = $e
+            WHERE id = $id;
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.Parameters.AddWithValue("$a", address);
+                cmd.Parameters.AddWithValue("$n", normalizedName);
+                cmd.Parameters.AddWithValue("$dir", normalizedDirection);
+                cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+            });
+    }
+
+    public void Delete(long id) =>
+        _store.Execute("DELETE FROM access_doors WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+
+    private static (string Name, string Direction) Validate(int address, string name, string defaultDirection)
+    {
+        if (address < 0 || address > 99)
+        {
+            throw new ArgumentOutOfRangeException(nameof(address), address, "卡機位址必須在 00–99 之間（F4=88aa）。");
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("門名稱不能是空白。", nameof(name));
+        }
+
+        var direction = defaultDirection?.Trim() ?? string.Empty;
+        var normalized = direction.Equals("in", StringComparison.OrdinalIgnoreCase) ? "In"
+            : direction.Equals("out", StringComparison.OrdinalIgnoreCase) ? "Out"
+            : null;
+        if (normalized is null)
+        {
+            throw new ArgumentException("預設方向只能是 In 或 Out。", nameof(defaultDirection));
+        }
+
+        return (name.Trim(), normalized);
+    }
+
+    private static AccessDoor Read(SqliteDataReader r) =>
+        new(r.GetInt64(0), r.GetInt64(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetInt32(5) != 0);
+}

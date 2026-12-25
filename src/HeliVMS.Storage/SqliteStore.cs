@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 57;
+    private const int CurrentSchemaVersion = 58;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -343,6 +343,11 @@ public sealed class SqliteStore : IDisposable
             CreateScheduledTaskTableV57();
         }
 
+        if (version < 58)
+        {
+            EnsureAccessControlTables();
+        }
+
         // 版號只代表「這支程式跑到第幾版」，不代表檔案裡真的有那些欄位：index.db 會被重建、
         // 從備份還原，或被下一版的元件先建立。現場就有一份 user_version=56、segments 卻沒有
         // tier／origin_path 的庫——版本判定因此整段跳過，而 SegmentRepository 的 SELECT 直接
@@ -353,6 +358,8 @@ public sealed class SqliteStore : IDisposable
         // IO 連動的多動作子表與 SOP 動作群組也是「純加表」：舊庫的版號已是最新，不能靠
         // version < N 的分支建立（同 EnsureAdditiveColumns 的 SchemaDrift 教訓）。
         EnsureIoAutomationTables();
+        // 門禁控制器與門（§83）：與 EnsureIoAutomationTables 同一個理由，純加表一律無條件補。
+        EnsureAccessControlTables();
 
         Execute("PRAGMA user_version = CURRENT_SCHEMA_VERSION;".Replace(
             "CURRENT_SCHEMA_VERSION", CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture)));
@@ -1121,6 +1128,8 @@ public sealed class SqliteStore : IDisposable
         // 一般 Modbus 從 0 起算，寫出時必須依機型換算。
         EnsureColumn("io_devices", "model", "TEXT NOT NULL DEFAULT ''");
         // 軌跡巡航（§26）：連續移動步驟的速度向量（各軸 -1～1；NULL＝這一列是預設點步驟）。
+        // 門禁控制器原始回應（§83）：刷卡記錄欄位切法未經實機確認，原樣保留才能離線重解。
+        EnsureColumn("door_events", "raw", "TEXT NOT NULL DEFAULT ''");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1147,6 +1156,38 @@ public sealed class SqliteStore : IDisposable
     /// 已是 57，若把建表放在 <c>version &lt; 58</c> 的分支，重建或還原的舊庫只要版號被寫成
     /// 最新就永遠不會補表——查詢會擲出 no such table，而外層的容忍 catch 會把它變成空清單。
     /// </remarks>
+    /// <summary>
+    /// 門禁控制器與門（§83）：純加表，一律以 IF NOT EXISTS 無條件執行
+    /// （與 <see cref="EnsureIoAutomationTables"/> 同一個 SchemaDrift 理由）。
+    /// </summary>
+    private void EnsureAccessControlTables()
+    {
+        Execute(
+            """
+            CREATE TABLE IF NOT EXISTS access_devices (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                name        TEXT    NOT NULL,
+                protocol    TEXT    NOT NULL DEFAULT 'pongee_tcp',
+                host        TEXT    NOT NULL,
+                port        INTEGER NOT NULL DEFAULT 4001,
+                poll_ms     INTEGER NOT NULL DEFAULT 500,
+                timeout_ms  INTEGER NOT NULL DEFAULT 2000,
+                enabled     INTEGER NOT NULL DEFAULT 1,
+                created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            CREATE TABLE IF NOT EXISTS access_doors (
+                id                INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id         INTEGER NOT NULL REFERENCES access_devices(id) ON DELETE CASCADE,
+                address           INTEGER NOT NULL CHECK (address BETWEEN 0 AND 99),
+                name              TEXT    NOT NULL,
+                default_direction TEXT    NOT NULL DEFAULT 'In' CHECK (default_direction IN ('In','Out')),
+                enabled           INTEGER NOT NULL DEFAULT 1,
+                UNIQUE (device_id, address)
+            );
+            CREATE INDEX IF NOT EXISTS idx_access_doors_device ON access_doors(device_id);
+            """);
+    }
+
     private void EnsureIoAutomationTables()
     {
         Execute(
