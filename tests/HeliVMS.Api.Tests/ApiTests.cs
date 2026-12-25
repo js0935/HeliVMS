@@ -815,6 +815,131 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Cards_AddListDelete()
+    {
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync("/api/access/cards", new ApiEndpoints.AccessCardRequest("00011111", "王小明"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardBody>>("/api/access/cards");
+        var card = list!.Single(c => c.CardNo == "00011111");
+        Assert.Equal("王小明", card.Name);
+        Assert.True(card.Enabled);
+
+        var dup = await client.PostAsJsonAsync("/api/access/cards", new ApiEndpoints.AccessCardRequest("00011111", "重複"));
+        Assert.Equal(HttpStatusCode.Conflict, dup.StatusCode);
+
+        var deleted = await client.DeleteAsync($"/api/access/cards/{card.Id}");
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        var after = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardBody>>("/api/access/cards");
+        Assert.DoesNotContain(after!, c => c.Id == card.Id);
+    }
+
+    [Fact]
+    public async Task Access_CardDoorPermissions_SetAndRevoke()
+    {
+        var cards = Service<AccessCardRepository>();
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var cardId = cards.Add("00022222", "陳大文");
+        var deviceId = devices.Add("二樓門禁", "192.168.1.51");
+        var doorId = doors.Add(deviceId, 2, "後門");
+        using var client = Client();
+
+        var allow = await client.PostAsync($"/api/access/cards/{cardId}/doors/{doorId}", null);
+        Assert.Equal(HttpStatusCode.OK, allow.StatusCode);
+
+        var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardDoorBody>>($"/api/access/cards/{cardId}/doors");
+        Assert.Contains(list!, p => p.DoorId == doorId && p.Mode == "allow");
+
+        var revoke = await client.DeleteAsync($"/api/access/cards/{cardId}/doors/{doorId}");
+        Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
+        var after = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardDoorBody>>($"/api/access/cards/{cardId}/doors");
+        Assert.Empty(after!);
+    }
+
+    [Fact]
+    public async Task Access_TimeGroups_Timezones_Holidays_Crud()
+    {
+        using var client = Client();
+
+        var group = await client.PostAsJsonAsync("/api/access/time-groups", new ApiEndpoints.AccessNameRequest("全天"));
+        Assert.Equal(HttpStatusCode.Created, group.StatusCode);
+        var zone = await client.PostAsJsonAsync("/api/access/timezones", new ApiEndpoints.AccessNameRequest("早班"));
+        Assert.Equal(HttpStatusCode.Created, zone.StatusCode);
+
+        var zoneId = (await zone.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+        var put = await client.PutAsJsonAsync(
+            $"/api/access/timezones/{zoneId}/segments",
+            new ApiEndpoints.AccessSegmentsRequest([new ApiEndpoints.AccessSegmentBody(0b0011111, 480, 1080)]));
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+
+        var zones = await client.GetFromJsonAsync<List<ApiEndpoints.AccessTimezoneBody>>("/api/access/timezones");
+        var saved = zones!.Single(z => z.Id == zoneId);
+        Assert.Equal("早班", saved.Name);
+        Assert.Single(saved.Segments);
+        Assert.Equal(480, saved.Segments[0].StartMinute);
+
+        var badSegments = await client.PutAsJsonAsync(
+            $"/api/access/timezones/{zoneId}/segments",
+            new ApiEndpoints.AccessSegmentsRequest([new ApiEndpoints.AccessSegmentBody(1, 0, 1441)]));
+        Assert.Equal(HttpStatusCode.BadRequest, badSegments.StatusCode);
+
+        var holiday = await client.PostAsJsonAsync("/api/access/holidays", new ApiEndpoints.AccessHolidayRequest("2026-12-25"));
+        Assert.Equal(HttpStatusCode.Created, holiday.StatusCode);
+        var dupHoliday = await client.PostAsJsonAsync("/api/access/holidays", new ApiEndpoints.AccessHolidayRequest("2026-12-25"));
+        Assert.Equal(HttpStatusCode.Conflict, dupHoliday.StatusCode);
+        var badHoliday = await client.PostAsJsonAsync("/api/access/holidays", new ApiEndpoints.AccessHolidayRequest("2026/12/25"));
+        Assert.Equal(HttpStatusCode.BadRequest, badHoliday.StatusCode);
+
+        var holidays = await client.GetFromJsonAsync<List<ApiEndpoints.AccessHolidayBody>>("/api/access/holidays");
+        var savedHoliday = holidays!.Single(h => h.Day == "2026-12-25");
+        var deleted = await client.DeleteAsync($"/api/access/holidays/{savedHoliday.Id}");
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Access_Evaluate_UnknownCardOnCompareDoorIsDenied()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("一樓門禁", "192.168.1.50");
+        var doorId = doors.Add(deviceId, 1, "前門", "In", true, compareCard: true);
+        using var client = Client();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/access/evaluate",
+            new ApiEndpoints.AccessEvaluateRequest(doorId, "NOPE", new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessEvaluateResponse>(response);
+        Assert.False(body.Granted);
+        Assert.Equal("unknown-card", body.ReasonCode);
+    }
+
+    [Fact]
+    public async Task Access_Evaluate_KnownCardOnCompareDoorIsGranted()
+    {
+        var cards = Service<AccessCardRepository>();
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var cardId = cards.Add("00033333", "林小美");
+        var deviceId = devices.Add("三樓門禁", "192.168.1.52");
+        var doorId = doors.Add(deviceId, 3, "側門", "In", true, compareCard: true);
+        using var client = Client();
+        await client.PostAsync($"/api/access/cards/{cardId}/doors/{doorId}", null);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/access/evaluate",
+            new ApiEndpoints.AccessEvaluateRequest(doorId, "00033333", new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc)));
+
+        var body = await ReadAsync<ApiEndpoints.AccessEvaluateResponse>(response);
+        Assert.True(body.Granted);
+        Assert.Equal("ok", body.ReasonCode);
+    }
+
+    [Fact]
     public async Task Access_DoorOpen_UnknownDoorReturns404()
     {
         using var client = Client();
