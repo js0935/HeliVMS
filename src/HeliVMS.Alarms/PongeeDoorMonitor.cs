@@ -1,0 +1,202 @@
+using HeliVMS.Devices.Pongee;
+using HeliVMS.Storage;
+
+namespace HeliVMS.Alarms;
+
+/// <summary>
+/// Pongee 門禁控制器輪詢器（§84）：對每台控制器的每個啟用中的門輪流送 <c>&lt;05&gt;DOaa</c>，
+/// 讀到刷卡記錄就寫進 <c>door_events</c>（含原始字串），讀到 <c>T&lt;04&gt;00</c> 就換下一道門。
+/// <para>
+/// 讀取是破壞性的（讀一筆少一筆），所以順序固定是「讀到 → 先落地 → 才讀下一筆」；
+/// 任何失敗（逾時／斷線／未知回應）只記日誌並退避，不讓輪詢迴圈卡死。
+/// </para>
+/// </summary>
+public sealed class PongeeDoorMonitor : IDisposable
+{
+    /// <summary>單次輪詢每道門最多讀幾筆，避免控制器一直回資料時把這一輪卡住。</summary>
+    public const int MaxRecordsPerPoll = 50;
+
+    /// <summary>退避上限：連續失敗時最多跳過幾個輪詢週期。</summary>
+    public const int MaxBackoffTicks = 8;
+
+    private readonly AccessDevice _device;
+    private readonly IReadOnlyList<AccessDoor> _doors;
+    private readonly IPongeeTransport _transport;
+    private readonly DoorEventRepository _events;
+    private readonly IPongeeRecordParser _parser;
+    private readonly TimeSpan _timeout;
+    private readonly TimeSpan _dedupeWindow;
+    private readonly Action<string>? _log;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private System.Threading.Timer? _timer;
+    private int _consecutiveFailures;
+    private int _skipRemaining;
+    private bool _disposed;
+
+    public PongeeDoorMonitor(
+        AccessDevice device,
+        IReadOnlyList<AccessDoor> doors,
+        IPongeeTransport transport,
+        DoorEventRepository events,
+        IPongeeRecordParser? parser = null,
+        TimeSpan? dedupeWindow = null,
+        Action<string>? log = null)
+    {
+        _device = device;
+        _doors = doors;
+        _transport = transport;
+        _events = events;
+        _parser = parser ?? new PongeeRawRecordParser();
+        _timeout = TimeSpan.FromMilliseconds(Math.Max(1, device.TimeoutMs));
+        _dedupeWindow = dedupeWindow ?? TimeSpan.FromSeconds(5);
+        _log = log;
+    }
+
+    /// <summary>開始依 <c>poll_ms</c> 週期輪詢（重複呼叫不會多開計時器）。</summary>
+    public void Start()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_timer is not null)
+        {
+            return;
+        }
+
+        var period = Math.Max(1, _device.PollMs);
+        _timer = new System.Threading.Timer(
+            static state => _ = ((PongeeDoorMonitor)state!).TickAsync(),
+            this,
+            period,
+            period);
+    }
+
+    /// <summary>停止輪詢（計時器可再被 <see cref="Start"/> 重建）。</summary>
+    public void Stop()
+    {
+        _timer?.Dispose();
+        _timer = null;
+    }
+
+    /// <summary>
+    /// 跑一輪輪詢：回傳這一輪實際新增的刷卡事件數。
+    /// 連續失敗會退避（最多跳過 <see cref="MaxBackoffTicks"/> 個週期），成功一次即歸零。
+    /// </summary>
+    public async Task<int> PollOnceAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+        {
+            return 0;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_skipRemaining > 0)
+            {
+                _skipRemaining--;
+                return 0;
+            }
+
+            var inserted = 0;
+            var failed = false;
+            foreach (var door in _doors.Where(d => d.Enabled).OrderBy(d => d.Address))
+            {
+                if (failed)
+                {
+                    break;
+                }
+
+                var address = (byte)door.Address;
+                for (var i = 0; i < MaxRecordsPerPoll; i++)
+                {
+                    string line;
+                    try
+                    {
+                        line = await _transport
+                            .ExchangeAsync(PongeeFrame.ReadRequest(address), _timeout, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        _log?.Invoke($"門禁 {_device.Name} 位址 {address:00} 讀取失敗：{ex.Message}");
+                        failed = true;
+                        break;
+                    }
+
+                    var response = PongeeResponse.TryParse(line);
+                    if (response is null || response.Kind == PongeeResponseKind.NoData)
+                    {
+                        break;
+                    }
+
+                    if (response.Kind != PongeeResponseKind.Record)
+                    {
+                        _log?.Invoke($"門禁 {_device.Name} 位址 {address:00} 回應非刷卡記錄：{line}");
+                        break;
+                    }
+
+                    var record = _parser.Parse(line);
+                    var direction = record.Direction is "In" or "Out" ? record.Direction : door.DefaultDirection;
+                    var (_, added) = _events.InsertDedupe(
+                        (int)_device.Id,
+                        (int)door.Id,
+                        record.CardId,
+                        direction,
+                        record.Granted,
+                        record.Reason,
+                        DateTime.UtcNow,
+                        record.Raw,
+                        _dedupeWindow);
+                    if (added)
+                    {
+                        inserted++;
+                    }
+                }
+            }
+
+            if (failed)
+            {
+                _consecutiveFailures++;
+                _skipRemaining = Math.Min(_consecutiveFailures, MaxBackoffTicks);
+            }
+            else
+            {
+                _consecutiveFailures = 0;
+            }
+
+            return inserted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Stop();
+        _gate.Dispose();
+    }
+
+    private async Task TickAsync()
+    {
+        try
+        {
+            await PollOnceAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"門禁 {_device.Name} 輪詢例外：{ex.Message}");
+        }
+    }
+}
