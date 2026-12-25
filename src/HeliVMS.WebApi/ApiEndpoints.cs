@@ -105,6 +105,21 @@ public static class ApiEndpoints
 
     /// <summary>模擬判定結果（§99）。</summary>
     public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode);
+
+    /// <summary>門禁統計的一個時間桶（§101）。</summary>
+    public sealed record AccessStatsBucketBody(string Key, int Total, int Granted, int Denied);
+
+    /// <summary>門禁統計的卡號排行（§101）。</summary>
+    public sealed record AccessStatsTopCardBody(string CardId, int Total, int Denied);
+
+    /// <summary>門禁統計結果（§101）。</summary>
+    public sealed record AccessStatsResponse(
+        int Total,
+        int Granted,
+        int Denied,
+        string Bucket,
+        IReadOnlyList<AccessStatsBucketBody> Buckets,
+        IReadOnlyList<AccessStatsTopCardBody> TopCards);
     public sealed record LoginRequest(string Username, string Password);
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
@@ -1128,6 +1143,9 @@ public sealed record RecordingCapacityDrive(
 
         // 模擬判定（§99）：唯讀查詢，用 POST 帶參數；已列入 WebRbac.ViewerPostPaths。
         api.MapPost("/access/evaluate", HandleAccessEvaluate);
+
+        // 門禁統計（§101，A11）：door_events 依日／時段彙總 ＋ top N 卡號。
+        api.MapGet("/access/stats", HandleAccessStats);
 
         api.MapGet("/detections", static (int? channelId, string? @class, float? minConfidence, DateTime? from, DateTime? to, int? limit, DetectionRepository detections) =>
         {
@@ -2486,6 +2504,54 @@ public sealed record RecordingCapacityDrive(
     /// 遠端開門（§85）：把門的位址換成 <c>&lt;06&gt;DOaa</c> 送給控制器，只有 <c>T&lt;06&gt;00</c> 才算成功。
     /// 每個結果都寫一筆稽核（成功與失敗都記，操作員才查得出「誰在什麼時候按了開門」）。
     /// </summary>
+    /// <summary>
+    /// 門禁統計（§101）：<c>door_events</c> 在 [from, to) 內依 <c>bucket=day|hour</c> 分桶，
+    /// 回總筆數、放行／拒絕數、各桶彙總與 top N 卡號。預設 from＝今天、to＝明天、bucket＝day、top＝5。
+    /// </summary>
+    private static async Task HandleAccessStats(
+        HttpContext context,
+        AccessStatsRepository stats,
+        DateTime? from,
+        DateTime? to,
+        string? bucket,
+        int? top)
+    {
+        var fromUtc = from ?? DateTime.UtcNow.Date;
+        var toUtc = to ?? DateTime.UtcNow.Date.AddDays(1);
+        if (fromUtc >= toUtc)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "from 必須早於 to" }, context.RequestAborted);
+            return;
+        }
+
+        var mode = string.IsNullOrWhiteSpace(bucket) ? "day" : bucket.Trim().ToLowerInvariant();
+        if (mode is not ("day" or "hour"))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "bucket 只能是 day 或 hour" }, context.RequestAborted);
+            return;
+        }
+
+        var topN = top ?? 5;
+        if (topN is < 0 or > 100)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "top 必須在 0–100 之間" }, context.RequestAborted);
+            return;
+        }
+
+        var result = stats.Query(fromUtc, toUtc, mode == "hour", topN);
+        var response = new AccessStatsResponse(
+            result.Total,
+            result.Granted,
+            result.Denied,
+            mode,
+            result.Buckets.Select(static b => new AccessStatsBucketBody(b.Key, b.Total, b.Granted, b.Denied)).ToList(),
+            result.TopCards.Select(static c => new AccessStatsTopCardBody(c.CardId, c.Total, c.Denied)).ToList());
+        await context.Response.WriteAsJsonAsync(response, context.RequestAborted);
+    }
+
     /// <summary>
     /// 模擬判定（§99）：把卡號、門、時間丟進 <c>AccessDecision</c>（含時段群組／假日／權限矩陣），
     /// 回傳放行與否與原因碼——給操作員在設定卡號／時段後「試算」用，不寫任何資料。
