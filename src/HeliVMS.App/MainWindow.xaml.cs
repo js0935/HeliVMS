@@ -1278,7 +1278,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _ioHost.EventInserted += (_, record) => RouteAlarm(record);
 
         // 門禁控制器輪詢（§86）：依 access_devices／access_doors 建立監看；沒有設定時等於沒做任何事。
-        _accessHost = new PongeeAccessHost(_store) { Log = OnIoRuleActionLog };
+        // 記錄解析器（§108）：access.record_parser=structured 時才注入 §106 的骨架解析器；預設 raw 維持舊行為。
+        var accessParser = AccessRecordParserSetting.IsStructured(
+            new SettingsRepository(_store).Get(AccessRecordParserSetting.Key))
+            ? new HeliVMS.Devices.Pongee.PongeeRecordParser()
+            : null;
+        _accessHost = new PongeeAccessHost(_store, recordParser: accessParser) { Log = OnIoRuleActionLog };
         _accessHost.RefreshAndStart();
 
         // 攝影機內建乾接點（ONVIF PullPoint）：與 Modbus 模組並存的另一條實體路徑。

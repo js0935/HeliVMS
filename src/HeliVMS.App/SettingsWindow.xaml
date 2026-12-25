@@ -2221,6 +2221,11 @@
                                         Content="" Click="OnAccessDeleteDeviceClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
                                         Style="{StaticResource Set.DangerButton}"/>
                             </StackPanel>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessParserLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessParserCombo" AutomationProperties.AutomationId="AccessParserCombo"
+                                          Width="220" Margin="6,0,0,0" SelectionChanged="OnAccessParserChanged"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

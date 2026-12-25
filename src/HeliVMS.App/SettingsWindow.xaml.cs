@@ -166,6 +166,7 @@ public partial class SettingsWindow : Window
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
     private readonly AccessDoorLinkRepository _accessLinks;
+    private bool _suppressAccessParser;
 
     /// <summary>
     /// 攝影機 DI 監視主機（規則鏈與事件訂閱）。在這一頁綁定／解除端子後要叫它重掃，
@@ -537,6 +538,7 @@ public partial class SettingsWindow : Window
         AccessDevicePortLabel.Text = Localizer.T("Settings.AccessPortLabel");
         AccessAddDeviceButton.Content = Localizer.T("Settings.AccessAddDevice");
         AccessDeleteDeviceButton.Content = Localizer.T("Settings.AccessDeleteDevice");
+        AccessParserLabel.Text = Localizer.T("Settings.AccessParserLabel");
         AccessDoorHeading.Text = Localizer.T("Settings.AccessDoorHeading");
         AccessColDoorDevice.Header = Localizer.T("Settings.AccessColDoorDevice");
         AccessColDoorAddress.Header = Localizer.T("Settings.AccessColDoorAddress");
@@ -2867,6 +2869,39 @@ public partial class SettingsWindow : Window
         AccessCardDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
         AccessCardDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
         ReloadAccessCardDoors();
+
+        _suppressAccessParser = true;
+        try
+        {
+            AccessParserCombo.ItemsSource = new[]
+            {
+                new AccessChoice(0, Localizer.T("Settings.AccessParserRaw")),
+                new AccessChoice(1, Localizer.T("Settings.AccessParserStructured")),
+            };
+            AccessParserCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+            AccessParserCombo.SelectedIndex = AccessRecordParserSetting.IsStructured(
+                _settings.Get(AccessRecordParserSetting.Key)) ? 1 : 0;
+        }
+        finally
+        {
+            _suppressAccessParser = false;
+        }
+    }
+
+    private void OnAccessParserChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressAccessParser)
+        {
+            return;
+        }
+
+        var structured = AccessParserCombo.SelectedIndex == 1;
+        _settings.Set(
+            AccessRecordParserSetting.Key,
+            structured ? AccessRecordParserSetting.Structured : AccessRecordParserSetting.Raw);
+        AccessStatusText.Text = structured
+            ? Localizer.T("Settings.AccessParserStructured")
+            : Localizer.T("Settings.AccessParserRaw");
     }
 
     private void ReloadAccessCardDoors()
