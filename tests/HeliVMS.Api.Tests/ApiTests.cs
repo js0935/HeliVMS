@@ -940,6 +940,47 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Audit_CardAndPermissionWriteAccessCategory()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("稽核門禁", "192.168.1.60");
+        var doorId = doors.Add(deviceId, 1, "稽核門");
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync("/api/access/cards", new ApiEndpoints.AccessCardRequest("00044444", "稽核卡"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var cardId = (await created.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        await client.PostAsync($"/api/access/cards/{cardId}/doors/{doorId}", null);
+        await client.DeleteAsync($"/api/access/cards/{cardId}/doors/{doorId}");
+        await client.DeleteAsync($"/api/access/cards/{cardId}");
+
+        var audit = Service<AuditLogRepository>();
+        var rows = audit.List(new AuditLogQuery { Category = AuditCategories.Access, TargetId = cardId, Limit = 50 });
+        Assert.Contains(rows, r => r.Action == "access.card.create");
+        Assert.Contains(rows, r => r.Action == "access.permission.allow" && r.Detail == $"door={doorId}");
+        Assert.Contains(rows, r => r.Action == "access.permission.revoke" && r.Detail == $"door={doorId}");
+        Assert.Contains(rows, r => r.Action == "access.card.delete");
+        Assert.All(rows, r => Assert.Equal(AuditCategories.Access, r.Category));
+    }
+
+    [Fact]
+    public async Task Access_Audit_HolidayWriteIsAudited()
+    {
+        using var client = Client();
+        var created = await client.PostAsJsonAsync("/api/access/holidays", new ApiEndpoints.AccessHolidayRequest("2027-01-02"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+        await client.DeleteAsync($"/api/access/holidays/{id}");
+
+        var audit = Service<AuditLogRepository>();
+        var rows = audit.List(new AuditLogQuery { Category = AuditCategories.Access, TargetId = id, Limit = 50 });
+        Assert.Contains(rows, r => r.Action == "access.holiday.create" && r.Detail == "2027-01-02");
+        Assert.Contains(rows, r => r.Action == "access.holiday.delete");
+    }
+
+    [Fact]
     public async Task Access_DoorOpen_UnknownDoorReturns404()
     {
         using var client = Client();
