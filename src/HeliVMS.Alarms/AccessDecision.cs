@@ -34,6 +34,9 @@ public enum AccessDenyReason
 
     /// <summary>重複讀卡間隔內的重刷。</summary>
     RepeatCard,
+
+    /// <summary>卡號↔門權限矩陣不允許（這張卡不在這道門的允許清單內）。</summary>
+    NotPermitted,
 }
 
 /// <summary>放行判定結果（§94）：<see cref="ReasonCode"/> 是寫進 <c>door_events.reason</c> 的穩定字串。</summary>
@@ -62,6 +65,7 @@ public static class AccessDecision
     public const string CodeTimezoneUnavailable = "timezone-unavailable";
     public const string CodeHoliday = "holiday";
     public const string CodeOutsideTimeWindow = "outside-time-window";
+    public const string CodeNotPermitted = "not-permitted";
 
     /// <summary>依門的比對設定判定這張卡在這個時刻是否放行。</summary>
     /// <param name="card">名冊裡的卡；比對卡號或有效日期時為 null 代表未知卡。</param>
@@ -70,15 +74,25 @@ public static class AccessDecision
     /// <param name="windows">門的時段群組攤平後的時段；比對時間區時必須有值。</param>
     /// <param name="holidays">假日集合（當地日期）；比對時間區時，假日整天不算在時段內。</param>
     /// <param name="utcOffset">當地時區相對 UTC 的偏移（預設 0＝以 UTC 判定）。</param>
+    /// <param name="cardDoorAllowed">
+    /// 卡號↔門權限矩陣的結果：<c>true</c>＝明確允許、<c>false</c>＝不允許（拒絕 <c>not-permitted</c>）、
+    /// <c>null</c>＝這張卡沒有權限資料（不套用矩陣）。
+    /// </param>
     public static AccessDecisionResult Evaluate(
         AccessCard? card,
         AccessDoor door,
         DateTime atUtc,
         IReadOnlyList<AccessTimeWindow>? windows = null,
         IReadOnlySet<DateOnly>? holidays = null,
-        TimeSpan? utcOffset = null)
+        TimeSpan? utcOffset = null,
+        bool? cardDoorAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(door);
+
+        if (cardDoorAllowed is false)
+        {
+            return new AccessDecisionResult(false, AccessDenyReason.NotPermitted, CodeNotPermitted);
+        }
 
         if (!door.CompareCard && !door.CompareValidity && !door.CompareTimezone)
         {
