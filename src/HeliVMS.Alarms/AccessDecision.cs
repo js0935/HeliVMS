@@ -28,6 +28,12 @@ public enum AccessDenyReason
 
     /// <summary>不在任何時段內。</summary>
     OutsideTimeWindow,
+
+    /// <summary>一進一出／反潛回：同一個範圍內連續同方向。</summary>
+    AntiPassback,
+
+    /// <summary>重複讀卡間隔內的重刷。</summary>
+    RepeatCard,
 }
 
 /// <summary>放行判定結果（§94）：<see cref="ReasonCode"/> 是寫進 <c>door_events.reason</c> 的穩定字串。</summary>
