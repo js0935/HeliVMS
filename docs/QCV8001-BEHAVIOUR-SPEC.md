@@ -2751,3 +2751,11 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 1. 實機抓一次 `<05>DOaa` 有資料的回應全文（§90）→ 直接對出欄位切法，不必再反編譯。
 2. 或把 `Acs.exe` 的 `0x54acc0`／`0x54b060` 整支函式用 capstone 反組譯（`modules/Acs.zip` 內），追 `Mid(resp,pos,8)` 的位移常數——這一步比 `TestComport.exe` 有機會，因為該函式已被 `resp_fail.txt` 證實是回應解析入口。
+
+### 89.5 補充：`Acs.zip` 內有 `0x54acc0` 的 Ghidra 反編譯（本輪已確認可用）
+
+- `modules/Acs.zip` 的 `functions.txt`（16 MB）含 `0x54acc0` 的 Ghidra 12.1.4 pseudocode，共 **3,902 行**（`range: 0x54acc0-0x54afd4`＋三段非連續區間）；`functions-index.csv` 也列有 `0x54acc0`／`0x54b060`／`0x54b8e0`。
+- 這份 pseudocode 被 VB6 的間接呼叫與 `DAT_006c00xx` 全域物件遮蔽（大量 `code *` 轉型與 stack 變數），無法在本次時間內可靠還原 `Mid(resp,pos,8)` 的位移常數；**不做猜測性改寫**。
+- 已確認的可行下一步（依成本排序）：
+  1. 實機抓一次 `<05>DOaa` 有資料的回應全文（§90，最快且無歧義）；
+  2. 針對 `functions.txt` 的 `0x54acc0` 區段做專門分析（追 `rtcMidCharVar` 的引數與字串常值），屬獨立的逆向工程回合。
