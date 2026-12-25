@@ -2948,3 +2948,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 結構版本收斂到 60 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV60` |
 
 突變驗證：拿掉跨午夜的「昨天」分支 → `跨午夜的時段在午夜後仍算在時段內` 紅；拿掉假日判定 → `比對時間區時假日的整天拒絕holiday` 紅（均已還原）。`Alarms.Tests` 488/488、`Storage.Tests` 1599/1599 綠。
+
+## 96. 一進一出與重複讀卡間隔（A6–A7，2026-12-26）
+
+### 96.1 事實
+
+- §94–§95 的 `AccessDecision` 已處理比對卡號／有效日期／時間區與假日；還缺 Pongee 的兩條常見門檻：
+  一進一出（反潛回，`Door.AntiPassBack`／`AnT`／`MultiController`）與重複讀卡間隔（`Door.RepeatCardTime`，預設 5 秒）。
+- 兩者都是「看上一筆狀態」的判定，做成純函式（狀態由呼叫端給）就能直接測，不必等卡號切法或資料庫。
+
+### 96.2 設計
+
+- `AccessAntiPassback`（Alarms，純函式）：
+  - `NormalizeDirection(text)`：大小寫不拘的 In／Out，其餘回 null。
+  - `Evaluate(enabled, lastDirection, requestedDirection, lastScope, currentScope, multiDoor)`：
+    未啟用／第一次刷（沒有上次方向）／方向不明 → 放行；
+    單門模式（`multiDoor=false`）且上一次的門與這次不同 → 放行；
+    上一次與這次同方向 → 拒絕 `anti-passback`；否則放行。
+- `AccessRepeatCardGate`（Alarms，純函式）：
+  - `Evaluate(enabled, interval, lastSeenUtc, nowUtc)`：未啟用／間隔 ≤ 0／第一次刷 → 放行；
+    `now - last < interval` → 拒絕 `repeat-card`；否則放行。
+- `AccessDenyReason` 新增 `AntiPassback`、`RepeatCard`（`ReasonCode` 分別為 `anti-passback`、`repeat-card`）。
+- 不在本節：接進 `PongeeDoorMonitor`（等卡號切法）、上次狀態的查詢（由 `door_events` 取同卡上一筆方向／時間）。
+
+### 96.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 未啟用／第一次刷／方向不明不擋 | `AccessGuardTests.沒有開啟一進一出時一律放行`、`第一次刷卡沒有上次紀錄時放行`、`方向不明時不擋` |
+| 同方向連刷拒絕、換方向放行 | `AccessGuardTests.上一次是In這次又要In時拒絕anti_passback`、`In之後Out放行` |
+| 單門只看同門、多門共用狀態 | `AccessGuardTests.單門模式下不同門的紀錄不算同一個範圍`、`多門模式下不同門共用同一份狀態` |
+| 重複讀卡：未啟用／第一次／間隔外放行，間隔內拒絕 | `AccessGuardTests.重複讀卡未啟用時不擋`、`第一次刷卡沒有上次時間時放行`、`間隔內重刷拒絕repeat_card`、`超過間隔後放行`、`間隔為零時不擋` |
+
+突變驗證：同方向判定改成放行 → 2 條紅；重複讀卡判定改成放行 → `間隔內重刷拒絕repeat_card` 紅（均已還原）。`Alarms.Tests` 500/500 綠。
