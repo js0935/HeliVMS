@@ -165,6 +165,7 @@ public partial class SettingsWindow : Window
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
+    private readonly AccessDoorLinkRepository _accessLinks;
 
     /// <summary>
     /// 攝影機 DI 監視主機（規則鏈與事件訂閱）。在這一頁綁定／解除端子後要叫它重掃，
@@ -288,6 +289,7 @@ public partial class SettingsWindow : Window
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
+        _accessLinks = new AccessDoorLinkRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -570,6 +572,16 @@ public partial class SettingsWindow : Window
         AccessColCardDoorMode.Header = Localizer.T("Settings.AccessColCardDoorMode");
         AccessCardDoorLabel.Text = Localizer.T("Settings.AccessCardDoorLabel");
         AccessDoorFreeAccessLabel.Text = Localizer.T("Settings.AccessDoorFreeAccessLabel");
+        AccessSubLinkButton.Content = Localizer.T("Settings.AccessSubLink");
+        AccessLinkHeading.Text = Localizer.T("Settings.AccessLinkHeading");
+        AccessColLinkSource.Header = Localizer.T("Settings.AccessColLinkSource");
+        AccessColLinkTarget.Header = Localizer.T("Settings.AccessColLinkTarget");
+        AccessColLinkMode.Header = Localizer.T("Settings.AccessColLinkMode");
+        AccessLinkSourceLabel.Text = Localizer.T("Settings.AccessColLinkSource");
+        AccessLinkTargetLabel.Text = Localizer.T("Settings.AccessColLinkTarget");
+        AccessLinkModeLabel.Text = Localizer.T("Settings.AccessColLinkMode");
+        AccessAddLinkButton.Content = Localizer.T("Settings.AccessAddLink");
+        AccessDeleteLinkButton.Content = Localizer.T("Settings.AccessDeleteLink");
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2678,6 +2690,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessCardDoorRow(string Door, string Mode);
 
+    private sealed record AccessLinkRow(long Id, string Source, string Target, string Mode);
+
     /// <summary>
     /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
     /// 切頁就重讀清單——在別頁改完設定回來看到的必須是現在的狀態。
@@ -2690,6 +2704,7 @@ public partial class SettingsWindow : Window
         AccessCardPanel.Visibility = page == 3 ? Visibility.Visible : Visibility.Collapsed;
         AccessTimePanel.Visibility = page == 4 ? Visibility.Visible : Visibility.Collapsed;
         AccessHolidayPanel.Visibility = page == 5 ? Visibility.Visible : Visibility.Collapsed;
+        AccessLinkPanel.Visibility = page == 6 ? Visibility.Visible : Visibility.Collapsed;
 
         var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
         var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
@@ -2699,6 +2714,7 @@ public partial class SettingsWindow : Window
         AccessSubCardButton.Background = page == 3 ? active : idle;
         AccessSubTimeButton.Background = page == 4 ? active : idle;
         AccessSubHolidayButton.Background = page == 5 ? active : idle;
+        AccessSubLinkButton.Background = page == 6 ? active : idle;
 
         ReloadAccessPage();
     }
@@ -2747,6 +2763,77 @@ public partial class SettingsWindow : Window
         ReloadAccessCardPage();
         ReloadAccessTimePage();
         ReloadAccessHolidayPage();
+        ReloadAccessLinkPage();
+    }
+
+    private void ReloadAccessLinkPage()
+    {
+        var doors = new List<AccessChoice>();
+        foreach (var device in _accessDevices.List())
+        {
+            foreach (var door in _accessDoors.ListByDevice(device.Id))
+            {
+                doors.Add(new AccessChoice(door.Id, $"{device.Name} / {door.Address:00} {door.Name}"));
+            }
+        }
+
+        AccessLinkSourceCombo.ItemsSource = doors;
+        AccessLinkSourceCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessLinkSourceCombo.SelectedValuePath = nameof(AccessChoice.Id);
+        AccessLinkTargetCombo.ItemsSource = doors.ToList();
+        AccessLinkTargetCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessLinkTargetCombo.SelectedValuePath = nameof(AccessChoice.Id);
+
+        var byId = doors.ToDictionary(d => d.Id, d => d.Label);
+        AccessLinkList.ItemsSource = _accessLinks.List()
+            .Select(l => new AccessLinkRow(
+                l.Id,
+                byId.TryGetValue(l.SourceDoorId, out var src) ? src : $"#{l.SourceDoorId}",
+                byId.TryGetValue(l.TargetDoorId, out var dst) ? dst : $"#{l.TargetDoorId}",
+                l.Mode))
+            .ToList();
+    }
+
+    private void OnAccessAddLinkClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessLinkSourceCombo.SelectedValue is not long sourceId || AccessLinkTargetCombo.SelectedValue is not long targetId)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        var mode = AccessLinkModeCombo.SelectedIndex == 1 ? "lock" : "unlock";
+        try
+        {
+            var linkId = _accessLinks.Add(sourceId, targetId, mode);
+            _accessAudit.Record(null, "access.doorlink.create", AuditCategories.Access, "access_door_link", linkId, $"src={sourceId} dst={targetId} mode={mode}");
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            ReloadAccessLinkPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteLinkClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessLinkList.SelectedItem is not AccessLinkRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            _accessLinks.Delete(row.Id);
+            _accessAudit.Record(null, "access.doorlink.delete", AuditCategories.Access, "access_door_link", row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessLinkPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
     }
 
     private void ReloadAccessCardPage()

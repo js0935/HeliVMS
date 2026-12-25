@@ -2185,6 +2185,9 @@
                     <Button x:Name="AccessSubHolidayButton" AutomationProperties.AutomationId="AccessSubHolidayButton"
                             Content="" Tag="5" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
                             Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubLinkButton" AutomationProperties.AutomationId="AccessSubLinkButton"
+                            Content="" Tag="6" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessDevicePanel">
@@ -2406,6 +2409,43 @@
                                         Content="" Click="OnAccessAddSegmentClicked" Width="130" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
                             </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessLinkPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessLinkHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessLinkList" AutomationProperties.AutomationId="AccessLinkList"
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColLinkSource" Header="" Width="200" DisplayMemberBinding="{Binding Source}"/>
+                                        <GridViewColumn x:Name="AccessColLinkTarget" Header="" Width="200" DisplayMemberBinding="{Binding Target}"/>
+                                        <GridViewColumn x:Name="AccessColLinkMode" Header="" Width="90" DisplayMemberBinding="{Binding Mode}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessLinkSourceLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessLinkSourceCombo" AutomationProperties.AutomationId="AccessLinkSourceCombo" Width="180" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessLinkTargetLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessLinkTargetCombo" AutomationProperties.AutomationId="AccessLinkTargetCombo" Width="180" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessLinkModeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessLinkModeCombo" AutomationProperties.AutomationId="AccessLinkModeCombo" Width="90" Margin="6,0,0,0" SelectedIndex="0">
+                                    <ComboBoxItem Content="unlock"/>
+                                    <ComboBoxItem Content="lock"/>
+                                </ComboBox>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="AccessAddLinkButton" AutomationProperties.AutomationId="AccessAddLinkButton"
+                                        Content="" Click="OnAccessAddLinkClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteLinkButton" AutomationProperties.AutomationId="AccessDeleteLinkButton"
+                                        Content="" Click="OnAccessDeleteLinkClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

@@ -112,6 +112,12 @@ public static class ApiEndpoints
     /// <summary>門禁統計的卡號排行（§101）。</summary>
     public sealed record AccessStatsTopCardBody(string CardId, int Total, int Denied);
 
+    /// <summary>門連鎖／聯動（§103）。</summary>
+    public sealed record AccessDoorLinkBody(long Id, long SourceDoorId, long TargetDoorId, string Mode, bool Enabled);
+
+    /// <summary>新增門連動（§103）：mode 省略＝unlock。</summary>
+    public sealed record AccessDoorLinkRequest(long SourceDoorId, long TargetDoorId, string? Mode = null);
+
     /// <summary>門禁統計結果（§101）。</summary>
     public sealed record AccessStatsResponse(
         int Total,
@@ -1146,6 +1152,35 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁統計（§101，A11）：door_events 依日／時段彙總 ＋ top N 卡號。
         api.MapGet("/access/stats", HandleAccessStats);
+
+        // 門連鎖／聯動（§103，A8）：來源門事件 → 對目標門下 lock／unlock。
+        api.MapGet("/access/door-links", static (AccessDoorLinkRepository links) =>
+            Results.Ok(links.List().Select(static l => new AccessDoorLinkBody(l.Id, l.SourceDoorId, l.TargetDoorId, l.Mode, l.Enabled))));
+
+        api.MapPost("/access/door-links", static (AccessDoorLinkRequest body, AccessDoorLinkRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = links.Add(body.SourceDoorId, body.TargetDoorId, body.Mode ?? "unlock");
+                audit.Record(ActorOf(context), "access.doorlink.create", AuditCategories.Access, "access_door_link", id, $"src={body.SourceDoorId} dst={body.TargetDoorId} mode={body.Mode ?? "unlock"}");
+                return Results.Created($"/api/access/door-links/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (SqliteException)
+            {
+                return Results.Conflict(new { error = "這組連動已存在" });
+            }
+        });
+
+        api.MapDelete("/access/door-links/{id:long}", static (long id, AccessDoorLinkRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            links.Delete(id);
+            audit.Record(ActorOf(context), "access.doorlink.delete", AuditCategories.Access, "access_door_link", id);
+            return Results.Ok();
+        });
 
         api.MapGet("/detections", static (int? channelId, string? @class, float? minConfidence, DateTime? from, DateTime? to, int? limit, DetectionRepository detections) =>
         {
