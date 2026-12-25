@@ -2857,3 +2857,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 釋放後再呼叫丟 `ObjectDisposedException`、重複釋放不丟例外 | `PongeeTcpTransportTests.釋放後再呼叫會丟ObjectDisposedException且重複釋放不丟例外` |
 
 突變驗證：把 `_gate.Dispose()` 加回 `PongeeDoorMonitor.Dispose` → 第 1 條紅；拿掉 `_transport.Dispose()` → 第 2 條紅（均已還原）。`Alarms.Tests` 473/473、`Devices.Tests` 327/327、`App.Tests`（排除 `SolutionCoverageTests`）1094/1094 綠。
+
+## 93. 門禁 `<05>DOaa` 封包解碼待辦與操作單（2026-12-26）
+
+### 93.1 事實
+
+- 門禁線只剩「刷卡記錄欄位切法」未解（§89、§89.6）；`PongeeRawRecordParser` 目前只保留 raw。
+- 已確認：前 7 個字元是前置段、第 8 個字元起是資料段；資料段內有 `"695"`／`"85"`／`"372"` 標記與 `L`/`M`/`N`/`P` 型別碼；狀態字元只有 `04`／`06` 已確認。
+- 沒有這份單子，現場不知道要抓哪幾種樣本、抓回來怎麼比對，容易只抓到一筆而無法分辨欄位。
+
+### 93.2 設計
+
+- 新增 `docs/PONGEE-DECODE-PLAYBOOK.md`：目的（三個問題）、已知事實表、前置、5 分鐘抓包步驟、6 種樣本需求矩陣（同卡不同時／不同卡／不同門／未登錄卡／開門回應／無資料）、解碼流程（切前置段→找變動欄位→找標記→寫解析器→離線重解）、待辦 D1–D6、不做清單、完成判準。
+- `docs/REMAINING-WORK.md` §3 的說明加一行指向該單（D-13 第 7 步的展開）。
+
+### 93.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 現場有一份可照著抓與解的單子 | `docs/PONGEE-DECODE-PLAYBOOK.md` |
+| 剩餘工作表指向它 | `docs/REMAINING-WORK.md` §3 |
+
+純文件修改，行為碼與測試不變。

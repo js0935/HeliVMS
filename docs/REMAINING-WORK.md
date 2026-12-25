@@ -55,6 +55,7 @@
 - **2026-12-26 門禁實機驗收操作單（D-13，§91）**：`docs/FIELD-VERIFICATION-CHECKLISTS.md` 新增 §16 D-13 門禁（Pongee）——9 步操作單（設定中心新增控制器／門、測試開門、刷卡進 `door_events`、DO 橋接、`<05>DOaa` 有資料回應全文與失敗狀態字元、重啟後輪詢自動恢復）＋失敗要抓的清單；原收案規則順延為 §17；`REMAINING-WORK.md` §3 新增第 15 列。純文件。
 - **2026-12-26 門禁 §81–§90 後全量回歸（不需硬體）**：`python scripts/test-each.py`（Release，11 個 slnx 測試專案；`HeliVMS.ExportVerify.Tests`／`HeliVMS.LicenseProducer.Tests` 為空目錄、不在 slnx）——`Alarms.Tests` 471、`Api.Tests` 382、`App.Tests` 1097（1094 過＋`SolutionCoverageTests` 3 條中 1 條因本機未追蹤 `Tools/` 紅）、`Devices.Tests` 326、`Licensing.Tests` 69、`Media.Tests` 200、`Qctek.Tests` 434、`Recording.Tests` 529（首次跑 1 條紅是本機 `HELIVMS_FFMPEG` 指向完整路徑，清空後 529/529）、`Rtc.Tests` 169、`Shared.Tests` 759、`Storage.Tests` 1582；合計 6,018 條，除本機 `SolutionCoverageTests` 那 1 條外全綠。門禁 §81–§90 未影響其他模組。
 - **2026-12-26 門禁新程式碼審查（§92）**：修正 5 處——`PongeeDoorMonitor.Dispose`／`PongeeTcpTransport.Dispose` 不再處置 `SemaphoreSlim`（避免進行中輪詢／問答在 `Release()` 擲 `ObjectDisposedException`）；`PongeeDoorMonitor.Dispose` 釋放傳輸（避免 `RefreshAndStart` 漏 TCP 連線）；`EnsureConnectedAsync` 連線失敗時釋放 `TcpClient`；`SettingsWindow` 門禁頁刪除與測試開門補 try/catch（`async void` 例外不再冒到訊息迴圈）。新增 3 條測試並突變驗證（`Alarms.Tests` 473/473、`Devices.Tests` 327/327、`App.Tests` 1094/1094）。
+- **2026-12-26 門禁 `<05>DOaa` 封包解碼待辦與操作單（§93）**：新增 `docs/PONGEE-DECODE-PLAYBOOK.md`——已知事實表（§89.6 的前 7 字元前置段／資料段、`695`/`85`/`372` 標記、`L`/`M`/`N`/`P` 型別碼）、5 分鐘抓包步驟、6 種樣本需求矩陣、解碼流程、待辦 D1–D6（含離線重解 `door_events.raw`）與完成判準；`REMAINING-WORK.md` §3 指向該單。純文件。
 - **程式面可自主施工清單已清空（2026-12-23）**：§45～§62 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-12 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
 
@@ -96,7 +97,7 @@
 ## 3. 現場驗證／維運（寫完程式也不能收案）
 
 > 逐步操作單與「失敗時要抓什麼」：`docs/FIELD-VERIFICATION-CHECKLISTS.md`（2-2 管理員驗證、2-3 雙螢幕拼接、
-> 1-5 音軌實聽、D-1～D-4 目視、D-5～D-10 事件規則與 IO／PTZ／服務端事件錄影實機）。QCC 跳躍定格（0-1）另見 `docs/QCC-A1-REPRO-PLAYBOOK.md`。
+> 1-5 音軌實聽、D-1～D-4 目視、D-5～D-10 事件規則與 IO／PTZ／服務端事件錄影實機）。QCC 跳躍定格（0-1）另見 `docs/QCC-A1-REPRO-PLAYBOOK.md`；門禁 `<05>DOaa` 封包解碼另見 `docs/PONGEE-DECODE-PLAYBOOK.md`（D-13 第 7 步的展開）。
 
 | # | 項目 | 收案條件 |
 |---|---|---|
