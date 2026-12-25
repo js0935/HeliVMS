@@ -1,4 +1,4 @@
-namespace HeliVMS.Alarms;
+namespace HeliVMS.Storage;
 
 /// <summary>
 /// 重複讀卡間隔（§96）：同一張卡在間隔內重刷只算一次（Pongee 的 RepeatCardTime，預設 5 秒）。

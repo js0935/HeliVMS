@@ -1,6 +1,4 @@
-using HeliVMS.Storage;
-
-namespace HeliVMS.Alarms;
+namespace HeliVMS.Storage;
 
 /// <summary>放行判定的拒絕原因（§94／§95）。</summary>
 public enum AccessDenyReason

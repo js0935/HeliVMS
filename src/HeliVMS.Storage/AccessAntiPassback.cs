@@ -1,6 +1,4 @@
-using HeliVMS.Storage;
-
-namespace HeliVMS.Alarms;
+namespace HeliVMS.Storage;
 
 /// <summary>
 /// 一進一出／反潛回（§96）：同一張卡在同一個範圍內不能連續同方向——上一次是 In 就要先 Out 才能再 In。
