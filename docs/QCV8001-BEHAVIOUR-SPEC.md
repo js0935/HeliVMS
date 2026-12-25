@@ -3243,3 +3243,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 新鍵雙語齊備 | 同檔「ships both locales for the group, holiday and permission keys」 |
 
 `HeliVMS.Web` vitest **417/417**（12 檔）綠。
+
+## 106. 刷卡記錄解析骨架（2026-12-26）
+
+### 106.1 事實
+
+- §89.6 已由 `0x54acc0` 反組譯確認結構：前 7 個字元是前置段、第 8 個字元起是資料段（`Mid(resp, 8)`）；資料段內有 `695`／`85`／`372` 標記，標記後第 3 個字元是 1 字元型別碼，`L`／`M`／`N`／`P` 換算 `1000`／`10000`／`32000`／`8000`。
+- 卡號／時間／門號／放行與否的位移仍未確認（`PONGEE-DECODE-PLAYBOOK.md` D1–D4）；`PongeeRawRecordParser` 目前只保留 raw。
+
+### 106.2 設計
+
+- `PongeeRecord`（Devices）擴充可選欄位：`Prefix`／`Payload`／`Marker`／`TypeCode`／`CapacityCode`／`RawHex`（既有建構子相容）。
+- 新增 `PongeeRecordParser : IPongeeRecordParser`（**骨架**，尚未接進 `PongeeDoorMonitor`）：
+  - 空字串 → `empty`；`T` ＋控制字元開頭（`T<04>00`／`T<06>00` 等回應框）→ `frame:0xNN`；長度 ≤ 7 → `too-short`；
+  - 長度 > 7 → 切出 `Prefix`（前 7 字元）與 `Payload`（第 8 字元起）；
+  - 在整串找 `695`／`372`／`85` 標記（取最早出現，同位置取較長者）；標記後第 3 個字元為 `TypeCode`，`CapacityOf` 換算數值（未知型別碼回 `null`）；
+  - 找不到標記 → `no-marker`；有標記但缺型別碼 → `marker-only`；兩者都解出 → `ok`；
+  - `Parsed` 一律 `false`（卡號／方向／放行未確認，不猜測）；`CardId` 暫用原始字串、`Direction` 空字串、`Granted` false；`RawHex` 為原始位元組的空白分隔十六進位。
+  - TODO 註記：卡號／時間／門號／放行與否待 D1–D4 實機封包確認；`CapacityCode` 的語意（容量或機型）待確認。
+
+### 106.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 空字串／T 回應框／長度不足不算記錄 | `PongeeRecordParserTests.空字串會回empty且保留原始字串`、`無資料回應T04不算刷卡記錄`、`開門成功回應T06不算刷卡記錄`、`長度不足七字元不算記錄` |
+| 前 7 字元與資料段切得出來 | `PongeeRecordParserTests.八個字元以上會切出前七字元與資料段` |
+| 三種標記與四種型別碼對應正確 | `PongeeRecordParserTests.標記85與372都能辨識`、`型別碼M_N_P分別換算10000_32000_8000`、`同時出現多個標記時取最早出現的那個` |
+| 找不到標記／缺型別碼／未知型別碼各自回報 | `PongeeRecordParserTests.找不到標記時保留資料段但標為no_marker`、`有標記但缺型別碼時標為marker_only`、`未知型別碼不給數值但仍標為ok` |
+| 卡號／方向／放行不猜測、原始位元組保留 | `PongeeRecordParserTests.卡號方向與放行尚未確認時保持原樣不猜測`、`原始位元組以十六進位保留` |
+
+突變驗證：`PrefixLength` 7→6 → 3 條紅（已還原）。`Devices.Tests` 340/340、`Alarms.Tests` 505/505 綠。`PongeeRawRecordParser` 仍是 `PongeeDoorMonitor` 的預設（本節不改接線）。
