@@ -3008,3 +3008,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | XAML 無中文、鍵齊備（既有棘輪） | `WpfI18nContractTests`、`SettingsIoModuleContractTests` |
 
 `HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1095/1095 綠；`Alarms.Tests` 500/500、`Storage.Tests` 1599/1599。
+
+## 98. 卡號↔門權限矩陣（A9，2026-12-26）
+
+### 98.1 事實
+
+- §94–§97 已有卡號名冊、門的比對設定、時段／假日、一進一出／重複讀卡與三子頁 UI，但**沒有「這張卡可以過哪些門」的權限矩陣**（Pongee 的 `Person`：`ID`↔`DoorNo`↔`Mode`）。
+- 沒有矩陣時，只要卡號在名冊上（且比對卡號開啟），任何一道門都放行。
+
+### 98.2 設計
+
+- `SqliteStore` **v61**：新增 `access_card_doors(id, card_id → access_cards CASCADE, door_id → access_doors CASCADE, mode 'allow'|'deny', UNIQUE(card_id, door_id))` 與 `idx_access_card_doors_card`。
+- `AccessPermissionRepository`（Storage）：`Set(cardId, doorId, allowed)`（UPSERT）、`Revoke`、`ListByCard`、`AllowedDoorIds`、`HasAny`、`CanPass(cardId, doorId)`：
+  - 這張卡沒有任何權限資料 → `null`（不套用矩陣，沿用其他規則）；
+  - 有資料且這道門是 `allow` → `true`；
+  - 有資料但不是這道門的 `allow`（含明確 `deny`）→ `false`。
+- `AccessDecision.Evaluate` 新增可選參數 `cardDoorAllowed`：`false` → 拒絕 `not-permitted`（最先檢查，連「全部不比對」也會擋）；`true`／`null` → 照原有規則判定。`AccessDenyReason` 新增 `NotPermitted`。
+- 設定中心「門禁」→「卡號」子頁：新增門權限清單（門／權限）、門下拉、`允許此門`／`撤銷此門` 按鈕；選取卡號時（`SelectionChanged`）重讀該卡的權限；`I18n` 三語各 5 鍵。
+
+### 98.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 沒有資料不套用、allow 才放行、其他（含 deny）拒絕 | `AccessPermissionRepositoryTests.沒有權限資料時CanPass回null`、`允許的門CanPass回true`、`只有允許其他門時這道門CanPass回false`、`明確拒絕的門CanPass回false` |
+| 重複設定覆寫、撤銷回無資料、刪卡連帶清權限 | `AccessPermissionRepositoryTests.同一張卡同一道門重複設定會覆寫`、`撤銷後回到沒有權限資料`、`刪除卡號會連帶清掉權限` |
+| 舊庫升級補表 | `AccessPermissionRepositoryTests.舊資料庫升級後補回權限表` |
+| 矩陣不允許時拒絕 `not-permitted`、允許或無資料照原規則 | `AccessDecisionTests.權限矩陣不允許時拒絕not_permitted`、`權限矩陣允許或沒有資料時照其他規則判定` |
+| 卡號頁有門權限清單與允許／撤銷接線 | `AccessSettingsContractTests.卡號頁有門的權限清單與允許撤銷接線` |
+| 結構版本收斂到 61 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV61` |
+
+突變驗證：拿掉 `cardDoorAllowed is false` 檢查 → `權限矩陣不允許時拒絕not_permitted` 紅；`CanPass` 改成恆 true → 3 條紅（均已還原）。`Alarms.Tests` 502/502、`Storage.Tests` 1607/1607、`App.Tests`（排除 `SolutionCoverageTests`）1096/1096 綠。
