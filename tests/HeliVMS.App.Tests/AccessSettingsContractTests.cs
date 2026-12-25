@@ -1,0 +1,80 @@
+using HeliVMS.Storage;
+
+namespace HeliVMS.App.Tests;
+
+/// <summary>
+/// §87 設定中心「門禁」頁：控制器／門／測試三個子頁的接線、切頁重讀、改完設定通知輪詢宿主，
+/// 以及三語字串齊備。缺任何一條，操作員就看不到自己剛加的控制器或按了沒反應。
+/// </summary>
+public sealed class AccessSettingsContractTests
+{
+    private const string Xaml = "src/HeliVMS.App/SettingsWindow.xaml";
+    private const string Code = "src/HeliVMS.App/SettingsWindow.xaml.cs";
+
+    private static readonly string[] Keys =
+    [
+        "Settings.NavAccess",
+        "Settings.AccessTitle",
+        "Settings.AccessDesc",
+        "Settings.AccessSubDevice",
+        "Settings.AccessSubDoor",
+        "Settings.AccessSubTest",
+        "Settings.AccessAddDevice",
+        "Settings.AccessAddDoor",
+        "Settings.AccessTestOpen",
+        "Settings.AccessTestIdle",
+        "Settings.AccessInvalid",
+    ];
+
+    [Fact]
+    public void 設定中心有門禁頁與三個子頁的接線()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"NavAccess\"", xaml);
+        Assert.Contains("x:Name=\"PageAccess\"", xaml);
+        Assert.Contains("x:Name=\"AccessDevicePanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessDoorPanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessTestPanel\"", xaml);
+        Assert.Contains("Click=\"OnAccessSubPageClicked\"", xaml);
+        Assert.Contains("Click=\"OnAccessTestOpenClicked\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("PageAccess.Visibility = visible == Localizer.T(\"Settings.NavAccess\")", code);
+        Assert.Contains("ShowAccessSubPage(0)", code);
+        var body = SourceContract.BodyOf(code, "ShowAccessSubPage");
+        Assert.Contains("AccessDevicePanel.Visibility", body);
+        Assert.Contains("AccessDoorPanel.Visibility", body);
+        Assert.Contains("AccessTestPanel.Visibility", body);
+    }
+
+    [Fact]
+    public void 門禁頁操作後會通知輪詢宿主重套設定()
+    {
+        var code = SourceContract.Read(Code);
+
+        foreach (var method in new[]
+                 {
+                     "OnAccessAddDeviceClicked",
+                     "OnAccessDeleteDeviceClicked",
+                     "OnAccessAddDoorClicked",
+                     "OnAccessDeleteDoorClicked",
+                 })
+        {
+            var body = SourceContract.BodyOf(code, method);
+            Assert.Contains("ReloadAccessPage()", body);
+            Assert.Contains("AccessHost?.RefreshAndStart()", body);
+        }
+    }
+
+    [Fact]
+    public void 門禁頁三語字串齊備()
+    {
+        foreach (var key in Keys)
+        {
+            foreach (var lang in I18n.Languages)
+            {
+                Assert.NotEqual(key, I18n.Get(lang, key));
+            }
+        }
+    }
+}
