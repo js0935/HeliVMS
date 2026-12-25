@@ -44,6 +44,30 @@ public class PongeeDoorMonitorTests : IDisposable
         }
     }
 
+    private sealed class BlockingTransport : IPongeeTransport
+    {
+        private readonly TaskCompletionSource<string> _reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string> ExchangeAsync(byte[] request, TimeSpan timeout, CancellationToken cancellationToken = default)
+            => _reply.Task;
+
+        public void Release(string line) => _reply.TrySetResult(line);
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class TrackingTransport : IPongeeTransport
+    {
+        public bool Disposed { get; private set; }
+
+        public Task<string> ExchangeAsync(byte[] request, TimeSpan timeout, CancellationToken cancellationToken = default)
+            => Task.FromResult("T\u000400");
+
+        public void Dispose() => Disposed = true;
+    }
+
     private sealed class FixedParser(PongeeRecord record) : IPongeeRecordParser
     {
         public PongeeRecord Parse(string raw) => record;
@@ -154,6 +178,31 @@ public class PongeeDoorMonitorTests : IDisposable
         Assert.Equal(0, inserted);
         Assert.Equal(new[] { "\u0005DO01" }, transport.Requests);
         Assert.Contains(logs, l => l.Contains("回應非刷卡記錄"));
+    }
+
+    [Fact]
+    public async Task 輪詢進行中呼叫Dispose不會讓輪詢擲例外()
+    {
+        var transport = new BlockingTransport();
+        var monitor = new PongeeDoorMonitor(Device(), [Door(1, 1)], transport, _events);
+        var polling = monitor.PollOnceAsync();
+        await Task.Delay(50);
+
+        monitor.Dispose();
+        transport.Release("T\u000400");
+
+        Assert.Equal(0, await polling);
+    }
+
+    [Fact]
+    public void Dispose會釋放傳輸()
+    {
+        var transport = new TrackingTransport();
+        var monitor = new PongeeDoorMonitor(Device(), [Door(1, 1)], transport, _events);
+
+        monitor.Dispose();
+
+        Assert.True(transport.Disposed);
     }
 
     [Fact]

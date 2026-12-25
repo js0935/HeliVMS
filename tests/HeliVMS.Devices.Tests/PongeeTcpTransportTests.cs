@@ -86,6 +86,18 @@ public class PongeeTcpTransportTests
     }
 
     [Fact]
+    public async Task 釋放後再呼叫會丟ObjectDisposedException且重複釋放不丟例外()
+    {
+        await using var server = new FakePongeeServer((_, stream, ct) => WriteAsync(stream, "T\u000400\r\n", ct));
+        var transport = new PongeeTcpTransport("127.0.0.1", server.Port);
+        transport.Dispose();
+        transport.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => transport.ExchangeAsync(PongeeFrame.ReadRequest(0), Timeout));
+    }
+
+    [Fact]
     public async Task 連續兩次問答不會把上一筆回應留給下一筆()
     {
         var calls = 0;
