@@ -1003,11 +1003,12 @@ public sealed record RecordingCapacityDrive(
                 c.ValidToUtc is { } t ? SqliteStore.Iso(t) : null,
                 c.Enabled))));
 
-        api.MapPost("/access/cards", static (AccessCardRequest body, AccessCardRepository cards) =>
+        api.MapPost("/access/cards", static (AccessCardRequest body, AccessCardRepository cards, AuditLogRepository audit, HttpContext context) =>
         {
             try
             {
                 var id = cards.Add(body.CardNo, body.Name ?? string.Empty, body.ValidFromUtc, body.ValidToUtc, body.Enabled);
+                audit.Record(ActorOf(context), "access.card.create", AuditCategories.Access, "access_card", id, body.CardNo);
                 return Results.Created($"/api/access/cards/{id}", new { id });
             }
             catch (ArgumentException ex)
@@ -1020,35 +1021,39 @@ public sealed record RecordingCapacityDrive(
             }
         });
 
-        api.MapDelete("/access/cards/{id:long}", static (long id, AccessCardRepository cards) =>
+        api.MapDelete("/access/cards/{id:long}", static (long id, AccessCardRepository cards, AuditLogRepository audit, HttpContext context) =>
         {
             cards.Delete(id);
+            audit.Record(ActorOf(context), "access.card.delete", AuditCategories.Access, "access_card", id);
             return Results.Ok();
         });
 
         api.MapGet("/access/cards/{id:long}/doors", static (long id, AccessPermissionRepository permissions) =>
             Results.Ok(permissions.ListByCard(id).Select(static p => new AccessCardDoorBody(p.DoorId, p.Mode))));
 
-        api.MapPost("/access/cards/{id:long}/doors/{doorId:long}", static (long id, long doorId, AccessPermissionRepository permissions) =>
+        api.MapPost("/access/cards/{id:long}/doors/{doorId:long}", static (long id, long doorId, AccessPermissionRepository permissions, AuditLogRepository audit, HttpContext context) =>
         {
             permissions.Set(id, doorId, allowed: true);
+            audit.Record(ActorOf(context), "access.permission.allow", AuditCategories.Access, "access_card", id, $"door={doorId}");
             return Results.Ok(new AccessCardDoorBody(doorId, "allow"));
         });
 
-        api.MapDelete("/access/cards/{id:long}/doors/{doorId:long}", static (long id, long doorId, AccessPermissionRepository permissions) =>
+        api.MapDelete("/access/cards/{id:long}/doors/{doorId:long}", static (long id, long doorId, AccessPermissionRepository permissions, AuditLogRepository audit, HttpContext context) =>
         {
             permissions.Revoke(id, doorId);
+            audit.Record(ActorOf(context), "access.permission.revoke", AuditCategories.Access, "access_card", id, $"door={doorId}");
             return Results.Ok();
         });
 
         api.MapGet("/access/time-groups", static (AccessTimeRepository time) =>
             Results.Ok(time.ListGroups().Select(g => new AccessTimeGroupBody(g.Id, g.Name, time.ListWindowsForGroup(g.Id).Count))));
 
-        api.MapPost("/access/time-groups", static (AccessNameRequest body, AccessTimeRepository time) =>
+        api.MapPost("/access/time-groups", static (AccessNameRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
             try
             {
                 var id = time.AddGroup(body.Name);
+                audit.Record(ActorOf(context), "access.timegroup.create", AuditCategories.Access, "access_time_group", id, body.Name);
                 return Results.Created($"/api/access/time-groups/{id}", new { id });
             }
             catch (ArgumentException ex)
@@ -1063,11 +1068,12 @@ public sealed record RecordingCapacityDrive(
                 z.Name,
                 time.ListSegments(z.Id).Select(static w => new AccessSegmentBody(w.DaysMask, w.StartMinute, w.EndMinute)).ToList()))));
 
-        api.MapPost("/access/timezones", static (AccessNameRequest body, AccessTimeRepository time) =>
+        api.MapPost("/access/timezones", static (AccessNameRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
             try
             {
                 var id = time.AddTimezone(body.Name);
+                audit.Record(ActorOf(context), "access.timezone.create", AuditCategories.Access, "access_timezone", id, body.Name);
                 return Results.Created($"/api/access/timezones/{id}", new { id });
             }
             catch (ArgumentException ex)
@@ -1076,12 +1082,13 @@ public sealed record RecordingCapacityDrive(
             }
         });
 
-        api.MapPut("/access/timezones/{id:long}/segments", static (long id, AccessSegmentsRequest body, AccessTimeRepository time) =>
+        api.MapPut("/access/timezones/{id:long}/segments", static (long id, AccessSegmentsRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
             try
             {
                 var windows = (body.Segments ?? []).Select(s => new AccessTimeWindow(s.DaysMask, s.StartMinute, s.EndMinute)).ToList();
                 time.SetSegments(id, windows);
+                audit.Record(ActorOf(context), "access.timezone.segments", AuditCategories.Access, "access_timezone", id, $"segments={windows.Count}");
                 return Results.Ok(new { count = windows.Count });
             }
             catch (ArgumentException ex)
@@ -1093,7 +1100,7 @@ public sealed record RecordingCapacityDrive(
         api.MapGet("/access/holidays", static (AccessTimeRepository time) =>
             Results.Ok(time.ListHolidays().Select(static h => new AccessHolidayBody(h.Id, h.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))));
 
-        api.MapPost("/access/holidays", static (AccessHolidayRequest body, AccessTimeRepository time) =>
+        api.MapPost("/access/holidays", static (AccessHolidayRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
             if (!DateOnly.TryParseExact(body.Day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
             {
@@ -1103,6 +1110,7 @@ public sealed record RecordingCapacityDrive(
             try
             {
                 var id = time.AddHoliday(day);
+                audit.Record(ActorOf(context), "access.holiday.create", AuditCategories.Access, "access_holiday", id, body.Day);
                 return Results.Created($"/api/access/holidays/{id}", new { id });
             }
             catch (SqliteException)
@@ -1111,9 +1119,10 @@ public sealed record RecordingCapacityDrive(
             }
         });
 
-        api.MapDelete("/access/holidays/{id:long}", static (long id, AccessTimeRepository time) =>
+        api.MapDelete("/access/holidays/{id:long}", static (long id, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
             time.DeleteHoliday(id);
+            audit.Record(ActorOf(context), "access.holiday.delete", AuditCategories.Access, "access_holiday", id);
             return Results.Ok();
         });
 
@@ -2510,6 +2519,10 @@ public sealed record RecordingCapacityDrive(
             context.RequestAborted);
     }
 
+    /// <summary>API 以單一金鑰授權，沒有個別使用者身分；稽核主體記來源位址（同 WHEP）。</summary>
+    private static string ActorOf(HttpContext context)
+        => context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+
     private static async Task HandleAccessDoorOpen(
         long id,
         HttpContext context,
@@ -2517,8 +2530,7 @@ public sealed record RecordingCapacityDrive(
         AuditLogRepository audit)
     {
         var result = await doors.OpenDoorAsync(id, context.RequestAborted);
-        var actor = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
-        audit.Record(actor, "access.door.open", "access", "access_door", id, $"{result.Outcome}: {result.Message}");
+        audit.Record(ActorOf(context), "access.door.open", AuditCategories.Access, "access_door", id, $"{result.Outcome}: {result.Message}");
 
         var body = new AccessDoorOpenResponse(result.Opened, result.Outcome.ToString(), result.Message);
         switch (result.Outcome)

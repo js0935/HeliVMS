@@ -22,6 +22,9 @@ public static class AuditCategories
     /// 沒有排程的頻道拉起來，兩者該走的處理完全不同，混在 config 裡就分不出來。
     /// </summary>
     public const string Recording = "recording";
+
+    /// <summary>門禁管理（§100）：卡號名冊／卡號↔門權限／時段／假日／遠端開門。</summary>
+    public const string Access = "access";
 }
 
 /// <summary>稽核日誌項目（M109，v40 `audit_log`）。</summary>
