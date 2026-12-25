@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 62;
+    private const int CurrentSchemaVersion = 63;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -364,6 +364,11 @@ public sealed class SqliteStore : IDisposable
         }
 
         if (version < 62)
+        {
+            EnsureAccessControlTables();
+        }
+
+        if (version < 63)
         {
             EnsureAccessControlTables();
         }
@@ -1254,6 +1259,15 @@ public sealed class SqliteStore : IDisposable
                 id      INTEGER PRIMARY KEY AUTOINCREMENT,
                 day     TEXT    NOT NULL UNIQUE
             );
+            CREATE TABLE IF NOT EXISTS access_door_links (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_door_id INTEGER NOT NULL REFERENCES access_doors(id) ON DELETE CASCADE,
+                target_door_id INTEGER NOT NULL REFERENCES access_doors(id) ON DELETE CASCADE,
+                mode           TEXT    NOT NULL DEFAULT 'unlock' CHECK (mode IN ('lock','unlock')),
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                UNIQUE (source_door_id, target_door_id, mode)
+            );
+            CREATE INDEX IF NOT EXISTS idx_access_door_links_source ON access_door_links(source_door_id);
             CREATE TABLE IF NOT EXISTS access_card_doors (
                 id      INTEGER PRIMARY KEY AUTOINCREMENT,
                 card_id INTEGER NOT NULL REFERENCES access_cards(id) ON DELETE CASCADE,
