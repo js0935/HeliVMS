@@ -3155,3 +3155,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 結構版本收斂到 62 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV62` |
 
 突變驗證：拿掉 `freeAccessWindows` 判定 → `不管制時段內一律放行並回free_access` 紅（已還原）。`Alarms.Tests` 505/505、`App.Tests` 1096/1096、`Api.Tests` 391/391 綠；`Storage.Tests` 1612/1613（唯一紅是既有 `MqttClientTests` 計時 flake，單跑 39/39 綠）。
+
+## 103. 門連鎖／聯動（A8，2026-12-26）
+
+### 103.1 事實
+
+- Pongee 的 `DoorConnect`（門聯動／互鎖）是「來源門發生事件時，對目標門下命令」；HeliVMS 沒有對應資料與解析。
+- §95 的時段群組、§98 的權限矩陣都是「同一道門」的設定，跨門的關聯完全沒有。
+
+### 103.2 設計
+
+- `SqliteStore` **v63**：新增 `access_door_links(id, source_door_id → access_doors CASCADE, target_door_id → access_doors CASCADE, mode 'lock'|'unlock', enabled, UNIQUE(source_door_id, target_door_id, mode))` 與 `idx_access_door_links_source`。
+- `AccessDoorLinkRepository`（Storage）：`Add`（來源≠目標、模式只收 `lock`／`unlock`、同組唯一由 UNIQUE 擋）、`Delete`、`List`、`ListBySource(sourceDoorId, onlyEnabled)`。
+- `AccessDoorLinkResolver.Resolve(links, sourceDoorId)`（純函式）：只回**啟用中**且來源門相符的連動，依 id 順序回 `AccessDoorLinkCommand(TargetDoorId, Mode)`；實際送命令等接上輪詢器再做。
+- `ApiEndpoints`：`GET /api/access/door-links`、`POST /api/access/door-links`（來源＝目標或模式錯 400、重複 409）、`DELETE /api/access/door-links/{id}`；建立／刪除寫稽核 `access.doorlink.create`／`access.doorlink.delete`；`WebApiHost` 註冊倉儲。
+- 設定中心「門禁」頁新增「聯動」子頁（`AccessSubLinkButton` Tag=6、`AccessLinkPanel`）：來源門／目標門／模式下拉＋新增／刪除＋連動清單；`I18n` 三語各 7 鍵。
+
+### 103.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 連動可新增／列出／刪除 | `AccessDoorLinkRepositoryTests.新增連動後可以列出並刪除` |
+| 來源≠目標、模式只收 lock／unlock、同組唯一 | `AccessDoorLinkRepositoryTests.來源門與目標門不能是同一道門`、`模式只能是lock或unlock`、`同一組來源目標模式不能重複` |
+| 只列啟用的來源連動 | `AccessDoorLinkRepositoryTests.停用的連動不會出現在只列啟用的查詢` |
+| 解析器只回來源門的啟用連動（決定性順序） | `AccessDoorLinkRepositoryTests.解析器只回來源門的啟用連動` |
+| 舊庫升級補表 | `AccessDoorLinkRepositoryTests.舊資料庫升級後補回連動表` |
+| API CRUD、400／409 與稽核 | `ApiTests.Access_DoorLinks_Crud` |
+| 聯動子頁與三語鍵 | `AccessSettingsContractTests` |
+| 結構版本收斂到 63 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV63` |
+
+突變驗證：解析器拿掉 `Enabled` 過濾 → `解析器只回來源門的啟用連動` 紅（已還原）。`Storage.Tests` 新增 7 條、`Api.Tests` 新增 1 條、`App.Tests` 1096/1096 綠。
