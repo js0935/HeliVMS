@@ -2143,6 +2143,7 @@ function wire() {
   $('access-perm-revoke').addEventListener('click', () => {
     void saveAccessPermission(false);
   });
+  $('access-decode-form').addEventListener('submit', decodeAccessPreview);
 
   $('export-form').addEventListener('submit', submitExport);
   $('export-refresh').addEventListener('click', () => {
@@ -2488,6 +2489,38 @@ async function saveAccessPermission(allow) {
     return;
   }
   msg.textContent = allow ? t('access.permSaved') : t('access.permRevoked');
+}
+
+async function decodeAccessPreview(event) {
+  event.preventDefault();
+  const msg = $('access-decode-msg');
+  const lines = $('access-decode-input').value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) {
+    msg.textContent = t('access.decodeEmpty');
+    return;
+  }
+  const resp = await apiRaw('/api/access/decode-preview', {
+    method: 'POST',
+    body: JSON.stringify({ raws: lines }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.decodeFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  const result = await resp.json();
+  const items = result.items ?? [];
+  $('access-decode-result').querySelector('tbody').innerHTML = items
+    .map((item) => `<tr><td>${esc(item.raw)}</td><td>${esc(item.prefix)}</td><td>${esc(item.payload)}</td><td>${esc(item.marker ?? '—')}</td><td>${esc(item.typeCode ?? '—')}</td><td>${esc(item.capacityCode ?? '—')}</td><td>${esc(item.reason)}</td><td>${esc(item.rawHex)}</td></tr>`)
+    .join('');
+  msg.textContent = t('access.decodeLoaded', { count: items.length });
 }
 
 async function refreshLicense() {

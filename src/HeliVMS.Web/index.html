@@ -329,6 +329,18 @@
         <button type="button" id="access-perm-revoke" data-i18n="access.permRevoke">撤銷</button>
         <span id="access-perm-msg" class="muted" aria-live="polite"></span>
       </form>
+
+      <h2 data-i18n="access.decodeTitle">解碼預覽</h2>
+      <p class="muted" data-i18n="access.decodeHint">每行一筆原始回應（貼上 Wireshark／序列埠抓到的字串）</p>
+      <form id="access-decode-form" class="row-form">
+        <textarea id="access-decode-input" rows="4" aria-label="Raw response lines" data-i18n-attr="aria-label:access.decodeTitle,placeholder:access.decodePlaceholder" placeholder="ABCDEFG695L"></textarea>
+        <button type="submit" data-i18n="access.decodeRun">解析</button>
+        <span id="access-decode-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-decode-result">
+        <thead><tr><th scope="col" data-i18n="access.colRaw">原始</th><th scope="col" data-i18n="access.colPrefix">前置段</th><th scope="col" data-i18n="access.colPayload">資料段</th><th scope="col" data-i18n="access.colMarker">標記</th><th scope="col" data-i18n="access.colType">型別碼</th><th scope="col" data-i18n="access.colCapacity">數值</th><th scope="col" data-i18n="access.colReason">原因</th><th scope="col" data-i18n="access.colHex">十六進位</th></tr></thead>
+        <tbody></tbody>
+      </table>
     </section>
 
     <section class="panel wide" id="panel-settings" data-panel="settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
