@@ -3273,3 +3273,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 卡號／方向／放行不猜測、原始位元組保留 | `PongeeRecordParserTests.卡號方向與放行尚未確認時保持原樣不猜測`、`原始位元組以十六進位保留` |
 
 突變驗證：`PrefixLength` 7→6 → 3 條紅（已還原）。`Devices.Tests` 340/340、`Alarms.Tests` 505/505 綠。`PongeeRawRecordParser` 仍是 `PongeeDoorMonitor` 的預設（本節不改接線）。
+
+## 107. 記錄解析器以選項接線（2026-12-26）
+
+### 107.1 事實
+
+- §106 的 `PongeeRecordParser`（骨架）已完成，但 `PongeeDoorMonitor` 預設仍用 `PongeeRawRecordParser`；`PongeeAccessHost` 建監看時沒有把解析器傳進去，所以宿主路徑完全無法選用新解析器。
+- `PongeeDoorMonitor` 的建構子本來就有 `IPongeeRecordParser? parser = null`（預設 `PongeeRawRecordParser`），只缺宿主層的選項與契約測試。
+
+### 107.2 設計
+
+- `PongeeAccessHost` 建構子新增可選參數 `IPongeeRecordParser? recordParser = null`，`RefreshAndStart` 建 `PongeeDoorMonitor` 時傳入 `parser: _recordParser`；未設定時仍是 `PongeeRawRecordParser`（**現有行為不變**）。
+- `PongeeAccessHost.GetMonitor(long deviceId)`（診斷／測試用）：取得某台控制器的監看器，沒有時回 `null`。
+- `MainWindow` 仍不傳解析器（等 D1–D4 實機封包確認欄位位移後再切換預設）。
+
+### 107.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 未注入時仍是 raw-only（`reason` 為 `unparsed`） | `PongeeDoorMonitorTests.輪詢讀到刷卡記錄會寫進door_events並保留原始字串`（既有） |
+| 注入 `PongeeRecordParser` 時 `reason` 為解析結果（`ok`） | `PongeeDoorMonitorTests.注入記錄解析器時reason會是解析結果` |
+| 注入解析器但找不到標記時 `reason` 為 `no-marker` | `PongeeDoorMonitorTests.注入記錄解析器但找不到標記時reason為no_marker` |
+| 宿主注入的解析器會傳給監看 | `PongeeAccessHostTests.宿主注入的記錄解析器會傳給監看` |
+
+突變驗證：拿掉 `PongeeAccessHost` 的 `parser: _recordParser` → `宿主注入的記錄解析器會傳給監看` 紅（已還原）。`Alarms.Tests` 508/508 綠。
