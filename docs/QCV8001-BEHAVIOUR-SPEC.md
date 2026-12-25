@@ -3405,4 +3405,4 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 陣列內 null 元素容忍 | `ApiTests.Access_DecodePreview_ToleratesNullElementInArray` |
 | 解碼前清掉舊結果 | `app.access.test.js`「clears stale preview rows before decoding」 |
 
-突變驗證：拿掉 `TrimEnd` → `結尾的換行會被去掉不影響切段` 紅（已還原）。`Devices.Tests` 343/343、`Api.Tests` 398/398、`HeliVMS.Web` vitest 421/421 綠。
+突變驗證：拿掉 `TrimEnd` → `結尾的換行會被去掉不影響切段` 紅（已還原）。本節共新增 6 條測試（Devices 3、Api 2、Web 1）。`Devices.Tests` 343/343、`Api.Tests` 398/398、`HeliVMS.Web` vitest 421/421 綠。
