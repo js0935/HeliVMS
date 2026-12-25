@@ -3127,3 +3127,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | API 端點聚合與參數驗證（bucket／區間 400） | `ApiTests.Access_Stats_AggregatesByDayAndValidatesParams` |
 
 突變驗證：把小時桶長度改成固定 10 → `依時分桶會用小時當鍵` 紅（已還原）。`Api.Tests` 390/390、`Storage.Tests` 1611/1612（唯一紅是既有 NTP 計時 flake，單跑 10/10 綠）綠。
+
+## 102. 門禁不管制時段（A10，2026-12-26）
+
+### 102.1 事實
+
+- Pongee 的 `Door.FreeaccessTZ` 是「門禁不管制時段」：時段內不刷卡也能通行（對應 `F4=3801` 的不管制概念，但這裡只做 HeliVMS 端的判定）。
+- §95 已有時段群組（`access_time_groups`＋`access_timezone_segments`）可重用；門目前只有 `time_group_id`（比對時間區用）。
+
+### 102.2 設計
+
+- `SqliteStore` **v62**：`access_doors` 加 `free_access_group_id`（`EnsureColumn`，NULL＝沒有不管制時段）；`AccessDoor` 記錄與倉儲同步擴充（可選參數）。
+- `AccessDecision.Evaluate` 新增可選參數 `freeAccessWindows`：非空且在時段內 → **一律放行**並回 `free-access`（優先於權限矩陣與其他比對）；不在時段內或沒設定 → 照原本規則。`AccessDecision.CodeFreeAccess = "free-access"`。
+- `POST /api/access/evaluate`：把門的 `FreeAccessGroupId` 對應的時段傳進 `freeAccessWindows`，模擬判定也吃不管制時段。
+- 設定中心「門禁」→「門」子頁：新增「不管制時段」下拉（`無` ＋時段群組清單），新增門時寫入 `free_access_group_id`；`I18n` 三語各 2 鍵。
+
+### 102.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 不管制時段內一律放行（即使未知卡／權限矩陣不允許）並回 `free-access` | `AccessDecisionTests.不管制時段內一律放行並回free_access` |
+| 不管制時段外照原本規則 | `AccessDecisionTests.不管制時段外照原本規則判定` |
+| 沒設定時不影響判定 | `AccessDecisionTests.沒有不管制時段時不影響判定` |
+| 門可存 free_access_group_id、舊庫補欄 | `AccessTimeRepositoryTests.門可以設定不管制時段群組`、`舊資料庫升級後補回時段表與門的時段群組欄` |
+| API 模擬判定吃不管制時段 | `ApiTests.Access_Evaluate_FreeAccessWindowAlwaysGrants` |
+| 門子頁有不管制時段下拉、三語鍵齊備 | `AccessSettingsContractTests` |
+| 結構版本收斂到 62 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV62` |
+
+突變驗證：拿掉 `freeAccessWindows` 判定 → `不管制時段內一律放行並回free_access` 紅（已還原）。`Alarms.Tests` 505/505、`App.Tests` 1096/1096、`Api.Tests` 391/391 綠；`Storage.Tests` 1612/1613（唯一紅是既有 `MqttClientTests` 計時 flake，單跑 39/39 綠）。
