@@ -4,7 +4,7 @@
         Title=""
         WindowStyle="None" ResizeMode="NoResize" WindowState="Maximized"
         Background="#0B1622" Foreground="White"
-        Loaded="OnLoaded" Closing="OnClosing"
+        Loaded="OnLoaded" Closing="OnClosing" Closed="OnClosed"
         AllowDrop="True" DragOver="OnPlaybackDragOver" Drop="OnPlaybackDrop"
         PreviewKeyDown="OnPreviewKeyDown">
 

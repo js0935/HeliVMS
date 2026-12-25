@@ -37,6 +37,9 @@ public partial class PlaybackWindow : Window
     /// </remarks>
     private readonly IPlaybackSource _source;
 
+    /// <summary>來源是否由這個視窗建立（<c>false</c>＝呼叫端注入，關窗不該替別人釋放）。</summary>
+    private readonly bool _ownsSource;
+
     /// <summary>開著的來源串流（<see cref="CreateSession"/> 開、<see cref="DisposeQuietly"/> 收）。</summary>
     private readonly ConcurrentDictionary<PlaybackSession, PlaybackStream> _openedStreams = new();
 
@@ -483,6 +486,7 @@ public partial class PlaybackWindow : Window
         // 對帳器不交給來源：LoadSegments 的 ReconcileSegments 需要 missing／unverified 的
         // 計數來說明提示列（「N 段錄影檔已不存在」與「磁碟未就緒」是兩件事），來源轉接器
         // 只回「可播的段」，不會把這兩個數字帶回來。
+        _ownsSource = playbackSource is null;
         _source = playbackSource ?? CreateDefaultSource(_segments, _store);
         _redactions = new RedactionRepository(_store);
         _bookmarkRepo = new BookmarkRepository(_store);
@@ -4789,9 +4793,13 @@ public partial class PlaybackWindow : Window
 
         _audioReceiver?.Dispose();
         _audioReceiver = null;
+    }
 
-        // 遠端回放來源持有 HttpClient；視窗關掉就釋放，避免每個回放視窗留下一組 socket。
-        if (_source is IDisposable disposable)
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        // 遠端回放來源持有 HttpClient；視窗真的關掉才釋放（Closing 可能被取消），
+        // 且只釋放自己建立的來源，注入的轉接器由呼叫端管理。
+        if (_ownsSource && _source is IDisposable disposable)
         {
             disposable.Dispose();
         }
