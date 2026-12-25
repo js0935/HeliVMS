@@ -2911,3 +2911,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 結構版本收斂到 59 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV59` |
 
 突變驗證：把「全部不比對」的判斷改掉 → `全部不比對時一律放行且原因為no_compare` 紅；拿掉 `valid_to < valid_from` 檢查 → `有效迄日早於起日會被拒絕` 紅（均已還原）。`Alarms.Tests` 481/481、`Storage.Tests` 1590/1590 綠。
+
+## 95. 門禁時段／時段群組與假日（A4–A5，2026-12-26）
+
+### 95.1 事實
+
+- §94 的 `AccessDecision` 在 `compare_timezone` 開啟時一律回 `timezone-unavailable`（fail-closed），因為沒有任何時段規則可查。
+- Pongee 對應：`TimeZone`（Time1..8／Week1..8，一個時區 8 段）、`TimeGroup`（群組）、`TGSetting`（群組×門）、`Holiday`（假日）。
+- 門的時段群組要能綁在 `access_doors` 上，判定時才知道要查哪一組時段。
+
+### 95.2 設計
+
+- `SqliteStore` **v60**：新增 `access_timezones`、`access_timezone_segments`（`seq` 1–8、`days_mask` 0–127、`start_minute` 0–1439、`end_minute` 0–1440、`UNIQUE(timezone_id, seq)`）、`access_time_groups`、`access_time_group_zones`（`UNIQUE(group_id, timezone_id)`）、`access_holidays`（`day` 唯一，`yyyy-MM-dd`）；`access_doors` 加 `time_group_id`（`EnsureColumn`，NULL＝未指定）。
+- `AccessTimeRepository`（Storage）：時區／時段（整批取代，最多 8 段、範圍驗證）／群組（加入、移除、攤平時段 `ListWindowsForGroup`）／假日（新增、刪除、`HolidaySet`）。
+- `AccessDoor` 記錄與倉儲加 `TimeGroupId`（可選參數，既有呼叫端不變）。
+- `AccessDecision.Evaluate` 新增可選參數 `windows`／`holidays`／`utcOffset`：
+  - `compare_timezone` 且沒有時段 → `timezone-unavailable`（fail-closed 不變）；
+  - 當地日期在假日集合 → `holiday`；
+  - 不在任何時段 → `outside-time-window`；
+  - `DaysMask` 位元 0=週一…6=週日；`EndMinute <= StartMinute` 視為跨午夜（今天 `[Start,24:00)` 或昨天 `[00:00,End)`），`EndMinute == StartMinute` 視為空時段。
+  - 當地時間 = `atUtc + utcOffset`（預設 0＝UTC 判定）。
+- 不在本節：時區規則與假日尚未接進 `PongeeDoorMonitor`（等卡號切法）、設定中心「門禁」頁的時段／假日子頁（UI 後續）。
+
+### 95.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 時段整批寫入與讀回、最多 8 段、範圍驗證 | `AccessTimeRepositoryTests.時區的時段可以整批寫入並讀回`、`一個時區最多八個時段`、`時段的星期或分鐘超出範圍會被拒絕` |
+| 群組攤平時段、重複加入只算一次 | `AccessTimeRepositoryTests.群組會把所屬時區的時段攤平`、`同一個時區重複加入群組只算一次` |
+| 假日唯一與集合 | `AccessTimeRepositoryTests.假日可以新增查詢與轉成集合`、`同一天不能重複設成假日` |
+| 門可綁時段群組、舊庫升級補表補欄 | `AccessTimeRepositoryTests.門可以綁定時段群組`、`舊資料庫升級後補回時段表與門的時段群組欄` |
+| 在時段內放行、時段外拒絕、非時段星期不匹配 | `AccessDecisionTests.比對時間區時在時段內放行`、`在時段外拒絕outside_time_window`、`非時段的星期不匹配` |
+| 跨午夜時段在午夜後仍算在時段內 | `AccessDecisionTests.跨午夜的時段在午夜後仍算在時段內` |
+| 假日整天拒絕、`utcOffset` 換算當地時間 | `AccessDecisionTests.比對時間區時假日的整天拒絕holiday`、`會用utcOffset換算當地時間` |
+| 沒綁時段群組 fail-closed | `AccessDecisionTests.比對時間區但門沒綁時段群組時拒絕timezone_unavailable` |
+| 結構版本收斂到 60 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV60` |
+
+突變驗證：拿掉跨午夜的「昨天」分支 → `跨午夜的時段在午夜後仍算在時段內` 紅；拿掉假日判定 → `比對時間區時假日的整天拒絕holiday` 紅（均已還原）。`Alarms.Tests` 488/488、`Storage.Tests` 1599/1599 綠。
