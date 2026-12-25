@@ -3297,3 +3297,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 宿主注入的解析器會傳給監看 | `PongeeAccessHostTests.宿主注入的記錄解析器會傳給監看` |
 
 突變驗證：拿掉 `PongeeAccessHost` 的 `parser: _recordParser` → `宿主注入的記錄解析器會傳給監看` 紅（已還原）。`Alarms.Tests` 508/508 綠。
+
+## 108. 刷卡記錄解析器設定（2026-12-26）
+
+### 108.1 事實
+
+- §107 已讓 `PongeeAccessHost` 可選注入 `IPongeeRecordParser`，但 `MainWindow` 沒有設定可選——實機封包到位後仍要改程式才能切換解析器。
+- 設定中心「門禁」頁也沒有任何解析器選項可讓操作員看到目前用哪一種。
+
+### 108.2 設計
+
+- `AccessRecordParserSetting`（Storage）：`Key = "access.record_parser"`、`Raw = "raw"`、`Structured = "structured"`；`Normalize` 只認 `structured`（大小寫不拘、去空白），其餘一律退回 `raw`（打錯字不能讓行為變）；`IsStructured` 包裝。
+- `MainWindow`：建立 `PongeeAccessHost` 時讀設定，`IsStructured` 為真才注入 `new PongeeRecordParser()`，否則傳 `null`（＝`PongeeRawRecordParser`，預設行為不變）；改設定後下次啟動生效。
+- 設定中心「門禁」→「控制器」子頁：新增「刷卡記錄解析」下拉（`只保留原始字串（預設）`／`結構化解析（實驗）`）；`ReloadAccessPage` 以 `_suppressAccessParser` 抑制回寫；`OnAccessParserChanged` 寫 `_settings.Set(AccessRecordParserSetting.Key, …)`；`I18n` 三語各 3 鍵。
+
+### 108.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 未設定／空字串／不認得的值都退回 `raw` | `AccessRecordParserSettingTests.未設定或空字串時預設為raw`、`不認得的值退回raw` |
+| `structured` 大小寫不拘 | `AccessRecordParserSettingTests.structured大小寫不拘都算structured` |
+| 門禁頁有解析器下拉且主視窗依設定注入 | `AccessSettingsContractTests.門禁頁有解析器下拉且主視窗依設定注入` |
+| 預設 raw 行為不變（宿主未注入 → `unparsed`） | `PongeeDoorMonitorTests.輪詢讀到刷卡記錄會寫進door_events並保留原始字串`（既有） |
+
+突變驗證：`Normalize` 改成恆回 `structured` → 2 條紅（已還原）。`App.Tests`（排除 `SolutionCoverageTests`）1097/1097、`Storage.Tests` 新增 3 條綠。
