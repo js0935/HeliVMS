@@ -74,6 +74,26 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('decodes pasted raw lines through the preview endpoint', () => {
+    expect(appSource).toMatch(/\$\('access-decode-form'\)\.addEventListener\('submit', decodeAccessPreview\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/decode-preview', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/access\.decodeEmpty/);
+    expect(appSource).toMatch(/access\.decodeFailed/);
+  });
+
+  it('escapes every decoded field when rendering the preview table', () => {
+    expect(appSource).toMatch(/<td>\$\{esc\(item\.raw\)\}<\/td>/);
+    expect(appSource).toMatch(/esc\(item\.rawHex\)/);
+    expect(appSource).toMatch(/esc\(item\.reason\)/);
+  });
+
+  it('ships both locales for the decode preview keys', () => {
+    for (const key of ['access.decodeTitle', 'access.decodeRun', 'access.decodeEmpty', 'access.decodeFailed', 'access.colHex']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
