@@ -161,6 +161,8 @@ public partial class SettingsWindow : Window
     private readonly IoMonitorHost? _ioHost;
     private readonly AccessDeviceRepository _accessDevices;
     private readonly AccessDoorRepository _accessDoors;
+    private readonly AccessCardRepository _accessCards;
+    private readonly AccessTimeRepository _accessTime;
 
     /// <summary>
     /// 攝影機 DI 監視主機（規則鏈與事件訂閱）。在這一頁綁定／解除端子後要叫它重掃，
@@ -280,6 +282,8 @@ public partial class SettingsWindow : Window
         _ioHost = ioHost;
         _accessDevices = new AccessDeviceRepository(store);
         _accessDoors = new AccessDoorRepository(store);
+        _accessCards = new AccessCardRepository(store);
+        _accessTime = new AccessTimeRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -543,6 +547,45 @@ public partial class SettingsWindow : Window
         AccessTestDoorLabel.Text = Localizer.T("Settings.AccessTestDoorLabel");
         AccessTestOpenButton.Content = Localizer.T("Settings.AccessTestOpen");
         AccessStatusText.Text = Localizer.T("Settings.AccessTestIdle");
+        AccessSubCardButton.Content = Localizer.T("Settings.AccessSubCard");
+        AccessSubTimeButton.Content = Localizer.T("Settings.AccessSubTime");
+        AccessSubHolidayButton.Content = Localizer.T("Settings.AccessSubHoliday");
+        AccessCardHeading.Text = Localizer.T("Settings.AccessCardHeading");
+        AccessColCardNo.Header = Localizer.T("Settings.AccessColCardNo");
+        AccessColCardName.Header = Localizer.T("Settings.AccessColCardName");
+        AccessColCardFrom.Header = Localizer.T("Settings.AccessColCardFrom");
+        AccessColCardTo.Header = Localizer.T("Settings.AccessColCardTo");
+        AccessColCardEnabled.Header = Localizer.T("Settings.AccessColEnabled");
+        AccessCardNoLabel.Text = Localizer.T("Settings.AccessColCardNo");
+        AccessCardNameLabel.Text = Localizer.T("Settings.AccessColCardName");
+        AccessCardFromLabel.Text = Localizer.T("Settings.AccessColCardFrom");
+        AccessCardToLabel.Text = Localizer.T("Settings.AccessColCardTo");
+        AccessAddCardButton.Content = Localizer.T("Settings.AccessAddCard");
+        AccessDeleteCardButton.Content = Localizer.T("Settings.AccessDeleteCard");
+        AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
+        AccessColGroupName.Header = Localizer.T("Settings.AccessColGroupName");
+        AccessColGroupZones.Header = Localizer.T("Settings.AccessColGroupZones");
+        AccessTimeGroupNameLabel.Text = Localizer.T("Settings.AccessTimeGroupNameLabel");
+        AccessAddTimeGroupButton.Content = Localizer.T("Settings.AccessAddTimeGroup");
+        AccessDeleteTimeGroupButton.Content = Localizer.T("Settings.AccessDeleteTimeGroup");
+        AccessColZoneName.Header = Localizer.T("Settings.AccessColZoneName");
+        AccessColZoneSegments.Header = Localizer.T("Settings.AccessColZoneSegments");
+        AccessTimezoneNameLabel.Text = Localizer.T("Settings.AccessTimezoneNameLabel");
+        AccessAddTimezoneButton.Content = Localizer.T("Settings.AccessAddTimezone");
+        AccessDeleteTimezoneButton.Content = Localizer.T("Settings.AccessDeleteTimezone");
+        AccessLinkZoneButton.Content = Localizer.T("Settings.AccessLinkZone");
+        AccessColSegmentDays.Header = Localizer.T("Settings.AccessColSegmentDays");
+        AccessColSegmentStart.Header = Localizer.T("Settings.AccessColSegmentStart");
+        AccessColSegmentEnd.Header = Localizer.T("Settings.AccessColSegmentEnd");
+        AccessSegmentDaysLabel.Text = Localizer.T("Settings.AccessSegmentDaysLabel");
+        AccessSegmentStartLabel.Text = Localizer.T("Settings.AccessSegmentStartLabel");
+        AccessSegmentEndLabel.Text = Localizer.T("Settings.AccessSegmentEndLabel");
+        AccessAddSegmentButton.Content = Localizer.T("Settings.AccessAddSegment");
+        AccessHolidayHeading.Text = Localizer.T("Settings.AccessHolidayHeading");
+        AccessColHolidayDay.Header = Localizer.T("Settings.AccessColHolidayDay");
+        AccessHolidayLabel.Text = Localizer.T("Settings.AccessHolidayLabel");
+        AccessAddHolidayButton.Content = Localizer.T("Settings.AccessAddHoliday");
+        AccessDeleteHolidayButton.Content = Localizer.T("Settings.AccessDeleteHoliday");
         NavMap.Content = Localizer.T("Settings.NavMap");
         NavUsers.Content = Localizer.T("Settings.NavUsers");
         NavBackup.Content = Localizer.T("Settings.NavBackup");
@@ -2613,6 +2656,16 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessChoice(long Id, string Label);
 
+    private sealed record AccessCardRow(long Id, string CardNo, string Name, string ValidFrom, string ValidTo, string Enabled);
+
+    private sealed record AccessTimeGroupRow(long Id, string Name, string Zones);
+
+    private sealed record AccessTimezoneRow(long Id, string Name, string Segments);
+
+    private sealed record AccessSegmentRow(string Days, string Start, string End);
+
+    private sealed record AccessHolidayRow(long Id, string Day);
+
     /// <summary>
     /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
     /// 切頁就重讀清單——在別頁改完設定回來看到的必須是現在的狀態。
@@ -2622,12 +2675,18 @@ public partial class SettingsWindow : Window
         AccessDevicePanel.Visibility = page == 0 ? Visibility.Visible : Visibility.Collapsed;
         AccessDoorPanel.Visibility = page == 1 ? Visibility.Visible : Visibility.Collapsed;
         AccessTestPanel.Visibility = page == 2 ? Visibility.Visible : Visibility.Collapsed;
+        AccessCardPanel.Visibility = page == 3 ? Visibility.Visible : Visibility.Collapsed;
+        AccessTimePanel.Visibility = page == 4 ? Visibility.Visible : Visibility.Collapsed;
+        AccessHolidayPanel.Visibility = page == 5 ? Visibility.Visible : Visibility.Collapsed;
 
         var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
         var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
         AccessSubDeviceButton.Background = page == 0 ? active : idle;
         AccessSubDoorButton.Background = page == 1 ? active : idle;
         AccessSubTestButton.Background = page == 2 ? active : idle;
+        AccessSubCardButton.Background = page == 3 ? active : idle;
+        AccessSubTimeButton.Background = page == 4 ? active : idle;
+        AccessSubHolidayButton.Background = page == 5 ? active : idle;
 
         ReloadAccessPage();
     }
@@ -2672,6 +2731,288 @@ public partial class SettingsWindow : Window
         AccessTestDoorCombo.ItemsSource = choices;
         AccessTestDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
         AccessTestDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
+
+        ReloadAccessCardPage();
+        ReloadAccessTimePage();
+        ReloadAccessHolidayPage();
+    }
+
+    private void ReloadAccessCardPage()
+    {
+        AccessCardList.ItemsSource = _accessCards.List()
+            .Select(c => new AccessCardRow(
+                c.Id,
+                c.CardNo,
+                c.Name,
+                c.ValidFromUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+                c.ValidToUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+                c.Enabled ? "✓" : "—"))
+            .ToList();
+    }
+
+    private void ReloadAccessTimePage()
+    {
+        var zones = _accessTime.ListTimezones();
+        AccessTimezoneList.ItemsSource = zones
+            .Select(z => new AccessTimezoneRow(z.Id, z.Name, _accessTime.ListSegments(z.Id).Count.ToString(CultureInfo.InvariantCulture)))
+            .ToList();
+
+        var groups = _accessTime.ListGroups();
+        AccessTimeGroupList.ItemsSource = groups
+            .Select(g =>
+            {
+                var zoneIds = _store.Query(
+                    "SELECT timezone_id FROM access_time_group_zones WHERE group_id = $g;",
+                    static r =>
+                    {
+                        var ids = new List<long>();
+                        while (r.Read())
+                        {
+                            ids.Add(r.GetInt64(0));
+                        }
+
+                        return ids;
+                    },
+                    cmd => cmd.Parameters.AddWithValue("$g", g.Id));
+                var names = zones.Where(z => zoneIds.Contains(z.Id)).Select(z => z.Name).ToList();
+                return new AccessTimeGroupRow(g.Id, g.Name, string.Join("、", names));
+            })
+            .ToList();
+
+        ReloadAccessSegments();
+    }
+
+    private void ReloadAccessSegments()
+    {
+        var windows = AccessTimezoneList.SelectedItem is AccessTimezoneRow zone
+            ? _accessTime.ListSegments(zone.Id)
+            : [];
+        AccessSegmentList.ItemsSource = windows
+            .Select(w => new AccessSegmentRow(
+                w.DaysMask.ToString(CultureInfo.InvariantCulture),
+                $"{w.StartMinute / 60:00}:{w.StartMinute % 60:00}",
+                $"{w.EndMinute / 60:00}:{w.EndMinute % 60:00}"))
+            .ToList();
+    }
+
+    private void ReloadAccessHolidayPage()
+    {
+        AccessHolidayList.ItemsSource = _accessTime.ListHolidays()
+            .Select(h => new AccessHolidayRow(h.Id, h.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+            .ToList();
+    }
+
+    private static bool TryParseMinutes(string? text, out int minutes)
+    {
+        minutes = 0;
+        var parts = (text ?? string.Empty).Trim().Split(':');
+        if (parts.Length != 2
+            || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var h)
+            || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var m)
+            || h < 0 || h > 24 || m < 0 || m > 59)
+        {
+            return false;
+        }
+
+        minutes = (h * 60) + m;
+        return minutes <= 1440;
+    }
+
+    private void OnAccessAddCardClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var from = string.IsNullOrWhiteSpace(AccessCardFromBox.Text)
+                ? (DateTime?)null
+                : DateTime.SpecifyKind(DateTime.ParseExact(AccessCardFromBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            var to = string.IsNullOrWhiteSpace(AccessCardToBox.Text)
+                ? (DateTime?)null
+                : DateTime.SpecifyKind(DateTime.ParseExact(AccessCardToBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            _accessCards.Add(AccessCardNoBox.Text, AccessCardNameBox.Text, from, to);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            AccessCardNoBox.Text = string.Empty;
+            AccessCardNameBox.Text = string.Empty;
+            AccessCardFromBox.Text = string.Empty;
+            AccessCardToBox.Text = string.Empty;
+            ReloadAccessCardPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteCardClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessCardList.SelectedItem is not AccessCardRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            _accessCards.Delete(row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessCardPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessAddTimeGroupClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _accessTime.AddGroup(AccessTimeGroupNameBox.Text);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            AccessTimeGroupNameBox.Text = string.Empty;
+            ReloadAccessTimePage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteTimeGroupClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessTimeGroupList.SelectedItem is not AccessTimeGroupRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            _accessTime.DeleteGroup(row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessTimePage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessAddTimezoneClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _accessTime.AddTimezone(AccessTimezoneNameBox.Text);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            AccessTimezoneNameBox.Text = string.Empty;
+            ReloadAccessTimePage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteTimezoneClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessTimezoneList.SelectedItem is not AccessTimezoneRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            _accessTime.DeleteTimezone(row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessTimePage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessLinkZoneClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessTimeGroupList.SelectedItem is not AccessTimeGroupRow group
+            || AccessTimezoneList.SelectedItem is not AccessTimezoneRow zone)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            _accessTime.AddZoneToGroup(group.Id, zone.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            ReloadAccessTimePage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessAddSegmentClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessTimezoneList.SelectedItem is not AccessTimezoneRow zone
+            || !int.TryParse(AccessSegmentDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
+            || !TryParseMinutes(AccessSegmentStartBox.Text, out var start)
+            || !TryParseMinutes(AccessSegmentEndBox.Text, out var end))
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            var windows = _accessTime.ListSegments(zone.Id).ToList();
+            windows.Add(new AccessTimeWindow(days, start, end));
+            _accessTime.SetSegments(zone.Id, windows);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            ReloadAccessTimePage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessAddHolidayClicked(object sender, RoutedEventArgs e)
+    {
+        if (!DateOnly.TryParseExact(AccessHolidayBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            _accessTime.AddHoliday(day);
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            AccessHolidayBox.Text = string.Empty;
+            ReloadAccessHolidayPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteHolidayClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessHolidayList.SelectedItem is not AccessHolidayRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            _accessTime.DeleteHoliday(row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessHolidayPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
     }
 
     private void OnAccessAddDeviceClicked(object sender, RoutedEventArgs e)

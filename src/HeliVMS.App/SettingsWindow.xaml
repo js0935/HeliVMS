@@ -2176,6 +2176,15 @@
                     <Button x:Name="AccessSubTestButton" AutomationProperties.AutomationId="AccessSubTestButton"
                             Content="" Tag="2" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
                             Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubCardButton" AutomationProperties.AutomationId="AccessSubCardButton"
+                            Content="" Tag="3" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubTimeButton" AutomationProperties.AutomationId="AccessSubTimeButton"
+                            Content="" Tag="4" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubHolidayButton" AutomationProperties.AutomationId="AccessSubHolidayButton"
+                            Content="" Tag="5" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessDevicePanel">
@@ -2267,6 +2276,140 @@
                             </WrapPanel>
                             <TextBlock x:Name="AccessStatusText" AutomationProperties.AutomationId="AccessStatusText" Text=""
                                        Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessCardPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessCardHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessCardList" AutomationProperties.AutomationId="AccessCardList"
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColCardNo" Header="" Width="140" DisplayMemberBinding="{Binding CardNo}"/>
+                                        <GridViewColumn x:Name="AccessColCardName" Header="" Width="140" DisplayMemberBinding="{Binding Name}"/>
+                                        <GridViewColumn x:Name="AccessColCardFrom" Header="" Width="140" DisplayMemberBinding="{Binding ValidFrom}"/>
+                                        <GridViewColumn x:Name="AccessColCardTo" Header="" Width="140" DisplayMemberBinding="{Binding ValidTo}"/>
+                                        <GridViewColumn x:Name="AccessColCardEnabled" Header="" Width="70" DisplayMemberBinding="{Binding Enabled}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessCardNoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessCardNoBox" AutomationProperties.AutomationId="AccessCardNoBox" Width="120" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessCardNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessCardNameBox" AutomationProperties.AutomationId="AccessCardNameBox" Width="120" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessCardFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessCardFromBox" AutomationProperties.AutomationId="AccessCardFromBox" Width="96" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessCardToLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessCardToBox" AutomationProperties.AutomationId="AccessCardToBox" Width="96" Margin="6,0,0,0"/>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="AccessAddCardButton" AutomationProperties.AutomationId="AccessAddCardButton"
+                                        Content="" Click="OnAccessAddCardClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteCardButton" AutomationProperties.AutomationId="AccessDeleteCardButton"
+                                        Content="" Click="OnAccessDeleteCardClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessTimePanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessTimeHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessTimeGroupList" AutomationProperties.AutomationId="AccessTimeGroupList"
+                                      SelectionMode="Single" Height="90" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColGroupName" Header="" Width="200" DisplayMemberBinding="{Binding Name}"/>
+                                        <GridViewColumn x:Name="AccessColGroupZones" Header="" Width="200" DisplayMemberBinding="{Binding Zones}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessTimeGroupNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessTimeGroupNameBox" AutomationProperties.AutomationId="AccessTimeGroupNameBox" Width="150" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessAddTimeGroupButton" AutomationProperties.AutomationId="AccessAddTimeGroupButton"
+                                        Content="" Click="OnAccessAddTimeGroupClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteTimeGroupButton" AutomationProperties.AutomationId="AccessDeleteTimeGroupButton"
+                                        Content="" Click="OnAccessDeleteTimeGroupClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </WrapPanel>
+                            <ListView x:Name="AccessTimezoneList" AutomationProperties.AutomationId="AccessTimezoneList"
+                                      SelectionMode="Single" Height="90" Margin="0,10,0,0" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColZoneName" Header="" Width="200" DisplayMemberBinding="{Binding Name}"/>
+                                        <GridViewColumn x:Name="AccessColZoneSegments" Header="" Width="100" DisplayMemberBinding="{Binding Segments}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessTimezoneNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessTimezoneNameBox" AutomationProperties.AutomationId="AccessTimezoneNameBox" Width="150" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessAddTimezoneButton" AutomationProperties.AutomationId="AccessAddTimezoneButton"
+                                        Content="" Click="OnAccessAddTimezoneClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteTimezoneButton" AutomationProperties.AutomationId="AccessDeleteTimezoneButton"
+                                        Content="" Click="OnAccessDeleteTimezoneClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                                <Button x:Name="AccessLinkZoneButton" AutomationProperties.AutomationId="AccessLinkZoneButton"
+                                        Content="" Click="OnAccessLinkZoneClicked" Width="170" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <ListView x:Name="AccessSegmentList" AutomationProperties.AutomationId="AccessSegmentList"
+                                      SelectionMode="Single" Height="90" Margin="0,10,0,0" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColSegmentDays" Header="" Width="80" DisplayMemberBinding="{Binding Days}"/>
+                                        <GridViewColumn x:Name="AccessColSegmentStart" Header="" Width="80" DisplayMemberBinding="{Binding Start}"/>
+                                        <GridViewColumn x:Name="AccessColSegmentEnd" Header="" Width="80" DisplayMemberBinding="{Binding End}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessSegmentDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessSegmentDaysBox" AutomationProperties.AutomationId="AccessSegmentDaysBox" Width="56" Margin="6,0,10,0" Text="31"/>
+                                <TextBlock x:Name="AccessSegmentStartLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessSegmentStartBox" AutomationProperties.AutomationId="AccessSegmentStartBox" Width="70" Margin="6,0,10,0" Text="08:00"/>
+                                <TextBlock x:Name="AccessSegmentEndLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessSegmentEndBox" AutomationProperties.AutomationId="AccessSegmentEndBox" Width="70" Margin="6,0,10,0" Text="18:00"/>
+                                <Button x:Name="AccessAddSegmentButton" AutomationProperties.AutomationId="AccessAddSegmentButton"
+                                        Content="" Click="OnAccessAddSegmentClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessHolidayPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessHolidayHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessHolidayList" AutomationProperties.AutomationId="AccessHolidayList"
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColHolidayDay" Header="" Width="160" DisplayMemberBinding="{Binding Day}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessHolidayLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessHolidayBox" AutomationProperties.AutomationId="AccessHolidayBox" Width="120" Margin="6,0,10,0" Text="2026-01-01"/>
+                                <Button x:Name="AccessAddHolidayButton" AutomationProperties.AutomationId="AccessAddHolidayButton"
+                                        Content="" Click="OnAccessAddHolidayClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteHolidayButton" AutomationProperties.AutomationId="AccessDeleteHolidayButton"
+                                        Content="" Click="OnAccessDeleteHolidayClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
