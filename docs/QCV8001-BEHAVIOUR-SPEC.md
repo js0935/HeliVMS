@@ -3038,3 +3038,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 結構版本收斂到 61 | `SqliteSchemaMigrationTests`、三支 `SchemaVersion_IsV61` |
 
 突變驗證：拿掉 `cardDoorAllowed is false` 檢查 → `權限矩陣不允許時拒絕not_permitted` 紅；`CanPass` 改成恆 true → 3 條紅（均已還原）。`Alarms.Tests` 502/502、`Storage.Tests` 1607/1607、`App.Tests`（排除 `SolutionCoverageTests`）1096/1096 綠。
+
+## 99. 門禁管理 API（/api/access/*，A12，2026-12-26）
+
+### 99.1 事實
+
+- §94–§98 的門禁資料層與判定都在 `HeliVMS.Storage`／`HeliVMS.Alarms`，只有「開門」有 HTTP 端點（`POST /api/access/doors/{id}/open`）；卡號、時段、假日、權限與判定只能從桌面設定中心操作。
+- `HeliVMS.WebApi` 不參考 `HeliVMS.Alarms`（會拉進 ONNX Runtime），所以判定函式若留在 Alarms 就無法被 API 使用。
+- `WebRbac` 對 POST 預設只允許 admin，唯讀查詢型 POST 必須逐條列進 `ViewerPostPaths`。
+
+### 99.2 設計
+
+- 把三個純函式（`AccessDecision`、`AccessAntiPassback`、`AccessRepeatCardGate`）由 `HeliVMS.Alarms` 移到 `HeliVMS.Storage`（命名空間改 `HeliVMS.Storage`）；它們只依賴 Storage 的記錄型別，移動後 WebApi 可直接用，不必新增專案參考。
+- `WebApiHost` 註冊 `AccessCardRepository`、`AccessTimeRepository`、`AccessPermissionRepository`。
+- `ApiEndpoints` 新增 `/api/access/*`：
+  - `GET /api/access/cards`、`POST /api/access/cards`（重複卡號回 409）、`DELETE /api/access/cards/{id}`；
+  - `GET /api/access/cards/{id}/doors`、`POST /api/access/cards/{id}/doors/{doorId}`（allow）、`DELETE …`（撤銷）；
+  - `GET/POST /api/access/time-groups`；
+  - `GET/POST /api/access/timezones`、`PUT /api/access/timezones/{id}/segments`（整批取代，超界回 400）；
+  - `GET/POST /api/access/holidays`（格式錯 400、重複 409）、`DELETE /api/access/holidays/{id}`；
+  - `POST /api/access/evaluate`：模擬判定（卡號可空、`atUtc` 可空、`utcOffsetMinutes` 可空）→ `{ granted, reason, reasonCode }`，不寫任何資料。
+- `WebRbac.ViewerPostPaths` 加入 `/api/access/evaluate`（唯讀查詢，viewer 也能試算）；其餘寫入端點維持 admin-only。
+
+### 99.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 卡號可新增／列出／刪除、重複卡號 409 | `ApiTests.Access_Cards_AddListDelete` |
+| 卡號↔門權限可允許／列出／撤銷 | `ApiTests.Access_CardDoorPermissions_SetAndRevoke` |
+| 時段群組／時區／時段／假日可操作，範圍外 400、重複假日 409、格式錯 400 | `ApiTests.Access_TimeGroups_Timezones_Holidays_Crud` |
+| 模擬判定：未知卡在比對門上回 `unknown-card` | `ApiTests.Access_Evaluate_UnknownCardOnCompareDoorIsDenied` |
+| 模擬判定：有權限的卡回 `ok` | `ApiTests.Access_Evaluate_KnownCardOnCompareDoorIsGranted` |
+
+`HeliVMS.Api.Tests` 387/387、`Alarms.Tests` 502/502、`Storage.Tests` 1607/1607 綠。
