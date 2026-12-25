@@ -1,0 +1,102 @@
+using System.Text;
+using HeliVMS.Devices.Pongee;
+using HeliVMS.Storage;
+
+namespace HeliVMS.Alarms.Tests;
+
+/// <summary>
+/// 門禁輪詢宿主（§86）：依 access_devices／access_doors 建立與停止監看；
+/// 沒設定時什麼都不做（不建立連線），停用的控制器／沒有門的控制器都不建立監看。
+/// </summary>
+public class PongeeAccessHostTests : IDisposable
+{
+    private sealed class StubTransport(string line) : IPongeeTransport
+    {
+        public List<string> Requests { get; } = [];
+
+        public Task<string> ExchangeAsync(byte[] request, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(Encoding.ASCII.GetString(request));
+            return Task.FromResult(line);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private readonly string _dbPath;
+    private readonly SqliteStore _store;
+    private readonly AccessDeviceRepository _devices;
+    private readonly AccessDoorRepository _doors;
+
+    public PongeeAccessHostTests()
+    {
+        _dbPath = Path.Combine(Path.GetTempPath(), $"helivms-access-host-{Guid.NewGuid():N}.db");
+        _store = new SqliteStore(_dbPath);
+        _store.Initialize();
+        _devices = new AccessDeviceRepository(_store);
+        _doors = new AccessDoorRepository(_store);
+    }
+
+    public void Dispose()
+    {
+        _store.Dispose();
+        File.Delete(_dbPath);
+    }
+
+    [Fact]
+    public void RefreshAndStart會為每台啟用控制器建立監看()
+    {
+        var first = _devices.Add("一樓門禁", "192.168.1.50");
+        _doors.Add(first, 1, "前門");
+        var second = _devices.Add("二樓門禁", "192.168.1.51");
+        _doors.Add(second, 2, "後門");
+        var disabled = _devices.Add("停用控制器", "192.168.1.52", enabled: false);
+        _doors.Add(disabled, 3, "側門");
+        using var host = new PongeeAccessHost(_store, (_, _) => new StubTransport("T\u000400"));
+
+        host.RefreshAndStart();
+
+        Assert.Equal(2, host.MonitorCount);
+    }
+
+    [Fact]
+    public void 控制器沒有啟用中的門時不會建立監看()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        _doors.Add(deviceId, 1, "前門", enabled: false);
+        using var host = new PongeeAccessHost(_store, (_, _) => new StubTransport("T\u000400"));
+
+        host.RefreshAndStart();
+
+        Assert.Equal(0, host.MonitorCount);
+    }
+
+    [Fact]
+    public void StopAll會停掉所有監看()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        _doors.Add(deviceId, 1, "前門");
+        using var host = new PongeeAccessHost(_store, (_, _) => new StubTransport("T\u000400"));
+        host.RefreshAndStart();
+
+        host.StopAll();
+
+        Assert.Equal(0, host.MonitorCount);
+    }
+
+    [Fact]
+    public async Task OpenDoorAsync會用同一組傳輸送出開門封包()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        var doorId = _doors.Add(deviceId, 12, "前門");
+        var transport = new StubTransport("T\u000612");
+        using var host = new PongeeAccessHost(_store, (_, _) => transport);
+
+        var result = await host.OpenDoorAsync(doorId);
+
+        Assert.True(result.Opened);
+        Assert.Equal(new[] { "\u0006DO12" }, transport.Requests);
+    }
+}

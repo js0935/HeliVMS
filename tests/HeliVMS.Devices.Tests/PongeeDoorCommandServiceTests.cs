@@ -40,7 +40,7 @@ public class PongeeDoorCommandServiceTests
         var service = new PongeeDoorCommandService(
             id => id == 7 ? Door(doorEnabled) : null,
             id => id == 3 ? Device(deviceEnabled) : null,
-            _ => transport);
+            (_, _) => transport);
         return (service, transport);
     }
 
@@ -95,7 +95,7 @@ public class PongeeDoorCommandServiceTests
         var service = new PongeeDoorCommandService(
             _ => Door(enabled: false),
             _ => Device(),
-            _ => throw new InvalidOperationException("停用的門不該建立傳輸"));
+            (_, _) => throw new InvalidOperationException("停用的門不該建立傳輸"));
 
         var result = await service.OpenDoorAsync(7);
 
@@ -109,7 +109,7 @@ public class PongeeDoorCommandServiceTests
         var service = new PongeeDoorCommandService(
             _ => Door(),
             _ => Device(enabled: false),
-            _ => throw new InvalidOperationException("停用的控制器不該建立傳輸"));
+            (_, _) => throw new InvalidOperationException("停用的控制器不該建立傳輸"));
 
         var result = await service.OpenDoorAsync(7);
 
