@@ -35,6 +35,9 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessAddSegment",
         "Settings.AccessHolidayHeading",
         "Settings.AccessAddHoliday",
+        "Settings.AccessCardDoorLabel",
+        "Settings.AccessCardAllowDoor",
+        "Settings.AccessCardRevokeDoor",
     ];
 
     [Fact]
@@ -76,6 +79,24 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("AccessCardPanel.Visibility", body);
         Assert.Contains("AccessTimePanel.Visibility", body);
         Assert.Contains("AccessHolidayPanel.Visibility", body);
+    }
+
+    [Fact]
+    public void 卡號頁有門的權限清單與允許撤銷接線()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessCardDoorList\"", xaml);
+        Assert.Contains("x:Name=\"AccessCardDoorCombo\"", xaml);
+        Assert.Contains("Click=\"OnAccessAllowDoorClicked\"", xaml);
+        Assert.Contains("Click=\"OnAccessRevokeDoorClicked\"", xaml);
+        Assert.Contains("SelectionChanged=\"OnAccessCardSelectionChanged\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        var allow = SourceContract.BodyOf(code, "OnAccessAllowDoorClicked");
+        Assert.Contains("_accessPermissions.Set(", allow);
+        Assert.Contains("ReloadAccessCardDoors()", allow);
+        var revoke = SourceContract.BodyOf(code, "OnAccessRevokeDoorClicked");
+        Assert.Contains("_accessPermissions.Revoke(", revoke);
     }
 
     [Fact]

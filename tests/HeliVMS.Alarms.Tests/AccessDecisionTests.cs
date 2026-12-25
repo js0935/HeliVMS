@@ -182,6 +182,27 @@ public class AccessDecisionTests
     }
 
     [Fact]
+    public void 權限矩陣不允許時拒絕not_permitted()
+    {
+        var result = AccessDecision.Evaluate(Card(), Door(compareCard: true), T(15), cardDoorAllowed: false);
+
+        Assert.False(result.Granted);
+        Assert.Equal(AccessDenyReason.NotPermitted, result.Reason);
+        Assert.Equal(AccessDecision.CodeNotPermitted, result.ReasonCode);
+    }
+
+    [Fact]
+    public void 權限矩陣允許或沒有資料時照其他規則判定()
+    {
+        var allowed = AccessDecision.Evaluate(Card(), Door(compareCard: true), T(15), cardDoorAllowed: true);
+        var noData = AccessDecision.Evaluate(Card(), Door(compareCard: true), T(15), cardDoorAllowed: null);
+
+        Assert.True(allowed.Granted);
+        Assert.Equal(AccessDecision.CodeGranted, allowed.ReasonCode);
+        Assert.True(noData.Granted);
+    }
+
+    [Fact]
     public void 開啟比對時間區但目前沒有規則時拒絕timezone_unavailable()
     {
         var result = AccessDecision.Evaluate(Card(), Door(compareCard: true, compareTimezone: true), T(15));
