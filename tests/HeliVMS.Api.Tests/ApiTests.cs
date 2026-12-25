@@ -1079,6 +1079,63 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DecodePreview_DecodesSyntheticRecord()
+    {
+        using var client = Client();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/access/decode-preview",
+            new ApiEndpoints.AccessDecodeRequest(Raw: "ABCDEFG695L"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessDecodeResponse>(response);
+        var item = Assert.Single(body.Items);
+        Assert.Equal("ABCDEFG", item.Prefix);
+        Assert.Equal("695L", item.Payload);
+        Assert.Equal("695", item.Marker);
+        Assert.Equal("L", item.TypeCode);
+        Assert.Equal(1000, item.CapacityCode);
+        Assert.Equal("ok", item.Reason);
+        Assert.Equal("41 42 43 44 45 46 47 36 39 35 4C", item.RawHex);
+        Assert.False(item.Parsed);
+    }
+
+    [Fact]
+    public async Task Access_DecodePreview_AcceptsArrayAndReportsReasons()
+    {
+        using var client = Client();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/access/decode-preview",
+            new ApiEndpoints.AccessDecodeRequest(Raws: ["T\u000400", "ABCDEFGXYZ", "ABC"]));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessDecodeResponse>(response);
+        Assert.Equal(3, body.Items.Count);
+        Assert.Equal("frame:0x04", body.Items[0].Reason);
+        Assert.Equal("no-marker", body.Items[1].Reason);
+        Assert.Equal("too-short", body.Items[2].Reason);
+    }
+
+    [Fact]
+    public async Task Access_DecodePreview_EmptyRequestReturns400()
+    {
+        using var client = Client();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/access/decode-preview",
+            new ApiEndpoints.AccessDecodeRequest());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public void Access_DecodePreview_IsViewerSafeMutation()
+    {
+        Assert.True(WebRbac.IsViewerSafeMutation("POST", "/api/access/decode-preview"));
+    }
+
+    [Fact]
     public async Task Access_DoorOpen_UnknownDoorReturns404()
     {
         using var client = Client();
