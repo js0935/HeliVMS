@@ -2696,3 +2696,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | XAML 不出現中文 | `SettingsIoModuleContractTests.IO頁可以直接選機型並覆寫DI與DO點數`（既有棘輪）、`WpfI18nContractTests` |
 
 突變驗證：移除 `OnAccessAddDeviceClicked` 的 `AccessHost?.RefreshAndStart()` → `門禁頁操作後會通知輪詢宿主重套設定` 紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1094/1094 綠。
+
+## 88. 門禁 DO 橋接（事實→設計→守門，2026-12-26）
+
+### 88.1 事實
+
+- 規則引擎（`IoRuleHost`／`IoRuleExecutor`）只看 `io_ports` 的輸出埠，經 `IIoOutputWriter` 落到硬體；`RoutingIoOutputWriter` 目前只有兩條路：`io_channel_id` 有值 → Modbus 線圈，否則 → 攝影機繼電器。
+- 門禁開門已有服務（§85）與宿主（§86），但規則中心沒有任何辦法把「刷卡放行／警報」接成開門。
+- `io_ports.terminal_token` 是既有的自由綁定欄（攝影機端子用），可以用來標記門禁綁定而不加新表。
+
+### 88.2 設計
+
+- `src/HeliVMS.Alarms/PongeeIoOutputWriter.cs`：綁定前綴 `access-door:{id}`（`TokenFor`／`TryParseDoorId`）；`WriteAsync(portId, logicalOn)` 檢查埠存在、是 DO、有門禁綁定；`logicalOn=false` 不送命令（開門是脈衝）；`logicalOn=true` 呼叫注入的開門委派，失敗或例外只寫 `LastError` 與 `onFailure`，不丟例外（輸出失敗不該打斷採樣迴圈）。
+- `RoutingIoOutputWriter`：新增可選的第四個參數 `accessWriter`；埠的 `terminal_token` 符合 `access-door:{id}` 且已注入時走門禁，否則照舊分 Modbus／攝影機。
+- `IoMonitorHost`：`SetCameraWriter` 改為存欄位並 `ApplyRouter()`；新增 `SetAccessWriter`；`ApplyRouter()` 建 `RoutingIoOutputWriter(_ports, camera ?? modbus, modbus, access)`。
+- `MainWindow`：在 `SetCameraWriter` 之後呼叫 `SetAccessWriter(new PongeeIoOutputWriter(new IoPortRepository(_store), (id, ct) => _accessHost!.OpenDoorAsync(id, ct), OnIoRuleActionLog))`。
+
+### 88.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 綁 `access-door:{id}` 的 DO 埠會開對應的門 | `PongeeIoOutputWriterTests.綁定access_door的DO埠會把開門命令送到對應的門` |
+| `logicalOn=false` 不重送開門 | `PongeeIoOutputWriterTests.logicalOn為false時不會送開門命令` |
+| 未綁定／開門失敗只記原因不丟例外 | `PongeeIoOutputWriterTests.沒有綁定門禁的埠會記下失敗原因而不是丟例外`、`開門失敗會記下原因` |
+| 路由把門禁埠送門禁寫入器而非 Modbus／攝影機 | `PongeeIoOutputWriterTests.路由會把門禁埠送到門禁寫入器而不是Modbus或攝影機` |
+
+突變驗證：移除路由器的門禁分支 → `路由會把門禁埠送到門禁寫入器而不是Modbus或攝影機` 紅（已還原）。`Alarms.Tests` 467/467、`App.Tests`（排除 `SolutionCoverageTests`）1094/1094 綠。
