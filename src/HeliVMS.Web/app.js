@@ -135,7 +135,11 @@ function showTab(name) {
   }
   // 設定值不隨輪詢重載：每 12 秒覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
   if (name === 'settings') void loadSettings();
-  if (name === 'access') void refreshAccessCards();
+  if (name === 'access') {
+    void refreshAccessCards();
+    void refreshAccessGroups();
+    void refreshAccessHolidays();
+  }
 }
 
 function bindTabs() {
@@ -2123,6 +2127,22 @@ function wire() {
   });
   $('access-eval-form').addEventListener('submit', evaluateAccess);
   $('access-stats-form').addEventListener('submit', loadAccessStats);
+  $('access-group-form').addEventListener('submit', addAccessGroup);
+  $('access-groups-refresh').addEventListener('click', () => {
+    void refreshAccessGroups();
+  });
+  $('access-holiday-form').addEventListener('submit', addAccessHoliday);
+  $('access-holidays').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-holiday-del]');
+    if (btn) deleteAccessHoliday(btn).catch(console.error);
+  });
+  $('access-perm-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    void saveAccessPermission(true);
+  });
+  $('access-perm-revoke').addEventListener('click', () => {
+    void saveAccessPermission(false);
+  });
 
   $('export-form').addEventListener('submit', submitExport);
   $('export-refresh').addEventListener('click', () => {
@@ -2358,6 +2378,116 @@ async function loadAccessStats(event) {
     .map((c) => `<tr><td>${esc(c.cardId)}</td><td>${esc(c.total)}</td><td>${esc(c.denied)}</td></tr>`)
     .join('');
   msg.textContent = t('access.statsLoaded', { total: stats.total, granted: stats.granted, denied: stats.denied });
+}
+
+async function refreshAccessGroups() {
+  const msg = $('access-group-msg');
+  const resp = await apiRaw('/api/access/time-groups').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  const groups = await resp.json();
+  $('access-groups').querySelector('tbody').innerHTML = groups
+    .map((g) => `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(g.windows)}</td></tr>`)
+    .join('');
+  msg.textContent = t('access.groupsLoaded', { count: groups.length });
+}
+
+async function addAccessGroup(event) {
+  event.preventDefault();
+  const msg = $('access-group-msg');
+  const name = $('access-group-name').value.trim();
+  if (!name) {
+    msg.textContent = t('access.needGroupName');
+    return;
+  }
+  const resp = await apiRaw('/api/access/time-groups', { method: 'POST', body: JSON.stringify({ name }) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  $('access-group-name').value = '';
+  await refreshAccessGroups();
+  $('access-group-msg').textContent = t('access.groupAdded');
+}
+
+async function refreshAccessHolidays() {
+  const msg = $('access-holiday-msg');
+  const resp = await apiRaw('/api/access/holidays').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  const holidays = await resp.json();
+  $('access-holidays').querySelector('tbody').innerHTML = holidays
+    .map((h) => `<tr><td>${esc(h.id)}</td><td>${esc(h.day)}</td><td><button type="button" data-access-holiday-del="${esc(h.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('access.holidaysLoaded', { count: holidays.length });
+}
+
+async function addAccessHoliday(event) {
+  event.preventDefault();
+  const msg = $('access-holiday-msg');
+  const day = $('access-holiday-day').value.trim();
+  if (!day) {
+    msg.textContent = t('access.needHolidayDay');
+    return;
+  }
+  const resp = await apiRaw('/api/access/holidays', { method: 'POST', body: JSON.stringify({ day }) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  await refreshAccessHolidays();
+  $('access-holiday-msg').textContent = t('access.holidayAdded');
+}
+
+async function deleteAccessHoliday(btn) {
+  const id = btn.dataset.accessHolidayDel;
+  const resp = await apiRaw(`/api/access/holidays/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp || !resp.ok) {
+    $('access-holiday-msg').textContent = t('access.loadFailed', { reason: resp?.status ?? 0 });
+    return;
+  }
+  await refreshAccessHolidays();
+  $('access-holiday-msg').textContent = t('access.holidayDeleted');
+}
+
+async function saveAccessPermission(allow) {
+  const msg = $('access-perm-msg');
+  const cardId = Number($('access-perm-card').value);
+  const doorId = Number($('access-perm-door').value);
+  if (!Number.isInteger(cardId) || cardId <= 0 || !Number.isInteger(doorId) || doorId <= 0) {
+    msg.textContent = t('access.needCardDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/cards/${cardId}/doors/${doorId}`, { method: allow ? 'POST' : 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  msg.textContent = allow ? t('access.permSaved') : t('access.permRevoked');
 }
 
 async function refreshLicense() {

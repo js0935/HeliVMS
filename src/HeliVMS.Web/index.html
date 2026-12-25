@@ -289,6 +289,46 @@
         <thead><tr><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.total">總筆數</th><th scope="col" data-i18n="access.denied">拒絕</th></tr></thead>
         <tbody></tbody>
       </table>
+
+      <h2 data-i18n="access.timeTitle">時段群組</h2>
+      <form id="access-group-form" class="row-form">
+        <label class="field"><span data-i18n="access.groupName">群組名稱</span>
+          <input id="access-group-name" aria-label="Group name" data-i18n-attr="aria-label:access.groupName" required />
+        </label>
+        <button type="submit" data-i18n="access.addGroup">新增群組</button>
+        <button type="button" id="access-groups-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-group-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-groups">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.groupName">群組名稱</th><th scope="col" data-i18n="access.windows">時段數</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h2 data-i18n="access.holidayTitle">假日</h2>
+      <form id="access-holiday-form" class="row-form">
+        <label class="field"><span data-i18n="access.holidayDay">日期</span>
+          <input id="access-holiday-day" type="date" aria-label="Holiday date" data-i18n-attr="aria-label:access.holidayDay" required />
+        </label>
+        <button type="submit" data-i18n="access.addHoliday">新增假日</button>
+        <span id="access-holiday-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-holidays">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.holidayDay">日期</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h2 data-i18n="access.permTitle">卡號↔門權限</h2>
+      <form id="access-perm-form" class="row-form">
+        <label class="field"><span data-i18n="access.cardId">卡號 ID</span>
+          <input id="access-perm-card" type="number" min="1" step="1" aria-label="Card id" data-i18n-attr="aria-label:access.cardId" required />
+        </label>
+        <label class="field"><span data-i18n="access.doorId">門 ID</span>
+          <input id="access-perm-door" type="number" min="1" step="1" aria-label="Door id" data-i18n-attr="aria-label:access.doorId" required />
+        </label>
+        <button type="submit" data-i18n="access.permAllow">允許</button>
+        <button type="button" id="access-perm-revoke" data-i18n="access.permRevoke">撤銷</button>
+        <span id="access-perm-msg" class="muted" aria-live="polite"></span>
+      </form>
     </section>
 
     <section class="panel wide" id="panel-settings" data-panel="settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
