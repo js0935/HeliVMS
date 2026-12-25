@@ -569,6 +569,7 @@ public partial class SettingsWindow : Window
         AccessColCardDoorName.Header = Localizer.T("Settings.AccessColCardDoorName");
         AccessColCardDoorMode.Header = Localizer.T("Settings.AccessColCardDoorMode");
         AccessCardDoorLabel.Text = Localizer.T("Settings.AccessCardDoorLabel");
+        AccessDoorFreeAccessLabel.Text = Localizer.T("Settings.AccessDoorFreeAccessLabel");
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2769,6 +2770,12 @@ public partial class SettingsWindow : Window
             }
         }
 
+        var freeChoices = new List<AccessChoice> { new(0, Localizer.T("Settings.AccessDoorFreeAccessNone")) };
+        freeChoices.AddRange(_accessTime.ListGroups().Select(g => new AccessChoice(g.Id, g.Name)));
+        AccessDoorFreeAccessCombo.ItemsSource = freeChoices;
+        AccessDoorFreeAccessCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessDoorFreeAccessCombo.SelectedValuePath = nameof(AccessChoice.Id);
+
         AccessCardDoorCombo.ItemsSource = doors;
         AccessCardDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
         AccessCardDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
@@ -3171,9 +3178,10 @@ public partial class SettingsWindow : Window
         }
 
         var direction = AccessDoorDirectionCombo.SelectedIndex == 1 ? "Out" : "In";
+        var freeAccessGroupId = AccessDoorFreeAccessCombo.SelectedValue is long freeId && freeId > 0 ? freeId : (long?)null;
         try
         {
-            var newDoorId = _accessDoors.Add(deviceId, address, AccessDoorNameBox.Text, direction);
+            var newDoorId = _accessDoors.Add(deviceId, address, AccessDoorNameBox.Text, direction, freeAccessGroupId: freeAccessGroupId);
             _accessAudit.Record(null, "access.door.create", AuditCategories.Access, "access_door", newDoorId, $"addr={address:00}");
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessDoorAddressBox.Text = string.Empty;

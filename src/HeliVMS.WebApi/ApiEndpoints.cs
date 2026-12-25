@@ -2575,11 +2575,12 @@ public sealed record RecordingCapacityDrive(
         var atUtc = body.AtUtc ?? DateTime.UtcNow;
         var card = string.IsNullOrWhiteSpace(body.CardNo) ? null : cards.FindByCardNo(body.CardNo);
         var windows = door.TimeGroupId is { } groupId ? time.ListWindowsForGroup(groupId) : null;
+        var freeWindows = door.FreeAccessGroupId is { } freeGroupId ? time.ListWindowsForGroup(freeGroupId) : null;
         var holidays = door.CompareTimezone ? time.HolidaySet() : null;
         var allowed = card is null ? (bool?)null : permissions.CanPass(card.Id, door.Id);
         var offset = body.UtcOffsetMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : (TimeSpan?)null;
 
-        var result = AccessDecision.Evaluate(card, door, atUtc, windows, holidays, offset, allowed);
+        var result = AccessDecision.Evaluate(card, door, atUtc, windows, holidays, offset, allowed, freeWindows);
         await context.Response.WriteAsJsonAsync(
             new AccessEvaluateResponse(result.Granted, result.Reason.ToString(), result.ReasonCode),
             context.RequestAborted);
