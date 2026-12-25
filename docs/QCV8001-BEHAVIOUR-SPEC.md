@@ -3217,3 +3217,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 新鍵雙語齊備、三個 aria-live 區存在 | 同檔「ships both locales for the new keys」「reports results through aria-live regions」 |
 
 `HeliVMS.Web` vitest **414/414**（12 檔）綠。
+
+## 105. Web 門禁頁：時段／假日／權限矩陣（2026-12-26）
+
+### 105.1 事實
+
+- §104 的 Web 門禁頁只有卡號、模擬判定與統計；時段群組、假日、卡號↔門權限仍只能在桌面設定中心操作（API 早已有，§99–§103）。
+
+### 105.2 設計
+
+- `index.html` `panel-access` 追加三塊：
+  - **時段群組**：`access-groups` 表（ID／名稱／時段數）＋新增表單（`access-group-name`）＋立即更新；
+  - **假日**：`access-holidays` 表（ID／日期／刪除按鈕 `data-access-holiday-del`）＋ `type=date` 新增表單；
+  - **卡號↔門權限**：卡號 ID／門 ID 表單 ＋ 允許（POST）／撤銷（DELETE）按鈕。
+- `app.js`：`refreshAccessGroups`／`addAccessGroup`／`refreshAccessHolidays`／`addAccessHoliday`／`deleteAccessHoliday`／`saveAccessPermission(allow)`；切到門禁頁時一併載入群組與假日；事件委派刪除假日。
+- `i18n.js`：`zh-TW` 與 `en` 各新增 21 個鍵（`access.timeTitle`／`groupName`／`addGroup`／`windows`／`holidayTitle`／`holidayDay`／`addHoliday`／`permTitle`／`cardId`／`permAllow`／`permRevoke`／各 `*Loaded`／`*Added`／`need*`）。
+- `app.access.test.js` 增 3 條（群組與假日清單／新增／刪除、權限允許撤銷、新鍵雙語齊備）。
+
+### 105.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 時段群組可列出／新增、假日可列出／新增／刪除 | `app.access.test.js`「lists time groups and holidays and adds them」 |
+| 卡號↔門權限可允許／撤銷 | 同檔「allows and revokes card permissions per door」 |
+| 新鍵雙語齊備 | 同檔「ships both locales for the group, holiday and permission keys」 |
+
+`HeliVMS.Web` vitest **417/417**（12 檔）綠。
