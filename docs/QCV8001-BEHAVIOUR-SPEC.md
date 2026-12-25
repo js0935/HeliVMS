@@ -3348,3 +3348,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | viewer 可用（唯讀查詢型 POST） | `ApiTests.Access_DecodePreview_IsViewerSafeMutation` |
 
 `HeliVMS.Api.Tests` 新增 4 條綠。
+
+## 110. Web 門禁頁：解碼預覽（2026-12-26）
+
+### 110.1 事實
+
+- §109 的 `POST /api/access/decode-preview` 已可用，但只能從 API 呼叫；現場把 Wireshark／序列埠抓到的字串貼進來看解析結果仍要開終端機。
+- 門禁頁（§104／§105）已有卡號、模擬判定、統計、時段、假日、權限；缺這一塊。
+
+### 110.2 設計
+
+- `index.html` `panel-access` 追加「解碼預覽」：`textarea#access-decode-input`（每行一筆原始回應）＋`解析` 按鈕＋結果表 `access-decode-result`（Raw／Prefix／Payload／Marker／TypeCode／CapacityCode／Reason／RawHex）。
+- `app.js`：`decodeAccessPreview(event)`——把 textarea 依換行切分、去空白、過濾空行；空輸入回 `access.decodeEmpty`；`POST /api/access/decode-preview` `{ raws }`；非 2xx 讀 `error` 回 `access.decodeFailed`；成功以 `esc()` 逐欄渲染（缺值顯示 `—`）並回 `access.decodeLoaded`。
+- `i18n.js`：`zh-TW` 與 `en` 各新增 15 鍵（`access.decodeTitle`／`decodeHint`／`decodePlaceholder`／`decodeRun`／`decodeEmpty`／`decodeLoaded`／`decodeFailed`、`access.colRaw`／`colPrefix`／`colPayload`／`colMarker`／`colType`／`colCapacity`／`colReason`／`colHex`）。
+- `app.access.test.js` 增 3 條（提交與端點、空輸入與失敗訊息、`esc()` 與雙語鍵）。
+
+### 110.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 表單送出打 `/api/access/decode-preview`、空輸入與失敗有訊息 | `app.access.test.js`「decodes pasted raw lines through the preview endpoint」 |
+| 每個欄位都用 `esc()` 轉義 | 同檔「escapes every decoded field when rendering the preview table」 |
+| 新鍵雙語齊備 | 同檔「ships both locales for the decode preview keys」 |
+
+`HeliVMS.Web` vitest **420/420**（12 檔）綠。
