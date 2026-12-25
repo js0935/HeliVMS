@@ -24,6 +24,17 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessTestOpen",
         "Settings.AccessTestIdle",
         "Settings.AccessInvalid",
+        "Settings.AccessSubCard",
+        "Settings.AccessSubTime",
+        "Settings.AccessSubHoliday",
+        "Settings.AccessCardHeading",
+        "Settings.AccessAddCard",
+        "Settings.AccessTimeHeading",
+        "Settings.AccessAddTimeGroup",
+        "Settings.AccessAddTimezone",
+        "Settings.AccessAddSegment",
+        "Settings.AccessHolidayHeading",
+        "Settings.AccessAddHoliday",
     ];
 
     [Fact]
@@ -45,6 +56,26 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("AccessDevicePanel.Visibility", body);
         Assert.Contains("AccessDoorPanel.Visibility", body);
         Assert.Contains("AccessTestPanel.Visibility", body);
+    }
+
+    [Fact]
+    public void 門禁頁有卡號時段假日三個子頁()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessCardPanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessTimePanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessHolidayPanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessSubCardButton\"", xaml);
+        Assert.Contains("x:Name=\"AccessSubTimeButton\"", xaml);
+        Assert.Contains("x:Name=\"AccessSubHolidayButton\"", xaml);
+        Assert.Contains("Click=\"OnAccessAddCardClicked\"", xaml);
+        Assert.Contains("Click=\"OnAccessAddHolidayClicked\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        var body = SourceContract.BodyOf(code, "ShowAccessSubPage");
+        Assert.Contains("AccessCardPanel.Visibility", body);
+        Assert.Contains("AccessTimePanel.Visibility", body);
+        Assert.Contains("AccessHolidayPanel.Visibility", body);
     }
 
     [Fact]
