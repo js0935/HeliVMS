@@ -2615,3 +2615,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 解析器給的方向與放行寫進事件 | `PongeeDoorMonitorTests.解析器給的方向與放行會寫進事件` |
 
 突變驗證：非記錄回應的 `break` 改 `continue` → `未知狀態回應會記日誌並停止該門的輪詢` 紅；退避拿掉（`_skipRemaining = 0`）→ `讀取失敗會記下錯誤並退避跳過後續週期` 紅（均已還原）。另記：單獨拿掉 `NoData` 那一行不會紅（非記錄分支同樣會停），守門的是「非記錄就停」這條。
+
+## 85. 門禁遠端開門（事實→設計→守門，2026-12-26）
+
+### 85.1 事實
+
+- §84 只做讀取輪詢；沒有任何地方能把門打開。
+- 協定：`<06>DOaa` → 只有 `T<06>00` 算成功（§81／§82）。
+- `WebRbac` 對 POST 預設只允許 `admin`（viewer 一律 403），所以新端點不需要額外權限碼，但**不可**加進 `ViewerPostPaths`。
+- `HeliVMS.WebApi` 不參考 `HeliVMS.Alarms`（會拉進 ONNX），所以開門服務放 `HeliVMS.Devices.Pongee`，以委派查門／查控制器，不依賴 Storage。
+
+### 85.2 設計
+
+- `src/HeliVMS.Devices/Pongee/PongeeDoorCommandService.cs`：`PongeeDoorTarget`／`PongeeDeviceEndpoint`／`PongeeDoorOpenOutcome`／`PongeeDoorOpenResult`；`OpenDoorAsync(doorId)` 依序檢查門存在、門啟用、位址 0–99、控制器存在、控制器啟用，通過才建立傳輸送 `<06>DOaa`；`Ack` → `Opened`，`NoData`／`Unknown` → `Rejected`，逾時 → `Timeout`，IO／Socket → `Offline`，取消才丟例外。
+- `WebApiHost`：註冊 `AccessDeviceRepository`、`AccessDoorRepository`、`PongeeDoorCommandService`（查門／查控制器委派 ＋ `PongeeTcpTransport`）。
+- `ApiEndpoints`：`POST /api/access/doors/{id:long}/open` → 每次結果都寫稽核 `access.door.open`（actor＝來源位址）；狀態碼：`Opened` 200、`DoorNotFound` 404、`DoorDisabled`／`DeviceNotFound`／`DeviceDisabled` 409、`Timeout`／`Offline`／`Rejected` 502；回應 `AccessDoorOpenResponse(Opened, Outcome, Message)`。
+
+### 85.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 只有 `T<06>` 算開門成功 | `PongeeDoorCommandServiceTests.開門成功只在控制器回T06時算成功`、`控制器回無資料不算開門成功`、`控制器回未知狀態不算開門成功` |
+| 送出的是 `<06>DOaa` | 同上（`Requests` 斷言） |
+| 找不到門回 404 而非例外 | `PongeeDoorCommandServiceTests.找不到門回報找不到而不是丟例外`、`ApiTests.Access_DoorOpen_UnknownDoorReturns404` |
+| 停用的門／控制器不送封包 | `PongeeDoorCommandServiceTests.門停用時不會送出任何封包`、`控制器停用時不會送出任何封包`、`ApiTests.Access_DoorOpen_DisabledDoorReturns409` |
+| 逾時／斷線各自回報 | `PongeeDoorCommandServiceTests.控制器逾時回報逾時`、`控制器斷線回報離線` |
+
+突變驗證：`Ack` 判定改成「任何回應都算成功」→ 2 條紅；移除門停用檢查 → `門停用時不會送出任何封包` 紅（均已還原）。
