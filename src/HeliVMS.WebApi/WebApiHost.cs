@@ -160,7 +160,7 @@ public static class WebApiHost
                         ? null
                         : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(d.Id, d.Name, d.Enabled, d.Host, d.Port, d.TimeoutMs);
                 },
-                device => new HeliVMS.Devices.Pongee.PongeeTcpTransport(device.Host, device.Port));
+                (host, port) => new HeliVMS.Devices.Pongee.PongeeTcpTransport(host, port));
         });
         builder.Services.AddSingleton(static sp => new DetectionRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new NotificationLogRepository(sp.GetRequiredService<SqliteStore>()));

@@ -38,12 +38,12 @@ public sealed class PongeeDoorCommandService
 {
     private readonly Func<long, PongeeDoorTarget?> _findDoor;
     private readonly Func<long, PongeeDeviceEndpoint?> _findDevice;
-    private readonly Func<PongeeDeviceEndpoint, IPongeeTransport> _transportFactory;
+    private readonly Func<string, int, IPongeeTransport> _transportFactory;
 
     public PongeeDoorCommandService(
         Func<long, PongeeDoorTarget?> findDoor,
         Func<long, PongeeDeviceEndpoint?> findDevice,
-        Func<PongeeDeviceEndpoint, IPongeeTransport> transportFactory)
+        Func<string, int, IPongeeTransport> transportFactory)
     {
         _findDoor = findDoor;
         _findDevice = findDevice;
@@ -82,7 +82,7 @@ public sealed class PongeeDoorCommandService
         }
 
         var timeout = TimeSpan.FromMilliseconds(Math.Max(1, device.TimeoutMs));
-        using var transport = _transportFactory(device);
+        using var transport = _transportFactory(device.Host, device.Port);
         try
         {
             var line = await transport

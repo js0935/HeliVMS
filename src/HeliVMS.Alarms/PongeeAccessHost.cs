@@ -1,0 +1,129 @@
+using HeliVMS.Devices.Pongee;
+using HeliVMS.Storage;
+
+namespace HeliVMS.Alarms;
+
+/// <summary>
+/// 門禁輪詢宿主（§86）：依 <c>access_devices</c>／<c>access_doors</c> 為每台啟用中的控制器
+/// 建立一個 <see cref="PongeeDoorMonitor"/> 並啟動；設定改完呼叫 <see cref="RefreshAndStart"/> 重套。
+/// <para>
+/// 沒有任何設定的機器上它等於沒做任何事（不建立連線、不輪詢），所以桌面程式可以無條件建立。
+/// </para>
+/// </summary>
+public sealed class PongeeAccessHost : IDisposable
+{
+    private readonly AccessDeviceRepository _devices;
+    private readonly AccessDoorRepository _doors;
+    private readonly DoorEventRepository _events;
+    private readonly Func<string, int, IPongeeTransport> _transportFactory;
+    private readonly Dictionary<long, PongeeDoorMonitor> _monitors = [];
+    private readonly object _gate = new();
+    private bool _disposed;
+
+    public PongeeAccessHost(SqliteStore store, Func<string, int, IPongeeTransport>? transportFactory = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _devices = new AccessDeviceRepository(store);
+        _doors = new AccessDoorRepository(store);
+        _events = new DoorEventRepository(store);
+        _transportFactory = transportFactory ?? ((host, port) => new PongeeTcpTransport(host, port));
+    }
+
+    /// <summary>輪詢日誌（接到既有的 IO 動作日誌即可）。</summary>
+    public Action<string>? Log { get; set; }
+
+    /// <summary>目前執行中的監看數（診斷／測試用）。</summary>
+    public int MonitorCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _monitors.Count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 重讀設定並重啟所有監看：先全部停掉再依資料庫現況建立。
+    /// 沒有啟用中的門的控制器不建立監看（避免對著不存在的門一直送封包）。
+    /// </summary>
+    public void RefreshAndStart()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_gate)
+        {
+            StopAllLocked();
+            foreach (var device in _devices.List())
+            {
+                if (!device.Enabled)
+                {
+                    continue;
+                }
+
+                var doors = _doors.ListByDevice(device.Id).Where(d => d.Enabled).ToList();
+                if (doors.Count == 0)
+                {
+                    continue;
+                }
+
+                var monitor = new PongeeDoorMonitor(device, doors, _transportFactory(device.Host, device.Port), _events, log: Log);
+                monitor.Start();
+                _monitors[device.Id] = monitor;
+            }
+        }
+    }
+
+    /// <summary>停掉所有監看（不改設定）。</summary>
+    public void StopAll()
+    {
+        lock (_gate)
+        {
+            StopAllLocked();
+        }
+    }
+
+    /// <summary>遠端開門（§85）：沿用同一組傳輸工廠，查門／查控制器後送 <c>&lt;06&gt;DOaa</c>。</summary>
+    public Task<PongeeDoorOpenResult> OpenDoorAsync(long doorId, CancellationToken cancellationToken = default)
+    {
+        var service = new PongeeDoorCommandService(
+            id =>
+            {
+                var door = _doors.Get(id);
+                return door is null
+                    ? null
+                    : new PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address);
+            },
+            id =>
+            {
+                var device = _devices.Get(id);
+                return device is null
+                    ? null
+                    : new PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
+            },
+            _transportFactory);
+        return service.OpenDoorAsync(doorId, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        StopAll();
+    }
+
+    private void StopAllLocked()
+    {
+        foreach (var monitor in _monitors.Values)
+        {
+            monitor.Dispose();
+        }
+
+        _monitors.Clear();
+    }
+}
