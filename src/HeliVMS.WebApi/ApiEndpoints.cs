@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Net.WebSockets;
 using HeliVMS.Recording;
@@ -68,6 +69,42 @@ public static class ApiEndpoints
 
     /// <summary>遠端開門結果（§85）：Outcome 為 PongeeDoorOpenOutcome 的名稱。</summary>
     public sealed record AccessDoorOpenResponse(bool Opened, string Outcome, string Message);
+
+    /// <summary>卡號（§99）：日期以 ISO 字串回傳（null＝不設限）。</summary>
+    public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled);
+
+    /// <summary>新增卡號（§99）：<c>Enabled</c> 預設 true。</summary>
+    public sealed record AccessCardRequest(string CardNo, string? Name = null, DateTime? ValidFromUtc = null, DateTime? ValidToUtc = null, bool Enabled = true);
+
+    /// <summary>卡號↔門權限（§99）。</summary>
+    public sealed record AccessCardDoorBody(long DoorId, string Mode);
+
+    /// <summary>時段群組（§99）：Windows 為攤平後的時段數。</summary>
+    public sealed record AccessTimeGroupBody(long Id, string Name, int Windows);
+
+    /// <summary>新增時段群組／時區的名稱（§99）。</summary>
+    public sealed record AccessNameRequest(string Name);
+
+    /// <summary>時區與它的時段（§99）。</summary>
+    public sealed record AccessTimezoneBody(long Id, string Name, IReadOnlyList<AccessSegmentBody> Segments);
+
+    /// <summary>一個時段（§99）：DaysMask 位元 0=週一…6=週日。</summary>
+    public sealed record AccessSegmentBody(int DaysMask, int StartMinute, int EndMinute);
+
+    /// <summary>整批取代時區的時段（§99）。</summary>
+    public sealed record AccessSegmentsRequest(IReadOnlyList<AccessSegmentBody>? Segments);
+
+    /// <summary>假日（§99）：yyyy-MM-dd。</summary>
+    public sealed record AccessHolidayBody(long Id, string Day);
+
+    /// <summary>新增假日（§99）。</summary>
+    public sealed record AccessHolidayRequest(string Day);
+
+    /// <summary>模擬判定請求（§99）：CardNo 可空（測未知卡）；AtUtc 省略＝現在；UtcOffsetMinutes 省略＝UTC。</summary>
+    public sealed record AccessEvaluateRequest(long DoorId, string? CardNo = null, DateTime? AtUtc = null, int? UtcOffsetMinutes = null);
+
+    /// <summary>模擬判定結果（§99）。</summary>
+    public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode);
     public sealed record LoginRequest(string Username, string Password);
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
@@ -955,6 +992,133 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁遠端開門（§85）：只有控制器回 T<06>00 才算成功；RBAC 對 POST 預設只允許 admin。
         api.MapPost("/access/doors/{id:long}/open", HandleAccessDoorOpen);
+
+        // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
+        api.MapGet("/access/cards", static (AccessCardRepository cards) =>
+            Results.Ok(cards.List().Select(static c => new AccessCardBody(
+                c.Id,
+                c.CardNo,
+                c.Name,
+                c.ValidFromUtc is { } f ? SqliteStore.Iso(f) : null,
+                c.ValidToUtc is { } t ? SqliteStore.Iso(t) : null,
+                c.Enabled))));
+
+        api.MapPost("/access/cards", static (AccessCardRequest body, AccessCardRepository cards) =>
+        {
+            try
+            {
+                var id = cards.Add(body.CardNo, body.Name ?? string.Empty, body.ValidFromUtc, body.ValidToUtc, body.Enabled);
+                return Results.Created($"/api/access/cards/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (SqliteException)
+            {
+                return Results.Conflict(new { error = "卡號已存在" });
+            }
+        });
+
+        api.MapDelete("/access/cards/{id:long}", static (long id, AccessCardRepository cards) =>
+        {
+            cards.Delete(id);
+            return Results.Ok();
+        });
+
+        api.MapGet("/access/cards/{id:long}/doors", static (long id, AccessPermissionRepository permissions) =>
+            Results.Ok(permissions.ListByCard(id).Select(static p => new AccessCardDoorBody(p.DoorId, p.Mode))));
+
+        api.MapPost("/access/cards/{id:long}/doors/{doorId:long}", static (long id, long doorId, AccessPermissionRepository permissions) =>
+        {
+            permissions.Set(id, doorId, allowed: true);
+            return Results.Ok(new AccessCardDoorBody(doorId, "allow"));
+        });
+
+        api.MapDelete("/access/cards/{id:long}/doors/{doorId:long}", static (long id, long doorId, AccessPermissionRepository permissions) =>
+        {
+            permissions.Revoke(id, doorId);
+            return Results.Ok();
+        });
+
+        api.MapGet("/access/time-groups", static (AccessTimeRepository time) =>
+            Results.Ok(time.ListGroups().Select(g => new AccessTimeGroupBody(g.Id, g.Name, time.ListWindowsForGroup(g.Id).Count))));
+
+        api.MapPost("/access/time-groups", static (AccessNameRequest body, AccessTimeRepository time) =>
+        {
+            try
+            {
+                var id = time.AddGroup(body.Name);
+                return Results.Created($"/api/access/time-groups/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapGet("/access/timezones", static (AccessTimeRepository time) =>
+            Results.Ok(time.ListTimezones().Select(z => new AccessTimezoneBody(
+                z.Id,
+                z.Name,
+                time.ListSegments(z.Id).Select(static w => new AccessSegmentBody(w.DaysMask, w.StartMinute, w.EndMinute)).ToList()))));
+
+        api.MapPost("/access/timezones", static (AccessNameRequest body, AccessTimeRepository time) =>
+        {
+            try
+            {
+                var id = time.AddTimezone(body.Name);
+                return Results.Created($"/api/access/timezones/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPut("/access/timezones/{id:long}/segments", static (long id, AccessSegmentsRequest body, AccessTimeRepository time) =>
+        {
+            try
+            {
+                var windows = (body.Segments ?? []).Select(s => new AccessTimeWindow(s.DaysMask, s.StartMinute, s.EndMinute)).ToList();
+                time.SetSegments(id, windows);
+                return Results.Ok(new { count = windows.Count });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapGet("/access/holidays", static (AccessTimeRepository time) =>
+            Results.Ok(time.ListHolidays().Select(static h => new AccessHolidayBody(h.Id, h.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))));
+
+        api.MapPost("/access/holidays", static (AccessHolidayRequest body, AccessTimeRepository time) =>
+        {
+            if (!DateOnly.TryParseExact(body.Day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            {
+                return Results.BadRequest(new { error = "日期格式須為 yyyy-MM-dd" });
+            }
+
+            try
+            {
+                var id = time.AddHoliday(day);
+                return Results.Created($"/api/access/holidays/{id}", new { id });
+            }
+            catch (SqliteException)
+            {
+                return Results.Conflict(new { error = "這一天已經是假日" });
+            }
+        });
+
+        api.MapDelete("/access/holidays/{id:long}", static (long id, AccessTimeRepository time) =>
+        {
+            time.DeleteHoliday(id);
+            return Results.Ok();
+        });
+
+        // 模擬判定（§99）：唯讀查詢，用 POST 帶參數；已列入 WebRbac.ViewerPostPaths。
+        api.MapPost("/access/evaluate", HandleAccessEvaluate);
 
         api.MapGet("/detections", static (int? channelId, string? @class, float? minConfidence, DateTime? from, DateTime? to, int? limit, DetectionRepository detections) =>
         {
@@ -2313,6 +2477,39 @@ public sealed record RecordingCapacityDrive(
     /// 遠端開門（§85）：把門的位址換成 <c>&lt;06&gt;DOaa</c> 送給控制器，只有 <c>T&lt;06&gt;00</c> 才算成功。
     /// 每個結果都寫一筆稽核（成功與失敗都記，操作員才查得出「誰在什麼時候按了開門」）。
     /// </summary>
+    /// <summary>
+    /// 模擬判定（§99）：把卡號、門、時間丟進 <c>AccessDecision</c>（含時段群組／假日／權限矩陣），
+    /// 回傳放行與否與原因碼——給操作員在設定卡號／時段後「試算」用，不寫任何資料。
+    /// </summary>
+    private static async Task HandleAccessEvaluate(
+        HttpContext context,
+        AccessEvaluateRequest body,
+        AccessCardRepository cards,
+        AccessDoorRepository doors,
+        AccessTimeRepository time,
+        AccessPermissionRepository permissions)
+    {
+        var door = doors.Get(body.DoorId);
+        if (door is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            await context.Response.WriteAsJsonAsync(new { error = $"找不到門 {body.DoorId}。" }, context.RequestAborted);
+            return;
+        }
+
+        var atUtc = body.AtUtc ?? DateTime.UtcNow;
+        var card = string.IsNullOrWhiteSpace(body.CardNo) ? null : cards.FindByCardNo(body.CardNo);
+        var windows = door.TimeGroupId is { } groupId ? time.ListWindowsForGroup(groupId) : null;
+        var holidays = door.CompareTimezone ? time.HolidaySet() : null;
+        var allowed = card is null ? (bool?)null : permissions.CanPass(card.Id, door.Id);
+        var offset = body.UtcOffsetMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : (TimeSpan?)null;
+
+        var result = AccessDecision.Evaluate(card, door, atUtc, windows, holidays, offset, allowed);
+        await context.Response.WriteAsJsonAsync(
+            new AccessEvaluateResponse(result.Granted, result.Reason.ToString(), result.ReasonCode),
+            context.RequestAborted);
+    }
+
     private static async Task HandleAccessDoorOpen(
         long id,
         HttpContext context,

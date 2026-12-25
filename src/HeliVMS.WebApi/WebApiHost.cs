@@ -140,6 +140,9 @@ public static class WebApiHost
         builder.Services.AddSingleton(static sp => new DoorEventRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessDeviceRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessDoorRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessCardRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessTimeRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessPermissionRepository(sp.GetRequiredService<SqliteStore>()));
         // 門禁遠端開門（§85）：查門 → 查控制器 → 開一條 TCP 傳輸送 <06>DOaa。
         builder.Services.AddSingleton(static sp =>
         {
