@@ -57,11 +57,13 @@
 
 ### 門禁（Pongee ELE）
 - **Pongee 控制器協定**：`<05>DOaa` 讀取刷卡記錄、`<06>DOaa` 開門、回應 `T<cc>AA<CR><LF>`（無 checksum；PC-T100 走 TCP 4001／4002）
-- **設定中心「門禁」頁**：控制器（位址／埠／輪詢間隔）與門（位址 00–99／方向）管理＋測試開門
 - **事件採集**：`PongeeDoorMonitor` 輪詢 → `door_events`（保留原始回應 `raw`、5 秒去重窗）
 - **遠端開門**：`POST /api/access/doors/{id}/open`（只有 `T<06>00` 算成功，每次結果寫稽核）
 - **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → 開門（規則中心可「刷卡／警報 → 開門」）
-- 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`）；COM 序列埠傳輸未實作
+- **門禁管理**（桌面設定中心「門禁」頁七子頁 ＋ Web 主控台「門禁」主頁）：
+  控制器與門（位址 00–99／方向／測試開門）、**卡號名冊**（有效期間）、**比對設定**（比對卡號／比對時間區／比對有效日期）、**時段群組**（8 段×7 週）、**假日**、**不管制時段**、**卡號↔門權限矩陣**（allow／deny）、**門連動**（lock／unlock）、**一進一出**（單門／多門）與**重複讀卡間隔**、**模擬判定**與**統計**（日／時分桶＋top 卡號）
+- **API**：`/api/access/*`（`cards`、`cards/{id}/doors/{doorId}`、`time-groups`、`timezones`、`holidays`、`door-links`、`stats`、`evaluate`、`doors/{id}/open`），寫入需 admin 並寫 `access` 類別稽核
+- 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`；判定引擎已完成但尚未接進輪詢器）；COM 序列埠傳輸未實作
 
 ### PTZ
 - ONVIF PTZ 控制、預設點管理、巡航排程（預設點＋停留秒數＋每日時段，手動操作自動 Hold）

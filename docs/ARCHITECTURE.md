@@ -1341,7 +1341,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 | 13 | Legal Hold（保存鎖定/沖銷） | 已落地：`legal_holds`＋`LegalHoldRepository`＋`LegalHoldWindow`、沖銷需權限並留稽核 | 個資法合規 | P3（已完成） |
 | 14 | GPS 時鐘/高精度時間源 | 僅 NTP | 證據時間可信度 | **P3** |
 | 15 | 遮蔽偵測（Tamper） | 已落地：`TamperDetector`（16×16 灰階網格／亮暗閾值／邊緣能量 EMA）＋`TamperEventEngine` 寫 `alarm_events`（M39） | 專業 NVR 基本警報 | P1（已完成） |
-| 16 | 感測器/乾接點 IO（DI/DO） | 已落地：`io_devices`/`io_channels`/`io_ports`/`io_rules`＋`ModbusTcpClient`＋門禁事件 `door_events`（M92）；**門禁控制器整合已落地（2026-12-26，§81–§90）**：Pongee 協定層（`<05>DOaa` 讀取／`<06>DOaa` 開門／回應 `T<cc>AA<CR><LF>`）、`PongeeTcpTransport`、`access_devices`／`access_doors`／`door_events.raw`（schema v58）、`PongeeDoorMonitor`＋`PongeeAccessHost` 輪詢、`POST /api/access/doors/{id}/open` 遠端開門、設定中心「門禁」頁、DO 橋接（`PongeeIoOutputWriter`／`RoutingIoOutputWriter` 第三分支）；記錄欄位切法待實機封包（raw-only） | 門磁/煙霧/紅外主機整合＋門禁 | P1（已完成） |
+| 16 | 感測器/乾接點 IO（DI/DO） | 已落地：`io_devices`/`io_channels`/`io_ports`/`io_rules`＋`ModbusTcpClient`＋門禁事件 `door_events`（M92）；**門禁控制器整合已落地（2026-12-26，§81–§105）**：Pongee 協定層（`<05>DOaa` 讀取／`<06>DOaa` 開門／回應 `T<cc>AA<CR><LF>`）、`PongeeTcpTransport`、`PongeeDoorMonitor`＋`PongeeAccessHost` 輪詢、`POST /api/access/doors/{id}/open` 遠端開門、設定中心「門禁」頁（七子頁）、Web 主控台「門禁」主頁、DO 橋接（`PongeeIoOutputWriter`／`RoutingIoOutputWriter` 第三分支）；門禁管理（schema v59–v63：`access_cards`／時段群組／假日／`access_card_doors` 權限矩陣／不管制時段／`access_door_links` 連動）、純函式判定（`AccessDecision`／`AccessAntiPassback`／`AccessRepeatCardGate`／`AccessDoorLinkResolver`）、`/api/access/*` 管理端點與統計、`access` 類別稽核；記錄欄位切法待實機封包（raw-only） | 門磁/煙霧/紅外主機整合＋門禁 | P1（已完成） |
 | 17 | 斷線補錄（Gap 補抓） | 已落地：補抓規劃器（L0）＋執行器（L1）＋真實 ffmpeg runner（L2，M89/M94/M96） | 斷網期間自錄補抓 | P3（已完成） |
 
 
@@ -1662,16 +1662,24 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
   DO 測試；事件中心 `io_input` 以橙色呈現。
 - **測試/Tool**：掃描 IO 模組、單點 TTL（`io_probe`）、DI 事件回放檢視
 
-#### 16.2.1 門禁控制器（Pongee ELE）整合（2026-12-26，§81–§90）
+#### 16.2.1 門禁控制器（Pongee ELE）整合（2026-12-26，§81–§105）
 
-**目標：把門禁讀卡事件與遠端開門接進事件中心與規則引擎。**（獨立於 IO 接點的領域：Pongee 是一問一答的記錄流，不是 Modbus 線圈。）
+**目標：把門禁讀卡事件、遠端開門與門禁管理（卡號／時段／假日／權限／連動）接進事件中心與規則引擎。**（獨立於 IO 接點的領域：Pongee 是一問一答的記錄流，不是 Modbus 線圈。）
 
 - **協定**（`D:\SDK\Pongee` 反組譯還原）：無 checksum；`<05>DOaa` 讀取一筆刷卡資料（無資料回 `T<04>00<CR><LF>`）、`<06>DOaa` 開門（成功 `T<06>00<CR><LF>`）；回應 `T<cc>AA<CR><LF>`；aa＝卡機位址 00–99（`F4=88aa`）；PC-T100 走 TCP 4001／4002；COM `N,8,1`（鮑率 `F4=990x`）**尚未實作**。
-- **資料表（schema v58）**：`access_devices`（name／protocol／host／port／poll_ms／timeout_ms／enabled）、`access_doors`（device_id／address 0–99／name／default_direction In|Out／enabled，`UNIQUE(device_id,address)`、CASCADE）、`door_events.raw`（原始回應字串，`EnsureColumn`）。
-- **元件**：`HeliVMS.Devices.Pongee`（`PongeeFrame`／`PongeeResponse`／`PongeeResponseReader`／`IPongeeTransport`／`PongeeTcpTransport`／`PongeeRecord`＋`IPongeeRecordParser`／`PongeeDoorCommandService`）；`HeliVMS.Alarms`（`PongeeDoorMonitor` 輪詢、`PongeeAccessHost` 宿主、`PongeeIoOutputWriter`）；`HeliVMS.WebApi`（`POST /api/access/doors/{id}/open`，稽核 `access.door.open`）；設定中心「門禁」頁（控制器／門／測試三子頁）；`MainWindow` 啟動 `PongeeAccessHost` 並接上 DO 橋接。
+- **資料表（schema v58 → v63）**：
+  - v58：`access_devices`（name／protocol／host／port／poll_ms／timeout_ms／enabled）、`access_doors`（device_id／address 0–99／name／default_direction／enabled，`UNIQUE(device_id,address)`、CASCADE）、`door_events.raw`（`EnsureColumn`）；
+  - v59：`access_cards`（`card_no` 唯一、姓名、有效期間、啟用）＋ `access_doors` 的 `compare_card`／`compare_timezone`／`compare_validity`；
+  - v60：`access_timezones`／`access_timezone_segments`（1–8 段、`days_mask` 0–127、分鐘 0–1440）／`access_time_groups`／`access_time_group_zones`／`access_holidays`＋`access_doors.time_group_id`；
+  - v61：`access_card_doors`（卡號↔門權限 `allow`／`deny`）；
+  - v62：`access_doors.free_access_group_id`（不管制時段）；
+  - v63：`access_door_links`（門連動 source→target `lock`／`unlock`）。
+- **判定（純函式，`HeliVMS.Storage`）**：`AccessDecision.Evaluate`（比對卡號／有效日期／時間區＋假日＋權限矩陣＋不管制時段；原因碼 `no-compare`／`ok`／`unknown-card`／`card-disabled`／`not-yet-valid`／`expired`／`timezone-unavailable`／`holiday`／`outside-time-window`／`not-permitted`／`free-access`）、`AccessAntiPassback`（一進一出，單門／多門）、`AccessRepeatCardGate`（重複讀卡間隔）、`AccessDoorLinkResolver`（門連動 → 對哪些門下什麼命令）。
+- **元件**：`HeliVMS.Devices.Pongee`（`PongeeFrame`／`PongeeResponse`／`PongeeResponseReader`／`IPongeeTransport`／`PongeeTcpTransport`／`PongeeRecord`＋`IPongeeRecordParser`／`PongeeDoorCommandService`）；`HeliVMS.Alarms`（`PongeeDoorMonitor` 輪詢、`PongeeAccessHost` 宿主、`PongeeIoOutputWriter`）；`HeliVMS.Storage`（`AccessDeviceRepository`／`AccessDoorRepository`／`AccessCardRepository`／`AccessTimeRepository`／`AccessPermissionRepository`／`AccessDoorLinkRepository`／`AccessStatsRepository`）；`HeliVMS.WebApi`（`/api/access/*`）；設定中心「門禁」頁（控制器／門／測試／卡號／時段／假日／聯動 七子頁）；Web 主控台「門禁」主頁；`MainWindow` 啟動 `PongeeAccessHost` 並接上 DO 橋接。
+- **API（`/api/access/*`）**：`doors/{id}/open`（§85）、`cards`（GET／POST／DELETE）、`cards/{id}/doors/{doorId}`（POST／DELETE）、`time-groups`（GET／POST）、`timezones`（GET／POST）＋`PUT …/segments`、`holidays`（GET／POST／DELETE）、`door-links`（GET／POST／DELETE）、`stats?from=&to=&bucket=day|hour&top=`、`evaluate`（模擬判定，唯讀查詢並列入 `WebRbac.ViewerPostPaths`）；寫入端點一律 admin-only 並寫 `access` 類別稽核。
 - **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → `RoutingIoOutputWriter` 第三分支 → `PongeeIoOutputWriter` → `<06>DOaa`；`logicalOn=false` 不重送（脈衝）。
-- **已知限制**：刷卡記錄欄位切法未經實機確認 → `PongeeRawRecordParser` 只保留 raw（`CardId=raw`、`Granted=false`、`Reason=unparsed`）；只有狀態字元 `04`／`06` 已確認，其餘歸 `Unknown`（不當成功）；其餘 13 個命令（11 個 token：`HM`、`PM`×2、`WS`、`WP`、`YS`、`FE`×2、`BC`、`PI`、`ZM`、`ZI`、`VM`）未實作；無實機驗證，端到端以 loopback 模擬控制器測試（`PongeeEndToEndTests`）。
-- **文件**：`docs/QCV8001-BEHAVIOUR-SPEC.md` §81–§90。
+- **已知限制**：刷卡記錄欄位切法未經實機確認 → `PongeeRawRecordParser` 只保留 raw（`CardId=raw`、`Granted=false`、`Reason=unparsed`），**判定尚未接進 `PongeeDoorMonitor`**（要等卡號切法）；只有狀態字元 `04`／`06` 已確認，其餘歸 `Unknown`（不當成功）；其餘 13 個命令（11 個 token：`HM`、`PM`×2、`WS`、`WP`、`YS`、`FE`×2、`BC`、`PI`、`ZM`、`ZI`、`VM`）未實作；門連動的實際送命令、一進一出／重複讀卡的狀態查詢尚未接線；無實機驗證，端到端以 loopback 模擬控制器測試（`PongeeEndToEndTests`）。
+- **文件**：`docs/QCV8001-BEHAVIOUR-SPEC.md` §81–§105、`docs/PONGEE-DECODE-PLAYBOOK.md`、`docs/FIELD-VERIFICATION-CHECKLISTS.md` §16（D-13）。
 
 ### 16.3 地圖 × IO × AI × 錄影 整合案例
 
