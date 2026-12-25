@@ -1,0 +1,138 @@
+using System.Text;
+using HeliVMS.Devices.Pongee;
+
+namespace HeliVMS.Devices.Tests;
+
+/// <summary>
+/// 遠端開門（§85）：<c>&lt;06&gt;DOaa</c> 送出去，只有 <c>T&lt;06&gt;00</c> 才算成功；
+/// 停用的門／控制器連封包都不該送。失敗一律回結果、不丟例外（API 要轉成明確狀態碼）。
+/// </summary>
+public class PongeeDoorCommandServiceTests
+{
+    private sealed class StubTransport(string? line, Exception? error) : IPongeeTransport
+    {
+        public List<string> Requests { get; } = [];
+
+        public Task<string> ExchangeAsync(byte[] request, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(Encoding.ASCII.GetString(request));
+            return error is null ? Task.FromResult(line!) : Task.FromException<string>(error);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private static PongeeDoorTarget Door(bool enabled = true, int address = 12) =>
+        new(7, "前門", enabled, 3, address);
+
+    private static PongeeDeviceEndpoint Device(bool enabled = true) =>
+        new(3, "一樓門禁", enabled, "192.168.1.50", 4001, 2000);
+
+    private static (PongeeDoorCommandService Service, StubTransport Transport) Build(
+        string? line = null,
+        Exception? error = null,
+        bool doorEnabled = true,
+        bool deviceEnabled = true)
+    {
+        var transport = new StubTransport(line, error);
+        var service = new PongeeDoorCommandService(
+            id => id == 7 ? Door(doorEnabled) : null,
+            id => id == 3 ? Device(deviceEnabled) : null,
+            _ => transport);
+        return (service, transport);
+    }
+
+    [Fact]
+    public async Task 開門成功只在控制器回T06時算成功()
+    {
+        var (service, transport) = Build("T\u000612");
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.True(result.Opened);
+        Assert.Equal(PongeeDoorOpenOutcome.Opened, result.Outcome);
+        Assert.Equal(new[] { "\u0006DO12" }, transport.Requests);
+    }
+
+    [Fact]
+    public async Task 控制器回無資料不算開門成功()
+    {
+        var (service, _) = Build("T\u000400");
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.False(result.Opened);
+        Assert.Equal(PongeeDoorOpenOutcome.Rejected, result.Outcome);
+    }
+
+    [Fact]
+    public async Task 控制器回未知狀態不算開門成功()
+    {
+        var (service, _) = Build("T\u000712");
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.False(result.Opened);
+        Assert.Equal(PongeeDoorOpenOutcome.Rejected, result.Outcome);
+    }
+
+    [Fact]
+    public async Task 找不到門回報找不到而不是丟例外()
+    {
+        var (service, _) = Build("T\u000600");
+
+        var result = await service.OpenDoorAsync(999);
+
+        Assert.Equal(PongeeDoorOpenOutcome.DoorNotFound, result.Outcome);
+    }
+
+    [Fact]
+    public async Task 門停用時不會送出任何封包()
+    {
+        var transport = new StubTransport("T\u000600", null);
+        var service = new PongeeDoorCommandService(
+            _ => Door(enabled: false),
+            _ => Device(),
+            _ => throw new InvalidOperationException("停用的門不該建立傳輸"));
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.DoorDisabled, result.Outcome);
+        Assert.Empty(transport.Requests);
+    }
+
+    [Fact]
+    public async Task 控制器停用時不會送出任何封包()
+    {
+        var service = new PongeeDoorCommandService(
+            _ => Door(),
+            _ => Device(enabled: false),
+            _ => throw new InvalidOperationException("停用的控制器不該建立傳輸"));
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.DeviceDisabled, result.Outcome);
+    }
+
+    [Fact]
+    public async Task 控制器逾時回報逾時()
+    {
+        var (service, _) = Build(error: new TimeoutException("沒有回應"));
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.Timeout, result.Outcome);
+    }
+
+    [Fact]
+    public async Task 控制器斷線回報離線()
+    {
+        var (service, _) = Build(error: new IOException("連線被關閉"));
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.Offline, result.Outcome);
+    }
+}
