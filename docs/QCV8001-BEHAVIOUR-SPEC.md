@@ -3071,3 +3071,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 模擬判定：有權限的卡回 `ok` | `ApiTests.Access_Evaluate_KnownCardOnCompareDoorIsGranted` |
 
 `HeliVMS.Api.Tests` 387/387、`Alarms.Tests` 502/502、`Storage.Tests` 1607/1607 綠。
+
+## 100. 門禁管理稽核（A13，2026-12-26）
+
+### 100.1 事實
+
+- §99 的 `/api/access/*` 寫入端點與 §87／§94–§98 的設定中心門禁頁操作**都沒有寫稽核**——只有遠端開門（§85）有 `access.door.open`，且類別字串是硬寫的 `"access"`。
+- `AuditCategories` 沒有門禁類別；操作員查「誰改了卡號／權限／時段」時查不到。
+
+### 100.2 設計
+
+- `AuditCategories` 新增 `Access = "access"`。
+- `ApiEndpoints`：所有 `/api/access/*` 寫入端點注入 `AuditLogRepository` 與 `HttpContext`，以 `ActorOf(context)`（來源位址，同 WHEP）寫稽核；`HandleAccessDoorOpen` 改用 `AuditCategories.Access` 與同一個 `ActorOf`：
+  - `access.card.create`／`access.card.delete`、`access.permission.allow`／`access.permission.revoke`（detail `door={doorId}`）、`access.timegroup.create`、`access.timezone.create`／`access.timezone.segments`（detail `segments=N`）、`access.holiday.create`（detail 日期）／`access.holiday.delete`、`access.door.open`。
+- `SettingsWindow` 門禁頁：新增 `_accessAudit`（`AuditLogRepository`），每個新增／刪除／連結／設定的處理常式呼叫 `_accessAudit.Record(null, …)`（actor 走 `AuditActor.Current`，登入後即記帳號）：`access.device.create/delete`、`access.door.create/delete`、`access.card.create/delete`、`access.timegroup.create/delete`、`access.timegroup.zone_add`、`access.timezone.create/delete`、`access.timezone.segments`、`access.holiday.create/delete`、`access.permission.allow/revoke`。
+
+### 100.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 卡號建立／刪除、權限允許／撤銷都寫 `access` 類別稽核且帶目標與 detail | `ApiTests.Access_Audit_CardAndPermissionWriteAccessCategory` |
+| 假日建立／刪除寫稽核（detail 為日期） | `ApiTests.Access_Audit_HolidayWriteIsAudited` |
+| 所有新稽核列類別都是 `access` | 同上（`Assert.All(rows, Category == access)`） |
+
+`HeliVMS.Api.Tests` 389/389（新增 2 條）綠。
