@@ -15,6 +15,8 @@ public sealed class PongeeAccessHost : IDisposable
     private readonly AccessDeviceRepository _devices;
     private readonly AccessDoorRepository _doors;
     private readonly DoorEventRepository _events;
+    private readonly AccessHeartbeatRepository _heartbeats;
+    private readonly AuditLogRepository _audit;
     private readonly Func<string, int, IPongeeTransport> _transportFactory;
     private readonly IPongeeRecordParser? _recordParser;
     private readonly Dictionary<long, PongeeDoorMonitor> _monitors = [];
@@ -31,6 +33,8 @@ public sealed class PongeeAccessHost : IDisposable
         _devices = new AccessDeviceRepository(store);
         _doors = new AccessDoorRepository(store);
         _events = new DoorEventRepository(store);
+        _heartbeats = new AccessHeartbeatRepository(store);
+        _audit = new AuditLogRepository(store);
         _transportFactory = transportFactory ?? ((host, port) => new PongeeTcpTransport(host, port));
     }
 
@@ -72,7 +76,15 @@ public sealed class PongeeAccessHost : IDisposable
                     continue;
                 }
 
-                var monitor = new PongeeDoorMonitor(device, doors, _transportFactory(device.Host, device.Port), _events, parser: _recordParser, log: Log);
+                var monitor = new PongeeDoorMonitor(
+                    device,
+                    doors,
+                    _transportFactory(device.Host, device.Port),
+                    _events,
+                    parser: _recordParser,
+                    log: Log,
+                    heartbeats: _heartbeats,
+                    audit: _audit);
                 monitor.Start();
                 _monitors[device.Id] = monitor;
             }

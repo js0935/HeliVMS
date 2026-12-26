@@ -27,6 +27,10 @@ public sealed class PongeeDoorMonitor : IDisposable
     private readonly TimeSpan _timeout;
     private readonly TimeSpan _dedupeWindow;
     private readonly Action<string>? _log;
+    private readonly AccessHeartbeatRepository? _heartbeats;
+    private readonly AuditLogRepository? _audit;
+    private readonly int _missedThreshold;
+    private readonly Func<DateTime> _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private System.Threading.Timer? _timer;
     private int _consecutiveFailures;
@@ -40,7 +44,11 @@ public sealed class PongeeDoorMonitor : IDisposable
         DoorEventRepository events,
         IPongeeRecordParser? parser = null,
         TimeSpan? dedupeWindow = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        AccessHeartbeatRepository? heartbeats = null,
+        AuditLogRepository? audit = null,
+        int missedThreshold = AccessHeartbeatPolicy.DefaultMissedThreshold,
+        Func<DateTime>? clock = null)
     {
         _device = device;
         _doors = doors;
@@ -50,6 +58,10 @@ public sealed class PongeeDoorMonitor : IDisposable
         _timeout = TimeSpan.FromMilliseconds(Math.Max(1, device.TimeoutMs));
         _dedupeWindow = dedupeWindow ?? TimeSpan.FromSeconds(5);
         _log = log;
+        _heartbeats = heartbeats;
+        _audit = audit;
+        _missedThreshold = Math.Max(1, missedThreshold);
+        _clock = clock ?? (static () => DateTime.UtcNow);
     }
 
     /// <summary>開始依 <c>poll_ms</c> 週期輪詢（重複呼叫不會多開計時器）。</summary>
@@ -98,6 +110,9 @@ public sealed class PongeeDoorMonitor : IDisposable
 
             var inserted = 0;
             var failed = false;
+            var anyResponse = false;
+            var attempted = 0;
+            string? lastError = null;
             foreach (var door in _doors.Where(d => d.Enabled).OrderBy(d => d.Address))
             {
                 if (failed)
@@ -105,7 +120,10 @@ public sealed class PongeeDoorMonitor : IDisposable
                     break;
                 }
 
+                attempted++;
                 var address = (byte)door.Address;
+                var doorOk = false;
+                string? doorError = null;
                 for (var i = 0; i < MaxRecordsPerPoll; i++)
                 {
                     string line;
@@ -121,23 +139,54 @@ public sealed class PongeeDoorMonitor : IDisposable
                     }
                     catch (Exception ex)
                     {
+                        doorError = ex.Message;
+                        lastError = ex.Message;
                         _log?.Invoke($"門禁 {_device.Name} 位址 {address:00} 讀取失敗：{ex.Message}");
                         failed = true;
                         break;
                     }
 
-                    var response = PongeeResponse.TryParse(line);
-                    if (response is null || response.Kind == PongeeResponseKind.NoData)
+                    if (string.IsNullOrEmpty(line))
                     {
+                        // 空回應不是「無資料」——連一個位元組都沒有，控制器沒有回應（§154 心跳算失敗）。
+                        doorError = "控制器回應空白";
+                        lastError = doorError;
+                        _log?.Invoke($"門禁 {_device.Name} 位址 {address:00} 回應空白");
+                        break;
+                    }
+
+                    anyResponse = true;
+                    var response = PongeeResponse.TryParse(line);
+                    if (response is null)
+                    {
+                        doorError = "回應無法解析";
+                        lastError = doorError;
+                        break;
+                    }
+
+                    if (response.Kind == PongeeResponseKind.NoData)
+                    {
+                        doorOk = true;
                         break;
                     }
 
                     if (response.Kind != PongeeResponseKind.Record)
                     {
+                        if (response.Kind == PongeeResponseKind.Ack)
+                        {
+                            doorOk = true;
+                        }
+                        else
+                        {
+                            doorError = $"未知回應：{line}";
+                            lastError = doorError;
+                        }
+
                         _log?.Invoke($"門禁 {_device.Name} 位址 {address:00} 回應非刷卡記錄：{line}");
                         break;
                     }
 
+                    doorOk = true;
                     var record = _parser.Parse(line);
                     var direction = record.Direction is "In" or "Out" ? record.Direction : door.DefaultDirection;
                     var (_, added) = _events.InsertDedupe(
@@ -155,6 +204,29 @@ public sealed class PongeeDoorMonitor : IDisposable
                         inserted++;
                     }
                 }
+
+                RecordHeartbeat(
+                    AccessHeartbeatKind.Door,
+                    door.Id,
+                    doorOk,
+                    doorError,
+                    $"門禁 {_device.Name} 位址 {address:00} 刷卡機");
+            }
+
+            if (attempted > 0)
+            {
+                // 控制器心跳看「這一輪有沒有收到任何可辨識的回應」：一道門逾時但另一道門有回，
+                // 控制器本身還活著；全部沒回應才算控制器離線（例外若發生在第一道門就沒有任何回應）。
+                var deviceOk = anyResponse;
+                var deviceError = anyResponse
+                    ? null
+                    : failed ? lastError ?? "讀取失敗" : "控制器沒有回應";
+                RecordHeartbeat(
+                    AccessHeartbeatKind.Device,
+                    _device.Id,
+                    deviceOk,
+                    deviceError,
+                    $"門禁 {_device.Name} 控制器");
             }
 
             if (failed)
@@ -191,6 +263,36 @@ public sealed class PongeeDoorMonitor : IDisposable
         // 傳輸由本監看器負責釋放：PongeeAccessHost 每次 RefreshAndStart 都新建一個，
         // 不釋放就會在設定中心每次改設定時漏一條 TCP 連線。
         _transport.Dispose();
+    }
+
+    /// <summary>
+    /// 記錄一次心跳；只有狀態轉換（上線／離線）才寫日誌與稽核（§154），避免每輪輪詢都洗一筆。
+    /// </summary>
+    private void RecordHeartbeat(AccessHeartbeatKind kind, long targetId, bool ok, string? error, string label)
+    {
+        if (_heartbeats is null)
+        {
+            return;
+        }
+
+        var transition = _heartbeats.Record(kind, targetId, ok, _clock(), error, _missedThreshold);
+        if (transition == AccessHeartbeatTransition.None)
+        {
+            return;
+        }
+
+        var online = transition == AccessHeartbeatTransition.CameOnline;
+        var detail = online
+            ? $"{label} 心跳上線"
+            : $"{label} 心跳離線{(string.IsNullOrWhiteSpace(error) ? string.Empty : $"：{error}")}";
+        _log?.Invoke(detail);
+        _audit?.Record(
+            "system",
+            online ? "access.heartbeat.online" : "access.heartbeat.offline",
+            AuditCategories.Access,
+            targetType: kind == AccessHeartbeatKind.Device ? "access_device" : "access_door",
+            targetId: targetId,
+            detail: detail);
     }
 
     private async Task TickAsync()
