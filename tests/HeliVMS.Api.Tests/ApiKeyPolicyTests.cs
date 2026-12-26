@@ -152,6 +152,76 @@ public class ApiKeyPolicyTests
     }
 
     [Fact]
+    public async Task 失敗計數桶在時窗過後會被清掉()
+    {
+        // §137：來源桶原本只進不出，分散來源的失敗請求會讓字典無界成長。
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 26, 8, 0, 0, TimeSpan.Zero));
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [ApiKeyAuthMiddleware.ApiKeyConfigKey] = "right-key",
+            })
+            .Build();
+        var middleware = new ApiKeyAuthMiddleware(
+            _ => Task.CompletedTask,
+            config,
+            new StubEnvironment { EnvironmentName = Environments.Production },
+            new AccountSessionStore(clock),
+            NullLogger<ApiKeyAuthMiddleware>.Instance,
+            clock);
+
+        for (var i = 0; i < 300; i++)
+        {
+            await InvokeAsync(middleware, remote: IPAddress.Parse($"10.2.{i / 250}.{i % 250 + 1}"), key: "wrong-key");
+        }
+
+        Assert.True(middleware.TrackedFailureBuckets >= 256, $"尚未累積到清掃門檻（{middleware.TrackedFailureBuckets}）");
+
+        // 時窗（60 秒）過後再來一批失敗 → 掃到門檻時舊桶全部被清掉。
+        clock.Now = clock.Now.AddSeconds(61);
+        for (var i = 0; i < 300; i++)
+        {
+            await InvokeAsync(middleware, remote: IPAddress.Parse($"10.3.0.{i % 250 + 1}"), key: "wrong-key");
+        }
+
+        Assert.True(
+            middleware.TrackedFailureBuckets <= 300,
+            $"過期桶沒有被清掉（仍追蹤 {middleware.TrackedFailureBuckets} 個）");
+        Assert.True(
+            middleware.TrackedFailureBuckets < 300,
+            $"舊時窗的桶沒有被移除（仍追蹤 {middleware.TrackedFailureBuckets} 個）");
+    }
+
+    [Fact]
+    public async Task 失敗來源過多時桶數有硬上限()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 26, 8, 0, 0, TimeSpan.Zero));
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [ApiKeyAuthMiddleware.ApiKeyConfigKey] = "right-key",
+            })
+            .Build();
+        var middleware = new ApiKeyAuthMiddleware(
+            _ => Task.CompletedTask,
+            config,
+            new StubEnvironment { EnvironmentName = Environments.Production },
+            new AccountSessionStore(clock),
+            NullLogger<ApiKeyAuthMiddleware>.Instance,
+            clock);
+
+        for (var i = 0; i < 4_400; i++)
+        {
+            var ip = IPAddress.Parse($"10.{i / 65536 % 256}.{i / 256 % 256}.{i % 256}");
+            await InvokeAsync(middleware, remote: ip, key: "wrong-key");
+        }
+
+        Assert.True(
+            middleware.TrackedFailureBuckets <= 4096,
+            $"來源桶超過硬上限（{middleware.TrackedFailureBuckets}）");
+    }
+
+    [Fact]
     public async Task Health_BypassesKeyCheck()
     {
         var config = new ConfigurationBuilder().Build();

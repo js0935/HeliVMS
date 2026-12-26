@@ -210,6 +210,27 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
+    public void Service_佇列滿了丟最舊的並計數()
+    {
+        // §137：通道全掛（SMTP 卡住、webhook 超時）而警報一直進來時，佇列原本無界成長。
+        var svc = new NotificationService(_store, interval: TimeSpan.FromHours(1));
+        try
+        {
+            for (var i = 0; i < NotificationService.MaxQueueLength + 100; i++)
+            {
+                svc.Enqueue(Event());
+            }
+
+            Assert.Equal(NotificationService.MaxQueueLength, svc.PendingCount);
+            Assert.Equal(100, svc.DroppedCount);
+        }
+        finally
+        {
+            svc.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Service_Unconfigured_DoesNotSend()
     {
         var svc = new NotificationService(_store, interval: TimeSpan.FromSeconds(1));
