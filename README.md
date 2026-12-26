@@ -78,6 +78,7 @@
 - **刷卡被拒通知**：設定鍵 `access.denied_notify`（預設關；`/api/config` 或 Web 設定頁開關）開啟後，被拒的刷卡事件寫事件中心 `access_denied` 並走通知中心，同一卡／門 60 秒節流（§172）
 - **門禁事件標籤與篩選**：事件中心／通知紀錄／Web 事件頁與即時警報流為 `access_*` 事件顯示三語類型名稱與在地化詳情；`/api/events/search` 警報命中帶 `eventType`，Web 來源下拉新增「門禁警報」（§173）
 - **一進一出／重複讀卡**：門設定可設一進一出（關／單門／多門）與重複讀卡間隔（0–600 秒）；`/api/access/evaluate` 帶方向與「寫入進出狀態」時套用兩道規則並記錄進出狀態（`access_card_trails`）（§174）
+- **門禁總覽／互鎖狀態**：`GET /api/access/overview`（控制器／門在線、作用中互鎖、緊急全開、自動開門中、卡片到期、今日放行／拒絕）與 `GET /api/access/interlock-status`；Web 門禁頁有總覽卡片列與互鎖表「開啟中（剩餘 N 秒）」（§178）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）

@@ -5519,3 +5519,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 177.3 守門
 
 - 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,412／vitest 483）與本節一致。
+
+## 178. 門禁總覽／互鎖狀態查詢（2026-12-27）
+
+### 178.1 事實
+
+- 門禁頁各區塊各自查詢，操作員要一眼看全貌（控制器／門在線、作用中互鎖、作用中緊急全開、自動開門中、卡片到期、今日放行／拒絕）得逐區看；互鎖門組只看得到設定，看不到「目前哪道門開著、還剩幾秒」。
+
+### 178.2 設計
+
+- **API（唯讀，viewer 可用）**：
+  - `GET /api/access/overview` → `AccessOverviewResponse(devices, devicesOnline, doors, doorsOnline, activeInterlocks, activeEmergencyReleases, autoOpenActive, cards, cardsExpiringSoon, cardsExpired, grantedToday, deniedToday, hostUtc)`：
+    - 在線數＝心跳表（`AccessHeartbeatKind.Device/Door` 且 `Online`）對應 id 集合；
+    - 作用中互鎖＝有任一成員門 `GetOpening(id).IsOpenAt(now)` 的互鎖門組數；
+    - 作用中緊急全開＝`AccessEmergencyRepository.ListActive().Count`；
+    - 自動開門中＝與 `GET /access/doors` 同一套規則（一次預載群組／時段／假日，不 N+1）；
+    - 卡片到期＝`AccessCardExpiryPolicy` 依 `access.card_expiry_days` 算 expiring／expired；今日放行／拒絕＝`AccessStatsRepository.Query(今日 UTC 00:00, 隔日, 日桶, top 0)`。
+  - `GET /api/access/interlock-status` → `AccessInterlockStatusResponse(hostUtc, openDoors[{doorId,doorName,remainingSeconds}], groups[{groupId,name,doorIds,active,openDoorIds,remainingSeconds}])`：剩餘秒數無條件進位（已復歸回 0）、`active`＝成員門有門開著、門名取自 `AccessDoorRepository.List()`。
+- **Web 門禁頁**：
+  - 標題下新增「門禁總覽」卡片列 `#access-overview`（控制器／門／作用中互鎖／作用中緊急全開／自動開門中／卡片（即將到期／已過期）／今日（放行／拒絕）＋`#access-overview-refresh`＋訊息列）；`refreshAccessOverview()` 以 `textContent` 填值（不用 innerHTML）。
+  - 互鎖門組表新增「狀態」欄：`refreshAccessInterlockStatus()` 讀 `GET /api/access/interlock-status`，作用中的門組顯示「開啟中（剩餘 N 秒）」（`access.interlockActive`）。
+  - `showTab('access')` 與總覽「立即更新」鈕都會重讀總覽與互鎖狀態；雙語 15 鍵（Web 目錄只有 `zh-TW`／`en`）。
+
+### 178.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 總覽：控制器／門總數與在線數、作用中互鎖、作用中緊急全開、卡片即將到期／已過期、今日放行／拒絕欄位；互鎖狀態：開啟中的門（門名、剩餘 1–60 秒）、門組 active／openDoorIds／remainingSeconds | `ApiTests.Access_OverviewAndInterlockStatus` |
+| Web 有總覽區塊 8 個數值 id、重新整理鈕、互鎖表狀態欄、兩個端點呼叫、`showTab` 會載入、15 鍵雙語齊備 | `app.access.test.js`「shows the access overview and interlock state on the access page」 |
+
+突變驗證（皆已還原）：① `RemainingSeconds` 回傳 0 → Api 1 條紅；② Web 總覽端點路徑改字 → vitest 1 條紅。
+
+測試計數：`HeliVMS.Api.Tests` 430→**431**（+1）、vitest 483→**484**（+1）；.NET 合計 6,412→**6,413**。
