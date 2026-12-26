@@ -195,6 +195,36 @@ describe('static markup is wired to the catalog', () => {
     }
   });
 
+  it('uses only keys that exist in every t()/tx() call', () => {
+    // §129：HTML 的 data-i18n 已由上一條守衛；這裡守程式碼裡直接呼叫 t('key')／tx('key') 的部分。
+    // 漏一個 key 的症狀是畫面上直接顯示「‼key.xxx」，而不是空白——比缺字更難發現。
+    const keys = new Set(Object.keys(catalogs['zh-TW']));
+    const modules = [
+      ['app.js', appSource],
+      ['lib.js', libSource],
+      ['live.js', liveSource],
+      ['auth.js', authSource],
+      ['login.js', loginSource],
+    ];
+    let checked = 0;
+    for (const [name, source] of modules) {
+      const patterns = [
+        /\b(?:t|tx)\(\s*'([A-Za-z0-9_.]+)'/g,
+        /\b(?:t|tx)\(\s*"([A-Za-z0-9_.]+)"/g,
+        /\b(?:t|tx)\(\s*`([A-Za-z0-9_.]+)`/g,
+      ];
+      for (const pattern of patterns) {
+        for (const m of source.matchAll(pattern)) {
+          checked += 1;
+          expect(keys.has(m[1]), `${name} 呼叫了不存在的 key：${m[1]}`).toBe(true);
+        }
+      }
+    }
+
+    // 掃描器本身要抓到足夠多的呼叫，否則這條守衛會靜默通過。
+    expect(checked).toBeGreaterThan(150);
+  });
+
   it('does not stamp data-i18n on elements the page script owns at runtime', () => {
     // 否則切換語言會把「admin · 王小明」蓋回「未登入」——
     // 這是資料與翻譯爭用同一個節點的典型錯誤。
