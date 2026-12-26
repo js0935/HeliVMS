@@ -76,6 +76,7 @@
 - **卡號編輯**：`PATCH /api/access/cards/{id}` 可改卡號、姓名、有效起迄、啟用（未給沿用原值、空字串清空有效起迄）；Web 門禁頁與桌面設定中心卡號頁都有編輯表單（§164）
 - **卡號批次匯入／匯出**：`POST /api/access/cards/import` 接受 CSV（卡號,姓名,有效起,有效迄,啟用；上限 1000 列／200,000 字元），逐列回報成功／失敗與原因並寫 `access.card.import` 稽核；Web 卡號區塊可選檔或貼上 CSV 匯入、匯出目前清單 CSV（§171）
 - **刷卡被拒通知**：設定鍵 `access.denied_notify`（預設關；`/api/config` 或 Web 設定頁開關）開啟後，被拒的刷卡事件寫事件中心 `access_denied` 並走通知中心，同一卡／門 60 秒節流（§172）
+- **門禁事件標籤與篩選**：事件中心／通知紀錄／Web 事件頁與即時警報流為 `access_*` 事件顯示三語類型名稱與在地化詳情；`/api/events/search` 警報命中帶 `eventType`，Web 來源下拉新增「門禁警報」（§173）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
 - **自動開門排程**：門可綁定時段群組（`auto_open_group_id`），進入時段時自動送一次開門命令（每時段一次、假日不開、走互鎖檢查）並寫稽核 `access.door.autoopen`；Web 門表顯示「自動開門」欄與活動中標註，Web／桌面門設定可選群組（§166）
 - **消防／緊急全開**：`POST /api/access/emergency`（`scope=all|group`）對全部或指定互鎖門組的啟用門送開門命令（跳過互鎖），寫事件中心與稽核 `access.emergency.trigger`；`POST /api/access/emergency/release` 解除；IO 規則新增「緊急全開（消防釋放）」動作（§167）；Web 門禁頁有「緊急全開」區塊可觸發、查看作用中與解除（§169）

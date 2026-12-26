@@ -5365,3 +5365,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `ShouldNotify` 的 `>=` 改 `>` → Storage 1 條紅；② 通知器拿掉節流判斷 → Alarms 1 條紅；③ `HandleDoorIngest` 的 `inserted && !Granted` 改 `inserted && Granted` → Api 1 條紅；④ Web 儲存改寫死 `accessDeniedNotify: false` → vitest 1 條紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,713→**1,715**（+2）、`HeliVMS.Alarms.Tests` 551→**555**（+4）、`HeliVMS.Api.Tests` 427→**428**（+1）、`HeliVMS.App.Tests` 維持 **1,150**、vitest 480→**481**（+1）；.NET 合計 6,389→**6,396**。
+
+## 173. 事件中心／Web 事件頁的門禁事件標籤與篩選（2026-12-27）
+
+### 173.1 事實
+
+- 門禁相關事件（`access_denied`、`access_device_offline/online`、`access_door_offline/online`、`access_emergency_release/clear`、`access_card_expiring/expired`）已寫入事件中心（`alarm_events`，channel NULL），但：
+  - 桌面 `EventTypeText.Label` 沒有這些類型的對照 → 事件中心／通知紀錄／主視窗警報列直接顯示英文代碼，規則編輯器 `KnownTypes` 下拉也選不到；
+  - `EventDetailText.Format` 沒有門禁詳情格式 → 詳情欄顯示 `kind=denied;doorId=…` 這類機器字串；
+  - Web 事件搜尋的命中沒有事件類型（`ForensicSearchHit` 只有 detail），表格與即時警報流也直接顯示原始代碼，且來源下拉沒有「只看門禁警報」的選項。
+
+### 173.2 設計
+
+- **桌面事件類型標籤**（`HeliVMS.App.Services.EventTypeText`）：`Label` 新增 9 個 `access_*` 對照（`EventCenter.TypeAccessDenied`／`TypeAccessDeviceOffline`／`TypeAccessDeviceOnline`／`TypeAccessDoorOffline`／`TypeAccessDoorOnline`／`TypeAccessEmergencyRelease`／`TypeAccessEmergencyClear`／`TypeAccessCardExpiring`／`TypeAccessCardExpired`），`KnownTypes` 同步加入這 9 個代碼（規則編輯器可選）。
+- **詳情在地化**（`HeliVMS.Alarms.EventDetailText.Format`）新增 6 種門禁詳情格式（三語）：
+  - 心跳 `kind=device|door;id=…;name=…;state=offline|online[;error=…]`（`DetailAccessHeartbeat`＋`AccessKindDevice`／`AccessKindDoor`／`AccessStateOffline`／`AccessStateOnline`）；
+  - 被拒 `kind=denied;doorId=…;cardId=…;direction=…;reason=…`（`DetailAccessDenied`）；
+  - 緊急全開 `kind=emergency;releaseId=…;scope=all|group;group=…;doors=…;opened=…;failed=…;source=…`（`DetailEmergencyRelease`＋`AccessScopeAll`／`AccessScopeGroup`）與解除 `kind=emergency;released=…;source=…`（`DetailEmergencyClear`）；
+  - 卡片到期 `kind=card;…;state=expiring|expired;…`（`DetailCardExpiring`／`DetailCardExpired`）。
+- **搜尋命中帶事件類型**（`HeliVMS.Storage`）：`ForensicSearchHit` 尾端新增 `string? EventType = null`；警報查詢（`SearchAlarm` 與 `ByIds`）多選 `e.event_type`，門禁／POS／邊緣 AI 回 NULL；`Search` 讀第 7 欄（沒有就 null）。
+- **Web 事件頁**：
+  - `lib.js` 新增 `eventTypeLabel(kind)`（有 `eventType.<code>` 譯文就用譯文，否則原樣代碼）；即時警報流以 `eventTypeLabel(msg.kind)` 顯示類型名稱。
+  - 事件搜尋列的內容欄以 `eventSearchText(hit, text)` 前置類型標籤（例：「刷卡被拒 · kind=denied;…」）；來源下拉新增 `access-alarm`「門禁警報」選項（只看 `eventType` 以 `access_` 開頭的命中）。
+  - i18n：9 個 `eventType.access_*`＋`events.sourceAccessAlarm`（Web 目錄只有 `zh-TW`／`en` 兩語系）。
+
+### 173.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 警報命中帶 `EventType`（`access_denied`），門禁命中為 null | `UnifiedEventSearchTests.AlarmHit_CarriesEventType_AndDoorHitHasNone` |
+| 6 種門禁詳情在繁中／英文輸出在地化文字（心跳含錯誤、被拒、緊急全開含範圍／門組、解除、卡片即將到期／已過期） | `EventDetailTextTests.門禁事件的詳情會在地化顯示` |
+| `EventTypeText` 認得 9 個 `access_*` 類型且 `KnownTypes` 列得出來；類型與詳情共 21 鍵三語齊備 | `AccessEventLabelContractTests`（2 條） |
+| `/api/events/search` 警報命中回 `eventType` | `ApiTests.Events_ForensicSearchAlarmHitCarriesEventType` |
+| Web `eventTypeLabel`、即時警報流用標籤、搜尋列前置類型標籤、`access-alarm` 選項與 `access_` 前綴過濾、10 鍵雙語齊備 | `app.integration.test.js`「labels access event types and filters access alarm hits」 |
+| 新渲染仍全部經 `esc`／`tx`（`eventSearchText` 抽成函式避免在 `innerHTML` 區塊內做模板插值） | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
+
+突變驗證（皆已還原）：① `SearchAlarm` 的 `e.event_type` 改 `CAST(NULL AS TEXT)` → Storage 1 條紅＋Api 1 條紅；② `DetailAccessDenied` 的 doorId／cardId 參數對調 → Alarms 1 條紅；③ `EventTypeText.Label` 移除 `access_denied` 對照 → App 契約 1 條紅；④ 即時警報流改回顯示 `msg.kind` → vitest 1 條紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,715→**1,716**（+1）、`HeliVMS.Alarms.Tests` 555→**556**（+1）、`HeliVMS.Api.Tests` 428→**429**（+1）、`HeliVMS.App.Tests` 1,150→**1,152**（+2）、vitest 481→**482**（+1）；.NET 合計 6,396→**6,401**。
