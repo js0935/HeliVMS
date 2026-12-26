@@ -4932,3 +4932,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `AccessWeeklySchedule.Expand` 的跨午夜隔天承接那一行拿掉 → `AccessWeeklyScheduleTests` 2 條、`Access_DoorSchedule_ExpandsWeeklyWindows` 1 條紅（已還原）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,671→**1,677**（+6）、`HeliVMS.Api.Tests` 418→**419**（+1）、vitest 470→**471**（+1）；.NET 合計 6,314→**6,321**。
+
+## 160. 多門互鎖（mantrap，schema v69，2026-12-26）
+
+### 160.1 事實
+
+- 既有的門連動（`access_door_links`，§103／§116）是「開門後對其他門下 lock／unlock 命令」，沒有「同一組門不得同時開啟」的互鎖；`open_seconds` 只決定電鎖保持幾秒，開門狀態沒有落庫。
+- 遠端開門（`POST /api/access/doors/{id}/open`、DO 橋接、桌面 `PongeeAccessHost.OpenDoorAsync`）都走 `PongeeDoorCommandService` 直接送 `<06>DOaa`——沒有任何「另一扇門還開著」的檢查。
+
+### 160.2 設計
+
+- **Schema v69**：`access_interlock_groups(id, name UNIQUE)`、`access_interlock_members(group_id REFERENCES access_interlock_groups ON DELETE CASCADE, door_id REFERENCES access_doors ON DELETE CASCADE, PRIMARY KEY(group_id, door_id))`＋`idx_access_interlock_members_door`、`access_door_openings(door_id PK REFERENCES access_doors ON DELETE CASCADE, opened_utc, open_seconds)`。
+- **純函式** `AccessInterlockPolicy.FindBlock(doorId, utcNow, groupDoorIds, lookup)`：排除自己 → 依門 id 排序（可重現）→ 取第一個仍開著的門（`OpenedUtc + OpenSeconds > utcNow`；恰好到復歸時刻不算）→ 剩餘秒數無條件進位（至少 1）；沒有分組或都復歸回 `null`（允許開門）。
+- **倉儲** `AccessInterlockRepository`：門組新增／列出／查詢／刪除、成員加入（重複為無操作）／移除／列出、`ListGroupIdsForDoor`、`RecordOpening`（覆寫，開門秒數須 > 0）／`GetOpening`、`FindBlock(doorId, utcNow)`（該門所屬所有互鎖門組的成員聯集；只有 1 個成員不阻擋）。
+- **開門命令** `PongeeDoorCommandService`：尾端可選參數 `interlockCheck`／`onOpened`／`clock`；新增 `PongeeDoorOpenOutcome.InterlockBlocked` 與 `PongeeInterlockBlock(BlockingDoorId, BlockingDoorName, RemainingSeconds)`。通過門／控制器檢查後、建立傳輸前先問 `interlockCheck`：有阻擋就回 `InterlockBlocked`（訊息「互鎖拒絕：同組的門「…」仍開著（剩餘 N 秒）。」、`OpenSeconds` 照門的設定），**不送封包**（fail-closed）；控制器回 `T<06>00` 才呼叫 `onOpened(doorId, clock(), openSeconds)` 記錄開門狀態。
+- **接線**：`PongeeAccessHost.OpenDoorAsync`（桌面、DO 橋接）與 `WebApiHost` 的 DI 註冊都把 `AccessInterlockRepository.FindBlock` 接進 `interlockCheck`（名稱取自 `AccessDoorRepository.Get`，查不到用 `#id`）、`RecordOpening` 接進 `onOpened`。API `POST /api/access/doors/{id}/open` 的 `InterlockBlocked` 走既有 default 分支回 **409 Conflict**，回應 `{ opened:false, outcome:"InterlockBlocked", message, openSeconds }`。
+- **管理 API（寫入 admin-only、`access` 類別稽核）**：`GET /api/access/interlock-groups`（每組帶 `doorIds`）、`POST /api/access/interlock-groups`（`{ name }`；空白 400、同名 409）、`DELETE /api/access/interlock-groups/{id}`（不存在 404）、`POST /api/access/interlock-groups/{id}/doors`（`{ doorId }`；群組或門不存在 404）、`DELETE /api/access/interlock-groups/{id}/doors/{doorId}`。稽核動作 `access.interlock.create`／`delete`／`adddoor`／`removedoor`。
+- **已知限制**：本次只提供 API 管理互鎖門組（Web／桌面 UI 尚未加入）；開門狀態以「最後一次成功開門＋該門開門時間」推算，不依賴門磁回授（門磁 DI 接線是現場項目）。
+
+### 160.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 純函式：無其他門開著允許；其他門仍開著回阻擋與剩餘秒數（無條件進位）；恰好到復歸時刻不算、差一毫秒仍算；自己不擋自己；多道門同時開著依門號取第一道 | `AccessInterlockTests`（前 5 條） |
+| 倉儲：門組新增／列出／刪除、成員重複加入無操作、刪組或刪門時成員連帶移除、同名／空白名稱被拒、開門狀態記錄與查詢（含跨組聯集、秒數 ≤0 被拒） | `AccessInterlockTests`（後 5 條） |
+| 開門命令：互鎖阻擋時不建立傳輸、不送封包、回 `InterlockBlocked` 與門名／剩餘秒數；成功才呼叫 `onOpened`（帶門 id、注入時鐘時刻、開門秒數）；被拒不呼叫 | `PongeeDoorCommandServiceTests`（+3） |
+| 宿主：門 A 開著時開門 B 被拒且不送第二個封包；A 的開門時間過後放行 | `PongeeAccessHostTests.互鎖門仍開著時宿主拒絕開門且不送封包` |
+| API：門組 CRUD（同名 409、未知 404、門不存在 404）、成員讀回、開門被互鎖擋下回 409＋`InterlockBlocked`＋訊息含門名與剩餘、移門／刪組後生效 | `ApiTests.Access_InterlockGroups_CrudAndBlockOpen` |
+| schema 版本 v69 | `SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV69`、`AlarmEventChannelNullableTests` |
+
+突變驗證：把 `AccessInterlockPolicy.FindBlock` 的「仍開著」條件反向 → `AccessInterlockTests` 6 條、`PongeeAccessHostTests` 1 條、`ApiTests` 1 條紅（已還原）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,677→**1,687**（+10）、`HeliVMS.Devices.Tests` 345→**348**（+3）、`HeliVMS.Alarms.Tests` 534→**535**（+1）、`HeliVMS.Api.Tests` 419→**420**（+1）；.NET 合計 6,321→**6,336**。
