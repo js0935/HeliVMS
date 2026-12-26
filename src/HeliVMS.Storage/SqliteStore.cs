@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 72;
+    private const int CurrentSchemaVersion = 73;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -414,6 +414,11 @@ public sealed class SqliteStore : IDisposable
         }
 
         if (version < 72)
+        {
+            EnsureAccessControlTables();
+        }
+
+        if (version < 73)
         {
             EnsureAccessControlTables();
         }
@@ -1225,6 +1230,9 @@ public sealed class SqliteStore : IDisposable
         // 自動開門排程（§166）：時段群組（NULL＝不自動開門）與上次已觸發的時段起點（去重用）。
         EnsureColumn("access_doors", "auto_open_group_id", "INTEGER");
         EnsureColumn("access_doors", "auto_open_last_slot_utc", "TEXT");
+        // 一進一出與重複讀卡（§174）：off／single／multi；重複讀卡間隔秒數（0＝關）。
+        EnsureColumn("access_doors", "anti_passback_mode", "TEXT NOT NULL DEFAULT 'off'");
+        EnsureColumn("access_doors", "repeat_card_seconds", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1288,6 +1296,8 @@ public sealed class SqliteStore : IDisposable
                 last_time_sync_utc   TEXT,
                 auto_open_group_id   INTEGER,
                 auto_open_last_slot_utc TEXT,
+                anti_passback_mode   TEXT    NOT NULL DEFAULT 'off',
+                repeat_card_seconds  INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (device_id, address)
             );
             CREATE INDEX IF NOT EXISTS idx_access_doors_device ON access_doors(device_id);
@@ -1302,6 +1312,14 @@ public sealed class SqliteStore : IDisposable
                 detail        TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_access_emergency_active ON access_emergency_releases(active);
+            CREATE TABLE IF NOT EXISTS access_card_trails (
+                card_no        TEXT    NOT NULL,
+                door_id        INTEGER NOT NULL,
+                last_direction TEXT    NOT NULL CHECK (last_direction IN ('In','Out')),
+                last_seen_utc  TEXT    NOT NULL,
+                PRIMARY KEY (card_no, door_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_access_card_trails_card ON access_card_trails(card_no);
             CREATE TABLE IF NOT EXISTS access_cards (
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 card_no    TEXT    NOT NULL UNIQUE,
@@ -1631,6 +1649,7 @@ public sealed class SqliteStore : IDisposable
             CREATE INDEX IF NOT EXISTS idx_door_events_device_time  ON door_events(device_id, occurred_at_utc);
             CREATE INDEX IF NOT EXISTS idx_door_events_card_time    ON door_events(card_id, occurred_at_utc);
             CREATE INDEX IF NOT EXISTS idx_door_events_door_time    ON door_events(door_id, occurred_at_utc);
+            CREATE INDEX IF NOT EXISTS idx_door_events_dedupe       ON door_events(device_id, door_id, card_id, occurred_at_utc);
             """);
     }
 

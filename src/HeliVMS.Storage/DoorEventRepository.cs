@@ -144,11 +144,15 @@ public sealed class DoorEventRepository
         string raw,
         TimeSpan keyWindow)
     {
+        // §175：改用 ISO 字串範圍比較（固定寬度格式可字典序比較），吃得到
+        // idx_door_events_dedupe 索引；原本 ABS(julianday(...)) 每列都要算函式、只能整表掃。
+        var lo = SqliteStore.Iso(occurredAtUtc - keyWindow);
+        var hi = SqliteStore.Iso(occurredAtUtc + keyWindow);
         var existing = _store.Query<long?>(
             @"SELECT id FROM door_events
               WHERE device_id = $d AND door_id = $door AND card_id = $card AND direction = $dir
                 AND granted = $g AND reason = $r
-                AND ABS(julianday(occurred_at_utc) - julianday($t)) <= $win
+                AND occurred_at_utc >= $lo AND occurred_at_utc <= $hi
               ORDER BY id
               LIMIT 1;",
             static r => r.Read() ? r.GetInt64(0) : null,
@@ -160,8 +164,8 @@ public sealed class DoorEventRepository
                 cmd.Parameters.AddWithValue("$dir", direction);
                 cmd.Parameters.AddWithValue("$g", granted ? 1 : 0);
                 cmd.Parameters.AddWithValue("$r", reason);
-                cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(occurredAtUtc));
-                cmd.Parameters.AddWithValue("$win", keyWindow.TotalDays);
+                cmd.Parameters.AddWithValue("$lo", lo);
+                cmd.Parameters.AddWithValue("$hi", hi);
             });
 
         if (existing is not null)

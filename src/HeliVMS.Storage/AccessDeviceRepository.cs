@@ -38,7 +38,9 @@ public sealed record AccessDoor(
     int ClockOffsetSeconds = 0,
     DateTime? LastTimeSyncUtc = null,
     long? AutoOpenGroupId = null,
-    DateTime? AutoOpenLastSlotUtc = null);
+    DateTime? AutoOpenLastSlotUtc = null,
+    string AntiPassbackMode = "off",
+    int RepeatCardSeconds = 0);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -201,17 +203,21 @@ public sealed class AccessDoorRepository
         long? freeAccessGroupId = null,
         int openSeconds = DefaultOpenSeconds,
         int? cameraChannelId = null,
-        long? autoOpenGroupId = null)
+        long? autoOpenGroupId = null,
+        string antiPassbackMode = "off",
+        int repeatCardSeconds = 0)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         ValidateOpenSeconds(openSeconds);
         ValidateCameraChannel(cameraChannelId);
+        var normalizedAp = ValidateAntiPassbackMode(antiPassbackMode);
+        ValidateRepeatCardSeconds(repeatCardSeconds);
         _store.Execute(
             """
             INSERT INTO access_doors (device_id, address, name, default_direction, enabled,
                                       compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                                      camera_channel_id, auto_open_group_id)
-            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg, $os, $cam, $ao);
+                                      camera_channel_id, auto_open_group_id, anti_passback_mode, repeat_card_seconds)
+            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg, $os, $cam, $ao, $ap, $rc);
             """,
             cmd =>
             {
@@ -228,6 +234,8 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$os", openSeconds);
                 cmd.Parameters.AddWithValue("$cam", (object?)cameraChannelId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$ao", (object?)autoOpenGroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$ap", normalizedAp);
+                cmd.Parameters.AddWithValue("$rc", repeatCardSeconds);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -239,7 +247,8 @@ public sealed class AccessDoorRepository
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
                    camera_channel_id, clock_offset_seconds, last_time_sync_utc,
-                   auto_open_group_id, auto_open_last_slot_utc
+                   auto_open_group_id, auto_open_last_slot_utc,
+                   anti_passback_mode, repeat_card_seconds
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -251,7 +260,8 @@ public sealed class AccessDoorRepository
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
                    camera_channel_id, clock_offset_seconds, last_time_sync_utc,
-                   auto_open_group_id, auto_open_last_slot_utc
+                   auto_open_group_id, auto_open_last_slot_utc,
+                   anti_passback_mode, repeat_card_seconds
             FROM access_doors ORDER BY device_id, address;
             """,
             static r =>
@@ -271,7 +281,8 @@ public sealed class AccessDoorRepository
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
                    camera_channel_id, clock_offset_seconds, last_time_sync_utc,
-                   auto_open_group_id, auto_open_last_slot_utc
+                   auto_open_group_id, auto_open_last_slot_utc,
+                   anti_passback_mode, repeat_card_seconds
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -300,7 +311,9 @@ public sealed class AccessDoorRepository
         int openSeconds = DefaultOpenSeconds,
         int? cameraChannelId = null,
         int? clockOffsetSeconds = null,
-        long? autoOpenGroupId = null)
+        long? autoOpenGroupId = null,
+        string? antiPassbackMode = null,
+        int? repeatCardSeconds = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         ValidateOpenSeconds(openSeconds);
@@ -308,6 +321,12 @@ public sealed class AccessDoorRepository
         if (clockOffsetSeconds is { } offset)
         {
             ValidateClockOffset(offset);
+        }
+
+        string? normalizedAp = antiPassbackMode is null ? null : ValidateAntiPassbackMode(antiPassbackMode);
+        if (repeatCardSeconds is { } repeatSeconds)
+        {
+            ValidateRepeatCardSeconds(repeatSeconds);
         }
 
         _store.Execute(
@@ -320,7 +339,9 @@ public sealed class AccessDoorRepository
                 clock_offset_seconds = COALESCE($co, clock_offset_seconds),
                 auto_open_group_id = CASE WHEN $ao IS NULL THEN auto_open_group_id
                                           WHEN $ao = 0 THEN NULL
-                                          ELSE $ao END
+                                          ELSE $ao END,
+                anti_passback_mode = COALESCE($ap, anti_passback_mode),
+                repeat_card_seconds = COALESCE($rc, repeat_card_seconds)
             WHERE id = $id;
             """,
             cmd =>
@@ -339,6 +360,8 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$cam", (object?)cameraChannelId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$co", (object?)clockOffsetSeconds ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$ao", (object?)autoOpenGroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$ap", (object?)normalizedAp ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$rc", (object?)repeatCardSeconds ?? DBNull.Value);
             });
     }
 
@@ -475,6 +498,27 @@ public sealed class AccessDoorRepository
         }
     }
 
+    /// <summary>一進一出模式（§174）：off／single／multi（不分大小寫）；其餘丟 <see cref="ArgumentException"/>（API 轉 400）。</summary>
+    private static string ValidateAntiPassbackMode(string mode)
+    {
+        var normalized = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized is not ("off" or "single" or "multi"))
+        {
+            throw new ArgumentException("一進一出模式必須是 off／single／multi。", nameof(mode));
+        }
+
+        return normalized;
+    }
+
+    /// <summary>重複讀卡間隔（§174）：0（關）或 1–600 秒；超界丟 <see cref="ArgumentOutOfRangeException"/>（API 轉 400）。</summary>
+    private static void ValidateRepeatCardSeconds(int seconds)
+    {
+        if (seconds < 0 || seconds > 600)
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "重複讀卡間隔必須在 0–600 秒之間（0＝關）。");
+        }
+    }
+
     /// <summary>開門時間必須在 1–600 秒之間（§146）；超界丟 <see cref="ArgumentOutOfRangeException"/>（API 轉 400）。</summary>
     private static void ValidateOpenSeconds(int openSeconds)
     {
@@ -505,5 +549,7 @@ public sealed class AccessDoorRepository
             r.GetInt32(13),
             r.IsDBNull(14) ? null : SqliteStore.FromIso(r.GetString(14)),
             r.IsDBNull(15) ? null : r.GetInt64(15),
-            r.IsDBNull(16) ? null : SqliteStore.FromIso(r.GetString(16)));
+            r.IsDBNull(16) ? null : SqliteStore.FromIso(r.GetString(16)),
+            r.GetString(17),
+            r.GetInt32(18));
 }
