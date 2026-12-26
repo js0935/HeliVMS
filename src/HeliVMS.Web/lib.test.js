@@ -393,6 +393,10 @@ describe('login gating', () => {
 
   it('turns the RBAC 403 into a readable message', () => {
     expect(errorLine({ error: 'forbidden' }, 403)).toBe(t('state.forbidden'));
+    // §149：沒有 error 文字的 403 也要顯示「需要管理員權限」；有具體 error 的 403（授權閘門）照顯示。
+    expect(errorLine(null, 403)).toBe(t('state.forbidden'));
+    expect(errorLine({}, 403)).toBe(t('state.forbidden'));
+    expect(errorLine({ error: '此功能未授權' }, 403)).toBe('此功能未授權');
     expect(errorLine({ error: 'forbidden' }, 403)).not.toBe('forbidden');
     expect(errorLine({ error: '包檔不存在' }, 400)).toBe('包檔不存在');
     expect(errorLine(null, 500, 'fallback')).toBe('fallback');

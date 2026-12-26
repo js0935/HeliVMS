@@ -178,6 +178,9 @@ public sealed class WebRbacTests : IClassFixture<ApiFactory>
         Assert.Contains("\"error\":\"forbidden\"", body);
         Assert.Contains("\"role\":\"viewer\"", body);
         Assert.Contains("\"requiredRole\":\"admin\"", body);
+        // §149：另給一句人看得懂的訊息（前端不必把 403 翻譯成「載入失敗：403」）。
+        Assert.Contains("\"message\"", body);
+        Assert.Contains("權限不足", body);
     }
 
     /// <summary>viewer 的 POST 與 DELETE 都回 403（不是只有 PUT）。</summary>

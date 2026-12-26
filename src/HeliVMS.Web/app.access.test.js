@@ -330,6 +330,20 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('shows a clear permission message when the API returns 403', () => {
+    expect(appSource).toMatch(/async function failureText\(resp\)/);
+    expect(appSource).toMatch(/errorLine\(info, resp\.status, String\(resp\.status\)\)/);
+    expect(appSource).toMatch(/reason: await failureText\(resp\)/);
+    // 不再有把狀態碼直接丟給使用者的寫法。
+    expect(appSource).not.toMatch(/reason: resp\.status/);
+    expect(appSource).not.toMatch(/info\?\.error \?\? resp\.status/);
+  });
+
+  it('ships both locales for the permission message', () => {
+    const matches = i18nSource.split(`'state.forbidden':`).length - 1;
+    expect(matches).toBe(2);
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
