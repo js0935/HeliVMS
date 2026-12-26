@@ -4833,3 +4833,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 順帶把 `RetentionCoordinatorTests` 建構子預設關閉壓力汰除（`recording.min_free_bytes = 0`）：本機系統碟剩餘 < 2 GiB（預設門檻）時，不測壓力汰除的案例會被「磁碟滿了就刪最舊錄影」波及而紅；需要壓力汰除的案例自己設定門檻。
 
 測試計數：`HeliVMS.Storage.Tests` 1,662→**1,665**（+3）、`HeliVMS.Recording.Tests` 550→**552**（+2；本機 `HELIVMS_FFMPEG` 那 1 條已知紅，其餘 551 過）、`HeliVMS.Api.Tests` 417、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,143、vitest 467；.NET 合計 6,291→**6,296**。
+
+## 157. 刷卡事件連動錄影與截圖（schema v68，2026-12-26）
+
+### 157.1 事實
+
+- 門禁刷卡事件（`door_events`）寫入後只留在事件表：沒有「門 → 攝影機」的綁定，也沒有接上既有的影像機制——事件錄影（`RecordingScheduler.RegisterEvent`，由 `RouteAlarm` 對非連線事件觸發）、截圖（`RuleSnapshotWriter`／`BmpSnapshotWriter` 取該頻道最後影格寫 BMP）、回放時間軸書籤（`BookmarkRepository`，v56）。
+- `PongeeDoorMonitor` 寫入 `door_events` 時沒有對外通知（其他監看器如 `IoDeviceMonitor` 有 `EventInserted` 事件）；桌面主視窗同時持有 `PongeeAccessHost`、`ChannelManager`（即時影格）、`RecordingScheduler` 與 `BookmarkRepository`，是唯一能同時做三件事的地方。
+
+### 157.2 設計
+
+- **Schema v68**：`access_doors.camera_channel_id INTEGER`（可空；新庫直接建、舊庫 `EnsureColumn` 補欄）；`SqliteStore.CurrentSchemaVersion = 68`。
+- **Storage**：`AccessDoor` 新增尾端可選 `int? CameraChannelId = null`；`AccessDoorRepository.Add`／`Update` 尾端新增可選 `int? cameraChannelId = null`，非正數丟 `ArgumentOutOfRangeException`（API 轉 400）；`Get`／`List`／`ListByDevice` 讀回該欄。
+- **API**：`AccessDoorCreateRequest`／`AccessDoorBody`／`AccessDoorSettingsRequest` 新增尾端可選 `CameraChannelId`；POST／PATCH 以 `ChannelRepository.Get` 驗證頻道存在（不存在回 400「找不到攝影機頻道」）；GET 清單帶出；稽核明細加 `camera=…`。
+- **Web 門禁頁**：門設定表單新增「對應攝影機」下拉（`access-door-camera`，選項＝不綁定＋`localChannels`；雙語鍵 `access.camera`／`access.cameraNone`），`saveAccessDoorSettings` 送 `cameraChannelId`（空字串→`null`）。
+- **桌面設定中心**：門子頁新增 `AccessDoorCameraLabel`／`AccessDoorCameraCombo`（不綁定＋`ChannelRepository.List()`），選取帶入、套用時寫回並寫進稽核（三語鍵 `Settings.AccessDoorCameraLabel`／`Settings.AccessDoorCameraNone`）。
+- **事件通知**：`PongeeDoorMonitor` 新增 `EventInserted`（只有 `InsertDedupe` 真的新增時才引發，去重命中不引發）；`PongeeAccessHost` 新增 `DoorEventInserted` 並轉送各監看器的 `EventInserted`。
+- **連動器** `HeliVMS.Alarms.AccessDoorEventLinker`：`Link(DoorEvent, int? cameraChannelId)`——沒綁定（null／非正數）回 `AccessDoorEventLinkResult.None` 且不呼叫任何委派；有綁定時依序 (1) `triggerRecording(channelId)`（沿用 `RecordingScheduler.RegisterEvent`）、(2) `captureSnapshot(channelId)`、(3) `addBookmark(channelId, evt.OccurredAtUtc, BuildNote(evt))`；`BuildNote` 固定格式「門禁刷卡：卡號 {card} {direction} {放行|拒絕}（{reason}）」。
+- **截圖** `AccessEventSnapshotWriter.TrySave(frame, snapshotDir, doorId, channelId, localNow)`：檔名 `access-door-<doorId>-ch<channel>-<yyyyMMdd-HHmmss>.bmp`（與 `motion-…`／`rule-…` 分開）；沒有影格或像素不足回 null、不寫半張圖；與 `RuleSnapshotWriter` 同一套檢查。
+- **桌面接線** `MainWindow.OnAccessDoorEvent`：`_accessHost.DoorEventInserted +=` → 查門（`AccessDoorRepository.Get`）→ `CameraChannelId` 為 null 直接返回 → 用 `AccessDoorEventLinker` 接上 `_scheduler?.RegisterEvent`、`_manager?.ChannelSessionFor(id)?.LastFrame` → `AccessEventSnapshotWriter.TrySave`、`BookmarkRepository.Add(…, "system", …)`；整段包 try/catch，失敗只記 `OnIoRuleActionLog`，不影響刷卡事件與輪詢。
+- **已知限制**：WebApi 的 `POST /api/door/events` 匯入端點在 WebApi 行程，沒有即時影格與錄影排程器，只寫事件不觸發截圖／書籤／事件錄影；連動觸發點在桌面輪詢宿主。
+
+### 157.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 門可綁定攝影機頻道並由 Get／List／ListByDevice 讀回；預設不綁定；Update 可改綁與清除；非正數被拒 | `AccessDoorCameraBindingTests`（4 條） |
+| 沒綁定頻道時不呼叫任何委派；綁定時依序觸發錄影、截圖、書籤且書籤備註格式正確；截圖無影格仍錄影與書籤；拒絕時備註寫拒絕 | `AccessDoorEventLinkerTests`（5 條，含截圖檔名與壞影格不寫檔） |
+| 刷卡事件新增時引發 `EventInserted`（欄位正確）；去重窗內重送與無資料回應不引發 | `PongeeDoorMonitorTests.刷卡事件新增時會引發EventInserted且去重不重複引發` |
+| 宿主轉送刷卡事件（`DoorEventInserted`） | `PongeeAccessHostTests.宿主會轉送刷卡事件供門到攝影機連動使用` |
+| API 建立／更新門可往返 `cameraChannelId`、清除、不存在的頻道回 400 | `ApiTests.Access_DoorCameraBinding_RoundTripsAndValidatesChannel` |
+| Web 門設定有攝影機下拉、送出 `cameraChannelId`、雙語鍵齊備 | `app.access.test.js`「binds a door to a camera channel for card event recording」 |
+| 桌面門設定有攝影機下拉、選取帶入、套用寫回；主視窗把 `DoorEventInserted` 接到 `OnAccessDoorEvent`（含 RegisterEvent／截圖／書籤） | `AccessSettingsContractTests.門禁頁的門設定可以綁定攝影機頻道`、`AccessCameraLinkContractTests.主視窗把刷卡事件接到攝影機連動` |
+| schema 版本 v68 | `SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV68`、`AlarmEventChannelNullableTests` 版本斷言 |
+
+突變驗證：把 `AccessDoorEventLinker.Link` 改成恆回 `None` → `門綁定頻道時會觸發錄影截圖與書籤`、`截圖沒有影格時仍觸發錄影與書籤` 兩條紅（已還原）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,665→**1,669**（+4）、`HeliVMS.Alarms.Tests` 526→**533**（+7）、`HeliVMS.Api.Tests` 417→**418**（+1）、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,143→**1,145**（+2）、vitest 467→**468**（+1）；.NET 合計 6,296→**6,310**。
