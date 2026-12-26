@@ -61,6 +61,8 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessHeartbeatOnline",
         "Settings.AccessHeartbeatOffline",
         "Settings.AccessHeartbeatUnknown",
+        "Settings.AccessDoorCameraLabel",
+        "Settings.AccessDoorCameraNone",
     ];
 
     [Fact]
@@ -252,6 +254,7 @@ public sealed class AccessSettingsContractTests
                      "AccessAddDeviceButton", "AccessDeleteDeviceButton",
                      "AccessDoorList", "AccessDoorDeviceCombo", "AccessDoorAddressBox", "AccessDoorNameBox",
                      "AccessDoorOpenSecondsLabel", "AccessDoorOpenSecondsBox",
+                     "AccessDoorCameraLabel", "AccessDoorCameraCombo",
                      "AccessDoorDirectionCombo", "AccessDoorFreeAccessCombo", "AccessAddDoorButton", "AccessDeleteDoorButton",
                      "AccessTestDoorCombo", "AccessTestOpenButton", "AccessStatusText",
                      "AccessCardList", "AccessCardNoBox", "AccessCardNameBox", "AccessCardFromBox", "AccessCardToBox",
@@ -383,13 +386,33 @@ public sealed class AccessSettingsContractTests
         // 開門時間（§146）：選取帶入、新增與套用都讀同一個輸入框，超界回 AccessInvalid。
         Assert.Contains("AccessDoorOpenSecondsBox.Text = door.OpenSeconds.ToString", select);
         Assert.Contains("openSeconds: openSeconds", code);
-        Assert.Contains("openSeconds);", apply);
+        Assert.Contains("cameraChannelId);", apply);
 
         // 三語標籤與按鈕文字在本地化流程裡有設定。
         Assert.Contains("Settings.AccessDoorCompareCard", code);
         Assert.Contains("Settings.AccessDoorCompareTimezone", code);
         Assert.Contains("Settings.AccessDoorCompareValidity", code);
         Assert.Contains("Settings.AccessApplyDoorSettings", code);
+    }
+
+    [Fact]
+    public void 門禁頁的門設定可以綁定攝影機頻道()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessDoorCameraLabel\"", xaml);
+        Assert.Contains("x:Name=\"AccessDoorCameraCombo\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("Settings.AccessDoorCameraLabel", code);
+        Assert.Contains("Settings.AccessDoorCameraNone", code);
+        Assert.Contains("AccessDoorCameraCombo.ItemsSource = cameraChoices", code);
+
+        var select = SourceContract.BodyOf(code, "OnAccessDoorSelectionChanged");
+        Assert.Contains("AccessDoorCameraCombo.SelectedValue = door.CameraChannelId", select);
+
+        var apply = SourceContract.BodyOf(code, "OnAccessApplyDoorSettingsClicked");
+        Assert.Contains("AccessDoorCameraCombo.SelectedValue", apply);
+        Assert.Contains("cameraChannelId", apply);
     }
 
     [Fact]

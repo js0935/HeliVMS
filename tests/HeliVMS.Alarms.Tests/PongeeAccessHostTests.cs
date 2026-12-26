@@ -35,6 +35,18 @@ public class PongeeAccessHostTests : IDisposable
         }
     }
 
+    private sealed class SequenceTransport(params string[] lines) : IPongeeTransport
+    {
+        private readonly Queue<string> _lines = new(lines);
+
+        public Task<string> ExchangeAsync(byte[] request, TimeSpan timeout, CancellationToken cancellationToken = default)
+            => Task.FromResult(_lines.Count > 0 ? _lines.Dequeue() : "T\u000400");
+
+        public void Dispose()
+        {
+        }
+    }
+
     private readonly string _dbPath;
     private readonly SqliteStore _store;
     private readonly AccessDeviceRepository _devices;
@@ -139,6 +151,24 @@ public class PongeeAccessHostTests : IDisposable
         Assert.Contains(events, e => e.EventType == AccessHeartbeatAlarm.DeviceOffline);
         Assert.Contains(events, e => e.EventType == AccessHeartbeatAlarm.DoorOffline);
         Assert.All(events, e => Assert.Equal(0, e.ChannelId));
+    }
+
+    [Fact]
+    public async Task 宿主會轉送刷卡事件供門到攝影機連動使用()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        var doorId = _doors.Add(deviceId, 3, "前門");
+        var raised = new List<DoorEvent>();
+        using var host = new PongeeAccessHost(_store, (_, _) => new SequenceTransport("REC-HOST", "T\u000400"));
+        host.DoorEventInserted += (_, e) => raised.Add(e);
+        host.RefreshAndStart();
+
+        await host.GetMonitor(deviceId)!.PollOnceAsync();
+
+        var evt = Assert.Single(raised);
+        Assert.Equal("REC-HOST", evt.CardId);
+        Assert.Equal(doorId, evt.DoorId);
+        Assert.Equal(deviceId, evt.DeviceId);
     }
 
     [Fact]

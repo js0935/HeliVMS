@@ -361,6 +361,17 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('binds a door to a camera channel for card event recording', () => {
+    expect(indexSource).toMatch(/id="access-door-camera"/);
+    expect(appSource).toMatch(/\$\('access-door-camera'\)/);
+    expect(appSource).toMatch(/access\.cameraNone/);
+    expect(appSource).toMatch(/cameraChannelId: camera === '' \? null : Number\(camera\)/);
+    for (const key of ['access.camera', 'access.cameraNone']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

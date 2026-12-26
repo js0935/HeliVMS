@@ -1692,6 +1692,44 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorCameraBinding_RoundTripsAndValidatesChannel()
+    {
+        // 共用測試庫已有種子頻道 1／2；不新增頻道，免得影響同庫的每日報表測試（它斷言頻道數）。
+        const int channelId = 1;
+        var devices = Service<AccessDeviceRepository>();
+        var deviceId = devices.Add("八樓門禁", "127.0.0.1", 1);
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new { deviceId, address = 1, name = "前門", cameraChannelId = channelId });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var doorId = JsonDocument.Parse(await created.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetInt64();
+
+        var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        var door = list!.Single(d => d.Id == doorId);
+        Assert.Equal(channelId, door.CameraChannelId);
+
+        var cleared = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new { name = "前門", cameraChannelId = (int?)null });
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        Assert.Null((await ReadAsync<ApiEndpoints.AccessDoorBody>(cleared)).CameraChannelId);
+        Assert.Null(Service<AccessDoorRepository>().Get(doorId)!.CameraChannelId);
+
+        var badPatch = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new { name = "前門", cameraChannelId = 999_999 });
+        Assert.Equal(HttpStatusCode.BadRequest, badPatch.StatusCode);
+
+        var badCreate = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new { deviceId, address = 2, name = "後門", cameraChannelId = 999_999 });
+        Assert.Equal(HttpStatusCode.BadRequest, badCreate.StatusCode);
+    }
+
+    [Fact]
     public async Task Access_Heartbeats_ReturnsRecordedControllerAndReaderStates()
     {
         var devices = Service<AccessDeviceRepository>();

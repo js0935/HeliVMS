@@ -246,6 +246,38 @@ public class PongeeDoorMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task 刷卡事件新增時會引發EventInserted且去重不重複引發()
+    {
+        var raised = new List<DoorEvent>();
+        var transport = new FakeTransport();
+        transport.Enqueue("REC-0001");
+        transport.Enqueue("T\u000400");
+        using var monitor = new PongeeDoorMonitor(Device(), [Door(1, 3)], transport, _events);
+        monitor.EventInserted += (_, e) => raised.Add(e);
+
+        await monitor.PollOnceAsync();
+
+        var first = Assert.Single(raised);
+        Assert.Equal("REC-0001", first.CardId);
+        Assert.Equal("REC-0001", first.Raw);
+        Assert.Equal(1, first.DeviceId);
+        Assert.Equal(1, first.DoorId);
+        Assert.Equal("In", first.Direction);
+        Assert.True(first.Id > 0);
+
+        // 去重窗內的重送不會再引發事件（不重複截圖／書籤）。
+        transport.Enqueue("REC-0001");
+        transport.Enqueue("T\u000400");
+        await monitor.PollOnceAsync();
+        Assert.Single(raised);
+
+        // 無資料回應不會引發事件。
+        transport.Enqueue("T\u000400");
+        await monitor.PollOnceAsync();
+        Assert.Single(raised);
+    }
+
+    [Fact]
     public async Task 停用的門不會被輪詢()
     {
         var transport = new FakeTransport();
