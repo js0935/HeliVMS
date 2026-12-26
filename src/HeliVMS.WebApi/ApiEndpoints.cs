@@ -232,8 +232,8 @@ public static class ApiEndpoints
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
     public sealed record AccountListItem(int Id, string Username, string Role, string? DisplayName, bool Enabled, bool Locked);
-    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
-    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null);
+    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3);
+    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null, int? AccessHeartbeatMissed = null);
     public sealed record UsageResponse(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
 /// <summary>剩餘可錄時間的 API 回應（欄位口徑見 <see cref="RecordingCapacity"/>）。</summary>
@@ -794,7 +794,8 @@ public sealed record RecordingCapacityDrive(
                 settings.GetDoubleOrDefault(RetentionService.WatermarkGbKey, 0),
                 (int)settings.GetDoubleOrDefault(RetentionService.AlarmDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
-                (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays))));
+                (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays),
+                AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey)))));
 
         api.MapPut("/config", static (ConfigRequest body, SettingsRepository settings) =>
         {
@@ -873,6 +874,16 @@ public sealed record RecordingCapacityDrive(
                 settings.Set(RetentionService.AccessDaysKey, accessDays.ToString());
             }
 
+            if (body.AccessHeartbeatMissed is int missed)
+            {
+                if (!AccessHeartbeatPolicy.IsValidMissedThreshold(missed))
+                {
+                    return Results.BadRequest(new { error = "心跳門檻須為 1..20" });
+                }
+
+                settings.Set(AccessHeartbeatPolicy.MissedSettingKey, missed.ToString());
+            }
+
             return Results.Ok(new ConfigResponse(
                 settings.GetOrDefault("auth.enabled", "0") == "1",
                 (int)settings.GetDoubleOrDefault("auth.lockout.threshold", 5),
@@ -881,7 +892,8 @@ public sealed record RecordingCapacityDrive(
                 settings.GetDoubleOrDefault(RetentionService.WatermarkGbKey, 0),
                 (int)settings.GetDoubleOrDefault(RetentionService.AlarmDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
-                (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays)));
+                (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays),
+                AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey))));
         });
 
         api.MapGet("/config/usage", static (RetentionService retention) =>
