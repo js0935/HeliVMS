@@ -3422,3 +3422,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 112.3 守門
 
 純文件修改，行為碼與測試不變。下次全量回歸若數字再變，照同一列更新。
+
+## 113. Web 門禁頁：時段（時區）與時段段落編輯（2026-12-26）
+
+### 113.1 事實
+
+- `/api/access/timezones`（POST 新增、GET 清單）與 `PUT /api/access/timezones/{id}/segments`（最多 8 段、`daysMask` 位元 0=週一…6=週日、`startMinute`／`endMinute` 為當日分鐘）早已存在（§96）。
+- Web 門禁頁只有「時段群組」清單，沒有建立時區與編輯段落的入口——操作員只能從 API 或桌面設定中心改。
+
+### 113.2 設計
+
+- `index.html` `panel-access`：在群組表後追加「時段（時區）」區塊——`#access-zone-form`（`#access-zone-name`＋新增時段＋立即更新＋`#access-zone-msg`）、`#access-zones` 表（ID／名稱／時段數／編輯鈕 `data-access-zone-edit`）、「時段段落（最多 8 段）」`#access-segment-form`（七天勾選 `data-day="0..6"`＋`#access-segment-start`／`#access-segment-end` 的 `type="time"`＋新增段落＋清空段落＋`#access-segment-msg`）、`#access-segments` 表（星期／開始／結束／刪除鈕 `data-access-segment-del`）。
+- `app.js`：
+  - `parseAccessMinutes`／`formatAccessMinutes`：`HH:mm` ↔ 分鐘（0–1440，24:00 允許）；
+  - `accessDayLabels(mask)`：位元遮罩轉星期標籤（`t('access.dayN')`）；
+  - `refreshAccessZones()`：GET 清單、保留已選時區並重抓其段落、渲染兩張表；
+  - `addAccessZone`：名稱必填（否則 `access.needZoneName`），`POST /api/access/timezones`；
+  - `selectAccessZone(id)`：選取時區、載入其段落；
+  - `addAccessSegment`：需先選時區（`access.zoneNeedSelect`）、至少勾一天（`access.segmentNeedDays`）、起迄有效（`access.segmentNeedTime`）、已滿 8 段擋下（`access.segmentFull`），通過後 push 並 `saveAccessSegments()`；
+  - `saveAccessSegments`：`PUT /api/access/timezones/{id}/segments` `{ segments }`；非 2xx 讀 `error` 回 `access.segmentsFailed`；
+  - `clearAccessSegments`、表格刪除鈕（splice 後即存）；所有渲染欄位一律 `esc()`（含 `index`）。
+  - `refreshAccess`（`access` 分頁載入）追加 `refreshAccessZones()`。
+- `i18n.js`：`zh-TW`／`en` 各 +25 鍵（`access.zoneTitle`／`zoneName`／`addZone`／`zonesLoaded`／`zoneAdded`／`zoneSelect`／`zoneNeedSelect`／`needZoneName`、`access.segmentsTitle`／`segmentDays`／`segmentStart`／`segmentEnd`／`addSegment`／`clearSegments`／`segmentNeedDays`／`segmentNeedTime`／`segmentFull`／`segmentsSaved`／`segmentsFailed`、`access.day0`～`day6`）。
+- `app.access.test.js`：+3 條（端點與事件、輸入驗證訊息、`esc()` 與雙語鍵）。
+
+### 113.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 新增時區打 `POST /api/access/timezones`、儲存段落打 `PUT …/segments`、滿 8 段擋下、選取與刪除鈕有事件 | `app.access.test.js`「adds time zones and edits up to 8 segments」 |
+| 未選時區／未勾天／時間無效／儲存失敗都有訊息 | 同檔「validates segment input before saving」 |
+| 渲染欄位全部 `esc()`、新鍵雙語齊備 | 同檔「escapes zone and segment fields and ships both locales」 |
+| 無未轉義 `innerHTML` 匯入點 | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
+
+`HeliVMS.Web` vitest **424/424**（12 檔）綠。
