@@ -166,6 +166,7 @@ public partial class SettingsWindow : Window
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
     private readonly AccessDoorLinkRepository _accessLinks;
+    private readonly AccessHeartbeatRepository _accessHeartbeats;
     private bool _suppressAccessParser;
 
     /// <summary>
@@ -291,6 +292,7 @@ public partial class SettingsWindow : Window
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
         _accessLinks = new AccessDoorLinkRepository(store);
+        _accessHeartbeats = new AccessHeartbeatRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -533,6 +535,7 @@ public partial class SettingsWindow : Window
         AccessColDeviceEndpoint.Header = Localizer.T("Settings.AccessColEndpoint");
         AccessColDevicePoll.Header = Localizer.T("Settings.AccessColPoll");
         AccessColDeviceEnabled.Header = Localizer.T("Settings.AccessColEnabled");
+        AccessColDeviceHeartbeat.Header = Localizer.T("Settings.AccessColHeartbeat");
         AccessDeviceNameLabel.Text = Localizer.T("Settings.AccessColName");
         AccessDeviceHostLabel.Text = Localizer.T("Settings.AccessColEndpoint");
         AccessDevicePortLabel.Text = Localizer.T("Settings.AccessPortLabel");
@@ -545,6 +548,7 @@ public partial class SettingsWindow : Window
         AccessColDoorName.Header = Localizer.T("Settings.AccessColDoorName");
         AccessColDoorDirection.Header = Localizer.T("Settings.AccessColDoorDirection");
         AccessColDoorEnabled.Header = Localizer.T("Settings.AccessColEnabled");
+        AccessColDoorHeartbeat.Header = Localizer.T("Settings.AccessColHeartbeat");
         AccessDoorDeviceLabel.Text = Localizer.T("Settings.AccessColDoorDevice");
         AccessDoorAddressLabel.Text = Localizer.T("Settings.AccessColDoorAddress");
         AccessDoorNameLabel.Text = Localizer.T("Settings.AccessColDoorName");
@@ -2680,9 +2684,9 @@ public partial class SettingsWindow : Window
     /// IO 頁四個子頁：輸入接點／輸出接點／管理設備／連動規則。底下的「已連接的設備」表格永遠可見，
     /// 這樣操作員在任何子頁都能看到選了哪顆模組、它有沒有連上。
     /// </summary>
-    private sealed record AccessDeviceRow(long Id, string Name, string Endpoint, int Poll, string Enabled);
+    private sealed record AccessDeviceRow(long Id, string Name, string Endpoint, int Poll, string Enabled, string Heartbeat);
 
-    private sealed record AccessDoorRow(long Id, string Device, string Address, string Name, string Direction, string Enabled);
+    private sealed record AccessDoorRow(long Id, string Device, string Address, string Name, string Direction, string Enabled, string Heartbeat);
 
     private sealed record AccessChoice(long Id, string Label);
 
@@ -2736,11 +2740,29 @@ public partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>心跳狀態文字（§154）：沒有紀錄＝未知、online＝在線、其餘＝離線。</summary>
+    private string AccessHeartbeatText(AccessHeartbeatKind kind, long targetId)
+    {
+        var heartbeat = _accessHeartbeats.Get(kind, targetId);
+        if (heartbeat is null)
+        {
+            return Localizer.T("Settings.AccessHeartbeatUnknown");
+        }
+
+        return Localizer.T(heartbeat.Online ? "Settings.AccessHeartbeatOnline" : "Settings.AccessHeartbeatOffline");
+    }
+
     private void ReloadAccessPage()
     {
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
-            .Select(d => new AccessDeviceRow(d.Id, d.Name, $"{d.Host}:{d.Port}", d.PollMs, d.Enabled ? "✓" : "—"))
+            .Select(d => new AccessDeviceRow(
+                d.Id,
+                d.Name,
+                $"{d.Host}:{d.Port}",
+                d.PollMs,
+                d.Enabled ? "✓" : "—",
+                AccessHeartbeatText(AccessHeartbeatKind.Device, d.Id)))
             .ToList();
 
         var doorRows = new List<AccessDoorRow>();
@@ -2755,7 +2777,8 @@ public partial class SettingsWindow : Window
                     door.Address.ToString("00"),
                     door.Name,
                     door.DefaultDirection,
-                    door.Enabled ? "✓" : "—"));
+                    door.Enabled ? "✓" : "—",
+                    AccessHeartbeatText(AccessHeartbeatKind.Door, door.Id)));
                 choices.Add(new AccessChoice(door.Id, $"{device.Name} / {door.Address:00} {door.Name}"));
             }
         }

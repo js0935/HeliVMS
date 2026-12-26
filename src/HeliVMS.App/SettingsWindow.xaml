@@ -2202,6 +2202,7 @@
                                         <GridViewColumn x:Name="AccessColDeviceEndpoint" Header="" Width="170" DisplayMemberBinding="{Binding Endpoint}"/>
                                         <GridViewColumn x:Name="AccessColDevicePoll" Header="" Width="80" DisplayMemberBinding="{Binding Poll}"/>
                                         <GridViewColumn x:Name="AccessColDeviceEnabled" Header="" Width="70" DisplayMemberBinding="{Binding Enabled}"/>
+                                        <GridViewColumn x:Name="AccessColDeviceHeartbeat" Header="" Width="80" DisplayMemberBinding="{Binding Heartbeat}"/>
                                     </GridView>
                                 </ListView.View>
                             </ListView>
@@ -2244,6 +2245,7 @@
                                         <GridViewColumn x:Name="AccessColDoorName" Header="" Width="140" DisplayMemberBinding="{Binding Name}"/>
                                         <GridViewColumn x:Name="AccessColDoorDirection" Header="" Width="70" DisplayMemberBinding="{Binding Direction}"/>
                                         <GridViewColumn x:Name="AccessColDoorEnabled" Header="" Width="70" DisplayMemberBinding="{Binding Enabled}"/>
+                                        <GridViewColumn x:Name="AccessColDoorHeartbeat" Header="" Width="80" DisplayMemberBinding="{Binding Heartbeat}"/>
                                     </GridView>
                                 </ListView.View>
                             </ListView>
