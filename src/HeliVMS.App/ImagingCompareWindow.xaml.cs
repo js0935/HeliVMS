@@ -16,14 +16,20 @@ public partial class ImagingCompareWindow : Window
     public ImagingCompareWindow(string beforePath, string afterPath)
     {
         InitializeComponent();
+        ApplyI18n();
+
+        LoadSnapshot(BeforeImage, BeforeLabel, beforePath, "ImagingCompare.Before");
+        LoadSnapshot(AfterImage, AfterLabel, afterPath, "ImagingCompare.After");
+    }
+
+    /// <summary>多語系文字（§131）：集中在一處，WpfI18nContractTests 的棘輪才驗得到。</summary>
+    private void ApplyI18n()
+    {
         Title = Localizer.T("ImagingCompare.Title");
         HeaderText.Text = Localizer.T("ImagingCompare.Title");
         BeforeLabel.Text = Localizer.T("ImagingCompare.Before");
         AfterLabel.Text = Localizer.T("ImagingCompare.After");
         CloseButton.Content = Localizer.T("DeviceTools.Close");
-
-        LoadSnapshot(BeforeImage, BeforeLabel, beforePath, "ImagingCompare.Before");
-        LoadSnapshot(AfterImage, AfterLabel, afterPath, "ImagingCompare.After");
     }
 
     /// <summary>載入一張快照（<c>OnLoad</c> 立刻讀完再 <c>Freeze</c>，檔案之後被覆寫也不影響畫面）；失敗只改標籤、不丟例外。</summary>
