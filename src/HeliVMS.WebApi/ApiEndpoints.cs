@@ -120,7 +120,9 @@ public static class ApiEndpoints
         bool Enabled = true,
         int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
         int? CameraChannelId = null,
-        long? AutoOpenGroupId = null);
+        long? AutoOpenGroupId = null,
+        string? AntiPassbackMode = null,
+        int? RepeatCardSeconds = null);
 
     public sealed record AccessDoorBody(
         long Id,
@@ -140,7 +142,9 @@ public static class ApiEndpoints
         string? LastTimeSyncUtc = null,
         long? AutoOpenGroupId = null,
         string? AutoOpenLastSlotUtc = null,
-        bool AutoOpenActive = false);
+        bool AutoOpenActive = false,
+        string AntiPassbackMode = "off",
+        int RepeatCardSeconds = 0);
 
     /// <summary>
     /// 更新門的比對旗標與時段群組綁定（§115）；未給的欄位視為關閉／解除綁定。
@@ -158,7 +162,9 @@ public static class ApiEndpoints
         int? OpenSeconds = null,
         int? CameraChannelId = null,
         int? ClockOffsetSeconds = null,
-        long? AutoOpenGroupId = null);
+        long? AutoOpenGroupId = null,
+        string? AntiPassbackMode = null,
+        int? RepeatCardSeconds = null);
 
     /// <summary>一週時段清單的一格（§159）：星期（0＝週一…6＝週日）、起迄（HH:mm 與分鐘數）、跨午夜與承接前一日標示。</summary>
     public sealed record AccessWeeklyWindowBody(
@@ -272,10 +278,10 @@ public static class ApiEndpoints
     public sealed record AccessHolidayRequest(string Day);
 
     /// <summary>模擬判定請求（§99）：CardNo 可空（測未知卡）；AtUtc 省略＝現在；UtcOffsetMinutes 省略＝UTC。</summary>
-    public sealed record AccessEvaluateRequest(long DoorId, string? CardNo = null, DateTime? AtUtc = null, int? UtcOffsetMinutes = null);
+    public sealed record AccessEvaluateRequest(long DoorId, string? CardNo = null, DateTime? AtUtc = null, int? UtcOffsetMinutes = null, string? Direction = null, bool Record = false);
 
     /// <summary>模擬判定結果（§99）。</summary>
-    public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode);
+    public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode, bool Recorded = false);
 
     /// <summary>門禁統計的一個時間桶（§101）。</summary>
     public sealed record AccessStatsBucketBody(string Key, int Total, int Granted, int Denied);
@@ -1372,7 +1378,9 @@ public sealed record RecordingCapacityDrive(
                     body.Enabled,
                     openSeconds: body.OpenSeconds,
                     cameraChannelId: body.CameraChannelId,
-                    autoOpenGroupId: body.AutoOpenGroupId);
+                    autoOpenGroupId: body.AutoOpenGroupId,
+                    antiPassbackMode: body.AntiPassbackMode ?? "off",
+                    repeatCardSeconds: body.RepeatCardSeconds ?? 0);
                 audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name} open={body.OpenSeconds} camera={body.CameraChannelId} autoOpen={body.AutoOpenGroupId}");
                 return Results.Created($"/api/access/doors/{id}", new { id });
             }
@@ -1402,7 +1410,29 @@ public sealed record RecordingCapacityDrive(
         // 門清單（§166）：附自動開門時段群組、上次觸發時段與此刻是否在自動開門時段內。
         api.MapGet("/access/doors", static (AccessDoorRepository doors, AccessTimeRepository time) =>
         {
+            // §175：群組／時段／假日一次預載，避免每道門各查一次（N+1）。
             var now = DateTime.UtcNow;
+            var offset = TimeZoneInfo.Local.GetUtcOffset(now);
+            var groupIds = time.ListGroups().Select(static g => g.Id).ToHashSet();
+            var holidays = time.HolidaySet();
+            var windowsByGroup = new Dictionary<long, IReadOnlyList<AccessTimeWindow>>();
+
+            IReadOnlyList<AccessTimeWindow> WindowsOf(long groupId)
+            {
+                if (!windowsByGroup.TryGetValue(groupId, out var cached))
+                {
+                    cached = time.ListWindowsForGroup(groupId);
+                    windowsByGroup[groupId] = cached;
+                }
+
+                return cached;
+            }
+
+            bool ActiveOf(AccessDoor d) => d.Enabled
+                && d.AutoOpenGroupId is { } gid
+                && groupIds.Contains(gid)
+                && AccessAutoOpenPolicy.IsActive(WindowsOf(gid), now, offset, holidays);
+
             return Results.Ok(doors.List().Select(d => new AccessDoorBody(
                 d.Id,
                 d.DeviceId,
@@ -1421,7 +1451,9 @@ public sealed record RecordingCapacityDrive(
                 d.LastTimeSyncUtc is { } synced ? SqliteStore.Iso(synced) : null,
                 d.AutoOpenGroupId,
                 d.AutoOpenLastSlotUtc is { } slot ? SqliteStore.Iso(slot) : null,
-                IsAutoOpenActive(d, time, now))));
+                ActiveOf(d),
+                d.AntiPassbackMode,
+                d.RepeatCardSeconds)));
         });
 
         // 某道門的一週時段（§159）：時段群組與不管制時段各展開一份唯讀清單；沒綁群組時回空清單。
@@ -1599,7 +1631,9 @@ public sealed record RecordingCapacityDrive(
                     openSeconds,
                     body.CameraChannelId,
                     body.ClockOffsetSeconds,
-                    body.AutoOpenGroupId);
+                    body.AutoOpenGroupId,
+                    body.AntiPassbackMode,
+                    body.RepeatCardSeconds);
             }
             catch (ArgumentException ex)
             {
@@ -1612,7 +1646,7 @@ public sealed record RecordingCapacityDrive(
                 AuditCategories.Access,
                 "access_door",
                 id,
-                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId} camera={body.CameraChannelId} clockOffset={body.ClockOffsetSeconds} autoOpen={body.AutoOpenGroupId}");
+                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId} camera={body.CameraChannelId} clockOffset={body.ClockOffsetSeconds} autoOpen={body.AutoOpenGroupId} ap={body.AntiPassbackMode} repeat={body.RepeatCardSeconds}");
             // 回應以實際存進去的值為準（倉儲會把方向正規化成 In／Out）。
             var saved = doors.Get(id) ?? door;
             return Results.Ok(new AccessDoorBody(
@@ -1633,7 +1667,9 @@ public sealed record RecordingCapacityDrive(
                 saved.LastTimeSyncUtc is { } syncedAt ? SqliteStore.Iso(syncedAt) : null,
                 saved.AutoOpenGroupId,
                 saved.AutoOpenLastSlotUtc is { } savedSlot ? SqliteStore.Iso(savedSlot) : null,
-                IsAutoOpenActive(saved, time, DateTime.UtcNow)));
+                IsAutoOpenActive(saved, time, DateTime.UtcNow),
+                saved.AntiPassbackMode,
+                saved.RepeatCardSeconds));
         });
 
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
@@ -3630,7 +3666,8 @@ public sealed record RecordingCapacityDrive(
         AccessCardRepository cards,
         AccessDoorRepository doors,
         AccessTimeRepository time,
-        AccessPermissionRepository permissions)
+        AccessPermissionRepository permissions,
+        AccessCardTrailRepository trails)
     {
         var door = doors.Get(body.DoorId);
         if (door is null)
@@ -3649,8 +3686,34 @@ public sealed record RecordingCapacityDrive(
         var offset = body.UtcOffsetMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : (TimeSpan?)null;
 
         var result = AccessDecision.Evaluate(card, door, atUtc, windows, holidays, offset, allowed, freeWindows);
+
+        // §174：方向有給時再套「重複讀卡間隔」與「一進一出」（狀態來自 access_card_trails）。
+        var recorded = false;
+        var direction = AccessAntiPassback.NormalizeDirection(body.Direction);
+        if (result.Granted && direction is not null && card is not null)
+        {
+            var doorTrail = trails.Get(card.CardNo, door.Id);
+            var multiDoor = string.Equals(door.AntiPassbackMode, "multi", StringComparison.Ordinal);
+            var antiPassbackTrail = multiDoor ? trails.GetLatest(card.CardNo) : doorTrail;
+            result = AccessSwipeGuard.Evaluate(
+                direction,
+                antiPassbackEnabled: !string.Equals(door.AntiPassbackMode, "off", StringComparison.Ordinal),
+                multiDoor: multiDoor,
+                lastDirection: antiPassbackTrail?.LastDirection,
+                lastScope: antiPassbackTrail?.DoorId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                currentScope: door.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                repeatCardSeconds: door.RepeatCardSeconds,
+                lastSeenUtc: doorTrail?.LastSeenUtc,
+                nowUtc: atUtc);
+            if (result.Granted && body.Record)
+            {
+                trails.Upsert(card.CardNo, door.Id, direction, atUtc);
+                recorded = true;
+            }
+        }
+
         await context.Response.WriteAsJsonAsync(
-            new AccessEvaluateResponse(result.Granted, result.Reason.ToString(), result.ReasonCode),
+            new AccessEvaluateResponse(result.Granted, result.Reason.ToString(), result.ReasonCode, recorded),
             context.RequestAborted);
     }
 
