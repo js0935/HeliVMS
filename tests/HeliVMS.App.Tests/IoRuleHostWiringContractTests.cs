@@ -92,6 +92,7 @@ public sealed class IoRuleHostWiringContractTests
                  {
                      "IoActionKind.BringToWall", "IoActionKind.Snapshot", "IoActionKind.Sound",
                      "IoActionKind.MapFocus", "IoActionKind.ResetLayout", "IoActionKind.PtzPreset",
+                     "IoActionKind.AccessEmergency",
                  })
         {
             Assert.Contains(kind, execute);
@@ -170,9 +171,9 @@ public sealed class IoRuleHostWiringContractTests
         {
             "Io.ActionRouteAlarm", "Io.ActionBringToWall", "Io.ActionSnapshot", "Io.ActionSound",
             "Io.ActionMapFocus", "Io.ActionResetLayout", "Io.ActionPtzPreset", "Io.ActionNotify",
-            "Io.ActionSop", "Io.ActionAcknowledgeAlarms", "Io.SummaryRouteAlarm", "Io.SummaryBringToWall", "Io.SummarySnapshot",
+            "Io.ActionSop", "Io.ActionAcknowledgeAlarms", "Io.ActionAccessEmergency", "Io.SummaryRouteAlarm", "Io.SummaryBringToWall", "Io.SummarySnapshot",
             "Io.SummarySound", "Io.SummaryMapFocus", "Io.SummaryResetLayout", "Io.SummaryPtzPreset",
-            "Io.SummaryNotify", "Io.SummarySop", "Io.SummaryAcknowledgeAlarms",
+            "Io.SummaryNotify", "Io.SummarySop", "Io.SummaryAcknowledgeAlarms", "Io.SummaryAccessEmergency",
         };
 
         foreach (var key in keys)
@@ -189,11 +190,24 @@ public sealed class IoRuleHostWiringContractTests
                      "IoActionKind.RouteAlarm", "IoActionKind.BringToWall", "IoActionKind.Snapshot",
                      "IoActionKind.Sound", "IoActionKind.MapFocus", "IoActionKind.ResetLayout",
                      "IoActionKind.PtzPreset", "IoActionKind.Notify", "IoActionKind.Sop",
-                     "IoActionKind.AcknowledgeAlarms",
+                     "IoActionKind.AcknowledgeAlarms", "IoActionKind.AccessEmergency",
                  })
         {
             Assert.Contains(kind, summary);
             Assert.Contains(kind, refresh);
         }
+    }
+
+    [Fact]
+    public void IO規則緊急全開動作接上緊急全開服務()
+    {
+        var main = SourceContract.Read(Main);
+        Assert.Contains("new AccessEmergencyService(", main);
+        Assert.Contains("EmergencyOpenDoorAsync(", main);
+        Assert.Contains("TriggerEmergencyAsync(", SourceContract.BodyOf(main, "ExecuteIoLinkAction"));
+
+        var trigger = SourceContract.BodyOf(main, "TriggerEmergencyAsync");
+        Assert.Contains("AccessEmergencyPolicy.ParseParam(", trigger);
+        Assert.Contains("TriggerAsync(", trigger);
     }
 }

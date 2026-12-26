@@ -1944,6 +1944,103 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_EmergencyRelease_TriggerListAndRelease()
+    {
+        // 共用同一個測試 DB：只對自己建立的互鎖門組觸發（scope=group），
+        // 避免 scope=all 去開到其他測試留下的門（數量與連線結果都不確定）。
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var interlock = Service<AccessInterlockRepository>();
+        var releases = Service<AccessEmergencyRepository>();
+        var audit = Service<AuditLogRepository>();
+        var alarmEvents = Service<AlarmEventRepository>();
+        var deviceId = devices.Add("緊急全開控制器", "127.0.0.1", 1, timeoutMs: 200);
+        var doorA = doors.Add(deviceId, 1, "逃生門A");
+        var doorB = doors.Add(deviceId, 2, "逃生門B");
+        var doorDisabled = doors.Add(deviceId, 3, "停用門", enabled: false);
+        var groupId = interlock.AddGroup("逃生門組");
+        interlock.AddDoor(groupId, doorA);
+        interlock.AddDoor(groupId, doorDisabled);
+        using var client = Client();
+        try
+        {
+            var started = DateTime.UtcNow.AddSeconds(-1);
+
+            // 指定互鎖門組：群組內只有 doorA 啟用（停用門不算；控制器未開 → failed=1）。
+            var trigger = await client.PostAsJsonAsync("/api/access/emergency", new { scope = "group", groupId });
+            Assert.Equal(HttpStatusCode.OK, trigger.StatusCode);
+            var body = await ReadAsync<ApiEndpoints.AccessEmergencyResponse>(trigger);
+            Assert.False(body.AlreadyActive);
+            Assert.Equal("group", body.Scope);
+            Assert.Equal(groupId, body.GroupId);
+            Assert.Equal(1, body.Doors);
+            Assert.Equal(0, body.Opened);
+            Assert.Equal(1, body.Failed);
+
+            // 同範圍再觸發：已作用中、不重送。
+            var again = await ReadAsync<ApiEndpoints.AccessEmergencyResponse>(
+                await client.PostAsJsonAsync("/api/access/emergency", new { scope = "group", groupId }));
+            Assert.True(again.AlreadyActive);
+            Assert.Equal(body.ReleaseId, again.ReleaseId);
+            Assert.Equal(0, again.Doors);
+
+            // 作用中清單。
+            var active = await client.GetFromJsonAsync<List<ApiEndpoints.AccessEmergencyReleaseBody>>("/api/access/emergency") ?? [];
+            var row = active.Single(r => r.Id == body.ReleaseId);
+            Assert.Equal("group", row.Scope);
+            Assert.Equal(groupId, row.GroupId);
+            Assert.Equal("api", row.Source);
+
+            // 事件中心與稽核。
+            var events = alarmEvents.ListByRange(null, started, DateTime.UtcNow.AddSeconds(1));
+            Assert.Contains(events, e => e.EventType == "access_emergency_release" && e.Detail!.Contains($"releaseId={body.ReleaseId}"));
+            Assert.Contains(audit.List(new AuditLogQuery { Action = "access.emergency.trigger" }), a => a.TargetId == body.ReleaseId);
+
+            // 只解除指定那一筆。
+            var releaseOne = await ReadAsync<ApiEndpoints.AccessEmergencyReleaseResponse>(
+                await client.PostAsJsonAsync("/api/access/emergency/release", new { releaseId = body.ReleaseId }));
+            Assert.Equal(1, releaseOne.Released);
+            var afterRelease = await client.GetFromJsonAsync<List<ApiEndpoints.AccessEmergencyReleaseBody>>("/api/access/emergency") ?? [];
+            Assert.DoesNotContain(afterRelease, r => r.Id == body.ReleaseId);
+            Assert.Contains(
+                alarmEvents.ListByRange(null, started, DateTime.UtcNow.AddSeconds(1)),
+                e => e.EventType == "access_emergency_clear");
+            Assert.Contains(audit.List(new AuditLogQuery { Action = "access.emergency.release" }), a => a.Detail!.Contains("released=1"));
+
+            // 解除後可再觸發（新紀錄），且不給 releaseId 可解除全部作用中。
+            var retrigger = await ReadAsync<ApiEndpoints.AccessEmergencyResponse>(
+                await client.PostAsJsonAsync("/api/access/emergency", new { scope = "group", groupId }));
+            Assert.False(retrigger.AlreadyActive);
+            Assert.NotEqual(body.ReleaseId, retrigger.ReleaseId);
+            var releaseAll = await ReadAsync<ApiEndpoints.AccessEmergencyReleaseResponse>(
+                await client.PostAsJsonAsync("/api/access/emergency/release", new { }));
+            Assert.Equal(1, releaseAll.Released);
+            var finalActive = await client.GetFromJsonAsync<List<ApiEndpoints.AccessEmergencyReleaseBody>>("/api/access/emergency") ?? [];
+            Assert.DoesNotContain(finalActive, r => r.Id == retrigger.ReleaseId);
+
+            // 無效範圍與未知群組 → 400。
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/api/access/emergency", new { scope = "doors" })).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/api/access/emergency", new { scope = "group", groupId = 999999 })).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/api/access/emergency", new { scope = "group" })).StatusCode);
+        }
+        finally
+        {
+            releases.ReleaseActive(null, DateTime.UtcNow);
+            interlock.DeleteGroup(groupId);
+            doors.Delete(doorA);
+            doors.Delete(doorB);
+            doors.Delete(doorDisabled);
+            devices.Delete(deviceId);
+        }
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();

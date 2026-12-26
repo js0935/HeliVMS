@@ -456,4 +456,31 @@ public sealed class IoRuleExecutorTests : IDisposable
             return Task.CompletedTask;
         }
     }
+
+    [Fact]
+    public async Task 緊急全開動作交給宿主處理器執行()
+    {
+        var seen = new List<IoAction>();
+        var executor = new IoRuleExecutor(
+            _events,
+            () => Writer,
+            hostAction: (action, _) =>
+            {
+                lock (seen)
+                {
+                    seen.Add(action);
+                }
+
+                return Task.CompletedTask;
+            });
+
+        await executor.ExecuteAsync(
+            [new IoAction(IoActionKind.AccessEmergency, 1, 1, 1, null, null, Param: "group:3")]);
+
+        var action = Assert.Single(seen);
+        Assert.Equal(IoActionKind.AccessEmergency, action.Kind);
+        Assert.Equal("group:3", action.Param);
+        Assert.Empty(_writes);
+        Assert.Empty(_events.ListByRange(null, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1)));
+    }
 }
