@@ -168,6 +168,7 @@ function showTab(name) {
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
+    fire(refreshAccessInterlockGroups());
     fire(refreshAccessAudit());
     fire(refreshAccessDevices());
   }
@@ -2220,6 +2221,24 @@ function wire() {
     const btn = e.target.closest('[data-access-link-del]');
     if (btn) fire(deleteAccessLink(Number(btn.dataset.accessLinkDel)));
   });
+  $('access-interlock-form').addEventListener('submit', addAccessInterlockGroup);
+  $('access-interlocks-refresh').addEventListener('click', () => {
+    fire(refreshAccessInterlockGroups());
+  });
+  $('access-interlocks').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-access-interlock-del]');
+    if (del) fire(deleteAccessInterlockGroup(Number(del.dataset.accessInterlockDel)));
+  });
+  $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
+  $('access-interlock-remove-door').addEventListener('click', () => {
+    const groupId = Number($('access-interlock-group-select').value);
+    const doorId = Number($('access-interlock-door-select').value);
+    if (!groupId || !doorId) {
+      $('access-interlock-door-msg').textContent = t('access.interlockNeedGroup');
+      return;
+    }
+    fire(removeAccessInterlockDoor(groupId, doorId));
+  });
   $('access-audit-refresh').addEventListener('click', () => {
     fire(refreshAccessAudit());
   });
@@ -3015,6 +3034,7 @@ async function refreshAccessDoors() {
   await refreshAccessHeartbeats();
   renderAccessDoors();
   renderAccessLinks();
+  renderAccessInterlockGroups();
   msg.textContent = t('access.doorsLoaded', { count: accessDoors.length });
 }
 
@@ -3156,6 +3176,7 @@ async function saveAccessDoorSettings(event) {
 }
 
 let accessLinks = [];
+let accessInterlockGroups = [];
 
 function accessDoorName(id) {
   const door = accessDoors.find((d) => d.id === id);
@@ -3257,6 +3278,139 @@ async function deleteAccessLink(id) {
   }
   await refreshAccessLinks();
   msg.textContent = t('access.linkDeleted');
+}
+
+function fillAccessInterlockSelects() {
+  const groupSelect = $('access-interlock-group-select');
+  if (groupSelect) {
+    const current = groupSelect.value;
+    groupSelect.innerHTML = accessInterlockGroups
+      .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
+      .join('');
+    if (current !== '') {
+      groupSelect.value = current;
+    }
+  }
+  const doorSelect = $('access-interlock-door-select');
+  if (doorSelect) {
+    const current = doorSelect.value;
+    doorSelect.innerHTML = accessDoors
+      .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+      .join('');
+    if (current !== '') {
+      doorSelect.value = current;
+    }
+  }
+}
+
+function renderAccessInterlockGroups() {
+  $('access-interlocks').querySelector('tbody').innerHTML = accessInterlockGroups
+    .map((g) => {
+      const members = (g.doorIds ?? []).map((id) => accessDoorName(id)).join(', ');
+      return `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(members || '—')}</td><td><button type="button" data-access-interlock-del="${esc(g.id)}">${tx('access.delete')}</button></td></tr>`;
+    })
+    .join('');
+  fillAccessInterlockSelects();
+}
+
+async function refreshAccessInterlockGroups() {
+  const msg = $('access-interlock-msg');
+  const resp = await apiRaw('/api/access/interlock-groups').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
+    return;
+  }
+  accessInterlockGroups = await resp.json();
+  renderAccessInterlockGroups();
+  msg.textContent = t('access.interlocksLoaded', { count: accessInterlockGroups.length });
+}
+
+async function addAccessInterlockGroup(event) {
+  event.preventDefault();
+  const msg = $('access-interlock-msg');
+  const name = $('access-interlock-name').value.trim();
+  if (!name) {
+    msg.textContent = t('access.interlockNeedName');
+    return;
+  }
+  const resp = await apiRaw('/api/access/interlock-groups', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.interlockFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  $('access-interlock-name').value = '';
+  await refreshAccessInterlockGroups();
+  $('access-interlock-msg').textContent = t('access.interlockAdded');
+}
+
+async function deleteAccessInterlockGroup(id) {
+  const msg = $('access-interlock-msg');
+  const resp = await apiRaw(`/api/access/interlock-groups/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.interlockFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  await refreshAccessInterlockGroups();
+  msg.textContent = t('access.interlockDeleted');
+}
+
+async function addAccessInterlockDoor(event) {
+  event.preventDefault();
+  const msg = $('access-interlock-door-msg');
+  const groupId = Number($('access-interlock-group-select').value);
+  const doorId = Number($('access-interlock-door-select').value);
+  if (!groupId || !doorId) {
+    msg.textContent = t('access.interlockNeedGroup');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/interlock-groups/${groupId}/doors`, {
+    method: 'POST',
+    body: JSON.stringify({ doorId }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.interlockFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  await refreshAccessInterlockGroups();
+  msg.textContent = t('access.interlockDoorAdded');
+}
+
+async function removeAccessInterlockDoor(groupId, doorId) {
+  const msg = $('access-interlock-door-msg');
+  const resp = await apiRaw(`/api/access/interlock-groups/${groupId}/doors/${doorId}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.interlockFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  await refreshAccessInterlockGroups();
+  msg.textContent = t('access.interlockDoorRemoved');
 }
 
 let accessAuditRows = [];

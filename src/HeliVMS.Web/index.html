@@ -388,6 +388,31 @@
         <tbody></tbody>
       </table>
 
+      <h2 data-i18n="access.interlockTitle">互鎖門組</h2>
+      <form id="access-interlock-form" class="row-form">
+        <label class="field"><span data-i18n="access.interlockName">門組名稱</span>
+          <input id="access-interlock-name" aria-label="Interlock group name" data-i18n-attr="aria-label:access.interlockName" required />
+        </label>
+        <button type="submit" data-i18n="access.addInterlock">新增互鎖門組</button>
+        <button type="button" id="access-interlocks-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-interlock-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-interlocks">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.interlockName">門組名稱</th><th scope="col" data-i18n="access.interlockMembers">成員門</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <form id="access-interlock-door-form" class="row-form">
+        <label class="field"><span data-i18n="access.interlockGroup">互鎖門組</span>
+          <select id="access-interlock-group-select" aria-label="Interlock group" data-i18n-attr="aria-label:access.interlockGroup"></select>
+        </label>
+        <label class="field"><span data-i18n="access.interlockDoor">門</span>
+          <select id="access-interlock-door-select" aria-label="Door" data-i18n-attr="aria-label:access.interlockDoor"></select>
+        </label>
+        <button type="submit" data-i18n="access.addInterlockDoor">加入門組</button>
+        <button type="button" id="access-interlock-remove-door" class="btn-quiet" data-i18n="access.removeInterlockDoor">移出所選門</button>
+        <span id="access-interlock-door-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h2 data-i18n="access.evaluateTitle">模擬判定</h2>
       <form id="access-eval-form" class="row-form">
         <label class="field"><span data-i18n="access.doorId">門 ID</span>
