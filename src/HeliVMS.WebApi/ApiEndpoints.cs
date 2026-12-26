@@ -283,6 +283,24 @@ public static class ApiEndpoints
     /// <summary>模擬判定結果（§99）。</summary>
     public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode, bool Recorded = false);
 
+    /// <summary>進出報表的一列（§179）：本地日期＋卡號的彙總。</summary>
+    public sealed record AccessAttendanceDayBody(
+        string Date,
+        string CardId,
+        string? FirstInUtc,
+        string? LastOutUtc,
+        int InCount,
+        int OutCount,
+        int DeniedCount,
+        int? SpanMinutes);
+
+    /// <summary>進出報表（§179）：查詢區間（UTC）、被拒總數與每人每日彙總。</summary>
+    public sealed record AccessAttendanceResponse(
+        string FromUtc,
+        string ToUtc,
+        int DeniedTotal,
+        IReadOnlyList<AccessAttendanceDayBody> Days);
+
     /// <summary>門禁總覽（§178）：控制器／門線上數、作用中互鎖、作用中緊急全開、自動開門中、卡片到期、今日放行／拒絕。</summary>
     public sealed record AccessOverviewResponse(
         int Devices,
@@ -1479,6 +1497,43 @@ public sealed record RecordingCapacityDrive(
                 ActiveOf(d),
                 d.AntiPassbackMode,
                 d.RepeatCardSeconds)));
+        });
+
+        // 進出報表（考勤，§179）：把 door_events 依「本地日期＋卡號」彙總（首次進／最後出／進出次數／
+        // 被拒／在場分鐘）。查詢區間上限 92 天；from 預設 7 天前、to 預設明天（左閉右開）。
+        api.MapGet("/access/attendance", static (DateTime? from, DateTime? to, int? utcOffsetMinutes, DoorEventRepository events) =>
+        {
+            var now = DateTime.UtcNow;
+            var toUtc = (to ?? now.Date.AddDays(1)).ToUniversalTime();
+            var fromUtc = (from ?? now.Date.AddDays(-6)).ToUniversalTime();
+            if (fromUtc >= toUtc)
+            {
+                return Results.BadRequest(new { error = "from 必須早於 to" });
+            }
+
+            if ((toUtc - fromUtc).TotalDays > AccessAttendancePolicy.MaxRangeDays)
+            {
+                return Results.BadRequest(new { error = $"查詢區間不可超過 {AccessAttendancePolicy.MaxRangeDays} 天" });
+            }
+
+            var offset = utcOffsetMinutes is { } minutes
+                ? TimeSpan.FromMinutes(Math.Clamp(minutes, -14 * 60, 14 * 60))
+                : TimeZoneInfo.Local.GetUtcOffset(now);
+            var rows = events.Query(new DoorEventQuery(FromUtc: fromUtc, ToUtc: toUtc, Limit: 50_000));
+            var days = AccessAttendancePolicy.Build(rows, offset);
+            return Results.Ok(new AccessAttendanceResponse(
+                SqliteStore.Iso(fromUtc),
+                SqliteStore.Iso(toUtc),
+                days.Sum(static d => d.DeniedCount),
+                days.Select(static d => new AccessAttendanceDayBody(
+                    d.Date,
+                    d.CardId,
+                    d.FirstInUtc is { } first ? SqliteStore.Iso(first) : null,
+                    d.LastOutUtc is { } last ? SqliteStore.Iso(last) : null,
+                    d.InCount,
+                    d.OutCount,
+                    d.DeniedCount,
+                    d.SpanMinutes)).ToList()));
         });
 
         // 門禁總覽（§178）：唯讀彙總，viewer 可用。控制器／門線上數來自心跳表；作用中互鎖看
