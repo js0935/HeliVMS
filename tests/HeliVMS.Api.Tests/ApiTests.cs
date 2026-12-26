@@ -1722,6 +1722,23 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorOpen_ResponseCarriesOpenSeconds()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("八樓門禁", "127.0.0.1", 1, enabled: false);
+        var doorId = doors.Add(deviceId, 1, "前門", "In", enabled: false, openSeconds: 30);
+        using var client = Client();
+
+        var response = await client.PostAsync($"/api/access/doors/{doorId}/open", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessDoorOpenResponse>(response);
+        Assert.Equal("DoorDisabled", body.Outcome);
+        Assert.Equal(30, body.OpenSeconds);
+    }
+
+    [Fact]
     public async Task Door_Ingest_InvalidDirectionReturns400()
     {
         using var client = Client();

@@ -315,6 +315,21 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('opens a door from the access page and shows the revert time', () => {
+    expect(appSource).toMatch(/data-access-door-open="\$\{esc\(d\.id\)\}"/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/doors\/\$\{id\}\/open`, \{ method: 'POST' \}\)/);
+    expect(appSource).toMatch(/access\.doorOpenedReverts/);
+    expect(appSource).toMatch(/access\.doorOpenFailed/);
+    expect(appSource).toMatch(/closest\('\[data-access-door-open\]'\)/);
+  });
+
+  it('ships both locales for the open door keys', () => {
+    for (const key of ['access.openDoor', 'access.doorOpenedReverts', 'access.doorOpenFailed']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

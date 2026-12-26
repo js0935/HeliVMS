@@ -56,6 +56,7 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessApplyDoorSettings",
         "Settings.AccessDoorSaved",
         "Settings.AccessDoorOpenSecondsLabel",
+        "Settings.AccessOpenReverts",
     ];
 
     [Fact]
@@ -230,6 +231,11 @@ public sealed class AccessSettingsContractTests
         var open = SourceContract.BodyOf(code, "OnAccessTestOpenClicked");
         Assert.Contains("Settings.AccessTestBusy", open);
         Assert.Contains("OpenDoorAsync(", open);
+
+        // §148：開門成功要附「將於 N 秒後復歸」，並把門的開門時間傳給開門服務。
+        Assert.Contains("Settings.AccessOpenReverts", open);
+        Assert.Contains("result.Opened", open);
+        Assert.Contains("door.OpenSeconds", open);
     }
 
     [Fact]

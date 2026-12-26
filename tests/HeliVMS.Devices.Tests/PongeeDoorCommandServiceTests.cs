@@ -57,6 +57,33 @@ public class PongeeDoorCommandServiceTests
     }
 
     [Fact]
+    public async Task 開門結果會帶出門的開門時間()
+    {
+        // §148：結果帶回門的開門時間，API／UI 才能顯示「將於 N 秒後復歸」。
+        var transport = new StubTransport("T\u000612", null);
+        var service = new PongeeDoorCommandService(
+            id => id == 7 ? new PongeeDoorTarget(7, "前門", true, 3, 12, 30) : null,
+            id => id == 3 ? Device() : null,
+            (_, _) => transport);
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.True(result.Opened);
+        Assert.Equal(30, result.OpenSeconds);
+    }
+
+    [Fact]
+    public async Task 找不到門時開門時間為零()
+    {
+        var (service, _) = Build();
+
+        var result = await service.OpenDoorAsync(999);
+
+        Assert.Equal(PongeeDoorOpenOutcome.DoorNotFound, result.Outcome);
+        Assert.Equal(0, result.OpenSeconds);
+    }
+
+    [Fact]
     public async Task 控制器回無資料不算開門成功()
     {
         var (service, _) = Build("T\u000400");
