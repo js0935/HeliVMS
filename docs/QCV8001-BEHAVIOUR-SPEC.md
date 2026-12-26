@@ -4372,3 +4372,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 既有行為不變（449 條既有測試全數仍綠） | `npx vitest run` |
 
 突變驗證：把其中一處 `fire(refreshAccessCards())` 改回 `void refreshAccessCards()` → 第 1 條紅（已還原）。`HeliVMS.Web` vitest **453/453**（14 檔）；`docs/ARCHITECTURE.md` §21.1 vitest 計數更新為 453。
+
+## 144. WPF（HeliVMS.App）非同步衛生審查（2026-12-26）
+
+### 144.1 事實（逐項結果）
+
+掃 `src/HeliVMS.App` 的 `async void`（83 個）、`System.Threading.Timer`（4 個）、`DispatcherTimer`（多個）、fire-and-forget（`_ = XxxAsync()` 約 30 處）與事件訂閱：
+
+| 面向 | 結果 |
+|---|---|
+| **async void 例外** | `App.xaml.cs` 已掛 `DispatcherUnhandledException` 且 **`args.Handled = true`**（寫當機紀錄後吞掉）——所以 UI 執行緒上的 `async void` 例外**不會**讓程式終止（與一般認知不同，已記錄）。**但 `System.Threading.Timer` 回呼跑在執行緒池、沒有 SynchronizationContext**，那裡的例外沒有任何 WPF 處理常式接得住 → 走 `AppDomain.UnhandledException` → **行程直接結束**。查出兩處沒有防護 → **已修** |
+| **fire-and-forget 的 Task** | `_ = XxxAsync()` 的例外在 .NET 預設是**未觀察 → 靜默丟棄**（介面「按了沒反應」且無痕跡）。新增 `TaskScheduler.UnobservedTaskException` 處理常式：寫進當機紀錄並 `SetObserved()` |
+| **事件重複訂閱** | **真 bug → 已修**：`AudioWindow.OnFeedClicked` 裡 `_coordinator.EventInserted += …`（沒有 `-=`）——每按一次「饋入」就多掛一個處理常式，事件計數被重複累加、處理常式隨按鍵次數成長。改成建構子訂一次、以 `record.ChannelId` 累加。`App.OnInputLoaded`／`OnInputUnloaded` 有配對 `+=`／`-=`；`MainWindow.OnLoaded` 的訂閱是每個視窗一次，正常 |
+| **計時器在關閉視窗時停止** | **真缺口 → 已修**：`MapWindow` 在建構子 `Start()` 了 `_eventTimer`（15 秒）卻沒有任何 `Closed` 處理常式——視窗關了還每 15 秒醒一次（`RefreshEventColors`／`RefreshHotspots` 會碰已關閉的視窗），且 Tick 委派把整個視窗留在記憶體（開關幾次就累積幾個）。補上 `Closed` 停掉 `_eventTimer`／`_flashTimer`／`_pulseTimer`。其餘：`AlarmManagerWindow`／`CameraManagerWindow`／`ExportCenterWindow`／`FailoverWindow`／`SmartwallWindow`／`SystemHealthWindow` 都有停；`MainWindow.OnWindowClosed` 處置 `_unackTimer`／`_notifyBacklogTimer`／`_uiTimer` 並停 `_motionTimer`／`_reportMailTimer`（`_ntpTimer` 交給背景收尾） |
+
+### 144.2 設計
+
+- `MainWindow`：`_notifyBacklogTimer` 原本直接呼叫 `RefreshNotifyBacklogBadge()`（在計時器執行緒上，無防護）→ 改走 `OnNotifyBacklogTick()`（`try/catch`）。另兩個計時器走 `Dispatcher.InvokeAsync`，例外留在 `DispatcherOperation` 裡不會殺行程。
+- `ChannelManager.OnHealthTick`（`async void` ＋ `System.Threading.Timer`）：整個 `foreach` 包 `try/catch`（保留原本方法體內文，`OfflineEventPlaneContractTests` 的原始碼契約仍成立）。
+- `App.xaml.cs`：新增 `TaskScheduler.UnobservedTaskException` → `WriteCrash(args.Exception)` ＋ `args.SetObserved()`。
+- `AudioWindow`：`EventInserted` 訂閱移到建構子（以 `record.ChannelId` 累加），`OnFeedClicked` 不再訂。
+- `MapWindow`：建構子加 `Closed` → 停三個計時器。
+- 新增 `tests/HeliVMS.App.Tests/WpfAsyncHygieneContractTests.cs`（5 條）：未觀察例外留痕、三個計時器回呼有防護、所有 `System.Threading.Timer` 都走受防護的回呼（白名單 4 種寫法）、`MapWindow` 關閉停三個計時器、`AudioWindow` 事件只訂一次。
+
+### 144.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 未觀察的工作例外寫進當機紀錄 | `WpfAsyncHygieneContractTests.未觀察的工作例外會寫進當機紀錄` |
+| 執行緒池計時器回呼有 try/catch | 同檔 `執行緒池計時器回呼都有例外防護` |
+| 所有 `new System.Threading.Timer(` 都走受防護的回呼 | 同檔 `所有執行緒池計時器都走受防護的回呼` |
+| `MapWindow` 關閉時停掉三個計時器 | 同檔 `地圖視窗關閉時會停掉三個計時器` |
+| `AudioWindow` 的事件只訂一次 | 同檔 `音訊測試視窗的事件只訂閱一次` |
+
+突變驗證：把 `EventInserted +=` 加回 `OnFeedClicked` → 最後一條紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1142/1142；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,203。
