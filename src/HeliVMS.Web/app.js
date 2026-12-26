@@ -2986,8 +2986,70 @@ function selectAccessDoor(id) {
   $('access-door-compare-timezone').checked = !!door.compareTimezone;
   $('access-door-compare-validity').checked = !!door.compareValidity;
   fillAccessDoorSelects();
+  fire(loadAccessDoorSchedule(door.id));
   $('access-door-current').textContent = `${door.name} (#${door.id})`;
   $('access-door-msg').textContent = door.name;
+}
+
+/** 一週七天的翻譯鍵（§159）：0＝週一 … 6＝週日，與 API 的 weekday 一致。 */
+const ACCESS_WEEKDAY_KEYS = [
+  'access.weekday0',
+  'access.weekday1',
+  'access.weekday2',
+  'access.weekday3',
+  'access.weekday4',
+  'access.weekday5',
+  'access.weekday6',
+];
+
+/** 把一週時段展開成每天一行（§159）：星期＋起迄時間＋跨午夜／承接前一日標示。 */
+function formatWeeklyLines(windows) {
+  const lines = [];
+  for (let day = 0; day < 7; day += 1) {
+    const entries = (windows ?? []).filter((w) => w.weekday === day);
+    if (entries.length === 0) continue;
+    const parts = entries.map((w) => {
+      const flags = [];
+      if (w.crossesMidnight) flags.push(t('access.crossesMidnight'));
+      if (w.continuesFromPreviousDay) flags.push(t('access.continuedFromPrevious'));
+      return flags.length > 0 ? `${w.start}-${w.end} ${flags.join(' ')}` : `${w.start}-${w.end}`;
+    });
+    lines.push(`${t(ACCESS_WEEKDAY_KEYS[day])} ${parts.join(t('list.separator'))}`);
+  }
+  return lines;
+}
+
+/** 顯示某道門的一週時段（§159）：唯讀查詢 /api/access/doors/{id}/schedule，以 textContent 輸出。 */
+async function loadAccessDoorSchedule(id) {
+  const el = $('access-door-schedule');
+  if (!el) return;
+  const resp = await apiRaw(`/api/access/doors/${id}/schedule`).catch(() => null);
+  if (!resp) {
+    el.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    el.textContent = t('access.loadFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const schedule = await resp.json().catch(() => null);
+  if (!schedule) {
+    el.textContent = t('access.scheduleEmpty');
+    return;
+  }
+  const lines = [];
+  if (schedule.timeGroupId == null) {
+    lines.push(t('access.scheduleNoGroup'));
+  } else {
+    const windows = formatWeeklyLines(schedule.windows);
+    lines.push(...(windows.length > 0 ? windows : [t('access.scheduleEmpty')]));
+  }
+  const freeWindows = formatWeeklyLines(schedule.freeWindows);
+  if (freeWindows.length > 0) {
+    lines.push(t('access.scheduleFreeTitle'));
+    lines.push(...freeWindows);
+  }
+  el.textContent = lines.join('\n');
 }
 
 async function saveAccessDoorSettings(event) {
@@ -3036,6 +3098,7 @@ async function saveAccessDoorSettings(event) {
     return;
   }
   await refreshAccessDoors();
+  fire(loadAccessDoorSchedule(accessDoorId));
   msg.textContent = t('access.doorSettingsSaved');
 }
 

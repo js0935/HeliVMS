@@ -757,3 +757,4 @@ tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.14); }
   color: #9fe8f5;
   overflow-wrap: anywhere;
 }
+.schedule-lines { white-space: pre-line; }
