@@ -243,6 +243,19 @@
     <section class="panel wide" id="panel-access" data-panel="access" role="tabpanel" aria-labelledby="tabbtn-access" hidden>
       <h2 data-i18n="access.title">門禁管理</h2>
 
+      <h2 data-i18n="access.overviewTitle">門禁總覽</h2>
+      <div id="access-overview" class="row-form" role="group" aria-label="Access overview" data-i18n-attr="aria-label:access.overviewTitle">
+        <span class="muted"><span data-i18n="access.ovDevices">控制器</span>：<strong id="access-ov-devices">—</strong></span>
+        <span class="muted"><span data-i18n="access.ovDoors">門</span>：<strong id="access-ov-doors">—</strong></span>
+        <span class="muted"><span data-i18n="access.ovInterlock">作用中互鎖</span>：<strong id="access-ov-interlock">—</strong></span>
+        <span class="muted"><span data-i18n="access.ovEmergency">作用中緊急全開</span>：<strong id="access-ov-emergency">—</strong></span>
+        <span class="muted"><span data-i18n="access.ovAutoOpen">自動開門中</span>：<strong id="access-ov-autoopen">—</strong></span>
+        <span class="muted"><span data-i18n="access.ovCards">卡片</span>：<strong id="access-ov-cards">—</strong></span>
+        <span class="muted"><span data-i18n="access.ovToday">今日</span>：<strong id="access-ov-today">—</strong></span>
+        <button type="button" id="access-overview-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-overview-msg" class="muted" aria-live="polite"></span>
+      </div>
+
       <form id="access-card-form" class="row-form">
         <label class="field"><span data-i18n="access.cardNo">卡號</span>
           <input id="access-card-no" placeholder="00012345" data-i18n-attr="placeholder:access.cardNoPh,aria-label:access.cardNo" aria-label="Card number" required />
@@ -443,7 +456,7 @@
         <span id="access-interlock-msg" class="muted" aria-live="polite"></span>
       </form>
       <table id="access-interlocks">
-        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.interlockName">門組名稱</th><th scope="col" data-i18n="access.interlockMembers">成員門</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.interlockName">門組名稱</th><th scope="col" data-i18n="access.interlockMembers">成員門</th><th scope="col" data-i18n="access.interlockState">狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
       <form id="access-interlock-door-form" class="row-form">

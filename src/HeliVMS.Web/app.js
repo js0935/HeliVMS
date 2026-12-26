@@ -163,6 +163,8 @@ function showTab(name) {
   // 設定值不隨輪詢重載：每 12 秒覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
   if (name === 'settings') fire(loadSettings());
   if (name === 'access') {
+    fire(refreshAccessOverview());
+    fire(refreshAccessInterlockStatus());
     fire(refreshAccessCards());
     fire(refreshAccessGroups());
     fire(refreshAccessHolidays());
@@ -2186,6 +2188,10 @@ function wire() {
   $('settings-form').addEventListener('submit', saveSettings);
 
   $('access-card-form').addEventListener('submit', addAccessCard);
+  $('access-overview-refresh').addEventListener('click', () => {
+    fire(refreshAccessOverview());
+    fire(refreshAccessInterlockStatus());
+  });
   $('access-cards-refresh').addEventListener('click', () => {
     fire(refreshAccessCards());
   });
@@ -3449,6 +3455,7 @@ async function saveAccessDoorSettings(event) {
 
 let accessLinks = [];
 let accessInterlockGroups = [];
+let accessInterlockState = {};
 let accessEvents = [];
 
 function accessDoorName(id) {
@@ -3576,11 +3583,54 @@ function fillAccessInterlockSelects() {
   }
 }
 
+/** 門禁總覽（§178）：控制器／門線上數、作用中互鎖、緊急全開、自動開門中、卡片到期、今日放行／拒絕。 */
+async function refreshAccessOverview() {
+  const msg = $('access-overview-msg');
+  const resp = await apiRaw('/api/access/overview').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.ovFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const o = await resp.json().catch(() => null);
+  if (!o) {
+    return;
+  }
+  $('access-ov-devices').textContent = t('access.ovOnlineValue', { online: o.devicesOnline ?? 0, total: o.devices ?? 0 });
+  $('access-ov-doors').textContent = t('access.ovOnlineValue', { online: o.doorsOnline ?? 0, total: o.doors ?? 0 });
+  $('access-ov-interlock').textContent = String(o.activeInterlocks ?? 0);
+  $('access-ov-emergency').textContent = String(o.activeEmergencyReleases ?? 0);
+  $('access-ov-autoopen').textContent = String(o.autoOpenActive ?? 0);
+  $('access-ov-cards').textContent = t('access.ovCardsValue', { expiring: o.cardsExpiringSoon ?? 0, expired: o.cardsExpired ?? 0 });
+  $('access-ov-today').textContent = t('access.ovTodayValue', { granted: o.grantedToday ?? 0, denied: o.deniedToday ?? 0 });
+  msg.textContent = t('access.ovLoaded');
+}
+
+/** 互鎖狀態（§178）：哪個互鎖門組目前有門開著（剩餘秒），供互鎖表狀態欄顯示。 */
+async function refreshAccessInterlockStatus() {
+  const resp = await apiRaw('/api/access/interlock-status').catch(() => null);
+  if (!resp || !resp.ok) {
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  const map = {};
+  for (const g of body?.groups ?? []) {
+    map[g.groupId] = { active: !!g.active, remainingSeconds: g.remainingSeconds ?? 0 };
+  }
+  accessInterlockState = map;
+  renderAccessInterlockGroups();
+}
+
 function renderAccessInterlockGroups() {
   $('access-interlocks').querySelector('tbody').innerHTML = accessInterlockGroups
     .map((g) => {
       const members = (g.doorIds ?? []).map((id) => accessDoorName(id)).join(', ');
-      return `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(members || '—')}</td><td><button type="button" data-access-interlock-del="${esc(g.id)}">${tx('access.delete')}</button></td></tr>`;
+      const state = accessInterlockState[g.id];
+      const stateText = state?.active ? t('access.interlockActive', { seconds: state.remainingSeconds }) : '—';
+      return `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(members || '—')}</td><td>${esc(stateText)}</td><td><button type="button" data-access-interlock-del="${esc(g.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessInterlockSelects();
