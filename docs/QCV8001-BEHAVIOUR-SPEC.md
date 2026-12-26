@@ -3642,3 +3642,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 119.4 守門
 
 純回歸與文件更新，行為碼與測試不變；下次數字再變照同列更新。
+
+## 120. 門禁控制器編輯（2026-12-26）
+
+### 120.1 事實
+
+- §118 讓 Web 可以新增與刪除控制器，但建立後 IP／埠／輪詢間隔／逾時／啟用狀態都改不了——只能刪掉重建（會連帶刪掉門與連動）。
+- `AccessDeviceRepository.Update` 早已支援全部欄位，只缺 HTTP 端點與 Web 表單。
+
+### 120.2 設計
+
+- API：`PATCH /api/access/devices/{id}`（`AccessDeviceUpdateRequest(Name?, Host?, Port?, PollMs?, TimeoutMs?, Enabled?)`）：
+  - 未給（`null`）的欄位沿用原值（部分更新），`Protocol` 不動；
+  - 找不到控制器 → 404「找不到控制器」；驗證失敗（名稱／位址空白、埠不在 1–65535、輪詢或逾時 ≤ 0）→ 400（`ArgumentException` 訊息）；成功 `200` 回更新後的 `AccessDeviceBody`；
+  - 稽核 `access.device.update`（類別 `access`、資源 `access_device`、detail `<name>@<host>:<port> poll=<ms> timeout=<ms> enabled=<bool>`）。
+- Web 門禁頁「控制器」區：
+  - 控制器表動作欄改為「編輯」（`data-access-device-edit`）＋「刪除」兩顆鈕；
+  - 表下加「編輯控制器」`#access-device-edit-form`：`#access-device-current` 顯示選中的控制器、`#access-device-edit-name`／`-host`／`-port`／`-poll`／`-timeout` 與 `#access-device-edit-enabled` 勾選框＋儲存鈕＋`#access-device-edit-msg`；
+  - `app.js`：`accessDeviceId` 狀態、`selectAccessDevice(id)`（帶入六個欄位與目前名稱）、`saveAccessDevice(event)`（`PATCH`，成功後 `refreshAccessDevices()` 重整）；`renderAccessDevices` 多一顆編輯鈕；
+  - 錯誤處理：未選控制器 `access.deviceNeedSelect`、名稱／IP 空白 `access.deviceNeedName`、API 失敗 `access.deviceFailed`（優先顯示 API `error`）、成功 `access.deviceSaved`、斷線 `state.disconnected`。
+- `i18n.js`：`zh-TW`／`en` 各 +7 鍵（`access.deviceEditTitle`／`devicePoll`／`deviceTimeout`／`deviceEnabled`／`saveDevice`／`deviceSaved`／`deviceNeedSelect`）。
+
+### 120.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 部分更新沿用原值、改名／輪詢／逾時／啟用生效、400／404、稽核 `access.device.update` | `ApiTests.Access_DeviceUpdate_PatchesAndValidates` |
+| Web 打 `PATCH /api/access/devices/{id}`、選列帶入欄位 | `app.access.test.js`「edits a controller through the devices endpoint」 |
+| 未選控制器／名稱空白／失敗／成功有訊息 | 同檔「validates controller edits and reports failures」 |
+| 新鍵雙語齊備 | 同檔「ships both locales for the controller edit keys」 |
+
+突變驗證：把 404 分支改成回 `200` → `Access_DeviceUpdate_PatchesAndValidates` 紅（已還原）。`HeliVMS.Api.Tests` 405/405、`HeliVMS.Web` vitest 442/442 綠。
