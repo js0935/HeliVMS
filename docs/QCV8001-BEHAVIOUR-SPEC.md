@@ -5403,3 +5403,59 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `SearchAlarm` 的 `e.event_type` 改 `CAST(NULL AS TEXT)` → Storage 1 條紅＋Api 1 條紅；② `DetailAccessDenied` 的 doorId／cardId 參數對調 → Alarms 1 條紅；③ `EventTypeText.Label` 移除 `access_denied` 對照 → App 契約 1 條紅；④ 即時警報流改回顯示 `msg.kind` → vitest 1 條紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,715→**1,716**（+1）、`HeliVMS.Alarms.Tests` 555→**556**（+1）、`HeliVMS.Api.Tests` 428→**429**（+1）、`HeliVMS.App.Tests` 1,150→**1,152**（+2）、vitest 481→**482**（+1）；.NET 合計 6,396→**6,401**。
+
+## 174. 一進一出／重複讀卡接進判定與設定（schema v73，2026-12-27）
+
+### 174.1 事實
+
+- §96 已有 `AccessAntiPassback`（一進一出）與 `AccessRepeatCardGate`（重複讀卡間隔）兩個純函式，但**沒有任何 API／UI／判定接線**：`/api/access/evaluate` 只跑 `AccessDecision`，門也沒有這兩個設定，刷卡狀態沒有地方存。
+
+### 174.2 設計
+
+- **Schema v73**：`access_doors` 新增 `anti_passback_mode`（`off`／`single`／`multi`，預設 `off`）與 `repeat_card_seconds`（0＝關，0–600）；新表 `access_card_trails(card_no, door_id, last_direction, last_seen_utc)`（主鍵 (card_no, door_id)＋`card_no` 索引）。
+- **倉儲**：`AccessDoor` 尾端加 `AntiPassbackMode`／`RepeatCardSeconds`；`Add`／`Update` 尾端可選（Update 的 null＝保留，`COALESCE`；模式不分大小寫正規化，非 off/single/multi 丟 `ArgumentException`；秒數 0–600 超界丟 `ArgumentOutOfRangeException`）。新增 `AccessCardTrailRepository`（`Get(cardNo, doorId)`、`GetLatest(cardNo)`、`Upsert`）。
+- **純函式** `AccessSwipeGuard.Evaluate`：把「重複讀卡間隔」（先判，同一卡同一門在間隔內重刷 → `repeat-card`）與「一進一出」（同方向不能連續 → `anti-passback`；單門只看同一道門、多門取該卡最近一筆）合成一次判定；方向不明或規則關閉不擋。
+- **API**：
+  - `POST /api/access/evaluate` 請求尾端加 `Direction`（`In`／`Out`，可空）與 `Record`（bool，預設 false）；回應加 `Recorded`。`AccessDecision` 放行且 `Direction` 有給時：套 `AccessSwipeGuard`（狀態讀 `access_card_trails`）；仍放行且 `Record=true` 時寫入／覆寫這張卡在這道門的方向與時刻。
+  - `AccessDoorBody` 尾端加 `AntiPassbackMode`／`RepeatCardSeconds`；`AccessDoorCreateRequest` 與 `AccessDoorSettingsRequest` 尾端加可選同名字段（PATCH：null＝保留、值域驗證 400）；PATCH 稽核明細加 `ap=… repeat=…`。
+- **Web 門禁頁**：門設定表單加「一進一出」下拉（`#access-door-anti-passback`：關／單門／多門）與「重複讀卡間隔（秒）」`#access-door-repeat-card`（0–600，超界提示）；門表「比對旗標」欄顯示 `一進一出(單門/多門)` 與 `重複讀卡間隔 Ns`；模擬判定表單加方向下拉 `#access-eval-direction` 與「寫入進出狀態」`#access-eval-record`，結果訊息標示「已記錄進出狀態」。雙語 10 鍵（Web 目錄只有 `zh-TW`／`en`）。
+
+### 174.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 重複讀卡在間隔內擋、滿間隔放行、間隔 0 關閉；一進一出單門同方向擋、反方向與不同門放行、多門跨門擋、關閉與方向不明放行；刷卡狀態表 Upsert／Get／GetLatest／覆寫／非法方向；門倉儲新欄位（省略保留、正規化、超界） | `AccessSwipeGuardTests`（4 條） |
+| 單門一進一出（In→再 In 擋、Out 放行、再 Out 擋）、多門（另一道門看同一張卡最近方向）、重複讀卡（30 秒間隔內擋、超過放行）、模式與間隔超界 400、門清單帶回兩欄位 | `ApiTests.Access_EvaluateAntiPassbackAndRepeatCard` |
+| Web 有兩個門設定欄位與判定方向／記錄欄位、PATCH 送出兩個欄位、判定送出 `direction`／`record`、旗標顯示、10 鍵雙語 | `app.access.test.js`「wires anti-passback and repeat-card settings into door settings and evaluation」 |
+| schema 版本 v73 | `SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV73`、`AlarmEventChannelNullableTests` |
+
+突變驗證（皆已還原）：① `AccessSwipeGuard` 的重複讀卡改不啟用 → Storage 1 紅；② `HandleAccessEvaluate` 跳過守門 → Api 1 紅；③ Web 送出物件移除 `antiPassbackMode`／`repeatCardSeconds` → vitest 1 紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,716→**1,720**（+4）、`HeliVMS.Api.Tests` 429→**430**（+1）、vitest 482→**483**（+1）；.NET 合計 6,401→**6,406**。
+
+## 175. 效能審查與優化（啟動與熱路徑，2026-12-27）
+
+### 175.1 已修（本輪）
+
+1. **啟動：Web／QCTek 相容服務延後到視窗顯示後**——`MainWindow.OnLoaded` 原本在 UI 執行緒同步呼叫 `_networkHost.Apply(...)`（`WebHost.Start` 內 `WebApiHost.Create`＋`StartAsync().GetAwaiter().GetResult()`；QCTek 相容的 NemoServer 多工器與警報 client 也同步啟動），是啟動白畫面最大的單筆成本；改以 `Dispatcher.BeginInvoke(..., DispatcherPriority.ApplicationIdle)` 延後套用（設定頁切換時仍即時套用；契約測試要求的呼叫字串仍在 `OnLoaded` 內）。
+2. **啟動階段計時**——`OnLoaded` 以 `Stopwatch` 記錄 `db-init`／`reencrypt-secrets`／`license`／`create-manager`／`access-hosts`／`camera-di-host`／`network-deferred`／`channels-autostart`／`loaded-done` 各階段累積毫秒，寫 `%TEMP%\helivms-startup-timing.log`（上限 256 KB），之後可依實際數字再取捨。
+3. **`GET /api/access/doors` 的 N+1**——`AutoOpenActive` 原本每道門各查一次 `ListGroups`／`ListWindowsForGroup`／`HolidaySet`；改為每次請求預載群組集合、時段（按群組快取）、假日一次。
+4. **`AccessAutoOpenMonitor.CheckOnceAsync` 的 N+1**——每 30 秒每道門各查一次 `ListWindowsForGroup`；改為同一輪每個群組只查一次。
+5. **`DoorEventRepository.InsertDedupe` 的去重查詢**——原本 `ABS(julianday(occurred_at_utc) - julianday($t)) <= $win` 每列都要算函式、無法用索引；改用 ISO 字串範圍（固定寬度可字典序比較）並新增 `idx_door_events_dedupe(device_id, door_id, card_id, occurred_at_utc)` 索引。
+
+### 175.2 發現但未修（建議清單）
+
+| # | 位置 | 問題 | 建議 |
+|---|---|---|---|
+| 1 | `MainWindow.OnLoaded` → `AutoStartMonitoringAsync` | 12 頻道逐台 `await StartMonitoringAsync()`（await 回 UI 執行緒），視窗出來後 UI 仍忙一陣 | 首批限 4 台、其餘排隊或整段丟 `Task.Run` |
+| 2 | `MainWindow.CreateManager` | `WaveOutPlayer.ProbeSampleRate()` 在 UI 執行緒開 4 次 waveOut 探測 | 延到第一次播放或背景探測 |
+| 3 | `SearchWindow` 建構子 | `UnifiedEventSearch` 建構時 `RebuildAll()` 重建全部 FTS（大 DB 開窗慢） | 改增量／按需或背景重建 |
+| 4 | `AccessTimeRepository.ListWindowsForGroup` | 多個端點（evaluate、schedule、week）每次查 DB；設定變更少 | 短 TTL 快取（寫入時失效） |
+| 5 | `alarm_events` 27,824／`audit_log` 39,103／`segments` 11,006 | 資料量讓 `Initialize` 與各清單查詢變慢 | 調整 `audit.retention.days`／警報保留天數或手動跑一次清理 |
+| 6 | `_shareHost.ApplySettings` | 仍在 UI 執行緒同步啟動（HttpListener，成本小） | 可與 #1 一起延後 |
+| 7 | Web 門禁頁心跳輪詢 | 5 秒一次 `/api/access/heartbeats` | 已有 `pollGate`／可見性檢查；可再合併其他輪詢 |
+| 8 | `PongeeAccessHost.RefreshAndStart` | 每台控制器建監看器（TCP 連線在背景 Timer，成本小） | 維持 |
+
+### 175.3 守門
+
+- 效能修正不改變外部行為：`AccessSwipeGuardTests`、`AccessAutoOpenMonitorTests`、`PongeeDoorMonitor*`、`DoorEvent*`、`WebServiceContractTests`／`QctekCompatContractTests`／`NetworkPortContractTests`／`ShutdownContractTests` 全綠（見 §174 計數與回歸）。
