@@ -106,7 +106,7 @@ public sealed class PongeeAccessHost : IDisposable
                 var door = _doors.Get(id);
                 return door is null
                     ? null
-                    : new PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address);
+                    : new PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address, door.OpenSeconds);
             },
             id =>
             {

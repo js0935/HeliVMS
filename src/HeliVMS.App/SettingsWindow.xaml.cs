@@ -3442,7 +3442,7 @@ public partial class SettingsWindow : Window
                 var door = _accessDoors.Get(id);
                 return door is null
                     ? null
-                    : new HeliVMS.Devices.Pongee.PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address);
+                    : new HeliVMS.Devices.Pongee.PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address, door.OpenSeconds);
             },
             id =>
             {
@@ -3455,7 +3455,10 @@ public partial class SettingsWindow : Window
         try
         {
             var result = await service.OpenDoorAsync(doorId);
-            AccessStatusText.Text = $"{result.Outcome}: {result.Message}";
+            // §148：開門成功時附上「將於 N 秒後復歸」（門的開門時間）。
+            AccessStatusText.Text = result.Opened
+                ? $"{result.Outcome}: {result.Message}{string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOpenReverts"), result.OpenSeconds)}"
+                : $"{result.Outcome}: {result.Message}";
         }
         catch (Exception ex)
         {

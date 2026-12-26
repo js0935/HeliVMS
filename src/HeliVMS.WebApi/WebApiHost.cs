@@ -156,7 +156,7 @@ public static class WebApiHost
                     var d = doors.Get(id);
                     return d is null
                         ? null
-                        : new HeliVMS.Devices.Pongee.PongeeDoorTarget(d.Id, d.Name, d.Enabled, d.DeviceId, d.Address);
+                        : new HeliVMS.Devices.Pongee.PongeeDoorTarget(d.Id, d.Name, d.Enabled, d.DeviceId, d.Address, d.OpenSeconds);
                 },
                 id =>
                 {

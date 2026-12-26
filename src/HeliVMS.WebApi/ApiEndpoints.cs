@@ -68,7 +68,7 @@ public static class ApiEndpoints
     public sealed record DoorEventIngestResult(long Id, bool Inserted);
 
     /// <summary>遠端開門結果（§85）：Outcome 為 PongeeDoorOpenOutcome 的名稱。</summary>
-    public sealed record AccessDoorOpenResponse(bool Opened, string Outcome, string Message);
+    public sealed record AccessDoorOpenResponse(bool Opened, string Outcome, string Message, int OpenSeconds = 0);
 
     /// <summary>卡號（§99）：日期以 ISO 字串回傳（null＝不設限）。</summary>
     public sealed record AccessDeviceBody(
@@ -3038,7 +3038,7 @@ public sealed record RecordingCapacityDrive(
         var result = await doors.OpenDoorAsync(id, context.RequestAborted);
         audit.Record(ActorOf(context), "access.door.open", AuditCategories.Access, "access_door", id, $"{result.Outcome}: {result.Message}");
 
-        var body = new AccessDoorOpenResponse(result.Opened, result.Outcome.ToString(), result.Message);
+        var body = new AccessDoorOpenResponse(result.Opened, result.Outcome.ToString(), result.Message, result.OpenSeconds);
         switch (result.Outcome)
         {
             case HeliVMS.Devices.Pongee.PongeeDoorOpenOutcome.Opened:
