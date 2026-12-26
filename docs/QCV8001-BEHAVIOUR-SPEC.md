@@ -5166,3 +5166,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `DueSlot` 的 `minutes < w.EndMinute` 改 `<=` → Storage 1 條紅；② monitor 去掉時段去重 → Alarms 1 條紅；③ API 清單的 `AutoOpenActive` 寫死 `false` → Api 1 條紅；④ Web `autoOpenGroupId` 寫死 `0` → vitest 1 條紅；⑤ 桌面套用 `autoOpenGroupId: null` → App 契約 2 條紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,698→**1,704**（+6）、`HeliVMS.Alarms.Tests` 539→**544**（+5）、`HeliVMS.Api.Tests` 423→**424**（+1）、`HeliVMS.App.Tests` 1,148→**1,149**（+1）、vitest 476→**477**（+1）；.NET 合計 6,355→**6,368**。
+
+## 167. 消防／緊急全開（fail-safe release，schema v72，2026-12-27）
+
+### 167.1 事實
+
+- 門禁沒有「消防全開」：火警或緊急狀況時只能逐道門按「開門」，而且開門會受互鎖（§160）阻擋（同組其他門仍開著就拒絕）；沒有作用中狀態與解除機制，事件中心與稽核也看不到誰在什麼時候全開。
+
+### 167.2 設計
+
+- **Schema v72**：新增表 `access_emergency_releases`（`id`、`scope`（`all`／`group`）、`group_id`、`active`、`triggered_utc`、`released_utc`、`source`、`detail`）與 `active` 索引；新庫建表、舊庫 `EnsureAccessControlTables`（純加表無條件補）。
+- **純函式** `HeliVMS.Storage.AccessEmergencyPolicy`：
+  - `NormalizeScope`（`all`／`group`，不分大小寫；其餘 null）；`ParseParam`（IO 規則參數：空白／`all` → 全部門；`group:N` → 互鎖門組 N；其餘 null）；`ResolveDoorIds`（`all`＝全部啟用門；`group`＝該門組內且啟用的門、去重、依群組順序）；稽核代碼 `access.emergency.trigger`／`access.emergency.release`。
+- **倉儲** `AccessEmergencyRepository`：`Trigger`（同 scope＋group 已有作用中則回既有 id、`Created=false`）、`ReleaseActive(id? , atUtc)`（指定 id 或全部作用中）、`ListActive`、`ListRecent`、`Get`。
+- **事件與服務**（`HeliVMS.Alarms`）：
+  - `EventTaxonomy.AccessEmergencyRelease = "access_emergency_release"`、`AccessEmergencyClear = "access_emergency_clear"`；`AccessEmergencyAlarm.BuildRelease`（`kind=emergency;releaseId=N;scope=all|group;group=…;doors=N;opened=M;failed=K;source=…`）與 `BuildClear`（`kind=emergency;released=N;source=…`），`ChannelId=0`。
+  - `AccessEmergencyService`：`TriggerAsync(scope, groupId, source, actor)`——驗證範圍與門組（無效丟 `ArgumentException`）、同範圍已作用中不重送、解析門、逐門呼叫注入的開門委派（失敗或例外計入 `failed`）、寫事件中心＋通知（有注入時）＋稽核 `access.emergency.trigger`；`Release(releaseId?, source, actor)`——解除作用中紀錄、有解除時寫 `access_emergency_clear` 事件＋通知、一律寫稽核 `access.emergency.release`；`ListActive()`。
+  - `PongeeAccessHost.EmergencyOpenDoorAsync`：與 `OpenDoorAsync` 相同送 `<06>DOaa`，但**跳過互鎖檢查**、不記錄互鎖開門狀態（消防全開不受互鎖阻擋）。
+- **API**：
+  - `POST /api/access/emergency`（`{ scope, groupId? }`）→ `{ releaseId, scope, groupId, alreadyActive, doors, opened, failed }`；無效範圍／未知門組 400。
+  - `POST /api/access/emergency/release`（`{ releaseId? }`，省略＝全部）→ `{ released }`。
+  - `GET /api/access/emergency` → 作用中紀錄清單。
+  - `WebApiHost` 註冊 `AccessEmergencyRepository` 與 `AccessEmergencyService`（開門用跳過互鎖的 `PongeeDoorCommandService`；`HeliVMS.WebApi` 新增對 `HeliVMS.Alarms` 的專案參考）。
+- **IO 規則**：新增 `IoActionKind.AccessEmergency`（存檔字串 `access_emergency`，`ActionKindText`／`ActionKindFromText` 對映；驗證參數須為空／`all`／`group:N`）；`IoRuleExecutor` 交給宿主處理器；`MainWindow.TriggerEmergencyAsync` 解析 `Param` 後呼叫 `AccessEmergencyService.TriggerAsync`（`source="io"`，開門走 `EmergencyOpenDoorAsync`）；桌面規則編輯器新增「緊急全開（消防釋放）」動作選項與參數欄、IO 視窗摘要與三語字串（`Io.ActionAccessEmergency`／`Io.SummaryAccessEmergency`／`Rules.IoActionKindAccessEmergency`／`Rules.IoActionAccessEmergency`／`Rules.IoNeedEmergency`）。
+- **解除**：API `POST /api/access/emergency/release`（指定或全部）或再觸發同一範圍後解除；解除後可再觸發（新紀錄）。作用中狀態存於資料表，重啟後仍可查詢與解除（不會自動重送開門）。
+
+### 167.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 範圍與 IO 參數解析（all／group:N／無效）；`all` 取全部啟用門、`group` 只取群組內且啟用的門（去重、保持順序）；倉儲同範圍不重複建立、指定或全部解除、解除後可再觸發、最近清單 | `AccessEmergencyRepositoryTests`（3 條） |
+| 全開對全部啟用門送開門＋事件（欄位）＋通知（帶 Id）＋稽核；指定門組只開群組內啟用門；同範圍不重送、解除寫 clear 事件與稽核、解除後再觸發；開門失敗或例外計入 failed 仍寫事件；無效範圍／未知群組被拒且不建紀錄；無開門委派全部計失敗仍建紀錄 | `AccessEmergencyServiceTests`（6 條） |
+| API：指定門組觸發（doors／failed）、重複觸發 alreadyActive、作用中清單、事件與稽核、指定與全部解除、解除後再觸發、無效範圍／未知門組／缺 groupId → 400 | `ApiTests.Access_EmergencyRelease_TriggerListAndRelease` |
+| IO 規則動作：參數驗證與持久化（`access_emergency` 讀回）、執行器交給宿主處理器、MainWindow 接上緊急全開服務與 `EmergencyOpenDoorAsync`、規則編輯器與 IO 視窗涵蓋新動作、三語齊備 | `IoRuleAccessEmergencyActionTests`（2 條）、`IoRuleExecutorTests.緊急全開動作交給宿主處理器執行`、`IoRuleHostWiringContractTests.IO規則緊急全開動作接上緊急全開服務`、`IoRuleEditorContractTests`、`IO視窗摘要涵蓋全部動作種類且三語齊備` |
+| schema 版本 v72 | `SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV72`、`AlarmEventChannelNullableTests` |
+
+突變驗證（皆已還原）：① `ResolveDoorIds` 的 group 改回全部啟用門 → Storage 2 條紅；② `AccessEmergencyService` 的去重判斷反向 → Alarms 紅；③ API 回應 `Doors` 寫死 0 → Api 1 條紅；④ `IoRuleExecutor` 移除 `AccessEmergency` 的宿主分派 → Alarms 紅；⑤ `ActionKindFromText` 移除 `access_emergency` → Storage 紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,704→**1,709**（+5）、`HeliVMS.Alarms.Tests` 544→**551**（+7）、`HeliVMS.Api.Tests` 424→**425**（+1）、`HeliVMS.App.Tests` 1,149→**1,150**（+1）、vitest 維持 **477**；.NET 合計 6,368→**6,382**。
