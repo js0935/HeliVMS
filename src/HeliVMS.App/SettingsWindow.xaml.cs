@@ -574,6 +574,11 @@ public partial class SettingsWindow : Window
         AccessColCardDoorMode.Header = Localizer.T("Settings.AccessColCardDoorMode");
         AccessCardDoorLabel.Text = Localizer.T("Settings.AccessCardDoorLabel");
         AccessDoorFreeAccessLabel.Text = Localizer.T("Settings.AccessDoorFreeAccessLabel");
+        AccessDoorTimeGroupLabel.Text = Localizer.T("Settings.AccessDoorTimeGroupLabel");
+        AccessDoorCompareCardCheck.Content = Localizer.T("Settings.AccessDoorCompareCard");
+        AccessDoorCompareTimezoneCheck.Content = Localizer.T("Settings.AccessDoorCompareTimezone");
+        AccessDoorCompareValidityCheck.Content = Localizer.T("Settings.AccessDoorCompareValidity");
+        AccessApplyDoorSettingsButton.Content = Localizer.T("Settings.AccessApplyDoorSettings");
         AccessSubLinkButton.Content = Localizer.T("Settings.AccessSubLink");
         AccessLinkHeading.Text = Localizer.T("Settings.AccessLinkHeading");
         AccessColLinkSource.Header = Localizer.T("Settings.AccessColLinkSource");
@@ -2865,6 +2870,12 @@ public partial class SettingsWindow : Window
         AccessDoorFreeAccessCombo.DisplayMemberPath = nameof(AccessChoice.Label);
         AccessDoorFreeAccessCombo.SelectedValuePath = nameof(AccessChoice.Id);
 
+        var timeGroupChoices = new List<AccessChoice> { new(0, Localizer.T("Settings.AccessDoorFreeAccessNone")) };
+        timeGroupChoices.AddRange(_accessTime.ListGroups().Select(g => new AccessChoice(g.Id, g.Name)));
+        AccessDoorTimeGroupCombo.ItemsSource = timeGroupChoices;
+        AccessDoorTimeGroupCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessDoorTimeGroupCombo.SelectedValuePath = nameof(AccessChoice.Id);
+
         AccessCardDoorCombo.ItemsSource = doors;
         AccessCardDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
         AccessCardDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
@@ -3269,6 +3280,71 @@ public partial class SettingsWindow : Window
             _accessDevices.Delete(row.Id);
             _accessAudit.Record(null, "access.device.delete", AuditCategories.Access, "access_device", row.Id);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessPage();
+            AccessHost?.RefreshAndStart();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDoorSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessDoorList.SelectedItem is not AccessDoorRow row)
+        {
+            return;
+        }
+
+        var door = _accessDoors.Get(row.Id);
+        if (door is null)
+        {
+            return;
+        }
+
+        AccessDoorCompareCardCheck.IsChecked = door.CompareCard;
+        AccessDoorCompareTimezoneCheck.IsChecked = door.CompareTimezone;
+        AccessDoorCompareValidityCheck.IsChecked = door.CompareValidity;
+        AccessDoorTimeGroupCombo.SelectedValue = door.TimeGroupId is { } groupId ? groupId : 0L;
+    }
+
+    private void OnAccessApplyDoorSettingsClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDoorList.SelectedItem is not AccessDoorRow row)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        var door = _accessDoors.Get(row.Id);
+        if (door is null)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        var timeGroupId = AccessDoorTimeGroupCombo.SelectedValue is long groupId && groupId > 0 ? groupId : (long?)null;
+        try
+        {
+            _accessDoors.Update(
+                door.Id,
+                door.Address,
+                door.Name,
+                door.DefaultDirection,
+                door.Enabled,
+                AccessDoorCompareCardCheck.IsChecked == true,
+                AccessDoorCompareTimezoneCheck.IsChecked == true,
+                AccessDoorCompareValidityCheck.IsChecked == true,
+                timeGroupId,
+                door.FreeAccessGroupId);
+            _accessAudit.Record(
+                null,
+                "access.door.settings",
+                AuditCategories.Access,
+                "access_door",
+                door.Id,
+                $"compare={AccessDoorCompareCardCheck.IsChecked == true}/{AccessDoorCompareTimezoneCheck.IsChecked == true}/{AccessDoorCompareValidityCheck.IsChecked == true} tg={timeGroupId}");
+            AccessStatusText.Text = Localizer.T("Settings.AccessDoorSaved");
             ReloadAccessPage();
             AccessHost?.RefreshAndStart();
         }

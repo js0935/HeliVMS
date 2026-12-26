@@ -2235,7 +2235,8 @@
                         <StackPanel>
                             <TextBlock x:Name="AccessDoorHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
                             <ListView x:Name="AccessDoorList" AutomationProperties.AutomationId="AccessDoorList"
-                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}"
+                                      SelectionChanged="OnAccessDoorSelectionChanged">
                                 <ListView.View>
                                     <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
                                         <GridViewColumn x:Name="AccessColDoorDevice" Header="" Width="140" DisplayMemberBinding="{Binding Device}"/>
@@ -2269,6 +2270,16 @@
                                         Content="" Click="OnAccessDeleteDoorClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
                                         Style="{StaticResource Set.DangerButton}"/>
                             </StackPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessDoorTimeGroupLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDoorTimeGroupCombo" AutomationProperties.AutomationId="AccessDoorTimeGroupCombo" Width="140" Margin="6,0,10,0"/>
+                                <CheckBox x:Name="AccessDoorCompareCardCheck" Content="" Foreground="White" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <CheckBox x:Name="AccessDoorCompareTimezoneCheck" Content="" Foreground="White" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <CheckBox x:Name="AccessDoorCompareValidityCheck" Content="" Foreground="White" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Button x:Name="AccessApplyDoorSettingsButton" AutomationProperties.AutomationId="AccessApplyDoorSettingsButton"
+                                        Content="" Click="OnAccessApplyDoorSettingsClicked" Width="150" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
