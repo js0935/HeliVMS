@@ -2849,6 +2849,9 @@ function selectAccessDoor(id) {
     return;
   }
   accessDoorId = id;
+  $('access-door-edit-name').value = door.name ?? '';
+  $('access-door-edit-direction').value = door.defaultDirection === 'Out' ? 'Out' : 'In';
+  $('access-door-edit-enabled').checked = !!door.enabled;
   $('access-door-compare-card').checked = !!door.compareCard;
   $('access-door-compare-timezone').checked = !!door.compareTimezone;
   $('access-door-compare-validity').checked = !!door.compareValidity;
@@ -2864,9 +2867,17 @@ async function saveAccessDoorSettings(event) {
     msg.textContent = t('access.doorNeedSelect');
     return;
   }
+  const name = $('access-door-edit-name').value.trim();
+  if (!name) {
+    msg.textContent = t('access.doorNeedName');
+    return;
+  }
   const timeGroup = $('access-door-timegroup').value;
   const freeGroup = $('access-door-freegroup').value;
   const body = {
+    name,
+    defaultDirection: $('access-door-edit-direction').value,
+    enabled: $('access-door-edit-enabled').checked,
     compareCard: $('access-door-compare-card').checked,
     compareTimezone: $('access-door-compare-timezone').checked,
     compareValidity: $('access-door-compare-validity').checked,

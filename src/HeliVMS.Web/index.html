@@ -330,6 +330,16 @@
       <h3 data-i18n="access.doorSettingsTitle">門的綁定設定</h3>
       <form id="access-door-form" class="row-form">
         <span id="access-door-current" class="muted"></span>
+        <label class="field"><span data-i18n="access.doorName">門名稱</span>
+          <input id="access-door-edit-name" aria-label="Door name" data-i18n-attr="aria-label:access.doorName" />
+        </label>
+        <label class="field"><span data-i18n="access.direction">方向</span>
+          <select id="access-door-edit-direction" aria-label="Direction" data-i18n-attr="aria-label:access.direction">
+            <option value="In" data-i18n="access.dirIn">In（進）</option>
+            <option value="Out" data-i18n="access.dirOut">Out（出）</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="access-door-edit-enabled" /> <span data-i18n="access.deviceEnabled">啟用</span></label>
         <label><input type="checkbox" id="access-door-compare-card" /> <span data-i18n="access.compareCard">比對卡號</span></label>
         <label><input type="checkbox" id="access-door-compare-timezone" /> <span data-i18n="access.compareTimezone">比對時段</span></label>
         <label><input type="checkbox" id="access-door-compare-validity" /> <span data-i18n="access.compareValidity">比對有效期限</span></label>
