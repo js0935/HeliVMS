@@ -365,6 +365,9 @@
         <button type="submit" data-i18n="access.addDoor">新增門</button>
         <span id="access-door-new-msg" class="muted" aria-live="polite"></span>
       </form>
+      <label class="field"><span data-i18n="access.openReason">遠端開門原因</span>
+        <input id="access-door-open-reason" maxlength="200" placeholder="例如：訪客登記" data-i18n-attr="placeholder:access.openReasonPh,aria-label:access.openReason" aria-label="Open reason" />
+      </label>
       <button type="button" id="access-doors-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
       <button type="button" id="access-timesync-all" class="btn-quiet" data-i18n="access.timeSyncAll">全部對時</button>
       <span id="access-door-msg" class="muted" aria-live="polite"></span>

@@ -3183,7 +3183,15 @@ async function addAccessDoor(event) {
  */
 async function openAccessDoor(id) {
   const msg = $('access-door-msg');
-  const resp = await apiRaw(`/api/access/doors/${id}/open`, { method: 'POST' }).catch(() => null);
+  // 開門原因（§181）：有填才帶 JSON body 寫進稽核；沒填維持不帶 body 的 POST。
+  const reason = ($('access-door-open-reason')?.value ?? '').trim();
+  const resp = reason
+    ? await apiRaw(`/api/access/doors/${id}/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      }).catch(() => null)
+    : await apiRaw(`/api/access/doors/${id}/open`, { method: 'POST' }).catch(() => null);
   if (!resp) {
     msg.textContent = t('state.disconnected');
     return;
