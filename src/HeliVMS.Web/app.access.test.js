@@ -277,6 +277,29 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('patches door name, direction and enabled with the binding settings', () => {
+    expect(appSource).toMatch(/defaultDirection: \$\('access-door-edit-direction'\)\.value/);
+    expect(appSource).toMatch(/enabled: \$\('access-door-edit-enabled'\)\.checked/);
+    expect(appSource).toMatch(/\$\('access-door-edit-name'\)\.value = door\.name \?\? ''/);
+    expect(appSource).toMatch(/\$\('access-door-edit-direction'\)\.value = door\.defaultDirection === 'Out' \? 'Out' : 'In'/);
+    expect(appSource).toMatch(/\$\('access-door-edit-enabled'\)\.checked = !!door\.enabled/);
+    expect(indexSource).toMatch(/id="access-door-edit-name"/);
+    expect(indexSource).toMatch(/id="access-door-edit-direction"/);
+    expect(indexSource).toMatch(/id="access-door-edit-enabled"/);
+  });
+
+  it('blocks saving a door with an empty name', () => {
+    expect(appSource).toMatch(/const name = \$\('access-door-edit-name'\)\.value\.trim\(\);/);
+    expect(appSource).toMatch(/if \(!name\) \{\s*msg\.textContent = t\('access\.doorNeedName'\);/);
+  });
+
+  it('ships both locales for the door edit keys', () => {
+    for (const key of ['access.doorName', 'access.direction', 'access.dirIn', 'access.dirOut', 'access.deviceEnabled', 'access.doorNeedName']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

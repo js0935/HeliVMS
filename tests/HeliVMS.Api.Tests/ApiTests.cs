@@ -1312,6 +1312,64 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorUpdate_PatchesBasicFieldsAndKeepsBindings()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("六樓門禁", "192.168.1.82");
+        var doorId = doors.Add(deviceId, 4, "舊名門");
+        using var client = Client();
+
+        var group = await client.PostAsJsonAsync("/api/access/time-groups", new ApiEndpoints.AccessNameRequest("晚班"));
+        var groupId = (await group.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var patched = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(
+                CompareCard: false,
+                CompareTimezone: true,
+                CompareValidity: false,
+                TimeGroupId: groupId,
+                FreeAccessGroupId: null,
+                Name: "新名門",
+                DefaultDirection: "out",
+                Enabled: false));
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        var updated = await ReadAsync<ApiEndpoints.AccessDoorBody>(patched);
+        Assert.Equal("新名門", updated.Name);
+        Assert.Equal("Out", updated.DefaultDirection);
+        Assert.False(updated.Enabled);
+        Assert.True(updated.CompareTimezone);
+        Assert.Equal(groupId, updated.TimeGroupId);
+        Assert.Equal(4, updated.Address);
+
+        var kept = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(CompareCard: true, CompareTimezone: true, CompareValidity: false, TimeGroupId: groupId));
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        var keptBody = await ReadAsync<ApiEndpoints.AccessDoorBody>(kept);
+        Assert.Equal("新名門", keptBody.Name);
+        Assert.Equal("Out", keptBody.DefaultDirection);
+        Assert.False(keptBody.Enabled);
+
+        var badDirection = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(DefaultDirection: "sideways"));
+        Assert.Equal(HttpStatusCode.BadRequest, badDirection.StatusCode);
+
+        var badName = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(Name: "   "));
+        Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
+
+        var after = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        var saved = after!.Single(d => d.Id == doorId);
+        Assert.Equal("新名門", saved.Name);
+        Assert.Equal("Out", saved.DefaultDirection);
+        Assert.False(saved.Enabled);
+    }
+
+    [Fact]
     public async Task Audit_List_FiltersByCategory()
     {
         var audit = Service<AuditLogRepository>();
