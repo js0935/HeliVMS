@@ -257,6 +257,22 @@ public static class ApiEndpoints
     /// <summary>匯入結果（§171）：成功筆數、失敗筆數與逐列錯誤（依行號排序）。</summary>
     public sealed record AccessCardImportResponse(int Imported, int Failed, IReadOnlyList<AccessCardImportErrorBody> Errors);
 
+    /// <summary>卡片批次動作請求（§183）：action＝enable／disable／delete／extend；extend 需 days（1–3650）。</summary>
+    public sealed record AccessCardBatchRequest(string? Action = null, IReadOnlyList<long>? CardIds = null, int? Days = null)
+    {
+        /// <summary>一次批次最多幾張卡（§183）。</summary>
+        public const int MaxCards = 500;
+
+        /// <summary>延長天數上限（§183）。</summary>
+        public const int MaxExtendDays = 3650;
+    }
+
+    /// <summary>批次動作中單張卡的結果（§183）：成功或失敗原因。</summary>
+    public sealed record AccessCardBatchItemBody(long CardId, bool Ok, string? Error = null);
+
+    /// <summary>卡片批次動作結果（§183）：動作、成功／失敗數與逐筆結果（依請求順序、重複 id 只做一次）。</summary>
+    public sealed record AccessCardBatchResponse(string Action, int Succeeded, int Failed, IReadOnlyList<AccessCardBatchItemBody> Results);
+
     /// <summary>卡號↔門權限（§99）。</summary>
     public sealed record AccessCardDoorBody(long DoorId, string Mode);
 
@@ -1978,6 +1994,125 @@ public sealed record RecordingCapacityDrive(
                 null,
                 $"imported={imported} failed={errors.Count}");
             return Results.Ok(new AccessCardImportResponse(imported, errors.Count, errors));
+        });
+
+        // 卡片批次動作（§183）：enable／disable／delete／extend（延長到期日）。
+        // 逐筆處理、逐筆回報成功或失敗（單張失敗不影響其他張）；成功者各寫一筆 access.card.batch 稽核，
+        // 另寫一筆彙總（succeeded／failed）。extend 以 max(now, 原到期日) + days 為新到期日；
+        // 沒設到期日的卡不能延長（回該筆失敗，不偷偷加上限）。
+        api.MapPost("/access/cards/batch", static (
+            AccessCardBatchRequest body,
+            AccessCardRepository cards,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var action = (body.Action ?? string.Empty).Trim().ToLowerInvariant();
+            if (action is not ("enable" or "disable" or "delete" or "extend"))
+            {
+                return Results.BadRequest(new { error = "action 必須是 enable、disable、delete 或 extend" });
+            }
+
+            if (body.CardIds is not { Count: > 0 } rawIds)
+            {
+                return Results.BadRequest(new { error = "cardIds 不可為空" });
+            }
+
+            if (rawIds.Count > AccessCardBatchRequest.MaxCards)
+            {
+                return Results.BadRequest(new { error = $"一次最多 {AccessCardBatchRequest.MaxCards} 張卡" });
+            }
+
+            int? days = null;
+            if (action == "extend")
+            {
+                if (body.Days is not { } requested || requested < 1 || requested > AccessCardBatchRequest.MaxExtendDays)
+                {
+                    return Results.BadRequest(new { error = $"days 必須介於 1 到 {AccessCardBatchRequest.MaxExtendDays}" });
+                }
+
+                days = requested;
+            }
+
+            var actor = ActorOf(context);
+            var results = new List<AccessCardBatchItemBody>();
+            var seen = new HashSet<long>();
+            var succeeded = 0;
+            var now = DateTime.UtcNow;
+            foreach (var cardId in rawIds)
+            {
+                if (!seen.Add(cardId))
+                {
+                    continue;
+                }
+
+                if (cardId <= 0)
+                {
+                    results.Add(new AccessCardBatchItemBody(cardId, false, "卡號 id 無效"));
+                    continue;
+                }
+
+                var existing = cards.Get(cardId);
+                if (existing is null)
+                {
+                    results.Add(new AccessCardBatchItemBody(cardId, false, "找不到卡號"));
+                    continue;
+                }
+
+                try
+                {
+                    switch (action)
+                    {
+                        case "enable":
+                        case "disable":
+                            cards.Update(cardId, existing.CardNo, existing.Name, existing.ValidFromUtc, existing.ValidToUtc, action == "enable");
+                            audit.Record(actor, "access.card.batch", AuditCategories.Access, "access_card", cardId, $"action={action}");
+                            break;
+                        case "delete":
+                            cards.Delete(cardId);
+                            audit.Record(actor, "access.card.batch", AuditCategories.Access, "access_card", cardId, "action=delete");
+                            break;
+                        default:
+                            if (existing.ValidToUtc is not { } currentTo)
+                            {
+                                results.Add(new AccessCardBatchItemBody(cardId, false, "未設到期日，無法延長"));
+                                continue;
+                            }
+
+                            var basis = currentTo > now ? currentTo : now;
+                            var extendedTo = basis.AddDays(days!.Value);
+                            cards.Update(cardId, existing.CardNo, existing.Name, existing.ValidFromUtc, extendedTo, existing.Enabled);
+                            audit.Record(
+                                actor,
+                                "access.card.batch",
+                                AuditCategories.Access,
+                                "access_card",
+                                cardId,
+                                $"action=extend days={days} to={extendedTo.ToString("O", CultureInfo.InvariantCulture)}");
+                            break;
+                    }
+
+                    succeeded++;
+                    results.Add(new AccessCardBatchItemBody(cardId, true));
+                }
+                catch (ArgumentException ex)
+                {
+                    results.Add(new AccessCardBatchItemBody(cardId, false, ex.Message));
+                }
+                catch (SqliteException)
+                {
+                    results.Add(new AccessCardBatchItemBody(cardId, false, "卡號已存在"));
+                }
+            }
+
+            var failed = results.Count(r => !r.Ok);
+            audit.Record(
+                actor,
+                "access.card.batch",
+                AuditCategories.Access,
+                "access_card",
+                null,
+                $"action={action} succeeded={succeeded} failed={failed}");
+            return Results.Ok(new AccessCardBatchResponse(action, succeeded, failed, results));
         });
 
         // 卡號編輯（§164）：PATCH 只改有給的欄位（未給沿用原值；有效起迄傳空字串＝清空）；
