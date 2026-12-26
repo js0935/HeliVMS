@@ -1416,6 +1416,64 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Audit_CentralNodes_WriteAudit()
+    {
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync(
+            "/api/central/nodes",
+            new ApiEndpoints.CentralNodeUpsertRequest("子站A", "http://10.0.0.9:5080", "secret-key", true));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var nodeId = (await ReadAsync<ApiEndpoints.CentralNodeStatusResponse>(created)).Id;
+
+        var updated = await client.PutAsJsonAsync(
+            $"/api/central/nodes/{nodeId}",
+            new ApiEndpoints.CentralNodeUpdateRequest("子站A改", null, "new-key", false));
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        var deleted = await client.DeleteAsync($"/api/central/nodes/{nodeId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        var audit = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=config&limit=500");
+        Assert.Contains(audit!.Items, i => i.Action == "central.node.create" && i.TargetId == nodeId && i.TargetType == "central_node");
+        Assert.Contains(audit.Items, i => i.Action == "central.node.update" && i.TargetId == nodeId && i.Detail != null && i.Detail.Contains("key=set", StringComparison.Ordinal));
+        Assert.Contains(audit.Items, i => i.Action == "central.node.delete" && i.TargetId == nodeId);
+
+        // 金鑰永遠不進稽核 detail。
+        Assert.DoesNotContain(audit.Items, i => i.Detail != null && i.Detail.Contains("secret-key", StringComparison.Ordinal));
+        Assert.DoesNotContain(audit.Items, i => i.Detail != null && i.Detail.Contains("new-key", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Audit_AlarmBoard_WriteAlarmCategoryAudit()
+    {
+        using var client = Client();
+        var events = Service<AlarmEventRepository>();
+        var eventId = events.Insert(1, "motion", DateTime.UtcNow.AddMinutes(-30), null, "§139 稽核測試");
+
+        var triage = await client.PutAsJsonAsync(
+            $"/api/alarm-board/{eventId}/triage",
+            new ApiEndpoints.TriageRequest("high", null, "op1"));
+        Assert.Equal(HttpStatusCode.OK, triage.StatusCode);
+
+        var disposition = await client.PutAsJsonAsync(
+            $"/api/alarm-board/{eventId}/disposition",
+            new ApiEndpoints.DispositionRequest("actioned", "op1", "已到場"));
+        Assert.Equal(HttpStatusCode.OK, disposition.StatusCode);
+
+        var ack = await client.PutAsync(
+            $"/api/alarm-board/{eventId}/ack",
+            new StringContent("{\"acknowledged\":true}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, ack.StatusCode);
+
+        var audit = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=alarm&limit=500");
+        Assert.All(audit!.Items, i => Assert.Equal(AuditCategories.Alarm, i.Category));
+        Assert.Contains(audit.Items, i => i.Action == "alarm.triage" && i.TargetId == eventId);
+        Assert.Contains(audit.Items, i => i.Action == "alarm.disposition" && i.TargetId == eventId);
+        Assert.Contains(audit.Items, i => i.Action == "alarm.ack" && i.TargetId == eventId);
+    }
+
+    [Fact]
     public async Task Audit_List_FiltersByCategory()
     {
         var audit = Service<AuditLogRepository>();
