@@ -103,6 +103,8 @@ public sealed class AccessAutoOpenMonitor : IDisposable
         var offset = _utcOffset(now);
         var holidays = _time.HolidaySet();
         var groups = _time.ListGroups().Select(static g => g.Id).ToHashSet();
+        // §175：同一個群組的時段只查一次（原本每道門各查一次 DB）。
+        var windowsByGroup = new Dictionary<long, IReadOnlyList<AccessTimeWindow>>();
         var due = 0;
         var triggered = 0;
         var skipped = 0;
@@ -114,7 +116,12 @@ public sealed class AccessAutoOpenMonitor : IDisposable
                 continue;
             }
 
-            var windows = _time.ListWindowsForGroup(groupId);
+            if (!windowsByGroup.TryGetValue(groupId, out var windows))
+            {
+                windows = _time.ListWindowsForGroup(groupId);
+                windowsByGroup[groupId] = windows;
+            }
+
             var slot = AccessAutoOpenPolicy.DueSlot(windows, now, offset, holidays);
             if (slot is null)
             {
