@@ -2182,6 +2182,13 @@ function wire() {
     if (edit) selectAccessCard(Number(edit.dataset.accessCardEdit));
   });
   $('access-card-edit-form').addEventListener('submit', saveAccessCard);
+  $('access-cards-import').addEventListener('click', () => {
+    fire(importAccessCards());
+  });
+  $('access-cards-export').addEventListener('click', exportAccessCardsCsv);
+  $('access-cards-import-file').addEventListener('change', (e) => {
+    fire(loadAccessCardsCsvFile(e));
+  });
   $('access-eval-form').addEventListener('submit', evaluateAccess);
   $('access-stats-form').addEventListener('submit', loadAccessStats);
   $('access-group-form').addEventListener('submit', addAccessGroup);
@@ -2553,6 +2560,91 @@ async function addAccessCard(event) {
   $('access-card-name').value = '';
   await refreshAccessCards();
   $('access-msg').textContent = t('access.cardAdded');
+}
+
+/** 選檔後把內容帶進 CSV 文字框（§171）：可直接修改再匯入。 */
+async function loadAccessCardsCsvFile(event) {
+  const file = event.target.files?.[0];
+  const msg = $('access-cards-import-msg');
+  if (!file) {
+    return;
+  }
+  try {
+    $('access-cards-import-csv').value = await file.text();
+    msg.textContent = t('access.importFileLoaded', { name: file.name });
+  } catch {
+    msg.textContent = t('access.importFailed', { reason: t('state.disconnected') });
+  }
+}
+
+/** 批次匯入卡號（§171）：POST /api/access/cards/import，顯示成功／失敗筆數與前 20 筆錯誤。 */
+async function importAccessCards() {
+  const msg = $('access-cards-import-msg');
+  const csv = $('access-cards-import-csv').value;
+  if (!csv.trim()) {
+    msg.textContent = t('access.importEmpty');
+    return;
+  }
+  const resp = await apiRaw('/api/access/cards/import', {
+    method: 'POST',
+    body: JSON.stringify({ csv }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.importFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  const errors = body?.errors ?? [];
+  const parts = [t('access.importDone', { imported: body?.imported ?? 0, failed: body?.failed ?? 0 })];
+  for (const e of errors.slice(0, 20)) {
+    parts.push(t('access.importErrorLine', { line: e.line, cardNo: e.cardNo || '—', error: e.error }));
+  }
+  if (errors.length > 20) {
+    parts.push(t('access.importMoreErrors', { count: errors.length - 20 }));
+  }
+  await refreshAccessCards();
+  msg.textContent = parts.join('; ');
+}
+
+/** 匯出目前卡號清單 CSV（§171）：欄位同卡號表＋到期狀態，UTF-8 BOM。 */
+function exportAccessCardsCsv() {
+  const msg = $('access-cards-import-msg');
+  if (accessCards.length === 0) {
+    msg.textContent = t('access.exportCardsEmpty');
+    return;
+  }
+  const header = [
+    t('access.cardNo'),
+    t('access.cardName'),
+    t('access.validFrom'),
+    t('access.validTo'),
+    t('access.cardEnabled'),
+    t('access.expiryState'),
+  ];
+  const lines = [header.map(csvField).join(',')];
+  for (const c of accessCards) {
+    lines.push([
+      c.cardNo,
+      c.name ?? '',
+      c.validFromUtc ? String(c.validFromUtc).slice(0, 10) : '',
+      c.validToUtc ? String(c.validToUtc).slice(0, 10) : '',
+      c.enabled ? 1 : 0,
+      accessExpiryLabel(c),
+    ].map(csvField).join(','));
+  }
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'access-cards.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  msg.textContent = t('access.exportCardsDone', { count: accessCards.length });
 }
 
 async function deleteAccessCard(btn) {

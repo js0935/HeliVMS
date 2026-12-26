@@ -277,6 +277,18 @@
         <span id="access-card-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+      <div id="access-cards-bulk" class="row-form">
+        <label class="field"><span data-i18n="access.importCsv">匯入 CSV</span>
+          <input id="access-cards-import-file" type="file" accept=".csv,text/csv" aria-label="CSV file" data-i18n-attr="aria-label:access.importCsv" />
+        </label>
+        <label class="field"><span data-i18n="access.importCsvLabel">CSV 內容</span>
+          <textarea id="access-cards-import-csv" rows="3" placeholder="00012345,王小明,2026-01-01,2026-12-31,1" data-i18n-attr="placeholder:access.importCsvPh,aria-label:access.importCsvLabel" aria-label="CSV"></textarea>
+        </label>
+        <button type="button" id="access-cards-import" data-i18n="access.importRun">匯入卡號</button>
+        <button type="button" id="access-cards-export" class="btn-quiet" data-i18n="access.exportCards">匯出 CSV</button>
+        <span id="access-cards-import-msg" class="muted" aria-live="polite"></span>
+      </div>
+
       <h2 data-i18n="access.devicesTitle">控制器</h2>
       <form id="access-device-form" class="row-form">
         <label class="field"><span data-i18n="access.deviceName">控制器名稱</span>
