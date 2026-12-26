@@ -202,6 +202,27 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('loads access audit entries from the audit endpoint', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/audit\?category=access&limit=100'\)\.catch/);
+    expect(appSource).toMatch(/\$\('access-audit-refresh'\)\.addEventListener\('click', \(\) => \{\s*void refreshAccessAudit\(\);/);
+    expect(appSource).toMatch(/accessAuditRows = body\.items \?\? \[\]/);
+    expect(indexSource).toMatch(/id="access-audit-refresh"/);
+    expect(indexSource).toMatch(/id="access-audit"/);
+  });
+
+  it('formats audit rows with time, action, target and detail', () => {
+    expect(appSource).toMatch(/function formatAuditTime\(iso\)/);
+    expect(appSource).toMatch(/function accessAuditTarget\(row\)/);
+    expect(appSource).toMatch(/<td>\$\{esc\(formatAuditTime\(row\.occurredAtUtc\)\)\}<\/td><td>\$\{esc\(row\.action\)\}<\/td><td>\$\{esc\(target\)\}<\/td><td>\$\{esc\(row\.detail \?\? '—'\)\}<\/td>/);
+  });
+
+  it('ships both locales for the audit keys', () => {
+    for (const key of ['access.auditTitle', 'access.auditTime', 'access.auditAction', 'access.auditTarget', 'access.auditDetail', 'access.auditLoaded']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

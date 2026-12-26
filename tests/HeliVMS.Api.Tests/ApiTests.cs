@@ -1189,6 +1189,25 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Audit_List_FiltersByCategory()
+    {
+        var audit = Service<AuditLogRepository>();
+        audit.Record("tester", "access.test.auditfilter", AuditCategories.Access, "access_door", 1, "detail-access");
+        audit.Record("tester", "config.test.auditfilter", AuditCategories.Config, "config", null, "detail-config");
+        using var client = Client();
+
+        var access = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=access&limit=500");
+        Assert.All(access!.Items, i => Assert.Equal("access", i.Category));
+        Assert.Contains(access.Items, i => i.Action == "access.test.auditfilter" && i.TargetType == "access_door" && i.Detail == "detail-access");
+        Assert.DoesNotContain(access.Items, i => i.Action == "config.test.auditfilter");
+
+        var config = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=config&limit=500");
+        Assert.All(config!.Items, i => Assert.Equal("config", i.Category));
+        Assert.Contains(config.Items, i => i.Action == "config.test.auditfilter");
+        Assert.DoesNotContain(config.Items, i => i.Action == "access.test.auditfilter");
+    }
+
+    [Fact]
     public async Task Access_DoorLinks_ListIncludesDoorNames()
     {
         var devices = Service<AccessDeviceRepository>();
