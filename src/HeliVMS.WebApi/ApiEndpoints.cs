@@ -134,7 +134,9 @@ public static class ApiEndpoints
         long? TimeGroupId,
         long? FreeAccessGroupId,
         int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
-        int? CameraChannelId = null);
+        int? CameraChannelId = null,
+        int ClockOffsetSeconds = 0,
+        string? LastTimeSyncUtc = null);
 
     /// <summary>
     /// 更新門的比對旗標與時段群組綁定（§115）；未給的欄位視為關閉／解除綁定。
@@ -150,7 +152,8 @@ public static class ApiEndpoints
         string? DefaultDirection = null,
         bool? Enabled = null,
         int? OpenSeconds = null,
-        int? CameraChannelId = null);
+        int? CameraChannelId = null,
+        int? ClockOffsetSeconds = null);
 
     /// <summary>一週時段清單的一格（§159）：星期（0＝週一…6＝週日）、起迄（HH:mm 與分鐘數）、跨午夜與承接前一日標示。</summary>
     public sealed record AccessWeeklyWindowBody(
@@ -179,6 +182,21 @@ public static class ApiEndpoints
         long GroupId,
         string GroupName,
         IReadOnlyList<AccessWeeklyWindowBody> Windows);
+
+    /// <summary>某道門（刷卡機）的對時狀態（§161）：主機 UTC、時鐘偏移與換算後的刷卡機時間、上次對時時刻。</summary>
+    public sealed record AccessDoorTimeResponse(
+        long DoorId,
+        string DoorName,
+        string HostUtc,
+        int OffsetSeconds,
+        string DeviceUtc,
+        string? LastTimeSyncUtc);
+
+    /// <summary>對時請求（§161）：可同時帶入要套用的時鐘偏移；省略＝沿用目前偏移。</summary>
+    public sealed record AccessTimeSyncRequest(int? OffsetSeconds = null);
+
+    /// <summary>全體對時結果（§161）：更新了幾道門與對時的主機時刻。</summary>
+    public sealed record AccessTimeSyncAllResponse(int Doors, string HostUtc);
 
     /// <summary>互鎖門組（§160）：同組的門不得同時開啟。</summary>
     public sealed record AccessInterlockGroupBody(long Id, string Name, IReadOnlyList<long> DoorIds);
@@ -1335,7 +1353,9 @@ public sealed record RecordingCapacityDrive(
                 d.TimeGroupId,
                 d.FreeAccessGroupId,
                 d.OpenSeconds,
-                d.CameraChannelId))));
+                d.CameraChannelId,
+                d.ClockOffsetSeconds,
+                d.LastTimeSyncUtc is { } synced ? SqliteStore.Iso(synced) : null))));
 
         // 某道門的一週時段（§159）：時段群組與不管制時段各展開一份唯讀清單；沒綁群組時回空清單。
         api.MapGet("/access/doors/{id:long}/schedule", static (long id, AccessDoorRepository doors, AccessTimeRepository time) =>
@@ -1377,6 +1397,86 @@ public sealed record RecordingCapacityDrive(
                     w.ContinuesFromPreviousDay)).ToList()));
         });
 
+        // 刷卡機對時（§161）：以主機 UTC 為基準記錄每道門（刷卡機）的對時時刻與時鐘偏移；
+        // Pongee 尚未解出寫入控制器時鐘的命令，這裡是軟體端的對齊與補償（事件與判定以主機時間為準）。
+        api.MapGet("/access/doors/{id:long}/time", static (long id, AccessDoorRepository doors) =>
+        {
+            var door = doors.Get(id);
+            if (door is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            var now = DateTime.UtcNow;
+            return Results.Ok(new AccessDoorTimeResponse(
+                door.Id,
+                door.Name,
+                SqliteStore.Iso(now),
+                door.ClockOffsetSeconds,
+                SqliteStore.Iso(AccessClockAlignment.DeviceUtc(now, door.ClockOffsetSeconds)),
+                door.LastTimeSyncUtc is { } synced ? SqliteStore.Iso(synced) : null));
+        });
+
+        api.MapPost("/access/doors/{id:long}/time-sync", static (long id, AccessTimeSyncRequest? body, AccessDoorRepository doors, AuditLogRepository audit, HttpContext context) =>
+        {
+            var door = doors.Get(id);
+            if (door is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            var offset = body?.OffsetSeconds;
+            if (offset is { } requested && !AccessClockAlignment.IsValidOffset(requested))
+            {
+                return Results.BadRequest(new { error = $"時鐘偏移必須在 ±{AccessClockAlignment.MaxOffsetSeconds} 秒之間" });
+            }
+
+            var now = DateTime.UtcNow;
+            doors.RecordTimeSync(id, now, offset);
+            var effectiveOffset = offset ?? door.ClockOffsetSeconds;
+            audit.Record(
+                ActorOf(context),
+                "access.door.timesync",
+                AuditCategories.Access,
+                "access_door",
+                id,
+                $"offset={effectiveOffset} host={SqliteStore.Iso(now)}");
+            return Results.Ok(new AccessDoorTimeResponse(
+                door.Id,
+                door.Name,
+                SqliteStore.Iso(now),
+                effectiveOffset,
+                SqliteStore.Iso(AccessClockAlignment.DeviceUtc(now, effectiveOffset)),
+                SqliteStore.Iso(now)));
+        });
+
+        api.MapPost("/access/time-sync", static (AccessDoorRepository doors, AuditLogRepository audit, HttpContext context) =>
+        {
+            var now = DateTime.UtcNow;
+            var updated = doors.RecordTimeSyncAll(now);
+            audit.Record(
+                ActorOf(context),
+                "access.timesync.all",
+                AuditCategories.Access,
+                "access_door",
+                null,
+                $"doors={updated} host={SqliteStore.Iso(now)}");
+            return Results.Ok(new AccessTimeSyncAllResponse((int)updated, SqliteStore.Iso(now)));
+        });
+
+        api.MapGet("/access/time-sync", static (AccessDoorRepository doors) =>
+        {
+            var now = DateTime.UtcNow;
+            var host = SqliteStore.Iso(now);
+            return Results.Ok(doors.List().Select(d => new AccessDoorTimeResponse(
+                d.Id,
+                d.Name,
+                host,
+                d.ClockOffsetSeconds,
+                SqliteStore.Iso(AccessClockAlignment.DeviceUtc(now, d.ClockOffsetSeconds)),
+                d.LastTimeSyncUtc is { } synced ? SqliteStore.Iso(synced) : null)));
+        });
+
         api.MapPatch("/access/doors/{id:long}", static (long id, AccessDoorSettingsRequest body, AccessDoorRepository doors, AccessTimeRepository time, ChannelRepository channels, AuditLogRepository audit, HttpContext context) =>
         {
             var door = doors.Get(id);
@@ -1401,6 +1501,11 @@ public sealed record RecordingCapacityDrive(
                 return Results.BadRequest(new { error = "找不到攝影機頻道" });
             }
 
+            if (body.ClockOffsetSeconds is { } offsetSeconds && !AccessClockAlignment.IsValidOffset(offsetSeconds))
+            {
+                return Results.BadRequest(new { error = $"時鐘偏移必須在 ±{AccessClockAlignment.MaxOffsetSeconds} 秒之間" });
+            }
+
             var name = body.Name ?? door.Name;
             var direction = body.DefaultDirection ?? door.DefaultDirection;
             var enabled = body.Enabled ?? door.Enabled;
@@ -1419,7 +1524,8 @@ public sealed record RecordingCapacityDrive(
                     body.TimeGroupId,
                     body.FreeAccessGroupId,
                     openSeconds,
-                    body.CameraChannelId);
+                    body.CameraChannelId,
+                    body.ClockOffsetSeconds);
             }
             catch (ArgumentException ex)
             {
@@ -1432,7 +1538,7 @@ public sealed record RecordingCapacityDrive(
                 AuditCategories.Access,
                 "access_door",
                 id,
-                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId} camera={body.CameraChannelId}");
+                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId} camera={body.CameraChannelId} clockOffset={body.ClockOffsetSeconds}");
             // 回應以實際存進去的值為準（倉儲會把方向正規化成 In／Out）。
             var saved = doors.Get(id) ?? door;
             return Results.Ok(new AccessDoorBody(
@@ -1448,7 +1554,9 @@ public sealed record RecordingCapacityDrive(
                 saved.TimeGroupId,
                 saved.FreeAccessGroupId,
                 saved.OpenSeconds,
-                saved.CameraChannelId));
+                saved.CameraChannelId,
+                saved.ClockOffsetSeconds,
+                saved.LastTimeSyncUtc is { } syncedAt ? SqliteStore.Iso(syncedAt) : null));
         });
 
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
