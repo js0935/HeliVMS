@@ -4870,3 +4870,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `AccessDoorEventLinker.Link` 改成恆回 `None` → `門綁定頻道時會觸發錄影截圖與書籤`、`截圖沒有影格時仍觸發錄影與書籤` 兩條紅（已還原）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,665→**1,669**（+4）、`HeliVMS.Alarms.Tests` 526→**533**（+7）、`HeliVMS.Api.Tests` 417→**418**（+1）、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,143→**1,145**（+2）、vitest 467→**468**（+1）；.NET 合計 6,296→**6,310**。
+
+## 158. 門禁頁心跳輪詢與心跳門檻可設定（2026-12-26）
+
+### 158.1 事實
+
+- §154 的心跳欄只在門禁頁開著時由 `refreshAccessDevices()`／`refreshAccessDoors()` 抓一次；之後要手動按刷新或切頁才會更新，控制器離線後畫面可能一直停在「在線」。
+- 心跳失聯門檻是 `AccessHeartbeatPolicy.DefaultMissedThreshold = 3` 的常數：現場線路較差想調寬、或想更快告警想調嚴，都只能改程式；`PongeeAccessHost.RefreshAndStart()` 建立監看器時也沒有傳門檻（用預設 3）。
+- 前端非同步衛生契約（§143）要求 `app.js` 只能有一個 `setInterval`（頁面生命週期的 12 秒輪詢），因此心跳輪詢不能直接再加一個 `setInterval`。
+
+### 158.2 設計
+
+- **設定鍵**：`AccessHeartbeatPolicy.MissedSettingKey = "access.heartbeat_missed"`（連續失敗次數門檻，範圍 `MinMissedThreshold = 1`–`MaxMissedThreshold = 20`，預設 `DefaultMissedThreshold = 3`）；`ParseMissedThreshold(raw)`（無法解析回預設、可解析但超界夾到 1–20，與分段秒數同一套口徑）、`IsValidMissedThreshold(value)`（供設定中心／API 退件提示）、`ReadMissedThreshold(store)`（讀共用設定）。
+- **套用到監視器**：`PongeeAccessHost` 記住 `SqliteStore`，`RefreshAndStart()` 每次重套設定都重讀 `ReadMissedThreshold` 並以 `missedThreshold:` 傳給每個 `PongeeDoorMonitor`——設定中心／Web 改完呼叫 `RefreshAndStart()` 即生效，不必重啟。
+- **API**：`GET/PUT /api/config` 新增 `accessHeartbeatMissed`（GET 以 `ParseMissedThreshold` 回目前值；PUT 驗證 1–20，否則 400「心跳門檻須為 1..20」）。
+- **桌面設定中心**：門禁頁控制器子頁新增 `AccessHeartbeatMissedLabel`／`TextBox`／`ApplyAccessHeartbeatMissedButton`／`HintText`／`StatusText`；`ReloadAccessHeartbeatMissed()` 帶入目前值；`OnApplyAccessHeartbeatMissedClicked` 驗 1–20 → 寫 `access.heartbeat_missed` → `AccessHost?.RefreshAndStart()` → 顯示「已套用：心跳失聯門檻 N 次」；三語鍵 `Settings.AccessHeartbeatMissedLabel`／`Hint`／`Applied`／`ApplyAccessHeartbeatMissedTip`。
+- **Web 設定頁**：新增 `set-access-heartbeat-missed` 欄位（`min=1 max=20`、`setting.accessHeartbeatMissed` 雙語），`configCard` 正規化 `accessHeartbeatMissed`（預設 3），載入／儲存走同一支 `/api/config`。
+- **Web 門禁頁心跳輪詢**：
+  - 心跳欄加上 `data-access-heartbeat-kind`（`device`／`door`）與 `data-access-heartbeat-id`；新增 `updateAccessHeartbeatCells()` 只更新這些格子的 `textContent`——不重建整張表，免得蓋掉操作員正在編輯的門設定。
+  - `scheduleAccessHeartbeatPoll()`：以 `window.setTimeout` 鏈每 `ACCESS_HEARTBEAT_POLL_MS = 5000` 毫秒執行一次（不加第二個 `setInterval`）；只有 `!document.hidden && !$('panel-access')?.hidden` 時才 `refreshAccessHeartbeats()` 後更新格子，其餘分頁／分頁隱藏時略過；`boot()` 啟動一次。
+
+### 158.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定鍵、預設值、解析（無效回 3、超界夾 1–20）、合法範圍、讀取設定（未設定回 3、設定後生效、超界夾 20） | `AccessHeartbeatTests.心跳失聯門檻設定鍵與解析規則`、`ReadMissedThreshold讀取設定未設定時回預設且設定後生效` |
+| 宿主重套設定時讀 `access.heartbeat_missed` 並傳給監看器（門檻 1：一次失敗即離線並寫離線稽核；門檻 20：3 次失敗仍未離線） | `PongeeAccessHostTests.宿主會讀心跳門檻設定並套用到監視器` |
+| `/api/config` 可往返 `accessHeartbeatMissed`、拒絕 0／21、接受 1／20 | `ApiTests.Config_RoundTripsRetentionSettings` |
+| 桌面門禁頁有欄位與按鈕、套用寫設定並重套監看器、四鍵三語齊備 | `AccessSettingsContractTests.門禁頁可設定心跳失聯門檻並重套監看器`（＋元素清單與 `Keys`） |
+| Web 門禁頁每 5 秒以 `setTimeout` 鏈更新心跳格子、只在門禁頁可見時執行、不重建表格；設定頁有欄位並走 `/api/config`；雙語鍵齊備 | `app.access.test.js`「polls heartbeats every 5 seconds while the access page is open」「lets the heartbeat threshold be configured from the settings page」、`app.integration.test.js`（欄位清單＋i18n）、`lib.test.js`（`configCard`） |
+
+突變驗證：把 `PongeeAccessHost.RefreshAndStart` 的 `ReadMissedThreshold(_store)` 改成常數 `DefaultMissedThreshold` → `宿主會讀心跳門檻設定並套用到監視器` 紅（已還原）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,669→**1,671**（+2）、`HeliVMS.Alarms.Tests` 533→**534**（+1）、`HeliVMS.Api.Tests` 418（既有測試擴充）、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,145→**1,146**（+1）、vitest 468→**470**（+2）；.NET 合計 6,310→**6,314**。
