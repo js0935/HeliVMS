@@ -5033,3 +5033,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `renderAccessInterlockGroups` 的 `data-access-interlock-del` 改字（Web）與把 `AccessInterlockPanel.Visibility = page == 7` 改成 `page == 6`（桌面）→ vitest 1 條紅、App 契約 2 條紅（已還原）；另把 `#access-interlock-remove-door` 改 id → vitest 1 條紅（已還原）。
 
 測試計數：`HeliVMS.App.Tests` 1,146→**1,147**（+1）、vitest 472→**473**（+1）；.NET 合計 6,343→**6,344**。
+
+## 163. Web 門禁頁：刷卡記錄查詢與 CSV 匯出（2026-12-27）
+
+### 163.1 事實
+
+- `GET /api/door/events` 早已存在（`deviceId`／`doorId`／`card`／`granted`／`from`／`to`／`limit`，`from` 預設現在 −1 天、`limit` 夾在 1–500），但回應 `DoorEventItem` 只有 `id/deviceId/doorId/cardId/direction/granted/reason/occurredAtUtc`——**沒有把 `door_events.raw`（控制器原始回應）帶出來**；Web 門禁頁也完全沒有刷卡事件列表／篩選／匯出。
+
+### 163.2 設計
+
+- **API**：`DoorEventItem` 尾端新增 `string Raw`；`GET /api/door/events` 投影補 `d.Raw`（既有欄位順序不變，尾端可選）。
+- **Web 門禁頁**（門禁統計之後、時段群組之前）新增「刷卡記錄」區塊：
+  - 查詢表單 `#access-events-form`：`#access-events-from`／`#access-events-to`（`datetime-local`，送出時 `new Date(v).toISOString()` 轉 UTC）、`#access-events-door`（全部門＋門清單，值為門 id）、`#access-events-card`（卡號）、`#access-events-granted`（全部／放行／拒絕）、`#access-events-limit`（1–500，預設 100，非整數或 ≤0 回 100、>500 夾 500）；按鈕「查詢記錄」＋「匯出 CSV」`#access-events-export`＋訊息列 `#access-events-msg`（`aria-live="polite"`）。
+  - 表格 `#access-events`：時間（`formatAuditTime`）、門（`accessDoorName`，未知回 `#id`）、卡號、方向、放行（`tx` 譯文：放行／拒絕）、理由、原始 hex（`rawHex`：UTF-8 位元組兩位大寫 hex 空白分隔，空字串顯示 `—`，`title` 放原文）。全部插值經 `esc`／`tx`（符合 `app.security.test.js` 白名單）。
+  - `showTab('access')` 一併 `refreshAccessEvents()`；`renderAccessDoors()` 會重建門下拉（保留目前選取）。
+  - CSV 匯出：`accessEventsCsv()` 欄位順序同表格，`csvField` 對含逗號／引號／換行的欄位加引號並把 `"` 轉 `""`，檔頭加 UTF-8 BOM，`Blob`＋`URL.createObjectURL`＋`a.download = 'access-events.csv'`；沒有資料時只顯示「沒有符合條件的刷卡記錄」不產檔。
+  - 錯誤：斷線→`state.disconnected`；非 2xx→`access.eventsFailed`（`failureText`，沿用 §149 的 401／403 可讀訊息）。
+  - i18n：Web 目錄只有 `zh-TW`／`en` 兩語系（`LOCALES`），20 鍵兩邊都補齊（`access.eventsTitle`／`eventsFrom`／`eventsTo`／`eventsDoor`／`eventsAllDoors`／`eventsGranted`／`eventsGrantedAll`／`eventsGrantedYes`／`eventsGrantedNo`／`eventsLimit`／`eventsLoad`／`eventsExport`／`eventsTime`／`eventsDirection`／`eventsReason`／`eventsRaw`／`eventsLoaded`／`eventsEmpty`／`eventsExported`／`eventsFailed`）。
+
+### 163.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `GET /api/door/events` 帶回 `raw`（有 raw 的列原樣回傳、沒有的回空字串）；`doorId` 過濾只回該門 | `ApiTests.Door_EventsQueryFilters`（新增 `Raw` 與 `doorId` 斷言） |
+| Web 刷卡記錄表單欄位齊全、查詢打 `/api/door/events?<query>`、五個參數名正確、時間轉 UTC ISO、`rawHex`／CSV／下載檔名、`showTab` 會載入、20 鍵雙語齊備 | `app.access.test.js`「queries access events with filters and exports CSV」 |
+| 新渲染仍全部經 `esc`／`tx` | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
+
+突變驗證：把 `params.set('doorId', doorId)` 改成 `'door'`（Web）→ vitest 1 條紅；把 API 投影的 `d.Raw` 改成 `string.Empty` → `Door_EventsQueryFilters` 紅（皆已還原）。
+
+測試計數：`HeliVMS.Api.Tests` 維持 **421**（改既有測試加斷言）、vitest 473→**474**（+1）；.NET 合計維持 **6,344**。
