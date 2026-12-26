@@ -3549,3 +3549,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 欄位全部 `esc()`、新鍵雙語齊備 | 同檔「escapes door link fields and ships both locales」 |
 
 突變驗證：把 GET 的門名稱解析改成恆回 `null` → `Access_DoorLinks_ListIncludesDoorNames` 紅（已還原）。`HeliVMS.Api.Tests` 402/402、`HeliVMS.Web` vitest 433/433 綠。
+
+## 117. Web 門禁頁：稽核記錄（2026-12-26）
+
+### 117.1 事實
+
+- `/api/audit`（§14.1）早已支援 `category`／`actor`／`action`／`from`／`to`／`limit` 篩選，回 `Paged<AuditLogEntry>(Items, Count)`；門禁所有寫入動作都記在 `category=access`（§100、§103、§114–§116）。
+- 但 Web 沒有任何稽核檢視入口，也沒有針對 `/api/audit` 的 API 測試——「誰改了門禁設定」只能查資料庫。
+
+### 117.2 設計
+
+- API：不改動。補 1 條測試釘住 `category` 篩選：`ApiTests.Audit_List_FiltersByCategory`（記一筆 `access` 與一筆 `config`，`?category=access` 只回 access、含 `access.test.auditfilter` 且不含 config 那筆；反向同理）。
+- Web 門禁頁（「解碼預覽」之後、面板底部）：
+  - 「稽核記錄」：`#access-audit-refresh`（重新整理）、`#access-audit-msg`（aria-live 狀態）、`#access-audit` 表（時間／動作／對象／詳情）；
+  - `app.js`：`accessAuditRows` 狀態、`formatAuditTime(iso)`（本地 `yyyy-MM-dd HH:mm:ss`，無法解析回原字串）、`accessAuditTarget(row)`（`targetType#targetId`，缺值 `—`）、`renderAccessAudit()`、`refreshAccessAudit()`——`GET /api/audit?category=access&limit=100`，取 `body.items`；`refreshAccess`（進入門禁分頁）追加 `refreshAccessAudit()`；
+  - 錯誤處理：斷線 `state.disconnected`、非 2xx `access.loadFailed`；四個欄位全部 `esc()`。
+- `i18n.js`：`zh-TW`／`en` 各 +6 鍵（`access.auditTitle`／`auditTime`／`auditAction`／`auditTarget`／`auditDetail`／`auditLoaded`）。
+
+### 117.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `/api/audit?category=access` 只回 access 類別、欄位完整 | `ApiTests.Audit_List_FiltersByCategory` |
+| Web 打 `?category=access&limit=100`、有重新整理鈕與表格 | `app.access.test.js`「loads access audit entries from the audit endpoint」 |
+| 每列顯示時間／動作／對象／詳情且全部 `esc()` | 同檔「formats audit rows with time, action, target and detail」 |
+| 新鍵雙語齊備 | 同檔「ships both locales for the audit keys」 |
+
+突變驗證：把 `refreshAccessAudit` 的 URL 拿掉 `category=access` → 「loads access audit entries…」紅（已還原）。`HeliVMS.Api.Tests` 403/403、`HeliVMS.Web` vitest 436/436 綠。
