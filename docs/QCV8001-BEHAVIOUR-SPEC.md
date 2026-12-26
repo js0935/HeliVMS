@@ -4719,3 +4719,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：把 `RecordingLease.IsExpiredAt` 的 `<=` 改成 `<` → `租約到期判定含等於到期時刻`、`他人租約到期時刻恰好等於現在時視為過期可接管` 兩條紅（已還原）。
 - `tests/HeliVMS.Api.Tests`、`tests/HeliVMS.Shared.Tests` 補 `coverlet.collector` 6.0.4（只影響測試專案，不影響產品程式）。
 - 全量回歸於 §151 為 .NET 6,227／vitest 465；本節新增 28 條後為 **.NET 6,255／vitest 465**，`docs/ARCHITECTURE.md` §21.1 同步更新。
+
+## 154. 門禁心跳：控制器與刷卡機（schema v66，2026-12-26）
+
+### 154.1 事實
+
+- 門禁輪詢（`PongeeDoorMonitor`）原本只有「這一輪有沒有讀到刷卡記錄」與失敗退避：失敗只寫日誌，**沒有任何存活狀態**——控制器（`access_devices`）或刷卡機（`access_doors`，控制器上的一個位址 00–99）離線時，API／Web／桌面都看不出來，稽核也沒有紀錄。
+- Pongee 已確認的協定命令只有 `<05>DOaa`（讀取）與 `<06>DOaa`（開門）；沒有另一個「心跳命令」。因此心跳以**輪詢本身**判定：任何可辨識的回應（含 `T<04>00` 無資料）證明對方活著，連續失敗達門檻才判離線。
+- 桌面（輪詢宿主）與 Web API 是兩個行程：狀態必須落在共用資料庫才看得到。
+
+### 154.2 設計
+
+- **Schema v66**：新增 `access_heartbeats(kind TEXT CHECK(kind IN ('device','door')), target_id INTEGER, online INTEGER, last_ok_utc TEXT, last_attempt_utc TEXT, missed INTEGER, last_error TEXT, changed_utc TEXT, PRIMARY KEY(kind, target_id))`；`SqliteStore.CurrentSchemaVersion = 66`、`version < 66` 走 `EnsureAccessControlTables()`（冪等 `IF NOT EXISTS`）。
+- **純函式狀態機** `HeliVMS.Storage.AccessHeartbeatPolicy.Apply(kind, targetId, current, ok, atUtc, error, missedThreshold = 3)`：
+  - 成功 → `Online=true`、`Missed=0`、`LastError=null`、`LastOkUtc=LastAttemptUtc=atUtc`；先前不是在線 → `CameOnline`，否則 `None`。
+  - 失敗 → `Missed+1`；未達門檻時維持原在線狀態；達門檻轉離線；只有「第一次由非在線變離線」或「在線者達門檻」那一刻回 `WentOffline`，之後持續失敗只累加次數不重複回報。`ChangedUtc` 只在轉換時更新；錯誤字串截斷到 200 字元、空白視為 null；門檻 < 1 視為 1。
+- **倉儲** `AccessHeartbeatRepository`：`Get(kind, id)`／`List()`／`Record(kind, id, ok, atUtc, error, missedThreshold)`（回傳是否轉換，內部讀現值→`Apply`→`INSERT OR REPLACE`）。
+- **輪詢器** `PongeeDoorMonitor`（新增尾端可選參數 `heartbeats`、`audit`、`missedThreshold`、`clock`）：
+  - 每道門每輪記一次刷卡機心跳：`T<04>00`／刷卡記錄／`T<06>00` 算成功；例外、空回應、未知狀態算失敗（錯誤字串進 `LastError`）。
+  - 每輪（有輪詢到至少一道門時）記一次控制器心跳：**這一輪有任何可辨識回應**就算在線（一道門逾時但另一道門有回 → 控制器仍算在線）；全部沒回應或第一道門就例外才算失敗。
+  - 狀態轉換時寫日誌與稽核：`access.heartbeat.online`／`access.heartbeat.offline`（`category=access`、`target_type=access_device|access_door`）；非轉換不寫。
+  - `PongeeAccessHost` 以同一個 `SqliteStore` 建 `AccessHeartbeatRepository` 與 `AuditLogRepository` 傳給每個監看器。
+- **API**：`GET /api/access/heartbeats`（唯讀、viewer 可用）回傳 `{ kind, targetId, online, lastOkUtc, lastAttemptUtc, missed, lastError, changedUtc }` 清單；`WebApiHost` 註冊 `AccessHeartbeatRepository`。
+- **Web 門禁頁**：控制器表與門表各加「心跳」欄（`access.heartbeat`）；`refreshAccessDevices()`／`refreshAccessDoors()` 先 `await refreshAccessHeartbeats()` 再渲染；狀態文字「在線／離線／未知」（`access.heartbeatOnline`／`Offline`／`Unknown`，zh-TW／en 兩語）。
+- **桌面設定中心「門禁」頁**：控制器清單與門清單各加「心跳」欄（`AccessColDeviceHeartbeat`／`AccessColDoorHeartbeat`），`ReloadAccessPage()` 由 `AccessHeartbeatText(kind, id)` 讀心跳倉儲顯示「在線／離線／未知」（`Settings.AccessColHeartbeat`／`Settings.AccessHeartbeatOnline`／`Offline`／`Unknown`，三語齊備）。
+
+### 154.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 狀態機：首次成功上線、連續成功不重複轉換、未達門檻仍在線、達門檻才離線且只回報一次、從未成功者達門檻也記離線一次、離線後恢復清空 Missed／錯誤、門檻 <1 視為 1、錯誤截斷與空白視為 null | `AccessHeartbeatTests`（8 條政策測試） |
+| 倉儲：成功／失敗可讀回、`(kind, target_id)` 互不覆蓋、重開資料庫仍在 | `AccessHeartbeatTests.倉儲記錄成功與失敗並可讀回且控制器與刷卡機互不覆蓋`、`心跳狀態會持久化到資料庫重開後仍在` |
+| 輪詢器：正常回應把控制器與刷卡機標記在線（首次各寫一筆上線稽核）；連續失敗達門檻才離線且只寫一次離線稽核；離線後恢復寫上線稽核並清空 Missed／錯誤；未知回應只讓刷卡機失敗控制器仍在線；空白回應兩者都失敗；一道門逾時另一道門有回時控制器仍在線 | `PongeeDoorMonitorHeartbeatTests`（6 條） |
+| API 回傳心跳欄位（含 ISO 時間與錯誤字串） | `ApiTests.Access_Heartbeats_ReturnsRecordedControllerAndReaderStates` |
+| Web 兩張表有「心跳」欄、渲染走 `accessHeartbeatText`、刷新前打 `/api/access/heartbeats`、四鍵雙語齊備 | `app.access.test.js`「shows heartbeat status columns for controllers and card readers」「ships both locales for the heartbeat keys」 |
+| 桌面清單有「心跳」欄、標題走三語鍵、狀態來自 `AccessHeartbeatRepository.Get`、四鍵三語齊備 | `AccessSettingsContractTests.門禁頁控制器與門的清單都有心跳欄且狀態來自心跳倉儲`（+ `Keys` 清單擴充） |
+
+突變驗證：把 `AccessHeartbeatPolicy.Apply` 的 `missed >= threshold` 改成 `missed > threshold` → `AccessHeartbeatTests` 5 條、`PongeeDoorMonitorHeartbeatTests` 2 條紅（已還原）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,650→**1,660**（+10）、`HeliVMS.Alarms.Tests` 516→**522**（+6）、`HeliVMS.Api.Tests` 416→**417**（+1）、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,142→**1,143**（+1）、vitest 465→**467**（+2）；.NET 合計 6,255→**6,273**。schema 版本斷言（`SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV66`）同步更新。
