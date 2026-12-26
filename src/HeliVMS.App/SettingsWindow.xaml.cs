@@ -589,6 +589,7 @@ public partial class SettingsWindow : Window
         AccessColCardDoorMode.Header = Localizer.T("Settings.AccessColCardDoorMode");
         AccessCardDoorLabel.Text = Localizer.T("Settings.AccessCardDoorLabel");
         AccessDoorFreeAccessLabel.Text = Localizer.T("Settings.AccessDoorFreeAccessLabel");
+        AccessDoorAutoOpenLabel.Text = Localizer.T("Settings.AccessDoorAutoOpenLabel");
         AccessDoorCameraLabel.Text = Localizer.T("Settings.AccessDoorCameraLabel");
         AccessDoorTimeGroupLabel.Text = Localizer.T("Settings.AccessDoorTimeGroupLabel");
         AccessDoorCompareCardCheck.Content = Localizer.T("Settings.AccessDoorCompareCard");
@@ -3048,6 +3049,13 @@ public partial class SettingsWindow : Window
         AccessDoorTimeGroupCombo.DisplayMemberPath = nameof(AccessChoice.Label);
         AccessDoorTimeGroupCombo.SelectedValuePath = nameof(AccessChoice.Id);
 
+        // 自動開門排程（§166）：0＝不自動開門，其餘為時段群組。
+        var autoOpenChoices = new List<AccessChoice> { new(0, Localizer.T("Settings.AccessDoorAutoOpenNone")) };
+        autoOpenChoices.AddRange(_accessTime.ListGroups().Select(g => new AccessChoice(g.Id, g.Name)));
+        AccessDoorAutoOpenCombo.ItemsSource = autoOpenChoices;
+        AccessDoorAutoOpenCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessDoorAutoOpenCombo.SelectedValuePath = nameof(AccessChoice.Id);
+
         // 門→攝影機頻道綁定（§157）：刷卡事件連動該頻道的事件錄影、截圖與回放書籤。
         var cameraChoices = new List<AccessChoice> { new(0, Localizer.T("Settings.AccessDoorCameraNone")) };
         cameraChoices.AddRange(_channels.List().Select(c => new AccessChoice(c.Id, c.Name)));
@@ -3552,6 +3560,7 @@ public partial class SettingsWindow : Window
         AccessDoorOpenSecondsBox.Text = door.OpenSeconds.ToString(CultureInfo.InvariantCulture);
         AccessDoorTimeGroupCombo.SelectedValue = door.TimeGroupId is { } groupId ? groupId : 0L;
         AccessDoorCameraCombo.SelectedValue = door.CameraChannelId is { } cameraId ? (long)cameraId : 0L;
+        AccessDoorAutoOpenCombo.SelectedValue = door.AutoOpenGroupId is { } autoGroupId ? autoGroupId : 0L;
     }
 
     private void OnAccessApplyDoorSettingsClicked(object sender, RoutedEventArgs e)
@@ -3579,6 +3588,7 @@ public partial class SettingsWindow : Window
 
         var timeGroupId = AccessDoorTimeGroupCombo.SelectedValue is long groupId && groupId > 0 ? groupId : (long?)null;
         var cameraChannelId = AccessDoorCameraCombo.SelectedValue is long cameraValue && cameraValue > 0 ? (int?)cameraValue : null;
+        var autoOpenGroupId = AccessDoorAutoOpenCombo.SelectedValue is long autoValue && autoValue > 0 ? autoValue : 0L;
         try
         {
             _accessDoors.Update(
@@ -3593,14 +3603,15 @@ public partial class SettingsWindow : Window
                 timeGroupId,
                 door.FreeAccessGroupId,
                 openSeconds,
-                cameraChannelId);
+                cameraChannelId,
+                autoOpenGroupId: autoOpenGroupId);
             _accessAudit.Record(
                 null,
                 "access.door.settings",
                 AuditCategories.Access,
                 "access_door",
                 door.Id,
-                $"open={openSeconds} compare={AccessDoorCompareCardCheck.IsChecked == true}/{AccessDoorCompareTimezoneCheck.IsChecked == true}/{AccessDoorCompareValidityCheck.IsChecked == true} tg={timeGroupId} camera={cameraChannelId}");
+                $"open={openSeconds} compare={AccessDoorCompareCardCheck.IsChecked == true}/{AccessDoorCompareTimezoneCheck.IsChecked == true}/{AccessDoorCompareValidityCheck.IsChecked == true} tg={timeGroupId} camera={cameraChannelId} autoOpen={autoOpenGroupId}");
             AccessStatusText.Text = Localizer.T("Settings.AccessDoorSaved");
             ReloadAccessPage();
             AccessHost?.RefreshAndStart();

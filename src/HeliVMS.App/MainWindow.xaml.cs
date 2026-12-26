@@ -395,6 +395,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private IoMonitorHost? _ioHost;
     private PongeeAccessHost? _accessHost;
     private AccessCardExpiryMonitor? _accessCardExpiry;
+    private AccessAutoOpenMonitor? _accessAutoOpen;
     private CameraDiHost? _cameraDiHost;
     private EventDoPulser? _eventDoPulser;
 
@@ -1297,6 +1298,14 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 卡片到期提醒（§165）：啟動時先檢查一次，之後每日一次；即將到期與已過期寫事件中心＋通知中心並留稽核摘要。
         _accessCardExpiry = new AccessCardExpiryMonitor(_store, _notify.Enqueue, log: OnIoRuleActionLog);
         _accessCardExpiry.Start();
+
+        // 自動開門排程（§166）：門綁定時段群組後，進入時段自動送一次開門命令（走同一個互鎖檢查與開門記錄）。
+        var accessHostForAutoOpen = _accessHost;
+        _accessAutoOpen = new AccessAutoOpenMonitor(
+            _store,
+            async (doorId, ct) => (await accessHostForAutoOpen.OpenDoorAsync(doorId, ct)).Opened,
+            log: OnIoRuleActionLog);
+        _accessAutoOpen.Start();
 
         // 攝影機內建乾接點（ONVIF PullPoint）：與 Modbus 模組並存的另一條實體路徑。
         // 沒有這段，攝影機的 DI 永遠不會進系統——規則與警報只能靠人工模擬觸發。
@@ -8024,6 +8033,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         var ioHost = _ioHost;
         var accessHost = _accessHost;
         var cardExpiry = _accessCardExpiry;
+        var autoOpen = _accessAutoOpen;
         var shareHost = _shareHost;
         var notify = _notify;
         var detWriter = _detWriter;
@@ -8043,6 +8053,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _ioHost = null;
         _accessHost = null;
         _accessCardExpiry = null;
+        _accessAutoOpen = null;
         _shareHost = null;
         _notify = null;
         _detWriter = null;
@@ -8086,6 +8097,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         RunShutdownStep("關閉 IO 監看", () => DisposeSync(ioHost), QuickStepTimeout);
         RunShutdownStep("關閉門禁輪詢", () => DisposeSync(accessHost), QuickStepTimeout);
         RunShutdownStep("關閉卡片到期提醒", () => DisposeSync(cardExpiry), QuickStepTimeout);
+        RunShutdownStep("關閉自動開門排程", () => DisposeSync(autoOpen), QuickStepTimeout);
         RunShutdownStep("關閉分享主機", () => DisposeSync(shareHost), QuickStepTimeout);
         RunShutdownStep("關閉網頁主機", () => DisposeSync(webHost), QuickStepTimeout);
         RunShutdownStep("關閉 QCTek 相容服務", () => DisposeSync(qctekHost), QuickStepTimeout);
