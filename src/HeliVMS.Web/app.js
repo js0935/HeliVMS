@@ -1811,6 +1811,7 @@ async function loadSettings() {
     $('set-access-retention').value = String(card.accessRetentionDays);
     $('set-access-heartbeat-missed').value = String(card.accessHeartbeatMissed);
     $('set-access-card-expiry-days').value = String(card.accessCardExpiryDays);
+    $('set-access-denied-notify').checked = !!card.accessDeniedNotify;
     if (msg) msg.textContent = '';
   } catch (err) {
     if (msg) msg.textContent = t('setting.loadFailed');
@@ -2063,6 +2064,7 @@ async function saveSettings(event) {
     accessRetentionDays: Number($('set-access-retention').value),
     accessHeartbeatMissed: Number($('set-access-heartbeat-missed').value),
     accessCardExpiryDays: Number($('set-access-card-expiry-days').value),
+    accessDeniedNotify: $('set-access-denied-notify').checked,
   };
   try {
     const response = await apiRaw('/api/config', {

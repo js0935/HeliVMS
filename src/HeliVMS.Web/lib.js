@@ -762,6 +762,7 @@ export function configCard(raw) {
     accessRetentionDays: Number(r.accessRetentionDays ?? r.AccessRetentionDays ?? 365),
     accessHeartbeatMissed: Number(r.accessHeartbeatMissed ?? r.AccessHeartbeatMissed ?? 3),
     accessCardExpiryDays: Number(r.accessCardExpiryDays ?? r.AccessCardExpiryDays ?? 7),
+    accessDeniedNotify: Boolean(r.accessDeniedNotify ?? r.AccessDeniedNotify ?? false),
   };
 }
 
