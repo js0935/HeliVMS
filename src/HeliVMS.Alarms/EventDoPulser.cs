@@ -14,15 +14,18 @@ public sealed class EventDoPulser
     private readonly Action<string>? _log;
     private readonly Dictionary<long, CancellationTokenSource> _active = new();
     private readonly object _gate = new();
+    private readonly Func<long, int?>? _pulseSecondsFor;
 
     public EventDoPulser(
         Func<IIoOutputWriter> writer,
         TimeProvider? clock = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<long, int?>? pulseSecondsFor = null)
     {
         _writer = writer;
         _clock = clock ?? TimeProvider.System;
         _log = log;
+        _pulseSecondsFor = pulseSecondsFor;
     }
 
     /// <summary>
@@ -74,10 +77,21 @@ public sealed class EventDoPulser
     /// <summary>觸發一個 DO 脈衝：ON，<paramref name="seconds"/> 秒後 OFF。</summary>
     public void Trigger(long portId, int seconds)
     {
-        if (portId <= 0 || seconds <= 0)
+        if (portId <= 0)
         {
             return;
         }
+
+        // 脈衝秒數（§147）：規則給的秒數優先；規則沒給（<= 0）而這個埠綁了門禁 → 用門的開門時間。
+        var resolved = HeliVMS.Storage.AccessDoorPulseResolver.Resolve(
+            seconds,
+            seconds > 0 ? null : _pulseSecondsFor?.Invoke(portId));
+        if (resolved <= 0)
+        {
+            return;
+        }
+
+        seconds = resolved;
 
         CancellationTokenSource cts;
         lock (_gate)

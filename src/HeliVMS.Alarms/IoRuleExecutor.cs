@@ -37,6 +37,7 @@ public sealed class IoRuleExecutor
     private NotificationService? _notifications;
     private readonly Action<long, int>? _scheduleOutputReset;
     private readonly Func<long, bool>? _toggleOutputState;
+    private readonly Func<long, int?>? _pulseSecondsFor;
     private Func<AlarmEventRecord, Task>? _routeAlarm;
     private IoRuleHostActionHandler? _hostAction;
     private Action<string>? _log;
@@ -55,7 +56,8 @@ public sealed class IoRuleExecutor
         Func<AlarmEventRecord, Task>? routeAlarm = null,
         IoRuleHostActionHandler? hostAction = null,
         Action<string>? log = null,
-        Func<int>? acknowledgeAlarms = null)
+        Func<int>? acknowledgeAlarms = null,
+        Func<long, int?>? pulseSecondsFor = null)
     {
         _events = events;
         _writer = writer;
@@ -64,6 +66,7 @@ public sealed class IoRuleExecutor
         _notifications = notifications;
         _scheduleOutputReset = scheduleOutputReset;
         _toggleOutputState = toggleOutputState;
+        _pulseSecondsFor = pulseSecondsFor;
         _routeAlarm = routeAlarm;
         _hostAction = hostAction;
         _log = log;
@@ -257,11 +260,19 @@ public sealed class IoRuleExecutor
         }
 
         var writer = _writer();
-        if (action.OutputSeconds > 0)
+
+        // 脈衝秒數（§147）：規則明確設定的 OutputSeconds 優先；規則沒設（0）而這個 DO 埠
+        // 綁了門禁（access-door:{id}）→ 用該門的開門時間。只有「要打開」的動作才會套門的
+        // 開門時間（OutputOn=false 的動作照舊只是寫入 false，不能反過來把門打開）。
+        var seconds = action.OutputSeconds > 0
+            ? action.OutputSeconds
+            : action.OutputOn ? AccessDoorPulseResolver.Resolve(0, _pulseSecondsFor?.Invoke(outputId)) : 0;
+
+        if (seconds > 0)
         {
             // 警報連動的「輸出秒數」：輸出 N 秒後自動放開（復歸與否不影響引擎的觸發狀態）。
             await writer.WriteAsync(outputId, true, cancellationToken).ConfigureAwait(false);
-            _scheduleOutputReset?.Invoke(outputId, action.OutputSeconds);
+            _scheduleOutputReset?.Invoke(outputId, seconds);
         }
         else
         {

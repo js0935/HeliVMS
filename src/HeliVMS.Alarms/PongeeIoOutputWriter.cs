@@ -19,15 +19,28 @@ public sealed class PongeeIoOutputWriter : IIoOutputWriter
     private readonly IoPortRepository _ports;
     private readonly Func<long, CancellationToken, Task<PongeeDoorOpenResult>> _openDoor;
     private readonly Action<string>? _onFailure;
+    private readonly Func<long, int?>? _doorOpenSeconds;
 
     public PongeeIoOutputWriter(
         IoPortRepository ports,
         Func<long, CancellationToken, Task<PongeeDoorOpenResult>> openDoor,
-        Action<string>? onFailure = null)
+        Action<string>? onFailure = null,
+        Func<long, int?>? doorOpenSeconds = null)
     {
         _ports = ports;
         _openDoor = openDoor;
         _onFailure = onFailure;
+        _doorOpenSeconds = doorOpenSeconds;
+    }
+
+    /// <summary>
+    /// 這個 DO 埠若綁了門禁（<c>access-door:{id}</c>），回傳該門的開門時間（秒）；不是門禁埠或查不到回 <c>null</c>。
+    /// 規則引擎用它當「規則沒設 output_seconds 時的脈衝秒數」（§147）。
+    /// </summary>
+    public int? OpenSecondsFor(long outputPortId)
+    {
+        var port = _ports.Get(outputPortId);
+        return TryParseDoorId(port?.TerminalToken, out var doorId) ? _doorOpenSeconds?.Invoke(doorId) : null;
     }
 
     /// <summary>最近一次輸出失敗的原因（診斷用）。</summary>

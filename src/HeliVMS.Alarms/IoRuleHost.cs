@@ -49,7 +49,8 @@ public sealed class IoRuleHost
         Func<AlarmEventRecord, Task>? routeAlarm = null,
         IoRuleHostActionHandler? hostAction = null,
         Action<string>? log = null,
-        Func<int>? acknowledgeAlarms = null)
+        Func<int>? acknowledgeAlarms = null,
+        Func<long, int?>? pulseSecondsFor = null)
     {
         _ports = ports;
         _rules = rules;
@@ -68,7 +69,8 @@ public sealed class IoRuleHost
             routeAlarm: routeAlarm,
             hostAction: hostAction,
             log: log,
-            acknowledgeAlarms: acknowledgeAlarms);
+            acknowledgeAlarms: acknowledgeAlarms,
+            pulseSecondsFor: pulseSecondsFor);
     }
 
     /// <summary>補上動作整合（給先建立宿主、後注入整合的模擬視窗使用）。</summary>

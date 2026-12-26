@@ -1266,6 +1266,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         _manager = CreateManager();
 
+        // 門禁 DO 橋接的脈衝秒數（§147）：規則沒設 output_seconds 時用門的開門時間；
+        // 寫入器在下面才建立，所以用 lambda 讀這個欄位（建立前為 null → 回 0，維持舊行為）。
+        PongeeIoOutputWriter? accessOutputWriter = null;
+
         _ioHost = new IoMonitorHost(
             _store,
             sops: new IoSopRepository(_store),
@@ -1273,7 +1277,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
             routeAlarm: RouteIoRuleAlarmAsync,
             hostAction: OnIoRuleHostActionAsync,
             log: OnIoRuleActionLog,
-            acknowledgeAlarms: AcknowledgeAllAlarms);
+            acknowledgeAlarms: AcknowledgeAllAlarms,
+            pulseSecondsFor: portId => accessOutputWriter?.OpenSecondsFor(portId));
         _ioHost.RefreshAndStart();
         _ioHost.EventInserted += (_, record) => RouteAlarm(record);
 
@@ -1302,12 +1307,19 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _cameraDiHost.RefreshAndStart();
         _ioHost.SetCameraWriter(_cameraDiHost.OutputWriter);
         // 門禁開門（§88）：terminal_token 綁 access-door:{id} 的 DO 埠走門禁控制器。
-        _ioHost.SetAccessWriter(new PongeeIoOutputWriter(
+        // §147：脈衝秒數改由門的開門時間（open_seconds）提供，規則有設 output_seconds 時仍以規則為準。
+        var accessDoorRepo = new AccessDoorRepository(_store);
+        accessOutputWriter = new PongeeIoOutputWriter(
             new IoPortRepository(_store),
             (doorId, ct) => _accessHost!.OpenDoorAsync(doorId, ct),
-            OnIoRuleActionLog));
+            OnIoRuleActionLog,
+            doorId => accessDoorRepo.Get(doorId)?.OpenSeconds);
+        _ioHost.SetAccessWriter(accessOutputWriter);
         _ioHost.ReloadRules();
-        _eventDoPulser = new EventDoPulser(() => _cameraDiHost!.OutputWriter, log: OnIoRuleActionLog);
+        _eventDoPulser = new EventDoPulser(
+            () => _cameraDiHost!.OutputWriter,
+            log: OnIoRuleActionLog,
+            pulseSecondsFor: portId => accessOutputWriter?.OpenSecondsFor(portId));
 
         _shareHost = new ShareHost(_store);
         _shareHost.ApplySettings(
