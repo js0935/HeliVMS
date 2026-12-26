@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 63;
+    private const int CurrentSchemaVersion = 64;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -373,6 +373,11 @@ public sealed class SqliteStore : IDisposable
             EnsureAccessControlTables();
         }
 
+        if (version < 64)
+        {
+            EnsureQueryIndexes();
+        }
+
         // 版號只代表「這支程式跑到第幾版」，不代表檔案裡真的有那些欄位：index.db 會被重建、
         // 從備份還原，或被下一版的元件先建立。現場就有一份 user_version=56、segments 卻沒有
         // tier／origin_path 的庫——版本判定因此整段跳過，而 SegmentRepository 的 SELECT 直接
@@ -385,6 +390,9 @@ public sealed class SqliteStore : IDisposable
         EnsureIoAutomationTables();
         // 門禁控制器與門（§83）：與 EnsureIoAutomationTables 同一個理由，純加表一律無條件補。
         EnsureAccessControlTables();
+        // 熱門查詢的索引（§145）：純加索引同樣無條件補一次（IF NOT EXISTS，成本可忽略），
+        // 免得版號已是最新但索引被重建／還原掉的庫一路全表掃描。
+        EnsureQueryIndexes();
 
         Execute("PRAGMA user_version = CURRENT_SCHEMA_VERSION;".Replace(
             "CURRENT_SCHEMA_VERSION", CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture)));
@@ -1276,6 +1284,29 @@ public sealed class SqliteStore : IDisposable
                 UNIQUE (card_id, door_id)
             );
             CREATE INDEX IF NOT EXISTS idx_access_card_doors_card ON access_card_doors(card_id);
+            """);
+    }
+
+    /// <summary>
+    /// 熱門查詢的索引（§145）。用 EXPLAIN QUERY PLAN 掃過門禁事件／POS／警報／稽核日誌的查詢，
+    /// 這幾個原本是全表掃描（SCAN）：
+    /// <list type="bullet">
+    /// <item><c>door_events</c> 依時間窗查（無 device／door 條件時）與依時間排序；</item>
+    /// <item><c>pos_events</c> 依時間窗與依收銀機查；</item>
+    /// <item><c>alarm_events</c> 的未確認計數（<c>WHERE acknowledged = 0</c>，主視窗每 15 秒輪詢）；</item>
+    /// <item><c>audit_log</c> 依類別與目標查（稽核視窗與 <c>/api/audit</c>）。</item>
+    /// </list>
+    /// </summary>
+    private void EnsureQueryIndexes()
+    {
+        Execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_door_events_time ON door_events(occurred_at_utc, id);
+            CREATE INDEX IF NOT EXISTS idx_pos_events_time ON pos_events(occurred_at_utc, id);
+            CREATE INDEX IF NOT EXISTS idx_pos_events_register_time ON pos_events(register_id, occurred_at_utc);
+            CREATE INDEX IF NOT EXISTS idx_alarm_events_unack ON alarm_events(acknowledged) WHERE acknowledged = 0;
+            CREATE INDEX IF NOT EXISTS idx_audit_log_category_time ON audit_log(category, occurred_at);
+            CREATE INDEX IF NOT EXISTS idx_audit_log_target_time ON audit_log(target_id, occurred_at);
             """);
     }
 
