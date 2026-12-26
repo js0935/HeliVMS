@@ -5580,3 +5580,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `SpanMinutes` 固定回 0 → Storage 2 條紅；② `deniedTotal` 固定回 0 → Api 1 條紅；③ Web 端點路徑改字 → vitest 1 條紅（第一次突變未被抓到，已把斷言收緊為含 `${query` 的完整字串再驗紅）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,721→**1,724**（+3）、`HeliVMS.Api.Tests` 431→**432**（+1）、vitest 484→**485**（+1）；.NET 合計 6,413→**6,417**。
+
+## 180. 進出報表：依卡彙總與 CSV 匯出（2026-12-27）
+
+### 180.1 事實
+
+- §179 的進出報表只有「每人每日」日明細（`days`），要看「同一卡整段期間進出幾次、總停留多久」得人工加總；也沒有 CSV 匯出，考勤對帳要另外複製。
+- 既有 CSV 匯出慣例（`/api/audit/export.csv`、`AuditLogCsv`）：UTF-8 BOM、RFC 4180 跳脫、`Content-Disposition: attachment`、固定欄位順序。
+
+### 180.2 設計
+
+- **純函式（Storage，`AccessAttendance.cs`）**：
+  - `AccessAttendanceCardSummary(cardId, firstInUtc, lastOutUtc, inCount, outCount, deniedCount, totalSpanMinutes, days)`；`AccessAttendancePolicy.BuildCardSummary(days)` 把日明細依卡號合併：進出／被拒次數加總、首次進取最早、最後出取最晚、總停留分鐘＝各日非 null 的 `spanMinutes` 加總（沒有任何一天算得出時為 null，不是 0）、天數＝該卡的日明細列數；輸出依卡號排序。
+  - `AccessAttendanceCsv`：`DaysHeader = "date,card_id,first_in_utc,last_out_utc,in_count,out_count,denied_count,span_minutes"`、`CardsHeader = "card_id,first_in_utc,last_out_utc,in_count,out_count,denied_count,total_span_minutes,days"`；`RenderDays`／`RenderCards`／`Render(days, cards, part)`（`all` 為兩段以空行分隔）；值一律走 `AuditLogCsv.Escape`，空值輸出空欄、每列以 `\n` 結尾（與 `AuditLogCsv` 一致）。
+- **API（唯讀，viewer 可用）**：
+  - `GET /api/access/attendance` 回應尾端新增 `cards`（`AccessAttendanceCardSummaryBody` 清單），原有欄位不變。
+  - 新增 `GET /api/access/attendance/csv?from=&to=&utcOffsetMinutes=&part=days|cards|all`：查詢區間規則與 JSON 端點共用 `ResolveAttendanceRange`（`from >= to` 或 > 92 天回 400）；`part` 省略＝`all`，其他值回 400；回應 `text/csv; charset=utf-8`＋UTF-8 BOM＋`Content-Disposition: attachment; filename=access-attendance-{part}-{UTC 時間}.csv`。
+- **Web 門禁頁**：
+  - 進出報表表單加兩顆鈕 `#access-attendance-export-days`／`#access-attendance-export-cards`（帶目前起迄日呼叫 CSV 端點，`apiRaw` 取回後以 Blob 下載，檔名 `access-attendance-days.csv`／`access-attendance-cards.csv`，訊息列顯示匯出列數）。
+  - 日明細表下新增依卡彙總表 `#access-attendance-cards`（卡號／首次進／最後出／進／出／被拒／總停留分鐘／天數），由同一份 `GET /api/access/attendance` 回應的 `cards` 填值，逐格 `esc()`。
+  - 雙語 6 鍵（`access.attTotalSpan`／`attDays`／`attExportDays`／`attExportCards`／`attendanceExported`／`attendanceExportFailed`）。
+
+### 180.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 依卡彙總：跨日合併次數、首次進／最後出、總停留分鐘、天數；只有進或只有出時總停留分鐘為 null | `AccessAttendanceTests.依卡彙總合併多日進出次數首次最後與總停留分鐘`（Storage +1） |
+| CSV：日明細／依卡彙總欄位順序固定、逗號與引號跳脫、空欄、`all` 兩段以空行分隔且 `days` 不含彙總段 | `AccessAttendanceTests.進出報表CSV輸出固定欄位順序並跳脫逗號與引號`（Storage +1） |
+| API：回應 `cards` 各欄位；`part=days`／`cards`／預設 `all` 的 CSV 內容與 BOM、`text/csv`、標頭；`part=week` 與反向區間回 400 | `ApiTests.Access_AttendanceReport_CardSummaryAndCsv`（Api +1） |
+| Web：依卡彙總表、兩顆匯出鈕、`exportAccessAttendanceCsv(part)` 端點字串與監聽、6 鍵雙語 | `app.access.test.js`「shows the per-card attendance summary and exports CSV」（vitest +1） |
+
+突變驗證（皆已還原）：① 總停留分鐘改固定 0＋CSV 卡號不跳脫 → Storage 2 條紅；② `part=week` 被接受 → Api 1 條紅；③ Web CSV 端點路徑改字 → vitest 1 條紅（拆成獨立測試後再驗一次仍紅）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,724→**1,726**（+2）、`HeliVMS.Api.Tests` 432→**433**（+1）、vitest 485→**486**（+1）；.NET 合計 6,417→**6,420**。
