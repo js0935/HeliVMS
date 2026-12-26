@@ -71,6 +71,27 @@ public static class ApiEndpoints
     public sealed record AccessDoorOpenResponse(bool Opened, string Outcome, string Message);
 
     /// <summary>卡號（§99）：日期以 ISO 字串回傳（null＝不設限）。</summary>
+    public sealed record AccessDoorBody(
+        long Id,
+        long DeviceId,
+        int Address,
+        string Name,
+        string DefaultDirection,
+        bool Enabled,
+        bool CompareCard,
+        bool CompareTimezone,
+        bool CompareValidity,
+        long? TimeGroupId,
+        long? FreeAccessGroupId);
+
+    /// <summary>更新門的比對旗標與時段群組綁定（§115）；未給的欄位視為關閉／解除綁定。</summary>
+    public sealed record AccessDoorSettingsRequest(
+        bool CompareCard = false,
+        bool CompareTimezone = false,
+        bool CompareValidity = false,
+        long? TimeGroupId = null,
+        long? FreeAccessGroupId = null);
+
     public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled);
 
     /// <summary>新增卡號（§99）：<c>Enabled</c> 預設 true。</summary>
@@ -1034,6 +1055,72 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁遠端開門（§85）：只有控制器回 T<06>00 才算成功；RBAC 對 POST 預設只允許 admin。
         api.MapPost("/access/doors/{id:long}/open", HandleAccessDoorOpen);
+
+        // 門清單與綁定設定（§115）：列出所有門的比對旗標與時段群組綁定；PATCH 只改綁定欄位。
+        api.MapGet("/access/doors", static (AccessDoorRepository doors) =>
+            Results.Ok(doors.List().Select(static d => new AccessDoorBody(
+                d.Id,
+                d.DeviceId,
+                d.Address,
+                d.Name,
+                d.DefaultDirection,
+                d.Enabled,
+                d.CompareCard,
+                d.CompareTimezone,
+                d.CompareValidity,
+                d.TimeGroupId,
+                d.FreeAccessGroupId))));
+
+        api.MapPatch("/access/doors/{id:long}", static (long id, AccessDoorSettingsRequest body, AccessDoorRepository doors, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
+        {
+            var door = doors.Get(id);
+            if (door is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            var groupIds = time.ListGroups().Select(static g => g.Id).ToHashSet();
+            if (body.TimeGroupId is { } tg && !groupIds.Contains(tg))
+            {
+                return Results.BadRequest(new { error = "找不到時段群組" });
+            }
+
+            if (body.FreeAccessGroupId is { } fg && !groupIds.Contains(fg))
+            {
+                return Results.BadRequest(new { error = "找不到不管制時段群組" });
+            }
+
+            doors.Update(
+                id,
+                door.Address,
+                door.Name,
+                door.DefaultDirection,
+                door.Enabled,
+                body.CompareCard,
+                body.CompareTimezone,
+                body.CompareValidity,
+                body.TimeGroupId,
+                body.FreeAccessGroupId);
+            audit.Record(
+                ActorOf(context),
+                "access.door.settings",
+                AuditCategories.Access,
+                "access_door",
+                id,
+                $"compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId}");
+            return Results.Ok(new AccessDoorBody(
+                door.Id,
+                door.DeviceId,
+                door.Address,
+                door.Name,
+                door.DefaultDirection,
+                door.Enabled,
+                body.CompareCard,
+                body.CompareTimezone,
+                body.CompareValidity,
+                body.TimeGroupId,
+                body.FreeAccessGroupId));
+        });
 
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
         api.MapGet("/access/cards", static (AccessCardRepository cards) =>

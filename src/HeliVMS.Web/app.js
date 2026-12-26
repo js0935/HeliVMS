@@ -140,6 +140,7 @@ function showTab(name) {
     void refreshAccessGroups();
     void refreshAccessHolidays();
     void refreshAccessZones();
+    void refreshAccessDoors();
   }
 }
 
@@ -2132,6 +2133,14 @@ function wire() {
   $('access-groups-refresh').addEventListener('click', () => {
     void refreshAccessGroups();
   });
+  $('access-doors-refresh').addEventListener('click', () => {
+    void refreshAccessDoors();
+  });
+  $('access-doors').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-door-edit]');
+    if (btn) selectAccessDoor(Number(btn.dataset.accessDoorEdit));
+  });
+  $('access-door-form').addEventListener('submit', saveAccessDoorSettings);
   $('access-groups').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-group-edit]');
     if (btn) selectAccessGroup(Number(btn.dataset.accessGroupEdit));
@@ -2457,6 +2466,7 @@ async function refreshAccessGroups() {
   }
   accessGroups = await resp.json();
   renderAccessGroups();
+  renderAccessDoors();
   msg.textContent = t('access.groupsLoaded', { count: accessGroups.length });
 }
 
@@ -2541,6 +2551,116 @@ async function addAccessGroup(event) {
   $('access-group-name').value = '';
   await refreshAccessGroups();
   $('access-group-msg').textContent = t('access.groupAdded');
+}
+
+let accessDoors = [];
+let accessDoorId = null;
+
+function accessGroupName(id) {
+  const group = accessGroups.find((g) => g.id === id);
+  return group ? group.name : `#${id}`;
+}
+
+function accessCompareFlags(door) {
+  const flags = [];
+  if (door.compareCard) {
+    flags.push(t('access.compareCard'));
+  }
+  if (door.compareTimezone) {
+    flags.push(t('access.compareTimezone'));
+  }
+  if (door.compareValidity) {
+    flags.push(t('access.compareValidity'));
+  }
+  return flags.join(', ');
+}
+
+function fillAccessDoorSelects() {
+  const door = accessDoors.find((d) => d.id === accessDoorId);
+  for (const [id, current] of [['access-door-timegroup', door?.timeGroupId], ['access-door-freegroup', door?.freeAccessGroupId]]) {
+    const select = $(id);
+    if (!select) {
+      continue;
+    }
+    select.innerHTML = `<option value="">${esc(t('access.doorNone'))}</option>` + accessGroups
+      .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
+      .join('');
+    select.value = current == null ? '' : String(current);
+  }
+}
+
+function renderAccessDoors() {
+  $('access-doors').querySelector('tbody').innerHTML = accessDoors
+    .map((d) => {
+      const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
+      const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.deviceId)}</td><td>${esc(d.address)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button></td></tr>`;
+    })
+    .join('');
+  fillAccessDoorSelects();
+}
+
+async function refreshAccessDoors() {
+  const msg = $('access-door-msg');
+  const resp = await apiRaw('/api/access/doors').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  accessDoors = await resp.json();
+  renderAccessDoors();
+  msg.textContent = t('access.doorsLoaded', { count: accessDoors.length });
+}
+
+function selectAccessDoor(id) {
+  const door = accessDoors.find((d) => d.id === id);
+  if (!door) {
+    return;
+  }
+  accessDoorId = id;
+  $('access-door-compare-card').checked = !!door.compareCard;
+  $('access-door-compare-timezone').checked = !!door.compareTimezone;
+  $('access-door-compare-validity').checked = !!door.compareValidity;
+  fillAccessDoorSelects();
+  $('access-door-current').textContent = `${door.name} (#${door.id})`;
+  $('access-door-msg').textContent = door.name;
+}
+
+async function saveAccessDoorSettings(event) {
+  event.preventDefault();
+  const msg = $('access-door-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('access.doorNeedSelect');
+    return;
+  }
+  const timeGroup = $('access-door-timegroup').value;
+  const freeGroup = $('access-door-freegroup').value;
+  const body = {
+    compareCard: $('access-door-compare-card').checked,
+    compareTimezone: $('access-door-compare-timezone').checked,
+    compareValidity: $('access-door-compare-validity').checked,
+    timeGroupId: timeGroup === '' ? null : Number(timeGroup),
+    freeAccessGroupId: freeGroup === '' ? null : Number(freeGroup),
+  };
+  const resp = await apiRaw(`/api/access/doors/${accessDoorId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.doorSettingsFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessDoors();
+  msg.textContent = t('access.doorSettingsSaved');
 }
 
 async function refreshAccessHolidays() {

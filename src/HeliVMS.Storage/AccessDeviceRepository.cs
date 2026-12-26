@@ -217,6 +217,24 @@ public sealed class AccessDoorRepository
             static r => r.Read() ? Read(r) : null,
             cmd => cmd.Parameters.AddWithValue("$id", id));
 
+    public IReadOnlyList<AccessDoor> List() =>
+        _store.Query(
+            """
+            SELECT id, device_id, address, name, default_direction, enabled,
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id
+            FROM access_doors ORDER BY device_id, address;
+            """,
+            static r =>
+            {
+                var rows = new List<AccessDoor>();
+                while (r.Read())
+                {
+                    rows.Add(Read(r));
+                }
+
+                return rows;
+            });
+
     public IReadOnlyList<AccessDoor> ListByDevice(long deviceId) =>
         _store.Query(
             """
