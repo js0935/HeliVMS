@@ -1,4 +1,5 @@
 using HeliVMS.Devices.Pongee;
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Alarms.Tests;
@@ -40,6 +41,7 @@ public sealed class PongeeDoorMonitorHeartbeatTests : IDisposable
     private readonly DoorEventRepository _events;
     private readonly AccessHeartbeatRepository _heartbeats;
     private readonly AuditLogRepository _audit;
+    private readonly AlarmEventRepository _alarmEvents;
 
     public PongeeDoorMonitorHeartbeatTests()
     {
@@ -49,6 +51,7 @@ public sealed class PongeeDoorMonitorHeartbeatTests : IDisposable
         _events = new DoorEventRepository(_store);
         _heartbeats = new AccessHeartbeatRepository(_store);
         _audit = new AuditLogRepository(_store);
+        _alarmEvents = new AlarmEventRepository(_store);
     }
 
     public void Dispose()
@@ -218,6 +221,107 @@ public sealed class PongeeDoorMonitorHeartbeatTests : IDisposable
         Assert.False(door.Online);
         Assert.Equal(1, door.Missed);
         Assert.Equal("控制器回應空白", door.LastError);
+    }
+
+    [Fact]
+    public async Task 心跳離線會寫入事件中心事件並送通知()
+    {
+        var sent = new List<AlarmEventRecord>();
+        var transport = new ScriptedTransport { Reply = () => throw new TimeoutException("沒有回應") };
+        using var monitor = new PongeeDoorMonitor(
+            Device(),
+            [Door(1, 1)],
+            transport,
+            _events,
+            heartbeats: _heartbeats,
+            audit: _audit,
+            missedThreshold: 1,
+            clock: () => T0,
+            alarmEvents: _alarmEvents,
+            notify: sent.Add);
+
+        await monitor.PollOnceAsync();
+
+        var rows = _alarmEvents.ListByRange(null, T0.AddMinutes(-1), T0.AddMinutes(1));
+        Assert.Equal(2, rows.Count);
+        var device = rows.Single(r => r.EventType == AccessHeartbeatAlarm.DeviceOffline);
+        Assert.Equal(0, device.ChannelId);
+        Assert.Contains("kind=device", device.Detail);
+        Assert.Contains("id=1", device.Detail);
+        Assert.Contains("name=", device.Detail);
+        Assert.Contains("一樓門禁", device.Detail);
+        Assert.Contains("state=offline", device.Detail);
+        Assert.Contains("error=沒有回應", device.Detail);
+        var door = rows.Single(r => r.EventType == AccessHeartbeatAlarm.DoorOffline);
+        Assert.Contains("kind=door", door.Detail);
+
+        Assert.Equal(2, sent.Count);
+        Assert.All(sent, r => Assert.True(r.Id > 0));
+        Assert.Contains(sent, r => r.EventType == AccessHeartbeatAlarm.DeviceOffline && r.Id == device.Id);
+        Assert.Contains(sent, r => r.EventType == AccessHeartbeatAlarm.DoorOffline && r.Id == door.Id);
+    }
+
+    [Fact]
+    public async Task 心跳恢復會寫入上線事件並送通知且不再重複()
+    {
+        var sent = new List<AlarmEventRecord>();
+        var transport = new ScriptedTransport { Reply = () => throw new TimeoutException("沒有回應") };
+        using var monitor = new PongeeDoorMonitor(
+            Device(),
+            [Door(1, 1)],
+            transport,
+            _events,
+            heartbeats: _heartbeats,
+            audit: _audit,
+            missedThreshold: 1,
+            clock: () => T0,
+            alarmEvents: _alarmEvents,
+            notify: sent.Add);
+        await monitor.PollOnceAsync();
+        Assert.Equal(2, sent.Count);
+
+        transport.Reply = () => "T\u000400";
+        // 第一次呼叫被退避跳過，第二次才真的輪詢。
+        await monitor.PollOnceAsync();
+        await monitor.PollOnceAsync();
+
+        var rows = _alarmEvents.ListByRange(null, T0.AddMinutes(-1), T0.AddMinutes(1));
+        Assert.Equal(4, rows.Count);
+        var deviceOnline = rows.Single(r => r.EventType == AccessHeartbeatAlarm.DeviceOnline);
+        Assert.Contains("state=online", deviceOnline.Detail);
+        Assert.DoesNotContain("error=", deviceOnline.Detail);
+        Assert.Contains(rows, r => r.EventType == AccessHeartbeatAlarm.DoorOnline);
+        Assert.Equal(4, sent.Count);
+        Assert.Contains(sent, r => r.EventType == AccessHeartbeatAlarm.DeviceOnline && r.Id == deviceOnline.Id);
+
+        // 後續成功輪詢不再產生事件或通知。
+        await monitor.PollOnceAsync();
+        Assert.Equal(4, _alarmEvents.ListByRange(null, T0.AddMinutes(-1), T0.AddMinutes(1)).Count);
+        Assert.Equal(4, sent.Count);
+    }
+
+    [Fact]
+    public async Task 通知回呼擲例外不會讓輪詢中斷且心跳仍記錄()
+    {
+        var logs = new List<string>();
+        var transport = new ScriptedTransport { Reply = () => throw new TimeoutException("沒有回應") };
+        using var monitor = new PongeeDoorMonitor(
+            Device(),
+            [Door(1, 1)],
+            transport,
+            _events,
+            log: logs.Add,
+            heartbeats: _heartbeats,
+            audit: _audit,
+            missedThreshold: 1,
+            clock: () => T0,
+            alarmEvents: _alarmEvents,
+            notify: _ => throw new InvalidOperationException("通知平面掛了"));
+
+        await monitor.PollOnceAsync();
+
+        Assert.False(_heartbeats.Get(AccessHeartbeatKind.Device, 1)!.Online);
+        Assert.Contains(logs, l => l.Contains("心跳事件寫入失敗"));
     }
 
     [Fact]

@@ -25,6 +25,16 @@ public class PongeeAccessHostTests : IDisposable
         }
     }
 
+    private sealed class FailingTransport : IPongeeTransport
+    {
+        public Task<string> ExchangeAsync(byte[] request, TimeSpan timeout, CancellationToken cancellationToken = default)
+            => Task.FromException<string>(new TimeoutException("沒有回應"));
+
+        public void Dispose()
+        {
+        }
+    }
+
     private readonly string _dbPath;
     private readonly SqliteStore _store;
     private readonly AccessDeviceRepository _devices;
@@ -102,6 +112,33 @@ public class PongeeAccessHostTests : IDisposable
         host.StopAll();
 
         Assert.Equal(0, host.MonitorCount);
+    }
+
+    [Fact]
+    public async Task 宿主接上通知服務時心跳離線會寫事件並排入通知佇列()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        _doors.Add(deviceId, 1, "前門");
+        using var notifications = new NotificationService(_store, interval: TimeSpan.FromMinutes(10));
+        using var host = new PongeeAccessHost(_store, (_, _) => new FailingTransport(), notifications: notifications);
+        host.RefreshAndStart();
+        var monitor = host.GetMonitor(deviceId);
+        Assert.NotNull(monitor);
+
+        // 連續失敗 3 次才離線（中間被退避跳過）：6 輪輪詢剛好達門檻。
+        for (var i = 0; i < 6; i++)
+        {
+            await monitor!.PollOnceAsync();
+        }
+
+        Assert.Equal(2, notifications.PendingCount);
+        var events = new AlarmEventRepository(_store).ListByRange(
+            null,
+            DateTime.UtcNow.AddMinutes(-5),
+            DateTime.UtcNow.AddMinutes(5));
+        Assert.Contains(events, e => e.EventType == AccessHeartbeatAlarm.DeviceOffline);
+        Assert.Contains(events, e => e.EventType == AccessHeartbeatAlarm.DoorOffline);
+        Assert.All(events, e => Assert.Equal(0, e.ChannelId));
     }
 
     [Fact]
