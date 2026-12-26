@@ -5091,3 +5091,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① API `var name = body.Name ?? existing.Name` 改成 `?? string.Empty` → `Access_Cards_UpdateKeepsUnsetFieldsAndRejectsConflicts` 紅；② Web 卡號編輯的 `method: 'PATCH'` 改成 `'PUT'` → vitest 1 條紅（測試已綁定到該次 `apiRaw` 呼叫，避免其他 PATCH 誤過）；③ 桌面 `AccessCardEnabledCheck.IsChecked = card.EnabledOn` 改成 `= false` → App 契約 1 條紅。
 
 測試計數：`HeliVMS.Api.Tests` 421→**422**（+1）、`HeliVMS.App.Tests` 1,147→**1,148**（+1）、vitest 474→**475**（+1）；.NET 合計 6,344→**6,345**。
+
+## 165. 卡片到期提醒（2026-12-27）
+
+### 165.1 事實
+
+- 卡號名冊有有效期限（`access_cards.valid_to`），但沒有任何地方會在卡片快到期或已過期時提醒；`AccessDecision` 只在判定當下回 `expired`／`not-yet-valid`，操作員不查名冊就不知道哪張卡要換發。
+
+### 165.2 設計
+
+- **純函式** `HeliVMS.Storage.AccessCardExpiryPolicy`：
+  - 設定鍵 `access.card_expiry_days`（1–365，預設 7）；`IsValidWarnDays`／`ParseWarnDays`（無效回預設）／`ReadWarnDays(settings)`。
+  - `Evaluate(card, nowUtc, warnDays)`：停用卡或無有效迄 → `None`；`validTo < now` → `Expired`；`validTo <= now + warnDays` → `ExpiringSoon`（邊界 `validTo == now` 算即將到期）；其餘 `None`。
+  - `DaysLeft(card, nowUtc)`（向下取整、已過期為負、無迄日 null）、`StateCode`（`none`／`expiring`／`expired`）。
+- **事件與通知**（`HeliVMS.Alarms`）：
+  - `EventTaxonomy.AccessCardExpiring = "access_card_expiring"`、`AccessCardExpired = "access_card_expired"`。
+  - `AccessCardExpiryAlarm.Build`：明細固定格式 `kind=card;id=N;cardNo=…;name=…;state=expired|expiring;validTo=…;days=N;warnDays=N`；`ChannelId = 0`（DB `channel_id` NULL）。
+  - `AccessCardExpiryMonitor`：`CheckOnce(nowUtc?)` 掃全部卡，符合條件者寫 `alarm_events` 並 `notify(record)`（`NotificationService.Enqueue`），最後寫一筆稽核 `access.card.expiry_check`（`access` 類別、`access_card`、`warnDays=… expiring=N expired=N`），回 `AccessCardExpiryCheckResult(ExpiringSoon, Expired, EventsWritten)`；單張失敗只記日誌不中斷。
+  - `RunIfDue()` 以 UTC 日期去重（同一天只跑一次）；`Start()` 以 `Timer`（預設每小時）呼叫 `RunIfDue`，首次立即跑（＝啟動時檢查一次）。
+  - **接線**：`MainWindow` 啟動時建 `AccessCardExpiryMonitor(_store, _notify.Enqueue, log: …)` 並 `Start()`；關機步驟「關閉卡片到期提醒」`DisposeSync`。
+- **API**：
+  - `GET /api/access/cards` 的 `AccessCardBody` 尾端新增 `ExpiryState`（`none`／`expiring`／`expired`）與 `ExpiryDaysLeft`（只有前兩者才有值；`PATCH` 回應同）。
+  - `/api/config` 的 `ConfigResponse`／`ConfigRequest` 新增 `AccessCardExpiryDays`（1–365；PUT 超界 400「卡片到期提醒天數須為 1..365」）。
+- **Web**：卡號表新增「到期狀態」欄（`accessExpiryLabel`：已過期／即將到期（N 天）／`—`）；設定頁新增「卡片到期提醒天數」輸入 `#set-access-card-expiry-days`（1–365），`configCard` 補 `accessCardExpiryDays`；雙語 4 鍵（`access.expiryState`／`expiryExpiring`／`expiryExpired`／`setting.accessCardExpiryDays`）。
+
+### 165.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 提醒天數範圍 1–365、無效回預設 7；無迄日／停用不回報；`validTo < now` 已過期、`== now` 與門檻內即將到期、超過門檻不回報；剩餘天數向下取整；狀態代碼對應 | `AccessCardExpiryPolicyTests`（5 條） |
+| 即將到期與已過期各寫事件中心事件（channel NULL、明細欄位）並外送（帶回 Id）、停用與無迄日不報、每次一筆稽核摘要；提醒天數由設定鍵控制；無符合卡片仍寫稽核不寫事件；同一天只跑一次隔天再跑 | `AccessCardExpiryMonitorTests`（4 條） |
+| `GET /api/access/cards` 標示 expired／expiring／none 與剩餘天數；`accessCardExpiryDays` 設定 0／366 → 400、30 → OK 且 30 天後到期的卡變即將到期；PATCH 停用後回 none | `ApiTests.Access_Cards_ExpiryStateAndWarnDaysSetting` |
+| Web 到期狀態欄與 `accessExpiryLabel`、設定欄位讀寫、`configCard` 補值、4 鍵雙語 | `app.access.test.js`「shows card expiry state and configures warning days」、`lib.test.js`「normalizes config cards」 |
+
+突變驗證（皆已還原）：① `AccessCardExpiryPolicy.Evaluate` 的 `<=` 改 `<` → Storage 1 條紅；② monitor 的 `ReadWarnDays(_settings)` 改 `DefaultWarnDays` → Alarms 1 條紅；③ API `GET /api/access/cards` 的 `ExpiryDaysLeft` 改 `null` → Api 1 條紅；④ Web 到期狀態欄改寫死 `—` → vitest 1 條紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,693→**1,698**（+5）、`HeliVMS.Alarms.Tests` 535→**539**（+4）、`HeliVMS.Api.Tests` 422→**423**（+1）、`HeliVMS.App.Tests` 維持 **1,148**、vitest 475→**476**（+1，含 `lib.test.js` 既有測試更新）；.NET 合計 6,345→**6,355**。
