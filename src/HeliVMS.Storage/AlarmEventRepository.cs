@@ -53,8 +53,11 @@ public sealed class AlarmEventRepository
         _store = store;
     }
 
-    /// <summary>寫入一筆事件，回傳新 ID。</summary>
-    public long Insert(int channelId, string eventType, DateTime startUtc, string? snapshotPath = null, string? detail = null)
+    /// <summary>
+    /// 寫入一筆事件，回傳新 ID。<paramref name="channelId"/> 為 <c>null</c> 表示沒有頻道的系統事件
+    /// （§155 門禁控制器／刷卡機離線；schema v67 起 <c>channel_id</c> 可空）。
+    /// </summary>
+    public long Insert(int? channelId, string eventType, DateTime startUtc, string? snapshotPath = null, string? detail = null)
     {
         _store.Execute(
             """
@@ -63,7 +66,7 @@ public sealed class AlarmEventRepository
             """,
             cmd =>
             {
-                cmd.Parameters.AddWithValue("$c", channelId);
+                cmd.Parameters.AddWithValue("$c", (object?)channelId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$t", eventType);
                 cmd.Parameters.AddWithValue("$s", SqliteStore.Iso(startUtc));
                 cmd.Parameters.AddWithValue("$snap", (object?)snapshotPath ?? DBNull.Value);
@@ -199,7 +202,7 @@ public sealed class AlarmEventRepository
                 {
                     list.Add((
                         r.GetInt64(0),
-                        r.GetInt32(1),
+                        r.IsDBNull(1) ? 0 : r.GetInt32(1),
                         SqliteStore.FromIso(r.GetString(2)),
                         unchecked((ulong)r.GetInt64(3))));
                 }
@@ -538,7 +541,8 @@ public sealed class AlarmEventRepository
     private static AlarmEventRecord ReadRecord(SqliteDataReader r) => new()
     {
         Id = r.GetInt64(0),
-        ChannelId = r.GetInt32(1),
+        // §155：系統事件（門禁心跳）的 channel_id 為 NULL；對外一律呈現為頻道 0。
+        ChannelId = r.IsDBNull(1) ? 0 : r.GetInt32(1),
         EventType = r.GetString(2),
         StartUtc = SqliteStore.FromIso(r.GetString(3)),
         EndUtc = r.IsDBNull(4) ? null : SqliteStore.FromIso(r.GetString(4)),

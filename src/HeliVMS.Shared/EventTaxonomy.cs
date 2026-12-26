@@ -14,6 +14,18 @@ public static class EventTaxonomy
     public const string Online = "online";
     public const string System = "system";
 
+    /// <summary>門禁控制器離線（§155；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessDeviceOffline = "access_device_offline";
+
+    /// <summary>門禁控制器恢復（§155）。</summary>
+    public const string AccessDeviceOnline = "access_device_online";
+
+    /// <summary>門禁刷卡機離線（§155）。</summary>
+    public const string AccessDoorOffline = "access_door_offline";
+
+    /// <summary>門禁刷卡機恢復（§155）。</summary>
+    public const string AccessDoorOnline = "access_door_online";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 
@@ -127,8 +139,8 @@ public static class EventTaxonomy
         if (e is "line_cross" or "tripwire" or "smart_pass_line") return Tripwire;
         if (e is "intrusion" or "perimeter" or "smart_aoi_entry" or "smart_aoi_leave") return Perimeter;
         if (e.StartsWith("ai_") || e.StartsWith("smart_") || e is "analytics" or "audio") return SmartMotion;
-        if (e is "disconnected" or "network") return Offline;
-        if (e is "reconnected") return Online;
+        if (e is "disconnected" or "network" or "access_device_offline" or "access_door_offline") return Offline;
+        if (e is "reconnected" or "access_device_online" or "access_door_online") return Online;
         return System;
     }
 

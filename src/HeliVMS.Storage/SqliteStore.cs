@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 66;
+    private const int CurrentSchemaVersion = 67;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -388,6 +388,11 @@ public sealed class SqliteStore : IDisposable
             EnsureAccessControlTables();
         }
 
+        if (version < 67)
+        {
+            EnsureAlarmEventsChannelNullableV67();
+        }
+
         // 版號只代表「這支程式跑到第幾版」，不代表檔案裡真的有那些欄位：index.db 會被重建、
         // 從備份還原，或被下一版的元件先建立。現場就有一份 user_version=56、segments 卻沒有
         // tier／origin_path 的庫——版本判定因此整段跳過，而 SegmentRepository 的 SELECT 直接
@@ -403,6 +408,10 @@ public sealed class SqliteStore : IDisposable
         // 熱門查詢的索引（§145）：純加索引同樣無條件補一次（IF NOT EXISTS，成本可忽略），
         // 免得版號已是最新但索引被重建／還原掉的庫一路全表掃描。
         EnsureQueryIndexes();
+        // 事件表可容納沒有頻道的系統事件（§155）：已是可空時只是一次 pragma 檢查。
+        EnsureAlarmEventsChannelNullableV67();
+        // FTS 同步 trigger 可能因資料表重建或還原而遺失：純加 trigger（IF NOT EXISTS）無條件補一次。
+        EnsureAlarmEventsFtsTriggers();
 
         Execute("PRAGMA user_version = CURRENT_SCHEMA_VERSION;".Replace(
             "CURRENT_SCHEMA_VERSION", CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture)));
@@ -697,7 +706,7 @@ public sealed class SqliteStore : IDisposable
 
             CREATE TABLE IF NOT EXISTS alarm_events (
                 id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                channel_id    INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+                channel_id    INTEGER REFERENCES channels(id) ON DELETE CASCADE,
                 event_type    TEXT    NOT NULL,
                 start_time    TEXT    NOT NULL,
                 end_time      TEXT,
@@ -1412,6 +1421,97 @@ public sealed class SqliteStore : IDisposable
                 server_id         TEXT NOT NULL,
                 lease_expires_utc TEXT NOT NULL
             );
+            """);
+    }
+
+    /// <summary>
+    /// 事件表可容納「沒有頻道」的系統事件（§155）：<c>alarm_events.channel_id</c> 由 NOT NULL 改為可空
+    /// （門禁控制器／刷卡機離線不屬於任何攝影機頻道）。SQLite 不能改欄位約束，只能重建資料表；
+    /// 重建期間關閉外鍵，避免 <c>DROP TABLE</c> 的 ON DELETE CASCADE 把處置紀錄／分診列一起刪掉。
+    /// 已是可空（新庫或已遷移）時直接返回，所以中斷重跑安全。
+    /// </summary>
+    private void EnsureAlarmEventsChannelNullableV67()
+    {
+        var notNull = Query(
+            "SELECT \"notnull\" FROM pragma_table_info('alarm_events') WHERE name = 'channel_id';",
+            static r => r.Read() ? r.GetInt32(0) : -1);
+        if (notNull != 1)
+        {
+            return;
+        }
+
+        var hasSnapshotHash = Query(
+            "SELECT COUNT(*) FROM pragma_table_info('alarm_events') WHERE name = 'snapshot_hash';",
+            static r => r.Read() ? r.GetInt32(0) : 0) > 0;
+        var snapshotCols = hasSnapshotHash ? ", snapshot_hash" : string.Empty;
+
+        Execute("PRAGMA foreign_keys=OFF;");
+        try
+        {
+            InTransaction(() =>
+            {
+                Execute("DROP TABLE IF EXISTS alarm_events_v67;");
+                Execute(
+                    """
+                    CREATE TABLE alarm_events_v67 (
+                        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                        channel_id    INTEGER REFERENCES channels(id) ON DELETE CASCADE,
+                        event_type    TEXT    NOT NULL,
+                        start_time    TEXT    NOT NULL,
+                        end_time      TEXT,
+                        snapshot_path TEXT,
+                        detail        TEXT,
+                        acknowledged  INTEGER NOT NULL DEFAULT 0,
+                        snapshot_hash INTEGER
+                    );
+                    """);
+                Execute(
+                    $"""
+                    INSERT INTO alarm_events_v67
+                        (id, channel_id, event_type, start_time, end_time, snapshot_path, detail, acknowledged{snapshotCols})
+                    SELECT id, channel_id, event_type, start_time, end_time, snapshot_path, detail, acknowledged{snapshotCols}
+                    FROM alarm_events;
+                    DROP TABLE alarm_events;
+                    ALTER TABLE alarm_events_v67 RENAME TO alarm_events;
+                    CREATE INDEX IF NOT EXISTS idx_event_time ON alarm_events(start_time);
+                    CREATE INDEX IF NOT EXISTS idx_alarm_events_unack ON alarm_events(acknowledged) WHERE acknowledged = 0;
+                    """);
+                EnsureAlarmEventsFtsTriggers();
+            });
+        }
+        finally
+        {
+            Execute("PRAGMA foreign_keys=ON;");
+        }
+    }
+
+    /// <summary>FTS5 外部內容表的同步 trigger（§155：資料表重建後要補回；沒有 FTS 表時不建立）。</summary>
+    private void EnsureAlarmEventsFtsTriggers()
+    {
+        var hasFts = Query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'alarm_events_fts';",
+            static r => r.Read() ? r.GetInt32(0) : 0) > 0;
+        if (!hasFts)
+        {
+            return;
+        }
+
+        Execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS alarm_events_fts_ai AFTER INSERT ON alarm_events BEGIN
+                INSERT INTO alarm_events_fts(rowid, event_type, detail)
+                VALUES (new.id, new.event_type, new.detail);
+            END;
+            CREATE TRIGGER IF NOT EXISTS alarm_events_fts_ad AFTER DELETE ON alarm_events BEGIN
+                INSERT INTO alarm_events_fts(alarm_events_fts, rowid, event_type, detail)
+                VALUES ('delete', old.id, old.event_type, old.detail);
+            END;
+            CREATE TRIGGER IF NOT EXISTS alarm_events_fts_au AFTER UPDATE OF event_type, detail ON alarm_events BEGIN
+                INSERT INTO alarm_events_fts(alarm_events_fts, rowid, event_type, detail)
+                VALUES ('delete', old.id, old.event_type, old.detail);
+                INSERT INTO alarm_events_fts(rowid, event_type, detail)
+                VALUES (new.id, new.event_type, new.detail);
+            END;
             """);
     }
 

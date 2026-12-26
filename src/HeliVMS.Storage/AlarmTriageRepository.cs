@@ -145,7 +145,7 @@ public sealed class AlarmTriageRepository
                         status is AlarmEventStatus.Pending or AlarmEventStatus.Acknowledged;
                     list.Add(new AlarmBoardRow(
                         r.GetInt64(0),
-                        r.GetInt32(1),
+                        r.IsDBNull(1) ? 0 : r.GetInt32(1),
                         r.GetString(2),
                         SqliteStore.FromIso(r.GetString(3)),
                         status,
