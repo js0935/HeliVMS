@@ -3673,3 +3673,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 新鍵雙語齊備 | 同檔「ships both locales for the controller edit keys」 |
 
 突變驗證：把 404 分支改成回 `200` → `Access_DeviceUpdate_PatchesAndValidates` 紅（已還原）。`HeliVMS.Api.Tests` 405/405、`HeliVMS.Web` vitest 442/442 綠。
+
+## 121. PATCH 門設定擴充：名稱／方向／啟用（2026-12-26）
+
+### 121.1 事實
+
+- §115 的 `PATCH /api/access/doors/{id}` 只改比對旗標與兩個時段群組綁定；門的名稱／預設方向／啟用要改只能刪掉重建（連帶清掉權限矩陣與連動）。
+- `AccessDoorRepository.Update` 早就吃這些欄位，端點只是沒把它們開出來。
+
+### 121.2 設計
+
+- `AccessDoorSettingsRequest` 追加三個可選欄位（放尾端，既有呼叫端不受影響）：`Name?`、`DefaultDirection?`、`Enabled?`——**null 沿用原值**；比對旗標／群組綁定的語意不變（未給＝關閉／解除綁定）。
+- 端點：先以 `Name ?? door.Name`／`DefaultDirection ?? door.DefaultDirection`／`Enabled ?? door.Enabled` 合併，再 `doors.Update(...)`；`ArgumentException`（名稱為空、方向非 In／Out）→ 400；成功後**重讀該門**回 `AccessDoorBody`（回應以實際存值為準，倉儲會把方向正規化成 `In`／`Out`）；稽核 `access.door.settings` 的 detail 追加 `name=`／`dir=`／`enabled=`。
+- Web「門的綁定設定」表單新增：`#access-door-edit-name`（門名稱）、`#access-door-edit-direction`（`In`／`Out`）、`#access-door-edit-enabled`（啟用勾選）；`selectAccessDoor` 帶入三個值，`saveAccessDoorSettings` 先驗名稱為空（`access.doorNeedName`）再一併送 `name`／`defaultDirection`／`enabled`。
+- i18n：沿用既有鍵（`access.doorName`／`direction`／`dirIn`／`dirOut`／`deviceEnabled`／`doorNeedName`），無新增鍵。
+
+### 121.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 一併改名稱／方向（大小寫不拘→正規化）／啟用、未給沿用原值、非法方向／空白名稱 400、綁定欄位不互相影響 | `ApiTests.Access_DoorUpdate_PatchesBasicFieldsAndKeepsBindings` |
+| 既有「只送綁定欄位」行為不變（名稱與方向保留） | `ApiTests.Access_Doors_ListAndPatchSettings`（既有） |
+| Web 表單三個新欄位存在、帶入與送出正確 | `app.access.test.js`「patches door name, direction and enabled with the binding settings」 |
+| 空白名稱擋在送出前 | 同檔「blocks saving a door with an empty name」 |
+| 沿用鍵雙語齊備 | 同檔「ships both locales for the door edit keys」 |
+
+突變驗證：把 `body.DefaultDirection ?? door.DefaultDirection` 改成只看原值 → `Access_DoorUpdate_PatchesBasicFieldsAndKeepsBindings` 紅（已還原）。`HeliVMS.Api.Tests` 406/406、`HeliVMS.Web` vitest 445/445 綠。
