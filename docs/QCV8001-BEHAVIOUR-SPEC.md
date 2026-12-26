@@ -3982,3 +3982,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | `ImagingCompareWindow` 有 `ApplyI18n()` | 同檔「視窗載入時套用多語系」 |
 
 突變驗證：把 `PosWindow` 從清單刪掉 → `每個視窗檔都在多語系棘輪清單裡` 紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1131/1131 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,174。
+
+## 132. §131 後最終全量回歸（2026-12-26）
+
+### 132.1 事實
+
+- §131 把 7 個漏網視窗補進 WPF 多語系棘輪（+22 條測試），`docs/ARCHITECTURE.md` §21.1 已按預估寫成 .NET 6,174／vitest 449，需要一次全量回歸核對。
+- 上次全量回歸在 §130（.NET 6,152、vitest 449）。
+
+### 132.2 設計
+
+- 執行 `python scripts/test-each.py`（Release，11 個 .NET 測試專案）與 `npx vitest run`（13 檔）；結果寫入 `docs/REMAINING-WORK.md`。
+
+### 132.3 回歸結果
+
+| 專案 | 結果 |
+|---|---|
+| `HeliVMS.Alarms.Tests` | 508/508 |
+| `HeliVMS.Api.Tests` | 406/406 |
+| `HeliVMS.App.Tests` | 1134 條：1133 過、`SolutionCoverageTests` 1 條紅（本機未追蹤 `Tools/`，已知） |
+| `HeliVMS.Devices.Tests` | 343/343 |
+| `HeliVMS.Licensing.Tests` | 69/69 |
+| `HeliVMS.Media.Tests` | 200/200 |
+| `HeliVMS.Qctek.Tests` | 434/434 |
+| `HeliVMS.Recording.Tests` | 529 條：528 過、1 條紅（本機 `HELIVMS_FFMPEG` 指完整路徑，已知；清空後 529/529） |
+| `HeliVMS.Rtc.Tests` | 169/169 |
+| `HeliVMS.Shared.Tests` | 759/759 |
+| `HeliVMS.Storage.Tests` | 1623/1623 |
+| **合計** | **6,174 條**；除兩條已知本機環境因素外全綠 |
+| vitest | **449/449**（13 檔） |
+
+與 §130 相比：.NET 6,152→6,174（App 1112→1134，即 §131 的 +22）；vitest 不變（449）。`docs/ARCHITECTURE.md` §21.1 的 6,174／449 與實測一致。
+
+### 132.4 守門
+
+純回歸與文件更新，行為碼與測試不變。至此非硬體工作全部清空，後續皆為硬體／現場項目。
