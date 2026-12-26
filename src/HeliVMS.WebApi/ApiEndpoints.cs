@@ -1968,6 +1968,47 @@ public sealed record RecordingCapacityDrive(
             }
         });
 
+        // 時段群組刪除（§170）：仍被門引用（時段群組／不管制時段／自動開門）時拒絕（409）——
+        // 刪掉會讓門指向不存在的群組（比對時段會 fail-closed、不管制與自動開門悄悄失效）；成功寫 access.timegroup.delete 稽核。
+        api.MapDelete("/access/time-groups/{id:long}", static (long id, AccessTimeRepository time, AccessDoorRepository doors, AuditLogRepository audit, HttpContext context) =>
+        {
+            var group = time.ListGroups().FirstOrDefault(g => g.Id == id);
+            if (group is null)
+            {
+                return Results.NotFound(new { error = "找不到時段群組" });
+            }
+
+            var referencing = doors.CountDoorsUsingTimeGroup(id);
+            if (referencing > 0)
+            {
+                return Results.Conflict(new { error = $"此時段群組仍被 {referencing} 道門引用（時段群組／不管制時段／自動開門），請先解除綁定" });
+            }
+
+            time.DeleteGroup(id);
+            audit.Record(ActorOf(context), "access.timegroup.delete", AuditCategories.Access, "access_time_group", id, group.Name);
+            return Results.Ok();
+        });
+
+        // 時段（時區）刪除（§170）：仍被時段群組引用時拒絕（409）；成功寫 access.timezone.delete 稽核。
+        api.MapDelete("/access/timezones/{id:long}", static (long id, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
+        {
+            var zone = time.ListTimezones().FirstOrDefault(z => z.Id == id);
+            if (zone is null)
+            {
+                return Results.NotFound(new { error = "找不到時段" });
+            }
+
+            var referencing = time.CountGroupsUsingTimezone(id);
+            if (referencing > 0)
+            {
+                return Results.Conflict(new { error = $"此時段仍被 {referencing} 個時段群組引用，請先從群組移除" });
+            }
+
+            time.DeleteTimezone(id);
+            audit.Record(ActorOf(context), "access.timezone.delete", AuditCategories.Access, "access_timezone", id, zone.Name);
+            return Results.Ok();
+        });
+
         api.MapGet("/access/holidays", static (AccessTimeRepository time) =>
             Results.Ok(time.ListHolidays().Select(static h => new AccessHolidayBody(h.Id, h.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))));
 
