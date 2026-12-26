@@ -4600,3 +4600,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 新鍵雙語齊備 | `app.errors.test.js`「ships both locales for the new readable-error keys」 |
 
 突變驗證：把 `errorLine` 的 401 規則移除 → `lib.test.js` 該條紅（expected 'unauthorized' to be '未登入'，已還原）。`HeliVMS.Web` vitest 465/465（15 檔）；本節只動 Web，.NET 計數不變（6,227）；`docs/ARCHITECTURE.md` §21.1 vitest 計數 459 → 465。
+
+## 151. §141–§150 後全量回歸（2026-12-26）
+
+### 151.1 事實
+
+- §142–§150 期間改了：編譯設定棘輪（§142）、Web `fire(promise)`（§143）、WPF 非同步衛生（§144）、SQLite 查詢索引 v64（§145）、門的開門時間 v65（§146）、開門時間接 DO 橋接（§147）、開門回應帶回開門時間（§148）、403 權限不足訊息（§149）、剩餘輪詢與傳輸路徑可讀錯誤（§150）。
+- `docs/ARCHITECTURE.md` §21.1 逐節更新到 .NET 6,227／vitest 465，需要一次全量回歸核對。上次全量回歸在 §141（.NET 6,195、vitest 449）。
+
+### 151.2 設計
+
+- 執行 `python scripts/test-each.py`（Release，11 個 .NET 測試專案）與 `npx vitest run`（15 檔）；結果寫入 `docs/REMAINING-WORK.md`。
+
+### 151.3 回歸結果
+
+| 專案 | 結果 |
+|---|---|
+| `HeliVMS.Alarms.Tests` | 516/516 |
+| `HeliVMS.Api.Tests` | 416/416 |
+| `HeliVMS.App.Tests` | 1,145 條：1,144 過、`SolutionCoverageTests` 1 條紅（本機未追蹤 `Tools/`，已知） |
+| `HeliVMS.Devices.Tests` | 345/345 |
+| `HeliVMS.Licensing.Tests` | 69/69 |
+| `HeliVMS.Media.Tests` | 200/200 |
+| `HeliVMS.Qctek.Tests` | 436/436 |
+| `HeliVMS.Recording.Tests` | 529 條：528 過、1 條紅（本機 `HELIVMS_FFMPEG` 指完整路徑，已知；清空後 529/529） |
+| `HeliVMS.Rtc.Tests` | 169/169 |
+| `HeliVMS.Shared.Tests` | 759/759 |
+| `HeliVMS.Storage.Tests` | 1,643/1,643 |
+| **合計** | **6,227 條**；除兩條已知本機環境因素外全綠 |
+| vitest | **465/465**（15 檔） |
+
+與 §141 相比：.NET 6,195→6,227（Alarms 509→516、Api 414→416、App 1,137→1,145、Devices 343→345、Storage 1,630→1,643）；vitest 449→465（13→15 檔，新增 `app.errors.test.js`，`live.test.js` 與 `lib.test.js` 各加條）。`docs/ARCHITECTURE.md` §21.1 的 6,227／465 與實測一致。
+
+### 151.4 守門
+
+純回歸與文件更新，行為碼與測試不變。非硬體工作再次清空，後續皆為硬體／現場項目。
