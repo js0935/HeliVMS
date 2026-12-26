@@ -16,7 +16,7 @@ describe('access control panel (§104)', () => {
 
   it('loads the card list when the tab opens and through the refresh button', () => {
     expect(appSource).toMatch(/if \(name === 'access'\) \{/);
-    expect(appSource).toMatch(/void refreshAccessCards\(\);/);
+    expect(appSource).toMatch(/fire\(refreshAccessCards\(\)\);/);
     expect(appSource).toMatch(/\$\('access-cards-refresh'\)\.addEventListener\('click'/);
     expect(appSource).toMatch(/apiRaw\('\/api\/access\/cards'\)/);
   });
@@ -204,7 +204,7 @@ describe('access control panel (§104)', () => {
 
   it('loads access audit entries from the audit endpoint', () => {
     expect(appSource).toMatch(/apiRaw\('\/api\/audit\?category=access&limit=100'\)\.catch/);
-    expect(appSource).toMatch(/\$\('access-audit-refresh'\)\.addEventListener\('click', \(\) => \{\s*void refreshAccessAudit\(\);/);
+    expect(appSource).toMatch(/\$\('access-audit-refresh'\)\.addEventListener\('click', \(\) => \{\s*fire\(refreshAccessAudit\(\)\);/);
     expect(appSource).toMatch(/accessAuditRows = body\.items \?\? \[\]/);
     expect(indexSource).toMatch(/id="access-audit-refresh"/);
     expect(indexSource).toMatch(/id="access-audit"/);

@@ -21,7 +21,7 @@ describe('device info panel', () => {
     // 所屬主頁，否則九個平鋪頁籤就是操作員回報的「功能雜亂」。
     expect(indexSource).toMatch(/data-subtab="info"[^>]*aria-controls="subpanel-info"/);
     expect(indexSource).toMatch(/id="subpanel-info"[^>]*data-subpanel="info"/);
-    expect(appSource).toMatch(/if \(group === 'settings' && name === 'info'\) void refreshDeviceInfo\(\);/);
+    expect(appSource).toMatch(/if \(group === 'settings' && name === 'info'\) fire\(refreshDeviceInfo\(\)\);/);
   });
 
   it('reads the system, license, usage, capacity and disk-health endpoints', () => {

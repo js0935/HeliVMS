@@ -183,7 +183,7 @@ describe('live streaming (WHEP)', () => {
     expect(appSource).toMatch(/viewer\.open\(channelId, video/);
     expect(appSource).toMatch(/\$\('live-layout'\)\.addEventListener\('click', \(event\) =>/);
     // 沒有「開啟」按鈕，進到主介面就先開目前版面第一批，不能留一格空畫面。
-    expect(appSource).toMatch(/if \(!alertSocket\) connectLive\(\);[\s\S]{0,200}void openLiveView\(\);/);
+    expect(appSource).toMatch(/if \(!alertSocket\) connectLive\(\);[\s\S]{0,200}fire\(openLiveView\(\)\);/);
   });
 });
 
@@ -234,7 +234,7 @@ describe('PTZ (M310 /api/ptz)', () => {
     expect(appSource).toMatch(/window\.addEventListener\('blur'/);
     // 懸浮控制也要一起停：從監看牆切走時，那台相機不能還在轉。
     expect(appSource).toMatch(/document\.addEventListener\('pointerup', stopAllPtz\)/);
-    expect(appSource).toMatch(/function stopAllPtz\(\)[\s\S]{0,200}if \(activeFloatingPtz\) void ptzStop\(activeFloatingPtz\.target\)/);
+    expect(appSource).toMatch(/function stopAllPtz\(\)[\s\S]{0,200}if \(activeFloatingPtz\) fire\(ptzStop\(activeFloatingPtz\.target\)\)/);
   });
 
   it('offers the speed control of the reference panel and remembers it', () => {
@@ -277,11 +277,11 @@ describe('PTZ (M310 /api/ptz)', () => {
     // ContinuousMove 是速度命令；點一下送固定脈衝，Move 與 Stop 都進同一條佇列，
     // 幅度才不會被按住時間或 SOAP 往返拉長。
     expect(appSource).toMatch(/const PTZ_PULSE_MS = 80;/);
-    expect(appSource).toMatch(/function ptzPulse\(pan, tilt, zoom, target\) \{[\s\S]{0,200}window\.setTimeout\(\(\) => void ptzStop\(target\), PTZ_PULSE_MS\)/);
+    expect(appSource).toMatch(/function ptzPulse\(pan, tilt, zoom, target\) \{[\s\S]{0,200}window\.setTimeout\(\(\) => fire\(ptzStop\(target\)\), PTZ_PULSE_MS\)/);
     expect(appSource).toMatch(/ptzPulse\(pan, tilt, zoom, ptzPageTarget\(\)\)/);
     // 不再用 keyup 當停止點：脈衝自己會送 Stop，放開只是安全網。
-    expect(appSource).not.toMatch(/btn\.addEventListener\('keyup', \(\) => void ptzStop\(\)\)/);
-    expect(appSource).toMatch(/\$\('ptz-stop'\)\.addEventListener\('click', \(\) => void ptzStop\(\)\)/);
+    expect(appSource).not.toMatch(/btn\.addEventListener\('keyup', \(\) => fire\(ptzStop\(\)\)\)/);
+    expect(appSource).toMatch(/\$\('ptz-stop'\)\.addEventListener\('click', \(\) => fire\(ptzStop\(\)\)\)/);
   });
 
   it('refuses to move without a connected profile', () => {
@@ -295,7 +295,7 @@ describe('PTZ (M310 /api/ptz)', () => {
 describe('floating PTZ on the live wall', () => {
   it('toggles a pad over the clicked cell instead of leaving the picture', () => {
     // ⌖ 不切分頁、不開第二條 WHEP：就在那一格上疊控制，並把該格頻道帶過去。
-    expect(appSource).toMatch(/void toggleCellPtz\(cell, channelId\)/);
+    expect(appSource).toMatch(/fire\(toggleCellPtz\(cell, channelId\)\)/);
     expect(appSource).toMatch(/async function toggleCellPtz\(cell, channelId\)/);
     expect(appSource).toMatch(/activeFloatingPtz = \{ cell, target: \{ channelId, token: '', msg \} \}/);
     expect(appSource).toMatch(/overlay\.hidden = false/);
@@ -315,8 +315,8 @@ describe('floating PTZ on the live wall', () => {
   it('scopes pad commands to the open cell and the same serial queue', () => {
     expect(appSource).toMatch(/function floatingTarget\(event\)[\s\S]{0,320}btn\.closest\('\.live-cell'\) !== activeFloatingPtz\.cell\) return null/);
     expect(appSource).toMatch(/ptzPulse\(pan, tilt, zoom, target\)/);
-    expect(appSource).toMatch(/void ptzStop\(activeFloatingPtz\.target\)/);
-    expect(appSource).toMatch(/void ptzHome\(activeFloatingPtz\.target\)/);
+    expect(appSource).toMatch(/fire\(ptzStop\(activeFloatingPtz\.target\)\)/);
+    expect(appSource).toMatch(/fire\(ptzHome\(activeFloatingPtz\.target\)\)/);
     // 浮動控制用獨立的 data-ptz-move，不能被 bindPtzPad 的全域綁定攔去控制 PTZ 頁那台。
     expect(appSource).toMatch(/data-ptz-move/);
     expect(appSource).toMatch(/liveGrid\.addEventListener\('pointerdown', onFloatingPtzDown\)/);
@@ -324,7 +324,7 @@ describe('floating PTZ on the live wall', () => {
 
   it('issues Stop when the pad is closed or the live view is torn down', () => {
     // ContinuousMove 是速度命令；只把 overlay 藏起來，鏡頭會一直轉到逾時。
-    expect(appSource).toMatch(/if \(active\.target\.token\) void ptzStop\(active\.target\)/);
+    expect(appSource).toMatch(/if \(active\.target\.token\) fire\(ptzStop\(active\.target\)\)/);
     expect(appSource).toMatch(/closeFloatingPtz\(\);\s*const count = liveLayoutCount\(\)/);
     expect(appSource).toMatch(/function stopLiveView\(\{ external = true \} = \{\}\) \{[\s\S]{0,180}closeFloatingPtz\(\)/);
     expect(appSource).toMatch(/if \(event\.persisted\) return;\s*closeFloatingPtz\(\)/);
@@ -626,7 +626,7 @@ describe('web settings', () => {
 
   it('loads on tab open instead of on the poll', () => {
     // 每 12 秒輪詢覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
-    expect(appSource).toMatch(/if \(name === 'settings'\) void loadSettings\(\)/);
+    expect(appSource).toMatch(/if \(name === 'settings'\) fire\(loadSettings\(\)\)/);
     expect(appSource).not.toMatch(/Promise\.allSettled\(\[[\s\S]*loadSettings\(\)/);
   });
 

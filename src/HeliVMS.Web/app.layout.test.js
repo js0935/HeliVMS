@@ -132,7 +132,7 @@ describe('per-cell live tools', () => {
 
   it('opens the floating control on the cell that was clicked', () => {
     // 按 ⌖ 不切分頁、不開第二條 WHEP：該格頻道直接帶進懸浮控制。
-    expect(appSource).toMatch(/void toggleCellPtz\(cell, channelId\)/);
+    expect(appSource).toMatch(/fire\(toggleCellPtz\(cell, channelId\)\)/);
     expect(appSource).toMatch(/async function toggleCellPtz\(cell, channelId\)/);
     expect(appSource).toMatch(/activeFloatingPtz = \{ cell, target: \{ channelId, token: '', msg \} \}/);
   });
