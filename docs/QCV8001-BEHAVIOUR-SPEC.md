@@ -4477,3 +4477,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | schema 版本 65 | `SqliteSchemaMigrationTests`、三個 `SchemaVersion_IsV65` |
 
 `HeliVMS.Storage.Tests` 1640/1640、`HeliVMS.Api.Tests` 415/415、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1142/1142、`HeliVMS.Web` vitest 455/455；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,214。
+
+## 147. 開門時間接到 DO 橋接（§147，2026-12-26）
+
+### 147.1 事實
+
+- §146 的「開門時間（`access_doors.open_seconds`）」當時只是存下來的設定，DO 橋接（`access-door:{id}` 的 DO 埠 → `<06>DOaa`）的脈衝長度仍完全由 io 規則的 `output_seconds` 決定；規則沒設秒數時就不排自動復歸。
+- 兩條觸發路徑各有一個「秒數來源」：`IoRuleExecutor.ExecuteToggleDoAsync`（規則引擎：`IoAction.OutputSeconds`）與 `EventDoPulser.Trigger`（事件規則的 DO 脈衝／跟隨定時：`DoSeconds`／`ResetTime`）。
+
+### 147.2 設計（優先順序）
+
+**規則明確設定的秒數優先；規則沒設（0／負）而該 DO 埠綁了門禁（`terminal_token = access-door:{id}`）→ 用該門的 `open_seconds`；兩者都沒有 → 維持舊行為（不排自動復歸／不動作）。**
+
+- 新增 `HeliVMS.Storage.AccessDoorPulseResolver.Resolve(int ruleSeconds, int? doorOpenSeconds)`：`ruleSeconds > 0` → 規則值；否則 `doorOpenSeconds > 0` → 門的值；否則 0。純函式、優先順序只寫在一處。
+- `PongeeIoOutputWriter` 加可選建構參數 `Func<long, int?>? doorOpenSeconds` 與 `OpenSecondsFor(long outputPortId)`：埠綁了門禁就回該門的開門時間，不是門禁埠／查不到回 `null`。
+- `IoRuleExecutor` 加可選 `Func<long, int?>? pulseSecondsFor`：`ExecuteToggleDoAsync` 先算
+  `seconds = OutputSeconds > 0 ? OutputSeconds : (OutputOn ? Resolve(0, pulseSecondsFor(outputId)) : 0)`；
+  `seconds > 0` 走「寫 ON ＋ 排 `seconds` 秒後復歸」，否則維持原本 `WriteAsync(outputId, OutputOn)`。**`OutputOn=false` 的動作不套門的開門時間**（不能因為規則寫「關」反而把門打開）。
+- `IoRuleHost`／`IoMonitorHost` 加同名可選參數往下傳。
+- `EventDoPulser` 加可選 `pulseSecondsFor`：`Trigger(portId, seconds)` 先解析 `Resolve(seconds, seconds > 0 ? null : pulseSecondsFor(portId))`，`<= 0` 才不動作；`HoldFor` 走同一條。
+- `MainWindow`：建立 `PongeeIoOutputWriter` 時注入 `doorId => new AccessDoorRepository(_store).Get(doorId)?.OpenSeconds`，並把 `portId => accessOutputWriter?.OpenSecondsFor(portId)` 傳給 `IoMonitorHost`（`pulseSecondsFor:`）與 `EventDoPulser`。寫入器在 `IoMonitorHost` 之後才建立，所以用 lambda 讀欄位（建立前為 null → 回 0，行為不變）。
+
+### 147.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 優先順序：規則 > 門 > 0（含負值與 null） | `AccessDoorPulseResolverTests`（3 條） |
+| 綁定埠查得到門的開門時間；非門禁埠／查不到／未注入回 null | `PongeeIoOutputWriterTests.綁定門的DO埠可以查到門的開門時間`、`沒有注入開門時間查詢時綁定埠回空` |
+| 規則 `output_seconds=0` 的門禁埠用門的開門時間當脈衝（7 秒）；規則有設（3 秒）時門的 30 秒不蓋過 | `IoRuleHostPulseTests.規則沒有輸出秒數時門禁埠改用門的開門時間當脈衝`、`規則有輸出秒數時門的開門時間不會蓋過規則` |
+| `EventDoPulser`：規則沒給秒數 → 門的開門時間（12 秒）；規則有給 → 規則優先；兩者都沒有 → 不動作 | `EventDoPulserTests.規則沒給秒數時門禁埠改用門的開門時間當脈衝`、`規則給了秒數時門的開門時間不會蓋過規則`、`規則沒給秒數且埠沒綁門禁時不動作` |
+| 既有行為不變（非門禁埠、有設秒數的規則） | `HeliVMS.Alarms.Tests` 516/516、`HeliVMS.App.Tests` 1142/1142 |
+
+突變驗證：把 `EventDoPulser.Trigger` 的解析改回 `resolved = seconds` → `規則沒給秒數時門禁埠改用門的開門時間當脈衝` 紅（已還原）。`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,224。
