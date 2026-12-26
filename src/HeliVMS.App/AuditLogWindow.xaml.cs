@@ -35,6 +35,8 @@ public partial class AuditLogWindow : Window
         ("Audit.CatLegalHold", AuditCategories.LegalHold),
         ("Audit.CatLicense", AuditCategories.License),
         ("Audit.CatRecording", AuditCategories.Recording),
+        ("Audit.CatAccess", AuditCategories.Access),
+        ("Audit.CatAlarm", AuditCategories.Alarm),
     ];
 
     /// <summary>稽核清單顯示列（時間已轉本地時區）。</summary>

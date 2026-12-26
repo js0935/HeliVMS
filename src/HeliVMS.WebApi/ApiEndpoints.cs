@@ -373,6 +373,8 @@ public sealed record RecordingCapacityDrive(
             CentralNodeUpsertRequest body,
             CentralNodeRepository repo,
             CentralNodeService central,
+            AuditLogRepository audit,
+            HttpContext context,
             CancellationToken cancellation) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.BaseUrl))
@@ -381,6 +383,7 @@ public sealed record RecordingCapacityDrive(
             }
 
             var id = repo.Add(body.Name.Trim(), body.BaseUrl.Trim(), body.ApiKey ?? string.Empty, body.Enabled ?? true);
+            audit.Record(ActorOf(context), "central.node.create", AuditCategories.Config, "central_node", id, $"{body.Name.Trim()}@{body.BaseUrl.Trim()}");
             var node = central.List().First(n => n.Id == id);
             var probed = await central.ProbeAsync(node, cancellation).ConfigureAwait(false);
             return Results.Created($"/api/central/nodes/{id}", ToCentralNodeStatus(probed));
@@ -403,6 +406,8 @@ public sealed record RecordingCapacityDrive(
             CentralNodeUpdateRequest body,
             CentralNodeRepository repo,
             CentralNodeService central,
+            AuditLogRepository audit,
+            HttpContext context,
             CancellationToken cancellation) =>
         {
             if (repo.List().All(n => n.Id != id))
@@ -417,12 +422,19 @@ public sealed record RecordingCapacityDrive(
             }
 
             repo.Update(id, body.Name?.Trim(), body.BaseUrl?.Trim(), body.ApiKey, body.Enabled);
+            audit.Record(
+                ActorOf(context),
+                "central.node.update",
+                AuditCategories.Config,
+                "central_node",
+                id,
+                $"key={(body.ApiKey is null ? "unchanged" : "set")} enabled={body.Enabled}");
             var node = central.List().First(n => n.Id == id);
             var probed = await central.ProbeAsync(node, cancellation).ConfigureAwait(false);
             return Results.Ok(ToCentralNodeStatus(probed));
         });
 
-        api.MapDelete("/central/nodes/{id:long}", static (long id, CentralNodeRepository repo) =>
+        api.MapDelete("/central/nodes/{id:long}", static (long id, CentralNodeRepository repo, AuditLogRepository audit, HttpContext context) =>
         {
             if (repo.List().All(n => n.Id != id))
             {
@@ -430,6 +442,7 @@ public sealed record RecordingCapacityDrive(
             }
 
             repo.Delete(id);
+            audit.Record(ActorOf(context), "central.node.delete", AuditCategories.Config, "central_node", id);
             return Results.NoContent();
         });
 
@@ -1886,7 +1899,7 @@ public sealed record RecordingCapacityDrive(
         api.MapGet("/alarm-board", static (int? take, AlarmTriageRepository triage) =>
             Results.Ok(triage.ListBoard(DateTime.UtcNow, Math.Clamp(take ?? 100, 1, 500)).Select(ToBoard).ToList()));
 
-        api.MapPut("/alarm-board/{eventId:long}/triage", static (long eventId, TriageRequest body, AlarmTriageRepository triage, AlertBroadcastHub hub) =>
+        api.MapPut("/alarm-board/{eventId:long}/triage", static (long eventId, TriageRequest body, AlarmTriageRepository triage, AlertBroadcastHub hub, AuditLogRepository audit, HttpContext context) =>
         {
             if (!AlarmPriority.IsValid(body.Priority))
             {
@@ -1894,11 +1907,12 @@ public sealed record RecordingCapacityDrive(
             }
 
             triage.SetTriage(eventId, body.Priority, body.DueUtc, NullIfBlank(body.Owner), DateTime.UtcNow);
+            audit.Record(ActorOf(context), "alarm.triage", AuditCategories.Alarm, "alarm_event", eventId, $"priority={body.Priority} owner={NullIfBlank(body.Owner) ?? "(none)"}");
             hub.Publish(new AlertUpdate("alarm.triage", eventId, null, body.Priority));
             return Results.Ok(new { ok = true });
         });
 
-        api.MapPut("/alarm-board/{eventId:long}/disposition", static (long eventId, DispositionRequest body, AlarmEventRepository events, AlertBroadcastHub hub) =>
+        api.MapPut("/alarm-board/{eventId:long}/disposition", static (long eventId, DispositionRequest body, AlarmEventRepository events, AlertBroadcastHub hub, AuditLogRepository audit, HttpContext context) =>
         {
             if (!AlarmEventStatus.IsValid(body.Status))
             {
@@ -1906,13 +1920,15 @@ public sealed record RecordingCapacityDrive(
             }
 
             events.SetDisposition(eventId, body.Status, NullIfBlank(body.AssignedTo), NullIfBlank(body.Note), DateTime.UtcNow);
+            audit.Record(ActorOf(context), "alarm.disposition", AuditCategories.Alarm, "alarm_event", eventId, $"status={body.Status}");
             hub.Publish(new AlertUpdate("alarm.disposition", eventId, body.Status, null));
             return Results.Ok(new { ok = true });
         });
 
-        api.MapPut("/alarm-board/{eventId:long}/ack", static (long eventId, InputAck body, AlarmEventRepository events, AlertBroadcastHub hub) =>
+        api.MapPut("/alarm-board/{eventId:long}/ack", static (long eventId, InputAck body, AlarmEventRepository events, AlertBroadcastHub hub, AuditLogRepository audit, HttpContext context) =>
         {
             events.Acknowledge(eventId, body.Acknowledged);
+            audit.Record(ActorOf(context), "alarm.ack", AuditCategories.Alarm, "alarm_event", eventId, body.Acknowledged ? "acknowledged" : "pending");
             hub.Publish(new AlertUpdate("alarm.ack", eventId, body.Acknowledged ? "acknowledged" : "pending", null));
             return Results.Ok(new { ok = true });
         });

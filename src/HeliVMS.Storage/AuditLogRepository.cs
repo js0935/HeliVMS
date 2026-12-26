@@ -25,6 +25,9 @@ public static class AuditCategories
 
     /// <summary>門禁管理（§100）：卡號名冊／卡號↔門權限／時段／假日／遠端開門。</summary>
     public const string Access = "access";
+
+    /// <summary>警報看板處置（§139）：優先序、處置狀態、確認。</summary>
+    public const string Alarm = "alarm";
 }
 
 /// <summary>稽核日誌項目（M109，v40 `audit_log`）。</summary>
