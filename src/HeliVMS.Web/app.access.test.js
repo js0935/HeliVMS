@@ -123,6 +123,33 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('adds and removes zones in a time group', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/time-groups'\)\.catch/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/time-groups', \{ method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/time-groups\/\$\{accessGroupId\}\/zones`, \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/time-groups\/\$\{accessGroupId\}\/zones\/\$\{zoneId\}`, \{\s*method: 'DELETE'/);
+    expect(appSource).toMatch(/\$\('access-group-zone-form'\)\.addEventListener\('submit', addZoneToGroup\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-group-zone-del\]'\)/);
+  });
+
+  it('validates group zone edits and reports failures', () => {
+    expect(appSource).toMatch(/access\.groupNeedSelect/);
+    expect(appSource).toMatch(/access\.needZone/);
+    expect(appSource).toMatch(/access\.groupZoneFailed/);
+    expect(appSource).toMatch(/access\.groupZoneAdded/);
+    expect(appSource).toMatch(/access\.groupZoneRemoved/);
+  });
+
+  it('escapes group and zone names and ships both locales', () => {
+    expect(appSource).toMatch(/esc\(zones \|\| '—'\)/);
+    expect(appSource).toMatch(/data-access-group-edit="\$\{esc\(g\.id\)\}"/);
+    expect(appSource).toMatch(/<option value="\$\{esc\(z\.id\)\}">\$\{esc\(z\.name\)\}<\/option>/);
+    for (const key of ['access.groupZones', 'access.groupZonesTitle', 'access.addZoneToGroup', 'access.groupZoneFailed']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

@@ -900,6 +900,61 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_TimeGroupZones_AddListRemove()
+    {
+        using var client = Client();
+
+        var group = await client.PostAsJsonAsync("/api/access/time-groups", new ApiEndpoints.AccessNameRequest("早班群組"));
+        var groupId = (await group.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+        var zone = await client.PostAsJsonAsync("/api/access/timezones", new ApiEndpoints.AccessNameRequest("早班"));
+        var zoneId = (await zone.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var added = await client.PostAsJsonAsync(
+            $"/api/access/time-groups/{groupId}/zones",
+            new ApiEndpoints.AccessGroupZoneRequest(zoneId));
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+
+        var duplicate = await client.PostAsJsonAsync(
+            $"/api/access/time-groups/{groupId}/zones",
+            new ApiEndpoints.AccessGroupZoneRequest(zoneId));
+        Assert.Equal(HttpStatusCode.Created, duplicate.StatusCode);
+
+        var groups = await client.GetFromJsonAsync<List<ApiEndpoints.AccessTimeGroupBody>>("/api/access/time-groups");
+        var saved = groups!.Single(g => g.Id == groupId);
+        Assert.Equal([zoneId], saved.Zones);
+
+        var removed = await client.DeleteAsync($"/api/access/time-groups/{groupId}/zones/{zoneId}");
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+
+        var after = await client.GetFromJsonAsync<List<ApiEndpoints.AccessTimeGroupBody>>("/api/access/time-groups");
+        Assert.Empty(after!.Single(g => g.Id == groupId).Zones!);
+    }
+
+    [Fact]
+    public async Task Access_TimeGroupZones_UnknownGroupOrZoneReturns404()
+    {
+        using var client = Client();
+
+        var zone = await client.PostAsJsonAsync("/api/access/timezones", new ApiEndpoints.AccessNameRequest("夜班"));
+        var zoneId = (await zone.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+        var group = await client.PostAsJsonAsync("/api/access/time-groups", new ApiEndpoints.AccessNameRequest("夜班群組"));
+        var groupId = (await group.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var badGroup = await client.PostAsJsonAsync(
+            "/api/access/time-groups/999999/zones",
+            new ApiEndpoints.AccessGroupZoneRequest(zoneId));
+        Assert.Equal(HttpStatusCode.NotFound, badGroup.StatusCode);
+
+        var badZone = await client.PostAsJsonAsync(
+            $"/api/access/time-groups/{groupId}/zones",
+            new ApiEndpoints.AccessGroupZoneRequest(999999));
+        Assert.Equal(HttpStatusCode.NotFound, badZone.StatusCode);
+
+        var deleteBadGroup = await client.DeleteAsync($"/api/access/time-groups/999999/zones/{zoneId}");
+        Assert.Equal(HttpStatusCode.NotFound, deleteBadGroup.StatusCode);
+    }
+
+    [Fact]
     public async Task Access_Evaluate_UnknownCardOnCompareDoorIsDenied()
     {
         var devices = Service<AccessDeviceRepository>();
