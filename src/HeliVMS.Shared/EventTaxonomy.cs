@@ -38,6 +38,9 @@ public static class EventTaxonomy
     /// <summary>緊急全開解除（§167）。</summary>
     public const string AccessEmergencyClear = "access_emergency_clear";
 
+    /// <summary>刷卡被拒（§172；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessDenied = "access_denied";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 
