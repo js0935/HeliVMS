@@ -4438,7 +4438,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     private void OnSettingsClicked(object sender, RoutedEventArgs e) => OpenSettingsWindow();
 
-    /// <summary>頂欄「全螢幕／離開全螢幕」按鈕（F11 已被「單格展開」佔用，故用按鈕＋Esc 進出）。</summary>
+    /// <summary>離開選單的「全螢幕／離開全螢幕」項目（F11 已被「單格展開」佔用，故用選單項目＋Esc 進出）。</summary>
     private void OnToggleFullScreenClicked(object sender, RoutedEventArgs e) => SetWindowFullScreen(!_isWindowFullScreen);
 
     /// <summary>頂欄「離開」按鈕：交給 <see cref="OnClosing"/> 跳「最小化／離開」選擇。</summary>
