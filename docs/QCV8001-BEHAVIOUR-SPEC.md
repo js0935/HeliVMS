@@ -4509,3 +4509,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 既有行為不變（非門禁埠、有設秒數的規則） | `HeliVMS.Alarms.Tests` 516/516、`HeliVMS.App.Tests` 1142/1142 |
 
 突變驗證：把 `EventDoPulser.Trigger` 的解析改回 `resolved = seconds` → `規則沒給秒數時門禁埠改用門的開門時間當脈衝` 紅（已還原）。`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,224。
+
+## 148. 開門回應帶回開門時間（§148，2026-12-26）
+
+### 148.1 事實
+
+- §146 讓每道門有 `open_seconds`、§147 讓 DO 橋接的脈衝用它，但 `POST /api/access/doors/{id}/open` 的回應（`AccessDoorOpenResponse(Opened, Outcome, Message)`）沒有帶秒數——呼叫端／UI 不知道門會保持多久。
+- Web 門禁頁原本**沒有**遠端開門按鈕（只有桌面「測試」子頁的「送出開門命令」）。
+
+### 148.2 設計
+
+- `PongeeDoorTarget` 加 `int OpenSeconds = 5`（尾端可選）；`PongeeDoorOpenResult` 加 `int OpenSeconds = 0`（尾端可選）——`PongeeDoorCommandService.OpenDoorAsync` 在找到門之後的每個結果（Opened／DoorDisabled／位址無效／DeviceNotFound／DeviceDisabled／Rejected／Timeout／Offline）都帶 `door.OpenSeconds`；找不到門維持 0。
+- 三個呼叫端把門的開門時間傳進 `PongeeDoorTarget`：`PongeeAccessHost`、`WebApiHost` 的 DI 註冊、桌面 `SettingsWindow.OnAccessTestOpenClicked`。
+- `AccessDoorOpenResponse(bool Opened, string Outcome, string Message, int OpenSeconds = 0)`；`HandleAccessDoorOpen` 把 `result.OpenSeconds` 帶進回應（404／409／502／200 都帶）。
+- 桌面「測試」子頁：成功時狀態列顯示 `Opened: 已送出開門命令。（將於 N 秒後復歸）`（新三語鍵 `Settings.AccessOpenReverts`＝`（將於 {0} 秒後復歸）`）。
+- Web 門禁頁：門表動作欄多一顆「開門」鈕（`data-access-door-open`）→ `openAccessDoor(id)` `POST /api/access/doors/{id}/open`；成功顯示 `已開門，將於 {seconds} 秒後復歸`，失敗顯示 `開門失敗：{reason}`（API 的 `error`／`message`／`outcome`／狀態碼）；`i18n.js` 雙語 +3 鍵（`access.openDoor`／`access.doorOpenedReverts`／`access.doorOpenFailed`）。
+
+### 148.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 開門結果帶出門的開門時間（30）；找不到門為 0 | `PongeeDoorCommandServiceTests.開門結果會帶出門的開門時間`、`找不到門時開門時間為零` |
+| API 回應帶 `openSeconds`（門設 30 → 回應 30，即使開門失敗也帶） | `ApiTests.Access_DoorOpen_ResponseCarriesOpenSeconds` |
+| Web 有開門鈕、打對端點、顯示復歸秒數與失敗訊息、雙語鍵齊備 | `app.access.test.js`「opens a door from the access page and shows the revert time」、「ships both locales for the open door keys」 |
+| 桌面測試開門顯示「將於 N 秒後復歸」並傳 `door.OpenSeconds`；三語鍵齊備 | `AccessSettingsContractTests`（`門禁頁每個新增刪除鈕都有事件綁定與稽核與重載`、`門禁頁三語字串齊備`） |
+
+實作過程中 `ApiTests.Access_DoorOpen_ResponseCarriesOpenSeconds` 先紅（回應是預設 5 而不是 30）——抓到 `WebApiHost` 的 DI 註冊另外建了一份 `PongeeDoorTarget` 沒帶 `OpenSeconds`，補上後轉綠（等於一次現成的突變驗證）。`HeliVMS.Api.Tests` 416/416、`HeliVMS.Devices.Tests` 345/345、`HeliVMS.Alarms.Tests` 516/516、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1142/1142、`HeliVMS.Web` vitest 457/457；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,227／vitest 457。
