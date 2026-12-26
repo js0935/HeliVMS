@@ -646,6 +646,40 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('imports and exports cards as CSV', () => {
+    expect(indexSource).toMatch(/id="access-cards-bulk"/);
+    expect(indexSource).toMatch(/id="access-cards-import-file"[^>]*type="file"[^>]*accept="\.csv,text\/csv"/);
+    expect(indexSource).toMatch(/id="access-cards-import-csv"/);
+    expect(indexSource).toMatch(/id="access-cards-import"/);
+    expect(indexSource).toMatch(/id="access-cards-export"/);
+    expect(appSource).toMatch(/async function importAccessCards\(\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/cards\/import', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/async function loadAccessCardsCsvFile\(event\)/);
+    expect(appSource).toMatch(/await file\.text\(\)/);
+    expect(appSource).toMatch(/function exportAccessCardsCsv\(\)/);
+    expect(appSource).toMatch(/link\.download = 'access-cards\.csv'/);
+    expect(appSource).toMatch(/access\.importErrorLine/);
+    expect(appSource).toMatch(/access\.importMoreErrors/);
+    for (const key of [
+      'access.importCsv',
+      'access.importCsvLabel',
+      'access.importCsvPh',
+      'access.importRun',
+      'access.exportCards',
+      'access.importFileLoaded',
+      'access.importEmpty',
+      'access.importDone',
+      'access.importFailed',
+      'access.importErrorLine',
+      'access.importMoreErrors',
+      'access.exportCardsEmpty',
+      'access.exportCardsDone',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

@@ -2120,6 +2120,97 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Cards_ImportCsv()
+    {
+        using var client = Client();
+        await client.PostAsJsonAsync("/api/access/cards", new ApiEndpoints.AccessCardRequest("00066666", "既有卡"));
+        try
+        {
+            var csv = string.Join(
+                "\n",
+                "卡號,姓名,有效起,有效迄,啟用",
+                "00066661,匯入一,2026-01-01,2026-12-31,1",
+                "00066662,匯入二,,,0",
+                "00066663",
+                "00066666,重複卡,,,1",
+                "00066664,壞日期,2026-13-99,,1",
+                "00066665,壞啟用,,,maybe");
+
+            var resp = await client.PostAsJsonAsync("/api/access/cards/import", new { csv });
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var body = await ReadAsync<ApiEndpoints.AccessCardImportResponse>(resp);
+            Assert.Equal(3, body.Imported);
+            Assert.Equal(3, body.Failed);
+            Assert.Equal(3, body.Errors.Count);
+            var dup = body.Errors.Single(e => e.Line == 5);
+            Assert.Equal("00066666", dup.CardNo);
+            Assert.Contains("卡號已存在", dup.Error);
+            Assert.Equal(6, body.Errors.Single(e => e.CardNo == "00066664").Line);
+            Assert.Contains("日期格式不正確", body.Errors.Single(e => e.CardNo == "00066664").Error);
+            Assert.Equal(7, body.Errors.Single(e => e.CardNo == "00066665").Line);
+
+            // 新匯入的卡真的在清單裡（有效迄與停用狀態有存進去）。
+            var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardBody>>("/api/access/cards") ?? [];
+            var imported = list.Single(c => c.CardNo == "00066661");
+            Assert.Equal("匯入一", imported.Name);
+            Assert.Equal("2026-01-01T00:00:00.000Z", imported.ValidFromUtc);
+            Assert.Equal("2026-12-31T00:00:00.000Z", imported.ValidToUtc);
+            Assert.True(imported.Enabled);
+            Assert.False(list.Single(c => c.CardNo == "00066662").Enabled);
+            Assert.Equal(string.Empty, list.Single(c => c.CardNo == "00066663").Name);
+
+            // 稽核。
+            var audit = Service<AuditLogRepository>();
+            Assert.Contains(
+                audit.List(new AuditLogQuery { Action = "access.card.import" }),
+                a => a.Detail!.Contains("imported=3") && a.Detail.Contains("failed=3"));
+
+            // 上限：字元數與列數超過 → 400（不寫任何卡）。
+            // 預設字串上限（1000 字元）不該擋住正常的批次匯入：1500 字元以上的 CSV 要能匯入。
+            var largeCsv = string.Join(
+                "\n",
+                Enumerable.Range(1, 30).Select(i => $"000777{i:00},批次匯入{i:00},2026-01-01,2026-12-31,1"));
+            Assert.True(largeCsv.Length > 1000);
+            var largeResp = await ReadAsync<ApiEndpoints.AccessCardImportResponse>(
+                await client.PostAsJsonAsync("/api/access/cards/import", new { csv = largeCsv }));
+            Assert.Equal(30, largeResp.Imported);
+            Assert.Equal(0, largeResp.Failed);
+
+            // 上限：字元數與列數超過 → 400（不寫任何卡）。
+            var tooLong = new string('x', AccessCardCsv.MaxChars + 1);
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/api/access/cards/import", new { csv = tooLong })).StatusCode);
+            var tooManyRows = string.Join(
+                "\n",
+                Enumerable.Range(1, AccessCardCsv.MaxRows + 1).Select(i => $"8{i:0000000}"));
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/api/access/cards/import", new { csv = tooManyRows })).StatusCode);
+
+            // 空 CSV：0 筆、無錯誤。
+            var empty = await ReadAsync<ApiEndpoints.AccessCardImportResponse>(
+                await client.PostAsJsonAsync("/api/access/cards/import", new { csv = string.Empty }));
+            Assert.Equal(0, empty.Imported);
+            Assert.Equal(0, empty.Failed);
+        }
+        finally
+        {
+            var cards = Service<AccessCardRepository>();
+            var cleanupNumbers = new List<string> { "00066661", "00066662", "00066663", "00066666" };
+            cleanupNumbers.AddRange(Enumerable.Range(1, 30).Select(i => $"000777{i:00}"));
+            foreach (var cardNo in cleanupNumbers)
+            {
+                var card = cards.FindByCardNo(cardNo);
+                if (card is not null)
+                {
+                    cards.Delete(card.Id);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();
