@@ -204,7 +204,8 @@ public class QctekAlarmClientTests
         FakeCms cms,
         TimeSpan hello,
         TimeSpan reconnect,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        int queueCapacity = 256)
         => new(new QctekAlarmOptions
         {
             CmsHost = "127.0.0.1",
@@ -212,6 +213,7 @@ public class QctekAlarmClientTests
             Info = "test-info",
             HelloInterval = hello,
             ReconnectDelay = reconnect,
+            QueueCapacity = queueCapacity,
             Log = log,
         });
 
@@ -325,6 +327,65 @@ public class QctekAlarmClientTests
                     r.Contains(" 3 2026 1 2 3 4 5 ", StringComparison.Ordinal)),
                 TimeSpan.FromSeconds(20)),
             "重連後沒有補送斷線期間排隊的事件；收到=" + string.Join("|", cms.Received) + "；pending=" + client.PendingCount);
+    }
+
+    [Fact]
+    public async Task 斷線期間的事件超過佇列上限時丟最舊的()
+    {
+        // §135：斷線期間的事件不能無界成長——佇列上限（預設 256）到了就丟最舊的，
+        // 重連後只補送最後留下來的那些（QCV8001 的待送槽同樣是滿了就丟）。
+        var logs = new List<string>();
+        await using var cms = new FakeCms();
+        await using var client = CreateClient(
+            cms,
+            TimeSpan.FromSeconds(30),
+            TimeSpan.FromMilliseconds(200),
+            line =>
+            {
+                lock (logs)
+                {
+                    logs.Add(line);
+                }
+            },
+            queueCapacity: 8);
+        client.Start();
+        Assert.True(await WaitUntilAsync(() => cms.Received.Count >= 1, TimeSpan.FromSeconds(10)));
+
+        cms.GoOffline();
+        Assert.True(
+            await WaitUntilAsync(() =>
+            {
+                lock (logs)
+                {
+                    return logs.Any(l => l.Contains("連線中斷", StringComparison.Ordinal));
+                }
+            }, TimeSpan.FromSeconds(10)),
+            "CMS 下線後用戶端沒有進入重連路徑");
+
+        for (var camera = 1; camera <= 20; camera++)
+        {
+            client.Report(new QctekAlarmEvent(camera, new DateTime(2026, 1, 2, 3, 4, 5), "車道", "offline"));
+        }
+
+        Assert.True(
+            await WaitUntilAsync(() => client.PendingCount == 8, TimeSpan.FromSeconds(5)),
+            $"佇列沒有被裁到上限 8（PendingCount={client.PendingCount}）");
+
+        cms.GoOnline();
+
+        Assert.True(
+            await WaitUntilAsync(
+                () => cms.Received.Count(r => r.StartsWith("ALARM_MSG ", StringComparison.Ordinal)) >= 8,
+                TimeSpan.FromSeconds(20)),
+            "重連後沒有補送佇列中的事件");
+
+        // 只送最後 8 筆（相機 13–20），且順序不變。
+        var sent = cms.Received.Where(r => r.StartsWith("ALARM_MSG ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(8, sent.Count);
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Contains($" {13 + i} 2026 1 2 3 4 5 ", sent[i]);
+        }
     }
 
     [Fact]

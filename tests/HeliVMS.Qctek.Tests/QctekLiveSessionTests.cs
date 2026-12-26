@@ -1138,6 +1138,100 @@ public class QctekLiveSessionTests
         }
     }
 
+    /// <summary>永遠讀得到資料的假麥克風（違反「沒資料回 0」的契約，用來驗 tick 不被卡死）。</summary>
+    private sealed class EndlessAudio : IQctekLiveAudio
+    {
+        public int Read(Span<byte> destination)
+        {
+            destination.Fill(0x55);
+            return destination.Length;
+        }
+    }
+
+    [Fact]
+    public async Task 音訊來源永遠讀得到資料時也不會卡住tick()
+    {
+        // §135：PumpAudio 原本「讀到回 0 才停」的抽乾迴圈，遇到一直有資料的來源（實作寫壞、
+        // 或音訊洪流）會把 33ms 的 tick 執行緒卡死——keepalive、影像與逾時判定全部停擺，
+        // 畫面上卻只看到「沒有聲音、也沒有畫面」。現在每次 tick 最多抽 MaxReadsPerTick 次。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var source = new EndlessLiveSource(AnnexBStream(), new EndlessAudio());
+        var context = new LiveContext { Factory = (_, _) => source };
+        await using var server = new NemoServer(context, IPAddress.Loopback);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        using var keepAliveCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var keepAlives = KeepAlive(0, 0);
+        var pacer = Task.Run(async () =>
+        {
+            try
+            {
+                while (!keepAliveCts.IsCancellationRequested)
+                {
+                    await stream.WriteAsync(keepAlives, keepAliveCts.Token);
+                    await Task.Delay(250, keepAliveCts.Token);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+
+        try
+        {
+            var gotAudio = false;
+            var seen = new List<string>();
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+            while (!gotAudio)
+            {
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                readCts.CancelAfter(remaining);
+                FramPacket packet;
+                try
+                {
+                    packet = await ReadFramAsync(stream, readCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                if (packet.Status == 0 && packet.Type == 2 && packet.Payload.Length == 1000 && packet.Payload[0] == 0x55)
+                {
+                    gotAudio = true;
+                }
+                else
+                {
+                    seen.Add($"status={packet.Status} type={packet.Type} len={packet.Payload.Length}");
+                }
+            }
+
+            Assert.True(gotAudio, "tick 被音訊抽乾迴圈卡死：15 秒內一個 µ-law 音訊幀都沒送出；其他封包：" + string.Join("／", seen));
+        }
+        finally
+        {
+            keepAliveCts.Cancel();
+            try
+            {
+                await pacer;
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
     [Fact]
     public async Task 沒有麥克風的頻道只在開流時送一包音訊()
     {
