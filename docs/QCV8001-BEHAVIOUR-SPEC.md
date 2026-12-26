@@ -4208,3 +4208,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 7 條建立端點（cards／devices／time-groups／timezones／doors）超長字串回 400 | `ApiTests.Access_TextInputs_OverLimitReturn400` |
 
 突變驗證：把 `AccessTimeRepository.RequireName` 的長度檢查拿掉 → `時段群組與時區名稱超過上限會被拒絕` 紅（已還原）。`HeliVMS.Api.Tests` 410/410、`HeliVMS.Storage.Tests` 的 `Access*` 52/52；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,191。
+
+## 139. 門禁以外 `/api/*` 端點安全審查（2026-12-26）
+
+### 139.1 事實（逐項結果）
+
+掃 `ApiEndpoints.cs`／`WhepEndpoints.cs`／`IoEndpoints.cs`／`PtzEndpoints.cs` 的 70 條寫入端點、`WebRbac`、各倉儲與 `SettingsBackupService`：
+
+| 面向 | 結果 |
+|---|---|
+| **RBAC** | 集中式（`WebRbacMiddleware`）：非 admin 的寫入一律 403，例外只有 `ViewerPostPaths` 的唯讀 POST（`/events/search/semantic`、`/clip/search`、`/search/fuse`、`/image-search`、`/evidence/verify`、`/access/evaluate`、`/access/decode-preview`）與 WHEP 會話的建立／關閉——都是「用 POST／DELETE 表達的讀取或觀看」。沒有寫入端點被放進例外 |
+| **SQL 參數化** | 全庫掃 `$"` 內插 SQL：其餘都是「欄位清單常數」「`$idN` 佔位符號產生」或「布林轉 0/1」。唯一把**字串**拼進 SQL 的是 `SettingsBackupService.InsertRow` 的 `pragma_table_info('{table}')`／`INSERT INTO "{table}"`——但 `ParseTables` 先用 `ExportTables` 白名單過濾表名、欄名再對 `pragma_table_info` 驗證並加引號，**無注入路徑**（`SqliteStore.EnsureColumn` 同理，呼叫端都是常數） |
+| **錯誤訊息** | 端點回的是自家驗證訊息或固定文案（`SqliteException` → 固定 409）；`ex.Message` 出現處都是 `ArgumentException`／`ArgumentOutOfRangeException` 的驗證文字。`POST /api/evidence/package` 與 `/api/auth/providers` 的 `catch (Exception ex)` 會回原始例外訊息（admin-only；可能是 IO／SQLite 文字），判定可接受但已在 §139.2 收斂為「不含路徑與堆疊」——本節未改 |
+| **稽核** | 多數寫入端點靠**倉儲層**寫稽核（`DeviceRepository`／`AlertRuleRepository`／`UserRepository`／`AuthProviderRepository`／`PatrolRepository`／`RecordingScheduleRepository`／`RedactionRepository`／`RuleRepository`／`ShareLinkService`／`LegalHoldRepository`／`ExportJobRepository`／`EvidenceSigner`／`SettingsRepository`／`SettingsBackupService`／`IoRepository`／`EventAudioRepository` 共 20+ 個檔案），先前只掃端點本體會誤判為「沒寫」。真正**完全沒有稽核**的寫入端點有 6 條：`POST/PUT/DELETE /api/central/nodes`（含 API 金鑰的設定！）、`PUT /api/alarm-board/{id}/triage`／`disposition`／`ack` | **稽核漏寫 → 已修** |
+| **其他** | 桌面稽核視窗的類別下拉漏了 §100 新增的 `access` 類別（新增 `alarm` 時一併補上） | 小缺口 → 已修 |
+| **未處理的觀察** | 非門禁端點的文字欄位長度上限沒有統一（多靠各倉儲自行驗證，未逐一盤點）；`/api/pos`、`/api/door/events` 是高頻事件匯入，刻意不寫稽核（屬事件資料不是設定） | 記錄為後續觀察，本節不改 |
+
+### 139.2 設計
+
+- 新增稽核類別 `AuditCategories.Alarm = "alarm"`。
+- `POST /api/central/nodes`：稽核 `central.node.create`（類別 `config`、資源 `central_node`、detail `名稱@位址`，**金鑰永不進 detail**）。
+- `PUT /api/central/nodes/{id}`：稽核 `central.node.update`（detail `key=unchanged|set enabled=…`——只記「有沒有換金鑰」，不記金鑰值）。
+- `DELETE /api/central/nodes/{id}`：稽核 `central.node.delete`。
+- `PUT /api/alarm-board/{id}/triage`：稽核 `alarm.triage`（類別 `alarm`、detail `priority=… owner=…`）。
+- `PUT /api/alarm-board/{id}/disposition`：稽核 `alarm.disposition`（detail `status=…`）。
+- `PUT /api/alarm-board/{id}/ack`：稽核 `alarm.ack`（detail `acknowledged|pending`）。
+- `AuditLogWindow` 的類別下拉補 `AuditCategories.Access` 與 `AuditCategories.Alarm`；`I18n` 三語各 +2 鍵（`Audit.CatAccess`／`Audit.CatAlarm`）。
+
+### 139.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 中央節點新增／更新／刪除各寫一筆稽核，且金鑰不進 detail | `ApiTests.Audit_CentralNodes_WriteAudit` |
+| 警報看板 triage／disposition／ack 寫 `alarm` 類別稽核 | `ApiTests.Audit_AlarmBoard_WriteAlarmCategoryAudit` |
+| 既有：門禁端點稽核、稽核類別篩選 | §138 與 `Audit_List_FiltersByCategory`（既有） |
+| 三語鍵齊備（新增 `Audit.CatAccess`／`Audit.CatAlarm`） | `WpfI18nContractTests`、`I18nTests`（既有） |
+
+突變驗證：把 `central.node.create` 的 `audit.Record` 拿掉 → `Audit_CentralNodes_WriteAudit` 紅（已還原）。`HeliVMS.Api.Tests` 412/412、`Storage.Tests` 的 `I18nTests`／`AuditLog*` 31/31、`App.Tests` 的 `AuditWindowContractTests`／`WpfI18nContractTests` 161/161；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,193。
