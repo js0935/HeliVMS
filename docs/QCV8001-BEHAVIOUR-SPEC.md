@@ -4964,3 +4964,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `AccessInterlockPolicy.FindBlock` 的「仍開著」條件反向 → `AccessInterlockTests` 6 條、`PongeeAccessHostTests` 1 條、`ApiTests` 1 條紅（已還原）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,677→**1,687**（+10）、`HeliVMS.Devices.Tests` 345→**348**（+3）、`HeliVMS.Alarms.Tests` 534→**535**（+1）、`HeliVMS.Api.Tests` 419→**420**（+1）；.NET 合計 6,321→**6,336**。
+
+## 161. 刷卡機對時（schema v70，2026-12-27）
+
+### 161.1 事實
+
+- 現場各台刷卡機（門＝控制器上的一個位址）的時鐘不一致；系統的 `door_events.occurred_at_utc` 與 `AccessDecision` 時間區判定都以主機 UTC 為準，但沒有任何地方記錄「這台刷卡機的時鐘比主機快／慢幾秒」或「上次對時是什麼時候」。
+- Pongee 協定只解出 `<05>DOaa`（讀取）與 `<06>DOaa`（開門），**「寫入控制器時鐘」的命令在 13 個未解命令之中**——在解出之前不能猜封包（送錯可能讓卡機進入未預期狀態）。
+
+### 161.2 設計
+
+- **Schema v70**：`access_doors` 新增 `clock_offset_seconds INTEGER NOT NULL DEFAULT 0`（正值＝刷卡機比主機快幾秒，範圍 ±86400）與 `last_time_sync_utc TEXT`（上次對時時刻；NULL＝未對時）；新庫建欄、舊庫 `EnsureColumn`。
+- **純函式** `HeliVMS.Storage.AccessClockAlignment`：`IsValidOffset(±86400)`、`DeviceUtc(hostUtc, offset) = hostUtc + offset`（刷卡機此刻顯示的時間）、`NormalizeDeviceUtc(deviceUtc, offset) = deviceUtc − offset`（把刷卡機回報時間換算回主機 UTC，待 D1–D4 解出記錄內的設備時間後直接套用）。
+- **倉儲** `AccessDoorRepository`：`AccessDoor` 新增尾端可選 `ClockOffsetSeconds`／`LastTimeSyncUtc`；`Update` 尾端新增可選 `int? clockOffsetSeconds = null`（省略＝保留原偏移，SQL `COALESCE`；超界丟 `ArgumentOutOfRangeException`）；新增 `SetClockOffset`、`RecordTimeSync(doorId, syncedUtc, offsetSeconds = null)`（有給偏移就同時更新、沒給沿用）、`RecordTimeSyncAll(syncedUtc)`（更新所有門的對時時刻、各自偏移保留，回筆數）。
+- **API**：
+  - `GET /api/access/doors/{id}/time` → `{ doorId, doorName, hostUtc, offsetSeconds, deviceUtc, lastTimeSyncUtc }`（門不存在 404；`deviceUtc = hostUtc + offset`）。
+  - `POST /api/access/doors/{id}/time-sync`（body 可空 `{}` 或 `{ offsetSeconds }`）→ 記 `last_time_sync_utc = now`、有給偏移就更新；偏移超界 400；寫稽核 `access.door.timesync`；回同上格式。
+  - `POST /api/access/time-sync`（無 body）→ 全體對時（所有門的對時時刻記為 now、偏移保留），回 `{ doors, hostUtc }`；寫稽核 `access.timesync.all`。
+  - `GET /api/access/time-sync` → 所有門的對時狀態一覽（同一 `hostUtc` 快照）。
+  - `AccessDoorBody` 新增 `clockOffsetSeconds`／`lastTimeSyncUtc`；`PATCH /api/access/doors/{id}` 接受可選 `clockOffsetSeconds`（超界 400）並寫進稽核明細。
+- **Web 門禁頁**：門表每列新增「對時」鈕（`data-access-door-sync` → `POST /api/access/doors/{id}/time-sync`，訊息「已對時：刷卡機時間 …（偏移 N 秒）」）；門表上方新增「全部對時」鈕（`#access-timesync-all` → `POST /api/access/time-sync`，訊息「已對 N 道門對時」）；門設定表單新增「時鐘偏移（秒）」欄位（`access-door-clock-offset`，−86400..86400，隨 `PATCH` 送出 `clockOffsetSeconds`，選取門時帶入目前值）；雙語 7 鍵（`access.clockOffset`／`clockOffsetRange`／`timeSync`／`timeSyncAll`／`timeSynced`／`timeSyncAllDone`／`timeSyncFailed`）。
+- **已知限制**：Pongee 的「寫入控制器時鐘」命令尚未解出，本節是軟體端的對齊與補償（對時記錄＋每台刷卡機的時鐘偏移；事件與判定以主機時間為準）。解出命令後把同一個 API 接上實際寫鐘即可；`NormalizeDeviceUtc` 已就位，等 D1–D4 解出刷卡記錄內的設備時間後可直接套用。
+
+### 161.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 偏移範圍 ±86400；`DeviceUtc` 加偏移、`NormalizeDeviceUtc` 減偏移且可往返 | `AccessClockAlignmentTests.偏移範圍為正負一天`、`刷卡機時間為主機時間加偏移且可正規化回來` |
+| 新門預設偏移 0 且未對時；Update 可設定偏移、省略時保留；超界被拒 | `AccessClockAlignmentTests.新門預設偏移零且未對時`、`更新門設定可設定偏移而省略時保留原值` |
+| 對時記錄時刻並可選更新偏移（不給沿用）；全體對時更新所有門且保留各自偏移 | `AccessClockAlignmentTests.對時會記錄時刻並可選擇更新偏移`、`全體對時會更新所有門的對時時刻且保留各自偏移` |
+| API：`/time` 初始值；`/time-sync` 設偏移 30 → `deviceUtc − hostUtc == 30s`、不帶偏移沿用、超界 400、未知門 404；PATCH 改偏移並回傳；全體對時與一覽 | `ApiTests.Access_DoorTimeSync_AlignsAndLists` |
+| Web 門表有「對時」鈕、全部對時鈕、偏移欄位；打對端點；送出 `clockOffsetSeconds`；七鍵雙語齊備 | `app.access.test.js`「syncs reader clocks with the host and edits clock offset」 |
+| schema 版本 v70 | `SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV70`、`AlarmEventChannelNullableTests` |
+
+突變驗證：把 `AccessClockAlignment.DeviceUtc` 改成回 `hostUtc`（忽略偏移）→ `AccessClockAlignmentTests` 1 條、`ApiTests` 1 條紅（已還原）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,687→**1,693**（+6）、`HeliVMS.Api.Tests` 420→**421**（+1）、vitest 471→**472**（+1）；.NET 合計 6,336→**6,343**。
