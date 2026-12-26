@@ -624,6 +624,28 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('deletes time groups and timezones and surfaces reference conflicts', () => {
+    expect(appSource).toMatch(/data-access-group-del="\$\{esc\(g\.id\)\}"/);
+    expect(appSource).toMatch(/data-access-zone-del="\$\{esc\(z\.id\)\}"/);
+    expect(appSource).toMatch(/async function deleteAccessGroup\(id\)/);
+    expect(appSource).toMatch(/async function deleteAccessZone\(id\)/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/time-groups\/\$\{id\}`, \{ method: 'DELETE' \}\)/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/timezones\/\$\{id\}`, \{ method: 'DELETE' \}\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-group-del\]'\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-zone-del\]'\)/);
+    expect(appSource).toMatch(/access\.groupDeleteFailed/);
+    expect(appSource).toMatch(/access\.zoneDeleteFailed/);
+    for (const key of [
+      'access.groupDeleted',
+      'access.groupDeleteFailed',
+      'access.zoneDeleted',
+      'access.zoneDeleteFailed',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

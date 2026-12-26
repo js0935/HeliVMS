@@ -2041,6 +2041,85 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_TimeGroupsAndTimezones_DeleteGuards()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var time = Service<AccessTimeRepository>();
+        var audit = Service<AuditLogRepository>();
+        var zoneId = time.AddTimezone("刪除測試時段");
+        var groupId = time.AddGroup("刪除測試群組");
+        time.AddZoneToGroup(groupId, zoneId);
+        long? deviceId = null;
+        long? doorId = null;
+        try
+        {
+            using var client = Client();
+
+            // 時段仍被群組引用 → 409；群組刪掉後時段才刪得掉（刪除寫稽核）。
+            Assert.Equal(
+                HttpStatusCode.Conflict,
+                (await client.DeleteAsync($"/api/access/timezones/{zoneId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/access/time-groups/{groupId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/access/time-groups/{groupId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/access/timezones/{zoneId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/access/timezones/{zoneId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/access/time-groups/999999")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/access/timezones/999999")).StatusCode);
+            Assert.Contains(audit.List(new AuditLogQuery { Action = "access.timegroup.delete" }), a => a.TargetId == groupId);
+            Assert.Contains(audit.List(new AuditLogQuery { Action = "access.timezone.delete" }), a => a.TargetId == zoneId);
+
+            // 群組被門的三種綁定（時段群組／不管制時段／自動開門）引用時都拒絕，解除後才刪得掉。
+            zoneId = time.AddTimezone("刪除測試時段2");
+            groupId = time.AddGroup("刪除測試群組2");
+            time.AddZoneToGroup(groupId, zoneId);
+            deviceId = devices.Add("刪除測試控制器", "127.0.0.1", 1, timeoutMs: 200);
+            doorId = doors.Add(deviceId.Value, 1, "刪除測試門");
+
+            var bindTime = await client.PatchAsJsonAsync($"/api/access/doors/{doorId}", new { name = "刪除測試門", timeGroupId = groupId });
+            Assert.Equal(HttpStatusCode.OK, bindTime.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/access/time-groups/{groupId}")).StatusCode);
+
+            var bindFree = await client.PatchAsJsonAsync($"/api/access/doors/{doorId}", new { name = "刪除測試門", freeAccessGroupId = groupId });
+            Assert.Equal(HttpStatusCode.OK, bindFree.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/access/time-groups/{groupId}")).StatusCode);
+
+            var bindAuto = await client.PatchAsJsonAsync($"/api/access/doors/{doorId}", new { name = "刪除測試門", autoOpenGroupId = groupId });
+            Assert.Equal(HttpStatusCode.OK, bindAuto.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/access/time-groups/{groupId}")).StatusCode);
+
+            var unbind = await client.PatchAsJsonAsync(
+                $"/api/access/doors/{doorId}",
+                new { name = "刪除測試門", timeGroupId = (long?)null, freeAccessGroupId = (long?)null, autoOpenGroupId = 0 });
+            Assert.Equal(HttpStatusCode.OK, unbind.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/access/time-groups/{groupId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/access/timezones/{zoneId}")).StatusCode);
+        }
+        finally
+        {
+            if (doorId is { } d)
+            {
+                doors.Delete(d);
+            }
+
+            if (deviceId is { } dev)
+            {
+                devices.Delete(dev);
+            }
+
+            if (time.ListGroups().Any(g => g.Id == groupId))
+            {
+                time.DeleteGroup(groupId);
+            }
+
+            if (time.ListTimezones().Any(z => z.Id == zoneId))
+            {
+                time.DeleteTimezone(zoneId);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();
