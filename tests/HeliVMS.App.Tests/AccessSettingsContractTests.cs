@@ -49,6 +49,12 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessAdded",
         "Settings.AccessDeleted",
         "Settings.AccessTestBusy",
+        "Settings.AccessDoorTimeGroupLabel",
+        "Settings.AccessDoorCompareCard",
+        "Settings.AccessDoorCompareTimezone",
+        "Settings.AccessDoorCompareValidity",
+        "Settings.AccessApplyDoorSettings",
+        "Settings.AccessDoorSaved",
     ];
 
     [Fact]
@@ -313,6 +319,60 @@ public sealed class AccessSettingsContractTests
         }
 
         return count;
+    }
+
+    [Fact]
+    public void 門禁頁的門設定有比對旗標與時段群組綁定()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        foreach (var name in new[]
+                 {
+                     "AccessDoorTimeGroupLabel", "AccessDoorTimeGroupCombo",
+                     "AccessDoorCompareCardCheck", "AccessDoorCompareTimezoneCheck", "AccessDoorCompareValidityCheck",
+                     "AccessApplyDoorSettingsButton",
+                 })
+        {
+            Assert.Contains($"x:Name=\"{name}\"", xaml);
+        }
+
+        Assert.Contains("Click=\"OnAccessApplyDoorSettingsClicked\"", xaml);
+        Assert.Contains("SelectionChanged=\"OnAccessDoorSelectionChanged\"", xaml);
+
+        // 時段群組下拉第一項是「不綁定」（Id 0），其餘為時段群組。
+        Assert.Contains("AccessDoorTimeGroupCombo.ItemsSource = timeGroupChoices", code);
+        Assert.Contains("Settings.AccessDoorFreeAccessNone", code);
+
+        // 儲存時保留門的其他欄位，只改比對旗標與時段群組綁定，並寫稽核、重載、通知宿主。
+        var apply = SourceContract.BodyOf(code, "OnAccessApplyDoorSettingsClicked");
+        Assert.False(string.IsNullOrEmpty(apply));
+        Assert.Contains("_accessDoors.Update(", apply);
+        Assert.Contains("door.Address", apply);
+        Assert.Contains("door.Name", apply);
+        Assert.Contains("door.DefaultDirection", apply);
+        Assert.Contains("door.Enabled", apply);
+        Assert.Contains("door.FreeAccessGroupId", apply);
+        Assert.Contains("AccessDoorCompareCardCheck.IsChecked == true", apply);
+        Assert.Contains("AccessDoorCompareTimezoneCheck.IsChecked == true", apply);
+        Assert.Contains("AccessDoorCompareValidityCheck.IsChecked == true", apply);
+        Assert.Contains("\"access.door.settings\"", apply);
+        Assert.Contains("ReloadAccessPage()", apply);
+        Assert.Contains("AccessHost?.RefreshAndStart()", apply);
+
+        // 選取一列門時把現值帶進控制項。
+        var select = SourceContract.BodyOf(code, "OnAccessDoorSelectionChanged");
+        Assert.False(string.IsNullOrEmpty(select));
+        Assert.Contains("door.CompareCard", select);
+        Assert.Contains("door.CompareTimezone", select);
+        Assert.Contains("door.CompareValidity", select);
+        Assert.Contains("door.TimeGroupId", select);
+
+        // 三語標籤與按鈕文字在本地化流程裡有設定。
+        Assert.Contains("Settings.AccessDoorCompareCard", code);
+        Assert.Contains("Settings.AccessDoorCompareTimezone", code);
+        Assert.Contains("Settings.AccessDoorCompareValidity", code);
+        Assert.Contains("Settings.AccessApplyDoorSettings", code);
     }
 
     [Fact]
