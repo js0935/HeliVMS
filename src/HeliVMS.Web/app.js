@@ -2266,8 +2266,10 @@ function wire() {
     fire(refreshAccessAudit());
   });
   $('access-groups').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-access-group-edit]');
-    if (btn) selectAccessGroup(Number(btn.dataset.accessGroupEdit));
+    const edit = e.target.closest('[data-access-group-edit]');
+    if (edit) selectAccessGroup(Number(edit.dataset.accessGroupEdit));
+    const del = e.target.closest('[data-access-group-del]');
+    if (del) fire(deleteAccessGroup(Number(del.dataset.accessGroupDel)));
   });
   $('access-group-zone-form').addEventListener('submit', addZoneToGroup);
   $('access-group-zones').addEventListener('click', (e) => {
@@ -2292,8 +2294,10 @@ function wire() {
     fire(refreshAccessZones());
   });
   $('access-zones').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-access-zone-edit]');
-    if (btn) selectAccessZone(Number(btn.dataset.accessZoneEdit));
+    const edit = e.target.closest('[data-access-zone-edit]');
+    if (edit) selectAccessZone(Number(edit.dataset.accessZoneEdit));
+    const del = e.target.closest('[data-access-zone-del]');
+    if (del) fire(deleteAccessZone(Number(del.dataset.accessZoneDel)));
   });
   $('access-segment-form').addEventListener('submit', addAccessSegment);
   $('access-segment-clear').addEventListener('click', () => {
@@ -2629,7 +2633,7 @@ function renderAccessGroups() {
   $('access-groups').querySelector('tbody').innerHTML = accessGroups
     .map((g) => {
       const zones = (g.zones ?? []).map((id) => accessZoneName(id)).join(', ');
-      return `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(g.windows)}</td><td>${esc(zones || '—')}</td><td><button type="button" data-access-group-edit="${esc(g.id)}">${tx('access.zoneSelect')}</button></td></tr>`;
+      return `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(g.windows)}</td><td>${esc(zones || '—')}</td><td><button type="button" data-access-group-edit="${esc(g.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-group-del="${esc(g.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   renderAccessGroupZones();
@@ -2649,6 +2653,26 @@ function renderAccessGroupZones() {
       .map((z) => `<option value="${esc(z.id)}">${esc(z.name)}</option>`)
       .join('');
   }
+}
+
+/** 刪除時段群組（§170）：仍被門引用時 API 回 409，訊息照後端顯示（請先解除綁定）。 */
+async function deleteAccessGroup(id) {
+  const msg = $('access-group-msg');
+  const resp = await apiRaw(`/api/access/time-groups/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.groupDeleteFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  if (accessGroupId === id) {
+    accessGroupId = null;
+  }
+  await refreshAccessGroups();
+  msg.textContent = t('access.groupDeleted');
 }
 
 async function refreshAccessGroups() {
@@ -3940,7 +3964,7 @@ function accessDayLabels(mask) {
 
 function renderAccessZones() {
   $('access-zones').querySelector('tbody').innerHTML = accessZones
-    .map((z) => `<tr><td>${esc(z.id)}</td><td>${esc(z.name)}</td><td>${esc((z.segments ?? []).length)}</td><td><button type="button" data-access-zone-edit="${esc(z.id)}">${tx('access.zoneSelect')}</button></td></tr>`)
+    .map((z) => `<tr><td>${esc(z.id)}</td><td>${esc(z.name)}</td><td>${esc((z.segments ?? []).length)}</td><td><button type="button" data-access-zone-edit="${esc(z.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-zone-del="${esc(z.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   renderAccessSegments();
 }
@@ -3949,6 +3973,27 @@ function renderAccessSegments() {
   $('access-segments').querySelector('tbody').innerHTML = accessSegments
     .map((seg, index) => `<tr><td>${esc(accessDayLabels(seg.daysMask))}</td><td>${esc(formatAccessMinutes(seg.startMinute))}</td><td>${esc(formatAccessMinutes(seg.endMinute))}</td><td><button type="button" data-access-segment-del="${esc(index)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
+}
+
+/** 刪除時段（§170）：仍被時段群組引用時 API 回 409，訊息照後端顯示（請先從群組移除）。 */
+async function deleteAccessZone(id) {
+  const msg = $('access-zone-msg');
+  const resp = await apiRaw(`/api/access/timezones/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.zoneDeleteFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  if (accessZoneId === id) {
+    accessZoneId = null;
+    accessSegments = [];
+  }
+  await refreshAccessZones();
+  msg.textContent = t('access.zoneDeleted');
 }
 
 async function refreshAccessZones() {
