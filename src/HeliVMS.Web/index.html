@@ -277,6 +277,29 @@
         <tbody></tbody>
       </table>
 
+      <h3 data-i18n="access.deviceEditTitle">編輯控制器</h3>
+      <form id="access-device-edit-form" class="row-form">
+        <span id="access-device-current" class="muted"></span>
+        <label class="field"><span data-i18n="access.deviceName">控制器名稱</span>
+          <input id="access-device-edit-name" aria-label="Controller name" data-i18n-attr="aria-label:access.deviceName" />
+        </label>
+        <label class="field"><span data-i18n="access.deviceHost">IP</span>
+          <input id="access-device-edit-host" aria-label="Host" data-i18n-attr="aria-label:access.deviceHost" />
+        </label>
+        <label class="field"><span data-i18n="access.devicePort">埠</span>
+          <input id="access-device-edit-port" type="number" min="1" max="65535" step="1" aria-label="Port" data-i18n-attr="aria-label:access.devicePort" />
+        </label>
+        <label class="field"><span data-i18n="access.devicePoll">輪詢 (ms)</span>
+          <input id="access-device-edit-poll" type="number" min="1" step="1" aria-label="Poll ms" data-i18n-attr="aria-label:access.devicePoll" />
+        </label>
+        <label class="field"><span data-i18n="access.deviceTimeout">逾時 (ms)</span>
+          <input id="access-device-edit-timeout" type="number" min="1" step="1" aria-label="Timeout ms" data-i18n-attr="aria-label:access.deviceTimeout" />
+        </label>
+        <label><input type="checkbox" id="access-device-edit-enabled" /> <span data-i18n="access.deviceEnabled">啟用</span></label>
+        <button type="submit" data-i18n="access.saveDevice">儲存控制器</button>
+        <span id="access-device-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h2 data-i18n="access.doorsTitle">門</h2>
       <form id="access-door-new-form" class="row-form">
         <label class="field"><span data-i18n="access.controller">控制器</span>

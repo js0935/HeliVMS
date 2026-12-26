@@ -2146,9 +2146,12 @@ function wire() {
   $('access-door-form').addEventListener('submit', saveAccessDoorSettings);
   $('access-device-form').addEventListener('submit', addAccessDevice);
   $('access-devices').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-access-device-del]');
-    if (btn) void deleteAccessDevice(Number(btn.dataset.accessDeviceDel));
+    const del = e.target.closest('[data-access-device-del]');
+    if (del) void deleteAccessDevice(Number(del.dataset.accessDeviceDel));
+    const edit = e.target.closest('[data-access-device-edit]');
+    if (edit) selectAccessDevice(Number(edit.dataset.accessDeviceEdit));
   });
+  $('access-device-edit-form').addEventListener('submit', saveAccessDevice);
   $('access-door-new-form').addEventListener('submit', addAccessDoor);
   $('access-doors').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-door-del]');
@@ -2578,6 +2581,7 @@ async function addAccessGroup(event) {
 }
 
 let accessDevices = [];
+let accessDeviceId = null;
 
 function accessDeviceName(id) {
   const device = accessDevices.find((d) => d.id === id);
@@ -2586,9 +2590,63 @@ function accessDeviceName(id) {
 
 function renderAccessDevices() {
   $('access-devices').querySelector('tbody').innerHTML = accessDevices
-    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td><button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
+    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td><button type="button" data-access-device-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   fillAccessDoorNewDeviceSelect();
+}
+
+function selectAccessDevice(id) {
+  const device = accessDevices.find((d) => d.id === id);
+  if (!device) {
+    return;
+  }
+  accessDeviceId = id;
+  $('access-device-edit-name').value = device.name ?? '';
+  $('access-device-edit-host').value = device.host ?? '';
+  $('access-device-edit-port').value = String(device.port ?? 4001);
+  $('access-device-edit-poll').value = String(device.pollMs ?? 500);
+  $('access-device-edit-timeout').value = String(device.timeoutMs ?? 2000);
+  $('access-device-edit-enabled').checked = !!device.enabled;
+  $('access-device-current').textContent = `${device.name} (#${device.id})`;
+  $('access-device-edit-msg').textContent = device.name;
+}
+
+async function saveAccessDevice(event) {
+  event.preventDefault();
+  const msg = $('access-device-edit-msg');
+  if (accessDeviceId === null) {
+    msg.textContent = t('access.deviceNeedSelect');
+    return;
+  }
+  const name = $('access-device-edit-name').value.trim();
+  const host = $('access-device-edit-host').value.trim();
+  if (!name || !host) {
+    msg.textContent = t('access.deviceNeedName');
+    return;
+  }
+  const body = {
+    name,
+    host,
+    port: Number($('access-device-edit-port').value) || 4001,
+    pollMs: Number($('access-device-edit-poll').value) || 500,
+    timeoutMs: Number($('access-device-edit-timeout').value) || 2000,
+    enabled: $('access-device-edit-enabled').checked,
+  };
+  const resp = await apiRaw(`/api/access/devices/${accessDeviceId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.deviceFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessDevices();
+  msg.textContent = t('access.deviceSaved');
 }
 
 async function refreshAccessDevices() {

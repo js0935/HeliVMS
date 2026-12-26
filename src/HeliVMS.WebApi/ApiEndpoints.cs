@@ -91,6 +91,15 @@ public static class ApiEndpoints
         int TimeoutMs = 2000,
         bool Enabled = true);
 
+    /// <summary>更新控制器設定（§120）；未給（null）的欄位沿用原值。</summary>
+    public sealed record AccessDeviceUpdateRequest(
+        string? Name = null,
+        string? Host = null,
+        int? Port = null,
+        int? PollMs = null,
+        int? TimeoutMs = null,
+        bool? Enabled = null);
+
     /// <summary>新增門（§118）。</summary>
     public sealed record AccessDoorCreateRequest(
         long DeviceId,
@@ -1110,6 +1119,32 @@ public sealed record RecordingCapacityDrive(
                     body.Enabled);
                 audit.Record(ActorOf(context), "access.device.create", AuditCategories.Access, "access_device", id, $"{body.Name}@{body.Host}:{body.Port}");
                 return Results.Created($"/api/access/devices/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/devices/{id:long}", static (long id, AccessDeviceUpdateRequest body, AccessDeviceRepository devices, AuditLogRepository audit, HttpContext context) =>
+        {
+            var device = devices.Get(id);
+            if (device is null)
+            {
+                return Results.NotFound(new { error = "找不到控制器" });
+            }
+
+            var name = body.Name ?? device.Name;
+            var host = body.Host ?? device.Host;
+            var port = body.Port ?? device.Port;
+            var pollMs = body.PollMs ?? device.PollMs;
+            var timeoutMs = body.TimeoutMs ?? device.TimeoutMs;
+            var enabled = body.Enabled ?? device.Enabled;
+            try
+            {
+                devices.Update(id, name, host, port, device.Protocol, pollMs, timeoutMs, enabled);
+                audit.Record(ActorOf(context), "access.device.update", AuditCategories.Access, "access_device", id, $"{name}@{host}:{port} poll={pollMs} timeout={timeoutMs} enabled={enabled}");
+                return Results.Ok(new AccessDeviceBody(id, name, device.Protocol, host, port, pollMs, timeoutMs, enabled));
             }
             catch (ArgumentException ex)
             {
