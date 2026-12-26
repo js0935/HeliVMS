@@ -26,11 +26,11 @@ public class AuditLogRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void SchemaVersion_IsV72()
+    public void SchemaVersion_IsV73()
     {
         var version = _store.Query<int>(
             "PRAGMA user_version;", r => r.Read() ? r.GetInt32(0) : -1);
-        Assert.Equal(72, version);
+        Assert.Equal(73, version);
     }
 
     [Fact]

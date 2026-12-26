@@ -2277,6 +2277,90 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_EvaluateAntiPassbackAndRepeatCard()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var cards = Service<AccessCardRepository>();
+        var deviceId = devices.Add("進出狀態控制器", "127.0.0.1", 1, timeoutMs: 200);
+        var door1 = doors.Add(deviceId, 1, "入口門");
+        var door2 = doors.Add(deviceId, 2, "出口門");
+        var cardId = cards.Add("CARD-AP-1", "測試卡");
+        var repeatCardId = cards.Add("CARD-RP-1", "重複卡");
+        var t0 = new DateTime(2026, 12, 27, 14, 0, 0, DateTimeKind.Utc);
+        using var client = Client();
+        try
+        {
+            // 單門一進一出（先不開重複讀卡）。
+            var patched = await ReadAsync<ApiEndpoints.AccessDoorBody>(
+                await client.PatchAsJsonAsync($"/api/access/doors/{door1}", new { name = "入口門", compareCard = true, antiPassbackMode = "single", repeatCardSeconds = 0 }));
+            Assert.Equal("single", patched.AntiPassbackMode);
+            Assert.Equal(0, patched.RepeatCardSeconds);
+
+            async Task<ApiEndpoints.AccessEvaluateResponse> Eval(long doorId, string cardNo, DateTime atUtc, string? direction, bool record)
+            {
+                var resp = await client.PostAsJsonAsync(
+                    "/api/access/evaluate",
+                    new { doorId, cardNo, atUtc, direction, record });
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                return await ReadAsync<ApiEndpoints.AccessEvaluateResponse>(resp);
+            }
+
+            var first = await Eval(door1, "CARD-AP-1", t0, "In", true);
+            Assert.True(first.Granted);
+            Assert.True(first.Recorded);
+            Assert.Equal("ok", first.ReasonCode);
+
+            var sameDirection = await Eval(door1, "CARD-AP-1", t0.AddSeconds(5), "In", false);
+            Assert.False(sameDirection.Granted);
+            Assert.Equal("anti-passback", sameDirection.ReasonCode);
+            Assert.False(sameDirection.Recorded);
+
+            var outMove = await Eval(door1, "CARD-AP-1", t0.AddSeconds(10), "Out", true);
+            Assert.True(outMove.Granted);
+            Assert.True(outMove.Recorded);
+
+            Assert.Equal("anti-passback", (await Eval(door1, "CARD-AP-1", t0.AddSeconds(15), "Out", false)).ReasonCode);
+
+            // 多門一進一出：另一道門也看同一張卡的最近方向（目前是 Out）→ 再 Out 被擋。
+            await client.PatchAsJsonAsync($"/api/access/doors/{door2}", new { name = "出口門", compareCard = true, antiPassbackMode = "multi" });
+            Assert.Equal("anti-passback", (await Eval(door2, "CARD-AP-1", t0.AddSeconds(20), "Out", false)).ReasonCode);
+            Assert.True((await Eval(door2, "CARD-AP-1", t0.AddSeconds(25), "In", true)).Granted);
+
+            // 重複讀卡：關掉一進一出、開 30 秒間隔 → 間隔內重刷被擋、超過放行。
+            await client.PatchAsJsonAsync($"/api/access/doors/{door1}", new { name = "入口門", compareCard = true, antiPassbackMode = "off", repeatCardSeconds = 30 });
+            var t1 = t0.AddMinutes(10);
+            Assert.True((await Eval(door1, "CARD-RP-1", t1, "In", true)).Recorded);
+            var repeat = await Eval(door1, "CARD-RP-1", t1.AddSeconds(5), "In", false);
+            Assert.False(repeat.Granted);
+            Assert.Equal("repeat-card", repeat.ReasonCode);
+            Assert.True((await Eval(door1, "CARD-RP-1", t1.AddSeconds(31), "In", false)).Granted);
+
+            // 驗證：模式與間隔超界 → 400。
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PatchAsJsonAsync($"/api/access/doors/{door1}", new { name = "入口門", antiPassbackMode = "bogus" })).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PatchAsJsonAsync($"/api/access/doors/{door1}", new { name = "入口門", repeatCardSeconds = 601 })).StatusCode);
+
+            // 門清單帶回兩個欄位。
+            var listed = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors") ?? [];
+            var row = listed.Single(d => d.Id == door2);
+            Assert.Equal("multi", row.AntiPassbackMode);
+            Assert.Equal(0, row.RepeatCardSeconds);
+        }
+        finally
+        {
+            doors.Delete(door1);
+            doors.Delete(door2);
+            cards.Delete(cardId);
+            cards.Delete(repeatCardId);
+            devices.Delete(deviceId);
+        }
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();

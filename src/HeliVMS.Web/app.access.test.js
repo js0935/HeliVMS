@@ -689,6 +689,32 @@ describe('access control panel (§104)', () => {
     expect(matches).toBe(2);
   });
 
+  it('wires anti-passback and repeat-card settings into door settings and evaluation', () => {
+    expect(indexSource).toMatch(/id="access-door-anti-passback"/);
+    expect(indexSource).toMatch(/id="access-door-repeat-card"[^>]*min="0"[^>]*max="600"/);
+    expect(indexSource).toMatch(/id="access-eval-direction"/);
+    expect(indexSource).toMatch(/id="access-eval-record"/);
+    expect(appSource).toMatch(/antiPassbackMode,\s*repeatCardSeconds,/);
+    expect(appSource).toMatch(/direction: direction \|\| null, record/);
+    expect(appSource).toMatch(/access\.antiPassbackMulti/);
+    expect(appSource).toMatch(/access\.repeatCardRange/);
+    for (const key of [
+      'access.antiPassback',
+      'access.antiPassbackOff',
+      'access.antiPassbackSingle',
+      'access.antiPassbackMulti',
+      'access.repeatCard',
+      'access.repeatCardRange',
+      'access.evalDirection',
+      'access.evalDirectionNone',
+      'access.evalRecord',
+      'access.evalRecorded',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
