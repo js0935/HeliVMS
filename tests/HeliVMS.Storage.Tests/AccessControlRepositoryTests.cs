@@ -49,6 +49,27 @@ public class AccessControlRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void 門的開門時間預設五秒可以設定與更新且超界被拒絕()
+    {
+        // §146：每道門一個「開門時間（秒）」，預設 5 秒、範圍 1–600。
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        var defaultId = _doors.Add(deviceId, 1, "預設門");
+        Assert.Equal(AccessDoorRepository.DefaultOpenSeconds, _doors.Get(defaultId)!.OpenSeconds);
+
+        var customId = _doors.Add(deviceId, 2, "自訂門", openSeconds: 30);
+        Assert.Equal(30, _doors.Get(customId)!.OpenSeconds);
+        Assert.Equal(30, _doors.List().Single(d => d.Id == customId).OpenSeconds);
+        Assert.Equal(30, _doors.ListByDevice(deviceId).Single(d => d.Id == customId).OpenSeconds);
+
+        _doors.Update(customId, 2, "自訂門", "In", true, openSeconds: 15);
+        Assert.Equal(15, _doors.Get(customId)!.OpenSeconds);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => _doors.Add(deviceId, 3, "零秒門", openSeconds: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _doors.Add(deviceId, 4, "超界門", openSeconds: 601));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _doors.Update(customId, 2, "自訂門", "In", true, openSeconds: 601));
+    }
+
+    [Fact]
     public void 同一個控制器的同位址門不能重複新增()
     {
         var deviceId = _devices.Add("一樓門禁", "192.168.1.50");

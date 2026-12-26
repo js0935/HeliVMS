@@ -300,6 +300,21 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('shows and edits the door open time in seconds', () => {
+    expect(appSource).toMatch(/<td>\$\{esc\(d\.openSeconds\)\}<\/td>/);
+    expect(indexSource).toMatch(/id="access-door-edit-open-seconds"/);
+    expect(appSource).toMatch(/\$\('access-door-edit-open-seconds'\)\.value = String\(door\.openSeconds \?\? 5\)/);
+    expect(appSource).toMatch(/openSeconds,/);
+    expect(appSource).toMatch(/access\.openSecondsRange/);
+  });
+
+  it('ships both locales for the open time keys', () => {
+    for (const key of ['access.openSeconds', 'access.openSecondsRange']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

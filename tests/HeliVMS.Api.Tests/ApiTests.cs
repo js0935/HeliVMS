@@ -1256,6 +1256,51 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorOpenSeconds_DefaultsAndPatches()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("七樓門禁", "192.168.1.92");
+        var doorId = doors.Add(deviceId, 1, "測試門");
+        using var client = Client();
+
+        var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        Assert.Equal(5, list!.Single(d => d.Id == doorId).OpenSeconds);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(deviceId, 2, "三十秒門", "In", true, 30));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var newId = (await created.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var afterCreate = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        Assert.Equal(30, afterCreate!.Single(d => d.Id == newId).OpenSeconds);
+
+        var patched = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{newId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(OpenSeconds: 12));
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        Assert.Equal(12, (await ReadAsync<ApiEndpoints.AccessDoorBody>(patched)).OpenSeconds);
+
+        // 未給 openSeconds 時沿用原值。
+        var kept = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{newId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(Name: "三十秒門改"));
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.Equal(12, (await ReadAsync<ApiEndpoints.AccessDoorBody>(kept)).OpenSeconds);
+
+        var zero = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{newId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(OpenSeconds: 0));
+        Assert.Equal(HttpStatusCode.BadRequest, zero.StatusCode);
+
+        var tooBig = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(deviceId, 3, "超界門", "In", true, 601));
+        Assert.Equal(HttpStatusCode.BadRequest, tooBig.StatusCode);
+    }
+
+    [Fact]
     public async Task Access_DeviceUpdate_PatchesAndValidates()
     {
         using var client = Client();

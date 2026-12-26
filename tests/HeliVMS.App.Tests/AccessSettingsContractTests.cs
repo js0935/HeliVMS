@@ -55,6 +55,7 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessDoorCompareValidity",
         "Settings.AccessApplyDoorSettings",
         "Settings.AccessDoorSaved",
+        "Settings.AccessDoorOpenSecondsLabel",
     ];
 
     [Fact]
@@ -240,6 +241,7 @@ public sealed class AccessSettingsContractTests
                      "AccessDeviceList", "AccessDeviceNameBox", "AccessDeviceHostBox", "AccessDevicePortBox",
                      "AccessAddDeviceButton", "AccessDeleteDeviceButton",
                      "AccessDoorList", "AccessDoorDeviceCombo", "AccessDoorAddressBox", "AccessDoorNameBox",
+                     "AccessDoorOpenSecondsLabel", "AccessDoorOpenSecondsBox",
                      "AccessDoorDirectionCombo", "AccessDoorFreeAccessCombo", "AccessAddDoorButton", "AccessDeleteDoorButton",
                      "AccessTestDoorCombo", "AccessTestOpenButton", "AccessStatusText",
                      "AccessCardList", "AccessCardNoBox", "AccessCardNameBox", "AccessCardFromBox", "AccessCardToBox",
@@ -367,6 +369,11 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("door.CompareTimezone", select);
         Assert.Contains("door.CompareValidity", select);
         Assert.Contains("door.TimeGroupId", select);
+
+        // 開門時間（§146）：選取帶入、新增與套用都讀同一個輸入框，超界回 AccessInvalid。
+        Assert.Contains("AccessDoorOpenSecondsBox.Text = door.OpenSeconds.ToString", select);
+        Assert.Contains("openSeconds: openSeconds", code);
+        Assert.Contains("openSeconds);", apply);
 
         // 三語標籤與按鈕文字在本地化流程裡有設定。
         Assert.Contains("Settings.AccessDoorCompareCard", code);
