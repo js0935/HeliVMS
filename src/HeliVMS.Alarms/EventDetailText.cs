@@ -89,6 +89,77 @@ public static class EventDetailText
             return I18n.Get(lang, "EventCenter.DetailOfflineLost");
         }
 
+        // 門禁心跳（§155）：kind=device|door;id=N;name=…;state=offline|online[;error=…]
+        var accessHeartbeat = Regex.Match(
+            detail,
+            @"^kind=(?<k>device|door);id=(?<id>\d+);name=(?<n>.*?);state=(?<st>offline|online)(?:;error=(?<err>.*))?$");
+        if (accessHeartbeat.Success)
+        {
+            var kindLabel = I18n.Get(lang, accessHeartbeat.Groups["k"].Value == "device" ? "EventCenter.AccessKindDevice" : "EventCenter.AccessKindDoor");
+            var stateLabel = I18n.Get(lang, accessHeartbeat.Groups["st"].Value == "online" ? "EventCenter.AccessStateOnline" : "EventCenter.AccessStateOffline");
+            var err = accessHeartbeat.Groups["err"].Success ? accessHeartbeat.Groups["err"].Value : string.Empty;
+            return Build(
+                lang,
+                "EventCenter.DetailAccessHeartbeat",
+                kindLabel,
+                accessHeartbeat.Groups["id"].Value,
+                accessHeartbeat.Groups["n"].Value,
+                stateLabel,
+                err.Length == 0 ? string.Empty : $" ({err})");
+        }
+
+        // 刷卡被拒（§172）：kind=denied;doorId=N;cardId=…;direction=In|Out;reason=…
+        var accessDenied = Regex.Match(
+            detail,
+            @"^kind=denied;doorId=(?<d>\d+);cardId=(?<c>.*?);direction=(?<dir>.*?);reason=(?<r>.*)$");
+        if (accessDenied.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailAccessDenied",
+                accessDenied.Groups["d"].Value,
+                accessDenied.Groups["c"].Value,
+                accessDenied.Groups["dir"].Value,
+                accessDenied.Groups["r"].Value);
+        }
+
+        // 緊急全開（§167）：kind=emergency;releaseId=N;scope=all|group;group=…;doors=N;opened=M;failed=K;source=…
+        var emergencyRelease = Regex.Match(
+            detail,
+            @"^kind=emergency;releaseId=(?<id>\d+);scope=(?<s>all|group);group=(?<g>.*?);doors=(?<n>\d+);opened=(?<o>\d+);failed=(?<f>\d+);source=(?<src>.*)$");
+        if (emergencyRelease.Success)
+        {
+            var scopeLabel = I18n.Get(lang, emergencyRelease.Groups["s"].Value == "group" ? "EventCenter.AccessScopeGroup" : "EventCenter.AccessScopeAll");
+            return Build(
+                lang,
+                "EventCenter.DetailEmergencyRelease",
+                emergencyRelease.Groups["id"].Value,
+                scopeLabel,
+                emergencyRelease.Groups["g"].Value,
+                emergencyRelease.Groups["n"].Value,
+                emergencyRelease.Groups["o"].Value,
+                emergencyRelease.Groups["f"].Value,
+                emergencyRelease.Groups["src"].Value);
+        }
+
+        // 緊急全開解除（§167）：kind=emergency;released=N;source=…
+        var emergencyClear = Regex.Match(detail, @"^kind=emergency;released=(?<n>\d+);source=(?<src>.*)$");
+        if (emergencyClear.Success)
+        {
+            return Build(lang, "EventCenter.DetailEmergencyClear", emergencyClear.Groups["n"].Value, emergencyClear.Groups["src"].Value);
+        }
+
+        // 卡片到期（§165）：kind=card;id=N;cardNo=…;name=…;state=expiring|expired;validTo=…;days=N;warnDays=N
+        var cardExpiry = Regex.Match(
+            detail,
+            @"^kind=card;id=(?<id>\d+);cardNo=(?<c>.*?);name=(?<n>.*?);state=(?<st>expiring|expired);validTo=(?<v>.*?);days=(?<d>-?\d+);warnDays=(?<w>\d+)$");
+        if (cardExpiry.Success)
+        {
+            return cardExpiry.Groups["st"].Value == "expired"
+                ? Build(lang, "EventCenter.DetailCardExpired", cardExpiry.Groups["c"].Value, cardExpiry.Groups["n"].Value, cardExpiry.Groups["v"].Value)
+                : Build(lang, "EventCenter.DetailCardExpiring", cardExpiry.Groups["c"].Value, cardExpiry.Groups["n"].Value, cardExpiry.Groups["v"].Value, cardExpiry.Groups["d"].Value);
+        }
+
         var offlineDur = Regex.Match(detail, @"^offline_duration=(?<d>\d{2}:\d{2}:\d{2})$");
         if (offlineDur.Success)
         {
