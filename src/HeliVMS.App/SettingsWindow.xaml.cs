@@ -168,6 +168,7 @@ public partial class SettingsWindow : Window
     private readonly AuditLogRepository _accessAudit;
     private readonly AccessDoorLinkRepository _accessLinks;
     private readonly AccessHeartbeatRepository _accessHeartbeats;
+    private readonly AccessInterlockRepository _accessInterlock;
     private bool _suppressAccessParser;
 
     /// <summary>
@@ -294,6 +295,7 @@ public partial class SettingsWindow : Window
         _accessAudit = new AuditLogRepository(store);
         _accessLinks = new AccessDoorLinkRepository(store);
         _accessHeartbeats = new AccessHeartbeatRepository(store);
+        _accessInterlock = new AccessInterlockRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -601,6 +603,17 @@ public partial class SettingsWindow : Window
         AccessLinkModeLabel.Text = Localizer.T("Settings.AccessColLinkMode");
         AccessAddLinkButton.Content = Localizer.T("Settings.AccessAddLink");
         AccessDeleteLinkButton.Content = Localizer.T("Settings.AccessDeleteLink");
+        AccessSubInterlockButton.Content = Localizer.T("Settings.AccessSubInterlock");
+        AccessInterlockHeading.Text = Localizer.T("Settings.AccessInterlockHeading");
+        AccessColInterlockName.Header = Localizer.T("Settings.AccessColInterlockName");
+        AccessColInterlockMembers.Header = Localizer.T("Settings.AccessColInterlockMembers");
+        AccessInterlockNameLabel.Text = Localizer.T("Settings.AccessInterlockNameLabel");
+        AccessAddInterlockButton.Content = Localizer.T("Settings.AccessAddInterlock");
+        AccessDeleteInterlockButton.Content = Localizer.T("Settings.AccessDeleteInterlock");
+        AccessInterlockGroupLabel.Text = Localizer.T("Settings.AccessInterlockGroupLabel");
+        AccessInterlockDoorLabel.Text = Localizer.T("Settings.AccessInterlockDoorLabel");
+        AccessAddInterlockDoorButton.Content = Localizer.T("Settings.AccessAddInterlockDoor");
+        AccessRemoveInterlockDoorButton.Content = Localizer.T("Settings.AccessRemoveInterlockDoor");
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2715,6 +2728,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessLinkRow(long Id, string Source, string Target, string Mode);
 
+    private sealed record AccessInterlockRow(long Id, string Name, string Members);
+
     /// <summary>
     /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
     /// 切頁就重讀清單——在別頁改完設定回來看到的必須是現在的狀態。
@@ -2728,6 +2743,7 @@ public partial class SettingsWindow : Window
         AccessTimePanel.Visibility = page == 4 ? Visibility.Visible : Visibility.Collapsed;
         AccessHolidayPanel.Visibility = page == 5 ? Visibility.Visible : Visibility.Collapsed;
         AccessLinkPanel.Visibility = page == 6 ? Visibility.Visible : Visibility.Collapsed;
+        AccessInterlockPanel.Visibility = page == 7 ? Visibility.Visible : Visibility.Collapsed;
 
         var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
         var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
@@ -2738,6 +2754,7 @@ public partial class SettingsWindow : Window
         AccessSubTimeButton.Background = page == 4 ? active : idle;
         AccessSubHolidayButton.Background = page == 5 ? active : idle;
         AccessSubLinkButton.Background = page == 6 ? active : idle;
+        AccessSubInterlockButton.Background = page == 7 ? active : idle;
 
         ReloadAccessPage();
     }
@@ -2806,6 +2823,7 @@ public partial class SettingsWindow : Window
         ReloadAccessTimePage();
         ReloadAccessHolidayPage();
         ReloadAccessLinkPage();
+        ReloadAccessInterlockPage();
     }
 
     private void ReloadAccessLinkPage()
@@ -2871,6 +2889,122 @@ public partial class SettingsWindow : Window
             _accessAudit.Record(null, "access.doorlink.delete", AuditCategories.Access, "access_door_link", row.Id);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
             ReloadAccessLinkPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void ReloadAccessInterlockPage()
+    {
+        var doors = new List<AccessChoice>();
+        foreach (var device in _accessDevices.List())
+        {
+            foreach (var door in _accessDoors.ListByDevice(device.Id))
+            {
+                doors.Add(new AccessChoice(door.Id, $"{device.Name} / {door.Address:00} {door.Name}"));
+            }
+        }
+
+        var groups = _accessInterlock.ListGroups();
+        AccessInterlockGroupCombo.ItemsSource = groups
+            .Select(g => new AccessChoice(g.Id, g.Name))
+            .ToList();
+        AccessInterlockGroupCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessInterlockGroupCombo.SelectedValuePath = nameof(AccessChoice.Id);
+        AccessInterlockDoorCombo.ItemsSource = doors;
+        AccessInterlockDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessInterlockDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
+
+        var byId = doors.ToDictionary(d => d.Id, d => d.Label);
+        AccessInterlockList.ItemsSource = groups
+            .Select(g => new AccessInterlockRow(
+                g.Id,
+                g.Name,
+                string.Join(", ", _accessInterlock.ListDoorIds(g.Id)
+                    .Select(id => byId.TryGetValue(id, out var label) ? label : $"#{id}"))))
+            .ToList();
+    }
+
+    private void OnAccessAddInterlockClicked(object sender, RoutedEventArgs e)
+    {
+        var name = AccessInterlockNameBox.Text.Trim();
+        if (name.Length == 0)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            var id = _accessInterlock.AddGroup(name);
+            _accessAudit.Record(null, "access.interlock.create", AuditCategories.Access, "access_interlock_group", id, name);
+            AccessInterlockNameBox.Text = string.Empty;
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            ReloadAccessInterlockPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDeleteInterlockClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessInterlockList.SelectedItem is not AccessInterlockRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            _accessInterlock.DeleteGroup(row.Id);
+            _accessAudit.Record(null, "access.interlock.delete", AuditCategories.Access, "access_interlock_group", row.Id);
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessInterlockPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessAddInterlockDoorClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessInterlockGroupCombo.SelectedValue is not long groupId || AccessInterlockDoorCombo.SelectedValue is not long doorId)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            _accessInterlock.AddDoor(groupId, doorId);
+            _accessAudit.Record(null, "access.interlock.adddoor", AuditCategories.Access, "access_interlock_group", groupId, $"door={doorId}");
+            AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
+            ReloadAccessInterlockPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessRemoveInterlockDoorClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessInterlockGroupCombo.SelectedValue is not long groupId || AccessInterlockDoorCombo.SelectedValue is not long doorId)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        try
+        {
+            _accessInterlock.RemoveDoor(groupId, doorId);
+            _accessAudit.Record(null, "access.interlock.removedoor", AuditCategories.Access, "access_interlock_group", groupId, $"door={doorId}");
+            AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessInterlockPage();
         }
         catch (Exception ex)
         {

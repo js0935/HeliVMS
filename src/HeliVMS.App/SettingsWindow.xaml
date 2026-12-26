@@ -2204,6 +2204,9 @@
                     <Button x:Name="AccessSubLinkButton" AutomationProperties.AutomationId="AccessSubLinkButton"
                             Content="" Tag="6" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
                             Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubInterlockButton" AutomationProperties.AutomationId="AccessSubInterlockButton"
+                            Content="" Tag="7" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessDevicePanel">
@@ -2492,6 +2495,47 @@
                                         Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessDeleteLinkButton" AutomationProperties.AutomationId="AccessDeleteLinkButton"
                                         Content="" Click="OnAccessDeleteLinkClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessInterlockPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessInterlockHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessInterlockList" AutomationProperties.AutomationId="AccessInterlockList"
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColInterlockName" Header="" Width="180" DisplayMemberBinding="{Binding Name}"/>
+                                        <GridViewColumn x:Name="AccessColInterlockMembers" Header="" Width="420" DisplayMemberBinding="{Binding Members}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessInterlockNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessInterlockNameBox" AutomationProperties.AutomationId="AccessInterlockNameBox" Width="160" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessAddInterlockButton" AutomationProperties.AutomationId="AccessAddInterlockButton"
+                                        Content="" Click="OnAccessAddInterlockClicked" Width="140" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDeleteInterlockButton" AutomationProperties.AutomationId="AccessDeleteInterlockButton"
+                                        Content="" Click="OnAccessDeleteInterlockClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.DangerButton}"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessInterlockGroupLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessInterlockGroupCombo" AutomationProperties.AutomationId="AccessInterlockGroupCombo" Width="180" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessInterlockDoorLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessInterlockDoorCombo" AutomationProperties.AutomationId="AccessInterlockDoorCombo" Width="220" Margin="6,0,0,0"/>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="AccessAddInterlockDoorButton" AutomationProperties.AutomationId="AccessAddInterlockDoorButton"
+                                        Content="" Click="OnAccessAddInterlockDoorClicked" Width="140" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessRemoveInterlockDoorButton" AutomationProperties.AutomationId="AccessRemoveInterlockDoorButton"
+                                        Content="" Click="OnAccessRemoveInterlockDoorClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
                                         Style="{StaticResource Set.DangerButton}"/>
                             </StackPanel>
                         </StackPanel>
