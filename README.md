@@ -75,7 +75,7 @@
 - **卡號編輯**：`PATCH /api/access/cards/{id}` 可改卡號、姓名、有效起迄、啟用（未給沿用原值、空字串清空有效起迄）；Web 門禁頁與桌面設定中心卡號頁都有編輯表單（§164）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
 - **自動開門排程**：門可綁定時段群組（`auto_open_group_id`），進入時段時自動送一次開門命令（每時段一次、假日不開、走互鎖檢查）並寫稽核 `access.door.autoopen`；Web 門表顯示「自動開門」欄與活動中標註，Web／桌面門設定可選群組（§166）
-- **消防／緊急全開**：`POST /api/access/emergency`（`scope=all|group`）對全部或指定互鎖門組的啟用門送開門命令（跳過互鎖），寫事件中心與稽核 `access.emergency.trigger`；`POST /api/access/emergency/release` 解除；IO 規則新增「緊急全開（消防釋放）」動作（§167）
+- **消防／緊急全開**：`POST /api/access/emergency`（`scope=all|group`）對全部或指定互鎖門組的啟用門送開門命令（跳過互鎖），寫事件中心與稽核 `access.emergency.trigger`；`POST /api/access/emergency/release` 解除；IO 規則新增「緊急全開（消防釋放）」動作（§167）；Web 門禁頁有「緊急全開」區塊可觸發、查看作用中與解除（§169）
 - **保留期**：`access.retention.days`（預設 365 天、0＝永久保留）每小時清 `door_events` 與過期門禁心跳列；access 稽核沿用 `audit.retention.days`（§156）
 - **刷卡事件連動錄影**：門可綁定攝影機頻道（`access_doors.camera_channel_id`）；刷卡事件新增時觸發該頻道的事件錄影、截圖（`access-door-…bmp`）與回放書籤（§157）
 - **權限與錯誤訊息**：寫入端點需 admin；viewer 寫入回 403（`{ error: "forbidden", message }`）；Web 一律顯示可讀訊息——403 →「需要管理員權限」、401 →「未登入」，沒有具體訊息才顯示「請求失敗（狀態碼）」，不再把狀態碼直接給使用者（§149／§150）

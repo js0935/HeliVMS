@@ -5237,3 +5237,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 168.3 守門
 
 - 本節為回歸紀錄，無新增程式碼與測試；既有守門不變（`scripts/test-each.py` 的專案清單由 `TestEachScriptListContractTests` 與 `HeliVMS.slnx` 對帳）。
+
+## 169. Web 門禁頁：緊急全開區塊（2026-12-27）
+
+### 169.1 事實
+
+- §167 已落地緊急全開的 API（`POST /api/access/emergency`、`POST /api/access/emergency/release`、`GET /api/access/emergency`）與 IO 規則動作，但 Web 門禁頁沒有任何緊急全開介面：操作員看不到目前作用中的緊急全開，也不能從 Web 觸發或解除。
+
+### 169.2 設計
+
+- **Web 門禁頁**（互鎖門組之後、模擬判定之前）新增「緊急全開」區塊：
+  - 觸發表單 `#access-emergency-form`：`#access-emergency-scope`（`all`＝全部門／`group`＝互鎖門組）、`#access-emergency-group`（互鎖門組清單，由 `accessInterlockGroups` 重建並保留選取）、送出鈕、`#access-emergency-refresh`（立即更新）、訊息列 `#access-emergency-msg`（`aria-live="polite"`）。
+  - 作用中清單 `#access-emergency-active`（ID／範圍／互鎖門組／觸發時間／來源／動作）：範圍以 `accessEmergencyScopeLabel` 取 `tx` 譯文、門組名用 `accessInterlockGroupName`（找不到回 `#id`）、時間用 `formatAuditTime`；每列「解除」鈕 `data-access-emergency-release` → `POST /api/access/emergency/release { releaseId }`；清單下方 `#access-emergency-release-all`「全部解除」→ `POST /api/access/emergency/release {}`。
+  - `triggerAccessEmergency`：`scope=group` 且未選門組 → `access.emergencyNeedGroup`；成功後重讀清單，訊息為 `access.emergencyDone`（`opened/doors`、`failed`）或 `alreadyActive` 時 `access.emergencyAlreadyActive`（帶 releaseId）；失敗用 `errorLine`（非 2xx）或 `state.disconnected`（斷線）包進 `access.emergencyFailed`。
+  - `releaseAccessEmergency(releaseId?)`：成功重讀清單並顯示 `access.emergencyReleased`（`released` 筆）。
+  - `showTab('access')` 會 `refreshAccessEmergencyActive()`；`renderAccessInterlockGroups()` 同步重建門組下拉。
+  - 所有渲染插值經 `esc`／`tx`（符合 `app.security.test.js` 白名單）。
+  - i18n：Web 目錄只有 `zh-TW`／`en` 兩語系，17 鍵兩邊都補齊（`access.emergencyTitle`／`emergencyScope`／`emergencyScopeAll`／`emergencyScopeGroup`／`emergencyGroup`／`emergencyTrigger`／`emergencyRelease`／`emergencyReleaseAll`／`emergencyTriggered`／`emergencySource`／`emergencyLoaded`／`emergencyNone`／`emergencyDone`／`emergencyAlreadyActive`／`emergencyReleased`／`emergencyNeedGroup`／`emergencyFailed`）。
+
+### 169.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| Web 有緊急全開表單／範圍下拉／門組下拉／重新整理／作用中清單／全部解除鈕；`GET`／`POST`／`POST release` 三個端點呼叫；列上的解除鈕；範圍文字函式；`showTab` 會載入；17 鍵雙語齊備 | `app.access.test.js`「triggers, lists and releases emergency release from the access page」 |
+| 新渲染仍全部經 `esc`／`tx` | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
+
+突變驗證：把 `releaseAccessEmergency` 的端點路徑改成 `/api/access/emergency/releaseX` → vitest 1 條紅（已還原）。
+
+測試計數：vitest 477→**478**（+1，15 檔）；.NET 維持 **6,383**（本節無後端變更）。
