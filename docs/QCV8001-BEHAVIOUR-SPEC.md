@@ -3699,3 +3699,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 沿用鍵雙語齊備 | 同檔「ships both locales for the door edit keys」 |
 
 突變驗證：把 `body.DefaultDirection ?? door.DefaultDirection` 改成只看原值 → `Access_DoorUpdate_PatchesBasicFieldsAndKeepsBindings` 紅（已還原）。`HeliVMS.Api.Tests` 406/406、`HeliVMS.Web` vitest 445/445 綠。
+
+## 122. 文件計數與門禁端點／Web 區塊對齊（2026-12-26）
+
+### 122.1 事實
+
+- `docs/ARCHITECTURE.md` §21.1 的計數停在 §119 的 .NET 6,138／vitest 439；§120（控制器編輯）與 §121（門設定擴充）之後應為 **.NET 6,140／vitest 445**（Api.Tests 404→406、vitest 439→445）。
+- §16.2.1 的標題與文件指標仍寫 `§81–§111`，API 清單沒列 §112–§121 新增的 `devices`、`devices/{id}`、`doors`（POST／DELETE）、`doors/{id}` PATCH、`time-groups/{id}/zones`、`decode-preview`、門連動清單帶門名稱，也沒有 Web 門禁頁各區塊清單。
+- `README.md` 門禁段的 API 清單同樣停在 §105 左右，未提 Web 門禁頁區塊與 `access.record_parser`；變更紀錄只有 §81–§93 一列。
+
+### 122.2 設計
+
+- `docs/ARCHITECTURE.md`：§21.1 自動化測試列 → **.NET 6,140 ＋ vitest 445**（門禁範圍 `§81–§121`）；§14.1 第 16 列／§14.7 第 8 列／§16.2.1 標題與文件指標／§20.4 門禁列的範圍一律 `§81–§121`；§16.2.1 的 API 條列改寫成完整端點清單（含 §112–§121 新增者與稽核動作名）並新增「Web 主控台『門禁』頁區塊」一條。
+- `README.md`：門禁段補「Web 門禁頁」與「解析器設定」兩條，API 清單補上 `devices`／`devices/{id}`／`doors`（POST／DELETE）／`doors/{id}` PATCH／`time-groups/{id}/zones`／`decode-preview`；變更紀錄補一列（§94–§121）。
+
+### 122.3 守門
+
+純文件修改，行為碼與測試不變。下次全量回歸後若數字再變，照同一列更新。

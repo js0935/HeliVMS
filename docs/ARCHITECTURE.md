@@ -1341,7 +1341,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 | 13 | Legal Hold（保存鎖定/沖銷） | 已落地：`legal_holds`＋`LegalHoldRepository`＋`LegalHoldWindow`、沖銷需權限並留稽核 | 個資法合規 | P3（已完成） |
 | 14 | GPS 時鐘/高精度時間源 | 僅 NTP | 證據時間可信度 | **P3** |
 | 15 | 遮蔽偵測（Tamper） | 已落地：`TamperDetector`（16×16 灰階網格／亮暗閾值／邊緣能量 EMA）＋`TamperEventEngine` 寫 `alarm_events`（M39） | 專業 NVR 基本警報 | P1（已完成） |
-| 16 | 感測器/乾接點 IO（DI/DO） | 已落地：`io_devices`/`io_channels`/`io_ports`/`io_rules`＋`ModbusTcpClient`＋門禁事件 `door_events`（M92）；**門禁控制器整合已落地（2026-12-26，§81–§111）**：Pongee 協定層（`<05>DOaa` 讀取／`<06>DOaa` 開門／回應 `T<cc>AA<CR><LF>`）、`PongeeTcpTransport`、`PongeeDoorMonitor`＋`PongeeAccessHost` 輪詢、`POST /api/access/doors/{id}/open` 遠端開門、設定中心「門禁」頁（七子頁）、Web 主控台「門禁」主頁、DO 橋接（`PongeeIoOutputWriter`／`RoutingIoOutputWriter` 第三分支）；門禁管理（schema v59–v63：`access_cards`／時段群組／假日／`access_card_doors` 權限矩陣／不管制時段／`access_door_links` 連動）、純函式判定（`AccessDecision`／`AccessAntiPassback`／`AccessRepeatCardGate`／`AccessDoorLinkResolver`）、`/api/access/*` 管理端點與統計、`access` 類別稽核；記錄欄位切法待實機封包（raw-only） | 門磁/煙霧/紅外主機整合＋門禁 | P1（已完成） |
+| 16 | 感測器/乾接點 IO（DI/DO） | 已落地：`io_devices`/`io_channels`/`io_ports`/`io_rules`＋`ModbusTcpClient`＋門禁事件 `door_events`（M92）；**門禁控制器整合已落地（2026-12-26，§81–§121）**：Pongee 協定層（`<05>DOaa` 讀取／`<06>DOaa` 開門／回應 `T<cc>AA<CR><LF>`）、`PongeeTcpTransport`、`PongeeDoorMonitor`＋`PongeeAccessHost` 輪詢、`POST /api/access/doors/{id}/open` 遠端開門、設定中心「門禁」頁（七子頁）、Web 主控台「門禁」主頁、DO 橋接（`PongeeIoOutputWriter`／`RoutingIoOutputWriter` 第三分支）；門禁管理（schema v59–v63：`access_cards`／時段群組／假日／`access_card_doors` 權限矩陣／不管制時段／`access_door_links` 連動）、純函式判定（`AccessDecision`／`AccessAntiPassback`／`AccessRepeatCardGate`／`AccessDoorLinkResolver`）、`/api/access/*` 管理端點與統計、`access` 類別稽核；記錄欄位切法待實機封包（raw-only） | 門磁/煙霧/紅外主機整合＋門禁 | P1（已完成） |
 | 17 | 斷線補錄（Gap 補抓） | 已落地：補抓規劃器（L0）＋執行器（L1）＋真實 ffmpeg runner（L2，M89/M94/M96） | 斷網期間自錄補抓 | P3（已完成） |
 
 
@@ -1447,7 +1447,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
 | 5 | 隱私 | **錄影遮蔽/模糊化（Redaction）** | Genetec Digital Evidence、Synology 快照模糊 | **遮蔽區域倉儲＋純 BCL 處理引擎 L0（M101 `RedactionRepository`＋`RedactionProcessor`，v37）已落地**；**快照一鍵遮蔽已落地（M116）**；**回放/匯出串接遮罩已落地（M275：`RedactionFilter` 支援實心/模糊、`ExportService.BuildFilterComplex` 合併浮水印、`ExportService.LoadStoredRois` 由倉儲取回、`ExportWindow` 勾選「自動套用已登錄遮蔽區域」；M276：`ExportJobService` 佇列匯出亦自動套用）**；**回放即時遮蔽疊圖已落地（M279：`PlaybackWindow` 以 `RedactionOverlay.Project` 疊框，紅＝實心、黃＝模糊，開關可切換）** | P1（個資法交付加分） |
 | 6 | AI | **模組化分析情境套件**：周界/靜止車輛/尾隨/區域防護/方向控制 | Genetec KiwiVision | **外掛縫已落地（M290 `IAnalyticsModule`＋`AnalyticsModuleRegistry`＋逐模組獨立類別，評估器改為分派器）**；情境本身早已運作（M52 周界/侵入/聚集、M58 徘徊/靜止/車流/熱區、M59 尾隨，寫入 `alarm_events`）；每模組帶 `analytics.*` 授權位元可依授權過濾（`AnalyticsModuleRegistry.Filter`）；§5.7 追蹤（`Tracker`）與 §5.10 規則（`RuleEngine`）各自獨立 | P2（能力開放，§19 銷售位元） |
 | 7 | 搜尋 | **法證語意搜尋**（NLP / CLIP 語意）、影片摘要 | Genetec Forensic Search、Frigate CLIP | **門禁/POS/Edge AI/警報多源統一檢索已落地（M91 `EventSearchRepository`＋M97 `UnifiedEventSearch`，FTS5 4 表）＋規則式中文 NLP 查詢解析（M107 `NlEventQueryParser`）已落地**；**FTS×CLIP 向量融合已落地（M281 `ForensicSemanticSearch`＋`POST /api/events/search/semantic`，`ai` 閘門）**；**embedding 產生縫已落地（M291 `IEmbeddingProvider`＋決定性 `HashingEmbeddingProvider`，文字查詢／索引可就地編碼，真機改接 CLIP/ONNX 只換實作）**；**影片摘要外部縫已落地（M294 `IVideoSummaryProvider`＋`CollageVideoSummaryProvider` 後備；真機模型待接）** | P2（差異化賣點） |
-| 8 | 整合 | **統一安全平台**：門禁/入侵感測/POS(Metadata 配對) | Genetec 平台、Synology Transactions、QNAP Metadata Vault | DI/DO＋綁定鏡頭已規劃(§16.2)；**門禁事件 L0（M92）＋POS 交易存錄/時間窗配對 L0（M93）已落地**；**門禁 HTTP 匯入端點（`POST /api/door/events`，In/Out 正規化＋`DoorEventRepository.InsertDedupe` 去重窗）已落地**；**POS 接口擴展 L1（M104 去重匯入＋`QueryByRegister`＋`PosReconciliation` 對帳統計）已落地**；**POS HTTP 匯入端點（`POST /api/pos`，重用 `InsertDedupe` 去重窗，收銀機／中介服務可直接推送交易）已落地**；**POS→門禁自動核對（M113 `PosEventLinker` 同頻窗關聯）已落地**；**POS 異常視覺化已落地（M282 `PosAnomalyDetector` 金額離群／短時連發＋`GET /api/pos/anomalies`＋`PosWindow` 異常清單）**；**Pongee 門禁控制器整合已落地（2026-12-26，§81–§111：協定層／TCP 傳輸／schema v58–v63 門禁資料表／輪詢／遠端開門／設定中心「門禁」頁七子頁／Web 主控台「門禁」主頁／DO 橋接／`/api/access/*`／統計／稽核）** | P2 |
+| 8 | 整合 | **統一安全平台**：門禁/入侵感測/POS(Metadata 配對) | Genetec 平台、Synology Transactions、QNAP Metadata Vault | DI/DO＋綁定鏡頭已規劃(§16.2)；**門禁事件 L0（M92）＋POS 交易存錄/時間窗配對 L0（M93）已落地**；**門禁 HTTP 匯入端點（`POST /api/door/events`，In/Out 正規化＋`DoorEventRepository.InsertDedupe` 去重窗）已落地**；**POS 接口擴展 L1（M104 去重匯入＋`QueryByRegister`＋`PosReconciliation` 對帳統計）已落地**；**POS HTTP 匯入端點（`POST /api/pos`，重用 `InsertDedupe` 去重窗，收銀機／中介服務可直接推送交易）已落地**；**POS→門禁自動核對（M113 `PosEventLinker` 同頻窗關聯）已落地**；**POS 異常視覺化已落地（M282 `PosAnomalyDetector` 金額離群／短時連發＋`GET /api/pos/anomalies`＋`PosWindow` 異常清單）**；**Pongee 門禁控制器整合已落地（2026-12-26，§81–§121：協定層／TCP 傳輸／schema v58–v63 門禁資料表／輪詢／遠端開門／設定中心「門禁」頁七子頁／Web 主控台「門禁」主頁（控制器・門・時段群組・時區・假日・卡號・權限・連動・判定・統計・解碼預覽・稽核）／DO 橋接／`/api/access/*`／解析器設定與預覽）** | P2 |
 | 9 | 可靠 | **Failover 容錯**（第二記錄伺服器） | Milestone Failover、QNAP QVR Guard | 僅本機看門狗＋**租約仲裁 L0（M87）＋監控視窗/harness（M88）＋實體接管協調 L1（M98 `FailoverCoordinator.Reconcile`＋`failover_events` v35 軌跡）已落地** | P2 |
 | 10 | 儲存 | **Edge Storage 雙保險**（設備 SD 側錄 + NVR） | Milestone、Genetec、Synology | **L0 補抓規劃器（M89）＋L1 執行器（M94）＋真實 ffmpeg runner（M96 `EdgeFfmpegBackfillRunner`）已閉合** | P2 |
 | 11 | 地圖 | **智慧地圖深化**：視角扇形 FOV/深度 | Milestone Smart Map | **電子地圖（M41 `MapWindow`：樓層切換、圖釘含 camera 扇形視角 FOV、事件閃爍、雙向定位）已落地**；**FOV 深度／比例尺已落地（M49 `MapGeometry.SectorRadiusPixels`＋`scale_m_per_px`）**；**圖釘自動布局已落地（M284 `MapLayout.Resolve`＋設定中心「自動布局」寫回座標）** | P2 |
@@ -1662,7 +1662,7 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
   DO 測試；事件中心 `io_input` 以橙色呈現。
 - **測試/Tool**：掃描 IO 模組、單點 TTL（`io_probe`）、DI 事件回放檢視
 
-#### 16.2.1 門禁控制器（Pongee ELE）整合（2026-12-26，§81–§111）
+#### 16.2.1 門禁控制器（Pongee ELE）整合（2026-12-26，§81–§121）
 
 **目標：把門禁讀卡事件、遠端開門與門禁管理（卡號／時段／假日／權限／連動）接進事件中心與規則引擎。**（獨立於 IO 接點的領域：Pongee 是一問一答的記錄流，不是 Modbus 線圈。）
 
@@ -1676,10 +1676,11 @@ WebRTC/WHEP 即時監看與 MSE 回放（M244）。
   - v63：`access_door_links`（門連動 source→target `lock`／`unlock`）。
 - **判定（純函式，`HeliVMS.Storage`）**：`AccessDecision.Evaluate`（比對卡號／有效日期／時間區＋假日＋權限矩陣＋不管制時段；原因碼 `no-compare`／`ok`／`unknown-card`／`card-disabled`／`not-yet-valid`／`expired`／`timezone-unavailable`／`holiday`／`outside-time-window`／`not-permitted`／`free-access`）、`AccessAntiPassback`（一進一出，單門／多門）、`AccessRepeatCardGate`（重複讀卡間隔）、`AccessDoorLinkResolver`（門連動 → 對哪些門下什麼命令）。
 - **元件**：`HeliVMS.Devices.Pongee`（`PongeeFrame`／`PongeeResponse`／`PongeeResponseReader`／`IPongeeTransport`／`PongeeTcpTransport`／`PongeeRecord`＋`IPongeeRecordParser`／`PongeeDoorCommandService`）；`HeliVMS.Alarms`（`PongeeDoorMonitor` 輪詢、`PongeeAccessHost` 宿主、`PongeeIoOutputWriter`）；`HeliVMS.Storage`（`AccessDeviceRepository`／`AccessDoorRepository`／`AccessCardRepository`／`AccessTimeRepository`／`AccessPermissionRepository`／`AccessDoorLinkRepository`／`AccessStatsRepository`）；`HeliVMS.WebApi`（`/api/access/*`）；設定中心「門禁」頁（控制器／門／測試／卡號／時段／假日／聯動 七子頁）；Web 主控台「門禁」主頁；`MainWindow` 啟動 `PongeeAccessHost` 並接上 DO 橋接。
-- **API（`/api/access/*`）**：`doors/{id}/open`（§85）、`cards`（GET／POST／DELETE）、`cards/{id}/doors/{doorId}`（POST／DELETE）、`time-groups`（GET／POST）、`timezones`（GET／POST）＋`PUT …/segments`、`holidays`（GET／POST／DELETE）、`door-links`（GET／POST／DELETE）、`stats?from=&to=&bucket=day|hour&top=`、`evaluate`（模擬判定，唯讀查詢並列入 `WebRbac.ViewerPostPaths`）；寫入端點一律 admin-only 並寫 `access` 類別稽核。
+- **API（`/api/access/*`）**：`doors/{id}/open`（§85）；`devices`（GET／POST，§118）＋`devices/{id}`（PATCH 部分更新／DELETE，§120）；`doors`（GET 清單帶綁定、§115；POST 建立／DELETE，§118；PATCH 改名稱／方向／啟用＋比對旗標＋時段群組綁定，§115／§121）；`cards`（GET／POST／DELETE）＋`cards/{id}/doors/{doorId}`（POST／DELETE）；`time-groups`（GET 帶 `zones`／POST，§114）＋`time-groups/{id}/zones`（POST／DELETE，§114）；`timezones`（GET／POST）＋`PUT …/segments`；`holidays`（GET／POST／DELETE）；`door-links`（GET 帶來源／目標門名稱、POST、DELETE，§103／§116）；`stats?from=&to=&bucket=day|hour&top=`（§101）；`evaluate`（模擬判定，唯讀查詢並列入 `WebRbac.ViewerPostPaths`，§99）；`decode-preview`（`PongeeRecordParser` 解析預覽，唯讀、viewer 可用，§109）；寫入端點一律 admin-only 並寫 `access` 類別稽核（`access.card.*`／`access.permission.*`／`access.timegroup.*`／`access.timezone.*`／`access.holiday.*`／`access.doorlink.*`／`access.door.settings`／`access.door.create`／`access.door.delete`／`access.device.create`／`access.device.update`／`access.device.delete`）。
 - **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → `RoutingIoOutputWriter` 第三分支 → `PongeeIoOutputWriter` → `<06>DOaa`；`logicalOn=false` 不重送（脈衝）。
 - **已知限制**：刷卡記錄欄位切法未經實機確認 → `PongeeRawRecordParser` 只保留 raw（`CardId=raw`、`Granted=false`、`Reason=unparsed`），**判定尚未接進 `PongeeDoorMonitor`**（要等卡號切法）；只有狀態字元 `04`／`06` 已確認，其餘歸 `Unknown`（不當成功）；其餘 13 個命令（11 個 token：`HM`、`PM`×2、`WS`、`WP`、`YS`、`FE`×2、`BC`、`PI`、`ZM`、`ZI`、`VM`）未實作；門連動的實際送命令、一進一出／重複讀卡的狀態查詢尚未接線；無實機驗證，端到端以 loopback 模擬控制器測試（`PongeeEndToEndTests`）。
-- **文件**：`docs/QCV8001-BEHAVIOUR-SPEC.md` §81–§111、`docs/PONGEE-DECODE-PLAYBOOK.md`、`docs/FIELD-VERIFICATION-CHECKLISTS.md` §16（D-13）。
+- **Web 主控台「門禁」頁區塊（§104／§105／§110／§113–§117）**：卡號（新增／刪除）、模擬判定、統計（日／時分桶＋top 卡號）、時段群組（新增＋時段歸屬，§114）、時段（時區）與最多 8 段編輯（§113）、假日、權限矩陣（allow／deny）、解碼預覽（貼原始回應跑 `PongeeRecordParser`，§110）、控制器（表＋新增＋編輯＋刪除，§118／§120）、門（表＋新增＋刪除＋綁定設定：名稱／方向／啟用／比對旗標／時段群組／不管制時段，§115／§118／§121）、門連動（清單／新增／刪除，§116）、稽核記錄（`/api/audit?category=access`，§117）。
+- **文件**：`docs/QCV8001-BEHAVIOUR-SPEC.md` §81–§121、`docs/PONGEE-DECODE-PLAYBOOK.md`、`docs/FIELD-VERIFICATION-CHECKLISTS.md` §16（D-13）。
 
 ### 16.3 地圖 × IO × AI × 錄影 整合案例
 
@@ -2289,7 +2290,7 @@ HeliVMS.WebApi ─► Storage + Devices + Recording + Qctek + Rtc
 | 監看低延遲 | 解碼→抽幀→共享記憶體→格面 | §3.3, §17 |
 | 時間軸回放 | Storage 索引 → PlaybackSession(ffmpeg) → 渲染 | §3.4, §8.5 |
 | 事件/警報 | L0/L1/IO → 引擎 → 資料庫+通知 | §5, §16, §18.5 |
-| 門禁 | Pongee 控制器 → `PongeeDoorMonitor` → `door_events`；遠端開門 `POST /api/access/doors/{id}/open` | §16.2.1, §81–§111 |
+| 門禁 | Pongee 控制器 → `PongeeDoorMonitor` → `door_events`；遠端開門 `POST /api/access/doors/{id}/open` | §16.2.1, §81–§121 |
 | 遠程存取 | WebApi → WebRTC/HLS | §18.4 |
 | 授權 | 授權碼（原 LicenseProducer 工具已於 `d23b80a` 移除）→ Licensing | §19 |
 | 設備離線 | 網路監控 → 事件 → 地圖紅點+通知 | §16.1, §18.8 |
@@ -2306,7 +2307,7 @@ HeliVMS.WebApi ─► Storage + Devices + Recording + Qctek + Rtc
 |---|---|---|
 | 版本控管 | **已補**：repo 已是 git，M1–M238 逐里程碑 commit＋push，`.gitignore` 排除 `bin/` `obj/` `*.log` | 已閉合 |
 | CI | **已補**：`.github/workflows/ci.yml`，每次 push 跑 build + 全專案測試（逐專案執行避免 Media/Storage 平行 flaky） | 已閉合 |
-| 自動化測試 | **已補**：**.NET 測試方法 6,138 ＋ vitest 439 條**（11 個 .NET 測試專案，2026-12-26 計數；含門禁 §81–§118 的 1,000+ 條），涵蓋授權/排程/配額/Storage repository/授權簽章重驗/閘門契約/中介軟體順序；Media 管道、SQLite WAL、WHEP 真實 SDP/ICE/DTLS、排程錄影啟停決策、留存清理皆有測試 | 已閉合；**E2E 真實 RTSP 分流仍未做** |
+| 自動化測試 | **已補**：**.NET 測試方法 6,140 ＋ vitest 445 條**（11 個 .NET 測試專案，2026-12-26 計數；含門禁 §81–§121 的 1,000+ 條），涵蓋授權/排程/配額/Storage repository/授權簽章重驗/閘門契約/中介軟體順序；Media 管道、SQLite WAL、WHEP 真實 SDP/ICE/DTLS、排程錄影啟停決策、留存清理皆有測試 | 已閉合；**E2E 真實 RTSP 分流仍未做** |
 | 錄影模組測試 | **已補**：`tests/HeliVMS.Recording.Tests`（529 條測試方法）已覆蓋排程、保留、段長修正、失敗原因回填、事件偵測與回放對時；`SegmentRecorderTests` 以假行程驗證收尾路徑並含真實 ffprobe 收養路徑，`PlaybackSessionTests` 以假行程釘 ffmpeg 參數／等待／中止，`ExportTrimTests` 釘 `-ss`／`-t` 裁切範圍，`ContinuousSegmentRecorderTests`／`KeyframeProbeTests`／`SegmentPacketTimesTests` 等有真實 ffmpeg／ffprobe 測試（`SkippableFact`） | 已補主要測試；`DewarpService`／`RedactionService` 仍只有濾鏡字串測試，沒有真實 ffmpeg 端到端 |
 | 性能基準 | 有計算無工具（全 repo 無 BenchmarkDotNet 等基準工程；僅有 `scripts/measure-live-latency.ps1` 量即時延遲） | benchmark 儀表：32 路 CPU/記憶體/磁碟 IOPS 基線；每里程碑量測一次 |
 | NuGet 固定 | **已補**：slnx 內 24 個專案（13 個 src＋11 個測試）全數具備 `packages.lock.json`，CI 以 `dotnet restore --locked-mode` 把關（`RestorePackagesWithLockFile=true` 為全 repo 設定）。原列的「Sdcb.FFmpeg / Mpv.NET 綁定版本對照表」**已無意義**——兩者最終未採用，改列實際存在的外部 ffmpeg 版本相依 | 已閉合 |

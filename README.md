@@ -62,7 +62,9 @@
 - **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → 開門（規則中心可「刷卡／警報 → 開門」）
 - **門禁管理**（桌面設定中心「門禁」頁七子頁 ＋ Web 主控台「門禁」主頁）：
   控制器與門（位址 00–99／方向／測試開門）、**卡號名冊**（有效期間）、**比對設定**（比對卡號／比對時間區／比對有效日期）、**時段群組**（8 段×7 週）、**假日**、**不管制時段**、**卡號↔門權限矩陣**（allow／deny）、**門連動**（lock／unlock）、**一進一出**（單門／多門）與**重複讀卡間隔**、**模擬判定**與**統計**（日／時分桶＋top 卡號）
-- **API**：`/api/access/*`（`cards`、`cards/{id}/doors/{doorId}`、`time-groups`、`timezones`、`holidays`、`door-links`、`stats`、`evaluate`、`doors/{id}/open`），寫入需 admin 並寫 `access` 類別稽核
+- **Web 門禁頁**：控制器（新增／編輯／刪除）、門（新增／刪除／綁定：名稱・方向・啟用・比對旗標・時段群組・不管制時段）、時段群組（含時段歸屬）、時區與最多 8 段編輯、假日、卡號、權限矩陣、門連動、模擬判定、統計、解碼預覽（貼原始回應跑 `PongeeRecordParser`）、稽核記錄（`category=access`）
+- **API**：`/api/access/*`（`devices` GET／POST、`devices/{id}` PATCH／DELETE、`doors` GET／POST、`doors/{id}` PATCH／DELETE、`doors/{id}/open`、`cards`、`cards/{id}/doors/{doorId}`、`time-groups`、`time-groups/{id}/zones`、`timezones`＋`PUT …/segments`、`holidays`、`door-links`、`stats`、`evaluate`、`decode-preview`），寫入需 admin 並寫 `access` 類別稽核
+- **解析器設定**：`access.record_parser`＝`raw`（預設）／`structured`（實驗），設定中心「門禁」→「控制器」子頁可切換
 - 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`；判定引擎已完成但尚未接進輪詢器）；COM 序列埠傳輸未實作
 
 ### PTZ
@@ -202,6 +204,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 | M201～M308 | Web 看板與搜尋、深色主題與可親和、ONVIF 診斷／韌體／重啟、中央節點聚合與跨機回放代理、雙向對講、QCTek 相容層 |
 | 2026-12 | QCV8001 行為對齊：IO 連動多動作＋SOP（§17）、事件規則截圖／DO 跟隨／動作群組（§18／§19／§21）、PTZ 能力標示與軌跡巡航（§20／§26）、解碼上限（§23）、桌布（§24／§27）、事件面板浮動（§28） |
 | 2026-12-26 | Pongee 門禁控制器整合：協定層／TCP 傳輸／設定資料（schema v58）／輪詢／遠端開門／設定中心「門禁」頁／DO 橋接（§81–§93） |
+| 2026-12-26 | 門禁管理：卡號／時段／假日／權限矩陣／連動／判定引擎／統計／`/api/access/*`／Web 門禁主頁／解析器設定與解碼預覽／控制器與門的建立・編輯・刪除／門禁稽核檢視（§94–§121） |
 
 ## 授權
 
