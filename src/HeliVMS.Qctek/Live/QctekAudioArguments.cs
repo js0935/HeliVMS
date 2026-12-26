@@ -53,6 +53,22 @@ public static class QctekAudioArguments
     /// </remarks>
     public const int MaxQueuedFrames = 4;
 
+    /// <summary>
+    /// 每個 tick 從音訊來源最多抽幾次（每次一個 <see cref="QctekLiveSession"/> 的 4 KB 讀取緩衝）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// §135：<c>PumpAudio</c> 原本的抽乾迴圈是「讀到來源回 0 才停」，靠的是
+    /// <c>IQctekLiveAudio.Read</c> 非阻塞的契約；但一個實作寫壞（或一直有資料）的來源會把
+    /// 33ms 的 tick 執行緒卡死在那個迴圈裡——keepalive 讀不到、所有頻道的影像與逾時判定一起停擺。
+    /// </para>
+    /// <para>
+    /// 上限 16 × 4 KB＝每 tick 每頻道最多 64 KB：真實 µ-law 只有 8 KB/s（每 tick 約 264 B），
+    /// 這個上限對突發完全夠用，同時保證 tick 的工作量有界。
+    /// </para>
+    /// </remarks>
+    public const int MaxReadsPerTick = 16;
+
     /// <summary>ffmpeg 能解碼成 µ-law 的音軌編碼（ffprobe 的 <c>codec_name</c>）。</summary>
     /// <remarks>
     /// 白名單而不是黑名單：清單外的編碼一律當「沒有音訊」。漏判只會少一段聲音

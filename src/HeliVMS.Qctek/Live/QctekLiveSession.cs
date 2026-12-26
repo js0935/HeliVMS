@@ -509,7 +509,10 @@ internal sealed class LiveRunSync
         var nextAudioAtMs = pending ? state.PendingNextAudioAtMs : state.NextAudioAtMs;
         var dropLogged = pending ? state.PendingAudioDropLogged : state.AudioDropLogged;
 
-        while (true)
+        // 有界抽乾（§135）：來源的 Read 依契約是非阻塞的（沒資料回 0），但實作寫壞時
+        // 這個迴圈會把 33ms 的 tick 執行緒卡死（keepalive、影像與逾時判定一起停擺）。
+        // 每個 tick 最多抽 MaxReadsPerTick 次，超出的留給下一個 tick。
+        for (var reads = 0; reads < QctekAudioArguments.MaxReadsPerTick; reads++)
         {
             int count;
             try

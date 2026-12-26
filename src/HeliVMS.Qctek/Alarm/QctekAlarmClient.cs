@@ -111,7 +111,12 @@ public sealed class QctekAlarmClient : IAsyncDisposable
             _pending.TryDequeue(out _); // 滿了丟最舊——陳舊事件的價值最低
         }
 
-        _wake.Release();
+        // 一次喚醒就夠（消費端醒來會把佇列抽乾）：沒有這個判斷，斷線期間每筆事件都
+        // Release 一次，號誌計數會隨事件數無界成長，重連後空轉同樣次數（§135）。
+        if (_wake.CurrentCount == 0)
+        {
+            _wake.Release();
+        }
     }
 
     /// <summary>停止回報並等待背景迴圈結束。</summary>
