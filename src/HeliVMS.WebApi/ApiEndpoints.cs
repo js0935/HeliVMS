@@ -294,12 +294,24 @@ public static class ApiEndpoints
         int DeniedCount,
         int? SpanMinutes);
 
-    /// <summary>進出報表（§179）：查詢區間（UTC）、被拒總數與每人每日彙總。</summary>
+    /// <summary>依卡彙總的一列（§180）：同一卡在查詢區間內的進出次數、首次進、最後出、被拒與總停留分鐘。</summary>
+    public sealed record AccessAttendanceCardSummaryBody(
+        string CardId,
+        string? FirstInUtc,
+        string? LastOutUtc,
+        int InCount,
+        int OutCount,
+        int DeniedCount,
+        int? TotalSpanMinutes,
+        int Days);
+
+    /// <summary>進出報表（§179／§180）：查詢區間（UTC）、被拒總數、每人每日彙總與依卡彙總。</summary>
     public sealed record AccessAttendanceResponse(
         string FromUtc,
         string ToUtc,
         int DeniedTotal,
-        IReadOnlyList<AccessAttendanceDayBody> Days);
+        IReadOnlyList<AccessAttendanceDayBody> Days,
+        IReadOnlyList<AccessAttendanceCardSummaryBody> Cards);
 
     /// <summary>門禁總覽（§178）：控制器／門線上數、作用中互鎖、作用中緊急全開、自動開門中、卡片到期、今日放行／拒絕。</summary>
     public sealed record AccessOverviewResponse(
@@ -1499,28 +1511,20 @@ public sealed record RecordingCapacityDrive(
                 d.RepeatCardSeconds)));
         });
 
-        // 進出報表（考勤，§179）：把 door_events 依「本地日期＋卡號」彙總（首次進／最後出／進出次數／
-        // 被拒／在場分鐘）。查詢區間上限 92 天；from 預設 7 天前、to 預設明天（左閉右開）。
+        // 進出報表（考勤，§179／§180）：把 door_events 依「本地日期＋卡號」彙總（首次進／最後出／進出次數／
+        // 被拒／在場分鐘），再依卡號合併成區間彙總（§180）。查詢區間上限 92 天；from 預設 7 天前、
+        // to 預設明天（左閉右開）。
         api.MapGet("/access/attendance", static (DateTime? from, DateTime? to, int? utcOffsetMinutes, DoorEventRepository events) =>
         {
-            var now = DateTime.UtcNow;
-            var toUtc = (to ?? now.Date.AddDays(1)).ToUniversalTime();
-            var fromUtc = (from ?? now.Date.AddDays(-6)).ToUniversalTime();
-            if (fromUtc >= toUtc)
+            var (fromUtc, toUtc, offset, error) = ResolveAttendanceRange(from, to, utcOffsetMinutes);
+            if (error is not null)
             {
-                return Results.BadRequest(new { error = "from 必須早於 to" });
+                return Results.BadRequest(new { error });
             }
 
-            if ((toUtc - fromUtc).TotalDays > AccessAttendancePolicy.MaxRangeDays)
-            {
-                return Results.BadRequest(new { error = $"查詢區間不可超過 {AccessAttendancePolicy.MaxRangeDays} 天" });
-            }
-
-            var offset = utcOffsetMinutes is { } minutes
-                ? TimeSpan.FromMinutes(Math.Clamp(minutes, -14 * 60, 14 * 60))
-                : TimeZoneInfo.Local.GetUtcOffset(now);
             var rows = events.Query(new DoorEventQuery(FromUtc: fromUtc, ToUtc: toUtc, Limit: 50_000));
             var days = AccessAttendancePolicy.Build(rows, offset);
+            var cards = AccessAttendancePolicy.BuildCardSummary(days);
             return Results.Ok(new AccessAttendanceResponse(
                 SqliteStore.Iso(fromUtc),
                 SqliteStore.Iso(toUtc),
@@ -1533,8 +1537,21 @@ public sealed record RecordingCapacityDrive(
                     d.InCount,
                     d.OutCount,
                     d.DeniedCount,
-                    d.SpanMinutes)).ToList()));
+                    d.SpanMinutes)).ToList(),
+                cards.Select(static c => new AccessAttendanceCardSummaryBody(
+                    c.CardId,
+                    c.FirstInUtc is { } first ? SqliteStore.Iso(first) : null,
+                    c.LastOutUtc is { } last ? SqliteStore.Iso(last) : null,
+                    c.InCount,
+                    c.OutCount,
+                    c.DeniedCount,
+                    c.TotalSpanMinutes,
+                    c.Days)).ToList()));
         });
+
+        // 進出報表 CSV 匯出（§180）：part=days（日明細）／cards（依卡彙總）／all（兩段，預設）；
+        // UTF-8 BOM、RFC 4180 跳脫、Content-Disposition 附件；查詢區間規則與 JSON 端點相同。
+        api.MapGet("/access/attendance/csv", HandleAttendanceCsv);
 
         // 門禁總覽（§178）：唯讀彙總，viewer 可用。控制器／門線上數來自心跳表；作用中互鎖看
         // access_door_openings（剩餘秒 > 0）；自動開門中與門清單同一套規則（一次預載群組／時段／假日）；
@@ -3217,6 +3234,64 @@ public sealed record RecordingCapacityDrive(
 
         var items = audit.List(query);
         await context.Response.WriteAsJsonAsync(new Paged<AuditLogEntry>(items, items.Count));
+    }
+
+    /// <summary>進出報表查詢區間（§179）：from／to 轉 UTC、檢查順序與 92 天上限、算本地位移。</summary>
+    private static (DateTime FromUtc, DateTime ToUtc, TimeSpan Offset, string? Error) ResolveAttendanceRange(
+        DateTime? from,
+        DateTime? to,
+        int? utcOffsetMinutes)
+    {
+        var now = DateTime.UtcNow;
+        var toUtc = (to ?? now.Date.AddDays(1)).ToUniversalTime();
+        var fromUtc = (from ?? now.Date.AddDays(-6)).ToUniversalTime();
+        if (fromUtc >= toUtc)
+        {
+            return (fromUtc, toUtc, default, "from 必須早於 to");
+        }
+
+        if ((toUtc - fromUtc).TotalDays > AccessAttendancePolicy.MaxRangeDays)
+        {
+            return (fromUtc, toUtc, default, $"查詢區間不可超過 {AccessAttendancePolicy.MaxRangeDays} 天");
+        }
+
+        var offset = utcOffsetMinutes is { } minutes
+            ? TimeSpan.FromMinutes(Math.Clamp(minutes, -14 * 60, 14 * 60))
+            : TimeZoneInfo.Local.GetUtcOffset(now);
+        return (fromUtc, toUtc, offset, null);
+    }
+
+    private static async Task HandleAttendanceCsv(
+        HttpContext context,
+        DoorEventRepository events,
+        DateTime? from,
+        DateTime? to,
+        int? utcOffsetMinutes,
+        string? part)
+    {
+        var (fromUtc, toUtc, offset, error) = ResolveAttendanceRange(from, to, utcOffsetMinutes);
+        if (error is not null)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error });
+            return;
+        }
+
+        var normalized = string.IsNullOrWhiteSpace(part) ? "all" : part.Trim().ToLowerInvariant();
+        if (normalized is not ("all" or "days" or "cards"))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "part 必須是 all、days 或 cards" });
+            return;
+        }
+
+        var rows = events.Query(new DoorEventQuery(FromUtc: fromUtc, ToUtc: toUtc, Limit: 50_000));
+        var days = AccessAttendancePolicy.Build(rows, offset);
+        var cards = AccessAttendancePolicy.BuildCardSummary(days);
+        context.Response.ContentType = "text/csv; charset=utf-8";
+        context.Response.Headers.ContentDisposition = $"attachment; filename=access-attendance-{normalized}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
+        await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
+        await context.Response.WriteAsync(AccessAttendanceCsv.Render(days, cards, normalized));
     }
 
     private static async Task HandleAuditExport(
