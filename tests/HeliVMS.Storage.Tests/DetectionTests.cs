@@ -209,6 +209,67 @@ public sealed class DetectionTests : IDisposable
     }
 
     [Fact]
+    public void 寫入管線_大量積壓一次刷空不靠遞迴()
+    {
+        // §136：Flush 原本遞迴呼叫自己，積壓幾萬筆就是幾萬層遞迴（StackOverflow 無法攔截）。
+        const int total = 20_000;
+        using var writer = new DetectionWriter(_store, flushInterval: TimeSpan.FromHours(1), batchSize: 1);
+        for (var i = 0; i < total; i++)
+        {
+            writer.Enqueue(D(Ch1, "person", 0.75f, i));
+        }
+
+        writer.Flush();
+
+        Assert.Equal(0, writer.PendingCount);
+        var all = _repo.ListByQuery(new DetectionRepository.QueryArgs
+        {
+            FromUtc = BaseUtc.AddMinutes(-1),
+            ToUtc = BaseUtc.AddMinutes(total + 60),
+            Limit = total + 100,
+        });
+        Assert.Equal(total, all.Count);
+    }
+
+    [Fact]
+    public async Task 寫入管線_多執行緒同時刷入不重不漏()
+    {
+        // 計時器回呼與外部呼叫會同時 flush；沒序列化時兩邊會同時寫同一張表。
+        const int total = 2_000;
+        using var writer = new DetectionWriter(_store, flushInterval: TimeSpan.FromHours(1), batchSize: 32);
+        using var start = new ManualResetEventSlim(false);
+        var flushers = Enumerable.Range(0, 4)
+            .Select(_ => Task.Run(() =>
+            {
+                start.Wait();
+                for (var i = 0; i < 20; i++)
+                {
+                    writer.Flush();
+                    Thread.Sleep(1);
+                }
+            }))
+            .ToList();
+
+        start.Set();
+        for (var i = 0; i < total; i++)
+        {
+            writer.Enqueue(D(Ch1, "car", 0.7f, i));
+        }
+
+        await Task.WhenAll(flushers);
+        writer.Flush();
+
+        Assert.Equal(0, writer.PendingCount);
+        var all = _repo.ListByQuery(new DetectionRepository.QueryArgs
+        {
+            FromUtc = BaseUtc.AddMinutes(-1),
+            ToUtc = BaseUtc.AddMinutes(total + 60),
+            Limit = total + 100,
+        });
+        Assert.Equal(total, all.Count);
+    }
+
+    [Fact]
     public void 顯示欄位_座標信心往返正確()
     {
         _repo.AddBatch(new[] { D(Ch1, "dog", 0.987f, 0, x: 0.123f, y: 0.456f) });

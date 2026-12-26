@@ -80,6 +80,30 @@ public sealed class AlertBroadcastHubTests
     }
 
     [Fact]
+    public void 停住不讀的訂閱者不會讓通道無界成長()
+    {
+        // §136：原本是 CreateUnbounded——半開的 WebSocket 或凍結的分頁會讓記憶體一直長。
+        // 現在有上限（SubscriberCapacity），滿了丟最舊的。
+        var hub = new AlertBroadcastHub();
+        using var lease = hub.Subscribe(out var reader);
+
+        for (var i = 1; i <= AlertBroadcastHub.SubscriberCapacity + 100; i++)
+        {
+            hub.Publish(new AlertUpdate("ack", i));
+        }
+
+        var read = new List<AlertUpdate>();
+        while (reader.TryRead(out var update))
+        {
+            read.Add(update);
+        }
+
+        Assert.Equal(AlertBroadcastHub.SubscriberCapacity, read.Count);
+        Assert.Equal(101, read[0].EventId); // 最舊的 100 筆被丟掉
+        Assert.Equal(AlertBroadcastHub.SubscriberCapacity + 100, read[^1].EventId);
+    }
+
+    [Fact]
     public void 沒有訂閱者時發佈不會丟例外()
     {
         var hub = new AlertBroadcastHub();

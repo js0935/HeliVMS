@@ -141,6 +141,26 @@ public class EdgeBackfillTests : IDisposable
     }
 
     [Fact]
+    public async Task Executor_並行執行時每筆結果都收得到()
+    {
+        // §136：並行工作原本直接 items.Add 到一般 List（不是執行緒安全），
+        // 併發時會掉結果或寫壞內部陣列。
+        const int total = 60;
+        for (var i = 0; i < total; i++)
+        {
+            _jobs.Create(i + 1, 1, T(8), T(9));
+        }
+
+        var ex = new EdgeBackfillExecutor(_jobs, new FakeRunner(delayMs: 2), maxConcurrent: 8, TimeSpan.FromMinutes(5));
+
+        var run = await ex.ExecuteOnceAsync(T(12));
+
+        Assert.Equal(total, run.Items.Count);
+        Assert.Equal(total, run.Items.Select(i => i.JobId).Distinct().Count());
+        Assert.All(run.Items, i => Assert.True(i.Success));
+    }
+
+    [Fact]
     public async Task Executor_Failure_BackoffsNextAttempt()
     {
         _jobs.Create(1, 1, T(8), T(9));
