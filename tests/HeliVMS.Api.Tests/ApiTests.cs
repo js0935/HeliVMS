@@ -2361,6 +2361,64 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_OverviewAndInterlockStatus()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var cards = Service<AccessCardRepository>();
+        var interlock = Service<AccessInterlockRepository>();
+        var heartbeats = Service<AccessHeartbeatRepository>();
+        var emergency = Service<AccessEmergencyRepository>();
+        var deviceId = devices.Add("總覽控制器", "127.0.0.1", 1, timeoutMs: 200);
+        var doorId = doors.Add(deviceId, 1, "總覽門");
+        var expiringId = cards.Add("CARD-OV-EXPIRING", "即將到期", validToUtc: DateTime.UtcNow.AddDays(3));
+        var expiredId = cards.Add("CARD-OV-EXPIRED", "已過期", validToUtc: DateTime.UtcNow.AddDays(-1));
+        var groupId = interlock.AddGroup("總覽互鎖組");
+        interlock.AddDoor(groupId, doorId);
+        var now = DateTime.UtcNow;
+        heartbeats.Record(AccessHeartbeatKind.Device, deviceId, true, now);
+        heartbeats.Record(AccessHeartbeatKind.Door, doorId, true, now);
+        interlock.RecordOpening(doorId, now, 60);
+        emergency.Trigger("all", null, "api", null, now);
+        using var client = Client();
+        try
+        {
+            var overview = await ReadAsync<ApiEndpoints.AccessOverviewResponse>(await client.GetAsync("/api/access/overview"));
+            Assert.True(overview.Devices >= 1);
+            Assert.True(overview.DevicesOnline >= 1);
+            Assert.True(overview.Doors >= 1);
+            Assert.True(overview.DoorsOnline >= 1);
+            Assert.True(overview.ActiveInterlocks >= 1);
+            Assert.True(overview.ActiveEmergencyReleases >= 1);
+            Assert.True(overview.CardsExpiringSoon >= 1);
+            Assert.True(overview.CardsExpired >= 1);
+            Assert.True(overview.Cards >= 2);
+            Assert.True(overview.GrantedToday >= 0);
+            Assert.True(overview.DeniedToday >= 0);
+            Assert.False(string.IsNullOrEmpty(overview.HostUtc));
+
+            var status = await ReadAsync<ApiEndpoints.AccessInterlockStatusResponse>(await client.GetAsync("/api/access/interlock-status"));
+            var openDoor = status.OpenDoors.Single(d => d.DoorId == doorId);
+            Assert.Equal("總覽門", openDoor.DoorName);
+            Assert.InRange(openDoor.RemainingSeconds, 1, 60);
+            var group = status.Groups.Single(g => g.GroupId == groupId);
+            Assert.True(group.Active);
+            Assert.Contains(doorId, group.OpenDoorIds);
+            Assert.InRange(group.RemainingSeconds, 1, 60);
+            Assert.Contains(doorId, group.DoorIds);
+        }
+        finally
+        {
+            emergency.ReleaseActive(null, DateTime.UtcNow);
+            interlock.DeleteGroup(groupId);
+            doors.Delete(doorId);
+            devices.Delete(deviceId);
+            cards.Delete(expiringId);
+            cards.Delete(expiredId);
+        }
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();

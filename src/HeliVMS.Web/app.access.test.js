@@ -715,6 +715,46 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('shows the access overview and interlock state on the access page', () => {
+    expect(indexSource).toMatch(/id="access-overview"/);
+    expect(indexSource).toMatch(/id="access-ov-devices"/);
+    expect(indexSource).toMatch(/id="access-ov-doors"/);
+    expect(indexSource).toMatch(/id="access-ov-interlock"/);
+    expect(indexSource).toMatch(/id="access-ov-emergency"/);
+    expect(indexSource).toMatch(/id="access-ov-autoopen"/);
+    expect(indexSource).toMatch(/id="access-ov-cards"/);
+    expect(indexSource).toMatch(/id="access-ov-today"/);
+    expect(indexSource).toMatch(/id="access-overview-refresh"/);
+    expect(indexSource).toMatch(/data-i18n="access.interlockState"/);
+    expect(appSource).toMatch(/async function refreshAccessOverview\(\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/overview'\)/);
+    expect(appSource).toMatch(/async function refreshAccessInterlockStatus\(\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/interlock-status'\)/);
+    expect(appSource).toMatch(/fire\(refreshAccessOverview\(\)\);/);
+    expect(appSource).toMatch(/fire\(refreshAccessInterlockStatus\(\)\);/);
+    expect(appSource).toMatch(/access\.interlockActive/);
+    for (const key of [
+      'access.overviewTitle',
+      'access.ovDevices',
+      'access.ovDoors',
+      'access.ovInterlock',
+      'access.ovEmergency',
+      'access.ovAutoOpen',
+      'access.ovCards',
+      'access.ovToday',
+      'access.ovOnlineValue',
+      'access.ovCardsValue',
+      'access.ovTodayValue',
+      'access.ovLoaded',
+      'access.ovFailed',
+      'access.interlockState',
+      'access.interlockActive',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
