@@ -544,6 +544,10 @@ public partial class SettingsWindow : Window
         AccessAddDeviceButton.Content = Localizer.T("Settings.AccessAddDevice");
         AccessDeleteDeviceButton.Content = Localizer.T("Settings.AccessDeleteDevice");
         AccessParserLabel.Text = Localizer.T("Settings.AccessParserLabel");
+        AccessHeartbeatMissedLabel.Text = Localizer.T("Settings.AccessHeartbeatMissedLabel");
+        ApplyAccessHeartbeatMissedButton.Content = Localizer.T("Settings.Apply");
+        ApplyAccessHeartbeatMissedButton.ToolTip = Localizer.T("Settings.ApplyAccessHeartbeatMissedTip");
+        AccessHeartbeatMissedHintText.Text = Localizer.T("Settings.AccessHeartbeatMissedHint");
         AccessDoorHeading.Text = Localizer.T("Settings.AccessDoorHeading");
         AccessColDoorDevice.Header = Localizer.T("Settings.AccessColDoorDevice");
         AccessColDoorAddress.Header = Localizer.T("Settings.AccessColDoorAddress");
@@ -2935,6 +2939,31 @@ public partial class SettingsWindow : Window
         {
             _suppressAccessParser = false;
         }
+
+        ReloadAccessHeartbeatMissed();
+    }
+
+    /// <summary>心跳失聯門檻（§158）：把目前設定值帶進輸入框（未設定＝預設 3）。</summary>
+    private void ReloadAccessHeartbeatMissed()
+    {
+        AccessHeartbeatMissedBox.Text = AccessHeartbeatPolicy.ReadMissedThreshold(_store)
+            .ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>套用心跳失聯門檻（§158）：驗 1–20 → 寫共用設定 → 重套監看器（新門檻立即生效）。</summary>
+    private void OnApplyAccessHeartbeatMissedClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessHeartbeatMissedBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var missed)
+            || !AccessHeartbeatPolicy.IsValidMissedThreshold(missed))
+        {
+            AccessHeartbeatMissedStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        _settings.Set(AccessHeartbeatPolicy.MissedSettingKey, missed.ToString(CultureInfo.InvariantCulture));
+        AccessHost?.RefreshAndStart();
+        AccessHeartbeatMissedStatusText.Text = string.Format(
+            Localizer.T("Settings.AccessHeartbeatMissedApplied"), missed);
     }
 
     private void OnAccessParserChanged(object sender, SelectionChangedEventArgs e)

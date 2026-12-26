@@ -1806,6 +1806,7 @@ async function loadSettings() {
     $('set-alarm-retention').value = String(card.alarmRetentionDays);
     $('set-audit-retention').value = String(card.auditRetentionDays);
     $('set-access-retention').value = String(card.accessRetentionDays);
+    $('set-access-heartbeat-missed').value = String(card.accessHeartbeatMissed);
     if (msg) msg.textContent = '';
   } catch (err) {
     if (msg) msg.textContent = t('setting.loadFailed');
@@ -2056,6 +2057,7 @@ async function saveSettings(event) {
     alarmRetentionDays: Number($('set-alarm-retention').value),
     auditRetentionDays: Number($('set-audit-retention').value),
     accessRetentionDays: Number($('set-access-retention').value),
+    accessHeartbeatMissed: Number($('set-access-heartbeat-missed').value),
   };
   try {
     const response = await apiRaw('/api/config', {
@@ -2371,6 +2373,7 @@ async function boot() {
   // 離開頁面時明確停掉重連。沒有這行的話 pagehide 之後重連計時器還在跑，
   // 會在背景不斷嘗試連線直到分頁被回收。
   window.addEventListener('pagehide', disconnectLive);
+  scheduleAccessHeartbeatPoll();
   setInterval(() => {
     if ($('app-shell').hidden) return;
     if (pollGate(document.activeElement?.tagName, document.hidden)) {
@@ -2653,6 +2656,33 @@ async function refreshAccessHeartbeats() {
   accessHeartbeats = new Map(rows.map((h) => [accessHeartbeatKey(h.kind, h.targetId), h]));
 }
 
+/**
+ * 只更新心跳欄位文字（§158）：每 5 秒輪詢時不重建整張表，免得蓋掉操作員正在編輯的門設定。
+ */
+function updateAccessHeartbeatCells() {
+  for (const cell of document.querySelectorAll('[data-access-heartbeat-kind]')) {
+    const kind = cell.dataset.accessHeartbeatKind;
+    const id = Number(cell.dataset.accessHeartbeatId);
+    cell.textContent = accessHeartbeatText(kind, id);
+  }
+}
+
+/** 門禁頁心跳輪詢間隔（§158）；用 setTimeout 鏈，不再多一個 setInterval。 */
+const ACCESS_HEARTBEAT_POLL_MS = 5000;
+let accessHeartbeatTimer = null;
+
+/** 門禁頁開著時每 5 秒更新心跳欄（§158）；分頁隱藏或其他分頁時略過。 */
+function scheduleAccessHeartbeatPoll() {
+  if (accessHeartbeatTimer !== null) return;
+  accessHeartbeatTimer = window.setTimeout(() => {
+    accessHeartbeatTimer = null;
+    if (!document.hidden && !$('panel-access')?.hidden) {
+      fire(refreshAccessHeartbeats().then(updateAccessHeartbeatCells));
+    }
+    scheduleAccessHeartbeatPoll();
+  }, ACCESS_HEARTBEAT_POLL_MS);
+}
+
 function accessDeviceName(id) {
   const device = accessDevices.find((d) => d.id === id);
   return device ? device.name : `#${id}`;
@@ -2660,7 +2690,7 @@ function accessDeviceName(id) {
 
 function renderAccessDevices() {
   $('access-devices').querySelector('tbody').innerHTML = accessDevices
-    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td>${esc(accessHeartbeatText('device', d.id))}</td><td><button type="button" data-access-device-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
+    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td data-access-heartbeat-kind="device" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('device', d.id))}</td><td><button type="button" data-access-device-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   fillAccessDoorNewDeviceSelect();
 }
@@ -2904,7 +2934,7 @@ function renderAccessDoors() {
     .map((d) => {
       const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
       const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
-      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td>${esc(accessHeartbeatText('door', d.id))}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td data-access-heartbeat-kind="door" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('door', d.id))}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessDoorSelects();

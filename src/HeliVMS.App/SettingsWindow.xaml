@@ -2243,6 +2243,16 @@
                                 <ComboBox x:Name="AccessParserCombo" AutomationProperties.AutomationId="AccessParserCombo"
                                           Width="220" Margin="6,0,0,0" SelectionChanged="OnAccessParserChanged"/>
                             </WrapPanel>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessHeartbeatMissedLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessHeartbeatMissedBox" AutomationProperties.AutomationId="AccessHeartbeatMissedBox" Width="60" Margin="6,0,10,0"/>
+                                <Button x:Name="ApplyAccessHeartbeatMissedButton" AutomationProperties.AutomationId="ApplyAccessHeartbeatMissedButton"
+                                        Content="" Click="OnApplyAccessHeartbeatMissedClicked" Width="110" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <TextBlock x:Name="AccessHeartbeatMissedStatusText" AutomationProperties.AutomationId="AccessHeartbeatMissedStatusText"
+                                           Text="" Style="{StaticResource Set.Hint}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessHeartbeatMissedHintText" Text="" Style="{StaticResource Set.Hint}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

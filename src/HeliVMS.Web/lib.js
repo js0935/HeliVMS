@@ -760,6 +760,7 @@ export function configCard(raw) {
     alarmRetentionDays: Number(r.alarmRetentionDays ?? r.AlarmRetentionDays ?? 365),
     auditRetentionDays: Number(r.auditRetentionDays ?? r.AuditRetentionDays ?? 365),
     accessRetentionDays: Number(r.accessRetentionDays ?? r.AccessRetentionDays ?? 365),
+    accessHeartbeatMissed: Number(r.accessHeartbeatMissed ?? r.AccessHeartbeatMissed ?? 3),
   };
 }
 
