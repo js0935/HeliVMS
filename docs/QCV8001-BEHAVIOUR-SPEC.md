@@ -5127,3 +5127,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `AccessCardExpiryPolicy.Evaluate` 的 `<=` 改 `<` → Storage 1 條紅；② monitor 的 `ReadWarnDays(_settings)` 改 `DefaultWarnDays` → Alarms 1 條紅；③ API `GET /api/access/cards` 的 `ExpiryDaysLeft` 改 `null` → Api 1 條紅；④ Web 到期狀態欄改寫死 `—` → vitest 1 條紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,693→**1,698**（+5）、`HeliVMS.Alarms.Tests` 535→**539**（+4）、`HeliVMS.Api.Tests` 422→**423**（+1）、`HeliVMS.App.Tests` 維持 **1,148**、vitest 475→**476**（+1，含 `lib.test.js` 既有測試更新）；.NET 合計 6,345→**6,355**。
+
+## 166. 自動開門排程（schema v71，2026-12-27）
+
+### 166.1 事實
+
+- 門已有時段群組（`time_group_id`，刷卡比對用）與不管制時段（`free_access_group_id`），但沒有「依時段自動開門」：例如上班時間大門自動開一次、或定時開放，只能人工按「開門」。
+- Pongee 只解出 `<06>DOaa` 開門（脈衝、依開門時間復歸），**沒有持續解鎖／上鎖命令**（未解命令之一）——所以「自動解鎖」以「時段開始時送一次開門命令」實作，真正持續解鎖待硬體命令解出。
+
+### 166.2 設計
+
+- **Schema v71**：`access_doors` 新增 `auto_open_group_id INTEGER`（自動開門時段群組；NULL＝不自動開門）與 `auto_open_last_slot_utc TEXT`（上次已觸發的時段起點，去重用）；新庫建欄、舊庫 `EnsureColumn`（純加欄無條件補）。
+- **純函式** `HeliVMS.Storage.AccessAutoOpenPolicy`：
+  - `DueSlot(windows, atUtc, utcOffset, holidays?)`：回傳包含 `atUtc` 的時段起點（UTC；同一時段內恆相同＝去重鍵）；規則與 `AccessDecision.IsWithin` 一致（星期遮罩、`Start < End` 當天、跨午夜視為前一天的時段，起點換算回 UTC）；當天是假日（`access_holidays`）或不在時段內回 null；重疊時段取「最近開始」的起點。
+  - `IsActive(...)`＝`DueSlot(...) is not null`；`AuditAction = "access.door.autoopen"`。
+- **倉儲** `AccessDoorRepository`：`AccessDoor` 尾端加 `AutoOpenGroupId`／`AutoOpenLastSlotUtc`；`Add` 尾端加可選 `autoOpenGroupId`；`Update` 尾端加可選 `long? autoOpenGroupId = null`（**省略保留、0 清除**，SQL `CASE`）；新增 `MarkAutoOpenTriggered(doorId, slotStartUtc)`。
+- **監看** `HeliVMS.Alarms.AccessAutoOpenMonitor`（`CheckOnce`／`CheckOnceAsync`／`Start`／`Stop`）：
+  - 對每道啟用且綁定存在群組的門算 `DueSlot`；在時段內且 `AutoOpenLastSlotUtc != slot` 就呼叫注入的開門委派（App 接 `PongeeAccessHost.OpenDoorAsync`，含互鎖檢查與開門記錄）；**不論成敗都記下時段**（避免每輪重送）並寫稽核 `access.door.autoopen`（`slot=… group=… outcome=opened|failed|error:…`）；沒有開門委派時只計數不記時段。
+  - 預設每 30 秒檢查（`Start` 立即跑一次）；本地時鐘偏移預設系統時區（可注入）。
+  - **接線**：`MainWindow` 啟動時建立並 `Start()`，關機步驟「關閉自動開門排程」`DisposeSync`。
+- **API**：
+  - `AccessDoorBody` 尾端加 `AutoOpenGroupId`、`AutoOpenLastSlotUtc`、`AutoOpenActive`（此刻在自動開門時段內：停用／未綁／群組不存在／假日皆 false；本地時鐘偏移取系統時區）；`GET /api/access/doors` 與 `PATCH` 回應都帶。
+  - `AccessDoorCreateRequest` 與 `AccessDoorSettingsRequest` 尾端加 `AutoOpenGroupId`（PATCH：0＝清除、省略＝保留、其餘必須存在否則 400「找不到自動開門時段群組」）；PATCH 稽核明細加 `autoOpen=`。
+- **Web 門禁頁**：門設定表單加「自動開門」下拉（`#access-door-auto-open`，空＝不自動開門，送出時轉 0）；門表加「自動開門」欄（`accessAutoOpenLabel`：群組名，活動中加註「開門中」、未綁＝—）；雙語 3 鍵（`access.autoOpen`／`autoOpenNone`／`autoOpenActive`）。
+- **桌面設定中心**：門子頁加「自動開門」下拉 `AccessDoorAutoOpenCombo`（0＝不自動開門＋群組），選取門時帶入、套用時送 `autoOpenGroupId`（0 清除）並寫稽核；三語 2 鍵（`Settings.AccessDoorAutoOpenLabel`／`AccessDoorAutoOpenNone`）。
+
+### 166.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 無時段／不在時段（含結束邊界）不回起點；時段內同一起點並換算回 UTC；跨午夜延續到隔天仍是同一起點；假日不回；重疊取最近起點；門的群組設定省略保留、0 清除、觸發時段寫入三種查詢 | `AccessAutoOpenPolicyTests`（6 條） |
+| 時段內送一次開門並寫稽核（slot／group／outcome）、同一時段不重送、下週同一時段再送；不在時段或假日不觸發；開門失敗仍記時段且不重送；停用／未綁群組不觸發；沒有開門委派不記時段 | `AccessAutoOpenMonitorTests`（5 條） |
+| 建立門綁群組、清單帶群組與 `AutoOpenActive`；未知群組 400；PATCH 省略保留、0 清除；再綁回；`MarkAutoOpenTriggered` 後清單帶回 `AutoOpenLastSlotUtc` | `ApiTests.Access_DoorAutoOpen_SettingAndActive` |
+| Web 有自動開門下拉與欄位、送出 0 清除、活動中標註、3 鍵雙語 | `app.access.test.js`「schedules auto open per time group on doors」 |
+| 桌面門設定有自動開門下拉、選取帶入、套用送 `autoOpenGroupId`、三語齊備 | `AccessSettingsContractTests.門禁頁門設定可綁定自動開門時段群組`、`門禁頁的門設定有比對旗標與時段群組綁定`、`門禁頁所有欄位控制項與清單都在XAML有名字`、`門禁頁三語字串齊備` |
+| schema 版本 v71 | `SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV71`、`AlarmEventChannelNullableTests` |
+
+突變驗證（皆已還原）：① `DueSlot` 的 `minutes < w.EndMinute` 改 `<=` → Storage 1 條紅；② monitor 去掉時段去重 → Alarms 1 條紅；③ API 清單的 `AutoOpenActive` 寫死 `false` → Api 1 條紅；④ Web `autoOpenGroupId` 寫死 `0` → vitest 1 條紅；⑤ 桌面套用 `autoOpenGroupId: null` → App 契約 2 條紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,698→**1,704**（+6）、`HeliVMS.Alarms.Tests` 539→**544**（+5）、`HeliVMS.Api.Tests` 423→**424**（+1）、`HeliVMS.App.Tests` 1,148→**1,149**（+1）、vitest 476→**477**（+1）；.NET 合計 6,355→**6,368**。
