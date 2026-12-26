@@ -3843,3 +3843,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 導覽鍵三語齊備 | 同檔 `設定中心導覽鍵三語齊備` |
 
 突變驗證：刪掉 `OnNavChanged` 的 `PageUsers.Visibility = …` 一行 → 前兩條紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1106/1106 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,149。
+
+## 127. 主視窗入口與導覽契約測試巡檢（2026-12-26）
+
+### 127.1 事實
+
+- 掃 `MainWindow.xaml`（54 個 `x:Name`、14 個事件綁定）與 `tests/HeliVMS.App.Tests` 後發現：
+  - 頂欄七顆入口由 `MonitorHeaderContractTests` 釘住「有 `Click=` 綁定」，但**沒有驗處理常式本體真的做事**（例如 `OnMapClicked` 少了 `OpenMapWindow()` 仍會綠）；
+  - **`OnLicenseBannerActionClicked` 與 `OnToggleFullScreenClicked` 完全沒有任何測試提到**（授權橫幅的動作鈕與離開選單的全螢幕項目）；
+  - `OnToggleFullScreenClicked` 的 XML 註解寫「頂欄『全螢幕／離開全螢幕』按鈕」，實際已不在頂欄（頂欄只留七顆），是過期註解。
+  - 字串鍵部分：`WpfI18nContractTests` 已涵蓋 `MainWindow` 的 `Main*` 鍵三語齊備（本次不重複造輪子）。
+
+### 127.2 設計
+
+- 修正：`OnToggleFullScreenClicked` 的註解改為「離開選單的『全螢幕／離開全螢幕』項目」。
+- 新增 `tests/HeliVMS.App.Tests/MainWindowNavigationContractTests.cs`（3 條）：
+  - `主視窗頂欄七顆入口的處理常式各自都有動作`：七組（控制項、處理常式、動作 token）——`HeaderImmersiveButton`→`SetMonitorImmersive(!_monitorImmersive)`、`HeaderPlaybackButton`→`new PlaybackWindow(`、`WallSequenceToggle`→`WallSequenceEnabledKey`、`HeaderEventButton`→`OpenEventCenter()`、`MapButton`→`OpenMapWindow()`、`HeaderSettingsButton`→`OpenSettingsWindow()`、`HeaderExitButton`→`ExitChoiceWindow.Ask(`；
+  - `離開選單的全螢幕項目與授權橫幅動作鈕都有接線`：`ExitButtonContextMenu`／`ExitFullScreenMenuItem`／`LicenseBanner`／`LicenseBannerAction` 與兩個 `Click=` 綁定，處理常式本體含 `SetWindowFullScreen(!_isWindowFullScreen)` 與 `OpenSettingsWindow()`，以及 `ExitFullScreenMenuItem.Header =`、`LicenseBannerAction.Content = Localizer.T("Main.GoSettings")`、`ToolTip = Localizer.T("Main.LicenseBannerTip")`、`LicenseBannerText.Text = Localizer.T("Main.LicenseExpiring")`；
+  - `主視窗橫幅與授權提示用到的字串鍵三語齊備`：`Main.LicenseExpiring`／`Main.GoSettings`／`Main.LicenseBannerTip`／`Main.FeatureNotLicensed`／`Main.RecordingNotLicensed`。
+
+### 127.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 頂欄七顆入口的處理常式真的有動作 | `MainWindowNavigationContractTests.主視窗頂欄七顆入口的處理常式各自都有動作` |
+| 離開選單全螢幕項目與授權橫幅動作鈕有綁定、有動作、有文字指派 | 同檔 `離開選單的全螢幕項目與授權橫幅動作鈕都有接線` |
+| 橫幅與授權提示鍵三語齊備 | 同檔 `主視窗橫幅與授權提示用到的字串鍵三語齊備` |
+
+突變驗證：把 `LicenseBannerAction` 的 `Click` 改成不存在的處理常式名 → 第二條紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1109/1109 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,152。
