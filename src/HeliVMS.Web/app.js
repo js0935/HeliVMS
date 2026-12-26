@@ -32,6 +32,15 @@ import {
 } from './lib.js';
 
 const $ = (id) => document.getElementById(id);
+
+/**
+ * fire-and-forget：把非同步動作接上錯誤處理（§143）。
+ * 以前直接呼叫、不接錯誤——foo 內的 `await resp.json()` 失敗時會變成未處理的 Promise 拒絕，
+ * 主控台只看得到一句紅字、面板停在半路。改走這裡至少留下 console.error，且不再有 unhandled rejection。
+ */
+function fire(promise) {
+  Promise.resolve(promise).catch((err) => console.error(err));
+}
 const POLL_MS = 12000; // 授權與健康狀態的輪詢；分頁隱藏或焦點在控制項上時暫停。
 // apiRaw / key / session 讀寫都在 auth.js：登入頁與主介面共用同一份 transport 與憑證。
 
@@ -84,7 +93,7 @@ async function enterApp() {
   if (!alertSocket) connectLive();
   // 沒有選台清單也沒有「開啟」按鈕，進來就先照目前版面開第一批，
   // 否則操作員看到的是一格空畫面，而且不知道該按哪裡才會有影像。
-  void openLiveView();
+  fire(openLiveView());
 }
 
 /** 目前選取的次分頁（group → name）。切主頁籤再回來時要回到操作員最後看的那一頁。 */
@@ -112,10 +121,10 @@ function showSubTab(group, name) {
 
   // 開啟次分頁才載入它自己的資料：裝置資訊的 /config/usage 會掃錄影目錄
   // （ReconcileUsage），匯出清單則要問一次工作佇列——兩者都不該在別的頁面被輪詢。
-  if (group === 'settings' && name === 'info') void refreshDeviceInfo();
+  if (group === 'settings' && name === 'info') fire(refreshDeviceInfo());
   if (group === 'playback' && name === 'export') {
     refreshExportSources();
-    void refreshExports();
+    fire(refreshExports());
   }
 }
 
@@ -134,16 +143,16 @@ function showTab(name) {
     showSubTab(group, sub);
   }
   // 設定值不隨輪詢重載：每 12 秒覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
-  if (name === 'settings') void loadSettings();
+  if (name === 'settings') fire(loadSettings());
   if (name === 'access') {
-    void refreshAccessCards();
-    void refreshAccessGroups();
-    void refreshAccessHolidays();
-    void refreshAccessZones();
-    void refreshAccessDoors();
-    void refreshAccessLinks();
-    void refreshAccessAudit();
-    void refreshAccessDevices();
+    fire(refreshAccessCards());
+    fire(refreshAccessGroups());
+    fire(refreshAccessHolidays());
+    fire(refreshAccessZones());
+    fire(refreshAccessDoors());
+    fire(refreshAccessLinks());
+    fire(refreshAccessAudit());
+    fire(refreshAccessDevices());
   }
 }
 
@@ -395,7 +404,7 @@ function onLiveGridClick(event) {
   }
 
   // ⌖ 不再把操作員丟到沒有影像的 PTZ 頁：就在這一格上開懸浮控制。
-  void toggleCellPtz(cell, channelId);
+  fire(toggleCellPtz(cell, channelId));
 }
 
 /**
@@ -478,7 +487,7 @@ function releaseLiveSessionsOnUnload() {
     // 收掉連線會讓「上一頁」回來時只剩一格死畫面。
     if (event.persisted) return;
     closeFloatingPtz();
-    for (const { viewer } of liveCells) void viewer.stop();
+    for (const { viewer } of liveCells) fire(viewer.stop());
     liveCells = [];
   });
 }
@@ -1042,7 +1051,7 @@ function maybeLoopPlayback() {
   }
   playLoopArmed = false;
   video.currentTime = 0;
-  void video.play().catch(() => {});
+  fire(video.play().catch(() => {}));
 }
 
 function togglePlaybackFullscreen() {
@@ -1258,8 +1267,8 @@ let ptzPending = 0;
 const PTZ_PULSE_MS = 80;
 
 function ptzPulse(pan, tilt, zoom, target) {
-  void ptzMove(pan, tilt, zoom, target);
-  window.setTimeout(() => void ptzStop(target), PTZ_PULSE_MS);
+  fire(ptzMove(pan, tilt, zoom, target));
+  window.setTimeout(() => fire(ptzStop(target)), PTZ_PULSE_MS);
 }
 
 function ptzEnqueue(task) {
@@ -1443,8 +1452,8 @@ function bindPtzPad() {
     });
   }
   document.addEventListener('pointerup', stopAllPtz);
-  $('ptz-stop').addEventListener('click', () => void ptzStop());
-  $('ptz-home').addEventListener('click', () => void ptzHome());
+  $('ptz-stop').addEventListener('click', () => fire(ptzStop()));
+  $('ptz-home').addEventListener('click', () => fire(ptzHome()));
 
   // Esc 與「分頁切走／視窗失焦」一律停止：滑鼠放開的事件不一定會送到（拖到瀏覽器外面、
   // 切到別的視窗、手機上來電），而鏡頭會一直轉到逾時——這是安全問題，不只是體驗問題。
@@ -1467,7 +1476,7 @@ function bindPtzPad() {
   }
   $('ptz-slower')?.addEventListener('click', () => setPtzSpeed(ptzSpeedLevel() - 1));
   $('ptz-faster')?.addEventListener('click', () => setPtzSpeed(ptzSpeedLevel() + 1));
-  $('ptz-preset-update')?.addEventListener('click', () => void updatePtzPreset());
+  $('ptz-preset-update')?.addEventListener('click', () => fire(updatePtzPreset()));
 }
 
 /**
@@ -1517,13 +1526,13 @@ function closeFloatingPtz() {
   if (!active) return;
   activeFloatingPtz = null;
   active.cell.querySelector('.live-ptz')?.setAttribute('hidden', '');
-  if (active.target.token) void ptzStop(active.target);
+  if (active.target.token) fire(ptzStop(active.target));
   active.target.msg.textContent = '';
 }
 
 function stopAllPtz() {
-  void ptzStop();
-  if (activeFloatingPtz) void ptzStop(activeFloatingPtz.target);
+  fire(ptzStop());
+  if (activeFloatingPtz) fire(ptzStop(activeFloatingPtz.target));
 }
 
 /** 只接受目前那一格（且已開啟）的按鈕，避免舊格子的殘留事件控制到別台。 */
@@ -1565,8 +1574,8 @@ function onFloatingPtzClick(event) {
   if (!btn || !activeFloatingPtz) return;
   if (btn.closest('.live-cell') !== activeFloatingPtz.cell) return;
   if (btn.dataset.ptzAction === 'close') closeFloatingPtz();
-  else if (btn.dataset.ptzAction === 'stop') void ptzStop(activeFloatingPtz.target);
-  else if (btn.dataset.ptzAction === 'home') void ptzHome(activeFloatingPtz.target);
+  else if (btn.dataset.ptzAction === 'stop') fire(ptzStop(activeFloatingPtz.target));
+  else if (btn.dataset.ptzAction === 'home') fire(ptzHome(activeFloatingPtz.target));
 }
 
 /**
@@ -2090,7 +2099,7 @@ function wire() {
       liveLayout = next;
       livePage = 0;
     }
-    void openLiveView();
+    fire(openLiveView());
   });
   renderLiveGrid();
   // 每格的工具列（全螢幕／截圖／PTZ）：委派給格線容器，重畫後不必重新綁定。
@@ -2123,7 +2132,7 @@ function wire() {
 
   $('access-card-form').addEventListener('submit', addAccessCard);
   $('access-cards-refresh').addEventListener('click', () => {
-    void refreshAccessCards();
+    fire(refreshAccessCards());
   });
   // 每一列都是動態產生的，用事件委派才不會在重繪後漏掉監聽。
   $('access-cards').addEventListener('click', (e) => {
@@ -2134,10 +2143,10 @@ function wire() {
   $('access-stats-form').addEventListener('submit', loadAccessStats);
   $('access-group-form').addEventListener('submit', addAccessGroup);
   $('access-groups-refresh').addEventListener('click', () => {
-    void refreshAccessGroups();
+    fire(refreshAccessGroups());
   });
   $('access-doors-refresh').addEventListener('click', () => {
-    void refreshAccessDoors();
+    fire(refreshAccessDoors());
   });
   $('access-doors').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-door-edit]');
@@ -2147,7 +2156,7 @@ function wire() {
   $('access-device-form').addEventListener('submit', addAccessDevice);
   $('access-devices').addEventListener('click', (e) => {
     const del = e.target.closest('[data-access-device-del]');
-    if (del) void deleteAccessDevice(Number(del.dataset.accessDeviceDel));
+    if (del) fire(deleteAccessDevice(Number(del.dataset.accessDeviceDel)));
     const edit = e.target.closest('[data-access-device-edit]');
     if (edit) selectAccessDevice(Number(edit.dataset.accessDeviceEdit));
   });
@@ -2155,18 +2164,18 @@ function wire() {
   $('access-door-new-form').addEventListener('submit', addAccessDoor);
   $('access-doors').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-door-del]');
-    if (btn) void deleteAccessDoor(Number(btn.dataset.accessDoorDel));
+    if (btn) fire(deleteAccessDoor(Number(btn.dataset.accessDoorDel)));
   });
   $('access-link-form').addEventListener('submit', addAccessLink);
   $('access-links-refresh').addEventListener('click', () => {
-    void refreshAccessLinks();
+    fire(refreshAccessLinks());
   });
   $('access-links').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-link-del]');
-    if (btn) void deleteAccessLink(Number(btn.dataset.accessLinkDel));
+    if (btn) fire(deleteAccessLink(Number(btn.dataset.accessLinkDel)));
   });
   $('access-audit-refresh').addEventListener('click', () => {
-    void refreshAccessAudit();
+    fire(refreshAccessAudit());
   });
   $('access-groups').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-group-edit]');
@@ -2175,7 +2184,7 @@ function wire() {
   $('access-group-zone-form').addEventListener('submit', addZoneToGroup);
   $('access-group-zones').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-group-zone-del]');
-    if (btn) void removeZoneFromGroup(Number(btn.dataset.accessGroupZoneDel));
+    if (btn) fire(removeZoneFromGroup(Number(btn.dataset.accessGroupZoneDel)));
   });
   $('access-holiday-form').addEventListener('submit', addAccessHoliday);
   $('access-holidays').addEventListener('click', (e) => {
@@ -2184,15 +2193,15 @@ function wire() {
   });
   $('access-perm-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    void saveAccessPermission(true);
+    fire(saveAccessPermission(true));
   });
   $('access-perm-revoke').addEventListener('click', () => {
-    void saveAccessPermission(false);
+    fire(saveAccessPermission(false));
   });
   $('access-decode-form').addEventListener('submit', decodeAccessPreview);
   $('access-zone-form').addEventListener('submit', addAccessZone);
   $('access-zones-refresh').addEventListener('click', () => {
-    void refreshAccessZones();
+    fire(refreshAccessZones());
   });
   $('access-zones').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-zone-edit]');
@@ -2200,22 +2209,22 @@ function wire() {
   });
   $('access-segment-form').addEventListener('submit', addAccessSegment);
   $('access-segment-clear').addEventListener('click', () => {
-    void clearAccessSegments();
+    fire(clearAccessSegments());
   });
   $('access-segments').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-segment-del]');
     if (btn) {
       accessSegments.splice(Number(btn.dataset.accessSegmentDel), 1);
-      void saveAccessSegments();
+      fire(saveAccessSegments());
     }
   });
 
   $('export-form').addEventListener('submit', submitExport);
   $('export-refresh').addEventListener('click', () => {
-    void refreshExports();
+    fire(refreshExports());
   });
   $('info-refresh').addEventListener('click', () => {
-    void refreshDeviceInfo();
+    fire(refreshDeviceInfo());
   });
 
   $('play-form').addEventListener('submit', playRemote);
@@ -2248,7 +2257,7 @@ function wire() {
   // 事件列是搜尋後才產生的：用事件委派，不必每次 innerHTML 重繪就重綁每一顆按鈕。
   $('events').querySelector('tbody').addEventListener('click', (ev) => {
     const button = ev.target.closest?.('.event-replay');
-    if (button) void jumpEventToReplay(button).catch(console.error);
+    if (button) fire(jumpEventToReplay(button).catch(console.error));
   });
 }
 
@@ -2297,7 +2306,7 @@ function bindLocalePicker() {
     if (!pick) continue;
     pick.value = locale();
     pick.addEventListener('change', () => {
-      void applyLocale(pick.value);
+      fire(applyLocale(pick.value));
     });
   }
 }
