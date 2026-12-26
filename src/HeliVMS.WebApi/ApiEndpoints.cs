@@ -319,8 +319,8 @@ public static class ApiEndpoints
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
     public sealed record AccountListItem(int Id, string Username, string Role, string? DisplayName, bool Enabled, bool Locked);
-    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7);
-    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null, int? AccessHeartbeatMissed = null, int? AccessCardExpiryDays = null);
+    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7, bool AccessDeniedNotify = false);
+    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null, int? AccessHeartbeatMissed = null, int? AccessCardExpiryDays = null, bool? AccessDeniedNotify = null);
     public sealed record UsageResponse(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
 /// <summary>剩餘可錄時間的 API 回應（欄位口徑見 <see cref="RecordingCapacity"/>）。</summary>
@@ -883,7 +883,8 @@ public sealed record RecordingCapacityDrive(
                 (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays),
                 AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey)),
-                AccessCardExpiryPolicy.ReadWarnDays(settings))));
+                AccessCardExpiryPolicy.ReadWarnDays(settings),
+                AccessDeniedNotifyPolicy.IsEnabled(settings))));
 
         api.MapPut("/config", static (ConfigRequest body, SettingsRepository settings) =>
         {
@@ -982,6 +983,11 @@ public sealed record RecordingCapacityDrive(
                 settings.Set(AccessCardExpiryPolicy.DaysSettingKey, expiryDays.ToString());
             }
 
+            if (body.AccessDeniedNotify is bool deniedNotify)
+            {
+                settings.Set(AccessDeniedNotifyPolicy.EnabledSettingKey, deniedNotify ? "1" : "0");
+            }
+
             return Results.Ok(new ConfigResponse(
                 settings.GetOrDefault("auth.enabled", "0") == "1",
                 (int)settings.GetDoubleOrDefault("auth.lockout.threshold", 5),
@@ -992,7 +998,8 @@ public sealed record RecordingCapacityDrive(
                 (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays),
                 AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey)),
-                AccessCardExpiryPolicy.ReadWarnDays(settings)));
+                AccessCardExpiryPolicy.ReadWarnDays(settings),
+                AccessDeniedNotifyPolicy.IsEnabled(settings)));
         });
 
         api.MapGet("/config/usage", static (RetentionService retention) =>
@@ -3709,7 +3716,11 @@ public sealed record RecordingCapacityDrive(
     /// 匯入單筆門禁刷卡事件（M92／§14.7 #8）。direction 正規化為 In／Out；同一刷卡於
     /// <see cref="DoorDedupeWindow"/> 內重送回既有 Id 且 <c>Inserted=false</c>。
     /// </summary>
-    private static async Task HandleDoorIngest(HttpContext context, DoorEventRepository doors, DoorEventRequest body)
+    private static async Task HandleDoorIngest(
+        HttpContext context,
+        DoorEventRepository doors,
+        HeliVMS.Alarms.AccessDeniedNotifier deniedNotifier,
+        DoorEventRequest body)
     {
         var direction = body.Direction?.Trim();
         var normalized = direction is not null && direction.Equals("in", StringComparison.OrdinalIgnoreCase) ? "In"
@@ -3723,15 +3734,23 @@ public sealed record RecordingCapacityDrive(
             return;
         }
 
+        var occurredAt = Utc(body.OccurredAtUtc);
+        var reason = body.Reason?.Trim() ?? string.Empty;
         var (id, inserted) = doors.InsertDedupe(
             body.DeviceId,
             body.DoorId,
             body.CardId.Trim(),
             normalized,
             body.Granted,
-            body.Reason?.Trim() ?? string.Empty,
-            Utc(body.OccurredAtUtc),
+            reason,
+            occurredAt,
             DoorDedupeWindow);
+
+        // 刷卡被拒通知（§172）：新插入的拒絕事件交給通知器（開關與節流在通知器內判斷）。
+        if (inserted && !body.Granted)
+        {
+            deniedNotifier.Notify(new DoorEvent(id, body.DeviceId, body.DoorId, body.CardId.Trim(), normalized, false, reason, occurredAt));
+        }
 
         context.Response.StatusCode = inserted ? StatusCodes.Status201Created : StatusCodes.Status200OK;
         await context.Response.WriteAsJsonAsync(new DoorEventIngestResult(id, inserted));

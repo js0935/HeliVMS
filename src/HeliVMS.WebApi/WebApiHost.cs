@@ -148,6 +148,7 @@ public static class WebApiHost
         builder.Services.AddSingleton(static sp => new AccessHeartbeatRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessInterlockRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessEmergencyRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new HeliVMS.Alarms.AccessDeniedNotifier(sp.GetRequiredService<SqliteStore>()));
         // 消防／緊急全開（§167）：開門服務跳過互鎖檢查（消防全開不受互鎖阻擋）。
         builder.Services.AddSingleton(static sp =>
         {
