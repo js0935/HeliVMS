@@ -575,6 +575,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" x:Name="SnapshotDaysLabel" Text=""
@@ -619,7 +620,22 @@
                                            AutomationProperties.AutomationId="AuditRetentionDaysStatusText"/>
                             </StackPanel>
 
-                            <Border Grid.Row="3" Grid.ColumnSpan="2" Background="{StaticResource Set.SurfaceAlt}"
+                            <TextBlock Grid.Row="3" Grid.Column="0" x:Name="AccessRetentionDaysLabel" Text=""
+                                       Style="{StaticResource Set.RowLabel}"/>
+                            <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,0,0,16">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox x:Name="AccessRetentionDaysTextBox" AutomationProperties.AutomationId="AccessRetentionDaysTextBox"
+                                             Width="120"/>
+                                    <Button x:Name="ApplyAccessRetentionDaysButton" Content="" Click="OnApplyAccessRetentionDaysClicked" ToolTip=""
+                                            Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
+                                            AutomationProperties.AutomationId="ApplyAccessRetentionDaysButton"/>
+                                </StackPanel>
+                                <TextBlock x:Name="AccessRetentionDaysHintText" Text="" Style="{StaticResource Set.Hint}"/>
+                                <TextBlock x:Name="AccessRetentionDaysStatusText" Text="" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           AutomationProperties.AutomationId="AccessRetentionDaysStatusText"/>
+                            </StackPanel>
+
+                            <Border Grid.Row="4" Grid.ColumnSpan="2" Background="{StaticResource Set.SurfaceAlt}"
                                     BorderBrush="{StaticResource Set.Border}" BorderThickness="1" CornerRadius="8"
                                     Padding="14,12" Margin="0,4,0,0">
                                 <DockPanel>

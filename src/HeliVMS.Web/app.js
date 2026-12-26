@@ -1805,6 +1805,7 @@ async function loadSettings() {
     $('set-watermark-gb').value = String(card.recordingWatermarkGb);
     $('set-alarm-retention').value = String(card.alarmRetentionDays);
     $('set-audit-retention').value = String(card.auditRetentionDays);
+    $('set-access-retention').value = String(card.accessRetentionDays);
     if (msg) msg.textContent = '';
   } catch (err) {
     if (msg) msg.textContent = t('setting.loadFailed');
@@ -2054,6 +2055,7 @@ async function saveSettings(event) {
     recordingWatermarkGb: Number($('set-watermark-gb').value),
     alarmRetentionDays: Number($('set-alarm-retention').value),
     auditRetentionDays: Number($('set-audit-retention').value),
+    accessRetentionDays: Number($('set-access-retention').value),
   };
   try {
     const response = await apiRaw('/api/config', {

@@ -41,6 +41,7 @@ public partial class SettingsWindow : Window
     // 0＝永久保留。
     private const string AlarmRetentionDaysKey = MetadataRetentionPruner.AlarmDaysKey;
     private const string AuditRetentionDaysKey = MetadataRetentionPruner.AuditDaysKey;
+    private const string AccessRetentionDaysKey = MetadataRetentionPruner.DoorEventDaysKey;
     private const int DefaultMetadataRetentionDays = MetadataRetentionPruner.DefaultDays;
     private const int MaxMetadataRetentionDays = 36500;
     private const string TamperKey = "detect.tamper.enabled";
@@ -341,6 +342,7 @@ public partial class SettingsWindow : Window
         ReloadSnapshotDays();
         ReloadAlarmRetentionDays();
         ReloadAuditRetentionDays();
+        ReloadAccessRetentionDays();
         ReloadUsage();
         ReloadRecordingsDisk();
         ReloadBandwidthBudget();
@@ -784,6 +786,10 @@ public partial class SettingsWindow : Window
         ApplyAuditRetentionDaysButton.Content = Localizer.T("Settings.Apply");
         ApplyAuditRetentionDaysButton.ToolTip = Localizer.T("Settings.ApplyAuditRetentionDaysTip");
         AuditRetentionDaysHintText.Text = Localizer.T("Settings.AuditRetentionDaysHint");
+        AccessRetentionDaysLabel.Text = Localizer.T("Settings.AccessRetentionDaysLabel");
+        ApplyAccessRetentionDaysButton.Content = Localizer.T("Settings.Apply");
+        ApplyAccessRetentionDaysButton.ToolTip = Localizer.T("Settings.ApplyAccessRetentionDaysTip");
+        AccessRetentionDaysHintText.Text = Localizer.T("Settings.AccessRetentionDaysHint");
         CleanupButton.Content = Localizer.T("Settings.Cleanup");
         CleanupButton.ToolTip = Localizer.T("Settings.CleanupTip");
         ImportRecordingsHintText.Text = Localizer.T("Settings.ImportRecordingsHint");
@@ -5962,6 +5968,12 @@ public partial class SettingsWindow : Window
             .ToString(CultureInfo.InvariantCulture);
     }
 
+    private void ReloadAccessRetentionDays()
+    {
+        AccessRetentionDaysTextBox.Text = MetadataRetentionDaysFromStore(AccessRetentionDaysKey)
+            .ToString(CultureInfo.InvariantCulture);
+    }
+
     /// <summary>
     /// 讀中繼資料保管天數。0 是合法值（永久保留），所以不能用「&lt;=0 當未設定」的哨兵；
     /// 只有「鍵不存在」才落回預設。GetDoubleOrDefault 以 double 存字串，故取整。
@@ -6110,6 +6122,10 @@ public partial class SettingsWindow : Window
     private void OnApplyAuditRetentionDaysClicked(object sender, RoutedEventArgs e)
         => ApplyMetadataRetentionDays(AuditRetentionDaysTextBox, AuditRetentionDaysKey,
             AuditRetentionDaysStatusText, "Settings.AuditRetentionDaysApplied");
+
+    private void OnApplyAccessRetentionDaysClicked(object sender, RoutedEventArgs e)
+        => ApplyMetadataRetentionDays(AccessRetentionDaysTextBox, AccessRetentionDaysKey,
+            AccessRetentionDaysStatusText, "Settings.AccessRetentionDaysApplied");
 
     /// <summary>
     /// 套用中繼資料保管天數。0 合法（永久保留），故範圍是 0..36500，與 WebApi PUT /config 的驗證一致。

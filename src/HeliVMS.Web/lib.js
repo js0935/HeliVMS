@@ -759,6 +759,7 @@ export function configCard(raw) {
     recordingWatermarkGb: Number(r.recordingWatermarkGb ?? r.RecordingWatermarkGb ?? 0),
     alarmRetentionDays: Number(r.alarmRetentionDays ?? r.AlarmRetentionDays ?? 365),
     auditRetentionDays: Number(r.auditRetentionDays ?? r.AuditRetentionDays ?? 365),
+    accessRetentionDays: Number(r.accessRetentionDays ?? r.AccessRetentionDays ?? 365),
   };
 }
 
