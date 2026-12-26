@@ -3576,3 +3576,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 新鍵雙語齊備 | 同檔「ships both locales for the audit keys」 |
 
 突變驗證：把 `refreshAccessAudit` 的 URL 拿掉 `category=access` → 「loads access audit entries…」紅（已還原）。`HeliVMS.Api.Tests` 403/403、`HeliVMS.Web` vitest 436/436 綠。
+
+## 118. 門禁控制器與門的建立／刪除（2026-12-26）
+
+### 118.1 事實
+
+- `access_devices`／`access_doors` 的倉儲（`Add`／`Delete`／`List`）早已存在（§83），但沒有 HTTP 端點——Web 只能讀門清單、改門綁定（§115），無法新增或刪除控制器與門，控制器欄也只顯示 `deviceId`。
+- 既有稽核慣例：門禁寫入動作一律 `AuditCategories.Access`。
+
+### 118.2 設計
+
+- API：
+  - `GET /api/access/devices`：`AccessDeviceBody(Id, Name, Protocol, Host, Port, PollMs, TimeoutMs, Enabled)`；
+  - `POST /api/access/devices`（`AccessDeviceRequest(Name, Host, Port=4001, Protocol="pongee_tcp", PollMs=500, TimeoutMs=2000, Enabled=true)`）：參數錯誤 → 400（`ArgumentException` 訊息）；成功 `201`；稽核 `access.device.create`（資源 `access_device`、detail `<name>@<host>:<port>`）；
+  - `DELETE /api/access/devices/{id}`：不存在 → 404「找不到控制器」；成功 `200`；稽核 `access.device.delete`（門與門連動因 FK `ON DELETE CASCADE` 一併移除）；
+  - `POST /api/access/doors`（`AccessDoorCreateRequest(DeviceId, Address, Name, DefaultDirection="In", Enabled=true)`）：控制器不存在 → 400「找不到控制器」；位址超界／方向非法／名稱為空 → 400；同位址重複 → 409「這個位址已經有門了」；成功 `201`；稽核 `access.door.create`（detail `device=<id> addr=<n> name=<name>`）；
+  - `DELETE /api/access/doors/{id}`：不存在 → 404「找不到門」；成功 `200`；稽核 `access.door.delete`。
+- Web 門禁頁（卡號表之後）：
+  - 「控制器」：`#access-device-form`（名稱／IP／埠，預設 4001）＋`#access-device-msg`＋`#access-devices` 表（ID／名稱／IP／埠／`data-access-device-del` 刪除鈕）；
+  - 「門」：`#access-door-new-form`（控制器下拉 `#access-door-new-device`／位址 0–99 `#access-door-new-address`／名稱 `#access-door-new-name`／方向 `In`|`Out`）＋`#access-door-new-msg`；門表「控制器」欄改顯示**控制器名稱**（`accessDeviceName`，查不到退回 `#id`）；動作欄多一顆 `data-access-door-del` 刪除鈕；
+  - `app.js`：`accessDevices` 狀態、`accessDeviceName(id)`、`renderAccessDevices()`、`refreshAccessDevices()`（完成後重畫門表讓名稱解析）、`addAccessDevice`／`deleteAccessDevice`、`fillAccessDoorNewDeviceSelect()`、`addAccessDoor`／`deleteAccessDoor`；`refreshAccess` 追加 `refreshAccessDevices()`；
+  - 錯誤處理：控制器名稱／IP 空白 `access.deviceNeedName`、控制器操作失敗 `access.deviceFailed`、未選控制器 `access.doorNeedDevice`、位址超界 `access.doorNeedAddress`、名稱為空 `access.doorNeedName`、新增／刪除失敗 `access.doorCreateFailed`／`access.doorDeleteFailed`（優先顯示 API `error`）、斷線 `state.disconnected`；所有欄位 `esc()`。
+- `i18n.js`：`zh-TW`／`en` 各 +21 鍵（`access.devicesTitle`／`deviceName`／`deviceHost`／`devicePort`／`addDevice`／`deviceAdded`／`deviceDeleted`／`deviceFailed`／`devicesLoaded`／`deviceNeedName`／`addDoor`／`direction`／`dirIn`／`dirOut`／`doorAdded`／`doorDeleted`／`doorNeedDevice`／`doorNeedAddress`／`doorNeedName`／`doorCreateFailed`／`doorDeleteFailed`）。
+
+### 118.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 控制器新增／列出／刪除、門新增／列出／刪除、錯誤碼（400／404／409）與四筆稽核 | `ApiTests.Access_Devices_Doors_CreateAndDelete` |
+| Web 打對控制器與門的端點並綁事件 | `app.access.test.js`「creates and deletes controllers through the devices endpoint」、「creates and deletes doors through the doors endpoint」 |
+| 控制器與門欄位全部 `esc()`、新鍵雙語齊備 | 同檔「escapes controller and door fields and ships both locales」 |
+
+突變驗證：拿掉 `POST /api/access/doors` 的控制器存在檢查 → `Access_Devices_Doors_CreateAndDelete` 紅（已還原）。`HeliVMS.Api.Tests` 404/404、`HeliVMS.Web` vitest 439/439 綠。
