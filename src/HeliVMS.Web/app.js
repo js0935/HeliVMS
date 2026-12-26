@@ -142,6 +142,7 @@ function showTab(name) {
     void refreshAccessZones();
     void refreshAccessDoors();
     void refreshAccessLinks();
+    void refreshAccessAudit();
   }
 }
 
@@ -2150,6 +2151,9 @@ function wire() {
     const btn = e.target.closest('[data-access-link-del]');
     if (btn) void deleteAccessLink(Number(btn.dataset.accessLinkDel));
   });
+  $('access-audit-refresh').addEventListener('click', () => {
+    void refreshAccessAudit();
+  });
   $('access-groups').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-group-edit]');
     if (btn) selectAccessGroup(Number(btn.dataset.accessGroupEdit));
@@ -2775,6 +2779,54 @@ async function deleteAccessLink(id) {
   }
   await refreshAccessLinks();
   msg.textContent = t('access.linkDeleted');
+}
+
+let accessAuditRows = [];
+
+function formatAuditTime(iso) {
+  if (!iso) {
+    return '';
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return String(iso);
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function accessAuditTarget(row) {
+  if (!row.targetType && row.targetId == null) {
+    return '—';
+  }
+  const type = row.targetType ?? '';
+  return row.targetId == null ? type : `${type}#${row.targetId}`;
+}
+
+function renderAccessAudit() {
+  $('access-audit').querySelector('tbody').innerHTML = accessAuditRows
+    .map((row) => {
+      const target = accessAuditTarget(row);
+      return `<tr><td>${esc(formatAuditTime(row.occurredAtUtc))}</td><td>${esc(row.action)}</td><td>${esc(target)}</td><td>${esc(row.detail ?? '—')}</td></tr>`;
+    })
+    .join('');
+}
+
+async function refreshAccessAudit() {
+  const msg = $('access-audit-msg');
+  const resp = await apiRaw('/api/audit?category=access&limit=100').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  const body = await resp.json();
+  accessAuditRows = body.items ?? [];
+  renderAccessAudit();
+  msg.textContent = t('access.auditLoaded', { count: accessAuditRows.length });
 }
 
 async function refreshAccessHolidays() {

@@ -440,6 +440,14 @@
         <thead><tr><th scope="col" data-i18n="access.colRaw">原始</th><th scope="col" data-i18n="access.colPrefix">前置段</th><th scope="col" data-i18n="access.colPayload">資料段</th><th scope="col" data-i18n="access.colMarker">標記</th><th scope="col" data-i18n="access.colType">型別碼</th><th scope="col" data-i18n="access.colCapacity">數值</th><th scope="col" data-i18n="access.colReason">原因</th><th scope="col" data-i18n="access.colHex">十六進位</th></tr></thead>
         <tbody></tbody>
       </table>
+
+      <h2 data-i18n="access.auditTitle">稽核記錄</h2>
+      <button type="button" id="access-audit-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+      <span id="access-audit-msg" class="muted" aria-live="polite"></span>
+      <table id="access-audit">
+        <thead><tr><th scope="col" data-i18n="access.auditTime">時間</th><th scope="col" data-i18n="access.auditAction">動作</th><th scope="col" data-i18n="access.auditTarget">對象</th><th scope="col" data-i18n="access.auditDetail">詳情</th></tr></thead>
+        <tbody></tbody>
+      </table>
     </section>
 
     <section class="panel wide" id="panel-settings" data-panel="settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
