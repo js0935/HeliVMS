@@ -185,4 +185,20 @@ public sealed class DoorEventRepository
             if (toUtc is { } t) cmd.Parameters.AddWithValue("$to", SqliteStore.Iso(t));
         });
     }
+
+    /// <summary>移除早於截止點的門禁刷卡事件（§156 保留策略）；回傳刪除筆數。</summary>
+    public long DeleteOlderThan(DateTime cutoffUtc)
+    {
+        return _store.Query(
+            """
+            DELETE FROM door_events WHERE occurred_at_utc < $cut;
+            SELECT changes();
+            """,
+            static r =>
+            {
+                r.Read();
+                return r.GetInt64(0);
+            },
+            cmd => cmd.Parameters.AddWithValue("$cut", SqliteStore.Iso(cutoffUtc)));
+    }
 }

@@ -198,6 +198,26 @@ public sealed class AccessHeartbeatRepository
         return transition;
     }
 
+    /// <summary>
+    /// 移除最後一次心跳早於截止點的列（§156 保留策略）：正常使用中的控制器／刷卡機每輪都會更新
+    /// <c>last_attempt_utc</c>，會被清掉的只有已刪除對象留下的殘列或長期未再輪詢的對象。
+    /// </summary>
+    public long PruneStaleBefore(DateTime cutoffUtc)
+    {
+        return _store.Query(
+            """
+            DELETE FROM access_heartbeats
+            WHERE COALESCE(last_attempt_utc, changed_utc, last_ok_utc, '') < $cut;
+            SELECT changes();
+            """,
+            static r =>
+            {
+                r.Read();
+                return r.GetInt64(0);
+            },
+            cmd => cmd.Parameters.AddWithValue("$cut", SqliteStore.Iso(cutoffUtc)));
+    }
+
     private static string Key(AccessHeartbeatKind kind) => kind == AccessHeartbeatKind.Device ? "device" : "door";
 
     private static AccessHeartbeat Read(Microsoft.Data.Sqlite.SqliteDataReader r) =>
