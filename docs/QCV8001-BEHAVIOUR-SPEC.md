@@ -4308,3 +4308,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 141.4 守門
 
 純回歸與文件更新，行為碼與測試不變。非硬體工作再次清空，後續皆為硬體／現場項目。
+
+## 142. 編譯警告清理與棘輪（2026-12-26）
+
+### 142.1 事實
+
+- 以 Release 對整個 `HeliVMS.slnx` 做**完整重建**（`dotnet build HeliVMS.slnx -c Release -t:Rebuild`）：**0 個警告、0 個錯誤**。
+- 原因在 `Directory.Build.props`（全 repo 共用）已把設定鎖死：`TreatWarningsAsErrors=true`、`Nullable=enable`、`EnableNETAnalyzers=true`、`AnalysisLevel=latest`、`GenerateDocumentationFile=true`——任何編譯器／分析器警告都會直接讓建置失敗，所以「警告清單」本來就是空的。唯一的 `NoWarn` 是 `CS1591`（缺 XML 文件註解；檔案已產生，只是不要求每個 public 成員都寫），props 內有註解說明。
+- 掃 `src/` 的 `#pragma warning disable` 與 `[SuppressMessage]`：**0 筆**（沒有靠壓制換來的安靜）。
+- 沒有 csproj 覆寫這些設定（沒有 `TreatWarningsAsErrors=false`／`Nullable=disable`／`EnableNETAnalyzers=false`）。
+- `ghidra-proj/probe/QctekPlaybackProbe.csproj` 不在方案內（逆向分析的臨時專案），不參與建置。
+
+### 142.2 設計
+
+- 沒有需要修的警告（本來就是 0）。本節的產出是一條**棘輪**，防止設定被悄悄放寬、或靠 `#pragma` 壓警告：
+  - 新增 `tests/HeliVMS.App.Tests/BuildSettingsContractTests.cs`（3 條）：
+    - `全repo啟用可空與分析器且警告視為錯誤`：`Directory.Build.props` 必須有 `TreatWarningsAsErrors=true`、`Nullable=enable`、`EnableNETAnalyzers=true`、`AnalysisLevel=latest`；
+    - `只有缺XML註解的CS1591被抑制`：`NoWarn` 清單去掉 `$(NoWarn)` 之後必須恰好是 `CS1591`；
+    - `原始碼沒有壓制警告的pragma或SuppressMessage`：`src/**/*.cs` 不得出現 `#pragma warning disable` 或 `[SuppressMessage`（要加必須先改這裡並寫理由）。
+
+### 142.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 全 repo 維持「警告即錯誤」＋可空性＋分析器 | `BuildSettingsContractTests.全repo啟用可空與分析器且警告視為錯誤` |
+| 只有 CS1591 被抑制（不能偷偷加 NoWarn） | 同檔 `只有缺XML註解的CS1591被抑制` |
+| 原始碼不靠 pragma／SuppressMessage 壓警告 | 同檔 `原始碼沒有壓制警告的pragma或SuppressMessage` |
+| Release 完整重建 0 警告 0 錯誤 | `dotnet build HeliVMS.slnx -c Release -t:Rebuild`（本節實跑） |
+
+突變驗證：把 `TreatWarningsAsErrors` 改成 `false` → 第一條紅（已還原）。`BuildSettingsContractTests` 3/3；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,198。
