@@ -2307,7 +2307,7 @@ HeliVMS.WebApi ─► Storage + Devices + Recording + Qctek + Rtc
 |---|---|---|
 | 版本控管 | **已補**：repo 已是 git，M1–M238 逐里程碑 commit＋push，`.gitignore` 排除 `bin/` `obj/` `*.log` | 已閉合 |
 | CI | **已補**：`.github/workflows/ci.yml`，每次 push 跑 build + 全專案測試（逐專案執行避免 Media/Storage 平行 flaky） | 已閉合 |
-| 自動化測試 | **已補**：**.NET 測試方法 6,174 ＋ vitest 449 條**（11 個 .NET 測試專案，2026-12-26 計數；含門禁 §81–§124 的 1,000+ 條與設定中心／主視窗導覽契約 §126–§127、Web id 與 i18n 鍵守衛 §128–§129、WPF 多語系棘輪對帳 §131），涵蓋授權/排程/配額/Storage repository/授權簽章重驗/閘門契約/中介軟體順序；Media 管道、SQLite WAL、WHEP 真實 SDP/ICE/DTLS、排程錄影啟停決策、留存清理皆有測試 | 已閉合；**E2E 真實 RTSP 分流仍未做** |
+| 自動化測試 | **已補**：**.NET 測試方法 6,177 ＋ vitest 449 條**（11 個 .NET 測試專案，2026-12-26 計數；含門禁 §81–§124 的 1,000+ 條與設定中心／主視窗導覽契約 §126–§127、Web id 與 i18n 鍵守衛 §128–§129、WPF 多語系棘輪對帳 §131、未完成標記棘輪 §134），涵蓋授權/排程/配額/Storage repository/授權簽章重驗/閘門契約/中介軟體順序；Media 管道、SQLite WAL、WHEP 真實 SDP/ICE/DTLS、排程錄影啟停決策、留存清理皆有測試 | 已閉合；**E2E 真實 RTSP 分流仍未做** |
 | 錄影模組測試 | **已補**：`tests/HeliVMS.Recording.Tests`（529 條測試方法）已覆蓋排程、保留、段長修正、失敗原因回填、事件偵測與回放對時；`SegmentRecorderTests` 以假行程驗證收尾路徑並含真實 ffprobe 收養路徑，`PlaybackSessionTests` 以假行程釘 ffmpeg 參數／等待／中止，`ExportTrimTests` 釘 `-ss`／`-t` 裁切範圍，`ContinuousSegmentRecorderTests`／`KeyframeProbeTests`／`SegmentPacketTimesTests` 等有真實 ffmpeg／ffprobe 測試（`SkippableFact`） | 已補主要測試；`DewarpService`／`RedactionService` 仍只有濾鏡字串測試，沒有真實 ffmpeg 端到端 |
 | 性能基準 | 有計算無工具（全 repo 無 BenchmarkDotNet 等基準工程；僅有 `scripts/measure-live-latency.ps1` 量即時延遲） | benchmark 儀表：32 路 CPU/記憶體/磁碟 IOPS 基線；每里程碑量測一次 |
 | NuGet 固定 | **已補**：slnx 內 24 個專案（13 個 src＋11 個測試）全數具備 `packages.lock.json`，CI 以 `dotnet restore --locked-mode` 把關（`RestorePackagesWithLockFile=true` 為全 repo 設定）。原列的「Sdcb.FFmpeg / Mpv.NET 綁定版本對照表」**已無意義**——兩者最終未採用，改列實際存在的外部 ffmpeg 版本相依 | 已閉合 |

@@ -4045,3 +4045,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 有麥克風時持續送 4 包 µ-law（每次讀取有期限、失敗有診斷） | `QctekLiveSessionTests.有麥克風的頻道會持續送出µlaw音訊幀` |
 
 驗證：兩條測試連跑 **5 次** 全綠（每次 7/7、約 4 秒）；`HeliVMS.Qctek.Tests` 全量 434/434。測試條數不變（.NET 仍 6,174）。
+
+## 134. 未完成標記盤點與棘輪（2026-12-26）
+
+### 134.1 事實
+
+- 掃 `src/`（`*.cs`／`*.js`／`*.xaml`，排除 `obj`／`bin`／`node_modules`）的 `TODO`／`FIXME`／`HACK`／`XXX` 與 `throw new NotImplementedException`／`NotSupportedException`：
+  - **只有 1 個真正的未完成標記**：`src/HeliVMS.Devices/Pongee/PongeeRecord.cs` 的 `TODO(D1–D4)`（刷卡記錄的卡號／時間／門號／放行位移待實機封包確認，見 §106／`docs/PONGEE-DECODE-PLAYBOOK.md`）——**硬體阻塞**，依規則跳過；
+  - 其餘 `NotSupportedException` 全是合法的 `catch (Exception ex) when (ex is … or NotSupportedException …)` 過濾、測試替身（`Stream` 的 `Seek`／`SetLength`／`Write`）或平台守衛（`SecretProtector` 在非 Windows 丟 `PlatformNotSupportedException`），**沒有** `throw new NotImplementedException`，也沒有 `throw new NotSupportedException` 在 `src/`；
+  - `scripts/`／`Tools/` 沒有標記；`docs/` 的 4 處 `TODO` 是說明文字（playbook 與 §106 的註記）。
+- 掃描過程中順手發現 `SettingsWindow.xaml.cs` 的 `PageUsers`／`PageBackup` 兩行順序在 §126 突變還原時被換過（行為等價但順序不同）——已還原成原順序；`MainWindow.xaml` 只有換行差異，已 `git checkout` 還原。
+
+### 134.2 設計
+
+- 新增 `tests/HeliVMS.App.Tests/UnfinishedMarkerContractTests.cs`（3 條）：
+  - `原始碼沒有未列管的未完成標記`：掃 `src/` 的 `.cs`／`.js`／`.xaml`，出現 `TODO|FIXME|HACK|XXX`（字界）或 `throw new NotImplementedException` 而沒列在 `Allowed`（key＝`相對路徑::種類`）就紅；
+  - `已列管的未完成標記仍然存在`：`Allowed` 的條目在原始碼找不到就紅（避免例外清單變成萬用鑰匙）；
+  - `掃描器本身看得到原始碼`：確認掃描範圍真的掃到東西（避免路徑寫錯而靜默通過）。
+- `Allowed` 目前只有一條（`PongeeRecord.cs::TODO`，理由寫明硬體阻塞與 playbook）。
+
+### 134.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `src/` 不會新增沒列管的 TODO／FIXME／HACK／XXX／NotImplementedException | `UnfinishedMarkerContractTests.原始碼沒有未列管的未完成標記` |
+| 例外清單不會留下已修掉的條目 | 同檔 `已列管的未完成標記仍然存在` |
+| 掃描器不會因路徑錯誤而靜默通過 | 同檔 `掃描器本身看得到原始碼` |
+
+突變驗證：在 `src/HeliVMS.Shared/LocalHostAddress.cs` 加一行 `// TODO: 暫時的未列管標記` → 第一條紅（已還原）。`HeliVMS.App.Tests` 這三條綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,177。
