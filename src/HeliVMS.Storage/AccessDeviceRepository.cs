@@ -36,7 +36,9 @@ public sealed record AccessDoor(
     int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
     int? CameraChannelId = null,
     int ClockOffsetSeconds = 0,
-    DateTime? LastTimeSyncUtc = null);
+    DateTime? LastTimeSyncUtc = null,
+    long? AutoOpenGroupId = null,
+    DateTime? AutoOpenLastSlotUtc = null);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -198,7 +200,8 @@ public sealed class AccessDoorRepository
         long? timeGroupId = null,
         long? freeAccessGroupId = null,
         int openSeconds = DefaultOpenSeconds,
-        int? cameraChannelId = null)
+        int? cameraChannelId = null,
+        long? autoOpenGroupId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         ValidateOpenSeconds(openSeconds);
@@ -207,8 +210,8 @@ public sealed class AccessDoorRepository
             """
             INSERT INTO access_doors (device_id, address, name, default_direction, enabled,
                                       compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                                      camera_channel_id)
-            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg, $os, $cam);
+                                      camera_channel_id, auto_open_group_id)
+            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg, $os, $cam, $ao);
             """,
             cmd =>
             {
@@ -224,6 +227,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$os", openSeconds);
                 cmd.Parameters.AddWithValue("$cam", (object?)cameraChannelId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$ao", (object?)autoOpenGroupId ?? DBNull.Value);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -234,7 +238,8 @@ public sealed class AccessDoorRepository
             """
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                   camera_channel_id, clock_offset_seconds, last_time_sync_utc
+                   camera_channel_id, clock_offset_seconds, last_time_sync_utc,
+                   auto_open_group_id, auto_open_last_slot_utc
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -245,7 +250,8 @@ public sealed class AccessDoorRepository
             """
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                   camera_channel_id, clock_offset_seconds, last_time_sync_utc
+                   camera_channel_id, clock_offset_seconds, last_time_sync_utc,
+                   auto_open_group_id, auto_open_last_slot_utc
             FROM access_doors ORDER BY device_id, address;
             """,
             static r =>
@@ -264,7 +270,8 @@ public sealed class AccessDoorRepository
             """
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                   camera_channel_id, clock_offset_seconds, last_time_sync_utc
+                   camera_channel_id, clock_offset_seconds, last_time_sync_utc,
+                   auto_open_group_id, auto_open_last_slot_utc
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -292,7 +299,8 @@ public sealed class AccessDoorRepository
         long? freeAccessGroupId = null,
         int openSeconds = DefaultOpenSeconds,
         int? cameraChannelId = null,
-        int? clockOffsetSeconds = null)
+        int? clockOffsetSeconds = null,
+        long? autoOpenGroupId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         ValidateOpenSeconds(openSeconds);
@@ -309,7 +317,10 @@ public sealed class AccessDoorRepository
                 compare_card = $cc, compare_timezone = $ct, compare_validity = $cv,
                 time_group_id = $tg, free_access_group_id = $fg, open_seconds = $os,
                 camera_channel_id = $cam,
-                clock_offset_seconds = COALESCE($co, clock_offset_seconds)
+                clock_offset_seconds = COALESCE($co, clock_offset_seconds),
+                auto_open_group_id = CASE WHEN $ao IS NULL THEN auto_open_group_id
+                                          WHEN $ao = 0 THEN NULL
+                                          ELSE $ao END
             WHERE id = $id;
             """,
             cmd =>
@@ -327,6 +338,21 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$os", openSeconds);
                 cmd.Parameters.AddWithValue("$cam", (object?)cameraChannelId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$co", (object?)clockOffsetSeconds ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$ao", (object?)autoOpenGroupId ?? DBNull.Value);
+            });
+    }
+
+    /// <summary>
+    /// 記錄某道門的自動開門已在這個時段起點觸發過（§166）：同一個時段不重複送開門命令。
+    /// </summary>
+    public void MarkAutoOpenTriggered(long doorId, DateTime slotStartUtc)
+    {
+        _store.Execute(
+            "UPDATE access_doors SET auto_open_last_slot_utc = $t WHERE id = $id;",
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", doorId);
+                cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(slotStartUtc));
             });
     }
 
@@ -461,5 +487,7 @@ public sealed class AccessDoorRepository
             r.GetInt32(11),
             r.IsDBNull(12) ? null : r.GetInt32(12),
             r.GetInt32(13),
-            r.IsDBNull(14) ? null : SqliteStore.FromIso(r.GetString(14)));
+            r.IsDBNull(14) ? null : SqliteStore.FromIso(r.GetString(14)),
+            r.IsDBNull(15) ? null : r.GetInt64(15),
+            r.IsDBNull(16) ? null : SqliteStore.FromIso(r.GetString(16)));
 }

@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 70;
+    private const int CurrentSchemaVersion = 71;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -404,6 +404,11 @@ public sealed class SqliteStore : IDisposable
         }
 
         if (version < 70)
+        {
+            EnsureAccessControlTables();
+        }
+
+        if (version < 71)
         {
             EnsureAccessControlTables();
         }
@@ -1212,6 +1217,9 @@ public sealed class SqliteStore : IDisposable
         // 刷卡機時鐘偏移與上次對時（§161）：offset 正值＝刷卡機比主機快幾秒；last_time_sync_utc 為上次對時時刻。
         EnsureColumn("access_doors", "clock_offset_seconds", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("access_doors", "last_time_sync_utc", "TEXT");
+        // 自動開門排程（§166）：時段群組（NULL＝不自動開門）與上次已觸發的時段起點（去重用）。
+        EnsureColumn("access_doors", "auto_open_group_id", "INTEGER");
+        EnsureColumn("access_doors", "auto_open_last_slot_utc", "TEXT");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1273,6 +1281,8 @@ public sealed class SqliteStore : IDisposable
                 camera_channel_id INTEGER,
                 clock_offset_seconds INTEGER NOT NULL DEFAULT 0,
                 last_time_sync_utc   TEXT,
+                auto_open_group_id   INTEGER,
+                auto_open_last_slot_utc TEXT,
                 UNIQUE (device_id, address)
             );
             CREATE INDEX IF NOT EXISTS idx_access_doors_device ON access_doors(device_id);
