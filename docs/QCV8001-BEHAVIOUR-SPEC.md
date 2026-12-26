@@ -4792,3 +4792,44 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `PongeeDoorMonitor.WriteHeartbeatAlarm` 的 `_alarmEvents.Insert(...)` 改成 `0L` → `心跳離線會寫入事件中心事件並送通知`、`心跳恢復會寫入上線事件並送通知且不再重複` 兩條紅（已還原）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,660→**1,662**（+2）、`HeliVMS.Alarms.Tests` 522→**526**（+4）、`HeliVMS.Shared.Tests` 759→**771**（+12，三組 Theory 各加 4 列）、`HeliVMS.Api.Tests` 417、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,143、vitest 467；.NET 合計 6,273→**6,291**。`docs/ARCHITECTURE.md` §21.1 同步。
+
+## 156. 門禁事件與心跳的保留期（2026-12-26）
+
+### 156.1 事實
+
+- 中繼資料保管期限（`MetadataRetentionPruner`）原本只清警報事件／事件錄音（`alarm.retention.days`）與稽核日誌（`audit.retention.days`）；`door_events`（門禁刷卡事件）與 `access_heartbeats`（門禁心跳列）只增不減——一天多筆刷卡事件 × 多門長期會撐大 `index.db`，已刪除控制器／刷卡機留下的心跳列也永遠留著。
+- `access` 類別的稽核本來就由稽核日誌保管期限（`audit.retention.days`）涵蓋，不需要另一把鍵。
+- 兩條保留迴圈（WebApi `RetentionService`、桌面／Headless Agent 共用的 `RetentionCoordinator`）都走同一個 `MetadataRetentionPruner.Prune`。
+
+### 156.2 設計
+
+- **設定鍵**：`MetadataRetentionPruner.DoorEventDaysKey = "access.retention.days"`，預設 `DefaultAccessDays = 365`（一年，與警報／稽核一致）；`0`＝永久保留。`access` 稽核沿用 `audit.retention.days`，不另設鍵。
+- **清理邏輯**（`MetadataRetentionPruner.Prune(store, nowUtc, alarmDays, auditDays, accessDays = 0)`）：
+  - `DoorEventRepository.DeleteOlderThan(cutoff)`：`DELETE FROM door_events WHERE occurred_at_utc < $cut`，回刪除筆數。
+  - `AccessHeartbeatRepository.PruneStaleBefore(cutoff)`：刪 `COALESCE(last_attempt_utc, changed_utc, last_ok_utc, '') < $cut` 的列——正常使用中的對象每輪輪詢都會刷新 `last_attempt_utc`，會被清掉的只有已刪除對象的殘列或長期未再輪詢的對象。
+  - `MetadataRetentionResult` 新增 `DoorEventPurged`／`HeartbeatPurged`；`accessDays <= 0` 兩者都不清（預設參數 0＝呼叫端未指定時不動門禁資料）。
+- **兩條保留迴圈**：
+  - WebApi `RetentionService`：新增 `AccessDaysKey = MetadataRetentionPruner.DoorEventDaysKey`、`AccessRetentionDays` 屬性；`RunOnce` 讀設定傳入 `Prune`，`RetentionRun`／`RetentionRunResult` 新增 `DoorEventPurged`／`HeartbeatPurged`（尾端可選）。
+  - `RetentionCoordinator`：`RunConfigured` 讀 `access.retention.days`（預設 365）；`Run(...)` 尾端新增 `int accessDays = 0`；`RetentionSweepResult` 新增 `DoorEventPurged`／`HeartbeatPurged` 並納入 `AnythingRemoved`；桌面 `MainWindow.RunRetentionLoopAsync` 讀同一把鍵並以 `accessDays:` 傳入。
+- **API**：`GET/PUT /api/config` 與 `GET /api/config/usage` 新增 `accessRetentionDays`（PUT 驗證 0..36500，0＝永久保留）；`POST /api/retention/run` 回應新增 `doorEventPurged`／`heartbeatPurged`。
+- **設定中心（桌面）**：儲存頁新增「門禁事件保留」列（`AccessRetentionDaysLabel`／`TextBox`／`ApplyAccessRetentionDaysButton`／`Hint`／`Status`，`OnApplyAccessRetentionDaysClicked` 走同一套 `ApplyMetadataRetentionDays`，0..36500）；三語鍵 `Settings.AccessRetentionDaysLabel`／`Hint`／`Applied`／`ApplyAccessRetentionDaysTip`。
+- **Web 設定頁**：新增 `set-access-retention` 欄位（`setting.accessRetention` 雙語），`configCard` 正規化 `accessRetentionDays`（預設 365）。
+
+### 156.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定鍵與預設值契約（`access.retention.days`、365） | `MetadataRetentionPrunerTests.設定鍵與預設值是不可變的持久化契約` |
+| 依門禁天數清 `door_events` 與過期 `access_heartbeats`、保留近期列 | `MetadataRetentionPrunerTests.Prune_依門禁天數清除刷卡事件與過期心跳並保留近期項` |
+| 門禁天數 0 不清任何門禁資料 | `MetadataRetentionPrunerTests.Prune_門禁天數為零時不清門禁資料` |
+| `access` 類別稽核歸 `audit.retention.days` 管，不隨門禁天數被刪 | `MetadataRetentionPrunerTests.access類別的稽核沿用稽核日誌天數而不是門禁天數` |
+| 協調器 `Run(accessDays:)` 清門禁事件與心跳並反映在 `AnythingRemoved`；`RunConfigured` 讀 `access.retention.days` | `RetentionCoordinatorTests.清理輪依門禁天數清除門禁事件與過期心跳`、`RunConfigured會讀門禁保留天數設定` |
+| 桌面設定中心有欄位、按鈕接線、寫同一把鍵並回讀；桌面保留迴圈讀同一把鍵 | `MetadataRetentionContractTests`（元素清單、`OnApplyAccessRetentionDaysClicked`、`ReloadAccessRetentionDays`、`MainWindow` 的 `DoorEventDaysKey`） |
+| API `/api/config` 可往返 `accessRetentionDays`、拒絕負值、接受 0（永久保留）、`/api/config/usage` 反映；`/api/retention/run` 回報門禁清除筆數 | `ApiTests.Config_RoundTripsRetentionSettings`、`Retention_RunPurgesByAgeAndWatermark` |
+| Web 設定頁欄位與雙語鍵、`configCard` 正規化 | `app.integration.test.js`（`set-access-retention`、`setting.accessRetention`）、`lib.test.js`（`configCard`） |
+
+突變驗證：把 `MetadataRetentionPruner.Prune` 的 `doorEventPurged` 改成恆 0 → `MetadataRetentionPrunerTests` 2 條、`RetentionCoordinatorTests` 2 條紅（已還原）。
+
+順帶把 `RetentionCoordinatorTests` 建構子預設關閉壓力汰除（`recording.min_free_bytes = 0`）：本機系統碟剩餘 < 2 GiB（預設門檻）時，不測壓力汰除的案例會被「磁碟滿了就刪最舊錄影」波及而紅；需要壓力汰除的案例自己設定門檻。
+
+測試計數：`HeliVMS.Storage.Tests` 1,662→**1,665**（+3）、`HeliVMS.Recording.Tests` 550→**552**（+2；本機 `HELIVMS_FFMPEG` 那 1 條已知紅，其餘 551 過）、`HeliVMS.Api.Tests` 417、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,143、vitest 467；.NET 合計 6,291→**6,296**。

@@ -67,6 +67,7 @@
 - **解析器設定**：`access.record_parser`＝`raw`（預設）／`structured`（實驗），設定中心「門禁」→「控制器」子頁可切換
 - **心跳**：輪詢同時判定控制器與刷卡機存活（成功歸零、連續失敗 3 次判離線、轉換寫 `access.heartbeat.*` 稽核），`GET /api/access/heartbeats` 與 Web／桌面清單的「心跳」欄顯示在線／離線／未知（§154）
 - **心跳事件與通知**：控制器／刷卡機離線與恢復寫入事件中心（`access_device_offline`／`online`、`access_door_offline`／`online`）並走通知中心外送；`alarm_events.channel_id` 可空（schema v67，§155）
+- **保留期**：`access.retention.days`（預設 365 天、0＝永久保留）每小時清 `door_events` 與過期門禁心跳列；access 稽核沿用 `audit.retention.days`（§156）
 - **權限與錯誤訊息**：寫入端點需 admin；viewer 寫入回 403（`{ error: "forbidden", message }`）；Web 一律顯示可讀訊息——403 →「需要管理員權限」、401 →「未登入」，沒有具體訊息才顯示「請求失敗（狀態碼）」，不再把狀態碼直接給使用者（§149／§150）
 - 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`；判定引擎已完成但尚未接進輪詢器）；COM 序列埠傳輸未實作
 
