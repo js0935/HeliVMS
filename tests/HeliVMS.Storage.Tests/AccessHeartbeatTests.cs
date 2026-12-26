@@ -224,4 +224,38 @@ public sealed class AccessHeartbeatTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public void 心跳失聯門檻設定鍵與解析規則()
+    {
+        Assert.Equal("access.heartbeat_missed", AccessHeartbeatPolicy.MissedSettingKey);
+        Assert.Equal(3, AccessHeartbeatPolicy.DefaultMissedThreshold);
+
+        // 無法解析＝預設 3；可解析但超界夾到 1–20（與分段秒數同一套口徑）。
+        Assert.Equal(3, AccessHeartbeatPolicy.ParseMissedThreshold(null));
+        Assert.Equal(3, AccessHeartbeatPolicy.ParseMissedThreshold(""));
+        Assert.Equal(3, AccessHeartbeatPolicy.ParseMissedThreshold("abc"));
+        Assert.Equal(1, AccessHeartbeatPolicy.ParseMissedThreshold("1"));
+        Assert.Equal(20, AccessHeartbeatPolicy.ParseMissedThreshold("20"));
+        Assert.Equal(1, AccessHeartbeatPolicy.ParseMissedThreshold("0"));
+        Assert.Equal(20, AccessHeartbeatPolicy.ParseMissedThreshold("99"));
+
+        Assert.True(AccessHeartbeatPolicy.IsValidMissedThreshold(1));
+        Assert.True(AccessHeartbeatPolicy.IsValidMissedThreshold(20));
+        Assert.False(AccessHeartbeatPolicy.IsValidMissedThreshold(0));
+        Assert.False(AccessHeartbeatPolicy.IsValidMissedThreshold(21));
+    }
+
+    [Fact]
+    public void ReadMissedThreshold讀取設定未設定時回預設且設定後生效()
+    {
+        Assert.Equal(3, AccessHeartbeatPolicy.ReadMissedThreshold(_store));
+
+        var settings = new SettingsRepository(_store);
+        settings.Set(AccessHeartbeatPolicy.MissedSettingKey, "5");
+        Assert.Equal(5, AccessHeartbeatPolicy.ReadMissedThreshold(_store));
+
+        settings.Set(AccessHeartbeatPolicy.MissedSettingKey, "99");
+        Assert.Equal(20, AccessHeartbeatPolicy.ReadMissedThreshold(_store));
+    }
 }

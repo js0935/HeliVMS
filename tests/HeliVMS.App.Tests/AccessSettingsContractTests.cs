@@ -63,6 +63,10 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessHeartbeatUnknown",
         "Settings.AccessDoorCameraLabel",
         "Settings.AccessDoorCameraNone",
+        "Settings.AccessHeartbeatMissedLabel",
+        "Settings.AccessHeartbeatMissedHint",
+        "Settings.AccessHeartbeatMissedApplied",
+        "Settings.ApplyAccessHeartbeatMissedTip",
     ];
 
     [Fact]
@@ -255,6 +259,8 @@ public sealed class AccessSettingsContractTests
                      "AccessDoorList", "AccessDoorDeviceCombo", "AccessDoorAddressBox", "AccessDoorNameBox",
                      "AccessDoorOpenSecondsLabel", "AccessDoorOpenSecondsBox",
                      "AccessDoorCameraLabel", "AccessDoorCameraCombo",
+                     "AccessHeartbeatMissedLabel", "AccessHeartbeatMissedBox",
+                     "ApplyAccessHeartbeatMissedButton", "AccessHeartbeatMissedHintText", "AccessHeartbeatMissedStatusText",
                      "AccessDoorDirectionCombo", "AccessDoorFreeAccessCombo", "AccessAddDoorButton", "AccessDeleteDoorButton",
                      "AccessTestDoorCombo", "AccessTestOpenButton", "AccessStatusText",
                      "AccessCardList", "AccessCardNoBox", "AccessCardNameBox", "AccessCardFromBox", "AccessCardToBox",
@@ -393,6 +399,25 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("Settings.AccessDoorCompareTimezone", code);
         Assert.Contains("Settings.AccessDoorCompareValidity", code);
         Assert.Contains("Settings.AccessApplyDoorSettings", code);
+    }
+
+    [Fact]
+    public void 門禁頁可設定心跳失聯門檻並重套監看器()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("Click=\"OnApplyAccessHeartbeatMissedClicked\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("AccessHeartbeatPolicy.MissedSettingKey", code);
+        Assert.Contains("AccessHeartbeatPolicy.IsValidMissedThreshold", code);
+
+        var reload = SourceContract.BodyOf(code, "ReloadAccessHeartbeatMissed");
+        Assert.Contains("AccessHeartbeatPolicy.ReadMissedThreshold", reload);
+
+        var apply = SourceContract.BodyOf(code, "OnApplyAccessHeartbeatMissedClicked");
+        Assert.Contains("AccessHeartbeatPolicy.MissedSettingKey", apply);
+        Assert.Contains("_settings.Set(", apply);
+        Assert.Contains("AccessHost?.RefreshAndStart()", apply);
     }
 
     [Fact]

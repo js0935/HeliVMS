@@ -604,12 +604,14 @@ describe('web settings', () => {
       'set-alarm-retention',
       'set-audit-retention',
       'set-access-retention',
+      'set-access-heartbeat-missed',
     ]) {
       expect(indexSource, id).toMatch(new RegExp(`id="${id}"`));
     }
     expect(indexSource).toMatch(/data-i18n="setting\.save"/);
     expect(i18nSource).toContain("'setting.auditRetention': '稽核保留'");
     expect(i18nSource).toContain("'setting.accessRetention': '門禁保留'");
+    expect(i18nSource).toContain("'setting.accessHeartbeatMissed': '心跳門檻'");
   });
 
   it('loads the config card through the authenticated transport', () => {

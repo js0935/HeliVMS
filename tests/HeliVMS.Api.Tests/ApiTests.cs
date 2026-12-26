@@ -2170,13 +2170,14 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         using var client = Client();
         var put = await client.PutAsJsonAsync(
             "/api/config",
-            new { recordingRetentionDays = 90, recordingWatermarkGb = 200.5, auditRetentionDays = 45, accessRetentionDays = 60 });
+            new { recordingRetentionDays = 90, recordingWatermarkGb = 200.5, auditRetentionDays = 45, accessRetentionDays = 60, accessHeartbeatMissed = 5 });
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var got = await ReadAsync<ConfigBody2>(await client.GetAsync("/api/config"));
         Assert.Equal(90, got.RecordingRetentionDays);
         Assert.Equal(200.5, got.RecordingWatermarkGb);
         Assert.Equal(45, got.AuditRetentionDays);
         Assert.Equal(60, got.AccessRetentionDays);
+        Assert.Equal(5, got.AccessHeartbeatMissed);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -2190,6 +2191,18 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         Assert.Equal(
             HttpStatusCode.BadRequest,
             (await client.PutAsJsonAsync("/api/config", new { accessRetentionDays = -1 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PutAsJsonAsync("/api/config", new { accessHeartbeatMissed = 0 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PutAsJsonAsync("/api/config", new { accessHeartbeatMissed = 21 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.PutAsJsonAsync("/api/config", new { accessHeartbeatMissed = 1 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.PutAsJsonAsync("/api/config", new { accessHeartbeatMissed = 20 })).StatusCode);
 
         // 0＝永久保留，必須被接受（稽核是資安治理證據，門禁事件也允許留存不刪）。
         Assert.Equal(
@@ -2202,7 +2215,7 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         Assert.Equal(0, usage.AccessRetentionDays);
 
         // 工廠（與資料庫）在整個測試類別間共用，改回的設定不能外洩給其他測試。
-        await client.PutAsJsonAsync("/api/config", new { auditRetentionDays = 365, accessRetentionDays = 365 });
+        await client.PutAsJsonAsync("/api/config", new { auditRetentionDays = 365, accessRetentionDays = 365, accessHeartbeatMissed = 3 });
     }
 
     [Fact]
@@ -2262,7 +2275,7 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
 
     private sealed record UsageBody(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
-    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
+    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3);
 
     [Fact]
     public async Task Evidence_PackagesVerifiesAndLists()

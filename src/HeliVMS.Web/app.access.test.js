@@ -372,6 +372,25 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('polls heartbeats every 5 seconds while the access page is open', () => {
+    expect(appSource).toMatch(/const ACCESS_HEARTBEAT_POLL_MS = 5000;/);
+    expect(appSource).toMatch(/function scheduleAccessHeartbeatPoll\(\)/);
+    expect(appSource).toMatch(/accessHeartbeatTimer = window\.setTimeout\(/);
+    expect(appSource).toMatch(/!document\.hidden && !\$\('panel-access'\)\?\.hidden/);
+    expect(appSource).toMatch(/function updateAccessHeartbeatCells\(\)/);
+    expect(appSource).toMatch(/data-access-heartbeat-kind="device"/);
+    expect(appSource).toMatch(/data-access-heartbeat-kind="door"/);
+    expect(appSource).toMatch(/scheduleAccessHeartbeatPoll\(\);/);
+  });
+
+  it('lets the heartbeat threshold be configured from the settings page', () => {
+    expect(indexSource).toMatch(/id="set-access-heartbeat-missed"[^>]*min="1"[^>]*max="20"/);
+    expect(appSource).toMatch(/\$\('set-access-heartbeat-missed'\)\.value = String\(card\.accessHeartbeatMissed\)/);
+    expect(appSource).toMatch(/accessHeartbeatMissed: Number\(\$\('set-access-heartbeat-missed'\)\.value\)/);
+    const matches = i18nSource.split(`'setting.accessHeartbeatMissed':`).length - 1;
+    expect(matches).toBe(2);
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

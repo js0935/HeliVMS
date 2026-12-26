@@ -172,6 +172,43 @@ public class PongeeAccessHostTests : IDisposable
     }
 
     [Fact]
+    public async Task 宿主會讀心跳門檻設定並套用到監視器()
+    {
+        var heartbeats = new AccessHeartbeatRepository(_store);
+        var audit = new AuditLogRepository(_store);
+        var settings = new SettingsRepository(_store);
+
+        var device1 = _devices.Add("一樓門禁", "192.168.1.50");
+        _doors.Add(device1, 1, "前門");
+        settings.Set(AccessHeartbeatPolicy.MissedSettingKey, "1");
+        using (var host = new PongeeAccessHost(_store, (_, _) => new FailingTransport()))
+        {
+            host.RefreshAndStart();
+            await host.GetMonitor(device1)!.PollOnceAsync();
+        }
+
+        Assert.Equal(1, heartbeats.Get(AccessHeartbeatKind.Device, device1)!.Missed);
+        Assert.Equal(2, audit.List(new AuditLogQuery { Action = "access.heartbeat.offline" }).Count);
+
+        // 門檻 20：6 輪輪詢（3 次失敗，中間退避跳過）仍遠低於門檻 → 不寫離線稽核。
+        var device2 = _devices.Add("二樓門禁", "192.168.1.51");
+        _doors.Add(device2, 1, "後門");
+        settings.Set(AccessHeartbeatPolicy.MissedSettingKey, "20");
+        using (var host = new PongeeAccessHost(_store, (_, _) => new FailingTransport()))
+        {
+            host.RefreshAndStart();
+            var monitor = host.GetMonitor(device2)!;
+            for (var i = 0; i < 6; i++)
+            {
+                await monitor.PollOnceAsync();
+            }
+        }
+
+        Assert.Equal(3, heartbeats.Get(AccessHeartbeatKind.Device, device2)!.Missed);
+        Assert.Empty(audit.List(new AuditLogQuery { Action = "access.heartbeat.offline", TargetId = device2 }));
+    }
+
+    [Fact]
     public async Task OpenDoorAsync會用同一組傳輸送出開門封包()
     {
         var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
