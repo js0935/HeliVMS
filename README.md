@@ -72,6 +72,7 @@
 - **多門互鎖（mantrap）**：互鎖門組（`/api/access/interlock-groups`）內同一時間只允許一道門開啟；開門／DO 橋接前檢查同組其他門是否仍開著，被擋回 `InterlockBlocked`（API 409）且不送封包（§160）；Web 門禁頁與桌面設定中心門禁頁可管理互鎖門組與成員門（§162）
 - **刷卡機對時**：每道門記錄時鐘偏移（±86400 秒）與上次對時時刻；Web 門禁頁有「對時」「全部對時」與偏移欄位，`POST /api/access/doors/{id}/time-sync`／`POST /api/access/time-sync` 以主機 UTC 對時（§161）
 - **刷卡記錄查詢**：`GET /api/door/events` 帶回控制器原始回應（`raw`）；Web 門禁頁可依時間／門／卡號／放行篩選並匯出 CSV，表格含原始 hex（§163）
+- **時段／時段群組刪除**：`DELETE /api/access/time-groups/{id}`（仍被門引用回 409）、`DELETE /api/access/timezones/{id}`（仍被群組引用回 409），寫稽核；Web 時段表與群組表有刪除鈕（§170）
 - **卡號編輯**：`PATCH /api/access/cards/{id}` 可改卡號、姓名、有效起迄、啟用（未給沿用原值、空字串清空有效起迄）；Web 門禁頁與桌面設定中心卡號頁都有編輯表單（§164）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
 - **自動開門排程**：門可綁定時段群組（`auto_open_group_id`），進入時段時自動送一次開門命令（每時段一次、假日不開、走互鎖檢查）並寫稽核 `access.door.autoopen`；Web 門表顯示「自動開門」欄與活動中標註，Web／桌面門設定可選群組（§166）

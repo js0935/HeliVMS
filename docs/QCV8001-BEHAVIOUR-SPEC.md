@@ -5265,3 +5265,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `releaseAccessEmergency` 的端點路徑改成 `/api/access/emergency/releaseX` → vitest 1 條紅（已還原）。
 
 測試計數：vitest 477→**478**（+1，15 檔）；.NET 維持 **6,383**（本節無後端變更）。
+
+## 170. 時段／時段群組刪除（2026-12-27）
+
+### 170.1 事實
+
+- `AccessTimeRepository.DeleteTimezone`／`DeleteGroup` 已存在，但 API 只有新增沒有刪除，Web 時段表與群組表也沒有刪除鈕：建錯的時段或群組只能留著。
+- `access_doors` 的三個群組欄位（`time_group_id` 時段群組、`free_access_group_id` 不管制時段、`auto_open_group_id` 自動開門）以數值指向 `access_time_groups`，**沒有外鍵**；`access_time_group_zones` 與 `access_timezone_segments` 有 `ON DELETE CASCADE`。直接刪掉被門引用的群組會讓門指向不存在的群組（比對時段 fail-closed、不管制時段與自動開門悄悄失效）。
+
+### 170.2 設計
+
+- **行為定義（被引用時拒絕）**：
+  - `DELETE /api/access/time-groups/{id}`：找不到 → 404；被任一道門以時段群組／不管制時段／自動開門任一欄位引用 → **409 Conflict**（`error`：「此時段群組仍被 N 道門引用（時段群組／不管制時段／自動開門），請先解除綁定」）；否則刪除（群組↔時段關聯隨 CASCADE 清掉），寫稽核 `access.timegroup.delete`（`access_time_group`、id、群組名），回 200。
+  - `DELETE /api/access/timezones/{id}`：找不到 → 404；被任一時段群組引用（`access_time_group_zones`）→ **409 Conflict**（「此時段仍被 N 個時段群組引用，請先從群組移除」）；否則刪除（段落隨 CASCADE 清掉），寫稽核 `access.timezone.delete`（`access_timezone`、id、時段名），回 200。
+  - 被拒時不刪除、不寫稽核（狀態未變更）。
+- **倉儲**：`AccessTimeRepository.CountGroupsUsingTimezone(timezoneId)`、`AccessDoorRepository.CountDoorsUsingTimeGroup(groupId)`（三欄任一命中都算）。
+- **Web 門禁頁**：時段群組表每列加「刪除」鈕（`data-access-group-del`）→ `DELETE /api/access/time-groups/{id}`，失敗顯示 `access.groupDeleteFailed`（`errorLine`，409 的「仍被引用」訊息直接呈現），成功 `refreshAccessGroups()` 並顯示 `access.groupDeleted`（若刪的是目前選取的群組則清掉選取）；時段表每列加「刪除」鈕（`data-access-zone-del`）→ `DELETE /api/access/timezones/{id}`，失敗 `access.zoneDeleteFailed`、成功 `refreshAccessZones()` 並顯示 `access.zoneDeleted`（選取中的時段被刪則清掉選取與段落草稿）。雙語 4 鍵（`access.groupDeleted`／`groupDeleteFailed`／`zoneDeleted`／`zoneDeleteFailed`）。
+
+### 170.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 時段被群組引用 → 409、群組刪除後時段可刪；刪除寫稽核（`access.timegroup.delete`／`access.timezone.delete`）；重複刪除與未知 id → 404；群組被門的時段群組／不管制時段／自動開門任一欄位引用 → 409，三種都解除後才刪得掉 | `ApiTests.Access_TimeGroupsAndTimezones_DeleteGuards` |
+| Web 時段表與群組表有刪除鈕、兩個 DELETE 端點呼叫、錯誤訊息含 `errorLine`、4 鍵雙語齊備 | `app.access.test.js`「deletes time groups and timezones and surfaces reference conflicts」 |
+| 新渲染仍全部經 `esc`／`tx` | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
+
+突變驗證（皆已還原）：① 群組刪除的引用檢查 `referencing > 0` 改 `< 0` → Api 1 條紅；② 時段刪除的引用檢查同樣反向 → Api 1 條紅；③ Web 群組刪除端點路徑改字 → vitest 1 條紅。
+
+測試計數：`HeliVMS.Api.Tests` 425→**426**（+1）、vitest 478→**479**（+1）；.NET 合計 6,383→**6,384**。
