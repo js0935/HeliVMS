@@ -139,6 +139,7 @@ function showTab(name) {
     void refreshAccessCards();
     void refreshAccessGroups();
     void refreshAccessHolidays();
+    void refreshAccessZones();
   }
 }
 
@@ -2144,6 +2145,25 @@ function wire() {
     void saveAccessPermission(false);
   });
   $('access-decode-form').addEventListener('submit', decodeAccessPreview);
+  $('access-zone-form').addEventListener('submit', addAccessZone);
+  $('access-zones-refresh').addEventListener('click', () => {
+    void refreshAccessZones();
+  });
+  $('access-zones').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-zone-edit]');
+    if (btn) selectAccessZone(Number(btn.dataset.accessZoneEdit));
+  });
+  $('access-segment-form').addEventListener('submit', addAccessSegment);
+  $('access-segment-clear').addEventListener('click', () => {
+    void clearAccessSegments();
+  });
+  $('access-segments').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-segment-del]');
+    if (btn) {
+      accessSegments.splice(Number(btn.dataset.accessSegmentDel), 1);
+      void saveAccessSegments();
+    }
+  });
 
   $('export-form').addEventListener('submit', submitExport);
   $('export-refresh').addEventListener('click', () => {
@@ -2523,6 +2543,169 @@ async function decodeAccessPreview(event) {
     .map((item) => `<tr><td>${esc(item.raw)}</td><td>${esc(item.prefix)}</td><td>${esc(item.payload)}</td><td>${esc(item.marker ?? '—')}</td><td>${esc(item.typeCode ?? '—')}</td><td>${esc(item.capacityCode ?? '—')}</td><td>${esc(item.reason)}</td><td>${esc(item.rawHex)}</td></tr>`)
     .join('');
   msg.textContent = t('access.decodeLoaded', { count: items.length });
+}
+
+let accessZones = [];
+let accessZoneId = null;
+let accessSegments = [];
+
+function parseAccessMinutes(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
+  if (!m) {
+    return null;
+  }
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 24 || min < 0 || min > 59) {
+    return null;
+  }
+  const total = h * 60 + min;
+  return total <= 1440 ? total : null;
+}
+
+function formatAccessMinutes(total) {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function accessDayLabels(mask) {
+  const labels = [];
+  for (let i = 0; i < 7; i += 1) {
+    if (mask & (1 << i)) {
+      labels.push(t(`access.day${i}`));
+    }
+  }
+  return labels.join(' ');
+}
+
+function renderAccessZones() {
+  $('access-zones').querySelector('tbody').innerHTML = accessZones
+    .map((z) => `<tr><td>${esc(z.id)}</td><td>${esc(z.name)}</td><td>${esc((z.segments ?? []).length)}</td><td><button type="button" data-access-zone-edit="${esc(z.id)}">${tx('access.zoneSelect')}</button></td></tr>`)
+    .join('');
+  renderAccessSegments();
+}
+
+function renderAccessSegments() {
+  $('access-segments').querySelector('tbody').innerHTML = accessSegments
+    .map((seg, index) => `<tr><td>${esc(accessDayLabels(seg.daysMask))}</td><td>${esc(formatAccessMinutes(seg.startMinute))}</td><td>${esc(formatAccessMinutes(seg.endMinute))}</td><td><button type="button" data-access-segment-del="${esc(index)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+}
+
+async function refreshAccessZones() {
+  const msg = $('access-zone-msg');
+  const resp = await apiRaw('/api/access/timezones').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  accessZones = await resp.json();
+  if (accessZoneId !== null) {
+    const current = accessZones.find((z) => z.id === accessZoneId);
+    accessSegments = current ? [...(current.segments ?? [])] : [];
+  }
+  renderAccessZones();
+  msg.textContent = t('access.zonesLoaded', { count: accessZones.length });
+}
+
+async function addAccessZone(event) {
+  event.preventDefault();
+  const msg = $('access-zone-msg');
+  const name = $('access-zone-name').value.trim();
+  if (!name) {
+    msg.textContent = t('access.needZoneName');
+    return;
+  }
+  const resp = await apiRaw('/api/access/timezones', { method: 'POST', body: JSON.stringify({ name }) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  $('access-zone-name').value = '';
+  await refreshAccessZones();
+  $('access-zone-msg').textContent = t('access.zoneAdded');
+}
+
+function selectAccessZone(id) {
+  const zone = accessZones.find((z) => z.id === id);
+  if (!zone) {
+    return;
+  }
+  accessZoneId = id;
+  accessSegments = [...(zone.segments ?? [])];
+  renderAccessSegments();
+  $('access-segment-msg').textContent = zone.name;
+}
+
+async function saveAccessSegments() {
+  const msg = $('access-segment-msg');
+  if (accessZoneId === null) {
+    msg.textContent = t('access.zoneNeedSelect');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/timezones/${accessZoneId}/segments`, {
+    method: 'PUT',
+    body: JSON.stringify({ segments: accessSegments }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.segmentsFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessZones();
+  msg.textContent = t('access.segmentsSaved', { count: accessSegments.length });
+}
+
+async function addAccessSegment(event) {
+  event.preventDefault();
+  const msg = $('access-segment-msg');
+  if (accessZoneId === null) {
+    msg.textContent = t('access.zoneNeedSelect');
+    return;
+  }
+  let mask = 0;
+  for (const box of $('access-segment-days').querySelectorAll('input[data-day]')) {
+    if (box.checked) {
+      mask |= 1 << Number(box.dataset.day);
+    }
+  }
+  const start = parseAccessMinutes($('access-segment-start').value);
+  const end = parseAccessMinutes($('access-segment-end').value);
+  if (mask === 0) {
+    msg.textContent = t('access.segmentNeedDays');
+    return;
+  }
+  if (start === null || end === null) {
+    msg.textContent = t('access.segmentNeedTime');
+    return;
+  }
+  if (accessSegments.length >= 8) {
+    msg.textContent = t('access.segmentFull');
+    return;
+  }
+  accessSegments.push({ daysMask: mask, startMinute: start, endMinute: end });
+  await saveAccessSegments();
+}
+
+async function clearAccessSegments() {
+  if (accessZoneId === null) {
+    $('access-segment-msg').textContent = t('access.zoneNeedSelect');
+    return;
+  }
+  accessSegments = [];
+  await saveAccessSegments();
 }
 
 async function refreshLicense() {

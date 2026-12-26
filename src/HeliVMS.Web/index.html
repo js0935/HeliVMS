@@ -304,6 +304,46 @@
         <tbody></tbody>
       </table>
 
+      <h2 data-i18n="access.zoneTitle">時段（時區）</h2>
+      <form id="access-zone-form" class="row-form">
+        <label class="field"><span data-i18n="access.zoneName">時區名稱</span>
+          <input id="access-zone-name" aria-label="Zone name" data-i18n-attr="aria-label:access.zoneName" required />
+        </label>
+        <button type="submit" data-i18n="access.addZone">新增時段</button>
+        <button type="button" id="access-zones-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-zone-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-zones">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.zoneName">時區名稱</th><th scope="col" data-i18n="access.windows">時段數</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="access.segmentsTitle">時段段落（最多 8 段）</h3>
+      <form id="access-segment-form" class="row-form">
+        <div id="access-segment-days" class="row-form" role="group" aria-label="Days" data-i18n-attr="aria-label:access.segmentDays">
+          <label><input type="checkbox" data-day="0" /> <span data-i18n="access.day0">一</span></label>
+          <label><input type="checkbox" data-day="1" /> <span data-i18n="access.day1">二</span></label>
+          <label><input type="checkbox" data-day="2" /> <span data-i18n="access.day2">三</span></label>
+          <label><input type="checkbox" data-day="3" /> <span data-i18n="access.day3">四</span></label>
+          <label><input type="checkbox" data-day="4" /> <span data-i18n="access.day4">五</span></label>
+          <label><input type="checkbox" data-day="5" /> <span data-i18n="access.day5">六</span></label>
+          <label><input type="checkbox" data-day="6" /> <span data-i18n="access.day6">日</span></label>
+        </div>
+        <label class="field"><span data-i18n="access.segmentStart">開始</span>
+          <input id="access-segment-start" type="time" aria-label="Start" data-i18n-attr="aria-label:access.segmentStart" required />
+        </label>
+        <label class="field"><span data-i18n="access.segmentEnd">結束</span>
+          <input id="access-segment-end" type="time" aria-label="End" data-i18n-attr="aria-label:access.segmentEnd" required />
+        </label>
+        <button type="submit" data-i18n="access.addSegment">新增段落</button>
+        <button type="button" id="access-segment-clear" class="btn-quiet" data-i18n="access.clearSegments">清空段落</button>
+        <span id="access-segment-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-segments">
+        <thead><tr><th scope="col" data-i18n="access.segmentDays">星期</th><th scope="col" data-i18n="access.segmentStart">開始</th><th scope="col" data-i18n="access.segmentEnd">結束</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h2 data-i18n="access.holidayTitle">假日</h2>
       <form id="access-holiday-form" class="row-form">
         <label class="field"><span data-i18n="access.holidayDay">日期</span>
