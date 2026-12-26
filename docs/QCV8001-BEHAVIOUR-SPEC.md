@@ -5062,3 +5062,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `params.set('doorId', doorId)` 改成 `'door'`（Web）→ vitest 1 條紅；把 API 投影的 `d.Raw` 改成 `string.Empty` → `Door_EventsQueryFilters` 紅（皆已還原）。
 
 測試計數：`HeliVMS.Api.Tests` 維持 **421**（改既有測試加斷言）、vitest 473→**474**（+1）；.NET 合計維持 **6,344**。
+
+## 164. 卡號編輯：API 與 Web／桌面編輯表單（2026-12-27）
+
+### 164.1 事實
+
+- `AccessCardRepository.Update` 早已存在，但 API 只有 `GET/POST/DELETE /api/access/cards`，Web 卡號表與桌面卡號頁也只有新增／刪除——卡號改名、調整有效期限或停用只能刪掉重建（連帶清掉該卡的門權限）。
+
+### 164.2 設計
+
+- **API**：新增 `PATCH /api/access/cards/{id}`，body `AccessCardUpdateRequest(CardNo?, Name?, ValidFromUtc?, ValidToUtc?, Enabled?)`：
+  - 欄位省略（null）＝沿用原值；`CardNo` 空白 → 400（`ArgumentException`）；`Name` 超長 → 400（`AccessLimits`）。
+  - 有效起迄為字串：省略＝沿用、空字串＝清空、日期字串＝解析為 UTC（`AssumeUniversal`）、格式錯 → 400。
+  - 迄早於起 → 400；卡號與別張重複 → 409（`SqliteException`）；找不到卡號 → 404。
+  - 成功寫稽核 `access.card.update`（`access_card`、id、`cardNo=… name=… from=… to=… enabled=…`），回更新後的 `AccessCardBody`。
+- **Web 門禁頁**：卡號表每列加「編輯」鈕（`data-access-card-edit`，沿用 `access.zoneSelect` 的「編輯」字樣）；表下新增編輯表單 `#access-card-edit-form`（`#access-card-edit-current` 顯示 `#id 卡號`、`#access-card-edit-no`／`-name`、`#access-card-edit-from`／`-to`（`type="date"`）、`#access-card-edit-enabled`、儲存鈕、`#access-card-edit-msg` aria-live）。選一列帶入現值（日期取 `yyyy-MM-dd`）；儲存送 `PATCH`（日期留空送空字串＝清空、有填轉 UTC ISO），成功後 `refreshAccessCards()` 重整並顯示「已更新卡號」；未選卡／空卡號／失敗各有訊息（失敗走 `failureText`）。雙語 5 鍵（`access.cardEnabled`／`saveCard`／`cardUpdated`／`cardUpdateFailed`／`cardNeedSelect`）。
+- **桌面設定中心卡號頁**：新增「啟用」勾選 `AccessCardEnabledCheck`（預設勾）與「更新選取卡號」鈕 `AccessUpdateCardButton`（`OnAccessUpdateCardClicked`）；`OnAccessCardSelectionChanged` 改為把選取列的卡號／姓名／起迄／啟用帶進欄位（`AccessCardRow` 尾端加 `EnabledOn`）再 `ReloadAccessCardDoors()`；更新呼叫 `_accessCards.Update`、稽核 `access.card.update`、狀態文字 `Settings.AccessCardUpdated`、`ReloadAccessCardPage()`。三語 3 鍵（`Settings.AccessUpdateCard`／`AccessCardEnabled`／`AccessCardUpdated`）。
+
+### 164.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 只改姓名時卡號／有效期／啟用沿用；改卡號＋停用＋清空有效迄；重複卡號 409、空白卡號 400、迄早於起 400、日期格式錯 400、未知卡號 404 | `ApiTests.Access_Cards_UpdateKeepsUnsetFieldsAndRejectsConflicts` |
+| Web 有編輯表單與編輯鈕、選取帶入、`PATCH` 端點（同一呼叫內 `method: 'PATCH'`）、日期留空送空字串、5 鍵雙語齊備 | `app.access.test.js`「edits an existing card through the PATCH endpoint」 |
+| 新渲染仍全部經 `esc`／`tx` | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
+| 桌面卡號頁有啟用勾選與更新鈕、選取帶入五個欄位、更新呼叫 `_accessCards.Update` 並寫稽核與重載、三語齊備 | `AccessSettingsContractTests.門禁頁卡號頁可選取帶入並更新卡號`、`門禁頁每個新增刪除鈕都有事件綁定與稽核與重載`、`門禁頁所有欄位控制項與清單都在XAML有名字`、`門禁頁三語字串齊備` |
+
+突變驗證（皆已還原）：① API `var name = body.Name ?? existing.Name` 改成 `?? string.Empty` → `Access_Cards_UpdateKeepsUnsetFieldsAndRejectsConflicts` 紅；② Web 卡號編輯的 `method: 'PATCH'` 改成 `'PUT'` → vitest 1 條紅（測試已綁定到該次 `apiRaw` 呼叫，避免其他 PATCH 誤過）；③ 桌面 `AccessCardEnabledCheck.IsChecked = card.EnabledOn` 改成 `= false` → App 契約 1 條紅。
+
+測試計數：`HeliVMS.Api.Tests` 421→**422**（+1）、`HeliVMS.App.Tests` 1,147→**1,148**（+1）、vitest 474→**475**（+1）；.NET 合計 6,344→**6,345**。

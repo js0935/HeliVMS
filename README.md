@@ -72,6 +72,7 @@
 - **多門互鎖（mantrap）**：互鎖門組（`/api/access/interlock-groups`）內同一時間只允許一道門開啟；開門／DO 橋接前檢查同組其他門是否仍開著，被擋回 `InterlockBlocked`（API 409）且不送封包（§160）；Web 門禁頁與桌面設定中心門禁頁可管理互鎖門組與成員門（§162）
 - **刷卡機對時**：每道門記錄時鐘偏移（±86400 秒）與上次對時時刻；Web 門禁頁有「對時」「全部對時」與偏移欄位，`POST /api/access/doors/{id}/time-sync`／`POST /api/access/time-sync` 以主機 UTC 對時（§161）
 - **刷卡記錄查詢**：`GET /api/door/events` 帶回控制器原始回應（`raw`）；Web 門禁頁可依時間／門／卡號／放行篩選並匯出 CSV，表格含原始 hex（§163）
+- **卡號編輯**：`PATCH /api/access/cards/{id}` 可改卡號、姓名、有效起迄、啟用（未給沿用原值、空字串清空有效起迄）；Web 門禁頁與桌面設定中心卡號頁都有編輯表單（§164）
 - **保留期**：`access.retention.days`（預設 365 天、0＝永久保留）每小時清 `door_events` 與過期門禁心跳列；access 稽核沿用 `audit.retention.days`（§156）
 - **刷卡事件連動錄影**：門可綁定攝影機頻道（`access_doors.camera_channel_id`）；刷卡事件新增時觸發該頻道的事件錄影、截圖（`access-door-…bmp`）與回放書籤（§157）
 - **權限與錯誤訊息**：寫入端點需 admin；viewer 寫入回 403（`{ error: "forbidden", message }`）；Web 一律顯示可讀訊息——403 →「需要管理員權限」、401 →「未登入」，沒有具體訊息才顯示「請求失敗（狀態碼）」，不再把狀態碼直接給使用者（§149／§150）
