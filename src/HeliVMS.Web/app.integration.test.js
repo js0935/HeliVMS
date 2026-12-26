@@ -603,11 +603,13 @@ describe('web settings', () => {
       'set-watermark-gb',
       'set-alarm-retention',
       'set-audit-retention',
+      'set-access-retention',
     ]) {
       expect(indexSource, id).toMatch(new RegExp(`id="${id}"`));
     }
     expect(indexSource).toMatch(/data-i18n="setting\.save"/);
     expect(i18nSource).toContain("'setting.auditRetention': '稽核保留'");
+    expect(i18nSource).toContain("'setting.accessRetention': '門禁保留'");
   });
 
   it('loads the config card through the authenticated transport', () => {

@@ -31,7 +31,9 @@ public sealed class MetadataRetentionPrunerTests
         // （改回預設值），而且不會有任何錯誤。改動必須是有意識的，並同步 WebApi 的驗證與文件。
         Assert.Equal("alarm.retention.days", MetadataRetentionPruner.AlarmDaysKey);
         Assert.Equal("audit.retention.days", MetadataRetentionPruner.AuditDaysKey);
+        Assert.Equal("access.retention.days", MetadataRetentionPruner.DoorEventDaysKey);
         Assert.Equal(365, MetadataRetentionPruner.DefaultDays);
+        Assert.Equal(365, MetadataRetentionPruner.DefaultAccessDays);
     }
 
     [Fact]
@@ -81,5 +83,75 @@ public sealed class MetadataRetentionPrunerTests
         Assert.Equal(1, Count(store, "alarm_events"));
         Assert.Equal(1, Count(store, "event_audio"));
         Assert.Equal(1, audit.Count(new AuditLogQuery { Action = "config.change" }));
+    }
+
+    [Fact]
+    public void Prune_依門禁天數清除刷卡事件與過期心跳並保留近期項()
+    {
+        using var store = NewStore();
+        var doors = new DoorEventRepository(store);
+        var heartbeats = new AccessHeartbeatRepository(store);
+        var now = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        doors.Insert(1, 1, "OLD-CARD", "In", true, "ok", now.AddDays(-100));
+        doors.Insert(1, 1, "NEW-CARD", "In", true, "ok", now.AddMinutes(-5));
+        heartbeats.Record(AccessHeartbeatKind.Device, 1, ok: true, now.AddDays(-100));
+        heartbeats.Record(AccessHeartbeatKind.Door, 1, ok: true, now.AddDays(-100));
+        heartbeats.Record(AccessHeartbeatKind.Device, 2, ok: true, now.AddMinutes(-5));
+
+        var result = MetadataRetentionPruner.Prune(store, now, alarmDays: 0, auditDays: 0, accessDays: 30);
+
+        Assert.Equal(1, result.DoorEventPurged);
+        Assert.Equal(2, result.HeartbeatPurged);
+        Assert.Empty(doors.Query(new DoorEventQuery(CardId: "OLD-CARD")));
+        Assert.Single(doors.Query(new DoorEventQuery(CardId: "NEW-CARD")));
+        Assert.Null(heartbeats.Get(AccessHeartbeatKind.Device, 1));
+        Assert.Null(heartbeats.Get(AccessHeartbeatKind.Door, 1));
+        Assert.NotNull(heartbeats.Get(AccessHeartbeatKind.Device, 2));
+    }
+
+    [Fact]
+    public void Prune_門禁天數為零時不清門禁資料()
+    {
+        using var store = NewStore();
+        var doors = new DoorEventRepository(store);
+        var heartbeats = new AccessHeartbeatRepository(store);
+        var now = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        doors.Insert(1, 1, "ANCIENT", "In", true, "ok", now.AddDays(-3650));
+        heartbeats.Record(AccessHeartbeatKind.Device, 1, ok: true, now.AddDays(-3650));
+
+        var result = MetadataRetentionPruner.Prune(store, now, alarmDays: 0, auditDays: 0, accessDays: 0);
+
+        Assert.Equal(0, result.DoorEventPurged);
+        Assert.Equal(0, result.HeartbeatPurged);
+        Assert.Single(doors.Query(new DoorEventQuery(CardId: "ANCIENT")));
+        Assert.NotNull(heartbeats.Get(AccessHeartbeatKind.Device, 1));
+    }
+
+    [Fact]
+    public void access類別的稽核沿用稽核日誌天數而不是門禁天數()
+    {
+        using var store = NewStore();
+        var doors = new DoorEventRepository(store);
+        var audit = new AuditLogRepository(store);
+        var now = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        doors.Insert(1, 1, "OLD-DOOR", "In", true, "ok", now.AddDays(-100));
+        audit.Record("system", "access.door.create", AuditCategories.Access, occurredAtUtc: now.AddDays(-100));
+
+        // 門禁天數 30、稽核天數 0：門禁事件要清，access 稽核必須留著（它歸稽核日誌管）。
+        var first = MetadataRetentionPruner.Prune(store, now, alarmDays: 0, auditDays: 0, accessDays: 30);
+        Assert.Equal(1, first.DoorEventPurged);
+        Assert.Equal(0, first.AuditPurged);
+        Assert.Equal(1, audit.Count(new AuditLogQuery { Category = AuditCategories.Access }));
+
+        // 反過來：稽核天數 30、門禁天數 0 → 只清 access 稽核，門禁資料不動。
+        doors.Insert(1, 1, "OLD-DOOR-2", "In", true, "ok", now.AddDays(-100));
+        var second = MetadataRetentionPruner.Prune(store, now, alarmDays: 0, auditDays: 30, accessDays: 0);
+        Assert.Equal(1, second.AuditPurged);
+        Assert.Equal(0, second.DoorEventPurged);
+        Assert.Single(doors.Query(new DoorEventQuery(CardId: "OLD-DOOR-2")));
+        Assert.Equal(0, audit.Count(new AuditLogQuery { Category = AuditCategories.Access }));
     }
 }

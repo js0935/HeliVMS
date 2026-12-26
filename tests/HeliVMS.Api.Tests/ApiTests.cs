@@ -2132,12 +2132,13 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         using var client = Client();
         var put = await client.PutAsJsonAsync(
             "/api/config",
-            new { recordingRetentionDays = 90, recordingWatermarkGb = 200.5, auditRetentionDays = 45 });
+            new { recordingRetentionDays = 90, recordingWatermarkGb = 200.5, auditRetentionDays = 45, accessRetentionDays = 60 });
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var got = await ReadAsync<ConfigBody2>(await client.GetAsync("/api/config"));
         Assert.Equal(90, got.RecordingRetentionDays);
         Assert.Equal(200.5, got.RecordingWatermarkGb);
         Assert.Equal(45, got.AuditRetentionDays);
+        Assert.Equal(60, got.AccessRetentionDays);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -2148,18 +2149,22 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         Assert.Equal(
             HttpStatusCode.BadRequest,
             (await client.PutAsJsonAsync("/api/config", new { auditRetentionDays = -1 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PutAsJsonAsync("/api/config", new { accessRetentionDays = -1 })).StatusCode);
 
-        // 0＝永久保留，必須被接受（稽核是資安治理證據，允許留存不刪）。
+        // 0＝永久保留，必須被接受（稽核是資安治理證據，門禁事件也允許留存不刪）。
         Assert.Equal(
             HttpStatusCode.OK,
-            (await client.PutAsJsonAsync("/api/config", new { auditRetentionDays = 0 })).StatusCode);
+            (await client.PutAsJsonAsync("/api/config", new { auditRetentionDays = 0, accessRetentionDays = 0 })).StatusCode);
 
         var usage = await ReadAsync<UsageBody>(await client.GetAsync("/api/config/usage"));
         Assert.True(usage.Bytes >= 0);
         Assert.Equal(0, usage.AuditRetentionDays);
+        Assert.Equal(0, usage.AccessRetentionDays);
 
         // 工廠（與資料庫）在整個測試類別間共用，改回的設定不能外洩給其他測試。
-        await client.PutAsJsonAsync("/api/config", new { auditRetentionDays = 365 });
+        await client.PutAsJsonAsync("/api/config", new { auditRetentionDays = 365, accessRetentionDays = 365 });
     }
 
     [Fact]
@@ -2178,17 +2183,29 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         var audio = Service<EventAudioRepository>();
         audio.Save(9001, 1, new DateTime(2020, 1, 2, 4, 0, 0, DateTimeKind.Utc), 1000, "audio/opus", [1, 2, 3]);
         audio.Save(9002, 1, DateTime.UtcNow.AddMinutes(-2), 1000, "audio/opus", [4, 5, 6]);
+        var doorEvents = Service<DoorEventRepository>();
+        doorEvents.Insert(1, 1, "CARD-OLD", "In", true, "ok", DateTime.UtcNow.AddDays(-10));
+        doorEvents.Insert(1, 1, "CARD-NEW", "In", true, "ok", DateTime.UtcNow.AddMinutes(-2));
+        var heartbeats = Service<AccessHeartbeatRepository>();
+        heartbeats.Record(AccessHeartbeatKind.Device, 9001, ok: true, DateTime.UtcNow.AddDays(-10));
+        heartbeats.Record(AccessHeartbeatKind.Device, 9002, ok: true, DateTime.UtcNow.AddMinutes(-2));
 
         using var client = Client();
         await client.PutAsJsonAsync(
             "/api/config",
-            new { recordingRetentionDays = 3, alarmRetentionDays = 3, auditRetentionDays = 3 });
+            new { recordingRetentionDays = 3, alarmRetentionDays = 3, auditRetentionDays = 3, accessRetentionDays = 3 });
 
         var run = await ReadAsync<RetentionRunBody>(await client.PostAsync("/api/retention/run", null));
         Assert.True(run.AgePurged >= 1, "old segments purged");
         Assert.True(run.AlarmPurged >= 1, "old alarms purged");
         Assert.True(run.AuditPurged >= 1, "old audit entries purged");
         Assert.True(run.AudioPurged >= 1, "old event audio purged");
+        Assert.True(run.DoorEventPurged >= 1, "old door events purged");
+        Assert.True(run.HeartbeatPurged >= 1, "stale access heartbeats purged");
+        Assert.Empty(doorEvents.Query(new DoorEventQuery(CardId: "CARD-OLD")));
+        Assert.Single(doorEvents.Query(new DoorEventQuery(CardId: "CARD-NEW")));
+        Assert.Null(heartbeats.Get(AccessHeartbeatKind.Device, 9001));
+        Assert.NotNull(heartbeats.Get(AccessHeartbeatKind.Device, 9002));
         Assert.NotNull(audio.GetByEvent(9002));
         Assert.Null(audio.GetByEvent(9001));
 
@@ -2200,14 +2217,14 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         Assert.True(usage.Bytes <= 0.011 * 1073741824, "usage under watermark after purge");
         await client.PutAsJsonAsync(
             "/api/config",
-            new { recordingRetentionDays = 30, recordingWatermarkGb = 0, alarmRetentionDays = 365, auditRetentionDays = 365 });
+            new { recordingRetentionDays = 30, recordingWatermarkGb = 0, alarmRetentionDays = 365, auditRetentionDays = 365, accessRetentionDays = 365 });
     }
 
-    private sealed record RetentionRunBody(int AgePurged, int WatermarkPurged, long BytesFreed, long AlarmPurged, long AuditPurged = 0, long AudioPurged = 0);
+    private sealed record RetentionRunBody(int AgePurged, int WatermarkPurged, long BytesFreed, long AlarmPurged, long AuditPurged = 0, long AudioPurged = 0, long DoorEventPurged = 0, long HeartbeatPurged = 0);
 
-    private sealed record UsageBody(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365);
+    private sealed record UsageBody(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
-    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365);
+    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
     [Fact]
     public async Task Evidence_PackagesVerifiesAndLists()

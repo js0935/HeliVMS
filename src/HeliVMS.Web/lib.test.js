@@ -468,6 +468,7 @@ describe('login gating', () => {
       recordingWatermarkGb: 0,
       alarmRetentionDays: 365,
       auditRetentionDays: 365,
+      accessRetentionDays: 365,
     });
     expect(configCard({ AuthEnabled: 1, LockoutThreshold: '4', LockoutMinutes: 15 })).toEqual({
       authEnabled: true,
@@ -477,6 +478,7 @@ describe('login gating', () => {
       recordingWatermarkGb: 0,
       alarmRetentionDays: 365,
       auditRetentionDays: 365,
+      accessRetentionDays: 365,
     });
     expect(configCard(null)).toEqual({
       authEnabled: false,
@@ -486,10 +488,11 @@ describe('login gating', () => {
       recordingWatermarkGb: 0,
       alarmRetentionDays: 365,
       auditRetentionDays: 365,
+      accessRetentionDays: 365,
     });
     expect(
-      configCard({ recordingRetentionDays: 90, recordingWatermarkGb: '12.5', auditRetentionDays: 0 }),
-    ).toMatchObject({ recordingRetentionDays: 90, recordingWatermarkGb: 12.5, auditRetentionDays: 0 });
+      configCard({ recordingRetentionDays: 90, recordingWatermarkGb: '12.5', auditRetentionDays: 0, accessRetentionDays: 0 }),
+    ).toMatchObject({ recordingRetentionDays: 90, recordingWatermarkGb: 12.5, auditRetentionDays: 0, accessRetentionDays: 0 });
   });
 
   it('maps smartwall tiles to classes and labels', () => {

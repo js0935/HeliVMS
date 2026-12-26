@@ -25,6 +25,8 @@ public sealed class MetadataRetentionContractTests
                      "ApplyAlarmRetentionDaysButton", "AlarmRetentionDaysHintText", "AlarmRetentionDaysStatusText",
                      "AuditRetentionDaysLabel", "AuditRetentionDaysTextBox",
                      "ApplyAuditRetentionDaysButton", "AuditRetentionDaysHintText", "AuditRetentionDaysStatusText",
+                     "AccessRetentionDaysLabel", "AccessRetentionDaysTextBox",
+                     "ApplyAccessRetentionDaysButton", "AccessRetentionDaysHintText", "AccessRetentionDaysStatusText",
                  })
         {
             Assert.Contains($"x:Name=\"{element}\"", xaml);
@@ -32,6 +34,7 @@ public sealed class MetadataRetentionContractTests
 
         Assert.Equal("OnApplyAlarmRetentionDaysClicked", WiredHandler(SettingsXaml, "ApplyAlarmRetentionDaysButton"));
         Assert.Equal("OnApplyAuditRetentionDaysClicked", WiredHandler(SettingsXaml, "ApplyAuditRetentionDaysButton"));
+        Assert.Equal("OnApplyAccessRetentionDaysClicked", WiredHandler(SettingsXaml, "ApplyAccessRetentionDaysButton"));
     }
 
     [Fact]
@@ -41,6 +44,7 @@ public sealed class MetadataRetentionContractTests
 
         Assert.Contains("MetadataRetentionPruner.AlarmDaysKey", code);
         Assert.Contains("MetadataRetentionPruner.AuditDaysKey", code);
+        Assert.Contains("MetadataRetentionPruner.DoorEventDaysKey", code);
 
         var alarm = SourceContract.BodyOf(code, "OnApplyAlarmRetentionDaysClicked");
         Assert.Contains("AlarmRetentionDaysKey", alarm);
@@ -48,12 +52,16 @@ public sealed class MetadataRetentionContractTests
         var audit = SourceContract.BodyOf(code, "OnApplyAuditRetentionDaysClicked");
         Assert.Contains("AuditRetentionDaysKey", audit);
 
+        var access = SourceContract.BodyOf(code, "OnApplyAccessRetentionDaysClicked");
+        Assert.Contains("AccessRetentionDaysKey", access);
+
         var apply = SourceContract.BodyOf(code, "ApplyMetadataRetentionDays");
         Assert.Contains("_settings.Set(", apply);
         Assert.Contains("TryParse", apply);
 
         Assert.Contains("AlarmRetentionDaysKey", SourceContract.BodyOf(code, "ReloadAlarmRetentionDays"));
         Assert.Contains("AuditRetentionDaysKey", SourceContract.BodyOf(code, "ReloadAuditRetentionDays"));
+        Assert.Contains("AccessRetentionDaysKey", SourceContract.BodyOf(code, "ReloadAccessRetentionDays"));
     }
 
     [Fact]
@@ -67,6 +75,7 @@ public sealed class MetadataRetentionContractTests
         Assert.Contains("RetentionCoordinator.Run(", main);
         Assert.Contains("MetadataRetentionPruner.AlarmDaysKey", main);
         Assert.Contains("MetadataRetentionPruner.AuditDaysKey", main);
+        Assert.Contains("MetadataRetentionPruner.DoorEventDaysKey", main);
     }
 
     /// <summary>

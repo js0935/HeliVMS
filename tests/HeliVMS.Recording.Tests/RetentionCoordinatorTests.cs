@@ -30,6 +30,10 @@ public sealed class RetentionCoordinatorTests : IDisposable
         _store.Initialize();
         _segments = new SegmentRepository(_store);
         EnsureChannel(1);
+        // 壓力汰除的預設門檻是 2 GiB：系統碟剩餘空間低於它時，不測壓力汰除的案例會被
+        // 「磁碟滿了就刪最舊錄影」波及（檔案被刪、AnythingRemoved 變 true）。預設關閉，
+        // 需要壓力汰除的案例自己設定門檻。
+        new SettingsRepository(_store).Set(RecordingStorage.MinFreeSettingKey, "0");
     }
 
     [Fact]
@@ -73,6 +77,47 @@ public sealed class RetentionCoordinatorTests : IDisposable
         Assert.Null(audio.GetByEvent(oldAlarm));
         Assert.NotNull(audio.GetByEvent(newAlarm));
         Assert.Equal(1, audit.Count(new AuditLogQuery { Action = "config.change" }));
+    }
+
+    [Fact]
+    public void 清理輪依門禁天數清除門禁事件與過期心跳()
+    {
+        var now = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
+        var doors = new DoorEventRepository(_store);
+        var heartbeats = new AccessHeartbeatRepository(_store);
+        doors.Insert(1, 1, "OLD", "In", true, "ok", now.AddDays(-100));
+        doors.Insert(1, 1, "NEW", "In", true, "ok", now.AddMinutes(-5));
+        heartbeats.Record(AccessHeartbeatKind.Device, 1, ok: true, now.AddDays(-100));
+
+        var result = RetentionCoordinator.Run(
+            _store, NewService(), _snapshotsRoot,
+            quotaBytes: 0, snapshotDays: 0, alarmDays: 0, auditDays: 0, nowUtc: now, accessDays: 30);
+
+        Assert.Equal(1, result.DoorEventPurged);
+        Assert.Equal(1, result.HeartbeatPurged);
+        Assert.True(result.AnythingRemoved);
+        Assert.Empty(doors.Query(new DoorEventQuery(CardId: "OLD")));
+        Assert.Single(doors.Query(new DoorEventQuery(CardId: "NEW")));
+        Assert.Null(heartbeats.Get(AccessHeartbeatKind.Device, 1));
+    }
+
+    [Fact]
+    public void RunConfigured會讀門禁保留天數設定()
+    {
+        var now = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
+        var dataRoot = Path.Combine(Path.GetTempPath(), $"helivms-coord-data-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(dataRoot, "snapshots"));
+        var settings = new SettingsRepository(_store);
+        settings.Set(RecordingStorage.RootSettingKey, _recordingsRoot);
+        settings.Set(RetentionCoordinator.SnapshotDaysKey, "0");
+        settings.Set(MetadataRetentionPruner.DoorEventDaysKey, "30");
+        new DoorEventRepository(_store).Insert(1, 1, "CFG-OLD", "In", true, "ok", now.AddDays(-100));
+
+        var sweep = RetentionCoordinator.RunConfigured(_store, dataRoot, now);
+
+        Assert.Equal(1, sweep.DoorEventPurged);
+        Assert.Empty(new DoorEventRepository(_store).Query(new DoorEventQuery(CardId: "CFG-OLD")));
+        Directory.Delete(dataRoot, recursive: true);
     }
 
     [Fact]
