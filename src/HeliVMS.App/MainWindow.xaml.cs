@@ -397,6 +397,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private AccessCardExpiryMonitor? _accessCardExpiry;
     private AccessAutoOpenMonitor? _accessAutoOpen;
     private AccessEmergencyService? _accessEmergency;
+    private AccessDeniedNotifier? _accessDeniedNotifier;
     private CameraDiHost? _cameraDiHost;
     private EventDoPulser? _eventDoPulser;
 
@@ -1294,6 +1295,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _accessHost = new PongeeAccessHost(_store, recordParser: accessParser, notifications: _notify) { Log = OnIoRuleActionLog };
         // §157：刷卡事件→攝影機連動（門綁定頻道時觸發事件錄影、截圖與回放書籤）。
         _accessHost.DoorEventInserted += (_, doorEvent) => OnAccessDoorEvent(doorEvent);
+        // 刷卡被拒通知（§172）：同一個新增事件也交給拒絕通知器（開關 access.denied_notify、同卡同門 60 秒節流）。
+        _accessHost.DoorEventInserted += (_, doorEvent) => _accessDeniedNotifier?.Notify(doorEvent);
         _accessHost.RefreshAndStart();
 
         // 卡片到期提醒（§165）：啟動時先檢查一次，之後每日一次；即將到期與已過期寫事件中心＋通知中心並留稽核摘要。
@@ -1309,6 +1312,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _accessAutoOpen.Start();
 
         // 消防／緊急全開（§167）：由 IO 規則（DI 乾接點）或 Web API 觸發；開門走 EmergencyOpenDoorAsync（跳過互鎖）。
+        // 刷卡被拒通知（§172）：輪詢新增的拒絕事件轉事件中心＋通知（開關 access.denied_notify、同卡同門 60 秒節流）。
+        _accessDeniedNotifier = new AccessDeniedNotifier(_store, _notify.Enqueue, log: OnIoRuleActionLog);
+
         _accessEmergency = new AccessEmergencyService(
             _store,
             async (doorId, ct) => (await accessHostForAutoOpen.EmergencyOpenDoorAsync(doorId, ct)).Opened,
@@ -8095,6 +8101,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _accessHost = null;
         _accessCardExpiry = null;
         _accessAutoOpen = null;
+        _accessDeniedNotifier = null;
         _shareHost = null;
         _notify = null;
         _detWriter = null;
