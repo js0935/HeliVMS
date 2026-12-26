@@ -255,6 +255,28 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('edits a controller through the devices endpoint', () => {
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/devices\/\$\{accessDeviceId\}`, \{\s*method: 'PATCH'/);
+    expect(appSource).toMatch(/\$\('access-device-edit-form'\)\.addEventListener\('submit', saveAccessDevice\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-device-edit\]'\)/);
+    expect(appSource).toMatch(/\$\('access-device-edit-poll'\)\.value = String\(device\.pollMs \?\? 500\)/);
+    expect(appSource).toMatch(/\$\('access-device-edit-enabled'\)\.checked = !!device\.enabled/);
+  });
+
+  it('validates controller edits and reports failures', () => {
+    expect(appSource).toMatch(/access\.deviceNeedSelect/);
+    expect(appSource).toMatch(/access\.deviceNeedName/);
+    expect(appSource).toMatch(/access\.deviceFailed/);
+    expect(appSource).toMatch(/access\.deviceSaved/);
+  });
+
+  it('ships both locales for the controller edit keys', () => {
+    for (const key of ['access.deviceEditTitle', 'access.devicePoll', 'access.deviceTimeout', 'access.deviceEnabled', 'access.saveDevice', 'access.deviceSaved', 'access.deviceNeedSelect']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

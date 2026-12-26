@@ -1256,6 +1256,62 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DeviceUpdate_PatchesAndValidates()
+    {
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync(
+            "/api/access/devices",
+            new ApiEndpoints.AccessDeviceRequest("五樓控制器", "192.168.1.72", 4001));
+        var deviceId = (await created.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var patched = await client.PatchAsJsonAsync(
+            $"/api/access/devices/{deviceId}",
+            new ApiEndpoints.AccessDeviceUpdateRequest(Port: 4002, Enabled: false));
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        var updated = await ReadAsync<ApiEndpoints.AccessDeviceBody>(patched);
+        Assert.Equal("五樓控制器", updated.Name);
+        Assert.Equal("192.168.1.72", updated.Host);
+        Assert.Equal(4002, updated.Port);
+        Assert.False(updated.Enabled);
+        Assert.Equal(500, updated.PollMs);
+
+        var renamed = await client.PatchAsJsonAsync(
+            $"/api/access/devices/{deviceId}",
+            new ApiEndpoints.AccessDeviceUpdateRequest(Name: "五樓主控", PollMs: 250, TimeoutMs: 1500, Enabled: true));
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var renamedBody = await ReadAsync<ApiEndpoints.AccessDeviceBody>(renamed);
+        Assert.Equal("五樓主控", renamedBody.Name);
+        Assert.Equal(4002, renamedBody.Port);
+        Assert.Equal(250, renamedBody.PollMs);
+        Assert.Equal(1500, renamedBody.TimeoutMs);
+        Assert.True(renamedBody.Enabled);
+
+        var badName = await client.PatchAsJsonAsync(
+            $"/api/access/devices/{deviceId}",
+            new ApiEndpoints.AccessDeviceUpdateRequest(Name: "  "));
+        Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
+
+        var badPoll = await client.PatchAsJsonAsync(
+            $"/api/access/devices/{deviceId}",
+            new ApiEndpoints.AccessDeviceUpdateRequest(PollMs: 0));
+        Assert.Equal(HttpStatusCode.BadRequest, badPoll.StatusCode);
+
+        var badPort = await client.PatchAsJsonAsync(
+            $"/api/access/devices/{deviceId}",
+            new ApiEndpoints.AccessDeviceUpdateRequest(Port: 70000));
+        Assert.Equal(HttpStatusCode.BadRequest, badPort.StatusCode);
+
+        var missing = await client.PatchAsJsonAsync(
+            "/api/access/devices/999999",
+            new ApiEndpoints.AccessDeviceUpdateRequest(Name: "不存在"));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var audit = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=access&limit=500");
+        Assert.Contains(audit!.Items, i => i.Action == "access.device.update" && i.TargetId == deviceId);
+    }
+
+    [Fact]
     public async Task Audit_List_FiltersByCategory()
     {
         var audit = Service<AuditLogRepository>();
