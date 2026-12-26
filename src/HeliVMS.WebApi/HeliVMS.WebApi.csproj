@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\HeliVMS.Alarms\HeliVMS.Alarms.csproj" />
     <ProjectReference Include="..\HeliVMS.Devices\HeliVMS.Devices.csproj" />
     <!-- QCTek 裝置探測攔截（QctekProbeMiddleware）：QCC 的裝置精靈打的是 HTTP 埠。 -->
     <ProjectReference Include="..\HeliVMS.Qctek\HeliVMS.Qctek.csproj" />

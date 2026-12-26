@@ -203,6 +203,21 @@ public static class ApiEndpoints
     /// <summary>全體對時結果（§161）：更新了幾道門與對時的主機時刻。</summary>
     public sealed record AccessTimeSyncAllResponse(int Doors, string HostUtc);
 
+    /// <summary>緊急全開請求（§167）：scope＝all（全部啟用門）或 group（互鎖門組，需 groupId）。</summary>
+    public sealed record AccessEmergencyRequest(string? Scope = null, long? GroupId = null);
+
+    /// <summary>緊急全開結果（§167）：已作用中時不重送（doors／opened／failed 為 0）。</summary>
+    public sealed record AccessEmergencyResponse(long ReleaseId, string Scope, long? GroupId, bool AlreadyActive, int Doors, int Opened, int Failed);
+
+    /// <summary>解除緊急全開請求（§167）：releaseId 省略＝解除全部作用中。</summary>
+    public sealed record AccessEmergencyReleaseRequest(long? ReleaseId = null);
+
+    /// <summary>解除結果（§167）：解除的紀錄筆數。</summary>
+    public sealed record AccessEmergencyReleaseResponse(int Released);
+
+    /// <summary>作用中的緊急全開紀錄（§167）。</summary>
+    public sealed record AccessEmergencyReleaseBody(long Id, string Scope, long? GroupId, string TriggeredUtc, string Source);
+
     /// <summary>互鎖門組（§160）：同組的門不得同時開啟。</summary>
     public sealed record AccessInterlockGroupBody(long Id, string Name, IReadOnlyList<long> DoorIds);
 
@@ -1838,6 +1853,42 @@ public sealed record RecordingCapacityDrive(
             audit.Record(ActorOf(context), "access.interlock.removedoor", AuditCategories.Access, "access_interlock_group", id, $"door={doorId}");
             return Results.Ok();
         });
+
+        // 消防／緊急全開（§167）：對全部或指定互鎖門組的啟用門送開門命令（不受互鎖阻擋），
+        // 寫事件中心（access_emergency_release）與稽核（access.emergency.trigger）；解除寫 access.emergency.release。
+        api.MapPost("/access/emergency", static async (AccessEmergencyRequest body, HeliVMS.Alarms.AccessEmergencyService emergency, HttpContext context) =>
+        {
+            try
+            {
+                var result = await emergency.TriggerAsync(body.Scope, body.GroupId, "api", ActorOf(context), context.RequestAborted);
+                return Results.Ok(new AccessEmergencyResponse(
+                    result.ReleaseId,
+                    result.Scope,
+                    result.GroupId,
+                    result.AlreadyActive,
+                    result.Doors,
+                    result.Opened,
+                    result.Failed));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/emergency/release", static (AccessEmergencyReleaseRequest? body, HeliVMS.Alarms.AccessEmergencyService emergency, HttpContext context) =>
+        {
+            var result = emergency.Release(body?.ReleaseId, "api", ActorOf(context));
+            return Results.Ok(new AccessEmergencyReleaseResponse(result.Released));
+        });
+
+        api.MapGet("/access/emergency", static (AccessEmergencyRepository releases) =>
+            Results.Ok(releases.ListActive().Select(static r => new AccessEmergencyReleaseBody(
+                r.Id,
+                r.Scope,
+                r.GroupId,
+                SqliteStore.Iso(r.TriggeredUtc),
+                r.Source))));
 
         api.MapPost("/access/time-groups", static (AccessNameRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {

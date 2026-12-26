@@ -250,6 +250,7 @@
       "helivms.webapi": {
         "type": "Project",
         "dependencies": {
+          "HeliVMS.Alarms": "[0.1.0, )",
           "HeliVMS.Devices": "[0.1.0, )",
           "HeliVMS.Qctek": "[0.1.0, )",
           "HeliVMS.Recording": "[0.1.0, )",
