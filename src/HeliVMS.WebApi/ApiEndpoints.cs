@@ -283,6 +283,31 @@ public static class ApiEndpoints
     /// <summary>模擬判定結果（§99）。</summary>
     public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode, bool Recorded = false);
 
+    /// <summary>門禁總覽（§178）：控制器／門線上數、作用中互鎖、作用中緊急全開、自動開門中、卡片到期、今日放行／拒絕。</summary>
+    public sealed record AccessOverviewResponse(
+        int Devices,
+        int DevicesOnline,
+        int Doors,
+        int DoorsOnline,
+        int ActiveInterlocks,
+        int ActiveEmergencyReleases,
+        int AutoOpenActive,
+        int Cards,
+        int CardsExpiringSoon,
+        int CardsExpired,
+        int GrantedToday,
+        int DeniedToday,
+        string HostUtc);
+
+    /// <summary>一道正在開啟中的門（§178）：剩餘秒數（無條件進位）。</summary>
+    public sealed record AccessOpenDoorBody(long DoorId, string DoorName, int RemainingSeconds);
+
+    /// <summary>互鎖門組狀態（§178）：是否作用中（成員門有門開著）、開啟中的門與剩餘秒數。</summary>
+    public sealed record AccessInterlockGroupStateBody(long GroupId, string Name, IReadOnlyList<long> DoorIds, bool Active, IReadOnlyList<long> OpenDoorIds, int RemainingSeconds);
+
+    /// <summary>互鎖狀態查詢（§178）。</summary>
+    public sealed record AccessInterlockStatusResponse(string HostUtc, IReadOnlyList<AccessOpenDoorBody> OpenDoors, IReadOnlyList<AccessInterlockGroupStateBody> Groups);
+
     /// <summary>門禁統計的一個時間桶（§101）。</summary>
     public sealed record AccessStatsBucketBody(string Key, int Total, int Granted, int Denied);
 
@@ -1454,6 +1479,122 @@ public sealed record RecordingCapacityDrive(
                 ActiveOf(d),
                 d.AntiPassbackMode,
                 d.RepeatCardSeconds)));
+        });
+
+        // 門禁總覽（§178）：唯讀彙總，viewer 可用。控制器／門線上數來自心跳表；作用中互鎖看
+        // access_door_openings（剩餘秒 > 0）；自動開門中與門清單同一套規則（一次預載群組／時段／假日）；
+        // 卡片到期讀提醒天數設定；今日放行／拒絕用 AccessStatsRepository 的當日彙總。
+        api.MapGet("/access/overview", static (
+            AccessDeviceRepository devices,
+            AccessDoorRepository doors,
+            AccessHeartbeatRepository heartbeats,
+            AccessInterlockRepository interlock,
+            AccessEmergencyRepository emergency,
+            AccessCardRepository cards,
+            AccessTimeRepository time,
+            AccessStatsRepository stats,
+            SettingsRepository settings) =>
+        {
+            var now = DateTime.UtcNow;
+            var deviceList = devices.List();
+            var doorList = doors.List();
+            var heartbeatList = heartbeats.List();
+            var onlineDevices = heartbeatList
+                .Where(static h => h.Kind == AccessHeartbeatKind.Device && h.Online)
+                .Select(static h => h.TargetId)
+                .ToHashSet();
+            var onlineDoors = heartbeatList
+                .Where(static h => h.Kind == AccessHeartbeatKind.Door && h.Online)
+                .Select(static h => h.TargetId)
+                .ToHashSet();
+
+            var activeInterlocks = interlock.ListGroups().Count(g =>
+                interlock.ListDoorIds(g.Id).Any(id => interlock.GetOpening(id)?.IsOpenAt(now) == true));
+
+            var offset = TimeZoneInfo.Local.GetUtcOffset(now);
+            var groupIds = time.ListGroups().Select(static g => g.Id).ToHashSet();
+            var holidays = time.HolidaySet();
+            var windowsByGroup = new Dictionary<long, IReadOnlyList<AccessTimeWindow>>();
+            IReadOnlyList<AccessTimeWindow> WindowsOf(long groupId)
+            {
+                if (!windowsByGroup.TryGetValue(groupId, out var cached))
+                {
+                    cached = time.ListWindowsForGroup(groupId);
+                    windowsByGroup[groupId] = cached;
+                }
+
+                return cached;
+            }
+
+            var autoOpenActive = doorList.Count(d => d.Enabled
+                && d.AutoOpenGroupId is { } gid
+                && groupIds.Contains(gid)
+                && AccessAutoOpenPolicy.IsActive(WindowsOf(gid), now, offset, holidays));
+
+            var warnDays = AccessCardExpiryPolicy.ReadWarnDays(settings);
+            var cardList = cards.List();
+            var expiring = 0;
+            var expired = 0;
+            foreach (var card in cardList)
+            {
+                switch (AccessCardExpiryPolicy.Evaluate(card, now, warnDays))
+                {
+                    case AccessCardExpiryState.ExpiringSoon:
+                        expiring++;
+                        break;
+                    case AccessCardExpiryState.Expired:
+                        expired++;
+                        break;
+                }
+            }
+
+            var today = now.Date;
+            var statsToday = stats.Query(today, today.AddDays(1), hourly: false, top: 0);
+
+            return Results.Ok(new AccessOverviewResponse(
+                deviceList.Count,
+                deviceList.Count(d => onlineDevices.Contains(d.Id)),
+                doorList.Count,
+                doorList.Count(d => onlineDoors.Contains(d.Id)),
+                activeInterlocks,
+                emergency.ListActive().Count,
+                autoOpenActive,
+                cardList.Count,
+                expiring,
+                expired,
+                statsToday.Granted,
+                statsToday.Denied,
+                SqliteStore.Iso(now)));
+        });
+
+        // 互鎖狀態（§178）：哪幾道門開著（剩餘秒）與各互鎖門組是否作用中；唯讀，viewer 可用。
+        api.MapGet("/access/interlock-status", static (AccessDoorRepository doors, AccessInterlockRepository interlock) =>
+        {
+            var now = DateTime.UtcNow;
+            var doorById = doors.List().ToDictionary(static d => d.Id, static d => d.Name);
+            var openings = new Dictionary<long, AccessDoorOpening>();
+            foreach (var doorId in doorById.Keys)
+            {
+                if (interlock.GetOpening(doorId) is { } opening && opening.IsOpenAt(now))
+                {
+                    openings[doorId] = opening;
+                }
+            }
+
+            var openDoors = openings
+                .Select(pair => new AccessOpenDoorBody(pair.Key, doorById[pair.Key], RemainingSeconds(pair.Value, now)))
+                .OrderBy(static d => d.DoorId)
+                .ToList();
+
+            var groups = interlock.ListGroups().Select(g =>
+            {
+                var doorIds = interlock.ListDoorIds(g.Id);
+                var openIds = doorIds.Where(openings.ContainsKey).ToList();
+                var remaining = openIds.Count == 0 ? 0 : openIds.Max(id => RemainingSeconds(openings[id], now));
+                return new AccessInterlockGroupStateBody(g.Id, g.Name, doorIds, openIds.Count > 0, openIds, remaining);
+            }).ToList();
+
+            return Results.Ok(new AccessInterlockStatusResponse(SqliteStore.Iso(now), openDoors, groups));
         });
 
         // 某道門的一週時段（§159）：時段群組與不管制時段各展開一份唯讀清單；沒綁群組時回空清單。
@@ -2918,6 +3059,10 @@ public sealed record RecordingCapacityDrive(
         RecordingCapacityState.Unknown => "unknown",
         _ => "known",
     };
+
+    /// <summary>開門剩餘秒數（§178）：無條件進位，已復歸回 0。</summary>
+    private static int RemainingSeconds(AccessDoorOpening opening, DateTime nowUtc)
+        => (int)Math.Ceiling(Math.Max(0, (opening.ReleaseUtc - nowUtc).TotalSeconds));
 
     private static AlarmBoardItem ToBoard(AlarmBoardRow r) =>
         new(r.EventId, r.ChannelId, r.EventType, SqliteStore.Iso(r.StartUtc), r.Status, r.Priority,
