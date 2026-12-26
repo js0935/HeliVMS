@@ -2807,6 +2807,99 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Cards_BatchActions()
+    {
+        var cards = Service<AccessCardRepository>();
+        var c1 = cards.Add("BATCH-001", "一號");
+        var c2 = cards.Add("BATCH-002", "二號");
+        var c3 = cards.Add("BATCH-003", "三號", validToUtc: DateTime.UtcNow.AddDays(10));
+        var c4 = cards.Add("BATCH-004", "四號", validToUtc: DateTime.UtcNow.AddDays(-5));
+        var c5 = cards.Add("BATCH-005", "五號");
+        using var client = Client();
+        try
+        {
+            // 停用：成功 2、找不到 1，重複 id 只做一次。
+            var disable = await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("disable", [c1, c2, 999999, c1]));
+            Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
+            var disableBody = await ReadAsync<ApiEndpoints.AccessCardBatchResponse>(disable);
+            Assert.Equal("disable", disableBody.Action);
+            Assert.Equal(2, disableBody.Succeeded);
+            Assert.Equal(1, disableBody.Failed);
+            Assert.Equal(3, disableBody.Results.Count);
+            Assert.False(cards.Get(c1)!.Enabled);
+            Assert.False(cards.Get(c2)!.Enabled);
+            var missing = disableBody.Results.Single(r => r.CardId == 999999);
+            Assert.False(missing.Ok);
+            Assert.Equal("找不到卡號", missing.Error);
+
+            // 啟用：把 c1 打開。
+            var enable = await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("enable", [c1]));
+            var enableBody = await ReadAsync<ApiEndpoints.AccessCardBatchResponse>(enable);
+            Assert.Equal(1, enableBody.Succeeded);
+            Assert.True(cards.Get(c1)!.Enabled);
+
+            // 延長：有到期日的加 30 天；已過期的從現在起算；沒到期日的該筆失敗。
+            var before3 = cards.Get(c3)!.ValidToUtc!.Value;
+            var extend = await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("extend", [c3, c4, c5], 30));
+            Assert.Equal(HttpStatusCode.OK, extend.StatusCode);
+            var extendBody = await ReadAsync<ApiEndpoints.AccessCardBatchResponse>(extend);
+            Assert.Equal(2, extendBody.Succeeded);
+            Assert.Equal(1, extendBody.Failed);
+            Assert.Equal(before3.AddDays(30), cards.Get(c3)!.ValidToUtc!.Value);
+            var extended4 = cards.Get(c4)!.ValidToUtc!.Value;
+            Assert.InRange(extended4, DateTime.UtcNow.AddDays(29), DateTime.UtcNow.AddDays(31));
+            Assert.Contains(extendBody.Results, r => r.CardId == c5 && !r.Ok && r.Error == "未設到期日，無法延長");
+            Assert.Null(cards.Get(c5)!.ValidToUtc);
+
+            // 刪除：成功 1、不存在 1。
+            var delete = await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("delete", [c2, 999999]));
+            var deleteBody = await ReadAsync<ApiEndpoints.AccessCardBatchResponse>(delete);
+            Assert.Equal(1, deleteBody.Succeeded);
+            Assert.Equal(1, deleteBody.Failed);
+            Assert.Null(cards.Get(c2));
+
+            // 稽核：逐筆 access.card.batch（含 target id）＋一筆彙總（succeeded／failed）。
+            var audit = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=access&limit=500");
+            Assert.Contains(audit!.Items, i => i.Action == "access.card.batch" && i.TargetId == c1 && i.Detail == "action=disable");
+            Assert.Contains(audit.Items, i => i.Action == "access.card.batch" && i.TargetId == null && i.Detail == "action=disable succeeded=2 failed=1");
+            Assert.Contains(audit.Items, i => i.Action == "access.card.batch" && i.TargetId == c3 && i.Detail != null && i.Detail.StartsWith("action=extend days=30", StringComparison.Ordinal));
+
+            // 驗證錯誤 → 400。
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("explode", [c1]))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("enable", []))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("extend", [c3]))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("extend", [c3], 0))).StatusCode);
+            var tooMany = Enumerable.Range(1, 501).Select(static i => (long)i).ToList();
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+                "/api/access/cards/batch",
+                new ApiEndpoints.AccessCardBatchRequest("disable", tooMany))).StatusCode);
+        }
+        finally
+        {
+            foreach (var id in new[] { c1, c2, c3, c4, c5 })
+            {
+                cards.Delete(id);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Door_Ingest_InvalidDirectionReturns400()
     {
         using var client = Client();

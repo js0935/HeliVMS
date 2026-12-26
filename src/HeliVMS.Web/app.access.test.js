@@ -821,6 +821,41 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('batches card actions from the access page', () => {
+    // §183：勾選欄、全選、批次操作列（啟用／停用／延長／刪除＋延長天數）。
+    expect(indexSource).toMatch(/id="access-cards-select-all"/);
+    expect(indexSource).toMatch(/id="access-cards-batch"/);
+    expect(indexSource).toMatch(/id="access-cards-batch-days"/);
+    expect(indexSource).toMatch(/id="access-cards-batch-enable"/);
+    expect(indexSource).toMatch(/id="access-cards-batch-disable"/);
+    expect(indexSource).toMatch(/id="access-cards-batch-extend"/);
+    expect(indexSource).toMatch(/id="access-cards-batch-delete"/);
+    expect(indexSource).toMatch(/id="access-cards-batch-msg"/);
+    expect(appSource).toContain('data-access-card-check="${esc(c.id)}"');
+    expect(appSource).toContain('async function batchAccessCards(action)');
+    expect(appSource).toContain("apiRaw('/api/access/cards/batch'");
+    expect(appSource).toContain("batchAccessCards('enable')");
+    expect(appSource).toContain("batchAccessCards('disable')");
+    expect(appSource).toContain("batchAccessCards('extend')");
+    expect(appSource).toContain("batchAccessCards('delete')");
+    expect(appSource).toContain('payload.days = Number');
+    for (const key of [
+      'access.selectAll',
+      'access.selectCard',
+      'access.batchExtendDays',
+      'access.batchEnable',
+      'access.batchDisable',
+      'access.batchExtend',
+      'access.batchDelete',
+      'access.batchNeedSelect',
+      'access.batchFailed',
+      'access.batchDone',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
