@@ -258,7 +258,45 @@
         <tbody></tbody>
       </table>
 
+      <h2 data-i18n="access.devicesTitle">控制器</h2>
+      <form id="access-device-form" class="row-form">
+        <label class="field"><span data-i18n="access.deviceName">控制器名稱</span>
+          <input id="access-device-name" aria-label="Controller name" data-i18n-attr="aria-label:access.deviceName" required />
+        </label>
+        <label class="field"><span data-i18n="access.deviceHost">IP</span>
+          <input id="access-device-host" placeholder="192.168.1.50" aria-label="Host" data-i18n-attr="aria-label:access.deviceHost" required />
+        </label>
+        <label class="field"><span data-i18n="access.devicePort">埠</span>
+          <input id="access-device-port" type="number" min="1" max="65535" step="1" value="4001" aria-label="Port" data-i18n-attr="aria-label:access.devicePort" />
+        </label>
+        <button type="submit" data-i18n="access.addDevice">新增控制器</button>
+        <span id="access-device-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-devices">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.deviceName">控制器名稱</th><th scope="col" data-i18n="access.deviceHost">IP</th><th scope="col" data-i18n="access.devicePort">埠</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h2 data-i18n="access.doorsTitle">門</h2>
+      <form id="access-door-new-form" class="row-form">
+        <label class="field"><span data-i18n="access.controller">控制器</span>
+          <select id="access-door-new-device" aria-label="Controller" data-i18n-attr="aria-label:access.controller"></select>
+        </label>
+        <label class="field"><span data-i18n="access.address">位址</span>
+          <input id="access-door-new-address" type="number" min="0" max="99" step="1" aria-label="Address" data-i18n-attr="aria-label:access.address" required />
+        </label>
+        <label class="field"><span data-i18n="access.doorName">門名稱</span>
+          <input id="access-door-new-name" aria-label="Door name" data-i18n-attr="aria-label:access.doorName" required />
+        </label>
+        <label class="field"><span data-i18n="access.direction">方向</span>
+          <select id="access-door-new-direction" aria-label="Direction" data-i18n-attr="aria-label:access.direction">
+            <option value="In" data-i18n="access.dirIn">In（進）</option>
+            <option value="Out" data-i18n="access.dirOut">Out（出）</option>
+          </select>
+        </label>
+        <button type="submit" data-i18n="access.addDoor">新增門</button>
+        <span id="access-door-new-msg" class="muted" aria-live="polite"></span>
+      </form>
       <button type="button" id="access-doors-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
       <span id="access-door-msg" class="muted" aria-live="polite"></span>
       <table id="access-doors">

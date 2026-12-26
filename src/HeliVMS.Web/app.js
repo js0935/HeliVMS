@@ -143,6 +143,7 @@ function showTab(name) {
     void refreshAccessDoors();
     void refreshAccessLinks();
     void refreshAccessAudit();
+    void refreshAccessDevices();
   }
 }
 
@@ -2143,6 +2144,16 @@ function wire() {
     if (btn) selectAccessDoor(Number(btn.dataset.accessDoorEdit));
   });
   $('access-door-form').addEventListener('submit', saveAccessDoorSettings);
+  $('access-device-form').addEventListener('submit', addAccessDevice);
+  $('access-devices').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-device-del]');
+    if (btn) void deleteAccessDevice(Number(btn.dataset.accessDeviceDel));
+  });
+  $('access-door-new-form').addEventListener('submit', addAccessDoor);
+  $('access-doors').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-door-del]');
+    if (btn) void deleteAccessDoor(Number(btn.dataset.accessDoorDel));
+  });
   $('access-link-form').addEventListener('submit', addAccessLink);
   $('access-links-refresh').addEventListener('click', () => {
     void refreshAccessLinks();
@@ -2566,6 +2577,136 @@ async function addAccessGroup(event) {
   $('access-group-msg').textContent = t('access.groupAdded');
 }
 
+let accessDevices = [];
+
+function accessDeviceName(id) {
+  const device = accessDevices.find((d) => d.id === id);
+  return device ? device.name : `#${id}`;
+}
+
+function renderAccessDevices() {
+  $('access-devices').querySelector('tbody').innerHTML = accessDevices
+    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td><button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  fillAccessDoorNewDeviceSelect();
+}
+
+async function refreshAccessDevices() {
+  const msg = $('access-device-msg');
+  const resp = await apiRaw('/api/access/devices').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  accessDevices = await resp.json();
+  renderAccessDevices();
+  renderAccessDoors();
+  msg.textContent = t('access.devicesLoaded', { count: accessDevices.length });
+}
+
+async function addAccessDevice(event) {
+  event.preventDefault();
+  const msg = $('access-device-msg');
+  const name = $('access-device-name').value.trim();
+  const host = $('access-device-host').value.trim();
+  if (!name || !host) {
+    msg.textContent = t('access.deviceNeedName');
+    return;
+  }
+  const port = Number($('access-device-port').value);
+  const body = { name, host, port: port > 0 ? port : 4001 };
+  const resp = await apiRaw('/api/access/devices', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.deviceFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  $('access-device-name').value = '';
+  $('access-device-host').value = '';
+  await refreshAccessDevices();
+  msg.textContent = t('access.deviceAdded');
+}
+
+async function deleteAccessDevice(id) {
+  const msg = $('access-device-msg');
+  const resp = await apiRaw(`/api/access/devices/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.deviceFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessDevices();
+  msg.textContent = t('access.deviceDeleted');
+}
+
+async function addAccessDoor(event) {
+  event.preventDefault();
+  const msg = $('access-door-new-msg');
+  const deviceId = Number($('access-door-new-device').value);
+  const address = Number($('access-door-new-address').value);
+  const name = $('access-door-new-name').value.trim();
+  if (!deviceId) {
+    msg.textContent = t('access.doorNeedDevice');
+    return;
+  }
+  if (!Number.isInteger(address) || address < 0 || address > 99) {
+    msg.textContent = t('access.doorNeedAddress');
+    return;
+  }
+  if (!name) {
+    msg.textContent = t('access.doorNeedName');
+    return;
+  }
+  const defaultDirection = $('access-door-new-direction').value;
+  const resp = await apiRaw('/api/access/doors', {
+    method: 'POST',
+    body: JSON.stringify({ deviceId, address, name, defaultDirection }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.doorCreateFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  $('access-door-new-name').value = '';
+  await refreshAccessDoors();
+  msg.textContent = t('access.doorAdded');
+}
+
+async function deleteAccessDoor(id) {
+  const msg = $('access-door-msg');
+  const resp = await apiRaw(`/api/access/doors/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.doorDeleteFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessDoors();
+  msg.textContent = t('access.doorDeleted');
+}
+
 let accessDoors = [];
 let accessDoorId = null;
 
@@ -2607,10 +2748,24 @@ function renderAccessDoors() {
     .map((d) => {
       const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
       const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
-      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.deviceId)}</td><td>${esc(d.address)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button></td></tr>`;
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessDoorSelects();
+}
+
+function fillAccessDoorNewDeviceSelect() {
+  const select = $('access-door-new-device');
+  if (!select) {
+    return;
+  }
+  const current = select.value;
+  select.innerHTML = accessDevices
+    .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+    .join('');
+  if (current !== '') {
+    select.value = current;
+  }
 }
 
 async function refreshAccessDoors() {

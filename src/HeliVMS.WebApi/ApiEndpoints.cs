@@ -71,6 +71,34 @@ public static class ApiEndpoints
     public sealed record AccessDoorOpenResponse(bool Opened, string Outcome, string Message);
 
     /// <summary>卡號（§99）：日期以 ISO 字串回傳（null＝不設限）。</summary>
+    public sealed record AccessDeviceBody(
+        long Id,
+        string Name,
+        string Protocol,
+        string Host,
+        int Port,
+        int PollMs,
+        int TimeoutMs,
+        bool Enabled);
+
+    /// <summary>新增門禁控制器（§118）。</summary>
+    public sealed record AccessDeviceRequest(
+        string Name,
+        string Host,
+        int Port = 4001,
+        string Protocol = "pongee_tcp",
+        int PollMs = 500,
+        int TimeoutMs = 2000,
+        bool Enabled = true);
+
+    /// <summary>新增門（§118）。</summary>
+    public sealed record AccessDoorCreateRequest(
+        long DeviceId,
+        int Address,
+        string Name,
+        string DefaultDirection = "In",
+        bool Enabled = true);
+
     public sealed record AccessDoorBody(
         long Id,
         long DeviceId,
@@ -1055,6 +1083,86 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁遠端開門（§85）：只有控制器回 T<06>00 才算成功；RBAC 對 POST 預設只允許 admin。
         api.MapPost("/access/doors/{id:long}/open", HandleAccessDoorOpen);
+
+        // 控制器清單與建立／刪除（§118）：Pongee TCP 控制器（一台＝一條連線）。
+        api.MapGet("/access/devices", static (AccessDeviceRepository devices) =>
+            Results.Ok(devices.List().Select(static d => new AccessDeviceBody(
+                d.Id,
+                d.Name,
+                d.Protocol,
+                d.Host,
+                d.Port,
+                d.PollMs,
+                d.TimeoutMs,
+                d.Enabled))));
+
+        api.MapPost("/access/devices", static (AccessDeviceRequest body, AccessDeviceRepository devices, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = devices.Add(
+                    body.Name,
+                    body.Host,
+                    body.Port,
+                    body.Protocol ?? "pongee_tcp",
+                    body.PollMs,
+                    body.TimeoutMs,
+                    body.Enabled);
+                audit.Record(ActorOf(context), "access.device.create", AuditCategories.Access, "access_device", id, $"{body.Name}@{body.Host}:{body.Port}");
+                return Results.Created($"/api/access/devices/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/devices/{id:long}", static (long id, AccessDeviceRepository devices, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = "找不到控制器" });
+            }
+
+            devices.Delete(id);
+            audit.Record(ActorOf(context), "access.device.delete", AuditCategories.Access, "access_device", id);
+            return Results.Ok();
+        });
+
+        api.MapPost("/access/doors", static (AccessDoorCreateRequest body, AccessDoorRepository doors, AccessDeviceRepository devices, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (devices.Get(body.DeviceId) is null)
+            {
+                return Results.BadRequest(new { error = "找不到控制器" });
+            }
+
+            try
+            {
+                var id = doors.Add(body.DeviceId, body.Address, body.Name, body.DefaultDirection ?? "In", body.Enabled);
+                audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name}");
+                return Results.Created($"/api/access/doors/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (SqliteException)
+            {
+                return Results.Conflict(new { error = "這個位址已經有門了" });
+            }
+        });
+
+        api.MapDelete("/access/doors/{id:long}", static (long id, AccessDoorRepository doors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (doors.Get(id) is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            doors.Delete(id);
+            audit.Record(ActorOf(context), "access.door.delete", AuditCategories.Access, "access_door", id);
+            return Results.Ok();
+        });
 
         // 門清單與綁定設定（§115）：列出所有門的比對旗標與時段群組綁定；PATCH 只改綁定欄位。
         api.MapGet("/access/doors", static (AccessDoorRepository doors) =>
