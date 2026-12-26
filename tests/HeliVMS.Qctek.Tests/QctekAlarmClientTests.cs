@@ -11,13 +11,14 @@ public class QctekAlarmClientTests
     /// <summary>假 CMS：接受連線、以 NEMO 框解析訊息、可主動斷線（模擬 CMS 重啟）。</summary>
     private sealed class FakeCms : IAsyncDisposable
     {
-        private readonly TcpListener _listener;
+        private TcpListener _listener;
         private readonly CancellationTokenSource _cts = new();
         private readonly Task _acceptLoop;
         private readonly List<string> _received = [];
         private readonly object _gate = new();
         private TcpClient? _current;
         private int _connections;
+        private bool _offline;
 
         public FakeCms()
         {
@@ -47,6 +48,53 @@ public class QctekAlarmClientTests
             }
         }
 
+        /// <summary>
+        /// 模擬 CMS 重啟中的「完全連不上」：關掉現有連線並停止監聽，
+        /// 用戶端的重連會直接失敗（不是連上後立刻被關），排隊中的事件才不會被寫進死連線。
+        /// </summary>
+        public void GoOffline()
+        {
+            lock (_gate)
+            {
+                _offline = true;
+                _current?.Close();
+                _current = null;
+            }
+
+            _listener.Stop();
+        }
+
+        /// <summary>恢復監聽（同一個埠），讓用戶端的下一次重連成功。</summary>
+        public void GoOnline()
+        {
+            lock (_gate)
+            {
+                if (!_offline)
+                {
+                    return;
+                }
+
+                _offline = false;
+            }
+
+            // 原本的 TcpListener 是用埠 0 建的：Stop() 之後再 Start() 會綁到新的隨機埠，
+            // 用戶端連舊埠只會一直吃 ConnectionRefused。所以這裡用原本的 Port 重建一個。
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    var listener = new TcpListener(IPAddress.Loopback, Port);
+                    listener.Start();
+                    _listener = listener;
+                    return;
+                }
+                catch (SocketException) when (attempt < 40)
+                {
+                    Thread.Sleep(25);
+                }
+            }
+        }
+
         private async Task AcceptLoopAsync(CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -60,9 +108,16 @@ public class QctekAlarmClientTests
                 {
                     return;
                 }
-                catch (SocketException)
+                catch (Exception ex) when (ex is SocketException or ObjectDisposedException or InvalidOperationException)
                 {
-                    return;
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    // GoOffline() 停掉監聽時 Accept 會失敗；等 GoOnline() 重新 Start 後再繼續。
+                    await Task.Delay(25, cancellationToken).ConfigureAwait(false);
+                    continue;
                 }
 
                 lock (_gate)
@@ -145,7 +200,11 @@ public class QctekAlarmClientTests
         return condition();
     }
 
-    private static QctekAlarmClient CreateClient(FakeCms cms, TimeSpan hello, TimeSpan reconnect)
+    private static QctekAlarmClient CreateClient(
+        FakeCms cms,
+        TimeSpan hello,
+        TimeSpan reconnect,
+        Action<string>? log = null)
         => new(new QctekAlarmOptions
         {
             CmsHost = "127.0.0.1",
@@ -153,6 +212,7 @@ public class QctekAlarmClientTests
             Info = "test-info",
             HelloInterval = hello,
             ReconnectDelay = reconnect,
+            Log = log,
         });
 
     [Fact]
@@ -215,19 +275,56 @@ public class QctekAlarmClientTests
     {
         // 現場情境：CMS 重啟的幾秒內發生的偵測不能無聲消失——事件進佇列，
         // 重連後補送（送出途中斷線的那一筆才會遺失）。
+        //
+        // §133 穩定化：原本關掉連線後固定睡 150ms 再 Report，CI 忙的時候用戶端可能還沒
+        // 發現斷線，事件就寫進死掉的 socket 被吞掉。現在改成條件等待：
+        // 1) GoOffline() 連監聽一起停掉（重連會直接失敗，不會「連上又立刻被關」）；
+        // 2) 等到用戶端記錄「連線中斷」＝它已進入重連路徑、手上沒有 socket；
+        // 3) 這時才 Report，並等佇列數真的變成 1；
+        // 4) GoOnline() 後等補送。
+        var logs = new List<string>();
         await using var cms = new FakeCms();
-        await using var client = CreateClient(cms, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200));
+        await using var client = CreateClient(
+            cms,
+            TimeSpan.FromSeconds(30),
+            TimeSpan.FromMilliseconds(200),
+            line =>
+            {
+                lock (logs)
+                {
+                    logs.Add(line);
+                }
+            });
         client.Start();
         Assert.True(await WaitUntilAsync(() => cms.Received.Count >= 1, TimeSpan.FromSeconds(10)));
 
-        cms.CloseCurrent();
-        await Task.Delay(150); // 讓用戶端偵測到斷線
+        cms.GoOffline();
+
+        Assert.True(
+            await WaitUntilAsync(() =>
+            {
+                lock (logs)
+                {
+                    return logs.Any(l => l.Contains("連線中斷", StringComparison.Ordinal));
+                }
+            }, TimeSpan.FromSeconds(10)),
+            "CMS 下線後用戶端沒有進入重連路徑（沒看到「連線中斷」日誌）");
 
         client.Report(new QctekAlarmEvent(3, new DateTime(2026, 1, 2, 3, 4, 5), "車道", "offline"));
 
-        Assert.True(await WaitUntilAsync(
-            () => cms.Received.Any(r => r.StartsWith("ALARM_MSG 2 3 ", StringComparison.Ordinal)),
-            TimeSpan.FromSeconds(10)));
+        Assert.True(
+            await WaitUntilAsync(() => client.PendingCount == 1, TimeSpan.FromSeconds(5)),
+            $"斷線期間事件沒有留在佇列（PendingCount={client.PendingCount}）");
+
+        cms.GoOnline();
+
+        Assert.True(
+            await WaitUntilAsync(
+                () => cms.Received.Any(r =>
+                    r.StartsWith("ALARM_MSG ", StringComparison.Ordinal) &&
+                    r.Contains(" 3 2026 1 2 3 4 5 ", StringComparison.Ordinal)),
+                TimeSpan.FromSeconds(20)),
+            "重連後沒有補送斷線期間排隊的事件；收到=" + string.Join("|", cms.Received) + "；pending=" + client.PendingCount);
     }
 
     [Fact]

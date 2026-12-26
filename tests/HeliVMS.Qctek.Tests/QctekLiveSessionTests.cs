@@ -1031,7 +1031,9 @@ public class QctekLiveSessionTests
         // 這裡釘住三件事：payload 是來源真的聲音（不是近靜音樣板）、長度固定 1000、
         // 而且節奏是「每 125ms 一包」而不是一次倒完——一次倒完 QCC 的播放器追不上，
         // 聲音會斷斷續續，而畫面完全正常。
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        // 注意：不要用「無限重播」的假麥克風——QctekLiveSession 的 PumpAudio 會把來源抽到讀不到為止，
+        // 來源永遠讀得到就會把 33ms 的 tick 執行緒卡死在抽乾迴圈裡，反而一包音訊都送不出來。
         var samples = Enumerable.Repeat((byte)0x55, 4000).ToArray(); // 4 幀
         var source = new EndlessLiveSource(AnnexBStream(), new FakeLiveAudio(samples));
         var context = new LiveContext { Factory = (_, _) => source };
@@ -1062,20 +1064,49 @@ public class QctekLiveSessionTests
 
         try
         {
+            // §133 穩定化：原本的迴圈只有「整體期限」而沒有「每次讀取的期限」，
+            // 封包不來時會卡在 ReadFramAsync 直到 30 秒權杖才炸，而且失敗時看不出收到什麼。
+            // 現在每次讀取都用剩餘時間的連結權杖，到期限就跳出並把收到的封包列出來。
             var frames = new List<FramPacket>();
             var arrivals = new List<DateTime>();
-            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-            while (frames.Count < 4 && DateTime.UtcNow < deadline)
+            var others = new List<string>();
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+            while (frames.Count < 4)
             {
-                var packet = await ReadFramAsync(stream, timeout.Token);
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                readCts.CancelAfter(remaining);
+                FramPacket packet;
+                try
+                {
+                    packet = await ReadFramAsync(stream, readCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
                 if (packet.Status == 0 && packet.Type == 2 && packet.Payload.Length == 1000 && packet.Payload[0] == 0x55)
                 {
                     frames.Add(packet);
                     arrivals.Add(DateTime.UtcNow);
                 }
+                else
+                {
+                    others.Add(
+                        $"status={packet.Status} type={packet.Type} len={packet.Payload.Length} " +
+                        $"first=0x{(packet.Payload.Length > 0 ? packet.Payload[0] : (byte)0):X2}");
+                }
             }
 
-            Assert.Equal(4, frames.Count);
+            Assert.True(
+                frames.Count == 4,
+                $"15 秒內只收到 {frames.Count}/4 個 µ-law 音訊幀；其他封包：{string.Join("／", others)}");
 
             foreach (var frame in frames)
             {
