@@ -58,13 +58,14 @@
 ### 門禁（Pongee ELE）
 - **Pongee 控制器協定**：`<05>DOaa` 讀取刷卡記錄、`<06>DOaa` 開門、回應 `T<cc>AA<CR><LF>`（無 checksum；PC-T100 走 TCP 4001／4002）
 - **事件採集**：`PongeeDoorMonitor` 輪詢 → `door_events`（保留原始回應 `raw`、5 秒去重窗）
-- **遠端開門**：`POST /api/access/doors/{id}/open`（只有 `T<06>00` 算成功，每次結果寫稽核）
-- **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → 開門（規則中心可「刷卡／警報 → 開門」）
+- **遠端開門**：`POST /api/access/doors/{id}/open`（只有 `T<06>00` 算成功，每次結果寫稽核；回應帶 `openSeconds`，§148）
+- **DO 橋接**：`io_ports.terminal_token`＝`access-door:{id}` 的 DO 埠 → 開門（規則中心可「刷卡／警報 → 開門」）；脈衝秒數＝規則有設就用規則，規則沒設（0）才用門的**開門時間**（§147）
 - **門禁管理**（桌面設定中心「門禁」頁七子頁 ＋ Web 主控台「門禁」主頁）：
-  控制器與門（位址 00–99／方向／測試開門）、**卡號名冊**（有效期間）、**比對設定**（比對卡號／比對時間區／比對有效日期）、**時段群組**（8 段×7 週）、**假日**、**不管制時段**、**卡號↔門權限矩陣**（allow／deny）、**門連動**（lock／unlock）、**一進一出**（單門／多門）與**重複讀卡間隔**、**模擬判定**與**統計**（日／時分桶＋top 卡號）
-- **Web 門禁頁**：控制器（新增／編輯／刪除）、門（新增／刪除／綁定：名稱・方向・啟用・比對旗標・時段群組・不管制時段）、時段群組（含時段歸屬）、時區與最多 8 段編輯、假日、卡號、權限矩陣、門連動、模擬判定、統計、解碼預覽（貼原始回應跑 `PongeeRecordParser`）、稽核記錄（`category=access`）
+  控制器與門（位址 00–99／方向／**開門時間 1–600 秒**／測試開門）、**卡號名冊**（有效期間）、**比對設定**（比對卡號／比對時間區／比對有效日期）、**時段群組**（8 段×7 週）、**假日**、**不管制時段**、**卡號↔門權限矩陣**（allow／deny）、**門連動**（lock／unlock）、**一進一出**（單門／多門）與**重複讀卡間隔**、**模擬判定**與**統計**（日／時分桶＋top 卡號）
+- **Web 門禁頁**：控制器（新增／編輯／刪除）、門（新增／刪除／**開門鈕**（成功顯示「已開門，將於 N 秒後復歸」，§148）／綁定：名稱・方向・啟用・開門時間・比對旗標・時段群組・不管制時段）、時段群組（含時段歸屬）、時區與最多 8 段編輯、假日、卡號、權限矩陣、門連動、模擬判定、統計、解碼預覽（貼原始回應跑 `PongeeRecordParser`）、稽核記錄（`category=access`）
 - **API**：`/api/access/*`（`devices` GET／POST、`devices/{id}` PATCH／DELETE、`doors` GET／POST、`doors/{id}` PATCH／DELETE、`doors/{id}/open`、`cards`、`cards/{id}/doors/{doorId}`、`time-groups`、`time-groups/{id}/zones`、`timezones`＋`PUT …/segments`、`holidays`、`door-links`、`stats`、`evaluate`、`decode-preview`），寫入需 admin 並寫 `access` 類別稽核
 - **解析器設定**：`access.record_parser`＝`raw`（預設）／`structured`（實驗），設定中心「門禁」→「控制器」子頁可切換
+- **權限與錯誤訊息**：寫入端點需 admin；viewer 寫入回 403（`{ error: "forbidden", message }`）；Web 一律顯示可讀訊息——403 →「需要管理員權限」、401 →「未登入」，沒有具體訊息才顯示「請求失敗（狀態碼）」，不再把狀態碼直接給使用者（§149／§150）
 - 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`；判定引擎已完成但尚未接進輪詢器）；COM 序列埠傳輸未實作
 
 ### PTZ
@@ -205,6 +206,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 | 2026-12 | QCV8001 行為對齊：IO 連動多動作＋SOP（§17）、事件規則截圖／DO 跟隨／動作群組（§18／§19／§21）、PTZ 能力標示與軌跡巡航（§20／§26）、解碼上限（§23）、桌布（§24／§27）、事件面板浮動（§28） |
 | 2026-12-26 | Pongee 門禁控制器整合：協定層／TCP 傳輸／設定資料（schema v58）／輪詢／遠端開門／設定中心「門禁」頁／DO 橋接（§81–§93） |
 | 2026-12-26 | 門禁管理：卡號／時段／假日／權限矩陣／連動／判定引擎／統計／`/api/access/*`／Web 門禁主頁／解析器設定與解碼預覽／控制器與門的建立・編輯・刪除／門禁稽核檢視（§94–§121） |
+| 2026-12-26 | 門禁開門時間與錯誤訊息：門的 `open_seconds`（schema v65，§146）、DO 橋接脈衝用開門時間（§147）、開門回應帶 `openSeconds`（§148）、403 權限不足訊息（§149）、Web 剩餘輪詢可讀錯誤（§150）、SQLite 查詢索引（schema v64，§145）、全量回歸 6,227／vitest 465（§151） |
 
 ## 授權
 

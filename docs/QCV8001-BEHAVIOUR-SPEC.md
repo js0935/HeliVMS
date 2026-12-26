@@ -4635,3 +4635,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 151.4 守門
 
 純回歸與文件更新，行為碼與測試不變。非硬體工作再次清空，後續皆為硬體／現場項目。
+
+## 152. 文件對齊：§146–§150 的變更補進 ARCHITECTURE 與 README（2026-12-26）
+
+### 152.1 事實
+
+- §146–§150 的程式與行為規格都已寫入 `docs/QCV8001-BEHAVIOUR-SPEC.md`，但 `docs/ARCHITECTURE.md` §16.2.1 仍停在 §81–§121：沒有 `access_doors.open_seconds`（schema v65）、沒有 v64 查詢索引、`doors/{id}/open` 沒寫回應欄位、DO 橋接沒寫脈衝優先順序、沒有 403 回應的 `message` 與 Web 錯誤訊息規則；`README.md` 的門禁段與里程碑表同樣停在 §121。
+
+### 152.2 設計（純文件）
+
+- `docs/ARCHITECTURE.md` §16.2.1：
+  - 標題與全文的「§81–§121」更新為「§81–§150」（5 處，含 §14.1 #16 列、#8 整合列、§16.2.1 標題與文件列、§23 對照列）；
+  - 資料表清單補 v64（查詢索引，§145）與 v65（`access_doors.open_seconds`，1–600 秒、預設 5，§146）；
+  - API 清單：`doors/{id}/open` 註明回應 `{ opened, outcome, message, openSeconds }`（§148）；`doors` PATCH 補「開門時間 `openSeconds`」（§146）；新增「viewer 寫入一律 403 `{ error: "forbidden", message, role, requiredRole }`」（§149）；
+  - DO 橋接補脈衝優先順序（規則 > 門的 `open_seconds` > 0；`OutputOn=false` 不套門的開門時間，§147）；
+  - Web 門禁頁區塊補門表的「開門」鈕與復歸秒數顯示（§148）；
+  - 新增「錯誤訊息（§149／§150）」條：403 `message`、`errorLine`／`failureText` 的 403／401 對應與「請求失敗（狀態碼）」退回；
+  - 已知限制補：控制器參數下發（把開門時間寫進控制器）需先解出未解的 Pongee 命令。
+- `README.md`：門禁段的遠端開門（回應帶 `openSeconds`）、DO 橋接（脈衝秒數優先順序）、門禁管理（開門時間 1–600 秒）、Web 門禁頁（開門鈕與復歸顯示）各補一句；新增「權限與錯誤訊息」條；里程碑表新增 §145–§151 一列。
+
+### 152.3 守門
+
+純文件更新，不改任何程式與測試；測試計數不變（.NET 6,227／vitest 465，§151 全量回歸已核對）。
