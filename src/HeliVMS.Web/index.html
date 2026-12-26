@@ -268,7 +268,7 @@
         <span id="access-msg" class="muted" aria-live="polite"></span>
       </form>
       <table id="access-cards">
-        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.cardName">姓名</th><th scope="col" data-i18n="access.validFrom">有效起</th><th scope="col" data-i18n="access.validTo">有效迄</th><th scope="col" data-i18n="access.expiryState">到期狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <thead><tr><th scope="col"><input type="checkbox" id="access-cards-select-all" aria-label="Select all" data-i18n-attr="aria-label:access.selectAll" /></th><th scope="col">ID</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.cardName">姓名</th><th scope="col" data-i18n="access.validFrom">有效起</th><th scope="col" data-i18n="access.validTo">有效迄</th><th scope="col" data-i18n="access.expiryState">到期狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
 
@@ -301,6 +301,16 @@
         <button type="button" id="access-cards-import" data-i18n="access.importRun">匯入卡號</button>
         <button type="button" id="access-cards-export" class="btn-quiet" data-i18n="access.exportCards">匯出 CSV</button>
         <span id="access-cards-import-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <div id="access-cards-batch" class="row-form">
+        <label class="field"><span data-i18n="access.batchExtendDays">延長天數</span>
+          <input id="access-cards-batch-days" type="number" min="1" max="3650" step="1" value="30" aria-label="Extend days" data-i18n-attr="aria-label:access.batchExtendDays" />
+        </label>
+        <button type="button" id="access-cards-batch-enable" data-i18n="access.batchEnable">批次啟用</button>
+        <button type="button" id="access-cards-batch-disable" data-i18n="access.batchDisable">批次停用</button>
+        <button type="button" id="access-cards-batch-extend" data-i18n="access.batchExtend">批次延長</button>
+        <button type="button" id="access-cards-batch-delete" class="btn-quiet" data-i18n="access.batchDelete">批次刪除</button>
+        <span id="access-cards-batch-msg" class="muted" aria-live="polite"></span>
       </div>
 
       <h2 data-i18n="access.devicesTitle">控制器</h2>

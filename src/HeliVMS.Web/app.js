@@ -2206,6 +2206,24 @@ function wire() {
   $('access-cards-import').addEventListener('click', () => {
     fire(importAccessCards());
   });
+  $('access-cards-select-all').addEventListener('change', (e) => {
+    const checked = e.target.checked === true;
+    for (const box of $('access-cards').querySelectorAll('[data-access-card-check]')) {
+      box.checked = checked;
+    }
+  });
+  $('access-cards-batch-enable').addEventListener('click', () => {
+    fire(batchAccessCards('enable'));
+  });
+  $('access-cards-batch-disable').addEventListener('click', () => {
+    fire(batchAccessCards('disable'));
+  });
+  $('access-cards-batch-extend').addEventListener('click', () => {
+    fire(batchAccessCards('extend'));
+  });
+  $('access-cards-batch-delete').addEventListener('click', () => {
+    fire(batchAccessCards('delete'));
+  });
   $('access-cards-export').addEventListener('click', exportAccessCardsCsv);
   $('access-cards-import-file').addEventListener('change', (e) => {
     fire(loadAccessCardsCsvFile(e));
@@ -2505,12 +2523,47 @@ async function refreshAccessCards() {
   const cards = await resp.json();
   accessCards = cards;
   $('access-cards').querySelector('tbody').innerHTML = cards
-    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td>${esc(accessExpiryLabel(c))}</td><td><button type="button" data-access-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
+    .map((c) => `<tr><td><input type="checkbox" data-access-card-check="${esc(c.id)}" aria-label="${esc(t('access.selectCard'))}" /></td><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td>${esc(accessExpiryLabel(c))}</td><td><button type="button" data-access-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   msg.textContent = t('access.cardsLoaded', { count: cards.length });
 }
 
 /** 選取一張卡號帶入編輯表單（§164）：日期只取 yyyy-MM-dd 給 date 欄位。 */
+/** 卡片批次動作（§183）：勾選的卡一次送 enable／disable／extend／delete，逐筆回報成功與失敗。 */
+async function batchAccessCards(action) {
+  const msg = $('access-cards-batch-msg');
+  const ids = [...$('access-cards').querySelectorAll('[data-access-card-check]:checked')]
+    .map((box) => Number(box.dataset.accessCardCheck))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  if (ids.length === 0) {
+    msg.textContent = t('access.batchNeedSelect');
+    return;
+  }
+  const payload = { action, cardIds: ids };
+  if (action === 'extend') {
+    payload.days = Number($('access-cards-batch-days').value);
+  }
+  const resp = await apiRaw('/api/access/cards/batch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.batchFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  if (!result) {
+    return;
+  }
+  msg.textContent = t('access.batchDone', { ok: result.succeeded ?? 0, failed: result.failed ?? 0 });
+  await refreshAccessCards();
+}
+
 function selectAccessCard(id) {
   const card = accessCards.find((c) => c.id === id);
   if (!card) {
