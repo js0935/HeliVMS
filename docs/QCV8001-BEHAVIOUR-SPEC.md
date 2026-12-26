@@ -3520,3 +3520,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 門欄位全部 `esc()`、新鍵雙語齊備 | 同檔「escapes door fields and ships both locales」 |
 
 突變驗證：拿掉 PATCH 的 `TimeGroupId` 群組存在檢查 → `Access_Doors_ListAndPatchSettings` 紅（已還原）。`HeliVMS.Api.Tests` 401/401、`HeliVMS.Web` vitest 430/430 綠。
+
+## 116. Web 門禁頁：門連動（2026-12-26）
+
+### 116.1 事實
+
+- `/api/access/door-links` 的 GET／POST／DELETE 已存在（§103），但 GET 只回門 id，Web 也沒有任何聯動區塊——操作員只能靠 API 建聯動。
+- Web 已有門清單（§115），但下拉需要門清單載入後才填得起來。
+
+### 116.2 設計
+
+- API：`GET /api/access/door-links` 回傳的 `AccessDoorLinkBody` 新增可選欄位 `SourceName`／`TargetName`（以 `AccessDoorRepository.List()` 建 id→名稱對照，查不到為 `null`）；POST／DELETE 不變（已含 `access.doorlink.create`／`access.doorlink.delete` 稽核，重複 409、同門或非法模式 400）。
+- Web 門禁頁（「門的綁定設定」之後、「模擬判定」之前）：
+  - `#access-link-form`：來源門 `#access-link-source`、目標門 `#access-link-target`（兩個下拉皆由門清單填入）、模式 `#access-link-mode`（`unlock`／`lock`）、新增鈕、`#access-links-refresh`、`#access-link-msg`；
+  - `#access-links` 表：ID／來源門／目標門／模式（`accessLinkModeLabel`）／啟用（`✓`／`—`）／動作（`data-access-link-del` 刪除鈕）；門名稱優先用 API 回的 `sourceName`／`targetName`，否則退回 `accessDoorName(id)`。
+  - `app.js`：`accessLinks` 狀態、`accessDoorName(id)`、`accessLinkModeLabel(mode)`、`fillAccessLinkSelects()`（重填兩個下拉並保留目前選擇）、`renderAccessLinks()`、`refreshAccessLinks()`、`addAccessLink(event)`、`deleteAccessLink(id)`；`refreshAccess` 追加 `refreshAccessLinks()`；`refreshAccessDoors()` 完成後追加 `renderAccessLinks()` 讓門名稱與下拉同步。
+  - 錯誤處理：未選來源／目標門 `access.linkNeedDoors`、同門 `access.linkSameDoor`、載入失敗 `access.loadFailed`、操作失敗 `access.linkFailed`（優先顯示 API `error`，例如 409「這組連動已存在」）、斷線 `state.disconnected`；所有欄位 `esc()`。
+- `i18n.js`：`zh-TW`／`en` 各 +14 鍵（`access.linksTitle`／`linkSource`／`linkTarget`／`linkMode`／`linkModeUnlock`／`linkModeLock`／`linkEnabled`／`addLink`／`linkNeedDoors`／`linkSameDoor`／`linkAdded`／`linkDeleted`／`linkFailed`／`linksLoaded`）。
+
+### 116.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 聯動清單帶門名稱（來源／目標） | `ApiTests.Access_DoorLinks_ListIncludesDoorNames` |
+| 既有建立／重複 409／非法模式 400／同門 400／刪除行為不變 | `ApiTests.Access_DoorLinks_Crud`（既有） |
+| Web 打對 GET／POST／DELETE 並擋同門 | `app.access.test.js`「lists, adds and deletes door links」 |
+| 未選門／同門／失敗／成功有訊息 | 同檔「validates door links and reports failures」 |
+| 欄位全部 `esc()`、新鍵雙語齊備 | 同檔「escapes door link fields and ships both locales」 |
+
+突變驗證：把 GET 的門名稱解析改成恆回 `null` → `Access_DoorLinks_ListIncludesDoorNames` 紅（已還原）。`HeliVMS.Api.Tests` 402/402、`HeliVMS.Web` vitest 433/433 綠。
