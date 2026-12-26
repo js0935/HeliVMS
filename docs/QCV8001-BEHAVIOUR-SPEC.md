@@ -5613,3 +5613,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① 總停留分鐘改固定 0＋CSV 卡號不跳脫 → Storage 2 條紅；② `part=week` 被接受 → Api 1 條紅；③ Web CSV 端點路徑改字 → vitest 1 條紅（拆成獨立測試後再驗一次仍紅）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,724→**1,726**（+2）、`HeliVMS.Api.Tests` 432→**433**（+1）、vitest 485→**486**（+1）；.NET 合計 6,417→**6,420**。
+
+## 181. 遠端開門原因註記（2026-12-27）
+
+### 181.1 事實
+
+- `POST /api/access/doors/{id}/open` 只有結果（`opened`／`outcome`／`message`／`openSeconds`），稽核明細固定是 `"{outcome}: {message}"`；操作員在 Web 按「開門」時無法說明為什麼開（訪客、現場確認、測試…），事後從稽核看不出遠端開門的原因。
+- 既有呼叫（無 body 的 POST，例如互鎖拒絕、停用門、測試）必須維持不變。
+
+### 181.2 設計
+
+- **API**：`AccessDoorOpenRequest(string? Reason = null)`（`MaxReasonChars = 200`）。`HandleAccessDoorOpen` 先讀可選 JSON body：
+  - 沒有 body（`ContentLength` 不是 > 0 且不是 JSON content-type）→ 不讀 body，行為與之前完全相同。
+  - 有 JSON body：無效 JSON 回 400 `{ error: "無效的 JSON" }`；`reason` 去前後空白、空字串視為沒填；超過 200 字元回 400（不開門、不寫稽核）；合法時把 `；原因：{reason}` 接在稽核明細 `"{outcome}: {message}"` 之後（`access.door.open`，`target_type=access_door`，`target_id=門 id`）。開門結果與 HTTP 狀態碼邏輯不變。
+- **Web 門禁頁**：門清單上方加 `#access-door-open-reason` 輸入框（`maxlength=200`，placeholder 選填）；`openAccessDoor(id)` 有填原因才帶 `Content-Type: application/json` 與 `{ reason }`，沒填維持原本 `{ method: 'POST' }` 不帶 body（既有契約字串不變）。雙語 2 鍵（`access.openReason`／`access.openReasonPh`）。
+
+### 181.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 有原因（去空白）→ 稽核明細含「原因：訪客登記」；空白原因 → 明細不含原因；> 200 字元回 400；無效 JSON 回 400；不帶 body 的舊呼叫仍回 409（不是 415） | `ApiTests.Access_DoorOpen_ReasonWrittenToAudit`（Api +1） |
+| Web 有原因輸入框、`openAccessDoor` 讀它、有填才帶 `JSON.stringify({ reason })`、2 鍵雙語；既有「不帶 body POST」契約字串仍在 | `app.access.test.js`「sends the optional open reason with the door open request」（vitest +1） |
+
+突變驗證（皆已還原）：① 稽核明細固定不含原因 → Api 1 條紅；② 長度上限改成 9999 → Api 1 條紅；③ Web body 改成 `{}` → vitest 1 條紅。
+
+備註：全量 `HeliVMS.Api.Tests` 其中一次出現 1 條未捕捉名稱的失敗，隨後連續兩次重跑皆 434/434 綠，判定為既有偶發。
+
+測試計數：`HeliVMS.Api.Tests` 433→**434**（+1）、vitest 486→**487**（+1）；.NET 合計 6,420→**6,421**。
