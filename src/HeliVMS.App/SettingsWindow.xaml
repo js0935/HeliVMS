@@ -1945,6 +1945,7 @@
                                                 <ComboBoxItem x:Name="IoRuleActionNotifyItem"/>
                                                 <ComboBoxItem x:Name="IoRuleActionSopItem"/>
                                                 <ComboBoxItem x:Name="IoRuleActionAcknowledgeAlarmsItem"/>
+                                                <ComboBoxItem x:Name="IoRuleActionAccessEmergencyItem"/>
                                             </ComboBox>
                                             <TextBlock x:Name="IoRuleTargetLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleOutputCombo" AutomationProperties.AutomationId="IoRuleOutputCombo"

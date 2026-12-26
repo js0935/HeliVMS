@@ -396,6 +396,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private PongeeAccessHost? _accessHost;
     private AccessCardExpiryMonitor? _accessCardExpiry;
     private AccessAutoOpenMonitor? _accessAutoOpen;
+    private AccessEmergencyService? _accessEmergency;
     private CameraDiHost? _cameraDiHost;
     private EventDoPulser? _eventDoPulser;
 
@@ -1306,6 +1307,13 @@ public partial class MainWindow : Window, IWallDisplayOptions
             async (doorId, ct) => (await accessHostForAutoOpen.OpenDoorAsync(doorId, ct)).Opened,
             log: OnIoRuleActionLog);
         _accessAutoOpen.Start();
+
+        // 消防／緊急全開（§167）：由 IO 規則（DI 乾接點）或 Web API 觸發；開門走 EmergencyOpenDoorAsync（跳過互鎖）。
+        _accessEmergency = new AccessEmergencyService(
+            _store,
+            async (doorId, ct) => (await accessHostForAutoOpen.EmergencyOpenDoorAsync(doorId, ct)).Opened,
+            _notify.Enqueue,
+            log: OnIoRuleActionLog);
 
         // 攝影機內建乾接點（ONVIF PullPoint）：與 Modbus 模組並存的另一條實體路徑。
         // 沒有這段，攝影機的 DI 永遠不會進系統——規則與警報只能靠人工模擬觸發。
@@ -3654,6 +3662,35 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// <summary>佈局復歸的計時器；同一個主視窗的新動作先取消舊計時，避免舊計時把新佈局還原掉。</summary>
     private CancellationTokenSource? _linkResetCts;
 
+    /// <summary>IO 規則觸發緊急全開（§167）：Param＝all（預設）或 group:N（互鎖門組）。</summary>
+    private async Task TriggerEmergencyAsync(string? param, string source)
+    {
+        var target = AccessEmergencyPolicy.ParseParam(param);
+        if (target is null)
+        {
+            OnIoRuleActionLog($"緊急全開動作的參數無法解析：{param}");
+            return;
+        }
+
+        var service = _accessEmergency;
+        if (service is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await service.TriggerAsync(target.Value.Scope, target.Value.GroupId, source, source, CancellationToken.None);
+            OnIoRuleActionLog(result.AlreadyActive
+                ? $"緊急全開已在作用中（release #{result.ReleaseId}），略過重複觸發。"
+                : $"緊急全開：門 {result.Opened}/{result.Doors} 已開（release #{result.ReleaseId}）。");
+        }
+        catch (Exception ex)
+        {
+            OnIoRuleActionLog($"緊急全開失敗：{ex.Message}");
+        }
+    }
+
     private void ExecuteIoLinkAction(IoAction action)
     {
         // §17 typed 動作：每個動作種類只執行自己那一件事，不再重跑 legacy 欄位。
@@ -3693,6 +3730,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
             case IoActionKind.PtzPreset:
                 _ = ExecutePtzPresetActionAsync(action, CancellationToken.None);
+                return;
+
+            case IoActionKind.AccessEmergency:
+                _ = TriggerEmergencyAsync(action.Param, "io");
                 return;
         }
 

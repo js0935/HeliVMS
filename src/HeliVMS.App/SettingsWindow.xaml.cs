@@ -1182,6 +1182,7 @@ public partial class SettingsWindow : Window
         IoRuleActionNotifyItem.Content = Localizer.T("Rules.IoActionKindNotify");
         IoRuleActionSopItem.Content = Localizer.T("Rules.IoActionKindSop");
         IoRuleActionAcknowledgeAlarmsItem.Content = Localizer.T("Rules.IoActionKindAcknowledgeAlarms");
+        IoRuleActionAccessEmergencyItem.Content = Localizer.T("Rules.IoActionKindAccessEmergency");
         IoRuleDelayLabel.Text = Localizer.T("Rules.IoDelayLabel");
         IoRuleDelayBox.ToolTip = Localizer.T("Rules.IoDelayTip");
         IoRuleParamLabel.Text = Localizer.T("Rules.IoParamLabel");
@@ -4266,6 +4267,7 @@ public partial class SettingsWindow : Window
             IoActionKind.Notify => string.Format(culture, Localizer.T("Rules.IoActionNotify"), action.Param ?? string.Empty),
             IoActionKind.Sop => string.Format(culture, Localizer.T("Rules.IoActionSop"), SopName(action.SopGroupId)),
             IoActionKind.AcknowledgeAlarms => Localizer.T("Rules.IoActionAcknowledgeAlarms"),
+            IoActionKind.AccessEmergency => string.Format(culture, Localizer.T("Rules.IoActionAccessEmergency"), string.IsNullOrWhiteSpace(action.Param) ? "all" : action.Param),
             _ => action.ActionKind.ToString(),
         };
     }
@@ -4392,6 +4394,7 @@ public partial class SettingsWindow : Window
         if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionNotifyItem)) return IoActionKind.Notify;
         if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionSopItem)) return IoActionKind.Sop;
         if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionAcknowledgeAlarmsItem)) return IoActionKind.AcknowledgeAlarms;
+        if (ReferenceEquals(IoRuleActionCombo.SelectedItem, IoRuleActionAccessEmergencyItem)) return IoActionKind.AccessEmergency;
         return IoActionKind.Alarm;
     }
 
@@ -4410,6 +4413,7 @@ public partial class SettingsWindow : Window
             IoActionKind.Notify => IoRuleActionNotifyItem,
             IoActionKind.Sop => IoRuleActionSopItem,
             IoActionKind.AcknowledgeAlarms => IoRuleActionAcknowledgeAlarmsItem,
+            IoActionKind.AccessEmergency => IoRuleActionAccessEmergencyItem,
             _ => IoRuleActionAlarmItem,
         };
     }
@@ -4432,7 +4436,7 @@ public partial class SettingsWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        var needParam = kind is IoActionKind.PtzPreset or IoActionKind.Notify;
+        var needParam = kind is IoActionKind.PtzPreset or IoActionKind.Notify or IoActionKind.AccessEmergency;
         if (IoRuleParamBox is not null)
         {
             IoRuleParamBox.Visibility = needParam ? Visibility.Visible : Visibility.Collapsed;
@@ -4663,6 +4667,16 @@ public partial class SettingsWindow : Window
 
             case IoActionKind.AcknowledgeAlarms:
                 action = new IoRuleActionRecord(0, 0, 0, kind, DelayMs: delay);
+                return true;
+
+            case IoActionKind.AccessEmergency:
+                if (!string.IsNullOrWhiteSpace(param) && AccessEmergencyPolicy.ParseParam(param) is null)
+                {
+                    errorKey = "Rules.IoNeedEmergency";
+                    return false;
+                }
+
+                action = new IoRuleActionRecord(0, 0, 0, kind, Param: param, DelayMs: delay);
                 return true;
 
             default:
