@@ -28,20 +28,30 @@ public sealed class ApiKeyAuthMiddleware
     private readonly RequestDelegate _next;
     private readonly byte[]? _expected;
     private readonly bool _disabled;
+    /// <summary>每多少次失敗就掃一次過期的來源桶（§137）。</summary>
+    private const int SweepEveryFailures = 256;
+
+    /// <summary>來源桶的硬上限；超過就整批清掉（限流狀態是輔助，記憶體有界更重要）。</summary>
+    private const int MaxFailureBuckets = 4096;
+
     private readonly AccountSessionStore _sessions;
     private readonly ILogger<ApiKeyAuthMiddleware> _logger;
     private readonly ConcurrentDictionary<string, FailureBucket> _failures = new(StringComparer.Ordinal);
+    private readonly TimeProvider _clock;
+    private int _sinceSweep;
 
     public ApiKeyAuthMiddleware(
         RequestDelegate next,
         IConfiguration config,
         IHostEnvironment env,
         AccountSessionStore sessions,
-        ILogger<ApiKeyAuthMiddleware> logger)
+        ILogger<ApiKeyAuthMiddleware> logger,
+        TimeProvider? clock = null)
     {
         _next = next;
         _logger = logger;
         _sessions = sessions;
+        _clock = clock ?? TimeProvider.System;
 
         // 完全關閉驗證的逃生門（HELIVMS_API_KEY_DISABLED=1）。刻意做成顯式開關而非預設行為：
         // 預設仍 fail-closed，否則一個部署設定打錯就等於把管理介面裸露給任何能連到埠的人。
@@ -172,7 +182,7 @@ public sealed class ApiKeyAuthMiddleware
             return false;
         }
 
-        if (!_failures.TryGetValue(key, out var window) || window.StartedUtc + FailureWindow <= DateTime.UtcNow)
+        if (!_failures.TryGetValue(key, out var window) || window.StartedUtc + FailureWindow <= _clock.GetUtcNow().UtcDateTime)
         {
             return false;
         }
@@ -196,13 +206,42 @@ public sealed class ApiKeyAuthMiddleware
             return;
         }
 
-        var now = DateTime.UtcNow;
+        var now = _clock.GetUtcNow().UtcDateTime;
         _failures.AddOrUpdate(
             key,
             _ => new FailureBucket(1, now),
             (_, current) => current.StartedUtc + FailureWindow <= now
                 ? new FailureBucket(1, now)
                 : new FailureBucket(current.Count + 1, current.StartedUtc));
+
+        // §137：這個字典原本只進不出——分散來源的失敗請求（或 NAT 後大量用戶）會讓它
+        // 無界成長。每 SweepEveryFailures 次掃掉過期桶；仍超過硬上限就整批清掉。
+        if (Interlocked.Increment(ref _sinceSweep) >= SweepEveryFailures)
+        {
+            Interlocked.Exchange(ref _sinceSweep, 0);
+            SweepFailures();
+        }
+    }
+
+    /// <summary>目前追蹤的來源桶數量（測試與診斷用）。</summary>
+    internal int TrackedFailureBuckets => _failures.Count;
+
+    /// <summary>移除已過期的來源桶；仍超過硬上限就整批清空。</summary>
+    internal void SweepFailures()
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        foreach (var pair in _failures)
+        {
+            if (pair.Value.StartedUtc + FailureWindow <= now)
+            {
+                _failures.TryRemove(pair.Key, out _);
+            }
+        }
+
+        if (_failures.Count > MaxFailureBuckets)
+        {
+            _failures.Clear();
+        }
     }
 
     private static string? BucketKey(HttpContext context)

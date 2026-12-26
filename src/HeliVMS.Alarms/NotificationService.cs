@@ -29,12 +29,19 @@ public sealed class NotificationService : IDisposable
     private readonly SnmpTrapSender _snmp = new();
     private readonly TeamPlusNotifier _teamplus = new();
     private readonly NotificationLogRepository _log;
+    /// <summary>
+    /// 待送佇列上限（§137）：通道全掛（SMTP 卡住、webhook 超時）而警報一直進來時，
+    /// 佇列原本無界成長；滿了丟最舊的（舊通知的價值最低）。
+    /// </summary>
+    public const int MaxQueueLength = 5000;
+
     private readonly ConcurrentQueue<Item> _queue = new();
     private readonly ConcurrentQueue<Item> _retry = new();
     private readonly System.Threading.Timer _timer;
     private readonly TimeSpan _backoffBase;
     private readonly int _maxAttempts;
     private int _processing;
+    private long _dropped;
     private bool _disposed;
 
     /// <summary>每次送達／失敗之活動（留痕與診斷；UI/E2E 可訂閱）。</summary>
@@ -74,7 +81,14 @@ public sealed class NotificationService : IDisposable
         }
 
         _queue.Enqueue(new Item { Record = record });
+        while (_queue.Count > MaxQueueLength && _queue.TryDequeue(out _))
+        {
+            Interlocked.Increment(ref _dropped);
+        }
     }
+
+    /// <summary>因佇列已滿而被丟棄的通知筆數（診斷用）。</summary>
+    public long DroppedCount => Interlocked.Read(ref _dropped);
 
     /// <summary>立即處理一輪（測試/交付前呼叫）。</summary>
     public void FlushNow() => TryProcess();
