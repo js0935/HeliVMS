@@ -3896,3 +3896,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 連線狀態徽章 `#conn` 存在且被 `auth.js` 使用 | 同檔「the connection badge auth.js writes to is present in the main page」 |
 
 突變驗證：把 `app.js` 一個 `$('access-msg')` 改成 `$('access-msg-typo')` → 第一條紅並列出 `access-msg-typo`（已還原）。`HeliVMS.Web` vitest **448/448**（13 檔）綠；`docs/ARCHITECTURE.md` §21.1 vitest 計數更新為 448。
+
+## 129. Web 端 i18n 鍵守衛（§129，2026-12-26）
+
+### 129.1 事實
+
+- `i18n.test.js` 已守：兩個語系鍵集合相同、HTML 的 `data-i18n`／`data-i18n-attr` 只用存在的鍵、介面字串不得硬編中文。
+- **但沒有守「程式碼裡 `t('key')`／`tx('key')` 呼叫的鍵存在」**——漏一個 key 畫面會直接顯示 `‼key.xxx`。
+- 掃過一輪發現 **1 個漏翻的鍵**：`app.js` 的系統資訊表列標籤 `t('info.usage')`（`<th scope="row">`）在 `zh-TW` 與 `en` 目錄裡都沒有（相鄰的 `info.channels`／`info.capacity`／`info.diskHealth` 都有，只有這個漏）。
+
+### 129.2 設計
+
+- 補翻譯：`i18n.js` 兩個語系各加 `info.usage`——`zh-TW`＝`儲存用量`、`en`＝`Storage used`（放在 `info.usageLine` 前一行的位置，與其他 `info.*` 列標籤相鄰）。
+- 新增守衛 `i18n.test.js` 的 `uses only keys that exist in every t()/tx() call`：掃 `app.js`／`lib.js`／`live.js`／`auth.js`／`login.js` 的 `t('…')`／`tx('…')`（單引號、雙引號、無插值樣板字串三種寫法），逐一確認鍵在目錄裡，且檢查到的呼叫數 >150（避免掃描器靜默失效）。
+
+### 129.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 程式碼呼叫的每個 `t()`／`tx()` 鍵都存在於目錄 | `i18n.test.js`「uses only keys that exist in every t()/tx() call」 |
+| 兩個語系鍵集合一致（新鍵兩邊都補） | `i18n.test.js`「has the same key set in every locale」（既有） |
+
+突變驗證：把 `zh-TW` 的 `info.usage` 拿掉 → 上面兩條同時紅（第二條明確指出 `app.js 呼叫了不存在的 key：info.usage`；已還原）。`HeliVMS.Web` vitest **449/449**（13 檔）綠；`docs/ARCHITECTURE.md` §21.1 vitest 計數更新為 449。
