@@ -204,7 +204,7 @@ public static class ApiEndpoints
     /// <summary>把門加入／移出互鎖門組（§160）。</summary>
     public sealed record AccessInterlockDoorRequest(long DoorId);
 
-    public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled);
+    public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled, string ExpiryState = "none", int? ExpiryDaysLeft = null);
 
     /// <summary>新增卡號（§99）：<c>Enabled</c> 預設 true。</summary>
     public sealed record AccessCardRequest(string CardNo, string? Name = null, DateTime? ValidFromUtc = null, DateTime? ValidToUtc = null, bool Enabled = true);
@@ -290,8 +290,8 @@ public static class ApiEndpoints
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
     public sealed record AccountListItem(int Id, string Username, string Role, string? DisplayName, bool Enabled, bool Locked);
-    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3);
-    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null, int? AccessHeartbeatMissed = null);
+    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7);
+    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null, int? AccessHeartbeatMissed = null, int? AccessCardExpiryDays = null);
     public sealed record UsageResponse(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
 /// <summary>剩餘可錄時間的 API 回應（欄位口徑見 <see cref="RecordingCapacity"/>）。</summary>
@@ -853,7 +853,8 @@ public sealed record RecordingCapacityDrive(
                 (int)settings.GetDoubleOrDefault(RetentionService.AlarmDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays),
-                AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey)))));
+                AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey)),
+                AccessCardExpiryPolicy.ReadWarnDays(settings))));
 
         api.MapPut("/config", static (ConfigRequest body, SettingsRepository settings) =>
         {
@@ -942,6 +943,16 @@ public sealed record RecordingCapacityDrive(
                 settings.Set(AccessHeartbeatPolicy.MissedSettingKey, missed.ToString());
             }
 
+            if (body.AccessCardExpiryDays is int expiryDays)
+            {
+                if (!AccessCardExpiryPolicy.IsValidWarnDays(expiryDays))
+                {
+                    return Results.BadRequest(new { error = "卡片到期提醒天數須為 1..365" });
+                }
+
+                settings.Set(AccessCardExpiryPolicy.DaysSettingKey, expiryDays.ToString());
+            }
+
             return Results.Ok(new ConfigResponse(
                 settings.GetOrDefault("auth.enabled", "0") == "1",
                 (int)settings.GetDoubleOrDefault("auth.lockout.threshold", 5),
@@ -951,7 +962,8 @@ public sealed record RecordingCapacityDrive(
                 (int)settings.GetDoubleOrDefault(RetentionService.AlarmDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
                 (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays),
-                AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey))));
+                AccessHeartbeatPolicy.ParseMissedThreshold(settings.Get(AccessHeartbeatPolicy.MissedSettingKey)),
+                AccessCardExpiryPolicy.ReadWarnDays(settings)));
         });
 
         api.MapGet("/config/usage", static (RetentionService retention) =>
@@ -1566,14 +1578,25 @@ public sealed record RecordingCapacityDrive(
         });
 
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
-        api.MapGet("/access/cards", static (AccessCardRepository cards) =>
-            Results.Ok(cards.List().Select(static c => new AccessCardBody(
-                c.Id,
-                c.CardNo,
-                c.Name,
-                c.ValidFromUtc is { } f ? SqliteStore.Iso(f) : null,
-                c.ValidToUtc is { } t ? SqliteStore.Iso(t) : null,
-                c.Enabled))));
+        // 卡號清單（§165）：附到期狀態（none／expiring／expired）與剩餘天數，提醒天數讀設定鍵。
+        api.MapGet("/access/cards", static (AccessCardRepository cards, SettingsRepository settings) =>
+        {
+            var now = DateTime.UtcNow;
+            var warnDays = AccessCardExpiryPolicy.ReadWarnDays(settings);
+            return Results.Ok(cards.List().Select(c =>
+            {
+                var state = AccessCardExpiryPolicy.Evaluate(c, now, warnDays);
+                return new AccessCardBody(
+                    c.Id,
+                    c.CardNo,
+                    c.Name,
+                    c.ValidFromUtc is { } f ? SqliteStore.Iso(f) : null,
+                    c.ValidToUtc is { } t ? SqliteStore.Iso(t) : null,
+                    c.Enabled,
+                    AccessCardExpiryPolicy.StateCode(state),
+                    state == AccessCardExpiryState.None ? null : AccessCardExpiryPolicy.DaysLeft(c, now));
+            }));
+        });
 
         api.MapPost("/access/cards", static (AccessCardRequest body, AccessCardRepository cards, AuditLogRepository audit, HttpContext context) =>
         {
@@ -1595,7 +1618,7 @@ public sealed record RecordingCapacityDrive(
 
         // 卡號編輯（§164）：PATCH 只改有給的欄位（未給沿用原值；有效起迄傳空字串＝清空）；
         // 卡號重複回 409、驗證錯誤（空白卡號／迄早於起／格式錯）回 400，成功寫 access.card.update 稽核。
-        api.MapPatch("/access/cards/{id:long}", static (long id, AccessCardUpdateRequest body, AccessCardRepository cards, AuditLogRepository audit, HttpContext context) =>
+        api.MapPatch("/access/cards/{id:long}", static (long id, AccessCardUpdateRequest body, AccessCardRepository cards, AuditLogRepository audit, SettingsRepository settings, HttpContext context) =>
         {
             var existing = cards.Get(id);
             if (existing is null)
@@ -1651,13 +1674,17 @@ public sealed record RecordingCapacityDrive(
                     id,
                     $"cardNo={cardNo.Trim()} name={name} from={from?.ToString("O", CultureInfo.InvariantCulture) ?? "-"} to={to?.ToString("O", CultureInfo.InvariantCulture) ?? "-"} enabled={enabled}");
                 var saved = cards.Get(id)!;
+                var now = DateTime.UtcNow;
+                var state = AccessCardExpiryPolicy.Evaluate(saved, now, AccessCardExpiryPolicy.ReadWarnDays(settings));
                 return Results.Ok(new AccessCardBody(
                     saved.Id,
                     saved.CardNo,
                     saved.Name,
                     saved.ValidFromUtc is { } f ? SqliteStore.Iso(f) : null,
                     saved.ValidToUtc is { } t ? SqliteStore.Iso(t) : null,
-                    saved.Enabled));
+                    saved.Enabled,
+                    AccessCardExpiryPolicy.StateCode(state),
+                    state == AccessCardExpiryState.None ? null : AccessCardExpiryPolicy.DaysLeft(saved, now)));
             }
             catch (ArgumentException ex)
             {
