@@ -4245,3 +4245,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 三語鍵齊備（新增 `Audit.CatAccess`／`Audit.CatAlarm`） | `WpfI18nContractTests`、`I18nTests`（既有） |
 
 突變驗證：把 `central.node.create` 的 `audit.Record` 拿掉 → `Audit_CentralNodes_WriteAudit` 紅（已還原）。`HeliVMS.Api.Tests` 412/412、`Storage.Tests` 的 `I18nTests`／`AuditLog*` 31/31、`App.Tests` 的 `AuditWindowContractTests`／`WpfI18nContractTests` 161/161；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,193。
+
+## 140. 非門禁 API 字串長度上限與事件匯入稽核取捨（2026-12-26）
+
+### 140.1 事實
+
+- §139 留下的缺口：門禁以外的端點沒有統一的字串長度上限（多靠各倉儲自行驗「非空白」）；`/api/pos`、`/api/door/events` 兩條高頻事件匯入端點刻意不寫稽核但沒有寫下理由。
+- 請求 record 共 39 個、字串欄位散落各處，逐端點補會漏，新端點也會忘。
+
+### 140.2 設計
+
+- 新增 `HeliVMS.WebApi.ApiTextLimitFilter`（`IEndpointFilter`）：
+  - 只看「已繫結的參數」中屬於 `HeliVMS.WebApi` 命名空間的請求 record（DI 服務、`HttpContext`、`CancellationToken`、純量字串不看）；
+  - 只檢查**純量 `string` 欄位**（集合類如 `Raws`／`Files` 有各自的逐筆上限與語意，交給端點自己驗——例如 §109 的 4096 字元）；
+  - 依欄位名稱選上限：`url`／`path`／`uri` → **2048**；`password`／`apikey`／`secret`／`token`／`privatekey`／`signingkey`／`key`（恰好等於）→ **512**；`note`／`detail`／`description`／`reason`／`message`／`comment` → **2000**；`name`／`title`／`label`／`owner`／`username`／`recipient` → **200**；其餘 → **1000**；
+  - 超長回 `400 { error = "<欄位名> 長度不可超過 <上限> 個字元。" }`；
+  - 掛在 4 個路由群組：`/api`（`ApiEndpoints`）、`/api`（`WhepEndpoints`）、`/api/io`、`/api/ptz`，新端點自動受管。
+  - 實作時抓到一個分類陷阱：`Keyword` 含 "key" 會被誤判成密鑰欄位（512 而非 1000），已改成只認明確的密鑰欄位名（`ApiTextLimits_PickLimitByPropertyName` 釘住）。
+- **`/api/pos` 與 `/api/door/events` 不寫稽核的理由（決策）**：這兩條是**高頻事件匯入**（收銀機交易、刷卡事件），內容是事件資料而不是設定或身分變更；每筆本身已落在 `pos_events`／`door_events`（含時間戳與去重窗），再為每筆寫一列稽核會讓稽核表隨事件量膨脹、稀釋「誰改了什麼」的訊號。設定類變更（規則、時段、卡號…）仍全部有稽核。若日後需要「誰匯入了什麼」，應以批次摘要列（例如每次匯入一列含筆數）而非逐筆。
+
+### 140.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 非門禁端點（alert-rules／devices／patrols）超長字串回 400，剛好在 200 字元可建立 | `ApiTests.ApiTextLimits_RejectOverlongStringsOnNonAccessEndpoints` |
+| 欄位名稱 → 上限的對照（Name／Url／ApiKey／Note／Keyword） | `ApiTests.ApiTextLimits_PickLimitByPropertyName` |
+| 既有門禁端點上限（§138）與 decode-preview 的 4096 字元上限不變 | §138 與 §109 的既有測試（全數仍綠） |
+
+突變驗證：拿掉 `api.AddEndpointFilter(ApiTextLimitFilter.Instance)` → `ApiTextLimits_RejectOverlongStringsOnNonAccessEndpoints` 紅（已還原）。`HeliVMS.Api.Tests` 414/414；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,195。
