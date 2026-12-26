@@ -3716,3 +3716,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 122.3 守門
 
 純文件修改，行為碼與測試不變。下次全量回歸後若數字再變，照同一列更新。
+
+## 123. 桌面設定中心「門禁」頁契約測試巡檢（2026-12-26）
+
+### 123.1 事實
+
+- `AccessSettingsContractTests` 原本只釘住 6 條（子頁接線三條、卡號權限、解析器下拉、操作後通知宿主、三語鍵 33 個），涵蓋不到 §88–§105 加進來的時段／時區／段落／假日／連動／權限矩陣等控制項。
+- 巡檢發現兩處不一致：
+  1. `ReloadAccessTimePage` 用 `_store.Query("SELECT timezone_id FROM access_time_group_zones …")` 直接查表，繞過 §114 新增的 `AccessTimeRepository.ListZoneIdsForGroup`；
+  2. 桌面「時區加入群組」寫的稽核動作是 `access.timegroup.zone_add`，而 API（§114）用 `access.timegroup.addzone`——同一件事在稽核裡有兩個名字。
+
+### 123.2 設計
+
+- 修正：
+  - `ReloadAccessTimePage` 改用 `_accessTime.ListZoneIdsForGroup(g.Id)`（移除手寫 SQL）；
+  - `OnAccessLinkZoneClicked` 的稽核動作改為 `access.timegroup.addzone`（與 API 一致）。
+- 補 5 條契約測試（`AccessSettingsContractTests`，共 11 條）：
+  - `門禁頁七個子頁都有面板與切頁按鈕且切頁涵蓋全部`：7 顆 `AccessSub*Button`、7 個 `Access*Panel`、`Click="OnAccessSubPageClicked"` 出現 7 次、`ShowAccessSubPage` 有 `page == 0..6` 七個分支且會 `ReloadAccessPage()`；
+  - `門禁頁每個新增刪除鈕都有事件綁定與稽核與重載`：18 個處理常式逐一檢查 XAML 事件、稽核動作字串、對應的 `Reload*` 呼叫與狀態列寫入；測試開門另驗 `Settings.AccessTestBusy` 與 `OpenDoorAsync(`；
+  - `門禁頁所有欄位控制項與清單都在XAML有名字`：52 個 `x:Name`（控制器／門／測試／卡號／權限／時段群組／時區／段落／連動／假日）；
+  - `門禁頁下拉項目與清單欄位都有定義`：方向 `In`／`Out` 與 `SelectedIndex == 1 ? "Out"`、連動 `unlock`／`lock` 與 `SelectedIndex == 1 ? "lock"`、不管制時段「不綁定」選項與 `freeAccessGroupId:` 參數、解析器兩項與 `SelectedIndex == 1`、以及「不得再出現手寫的 `SELECT timezone_id FROM access_time_group_zones`」；
+  - `門禁頁程式用到的設定字串鍵在三語都有翻譯`：以正則掃出 `SettingsWindow.xaml.cs` 內所有 `Settings.Access*` 鍵，逐語檢查 `I18n.Get` 有翻譯（新鍵漏翻會自動紅）；`Keys` 陣列補 `AccessAdded`／`AccessDeleted`／`AccessTestBusy`。
+
+### 123.3 已知缺口（本節不改，記為待辦）
+
+- 桌面「門」子頁只能設不管制時段，**沒有比對旗標（compare_card／compare_timezone／compare_validity）與時段群組綁定的控制項**；這兩項目前只有 Web／API 能設（§98、§115、§121）。純桌面操作員無法開啟時段比對，屬功能缺口而非測試缺口。
+
+### 123.4 守門
+
+| 保證 | 依據 |
+|---|---|
+| 七子頁面板／按鈕／切頁分支齊全 | `AccessSettingsContractTests.門禁頁七個子頁都有面板與切頁按鈕且切頁涵蓋全部` |
+| 18 個新增刪除鈕都有事件、稽核與重載 | 同檔 `門禁頁每個新增刪除鈕都有事件綁定與稽核與重載` |
+| 52 個欄位控制項與清單有名字 | 同檔 `門禁頁所有欄位控制項與清單都在XAML有名字` |
+| 下拉項目與對應索引、不再手寫群組時區 SQL | 同檔 `門禁頁下拉項目與清單欄位都有定義` |
+| 程式用到的設定字串鍵三語齊備 | 同檔 `門禁頁程式用到的設定字串鍵在三語都有翻譯` |
+
+突變驗證：把 `OnAccessLinkZoneClicked` 的稽核動作改回舊名 `access.timegroup.zone_add` → `門禁頁每個新增刪除鈕都有事件綁定與稽核與重載` 紅（已還原成新名）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1102/1102 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,145。
