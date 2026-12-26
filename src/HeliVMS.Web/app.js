@@ -2173,9 +2173,12 @@ function wire() {
   });
   // 每一列都是動態產生的，用事件委派才不會在重繪後漏掉監聽。
   $('access-cards').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-access-card-del]');
-    if (btn) deleteAccessCard(btn).catch(console.error);
+    const del = e.target.closest('[data-access-card-del]');
+    if (del) deleteAccessCard(del).catch(console.error);
+    const edit = e.target.closest('[data-access-card-edit]');
+    if (edit) selectAccessCard(Number(edit.dataset.accessCardEdit));
   });
+  $('access-card-edit-form').addEventListener('submit', saveAccessCard);
   $('access-eval-form').addEventListener('submit', evaluateAccess);
   $('access-stats-form').addEventListener('submit', loadAccessStats);
   $('access-group-form').addEventListener('submit', addAccessGroup);
@@ -2421,6 +2424,9 @@ async function boot() {
  * 一律用 textContent，授權訊息不得以 innerHTML 插入。
  */
 // 門禁管理（§104）：卡號清單／模擬判定／統計——資料全部走 /api/access/*（§99–§103）。
+let accessCards = [];
+let accessCardId = null;
+
 async function refreshAccessCards() {
   const msg = $('access-msg');
   const resp = await apiRaw('/api/access/cards').catch(() => null);
@@ -2433,10 +2439,65 @@ async function refreshAccessCards() {
     return;
   }
   const cards = await resp.json();
+  accessCards = cards;
   $('access-cards').querySelector('tbody').innerHTML = cards
-    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td><button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
+    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td><button type="button" data-access-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   msg.textContent = t('access.cardsLoaded', { count: cards.length });
+}
+
+/** 選取一張卡號帶入編輯表單（§164）：日期只取 yyyy-MM-dd 給 date 欄位。 */
+function selectAccessCard(id) {
+  const card = accessCards.find((c) => c.id === id);
+  if (!card) {
+    return;
+  }
+  accessCardId = id;
+  $('access-card-edit-current').textContent = `#${card.id} ${card.cardNo}`;
+  $('access-card-edit-no').value = card.cardNo;
+  $('access-card-edit-name').value = card.name ?? '';
+  $('access-card-edit-from').value = card.validFromUtc ? String(card.validFromUtc).slice(0, 10) : '';
+  $('access-card-edit-to').value = card.validToUtc ? String(card.validToUtc).slice(0, 10) : '';
+  $('access-card-edit-enabled').checked = !!card.enabled;
+  $('access-card-edit-msg').textContent = card.cardNo;
+}
+
+/** 儲存卡號編輯（§164）：有效起迄留空＝清空（送空字串）、有填轉 UTC ISO。 */
+async function saveAccessCard(event) {
+  event.preventDefault();
+  const msg = $('access-card-edit-msg');
+  if (accessCardId === null) {
+    msg.textContent = t('access.cardNeedSelect');
+    return;
+  }
+  const cardNo = $('access-card-edit-no').value.trim();
+  if (!cardNo) {
+    msg.textContent = t('access.needCardNo');
+    return;
+  }
+  const from = $('access-card-edit-from').value;
+  const to = $('access-card-edit-to').value;
+  const body = {
+    cardNo,
+    name: $('access-card-edit-name').value.trim(),
+    validFromUtc: from ? new Date(from).toISOString() : '',
+    validToUtc: to ? new Date(to).toISOString() : '',
+    enabled: $('access-card-edit-enabled').checked,
+  };
+  const resp = await apiRaw(`/api/access/cards/${encodeURIComponent(accessCardId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.cardUpdateFailed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessCards();
+  msg.textContent = t('access.cardUpdated');
 }
 
 async function addAccessCard(event) {

@@ -258,6 +258,25 @@
         <tbody></tbody>
       </table>
 
+      <form id="access-card-edit-form" class="row-form">
+        <span id="access-card-edit-current" class="muted"></span>
+        <label class="field"><span data-i18n="access.cardNo">卡號</span>
+          <input id="access-card-edit-no" aria-label="Card number" data-i18n-attr="aria-label:access.cardNo" />
+        </label>
+        <label class="field"><span data-i18n="access.cardName">姓名</span>
+          <input id="access-card-edit-name" aria-label="Card holder name" data-i18n-attr="aria-label:access.cardName" />
+        </label>
+        <label class="field"><span data-i18n="access.validFrom">有效起</span>
+          <input id="access-card-edit-from" type="date" aria-label="Valid from" data-i18n-attr="aria-label:access.validFrom" />
+        </label>
+        <label class="field"><span data-i18n="access.validTo">有效迄</span>
+          <input id="access-card-edit-to" type="date" aria-label="Valid to" data-i18n-attr="aria-label:access.validTo" />
+        </label>
+        <label><input type="checkbox" id="access-card-edit-enabled" /> <span data-i18n="access.cardEnabled">啟用</span></label>
+        <button type="submit" data-i18n="access.saveCard">儲存卡號</button>
+        <span id="access-card-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h2 data-i18n="access.devicesTitle">控制器</h2>
       <form id="access-device-form" class="row-form">
         <label class="field"><span data-i18n="access.deviceName">控制器名稱</span>
