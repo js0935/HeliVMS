@@ -1692,6 +1692,68 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorTimeSync_AlignsAndLists()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("十一樓門禁", "127.0.0.1", 1);
+        var doorId = doors.Add(deviceId, 1, "前門");
+        using var client = Client();
+
+        var initial = await ReadAsync<ApiEndpoints.AccessDoorTimeResponse>(
+            await client.GetAsync($"/api/access/doors/{doorId}/time"));
+        Assert.Equal(doorId, initial.DoorId);
+        Assert.Equal(0, initial.OffsetSeconds);
+        Assert.Null(initial.LastTimeSyncUtc);
+        Assert.Equal(initial.HostUtc, initial.DeviceUtc);
+
+        // 對時並校正偏移：刷卡機時間 = 主機 + 30 秒。
+        var synced = await client.PostAsJsonAsync(
+            $"/api/access/doors/{doorId}/time-sync",
+            new { offsetSeconds = 30 });
+        Assert.Equal(HttpStatusCode.OK, synced.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessDoorTimeResponse>(synced);
+        Assert.Equal(30, body.OffsetSeconds);
+        Assert.NotNull(body.LastTimeSyncUtc);
+        var host = DateTime.Parse(body.HostUtc, null, System.Globalization.DateTimeStyles.AdjustToUniversal);
+        var device = DateTime.Parse(body.DeviceUtc, null, System.Globalization.DateTimeStyles.AdjustToUniversal);
+        Assert.Equal(30, (device - host).TotalSeconds);
+
+        // 不帶偏移的對時沿用目前偏移。
+        var again = await ReadAsync<ApiEndpoints.AccessDoorTimeResponse>(
+            await client.PostAsJsonAsync($"/api/access/doors/{doorId}/time-sync", new { }));
+        Assert.Equal(30, again.OffsetSeconds);
+        Assert.NotNull(again.LastTimeSyncUtc);
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync($"/api/access/doors/{doorId}/time-sync", new { offsetSeconds = 90_000 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.PostAsJsonAsync("/api/access/doors/999999/time-sync", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/access/doors/999999/time")).StatusCode);
+
+        // 門設定 PATCH 也可直接改偏移（並回傳在門清單）。
+        var patched = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new { name = "前門", clockOffsetSeconds = -15 });
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        Assert.Equal(-15, (await ReadAsync<ApiEndpoints.AccessDoorBody>(patched)).ClockOffsetSeconds);
+        var listed = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        Assert.Equal(-15, listed!.Single(d => d.Id == doorId).ClockOffsetSeconds);
+
+        // 全體對時與一覽。
+        var all = await ReadAsync<ApiEndpoints.AccessTimeSyncAllResponse>(
+            await client.PostAsync("/api/access/time-sync", null));
+        Assert.True(all.Doors >= 1);
+        var times = await ReadAsync<List<ApiEndpoints.AccessDoorTimeResponse>>(
+            await client.GetAsync("/api/access/time-sync"));
+        var row = times.Single(t => t.DoorId == doorId);
+        Assert.Equal(-15, row.OffsetSeconds);
+        Assert.NotNull(row.LastTimeSyncUtc);
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();

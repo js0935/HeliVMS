@@ -415,6 +415,28 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('syncs reader clocks with the host and edits clock offset', () => {
+    expect(indexSource).toMatch(/id="access-door-clock-offset"/);
+    expect(indexSource).toMatch(/id="access-timesync-all"/);
+    expect(appSource).toMatch(/async function syncAccessDoor\(id\)/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/doors\/\$\{id\}\/time-sync`/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/time-sync', \{ method: 'POST' \}\)/);
+    expect(appSource).toMatch(/clockOffsetSeconds: clockOffset/);
+    expect(appSource).toMatch(/data-access-door-sync="\$\{esc\(d\.id\)\}"/);
+    for (const key of [
+      'access.clockOffset',
+      'access.clockOffsetRange',
+      'access.timeSync',
+      'access.timeSyncAll',
+      'access.timeSynced',
+      'access.timeSyncAllDone',
+      'access.timeSyncFailed',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
