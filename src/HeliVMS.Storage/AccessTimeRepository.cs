@@ -234,7 +234,7 @@ public sealed class AccessTimeRepository
             throw new ArgumentException("名稱不能是空白。", nameof(name));
         }
 
-        return name.Trim();
+        return AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "名稱");
     }
 
     private static void ValidateWindow(AccessTimeWindow w)

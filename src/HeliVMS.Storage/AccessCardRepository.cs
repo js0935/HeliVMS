@@ -37,7 +37,7 @@ public sealed class AccessCardRepository
             cmd =>
             {
                 cmd.Parameters.AddWithValue("$c", normalized);
-                cmd.Parameters.AddWithValue("$n", (name ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$n", AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "姓名"));
                 cmd.Parameters.AddWithValue("$f", (object?)ToIso(validFromUtc) ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$t", (object?)ToIso(validToUtc) ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
@@ -107,7 +107,7 @@ public sealed class AccessCardRepository
             {
                 cmd.Parameters.AddWithValue("$id", id);
                 cmd.Parameters.AddWithValue("$c", normalized);
-                cmd.Parameters.AddWithValue("$n", (name ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$n", AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "姓名"));
                 cmd.Parameters.AddWithValue("$f", (object?)ToIso(validFromUtc) ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$t", (object?)ToIso(validToUtc) ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
@@ -129,7 +129,7 @@ public sealed class AccessCardRepository
             throw new ArgumentException("有效迄日不能早於有效起日。", nameof(validToUtc));
         }
 
-        return cardNo.Trim();
+        return AccessLimits.CheckLength(cardNo, AccessLimits.MaxCardNoLength, "卡號");
     }
 
     private static string? ToIso(DateTime? value) => value is { } v ? SqliteStore.Iso(v) : null;

@@ -157,7 +157,9 @@ public sealed class AccessDeviceRepository
             throw new ArgumentOutOfRangeException(nameof(timeoutMs), timeoutMs, "逾時必須大於 0。");
         }
 
-        return (name.Trim(), host.Trim());
+        return (
+            AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "控制器名稱"),
+            AccessLimits.CheckLength(host, AccessLimits.MaxHostLength, "控制器位址"));
     }
 
     private static AccessDevice Read(SqliteDataReader r) =>
@@ -314,7 +316,7 @@ public sealed class AccessDoorRepository
             throw new ArgumentException("預設方向只能是 In 或 Out。", nameof(defaultDirection));
         }
 
-        return (name.Trim(), normalized);
+        return (AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "門名稱"), normalized);
     }
 
     private static AccessDoor Read(SqliteDataReader r) =>
