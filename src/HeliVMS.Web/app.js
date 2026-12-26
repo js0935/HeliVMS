@@ -41,6 +41,15 @@ const $ = (id) => document.getElementById(id);
 function fire(promise) {
   Promise.resolve(promise).catch((err) => console.error(err));
 }
+
+/**
+ * 非 2xx 的使用者訊息（§149）：403 一律顯示「需要管理員權限」而不是裸的狀態碼；
+ * 其餘優先用 API 的 error／message，沒有才退回狀態碼。
+ */
+async function failureText(resp) {
+  const info = await resp.json().catch(() => null);
+  return errorLine(info, resp.status, String(resp.status));
+}
 const POLL_MS = 12000; // 授權與健康狀態的輪詢；分頁隱藏或焦點在控制項上時暫停。
 // apiRaw / key / session 讀寫都在 auth.js：登入頁與主介面共用同一份 transport 與憑證。
 
@@ -1093,7 +1102,7 @@ async function playRemote(event) {
     );
     if (!response.ok) {
       const info = await response.json().catch(() => null);
-      msg.textContent = info?.error ?? t('state.playlistFailed', { status: response.status });
+      msg.textContent = errorLine(info, response.status, t('state.playlistFailed', { status: response.status }));
       return;
     }
 
@@ -1605,7 +1614,7 @@ async function loadIo(event) {
   }
   if (!inputsResp.ok) {
     const info = await inputsResp.json().catch(() => null);
-    msg.textContent = t('io.loadFailed', { reason: info?.error ?? inputsResp.status });
+    msg.textContent = t('io.loadFailed', { reason: errorLine(info, inputsResp.status, String(inputsResp.status)) });
     return;
   }
   const inputs = (await inputsResp.json()).inputs ?? [];
@@ -2361,7 +2370,7 @@ async function refreshAccessCards() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   const cards = await resp.json();
@@ -2388,7 +2397,7 @@ async function addAccessCard(event) {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   $('access-card-no').value = '';
@@ -2426,7 +2435,7 @@ async function evaluateAccess(event) {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   const result = await resp.json();
@@ -2446,7 +2455,7 @@ async function loadAccessStats(event) {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.statsFailed', { reason: resp.status });
+    msg.textContent = t('access.statsFailed', { reason: await failureText(resp) });
     return;
   }
   const stats = await resp.json();
@@ -2501,7 +2510,7 @@ async function refreshAccessGroups() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   accessGroups = await resp.json();
@@ -2542,7 +2551,7 @@ async function addZoneToGroup(event) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.groupZoneFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.groupZoneFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessGroups();
@@ -2564,7 +2573,7 @@ async function removeZoneFromGroup(zoneId) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.groupZoneFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.groupZoneFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessGroups();
@@ -2585,7 +2594,7 @@ async function addAccessGroup(event) {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   $('access-group-name').value = '';
@@ -2655,7 +2664,7 @@ async function saveAccessDevice(event) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.deviceFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.deviceFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessDevices();
@@ -2670,7 +2679,7 @@ async function refreshAccessDevices() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   accessDevices = await resp.json();
@@ -2700,7 +2709,7 @@ async function addAccessDevice(event) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.deviceFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.deviceFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   $('access-device-name').value = '';
@@ -2718,7 +2727,7 @@ async function deleteAccessDevice(id) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.deviceFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.deviceFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessDevices();
@@ -2754,7 +2763,7 @@ async function addAccessDoor(event) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.doorCreateFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.doorCreateFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   $('access-door-new-name').value = '';
@@ -2774,7 +2783,7 @@ async function openAccessDoor(id) {
   }
   const body = await resp.json().catch(() => null);
   if (!resp.ok || !body?.opened) {
-    msg.textContent = t('access.doorOpenFailed', { reason: body?.error ?? body?.message ?? body?.outcome ?? resp.status });
+    msg.textContent = t('access.doorOpenFailed', { reason: errorLine(body, resp.status, body?.outcome ?? String(resp.status)) });
     return;
   }
   msg.textContent = t('access.doorOpenedReverts', { seconds: body.openSeconds ?? 0 });
@@ -2789,7 +2798,7 @@ async function deleteAccessDoor(id) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.doorDeleteFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.doorDeleteFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessDoors();
@@ -2865,7 +2874,7 @@ async function refreshAccessDoors() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   accessDoors = await resp.json();
@@ -2932,7 +2941,7 @@ async function saveAccessDoorSettings(event) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.doorSettingsFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.doorSettingsFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessDoors();
@@ -2986,7 +2995,7 @@ async function refreshAccessLinks() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   accessLinks = await resp.json();
@@ -3018,7 +3027,7 @@ async function addAccessLink(event) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.linkFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.linkFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessLinks();
@@ -3036,7 +3045,7 @@ async function deleteAccessLink(id) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.linkFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.linkFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessLinks();
@@ -3082,7 +3091,7 @@ async function refreshAccessAudit() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   const body = await resp.json();
@@ -3099,7 +3108,7 @@ async function refreshAccessHolidays() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   const holidays = await resp.json();
@@ -3123,7 +3132,7 @@ async function addAccessHoliday(event) {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   await refreshAccessHolidays();
@@ -3155,7 +3164,7 @@ async function saveAccessPermission(allow) {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   msg.textContent = allow ? t('access.permSaved') : t('access.permRevoked');
@@ -3184,7 +3193,7 @@ async function decodeAccessPreview(event) {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.decodeFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.decodeFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   const result = await resp.json();
@@ -3250,7 +3259,7 @@ async function refreshAccessZones() {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   accessZones = await resp.json();
@@ -3277,7 +3286,7 @@ async function addAccessZone(event) {
     return;
   }
   if (!resp.ok) {
-    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   $('access-zone-name').value = '';
@@ -3312,7 +3321,7 @@ async function saveAccessSegments() {
   }
   if (!resp.ok) {
     const info = await resp.json().catch(() => null);
-    msg.textContent = t('access.segmentsFailed', { reason: info?.error ?? resp.status });
+    msg.textContent = t('access.segmentsFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
     return;
   }
   await refreshAccessZones();

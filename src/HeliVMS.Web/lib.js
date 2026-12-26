@@ -712,7 +712,8 @@ export function isReadOnly(session) {
  * 帳號）就寫在回應裡卻沒人看得懂。其他錯誤照舊顯示後端原文（例如授權缺項、路徑政策）。
  */
 export function errorLine(info, status, fallback = '') {
-  if (status === 403 && info?.error === 'forbidden') return t('state.forbidden');
+  // §149：403 一律顯示「需要管理員權限」——除非 API 給了更具體的錯誤文字（例如授權閘門的 feature 訊息）。
+  if (status === 403 && (!info?.error || info.error === 'forbidden')) return t('state.forbidden');
   return info?.error ?? (fallback || String(status));
 }
 
