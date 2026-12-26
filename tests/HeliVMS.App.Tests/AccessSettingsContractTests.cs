@@ -57,6 +57,10 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessDoorSaved",
         "Settings.AccessDoorOpenSecondsLabel",
         "Settings.AccessOpenReverts",
+        "Settings.AccessColHeartbeat",
+        "Settings.AccessHeartbeatOnline",
+        "Settings.AccessHeartbeatOffline",
+        "Settings.AccessHeartbeatUnknown",
     ];
 
     [Fact]
@@ -386,6 +390,31 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("Settings.AccessDoorCompareTimezone", code);
         Assert.Contains("Settings.AccessDoorCompareValidity", code);
         Assert.Contains("Settings.AccessApplyDoorSettings", code);
+    }
+
+    [Fact]
+    public void 門禁頁控制器與門的清單都有心跳欄且狀態來自心跳倉儲()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessColDeviceHeartbeat\"", xaml);
+        Assert.Contains("x:Name=\"AccessColDoorHeartbeat\"", xaml);
+        Assert.Equal(2, CountOf(xaml, "DisplayMemberBinding=\"{Binding Heartbeat}\""));
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("_accessHeartbeats = new AccessHeartbeatRepository(store)", code);
+        Assert.Contains("AccessColDeviceHeartbeat.Header = Localizer.T(\"Settings.AccessColHeartbeat\")", code);
+        Assert.Contains("AccessColDoorHeartbeat.Header = Localizer.T(\"Settings.AccessColHeartbeat\")", code);
+
+        var helper = SourceContract.BodyOf(code, "AccessHeartbeatText");
+        Assert.False(string.IsNullOrEmpty(helper));
+        Assert.Contains("_accessHeartbeats.Get(kind, targetId)", helper);
+        Assert.Contains("Settings.AccessHeartbeatOnline", helper);
+        Assert.Contains("Settings.AccessHeartbeatOffline", helper);
+        Assert.Contains("Settings.AccessHeartbeatUnknown", helper);
+
+        var reload = SourceContract.BodyOf(code, "ReloadAccessPage");
+        Assert.Contains("AccessHeartbeatText(AccessHeartbeatKind.Device, d.Id)", reload);
+        Assert.Contains("AccessHeartbeatText(AccessHeartbeatKind.Door, door.Id)", reload);
     }
 
     [Fact]

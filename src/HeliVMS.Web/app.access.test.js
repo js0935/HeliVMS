@@ -344,6 +344,23 @@ describe('access control panel (§104)', () => {
     expect(matches).toBe(2);
   });
 
+  it('shows heartbeat status columns for controllers and card readers', () => {
+    expect(indexSource).toMatch(/data-i18n="access\.heartbeat"/);
+    expect(appSource).toMatch(/async function refreshAccessHeartbeats\(\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/heartbeats'\)/);
+    expect(appSource).toMatch(/accessHeartbeatText\('device', d\.id\)/);
+    expect(appSource).toMatch(/accessHeartbeatText\('door', d\.id\)/);
+    expect(appSource).toMatch(/await refreshAccessHeartbeats\(\);\s*renderAccessDevices\(\);/);
+    expect(appSource).toMatch(/await refreshAccessHeartbeats\(\);\s*renderAccessDoors\(\);/);
+  });
+
+  it('ships both locales for the heartbeat keys', () => {
+    for (const key of ['access.heartbeat', 'access.heartbeatOnline', 'access.heartbeatOffline', 'access.heartbeatUnknown']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

@@ -1692,6 +1692,35 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Heartbeats_ReturnsRecordedControllerAndReaderStates()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var heartbeats = Service<AccessHeartbeatRepository>();
+        var deviceId = devices.Add("九樓門禁", "127.0.0.1", 1, enabled: true);
+        var doorId = doors.Add(deviceId, 1, "前門", "In");
+        var now = new DateTime(2026, 12, 26, 8, 0, 0, DateTimeKind.Utc);
+        heartbeats.Record(AccessHeartbeatKind.Device, deviceId, ok: true, now);
+        heartbeats.Record(AccessHeartbeatKind.Door, doorId, ok: false, now, "沒有回應", missedThreshold: 1);
+        using var client = Client();
+
+        var response = await client.GetAsync("/api/access/heartbeats");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync<List<ApiEndpoints.AccessHeartbeatBody>>(response);
+        var device = body.Single(h => h.Kind == "device" && h.TargetId == deviceId);
+        Assert.True(device.Online);
+        Assert.Equal(0, device.Missed);
+        Assert.Null(device.LastError);
+        Assert.Equal("2026-12-26T08:00:00.000Z", device.LastOkUtc);
+        var door = body.Single(h => h.Kind == "door" && h.TargetId == doorId);
+        Assert.False(door.Online);
+        Assert.Equal(1, door.Missed);
+        Assert.Equal("沒有回應", door.LastError);
+        Assert.Equal("2026-12-26T08:00:00.000Z", door.ChangedUtc);
+    }
+
+    [Fact]
     public async Task Access_DoorOpen_UnknownDoorReturns404()
     {
         using var client = Client();
