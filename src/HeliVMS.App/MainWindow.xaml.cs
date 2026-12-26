@@ -1366,9 +1366,13 @@ public partial class MainWindow : Window, IWallDisplayOptions
             pulseSecondsFor: portId => accessOutputWriter?.OpenSecondsFor(portId));
 
         _shareHost = new ShareHost(_store);
-        _shareHost.ApplySettings(
-            new SettingsRepository(_store),
-            licenseAllowed: _licenseGate?.Allows(LicenseFeatures.Remote) == true);
+        // §176：分享連結服務（HttpListener）延到視窗顯示後再啟動，不擋 OnLoaded。
+        Dispatcher.BeginInvoke(
+            new Action(() => _shareHost.ApplySettings(
+                new SettingsRepository(_store),
+                licenseAllowed: _licenseGate?.Allows(LicenseFeatures.Remote) == true)),
+            DispatcherPriority.ApplicationIdle);
+        TraceStartup("share-deferred");
 
         // 現場收音：來源是「這台正在顯示的解碼行程」（埠在工作階段建立時就綁好），
         // 按喇叭不用重連。這裡只建立控制器，實際播放要等操作員點畫面右下角的喇叭。
@@ -1996,7 +2000,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 現場收音的取樣率跟著播放裝置（先探測、寫進 ffmpeg 參數），兩邊不一致就會忽快忽慢。
         var manager = new ChannelManager(
             _store!, _recordingsRoot, Path.Combine(_dataRoot, "snapshots"), DetectionModelResolver.TryResolve(),
-            audioSampleRate: WaveOutPlayer.ProbeSampleRate() ?? AudioStreamReceiver.DefaultSampleRate);
+            audioSampleRateProvider: () => WaveOutPlayer.ProbeSampleRate() ?? AudioStreamReceiver.DefaultSampleRate);
         manager.FrameArrived += (_, e) => OnCellFrame(e.Cell, e.ChannelId, e.Frame);
         manager.AiDetections += OnManagerAiDetections;
         manager.MotionSignal += (_, e) => OnMotionSignal(e.Cell, e.Ratio);

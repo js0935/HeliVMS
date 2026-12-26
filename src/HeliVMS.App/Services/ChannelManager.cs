@@ -42,7 +42,10 @@ public sealed class ChannelManager : IDisposable
     /// <summary>現場收音的輸出取樣率（跟播放裝置一致；啟動時探測一次）。</summary>
     private readonly int _audioSampleRate;
 
-    public ChannelManager(SqliteStore store, string recordingsRoot, string snapshotsRoot, string? modelPath, int audioSampleRate = AudioStreamReceiver.DefaultSampleRate)
+    /// <summary>延後探測取樣率（§176）：不給時用固定值；有給時在建立工作階段（背景執行緒）才探測。</summary>
+    private readonly Func<int>? _audioSampleRateProvider;
+
+    public ChannelManager(SqliteStore store, string recordingsRoot, string snapshotsRoot, string? modelPath, int audioSampleRate = AudioStreamReceiver.DefaultSampleRate, Func<int>? audioSampleRateProvider = null)
     {
         _store = store;
         _channels = new ChannelRepository(store);
@@ -50,6 +53,7 @@ public sealed class ChannelManager : IDisposable
         _recordingsRoot = recordingsRoot;
         _snapshotsRoot = snapshotsRoot;
         _audioSampleRate = audioSampleRate;
+        _audioSampleRateProvider = audioSampleRateProvider;
         _offline = new OfflineEventTracker(new AlarmEventRepository(store));
         _offline.CloseOpenAtStartup();
         _streamPrefs = new StreamPreferenceRepository(store);
@@ -142,6 +146,9 @@ public sealed class ChannelManager : IDisposable
 
         // 迴圈上限同時受格數與頻道數限制：格數多於頻道數時不得再以 % 循環回填，
         // 否則單一頻道會被建立多個工作階段、同時畫進多格（1 台攝影機填滿整個多分割）。
+        // §176：各頻道並行啟動（總等待時間＝最慢一台，而不是逐台相加）；
+        // ApplyDisplayPolicyAsync 仍等全部啟動完才跑（契約測試釘住這一行）。
+        var starts = new List<Task>(count);
         for (var i = 0; i < count && i < channels.Count; i++)
         {
             var ch = channels[(startIndex + i) % channels.Count];
@@ -149,10 +156,10 @@ public sealed class ChannelManager : IDisposable
             _sessions[ch.Id] = session;
             _cellByChannel[ch.Id] = i;
             CellMappingChanged?.Invoke(this, (i, ch.Id));
-
-            await session.StartMonitoringAsync();
+            starts.Add(session.StartMonitoringAsync());
         }
 
+        await Task.WhenAll(starts);
         await ApplyDisplayPolicyAsync(count);
         HasActiveSessions = _sessions.Values.Any(s => s.IsMonitoring);
         if (HasActiveSessions)
@@ -183,7 +190,7 @@ public sealed class ChannelManager : IDisposable
             _detection,
             IsTamperEnabled(),
             listenEnabled: ch.ListenEnabled,
-            audioSampleRate: _audioSampleRate,
+            audioSampleRate: _audioSampleRateProvider?.Invoke() ?? _audioSampleRate,
             motionSensitivity: ch.MotionSensitivity,
             motionMask: ch.MotionMask);
         session.Cell = cell;
