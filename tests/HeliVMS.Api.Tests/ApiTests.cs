@@ -1692,6 +1692,69 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_InterlockGroups_CrudAndBlockOpen()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var interlock = Service<AccessInterlockRepository>();
+        var deviceId = devices.Add("十樓門禁", "127.0.0.1", 1);
+        var doorA = doors.Add(deviceId, 1, "前門");
+        var doorB = doors.Add(deviceId, 2, "後門");
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync("/api/access/interlock-groups", new { name = "十樓前室互鎖" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var groupId = JsonDocument.Parse(await created.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetInt64();
+
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/access/interlock-groups", new { name = "十樓前室互鎖" })).StatusCode);
+
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync($"/api/access/interlock-groups/{groupId}/doors", new { doorId = doorA })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync($"/api/access/interlock-groups/{groupId}/doors", new { doorId = doorB })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.PostAsJsonAsync($"/api/access/interlock-groups/{groupId}/doors", new { doorId = 999_999 })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.PostAsJsonAsync("/api/access/interlock-groups/999999/doors", new { doorId = doorA })).StatusCode);
+
+        var groups = await ReadAsync<List<ApiEndpoints.AccessInterlockGroupBody>>(
+            await client.GetAsync("/api/access/interlock-groups"));
+        var group = groups.Single(g => g.Id == groupId);
+        Assert.Equal("十樓前室互鎖", group.Name);
+        Assert.Equal([doorA, doorB], group.DoorIds);
+
+        // 前門剛開過（仍在開門時間內）→ 後門被互鎖拒絕，且不連控制器（這裡沒有真實控制器也能回 409）。
+        interlock.RecordOpening(doorA, DateTime.UtcNow, 30);
+        var blocked = await client.PostAsync($"/api/access/doors/{doorB}/open", null);
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessDoorOpenResponse>(blocked);
+        Assert.False(body.Opened);
+        Assert.Equal("InterlockBlocked", body.Outcome);
+        Assert.Contains("前門", body.Message);
+        Assert.Contains("剩餘", body.Message);
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.DeleteAsync($"/api/access/interlock-groups/{groupId}/doors/{doorA}")).StatusCode);
+        var afterRemove = await ReadAsync<List<ApiEndpoints.AccessInterlockGroupBody>>(
+            await client.GetAsync("/api/access/interlock-groups"));
+        Assert.Equal([doorB], afterRemove.Single(g => g.Id == groupId).DoorIds);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/access/interlock-groups/{groupId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/access/interlock-groups/{groupId}")).StatusCode);
+        Assert.DoesNotContain(
+            await ReadAsync<List<ApiEndpoints.AccessInterlockGroupBody>>(await client.GetAsync("/api/access/interlock-groups")),
+            g => g.Id == groupId);
+    }
+
+    [Fact]
     public async Task Access_DoorSchedule_ExpandsWeeklyWindows()
     {
         var time = Service<AccessTimeRepository>();

@@ -162,4 +162,64 @@ public class PongeeDoorCommandServiceTests
 
         Assert.Equal(PongeeDoorOpenOutcome.Offline, result.Outcome);
     }
+
+    [Fact]
+    public async Task 互鎖阻擋時不送封包並回明確結果()
+    {
+        var transport = new StubTransport("T\u000612", null);
+        var created = 0;
+        var service = new PongeeDoorCommandService(
+            id => id == 7 ? new PongeeDoorTarget(7, "前門", true, 3, 12, 5) : null,
+            id => id == 3 ? Device() : null,
+            (_, _) => { created++; return transport; },
+            interlockCheck: _ => new PongeeInterlockBlock(9, "後門", 12));
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.False(result.Opened);
+        Assert.Equal(PongeeDoorOpenOutcome.InterlockBlocked, result.Outcome);
+        Assert.Equal(5, result.OpenSeconds);
+        Assert.Contains("後門", result.Message);
+        Assert.Contains("12", result.Message);
+        Assert.Equal(0, created);
+        Assert.Empty(transport.Requests);
+    }
+
+    [Fact]
+    public async Task 開門成功才記錄開門狀態()
+    {
+        var opened = new List<(long DoorId, DateTime At, int Seconds)>();
+        var at = new DateTime(2026, 12, 26, 10, 0, 0, DateTimeKind.Utc);
+        var service = new PongeeDoorCommandService(
+            id => id == 7 ? new PongeeDoorTarget(7, "前門", true, 3, 12, 30) : null,
+            id => id == 3 ? Device() : null,
+            (_, _) => new StubTransport("T\u000612", null),
+            interlockCheck: _ => null,
+            onOpened: (id, t, seconds) => opened.Add((id, t, seconds)),
+            clock: () => at);
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.True(result.Opened);
+        var record = Assert.Single(opened);
+        Assert.Equal(7, record.DoorId);
+        Assert.Equal(at, record.At);
+        Assert.Equal(30, record.Seconds);
+    }
+
+    [Fact]
+    public async Task 開門被拒時不記錄開門狀態()
+    {
+        var opened = new List<(long, DateTime, int)>();
+        var service = new PongeeDoorCommandService(
+            id => id == 7 ? Door() : null,
+            id => id == 3 ? Device() : null,
+            (_, _) => new StubTransport("T\u000400", null),
+            onOpened: (id, t, seconds) => opened.Add((id, t, seconds)));
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.Rejected, result.Outcome);
+        Assert.Empty(opened);
+    }
 }

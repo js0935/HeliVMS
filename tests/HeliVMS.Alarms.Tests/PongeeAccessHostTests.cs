@@ -209,6 +209,42 @@ public class PongeeAccessHostTests : IDisposable
     }
 
     [Fact]
+    public async Task 互鎖門仍開著時宿主拒絕開門且不送封包()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        var doorA = _doors.Add(deviceId, 1, "前門");
+        var doorB = _doors.Add(deviceId, 2, "後門");
+        var interlock = new AccessInterlockRepository(_store);
+        var groupId = interlock.AddGroup("前室互鎖");
+        interlock.AddDoor(groupId, doorA);
+        interlock.AddDoor(groupId, doorB);
+
+        var transports = new List<StubTransport>();
+        using var host = new PongeeAccessHost(_store, (_, _) =>
+        {
+            var t = new StubTransport("T\u000612");
+            transports.Add(t);
+            return t;
+        });
+
+        var first = await host.OpenDoorAsync(doorA);
+        Assert.True(first.Opened);
+        Assert.Single(transports);
+
+        var blocked = await host.OpenDoorAsync(doorB);
+        Assert.Equal(PongeeDoorOpenOutcome.InterlockBlocked, blocked.Outcome);
+        Assert.Contains("前門", blocked.Message);
+        Assert.Single(transports); // 被互鎖擋下：沒有再開傳輸、沒有送 <06>DOaa
+        Assert.Empty(transports[0].Requests.Skip(1));
+
+        // 前一扇門的開門時間已過 → 放行。
+        interlock.RecordOpening(doorA, DateTime.UtcNow.AddSeconds(-60), 5);
+        var allowed = await host.OpenDoorAsync(doorB);
+        Assert.True(allowed.Opened);
+        Assert.Equal(2, transports.Count);
+    }
+
+    [Fact]
     public async Task OpenDoorAsync會用同一組傳輸送出開門封包()
     {
         var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
