@@ -2254,6 +2254,8 @@
                                 <TextBox x:Name="AccessDoorAddressBox" AutomationProperties.AutomationId="AccessDoorAddressBox" Width="50" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessDoorNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessDoorNameBox" AutomationProperties.AutomationId="AccessDoorNameBox" Width="120" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDoorOpenSecondsLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDoorOpenSecondsBox" AutomationProperties.AutomationId="AccessDoorOpenSecondsBox" Width="48" Margin="6,0,10,0" Text="5"/>
                                 <TextBlock x:Name="AccessDoorDirectionLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessDoorDirectionCombo" AutomationProperties.AutomationId="AccessDoorDirectionCombo" Width="72" Margin="6,0,0,0" SelectedIndex="0">
                                     <ComboBoxItem Content="In"/>

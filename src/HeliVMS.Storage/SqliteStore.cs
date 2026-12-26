@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 64;
+    private const int CurrentSchemaVersion = 65;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -376,6 +376,11 @@ public sealed class SqliteStore : IDisposable
         if (version < 64)
         {
             EnsureQueryIndexes();
+        }
+
+        if (version < 65)
+        {
+            EnsureAccessControlTables();
         }
 
         // 版號只代表「這支程式跑到第幾版」，不代表檔案裡真的有那些欄位：index.db 會被重建、
@@ -1171,6 +1176,8 @@ public sealed class SqliteStore : IDisposable
         EnsureColumn("access_doors", "time_group_id", "INTEGER");
         // 門的不管制時段（§102）：這段時間內判定一律放行；NULL＝沒有不管制時段。
         EnsureColumn("access_doors", "free_access_group_id", "INTEGER");
+        // 門的開門時間（§146）：開門後電鎖保持（復歸）的秒數，1–600；預設 5 秒。
+        EnsureColumn("access_doors", "open_seconds", "INTEGER NOT NULL DEFAULT 5");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1228,6 +1235,7 @@ public sealed class SqliteStore : IDisposable
                 compare_validity  INTEGER NOT NULL DEFAULT 0,
                 time_group_id     INTEGER,
                 free_access_group_id INTEGER,
+                open_seconds      INTEGER NOT NULL DEFAULT 5,
                 UNIQUE (device_id, address)
             );
             CREATE INDEX IF NOT EXISTS idx_access_doors_device ON access_doors(device_id);

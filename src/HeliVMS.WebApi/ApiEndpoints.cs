@@ -106,7 +106,8 @@ public static class ApiEndpoints
         int Address,
         string Name,
         string DefaultDirection = "In",
-        bool Enabled = true);
+        bool Enabled = true,
+        int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds);
 
     public sealed record AccessDoorBody(
         long Id,
@@ -119,7 +120,8 @@ public static class ApiEndpoints
         bool CompareTimezone,
         bool CompareValidity,
         long? TimeGroupId,
-        long? FreeAccessGroupId);
+        long? FreeAccessGroupId,
+        int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds);
 
     /// <summary>
     /// 更新門的比對旗標與時段群組綁定（§115）；未給的欄位視為關閉／解除綁定。
@@ -133,7 +135,8 @@ public static class ApiEndpoints
         long? FreeAccessGroupId = null,
         string? Name = null,
         string? DefaultDirection = null,
-        bool? Enabled = null);
+        bool? Enabled = null,
+        int? OpenSeconds = null);
 
     public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled);
 
@@ -1194,8 +1197,14 @@ public sealed record RecordingCapacityDrive(
 
             try
             {
-                var id = doors.Add(body.DeviceId, body.Address, body.Name, body.DefaultDirection ?? "In", body.Enabled);
-                audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name}");
+                var id = doors.Add(
+                    body.DeviceId,
+                    body.Address,
+                    body.Name,
+                    body.DefaultDirection ?? "In",
+                    body.Enabled,
+                    openSeconds: body.OpenSeconds);
+                audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name} open={body.OpenSeconds}");
                 return Results.Created($"/api/access/doors/{id}", new { id });
             }
             catch (ArgumentException ex)
@@ -1233,7 +1242,8 @@ public sealed record RecordingCapacityDrive(
                 d.CompareTimezone,
                 d.CompareValidity,
                 d.TimeGroupId,
-                d.FreeAccessGroupId))));
+                d.FreeAccessGroupId,
+                d.OpenSeconds))));
 
         api.MapPatch("/access/doors/{id:long}", static (long id, AccessDoorSettingsRequest body, AccessDoorRepository doors, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
@@ -1257,6 +1267,7 @@ public sealed record RecordingCapacityDrive(
             var name = body.Name ?? door.Name;
             var direction = body.DefaultDirection ?? door.DefaultDirection;
             var enabled = body.Enabled ?? door.Enabled;
+            var openSeconds = body.OpenSeconds ?? door.OpenSeconds;
             try
             {
                 doors.Update(
@@ -1269,7 +1280,8 @@ public sealed record RecordingCapacityDrive(
                     body.CompareTimezone,
                     body.CompareValidity,
                     body.TimeGroupId,
-                    body.FreeAccessGroupId);
+                    body.FreeAccessGroupId,
+                    openSeconds);
             }
             catch (ArgumentException ex)
             {
@@ -1282,7 +1294,7 @@ public sealed record RecordingCapacityDrive(
                 AuditCategories.Access,
                 "access_door",
                 id,
-                $"name={name} dir={direction} enabled={enabled} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId}");
+                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId}");
             // 回應以實際存進去的值為準（倉儲會把方向正規化成 In／Out）。
             var saved = doors.Get(id) ?? door;
             return Results.Ok(new AccessDoorBody(
@@ -1296,7 +1308,8 @@ public sealed record RecordingCapacityDrive(
                 saved.CompareTimezone,
                 saved.CompareValidity,
                 saved.TimeGroupId,
-                saved.FreeAccessGroupId));
+                saved.FreeAccessGroupId,
+                saved.OpenSeconds));
         });
 
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。

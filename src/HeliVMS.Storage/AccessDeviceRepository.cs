@@ -32,7 +32,8 @@ public sealed record AccessDoor(
     bool CompareTimezone = false,
     bool CompareValidity = false,
     long? TimeGroupId = null,
-    long? FreeAccessGroupId = null);
+    long? FreeAccessGroupId = null,
+    int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -169,6 +170,15 @@ public sealed class AccessDeviceRepository
 /// <summary>門禁的門倉儲（§83，SqliteStore v58）：(device_id,address) 唯一，address 00–99。</summary>
 public sealed class AccessDoorRepository
 {
+    /// <summary>門的開門時間預設值（秒；§146）：沒有特別設定時電鎖保持 5 秒。</summary>
+    public const int DefaultOpenSeconds = 5;
+
+    /// <summary>開門時間下限（秒）。</summary>
+    public const int MinOpenSeconds = 1;
+
+    /// <summary>開門時間上限（秒）。</summary>
+    public const int MaxOpenSeconds = 600;
+
     private readonly SqliteStore _store;
 
     public AccessDoorRepository(SqliteStore store) => _store = store;
@@ -183,14 +193,16 @@ public sealed class AccessDoorRepository
         bool compareTimezone = false,
         bool compareValidity = false,
         long? timeGroupId = null,
-        long? freeAccessGroupId = null)
+        long? freeAccessGroupId = null,
+        int openSeconds = DefaultOpenSeconds)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
+        ValidateOpenSeconds(openSeconds);
         _store.Execute(
             """
             INSERT INTO access_doors (device_id, address, name, default_direction, enabled,
-                                      compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id)
-            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg);
+                                      compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds)
+            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg, $os);
             """,
             cmd =>
             {
@@ -204,6 +216,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
                 cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$os", openSeconds);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -213,7 +226,7 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -223,7 +236,7 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds
             FROM access_doors ORDER BY device_id, address;
             """,
             static r =>
@@ -241,7 +254,7 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -266,15 +279,17 @@ public sealed class AccessDoorRepository
         bool compareTimezone = false,
         bool compareValidity = false,
         long? timeGroupId = null,
-        long? freeAccessGroupId = null)
+        long? freeAccessGroupId = null,
+        int openSeconds = DefaultOpenSeconds)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
+        ValidateOpenSeconds(openSeconds);
         _store.Execute(
             """
             UPDATE access_doors
             SET address = $a, name = $n, default_direction = $dir, enabled = $e,
                 compare_card = $cc, compare_timezone = $ct, compare_validity = $cv,
-                time_group_id = $tg, free_access_group_id = $fg
+                time_group_id = $tg, free_access_group_id = $fg, open_seconds = $os
             WHERE id = $id;
             """,
             cmd =>
@@ -289,6 +304,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$cv", compareValidity ? 1 : 0);
                 cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$os", openSeconds);
             });
     }
 
@@ -319,6 +335,18 @@ public sealed class AccessDoorRepository
         return (AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "門名稱"), normalized);
     }
 
+    /// <summary>開門時間必須在 1–600 秒之間（§146）；超界丟 <see cref="ArgumentOutOfRangeException"/>（API 轉 400）。</summary>
+    private static void ValidateOpenSeconds(int openSeconds)
+    {
+        if (openSeconds < MinOpenSeconds || openSeconds > MaxOpenSeconds)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(openSeconds),
+                openSeconds,
+                $"開門時間必須在 {MinOpenSeconds}–{MaxOpenSeconds} 秒之間。");
+        }
+    }
+
     private static AccessDoor Read(SqliteDataReader r) =>
         new(
             r.GetInt64(0),
@@ -331,5 +359,6 @@ public sealed class AccessDoorRepository
             r.GetInt32(7) != 0,
             r.GetInt32(8) != 0,
             r.IsDBNull(9) ? null : r.GetInt64(9),
-            r.IsDBNull(10) ? null : r.GetInt64(10));
+            r.IsDBNull(10) ? null : r.GetInt64(10),
+            r.GetInt32(11));
 }

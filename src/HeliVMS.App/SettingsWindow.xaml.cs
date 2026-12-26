@@ -548,6 +548,7 @@ public partial class SettingsWindow : Window
         AccessDoorDeviceLabel.Text = Localizer.T("Settings.AccessColDoorDevice");
         AccessDoorAddressLabel.Text = Localizer.T("Settings.AccessColDoorAddress");
         AccessDoorNameLabel.Text = Localizer.T("Settings.AccessColDoorName");
+        AccessDoorOpenSecondsLabel.Text = Localizer.T("Settings.AccessDoorOpenSecondsLabel");
         AccessDoorDirectionLabel.Text = Localizer.T("Settings.AccessColDoorDirection");
         AccessAddDoorButton.Content = Localizer.T("Settings.AccessAddDoor");
         AccessDeleteDoorButton.Content = Localizer.T("Settings.AccessDeleteDoor");
@@ -3305,6 +3306,7 @@ public partial class SettingsWindow : Window
         AccessDoorCompareCardCheck.IsChecked = door.CompareCard;
         AccessDoorCompareTimezoneCheck.IsChecked = door.CompareTimezone;
         AccessDoorCompareValidityCheck.IsChecked = door.CompareValidity;
+        AccessDoorOpenSecondsBox.Text = door.OpenSeconds.ToString(CultureInfo.InvariantCulture);
         AccessDoorTimeGroupCombo.SelectedValue = door.TimeGroupId is { } groupId ? groupId : 0L;
     }
 
@@ -3323,6 +3325,14 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!int.TryParse(AccessDoorOpenSecondsBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var openSeconds)
+            || openSeconds < AccessDoorRepository.MinOpenSeconds
+            || openSeconds > AccessDoorRepository.MaxOpenSeconds)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
         var timeGroupId = AccessDoorTimeGroupCombo.SelectedValue is long groupId && groupId > 0 ? groupId : (long?)null;
         try
         {
@@ -3336,14 +3346,15 @@ public partial class SettingsWindow : Window
                 AccessDoorCompareTimezoneCheck.IsChecked == true,
                 AccessDoorCompareValidityCheck.IsChecked == true,
                 timeGroupId,
-                door.FreeAccessGroupId);
+                door.FreeAccessGroupId,
+                openSeconds);
             _accessAudit.Record(
                 null,
                 "access.door.settings",
                 AuditCategories.Access,
                 "access_door",
                 door.Id,
-                $"compare={AccessDoorCompareCardCheck.IsChecked == true}/{AccessDoorCompareTimezoneCheck.IsChecked == true}/{AccessDoorCompareValidityCheck.IsChecked == true} tg={timeGroupId}");
+                $"open={openSeconds} compare={AccessDoorCompareCardCheck.IsChecked == true}/{AccessDoorCompareTimezoneCheck.IsChecked == true}/{AccessDoorCompareValidityCheck.IsChecked == true} tg={timeGroupId}");
             AccessStatusText.Text = Localizer.T("Settings.AccessDoorSaved");
             ReloadAccessPage();
             AccessHost?.RefreshAndStart();
@@ -3363,12 +3374,26 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!int.TryParse(AccessDoorOpenSecondsBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var openSeconds)
+            || openSeconds < AccessDoorRepository.MinOpenSeconds
+            || openSeconds > AccessDoorRepository.MaxOpenSeconds)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
         var direction = AccessDoorDirectionCombo.SelectedIndex == 1 ? "Out" : "In";
         var freeAccessGroupId = AccessDoorFreeAccessCombo.SelectedValue is long freeId && freeId > 0 ? freeId : (long?)null;
         try
         {
-            var newDoorId = _accessDoors.Add(deviceId, address, AccessDoorNameBox.Text, direction, freeAccessGroupId: freeAccessGroupId);
-            _accessAudit.Record(null, "access.door.create", AuditCategories.Access, "access_door", newDoorId, $"addr={address:00}");
+            var newDoorId = _accessDoors.Add(
+                deviceId,
+                address,
+                AccessDoorNameBox.Text,
+                direction,
+                freeAccessGroupId: freeAccessGroupId,
+                openSeconds: openSeconds);
+            _accessAudit.Record(null, "access.door.create", AuditCategories.Access, "access_door", newDoorId, $"addr={address:00} open={openSeconds}");
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessDoorAddressBox.Text = string.Empty;
             AccessDoorNameBox.Text = string.Empty;
