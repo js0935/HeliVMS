@@ -32,6 +32,13 @@ public partial class AudioWindow : Window
 
         AudioStateList.ItemsSource = _rows;
 
+        // §144：事件只在建構子訂一次。原本寫在 OnFeedClicked 裡——每按一次「饋入」就多掛一個
+        // 處理常式（沒有 -=），事件計數會被重複累加、處理常式也隨按鍵次數一直長。
+        _coordinator.EventInserted += (_, record) =>
+        {
+            _sessionEvents[record.ChannelId] = _sessionEvents.GetValueOrDefault(record.ChannelId) + 1;
+        };
+
         foreach (var id in _coordinator.Channels)
         {
             AudioChannelCombo.Items.Add($"#{id}（{ChannelName(id)}）");
@@ -101,11 +108,6 @@ public partial class AudioWindow : Window
             AudioStatusText.Text = Localizer.T("Audio.NoChannel");
             return;
         }
-
-        _coordinator.EventInserted += (_, _) =>
-        {
-            _sessionEvents[id] = _sessionEvents.GetValueOrDefault(id) + 1;
-        };
 
         var utc = DateTime.UtcNow;
         AudioBlockResult? last = null;

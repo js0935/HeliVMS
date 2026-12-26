@@ -458,6 +458,11 @@ public sealed class ChannelManager : IDisposable
         return connected;
     }
 
+    /// <summary>
+    /// 健康檢查計時器回呼（§144）。<c>async void</c> 加 <see cref="System.Threading.Timer"/>：
+    /// 這裡的例外沒有 WPF 處理常式接得住（計時器在執行緒池上，沒有 SynchronizationContext），
+    /// 會變成行程結束——所以整個迴圈包 try/catch，單一頻道的失敗不影響其他頻道。
+    /// </summary>
     private async void OnHealthTick(object? state)
     {
         if (_disposed)
@@ -465,31 +470,38 @@ public sealed class ChannelManager : IDisposable
             return;
         }
 
-        foreach (var kv in _sessions)
+        try
         {
-            var session = kv.Value;
-            if (!session.IsMonitoring)
+            foreach (var kv in _sessions)
             {
-                continue;
-            }
-
-            if (session.Client.State == RtspState.Streaming &&
-                (DateTime.UtcNow - session.LastFrameUtc).TotalSeconds > StaleSeconds)
-            {
-                var info = _channels.Get(kv.Key);
-                var cell = GetCell(kv.Key);
-                PublishEvent(cell, _offline.MarkOffline(kv.Key));
-
-                // 刻意不在這裡補 MarkOnline：重啟只是把拉流迴圈丟出去，回來時還沒有一幀。
-                // 真正的上線由 StateChanged(Streaming) 收斂，離線窗才會有真實長度；
-                // 若攝影機根本連不上，窗就應該一直開著（而不是變成「0 秒後就上線」）。
-                await RestartAsync(session);
-
-                if (info is not null)
+                var session = kv.Value;
+                if (!session.IsMonitoring)
                 {
-                    HealthRestart?.Invoke(this, (cell, info));
+                    continue;
+                }
+
+                if (session.Client.State == RtspState.Streaming &&
+                    (DateTime.UtcNow - session.LastFrameUtc).TotalSeconds > StaleSeconds)
+                {
+                    var info = _channels.Get(kv.Key);
+                    var cell = GetCell(kv.Key);
+                    PublishEvent(cell, _offline.MarkOffline(kv.Key));
+
+                    // 刻意不在這裡補 MarkOnline：重啟只是把拉流迴圈丟出去，回來時還沒有一幀。
+                    // 真正的上線由 StateChanged(Streaming) 收斂，離線窗才會有真實長度；
+                    // 若攝影機根本連不上，窗就應該一直開著（而不是變成「0 秒後就上線」）。
+                    await RestartAsync(session);
+
+                    if (info is not null)
+                    {
+                        HealthRestart?.Invoke(this, (cell, info));
+                    }
                 }
             }
+        }
+        catch (Exception)
+        {
+            // 單輪健康檢查失敗（串流停止失敗、頻道已被移除）：等下一次 tick 再試。
         }
     }
 

@@ -178,6 +178,16 @@ public partial class MapWindow : Window
         _pulseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(380) };
         _pulseTimer.Tick += OnPulseTick;
 
+        // §144：視窗關掉要把三個計時器停掉。DispatcherTimer 由 Dispatcher 持有——沒有 Stop 的話
+        // 視窗關了還是每 15 秒醒一次（RefreshEventColors／RefreshHotspots 會碰已關閉的視窗），
+        // 而且 Tick 的委派把整個視窗留在記憶體裡，開關幾次就累積幾個。
+        Closed += (_, _) =>
+        {
+            _eventTimer.Stop();
+            _flashTimer.Stop();
+            _pulseTimer.Stop();
+        };
+
         MapScroll.PreviewMouseLeftButtonDown += OnPanStart;
         MapScroll.PreviewMouseMove += OnPanMove;
         MapScroll.PreviewMouseLeftButtonUp += (_, _) => _panning = false;

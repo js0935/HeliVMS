@@ -1438,7 +1438,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 通知待送徽章：每 10 秒。通知送出失敗時不會經過 Activity（那只有偶發訊息），
         // 但 PendingCount 會停在高位不降，必須定期取樣才看得出「塞住了」。
         _notifyBacklogTimer = new System.Threading.Timer(
-            _ => RefreshNotifyBacklogBadge(),
+            _ => OnNotifyBacklogTick(),
             null,
             TimeSpan.FromSeconds(10),
             TimeSpan.FromSeconds(10));
@@ -5584,6 +5584,23 @@ public partial class MainWindow : Window, IWallDisplayOptions
     /// 沒有這個指標，唯一能發現的途徑是去翻 log 檔，等於沒有。
     /// 計數一律從 Background 執行緒讀，不碰 WPF 物件。
     /// </remarks>
+    /// <summary>
+    /// 計時器回呼（§144）：<see cref="System.Threading.Timer"/> 跑在執行緒池上，這裡拋出的例外
+    /// 沒有任何 WPF 處理常式接得住（DispatcherUnhandledException 只管 UI 執行緒），會直接讓行程結束。
+    /// 所以回呼本身必須自己吞掉例外——徽章晚一拍更新遠比整個程式被關掉好。
+    /// </summary>
+    private void OnNotifyBacklogTick()
+    {
+        try
+        {
+            RefreshNotifyBacklogBadge();
+        }
+        catch (Exception)
+        {
+            // 徽章是純顯示；失敗就等下一次 tick。
+        }
+    }
+
     private void RefreshNotifyBacklogBadge()
     {
         var notify = _notify;

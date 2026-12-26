@@ -91,6 +91,15 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             WriteCrash(args.ExceptionObject as Exception);
 
+        // §144：fire-and-forget 的工作（_ = SomeAsync()）拋例外時，.NET 只會在 GC 之後
+        // 丟這個事件、預設整個吞掉——等於介面上「按了沒反應」而且完全沒有痕跡。
+        // 這裡把它寫進當機紀錄（SetObserved 是「我看過了」，不會讓行程結束）。
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            WriteCrash(args.Exception);
+            args.SetObserved();
+        };
+
         try
         {
             var splash = new SplashWindow();
