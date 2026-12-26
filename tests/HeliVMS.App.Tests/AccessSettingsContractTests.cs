@@ -46,6 +46,9 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessParserLabel",
         "Settings.AccessParserRaw",
         "Settings.AccessParserStructured",
+        "Settings.AccessAdded",
+        "Settings.AccessDeleted",
+        "Settings.AccessTestBusy",
     ];
 
     [Fact]
@@ -144,6 +147,172 @@ public sealed class AccessSettingsContractTests
             Assert.Contains("ReloadAccessPage()", body);
             Assert.Contains("AccessHost?.RefreshAndStart()", body);
         }
+    }
+
+    [Fact]
+    public void 門禁頁七個子頁都有面板與切頁按鈕且切頁涵蓋全部()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        foreach (var name in new[]
+                 {
+                     "AccessSubDeviceButton", "AccessSubDoorButton", "AccessSubTestButton",
+                     "AccessSubCardButton", "AccessSubTimeButton", "AccessSubHolidayButton", "AccessSubLinkButton",
+                 })
+        {
+            Assert.Contains($"x:Name=\"{name}\"", xaml);
+        }
+
+        foreach (var panel in new[]
+                 {
+                     "AccessDevicePanel", "AccessDoorPanel", "AccessTestPanel", "AccessCardPanel",
+                     "AccessTimePanel", "AccessHolidayPanel", "AccessLinkPanel",
+                 })
+        {
+            Assert.Contains($"x:Name=\"{panel}\"", xaml);
+        }
+
+        Assert.Equal(7, CountOf(xaml, "Click=\"OnAccessSubPageClicked\""));
+        var body = SourceContract.BodyOf(SourceContract.Read(Code), "ShowAccessSubPage");
+        for (var page = 0; page < 7; page++)
+        {
+            Assert.Contains($"page == {page} ? Visibility.Visible", body);
+        }
+
+        Assert.Contains("ReloadAccessPage()", body);
+    }
+
+    [Fact]
+    public void 門禁頁每個新增刪除鈕都有事件綁定與稽核與重載()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+        var handlers = new (string Handler, string Audit, string Reload)[]
+        {
+            ("OnAccessAddDeviceClicked", "access.device.create", "ReloadAccessPage()"),
+            ("OnAccessDeleteDeviceClicked", "access.device.delete", "ReloadAccessPage()"),
+            ("OnAccessAddDoorClicked", "access.door.create", "ReloadAccessPage()"),
+            ("OnAccessDeleteDoorClicked", "access.door.delete", "ReloadAccessPage()"),
+            ("OnAccessAddCardClicked", "access.card.create", "ReloadAccessCardPage()"),
+            ("OnAccessDeleteCardClicked", "access.card.delete", "ReloadAccessCardPage()"),
+            ("OnAccessAllowDoorClicked", "access.permission.allow", "ReloadAccessCardDoors()"),
+            ("OnAccessRevokeDoorClicked", "access.permission.revoke", "ReloadAccessCardDoors()"),
+            ("OnAccessAddTimeGroupClicked", "access.timegroup.create", "ReloadAccessTimePage()"),
+            ("OnAccessDeleteTimeGroupClicked", "access.timegroup.delete", "ReloadAccessTimePage()"),
+            ("OnAccessAddTimezoneClicked", "access.timezone.create", "ReloadAccessTimePage()"),
+            ("OnAccessDeleteTimezoneClicked", "access.timezone.delete", "ReloadAccessTimePage()"),
+            ("OnAccessLinkZoneClicked", "access.timegroup.addzone", "ReloadAccessTimePage()"),
+            ("OnAccessAddSegmentClicked", "access.timezone.segments", "ReloadAccessTimePage()"),
+            ("OnAccessAddHolidayClicked", "access.holiday.create", "ReloadAccessHolidayPage()"),
+            ("OnAccessDeleteHolidayClicked", "access.holiday.delete", "ReloadAccessHolidayPage()"),
+            ("OnAccessAddLinkClicked", "access.doorlink.create", "ReloadAccessLinkPage()"),
+            ("OnAccessDeleteLinkClicked", "access.doorlink.delete", "ReloadAccessLinkPage()"),
+        };
+
+        foreach (var (handler, audit, reload) in handlers)
+        {
+            Assert.Contains($"Click=\"{handler}\"", xaml);
+            var body = SourceContract.BodyOf(code, handler);
+            Assert.False(string.IsNullOrEmpty(body), handler);
+            Assert.Contains(audit, body);
+            Assert.Contains(reload, body);
+            Assert.Contains("AccessStatusText.Text", body);
+        }
+
+        // 測試開門鈕走非同步命令服務，不寫稽核但要有忙碌／結果狀態。
+        Assert.Contains("Click=\"OnAccessTestOpenClicked\"", xaml);
+        var open = SourceContract.BodyOf(code, "OnAccessTestOpenClicked");
+        Assert.Contains("Settings.AccessTestBusy", open);
+        Assert.Contains("OpenDoorAsync(", open);
+    }
+
+    [Fact]
+    public void 門禁頁所有欄位控制項與清單都在XAML有名字()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        foreach (var name in new[]
+                 {
+                     "AccessDeviceList", "AccessDeviceNameBox", "AccessDeviceHostBox", "AccessDevicePortBox",
+                     "AccessAddDeviceButton", "AccessDeleteDeviceButton",
+                     "AccessDoorList", "AccessDoorDeviceCombo", "AccessDoorAddressBox", "AccessDoorNameBox",
+                     "AccessDoorDirectionCombo", "AccessDoorFreeAccessCombo", "AccessAddDoorButton", "AccessDeleteDoorButton",
+                     "AccessTestDoorCombo", "AccessTestOpenButton", "AccessStatusText",
+                     "AccessCardList", "AccessCardNoBox", "AccessCardNameBox", "AccessCardFromBox", "AccessCardToBox",
+                     "AccessAddCardButton", "AccessDeleteCardButton",
+                     "AccessCardDoorList", "AccessCardDoorCombo", "AccessCardAllowDoorButton", "AccessCardRevokeDoorButton",
+                     "AccessTimeGroupList", "AccessTimeGroupNameBox", "AccessAddTimeGroupButton", "AccessDeleteTimeGroupButton",
+                     "AccessTimezoneList", "AccessTimezoneNameBox", "AccessAddTimezoneButton", "AccessDeleteTimezoneButton",
+                     "AccessLinkZoneButton", "AccessSegmentList", "AccessSegmentDaysBox", "AccessSegmentStartBox",
+                     "AccessSegmentEndBox", "AccessAddSegmentButton",
+                     "AccessLinkList", "AccessLinkSourceCombo", "AccessLinkTargetCombo", "AccessLinkModeCombo",
+                     "AccessAddLinkButton", "AccessDeleteLinkButton",
+                     "AccessHolidayList", "AccessHolidayBox", "AccessAddHolidayButton", "AccessDeleteHolidayButton",
+                 })
+        {
+            Assert.Contains($"x:Name=\"{name}\"", xaml);
+        }
+    }
+
+    [Fact]
+    public void 門禁頁下拉項目與清單欄位都有定義()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        var code = SourceContract.Read(Code);
+
+        // 方向只有 In／Out，程式用 SelectedIndex==1 對應 Out。
+        Assert.Contains("<ComboBoxItem Content=\"In\"/>", xaml);
+        Assert.Contains("<ComboBoxItem Content=\"Out\"/>", xaml);
+        Assert.Contains("AccessDoorDirectionCombo.SelectedIndex == 1 ? \"Out\" : \"In\"", code);
+
+        // 連動模式只有 unlock／lock，程式用 SelectedIndex==1 對應 lock。
+        Assert.Contains("<ComboBoxItem Content=\"unlock\"/>", xaml);
+        Assert.Contains("<ComboBoxItem Content=\"lock\"/>", xaml);
+        Assert.Contains("AccessLinkModeCombo.SelectedIndex == 1 ? \"lock\" : \"unlock\"", code);
+
+        // 不管制時段第一項是「不綁定」（Id 0），其餘為時段群組。
+        Assert.Contains("Settings.AccessDoorFreeAccessNone", code);
+        Assert.Contains("freeAccessGroupId: freeAccessGroupId", code);
+
+        // 解析器下拉兩項（raw／structured）與設定鍵。
+        Assert.Contains("Settings.AccessParserRaw", code);
+        Assert.Contains("Settings.AccessParserStructured", code);
+        Assert.Contains("AccessParserCombo.SelectedIndex == 1", code);
+
+        // 時段群組清單的時區名稱用倉儲方法查（不直接寫 SQL）。
+        Assert.Contains("_accessTime.ListZoneIdsForGroup(", code);
+        Assert.DoesNotContain("SELECT timezone_id FROM access_time_group_zones", code);
+    }
+
+    [Fact]
+    public void 門禁頁程式用到的設定字串鍵在三語都有翻譯()
+    {
+        var code = SourceContract.Read(Code);
+        var keys = System.Text.RegularExpressions.Regex
+            .Matches(code, "\"Settings\\.Access[A-Za-z0-9_]+\"")
+            .Select(m => m.Value.Trim('"'))
+            .Distinct()
+            .ToList();
+
+        Assert.NotEmpty(keys);
+        foreach (var key in keys)
+        {
+            foreach (var lang in I18n.Languages)
+            {
+                Assert.NotEqual(key, I18n.Get(lang, key));
+            }
+        }
+    }
+
+    private static int CountOf(string text, string needle)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += needle.Length;
+        }
+
+        return count;
     }
 
     [Fact]
