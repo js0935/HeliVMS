@@ -445,6 +445,39 @@
         <tbody></tbody>
       </table>
 
+      <h2 data-i18n="access.eventsTitle">刷卡記錄</h2>
+      <form id="access-events-form" class="row-form">
+        <label class="field"><span data-i18n="access.eventsFrom">起</span>
+          <input id="access-events-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:access.eventsFrom" />
+        </label>
+        <label class="field"><span data-i18n="access.eventsTo">迄</span>
+          <input id="access-events-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:access.eventsTo" />
+        </label>
+        <label class="field"><span data-i18n="access.eventsDoor">門</span>
+          <select id="access-events-door" aria-label="Door" data-i18n-attr="aria-label:access.eventsDoor"></select>
+        </label>
+        <label class="field"><span data-i18n="access.cardNo">卡號</span>
+          <input id="access-events-card" aria-label="Card number" data-i18n-attr="aria-label:access.cardNo" />
+        </label>
+        <label class="field"><span data-i18n="access.eventsGranted">放行</span>
+          <select id="access-events-granted" aria-label="Granted" data-i18n-attr="aria-label:access.eventsGranted">
+            <option value="" data-i18n="access.eventsGrantedAll">全部</option>
+            <option value="true" data-i18n="access.eventsGrantedYes">放行</option>
+            <option value="false" data-i18n="access.eventsGrantedNo">拒絕</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.eventsLimit">筆數上限</span>
+          <input id="access-events-limit" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:access.eventsLimit" />
+        </label>
+        <button type="submit" data-i18n="access.eventsLoad">查詢記錄</button>
+        <button type="button" id="access-events-export" class="btn-quiet" data-i18n="access.eventsExport">匯出 CSV</button>
+        <span id="access-events-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-events">
+        <thead><tr><th scope="col" data-i18n="access.eventsTime">時間</th><th scope="col" data-i18n="access.eventsDoor">門</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.eventsDirection">方向</th><th scope="col" data-i18n="access.eventsGranted">放行</th><th scope="col" data-i18n="access.eventsReason">理由</th><th scope="col" data-i18n="access.eventsRaw">原始 hex</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h2 data-i18n="access.timeTitle">時段群組</h2>
       <form id="access-group-form" class="row-form">
         <label class="field"><span data-i18n="access.groupName">群組名稱</span>

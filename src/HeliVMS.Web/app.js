@@ -169,6 +169,7 @@ function showTab(name) {
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
     fire(refreshAccessInterlockGroups());
+    fire(refreshAccessEvents());
     fire(refreshAccessAudit());
     fire(refreshAccessDevices());
   }
@@ -2230,6 +2231,11 @@ function wire() {
     if (del) fire(deleteAccessInterlockGroup(Number(del.dataset.accessInterlockDel)));
   });
   $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
+  $('access-events-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    fire(refreshAccessEvents());
+  });
+  $('access-events-export').addEventListener('click', exportAccessEventsCsv);
   $('access-interlock-remove-door').addEventListener('click', () => {
     const groupId = Number($('access-interlock-group-select').value);
     const doorId = Number($('access-interlock-door-select').value);
@@ -3003,6 +3009,7 @@ function renderAccessDoors() {
     })
     .join('');
   fillAccessDoorSelects();
+  fillAccessEventDoorSelect();
 }
 
 function fillAccessDoorNewDeviceSelect() {
@@ -3177,6 +3184,7 @@ async function saveAccessDoorSettings(event) {
 
 let accessLinks = [];
 let accessInterlockGroups = [];
+let accessEvents = [];
 
 function accessDoorName(id) {
   const door = accessDoors.find((d) => d.id === id);
@@ -3411,6 +3419,121 @@ async function removeAccessInterlockDoor(groupId, doorId) {
   }
   await refreshAccessInterlockGroups();
   msg.textContent = t('access.interlockDoorRemoved');
+}
+
+function fillAccessEventDoorSelect() {
+  const select = $('access-events-door');
+  if (!select) {
+    return;
+  }
+  const current = select.value;
+  select.innerHTML = `<option value="">${esc(t('access.eventsAllDoors'))}</option>` + accessDoors
+    .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+    .join('');
+  if (current !== '') {
+    select.value = current;
+  }
+}
+
+/** 控制器原始回應轉十六進位（§163）：UTF-8 位元組逐個補零成兩位大寫 hex，以空白分隔。 */
+function rawHex(raw) {
+  if (!raw) {
+    return '';
+  }
+  const bytes = new TextEncoder().encode(String(raw));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+}
+
+function renderAccessEvents() {
+  $('access-events').querySelector('tbody').innerHTML = accessEvents
+    .map((e) => {
+      const raw = rawHex(e.raw);
+      return `<tr><td>${esc(formatAuditTime(e.occurredAtUtc))}</td><td>${esc(accessDoorName(e.doorId))}</td><td>${esc(e.cardId)}</td><td>${esc(e.direction)}</td><td>${tx(e.granted ? 'access.eventsGrantedYes' : 'access.eventsGrantedNo')}</td><td>${esc(e.reason || '—')}</td><td title="${esc(e.raw)}">${esc(raw || '—')}</td></tr>`;
+    })
+    .join('');
+}
+
+/** 刷卡記錄查詢條件（§163）：時間轉 UTC ISO、門/卡號/放行/上限照 API 參數名。 */
+function accessEventsQuery() {
+  const params = new URLSearchParams();
+  const from = $('access-events-from').value;
+  const to = $('access-events-to').value;
+  if (from) params.set('from', new Date(from).toISOString());
+  if (to) params.set('to', new Date(to).toISOString());
+  const doorId = $('access-events-door').value;
+  if (doorId !== '') params.set('doorId', doorId);
+  const card = $('access-events-card').value.trim();
+  if (card) params.set('card', card);
+  const granted = $('access-events-granted').value;
+  if (granted !== '') params.set('granted', granted);
+  const limit = Number($('access-events-limit').value || '100');
+  params.set('limit', String(Number.isInteger(limit) && limit > 0 ? Math.min(limit, 500) : 100));
+  return params.toString();
+}
+
+async function refreshAccessEvents() {
+  const msg = $('access-events-msg');
+  const resp = await apiRaw(`/api/door/events?${accessEventsQuery()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.eventsFailed', { reason: await failureText(resp) });
+    return;
+  }
+  accessEvents = await resp.json();
+  renderAccessEvents();
+  msg.textContent = accessEvents.length
+    ? t('access.eventsLoaded', { count: accessEvents.length })
+    : t('access.eventsEmpty');
+}
+
+function csvField(value) {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** 刷卡記錄 CSV（§163）：欄位順序與表格一致，原始回應輸出 hex。 */
+function accessEventsCsv() {
+  const header = [
+    t('access.eventsTime'),
+    t('access.eventsDoor'),
+    t('access.cardNo'),
+    t('access.eventsDirection'),
+    t('access.eventsGranted'),
+    t('access.eventsReason'),
+    t('access.eventsRaw'),
+  ];
+  const lines = [header.map(csvField).join(',')];
+  for (const e of accessEvents) {
+    lines.push([
+      formatAuditTime(e.occurredAtUtc),
+      accessDoorName(e.doorId),
+      e.cardId,
+      e.direction,
+      t(e.granted ? 'access.eventsGrantedYes' : 'access.eventsGrantedNo'),
+      e.reason,
+      rawHex(e.raw),
+    ].map(csvField).join(','));
+  }
+  return lines.join('\r\n');
+}
+
+function exportAccessEventsCsv() {
+  const msg = $('access-events-msg');
+  if (accessEvents.length === 0) {
+    msg.textContent = t('access.eventsEmpty');
+    return;
+  }
+  const blob = new Blob([`\uFEFF${accessEventsCsv()}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'access-events.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  msg.textContent = t('access.eventsExported', { count: accessEvents.length });
 }
 
 let accessAuditRows = [];
