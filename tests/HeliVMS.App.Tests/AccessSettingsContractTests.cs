@@ -41,6 +41,17 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessDoorFreeAccessLabel",
         "Settings.AccessDoorFreeAccessNone",
         "Settings.AccessSubLink",
+        "Settings.AccessSubInterlock",
+        "Settings.AccessInterlockHeading",
+        "Settings.AccessColInterlockName",
+        "Settings.AccessColInterlockMembers",
+        "Settings.AccessInterlockNameLabel",
+        "Settings.AccessAddInterlock",
+        "Settings.AccessDeleteInterlock",
+        "Settings.AccessInterlockGroupLabel",
+        "Settings.AccessInterlockDoorLabel",
+        "Settings.AccessAddInterlockDoor",
+        "Settings.AccessRemoveInterlockDoor",
         "Settings.AccessLinkHeading",
         "Settings.AccessAddLink",
         "Settings.AccessParserLabel",
@@ -168,13 +179,14 @@ public sealed class AccessSettingsContractTests
     }
 
     [Fact]
-    public void 門禁頁七個子頁都有面板與切頁按鈕且切頁涵蓋全部()
+    public void 門禁頁八個子頁都有面板與切頁按鈕且切頁涵蓋全部()
     {
         var xaml = SourceContract.Read(Xaml);
         foreach (var name in new[]
                  {
                      "AccessSubDeviceButton", "AccessSubDoorButton", "AccessSubTestButton",
                      "AccessSubCardButton", "AccessSubTimeButton", "AccessSubHolidayButton", "AccessSubLinkButton",
+                     "AccessSubInterlockButton",
                  })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -183,15 +195,15 @@ public sealed class AccessSettingsContractTests
         foreach (var panel in new[]
                  {
                      "AccessDevicePanel", "AccessDoorPanel", "AccessTestPanel", "AccessCardPanel",
-                     "AccessTimePanel", "AccessHolidayPanel", "AccessLinkPanel",
+                     "AccessTimePanel", "AccessHolidayPanel", "AccessLinkPanel", "AccessInterlockPanel",
                  })
         {
             Assert.Contains($"x:Name=\"{panel}\"", xaml);
         }
 
-        Assert.Equal(7, CountOf(xaml, "Click=\"OnAccessSubPageClicked\""));
+        Assert.Equal(8, CountOf(xaml, "Click=\"OnAccessSubPageClicked\""));
         var body = SourceContract.BodyOf(SourceContract.Read(Code), "ShowAccessSubPage");
-        for (var page = 0; page < 7; page++)
+        for (var page = 0; page < 8; page++)
         {
             Assert.Contains($"page == {page} ? Visibility.Visible", body);
         }
@@ -224,6 +236,10 @@ public sealed class AccessSettingsContractTests
             ("OnAccessDeleteHolidayClicked", "access.holiday.delete", "ReloadAccessHolidayPage()"),
             ("OnAccessAddLinkClicked", "access.doorlink.create", "ReloadAccessLinkPage()"),
             ("OnAccessDeleteLinkClicked", "access.doorlink.delete", "ReloadAccessLinkPage()"),
+            ("OnAccessAddInterlockClicked", "access.interlock.create", "ReloadAccessInterlockPage()"),
+            ("OnAccessDeleteInterlockClicked", "access.interlock.delete", "ReloadAccessInterlockPage()"),
+            ("OnAccessAddInterlockDoorClicked", "access.interlock.adddoor", "ReloadAccessInterlockPage()"),
+            ("OnAccessRemoveInterlockDoorClicked", "access.interlock.removedoor", "ReloadAccessInterlockPage()"),
         };
 
         foreach (var (handler, audit, reload) in handlers)
@@ -273,6 +289,9 @@ public sealed class AccessSettingsContractTests
                      "AccessLinkList", "AccessLinkSourceCombo", "AccessLinkTargetCombo", "AccessLinkModeCombo",
                      "AccessAddLinkButton", "AccessDeleteLinkButton",
                      "AccessHolidayList", "AccessHolidayBox", "AccessAddHolidayButton", "AccessDeleteHolidayButton",
+                     "AccessInterlockList", "AccessInterlockNameBox", "AccessAddInterlockButton", "AccessDeleteInterlockButton",
+                     "AccessInterlockGroupCombo", "AccessInterlockDoorCombo", "AccessAddInterlockDoorButton",
+                     "AccessRemoveInterlockDoorButton",
                  })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -463,6 +482,36 @@ public sealed class AccessSettingsContractTests
         var reload = SourceContract.BodyOf(code, "ReloadAccessPage");
         Assert.Contains("AccessHeartbeatText(AccessHeartbeatKind.Device, d.Id)", reload);
         Assert.Contains("AccessHeartbeatText(AccessHeartbeatKind.Door, door.Id)", reload);
+    }
+
+    [Fact]
+    public void 門禁頁有互鎖門組子頁可新增刪除門組與加移門()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessInterlockPanel\"", xaml);
+        Assert.Contains("x:Name=\"AccessSubInterlockButton\"", xaml);
+        Assert.Contains("Tag=\"7\"", xaml);
+        Assert.Contains("Click=\"OnAccessAddInterlockClicked\"", xaml);
+        Assert.Contains("Click=\"OnAccessDeleteInterlockClicked\"", xaml);
+        Assert.Contains("Click=\"OnAccessAddInterlockDoorClicked\"", xaml);
+        Assert.Contains("Click=\"OnAccessRemoveInterlockDoorClicked\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("_accessInterlock = new AccessInterlockRepository(store)", code);
+        var reload = SourceContract.BodyOf(code, "ReloadAccessInterlockPage");
+        Assert.Contains("_accessInterlock.ListGroups()", reload);
+        Assert.Contains("_accessInterlock.ListDoorIds(", reload);
+        Assert.Contains("AccessInterlockGroupCombo.ItemsSource", reload);
+        Assert.Contains("AccessInterlockDoorCombo.ItemsSource", reload);
+
+        var addDoor = SourceContract.BodyOf(code, "OnAccessAddInterlockDoorClicked");
+        Assert.Contains("_accessInterlock.AddDoor(groupId, doorId)", addDoor);
+        var removeDoor = SourceContract.BodyOf(code, "OnAccessRemoveInterlockDoorClicked");
+        Assert.Contains("_accessInterlock.RemoveDoor(groupId, doorId)", removeDoor);
+
+        var show = SourceContract.BodyOf(code, "ShowAccessSubPage");
+        Assert.Contains("AccessInterlockPanel.Visibility = page == 7", show);
+        Assert.Contains("AccessSubInterlockButton.Background = page == 7", show);
     }
 
     [Fact]

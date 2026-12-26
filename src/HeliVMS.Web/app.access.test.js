@@ -437,6 +437,45 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('manages interlock groups and their member doors', () => {
+    expect(indexSource).toMatch(/id="access-interlock-form"/);
+    expect(indexSource).toMatch(/id="access-interlocks"/);
+    expect(indexSource).toMatch(/id="access-interlock-door-form"/);
+    expect(indexSource).toMatch(/id="access-interlock-group-select"/);
+    expect(indexSource).toMatch(/id="access-interlock-door-select"/);
+    expect(appSource).toMatch(/async function refreshAccessInterlockGroups\(\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/interlock-groups'\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/interlock-groups', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/interlock-groups\/\$\{id\}`, \{ method: 'DELETE' \}\)/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/interlock-groups\/\$\{groupId\}\/doors`, \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/interlock-groups\/\$\{groupId\}\/doors\/\$\{doorId\}`, \{ method: 'DELETE' \}\)/);
+    expect(appSource).toMatch(/data-access-interlock-del="\$\{esc\(g\.id\)\}"/);
+    expect(indexSource).toMatch(/id="access-interlock-remove-door"/);
+    expect(appSource).toMatch(/\$\('access-interlock-remove-door'\)\.addEventListener\('click'/);
+    expect(appSource).toMatch(/fire\(refreshAccessInterlockGroups\(\)\);/);
+    for (const key of [
+      'access.interlockTitle',
+      'access.interlockName',
+      'access.interlockMembers',
+      'access.interlockGroup',
+      'access.interlockDoor',
+      'access.addInterlock',
+      'access.addInterlockDoor',
+      'access.removeInterlockDoor',
+      'access.interlocksLoaded',
+      'access.interlockAdded',
+      'access.interlockDeleted',
+      'access.interlockDoorAdded',
+      'access.interlockDoorRemoved',
+      'access.interlockNeedName',
+      'access.interlockNeedGroup',
+      'access.interlockFailed',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
