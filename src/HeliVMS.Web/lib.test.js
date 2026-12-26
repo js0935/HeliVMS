@@ -471,6 +471,7 @@ describe('login gating', () => {
       accessRetentionDays: 365,
       accessHeartbeatMissed: 3,
       accessCardExpiryDays: 7,
+      accessDeniedNotify: false,
     });
     expect(configCard({ AuthEnabled: 1, LockoutThreshold: '4', LockoutMinutes: 15 })).toEqual({
       authEnabled: true,
@@ -483,6 +484,7 @@ describe('login gating', () => {
       accessRetentionDays: 365,
       accessHeartbeatMissed: 3,
       accessCardExpiryDays: 7,
+      accessDeniedNotify: false,
     });
     expect(configCard(null)).toEqual({
       authEnabled: false,
@@ -495,10 +497,11 @@ describe('login gating', () => {
       accessRetentionDays: 365,
       accessHeartbeatMissed: 3,
       accessCardExpiryDays: 7,
+      accessDeniedNotify: false,
     });
     expect(
-      configCard({ recordingRetentionDays: 90, recordingWatermarkGb: '12.5', auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14 }),
-    ).toMatchObject({ recordingRetentionDays: 90, recordingWatermarkGb: 12.5, auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14 });
+      configCard({ recordingRetentionDays: 90, recordingWatermarkGb: '12.5', auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14, accessDeniedNotify: true }),
+    ).toMatchObject({ recordingRetentionDays: 90, recordingWatermarkGb: 12.5, auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14, accessDeniedNotify: true });
   });
 
   it('maps smartwall tiles to classes and labels', () => {

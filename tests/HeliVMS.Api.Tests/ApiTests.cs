@@ -2211,6 +2211,58 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DeniedNotify_SettingAndIngest()
+    {
+        using var client = Client();
+        var alarmEvents = Service<AlarmEventRepository>();
+        var started = DateTime.UtcNow.AddSeconds(-1);
+        // 只認自己用的門（doorId=777）：其他測試類別可能同時匯入門禁事件。
+        List<AlarmEventRecord> Mine() => alarmEvents
+            .ListByRange(null, started, DateTime.UtcNow.AddSeconds(2))
+            .Where(e => e.EventType == "access_denied" && e.Detail!.Contains("doorId=777"))
+            .ToList();
+        try
+        {
+            // 預設關閉。
+            Assert.False((await ReadAsync<ConfigBody2>(await client.GetAsync("/api/config"))).AccessDeniedNotify);
+
+            // 開啟後，新插入的被拒事件 → 寫 access_denied 事件。
+            var put = await client.PutAsJsonAsync("/api/config", new { accessDeniedNotify = true });
+            Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+            Assert.True((await ReadAsync<ConfigBody2>(await client.GetAsync("/api/config"))).AccessDeniedNotify);
+
+            var now = DateTime.UtcNow;
+            var denied = new ApiEndpoints.DoorEventRequest(1, 777, "CARD-DENY-1", "In", false, "unknown-card", now);
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/door/events", denied)).StatusCode);
+            var evt = Assert.Single(Mine());
+            Assert.Contains("kind=denied", evt.Detail);
+            Assert.Contains("cardId=CARD-DENY-1", evt.Detail);
+            Assert.Contains("direction=In", evt.Detail);
+            Assert.Contains("reason=unknown-card", evt.Detail);
+
+            // 同一卡同一門在節流窗內（不同方向 → 不是 door_events 去重）不再寫事件。
+            var second = new ApiEndpoints.DoorEventRequest(1, 777, "CARD-DENY-1", "Out", false, "unknown-card", now.AddSeconds(1));
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/door/events", second)).StatusCode);
+            Assert.Single(Mine());
+
+            // 放行事件不寫 access_denied。
+            var granted = new ApiEndpoints.DoorEventRequest(1, 777, "CARD-OK-1", "In", true, "ok", now);
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/door/events", granted)).StatusCode);
+            Assert.Single(Mine());
+
+            // 關閉後新的被拒事件不再寫。
+            await client.PutAsJsonAsync("/api/config", new { accessDeniedNotify = false });
+            var offDenied = new ApiEndpoints.DoorEventRequest(1, 777, "CARD-DENY-2", "In", false, "unknown-card", now.AddSeconds(2));
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/door/events", offDenied)).StatusCode);
+            Assert.Single(Mine());
+        }
+        finally
+        {
+            await client.PutAsJsonAsync("/api/config", new { accessDeniedNotify = false });
+        }
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();
@@ -2923,7 +2975,7 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
 
     private sealed record UsageBody(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
-    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7);
+    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7, bool AccessDeniedNotify = false);
 
     [Fact]
     public async Task Evidence_PackagesVerifiesAndLists()

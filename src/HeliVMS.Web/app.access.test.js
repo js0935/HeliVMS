@@ -680,6 +680,15 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('toggles denied card swipe notifications in settings', () => {
+    expect(indexSource).toMatch(/type="checkbox" id="set-access-denied-notify"/);
+    expect(appSource).toMatch(/\$\('set-access-denied-notify'\)\.checked = !!card\.accessDeniedNotify/);
+    expect(appSource).toMatch(/accessDeniedNotify: \$\('set-access-denied-notify'\)\.checked/);
+    expect(libSource).toMatch(/accessDeniedNotify: Boolean\(r\.accessDeniedNotify/);
+    const matches = i18nSource.split(`'setting.accessDeniedNotify':`).length - 1;
+    expect(matches).toBe(2);
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
