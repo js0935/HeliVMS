@@ -4138,3 +4138,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 並行執行時每筆結果都收得到（60 筆、並行 8） | `EdgeBackfillTests.Executor_並行執行時每筆結果都收得到` |
 
 突變驗證：`AlertBroadcastHub` 改回 `CreateUnbounded` → `停住不讀的訂閱者不會讓通道無界成長` 紅（已還原）。`DetectionWriter` 的遞迴版本會讓 2 萬層遞迴直接打死測試行程（StackOverflow 不可攔截），因此未跑該突變，改以「2 萬筆 batchSize 1 一次刷空」的行為測試把關。`EdgeBackfill` 的資料競爭在 60 筆規模不一定重現（連跑 3 次都綠），該測試是回歸守衛、非必現重現器。`HeliVMS.Storage.Tests` 相關 20/20、`AlertBroadcastHubTests` 7/7；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,183。
+
+## 137. 並行路徑審查（WebApi／Alarms／App 背景工作，2026-12-26）
+
+### 137.1 事實（審查範圍與結論）
+
+延續 §135／§136，掃 `HeliVMS.WebApi`、`HeliVMS.Alarms`、`HeliVMS.App/Services` 的計時器／背景工作／號誌／共享集合：
+
+| 位置 | 發現 | 判定 |
+|---|---|---|
+| `WebApi.ApiKeyAuthMiddleware._failures` | 以來源 IP 為 key 的 `ConcurrentDictionary<string, FailureBucket>` **只進不出**：過期桶只在讀取時被忽略（`StartedUtc + FailureWindow <= now` → 當作新桶），從來沒被移除。分散來源的失敗請求（或 NAT 後大量用戶）會讓它無界成長——而且是外部可觸發的 | **真 bug（無界成長，外部可觸發）→ 已修** |
+| `Alarms.NotificationService._queue` | `ConcurrentQueue` **無上限**：通道全掛（SMTP 卡住、webhook 超時）而警報一直進來時會無界成長 | **無界佇列 → 已修**：上限 5000、滿了丟最舊並計數 |
+| `WebApi.AccountSessionStore` | 每 64 次簽發掃一次過期、讀取時也順手移除 | 正確 |
+| `Alarms.AiConcurrencyScheduler` | `SemaphoreSlim(max, max)`＋`try/finally Release`（`RunSync`／`TryRun` 都是） | 正確 |
+| `Alarms.EventDoPulser` | 每埠一個 CTS，重觸發先 `Cancel()` 舊的；`finally` 內只在仍是自己的 CTS 時才移除，並 `Dispose()` | 正確 |
+| `Alarms.PongeeDoorMonitor` | `_gate` 在 `finally` `Release`；刻意不 `Dispose` 以免 in-flight 輪詢擲例外（已註明） | 正確 |
+| `App.MaintenanceTaskHost` | `_gate.Wait(0)` 搶不到就跳過本輪＋`finally Release`；`Dispose` 會 `Dispose` 號誌 | 正確 |
+| `App.LiveTalkController` | `_gate`＋`_generation` 世代守衛（舊 session 結束時不會清掉新的）；`StopAsync` 收尾 | 正確 |
+| `App.AudioOutput` | `_gate.WaitAsync()`＋`finally Release`，`_generation` 防舊 pump 回寫 | 正確 |
+| `WebApi.LiveStreamMaintenance` | `PeriodicTimer` ＋ `WaitForNextTickAsync(stoppingToken)`；維護例外被吞並記錄（不讓迴圈死掉） | 正確 |
+| `Alarms.IoRuleHost`／`IoDeviceMonitor`／`CameraDiMonitor`／`App.CameraDiHost`／`IoMonitorHost` | `lock (_gate)` 臨界區都短、無 await 在鎖內 | 正確 |
+
+### 137.2 設計
+
+- `ApiKeyAuthMiddleware`：
+  - 注入可選 `TimeProvider`（預設 `TimeProvider.System`），桶的時間比較改用 `_clock.GetUtcNow()`（讓清理可被測試）；
+  - `RecordFailure` 每 `SweepEveryFailures = 256` 次失敗呼叫 `SweepFailures()`：移除 `StartedUtc + FailureWindow <= now` 的桶；移除後仍超過 `MaxFailureBuckets = 4096` 就整批 `Clear()`（限流狀態是輔助，記憶體有界更重要）；
+  - `internal int TrackedFailureBuckets` 與 `internal void SweepFailures()` 供測試（`InternalsVisibleTo` 已存在）。
+- `NotificationService`：`MaxQueueLength = 5000`；`Enqueue` 之後 `while (_queue.Count > MaxQueueLength && TryDequeue) Interlocked.Increment(ref _dropped)`，新增 `DroppedCount`。
+
+### 137.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 失敗桶在時窗過後會被清掉（不會只進不出） | `ApiKeyPolicyTests.失敗計數桶在時窗過後會被清掉` |
+| 分散來源過多時桶數不超過硬上限 4096 | `ApiKeyPolicyTests.失敗來源過多時桶數有硬上限` |
+| 通知佇列上限 5000、滿了丟最舊並計數 | `NotificationTests.Service_佇列滿了丟最舊的並計數` |
+| 既有：同來源失敗過多回 429、不同來源不受影響 | `ApiKeyPolicyTests.RepeatedFailuresFromOneAddress_AreRateLimited`（既有） |
+
+突變驗證：把清掃門檻改成 `int.MaxValue` → 兩條 ApiKey 測試紅（已還原）；把通知佇列的裁剪條件改成 `int.MaxValue` → `Service_佇列滿了丟最舊的並計數` 紅（已還原）。`ApiKeyPolicyTests` 20/20、`NotificationTests` 45/45；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,186。
