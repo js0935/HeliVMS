@@ -169,6 +169,7 @@ function showTab(name) {
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
     fire(refreshAccessInterlockGroups());
+    fire(refreshAccessEmergencyActive());
     fire(refreshAccessEvents());
     fire(refreshAccessAudit());
     fire(refreshAccessDevices());
@@ -2241,6 +2242,17 @@ function wire() {
     fire(refreshAccessEvents());
   });
   $('access-events-export').addEventListener('click', exportAccessEventsCsv);
+  $('access-emergency-form').addEventListener('submit', triggerAccessEmergency);
+  $('access-emergency-refresh').addEventListener('click', () => {
+    fire(refreshAccessEmergencyActive());
+  });
+  $('access-emergency-release-all').addEventListener('click', () => {
+    fire(releaseAccessEmergency(null));
+  });
+  $('access-emergency-active').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-emergency-release]');
+    if (btn) fire(releaseAccessEmergency(Number(btn.dataset.accessEmergencyRelease)));
+  });
   $('access-interlock-remove-door').addEventListener('click', () => {
     const groupId = Number($('access-interlock-group-select').value);
     const doorId = Number($('access-interlock-door-select').value);
@@ -3413,6 +3425,7 @@ function renderAccessInterlockGroups() {
     })
     .join('');
   fillAccessInterlockSelects();
+  fillAccessEmergencyGroupSelect();
 }
 
 async function refreshAccessInterlockGroups() {
@@ -3497,6 +3510,111 @@ async function addAccessInterlockDoor(event) {
   }
   await refreshAccessInterlockGroups();
   msg.textContent = t('access.interlockDoorAdded');
+}
+
+let accessEmergencyActive = [];
+
+function accessInterlockGroupName(id) {
+  const group = accessInterlockGroups.find((g) => g.id === id);
+  return group ? group.name : `#${id}`;
+}
+
+function fillAccessEmergencyGroupSelect() {
+  const select = $('access-emergency-group');
+  if (!select) {
+    return;
+  }
+  const current = select.value;
+  select.innerHTML = accessInterlockGroups
+    .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
+    .join('');
+  if (current !== '') {
+    select.value = current;
+  }
+}
+
+/** 緊急全開範圍文字（§169）：all＝全部門、group＝互鎖門組。 */
+function accessEmergencyScopeLabel(scope) {
+  return scope === 'group' ? t('access.emergencyScopeGroup') : t('access.emergencyScopeAll');
+}
+
+function renderAccessEmergencyActive() {
+  $('access-emergency-active').querySelector('tbody').innerHTML = accessEmergencyActive
+    .map((r) => {
+      const group = r.groupId == null ? '—' : accessInterlockGroupName(r.groupId);
+      return `<tr><td>${esc(r.id)}</td><td>${esc(accessEmergencyScopeLabel(r.scope))}</td><td>${esc(group)}</td><td>${esc(formatAuditTime(r.triggeredUtc))}</td><td>${esc(r.source)}</td><td><button type="button" data-access-emergency-release="${esc(r.id)}">${tx('access.emergencyRelease')}</button></td></tr>`;
+    })
+    .join('');
+  fillAccessEmergencyGroupSelect();
+}
+
+async function refreshAccessEmergencyActive() {
+  const msg = $('access-emergency-msg');
+  const resp = await apiRaw('/api/access/emergency').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.emergencyFailed', { reason: await failureText(resp) });
+    return;
+  }
+  accessEmergencyActive = await resp.json();
+  renderAccessEmergencyActive();
+  msg.textContent = accessEmergencyActive.length
+    ? t('access.emergencyLoaded', { count: accessEmergencyActive.length })
+    : t('access.emergencyNone');
+}
+
+/** 觸發緊急全開（§169）：scope=all 或 group（需選互鎖門組）；成功顯示開了幾道門。 */
+async function triggerAccessEmergency(event) {
+  event.preventDefault();
+  const msg = $('access-emergency-msg');
+  const scope = $('access-emergency-scope').value === 'group' ? 'group' : 'all';
+  const groupId = scope === 'group' ? Number($('access-emergency-group').value) : null;
+  if (scope === 'group' && !groupId) {
+    msg.textContent = t('access.emergencyNeedGroup');
+    return;
+  }
+  const resp = await apiRaw('/api/access/emergency', {
+    method: 'POST',
+    body: JSON.stringify({ scope, groupId }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.emergencyFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  await refreshAccessEmergencyActive();
+  $('access-emergency-msg').textContent = body?.alreadyActive
+    ? t('access.emergencyAlreadyActive', { id: body.releaseId })
+    : t('access.emergencyDone', { opened: body?.opened ?? 0, doors: body?.doors ?? 0, failed: body?.failed ?? 0 });
+}
+
+/** 解除緊急全開（§169）：releaseId=null 解除全部作用中。 */
+async function releaseAccessEmergency(releaseId) {
+  const msg = $('access-emergency-msg');
+  const resp = await apiRaw('/api/access/emergency/release', {
+    method: 'POST',
+    body: JSON.stringify(releaseId == null ? {} : { releaseId }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.emergencyFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  await refreshAccessEmergencyActive();
+  $('access-emergency-msg').textContent = t('access.emergencyReleased', { count: body?.released ?? 0 });
 }
 
 async function removeAccessInterlockDoor(groupId, doorId) {

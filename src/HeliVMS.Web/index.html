@@ -435,6 +435,27 @@
         <span id="access-interlock-door-msg" class="muted" aria-live="polite"></span>
       </form>
 
+      <h2 data-i18n="access.emergencyTitle">緊急全開</h2>
+      <form id="access-emergency-form" class="row-form">
+        <label class="field"><span data-i18n="access.emergencyScope">範圍</span>
+          <select id="access-emergency-scope" aria-label="Scope" data-i18n-attr="aria-label:access.emergencyScope">
+            <option value="all" data-i18n="access.emergencyScopeAll">全部門</option>
+            <option value="group" data-i18n="access.emergencyScopeGroup">互鎖門組</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.emergencyGroup">互鎖門組</span>
+          <select id="access-emergency-group" aria-label="Interlock group" data-i18n-attr="aria-label:access.emergencyGroup"></select>
+        </label>
+        <button type="submit" data-i18n="access.emergencyTrigger">緊急全開</button>
+        <button type="button" id="access-emergency-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-emergency-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-emergency-active">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.emergencyScope">範圍</th><th scope="col" data-i18n="access.emergencyGroup">互鎖門組</th><th scope="col" data-i18n="access.emergencyTriggered">觸發時間</th><th scope="col" data-i18n="access.emergencySource">來源</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <button type="button" id="access-emergency-release-all" class="btn-quiet" data-i18n="access.emergencyReleaseAll">全部解除</button>
+
       <h2 data-i18n="access.evaluateTitle">模擬判定</h2>
       <form id="access-eval-form" class="row-form">
         <label class="field"><span data-i18n="access.doorId">門 ID</span>
