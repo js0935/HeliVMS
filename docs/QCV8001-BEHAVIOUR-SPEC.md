@@ -5331,3 +5331,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `AccessCardCsv` 的 `dataCount >= MaxRows` 改 `>` → Storage 1 條紅；② 移除 `AccessCardImportRequest.Csv` 的 `ApiTextLimit` 覆寫 → 大 CSV 被預設 1000 字元上限擋下 → Api 1 條紅；③ Web 匯入端點路徑改字 → vitest 1 條紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,709→**1,713**（+4）、`HeliVMS.Api.Tests` 426→**427**（+1）、vitest 479→**480**（+1）；.NET 合計 6,384→**6,389**。
+
+## 172. 刷卡被拒通知（2026-12-27）
+
+### 172.1 事實
+
+- `door_events` 已記錄每次刷卡的放行／拒絕與理由，但被拒絕（`granted=false`）的事件不會進事件中心、也不走通知管道——操作員只能事後查報表，沒有即時告警；同時需要避免同一張卡被連續刷時通知洗版。
+
+### 172.2 設計
+
+- **純函式** `HeliVMS.Storage.AccessDeniedNotifyPolicy`：
+  - 設定鍵 `access.denied_notify`（`1`／`true`／`on`／`yes`＝開，其餘與未設定＝**關**，預設關；每次呼叫重讀設定，改設定立即生效）。
+  - 節流 `DefaultThrottleSeconds = 60`；`ShouldNotify(lastNotifiedUtc, nowUtc, throttle)`：從未通知或時間倒退 → 可通知；距上次未滿節流窗 → 不通知；滿了 → 可通知。
+- **事件與通知**（`HeliVMS.Alarms`）：
+  - `EventTaxonomy.AccessDenied = "access_denied"`；`AccessDeniedAlarm.Build`：明細固定格式 `kind=denied;doorId=N;cardId=…;direction=In|Out;reason=…`、`ChannelId=0`（DB `channel_id` NULL）。
+  - `AccessDeniedNotifier.Notify(DoorEvent)`：放行事件、開關關閉、節流中 → 回 false；否則寫 `alarm_events`（`access_denied`）並呼叫注入的通知委派（`NotificationService.Enqueue`）回 true。節流鍵＝（門 id、卡號），以記憶體字典記上次通知時刻（先記時間，寫入失敗也不重試風暴）。
+- **接線**：
+  - 桌面 `MainWindow`：`PongeeAccessHost.DoorEventInserted` 第二個訂閱把新增事件交給 `_accessDeniedNotifier`（通知委派 `_notify.Enqueue`）；啟動時建立、關機清空。
+  - Web API `HandleDoorIngest`（`POST /api/door/events`）：新插入的拒絕事件交給 DI 的 `AccessDeniedNotifier`（無通知委派，只寫事件中心）。
+- **API**：`/api/config` 的 `ConfigResponse`／`ConfigRequest` 新增 `AccessDeniedNotify`（GET 讀 `AccessDeniedNotifyPolicy.IsEnabled`；PUT `true/false` 寫 `"1"`／`"0"`）。
+- **Web 設定頁**：新增「刷卡被拒通知」勾選 `#set-access-denied-notify`（`configCard` 補 `accessDeniedNotify`、載入帶入、儲存送出）；雙語 1 鍵（`setting.accessDeniedNotify`）。
+
+### 172.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 開關預設關閉、接受 `1/true/on/yes`（不分大小寫與前後空白）、設定倉儲讀寫；節流窗邊界（59 秒不通知、60 秒可通知、從未通知與時間倒退可通知） | `AccessDeniedNotifyPolicyTests`（2 條） |
+| 預設關閉不寫事件不通知；開啟後被拒事件寫 `access_denied`（明細欄位、channel 0）＋通知（帶 Id）、放行事件不處理；同一卡同一門節流窗內不重複、不同卡或門不受影響、窗滿再通知；關閉設定後停止 | `AccessDeniedNotifierTests`（4 條） |
+| `/api/config` `accessDeniedNotify` 預設 false、PUT true 生效；`POST /api/door/events` 被拒事件（新插入）寫 `access_denied`（含 doorId／cardId／direction／reason）；同卡同門窗內（不同方向 → 不是 door_events 去重）不重複；放行事件不寫；關閉後不再寫 | `ApiTests.Access_DeniedNotify_SettingAndIngest` |
+| Web 設定頁有勾選、載入／儲存接線、`configCard` 補值、雙語鍵齊備 | `app.access.test.js`「toggles denied card swipe notifications in settings」、`lib.test.js`「normalizes config cards」 |
+| 桌面刷卡事件仍接到攝影機連動，且同事件再接拒絕通知器 | `AccessCameraLinkContractTests.主視窗把刷卡事件接到攝影機連動`、`MainWindow` 第二個訂閱 |
+
+突變驗證（皆已還原）：① `ShouldNotify` 的 `>=` 改 `>` → Storage 1 條紅；② 通知器拿掉節流判斷 → Alarms 1 條紅；③ `HandleDoorIngest` 的 `inserted && !Granted` 改 `inserted && Granted` → Api 1 條紅；④ Web 儲存改寫死 `accessDeniedNotify: false` → vitest 1 條紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,713→**1,715**（+2）、`HeliVMS.Alarms.Tests` 551→**555**（+4）、`HeliVMS.Api.Tests` 427→**428**（+1）、`HeliVMS.App.Tests` 維持 **1,150**、vitest 480→**481**（+1）；.NET 合計 6,389→**6,396**。
