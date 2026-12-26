@@ -5293,3 +5293,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① 群組刪除的引用檢查 `referencing > 0` 改 `< 0` → Api 1 條紅；② 時段刪除的引用檢查同樣反向 → Api 1 條紅；③ Web 群組刪除端點路徑改字 → vitest 1 條紅。
 
 測試計數：`HeliVMS.Api.Tests` 425→**426**（+1）、vitest 478→**479**（+1）；.NET 合計 6,383→**6,384**。
+
+## 171. 卡號批次匯入／匯出（2026-12-27）
+
+### 171.1 事實
+
+- 卡號名冊只能一筆一筆新增（`POST /api/access/cards`），換場地或大量建卡時沒有批次匯入；也沒有把現有卡號清單匯出成 CSV 的介面。
+- 全域 API 字串長度過濾器（§140 `ApiTextLimitFilter`）對未特別歸類的 string 欄位套用預設上限 1000 字元——批次匯入的 CSV 會超過這個上限，需要顯式覆寫。
+
+### 171.2 設計
+
+- **純函式** `HeliVMS.Storage.AccessCardCsv`：
+  - 格式 `卡號,姓名,有效起,有效迄,啟用`，每行一筆；可含表頭（第一欄為 `卡號`／`cardNo`／`card_no`，不分大小寫）、`#` 註解、空行；欄位可用雙引號包住（內含逗號以 `""` 跳脫）。
+  - 缺欄位用預設值（姓名空、起迄 null、啟用 true）；有效起迄接受 `yyyy-MM-dd` 或一般日期字串（視為 UTC）；啟用：空／`1/true/yes/y/是/啟用`＝啟用、`0/false/no/n/否/停用`＝停用，其餘錯誤。
+  - 逐列驗證並收集錯誤（行號 1 起算＋卡號＋原因）：卡號空白、欄位數超過 5、日期格式錯、迄早於起、啟用值不合法。
+  - 上限 `MaxRows = 1000` 列（超過時 `TooManyRows = true` 並截斷）、`MaxChars = 200_000` 字元（由呼叫端先驗）。
+- **API** `POST /api/access/cards/import`（body `{ csv }`）：
+  - 字元上限：`AccessCardImportRequest.Csv` 標 `[property: ApiTextLimit(AccessCardCsv.MaxChars)]`（新增 `ApiTextLimitAttribute` 讓單一欄位覆寫全域過濾器的預設 1000 字元上限），超過回 400；端點另檢 `csv.Length > MaxChars`（400）與 `TooManyRows`（400「CSV 列數超過上限（最多 1000 列）」）。
+  - 逐列 `AccessCardRepository.Add`：成功列計入 `imported`；`ArgumentException`（欄位長度等）與重複卡號（`SqliteException` → 「卡號已存在」）列進 `errors`；成功與失敗可並存（部分成功）。
+  - `errors` 依行號排序；一律寫稽核 `access.card.import`（`imported=N failed=M`）。
+  - 回應 `AccessCardImportResponse(imported, failed, errors[{ line, cardNo, error }])`。
+- **Web 門禁頁**（卡號編輯表單之後）新增 `#access-cards-bulk`：
+  - 選檔 `#access-cards-import-file`（`accept=".csv,text/csv"`，`file.text()` 帶進文字框並顯示「已載入檔案」）、文字框 `#access-cards-import-csv`、匯入鈕 `#access-cards-import`、匯出鈕 `#access-cards-export`、訊息列 `#access-cards-import-msg`（aria-live）。
+  - 匯入：空白 → 提示；`POST /api/access/cards/import { csv }`；成功顯示「匯入完成：成功 N 筆、失敗 M 筆」＋前 20 筆錯誤（第 N 行（卡號）：原因）＋「另有 K 筆錯誤」，並重整卡號清單；非 2xx 用 `errorLine`、斷線用 `state.disconnected` 包進 `access.importFailed`。
+  - 匯出：目前卡號清單（卡號, 姓名, 有效起, 有效迄, 啟用(1/0), 到期狀態）→ UTF-8 BOM CSV、檔名 `access-cards.csv`；空清單只提示不產檔。
+  - 雙語 13 鍵（Web 目錄只有 `zh-TW`／`en`）：`access.importCsv`／`importCsvLabel`／`importCsvPh`／`importRun`／`exportCards`／`importFileLoaded`／`importEmpty`／`importDone`／`importFailed`／`importErrorLine`／`importMoreErrors`／`exportCardsEmpty`／`exportCardsDone`。
+
+### 171.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 表頭／註解／空行略過、缺欄預設值、引號欄位、英文表頭；逐列錯誤（日期、空白卡號、迄早於起、啟用值、欄位過多）帶行號與原因；空白輸入；超過 1000 列標記截斷 | `AccessCardCsvTests`（4 條） |
+| 匯入：3 成功＋重複卡號／壞日期／壞啟用 3 失敗（errors 行號與原因）、新卡真的寫入（日期／停用／空姓名）、稽核 `access.card.import`；1500 字元以上的正常 CSV 可匯入（不受預設 1000 字元上限影響）；超過字元上限與列數上限 → 400；空 CSV 回 0 | `ApiTests.Access_Cards_ImportCsv` |
+| Web 有選檔／文字框／匯入／匯出／訊息列；`file.text()` 帶入；打 `/api/access/cards/import`；匯出檔名 `access-cards.csv`；錯誤行與「另有」訊息；13 鍵雙語齊備 | `app.access.test.js`「imports and exports cards as CSV」 |
+| 新渲染仍全部經 `esc`／`tx`（且 JS 無硬編中文——訊息分隔改用 ASCII `; `） | `app.security.test.js`、`i18n.test.js`「keeps Chinese out of every shipped module string literal」 |
+
+突變驗證（皆已還原）：① `AccessCardCsv` 的 `dataCount >= MaxRows` 改 `>` → Storage 1 條紅；② 移除 `AccessCardImportRequest.Csv` 的 `ApiTextLimit` 覆寫 → 大 CSV 被預設 1000 字元上限擋下 → Api 1 條紅；③ Web 匯入端點路徑改字 → vitest 1 條紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,709→**1,713**（+4）、`HeliVMS.Api.Tests` 426→**427**（+1）、vitest 479→**480**（+1）；.NET 合計 6,384→**6,389**。
