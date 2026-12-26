@@ -4177,3 +4177,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 既有：同來源失敗過多回 429、不同來源不受影響 | `ApiKeyPolicyTests.RepeatedFailuresFromOneAddress_AreRateLimited`（既有） |
 
 突變驗證：把清掃門檻改成 `int.MaxValue` → 兩條 ApiKey 測試紅（已還原）；把通知佇列的裁剪條件改成 `int.MaxValue` → `Service_佇列滿了丟最舊的並計數` 紅（已還原）。`ApiKeyPolicyTests` 20/20、`NotificationTests` 45/45；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,186。
+
+## 138. `/api/access/*` 端點安全審查（2026-12-26）
+
+### 138.1 事實（逐項結果）
+
+掃 `ApiEndpoints.cs` 的 30 條 `/api/access/*` 端點、`WebRbac.cs`、`HeliVMS.Storage` 的門禁倉儲與 `PongeeDoorCommandService`：
+
+| 面向 | 結果 |
+|---|---|
+| **RBAC** | 11 條 GET（`devices`／`doors`／`cards`／`cards/{id}/doors`／`time-groups`／`timezones`／`holidays`／`stats`／`door-links`）皆唯讀；19 條寫入（POST／PUT／PATCH／DELETE）走 `WebRbac` 的預設拒絕（非 admin 回 403）。`ViewerPostPaths` 只列了 `/api/access/evaluate` 與 `/api/access/decode-preview`——兩者都**不寫任何資料**（模擬判定與解析預覽），沒有把寫入端點誤列進去 |
+| **輸入驗證** | 列舉值（`mode` 只 lock／unlock、`direction` 只 In／Out、`bucket` 只 day／hour、`days_mask` 0–127、分鐘 0–1440）、數字範圍（`port` 1–65535、`pollMs`／`timeoutMs` > 0、`address` 0–99、`top` 0–100）、群組／門／時區存在性（404／400）、`decode-preview` 已有 200 筆／4096 字元上限——都正確。**但所有文字欄位沒有長度上限**（名稱、卡號、控制器位址），一個請求就能把幾 MB 字串塞進 SQLite 與稽核日誌 | **缺長度上限 → 已修** |
+| **SQL** | 門禁相關倉儲（`AccessCardRepository`／`AccessDeviceRepository`／`AccessTimeRepository`／`AccessPermissionRepository`／`AccessDoorLinkRepository`／`AccessStatsRepository`）全部用 `$param` 參數化；唯一的字串內插是 `AccessStatsRepository` 的 `substr(occurred_at_utc, 1, {bucketLength})`，`bucketLength` 是程式內常數（10 或 13），**沒有使用者輸入進 SQL** |
+| **錯誤訊息** | 驗證失敗回自家寫的中文訊息（非堆疊、非 SQL）；`SqliteException` 一律轉成固定的 409 訊息（「這一天已經是假日」／「這組連動已存在」／「這個位址已經有門了」）；404 訊息固定。`POST /access/doors/{id}/open` 的 `Message` 來自 `PongeeDoorCommandService`，失敗時含控制器名稱與例外訊息（可能帶 host:port）——該端點 **admin-only** 且控制器位址本來就由 admin 設定，判定可接受（已註記） |
+| **稽核** | 19 條寫入端點＋`doors/{id}/open` 全部有 `audit.Record`（類別 `access`）；唯讀端點（GET／`evaluate`／`decode-preview`）刻意不寫稽核。無漏寫 |
+
+### 138.2 設計
+
+- 新增 `HeliVMS.Storage.AccessLimits`：`MaxNameLength = 200`、`MaxCardNoLength = 64`、`MaxHostLength = 255`、`CheckLength(value, max, fieldName)`（去空白後超長丟 `ArgumentException`）。
+- 套用點：`AccessCardRepository`（卡號 64、姓名 200）、`AccessDeviceRepository`（控制器名稱 200、位址 255、門名稱 200）、`AccessTimeRepository.RequireName`（時段群組／時區名稱 200）。端點既有的 `catch (ArgumentException)` 會轉成 400。
+
+### 138.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 卡號 64／姓名 200 超過就拒絕，剛好在上限內可過 | `AccessInputLimitsTests.卡號與姓名超過上限會被拒絕` |
+| 控制器名稱 200／位址 255 超過就拒絕 | 同檔 `控制器名稱與位址超過上限會被拒絕` |
+| 門名稱 200 超過就拒絕 | 同檔 `門名稱超過上限會被拒絕` |
+| 時段群組／時區名稱 200 超過就拒絕 | 同檔 `時段群組與時區名稱超過上限會被拒絕` |
+| 7 條建立端點（cards／devices／time-groups／timezones／doors）超長字串回 400 | `ApiTests.Access_TextInputs_OverLimitReturn400` |
+
+突變驗證：把 `AccessTimeRepository.RequireName` 的長度檢查拿掉 → `時段群組與時區名稱超過上限會被拒絕` 紅（已還原）。`HeliVMS.Api.Tests` 410/410、`HeliVMS.Storage.Tests` 的 `Access*` 52/52；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,191。
