@@ -4406,3 +4406,46 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | `AudioWindow` 的事件只訂一次 | 同檔 `音訊測試視窗的事件只訂閱一次` |
 
 突變驗證：把 `EventInserted +=` 加回 `OnFeedClicked` → 最後一條紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1142/1142；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,203。
+
+## 145. SQLite 查詢效能審查（schema v64，2026-12-26）
+
+### 145.1 事實（EXPLAIN QUERY PLAN 結果）
+
+對 `SqliteStore.Initialize()` 建出的空庫跑 18 條熱門查詢的 `EXPLAIN QUERY PLAN`（門禁事件／POS／警報／稽核日誌／錄影段／偵測／登入工作階段等），**7 條是全表掃描或缺索引**：
+
+| 查詢 | 修正前計畫 | 修正後 |
+|---|---|---|
+| `door_events` 依時間窗＋排序（`GET /api/door/events` 無 device/door 條件時） | `SCAN door_events` ＋ TEMP B-TREE | `SEARCH door_events USING INDEX idx_door_events_time` |
+| `door_events` 日統計（`/api/access/stats`） | `SCAN door_events USING COVERING INDEX idx_door_events_door_time` | `SEARCH … USING COVERING INDEX idx_door_events_time` |
+| `pos_events` 依時間窗 | `SCAN pos_events` ＋ TEMP B-TREE | `SEARCH pos_events USING INDEX idx_pos_events_time` |
+| `pos_events` 依收銀機 | `SCAN pos_events` | `SEARCH … USING COVERING INDEX idx_pos_events_register_time` |
+| `alarm_events` 未確認計數（主視窗每 15 秒輪詢、`/api/alarm-board/summary`） | `SCAN alarm_events` | `SEARCH … USING COVERING INDEX idx_alarm_events_unack`（部分索引） |
+| `audit_log` 依類別（`/api/audit`、稽核視窗） | `SEARCH … USING INDEX idx_audit_log_time` 後逐列篩類別 | `SEARCH … USING INDEX idx_audit_log_category_time` |
+| `audit_log` 依目標 | `SCAN audit_log USING INDEX idx_audit_log_time`（整條索引掃） | `SEARCH … USING COVERING INDEX idx_audit_log_target_time` |
+
+已走索引、未改的：`alarm_events` 依時間（`idx_event_time`）、`segments` 依頻道＋時間（`idx_seg_channel_time`）、`detections` 依時間（`idx_detections_time`）、`event_dispositions`（rowid）、`notification_log` 依 `ts`（covering index scan，`ORDER BY ts DESC LIMIT` 的正確計畫）、`login_sessions` 過期（`idx_login_sessions_expiry`）、`share_links` 依 token（唯一索引）。
+
+### 145.2 設計
+
+- **schema v64**：`CurrentSchemaVersion` 63 → 64；新增 `EnsureQueryIndexes()`（與 `EnsureIoAutomationTables`／`EnsureAccessControlTables` 同一個教訓：純加索引也**無條件**補一次，免得版號已最新但索引被重建／還原掉的庫一路全表掃描），同時加 `if (version < 64) EnsureQueryIndexes();` 分支：
+  - `idx_door_events_time ON door_events(occurred_at_utc, id)`
+  - `idx_pos_events_time ON pos_events(occurred_at_utc, id)`
+  - `idx_pos_events_register_time ON pos_events(register_id, occurred_at_utc)`
+  - `idx_alarm_events_unack ON alarm_events(acknowledged) WHERE acknowledged = 0`（部分索引，只索引未確認那幾列）
+  - `idx_audit_log_category_time ON audit_log(category, occurred_at)`
+  - `idx_audit_log_target_time ON audit_log(target_id, occurred_at)`
+- 版本斷言測試更新：`SqliteSchemaMigrationTests.CurrentVersion` 63→64、`AuditLogRepositoryTests`／`RuleRepositoryTests`／`SmartwallLayoutTests` 的 `SchemaVersion_IsV63` → `SchemaVersion_IsV64`（值 64）。
+- 新增 `tests/HeliVMS.Storage.Tests/QueryPlanTests.cs`（9 條）：
+  - `熱門查詢走索引而不是全表掃描`（8 條 theory，逐條 SQL 取自各倉儲）：對 `EXPLAIN QUERY PLAN` 的每行檢查，不得以 `SCAN door_events`／`SCAN pos_events`／`SCAN alarm_events`／`SCAN audit_log` 開頭；
+  - `查詢用的索引都存在`：`sqlite_master` 裡六個新索引名都在。
+
+### 145.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 8 條熱門查詢都走索引（不得退化成全表掃描） | `QueryPlanTests.熱門查詢走索引而不是全表掃描`（theory ×8） |
+| 六個新索引存在於 schema | `QueryPlanTests.查詢用的索引都存在` |
+| schema 版本為 64 | `SqliteSchemaMigrationTests`、三個 `SchemaVersion_IsV64` |
+| 既有查詢結果不變（只加索引、不動 SQL） | `HeliVMS.Storage.Tests` 1639/1639、`HeliVMS.Api.Tests` 414/414 |
+
+突變驗證：拿掉 `idx_door_events_time` 的建立 → `查詢用的索引都存在` 與 `door_events_by_time`／`door_events_stats_day` 兩條 theory 紅（已還原）。`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,212。
