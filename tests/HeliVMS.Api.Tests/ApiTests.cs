@@ -1370,6 +1370,52 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_TextInputs_OverLimitReturn400()
+    {
+        using var client = Client();
+        var tooLong = new string('a', 201);
+
+        var card = await client.PostAsJsonAsync(
+            "/api/access/cards",
+            new ApiEndpoints.AccessCardRequest(new string('9', 65)));
+        Assert.Equal(HttpStatusCode.BadRequest, card.StatusCode);
+
+        var cardName = await client.PostAsJsonAsync(
+            "/api/access/cards",
+            new ApiEndpoints.AccessCardRequest("00012345", tooLong));
+        Assert.Equal(HttpStatusCode.BadRequest, cardName.StatusCode);
+
+        var device = await client.PostAsJsonAsync(
+            "/api/access/devices",
+            new ApiEndpoints.AccessDeviceRequest(tooLong, "192.168.1.90"));
+        Assert.Equal(HttpStatusCode.BadRequest, device.StatusCode);
+
+        var host = await client.PostAsJsonAsync(
+            "/api/access/devices",
+            new ApiEndpoints.AccessDeviceRequest("控制器", new string('h', 256)));
+        Assert.Equal(HttpStatusCode.BadRequest, host.StatusCode);
+
+        var group = await client.PostAsJsonAsync(
+            "/api/access/time-groups",
+            new ApiEndpoints.AccessNameRequest(tooLong));
+        Assert.Equal(HttpStatusCode.BadRequest, group.StatusCode);
+
+        var zone = await client.PostAsJsonAsync(
+            "/api/access/timezones",
+            new ApiEndpoints.AccessNameRequest(tooLong));
+        Assert.Equal(HttpStatusCode.BadRequest, zone.StatusCode);
+
+        var deviceCreated = await client.PostAsJsonAsync(
+            "/api/access/devices",
+            new ApiEndpoints.AccessDeviceRequest("控制器", "192.168.1.91"));
+        var deviceId = (await deviceCreated.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+        var door = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(deviceId, 1, tooLong));
+        Assert.Equal(HttpStatusCode.BadRequest, door.StatusCode);
+    }
+
+    [Fact]
     public async Task Audit_List_FiltersByCategory()
     {
         var audit = Service<AuditLogRepository>();
