@@ -17,6 +17,9 @@ public sealed record PongeeDoorTarget(
 /// <summary>開門命令要用的控制器端點（§85）。</summary>
 public sealed record PongeeDeviceEndpoint(long Id, string Name, bool Enabled, string Host, int Port, int TimeoutMs);
 
+/// <summary>互鎖阻擋（§160）：同組的門仍開著時，開門前就被擋下（不送封包）。</summary>
+public sealed record PongeeInterlockBlock(long BlockingDoorId, string BlockingDoorName, int RemainingSeconds);
+
 /// <summary>開門結果（§85）：只有 <see cref="Opened"/> 代表控制器回了 <c>T&lt;06&gt;00</c>。</summary>
 public enum PongeeDoorOpenOutcome
 {
@@ -28,6 +31,9 @@ public enum PongeeDoorOpenOutcome
     Timeout,
     Offline,
     Rejected,
+
+    /// <summary>互鎖拒絕（§160）：同組的其他門仍開著，這次開門沒有送出。</summary>
+    InterlockBlocked,
 }
 
 /// <summary>
@@ -51,15 +57,30 @@ public sealed class PongeeDoorCommandService
     private readonly Func<long, PongeeDoorTarget?> _findDoor;
     private readonly Func<long, PongeeDeviceEndpoint?> _findDevice;
     private readonly Func<string, int, IPongeeTransport> _transportFactory;
+    private readonly Func<long, PongeeInterlockBlock?>? _interlockCheck;
+    private readonly Action<long, DateTime, int>? _onOpened;
+    private readonly Func<DateTime> _clock;
 
+    /// <param name="findDoor">依門 id 查門資訊。</param>
+    /// <param name="findDevice">依控制器 id 查端點。</param>
+    /// <param name="transportFactory">建立控制器傳輸。</param>
+    /// <param name="interlockCheck">互鎖檢查（§160）：回阻擋資訊就拒絕開門、不送封包；null＝不檢查。</param>
+    /// <param name="onOpened">開門成功（控制器回 <c>T&lt;06&gt;00</c>）後記錄開門狀態（doorId、時刻、開門秒數）。</param>
+    /// <param name="clock">目前 UTC 時間（測試可注入）。</param>
     public PongeeDoorCommandService(
         Func<long, PongeeDoorTarget?> findDoor,
         Func<long, PongeeDeviceEndpoint?> findDevice,
-        Func<string, int, IPongeeTransport> transportFactory)
+        Func<string, int, IPongeeTransport> transportFactory,
+        Func<long, PongeeInterlockBlock?>? interlockCheck = null,
+        Action<long, DateTime, int>? onOpened = null,
+        Func<DateTime>? clock = null)
     {
         _findDoor = findDoor;
         _findDevice = findDevice;
         _transportFactory = transportFactory;
+        _interlockCheck = interlockCheck;
+        _onOpened = onOpened;
+        _clock = clock ?? (static () => DateTime.UtcNow);
     }
 
     /// <inheritdoc cref="OpenDoorAsync"/>
@@ -93,6 +114,15 @@ public sealed class PongeeDoorCommandService
             return new PongeeDoorOpenResult(PongeeDoorOpenOutcome.DeviceDisabled, $"控制器「{device.Name}」已停用。", door.OpenSeconds);
         }
 
+        // 多門互鎖（§160，fail-closed）：同組其他門仍開著就不送 <06>DOaa。
+        if (_interlockCheck?.Invoke(doorId) is { } block)
+        {
+            return new PongeeDoorOpenResult(
+                PongeeDoorOpenOutcome.InterlockBlocked,
+                $"互鎖拒絕：同組的門「{block.BlockingDoorName}」仍開著（剩餘 {block.RemainingSeconds} 秒）。",
+                door.OpenSeconds);
+        }
+
         var timeout = TimeSpan.FromMilliseconds(Math.Max(1, device.TimeoutMs));
         using var transport = _transportFactory(device.Host, device.Port);
         try
@@ -108,6 +138,8 @@ public sealed class PongeeDoorCommandService
 
             if (response.Kind == PongeeResponseKind.Ack)
             {
+                // §160：成功開門才記錄開門狀態（互鎖靠這筆判斷其他門是否仍開著）。
+                _onOpened?.Invoke(doorId, _clock(), door.OpenSeconds);
                 return new PongeeDoorOpenResult(PongeeDoorOpenOutcome.Opened, "已送出開門命令。", door.OpenSeconds);
             }
 
