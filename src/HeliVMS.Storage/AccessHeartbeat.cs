@@ -50,6 +50,37 @@ public static class AccessHeartbeatPolicy
     /// <summary>連續失敗幾次判離線（預設 3 次；單次逾時可能只是線路抖動）。</summary>
     public const int DefaultMissedThreshold = 3;
 
+    /// <summary>心跳失聯門檻設定鍵（§158）：連續失敗幾次判離線，1–20；未設定或無法解析時用預設 3。</summary>
+    public const string MissedSettingKey = "access.heartbeat_missed";
+
+    /// <summary>門檻下限（§158）。</summary>
+    public const int MinMissedThreshold = 1;
+
+    /// <summary>門檻上限（§158）。</summary>
+    public const int MaxMissedThreshold = 20;
+
+    /// <summary>解析設定字串（§158）：無法解析回預設 3；可解析但超界夾到 1–20（與分段秒數同一套口徑）。</summary>
+    public static int ParseMissedThreshold(string? raw)
+    {
+        if (!int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value))
+        {
+            return DefaultMissedThreshold;
+        }
+
+        return Math.Clamp(value, MinMissedThreshold, MaxMissedThreshold);
+    }
+
+    /// <summary>設定值是否在合法範圍（1–20）；供設定中心與 API 區分「合法套用」與「退件提示」。</summary>
+    public static bool IsValidMissedThreshold(int value)
+        => value >= MinMissedThreshold && value <= MaxMissedThreshold;
+
+    /// <summary>從共用設定讀取心跳失聯門檻（§158）；未設定或無法解析回預設 3。</summary>
+    public static int ReadMissedThreshold(SqliteStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return ParseMissedThreshold(new SettingsRepository(store).Get(MissedSettingKey));
+    }
+
     /// <summary>錯誤訊息最長保留字元數；心跳列會被每次輪詢覆寫，錯誤字串不該無限長大。</summary>
     public const int MaxErrorLength = 200;
 
