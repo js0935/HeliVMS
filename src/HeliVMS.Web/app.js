@@ -2888,6 +2888,15 @@ function fillAccessDoorSelects() {
       .join('');
     select.value = current == null ? '' : String(current);
   }
+
+  // 門→攝影機頻道綁定（§157）：刷卡事件連動該頻道的事件錄影、截圖與回放書籤。
+  const camera = $('access-door-camera');
+  if (camera) {
+    camera.innerHTML = `<option value="">${esc(t('access.cameraNone'))}</option>` + localChannels
+      .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
+      .join('');
+    camera.value = door?.cameraChannelId == null ? '' : String(door.cameraChannelId);
+  }
 }
 
 function renderAccessDoors() {
@@ -2970,6 +2979,7 @@ async function saveAccessDoorSettings(event) {
   }
   const timeGroup = $('access-door-timegroup').value;
   const freeGroup = $('access-door-freegroup').value;
+  const camera = $('access-door-camera')?.value ?? '';
   const body = {
     name,
     defaultDirection: $('access-door-edit-direction').value,
@@ -2980,6 +2990,7 @@ async function saveAccessDoorSettings(event) {
     compareValidity: $('access-door-compare-validity').checked,
     timeGroupId: timeGroup === '' ? null : Number(timeGroup),
     freeAccessGroupId: freeGroup === '' ? null : Number(freeGroup),
+    cameraChannelId: camera === '' ? null : Number(camera),
   };
   const resp = await apiRaw(`/api/access/doors/${accessDoorId}`, {
     method: 'PATCH',
