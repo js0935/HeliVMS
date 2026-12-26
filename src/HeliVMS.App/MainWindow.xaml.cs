@@ -2066,6 +2066,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
                 // 又不掛背景保留服務（見 WebHost），所以桌面部署下它們只會一直長大。
                 var alarmDays = (int)settings.GetDoubleOrDefault(MetadataRetentionPruner.AlarmDaysKey, MetadataRetentionPruner.DefaultDays);
                 var auditDays = (int)settings.GetDoubleOrDefault(MetadataRetentionPruner.AuditDaysKey, MetadataRetentionPruner.DefaultDays);
+                var accessDays = (int)settings.GetDoubleOrDefault(MetadataRetentionPruner.DoorEventDaysKey, MetadataRetentionPruner.DefaultAccessDays);
                 // 換到執行緒池：這一圈會走檔案 I/O，還會對「救回的暫存段」算 SHA-256
                 //（一段 60 秒的錄影是幾十 MB）。在 UI 執行緒上做的話，開程式時畫面會凍住
                 // 好幾秒，而操作員正好在這時候要把畫面拖上監看牆。
@@ -2079,7 +2080,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
                     auditDays,
                     DateTime.UtcNow,
                     _segRepo,
-                    HourlyMergePolicy.Read(_store!)));
+                    HourlyMergePolicy.Read(_store!),
+                    accessDays: accessDays));
 
                 var hintParts = new List<string>();
                 if (sweep.RecoveredTmp > 0)

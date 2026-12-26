@@ -19,13 +19,15 @@ public readonly record struct RetentionSweepResult(
     IReadOnlyList<HourlyMergeFailure>? MergeFailures = null,
     int PressureDeletedSegments = 0,
     long PressureFreedBytes = 0,
-    bool PressureStillCritical = false)
+    bool PressureStillCritical = false,
+    long DoorEventPurged = 0,
+    long HeartbeatPurged = 0)
 {
     /// <summary>本輪是否有任何東西被移除（供呼叫端決定要不要提示使用者）。</summary>
     public bool AnythingRemoved =>
         DeletedSegments > 0 || PurgedTmp > 0 || SnapshotDeletedFiles > 0 ||
         AlarmPurged > 0 || AudioPurged > 0 || AuditPurged > 0 || MergedDeletedFiles > 0 ||
-        PressureDeletedSegments > 0;
+        PressureDeletedSegments > 0 || DoorEventPurged > 0 || HeartbeatPurged > 0;
 
     /// <summary>本輪救回幾段「中斷收尾」的錄影（見 <see cref="TemporarySegmentRecovery"/>）。</summary>
     public int RecoveredTmp => Recovery.Recovered;
@@ -83,6 +85,7 @@ public static class RetentionCoordinator
         var snapshotDays = (int)settings.GetDoubleOrDefault(SnapshotDaysKey, DefaultSnapshotDays);
         var alarmDays = (int)settings.GetDoubleOrDefault(MetadataRetentionPruner.AlarmDaysKey, MetadataRetentionPruner.DefaultDays);
         var auditDays = (int)settings.GetDoubleOrDefault(MetadataRetentionPruner.AuditDaysKey, MetadataRetentionPruner.DefaultDays);
+        var accessDays = (int)settings.GetDoubleOrDefault(MetadataRetentionPruner.DoorEventDaysKey, MetadataRetentionPruner.DefaultAccessDays);
 
         return Run(
             store,
@@ -95,7 +98,8 @@ public static class RetentionCoordinator
             nowUtc,
             segments,
             hourlyMergeEnabled: HourlyMergePolicy.Read(store),
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            accessDays: accessDays);
     }
 
     /// <summary>
@@ -125,7 +129,8 @@ public static class RetentionCoordinator
         HourlySegmentMerger.IRemuxer? mergeRemuxer = null,
         Func<string, (long TotalBytes, long FreeBytes)>? driveUsageFor = null,
         string? mergeLogPath = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int accessDays = 0)
     {
         // 先救援、再清理。順序是契約的一部分：PurgeStaleTmp 會把超過十分鐘的 .tmp 直接刪掉，
         // 先清再救等於每次關程式前的錄影都被判死；反過來先救，救回的段已經改名成正式檔，
@@ -136,7 +141,7 @@ public static class RetentionCoordinator
         var snap = snapshotDays > 0
             ? service.PurgeSnapshots(snapshotsRoot, nowUtc.AddDays(-snapshotDays))
             : new SnapshotReport(0, 0);
-        var meta = MetadataRetentionPruner.Prune(store, nowUtc, alarmDays, auditDays);
+        var meta = MetadataRetentionPruner.Prune(store, nowUtc, alarmDays, auditDays, accessDays);
 
         // 壓力汰除（磁碟滿策略第四步）：配額管「總量」，這一步管「空間」——磁碟真的滿了
         // 就淘汰最舊的錄影騰出空間，而不是停在「不刪舊檔、也不開新錄」。
@@ -186,6 +191,8 @@ public static class RetentionCoordinator
             merge.Failures,
             pressure.DeletedSegments,
             pressure.FreedBytes,
-            pressure.StillCritical);
+            pressure.StillCritical,
+            meta.DoorEventPurged,
+            meta.HeartbeatPurged);
     }
 }

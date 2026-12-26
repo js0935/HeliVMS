@@ -229,9 +229,9 @@ public static class ApiEndpoints
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
     public sealed record AccountListItem(int Id, string Username, string Role, string? DisplayName, bool Enabled, bool Locked);
-    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365);
-    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null);
-    public sealed record UsageResponse(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365);
+    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
+    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null);
+    public sealed record UsageResponse(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
 /// <summary>剩餘可錄時間的 API 回應（欄位口徑見 <see cref="RecordingCapacity"/>）。</summary>
 /// <param name="ReserveBytes">保留空間（<c>recording.min_free_bytes</c>）。</param>
@@ -297,7 +297,7 @@ public sealed record RecordingCapacityDrive(
     double BasisMinutes,
     string State,
     double RemainingSeconds);
-    public sealed record RetentionRunResult(int AgePurged, int WatermarkPurged, long BytesFreed, long AlarmPurged, int Skipped = 0, long AuditPurged = 0, long AudioPurged = 0);
+    public sealed record RetentionRunResult(int AgePurged, int WatermarkPurged, long BytesFreed, long AlarmPurged, int Skipped = 0, long AuditPurged = 0, long AudioPurged = 0, long DoorEventPurged = 0, long HeartbeatPurged = 0);
     public sealed record EvidencePackageRequest(string BundleName, IReadOnlyList<string> Files, string? Password);
     public sealed record EvidenceVerifyRequest(string BundlePath, string? Password);
     public sealed record EvidencePackageResult(string BundlePath, string BundleSha256, int Items, string CreatedUtc);
@@ -790,7 +790,8 @@ public sealed record RecordingCapacityDrive(
                 (int)settings.GetDoubleOrDefault(RetentionService.DaysKey, 30),
                 settings.GetDoubleOrDefault(RetentionService.WatermarkGbKey, 0),
                 (int)settings.GetDoubleOrDefault(RetentionService.AlarmDaysKey, 365),
-                (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365))));
+                (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
+                (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays))));
 
         api.MapPut("/config", static (ConfigRequest body, SettingsRepository settings) =>
         {
@@ -859,6 +860,16 @@ public sealed record RecordingCapacityDrive(
                 settings.Set(RetentionService.AuditDaysKey, auditDays.ToString());
             }
 
+            if (body.AccessRetentionDays is int accessDays)
+            {
+                if (accessDays is < 0 or > 36500)
+                {
+                    return Results.BadRequest(new { error = "門禁保留天數須為 0..36500（0＝永久保留）" });
+                }
+
+                settings.Set(RetentionService.AccessDaysKey, accessDays.ToString());
+            }
+
             return Results.Ok(new ConfigResponse(
                 settings.GetOrDefault("auth.enabled", "0") == "1",
                 (int)settings.GetDoubleOrDefault("auth.lockout.threshold", 5),
@@ -866,7 +877,8 @@ public sealed record RecordingCapacityDrive(
                 (int)settings.GetDoubleOrDefault(RetentionService.DaysKey, 30),
                 settings.GetDoubleOrDefault(RetentionService.WatermarkGbKey, 0),
                 (int)settings.GetDoubleOrDefault(RetentionService.AlarmDaysKey, 365),
-                (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365)));
+                (int)settings.GetDoubleOrDefault(RetentionService.AuditDaysKey, 365),
+                (int)settings.GetDoubleOrDefault(RetentionService.AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays)));
         });
 
         api.MapGet("/config/usage", static (RetentionService retention) =>
@@ -879,7 +891,8 @@ public sealed record RecordingCapacityDrive(
                 retention.RetentionDays,
                 retention.WatermarkGb,
                 retention.AlarmRetentionDays,
-                retention.AuditRetentionDays));
+                retention.AuditRetentionDays,
+                retention.AccessRetentionDays));
         });
 
         // 錄影磁碟的健康（S.M.A.R.T.）：與 `GET /recording/capacity`（碟滿了）分開，
@@ -911,7 +924,7 @@ public sealed record RecordingCapacityDrive(
             var result = retention.RunOnce(DateTime.UtcNow);
             return Results.Ok(new RetentionRunResult(
                 result.AgePurged, result.WatermarkPurged, result.BytesFreed, result.AlarmPurged, result.Skipped,
-                result.AuditPurged, result.AudioPurged));
+                result.AuditPurged, result.AudioPurged, result.DoorEventPurged, result.HeartbeatPurged));
         });
 
         // 剩餘可錄時間：與桌面設定中心「儲存」頁同一份實作（RecordingCapacityService），

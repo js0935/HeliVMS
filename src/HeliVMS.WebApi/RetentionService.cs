@@ -14,7 +14,9 @@ public sealed record RetentionRun(
     long AlarmPurged,
     int Skipped,
     long AuditPurged = 0,
-    long AudioPurged = 0);
+    long AudioPurged = 0,
+    long DoorEventPurged = 0,
+    long HeartbeatPurged = 0);
 
 /// <summary>
 /// 錄影保留策略（M132）：保留天數＋浮水印（GB）雙重配額清理。
@@ -33,6 +35,12 @@ public sealed class RetentionService : BackgroundService
     /// 與桌面保留迴圈共用同一把鍵（見 <see cref="MetadataRetentionPruner"/>）。
     /// </summary>
     public const string AuditDaysKey = MetadataRetentionPruner.AuditDaysKey;
+
+    /// <summary>
+    /// 門禁資料（<c>door_events</c> 與過期的 <c>access_heartbeats</c>）保管天數（§156）；預設一年，0＝永久保留。
+    /// 與桌面保留迴圈共用同一把鍵（見 <see cref="MetadataRetentionPruner"/>）。
+    /// </summary>
+    public const string AccessDaysKey = MetadataRetentionPruner.DoorEventDaysKey;
 
     /// <summary>錄影根目錄；未設定時不刪檔，僅清除檔案已不存在之段，避免產生孤兒檔。</summary>
     public const string RecordingsRootKey = RecordingStorage.RootVariable;
@@ -72,6 +80,9 @@ public sealed class RetentionService : BackgroundService
 
     /// <summary>稽核日誌保管天數；0 表示永久保留（預設一年）。</summary>
     public int AuditRetentionDays => (int)_settings.GetDoubleOrDefault(AuditDaysKey, 365);
+
+    /// <summary>門禁資料保管天數（§156）；0 表示永久保留（預設一年）。</summary>
+    public int AccessRetentionDays => (int)_settings.GetDoubleOrDefault(AccessDaysKey, MetadataRetentionPruner.DefaultAccessDays);
 
     public long UsageBytes => _segments.GetTotalUsage();
 
@@ -124,6 +135,7 @@ public sealed class RetentionService : BackgroundService
         var watermark = WatermarkGb;
         var alarmDays = AlarmRetentionDays;
         var auditDays = AuditRetentionDays;
+        var accessDays = AccessRetentionDays;
         int agePurged = 0;
         int wmPurged = 0;
         int skipped = 0;
@@ -131,10 +143,12 @@ public sealed class RetentionService : BackgroundService
 
         // 中繼資料保管期限清理（警報事件／事件錄音／稽核日誌）與桌面端共用同一個入口；
         // 稽核日誌過去只寫不刪、事件錄音又因沒有外鍵而成為孤兒，長期只增不減。
-        var meta = MetadataRetentionPruner.Prune(_store, nowUtc, alarmDays, auditDays);
+        var meta = MetadataRetentionPruner.Prune(_store, nowUtc, alarmDays, auditDays, accessDays);
         var alarmPurged = meta.AlarmPurged;
         var audioPurged = meta.AudioPurged;
         var auditPurged = meta.AuditPurged;
+        var doorEventPurged = meta.DoorEventPurged;
+        var heartbeatPurged = meta.HeartbeatPurged;
 
         var cutoff = nowUtc.AddDays(-days);
 
@@ -226,7 +240,7 @@ public sealed class RetentionService : BackgroundService
             }
         }
 
-        return new RetentionRun(agePurged, wmPurged, freed, alarmPurged, skipped, auditPurged, audioPurged);
+        return new RetentionRun(agePurged, wmPurged, freed, alarmPurged, skipped, auditPurged, audioPurged, doorEventPurged, heartbeatPurged);
     }
 
     private bool IsLocked(SegmentRecord segment)
