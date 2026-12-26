@@ -755,6 +755,36 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('shows the attendance report form and table on the access page', () => {
+    expect(indexSource).toMatch(/id="access-attendance-form"/);
+    expect(indexSource).toMatch(/id="access-attendance-from"/);
+    expect(indexSource).toMatch(/id="access-attendance-to"/);
+    expect(indexSource).toMatch(/id="access-attendance"/);
+    expect(indexSource).toMatch(/id="access-attendance-msg"/);
+    expect(appSource).toContain('async function loadAccessAttendance(event)');
+    expect(appSource).toContain('apiRaw(`/api/access/attendance${query');
+    expect(appSource).toContain("addEventListener('submit', loadAccessAttendance)");
+    expect(appSource).toContain('access.attendanceLoaded');
+    for (const key of [
+      'access.attendanceTitle',
+      'access.attendanceFrom',
+      'access.attendanceTo',
+      'access.attendanceLoad',
+      'access.attendanceFailed',
+      'access.attendanceLoaded',
+      'access.attDate',
+      'access.attFirstIn',
+      'access.attLastOut',
+      'access.attIn',
+      'access.attOut',
+      'access.attDenied',
+      'access.attSpan',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

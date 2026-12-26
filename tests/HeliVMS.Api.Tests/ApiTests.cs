@@ -2361,6 +2361,44 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_AttendanceReport_GroupsByDayAndCard()
+    {
+        var events = Service<DoorEventRepository>();
+        var t0 = new DateTime(2024, 5, 10, 1, 0, 0, DateTimeKind.Utc);
+        events.Insert(1, 1, "ATT-001", "In", true, "ok", t0);
+        events.Insert(1, 1, "ATT-001", "Out", true, "ok", t0.AddHours(4));
+        events.Insert(1, 1, "ATT-001", "In", false, "denied", t0.AddHours(6));
+        events.Insert(1, 1, "ATT-002", "In", true, "ok", t0.AddHours(1));
+        using var client = Client();
+
+        var resp = await client.GetAsync(
+            "/api/access/attendance?from=2024-05-10T00:00:00Z&to=2024-05-11T00:00:00Z&utcOffsetMinutes=0");
+        Assert.Equal(System.Net.HttpStatusCode.OK, resp.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessAttendanceResponse>(resp);
+        Assert.True(body.DeniedTotal >= 1);
+        var a1 = body.Days.Single(d => d.CardId == "ATT-001");
+        Assert.Equal("2024-05-10", a1.Date);
+        Assert.Equal("2024-05-10T01:00:00.000Z", a1.FirstInUtc);
+        Assert.Equal("2024-05-10T05:00:00.000Z", a1.LastOutUtc);
+        Assert.Equal(1, a1.InCount);
+        Assert.Equal(1, a1.OutCount);
+        Assert.Equal(1, a1.DeniedCount);
+        Assert.Equal(240, a1.SpanMinutes);
+        var a2 = body.Days.Single(d => d.CardId == "ATT-002");
+        Assert.Equal(1, a2.InCount);
+        Assert.Null(a2.LastOutUtc);
+        Assert.Null(a2.SpanMinutes);
+
+        // 區間反了或超過 92 天 → 400。
+        var reversed = await client.GetAsync(
+            "/api/access/attendance?from=2024-05-11T00:00:00Z&to=2024-05-10T00:00:00Z");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, reversed.StatusCode);
+        var tooLong = await client.GetAsync(
+            "/api/access/attendance?from=2024-01-01T00:00:00Z&to=2024-12-31T00:00:00Z");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, tooLong.StatusCode);
+    }
+
+    [Fact]
     public async Task Access_OverviewAndInterlockStatus()
     {
         var devices = Service<AccessDeviceRepository>();
