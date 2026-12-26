@@ -25,7 +25,8 @@ public sealed class UnifiedEventSearch
     public UnifiedEventSearch(SqliteStore store)
     {
         _store = store;
-        RebuildAll();
+        // §176：FTS 索引由觸發器（ai/ad/au）即時維護，建構子不再全量重建
+        // （大 DB 開啟檢索視窗原本會重建四張 FTS 表）；需要時仍可呼叫 RebuildAll。
     }
 
     public void RebuildAll()

@@ -27,7 +27,29 @@ public sealed class AccessTimeRepository
 {
     private readonly SqliteStore _store;
 
+    /// <summary>時段查詢快取的有效秒數（§176）：設定很少變動，短 TTL 換掉每次判定都查 DB。</summary>
+    private const int WindowsCacheTtlSeconds = 2;
+
+    private readonly object _windowsGate = new();
+    private readonly Dictionary<long, (IReadOnlyList<AccessTimeWindow> Windows, DateTime CachedUtc)> _windowsCache = [];
+
     public AccessTimeRepository(SqliteStore store) => _store = store;
+
+    /// <summary>清掉時段快取（<paramref name="groupId"/> 有給只清該群組，沒給全清）。</summary>
+    private void InvalidateWindowsCache(long? groupId = null)
+    {
+        lock (_windowsGate)
+        {
+            if (groupId is { } g)
+            {
+                _windowsCache.Remove(g);
+            }
+            else
+            {
+                _windowsCache.Clear();
+            }
+        }
+    }
 
     public long AddTimezone(string name)
     {
@@ -38,8 +60,11 @@ public sealed class AccessTimeRepository
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
     }
 
-    public void DeleteTimezone(long id) =>
+    public void DeleteTimezone(long id)
+    {
         _store.Execute("DELETE FROM access_timezones WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+        InvalidateWindowsCache();
+    }
 
     /// <summary>引用這個時區的時段群組數（§170：刪除時區前的引用檢查）。</summary>
     public int CountGroupsUsingTimezone(long timezoneId) =>
@@ -81,6 +106,7 @@ public sealed class AccessTimeRepository
         }
 
         _store.Execute("DELETE FROM access_timezone_segments WHERE timezone_id = $z;", cmd => cmd.Parameters.AddWithValue("$z", timezoneId));
+        InvalidateWindowsCache();
         for (var i = 0; i < windows.Count; i++)
         {
             var w = windows[i];
@@ -128,8 +154,11 @@ public sealed class AccessTimeRepository
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
     }
 
-    public void DeleteGroup(long id) =>
+    public void DeleteGroup(long id)
+    {
         _store.Execute("DELETE FROM access_time_groups WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
+        InvalidateWindowsCache(id);
+    }
 
     public IReadOnlyList<AccessTimeGroup> ListGroups() =>
         _store.Query(
@@ -161,7 +190,8 @@ public sealed class AccessTimeRepository
             },
             cmd => cmd.Parameters.AddWithValue("$g", groupId));
 
-    public void AddZoneToGroup(long groupId, long timezoneId) =>
+    public void AddZoneToGroup(long groupId, long timezoneId)
+    {
         _store.Execute(
             "INSERT OR IGNORE INTO access_time_group_zones (group_id, timezone_id) VALUES ($g, $z);",
             cmd =>
@@ -169,8 +199,11 @@ public sealed class AccessTimeRepository
                 cmd.Parameters.AddWithValue("$g", groupId);
                 cmd.Parameters.AddWithValue("$z", timezoneId);
             });
+        InvalidateWindowsCache(groupId);
+    }
 
-    public void RemoveZoneFromGroup(long groupId, long timezoneId) =>
+    public void RemoveZoneFromGroup(long groupId, long timezoneId)
+    {
         _store.Execute(
             "DELETE FROM access_time_group_zones WHERE group_id = $g AND timezone_id = $z;",
             cmd =>
@@ -178,10 +211,24 @@ public sealed class AccessTimeRepository
                 cmd.Parameters.AddWithValue("$g", groupId);
                 cmd.Parameters.AddWithValue("$z", timezoneId);
             });
+        InvalidateWindowsCache(groupId);
+    }
 
     /// <summary>把群組內所有時區的時段攤平成一串，供 <c>AccessDecision</c> 判定。</summary>
-    public IReadOnlyList<AccessTimeWindow> ListWindowsForGroup(long groupId) =>
-        _store.Query(
+    /// <remarks>§176：短 TTL（<see cref="WindowsCacheTtlSeconds"/> 秒）快取；本行程的寫入會立即失效。</remarks>
+    public IReadOnlyList<AccessTimeWindow> ListWindowsForGroup(long groupId)
+    {
+        var now = DateTime.UtcNow;
+        lock (_windowsGate)
+        {
+            if (_windowsCache.TryGetValue(groupId, out var cached)
+                && (now - cached.CachedUtc).TotalSeconds < WindowsCacheTtlSeconds)
+            {
+                return cached.Windows;
+            }
+        }
+
+        var windows = _store.Query(
             """
             SELECT s.days_mask, s.start_minute, s.end_minute
             FROM access_time_group_zones gz
@@ -200,6 +247,13 @@ public sealed class AccessTimeRepository
                 return rows;
             },
             cmd => cmd.Parameters.AddWithValue("$g", groupId));
+        lock (_windowsGate)
+        {
+            _windowsCache[groupId] = (windows, DateTime.UtcNow);
+        }
+
+        return windows;
+    }
 
     public long AddHoliday(DateOnly day)
     {
