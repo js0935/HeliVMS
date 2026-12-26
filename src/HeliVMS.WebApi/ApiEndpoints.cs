@@ -119,7 +119,8 @@ public static class ApiEndpoints
         string DefaultDirection = "In",
         bool Enabled = true,
         int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
-        int? CameraChannelId = null);
+        int? CameraChannelId = null,
+        long? AutoOpenGroupId = null);
 
     public sealed record AccessDoorBody(
         long Id,
@@ -136,7 +137,10 @@ public static class ApiEndpoints
         int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
         int? CameraChannelId = null,
         int ClockOffsetSeconds = 0,
-        string? LastTimeSyncUtc = null);
+        string? LastTimeSyncUtc = null,
+        long? AutoOpenGroupId = null,
+        string? AutoOpenLastSlotUtc = null,
+        bool AutoOpenActive = false);
 
     /// <summary>
     /// 更新門的比對旗標與時段群組綁定（§115）；未給的欄位視為關閉／解除綁定。
@@ -153,7 +157,8 @@ public static class ApiEndpoints
         bool? Enabled = null,
         int? OpenSeconds = null,
         int? CameraChannelId = null,
-        int? ClockOffsetSeconds = null);
+        int? ClockOffsetSeconds = null,
+        long? AutoOpenGroupId = null);
 
     /// <summary>一週時段清單的一格（§159）：星期（0＝週一…6＝週日）、起迄（HH:mm 與分鐘數）、跨午夜與承接前一日標示。</summary>
     public sealed record AccessWeeklyWindowBody(
@@ -1309,7 +1314,7 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok();
         });
 
-        api.MapPost("/access/doors", static (AccessDoorCreateRequest body, AccessDoorRepository doors, AccessDeviceRepository devices, ChannelRepository channels, AuditLogRepository audit, HttpContext context) =>
+        api.MapPost("/access/doors", static (AccessDoorCreateRequest body, AccessDoorRepository doors, AccessDeviceRepository devices, ChannelRepository channels, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
             if (devices.Get(body.DeviceId) is null)
             {
@@ -1321,6 +1326,11 @@ public sealed record RecordingCapacityDrive(
                 return Results.BadRequest(new { error = "找不到攝影機頻道" });
             }
 
+            if (body.AutoOpenGroupId is { } autoGroup && !time.ListGroups().Any(g => g.Id == autoGroup))
+            {
+                return Results.BadRequest(new { error = "找不到自動開門時段群組" });
+            }
+
             try
             {
                 var id = doors.Add(
@@ -1330,8 +1340,9 @@ public sealed record RecordingCapacityDrive(
                     body.DefaultDirection ?? "In",
                     body.Enabled,
                     openSeconds: body.OpenSeconds,
-                    cameraChannelId: body.CameraChannelId);
-                audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name} open={body.OpenSeconds} camera={body.CameraChannelId}");
+                    cameraChannelId: body.CameraChannelId,
+                    autoOpenGroupId: body.AutoOpenGroupId);
+                audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name} open={body.OpenSeconds} camera={body.CameraChannelId} autoOpen={body.AutoOpenGroupId}");
                 return Results.Created($"/api/access/doors/{id}", new { id });
             }
             catch (ArgumentException ex)
@@ -1357,8 +1368,11 @@ public sealed record RecordingCapacityDrive(
         });
 
         // 門清單與綁定設定（§115）：列出所有門的比對旗標與時段群組綁定；PATCH 只改綁定欄位。
-        api.MapGet("/access/doors", static (AccessDoorRepository doors) =>
-            Results.Ok(doors.List().Select(static d => new AccessDoorBody(
+        // 門清單（§166）：附自動開門時段群組、上次觸發時段與此刻是否在自動開門時段內。
+        api.MapGet("/access/doors", static (AccessDoorRepository doors, AccessTimeRepository time) =>
+        {
+            var now = DateTime.UtcNow;
+            return Results.Ok(doors.List().Select(d => new AccessDoorBody(
                 d.Id,
                 d.DeviceId,
                 d.Address,
@@ -1373,7 +1387,11 @@ public sealed record RecordingCapacityDrive(
                 d.OpenSeconds,
                 d.CameraChannelId,
                 d.ClockOffsetSeconds,
-                d.LastTimeSyncUtc is { } synced ? SqliteStore.Iso(synced) : null))));
+                d.LastTimeSyncUtc is { } synced ? SqliteStore.Iso(synced) : null,
+                d.AutoOpenGroupId,
+                d.AutoOpenLastSlotUtc is { } slot ? SqliteStore.Iso(slot) : null,
+                IsAutoOpenActive(d, time, now))));
+        });
 
         // 某道門的一週時段（§159）：時段群組與不管制時段各展開一份唯讀清單；沒綁群組時回空清單。
         api.MapGet("/access/doors/{id:long}/schedule", static (long id, AccessDoorRepository doors, AccessTimeRepository time) =>
@@ -1524,6 +1542,12 @@ public sealed record RecordingCapacityDrive(
                 return Results.BadRequest(new { error = $"時鐘偏移必須在 ±{AccessClockAlignment.MaxOffsetSeconds} 秒之間" });
             }
 
+            // 自動開門群組（§166）：0＝清除（不自動開門）、省略＝保留、其餘必須存在。
+            if (body.AutoOpenGroupId is { } autoGroupId && autoGroupId != 0 && !groupIds.Contains(autoGroupId))
+            {
+                return Results.BadRequest(new { error = "找不到自動開門時段群組" });
+            }
+
             var name = body.Name ?? door.Name;
             var direction = body.DefaultDirection ?? door.DefaultDirection;
             var enabled = body.Enabled ?? door.Enabled;
@@ -1543,7 +1567,8 @@ public sealed record RecordingCapacityDrive(
                     body.FreeAccessGroupId,
                     openSeconds,
                     body.CameraChannelId,
-                    body.ClockOffsetSeconds);
+                    body.ClockOffsetSeconds,
+                    body.AutoOpenGroupId);
             }
             catch (ArgumentException ex)
             {
@@ -1556,7 +1581,7 @@ public sealed record RecordingCapacityDrive(
                 AuditCategories.Access,
                 "access_door",
                 id,
-                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId} camera={body.CameraChannelId} clockOffset={body.ClockOffsetSeconds}");
+                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId} camera={body.CameraChannelId} clockOffset={body.ClockOffsetSeconds} autoOpen={body.AutoOpenGroupId}");
             // 回應以實際存進去的值為準（倉儲會把方向正規化成 In／Out）。
             var saved = doors.Get(id) ?? door;
             return Results.Ok(new AccessDoorBody(
@@ -1574,7 +1599,10 @@ public sealed record RecordingCapacityDrive(
                 saved.OpenSeconds,
                 saved.CameraChannelId,
                 saved.ClockOffsetSeconds,
-                saved.LastTimeSyncUtc is { } syncedAt ? SqliteStore.Iso(syncedAt) : null));
+                saved.LastTimeSyncUtc is { } syncedAt ? SqliteStore.Iso(syncedAt) : null,
+                saved.AutoOpenGroupId,
+                saved.AutoOpenLastSlotUtc is { } savedSlot ? SqliteStore.Iso(savedSlot) : null,
+                IsAutoOpenActive(saved, time, DateTime.UtcNow)));
         });
 
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
@@ -3467,6 +3495,29 @@ public sealed record RecordingCapacityDrive(
         await context.Response.WriteAsJsonAsync(
             new AccessEvaluateResponse(result.Granted, result.Reason.ToString(), result.ReasonCode),
             context.RequestAborted);
+    }
+
+    /// <summary>
+    /// 這道門此刻是否在自動開門時段內（§166）：停用、沒綁群組、群組不存在都算否；
+    /// 假日不算；本地時鐘偏移取系統時區（與背景監看器同一套規則）。
+    /// </summary>
+    private static bool IsAutoOpenActive(AccessDoor door, AccessTimeRepository time, DateTime nowUtc)
+    {
+        if (!door.Enabled || door.AutoOpenGroupId is not { } groupId)
+        {
+            return false;
+        }
+
+        if (!time.ListGroups().Any(g => g.Id == groupId))
+        {
+            return false;
+        }
+
+        return AccessAutoOpenPolicy.IsActive(
+            time.ListWindowsForGroup(groupId),
+            nowUtc,
+            TimeZoneInfo.Local.GetUtcOffset(nowUtc),
+            time.HolidaySet());
     }
 
     /// <summary>API 以單一金鑰授權，沒有個別使用者身分；稽核主體記來源位址（同 WHEP）。</summary>
