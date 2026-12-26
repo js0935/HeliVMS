@@ -586,6 +586,44 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('triggers, lists and releases emergency release from the access page', () => {
+    expect(indexSource).toMatch(/id="access-emergency-form"/);
+    expect(indexSource).toMatch(/id="access-emergency-scope"/);
+    expect(indexSource).toMatch(/id="access-emergency-group"/);
+    expect(indexSource).toMatch(/id="access-emergency-refresh"/);
+    expect(indexSource).toMatch(/id="access-emergency-active"/);
+    expect(indexSource).toMatch(/id="access-emergency-release-all"/);
+    expect(appSource).toMatch(/async function refreshAccessEmergencyActive\(\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/emergency'\)/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/emergency', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/emergency\/release', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/data-access-emergency-release="\$\{esc\(r\.id\)\}"/);
+    expect(appSource).toMatch(/function accessEmergencyScopeLabel\(scope\)/);
+    expect(appSource).toMatch(/fire\(refreshAccessEmergencyActive\(\)\);/);
+    for (const key of [
+      'access.emergencyTitle',
+      'access.emergencyScope',
+      'access.emergencyScopeAll',
+      'access.emergencyScopeGroup',
+      'access.emergencyGroup',
+      'access.emergencyTrigger',
+      'access.emergencyRelease',
+      'access.emergencyReleaseAll',
+      'access.emergencyTriggered',
+      'access.emergencySource',
+      'access.emergencyLoaded',
+      'access.emergencyNone',
+      'access.emergencyDone',
+      'access.emergencyAlreadyActive',
+      'access.emergencyReleased',
+      'access.emergencyNeedGroup',
+      'access.emergencyFailed',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
