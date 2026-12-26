@@ -3456,3 +3456,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 無未轉義 `innerHTML` 匯入點 | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
 
 `HeliVMS.Web` vitest **424/424**（12 檔）綠。
+
+## 114. Web 門禁頁：時段群組與群組時段歸屬（2026-12-26）
+
+### 114.1 事實
+
+- `access_time_groups`／`access_time_group_zones` 已有表與倉儲方法（`AddZoneToGroup`／`RemoveZoneFromGroup`，§95），但沒有 HTTP 端點；`GET /api/access/time-groups` 只回 `windows` 數，看不出群組含哪些時區。
+- Web 門禁頁只有群組清單與新增，不能把時段放進群組。
+
+### 114.2 設計
+
+- 倉儲：`AccessTimeRepository.ListZoneIdsForGroup(groupId)`（依 `access_time_group_zones.id` 順序回時區 id）。
+- API：
+  - `GET /api/access/time-groups`：`AccessTimeGroupBody(Id, Name, Windows, Zones)`——`Zones` 為群組內時區 id 清單；
+  - `POST /api/access/time-groups/{id}/zones`（`AccessGroupZoneRequest(TimezoneId)`）：群組不存在 → 404「找不到時段群組」、時區不存在 → 404「找不到時區」；成功 `201`，稽核 `access.timegroup.addzone`（類別 `access`，資源 `access_time_group`，detail `zone=<id>`）；重複加入為幂等（`INSERT OR IGNORE`，仍回 201）；
+  - `DELETE /api/access/time-groups/{id}/zones/{zoneId}`：群組不存在 → 404；成功 `200`，稽核 `access.timegroup.removezone`。
+- Web：
+  - 群組表加「包含時段」欄（以 `accessZones` 查名、查不到顯示 `#id`）與「動作」欄（`data-access-group-edit` 編輯鈕）；
+  - 群組表下加「群組包含的時段」：`#access-group-zone-form`（`#access-group-zone-select` 下拉列出尚未加入的時區＋加入群組鈕＋`#access-group-zone-msg`）與 `#access-group-zones` 表（ID／名稱／`data-access-group-zone-del` 移出鈕）；
+  - `app.js`：`accessGroups`／`accessGroupId` 狀態、`accessZoneName(id)`、`renderAccessGroups()`、`renderAccessGroupZones()`（同時重填下拉，排除已加入者）、`selectAccessGroup(id)`、`addZoneToGroup(event)`、`removeZoneFromGroup(zoneId)`；`refreshAccessZones()` 完成後追加 `renderAccessGroups()` 讓名稱解析得到；
+  - 錯誤處理：未選群組 `access.groupNeedSelect`、未選時區 `access.needZone`、失敗 `access.groupZoneFailed`（優先顯示 API `error`）、斷線 `state.disconnected`；所有欄位 `esc()`（含 `zones` 字串與 `option`）。
+- `i18n.js`：`zh-TW`／`en` 各 +8 鍵（`access.groupZones`／`groupZonesTitle`／`addZoneToGroup`／`groupNeedSelect`／`needZone`／`groupZoneAdded`／`groupZoneRemoved`／`groupZoneFailed`）。
+
+### 114.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 加入／移出群組時區、重複加入幂等、`zones` 隨清單回傳 | `ApiTests.Access_TimeGroupZones_AddListRemove` |
+| 群組或時區不存在回 404 | `ApiTests.Access_TimeGroupZones_UnknownGroupOrZoneReturns404` |
+| Web 打對端點（POST／DELETE）並綁事件 | `app.access.test.js`「adds and removes zones in a time group」 |
+| 未選群組／未選時區／失敗有訊息 | 同檔「validates group zone edits and reports failures」 |
+| 群組與時區名稱皆 `esc()`、新鍵雙語齊備 | 同檔「escapes group and zone names and ships both locales」 |
+
+突變驗證：拿掉 POST 的群組存在檢查 → `Access_TimeGroupZones_UnknownGroupOrZoneReturns404` 紅（已還原）。`HeliVMS.Api.Tests` 400/400、`HeliVMS.Web` vitest 427/427 綠。
