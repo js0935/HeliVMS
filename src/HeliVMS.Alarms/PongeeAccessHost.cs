@@ -13,6 +13,7 @@ namespace HeliVMS.Alarms;
 /// </summary>
 public sealed class PongeeAccessHost : IDisposable
 {
+    private readonly SqliteStore _store;
     private readonly AccessDeviceRepository _devices;
     private readonly AccessDoorRepository _doors;
     private readonly DoorEventRepository _events;
@@ -33,6 +34,7 @@ public sealed class PongeeAccessHost : IDisposable
         NotificationService? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(store);
+        _store = store;
         _recordParser = recordParser;
         _devices = new AccessDeviceRepository(store);
         _doors = new AccessDoorRepository(store);
@@ -72,6 +74,8 @@ public sealed class PongeeAccessHost : IDisposable
         lock (_gate)
         {
             StopAllLocked();
+            // §158：心跳失聯門檻每次重套設定都重讀（設定中心／Web 改完呼叫 RefreshAndStart 即生效）。
+            var missedThreshold = AccessHeartbeatPolicy.ReadMissedThreshold(_store);
             foreach (var device in _devices.List())
             {
                 if (!device.Enabled)
@@ -94,6 +98,7 @@ public sealed class PongeeAccessHost : IDisposable
                     log: Log,
                     heartbeats: _heartbeats,
                     audit: _audit,
+                    missedThreshold: missedThreshold,
                     alarmEvents: _alarmEvents,
                     notify: _notify);
                 monitor.EventInserted += (_, doorEvent) => DoorEventInserted?.Invoke(this, doorEvent);
