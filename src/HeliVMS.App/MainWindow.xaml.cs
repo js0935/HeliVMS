@@ -996,6 +996,13 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // §175：啟動階段計時（%TEMP%\helivms-startup-timing.log），用來定位啟動變慢的階段。
+        var startupWatch = System.Diagnostics.Stopwatch.StartNew();
+        void TraceStartup(string phase) => BoundedFileLog.Append(
+            Path.Combine(Path.GetTempPath(), "helivms-startup-timing.log"),
+            $"{DateTime.Now:HH:mm:ss.fff} +{startupWatch.ElapsedMilliseconds,5}ms {phase}{Environment.NewLine}",
+            maxBytes: 256 * 1024);
+
         ApplyLayoutPreference();
         ApplyRoleRestrictions();
         var icon = CreateBitmap("app.ico");
@@ -1005,6 +1012,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         _store = new SqliteStore(Path.Combine(_dataRoot, "index.db"));
         _store.Initialize();
+        TraceStartup("db-init");
 
         // 舊版以 DPAPI CurrentUser 範圍存的裝置密碼，LocalSystem 服務解不開（→ 401 → 錄影全數停滯）。
         // 這裡以目前登入者（能解舊密文的人）把裝置密碼改以 LocalMachine 重新封裝，讓背景服務讀得到；
@@ -1017,6 +1025,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
         {
             // 遷移失敗不影響啟動；下次開啟或服務下次調和仍會重試。
         }
+
+        TraceStartup("reencrypt-secrets");
 
         // 匯出工作的孤兒對帳（一次性）：上一個行程若在匯出途中被砍（關機、當機、
         // 結束工作），running 工作永遠不會有 finished_at——匯出中心會列著一筆
@@ -1041,6 +1051,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 資料庫列兩者中「可驗證且較新」的一張重新套用，兩者都驗不過就把列標記失效。
         _licenseService = new LicenseService(_store);
         _licenseService.RefreshDefault("startup", DateTime.UtcNow);
+        TraceStartup("license");
 
         _licenseGate = new LicenseUiGate(_licenseService);
         ApplyLicenseVisibility();
@@ -1269,6 +1280,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _notify = new NotificationService(_store, ruleRepo: new AlertRuleRepository(_store));
 
         _manager = CreateManager();
+        TraceStartup("create-manager");
 
         // 門禁 DO 橋接的脈衝秒數（§147）：規則沒設 output_seconds 時用門的開門時間；
         // 寫入器在下面才建立，所以用 lambda 讀這個欄位（建立前為 null → 回 0，維持舊行為）。
@@ -1310,6 +1322,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             async (doorId, ct) => (await accessHostForAutoOpen.OpenDoorAsync(doorId, ct)).Opened,
             log: OnIoRuleActionLog);
         _accessAutoOpen.Start();
+        TraceStartup("access-hosts");
 
         // 消防／緊急全開（§167）：由 IO 規則（DI 乾接點）或 Web API 觸發；開門走 EmergencyOpenDoorAsync（跳過互鎖）。
         // 刷卡被拒通知（§172）：輪詢新增的拒絕事件轉事件中心＋通知（開關 access.denied_notify、同卡同門 60 秒節流）。
@@ -1335,6 +1348,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             log: OnIoRuleActionLog,
             acknowledgeAlarms: AcknowledgeAllAlarms);
         _cameraDiHost.RefreshAndStart();
+        TraceStartup("camera-di-host");
         _ioHost.SetCameraWriter(_cameraDiHost.OutputWriter);
         // 門禁開門（§88）：terminal_token 綁 access-door:{id} 的 DO 埠走門禁控制器。
         // §147：脈衝秒數改由門的開門時間（open_seconds）提供，規則有設 output_seconds 時仍以規則為準。
@@ -1378,7 +1392,12 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _qctekHost = new QctekCompatHost(_store);
         _qctekHost.EnsureVncReadyAsync();
         _networkHost = new NetworkPortCoordinator(_webHost, _qctekHost);
-        _networkHost.Apply(new SettingsRepository(_store));
+        // §175：Web（Kestrel＋WebApiHost）與 QCTek 相容服務（NemoServer）原本在 UI 執行緒同步啟動，
+        // 會拖慢視窗出現；改在視窗顯示後（ApplicationIdle）再套用。設定頁切換時仍即時套用。
+        Dispatcher.BeginInvoke(
+            new Action(() => _networkHost.Apply(new SettingsRepository(_store))),
+            DispatcherPriority.ApplicationIdle);
+        TraceStartup("network-deferred");
 
         // M305：NTP 對時。啟用時於啟動先對一次，之後定期對時；校正系統時鐘為盡力而為。
         StartNtpSync();
@@ -1453,6 +1472,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         // 全自動啟動：連線全部已設定頻道，並讓排程器立刻開始全時錄影（見 AutoStartMonitoringAsync）。
         _ = AutoStartMonitoringAsync();
+        TraceStartup("channels-autostart");
 
         // 上次開著的鏡像牆照原樣還原（分割、來源、所在螢幕都各自記著）。排在頻道清單之後：
         // 鏡像牆的格位對應取自 _channelList，太早開會是一片空白，而下一秒的 Reconcile 又
@@ -1469,6 +1489,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
         // 未確認事件計數：即時一筆，之後每 15 秒（規格 §1.4）
         RefreshUnackBadge();
+        TraceStartup("loaded-done");
         RefreshNotifyBacklogBadge();
         UpdateClock();
         _unackTimer = new System.Threading.Timer(
