@@ -2815,7 +2815,7 @@ function renderAccessDoors() {
     .map((d) => {
       const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
       const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
-      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessDoorSelects();
@@ -2861,6 +2861,7 @@ function selectAccessDoor(id) {
   $('access-door-edit-name').value = door.name ?? '';
   $('access-door-edit-direction').value = door.defaultDirection === 'Out' ? 'Out' : 'In';
   $('access-door-edit-enabled').checked = !!door.enabled;
+  $('access-door-edit-open-seconds').value = String(door.openSeconds ?? 5);
   $('access-door-compare-card').checked = !!door.compareCard;
   $('access-door-compare-timezone').checked = !!door.compareTimezone;
   $('access-door-compare-validity').checked = !!door.compareValidity;
@@ -2881,12 +2882,18 @@ async function saveAccessDoorSettings(event) {
     msg.textContent = t('access.doorNeedName');
     return;
   }
+  const openSeconds = Number($('access-door-edit-open-seconds').value);
+  if (!Number.isInteger(openSeconds) || openSeconds < 1 || openSeconds > 600) {
+    msg.textContent = t('access.openSecondsRange');
+    return;
+  }
   const timeGroup = $('access-door-timegroup').value;
   const freeGroup = $('access-door-freegroup').value;
   const body = {
     name,
     defaultDirection: $('access-door-edit-direction').value,
     enabled: $('access-door-edit-enabled').checked,
+    openSeconds,
     compareCard: $('access-door-compare-card').checked,
     compareTimezone: $('access-door-compare-timezone').checked,
     compareValidity: $('access-door-compare-validity').checked,
