@@ -57,7 +57,58 @@ public sealed class WpfI18nContractTests
         ["SettingsWindow", "src/HeliVMS.App/SettingsWindow.xaml", "src/HeliVMS.App/SettingsWindow.xaml.cs", new[] { "Settings" }],
         ["RecordingImportWindow", "src/HeliVMS.App/RecordingImportWindow.xaml", "src/HeliVMS.App/RecordingImportWindow.xaml.cs", new[] { "RecordingImport" }],
         ["VisualRoiWindow", "src/HeliVMS.App/VisualRoiWindow.xaml", "src/HeliVMS.App/VisualRoiWindow.xaml.cs", new[] { "VisualRoi" }],
+        ["AlarmManagerWindow", "src/HeliVMS.App/AlarmManagerWindow.xaml", "src/HeliVMS.App/AlarmManagerWindow.xaml.cs", new[] { "AlarmManager" }],
+        ["ImagingCompareWindow", "src/HeliVMS.App/ImagingCompareWindow.xaml", "src/HeliVMS.App/ImagingCompareWindow.xaml.cs", new[] { "ImagingCompare", "DeviceTools" }],
+        ["MotionMaskWindow", "src/HeliVMS.App/MotionMaskWindow.xaml", "src/HeliVMS.App/MotionMaskWindow.xaml.cs", new[] { "MotionMask" }],
+        ["PosWindow", "src/HeliVMS.App/PosWindow.xaml", "src/HeliVMS.App/PosWindow.xaml.cs", new[] { "Pos" }],
+        ["ReportsWindow", "src/HeliVMS.App/ReportsWindow.xaml", "src/HeliVMS.App/ReportsWindow.xaml.cs", new[] { "Report" }],
+        ["SystemHealthWindow", "src/HeliVMS.App/SystemHealthWindow.xaml", "src/HeliVMS.App/SystemHealthWindow.xaml.cs", new[] { "Health" }],
+        ["WallMirrorWindow", "src/HeliVMS.App/WallMirrorWindow.xaml", "src/HeliVMS.App/WallMirrorWindow.xaml.cs", new[] { "Main" }],
     ];
+
+    /// <summary>
+    /// 刻意不進棘輪的視窗（§131）：沒有任何可翻譯文字，或整窗只有圖片／單一 ✕ 按鈕。
+    /// 新增例外必須寫在這裡並說明原因，否則下面的「每個 *Window.xaml 都在清單裡」會紅。
+    /// </summary>
+    private static readonly Dictionary<string, string> Exempt =
+        new(StringComparer.Ordinal)
+        {
+            ["SplashWindow.xaml"] = "品牌啟動畫面只有一張圖片，沒有文字。",
+            ["SpliceWallWindow.xaml"] = "無邊框拼牆視窗只有一顆 ✕ 關閉鈕（Content 固定符號、無提示文字）。",
+        };
+
+    [Fact]
+    public void 每個視窗檔都在多語系棘輪清單裡()
+    {
+        var dir = Path.Combine(SourceContract.RepoRoot(), "src", "HeliVMS.App");
+        var onDisk = Directory.GetFiles(dir, "*Window.xaml")
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        var listed = Windows.Select(w => ((string)w[0]) + ".xaml").ToHashSet(StringComparer.Ordinal);
+        var missing = onDisk
+            .Where(f => !listed.Contains(f) && !Exempt.ContainsKey(f))
+            .ToList();
+
+        Assert.NotEmpty(onDisk);
+        Assert.True(
+            missing.Count == 0,
+            $"這些視窗沒有進多語系棘輪清單，也沒有列在 Exempt：{string.Join(", ", missing)}");
+
+        // 清單裡不可以有已不存在的檔案（否則棘輪會對著空氣驗）。
+        foreach (var name in listed)
+        {
+            Assert.True(onDisk.Contains(name), $"清單裡的 {name} 在磁碟上找不到");
+        }
+
+        // 例外清單也不可以放不存在的檔案，免得例外變成萬用鑰匙。
+        foreach (var name in Exempt.Keys)
+        {
+            Assert.True(onDisk.Contains(name), $"例外清單裡的 {name} 在磁碟上找不到");
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Windows))]
@@ -76,7 +127,8 @@ public sealed class WpfI18nContractTests
         _ = name;
         _ = xaml;
         var source = SourceContract.Read(code);
-        Assert.Contains($"\"{prefixes[0]}.Title\"", source);
+        // 標題鍵不強制叫 <前綴>.Title：例如主視窗的鏡像子視窗用 Main.MirrorTitle。
+        Assert.Matches($@"\""{Regex.Escape(prefixes[0])}\.[A-Za-z0-9]*Title\""", source);
         Assert.Matches(@"ApplyI18n\s*\([^)]*\)\s*;", source);
     }
 
