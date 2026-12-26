@@ -80,7 +80,10 @@ public static class ApiEndpoints
     public sealed record AccessCardDoorBody(long DoorId, string Mode);
 
     /// <summary>時段群組（§99）：Windows 為攤平後的時段數。</summary>
-    public sealed record AccessTimeGroupBody(long Id, string Name, int Windows);
+    public sealed record AccessTimeGroupBody(long Id, string Name, int Windows, IReadOnlyList<long>? Zones = null);
+
+    /// <summary>把時區加入時段群組（§114）。</summary>
+    public sealed record AccessGroupZoneRequest(long TimezoneId);
 
     /// <summary>新增時段群組／時區的名稱（§99）。</summary>
     public sealed record AccessNameRequest(string Name);
@@ -1085,7 +1088,7 @@ public sealed record RecordingCapacityDrive(
         });
 
         api.MapGet("/access/time-groups", static (AccessTimeRepository time) =>
-            Results.Ok(time.ListGroups().Select(g => new AccessTimeGroupBody(g.Id, g.Name, time.ListWindowsForGroup(g.Id).Count))));
+            Results.Ok(time.ListGroups().Select(g => new AccessTimeGroupBody(g.Id, g.Name, time.ListWindowsForGroup(g.Id).Count, time.ListZoneIdsForGroup(g.Id)))));
 
         api.MapPost("/access/time-groups", static (AccessNameRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
@@ -1099,6 +1102,35 @@ public sealed record RecordingCapacityDrive(
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
+        });
+
+        api.MapPost("/access/time-groups/{id:long}/zones", static (long id, AccessGroupZoneRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!time.ListGroups().Any(g => g.Id == id))
+            {
+                return Results.NotFound(new { error = "找不到時段群組" });
+            }
+
+            if (!time.ListTimezones().Any(z => z.Id == body.TimezoneId))
+            {
+                return Results.NotFound(new { error = "找不到時區" });
+            }
+
+            time.AddZoneToGroup(id, body.TimezoneId);
+            audit.Record(ActorOf(context), "access.timegroup.addzone", AuditCategories.Access, "access_time_group", id, $"zone={body.TimezoneId}");
+            return Results.Created($"/api/access/time-groups/{id}/zones/{body.TimezoneId}", new { groupId = id, timezoneId = body.TimezoneId });
+        });
+
+        api.MapDelete("/access/time-groups/{id:long}/zones/{zoneId:long}", static (long id, long zoneId, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!time.ListGroups().Any(g => g.Id == id))
+            {
+                return Results.NotFound(new { error = "找不到時段群組" });
+            }
+
+            time.RemoveZoneFromGroup(id, zoneId);
+            audit.Record(ActorOf(context), "access.timegroup.removezone", AuditCategories.Access, "access_time_group", id, $"zone={zoneId}");
+            return Results.Ok();
         });
 
         api.MapGet("/access/timezones", static (AccessTimeRepository time) =>

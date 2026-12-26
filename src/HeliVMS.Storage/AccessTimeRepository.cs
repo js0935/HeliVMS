@@ -134,6 +134,22 @@ public sealed class AccessTimeRepository
                 return rows;
             });
 
+    /// <summary>群組內引用的時區 id（依加入順序；§114）。</summary>
+    public IReadOnlyList<long> ListZoneIdsForGroup(long groupId) =>
+        _store.Query(
+            "SELECT timezone_id FROM access_time_group_zones WHERE group_id = $g ORDER BY id;",
+            static r =>
+            {
+                var rows = new List<long>();
+                while (r.Read())
+                {
+                    rows.Add(r.GetInt64(0));
+                }
+
+                return rows;
+            },
+            cmd => cmd.Parameters.AddWithValue("$g", groupId));
+
     public void AddZoneToGroup(long groupId, long timezoneId) =>
         _store.Execute(
             "INSERT OR IGNORE INTO access_time_group_zones (group_id, timezone_id) VALUES ($g, $z);",

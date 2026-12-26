@@ -2132,6 +2132,15 @@ function wire() {
   $('access-groups-refresh').addEventListener('click', () => {
     void refreshAccessGroups();
   });
+  $('access-groups').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-group-edit]');
+    if (btn) selectAccessGroup(Number(btn.dataset.accessGroupEdit));
+  });
+  $('access-group-zone-form').addEventListener('submit', addZoneToGroup);
+  $('access-group-zones').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-group-zone-del]');
+    if (btn) void removeZoneFromGroup(Number(btn.dataset.accessGroupZoneDel));
+  });
   $('access-holiday-form').addEventListener('submit', addAccessHoliday);
   $('access-holidays').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-holiday-del]');
@@ -2401,6 +2410,40 @@ async function loadAccessStats(event) {
   msg.textContent = t('access.statsLoaded', { total: stats.total, granted: stats.granted, denied: stats.denied });
 }
 
+let accessGroups = [];
+let accessGroupId = null;
+
+function accessZoneName(id) {
+  const zone = accessZones.find((z) => z.id === id);
+  return zone ? zone.name : `#${id}`;
+}
+
+function renderAccessGroups() {
+  $('access-groups').querySelector('tbody').innerHTML = accessGroups
+    .map((g) => {
+      const zones = (g.zones ?? []).map((id) => accessZoneName(id)).join(', ');
+      return `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(g.windows)}</td><td>${esc(zones || '—')}</td><td><button type="button" data-access-group-edit="${esc(g.id)}">${tx('access.zoneSelect')}</button></td></tr>`;
+    })
+    .join('');
+  renderAccessGroupZones();
+}
+
+function renderAccessGroupZones() {
+  const group = accessGroups.find((g) => g.id === accessGroupId);
+  const zones = group ? (group.zones ?? []).map((id) => ({ id, name: accessZoneName(id) })) : [];
+  $('access-group-zones').querySelector('tbody').innerHTML = zones
+    .map((z) => `<tr><td>${esc(z.id)}</td><td>${esc(z.name)}</td><td><button type="button" data-access-group-zone-del="${esc(z.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  const select = $('access-group-zone-select');
+  if (select) {
+    const taken = new Set(zones.map((z) => z.id));
+    select.innerHTML = accessZones
+      .filter((z) => !taken.has(z.id))
+      .map((z) => `<option value="${esc(z.id)}">${esc(z.name)}</option>`)
+      .join('');
+  }
+}
+
 async function refreshAccessGroups() {
   const msg = $('access-group-msg');
   const resp = await apiRaw('/api/access/time-groups').catch(() => null);
@@ -2412,11 +2455,70 @@ async function refreshAccessGroups() {
     msg.textContent = t('access.loadFailed', { reason: resp.status });
     return;
   }
-  const groups = await resp.json();
-  $('access-groups').querySelector('tbody').innerHTML = groups
-    .map((g) => `<tr><td>${esc(g.id)}</td><td>${esc(g.name)}</td><td>${esc(g.windows)}</td></tr>`)
-    .join('');
-  msg.textContent = t('access.groupsLoaded', { count: groups.length });
+  accessGroups = await resp.json();
+  renderAccessGroups();
+  msg.textContent = t('access.groupsLoaded', { count: accessGroups.length });
+}
+
+function selectAccessGroup(id) {
+  const group = accessGroups.find((g) => g.id === id);
+  if (!group) {
+    return;
+  }
+  accessGroupId = id;
+  renderAccessGroupZones();
+  $('access-group-zone-msg').textContent = group.name;
+}
+
+async function addZoneToGroup(event) {
+  event.preventDefault();
+  const msg = $('access-group-zone-msg');
+  if (accessGroupId === null) {
+    msg.textContent = t('access.groupNeedSelect');
+    return;
+  }
+  const zoneId = Number($('access-group-zone-select').value);
+  if (!zoneId) {
+    msg.textContent = t('access.needZone');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/time-groups/${accessGroupId}/zones`, {
+    method: 'POST',
+    body: JSON.stringify({ timezoneId: zoneId }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.groupZoneFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessGroups();
+  msg.textContent = t('access.groupZoneAdded');
+}
+
+async function removeZoneFromGroup(zoneId) {
+  const msg = $('access-group-zone-msg');
+  if (accessGroupId === null) {
+    msg.textContent = t('access.groupNeedSelect');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/time-groups/${accessGroupId}/zones/${zoneId}`, {
+    method: 'DELETE',
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.groupZoneFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessGroups();
+  msg.textContent = t('access.groupZoneRemoved');
 }
 
 async function addAccessGroup(event) {
@@ -2609,6 +2711,7 @@ async function refreshAccessZones() {
     accessSegments = current ? [...(current.segments ?? [])] : [];
   }
   renderAccessZones();
+  renderAccessGroups();
   msg.textContent = t('access.zonesLoaded', { count: accessZones.length });
 }
 

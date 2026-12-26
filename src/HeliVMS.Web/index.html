@@ -300,7 +300,20 @@
         <span id="access-group-msg" class="muted" aria-live="polite"></span>
       </form>
       <table id="access-groups">
-        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.groupName">群組名稱</th><th scope="col" data-i18n="access.windows">時段數</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.groupName">群組名稱</th><th scope="col" data-i18n="access.windows">時段數</th><th scope="col" data-i18n="access.groupZones">包含時段</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="access.groupZonesTitle">群組包含的時段</h3>
+      <form id="access-group-zone-form" class="row-form">
+        <label class="field"><span data-i18n="access.zoneName">時區名稱</span>
+          <select id="access-group-zone-select" aria-label="Zone" data-i18n-attr="aria-label:access.zoneName"></select>
+        </label>
+        <button type="submit" data-i18n="access.addZoneToGroup">加入群組</button>
+        <span id="access-group-zone-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-group-zones">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.zoneName">時區名稱</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
 
