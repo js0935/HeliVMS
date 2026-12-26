@@ -98,6 +98,31 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('adds time zones and edits up to 8 segments', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/timezones', \{ method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/timezones\/\$\{accessZoneId\}\/segments`, \{\s*method: 'PUT'/);
+    expect(appSource).toMatch(/accessSegments\.length >= 8/);
+    expect(appSource).toMatch(/closest\('\[data-access-zone-edit\]'\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-segment-del\]'\)/);
+    expect(appSource).toMatch(/\$\('access-segment-form'\)\.addEventListener\('submit', addAccessSegment\)/);
+  });
+
+  it('validates segment input before saving', () => {
+    expect(appSource).toMatch(/access\.segmentNeedDays/);
+    expect(appSource).toMatch(/access\.segmentNeedTime/);
+    expect(appSource).toMatch(/access\.zoneNeedSelect/);
+    expect(appSource).toMatch(/access\.segmentsFailed/);
+  });
+
+  it('escapes zone and segment fields and ships both locales', () => {
+    expect(appSource).toMatch(/data-access-zone-edit="\$\{esc\(z\.id\)\}"/);
+    expect(appSource).toMatch(/esc\(formatAccessMinutes\(seg\.startMinute\)\)/);
+    for (const key of ['access.zoneTitle', 'access.segmentsTitle', 'access.addZone', 'access.day6']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
