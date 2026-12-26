@@ -5551,3 +5551,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `RemainingSeconds` 回傳 0 → Api 1 條紅；② Web 總覽端點路徑改字 → vitest 1 條紅。
 
 測試計數：`HeliVMS.Api.Tests` 430→**431**（+1）、vitest 483→**484**（+1）；.NET 合計 6,412→**6,413**。
+
+## 179. 進出報表／考勤彙總（2026-12-27）
+
+### 179.1 事實
+
+- 門禁已有統計（`GET /api/access/stats`，時間桶＋熱門卡）與刷卡記錄查詢（`GET /api/access/events`，原始事件列），但沒有「每人每日」彙總：要算某人某天首次進、最後出、在場時間與被拒次數，得自己從事件列人工拼。
+- 門禁 15 項候選清單第 4 項「刷卡記錄→考勤／進出報表」不需硬體、只需既有 `door_events`（含 `direction`／`granted`／`card_id`／`occurred_at_utc`），可直接做。
+
+### 179.2 設計
+
+- **純函式**（`AccessAttendance.cs`）：
+  - `AccessAttendanceDay(date, cardId, firstInUtc, lastOutUtc, inCount, outCount, deniedCount, spanMinutes)`；`AccessAttendancePolicy.Build(events, utcOffset)` 把事件依「本地日期（`occurredAtUtc + utcOffset` 的 `yyyy-MM-dd`）＋卡號」分組：放行且方向 `In` 計進次數與首次進（取最早）、`Out` 計出次數與最後出（取最晚）、其他方向不計進出（仍算放行不計被拒）、被拒只計 `deniedCount`；在場分鐘＝最後出 − 首次進（兩者都有且順序合理才給，否則 null；四捨五入到分）。輸出依日期、卡號排序。
+  - `MaxRangeDays = 92`（一次查詢上限）。
+- **API（唯讀，viewer 可用）**：`GET /api/access/attendance?from=&to=&utcOffsetMinutes=` → `AccessAttendanceResponse(fromUtc, toUtc, deniedTotal, days[{date,cardId,firstInUtc,lastOutUtc,inCount,outCount,deniedCount,spanMinutes}])`：
+  - `from`／`to` 為 UTC 時刻，`from` 預設 7 天前、`to` 預設明天 00:00（左閉右開）；`from >= to` 回 400、區間 > 92 天回 400；`utcOffsetMinutes` 夾在 ±14 小時，未給用本機時區位移。
+  - 事件來源 `DoorEventRepository.Query(new DoorEventQuery(FromUtc, ToUtc, Limit: 50_000))`；`deniedTotal` 為 `days` 的 `deniedCount` 總和。
+- **Web 門禁頁**：統計區塊後新增「進出報表（考勤）」：`#access-attendance-form`（起日／迄日 `type=date`＋查詢鈕＋訊息列）與 `#access-attendance` 表（日期／卡號／首次進／最後出／進／出／被拒／在場分鐘）；`loadAccessAttendance(event)` 讀 `/api/access/attendance` 並以 `esc()` 逐格填 `innerHTML`；雙語 13 鍵（Web 目錄只有 `zh-TW`／`en`）。
+
+### 179.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 分組、首次進／最後出、進出次數、被拒、在場分鐘、只有單邊（無在場分鐘）、時區位移切日、空清單、上限 92 天 | `AccessAttendanceTests`（Storage +3） |
+| API 欄位與值（首次進／最後出 UTC、次數、在場 240 分）、`deniedTotal`、區間反了／超過 92 天回 400 | `ApiTests.Access_AttendanceReport_GroupsByDayAndCard`（Api +1） |
+| Web 表單／表格／訊息列 id、`loadAccessAttendance(event)`、端點呼叫、監聽接線、13 鍵雙語 | `app.access.test.js`「shows the attendance report form and table on the access page」（vitest +1） |
+
+突變驗證（皆已還原）：① `SpanMinutes` 固定回 0 → Storage 2 條紅；② `deniedTotal` 固定回 0 → Api 1 條紅；③ Web 端點路徑改字 → vitest 1 條紅（第一次突變未被抓到，已把斷言收緊為含 `${query` 的完整字串再驗紅）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,721→**1,724**（+3）、`HeliVMS.Api.Tests` 431→**432**（+1）、vitest 484→**485**（+1）；.NET 合計 6,413→**6,417**。
