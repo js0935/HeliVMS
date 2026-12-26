@@ -38,6 +38,9 @@ public enum IoActionKind
 
     /// <summary>確認目前未確認警報並清除事件規則鎖存（實體復歸按鈕）。</summary>
     AcknowledgeAlarms,
+
+    /// <summary>消防／緊急全開（§167）：對全部或指定互鎖門組的門送開門命令（Param：all 或 group:N）。</summary>
+    AccessEmergency,
 }
 
 /// <summary>IO 連動規則的觸發語意（§17）。</summary>
@@ -636,6 +639,14 @@ public sealed class IoRuleRepository
             case IoActionKind.AcknowledgeAlarms:
                 break;
 
+            case IoActionKind.AccessEmergency:
+                if (!string.IsNullOrWhiteSpace(action.Param) && AccessEmergencyPolicy.ParseParam(action.Param) is null)
+                {
+                    throw new ArgumentException("緊急全開動作的參數須為 all 或 group:<互鎖門組 id>。", nameof(action.Param));
+                }
+
+                break;
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(action), action.ActionKind, "未知動作種類。");
         }
@@ -809,6 +820,7 @@ public sealed class IoRuleRepository
         IoActionKind.Notify => "notify",
         IoActionKind.Sop => "sop",
         IoActionKind.AcknowledgeAlarms => "acknowledge_alarms",
+        IoActionKind.AccessEmergency => "access_emergency",
         _ => "alarm",
     };
 
@@ -826,6 +838,7 @@ public sealed class IoRuleRepository
         "notify" => IoActionKind.Notify,
         "sop" => IoActionKind.Sop,
         "acknowledge_alarms" => IoActionKind.AcknowledgeAlarms,
+        "access_emergency" => IoActionKind.AccessEmergency,
         _ => IoActionKind.ToggleDo,
     };
 
