@@ -22,6 +22,9 @@ public static class EventTypeText
         "motion", "ai_person", "ai_vehicle", "io_input", "tamper",
         "line_cross", "intrusion", "offline", "online", "smart_alert",
         "audio_burst", "audio_sustained", "audio_break",
+        "access_denied", "access_device_offline", "access_device_online",
+        "access_door_offline", "access_door_online", "access_emergency_release",
+        "access_emergency_clear", "access_card_expiring", "access_card_expired",
     ];
 
     public static string Label(string eventType) => eventType switch
@@ -40,6 +43,15 @@ public static class EventTypeText
         "audio_burst" => Localizer.T("EventCenter.TypeAudioBurst"),
         "audio_sustained" => Localizer.T("EventCenter.TypeAudioSustained"),
         "audio_break" => Localizer.T("EventCenter.TypeAudioBreak"),
+        "access_denied" => Localizer.T("EventCenter.TypeAccessDenied"),
+        "access_device_offline" => Localizer.T("EventCenter.TypeAccessDeviceOffline"),
+        "access_device_online" => Localizer.T("EventCenter.TypeAccessDeviceOnline"),
+        "access_door_offline" => Localizer.T("EventCenter.TypeAccessDoorOffline"),
+        "access_door_online" => Localizer.T("EventCenter.TypeAccessDoorOnline"),
+        "access_emergency_release" => Localizer.T("EventCenter.TypeAccessEmergencyRelease"),
+        "access_emergency_clear" => Localizer.T("EventCenter.TypeAccessEmergencyClear"),
+        "access_card_expiring" => Localizer.T("EventCenter.TypeAccessCardExpiring"),
+        "access_card_expired" => Localizer.T("EventCenter.TypeAccessCardExpired"),
         _ => eventType,
     };
 }
