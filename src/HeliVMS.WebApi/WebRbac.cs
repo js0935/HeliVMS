@@ -176,6 +176,9 @@ public sealed class WebRbacMiddleware
             await context.Response.WriteAsJsonAsync(new
             {
                 error = "forbidden",
+                // §149：除了機器可讀的 error 代碼，另給一句人看得懂的訊息——前端可直接顯示，
+                // 不必再把 403 翻譯成「載入失敗：403」。
+                message = "權限不足：此操作需要管理員（admin）角色。",
                 role = session.Role,
                 requiredRole = WebRbac.AdminRole,
             });
