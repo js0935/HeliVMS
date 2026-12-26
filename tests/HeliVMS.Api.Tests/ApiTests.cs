@@ -1416,6 +1416,49 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task ApiTextLimits_RejectOverlongStringsOnNonAccessEndpoints()
+    {
+        using var client = Client();
+        var overlong = new string('n', 201);
+
+        var badRule = await client.PostAsJsonAsync(
+            "/api/alert-rules",
+            new ApiEndpoints.AlertRuleRequest(overlong, "motion", null, null, null, null, 0, 0));
+        Assert.Equal(HttpStatusCode.BadRequest, badRule.StatusCode);
+
+        var badDevice = await client.PostAsJsonAsync(
+            "/api/devices",
+            new { name = overlong, ip = "192.168.1.99", port = 80 });
+        Assert.Equal(HttpStatusCode.BadRequest, badDevice.StatusCode);
+
+        var badPatrol = await client.PostAsJsonAsync(
+            "/api/patrols",
+            new ApiEndpoints.PatrolUpsertRequest(overlong, 1, true, "00:00", "23:59", null));
+        Assert.Equal(HttpStatusCode.BadRequest, badPatrol.StatusCode);
+
+        // 剛好在上限內要能建立（200 個字元）。
+        var okRule = await client.PostAsJsonAsync(
+            "/api/alert-rules",
+            new ApiEndpoints.AlertRuleRequest(new string('n', 200), "motion", null, null, null, null, 0, 0));
+        Assert.True(
+            okRule.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK,
+            $"200 字元的名稱應被接受，實得 {(int)okRule.StatusCode}");
+    }
+
+    [Fact]
+    public void ApiTextLimits_PickLimitByPropertyName()
+    {
+        Assert.Equal(ApiTextLimitFilter.MaxName, ApiTextLimitFilter.LimitFor("Name"));
+        Assert.Equal(ApiTextLimitFilter.MaxName, ApiTextLimitFilter.LimitFor("DisplayName"));
+        Assert.Equal(ApiTextLimitFilter.MaxUrl, ApiTextLimitFilter.LimitFor("BaseUrl"));
+        Assert.Equal(ApiTextLimitFilter.MaxUrl, ApiTextLimitFilter.LimitFor("ResourcePath"));
+        Assert.Equal(ApiTextLimitFilter.MaxSecret, ApiTextLimitFilter.LimitFor("ApiKey"));
+        Assert.Equal(ApiTextLimitFilter.MaxSecret, ApiTextLimitFilter.LimitFor("Password"));
+        Assert.Equal(ApiTextLimitFilter.MaxText, ApiTextLimitFilter.LimitFor("Note"));
+        Assert.Equal(ApiTextLimitFilter.MaxDefault, ApiTextLimitFilter.LimitFor("Keyword"));
+    }
+
+    [Fact]
     public async Task Audit_CentralNodes_WriteAudit()
     {
         using var client = Client();
