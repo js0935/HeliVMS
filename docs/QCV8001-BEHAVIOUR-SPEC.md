@@ -5204,3 +5204,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `ResolveDoorIds` 的 group 改回全部啟用門 → Storage 2 條紅；② `AccessEmergencyService` 的去重判斷反向 → Alarms 紅；③ API 回應 `Doors` 寫死 0 → Api 1 條紅；④ `IoRuleExecutor` 移除 `AccessEmergency` 的宿主分派 → Alarms 紅；⑤ `ActionKindFromText` 移除 `access_emergency` → Storage 紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,704→**1,709**（+5）、`HeliVMS.Alarms.Tests` 544→**551**（+7）、`HeliVMS.Api.Tests` 424→**425**（+1）、`HeliVMS.App.Tests` 1,149→**1,150**（+1）、vitest 維持 **477**；.NET 合計 6,368→**6,382**。
+
+## 168. §152–§167 後全量回歸（2026-12-27）
+
+### 168.1 事實
+
+- §151 之後（§152–§167）累積 16 節變更：schema v64→v72（開門時間、心跳、心跳事件、門事件連動、多門互鎖、刷卡機對時、自動開門排程、緊急全開）、互鎖門組 UI、刷卡記錄查詢、卡號編輯、卡片到期提醒、自動開門排程、消防／緊急全開等；其間只跑過各專案的局部測試，沒有再跑過全量回歸。
+- 本次以 `python scripts/test-each.py`（Release、11 個 .NET 測試專案逐一單獨跑、暫時關閉 xUnit 平行）與 `npx vitest run` 實測。
+
+### 168.2 實測結果（2026-12-27）
+
+| 專案 | 通過 | 失敗 | 總計 | 備註 |
+|---|---:|---:|---:|---|
+| HeliVMS.Alarms.Tests | 551 | 0 | 551 | |
+| HeliVMS.Api.Tests | 425 | 0 | 425 | |
+| HeliVMS.App.Tests | 1,152 | 1 | 1,153 | 紅：`SolutionCoverageTests.每個專案都在解決方案內被編譯`（本機未追蹤 `Tools/` 目錄，非本批變更） |
+| HeliVMS.Devices.Tests | 348 | 0 | 348 | |
+| HeliVMS.Licensing.Tests | 69 | 0 | 69 | |
+| HeliVMS.Media.Tests | 200 | 0 | 200 | |
+| HeliVMS.Qctek.Tests | 436 | 0 | 436 | |
+| HeliVMS.Recording.Tests | 551 | 1 | 552 | 紅：`SegmentRecorderTests.ffmpeg參數必須直拷畫面並輸出fMP4`（本機 `HELIVMS_FFMPEG` 環境，既有） |
+| HeliVMS.Rtc.Tests | 169 | 0 | 169 | |
+| HeliVMS.Shared.Tests | 771 | 0 | 771 | |
+| HeliVMS.Storage.Tests | 1,709 | 0 | 1,709 | |
+| **合計** | **6,381** | **2** | **6,383** | 11 個專案、`total=11 failed=2`（2 條皆本機已知紅） |
+
+- vitest：**15 檔、477/477 通過**（`npx vitest run`）。
+- 兩條紅皆為本機環境既有（`SolutionCoverageTests` 因工作樹三個未追蹤殘留之一的 `Tools/`；Recording 因本機 ffmpeg 環境），與 §152–§167 的變更無關；排除 `SolutionCoverageTests`（3 條）後 .NET 為 **6,380**。
+- 偶發：第一次 vitest 與 dotnet Release 建置重疊時，`i18n.test.js` 的棘輪測試（掃描原始碼、預設 5 秒逾時）偶發紅一次；單跑與重跑皆綠，屬機器負載下的逾時。
+- **計數校正**：以本次實際輸出為準，.NET 測試方法為 **6,383**（排除 `SolutionCoverageTests` 為 6,380）；先前各節手算的「.NET 合計」比實際多 2（§167 記 6,382），本節更正；`ARCHITECTURE.md` §21.1 同步改為 6,383／vitest 477。
+
+### 168.3 守門
+
+- 本節為回歸紀錄，無新增程式碼與測試；既有守門不變（`scripts/test-each.py` 的專案清單由 `TestEachScriptListContractTests` 與 `HeliVMS.slnx` 對帳）。
