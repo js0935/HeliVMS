@@ -157,6 +157,73 @@ public sealed class RecordingSegmentPolicyTests : IDisposable
         }
     }
 
+    [Fact]
+    public void 連續錄影開關只認1與true其餘視為關()
+    {
+        var settings = new SettingsRepository(_store);
+
+        Assert.False(RecordingSegmentPolicy.ReadContinuous(_store));
+
+        settings.Set(RecordingSegmentPolicy.ContinuousSettingKey, "1");
+        Assert.True(RecordingSegmentPolicy.ReadContinuous(_store));
+
+        settings.Set(RecordingSegmentPolicy.ContinuousSettingKey, "TRUE");
+        Assert.True(RecordingSegmentPolicy.ReadContinuous(_store));
+
+        foreach (var raw in new[] { "0", "false", "yes", "on", "" })
+        {
+            settings.Set(RecordingSegmentPolicy.ContinuousSettingKey, raw);
+            Assert.False(RecordingSegmentPolicy.ReadContinuous(_store), raw);
+        }
+    }
+
+    [Fact]
+    public void RTSP傳輸方式只認udp其餘一律回tcp()
+    {
+        var settings = new SettingsRepository(_store);
+
+        Assert.Equal("tcp", RecordingSegmentPolicy.ReadRtspTransport(_store));
+
+        settings.Set(RecordingSegmentPolicy.RtspTransportSettingKey, "UDP");
+        Assert.Equal("udp", RecordingSegmentPolicy.ReadRtspTransport(_store));
+
+        settings.Set(RecordingSegmentPolicy.RtspTransportSettingKey, "udp");
+        Assert.Equal("udp", RecordingSegmentPolicy.ReadRtspTransport(_store));
+
+        foreach (var raw in new[] { "tcp", "TCP", "quic", "udp4", "" })
+        {
+            settings.Set(RecordingSegmentPolicy.RtspTransportSettingKey, raw);
+            Assert.Equal("tcp", RecordingSegmentPolicy.ReadRtspTransport(_store));
+        }
+    }
+
+    [Fact]
+    public void 合法邊界值TryParse回true其餘回false()
+    {
+        Assert.True(RecordingSegmentPolicy.TryParse("5", out var min));
+        Assert.Equal(5, min);
+
+        Assert.True(RecordingSegmentPolicy.TryParse("600", out var max));
+        Assert.Equal(600, max);
+
+        Assert.False(RecordingSegmentPolicy.TryParse("4", out var below));
+        Assert.Equal(RecordingSegmentPolicy.DefaultSeconds, below);
+
+        Assert.False(RecordingSegmentPolicy.TryParse("601", out var above));
+        Assert.Equal(RecordingSegmentPolicy.DefaultSeconds, above);
+
+        Assert.False(RecordingSegmentPolicy.TryParse(null, out var missing));
+        Assert.Equal(RecordingSegmentPolicy.DefaultSeconds, missing);
+    }
+
+    [Fact]
+    public void 讀取政策時傳入空儲存會擲出ArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => RecordingSegmentPolicy.Read(null!));
+        Assert.Throws<ArgumentNullException>(() => RecordingSegmentPolicy.ReadContinuous(null!));
+        Assert.Throws<ArgumentNullException>(() => RecordingSegmentPolicy.ReadRtspTransport(null!));
+    }
+
     private static DateTime At(int hour, int minute, int second)
         => new(2026, 1, 1, hour, minute, second, DateTimeKind.Utc);
 }

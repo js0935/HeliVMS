@@ -85,6 +85,34 @@ public sealed class TalkMicrophoneTests
     }
 
     [Fact]
+    public void 音訊區段之後遇到其他DirectShow區段就不再收錄()
+    {
+        const string output = """
+            [dshow @ 0] DirectShow audio devices:
+            [dshow @ 0]  "Microphone (USB)"
+            [dshow @ 0] DirectShow video devices:
+            [dshow @ 0]  "USB Camera"
+            """;
+
+        Assert.Equal(["Microphone (USB)"], MicrophoneCatalog.Parse(output));
+    }
+
+    [Fact]
+    public void 重複名稱只列一次並忽略空白與未閉合的引號()
+    {
+        const string output = """
+            [dshow @ 0] DirectShow audio devices:
+            [dshow @ 0]  "Stereo Mix"
+            [dshow @ 0]  "Stereo Mix"
+            [dshow @ 0]  "   "
+            [dshow @ 0]  "unterminated
+            [dshow @ 0]  no quotes here
+            """;
+
+        Assert.Equal(["Stereo Mix"], MicrophoneCatalog.Parse(output));
+    }
+
+    [Fact]
     public void 清單為空或沒有音訊區段時不會亂猜()
     {
         Assert.Empty(MicrophoneCatalog.Parse(string.Empty));
