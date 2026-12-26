@@ -1,4 +1,5 @@
 using HeliVMS.Devices.Pongee;
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Alarms;
@@ -17,6 +18,8 @@ public sealed class PongeeAccessHost : IDisposable
     private readonly DoorEventRepository _events;
     private readonly AccessHeartbeatRepository _heartbeats;
     private readonly AuditLogRepository _audit;
+    private readonly AlarmEventRepository _alarmEvents;
+    private readonly Action<AlarmEventRecord>? _notify;
     private readonly Func<string, int, IPongeeTransport> _transportFactory;
     private readonly IPongeeRecordParser? _recordParser;
     private readonly Dictionary<long, PongeeDoorMonitor> _monitors = [];
@@ -26,7 +29,8 @@ public sealed class PongeeAccessHost : IDisposable
     public PongeeAccessHost(
         SqliteStore store,
         Func<string, int, IPongeeTransport>? transportFactory = null,
-        IPongeeRecordParser? recordParser = null)
+        IPongeeRecordParser? recordParser = null,
+        NotificationService? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         _recordParser = recordParser;
@@ -35,6 +39,8 @@ public sealed class PongeeAccessHost : IDisposable
         _events = new DoorEventRepository(store);
         _heartbeats = new AccessHeartbeatRepository(store);
         _audit = new AuditLogRepository(store);
+        _alarmEvents = new AlarmEventRepository(store);
+        _notify = notifications is null ? null : notifications.Enqueue;
         _transportFactory = transportFactory ?? ((host, port) => new PongeeTcpTransport(host, port));
     }
 
@@ -84,7 +90,9 @@ public sealed class PongeeAccessHost : IDisposable
                     parser: _recordParser,
                     log: Log,
                     heartbeats: _heartbeats,
-                    audit: _audit);
+                    audit: _audit,
+                    alarmEvents: _alarmEvents,
+                    notify: _notify);
                 monitor.Start();
                 _monitors[device.Id] = monitor;
             }

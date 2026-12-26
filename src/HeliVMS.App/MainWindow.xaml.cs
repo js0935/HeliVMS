@@ -1288,7 +1288,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             new SettingsRepository(_store).Get(AccessRecordParserSetting.Key))
             ? new HeliVMS.Devices.Pongee.PongeeRecordParser()
             : null;
-        _accessHost = new PongeeAccessHost(_store, recordParser: accessParser) { Log = OnIoRuleActionLog };
+        _accessHost = new PongeeAccessHost(_store, recordParser: accessParser, notifications: _notify) { Log = OnIoRuleActionLog };
         _accessHost.RefreshAndStart();
 
         // 攝影機內建乾接點（ONVIF PullPoint）：與 Modbus 模組並存的另一條實體路徑。

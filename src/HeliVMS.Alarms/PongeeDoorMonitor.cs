@@ -1,4 +1,5 @@
 using HeliVMS.Devices.Pongee;
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Alarms;
@@ -31,6 +32,8 @@ public sealed class PongeeDoorMonitor : IDisposable
     private readonly AuditLogRepository? _audit;
     private readonly int _missedThreshold;
     private readonly Func<DateTime> _clock;
+    private readonly AlarmEventRepository? _alarmEvents;
+    private readonly Action<AlarmEventRecord>? _notify;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private System.Threading.Timer? _timer;
     private int _consecutiveFailures;
@@ -48,7 +51,9 @@ public sealed class PongeeDoorMonitor : IDisposable
         AccessHeartbeatRepository? heartbeats = null,
         AuditLogRepository? audit = null,
         int missedThreshold = AccessHeartbeatPolicy.DefaultMissedThreshold,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        AlarmEventRepository? alarmEvents = null,
+        Action<AlarmEventRecord>? notify = null)
     {
         _device = device;
         _doors = doors;
@@ -62,6 +67,8 @@ public sealed class PongeeDoorMonitor : IDisposable
         _audit = audit;
         _missedThreshold = Math.Max(1, missedThreshold);
         _clock = clock ?? (static () => DateTime.UtcNow);
+        _alarmEvents = alarmEvents;
+        _notify = notify;
     }
 
     /// <summary>開始依 <c>poll_ms</c> 週期輪詢（重複呼叫不會多開計時器）。</summary>
@@ -275,7 +282,8 @@ public sealed class PongeeDoorMonitor : IDisposable
             return;
         }
 
-        var transition = _heartbeats.Record(kind, targetId, ok, _clock(), error, _missedThreshold);
+        var now = _clock();
+        var transition = _heartbeats.Record(kind, targetId, ok, now, error, _missedThreshold);
         if (transition == AccessHeartbeatTransition.None)
         {
             return;
@@ -293,6 +301,41 @@ public sealed class PongeeDoorMonitor : IDisposable
             targetType: kind == AccessHeartbeatKind.Device ? "access_device" : "access_door",
             targetId: targetId,
             detail: detail);
+        WriteHeartbeatAlarm(kind, targetId, online, label, now, error);
+    }
+
+    /// <summary>
+    /// 把心跳轉換寫成事件中心事件並送通知（§155）。寫入失敗只記日誌——心跳本身不能因為
+    /// 事件表寫不進去而讓輪詢中斷。
+    /// </summary>
+    private void WriteHeartbeatAlarm(
+        AccessHeartbeatKind kind,
+        long targetId,
+        bool online,
+        string name,
+        DateTime atUtc,
+        string? error)
+    {
+        if (_alarmEvents is null && _notify is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var record = AccessHeartbeatAlarm.Build(kind, targetId, online, name, atUtc, error);
+            if (_alarmEvents is not null)
+            {
+                var id = _alarmEvents.Insert(null, record.EventType, record.StartUtc, null, record.Detail);
+                record = AccessHeartbeatAlarm.Build(kind, targetId, online, name, atUtc, error, id);
+            }
+
+            _notify?.Invoke(record);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"{name} 心跳事件寫入失敗：{ex.Message}");
+        }
     }
 
     private async Task TickAsync()
