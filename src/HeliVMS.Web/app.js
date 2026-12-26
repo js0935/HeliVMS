@@ -2213,6 +2213,12 @@ function wire() {
   $('access-eval-form').addEventListener('submit', evaluateAccess);
   $('access-stats-form').addEventListener('submit', loadAccessStats);
   $('access-attendance-form').addEventListener('submit', loadAccessAttendance);
+  $('access-attendance-export-days').addEventListener('click', () => {
+    fire(exportAccessAttendanceCsv('days'));
+  });
+  $('access-attendance-export-cards').addEventListener('click', () => {
+    fire(exportAccessAttendanceCsv('cards'));
+  });
   $('access-group-form').addEventListener('submit', addAccessGroup);
   $('access-groups-refresh').addEventListener('click', () => {
     fire(refreshAccessGroups());
@@ -2765,7 +2771,40 @@ async function loadAccessAttendance(event) {
   $('access-attendance').querySelector('tbody').innerHTML = days
     .map((d) => `<tr><td>${esc(d.date)}</td><td>${esc(d.cardId)}</td><td>${esc(d.firstInUtc ?? '—')}</td><td>${esc(d.lastOutUtc ?? '—')}</td><td>${esc(d.inCount)}</td><td>${esc(d.outCount)}</td><td>${esc(d.deniedCount)}</td><td>${esc(d.spanMinutes ?? '—')}</td></tr>`)
     .join('');
+  $('access-attendance-cards').querySelector('tbody').innerHTML = (body.cards ?? [])
+    .map((c) => `<tr><td>${esc(c.cardId)}</td><td>${esc(c.firstInUtc ?? '—')}</td><td>${esc(c.lastOutUtc ?? '—')}</td><td>${esc(c.inCount)}</td><td>${esc(c.outCount)}</td><td>${esc(c.deniedCount)}</td><td>${esc(c.totalSpanMinutes ?? '—')}</td><td>${esc(c.days)}</td></tr>`)
+    .join('');
   msg.textContent = t('access.attendanceLoaded', { rows: days.length, denied: body.deniedTotal ?? 0 });
+}
+
+/** 進出報表 CSV 匯出（§180）：part=days 日明細、part=cards 依卡彙總；帶目前表單的起迄日。 */
+async function exportAccessAttendanceCsv(part) {
+  const msg = $('access-attendance-msg');
+  const params = new URLSearchParams();
+  const from = $('access-attendance-from').value;
+  const to = $('access-attendance-to').value;
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  params.set('part', part === 'cards' ? 'cards' : 'days');
+  const resp = await apiRaw(`/api/access/attendance/csv?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.attendanceExportFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `access-attendance-${params.get('part')}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+  const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
+  msg.textContent = t('access.attendanceExported', { count: Math.max(0, lines - 1) });
 }
 
 let accessGroups = [];

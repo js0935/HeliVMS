@@ -541,10 +541,16 @@
           <input id="access-attendance-to" type="date" aria-label="To date" data-i18n-attr="aria-label:access.attendanceTo" />
         </label>
         <button type="submit" data-i18n="access.attendanceLoad">查詢報表</button>
+        <button type="button" id="access-attendance-export-days" class="btn-quiet" data-i18n="access.attExportDays">匯出日明細 CSV</button>
+        <button type="button" id="access-attendance-export-cards" class="btn-quiet" data-i18n="access.attExportCards">匯出依卡彙總 CSV</button>
         <span id="access-attendance-msg" class="muted" aria-live="polite"></span>
       </form>
       <table id="access-attendance">
         <thead><tr><th scope="col" data-i18n="access.attDate">日期</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.attFirstIn">首次進</th><th scope="col" data-i18n="access.attLastOut">最後出</th><th scope="col" data-i18n="access.attIn">進</th><th scope="col" data-i18n="access.attOut">出</th><th scope="col" data-i18n="access.attDenied">被拒</th><th scope="col" data-i18n="access.attSpan">在場分鐘</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <table id="access-attendance-cards">
+        <thead><tr><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.attFirstIn">首次進</th><th scope="col" data-i18n="access.attLastOut">最後出</th><th scope="col" data-i18n="access.attIn">進</th><th scope="col" data-i18n="access.attOut">出</th><th scope="col" data-i18n="access.attDenied">被拒</th><th scope="col" data-i18n="access.attTotalSpan">總停留分鐘</th><th scope="col" data-i18n="access.attDays">天數</th></tr></thead>
         <tbody></tbody>
       </table>
 
