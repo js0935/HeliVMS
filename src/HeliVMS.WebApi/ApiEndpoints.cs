@@ -81,6 +81,17 @@ public static class ApiEndpoints
         int TimeoutMs,
         bool Enabled);
 
+    /// <summary>門禁心跳狀態（§154）：控制器與刷卡機的最後一次存活結果（輪詢器寫入）。</summary>
+    public sealed record AccessHeartbeatBody(
+        string Kind,
+        long TargetId,
+        bool Online,
+        string? LastOkUtc,
+        string? LastAttemptUtc,
+        int Missed,
+        string? LastError,
+        string? ChangedUtc);
+
     /// <summary>新增門禁控制器（§118）。</summary>
     public sealed record AccessDeviceRequest(
         string Name,
@@ -1116,6 +1127,18 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁遠端開門（§85）：只有控制器回 T<06>00 才算成功；RBAC 對 POST 預設只允許 admin。
         api.MapPost("/access/doors/{id:long}/open", HandleAccessDoorOpen);
+
+        // 門禁心跳（§154）：控制器與刷卡機的最後一次存活狀態（唯讀查詢；輪詢器寫入）。
+        api.MapGet("/access/heartbeats", static (AccessHeartbeatRepository heartbeats) =>
+            Results.Ok(heartbeats.List().Select(static h => new AccessHeartbeatBody(
+                h.Kind == AccessHeartbeatKind.Device ? "device" : "door",
+                h.TargetId,
+                h.Online,
+                h.LastOkUtc is { } ok ? SqliteStore.Iso(ok) : null,
+                h.LastAttemptUtc is { } la ? SqliteStore.Iso(la) : null,
+                h.Missed,
+                h.LastError,
+                h.ChangedUtc is { } ch ? SqliteStore.Iso(ch) : null))));
 
         // 控制器清單與建立／刪除（§118）：Pongee TCP 控制器（一台＝一條連線）。
         api.MapGet("/access/devices", static (AccessDeviceRepository devices) =>
