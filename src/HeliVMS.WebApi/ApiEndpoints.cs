@@ -152,6 +152,34 @@ public static class ApiEndpoints
         int? OpenSeconds = null,
         int? CameraChannelId = null);
 
+    /// <summary>一週時段清單的一格（§159）：星期（0＝週一…6＝週日）、起迄（HH:mm 與分鐘數）、跨午夜與承接前一日標示。</summary>
+    public sealed record AccessWeeklyWindowBody(
+        int Weekday,
+        string Start,
+        string End,
+        int StartMinute,
+        int EndMinute,
+        bool CrossesMidnight,
+        bool ContinuesFromPreviousDay);
+
+    /// <summary>某道門的一週時段（§159）：時段群組與不管制時段各展開一份唯讀清單。</summary>
+    public sealed record AccessDoorScheduleResponse(
+        long DoorId,
+        string DoorName,
+        bool CompareTimezone,
+        long? TimeGroupId,
+        string? TimeGroupName,
+        IReadOnlyList<AccessWeeklyWindowBody> Windows,
+        long? FreeAccessGroupId,
+        string? FreeAccessGroupName,
+        IReadOnlyList<AccessWeeklyWindowBody> FreeWindows);
+
+    /// <summary>某個時段群組的一週時段（§159）。</summary>
+    public sealed record AccessTimeGroupWeekResponse(
+        long GroupId,
+        string GroupName,
+        IReadOnlyList<AccessWeeklyWindowBody> Windows);
+
     public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled);
 
     /// <summary>新增卡號（§99）：<c>Enabled</c> 預設 true。</summary>
@@ -1303,6 +1331,46 @@ public sealed record RecordingCapacityDrive(
                 d.OpenSeconds,
                 d.CameraChannelId))));
 
+        // 某道門的一週時段（§159）：時段群組與不管制時段各展開一份唯讀清單；沒綁群組時回空清單。
+        api.MapGet("/access/doors/{id:long}/schedule", static (long id, AccessDoorRepository doors, AccessTimeRepository time) =>
+        {
+            var door = doors.Get(id);
+            if (door is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            var groups = time.ListGroups();
+            string? GroupName(long? groupId) => groupId is { } gid
+                ? groups.FirstOrDefault(g => g.Id == gid)?.Name
+                : null;
+
+            return Results.Ok(new AccessDoorScheduleResponse(
+                door.Id,
+                door.Name,
+                door.CompareTimezone,
+                door.TimeGroupId,
+                GroupName(door.TimeGroupId),
+                AccessWeeklySchedule.Expand(door.TimeGroupId is { } gid2 ? time.ListWindowsForGroup(gid2) : []).Select(static w => new AccessWeeklyWindowBody(
+                    w.Weekday,
+                    AccessWeeklySchedule.FormatMinute(w.StartMinute),
+                    AccessWeeklySchedule.FormatMinute(w.EndMinute),
+                    w.StartMinute,
+                    w.EndMinute,
+                    w.CrossesMidnight,
+                    w.ContinuesFromPreviousDay)).ToList(),
+                door.FreeAccessGroupId,
+                GroupName(door.FreeAccessGroupId),
+                AccessWeeklySchedule.Expand(door.FreeAccessGroupId is { } fid ? time.ListWindowsForGroup(fid) : []).Select(static w => new AccessWeeklyWindowBody(
+                    w.Weekday,
+                    AccessWeeklySchedule.FormatMinute(w.StartMinute),
+                    AccessWeeklySchedule.FormatMinute(w.EndMinute),
+                    w.StartMinute,
+                    w.EndMinute,
+                    w.CrossesMidnight,
+                    w.ContinuesFromPreviousDay)).ToList()));
+        });
+
         api.MapPatch("/access/doors/{id:long}", static (long id, AccessDoorSettingsRequest body, AccessDoorRepository doors, AccessTimeRepository time, ChannelRepository channels, AuditLogRepository audit, HttpContext context) =>
         {
             var door = doors.Get(id);
@@ -1431,6 +1499,29 @@ public sealed record RecordingCapacityDrive(
 
         api.MapGet("/access/time-groups", static (AccessTimeRepository time) =>
             Results.Ok(time.ListGroups().Select(g => new AccessTimeGroupBody(g.Id, g.Name, time.ListWindowsForGroup(g.Id).Count, time.ListZoneIdsForGroup(g.Id)))));
+
+        // 一週時段展開（§159）：唯讀查詢，viewer 可用。把時段群組的時段攤成人看得懂的一週清單
+        // （星期、起迄時間、跨午夜與承接前一日的標示），規則與 AccessDecision.IsWithin 一致。
+        api.MapGet("/access/time-groups/{id:long}/week", static (long id, AccessTimeRepository time) =>
+        {
+            var group = time.ListGroups().FirstOrDefault(g => g.Id == id);
+            if (group is null)
+            {
+                return Results.NotFound(new { error = "找不到時段群組" });
+            }
+
+            return Results.Ok(new AccessTimeGroupWeekResponse(
+                group.Id,
+                group.Name,
+                AccessWeeklySchedule.Expand(time.ListWindowsForGroup(id)).Select(static w => new AccessWeeklyWindowBody(
+                    w.Weekday,
+                    AccessWeeklySchedule.FormatMinute(w.StartMinute),
+                    AccessWeeklySchedule.FormatMinute(w.EndMinute),
+                    w.StartMinute,
+                    w.EndMinute,
+                    w.CrossesMidnight,
+                    w.ContinuesFromPreviousDay)).ToList()));
+        });
 
         api.MapPost("/access/time-groups", static (AccessNameRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
