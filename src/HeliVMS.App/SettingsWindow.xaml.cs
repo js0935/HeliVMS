@@ -582,7 +582,9 @@ public partial class SettingsWindow : Window
         AccessCardFromLabel.Text = Localizer.T("Settings.AccessColCardFrom");
         AccessCardToLabel.Text = Localizer.T("Settings.AccessColCardTo");
         AccessAddCardButton.Content = Localizer.T("Settings.AccessAddCard");
+        AccessUpdateCardButton.Content = Localizer.T("Settings.AccessUpdateCard");
         AccessDeleteCardButton.Content = Localizer.T("Settings.AccessDeleteCard");
+        AccessCardEnabledCheck.Content = Localizer.T("Settings.AccessCardEnabled");
         AccessColCardDoorName.Header = Localizer.T("Settings.AccessColCardDoorName");
         AccessColCardDoorMode.Header = Localizer.T("Settings.AccessColCardDoorMode");
         AccessCardDoorLabel.Text = Localizer.T("Settings.AccessCardDoorLabel");
@@ -2714,7 +2716,7 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessChoice(long Id, string Label);
 
-    private sealed record AccessCardRow(long Id, string CardNo, string Name, string ValidFrom, string ValidTo, string Enabled);
+    private sealed record AccessCardRow(long Id, string CardNo, string Name, string ValidFrom, string ValidTo, string Enabled, bool EnabledOn);
 
     private sealed record AccessTimeGroupRow(long Id, string Name, string Zones);
 
@@ -3021,7 +3023,8 @@ public partial class SettingsWindow : Window
                 c.Name,
                 c.ValidFromUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 c.ValidToUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
-                c.Enabled ? "✓" : "—"))
+                c.Enabled ? "✓" : "—",
+                c.Enabled))
             .ToList();
 
         var doors = new List<AccessChoice>();
@@ -3139,7 +3142,20 @@ public partial class SettingsWindow : Window
             .ToList();
     }
 
-    private void OnAccessCardSelectionChanged(object sender, SelectionChangedEventArgs e) => ReloadAccessCardDoors();
+    private void OnAccessCardSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // 選取卡號時把現值帶進編輯欄位（§164），否則按「更新選取卡號」會把別的卡號資料寫進去。
+        if (AccessCardList.SelectedItem is AccessCardRow card)
+        {
+            AccessCardNoBox.Text = card.CardNo;
+            AccessCardNameBox.Text = card.Name;
+            AccessCardFromBox.Text = card.ValidFrom;
+            AccessCardToBox.Text = card.ValidTo;
+            AccessCardEnabledCheck.IsChecked = card.EnabledOn;
+        }
+
+        ReloadAccessCardDoors();
+    }
 
     private void OnAccessAllowDoorClicked(object sender, RoutedEventArgs e)
     {
@@ -3276,6 +3292,33 @@ public partial class SettingsWindow : Window
             _accessCards.Delete(row.Id);
             _accessAudit.Record(null, "access.card.delete", AuditCategories.Access, "access_card", row.Id, row.CardNo);
             AccessStatusText.Text = Localizer.T("Settings.AccessDeleted");
+            ReloadAccessCardPage();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessUpdateCardClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessCardList.SelectedItem is not AccessCardRow row)
+        {
+            return;
+        }
+
+        try
+        {
+            var from = string.IsNullOrWhiteSpace(AccessCardFromBox.Text)
+                ? (DateTime?)null
+                : DateTime.SpecifyKind(DateTime.ParseExact(AccessCardFromBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            var to = string.IsNullOrWhiteSpace(AccessCardToBox.Text)
+                ? (DateTime?)null
+                : DateTime.SpecifyKind(DateTime.ParseExact(AccessCardToBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            var enabled = AccessCardEnabledCheck.IsChecked == true;
+            _accessCards.Update(row.Id, AccessCardNoBox.Text, AccessCardNameBox.Text, from, to, enabled);
+            _accessAudit.Record(null, "access.card.update", AuditCategories.Access, "access_card", row.Id, $"cardNo={AccessCardNoBox.Text.Trim()} enabled={enabled}");
+            AccessStatusText.Text = Localizer.T("Settings.AccessCardUpdated");
             ReloadAccessCardPage();
         }
         catch (Exception ex)

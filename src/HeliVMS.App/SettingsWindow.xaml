@@ -2361,11 +2361,15 @@
                                 <TextBlock x:Name="AccessCardFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessCardFromBox" AutomationProperties.AutomationId="AccessCardFromBox" Width="96" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessCardToLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessCardToBox" AutomationProperties.AutomationId="AccessCardToBox" Width="96" Margin="6,0,0,0"/>
+                                <TextBox x:Name="AccessCardToBox" AutomationProperties.AutomationId="AccessCardToBox" Width="96" Margin="6,0,10,0"/>
+                                <CheckBox x:Name="AccessCardEnabledCheck" AutomationProperties.AutomationId="AccessCardEnabledCheck" IsChecked="True" VerticalAlignment="Center"/>
                             </WrapPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <Button x:Name="AccessAddCardButton" AutomationProperties.AutomationId="AccessAddCardButton"
                                         Content="" Click="OnAccessAddCardClicked" Width="130" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessUpdateCardButton" AutomationProperties.AutomationId="AccessUpdateCardButton"
+                                        Content="" Click="OnAccessUpdateCardClicked" Width="150" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessDeleteCardButton" AutomationProperties.AutomationId="AccessDeleteCardButton"
                                         Content="" Click="OnAccessDeleteCardClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
