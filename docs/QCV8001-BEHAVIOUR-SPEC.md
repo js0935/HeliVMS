@@ -3753,3 +3753,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 程式用到的設定字串鍵三語齊備 | 同檔 `門禁頁程式用到的設定字串鍵在三語都有翻譯` |
 
 突變驗證：把 `OnAccessLinkZoneClicked` 的稽核動作改回舊名 `access.timegroup.zone_add` → `門禁頁每個新增刪除鈕都有事件綁定與稽核與重載` 紅（已還原成新名）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1102/1102 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,145。
+
+## 124. 桌面門子頁補比對旗標與時段群組綁定（2026-12-26）
+
+### 124.1 事實
+
+- §123.3 記下的缺口：桌面「門」子頁只能設不管制時段，沒有比對旗標（compare_card／compare_timezone／compare_validity）與時段群組綁定；純桌面操作員無法開啟時段比對，也綁不了時段群組。
+
+### 124.2 設計
+
+- `SettingsWindow.xaml`（`AccessDoorPanel`）：
+  - 門清單加 `SelectionChanged="OnAccessDoorSelectionChanged"`；
+  - 新增一列控制項：`AccessDoorTimeGroupLabel`＋`AccessDoorTimeGroupCombo`、`AccessDoorCompareCardCheck`／`AccessDoorCompareTimezoneCheck`／`AccessDoorCompareValidityCheck`（三個 CheckBox）、`AccessApplyDoorSettingsButton`（`Click="OnAccessApplyDoorSettingsClicked"`）。
+- `SettingsWindow.xaml.cs`：
+  - 本地化流程補 6 個字串（`Settings.AccessDoorTimeGroupLabel`／`AccessDoorCompareCard`／`AccessDoorCompareTimezone`／`AccessDoorCompareValidity`／`AccessApplyDoorSettings`／`AccessDoorSaved`）；
+  - `ReloadAccessCardPage` 填時段群組下拉（第一項「不綁定」Id 0，其餘為 `_accessTime.ListGroups()`）；
+  - `OnAccessDoorSelectionChanged`：選一列門時把 `CompareCard`／`CompareTimezone`／`CompareValidity` 與 `TimeGroupId`（無則 0）帶進控制項；
+  - `OnAccessApplyDoorSettingsClicked`：取選取門的現值，**保留** `Address`／`Name`／`DefaultDirection`／`Enabled`／`FreeAccessGroupId`，只改三個比對旗標與 `TimeGroupId`（下拉為 0 → null）呼叫 `_accessDoors.Update(...)`；寫稽核 `access.door.settings`（detail `compare=<c>/<t>/<v> tg=<id>`）；狀態列 `Settings.AccessDoorSaved`；`ReloadAccessPage()`＋`AccessHost?.RefreshAndStart()`。
+- `I18n.cs`：三語各 +6 鍵。
+
+### 124.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 六個新控制項與兩個事件在 XAML 有名字與綁定 | `AccessSettingsContractTests.門禁頁的門設定有比對旗標與時段群組綁定` |
+| 時段群組下拉含「不綁定」選項 | 同測試（`AccessDoorTimeGroupCombo.ItemsSource = timeGroupChoices`、`Settings.AccessDoorFreeAccessNone`） |
+| 套用時保留其他欄位、只改旗標與時段群組、寫 `access.door.settings`、重載並通知宿主 | 同測試（`_accessDoors.Update(` 的 `door.Address`／`door.Name`／`door.DefaultDirection`／`door.Enabled`／`door.FreeAccessGroupId`、稽核字串、`ReloadAccessPage()`、`AccessHost?.RefreshAndStart()`） |
+| 選取門會帶入現值 | 同測試（`OnAccessDoorSelectionChanged` 讀 `door.CompareCard`／`CompareTimezone`／`CompareValidity`／`TimeGroupId`） |
+| 三語鍵齊備 | 同檔 `門禁頁三語字串齊備`（`Keys` 陣列補 6 鍵）＋ `I18nTests` 9/9 |
+
+突變驗證：把 `_accessDoors.Update` 的 `door.FreeAccessGroupId` 改成 `null` → 該契約測試紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1103/1103、`Storage.Tests` 的 `I18nTests` 9/9 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,146。
