@@ -5459,3 +5459,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 175.3 守門
 
 - 效能修正不改變外部行為：`AccessSwipeGuardTests`、`AccessAutoOpenMonitorTests`、`PongeeDoorMonitor*`、`DoorEvent*`、`WebServiceContractTests`／`QctekCompatContractTests`／`NetworkPortContractTests`／`ShutdownContractTests` 全綠（見 §174 計數與回歸）。
+
+## 176. 啟動與熱路徑效能優化（第二輪，2026-12-27）
+
+### 176.1 事實
+
+- §175.2 列出 8 項未修發現，其中 5 項可安全修（不改外部行為）：`AutoStartMonitoringAsync` 的序列 await（12 頻道逐台等）、`WaveOutPlayer.ProbeSampleRate()` 在 UI 執行緒、`SearchWindow` 建構即 `RebuildAll()` 重建四張 FTS、`ListWindowsForGroup` 每次查 DB、`_shareHost.ApplySettings` 同步啟動。
+
+### 176.2 設計（本輪已修 5 項）
+
+1. **頻道並行啟動**（`ChannelManager.ConnectAsync`）：原本每台 `await session.StartMonitoringAsync()`（逐台等連線），改為先建立全部 session 並收集 `StartMonitoringAsync()` 的 Task，再 `await Task.WhenAll(starts)`；`ApplyDisplayPolicyAsync(count)` 仍等全部啟動完才跑（契約測試釘住）。總等待＝最慢一台而非逐台相加。
+2. **音訊取樣率延後探測**（`ChannelManager`＋`MainWindow.CreateManager`）：`ChannelManager` 新增尾端可選 `Func<int>? audioSampleRateProvider`，`CreateSession` 時才呼叫；`CreateManager` 改傳 `audioSampleRateProvider: () => WaveOutPlayer.ProbeSampleRate() ?? AudioStreamReceiver.DefaultSampleRate`——探測改在建立工作階段（連線流程）時發生，不在 `OnLoaded` 的 UI 執行緒。不給 provider 時行為不變（用固定值）。
+3. **檢索視窗不再全量重建 FTS**（`UnifiedEventSearch`）：建構子移除 `RebuildAll()`——FTS 索引由 `ai/ad/au` 觸發器即時維護；`RebuildAll()` 仍保留為公開方法（`SearchWindow` 的「重建索引」鈕仍用）。
+4. **時段查詢短 TTL 快取**（`AccessTimeRepository.ListWindowsForGroup`）：2 秒 TTL 的記憶體快取（同一實例在 TTL 內回同一清單實例）；本行程的寫入（`SetSegments`／`DeleteTimezone`／`DeleteGroup`／`AddZoneToGroup`／`RemoveZoneFromGroup`）立即失效對應群組或全清；跨行程變更最多延遲 2 秒。
+5. **分享連結服務延後啟動**（`MainWindow.OnLoaded`）：`_shareHost.ApplySettings(...)` 改包在 `Dispatcher.BeginInvoke(..., DispatcherPriority.ApplicationIdle)`，與 §175 的 Web／QCTek 相容服務同樣不擋視窗出現；設定頁切換仍即時套用（`LicenseEntryPointContractTests` 仍看得到 `OnLoaded` 內的呼叫）。
+
+### 176.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 時段快取：TTL 內回同一實例、改段落／加移時區／刪群組立即失效、另一個倉儲實例直接讀到最新資料 | `AccessTimeCacheTests`（Storage +1） |
+| 啟動效能契約：Web／分享服務包在 `Dispatcher.BeginInvoke` 的 Action 裡；`CreateManager` 傳 `audioSampleRateProvider` 且 `CreateSession` 呼叫它；`ConnectAsync` 有 `Task.WhenAll(starts)` 與 `ApplyDisplayPolicyAsync(count)`；`UnifiedEventSearch` 建構子不含 `RebuildAll()`；`ListWindowsForGroup` 用快取且五個寫入方法都失效快取 | `StartupPerformanceContractTests`（App +5） |
+| 既有契約不變 | `AutoStartMonitoringContractTests`、`StreamSwitchContractTests`、`LiveAudioContractTests`、`WebServiceContractTests`、`QctekCompatContractTests`、`LicenseEntryPointContractTests` 全綠；`UnifiedEventSearchTests`、`ForensicSemantic*`、`Access*` 全綠 |
+
+突變驗證（皆已還原）：① 移除 `SetSegments` 的快取失效 → `AccessTimeCacheTests` 紅；② `Task.WhenAll(starts)` 改 `Task.WhenAll()` → App 契約紅；③ 建構子加回 `RebuildAll()` → App 契約紅；④ 分享服務呼叫改字 → App 契約紅（合計 App 契約 4 條紅）。
+
+備註：Storage 全量在機器滿載時 `MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages` 偶發紅一次（單跑 39/39 綠、重跑全量 1,721/1,721 綠），屬既有計時類 flake，與本節無關。
+
+測試計數：`HeliVMS.Storage.Tests` 1,720→**1,721**（+1）、`HeliVMS.App.Tests` 1,152→**1,157**（+5）；其餘專案不變；.NET 合計 6,406→**6,412**，vitest 維持 **483**。

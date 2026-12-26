@@ -79,6 +79,7 @@
 - **門禁事件標籤與篩選**：事件中心／通知紀錄／Web 事件頁與即時警報流為 `access_*` 事件顯示三語類型名稱與在地化詳情；`/api/events/search` 警報命中帶 `eventType`，Web 來源下拉新增「門禁警報」（§173）
 - **一進一出／重複讀卡**：門設定可設一進一出（關／單門／多門）與重複讀卡間隔（0–600 秒）；`/api/access/evaluate` 帶方向與「寫入進出狀態」時套用兩道規則並記錄進出狀態（`access_card_trails`）（§174）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
+- **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
 - **自動開門排程**：門可綁定時段群組（`auto_open_group_id`），進入時段時自動送一次開門命令（每時段一次、假日不開、走互鎖檢查）並寫稽核 `access.door.autoopen`；Web 門表顯示「自動開門」欄與活動中標註，Web／桌面門設定可選群組（§166）
 - **消防／緊急全開**：`POST /api/access/emergency`（`scope=all|group`）對全部或指定互鎖門組的啟用門送開門命令（跳過互鎖），寫事件中心與稽核 `access.emergency.trigger`；`POST /api/access/emergency/release` 解除；IO 規則新增「緊急全開（消防釋放）」動作（§167）；Web 門禁頁有「緊急全開」區塊可觸發、查看作用中與解除（§169）
