@@ -2982,19 +2982,7 @@ public partial class SettingsWindow : Window
         AccessTimeGroupList.ItemsSource = groups
             .Select(g =>
             {
-                var zoneIds = _store.Query(
-                    "SELECT timezone_id FROM access_time_group_zones WHERE group_id = $g;",
-                    static r =>
-                    {
-                        var ids = new List<long>();
-                        while (r.Read())
-                        {
-                            ids.Add(r.GetInt64(0));
-                        }
-
-                        return ids;
-                    },
-                    cmd => cmd.Parameters.AddWithValue("$g", g.Id));
+                var zoneIds = _accessTime.ListZoneIdsForGroup(g.Id);
                 var names = zones.Where(z => zoneIds.Contains(z.Id)).Select(z => z.Name).ToList();
                 return new AccessTimeGroupRow(g.Id, g.Name, string.Join("、", names));
             })
@@ -3168,7 +3156,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessTime.AddZoneToGroup(group.Id, zone.Id);
-            _accessAudit.Record(null, "access.timegroup.zone_add", AuditCategories.Access, "access_time_group", group.Id, $"zone={zone.Id}");
+            _accessAudit.Record(null, "access.timegroup.addzone", AuditCategories.Access, "access_time_group", group.Id, $"zone={zone.Id}");
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             ReloadAccessTimePage();
         }
