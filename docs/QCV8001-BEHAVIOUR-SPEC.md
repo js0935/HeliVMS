@@ -3489,3 +3489,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 群組與時區名稱皆 `esc()`、新鍵雙語齊備 | 同檔「escapes group and zone names and ships both locales」 |
 
 突變驗證：拿掉 POST 的群組存在檢查 → `Access_TimeGroupZones_UnknownGroupOrZoneReturns404` 紅（已還原）。`HeliVMS.Api.Tests` 400/400、`HeliVMS.Web` vitest 427/427 綠。
+
+## 115. Web 門禁頁：門清單與時段群組綁定（2026-12-26）
+
+### 115.1 事實
+
+- `access_doors` 已有 `compare_card`／`compare_timezone`／`compare_validity`／`time_group_id`／`free_access_group_id`（§83、§98），但**沒有任何 HTTP 端點可以讀取門清單或改這些欄位**——Web 只能從模擬判定裡猜門 id，綁定只能從桌面設定中心改。
+- 倉儲 `AccessDoorRepository` 只有 `ListByDevice`，沒有跨控制器的門清單。
+
+### 115.2 設計
+
+- 倉儲：`AccessDoorRepository.List()`（全部門，依 `device_id, address` 排序）。
+- API：
+  - `GET /api/access/doors`：`AccessDoorBody(Id, DeviceId, Address, Name, DefaultDirection, Enabled, CompareCard, CompareTimezone, CompareValidity, TimeGroupId, FreeAccessGroupId)`；
+  - `PATCH /api/access/doors/{id}`（`AccessDoorSettingsRequest(CompareCard, CompareTimezone, CompareValidity, TimeGroupId, FreeAccessGroupId)`，全部預設值代表關閉／解除綁定）：只改這五個欄位，其餘欄位（名稱／位址／方向／啟用）沿用既有值；門不存在 → 404「找不到門」；`TimeGroupId`／`FreeAccessGroupId` 指向不存在的群組 → 400；成功回 `200` 與更新後的 `AccessDoorBody`；稽核 `access.door.settings`（類別 `access`、資源 `access_door`、detail `compare=<c>/<t>/<v> tg=<id> fg=<id>`）。
+- Web 門禁頁（在卡號表之後、「模擬判定」之前）：
+  - 「門」表 `#access-doors`：ID／門名稱／控制器 id／位址／時段群組名稱（無則 `—`）／不管制時段名稱（無則 `—`）／比對旗標（`accessCompareFlags` 以 `access.compareCard`／`compareTimezone`／`compareValidity` 文案串接）／動作（`data-access-door-edit` 編輯鈕）；`#access-doors-refresh` 重新載入、`#access-door-msg` 狀態列；
+  - 「門的綁定設定」`#access-door-form`：`#access-door-current` 顯示目前選中的門、三個比對旗標勾選框（`access-door-compare-card`／`-timezone`／`-validity`）、兩個下拉（`access-door-timegroup`／`access-door-freegroup`，第一項為「（不綁定）」）＋儲存鈕；
+  - `app.js`：`accessDoors`／`accessDoorId` 狀態、`accessGroupName(id)`、`accessCompareFlags(door)`、`fillAccessDoorSelects()`（重填兩個下拉並回填目前綁定）、`renderAccessDoors()`、`refreshAccessDoors()`、`selectAccessDoor(id)`、`saveAccessDoorSettings(event)`（`PATCH`）；`refreshAccess` 追加 `refreshAccessDoors()`；`refreshAccessGroups()` 完成後追加 `renderAccessDoors()` 讓群組名稱解析得到；
+  - 錯誤處理：未選門 `access.doorNeedSelect`、載入失敗 `access.loadFailed`、儲存失敗 `access.doorSettingsFailed`（優先顯示 API `error`）、斷線 `state.disconnected`；所有欄位 `esc()`（含 `tg`／`fg`／旗標字串與下拉 `option`）。
+- `i18n.js`：`zh-TW`／`en` 各 +17 鍵（`access.doorsTitle`／`doorName`／`controller`／`address`／`timeGroup`／`freeGroup`／`compareFlags`／`doorSettingsTitle`／`compareCard`／`compareTimezone`／`compareValidity`／`saveDoorSettings`／`doorNone`／`doorNeedSelect`／`doorSettingsSaved`／`doorSettingsFailed`／`doorsLoaded`）。
+
+### 115.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 門清單欄位完整、PATCH 後持久化、清空綁定可用、未知群組 400、未知門 404 | `ApiTests.Access_Doors_ListAndPatchSettings` |
+| Web 打對端點（GET／PATCH）並綁事件 | `app.access.test.js`「lists doors and patches door binding settings」 |
+| 未選門／儲存失敗／成功有訊息、有「不綁定」選項 | 同檔「validates door settings and reports failures」 |
+| 門欄位全部 `esc()`、新鍵雙語齊備 | 同檔「escapes door fields and ships both locales」 |
+
+突變驗證：拿掉 PATCH 的 `TimeGroupId` 群組存在檢查 → `Access_Doors_ListAndPatchSettings` 紅（已還原）。`HeliVMS.Api.Tests` 401/401、`HeliVMS.Web` vitest 430/430 綠。
