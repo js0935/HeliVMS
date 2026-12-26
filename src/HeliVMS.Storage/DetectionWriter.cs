@@ -11,6 +11,7 @@ public sealed class DetectionWriter : IDisposable
 {
     private readonly DetectionRepository _repo;
     private readonly ConcurrentQueue<DetectionRecord> _queue = new();
+    private readonly object _flushGate = new();
     private readonly System.Threading.Timer _timer;
     private readonly TimeSpan _flushInterval;
     private readonly int _batchSize;
@@ -47,23 +48,30 @@ public sealed class DetectionWriter : IDisposable
     }
 
     /// <summary>立即寫空佇列（斷言/交付前呼叫；批次上限控制單一交易大小）。</summary>
+    /// <remarks>
+    /// §136：原本是「還有東西就遞迴呼叫自己」——高流量時積壓幾萬筆就是幾萬層遞迴，
+    /// 會把堆疊打爆（StackOverflowException 無法攔截，行程直接死）。改成迴圈，
+    /// 並用鎖序列化計時器回呼與外部呼叫的並發 flush（否則兩邊會同時寫同一張表）。
+    /// </remarks>
     public void Flush()
     {
-        if (_queue.IsEmpty)
+        lock (_flushGate)
         {
-            return;
-        }
+            while (!_queue.IsEmpty)
+            {
+                var batch = new List<DetectionRecord>(_batchSize);
+                while (batch.Count < _batchSize && _queue.TryDequeue(out var r))
+                {
+                    batch.Add(r);
+                }
 
-        var batch = new List<DetectionRecord>(_batchSize);
-        while (batch.Count < _batchSize && _queue.TryDequeue(out var r))
-        {
-            batch.Add(r);
-        }
+                if (batch.Count == 0)
+                {
+                    break;
+                }
 
-        _repo.AddBatch(batch);
-        if (!_queue.IsEmpty)
-        {
-            Flush();
+                _repo.AddBatch(batch);
+            }
         }
     }
 

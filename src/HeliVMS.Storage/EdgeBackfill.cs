@@ -205,7 +205,10 @@ public sealed class EdgeBackfillExecutor
         }
 
         using var gate = new SemaphoreSlim(_maxConcurrent);
+        // §136：並行工作會同時寫這個清單——List<T>.Add 不是執行緒安全，會掉結果或把內部
+        // 陣列寫壞；改成在鎖裡加（保持清單語意與既有測試）。
         var items = new List<EdgeBackfillRunItem>(due.Count);
+        var itemsLock = new object();
         await Task.WhenAll(due.Select(async job =>
         {
             await gate.WaitAsync(ct);
@@ -216,12 +219,18 @@ public sealed class EdgeBackfillExecutor
                 if (result.Success)
                 {
                     _jobs.MarkDone(job.Id, nowUtc);
-                    items.Add(new EdgeBackfillRunItem(job.Id, true, null));
+                    lock (itemsLock)
+                    {
+                        items.Add(new EdgeBackfillRunItem(job.Id, true, null));
+                    }
                 }
                 else
                 {
                     _jobs.MarkFailed(job.Id, result.Error, nowUtc + _retryInterval);
-                    items.Add(new EdgeBackfillRunItem(job.Id, false, result.Error));
+                    lock (itemsLock)
+                    {
+                        items.Add(new EdgeBackfillRunItem(job.Id, false, result.Error));
+                    }
                 }
             }
             finally

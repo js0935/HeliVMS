@@ -18,9 +18,22 @@ public sealed class AlertBroadcastHub
     private readonly object _gate = new();
     private readonly List<ChannelWriter<AlertUpdate>> _writers = new();
 
+    /// <summary>每個訂閱者最多積壓幾則更新（超過就丟最舊的）。</summary>
+    /// <remarks>
+    /// §136：原本用 <c>CreateUnbounded</c>——一個停住不讀的訂閱者（WebSocket 半開、
+    /// 瀏覽器分頁被凍結）會讓 <see cref="Publish"/> 一直往它的通道塞，記憶體無界成長。
+    /// 警報更新是「最新狀態」語意（ack／處置），丟最舊的比拖垮整個服務好。
+    /// </remarks>
+    public const int SubscriberCapacity = 256;
+
     public IDisposable Subscribe(out ChannelReader<AlertUpdate> reader)
     {
-        var channel = Channel.CreateUnbounded<AlertUpdate>();
+        var channel = Channel.CreateBounded<AlertUpdate>(new BoundedChannelOptions(SubscriberCapacity)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+        });
         reader = channel.Reader;
         lock (_gate)
         {
