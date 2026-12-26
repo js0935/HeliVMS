@@ -532,6 +532,22 @@
         <tbody></tbody>
       </table>
 
+      <h2 data-i18n="access.attendanceTitle">進出報表（考勤）</h2>
+      <form id="access-attendance-form" class="row-form">
+        <label class="field"><span data-i18n="access.attendanceFrom">起日</span>
+          <input id="access-attendance-from" type="date" aria-label="From date" data-i18n-attr="aria-label:access.attendanceFrom" />
+        </label>
+        <label class="field"><span data-i18n="access.attendanceTo">迄日</span>
+          <input id="access-attendance-to" type="date" aria-label="To date" data-i18n-attr="aria-label:access.attendanceTo" />
+        </label>
+        <button type="submit" data-i18n="access.attendanceLoad">查詢報表</button>
+        <span id="access-attendance-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-attendance">
+        <thead><tr><th scope="col" data-i18n="access.attDate">日期</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.attFirstIn">首次進</th><th scope="col" data-i18n="access.attLastOut">最後出</th><th scope="col" data-i18n="access.attIn">進</th><th scope="col" data-i18n="access.attOut">出</th><th scope="col" data-i18n="access.attDenied">被拒</th><th scope="col" data-i18n="access.attSpan">在場分鐘</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h2 data-i18n="access.eventsTitle">刷卡記錄</h2>
       <form id="access-events-form" class="row-form">
         <label class="field"><span data-i18n="access.eventsFrom">起</span>

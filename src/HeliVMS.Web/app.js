@@ -2212,6 +2212,7 @@ function wire() {
   });
   $('access-eval-form').addEventListener('submit', evaluateAccess);
   $('access-stats-form').addEventListener('submit', loadAccessStats);
+  $('access-attendance-form').addEventListener('submit', loadAccessAttendance);
   $('access-group-form').addEventListener('submit', addAccessGroup);
   $('access-groups-refresh').addEventListener('click', () => {
     fire(refreshAccessGroups());
@@ -2735,6 +2736,36 @@ async function loadAccessStats(event) {
     .map((c) => `<tr><td>${esc(c.cardId)}</td><td>${esc(c.total)}</td><td>${esc(c.denied)}</td></tr>`)
     .join('');
   msg.textContent = t('access.statsLoaded', { total: stats.total, granted: stats.granted, denied: stats.denied });
+}
+
+/** 進出報表（§179）：把區間內刷卡事件依「本地日期＋卡號」彙總（首次進／最後出／進出次數／被拒／在場分鐘）。 */
+async function loadAccessAttendance(event) {
+  if (event) event.preventDefault();
+  const msg = $('access-attendance-msg');
+  const from = $('access-attendance-from').value;
+  const to = $('access-attendance-to').value;
+  const params = new URLSearchParams();
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  const query = params.toString();
+  const resp = await apiRaw(`/api/access/attendance${query ? `?${query}` : ''}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.attendanceFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  if (!body) {
+    return;
+  }
+  const days = body.days ?? [];
+  $('access-attendance').querySelector('tbody').innerHTML = days
+    .map((d) => `<tr><td>${esc(d.date)}</td><td>${esc(d.cardId)}</td><td>${esc(d.firstInUtc ?? '—')}</td><td>${esc(d.lastOutUtc ?? '—')}</td><td>${esc(d.inCount)}</td><td>${esc(d.outCount)}</td><td>${esc(d.deniedCount)}</td><td>${esc(d.spanMinutes ?? '—')}</td></tr>`)
+    .join('');
+  msg.textContent = t('access.attendanceLoaded', { rows: days.length, denied: body.deniedTotal ?? 0 });
 }
 
 let accessGroups = [];
