@@ -141,6 +141,7 @@ function showTab(name) {
     void refreshAccessHolidays();
     void refreshAccessZones();
     void refreshAccessDoors();
+    void refreshAccessLinks();
   }
 }
 
@@ -2141,6 +2142,14 @@ function wire() {
     if (btn) selectAccessDoor(Number(btn.dataset.accessDoorEdit));
   });
   $('access-door-form').addEventListener('submit', saveAccessDoorSettings);
+  $('access-link-form').addEventListener('submit', addAccessLink);
+  $('access-links-refresh').addEventListener('click', () => {
+    void refreshAccessLinks();
+  });
+  $('access-links').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-link-del]');
+    if (btn) void deleteAccessLink(Number(btn.dataset.accessLinkDel));
+  });
   $('access-groups').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-group-edit]');
     if (btn) selectAccessGroup(Number(btn.dataset.accessGroupEdit));
@@ -2613,6 +2622,7 @@ async function refreshAccessDoors() {
   }
   accessDoors = await resp.json();
   renderAccessDoors();
+  renderAccessLinks();
   msg.textContent = t('access.doorsLoaded', { count: accessDoors.length });
 }
 
@@ -2661,6 +2671,110 @@ async function saveAccessDoorSettings(event) {
   }
   await refreshAccessDoors();
   msg.textContent = t('access.doorSettingsSaved');
+}
+
+let accessLinks = [];
+
+function accessDoorName(id) {
+  const door = accessDoors.find((d) => d.id === id);
+  return door ? door.name : `#${id}`;
+}
+
+function accessLinkModeLabel(mode) {
+  return mode === 'lock' ? t('access.linkModeLock') : t('access.linkModeUnlock');
+}
+
+function fillAccessLinkSelects() {
+  const options = accessDoors
+    .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+    .join('');
+  for (const id of ['access-link-source', 'access-link-target']) {
+    const select = $(id);
+    if (!select) {
+      continue;
+    }
+    const current = select.value;
+    select.innerHTML = options;
+    if (current !== '') {
+      select.value = current;
+    }
+  }
+}
+
+function renderAccessLinks() {
+  $('access-links').querySelector('tbody').innerHTML = accessLinks
+    .map((l) => {
+      const source = l.sourceName ?? accessDoorName(l.sourceDoorId);
+      const target = l.targetName ?? accessDoorName(l.targetDoorId);
+      return `<tr><td>${esc(l.id)}</td><td>${esc(source)}</td><td>${esc(target)}</td><td>${esc(accessLinkModeLabel(l.mode))}</td><td>${esc(l.enabled ? '✓' : '—')}</td><td><button type="button" data-access-link-del="${esc(l.id)}">${tx('access.delete')}</button></td></tr>`;
+    })
+    .join('');
+  fillAccessLinkSelects();
+}
+
+async function refreshAccessLinks() {
+  const msg = $('access-link-msg');
+  const resp = await apiRaw('/api/access/door-links').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.loadFailed', { reason: resp.status });
+    return;
+  }
+  accessLinks = await resp.json();
+  renderAccessLinks();
+  msg.textContent = t('access.linksLoaded', { count: accessLinks.length });
+}
+
+async function addAccessLink(event) {
+  event.preventDefault();
+  const msg = $('access-link-msg');
+  const sourceDoorId = Number($('access-link-source').value);
+  const targetDoorId = Number($('access-link-target').value);
+  if (!sourceDoorId || !targetDoorId) {
+    msg.textContent = t('access.linkNeedDoors');
+    return;
+  }
+  if (sourceDoorId === targetDoorId) {
+    msg.textContent = t('access.linkSameDoor');
+    return;
+  }
+  const mode = $('access-link-mode').value;
+  const resp = await apiRaw('/api/access/door-links', {
+    method: 'POST',
+    body: JSON.stringify({ sourceDoorId, targetDoorId, mode }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.linkFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessLinks();
+  msg.textContent = t('access.linkAdded');
+}
+
+async function deleteAccessLink(id) {
+  const msg = $('access-link-msg');
+  const resp = await apiRaw(`/api/access/door-links/${id}`, {
+    method: 'DELETE',
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    const info = await resp.json().catch(() => null);
+    msg.textContent = t('access.linkFailed', { reason: info?.error ?? resp.status });
+    return;
+  }
+  await refreshAccessLinks();
+  msg.textContent = t('access.linkDeleted');
 }
 
 async function refreshAccessHolidays() {

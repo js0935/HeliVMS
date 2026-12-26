@@ -281,6 +281,29 @@
         <button type="submit" data-i18n="access.saveDoorSettings">儲存設定</button>
       </form>
 
+      <h2 data-i18n="access.linksTitle">門連動</h2>
+      <form id="access-link-form" class="row-form">
+        <label class="field"><span data-i18n="access.linkSource">來源門</span>
+          <select id="access-link-source" aria-label="Source door" data-i18n-attr="aria-label:access.linkSource"></select>
+        </label>
+        <label class="field"><span data-i18n="access.linkTarget">目標門</span>
+          <select id="access-link-target" aria-label="Target door" data-i18n-attr="aria-label:access.linkTarget"></select>
+        </label>
+        <label class="field"><span data-i18n="access.linkMode">模式</span>
+          <select id="access-link-mode" aria-label="Mode" data-i18n-attr="aria-label:access.linkMode">
+            <option value="unlock" data-i18n="access.linkModeUnlock">解鎖（unlock）</option>
+            <option value="lock" data-i18n="access.linkModeLock">上鎖（lock）</option>
+          </select>
+        </label>
+        <button type="submit" data-i18n="access.addLink">新增連動</button>
+        <button type="button" id="access-links-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-link-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-links">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.linkSource">來源門</th><th scope="col" data-i18n="access.linkTarget">目標門</th><th scope="col" data-i18n="access.linkMode">模式</th><th scope="col" data-i18n="access.linkEnabled">啟用</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h2 data-i18n="access.evaluateTitle">模擬判定</h2>
       <form id="access-eval-form" class="row-form">
         <label class="field"><span data-i18n="access.doorId">門 ID</span>

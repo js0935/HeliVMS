@@ -155,7 +155,7 @@ public static class ApiEndpoints
     public sealed record AccessDecodeResponse(IReadOnlyList<AccessDecodeItemBody> Items);
 
     /// <summary>門連鎖／聯動（§103）。</summary>
-    public sealed record AccessDoorLinkBody(long Id, long SourceDoorId, long TargetDoorId, string Mode, bool Enabled);
+    public sealed record AccessDoorLinkBody(long Id, long SourceDoorId, long TargetDoorId, string Mode, bool Enabled, string? SourceName = null, string? TargetName = null);
 
     /// <summary>新增門連動（§103）：mode 省略＝unlock。</summary>
     public sealed record AccessDoorLinkRequest(long SourceDoorId, long TargetDoorId, string? Mode = null);
@@ -1294,8 +1294,18 @@ public sealed record RecordingCapacityDrive(
         api.MapPost("/access/decode-preview", HandleAccessDecodePreview);
 
         // 門連鎖／聯動（§103，A8）：來源門事件 → 對目標門下 lock／unlock。
-        api.MapGet("/access/door-links", static (AccessDoorLinkRepository links) =>
-            Results.Ok(links.List().Select(static l => new AccessDoorLinkBody(l.Id, l.SourceDoorId, l.TargetDoorId, l.Mode, l.Enabled))));
+        api.MapGet("/access/door-links", static (AccessDoorLinkRepository links, AccessDoorRepository doors) =>
+        {
+            var names = doors.List().ToDictionary(static d => d.Id, static d => d.Name);
+            return Results.Ok(links.List().Select(l => new AccessDoorLinkBody(
+                l.Id,
+                l.SourceDoorId,
+                l.TargetDoorId,
+                l.Mode,
+                l.Enabled,
+                names.GetValueOrDefault(l.SourceDoorId),
+                names.GetValueOrDefault(l.TargetDoorId))));
+        });
 
         api.MapPost("/access/door-links", static (AccessDoorLinkRequest body, AccessDoorLinkRepository links, AuditLogRepository audit, HttpContext context) =>
         {
