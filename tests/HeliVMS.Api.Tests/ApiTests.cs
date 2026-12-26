@@ -1754,6 +1754,67 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Cards_ExpiryStateAndWarnDaysSetting()
+    {
+        using var client = Client();
+        var now = DateTime.UtcNow;
+        var expiredId = (await ReadAsync<LongIdBody>(await client.PostAsJsonAsync(
+            "/api/access/cards",
+            new ApiEndpoints.AccessCardRequest("00044441", "已過期", null, now.AddDays(-1))))).Id;
+        var expiringId = (await ReadAsync<LongIdBody>(await client.PostAsJsonAsync(
+            "/api/access/cards",
+            new ApiEndpoints.AccessCardRequest("00044442", "快到期", null, now.AddDays(3))))).Id;
+        var laterId = (await ReadAsync<LongIdBody>(await client.PostAsJsonAsync(
+            "/api/access/cards",
+            new ApiEndpoints.AccessCardRequest("00044443", "還很久", null, now.AddDays(30))))).Id;
+        try
+        {
+            // 預設提醒 7 天：已過期／即將到期／正常各自標示，剩餘天數只有前兩者才有。
+            var cards = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardBody>>("/api/access/cards") ?? [];
+            var expired = cards.Single(c => c.Id == expiredId);
+            Assert.Equal("expired", expired.ExpiryState);
+            Assert.True(expired.ExpiryDaysLeft < 0);
+            var expiring = cards.Single(c => c.Id == expiringId);
+            Assert.Equal("expiring", expiring.ExpiryState);
+            Assert.InRange(expiring.ExpiryDaysLeft ?? 0, 2, 3);
+            var later = cards.Single(c => c.Id == laterId);
+            Assert.Equal("none", later.ExpiryState);
+            Assert.Null(later.ExpiryDaysLeft);
+
+            // 設定鍵改 30 天：30 天後到期的卡也變即將到期，並反映在 /api/config。
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PutAsJsonAsync("/api/config", new { accessCardExpiryDays = 0 })).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PutAsJsonAsync("/api/config", new { accessCardExpiryDays = 366 })).StatusCode);
+            var put = await client.PutAsJsonAsync("/api/config", new { accessCardExpiryDays = 30 });
+            Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+            Assert.Equal(30, (await ReadAsync<ConfigBody2>(await client.GetAsync("/api/config"))).AccessCardExpiryDays);
+
+            var afterSetting = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardBody>>("/api/access/cards") ?? [];
+            var laterNow = afterSetting.Single(c => c.Id == laterId);
+            Assert.Equal("expiring", laterNow.ExpiryState);
+            Assert.InRange(laterNow.ExpiryDaysLeft ?? 0, 29, 30);
+
+            // PATCH 回應也帶到期狀態（停用後不再回報）。
+            var disabled = await ReadAsync<ApiEndpoints.AccessCardBody>(
+                await client.PatchAsJsonAsync($"/api/access/cards/{expiringId}", new { enabled = false }));
+            Assert.Equal("none", disabled.ExpiryState);
+            Assert.Null(disabled.ExpiryDaysLeft);
+        }
+        finally
+        {
+            // 共用同一個測試 DB：清掉測試卡並把設定改回預設 7 天。
+            await client.PutAsJsonAsync("/api/config", new { accessCardExpiryDays = 7 });
+            foreach (var id in new[] { expiredId, expiringId, laterId })
+            {
+                await client.DeleteAsync($"/api/access/cards/{id}");
+            }
+        }
+    }
+
+    [Fact]
     public async Task Access_Cards_UpdateKeepsUnsetFieldsAndRejectsConflicts()
     {
         using var client = Client();
@@ -2523,7 +2584,7 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
 
     private sealed record UsageBody(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
-    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3);
+    private sealed record ConfigBody2(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7);
 
     [Fact]
     public async Task Evidence_PackagesVerifiesAndLists()

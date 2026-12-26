@@ -7,6 +7,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)));
 const appSource = readFileSync(join(root, 'app.js'), 'utf8');
 const indexSource = readFileSync(join(root, 'index.html'), 'utf8');
 const i18nSource = readFileSync(join(root, 'i18n.js'), 'utf8');
+const libSource = readFileSync(join(root, 'lib.js'), 'utf8');
 
 describe('access control panel (§104)', () => {
   it('adds an access tab wired to its panel', () => {
@@ -544,6 +545,27 @@ describe('access control panel (§104)', () => {
       'access.cardUpdated',
       'access.cardUpdateFailed',
       'access.cardNeedSelect',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
+  it('shows card expiry state and configures warning days', () => {
+    expect(indexSource).toMatch(/data-i18n="access.expiryState"/);
+    expect(indexSource).toMatch(/id="set-access-card-expiry-days"[^>]*min="1"[^>]*max="365"/);
+    expect(appSource).toMatch(/function accessExpiryLabel\(card\)/);
+    expect(appSource).toMatch(/card\.expiryState === 'expired'/);
+    expect(appSource).toMatch(/card\.expiryState === 'expiring'/);
+    expect(appSource).toMatch(/\$\{esc\(accessExpiryLabel\(c\)\)\}/);
+    expect(appSource).toMatch(/\$\('set-access-card-expiry-days'\)\.value = String\(card\.accessCardExpiryDays\)/);
+    expect(appSource).toMatch(/accessCardExpiryDays: Number\(\$\('set-access-card-expiry-days'\)\.value\)/);
+    expect(libSource).toMatch(/accessCardExpiryDays: Number\(r\.accessCardExpiryDays/);
+    for (const key of [
+      'access.expiryState',
+      'access.expiryExpiring',
+      'access.expiryExpired',
+      'setting.accessCardExpiryDays',
     ]) {
       const matches = i18nSource.split(`'${key}':`).length - 1;
       expect(matches, key).toBe(2);
