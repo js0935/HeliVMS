@@ -2630,6 +2630,26 @@ async function addAccessGroup(event) {
 
 let accessDevices = [];
 let accessDeviceId = null;
+let accessHeartbeats = new Map();
+
+function accessHeartbeatKey(kind, id) {
+  return `${kind}:${id}`;
+}
+
+/** 心跳狀態文字（§154）：沒有紀錄＝未知，online＝在線，其餘＝離線。 */
+function accessHeartbeatText(kind, id) {
+  const hb = accessHeartbeats.get(accessHeartbeatKey(kind, id));
+  if (!hb) return t('access.heartbeatUnknown');
+  return hb.online ? t('access.heartbeatOnline') : t('access.heartbeatOffline');
+}
+
+async function refreshAccessHeartbeats() {
+  const resp = await apiRaw('/api/access/heartbeats').catch(() => null);
+  if (!resp || !resp.ok) return;
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessHeartbeats = new Map(rows.map((h) => [accessHeartbeatKey(h.kind, h.targetId), h]));
+}
 
 function accessDeviceName(id) {
   const device = accessDevices.find((d) => d.id === id);
@@ -2638,7 +2658,7 @@ function accessDeviceName(id) {
 
 function renderAccessDevices() {
   $('access-devices').querySelector('tbody').innerHTML = accessDevices
-    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td><button type="button" data-access-device-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
+    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td>${esc(accessHeartbeatText('device', d.id))}</td><td><button type="button" data-access-device-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   fillAccessDoorNewDeviceSelect();
 }
@@ -2709,6 +2729,7 @@ async function refreshAccessDevices() {
     return;
   }
   accessDevices = await resp.json();
+  await refreshAccessHeartbeats();
   renderAccessDevices();
   renderAccessDoors();
   msg.textContent = t('access.devicesLoaded', { count: accessDevices.length });
@@ -2872,7 +2893,7 @@ function renderAccessDoors() {
     .map((d) => {
       const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
       const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
-      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td>${esc(accessHeartbeatText('door', d.id))}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessDoorSelects();
@@ -2904,6 +2925,7 @@ async function refreshAccessDoors() {
     return;
   }
   accessDoors = await resp.json();
+  await refreshAccessHeartbeats();
   renderAccessDoors();
   renderAccessLinks();
   msg.textContent = t('access.doorsLoaded', { count: accessDoors.length });
