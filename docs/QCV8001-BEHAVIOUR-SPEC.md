@@ -4758,3 +4758,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `AccessHeartbeatPolicy.Apply` 的 `missed >= threshold` 改成 `missed > threshold` → `AccessHeartbeatTests` 5 條、`PongeeDoorMonitorHeartbeatTests` 2 條紅（已還原）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,650→**1,660**（+10）、`HeliVMS.Alarms.Tests` 516→**522**（+6）、`HeliVMS.Api.Tests` 416→**417**（+1）、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,142→**1,143**（+1）、vitest 465→**467**（+2）；.NET 合計 6,255→**6,273**。schema 版本斷言（`SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV66`）同步更新。
+
+## 155. 門禁心跳事件與通知（schema v67，2026-12-26）
+
+### 155.1 事實
+
+- §154 的心跳轉換只寫 `access.heartbeat.online`／`offline` 稽核與日誌，Web／桌面清單顯示狀態；控制器或刷卡機離線時**事件中心沒有事件、通知中心不會外送**——沒人盯著門禁頁就不知道。
+- `alarm_events.channel_id` 是 `NOT NULL REFERENCES channels(id)`：門禁控制器與刷卡機不屬於任何攝影機頻道，無法直接寫入事件表（`RecordingWatchdog` 等系統事件因此只能送通知、不能落地 `alarm_events`）。
+- `EventTaxonomy` 不認得門禁事件類型；通知管道（`NotificationService`）只需要 `AlarmEventRecord`，與 `alarm_events` 列無關。
+
+### 155.2 設計
+
+- **Schema v67**：`alarm_events.channel_id` 改為可空（新庫直接建可空版；舊庫以 `EnsureAlarmEventsChannelNullableV67()` 重建資料表——`PRAGMA foreign_keys=OFF` → 交易內建 `alarm_events_v67`（可空、含 `snapshot_hash`）、複製、`DROP` 舊表、改名、重建 `idx_event_time`／`idx_alarm_events_unack` 與 FTS 同步 trigger → `PRAGMA foreign_keys=ON`；已是可空時只做一次 `pragma_table_info` 檢查，中斷重跑安全；`EnsureAlarmEventsFtsTriggers()` 另在 Initialize 無條件補回遺失的 trigger）。
+- **倉儲**：`AlarmEventRepository.Insert(int? channelId, …)`（`null` 綁 `DBNull`）；`ReadRecord`／`ListHashCandidates`／`AlarmTriageRepository.ListBoard` 對 `channel_id IS NULL` 讀成 0（`AlarmEventRecord.ChannelId` 維持 int）；`EventLogRepository` 本來就以 `long?` 讀。`ListByRange`／分診看板／全文檢索都能看到沒有頻道的事件。
+- **事件類型**（`HeliVMS.Shared.EventTaxonomy`）：`access_device_offline`／`access_device_online`／`access_door_offline`／`access_door_online`；`CategoryOf` 對應 `Offline`／`Online` → 事件平面分類 `BucketNetwork`、`IsConnectivity` 為 true（不會觸發事件錄影／智慧聚合洗版）。
+- **組事件**：`HeliVMS.Alarms.AccessHeartbeatAlarm.Build(kind, targetId, online, name, atUtc, error, id)` → `AlarmEventRecord`（`ChannelId = 0`），明細固定格式 `kind=device|door;id=N;name=…;state=offline|online[;error=…]`。
+- **輪詢器** `PongeeDoorMonitor`（新增尾端可選參數 `alarmEvents`、`notify`）：心跳轉換（`WentOffline`／`CameOnline`）在既有稽核之後，寫一筆 `alarm_events`（`channel_id = NULL`），並以 `notify(record)` 外送（`record.Id` 為剛寫入的列）；寫入或通知失敗只記日誌「心跳事件寫入失敗」，不讓輪詢中斷。
+- **宿主與接線**：`PongeeAccessHost` 新增尾端可選參數 `NotificationService? notifications = null`，把 `notifications.Enqueue` 與 `AlarmEventRepository` 傳給每個監看器；`MainWindow` 建立 `PongeeAccessHost` 時傳 `notifications: _notify`（通知中心既有實例）。離線與恢復都走同一條通知管道。
+
+### 155.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 新庫可寫沒有頻道的事件（channel_id NULL），讀回 ChannelId 0，分診看板與全文檢索都看得到 | `AlarmEventChannelNullableTests.新庫可以寫入沒有頻道的事件並由各查詢路徑讀回頻道零` |
+| 舊庫（channel_id NOT NULL）遷移後可空、既有事件／處置／分診紀錄保留、FTS trigger 補回、可重跑 | `AlarmEventChannelNullableTests.舊庫的alarm_events會遷移成可空且保留資料與處置與分診紀錄` |
+| 離線轉換寫入 `access_device_offline`／`access_door_offline`（ChannelId 0、明細含 kind/id/name/state/error）並送通知（Id 對應寫入列） | `PongeeDoorMonitorHeartbeatTests.心跳離線會寫入事件中心事件並送通知` |
+| 恢復轉換寫入 `*_online`、明細無 error、後續成功輪詢不再產生事件或通知 | `PongeeDoorMonitorHeartbeatTests.心跳恢復會寫入上線事件並送通知且不再重複` |
+| 通知回呼擲例外不讓輪詢中斷且心跳仍記錄 | `PongeeDoorMonitorHeartbeatTests.通知回呼擲例外不會讓輪詢中斷且心跳仍記錄` |
+| 宿主接上 `NotificationService` 時心跳離線事件排入通知佇列（PendingCount 2） | `PongeeAccessHostTests.宿主接上通知服務時心跳離線會寫事件並排入通知佇列` |
+| 四個門禁事件類型的分類／事件平面桶／連線狀態判定 | `EventTaxonomyTests`（三組 Theory 各加 4 列） |
+| schema 版本 v67 | `SqliteSchemaMigrationTests.CurrentVersion`、三個 `SchemaVersion_IsV67` |
+
+突變驗證：把 `PongeeDoorMonitor.WriteHeartbeatAlarm` 的 `_alarmEvents.Insert(...)` 改成 `0L` → `心跳離線會寫入事件中心事件並送通知`、`心跳恢復會寫入上線事件並送通知且不再重複` 兩條紅（已還原）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,660→**1,662**（+2）、`HeliVMS.Alarms.Tests` 522→**526**（+4）、`HeliVMS.Shared.Tests` 759→**771**（+12，三組 Theory 各加 4 列）、`HeliVMS.Api.Tests` 417、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,143、vitest 467；.NET 合計 6,273→**6,291**。`docs/ARCHITECTURE.md` §21.1 同步。
