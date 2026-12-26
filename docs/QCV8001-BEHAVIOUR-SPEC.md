@@ -4073,3 +4073,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 掃描器不會因路徑錯誤而靜默通過 | 同檔 `掃描器本身看得到原始碼` |
 
 突變驗證：在 `src/HeliVMS.Shared/LocalHostAddress.cs` 加一行 `// TODO: 暫時的未列管標記` → 第一條紅（已還原）。`HeliVMS.App.Tests` 這三條綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,177。
+
+## 135. Qctek 並行路徑審查：音訊抽乾迴圈與警報喚醒號誌（2026-12-26）
+
+### 135.1 事實（審查範圍與結論）
+
+審查 `QctekLiveSession`（33ms tick、`PumpAudio`、逾時判定、`StopAll`）、`QctekAlarmClient`（重連、佇列、喚醒號誌、讀取迴圈）與真實 client 端的音訊來源 `QctekUdpAudio`：
+
+| 位置 | 發現 | 判定 |
+|---|---|---|
+| `QctekLiveSession.PumpAudio` 的抽乾迴圈 | `while (true) { read; if (count <= 0) break; append }`——**沒有任何上限**，完全依賴 `IQctekLiveAudio.Read` 非阻塞的契約。實作寫壞（一直回 >0，例如無限重播的假麥克風，§133 實際踩過）或音訊洪流時，33ms 的 tick 執行緒會卡死在那個迴圈裡：keepalive 讀不到、**所有頻道**的影像、逾時判定與 `StopAll` 一起停擺 | **真 bug（無界迴圈）→ 已修** |
+| `QctekAlarmClient.Report` 的 `_wake.Release()` | 每筆事件都 `Release()` 一次，`SemaphoreSlim` 沒有上限：斷線期間 N 筆事件會讓號誌計數長到 N，重連後消費端空轉 N 次（每次都 `TryDequeue` 不到東西）。號誌計數屬無界成長 | **無界成長 → 已修**（`CurrentCount == 0` 才 Release） |
+| `QctekAlarmClient._pending` | 有界（`QueueCapacity` 預設 256，滿了 `TryDequeue` 丟最舊） | 正確；原本沒測試，已補 |
+| `QctekAlarmClient` 連線生命週期 | 每條連線一個 `connectionId`（遞增，不會重用）；`link` 連結權杖在寫入失敗或讀取 EOF 時取消，`finally` 等 reader 收尾；重連延遲 `ReconnectDelay`；送出途中斷線的那一筆會遺失（已在文件寫明是設計取捨） | 正確 |
+| `QctekLiveSession` 33ms tick | `nextTickAt = now + TickMilliseconds`（不補跑，落後就從現在起算）、`sinceKeepAlive` 逾時、`sawKeepAlive` 寬限；影片 AU 佇列與音訊 assembler 都有上限（`MaxQueuedFrames = 4`、`PartialFrame` 固定長度） | 正確 |
+| `QctekUdpAudio` | 綁定後才啟動 ffmpeg、`Available` 先行檢查、`Receive` 非阻塞、`Dispose` 有 `Interlocked` 守衛 | 正確 |
+| `QctekLiveSession` 狀態清理 | 離開位圖逾寬限 → `_channels[i] = null` ＋ `StopChannel`（`TakeSource` 保證只 Dispose 一次） | 正確 |
+
+### 135.2 設計
+
+- `QctekAudioArguments.MaxReadsPerTick = 16`（16 × 4 KB＝每 tick 每頻道最多 64 KB；真實 µ-law 只有 8 KB/s）＋ `PumpAudio` 改成 `for (var reads = 0; reads < MaxReadsPerTick; reads++)`，超出的留給下一個 tick。
+- `QctekAlarmClient.Report`：`if (_wake.CurrentCount == 0) _wake.Release();`（消費端醒來會把佇列抽乾，一次喚醒就夠）。
+
+### 135.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 音訊來源一直讀得到資料時 tick 不會被卡死（仍送得出 µ-law 幀） | `QctekLiveSessionTests.音訊來源永遠讀得到資料時也不會卡住tick` |
+| 斷線期間事件超過佇列上限時丟最舊的、重連後依序補送最後 8 筆 | `QctekAlarmClientTests.斷線期間的事件超過佇列上限時丟最舊的` |
+| 既有：斷線補送、重連 HELLO 用新連線識別、音訊節奏與開流靜音幀 | §133 與既有測試（全數仍綠） |
+
+突變驗證：把 `PumpAudio` 的上限改回 `int.MaxValue` → `音訊來源永遠讀得到資料時也不會卡住tick` 紅（15 秒內 0 個音訊幀；已還原）。`HeliVMS.Qctek.Tests` 436/436（+2）；`_wake` 的修正沒有可直接觀測的公開介面（號誌計數不對外），以程式推理與既有重連測試把關。`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,179。
