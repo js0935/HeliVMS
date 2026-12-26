@@ -397,6 +397,10 @@ describe('login gating', () => {
     expect(errorLine(null, 403)).toBe(t('state.forbidden'));
     expect(errorLine({}, 403)).toBe(t('state.forbidden'));
     expect(errorLine({ error: '此功能未授權' }, 403)).toBe('此功能未授權');
+    // §150：401 的機器代碼 'unauthorized' 顯示成「未登入」；有具體 error 的 401 照顯示。
+    expect(errorLine({ error: 'unauthorized' }, 401)).toBe(t('state.notSignedIn'));
+    expect(errorLine(null, 401)).toBe(t('state.notSignedIn'));
+    expect(errorLine({ error: '密碼錯誤' }, 401)).toBe('密碼錯誤');
     expect(errorLine({ error: 'forbidden' }, 403)).not.toBe('forbidden');
     expect(errorLine({ error: '包檔不存在' }, 400)).toBe('包檔不存在');
     expect(errorLine(null, 500, 'fallback')).toBe('fallback');

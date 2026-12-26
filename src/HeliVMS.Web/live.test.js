@@ -308,7 +308,8 @@ describe('createLiveViewer.open', () => {
     expect(notify).toHaveBeenLastCalledWith('bad sdp');
   });
 
-  it('錯誤回應不是 JSON 時仍能顯示狀態碼', async () => {
+  it('錯誤回應不是 JSON 時顯示可讀的請求失敗訊息', async () => {
+    // §150：不再顯示「live -> 502」這種內部字串，改顯示「請求失敗（502）」（測試的 t 回傳鍵名）。
     const apiRaw = vi.fn(async () => ({
       ok: false,
       status: 502,
@@ -319,7 +320,20 @@ describe('createLiveViewer.open', () => {
     const notify = vi.fn();
 
     await viewer({ apiRaw }).open(1, fakeVideo(), notify);
-    expect(notify).toHaveBeenLastCalledWith('live -> 502');
+    expect(notify).toHaveBeenLastCalledWith('state.httpFailed');
+    expect(notify).not.toHaveBeenLastCalledWith('live -> 502');
+  });
+
+  it('403 授權不足顯示需要管理員權限而不是原始代碼', async () => {
+    const apiRaw = vi.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: 'forbidden' }),
+    }));
+    const notify = vi.fn();
+
+    await viewer({ apiRaw }).open(1, fakeVideo(), notify);
+    expect(notify).toHaveBeenLastCalledWith('state.forbidden');
   });
 
   it('失敗時關閉 peer 並清空畫面', async () => {
