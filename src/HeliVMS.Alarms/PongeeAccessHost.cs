@@ -166,6 +166,31 @@ public sealed class PongeeAccessHost : IDisposable
         return service.OpenDoorAsync(doorId, cancellationToken);
     }
 
+    /// <summary>
+    /// 緊急全開（§167）：與 <see cref="OpenDoorAsync"/> 相同送 <c>&lt;06&gt;DOaa</c>，但**跳過互鎖檢查**、
+    /// 不記錄互鎖開門狀態（消防全開必須不受互鎖阻擋）。
+    /// </summary>
+    public Task<PongeeDoorOpenResult> EmergencyOpenDoorAsync(long doorId, CancellationToken cancellationToken = default)
+    {
+        var service = new PongeeDoorCommandService(
+            id =>
+            {
+                var door = _doors.Get(id);
+                return door is null
+                    ? null
+                    : new PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address, door.OpenSeconds);
+            },
+            id =>
+            {
+                var device = _devices.Get(id);
+                return device is null
+                    ? null
+                    : new PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
+            },
+            _transportFactory);
+        return service.OpenDoorAsync(doorId, cancellationToken);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

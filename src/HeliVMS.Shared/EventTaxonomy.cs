@@ -32,6 +32,12 @@ public static class EventTaxonomy
     /// <summary>門禁卡片已過期（§165）。</summary>
     public const string AccessCardExpired = "access_card_expired";
 
+    /// <summary>消防／緊急全開（§167；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessEmergencyRelease = "access_emergency_release";
+
+    /// <summary>緊急全開解除（§167）。</summary>
+    public const string AccessEmergencyClear = "access_emergency_clear";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 

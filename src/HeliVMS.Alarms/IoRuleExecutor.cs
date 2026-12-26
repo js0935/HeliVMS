@@ -166,6 +166,7 @@ public sealed class IoRuleExecutor
             case IoActionKind.MapFocus:
             case IoActionKind.ResetLayout:
             case IoActionKind.PtzPreset:
+            case IoActionKind.AccessEmergency:
                 if (_hostAction is not null)
                 {
                     await _hostAction(action, cancellationToken).ConfigureAwait(false);
@@ -195,7 +196,8 @@ public sealed class IoRuleExecutor
         IoActionKind.Sound or
         IoActionKind.MapFocus or
         IoActionKind.ResetLayout or
-        IoActionKind.PtzPreset;
+        IoActionKind.PtzPreset or
+        IoActionKind.AccessEmergency;
 
     private static bool HasLegacyLinkEffects(IoAction action) =>
         action.LinkChannelId is not null
