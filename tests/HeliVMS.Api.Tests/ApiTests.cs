@@ -955,6 +955,61 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Doors_ListAndPatchSettings()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("三樓門禁", "192.168.1.61");
+        var doorId = doors.Add(deviceId, 3, "側門");
+        using var client = Client();
+
+        var group = await client.PostAsJsonAsync("/api/access/time-groups", new ApiEndpoints.AccessNameRequest("上班時段"));
+        var groupId = (await group.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        var door = list!.Single(d => d.Id == doorId);
+        Assert.Equal("側門", door.Name);
+        Assert.False(door.CompareTimezone);
+        Assert.Null(door.TimeGroupId);
+        Assert.Null(door.FreeAccessGroupId);
+
+        var patch = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(true, true, true, groupId, groupId));
+        Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
+        var updated = await ReadAsync<ApiEndpoints.AccessDoorBody>(patch);
+        Assert.True(updated.CompareCard);
+        Assert.True(updated.CompareTimezone);
+        Assert.True(updated.CompareValidity);
+        Assert.Equal(groupId, updated.TimeGroupId);
+        Assert.Equal(groupId, updated.FreeAccessGroupId);
+
+        var after = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        var saved = after!.Single(d => d.Id == doorId);
+        Assert.Equal(groupId, saved.TimeGroupId);
+        Assert.Equal("側門", saved.Name);
+        Assert.Equal("In", saved.DefaultDirection);
+
+        var badGroup = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new ApiEndpoints.AccessDoorSettingsRequest(false, true, false, 999999, null));
+        Assert.Equal(HttpStatusCode.BadRequest, badGroup.StatusCode);
+
+        var badDoor = await client.PatchAsJsonAsync(
+            "/api/access/doors/999999",
+            new ApiEndpoints.AccessDoorSettingsRequest());
+        Assert.Equal(HttpStatusCode.NotFound, badDoor.StatusCode);
+
+        var cleared = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}",
+            new ApiEndpoints.AccessDoorSettingsRequest());
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        var clearedBody = await ReadAsync<ApiEndpoints.AccessDoorBody>(cleared);
+        Assert.Null(clearedBody.TimeGroupId);
+        Assert.False(clearedBody.CompareTimezone);
+    }
+
+    [Fact]
     public async Task Access_Evaluate_UnknownCardOnCompareDoorIsDenied()
     {
         var devices = Service<AccessDeviceRepository>();

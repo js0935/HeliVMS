@@ -150,6 +150,31 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('lists doors and patches door binding settings', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/doors'\)\.catch/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/doors\/\$\{accessDoorId\}`, \{\s*method: 'PATCH'/);
+    expect(appSource).toMatch(/\$\('access-door-form'\)\.addEventListener\('submit', saveAccessDoorSettings\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-door-edit\]'\)/);
+    expect(appSource).toMatch(/timeGroupId: timeGroup === '' \? null : Number\(timeGroup\)/);
+  });
+
+  it('validates door settings and reports failures', () => {
+    expect(appSource).toMatch(/access\.doorNeedSelect/);
+    expect(appSource).toMatch(/access\.doorSettingsFailed/);
+    expect(appSource).toMatch(/access\.doorSettingsSaved/);
+    expect(appSource).toMatch(/access\.doorNone/);
+  });
+
+  it('escapes door fields and ships both locales', () => {
+    expect(appSource).toMatch(/<td>\$\{esc\(tg\)\}<\/td><td>\$\{esc\(fg\)\}<\/td>/);
+    expect(appSource).toMatch(/esc\(accessCompareFlags\(d\) \|\| '—'\)/);
+    expect(appSource).toMatch(/data-access-door-edit="\$\{esc\(d\.id\)\}"/);
+    for (const key of ['access.doorsTitle', 'access.timeGroup', 'access.freeGroup', 'access.doorSettingsFailed']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
