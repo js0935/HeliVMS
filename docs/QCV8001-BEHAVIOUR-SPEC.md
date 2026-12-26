@@ -5000,3 +5000,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `AccessClockAlignment.DeviceUtc` 改成回 `hostUtc`（忽略偏移）→ `AccessClockAlignmentTests` 1 條、`ApiTests` 1 條紅（已還原）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,687→**1,693**（+6）、`HeliVMS.Api.Tests` 420→**421**（+1）、vitest 471→**472**（+1）；.NET 合計 6,336→**6,343**。
+
+## 162. 互鎖門組 Web／桌面 UI（2026-12-27）
+
+### 162.1 事實
+
+- §160 已落地互鎖門組的資料與 API（`GET/POST/DELETE /api/access/interlock-groups`、`POST/DELETE /api/access/interlock-groups/{id}/doors`、稽核 `access.interlock.*`），但 Web 門禁頁與桌面設定中心門禁頁都**沒有任何互鎖 UI**——操作員只能靠 API 設定，互鎖從設定到操作沒有閉環。
+
+### 162.2 設計
+
+- **Web 門禁頁**（`index.html` 門連動區塊之後、模擬判定之前）新增「互鎖門組」區塊：
+  - 表單 `#access-interlock-form`（`#access-interlock-name` ＋ 新增鈕 ＋ `#access-interlocks-refresh` ＋ `#access-interlock-msg`）。
+  - 清單 `#access-interlocks`（ID／門組名稱／成員門／動作）：成員門以 `accessDoorName(id)` 名稱串列（`esc` 跳脫，無嵌套 HTML）；每列「刪除」鈕 `data-access-interlock-del` → `DELETE /api/access/interlock-groups/{id}`。
+  - 成員表單 `#access-interlock-door-form`（`#access-interlock-group-select` ＋ `#access-interlock-door-select` ＋ 加入鈕 `POST .../doors` `{doorId}` ＋ `#access-interlock-remove-door` 移出所選門 `DELETE .../doors/{doorId}` ＋ `#access-interlock-door-msg`）。
+  - `showTab('access')` 一併 `refreshAccessInterlockGroups()`；`refreshAccessDoors()` 之後也重繪互鎖門組（門改名要即時反映）；下拉選項由 `fillAccessInterlockSelects()` 重建並保留目前選取。
+  - 錯誤訊息一律 `errorLine(info, status, ...)`；雙語 16 鍵（`access.interlockTitle`／`interlockName`／`interlockMembers`／`interlockGroup`／`interlockDoor`／`addInterlock`／`addInterlockDoor`／`removeInterlockDoor`／`interlocksLoaded`／`interlockAdded`／`interlockDeleted`／`interlockDoorAdded`／`interlockDoorRemoved`／`interlockNeedName`／`interlockNeedGroup`／`interlockFailed`）。
+- **桌面設定中心門禁頁**（`SettingsWindow.xaml`／`.xaml.cs`）新增第八個子頁「互鎖」（`AccessSubInterlockButton` `Tag="7"`、`AccessInterlockPanel`）：
+  - 清單 `AccessInterlockList`（`Name`／`Members` 兩欄，成員門以 `device / 00 門名` 串列）。
+  - 新增門組（`AccessInterlockNameBox` → `AccessAddInterlockButton` → `_accessInterlock.AddGroup`，稽核 `access.interlock.create`）、刪除選取門組（`AccessDeleteInterlockButton` → `DeleteGroup`，稽核 `access.interlock.delete`）。
+  - 加門／移門（`AccessInterlockGroupCombo` ＋ `AccessInterlockDoorCombo` → `AddDoor`／`RemoveDoor`，稽核 `access.interlock.adddoor`／`access.interlock.removedoor`）。
+  - `ShowAccessSubPage` 增加 `page == 7` 面板與按鈕底色；`ReloadAccessPage()` 呼叫 `ReloadAccessInterlockPage()`；`_accessInterlock = new AccessInterlockRepository(store)`。
+  - 三語 11 鍵（`Settings.AccessSubInterlock`、`AccessInterlockHeading`、`AccessColInterlockName`、`AccessColInterlockMembers`、`AccessInterlockNameLabel`、`AccessAddInterlock`、`AccessDeleteInterlock`、`AccessInterlockGroupLabel`、`AccessInterlockDoorLabel`、`AccessAddInterlockDoor`、`AccessRemoveInterlockDoor`）。
+
+### 162.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| Web 門禁頁有互鎖表單／清單／成員表單與移出鈕；五條端點呼叫；重繪以 `esc` 跳脫；`showTab` 會載入；雙語 16 鍵齊備 | `app.access.test.js`「manages interlock groups and their member doors」 |
+| Web 所有 `innerHTML` 插值仍經 `esc`／`tx`（無未跳脫的嵌套 HTML） | `app.security.test.js`「has no innerHTML sink built from unchecked values」 |
+| 桌面有第八個子頁（按鈕／面板／切頁涵蓋 0–7）；新增刪除門組與加移門四個處理常式皆有稽核、狀態文字與重載；欄位控制項在 XAML 有名字；三語字串齊備 | `AccessSettingsContractTests.門禁頁八個子頁都有面板與切頁按鈕且切頁涵蓋全部`、`門禁頁有互鎖門組子頁可新增刪除門組與加移門`、`門禁頁每個新增刪除鈕都有事件綁定與稽核與重載`、`門禁頁所有欄位控制項與清單都在XAML有名字`、`門禁頁三語字串齊備` |
+
+突變驗證：把 `renderAccessInterlockGroups` 的 `data-access-interlock-del` 改字（Web）與把 `AccessInterlockPanel.Visibility = page == 7` 改成 `page == 6`（桌面）→ vitest 1 條紅、App 契約 2 條紅（已還原）；另把 `#access-interlock-remove-door` 改 id → vitest 1 條紅（已還原）。
+
+測試計數：`HeliVMS.App.Tests` 1,146→**1,147**（+1）、vitest 472→**473**（+1）；.NET 合計 6,343→**6,344**。
