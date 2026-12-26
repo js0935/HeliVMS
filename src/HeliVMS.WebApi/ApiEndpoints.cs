@@ -118,7 +118,8 @@ public static class ApiEndpoints
         string Name,
         string DefaultDirection = "In",
         bool Enabled = true,
-        int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds);
+        int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
+        int? CameraChannelId = null);
 
     public sealed record AccessDoorBody(
         long Id,
@@ -132,7 +133,8 @@ public static class ApiEndpoints
         bool CompareValidity,
         long? TimeGroupId,
         long? FreeAccessGroupId,
-        int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds);
+        int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
+        int? CameraChannelId = null);
 
     /// <summary>
     /// 更新門的比對旗標與時段群組綁定（§115）；未給的欄位視為關閉／解除綁定。
@@ -147,7 +149,8 @@ public static class ApiEndpoints
         string? Name = null,
         string? DefaultDirection = null,
         bool? Enabled = null,
-        int? OpenSeconds = null);
+        int? OpenSeconds = null,
+        int? CameraChannelId = null);
 
     public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled);
 
@@ -1224,11 +1227,16 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok();
         });
 
-        api.MapPost("/access/doors", static (AccessDoorCreateRequest body, AccessDoorRepository doors, AccessDeviceRepository devices, AuditLogRepository audit, HttpContext context) =>
+        api.MapPost("/access/doors", static (AccessDoorCreateRequest body, AccessDoorRepository doors, AccessDeviceRepository devices, ChannelRepository channels, AuditLogRepository audit, HttpContext context) =>
         {
             if (devices.Get(body.DeviceId) is null)
             {
                 return Results.BadRequest(new { error = "找不到控制器" });
+            }
+
+            if (body.CameraChannelId is { } cameraId && channels.Get(cameraId) is null)
+            {
+                return Results.BadRequest(new { error = "找不到攝影機頻道" });
             }
 
             try
@@ -1239,8 +1247,9 @@ public sealed record RecordingCapacityDrive(
                     body.Name,
                     body.DefaultDirection ?? "In",
                     body.Enabled,
-                    openSeconds: body.OpenSeconds);
-                audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name} open={body.OpenSeconds}");
+                    openSeconds: body.OpenSeconds,
+                    cameraChannelId: body.CameraChannelId);
+                audit.Record(ActorOf(context), "access.door.create", AuditCategories.Access, "access_door", id, $"device={body.DeviceId} addr={body.Address} name={body.Name} open={body.OpenSeconds} camera={body.CameraChannelId}");
                 return Results.Created($"/api/access/doors/{id}", new { id });
             }
             catch (ArgumentException ex)
@@ -1279,9 +1288,10 @@ public sealed record RecordingCapacityDrive(
                 d.CompareValidity,
                 d.TimeGroupId,
                 d.FreeAccessGroupId,
-                d.OpenSeconds))));
+                d.OpenSeconds,
+                d.CameraChannelId))));
 
-        api.MapPatch("/access/doors/{id:long}", static (long id, AccessDoorSettingsRequest body, AccessDoorRepository doors, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
+        api.MapPatch("/access/doors/{id:long}", static (long id, AccessDoorSettingsRequest body, AccessDoorRepository doors, AccessTimeRepository time, ChannelRepository channels, AuditLogRepository audit, HttpContext context) =>
         {
             var door = doors.Get(id);
             if (door is null)
@@ -1298,6 +1308,11 @@ public sealed record RecordingCapacityDrive(
             if (body.FreeAccessGroupId is { } fg && !groupIds.Contains(fg))
             {
                 return Results.BadRequest(new { error = "找不到不管制時段群組" });
+            }
+
+            if (body.CameraChannelId is { } cameraId && channels.Get(cameraId) is null)
+            {
+                return Results.BadRequest(new { error = "找不到攝影機頻道" });
             }
 
             var name = body.Name ?? door.Name;
@@ -1317,7 +1332,8 @@ public sealed record RecordingCapacityDrive(
                     body.CompareValidity,
                     body.TimeGroupId,
                     body.FreeAccessGroupId,
-                    openSeconds);
+                    openSeconds,
+                    body.CameraChannelId);
             }
             catch (ArgumentException ex)
             {
@@ -1330,7 +1346,7 @@ public sealed record RecordingCapacityDrive(
                 AuditCategories.Access,
                 "access_door",
                 id,
-                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId}");
+                $"name={name} dir={direction} enabled={enabled} open={openSeconds} compare={body.CompareCard}/{body.CompareTimezone}/{body.CompareValidity} tg={body.TimeGroupId} fg={body.FreeAccessGroupId} camera={body.CameraChannelId}");
             // 回應以實際存進去的值為準（倉儲會把方向正規化成 In／Out）。
             var saved = doors.Get(id) ?? door;
             return Results.Ok(new AccessDoorBody(
@@ -1345,7 +1361,8 @@ public sealed record RecordingCapacityDrive(
                 saved.CompareValidity,
                 saved.TimeGroupId,
                 saved.FreeAccessGroupId,
-                saved.OpenSeconds));
+                saved.OpenSeconds,
+                saved.CameraChannelId));
         });
 
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
