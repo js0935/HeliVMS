@@ -4449,3 +4449,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 既有查詢結果不變（只加索引、不動 SQL） | `HeliVMS.Storage.Tests` 1639/1639、`HeliVMS.Api.Tests` 414/414 |
 
 突變驗證：拿掉 `idx_door_events_time` 的建立 → `查詢用的索引都存在` 與 `door_events_by_time`／`door_events_stats_day` 兩條 theory 紅（已還原）。`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,212。
+
+## 146. 門的「開門時間」設定（schema v65，2026-12-26）
+
+### 146.1 事實
+
+- 門（`access_doors`）已有名稱／位址／方向／啟用／比對旗標／時段群組／不管制時段，但**沒有「開門時間」**——現場最常要調的「電鎖導通幾秒」只能改控制器本機參數，HeliVMS 這邊無從得知也無從顯示。
+- Pongee 協定目前只實作 `<06>DOaa`（開門）與 `<05>DOaa`（讀卡），**參數下載（時區／人員／樓層／開門時間）在未解的 13 個命令裡**（`docs/PONGEE-DECODE-PLAYBOOK.md`），所以 HeliVMS 端的開門時間目前是「每道門存一個設定值」而非下發給控制器。
+
+### 146.2 設計
+
+- **schema v65**：`CurrentSchemaVersion` 64 → 65；`EnsureColumn("access_doors", "open_seconds", "INTEGER NOT NULL DEFAULT 5")` ＋ CREATE TABLE 同步加欄 ＋ `if (version < 65) EnsureAccessControlTables();`。
+- `AccessDoor` 新增 `OpenSeconds = 5`；`AccessDoorRepository` 常數 `DefaultOpenSeconds = 5`／`MinOpenSeconds = 1`／`MaxOpenSeconds = 600`，`Add`／`Update` 尾端加可選 `int openSeconds = DefaultOpenSeconds`（既有呼叫端不受影響），超界丟 `ArgumentOutOfRangeException`（API 轉 400）。
+- API：`AccessDoorBody` 加 `OpenSeconds`；`AccessDoorCreateRequest` 加 `int OpenSeconds = 5`；`AccessDoorSettingsRequest` 加 `int? OpenSeconds = null`（未給沿用原值，比照 §121 的名稱／方向／啟用）；`POST /access/doors` 與 `PATCH /access/doors/{id}` 的稽核 detail 加 `open=<秒>`。
+- Web 門禁頁：門表多一欄「開門時間（秒）」（`d.openSeconds`）；「門的綁定設定」表單加 `#access-door-edit-open-seconds`（`type=number`、1–600），選門帶入、送出前檢查範圍（`access.openSecondsRange`），PATCH 一併送 `openSeconds`；`i18n.js` 雙語各 +2 鍵（`access.openSeconds`／`access.openSecondsRange`）。
+- 桌面設定中心「門禁」→「門」子頁：新增「開門時間（秒）」`AccessDoorOpenSecondsBox`（預設 5）；新增門時讀它、選取門時帶入、按「套用門設定」時一併更新；三語 +1 鍵（`Settings.AccessDoorOpenSecondsLabel`）。
+- **尚未接上的部分（記為後續）**：控制器參數下發（把開門時間寫進控制器）需先解出對應命令，屬硬體待辦；DO 橋接的脈衝長度目前仍由 io 規則的 `output_seconds` 決定，尚未改讀門的開門時間。
+
+### 146.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 預設 5 秒、可設 30、可改 15；0／601 被拒絕；`List`／`ListByDevice` 都讀得到 | `AccessControlRepositoryTests.門的開門時間預設五秒可以設定與更新且超界被拒絕` |
+| API：清單預設 5、POST 帶 30、PATCH 改 12、未給沿用、0 與 601 回 400 | `ApiTests.Access_DoorOpenSeconds_DefaultsAndPatches` |
+| Web 門表顯示與表單編輯、範圍訊息、雙語鍵 | `app.access.test.js`「shows and edits the door open time in seconds」、「ships both locales for the open time keys」 |
+| 桌面門子頁控制項、選取帶入、新增／套用都讀同一框、三語鍵 | `AccessSettingsContractTests`（控制項清單、`門禁頁的門設定有比對旗標與時段群組綁定`、`門禁頁三語字串齊備`） |
+| schema 版本 65 | `SqliteSchemaMigrationTests`、三個 `SchemaVersion_IsV65` |
+
+`HeliVMS.Storage.Tests` 1640/1640、`HeliVMS.Api.Tests` 415/415、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1142/1142、`HeliVMS.Web` vitest 455/455；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,214。
