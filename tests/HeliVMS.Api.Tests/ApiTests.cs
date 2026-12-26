@@ -1189,6 +1189,73 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Devices_Doors_CreateAndDelete()
+    {
+        using var client = Client();
+
+        var device = await client.PostAsJsonAsync(
+            "/api/access/devices",
+            new ApiEndpoints.AccessDeviceRequest("四樓控制器", "192.168.1.71", 4002));
+        Assert.Equal(HttpStatusCode.Created, device.StatusCode);
+        var deviceId = (await device.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var devices = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDeviceBody>>("/api/access/devices");
+        var saved = devices!.Single(d => d.Id == deviceId);
+        Assert.Equal("四樓控制器", saved.Name);
+        Assert.Equal("192.168.1.71", saved.Host);
+        Assert.Equal(4002, saved.Port);
+        Assert.Equal("pongee_tcp", saved.Protocol);
+
+        var badDevice = await client.PostAsJsonAsync(
+            "/api/access/devices",
+            new ApiEndpoints.AccessDeviceRequest("", "192.168.1.71"));
+        Assert.Equal(HttpStatusCode.BadRequest, badDevice.StatusCode);
+
+        var door = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(deviceId, 5, "機房門", "Out"));
+        Assert.Equal(HttpStatusCode.Created, door.StatusCode);
+        var doorId = (await door.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var doors = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors");
+        var savedDoor = doors!.Single(d => d.Id == doorId);
+        Assert.Equal("機房門", savedDoor.Name);
+        Assert.Equal(5, savedDoor.Address);
+        Assert.Equal("Out", savedDoor.DefaultDirection);
+
+        var dupDoor = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(deviceId, 5, "重複門"));
+        Assert.Equal(HttpStatusCode.Conflict, dupDoor.StatusCode);
+
+        var badAddr = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(deviceId, 100, "超界門"));
+        Assert.Equal(HttpStatusCode.BadRequest, badAddr.StatusCode);
+
+        var orphanDoor = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(999999, 1, "孤兒門"));
+        Assert.Equal(HttpStatusCode.BadRequest, orphanDoor.StatusCode);
+
+        var deletedDoor = await client.DeleteAsync($"/api/access/doors/{doorId}");
+        Assert.Equal(HttpStatusCode.OK, deletedDoor.StatusCode);
+        var deletedDoorAgain = await client.DeleteAsync($"/api/access/doors/{doorId}");
+        Assert.Equal(HttpStatusCode.NotFound, deletedDoorAgain.StatusCode);
+
+        var deletedDevice = await client.DeleteAsync($"/api/access/devices/{deviceId}");
+        Assert.Equal(HttpStatusCode.OK, deletedDevice.StatusCode);
+        var deletedDeviceAgain = await client.DeleteAsync($"/api/access/devices/{deviceId}");
+        Assert.Equal(HttpStatusCode.NotFound, deletedDeviceAgain.StatusCode);
+
+        var audit = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=access&limit=500");
+        Assert.Contains(audit!.Items, i => i.Action == "access.device.create" && i.TargetId == deviceId);
+        Assert.Contains(audit.Items, i => i.Action == "access.door.create" && i.TargetId == doorId);
+        Assert.Contains(audit.Items, i => i.Action == "access.door.delete" && i.TargetId == doorId);
+        Assert.Contains(audit.Items, i => i.Action == "access.device.delete" && i.TargetId == deviceId);
+    }
+
+    [Fact]
     public async Task Audit_List_FiltersByCategory()
     {
         var audit = Service<AuditLogRepository>();

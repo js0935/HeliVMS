@@ -223,6 +223,38 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('creates and deletes controllers through the devices endpoint', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/devices'\)\.catch/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/devices', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/devices\/\$\{id\}`, \{ method: 'DELETE' \}\)/);
+    expect(appSource).toMatch(/\$\('access-device-form'\)\.addEventListener\('submit', addAccessDevice\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-device-del\]'\)/);
+    expect(appSource).toMatch(/access\.deviceNeedName/);
+  });
+
+  it('creates and deletes doors through the doors endpoint', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/doors', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/doors\/\$\{id\}`, \{ method: 'DELETE' \}\)/);
+    expect(appSource).toMatch(/\$\('access-door-new-form'\)\.addEventListener\('submit', addAccessDoor\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-door-del\]'\)/);
+    expect(appSource).toMatch(/access\.doorNeedDevice/);
+    expect(appSource).toMatch(/access\.doorNeedAddress/);
+    expect(appSource).toMatch(/access\.doorNeedName/);
+    expect(appSource).toMatch(/access\.doorCreateFailed/);
+    expect(appSource).toMatch(/access\.doorDeleteFailed/);
+  });
+
+  it('escapes controller and door fields and ships both locales', () => {
+    expect(appSource).toMatch(/<td>\$\{esc\(accessDeviceName\(d\.deviceId\)\)\}<\/td>/);
+    expect(appSource).toMatch(/data-access-device-del="\$\{esc\(d\.id\)\}"/);
+    expect(appSource).toMatch(/data-access-door-del="\$\{esc\(d\.id\)\}"/);
+    expect(appSource).toMatch(/<option value="\$\{esc\(d\.id\)\}">\$\{esc\(d\.name\)\}<\/option>/);
+    for (const key of ['access.devicesTitle', 'access.addDevice', 'access.addDoor', 'access.doorDeleteFailed']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
