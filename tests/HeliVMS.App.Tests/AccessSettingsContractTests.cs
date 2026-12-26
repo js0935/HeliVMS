@@ -52,6 +52,9 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessInterlockDoorLabel",
         "Settings.AccessAddInterlockDoor",
         "Settings.AccessRemoveInterlockDoor",
+        "Settings.AccessUpdateCard",
+        "Settings.AccessCardEnabled",
+        "Settings.AccessCardUpdated",
         "Settings.AccessLinkHeading",
         "Settings.AccessAddLink",
         "Settings.AccessParserLabel",
@@ -224,6 +227,7 @@ public sealed class AccessSettingsContractTests
             ("OnAccessDeleteDoorClicked", "access.door.delete", "ReloadAccessPage()"),
             ("OnAccessAddCardClicked", "access.card.create", "ReloadAccessCardPage()"),
             ("OnAccessDeleteCardClicked", "access.card.delete", "ReloadAccessCardPage()"),
+            ("OnAccessUpdateCardClicked", "access.card.update", "ReloadAccessCardPage()"),
             ("OnAccessAllowDoorClicked", "access.permission.allow", "ReloadAccessCardDoors()"),
             ("OnAccessRevokeDoorClicked", "access.permission.revoke", "ReloadAccessCardDoors()"),
             ("OnAccessAddTimeGroupClicked", "access.timegroup.create", "ReloadAccessTimePage()"),
@@ -281,6 +285,7 @@ public sealed class AccessSettingsContractTests
                      "AccessTestDoorCombo", "AccessTestOpenButton", "AccessStatusText",
                      "AccessCardList", "AccessCardNoBox", "AccessCardNameBox", "AccessCardFromBox", "AccessCardToBox",
                      "AccessAddCardButton", "AccessDeleteCardButton",
+                     "AccessUpdateCardButton", "AccessCardEnabledCheck",
                      "AccessCardDoorList", "AccessCardDoorCombo", "AccessCardAllowDoorButton", "AccessCardRevokeDoorButton",
                      "AccessTimeGroupList", "AccessTimeGroupNameBox", "AccessAddTimeGroupButton", "AccessDeleteTimeGroupButton",
                      "AccessTimezoneList", "AccessTimezoneNameBox", "AccessAddTimezoneButton", "AccessDeleteTimezoneButton",
@@ -512,6 +517,29 @@ public sealed class AccessSettingsContractTests
         var show = SourceContract.BodyOf(code, "ShowAccessSubPage");
         Assert.Contains("AccessInterlockPanel.Visibility = page == 7", show);
         Assert.Contains("AccessSubInterlockButton.Background = page == 7", show);
+    }
+
+    [Fact]
+    public void 門禁頁卡號頁可選取帶入並更新卡號()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessCardEnabledCheck\"", xaml);
+        Assert.Contains("x:Name=\"AccessUpdateCardButton\"", xaml);
+        Assert.Contains("Click=\"OnAccessUpdateCardClicked\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        var select = SourceContract.BodyOf(code, "OnAccessCardSelectionChanged");
+        Assert.Contains("AccessCardNoBox.Text = card.CardNo", select);
+        Assert.Contains("AccessCardNameBox.Text = card.Name", select);
+        Assert.Contains("AccessCardFromBox.Text = card.ValidFrom", select);
+        Assert.Contains("AccessCardToBox.Text = card.ValidTo", select);
+        Assert.Contains("AccessCardEnabledCheck.IsChecked = card.EnabledOn", select);
+        Assert.Contains("ReloadAccessCardDoors()", select);
+
+        var update = SourceContract.BodyOf(code, "OnAccessUpdateCardClicked");
+        Assert.Contains("_accessCards.Update(row.Id", update);
+        Assert.Contains("AccessCardEnabledCheck.IsChecked == true", update);
+        Assert.Contains("ReloadAccessCardPage()", update);
     }
 
     [Fact]

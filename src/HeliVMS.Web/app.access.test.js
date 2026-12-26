@@ -524,6 +524,32 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('edits an existing card through the PATCH endpoint', () => {
+    expect(indexSource).toMatch(/id="access-card-edit-form"/);
+    expect(indexSource).toMatch(/id="access-card-edit-no"/);
+    expect(indexSource).toMatch(/id="access-card-edit-name"/);
+    expect(indexSource).toMatch(/id="access-card-edit-from"[^>]*type="date"/);
+    expect(indexSource).toMatch(/id="access-card-edit-to"[^>]*type="date"/);
+    expect(indexSource).toMatch(/id="access-card-edit-enabled"/);
+    expect(appSource).toMatch(/function selectAccessCard\(id\)/);
+    expect(appSource).toMatch(/async function saveAccessCard\(event\)/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/cards\/\$\{encodeURIComponent\(accessCardId\)\}`, \{\s*method: 'PATCH'/);
+    expect(appSource).toMatch(/validFromUtc: from \? new Date\(from\)\.toISOString\(\) : ''/);
+    expect(appSource).toMatch(/validToUtc: to \? new Date\(to\)\.toISOString\(\) : ''/);
+    expect(appSource).toMatch(/data-access-card-edit="\$\{esc\(c\.id\)\}"/);
+    expect(appSource).toMatch(/\$\('access-card-edit-form'\)\.addEventListener\('submit', saveAccessCard\)/);
+    for (const key of [
+      'access.cardEnabled',
+      'access.saveCard',
+      'access.cardUpdated',
+      'access.cardUpdateFailed',
+      'access.cardNeedSelect',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

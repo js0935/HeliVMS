@@ -1754,6 +1754,63 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_Cards_UpdateKeepsUnsetFieldsAndRejectsConflicts()
+    {
+        using var client = Client();
+        var created = await client.PostAsJsonAsync(
+            "/api/access/cards",
+            new ApiEndpoints.AccessCardRequest("00022222", "原姓名", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await ReadAsync<LongIdBody>(created)).Id;
+        await client.PostAsJsonAsync("/api/access/cards", new ApiEndpoints.AccessCardRequest("00033333", "另一張"));
+
+        // 只改姓名：卡號、有效期、啟用沿用原值。
+        var renamed = await client.PatchAsJsonAsync($"/api/access/cards/{id}", new { name = "新姓名" });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var afterRename = await ReadAsync<ApiEndpoints.AccessCardBody>(renamed);
+        Assert.Equal("00022222", afterRename.CardNo);
+        Assert.Equal("新姓名", afterRename.Name);
+        Assert.Equal("2026-01-01T00:00:00.000Z", afterRename.ValidFromUtc);
+        Assert.Equal("2026-12-31T00:00:00.000Z", afterRename.ValidToUtc);
+        Assert.True(afterRename.Enabled);
+
+        // 改卡號＋停用＋清空有效迄（空字串＝清空、有效起仍沿用）。
+        var updated = await client.PatchAsJsonAsync(
+            $"/api/access/cards/{id}",
+            new { cardNo = "00022223", enabled = false, validToUtc = "" });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var afterUpdate = await ReadAsync<ApiEndpoints.AccessCardBody>(updated);
+        Assert.Equal("00022223", afterUpdate.CardNo);
+        Assert.Equal("新姓名", afterUpdate.Name);
+        Assert.NotNull(afterUpdate.ValidFromUtc);
+        Assert.Null(afterUpdate.ValidToUtc);
+        Assert.False(afterUpdate.Enabled);
+
+        // 重複卡號 → 409；空白卡號 → 400；迄早於起 → 400；日期格式錯 → 400；未知卡號 → 404。
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (await client.PatchAsJsonAsync($"/api/access/cards/{id}", new { cardNo = "00033333" })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PatchAsJsonAsync($"/api/access/cards/{id}", new { cardNo = "   " })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PatchAsJsonAsync($"/api/access/cards/{id}", new { validToUtc = "2025-12-31T00:00:00Z" })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PatchAsJsonAsync($"/api/access/cards/{id}", new { validFromUtc = "not-a-date" })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.PatchAsJsonAsync("/api/access/cards/999999", new { name = "x" })).StatusCode);
+
+        // 清掉測試建立的卡（共用同一個測試 DB）。
+        await client.DeleteAsync($"/api/access/cards/{id}");
+        var other = await client.GetFromJsonAsync<List<ApiEndpoints.AccessCardBody>>("/api/access/cards");
+        var otherId = other!.Single(c => c.CardNo == "00033333").Id;
+        await client.DeleteAsync($"/api/access/cards/{otherId}");
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();
@@ -3701,6 +3758,8 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     private sealed record ClipVectorBody(float[] Vector);
 
     private sealed record IdBody(int Id);
+
+    private sealed record LongIdBody(long Id);
     private sealed record DeviceItemBody(int Id, string Name, string Ip, int Port, string Vendor, bool Enabled);
 
     private sealed record ClipHitItem(long RefId, string SourceType, string? Label, double Score);
