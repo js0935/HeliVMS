@@ -3818,3 +3818,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 125.4 守門
 
 純回歸與文件更新，行為碼與測試不變；下次數字再變照同列更新。
+
+## 126. 門禁以外模組契約測試巡檢：設定中心導覽（2026-12-26）
+
+### 126.1 事實
+
+- 掃 `tests/HeliVMS.App.Tests` 的 `*ContractTests.cs` 後發現：設定中心 13 個頁面中 `PageGeneral`／`PageLicense`／`PageLaunch`／`PageRules`／`PageMap`／`PageUsers` **沒有任何契約測試提到**；`OnNavChanged` 的 13 個顯示分支與左側 13 個 `Nav*` 項目的對應關係也沒有測試釘住（改壞一個分支，該頁點不到而測試照樣綠）。
+- Web 主控台 5 個面板由 `app.a11y.test.js` 的通用檢查（每個 `data-panel` 都有 `role="tabpanel"`／`aria-labelledby`／對應分頁鈕）覆蓋，`app.access.test.js`／`app.io.test.js`／`app.infoExport.test.js` 另釘住門禁與 IO／資訊匯出分頁，沒有同類缺口。
+
+### 126.2 設計
+
+- 新增 `tests/HeliVMS.App.Tests/SettingsNavContractTests.cs`（3 條）：
+  - `設定中心每個導覽項目都有對應頁面與文字指派`：對 13 組（`NavGeneral`／`NavSystem`／`NavLaunch`／`NavDevices`／`NavMap`／`NavIo`／`NavAccess`／`NavStorage`／`NavBackup`／`NavRules`／`NavNotify`／`NavUsers`／`NavLicense`）逐一驗 XAML 有 `Nav*` 與 `Page*`、程式有 `Nav*.Content = Localizer.T(...)` 與 `Page*.Visibility = visible == Localizer.T(...)`，並在三語下比對「導覽文字鍵」與「頁面判斷鍵」的譯文相同（不同就會點不到該頁；`NavSystem` 用 `Settings.SystemTitle` 的歷史寫法也因此被鎖住）；
+  - `設定中心導覽列沒有漏接的頁面`：XAML 裡每個 `Page*` 都要在 `OnNavChanged` 有分支；XAML 的 `Nav*`（排除 `NavHeading`／`NavGroup*`）集合恰等於上述 13 個；
+  - `設定中心導覽鍵三語齊備`：正則掃出程式用到的 `Settings.Nav*`／`Settings.SystemTitle` 鍵，逐語檢查 `I18n.Get` 有翻譯。
+- 未改動程式（巡檢結果：導覽接線目前正確，只缺守門）。
+
+### 126.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 13 個導覽項目都有頁面、文字指派與切頁分支，且導覽鍵與頁面鍵譯文一致 | `SettingsNavContractTests.設定中心每個導覽項目都有對應頁面與文字指派` |
+| 沒有漏接的頁面，也沒有多出來的 `Nav*` | 同檔 `設定中心導覽列沒有漏接的頁面` |
+| 導覽鍵三語齊備 | 同檔 `設定中心導覽鍵三語齊備` |
+
+突變驗證：刪掉 `OnNavChanged` 的 `PageUsers.Visibility = …` 一行 → 前兩條紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1106/1106 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,149。
