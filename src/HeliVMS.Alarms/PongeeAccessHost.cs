@@ -47,6 +47,9 @@ public sealed class PongeeAccessHost : IDisposable
     /// <summary>輪詢日誌（接到既有的 IO 動作日誌即可）。</summary>
     public Action<string>? Log { get; set; }
 
+    /// <summary>刷卡事件實際新增後引發（§157；由各監看器轉送，供門→攝影機連動使用）。</summary>
+    public event EventHandler<DoorEvent>? DoorEventInserted;
+
     /// <summary>目前執行中的監看數（診斷／測試用）。</summary>
     public int MonitorCount
     {
@@ -93,6 +96,7 @@ public sealed class PongeeAccessHost : IDisposable
                     audit: _audit,
                     alarmEvents: _alarmEvents,
                     notify: _notify);
+                monitor.EventInserted += (_, doorEvent) => DoorEventInserted?.Invoke(this, doorEvent);
                 monitor.Start();
                 _monitors[device.Id] = monitor;
             }

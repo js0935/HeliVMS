@@ -17,6 +17,9 @@ public sealed class PongeeDoorMonitor : IDisposable
     /// <summary>單次輪詢每道門最多讀幾筆，避免控制器一直回資料時把這一輪卡住。</summary>
     public const int MaxRecordsPerPoll = 50;
 
+    /// <summary>刷卡事件實際新增進 <c>door_events</c> 後引發（§157；去重命中不引發）。</summary>
+    public event EventHandler<DoorEvent>? EventInserted;
+
     /// <summary>退避上限：連續失敗時最多跳過幾個輪詢週期。</summary>
     public const int MaxBackoffTicks = 8;
 
@@ -196,19 +199,31 @@ public sealed class PongeeDoorMonitor : IDisposable
                     doorOk = true;
                     var record = _parser.Parse(line);
                     var direction = record.Direction is "In" or "Out" ? record.Direction : door.DefaultDirection;
-                    var (_, added) = _events.InsertDedupe(
+                    var occurredAt = DateTime.UtcNow;
+                    var (eventId, added) = _events.InsertDedupe(
                         (int)_device.Id,
                         (int)door.Id,
                         record.CardId,
                         direction,
                         record.Granted,
                         record.Reason,
-                        DateTime.UtcNow,
+                        occurredAt,
                         record.Raw,
                         _dedupeWindow);
                     if (added)
                     {
                         inserted++;
+                        // §157：刷卡事件新增時通知宿主（門→攝影機頻道連動錄影／截圖／書籤）。
+                        EventInserted?.Invoke(this, new DoorEvent(
+                            eventId,
+                            (int)_device.Id,
+                            (int)door.Id,
+                            record.CardId,
+                            direction,
+                            record.Granted,
+                            record.Reason,
+                            occurredAt,
+                            record.Raw));
                     }
                 }
 

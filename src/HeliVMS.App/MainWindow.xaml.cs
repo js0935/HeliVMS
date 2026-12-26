@@ -1289,6 +1289,8 @@ public partial class MainWindow : Window, IWallDisplayOptions
             ? new HeliVMS.Devices.Pongee.PongeeRecordParser()
             : null;
         _accessHost = new PongeeAccessHost(_store, recordParser: accessParser, notifications: _notify) { Log = OnIoRuleActionLog };
+        // §157：刷卡事件→攝影機連動（門綁定頻道時觸發事件錄影、截圖與回放書籤）。
+        _accessHost.DoorEventInserted += (_, doorEvent) => OnAccessDoorEvent(doorEvent);
         _accessHost.RefreshAndStart();
 
         // 攝影機內建乾接點（ONVIF PullPoint）：與 Modbus 模組並存的另一條實體路徑。
@@ -3302,6 +3304,50 @@ public partial class MainWindow : Window, IWallDisplayOptions
             _ => string.Format(Localizer.T("Main.FooterNotLicensed"), license.Message ?? license.Decision.ToString()),
         };
         UpdateFooter();
+    }
+
+    /// <summary>
+    /// 刷卡事件→攝影機連動（§157）：門在 <c>access_doors.camera_channel_id</c> 綁定了頻道時，
+    /// 觸發該頻道的事件錄影（<see cref="RecordingScheduler.RegisterEvent"/>）、取當下影格截圖
+    /// （<see cref="AccessEventSnapshotWriter"/>）並在回放時間軸加書籤（<see cref="BookmarkRepository"/>）。
+    /// 沒有綁定的門不做任何事；任何失敗只留日誌，不影響刷卡事件與輪詢。
+    /// </summary>
+    private void OnAccessDoorEvent(DoorEvent doorEvent)
+    {
+        try
+        {
+            if (_store is null)
+            {
+                return;
+            }
+
+            var door = new AccessDoorRepository(_store).Get(doorEvent.DoorId);
+            if (door?.CameraChannelId is not { } channelId || channelId <= 0)
+            {
+                return;
+            }
+
+            var linker = new AccessDoorEventLinker(
+                triggerRecording: id => _scheduler?.RegisterEvent(id),
+                captureSnapshot: id =>
+                {
+                    var frame = _manager?.ChannelSessionFor(id)?.LastFrame;
+                    return frame is null
+                        ? null
+                        : AccessEventSnapshotWriter.TrySave(
+                            frame,
+                            Path.Combine(_dataRoot, "snapshots"),
+                            doorEvent.DoorId,
+                            id,
+                            DateTime.Now);
+                },
+                addBookmark: (id, atUtc, note) => new BookmarkRepository(_store).Add(id, atUtc, note, "system", DateTime.UtcNow));
+            linker.Link(doorEvent, channelId);
+        }
+        catch (Exception ex)
+        {
+            OnIoRuleActionLog($"門禁刷卡事件連動失敗：{ex.Message}");
+        }
     }
 
     /// <summary>
