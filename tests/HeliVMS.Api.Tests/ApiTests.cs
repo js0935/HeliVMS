@@ -1872,6 +1872,78 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorAutoOpen_SettingAndActive()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var time = Service<AccessTimeRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("自動開門控制器", "127.0.0.1", 1);
+        var zoneId = time.AddTimezone("全天時段");
+        time.SetSegments(zoneId, [new AccessTimeWindow(0x7F, 0, 1440)]);
+        var groupId = time.AddGroup("全天自動開門");
+        time.AddZoneToGroup(groupId, zoneId);
+        long? doorId = null;
+        try
+        {
+            using var client = Client();
+
+            // 建立門時直接綁自動開門群組 → 清單顯示群組與此刻活動中（全天時段）。
+            var created = await client.PostAsJsonAsync(
+                "/api/access/doors",
+                new { deviceId, address = 7, name = "自動門", autoOpenGroupId = groupId });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            doorId = (await ReadAsync<LongIdBody>(created)).Id;
+
+            var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors") ?? [];
+            var door = list.Single(d => d.Id == doorId);
+            Assert.Equal(groupId, door.AutoOpenGroupId);
+            Assert.Null(door.AutoOpenLastSlotUtc);
+            Assert.True(door.AutoOpenActive);
+
+            // 未知群組 → 400（PATCH 與建立都擋）。
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PatchAsJsonAsync($"/api/access/doors/{doorId}", new { autoOpenGroupId = 999999 })).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/api/access/doors", new { deviceId, address = 8, name = "壞門", autoOpenGroupId = 999999 })).StatusCode);
+
+            // 省略 autoOpenGroupId → 保留；0 → 清除（不再活動中）。
+            var kept = await ReadAsync<ApiEndpoints.AccessDoorBody>(
+                await client.PatchAsJsonAsync($"/api/access/doors/{doorId}", new { name = "自動門2" }));
+            Assert.Equal(groupId, kept.AutoOpenGroupId);
+            Assert.True(kept.AutoOpenActive);
+
+            var cleared = await ReadAsync<ApiEndpoints.AccessDoorBody>(
+                await client.PatchAsJsonAsync($"/api/access/doors/{doorId}", new { autoOpenGroupId = 0 }));
+            Assert.Null(cleared.AutoOpenGroupId);
+            Assert.False(cleared.AutoOpenActive);
+
+            // 再綁回群組（PATCH 設定）。
+            var rebound = await ReadAsync<ApiEndpoints.AccessDoorBody>(
+                await client.PatchAsJsonAsync($"/api/access/doors/{doorId}", new { autoOpenGroupId = groupId }));
+            Assert.Equal(groupId, rebound.AutoOpenGroupId);
+            Assert.True(rebound.AutoOpenActive);
+
+            // 門倉儲記錄觸發時段後，清單帶回 AutoOpenLastSlotUtc。
+            var slot = DateTime.UtcNow.Date;
+            doors.MarkAutoOpenTriggered(doorId.Value, slot);
+            var afterTrigger = (await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorBody>>("/api/access/doors") ?? [])
+                .Single(d => d.Id == doorId);
+            Assert.Equal(SqliteStore.Iso(slot), afterTrigger.AutoOpenLastSlotUtc);
+        }
+        finally
+        {
+            if (doorId is { } id)
+            {
+                doors.Delete(id);
+            }
+
+            devices.Delete(deviceId);
+        }
+    }
+
+    [Fact]
     public async Task Access_InterlockGroups_CrudAndBlockOpen()
     {
         var devices = Service<AccessDeviceRepository>();

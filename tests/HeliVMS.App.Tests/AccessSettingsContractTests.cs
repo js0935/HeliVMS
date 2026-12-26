@@ -55,6 +55,8 @@ public sealed class AccessSettingsContractTests
         "Settings.AccessUpdateCard",
         "Settings.AccessCardEnabled",
         "Settings.AccessCardUpdated",
+        "Settings.AccessDoorAutoOpenLabel",
+        "Settings.AccessDoorAutoOpenNone",
         "Settings.AccessLinkHeading",
         "Settings.AccessAddLink",
         "Settings.AccessParserLabel",
@@ -286,6 +288,7 @@ public sealed class AccessSettingsContractTests
                      "AccessCardList", "AccessCardNoBox", "AccessCardNameBox", "AccessCardFromBox", "AccessCardToBox",
                      "AccessAddCardButton", "AccessDeleteCardButton",
                      "AccessUpdateCardButton", "AccessCardEnabledCheck",
+                     "AccessDoorAutoOpenLabel", "AccessDoorAutoOpenCombo",
                      "AccessCardDoorList", "AccessCardDoorCombo", "AccessCardAllowDoorButton", "AccessCardRevokeDoorButton",
                      "AccessTimeGroupList", "AccessTimeGroupNameBox", "AccessAddTimeGroupButton", "AccessDeleteTimeGroupButton",
                      "AccessTimezoneList", "AccessTimezoneNameBox", "AccessAddTimezoneButton", "AccessDeleteTimezoneButton",
@@ -412,11 +415,14 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("door.CompareTimezone", select);
         Assert.Contains("door.CompareValidity", select);
         Assert.Contains("door.TimeGroupId", select);
+        Assert.Contains("AccessDoorAutoOpenCombo.SelectedValue = door.AutoOpenGroupId", select);
 
         // 開門時間（§146）：選取帶入、新增與套用都讀同一個輸入框，超界回 AccessInvalid。
         Assert.Contains("AccessDoorOpenSecondsBox.Text = door.OpenSeconds.ToString", select);
         Assert.Contains("openSeconds: openSeconds", code);
-        Assert.Contains("cameraChannelId);", apply);
+        Assert.Contains("autoOpenGroupId: autoOpenGroupId);", apply);
+        Assert.Contains("AccessDoorAutoOpenCombo.SelectedValue is long autoValue", apply);
+        Assert.Contains("autoOpen={autoOpenGroupId}", apply);
 
         // 三語標籤與按鈕文字在本地化流程裡有設定。
         Assert.Contains("Settings.AccessDoorCompareCard", code);
@@ -540,6 +546,25 @@ public sealed class AccessSettingsContractTests
         Assert.Contains("_accessCards.Update(row.Id", update);
         Assert.Contains("AccessCardEnabledCheck.IsChecked == true", update);
         Assert.Contains("ReloadAccessCardPage()", update);
+    }
+
+    [Fact]
+    public void 門禁頁門設定可綁定自動開門時段群組()
+    {
+        var xaml = SourceContract.Read(Xaml);
+        Assert.Contains("x:Name=\"AccessDoorAutoOpenLabel\"", xaml);
+        Assert.Contains("x:Name=\"AccessDoorAutoOpenCombo\"", xaml);
+
+        var code = SourceContract.Read(Code);
+        Assert.Contains("Settings.AccessDoorAutoOpenLabel", code);
+        Assert.Contains("Settings.AccessDoorAutoOpenNone", code);
+        Assert.Contains("AccessDoorAutoOpenCombo.ItemsSource = autoOpenChoices", code);
+
+        var select = SourceContract.BodyOf(code, "OnAccessDoorSelectionChanged");
+        Assert.Contains("AccessDoorAutoOpenCombo.SelectedValue = door.AutoOpenGroupId", select);
+
+        var apply = SourceContract.BodyOf(code, "OnAccessApplyDoorSettingsClicked");
+        Assert.Contains("autoOpenGroupId: autoOpenGroupId", apply);
     }
 
     [Fact]

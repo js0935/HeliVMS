@@ -572,6 +572,20 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('schedules auto open per time group on doors', () => {
+    expect(indexSource).toMatch(/data-i18n="access.autoOpen"/);
+    expect(indexSource).toMatch(/id="access-door-auto-open"/);
+    expect(appSource).toMatch(/function accessAutoOpenLabel\(door\)/);
+    expect(appSource).toMatch(/door\.autoOpenActive/);
+    expect(appSource).toMatch(/access\.autoOpenActive/);
+    expect(appSource).toMatch(/autoOpenGroupId: autoOpenGroup === '' \? 0 : Number\(autoOpenGroup\)/);
+    expect(appSource).toMatch(/\$\('access-door-auto-open'\)/);
+    for (const key of ['access.autoOpen', 'access.autoOpenNone', 'access.autoOpenActive']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
