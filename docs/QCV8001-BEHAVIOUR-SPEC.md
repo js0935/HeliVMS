@@ -3783,3 +3783,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 三語鍵齊備 | 同檔 `門禁頁三語字串齊備`（`Keys` 陣列補 6 鍵）＋ `I18nTests` 9/9 |
 
 突變驗證：把 `_accessDoors.Update` 的 `door.FreeAccessGroupId` 改成 `null` → 該契約測試紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1103/1103、`Storage.Tests` 的 `I18nTests` 9/9 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,146。
+
+## 125. §123–§124 後全量回歸（2026-12-26）
+
+### 125.1 事實
+
+- §123（桌面門禁頁契約測試巡檢，+5 條）與 §124（桌面門子頁補比對旗標與時段群組綁定，+1 條）之後，`docs/ARCHITECTURE.md` §21.1 已先按預估寫成 .NET 6,146／vitest 445，需要一次全量回歸核對實際數字。
+- 上次全量回歸在 §119（.NET 6,138、vitest 439）。
+
+### 125.2 設計
+
+- 執行 `python scripts/test-each.py`（Release，11 個 .NET 測試專案）與 `npx vitest run`（12 檔）；結果寫入 `docs/REMAINING-WORK.md`。
+
+### 125.3 回歸結果
+
+| 專案 | 結果 |
+|---|---|
+| `HeliVMS.Alarms.Tests` | 508/508 |
+| `HeliVMS.Api.Tests` | 406/406 |
+| `HeliVMS.App.Tests` | 1106 條：1105 過、`SolutionCoverageTests` 1 條紅（本機未追蹤 `Tools/`，已知） |
+| `HeliVMS.Devices.Tests` | 343/343 |
+| `HeliVMS.Licensing.Tests` | 69/69 |
+| `HeliVMS.Media.Tests` | 200/200 |
+| `HeliVMS.Qctek.Tests` | 434/434 |
+| `HeliVMS.Recording.Tests` | 529 條：528 過、1 條紅（本機 `HELIVMS_FFMPEG` 指完整路徑，已知；清空後 529/529） |
+| `HeliVMS.Rtc.Tests` | 169/169 |
+| `HeliVMS.Shared.Tests` | 759/759 |
+| `HeliVMS.Storage.Tests` | 1623/1623 |
+| **合計** | **6,146 條**；除兩條已知本機環境因素外全綠 |
+| vitest | **445/445**（12 檔） |
+
+與 §119 相比：+8 條 .NET（Api 404→406、App 1100→1106）、vitest 439→445；`docs/ARCHITECTURE.md` §21.1 的 6,146／445 與實測一致，無需再改。
+
+### 125.4 守門
+
+純回歸與文件更新，行為碼與測試不變；下次數字再變照同列更新。
