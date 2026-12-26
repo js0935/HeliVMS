@@ -590,6 +590,14 @@ export function formatLocalClock(ms) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+/** 事件類型代碼的顯示名（§173）：有 eventType.<code> 譯文就用譯文，否則原樣顯示代碼。 */
+export function eventTypeLabel(kind) {
+  if (typeof kind !== 'string' || kind === '') return '';
+  const key = `eventType.${kind}`;
+  const label = t(key);
+  return label === key ? kind : label;
+}
+
 export function parseWsMessage(raw) {
   let message;
   try {

@@ -10,6 +10,7 @@ import {
   configCard,
   errorLine,
   esc,
+  eventTypeLabel,
   eventRow,
   formatLocalClock,
   formatTimestamp,
@@ -1703,6 +1704,13 @@ function eventQueryWindow() {
   return { from: from.toISOString(), to: to.toISOString() };
 }
 
+/** 事件搜尋列的內容文字（§173）：警報命中帶事件類型標籤（如「刷卡被拒」）再接原文。 */
+function eventSearchText(hit, text) {
+  const typeLabel = eventTypeLabel(hit?.eventType ?? hit?.EventType ?? '');
+  const body = text || '—';
+  return typeLabel ? `${typeLabel} · ${body}` : body;
+}
+
 async function searchEvents(raw) {
   const q = raw.trim();
   if (!q) {
@@ -1712,7 +1720,9 @@ async function searchEvents(raw) {
   const range = eventQueryWindow();
   if (!range) return;
   const limit = 50;
-  const sourceFilter = FORENSIC_SOURCE_FILTERS[$('event-type')?.value] ?? 0;
+  const sourceValue = $('event-type')?.value;
+  const accessAlarmOnly = sourceValue === 'access-alarm';
+  const sourceFilter = accessAlarmOnly ? 0 : (FORENSIC_SOURCE_FILTERS[sourceValue] ?? 0);
   const params = new URLSearchParams({ q, from: range.from, to: range.to, limit: String(limit) });
   const page = await api(`/api/events/search?${params}`).catch(() => null);
   if (!page) {
@@ -1721,7 +1731,9 @@ async function searchEvents(raw) {
   }
   const rows = (page.items ?? [])
     .map((hit) => ({ hit, row: eventRow(hit) }))
-    .filter(({ row }) => !sourceFilter || (row.source & sourceFilter) !== 0);
+    .filter(({ hit, row }) => (accessAlarmOnly
+      ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_')
+      : !sourceFilter || (row.source & sourceFilter) !== 0));
   $('events').querySelector('tbody').innerHTML = rows
     .map(({ row }) => {
       const { id, at, time, source, text, status } = row;
@@ -1730,7 +1742,8 @@ async function searchEvents(raw) {
       // 用 esc() 包住 hidden 的取值（只會是 '' 或 ' hidden'），讓每一個插值都在
       // innerHTML 安全守護的掃描範圍內，而不是把整顆按鈕藏到區塊外的變數裡。
       const canReplay = source === FORENSIC_SOURCE_ALARM && Boolean(at);
-      return `<tr><td>${esc(id ? '#' + id : '')}</td><td>${esc(time)}</td><td>${esc(FORENSIC_SOURCE_NAMES[source]?.() ?? '—')}</td><td>${esc(text || '—')}</td><td>${esc(status || '—')}</td><td><button type="button" class="btn-quiet event-replay"${esc(canReplay ? '' : ' hidden')} data-event-id="${esc(id)}" data-event-at="${esc(at)}" title="${tx('event.toReplay')}">${tx('event.toReplay')}</button></td></tr>`;
+      const displayText = eventSearchText(hit, text);
+      return `<tr><td>${esc(id ? '#' + id : '')}</td><td>${esc(time)}</td><td>${esc(FORENSIC_SOURCE_NAMES[source]?.() ?? '—')}</td><td>${esc(displayText)}</td><td>${esc(status || '—')}</td><td><button type="button" class="btn-quiet event-replay"${esc(canReplay ? '' : ' hidden')} data-event-id="${esc(id)}" data-event-at="${esc(at)}" title="${tx('event.toReplay')}">${tx('event.toReplay')}</button></td></tr>`;
     })
     .join('');
   if (rows.length === 0) {
@@ -2096,7 +2109,7 @@ function connectLive() {
       const msg = parseWsMessage(data);
       if (!msg) return;
       const li = document.createElement('li');
-      li.textContent = `${formatTimestamp(new Date().toISOString())} ${msg.kind} #${msg.eventId} ${msg.priority ?? msg.status ?? ''}`;
+      li.textContent = `${formatTimestamp(new Date().toISOString())} ${eventTypeLabel(msg.kind)} #${msg.eventId} ${msg.priority ?? msg.status ?? ''}`;
       $('live-log').prepend(li);
     },
     onStatus: ({ online }) => {
