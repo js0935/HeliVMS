@@ -2166,6 +2166,10 @@ function wire() {
     const btn = e.target.closest('[data-access-door-del]');
     if (btn) fire(deleteAccessDoor(Number(btn.dataset.accessDoorDel)));
   });
+  $('access-doors').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-door-open]');
+    if (btn) fire(openAccessDoor(Number(btn.dataset.accessDoorOpen)));
+  });
   $('access-link-form').addEventListener('submit', addAccessLink);
   $('access-links-refresh').addEventListener('click', () => {
     fire(refreshAccessLinks());
@@ -2758,6 +2762,24 @@ async function addAccessDoor(event) {
   msg.textContent = t('access.doorAdded');
 }
 
+/**
+ * 遠端開門（§148）：POST /api/access/doors/{id}/open，成功時顯示「將於 N 秒後復歸」。
+ */
+async function openAccessDoor(id) {
+  const msg = $('access-door-msg');
+  const resp = await apiRaw(`/api/access/doors/${id}/open`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  if (!resp.ok || !body?.opened) {
+    msg.textContent = t('access.doorOpenFailed', { reason: body?.error ?? body?.message ?? body?.outcome ?? resp.status });
+    return;
+  }
+  msg.textContent = t('access.doorOpenedReverts', { seconds: body.openSeconds ?? 0 });
+}
+
 async function deleteAccessDoor(id) {
   const msg = $('access-door-msg');
   const resp = await apiRaw(`/api/access/doors/${id}`, { method: 'DELETE' }).catch(() => null);
@@ -2815,7 +2837,7 @@ function renderAccessDoors() {
     .map((d) => {
       const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
       const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
-      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessDoorSelects();
