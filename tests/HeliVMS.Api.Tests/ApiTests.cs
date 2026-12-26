@@ -2399,6 +2399,60 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_AttendanceReport_CardSummaryAndCsv()
+    {
+        var events = Service<DoorEventRepository>();
+        var t0 = new DateTime(2024, 5, 10, 1, 0, 0, DateTimeKind.Utc);
+        events.Insert(1, 1, "ATT-201", "In", true, "ok", t0);
+        events.Insert(1, 1, "ATT-201", "Out", true, "ok", t0.AddHours(4));
+        events.Insert(1, 1, "ATT-201", "In", true, "ok", t0.AddDays(1));
+        events.Insert(1, 1, "ATT-201", "Out", true, "ok", t0.AddDays(1).AddHours(2));
+        events.Insert(1, 1, "ATT-201", "In", false, "denied", t0.AddDays(1).AddHours(3));
+        using var client = Client();
+        const string query = "from=2024-05-10T00:00:00Z&to=2024-05-12T00:00:00Z&utcOffsetMinutes=0";
+
+        var resp = await client.GetAsync($"/api/access/attendance?{query}");
+        Assert.Equal(System.Net.HttpStatusCode.OK, resp.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.AccessAttendanceResponse>(resp);
+        var card = body.Cards.Single(c => c.CardId == "ATT-201");
+        Assert.Equal(2, card.InCount);
+        Assert.Equal(2, card.OutCount);
+        Assert.Equal(1, card.DeniedCount);
+        Assert.Equal("2024-05-10T01:00:00.000Z", card.FirstInUtc);
+        Assert.Equal("2024-05-11T03:00:00.000Z", card.LastOutUtc);
+        Assert.Equal(360, card.TotalSpanMinutes);
+        Assert.Equal(2, card.Days);
+
+        var daysCsv = await client.GetAsync($"/api/access/attendance/csv?{query}&part=days");
+        Assert.Equal(System.Net.HttpStatusCode.OK, daysCsv.StatusCode);
+        Assert.Equal("text/csv", daysCsv.Content.Headers.ContentType!.MediaType);
+        var dayBytes = await daysCsv.Content.ReadAsByteArrayAsync();
+        Assert.True(dayBytes.Length >= 3 && dayBytes[0] == 0xEF && dayBytes[1] == 0xBB && dayBytes[2] == 0xBF, "UTF-8 BOM leading");
+        var dayText = System.Text.Encoding.UTF8.GetString(dayBytes, 3, dayBytes.Length - 3);
+        Assert.StartsWith(AccessAttendanceCsv.DaysHeader, dayText);
+        Assert.Contains("2024-05-10,ATT-201,2024-05-10T01:00:00.000Z,2024-05-10T05:00:00.000Z,1,1,0,240", dayText);
+        Assert.DoesNotContain(AccessAttendanceCsv.CardsHeader, dayText);
+
+        var cardsCsv = await client.GetAsync($"/api/access/attendance/csv?{query}&part=cards");
+        Assert.Equal(System.Net.HttpStatusCode.OK, cardsCsv.StatusCode);
+        var cardText = System.Text.Encoding.UTF8.GetString(
+            await cardsCsv.Content.ReadAsByteArrayAsync(), 3, (int)cardsCsv.Content.Headers.ContentLength! - 3);
+        Assert.StartsWith(AccessAttendanceCsv.CardsHeader, cardText);
+        Assert.Contains("ATT-201,2024-05-10T01:00:00.000Z,2024-05-11T03:00:00.000Z,2,2,1,360,2", cardText);
+
+        var allCsv = await client.GetAsync($"/api/access/attendance/csv?{query}");
+        Assert.Equal(System.Net.HttpStatusCode.OK, allCsv.StatusCode);
+        var allText = await allCsv.Content.ReadAsStringAsync();
+        Assert.Contains(AccessAttendanceCsv.DaysHeader, allText);
+        Assert.Contains(AccessAttendanceCsv.CardsHeader, allText);
+
+        var badPart = await client.GetAsync($"/api/access/attendance/csv?{query}&part=week");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, badPart.StatusCode);
+        var badRange = await client.GetAsync("/api/access/attendance/csv?from=2024-05-12T00:00:00Z&to=2024-05-10T00:00:00Z");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, badRange.StatusCode);
+    }
+
+    [Fact]
     public async Task Access_OverviewAndInterlockStatus()
     {
         var devices = Service<AccessDeviceRepository>();

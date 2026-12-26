@@ -785,6 +785,30 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('shows the per-card attendance summary and exports CSV', () => {
+    // §180：依卡彙總表與日明細／依卡彙總兩顆 CSV 匯出鈕。
+    expect(indexSource).toMatch(/id="access-attendance-cards"/);
+    expect(indexSource).toMatch(/id="access-attendance-export-days"/);
+    expect(indexSource).toMatch(/id="access-attendance-export-cards"/);
+    expect(appSource).toContain('async function exportAccessAttendanceCsv(part)');
+    expect(appSource).toContain('apiRaw(`/api/access/attendance/csv?${params.toString()}`)');
+    expect(appSource).toContain("exportAccessAttendanceCsv('days')");
+    expect(appSource).toContain("exportAccessAttendanceCsv('cards')");
+    expect(appSource).toContain("$('access-attendance-cards')");
+    expect(appSource).toContain('access.attendanceExported');
+    for (const key of [
+      'access.attTotalSpan',
+      'access.attDays',
+      'access.attExportDays',
+      'access.attExportCards',
+      'access.attendanceExported',
+      'access.attendanceExportFailed',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
