@@ -4017,3 +4017,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 132.4 守門
 
 純回歸與文件更新，行為碼與測試不變。至此非硬體工作全部清空，後續皆為硬體／現場項目。
+
+## 133. CI 偶發 flake 兩條 Qctek 測試穩定化（2026-12-26）
+
+### 133.1 事實
+
+- CI 上偶發紅在兩條 Qctek 測試（本機單跑皆綠）：
+  1. `QctekAlarmClientTests.事件在斷線期間排隊且重連後補送`：關掉假 CMS 連線後**固定 `Task.Delay(150)`** 就 `Report`——CI 忙時用戶端可能還沒發現斷線，事件被寫進死掉的 socket（TCP 緩衝吃下、之後不重送）→ 永遠等不到補送；
+  2. `QctekLiveSessionTests.有麥克風的頻道會持續送出µlaw音訊幀`：讀封包的迴圈只有「整體 10 秒期限」而**沒有每次讀取的期限**，`ReadFramAsync` 一卡就等到 30 秒權杖才炸，失敗訊息也看不出收到哪些封包。
+- 另外查證到兩個實作細節（已寫進註解避免後人踩）：`QctekLiveSession.PumpAudio` 會把音訊來源抽到讀不到為止（所以假麥克風**不能**做成無限重播，否則 33ms tick 執行緒會卡死在抽乾迴圈、一包都送不出）；`TcpListener(IPAddress.Loopback, 0)` 的 `Stop()` 後再 `Start()` 會綁到**新的隨機埠**，用戶端連舊埠只會一直吃 ConnectionRefused。
+
+### 133.2 設計
+
+- `QctekAlarmClientTests`：
+  - `FakeCms` 加 `GoOffline()`（關現有連線＋停止監聽）與 `GoOnline()`（用原本的 `Port` 重建 `TcpListener` 並 `Start()`，失敗重試）；Accept 迴圈改成遇到「不在監聽」的例外就短暫等待後重試（而不是直接 return 結束）；
+  - `CreateClient` 加可選 `log` 回呼；
+  - 測試改成條件等待：`GoOffline()` → 等日誌出現「連線中斷」（證明用戶端已進入重連路徑、手上沒有 socket）→ `Report` → 等 `PendingCount == 1` → `GoOnline()` → 等補送的 `ALARM_MSG`（比對相機 3 與時間戳，不硬綁連線 id）；最後一段等待放寬到 20 秒（Windows loopback 連線被拒一次約 2 秒）。
+- `QctekLiveSessionTests`：
+  - 讀封包迴圈改成**每次讀取都用剩餘時間的連結 `CancellationTokenSource`**，到期限就跳出；失敗訊息列出「15 秒內收到 N/4 幀」與其他封包的 status／type／len／first byte；
+  - 保留原本的 4 幀假麥克風（附註解說明為何不能無限重播）。
+
+### 133.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 斷線期間事件留在佇列、重連後補送（無固定 sleep） | `QctekAlarmClientTests.事件在斷線期間排隊且重連後補送` |
+| 有麥克風時持續送 4 包 µ-law（每次讀取有期限、失敗有診斷） | `QctekLiveSessionTests.有麥克風的頻道會持續送出µlaw音訊幀` |
+
+驗證：兩條測試連跑 **5 次** 全綠（每次 7/7、約 4 秒）；`HeliVMS.Qctek.Tests` 全量 434/434。測試條數不變（.NET 仍 6,174）。
