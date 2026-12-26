@@ -4337,3 +4337,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | Release 完整重建 0 警告 0 錯誤 | `dotnet build HeliVMS.slnx -c Release -t:Rebuild`（本節實跑） |
 
 突變驗證：把 `TreatWarningsAsErrors` 改成 `false` → 第一條紅（已還原）。`BuildSettingsContractTests` 3/3；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,198。
+
+## 143. Web 主控台前端審查（2026-12-26）
+
+### 143.1 事實（逐項結果）
+
+掃 `src/HeliVMS.Web` 的 `app.js`（約 3,400 行）／`live.js`／`alerts.js`／`auth.js`／`lib.js`／`i18n.js`／`login.js`：
+
+| 面向 | 結果 |
+|---|---|
+| **未處理的 Promise 拒絕** | **真問題 → 已修**：44 處 fire-and-forget 寫成 `void foo()`，被呼叫的 async 函式內 `await resp.json()` 沒有 catch——回應不是 JSON（代理錯誤頁、被截斷）時就變成未處理的 Promise 拒絕，主控台只有一句紅字、面板停在半路。改成統一的 `fire(promise)`（`Promise.resolve(promise).catch(err => console.error(err))`），44 處全部改走它 |
+| **事件監聽重複綁定** | 沒有問題：靜態監聽全在 `wire()`／`bindTabs()`／`bindPtzPad()`，各只由 `boot()` 呼叫一次；`refresh*` 只換 `innerHTML`（事件靠委派）；`attachPlaylist` 在 `#play-video` 加 3 個監聽，但 `stop()` 會 `removeEventListener`，且 `playRemote` 先 `activePlayback?.stop()` 再掛新的；`whenBufferIdle` 兩個監聽都在 cleanup 移除 |
+| **計時器／輪詢** | 沒有問題：全檔只有 1 個 `setInterval`（12 秒輪詢閘門，頁面生命週期），`refreshAll` 用 `Promise.allSettled`、`refreshLicense` 有 try/catch；`pagehide` → `disconnectLive` 停掉警報重連計時器；`live.js`／`alerts.js` 的 `setTimeout` 與 `clearTimeout` 成對 |
+| **DOM 節點洩漏** | 沒有問題：playlist 的 `URL.revokeObjectURL` 在 `stop()`；`SourceBuffer` 監聽有 cleanup；離開監看／頁面時 viewer 都 `stop()` |
+| **console 殘留** | 沒有 `console.log`／`console.debug`；只有 5 處 `.catch(console.error)`、新增的 `fire` 內 `console.error`，以及 `i18n.js` 缺鍵時刻意的一行 `console.warn` |
+
+### 143.2 設計
+
+- `app.js`：新增 `fire(promise)` 並把 44 處 `void X(...)` 改成 `fire(X(...))`；連帶把 4 個既有測試檔（`app.access`／`app.infoExport`／`app.integration`／`app.layout`）裡 11 條 regex 斷言改成新寫法。
+- 新增 `src/HeliVMS.Web/app.async.test.js`（4 條）：
+  - `fire-and-forget calls go through fire() so rejections are handled`：`fire` 定義存在、且 `app.js` 不得再出現裸的 `void <呼叫>`；
+  - `keeps only the page-lifetime poll interval and stops live reconnects on pagehide`：`setInterval` 恰 1 個且是 `POLL_MS` 輪詢、`pagehide` 有 `disconnectLive`；
+  - `binds static listeners once and never inside refresh functions`：`wire()`／`bindTabs()`／`bindPtzPad()` 各只呼叫一次，6 個 `refresh*` 函式本體不得含 `addEventListener`；
+  - `leaves no console.log or console.debug in shipped modules`：7 個交付模組都不得有 `console.log`／`console.debug`。
+
+### 143.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| fire-and-forget 都接錯誤處理（不再有裸 `void`） | `app.async.test.js` 第 1 條 |
+| 只有頁面生命週期的一個輪詢計時器、離開頁面停重連 | 同檔第 2 條 |
+| 靜態監聽只綁一次、refresh 不綁監聽 | 同檔第 3 條 |
+| 交付模組無 `console.log`／`console.debug` | 同檔第 4 條 |
+| 既有行為不變（449 條既有測試全數仍綠） | `npx vitest run` |
+
+突變驗證：把其中一處 `fire(refreshAccessCards())` 改回 `void refreshAccessCards()` → 第 1 條紅（已還原）。`HeliVMS.Web` vitest **453/453**（14 檔）；`docs/ARCHITECTURE.md` §21.1 vitest 計數更新為 453。
