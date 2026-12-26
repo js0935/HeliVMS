@@ -360,7 +360,7 @@ public sealed record RecordingCapacityDrive(
     public sealed record EvidenceItemBody(string RelativePath, string Sha256, long SizeBytes, string Kind);
     public sealed record EvidenceListItem(int Id, string Status, string CreatedAt, string? LastVerifiedAt, int Items);
     public sealed record BackupRunRequest(string SourceRoot, string TargetRoot);
-    public sealed record DoorEventItem(long Id, int DeviceId, int DoorId, string CardId, string Direction, bool Granted, string Reason, string OccurredAtUtc);
+    public sealed record DoorEventItem(long Id, int DeviceId, int DoorId, string CardId, string Direction, bool Granted, string Reason, string OccurredAtUtc, string Raw);
     public sealed record DetectionItem(long Id, int ChannelId, string Class, float Confidence, float X, float Y, float W, float H, string DetectedUtc);
     public sealed record DetectionSummaryItem(string Class, int Count);
     public sealed record NotificationLogItem(long Id, string TsUtc, int ChannelId, string EventType, string Route, bool Ok, int Attempts, string? Detail);
@@ -1198,7 +1198,7 @@ public sealed record RecordingCapacityDrive(
                 Math.Clamp(limit ?? 100, 1, 500));
 
             return Results.Ok(doors.Query(q)
-                .Select(d => new DoorEventItem(d.Id, d.DeviceId, d.DoorId, d.CardId, d.Direction, d.Granted, d.Reason, SqliteStore.Iso(d.OccurredAtUtc)))
+                .Select(d => new DoorEventItem(d.Id, d.DeviceId, d.DoorId, d.CardId, d.Direction, d.Granted, d.Reason, SqliteStore.Iso(d.OccurredAtUtc), d.Raw))
                 .ToList());
         });
 
