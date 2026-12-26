@@ -331,6 +331,18 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('sends the optional open reason with the door open request', () => {
+    // §181：有填原因才帶 JSON body；沒填維持原本不帶 body 的 POST。
+    expect(indexSource).toMatch(/id="access-door-open-reason"/);
+    expect(appSource).toContain("$('access-door-open-reason')");
+    expect(appSource).toContain("body: JSON.stringify({ reason })");
+    expect(appSource).toContain("method: 'POST',");
+    for (const key of ['access.openReason', 'access.openReasonPh']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('shows a clear permission message when the API returns 403', () => {
     expect(appSource).toMatch(/async function failureText\(resp\)/);
     expect(appSource).toMatch(/errorLine\(info, resp\.status, String\(resp\.status\)\)/);

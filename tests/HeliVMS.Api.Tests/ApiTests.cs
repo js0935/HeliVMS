@@ -2754,6 +2754,59 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorOpen_ReasonWrittenToAudit()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("九樓門禁", "127.0.0.1", 1, enabled: false);
+        var doorId = doors.Add(deviceId, 1, "後門", "In", enabled: false);
+        using var client = Client();
+        try
+        {
+            // 有原因（前後空白去掉）→ 稽核明細帶原因；停用的門仍回 409。
+            var withReason = await client.PostAsJsonAsync(
+                $"/api/access/doors/{doorId}/open",
+                new ApiEndpoints.AccessDoorOpenRequest("  訪客登記  "));
+            Assert.Equal(HttpStatusCode.Conflict, withReason.StatusCode);
+            var audit = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=access&limit=500");
+            Assert.Contains(audit!.Items, i => i.Action == "access.door.open" && i.TargetId == doorId
+                && i.Detail != null && i.Detail.Contains("原因：訪客登記", StringComparison.Ordinal));
+
+            // 空白原因＝沒填 → 明細不帶原因。
+            var blank = await client.PostAsJsonAsync(
+                $"/api/access/doors/{doorId}/open",
+                new ApiEndpoints.AccessDoorOpenRequest("   "));
+            Assert.Equal(HttpStatusCode.Conflict, blank.StatusCode);
+            var audit2 = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>("/api/audit?category=access&limit=500");
+            Assert.Contains(audit2!.Items, i => i.Action == "access.door.open" && i.TargetId == doorId
+                && i.Detail != null
+                && i.Detail.StartsWith("DoorDisabled:", StringComparison.Ordinal)
+                && !i.Detail.Contains("原因：", StringComparison.Ordinal));
+
+            // 超過 200 字元 → 400。
+            var tooLong = await client.PostAsJsonAsync(
+                $"/api/access/doors/{doorId}/open",
+                new ApiEndpoints.AccessDoorOpenRequest(new string('x', 201)));
+            Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+
+            // 無效 JSON → 400。
+            var badJson = await client.PostAsync(
+                $"/api/access/doors/{doorId}/open",
+                new StringContent("{bad", System.Text.Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest, badJson.StatusCode);
+
+            // 不帶 body 的舊呼叫仍可（409 而非 415）。
+            var legacy = await client.PostAsync($"/api/access/doors/{doorId}/open", null);
+            Assert.Equal(HttpStatusCode.Conflict, legacy.StatusCode);
+        }
+        finally
+        {
+            doors.Delete(doorId);
+            devices.Delete(deviceId);
+        }
+    }
+
+    [Fact]
     public async Task Door_Ingest_InvalidDirectionReturns400()
     {
         using var client = Client();
