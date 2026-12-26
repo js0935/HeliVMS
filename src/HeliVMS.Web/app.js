@@ -1809,6 +1809,7 @@ async function loadSettings() {
     $('set-audit-retention').value = String(card.auditRetentionDays);
     $('set-access-retention').value = String(card.accessRetentionDays);
     $('set-access-heartbeat-missed').value = String(card.accessHeartbeatMissed);
+    $('set-access-card-expiry-days').value = String(card.accessCardExpiryDays);
     if (msg) msg.textContent = '';
   } catch (err) {
     if (msg) msg.textContent = t('setting.loadFailed');
@@ -2060,6 +2061,7 @@ async function saveSettings(event) {
     auditRetentionDays: Number($('set-audit-retention').value),
     accessRetentionDays: Number($('set-access-retention').value),
     accessHeartbeatMissed: Number($('set-access-heartbeat-missed').value),
+    accessCardExpiryDays: Number($('set-access-card-expiry-days').value),
   };
   try {
     const response = await apiRaw('/api/config', {
@@ -2427,6 +2429,17 @@ async function boot() {
 let accessCards = [];
 let accessCardId = null;
 
+/** 卡片到期狀態文字（§165）：expired＝已過期、expiring＝即將到期（N 天）、其餘—。 */
+function accessExpiryLabel(card) {
+  if (card.expiryState === 'expired') {
+    return t('access.expiryExpired');
+  }
+  if (card.expiryState === 'expiring') {
+    return t('access.expiryExpiring', { days: card.expiryDaysLeft ?? 0 });
+  }
+  return '—';
+}
+
 async function refreshAccessCards() {
   const msg = $('access-msg');
   const resp = await apiRaw('/api/access/cards').catch(() => null);
@@ -2441,7 +2454,7 @@ async function refreshAccessCards() {
   const cards = await resp.json();
   accessCards = cards;
   $('access-cards').querySelector('tbody').innerHTML = cards
-    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td><button type="button" data-access-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
+    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td>${esc(accessExpiryLabel(c))}</td><td><button type="button" data-access-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   msg.textContent = t('access.cardsLoaded', { count: cards.length });
 }

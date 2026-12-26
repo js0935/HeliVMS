@@ -254,7 +254,7 @@
         <span id="access-msg" class="muted" aria-live="polite"></span>
       </form>
       <table id="access-cards">
-        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.cardName">姓名</th><th scope="col" data-i18n="access.validFrom">有效起</th><th scope="col" data-i18n="access.validTo">有效迄</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.cardName">姓名</th><th scope="col" data-i18n="access.validFrom">有效起</th><th scope="col" data-i18n="access.validTo">有效迄</th><th scope="col" data-i18n="access.expiryState">到期狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
 
@@ -632,6 +632,7 @@
             <label><span data-i18n="setting.auditRetention">稽核保留</span> <input id="set-audit-retention" type="number" min="0" max="36500" step="1" aria-label="Audit retention" data-i18n-attr="aria-label:setting.auditRetention" /></label>
             <label><span data-i18n="setting.accessRetention">門禁保留</span> <input id="set-access-retention" type="number" min="0" max="36500" step="1" aria-label="Access retention" data-i18n-attr="aria-label:setting.accessRetention" /></label>
             <label><span data-i18n="setting.accessHeartbeatMissed">心跳門檻</span> <input id="set-access-heartbeat-missed" type="number" min="1" max="20" step="1" aria-label="Heartbeat missed threshold" data-i18n-attr="aria-label:setting.accessHeartbeatMissed" /></label>
+            <label><span data-i18n="setting.accessCardExpiryDays">卡片到期提醒天數</span> <input id="set-access-card-expiry-days" type="number" min="1" max="365" step="1" aria-label="Card expiry warning days" data-i18n-attr="aria-label:setting.accessCardExpiryDays" /></label>
             <button type="submit" data-i18n="setting.save">儲存設定</button>
             <span id="settings-msg" class="muted" aria-live="polite"></span>
           </form>
