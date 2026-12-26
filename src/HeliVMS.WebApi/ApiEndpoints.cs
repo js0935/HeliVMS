@@ -347,6 +347,8 @@ public sealed record RecordingCapacityDrive(
     public static void MapAll(WebApplication app)
     {
         var api = app.MapGroup("/api");
+        // §140：所有 /api 端點的請求字串欄位長度上限（超長回 400）。
+        api.AddEndpointFilter(ApiTextLimitFilter.Instance);
 
         api.MapGet("/health", static (SqliteStore store, ChannelRepository channels) =>
             Results.Ok(new HealthResponse("ok", "ok", channels.List().Count)));

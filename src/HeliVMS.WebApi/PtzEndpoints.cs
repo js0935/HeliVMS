@@ -24,6 +24,7 @@ public static class PtzEndpoints
     public static void Map(WebApplication app)
     {
         var ptz = app.MapGroup("/api/ptz");
+        ptz.AddEndpointFilter(ApiTextLimitFilter.Instance);
 
         ptz.MapGet("/{channelId:int}/profiles", async (
             int channelId,

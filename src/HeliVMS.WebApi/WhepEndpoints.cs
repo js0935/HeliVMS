@@ -32,6 +32,7 @@ public static class WhepEndpoints
     public static void Map(WebApplication app)
     {
         var api = app.MapGroup("/api");
+        api.AddEndpointFilter(ApiTextLimitFilter.Instance);
 
         api.MapPost("/stream/{channelId:int}/whep", HandleCreate);
         api.MapDelete("/stream/whep/{sessionId}", HandleDelete);

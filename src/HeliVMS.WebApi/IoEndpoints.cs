@@ -20,6 +20,7 @@ public static class IoEndpoints
     public static void Map(WebApplication app)
     {
         var io = app.MapGroup("/api/io");
+        io.AddEndpointFilter(ApiTextLimitFilter.Instance);
 
         io.MapGet("/{channelId:int}/inputs", async (
             int channelId,
