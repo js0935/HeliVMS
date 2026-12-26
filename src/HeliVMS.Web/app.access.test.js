@@ -391,6 +391,30 @@ describe('access control panel (§104)', () => {
     expect(matches).toBe(2);
   });
 
+  it('shows the weekly schedule for the selected door', () => {
+    expect(indexSource).toMatch(/id="access-door-schedule"/);
+    expect(appSource).toMatch(/async function loadAccessDoorSchedule\(id\)/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/doors\/\$\{id\}\/schedule`\)/);
+    expect(appSource).toMatch(/function formatWeeklyLines\(windows\)/);
+    expect(appSource).toMatch(/access\.crossesMidnight/);
+    expect(appSource).toMatch(/access\.continuedFromPrevious/);
+    expect(appSource).toMatch(/fire\(loadAccessDoorSchedule\(door\.id\)\);/);
+    expect(appSource).toMatch(/fire\(loadAccessDoorSchedule\(accessDoorId\)\);/);
+    for (const key of [
+      'access.scheduleTitle',
+      'access.scheduleEmpty',
+      'access.scheduleNoGroup',
+      'access.scheduleFreeTitle',
+      'access.crossesMidnight',
+      'access.continuedFromPrevious',
+      'access.weekday0',
+      'access.weekday6',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

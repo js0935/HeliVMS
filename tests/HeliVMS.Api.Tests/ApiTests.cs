@@ -1692,6 +1692,72 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorSchedule_ExpandsWeeklyWindows()
+    {
+        var time = Service<AccessTimeRepository>();
+        var zoneId = time.AddTimezone("上班時段");
+        time.SetSegments(zoneId, [
+            new AccessTimeWindow(0b0001_1111, 480, 1080), // 週一–週五 08:00–18:00
+            new AccessTimeWindow(0b0100_000, 1320, 360),   // 週六 22:00–06:00 跨午夜
+        ]);
+        var groupId = time.AddGroup("門禁時段");
+        time.AddZoneToGroup(groupId, zoneId);
+        var freeGroupId = time.AddGroup("全天不管制");
+        var freeZoneId = time.AddTimezone("全天");
+        time.SetSegments(freeZoneId, [new AccessTimeWindow(0b1111111, 0, 1440)]);
+        time.AddZoneToGroup(freeGroupId, freeZoneId);
+
+        var devices = Service<AccessDeviceRepository>();
+        var deviceId = devices.Add("八樓門禁", "127.0.0.1", 1);
+        var doors = Service<AccessDoorRepository>();
+        var doorId = doors.Add(deviceId, 1, "前門", timeGroupId: groupId, freeAccessGroupId: freeGroupId);
+        using var client = Client();
+
+        var response = await client.GetAsync($"/api/access/doors/{doorId}/schedule");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var schedule = await ReadAsync<ApiEndpoints.AccessDoorScheduleResponse>(response);
+        Assert.Equal(doorId, schedule.DoorId);
+        Assert.Equal("前門", schedule.DoorName);
+        Assert.Equal(groupId, schedule.TimeGroupId);
+        Assert.Equal("門禁時段", schedule.TimeGroupName);
+        Assert.Equal(freeGroupId, schedule.FreeAccessGroupId);
+        Assert.Equal("全天不管制", schedule.FreeAccessGroupName);
+        // 週一–週五 08:00–18:00（5）＋週六跨午夜（1）＋週日承接（1）＝7 格
+        Assert.Equal(7, schedule.Windows.Count);
+        var monday = schedule.Windows.Single(w => w.Weekday == 0);
+        Assert.Equal("08:00", monday.Start);
+        Assert.Equal("18:00", monday.End);
+        Assert.False(monday.CrossesMidnight);
+        var saturday = schedule.Windows.Single(w => w.Weekday == 5);
+        Assert.Equal("22:00", saturday.Start);
+        Assert.Equal("06:00", saturday.End);
+        Assert.True(saturday.CrossesMidnight);
+        var sunday = schedule.Windows.Single(w => w.Weekday == 6);
+        Assert.Equal("00:00", sunday.Start);
+        Assert.Equal("06:00", sunday.End);
+        Assert.True(sunday.ContinuesFromPreviousDay);
+        Assert.Equal(7, schedule.FreeWindows.Count);
+        Assert.All(schedule.FreeWindows, w => Assert.Equal("00:00", w.Start));
+        Assert.All(schedule.FreeWindows, w => Assert.Equal("24:00", w.End));
+
+        var week = await ReadAsync<ApiEndpoints.AccessTimeGroupWeekResponse>(
+            await client.GetAsync($"/api/access/time-groups/{groupId}/week"));
+        Assert.Equal(groupId, week.GroupId);
+        Assert.Equal(7, week.Windows.Count);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/access/doors/999999/schedule")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/access/time-groups/999999/week")).StatusCode);
+
+        // 沒綁時段群組的門：空清單（不是 404）
+        var plainDoorId = doors.Add(deviceId, 2, "後門");
+        var plain = await ReadAsync<ApiEndpoints.AccessDoorScheduleResponse>(
+            await client.GetAsync($"/api/access/doors/{plainDoorId}/schedule"));
+        Assert.Null(plain.TimeGroupId);
+        Assert.Empty(plain.Windows);
+        Assert.Empty(plain.FreeWindows);
+    }
+
+    [Fact]
     public async Task Access_DoorCameraBinding_RoundTripsAndValidatesChannel()
     {
         // 共用測試庫已有種子頻道 1／2；不新增頻道，免得影響同庫的每日報表測試（它斷言頻道數）。
