@@ -3953,3 +3953,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 130.4 守門
 
 純回歸與文件更新，行為碼與測試不變；下次數字再變照同列更新。
+
+## 131. WPF 多語系棘輪視窗清單對帳（2026-12-26）
+
+### 131.1 事實
+
+- `WpfI18nContractTests.Windows` 列了 45 個視窗，但 `src/HeliVMS.App/*Window.xaml` 實際有 **54 個**——**9 個沒進棘輪**：`AlarmManagerWindow`、`ImagingCompareWindow`、`MotionMaskWindow`、`PosWindow`、`ReportsWindow`、`SplashWindow`、`SpliceWallWindow`、`SystemHealthWindow`、`WallMirrorWindow`。
+- 逐一檢查：
+  - 6 個有 `Localizer` 且已有 `ApplyI18n`（`AlarmManagerWindow`／`MotionMaskWindow`／`PosWindow`／`ReportsWindow`／`SystemHealthWindow`／`WallMirrorWindow`）——只是清單沒同步；
+  - `ImagingCompareWindow` 有 `Localizer` 但**沒有 `ApplyI18n` 方法**（文字直接寫在建構子裡），不符合棘輪「載入時呼叫 ApplyI18n」的規則；
+  - `SplashWindow`（只有一張圖）與 `SpliceWallWindow`（無邊框、只有一顆 `✕` 關閉鈕、無文字）確實沒有可翻譯文字。
+- 另有一個規則太窄：棘輪要求 `"<prefix>.Title"`，但 `WallMirrorWindow` 的標題是 `Main.MirrorTitle`（共用主視窗字串），會被誤判。
+
+### 131.2 設計
+
+- `ImagingCompareWindow.xaml.cs`：把五個 `Localizer.T(...)` 指派抽成 `ApplyI18n()`，建構子改呼叫它。
+- `WpfI18nContractTests.cs`：
+  - 補 7 個視窗進 `Windows`（6 個上述 + `ImagingCompareWindow` 前綴 `ImagingCompare`／`DeviceTools`）；`WallMirrorWindow` 前綴用 `Main`（`MirrorWallBudget` 是型別名不是字串鍵前綴）；
+  - 標題規則放寬為 `<prefix>.*Title`（仍要求有標題鍵，只是不必正好叫 `<prefix>.Title`）；
+  - 新增 `每個視窗檔都在多語系棘輪清單裡`：掃 `src/HeliVMS.App/*Window.xaml`，每個檔案必須在 `Windows` 或明列的 `Exempt`（`SplashWindow`／`SpliceWallWindow`，各附理由）；同時反向檢查清單與例外裡的檔名在磁碟上真的存在。
+
+### 131.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 每個 `*Window.xaml` 都在棘輪清單或例外（附理由），且清單沒有幽靈檔 | `WpfI18nContractTests.每個視窗檔都在多語系棘輪清單裡` |
+| 7 個新進清單的視窗畫面無硬編中文、載入時套用多語系、每個字串鍵三語齊備 | 同檔三條 `[Theory]`（每窗各 1 條 ×3） |
+| `ImagingCompareWindow` 有 `ApplyI18n()` | 同檔「視窗載入時套用多語系」 |
+
+突變驗證：把 `PosWindow` 從清單刪掉 → `每個視窗檔都在多語系棘輪清單裡` 紅（已還原）。`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1131/1131 綠；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,174。
