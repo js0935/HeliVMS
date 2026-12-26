@@ -2686,9 +2686,11 @@ async function evaluateAccess(event) {
     return;
   }
   const cardNo = $('access-eval-card').value.trim();
+  const direction = $('access-eval-direction')?.value ?? '';
+  const record = $('access-eval-record')?.checked === true;
   const resp = await apiRaw('/api/access/evaluate', {
     method: 'POST',
-    body: JSON.stringify({ doorId, cardNo: cardNo || null }),
+    body: JSON.stringify({ doorId, cardNo: cardNo || null, direction: direction || null, record }),
   }).catch(() => null);
   if (!resp) {
     msg.textContent = t('state.disconnected');
@@ -2699,9 +2701,10 @@ async function evaluateAccess(event) {
     return;
   }
   const result = await resp.json();
+  const reason = result.recorded ? `${result.reasonCode} · ${t('access.evalRecorded')}` : result.reasonCode;
   msg.textContent = t('access.evalResult', {
     granted: result.granted ? t('access.evalGranted') : t('access.evalDenied'),
-    reason: result.reasonCode,
+    reason,
   });
 }
 
@@ -3191,6 +3194,13 @@ function accessCompareFlags(door) {
   if (door.compareValidity) {
     flags.push(t('access.compareValidity'));
   }
+  if (door.antiPassbackMode && door.antiPassbackMode !== 'off') {
+    const mode = door.antiPassbackMode === 'multi' ? t('access.antiPassbackMulti') : t('access.antiPassbackSingle');
+    flags.push(`${t('access.antiPassback')}(${mode})`);
+  }
+  if (door.repeatCardSeconds > 0) {
+    flags.push(`${t('access.repeatCard')} ${door.repeatCardSeconds}s`);
+  }
   return flags.join(', ');
 }
 
@@ -3214,6 +3224,16 @@ function fillAccessDoorSelects() {
       .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
       .join('');
     autoOpen.value = door?.autoOpenGroupId == null ? '' : String(door.autoOpenGroupId);
+  }
+
+  // 一進一出／重複讀卡（§174）。
+  const antiPassback = $('access-door-anti-passback');
+  if (antiPassback) {
+    antiPassback.value = door?.antiPassbackMode ?? 'off';
+  }
+  const repeatCard = $('access-door-repeat-card');
+  if (repeatCard) {
+    repeatCard.value = String(door?.repeatCardSeconds ?? 0);
   }
 
   // 門→攝影機頻道綁定（§157）：刷卡事件連動該頻道的事件錄影、截圖與回放書籤。
@@ -3383,6 +3403,12 @@ async function saveAccessDoorSettings(event) {
     msg.textContent = t('access.clockOffsetRange');
     return;
   }
+  const repeatCardSeconds = Number($('access-door-repeat-card').value || '0');
+  if (!Number.isInteger(repeatCardSeconds) || repeatCardSeconds < 0 || repeatCardSeconds > 600) {
+    msg.textContent = t('access.repeatCardRange');
+    return;
+  }
+  const antiPassbackMode = $('access-door-anti-passback').value;
   const timeGroup = $('access-door-timegroup').value;
   const freeGroup = $('access-door-freegroup').value;
   const autoOpenGroup = $('access-door-auto-open')?.value ?? '';
@@ -3400,6 +3426,8 @@ async function saveAccessDoorSettings(event) {
     autoOpenGroupId: autoOpenGroup === '' ? 0 : Number(autoOpenGroup),
     cameraChannelId: camera === '' ? null : Number(camera),
     clockOffsetSeconds: clockOffset,
+    antiPassbackMode,
+    repeatCardSeconds,
   };
   const resp = await apiRaw(`/api/access/doors/${accessDoorId}`, {
     method: 'PATCH',

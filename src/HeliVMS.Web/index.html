@@ -394,6 +394,16 @@
         <label class="field"><span data-i18n="access.clockOffset">時鐘偏移（秒）</span>
           <input id="access-door-clock-offset" type="number" min="-86400" max="86400" step="1" aria-label="Clock offset seconds" data-i18n-attr="aria-label:access.clockOffset" />
         </label>
+        <label class="field"><span data-i18n="access.antiPassback">一進一出</span>
+          <select id="access-door-anti-passback" aria-label="Anti-passback mode" data-i18n-attr="aria-label:access.antiPassback">
+            <option value="off" data-i18n="access.antiPassbackOff">關</option>
+            <option value="single" data-i18n="access.antiPassbackSingle">單門</option>
+            <option value="multi" data-i18n="access.antiPassbackMulti">多門</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.repeatCard">重複讀卡間隔（秒）</span>
+          <input id="access-door-repeat-card" type="number" min="0" max="600" step="1" aria-label="Repeat card seconds" data-i18n-attr="aria-label:access.repeatCard" />
+        </label>
         <button type="submit" data-i18n="access.saveDoorSettings">儲存設定</button>
       </form>
 
@@ -477,6 +487,14 @@
         <label class="field"><span data-i18n="access.cardNo">卡號</span>
           <input id="access-eval-card" aria-label="Card number" data-i18n-attr="aria-label:access.cardNo" />
         </label>
+        <label class="field"><span data-i18n="access.evalDirection">方向</span>
+          <select id="access-eval-direction" aria-label="Direction" data-i18n-attr="aria-label:access.evalDirection">
+            <option value="" data-i18n="access.evalDirectionNone">不指定</option>
+            <option value="In" data-i18n="access.dirIn">In（進）</option>
+            <option value="Out" data-i18n="access.dirOut">Out（出）</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="access-eval-record" /> <span data-i18n="access.evalRecord">寫入進出狀態</span></label>
         <button type="submit" data-i18n="access.evaluate">試算</button>
         <span id="access-eval-msg" class="muted" aria-live="polite"></span>
       </form>
