@@ -73,6 +73,45 @@ public class EventDetailTextTests
     }
 
     [Fact]
+    public void 門禁事件的詳情會在地化顯示()
+    {
+        Assert.Equal(
+            "門禁控制器 #1（一樓門禁）：離線 (boom)",
+            EventDetailText.Format("zh-Hant", "kind=device;id=1;name=一樓門禁;state=offline;error=boom"));
+        Assert.Equal(
+            "門禁刷卡機 #2（前門）：恢復連線",
+            EventDetailText.Format("zh-Hant", "kind=door;id=2;name=前門;state=online"));
+        Assert.Equal(
+            "門 3 刷卡被拒：卡號 00012345（In），原因 unknown-card",
+            EventDetailText.Format("zh-Hant", "kind=denied;doorId=3;cardId=00012345;direction=In;reason=unknown-card"));
+        Assert.Equal(
+            "緊急全開 #5：範圍 全部門（門組 -），門 3、已開 2、失敗 1，來源 api",
+            EventDetailText.Format("zh-Hant", "kind=emergency;releaseId=5;scope=all;group=-;doors=3;opened=2;failed=1;source=api"));
+        Assert.Equal(
+            "緊急全開已解除：1 筆，來源 api",
+            EventDetailText.Format("zh-Hant", "kind=emergency;released=1;source=api"));
+        Assert.Equal(
+            "卡片 00012345（王小明）將於 2026-12-31T00:00:00.000Z 到期（剩 3 天）",
+            EventDetailText.Format("zh-Hant", "kind=card;id=7;cardNo=00012345;name=王小明;state=expiring;validTo=2026-12-31T00:00:00.000Z;days=3;warnDays=7"));
+        Assert.Equal(
+            "卡片 00012345（王小明）已於 2026-01-01T00:00:00.000Z 過期",
+            EventDetailText.Format("zh-Hant", "kind=card;id=7;cardNo=00012345;name=王小明;state=expired;validTo=2026-01-01T00:00:00.000Z;days=-1;warnDays=7"));
+
+        Assert.Equal(
+            "Access controller #1 (Lobby): offline (boom)",
+            EventDetailText.Format("en", "kind=device;id=1;name=Lobby;state=offline;error=boom"));
+        Assert.Equal(
+            "Door 3 swipe denied: card 00012345 (In), reason unknown-card",
+            EventDetailText.Format("en", "kind=denied;doorId=3;cardId=00012345;direction=In;reason=unknown-card"));
+        Assert.Equal(
+            "Emergency release #5: scope interlock group (group 2), doors 1, opened 1, failed 0, source io",
+            EventDetailText.Format("en", "kind=emergency;releaseId=5;scope=group;group=2;doors=1;opened=1;failed=0;source=io"));
+        Assert.Equal(
+            "Card 00012345 (Wang) expires on 2026-12-31 (3 day(s) left)",
+            EventDetailText.Format("en", "kind=card;id=7;cardNo=00012345;name=Wang;state=expiring;validTo=2026-12-31;days=3;warnDays=7"));
+    }
+
+    [Fact]
     public void 無法辨識的明細原樣顯示()
     {
         Assert.Equal("something=weird", EventDetailText.Format("zh-Hant", "something=weird"));

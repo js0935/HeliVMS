@@ -85,6 +85,19 @@ public class UnifiedEventSearchTests : IDisposable
     }
 
     [Fact]
+    public void AlarmHit_CarriesEventType_AndDoorHitHasNone()
+    {
+        _alarm.Insert(null, "access_denied", T(8), null, "denied-marker");
+        _door.Insert(1, 1, "CARD-77", "In", true, "approved", T(8));
+
+        var alarmHit = Assert.Single(_search.Search("denied-marker", null, null, ForensicSource.Alarm));
+        Assert.Equal("access_denied", alarmHit.EventType);
+
+        var doorHit = Assert.Single(_search.Search("CARD-77", null, null, ForensicSource.Door));
+        Assert.Null(doorHit.EventType);
+    }
+
+    [Fact]
     public void AlarmSource_StatusFollowsDisposition()
     {
         _alarm.Insert(1, "motion", T(8), null, "gamma");

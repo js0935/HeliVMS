@@ -629,6 +629,20 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Events_ForensicSearchAlarmHitCarriesEventType()
+    {
+        Service<AlarmEventRepository>().Insert(null, "access_denied", DateTime.UtcNow.AddSeconds(-5), null, "denied-marker-173");
+        using var client = Client();
+
+        var response = await client.GetAsync("/api/events/search?q=denied-marker-173&limit=20");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync<ApiEndpoints.Paged<ForensicSearchHit>>(response);
+
+        var hit = Assert.Single(body.Items);
+        Assert.Equal("access_denied", hit.EventType);
+    }
+
+    [Fact]
     public async Task Events_ForensicSearchHitCarriesTriageStatus()
     {
         var id = InsertMotion("shelf-crash-78");

@@ -13,6 +13,7 @@ const stylesSource = readFileSync(join(root, 'styles.css'), 'utf8');
 // M243：介面文字搬到 i18n.js 後，原始碼斷言不能只看 app.js，
 // 否則「字串還在不在」會被誤判成翻譯被刪掉。這裡同時確認 key 有被使用、且目錄裡真的有譯文。
 const i18nSource = readFileSync(join(root, 'i18n.js'), 'utf8');
+const libSource = readFileSync(join(root, 'lib.js'), 'utf8');
 
 /** 斷言某個 key 被 app.js 引用，且目錄中確實有對應譯文。 */
 function expectLocalized(source, key, zhTW) {
@@ -660,6 +661,30 @@ describe('event query form', () => {
     expect(appSource).toMatch(/\$\('event-to'\)\?\.value/);
     expect(appSource).toMatch(/new URLSearchParams\(\{ q, from: range\.from, to: range\.to, limit: String\(limit\) \}\)/);
     expectLocalized(appSource, 'state.needRange', '請填有效的起訖時間（結束須晚於開始）');
+  });
+
+  it('labels access event types and filters access alarm hits', () => {
+    expect(libSource).toMatch(/export function eventTypeLabel\(kind\)/);
+    expect(appSource).toMatch(/eventTypeLabel\(msg\.kind\)/);
+    expect(appSource).toMatch(/function eventSearchText\(hit, text\)/);
+    expect(appSource).toMatch(/sourceValue === 'access-alarm'/);
+    expect(appSource).toMatch(/startsWith\('access_'\)/);
+    expect(indexSource).toMatch(/<option value="access-alarm" data-i18n="events\.sourceAccessAlarm"/);
+    for (const key of [
+      'events.sourceAccessAlarm',
+      'eventType.access_denied',
+      'eventType.access_device_offline',
+      'eventType.access_device_online',
+      'eventType.access_door_offline',
+      'eventType.access_door_online',
+      'eventType.access_emergency_release',
+      'eventType.access_emergency_clear',
+      'eventType.access_card_expiring',
+      'eventType.access_card_expired',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
   });
 
   it('來源類型下拉用位元過濾既有搜尋結果', () => {
