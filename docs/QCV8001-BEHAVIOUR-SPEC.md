@@ -5672,3 +5672,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 182.3 守門
 
 - 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,421／vitest 487）與本節一致。
+
+## 183. 卡片批次動作（2026-12-27）
+
+### 183.1 事實
+
+- 卡號名冊已有新增、編輯、刪除、CSV 匯入／匯出，但停用一批卡、把一批卡延長到期日、整批刪除只能一張一張點；名冊一多（現場數十至數百張）就難操作。
+- 既有慣例：單張操作寫 `access.card.update`／`access.card.delete` 稽核；匯入寫一筆 `access.card.import` 彙總（`imported`／`failed`）；錯誤訊息用繁中、驗證錯誤 400。
+
+### 183.2 設計
+
+- **API（寫入端點，admin-only）**：`POST /api/access/cards/batch`
+  - 請求 `AccessCardBatchRequest(action, cardIds, days)`：`action`＝`enable`／`disable`／`delete`／`extend`（不分大小寫）；`cardIds` 不可為空、最多 `MaxCards = 500`（重複 id 只做一次，依請求順序處理）；`extend` 需 `days` 1–`MaxExtendDays = 3650`。
+  - 驗證錯誤一律 400：動作不合法、`cardIds` 空或超過 500、`extend` 缺 `days` 或超出範圍。
+  - 逐筆處理、逐筆回報（單張失敗不影響其他張）：`AccessCardBatchResponse(action, succeeded, failed, results[{cardId, ok, error}])`；找不到卡號→「找不到卡號」、id ≤ 0→「卡號 id 無效」、`extend` 遇到沒設到期日→「未設到期日，無法延長」（不偷偷加上限）；`extend` 新到期日＝`max(now, 原到期日) + days`（已過期的卡從現在起算，未過期的往後加）。`enable`／`disable`／`extend` 用 `cards.Update` 保留其餘欄位（卡號、姓名、有效起、啟用）；`delete` 用 `cards.Delete`。
+  - 稽核：每張成功各寫一筆 `access.card.batch`（`target_type=access_card`、`target_id=卡 id`、`detail=action=...`，`extend` 另帶 `days=... to=<ISO>`），最後一筆彙總（`target_id=null`、`detail=action={action} succeeded={n} failed={m}`）。
+- **Web 門禁頁**：
+  - 卡號表最前面加勾選欄（表頭 `#access-cards-select-all` 全選／取消全選；每列 `data-access-card-check="{id}"`）。
+  - 匯入／匯出列下方新增批次操作列 `#access-cards-batch`：延長天數 `#access-cards-batch-days`（預設 30、1–3650）＋「批次啟用」「批次停用」「批次延長」「批次刪除」＋訊息列 `#access-cards-batch-msg`。
+  - `batchAccessCards(action)` 收集勾選的卡（無勾選→提示「請先勾選卡片」）、送 `POST /api/access/cards/batch`（`extend` 另帶 `days`）、訊息列顯示「批次完成：成功 N／失敗 M」後重讀卡號清單；雙語 10 鍵。
+
+### 183.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 停用（成功 2／失敗 1、重複 id 只做一次）、啟用、延長（未過期＋30 天、已過期從現在起算、無到期日該筆失敗且不改資料）、刪除（成功 1／不存在 1）、稽核逐筆＋彙總、五種驗證錯誤回 400 | `ApiTests.Access_Cards_BatchActions`（Api +1） |
+| Web 有勾選欄／全選／批次操作列與四顆鈕、`batchAccessCards(action)` 端點與 payload（含 `days`）、10 鍵雙語 | `app.access.test.js`「batches card actions from the access page」（vitest +1） |
+
+突變驗證（皆已還原）：① 延長基準改成只看原到期日（已過期卡不會從現在起算）＋彙總 detail 固定 0 → Api 1 條紅；② Web 批次端點路徑改字 → vitest 1 條紅。
+
+測試計數：`HeliVMS.Api.Tests` 434→**435**（+1）、vitest 487→**488**（+1）；.NET 合計 6,421→**6,422**。
