@@ -17,6 +17,19 @@ namespace HeliVMS.WebApi;
 /// 非 <c>HeliVMS.WebApi</c> 命名空間的參數（DI 服務、HttpContext、CancellationToken）不看。
 /// </para>
 /// </remarks>
+/// <summary>
+/// 請求 record 單一 string 欄位的長度上限覆寫（§171）：預設上限不適合的欄位（例如批次匯入的 CSV）
+/// 在屬性上標 <c>[property: ApiTextLimit(…)]</c> 即可；沒標的欄位照 <see cref="ApiTextLimitFilter.LimitFor"/>。
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class ApiTextLimitAttribute : Attribute
+{
+    public ApiTextLimitAttribute(int maxLength) => MaxLength = maxLength;
+
+    /// <summary>此欄位允許的最大字元數。</summary>
+    public int MaxLength { get; }
+}
+
 public sealed class ApiTextLimitFilter : IEndpointFilter
 {
     public static readonly ApiTextLimitFilter Instance = new();
@@ -76,7 +89,7 @@ public sealed class ApiTextLimitFilter : IEndpointFilter
                 continue;
             }
 
-            var limit = LimitFor(property.Name);
+            var limit = property.GetCustomAttribute<ApiTextLimitAttribute>()?.MaxLength ?? LimitFor(property.Name);
             if (value.Length > limit)
             {
                 return $"{property.Name} 長度不可超過 {limit} 個字元。";

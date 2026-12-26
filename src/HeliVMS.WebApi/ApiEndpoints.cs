@@ -235,6 +235,15 @@ public static class ApiEndpoints
     /// </summary>
     public sealed record AccessCardUpdateRequest(string? CardNo = null, string? Name = null, string? ValidFromUtc = null, string? ValidToUtc = null, bool? Enabled = null);
 
+    /// <summary>卡號批次匯入請求（§171）：CSV 文字（卡號,姓名,有效起,有效迄,啟用）；上限見 <see cref="AccessCardCsv.MaxChars"/>。</summary>
+    public sealed record AccessCardImportRequest([property: ApiTextLimit(AccessCardCsv.MaxChars)] string? Csv = null);
+
+    /// <summary>匯入時某一列的錯誤（§171）：行號（1 起算）、卡號與原因。</summary>
+    public sealed record AccessCardImportErrorBody(int Line, string CardNo, string Error);
+
+    /// <summary>匯入結果（§171）：成功筆數、失敗筆數與逐列錯誤（依行號排序）。</summary>
+    public sealed record AccessCardImportResponse(int Imported, int Failed, IReadOnlyList<AccessCardImportErrorBody> Errors);
+
     /// <summary>卡號↔門權限（§99）。</summary>
     public sealed record AccessCardDoorBody(long DoorId, string Mode);
 
@@ -1657,6 +1666,55 @@ public sealed record RecordingCapacityDrive(
             {
                 return Results.Conflict(new { error = "卡號已存在" });
             }
+        });
+
+        // 卡號批次匯入（§171）：CSV 文字（卡號,姓名,有效起,有效迄,啟用；可含表頭／# 註解／空行），
+        // 上限 1000 列／200,000 字元；逐列新增（重複卡號與欄位錯誤列進 errors，成功列照樣寫入），
+        // 一律寫 access.card.import 稽核（imported／failed）。
+        api.MapPost("/access/cards/import", static (AccessCardImportRequest body, AccessCardRepository cards, AuditLogRepository audit, HttpContext context) =>
+        {
+            var csv = body.Csv ?? string.Empty;
+            if (csv.Length > AccessCardCsv.MaxChars)
+            {
+                return Results.BadRequest(new { error = $"CSV 內容超過上限（最多 {AccessCardCsv.MaxChars} 字元）" });
+            }
+
+            var parsed = AccessCardCsv.Parse(csv);
+            if (parsed.TooManyRows)
+            {
+                return Results.BadRequest(new { error = $"CSV 列數超過上限（最多 {AccessCardCsv.MaxRows} 列）" });
+            }
+
+            var errors = parsed.Errors
+                .Select(static e => new AccessCardImportErrorBody(e.Line, e.CardNo, e.Error))
+                .ToList();
+            var imported = 0;
+            foreach (var row in parsed.Rows)
+            {
+                try
+                {
+                    cards.Add(row.CardNo, row.Name, row.ValidFromUtc, row.ValidToUtc, row.Enabled);
+                    imported++;
+                }
+                catch (ArgumentException ex)
+                {
+                    errors.Add(new AccessCardImportErrorBody(row.Line, row.CardNo, ex.Message));
+                }
+                catch (SqliteException)
+                {
+                    errors.Add(new AccessCardImportErrorBody(row.Line, row.CardNo, "卡號已存在"));
+                }
+            }
+
+            errors.Sort(static (a, b) => a.Line.CompareTo(b.Line));
+            audit.Record(
+                ActorOf(context),
+                "access.card.import",
+                AuditCategories.Access,
+                "access_card",
+                null,
+                $"imported={imported} failed={errors.Count}");
+            return Results.Ok(new AccessCardImportResponse(imported, errors.Count, errors));
         });
 
         // 卡號編輯（§164）：PATCH 只改有給的欄位（未給沿用原值；有效起迄傳空字串＝清空）；
