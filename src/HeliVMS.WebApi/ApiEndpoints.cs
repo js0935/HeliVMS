@@ -209,6 +209,12 @@ public static class ApiEndpoints
     /// <summary>新增卡號（§99）：<c>Enabled</c> 預設 true。</summary>
     public sealed record AccessCardRequest(string CardNo, string? Name = null, DateTime? ValidFromUtc = null, DateTime? ValidToUtc = null, bool Enabled = true);
 
+    /// <summary>
+    /// 卡號編輯（§164）：欄位省略（null）＝沿用原值；有效起迄傳空字串＝清空；
+    /// 傳日期字串＝解析為 UTC（格式錯回 400）。
+    /// </summary>
+    public sealed record AccessCardUpdateRequest(string? CardNo = null, string? Name = null, string? ValidFromUtc = null, string? ValidToUtc = null, bool? Enabled = null);
+
     /// <summary>卡號↔門權限（§99）。</summary>
     public sealed record AccessCardDoorBody(long DoorId, string Mode);
 
@@ -1576,6 +1582,82 @@ public sealed record RecordingCapacityDrive(
                 var id = cards.Add(body.CardNo, body.Name ?? string.Empty, body.ValidFromUtc, body.ValidToUtc, body.Enabled);
                 audit.Record(ActorOf(context), "access.card.create", AuditCategories.Access, "access_card", id, body.CardNo);
                 return Results.Created($"/api/access/cards/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (SqliteException)
+            {
+                return Results.Conflict(new { error = "卡號已存在" });
+            }
+        });
+
+        // 卡號編輯（§164）：PATCH 只改有給的欄位（未給沿用原值；有效起迄傳空字串＝清空）；
+        // 卡號重複回 409、驗證錯誤（空白卡號／迄早於起／格式錯）回 400，成功寫 access.card.update 稽核。
+        api.MapPatch("/access/cards/{id:long}", static (long id, AccessCardUpdateRequest body, AccessCardRepository cards, AuditLogRepository audit, HttpContext context) =>
+        {
+            var existing = cards.Get(id);
+            if (existing is null)
+            {
+                return Results.NotFound(new { error = "找不到卡號" });
+            }
+
+            var from = existing.ValidFromUtc;
+            if (body.ValidFromUtc is not null)
+            {
+                if (body.ValidFromUtc.Length == 0)
+                {
+                    from = null;
+                }
+                else if (DateTime.TryParse(body.ValidFromUtc, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedFrom))
+                {
+                    from = parsedFrom;
+                }
+                else
+                {
+                    return Results.BadRequest(new { error = "有效起日格式不正確" });
+                }
+            }
+
+            var to = existing.ValidToUtc;
+            if (body.ValidToUtc is not null)
+            {
+                if (body.ValidToUtc.Length == 0)
+                {
+                    to = null;
+                }
+                else if (DateTime.TryParse(body.ValidToUtc, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedTo))
+                {
+                    to = parsedTo;
+                }
+                else
+                {
+                    return Results.BadRequest(new { error = "有效迄日格式不正確" });
+                }
+            }
+
+            var cardNo = body.CardNo ?? existing.CardNo;
+            var name = body.Name ?? existing.Name;
+            var enabled = body.Enabled ?? existing.Enabled;
+            try
+            {
+                cards.Update(id, cardNo, name, from, to, enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.card.update",
+                    AuditCategories.Access,
+                    "access_card",
+                    id,
+                    $"cardNo={cardNo.Trim()} name={name} from={from?.ToString("O", CultureInfo.InvariantCulture) ?? "-"} to={to?.ToString("O", CultureInfo.InvariantCulture) ?? "-"} enabled={enabled}");
+                var saved = cards.Get(id)!;
+                return Results.Ok(new AccessCardBody(
+                    saved.Id,
+                    saved.CardNo,
+                    saved.Name,
+                    saved.ValidFromUtc is { } f ? SqliteStore.Iso(f) : null,
+                    saved.ValidToUtc is { } t ? SqliteStore.Iso(t) : null,
+                    saved.Enabled));
             }
             catch (ArgumentException ex)
             {
