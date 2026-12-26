@@ -4104,3 +4104,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 既有：斷線補送、重連 HELLO 用新連線識別、音訊節奏與開流靜音幀 | §133 與既有測試（全數仍綠） |
 
 突變驗證：把 `PumpAudio` 的上限改回 `int.MaxValue` → `音訊來源永遠讀得到資料時也不會卡住tick` 紅（15 秒內 0 個音訊幀；已還原）。`HeliVMS.Qctek.Tests` 436/436（+2）；`_wake` 的修正沒有可直接觀測的公開介面（號誌計數不對外），以程式推理與既有重連測試把關。`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,179。
+
+## 136. 並行路徑審查（Storage／Devices／Rtc／Recording／Media，2026-12-26）
+
+### 136.1 事實（審查範圍與結論）
+
+沿用 §135 的做法，掃 `Recording`／`Media`／`Rtc`／`Devices`／`Storage` 的背景迴圈、佇列與 `SemaphoreSlim`：
+
+| 位置 | 發現 | 判定 |
+|---|---|---|
+| `HeliVMS.Storage.DetectionWriter.Flush` | 寫法是「還有東西就**遞迴呼叫自己**」：高流量時積壓幾萬筆就是幾萬層遞迴 → `StackOverflowException`（無法攔截、行程直接死）。另外計時器回呼與外部 `Flush()` 會並發進入，兩邊同時 `AddBatch` | **真 bug（無界遞迴＋並發 flush）→ 已修**：改成 `while` 迴圈＋`lock` 序列化 |
+| `HeliVMS.Shared.AlertBroadcastHub.Subscribe` | 每個訂閱者用 `Channel.CreateUnbounded<AlertUpdate>()`——一個停住不讀的訂閱者（半開 WebSocket、凍結分頁）會讓 `Publish` 一直往它的通道塞，**記憶體無界成長** | **無界佇列 → 已修**：`CreateBounded(SubscriberCapacity = 256, DropOldest)`（警報更新是最新狀態語意，丟最舊可接受） |
+| `HeliVMS.Storage.EdgeBackfillExecutor.ExecuteOnceAsync` | 並行任務直接 `items.Add(...)` 到一般 `List<T>`（非執行緒安全）→ 併發時可能掉結果或寫壞內部陣列 | **真 bug（資料競爭）→ 已修**：加鎖寫入 |
+| `RecordingScheduler._reconcileGate` | `Wait(0)` 搶不到就跳過這一輪（計時器不排隊）、`finally` 一定有 `Release()` | 正確 |
+| `ChannelRuntime._startGate` | `WaitAsync(token)` ＋ `try/finally Release()`；等第一個封包放在鎖外 | 正確 |
+| `DiscoverySweep`／`EdgeBackfill` 的 `SemaphoreSlim` | 都是 `WaitAsync` ＋ `finally Release()`；`DiscoverySweep` 另有取消後不再開新探測的守衛 | 正確 |
+| `SystemMetricsService` 的靜態歷史佇列 | `while (Count > 60) TryDequeue`、磁碟歷史 `60 × 磁碟數` | 有界，正確 |
+| `PongeeTcpTransport` | `SemaphoreSlim(1,1)` 序列化問答；`ReadLineAsync` 的 `while(true)` 在讀到換行或 EOF 就結束；`Dispose` 不處置 `_gate` 以避免 in-flight `Release` 擲例外（已寫明） | 正確 |
+
+### 136.2 設計
+
+- `DetectionWriter`：`Flush()` 改 `lock (_flushGate) { while (!_queue.IsEmpty) { …批次… AddBatch } }`（同時保住「Flush 回傳時佇列必空」的既有語意）。
+- `AlertBroadcastHub`：`public const int SubscriberCapacity = 256;` ＋ `Channel.CreateBounded<AlertUpdate>(new BoundedChannelOptions(SubscriberCapacity) { FullMode = DropOldest, SingleReader = true, SingleWriter = false })`。
+- `EdgeBackfillExecutor`：`itemsLock` 包住兩處 `items.Add`。
+
+### 136.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 大量積壓（2 萬筆、batchSize 1）一次 Flush 完成且不靠遞迴 | `DetectionTests.寫入管線_大量積壓一次刷空不靠遞迴` |
+| 4 個執行緒同時 Flush 與持續入列時不重不漏（2,000 筆全數落庫） | `DetectionTests.寫入管線_多執行緒同時刷入不重不漏` |
+| 停住不讀的訂閱者通道有上限（256，丟最舊、保留最新） | `AlertBroadcastHubTests.停住不讀的訂閱者不會讓通道無界成長` |
+| 並行執行時每筆結果都收得到（60 筆、並行 8） | `EdgeBackfillTests.Executor_並行執行時每筆結果都收得到` |
+
+突變驗證：`AlertBroadcastHub` 改回 `CreateUnbounded` → `停住不讀的訂閱者不會讓通道無界成長` 紅（已還原）。`DetectionWriter` 的遞迴版本會讓 2 萬層遞迴直接打死測試行程（StackOverflow 不可攔截），因此未跑該突變，改以「2 萬筆 batchSize 1 一次刷空」的行為測試把關。`EdgeBackfill` 的資料競爭在 60 筆規模不一定重現（連跑 3 次都綠），該測試是回歸守衛、非必現重現器。`HeliVMS.Storage.Tests` 相關 20/20、`AlertBroadcastHubTests` 7/7；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,183。
