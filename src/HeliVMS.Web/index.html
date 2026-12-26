@@ -343,7 +343,7 @@
       <button type="button" id="access-timesync-all" class="btn-quiet" data-i18n="access.timeSyncAll">全部對時</button>
       <span id="access-door-msg" class="muted" aria-live="polite"></span>
       <table id="access-doors">
-        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.doorName">門名稱</th><th scope="col" data-i18n="access.controller">控制器</th><th scope="col" data-i18n="access.address">位址</th><th scope="col" data-i18n="access.openSeconds">開門時間（秒）</th><th scope="col" data-i18n="access.timeGroup">時段群組</th><th scope="col" data-i18n="access.freeGroup">不管制時段</th><th scope="col" data-i18n="access.compareFlags">比對旗標</th><th scope="col" data-i18n="access.heartbeat">心跳</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.doorName">門名稱</th><th scope="col" data-i18n="access.controller">控制器</th><th scope="col" data-i18n="access.address">位址</th><th scope="col" data-i18n="access.openSeconds">開門時間（秒）</th><th scope="col" data-i18n="access.timeGroup">時段群組</th><th scope="col" data-i18n="access.freeGroup">不管制時段</th><th scope="col" data-i18n="access.autoOpen">自動開門</th><th scope="col" data-i18n="access.compareFlags">比對旗標</th><th scope="col" data-i18n="access.heartbeat">心跳</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
 
@@ -371,6 +371,9 @@
         </label>
         <label class="field"><span data-i18n="access.freeGroup">不管制時段</span>
           <select id="access-door-freegroup" aria-label="Free access group" data-i18n-attr="aria-label:access.freeGroup"></select>
+        </label>
+        <label class="field"><span data-i18n="access.autoOpen">自動開門</span>
+          <select id="access-door-auto-open" aria-label="Auto open group" data-i18n-attr="aria-label:access.autoOpen"></select>
         </label>
         <label class="field"><span data-i18n="access.camera">對應攝影機</span>
           <select id="access-door-camera" aria-label="Camera" data-i18n-attr="aria-label:access.camera"></select>

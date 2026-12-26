@@ -3064,6 +3064,15 @@ function fillAccessDoorSelects() {
     select.value = current == null ? '' : String(current);
   }
 
+  // 自動開門排程（§166）：進入時段時自動送一次開門命令；空值＝不自動開門（送出時轉 0）。
+  const autoOpen = $('access-door-auto-open');
+  if (autoOpen) {
+    autoOpen.innerHTML = `<option value="">${esc(t('access.autoOpenNone'))}</option>` + accessGroups
+      .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
+      .join('');
+    autoOpen.value = door?.autoOpenGroupId == null ? '' : String(door.autoOpenGroupId);
+  }
+
   // 門→攝影機頻道綁定（§157）：刷卡事件連動該頻道的事件錄影、截圖與回放書籤。
   const camera = $('access-door-camera');
   if (camera) {
@@ -3074,12 +3083,21 @@ function fillAccessDoorSelects() {
   }
 }
 
+/** 自動開門欄位文字（§166）：未綁群組＝—；活動中加註「開門中」。 */
+function accessAutoOpenLabel(door) {
+  if (door.autoOpenGroupId == null) {
+    return '—';
+  }
+  const name = accessGroupName(door.autoOpenGroupId);
+  return door.autoOpenActive ? `${name} (${t('access.autoOpenActive')})` : name;
+}
+
 function renderAccessDoors() {
   $('access-doors').querySelector('tbody').innerHTML = accessDoors
     .map((d) => {
       const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
       const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
-      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td data-access-heartbeat-kind="door" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('door', d.id))}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-sync="${esc(d.id)}">${tx('access.timeSync')}</button> <button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td data-access-heartbeat-kind="door" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('door', d.id))}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessAutoOpenLabel(d))}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-sync="${esc(d.id)}">${tx('access.timeSync')}</button> <button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessDoorSelects();
@@ -3224,6 +3242,7 @@ async function saveAccessDoorSettings(event) {
   }
   const timeGroup = $('access-door-timegroup').value;
   const freeGroup = $('access-door-freegroup').value;
+  const autoOpenGroup = $('access-door-auto-open')?.value ?? '';
   const camera = $('access-door-camera')?.value ?? '';
   const body = {
     name,
@@ -3235,6 +3254,7 @@ async function saveAccessDoorSettings(event) {
     compareValidity: $('access-door-compare-validity').checked,
     timeGroupId: timeGroup === '' ? null : Number(timeGroup),
     freeAccessGroupId: freeGroup === '' ? null : Number(freeGroup),
+    autoOpenGroupId: autoOpenGroup === '' ? 0 : Number(autoOpenGroup),
     cameraChannelId: camera === '' ? null : Number(camera),
     clockOffsetSeconds: clockOffset,
   };
