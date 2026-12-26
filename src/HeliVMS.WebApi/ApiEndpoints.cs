@@ -70,6 +70,13 @@ public static class ApiEndpoints
     /// <summary>遠端開門結果（§85）：Outcome 為 PongeeDoorOpenOutcome 的名稱。</summary>
     public sealed record AccessDoorOpenResponse(bool Opened, string Outcome, string Message, int OpenSeconds = 0);
 
+    /// <summary>遠端開門請求（§181）：可選的開門原因（最多 <see cref="MaxReasonChars"/> 字元，前後空白會去掉）。</summary>
+    public sealed record AccessDoorOpenRequest(string? Reason = null)
+    {
+        /// <summary>開門原因長度上限（§181）。</summary>
+        public const int MaxReasonChars = 200;
+    }
+
     /// <summary>卡號（§99）：日期以 ISO 字串回傳（null＝不設限）。</summary>
     public sealed record AccessDeviceBody(
         long Id,
@@ -4025,8 +4032,43 @@ public sealed record RecordingCapacityDrive(
         HeliVMS.Devices.Pongee.PongeeDoorCommandService doors,
         AuditLogRepository audit)
     {
+        // 遠端開門原因（§181）：可選 JSON body { reason }；不帶 body 的舊呼叫維持原行為。
+        string? reason = null;
+        if (context.Request.ContentLength is > 0 || context.Request.HasJsonContentType())
+        {
+            AccessDoorOpenRequest? openRequest;
+            try
+            {
+                openRequest = await context.Request.ReadFromJsonAsync<AccessDoorOpenRequest>(context.RequestAborted);
+            }
+            catch (JsonException)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = "無效的 JSON" }, context.RequestAborted);
+                return;
+            }
+
+            reason = openRequest?.Reason?.Trim();
+            if (reason is { Length: 0 })
+            {
+                reason = null;
+            }
+
+            if (reason is not null && reason.Length > AccessDoorOpenRequest.MaxReasonChars)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(
+                    new { error = $"開門原因不可超過 {AccessDoorOpenRequest.MaxReasonChars} 字元" },
+                    context.RequestAborted);
+                return;
+            }
+        }
+
         var result = await doors.OpenDoorAsync(id, context.RequestAborted);
-        audit.Record(ActorOf(context), "access.door.open", AuditCategories.Access, "access_door", id, $"{result.Outcome}: {result.Message}");
+        var detail = reason is null
+            ? $"{result.Outcome}: {result.Message}"
+            : $"{result.Outcome}: {result.Message}；原因：{reason}";
+        audit.Record(ActorOf(context), "access.door.open", AuditCategories.Access, "access_door", id, detail);
 
         var body = new AccessDoorOpenResponse(result.Opened, result.Outcome.ToString(), result.Message, result.OpenSeconds);
         switch (result.Outcome)
