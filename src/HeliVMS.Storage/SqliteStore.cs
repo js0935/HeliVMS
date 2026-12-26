@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 69;
+    private const int CurrentSchemaVersion = 70;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -399,6 +399,11 @@ public sealed class SqliteStore : IDisposable
         }
 
         if (version < 69)
+        {
+            EnsureAccessControlTables();
+        }
+
+        if (version < 70)
         {
             EnsureAccessControlTables();
         }
@@ -1204,6 +1209,9 @@ public sealed class SqliteStore : IDisposable
         EnsureColumn("access_doors", "open_seconds", "INTEGER NOT NULL DEFAULT 5");
         // 門→攝影機頻道綁定（§157）：刷卡事件連動該頻道的事件錄影、截圖與回放書籤；NULL＝不連動。
         EnsureColumn("access_doors", "camera_channel_id", "INTEGER");
+        // 刷卡機時鐘偏移與上次對時（§161）：offset 正值＝刷卡機比主機快幾秒；last_time_sync_utc 為上次對時時刻。
+        EnsureColumn("access_doors", "clock_offset_seconds", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("access_doors", "last_time_sync_utc", "TEXT");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1263,6 +1271,8 @@ public sealed class SqliteStore : IDisposable
                 free_access_group_id INTEGER,
                 open_seconds      INTEGER NOT NULL DEFAULT 5,
                 camera_channel_id INTEGER,
+                clock_offset_seconds INTEGER NOT NULL DEFAULT 0,
+                last_time_sync_utc   TEXT,
                 UNIQUE (device_id, address)
             );
             CREATE INDEX IF NOT EXISTS idx_access_doors_device ON access_doors(device_id);

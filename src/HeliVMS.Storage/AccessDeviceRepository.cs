@@ -34,7 +34,9 @@ public sealed record AccessDoor(
     long? TimeGroupId = null,
     long? FreeAccessGroupId = null,
     int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
-    int? CameraChannelId = null);
+    int? CameraChannelId = null,
+    int ClockOffsetSeconds = 0,
+    DateTime? LastTimeSyncUtc = null);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -232,7 +234,7 @@ public sealed class AccessDoorRepository
             """
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                   camera_channel_id
+                   camera_channel_id, clock_offset_seconds, last_time_sync_utc
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -243,7 +245,7 @@ public sealed class AccessDoorRepository
             """
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                   camera_channel_id
+                   camera_channel_id, clock_offset_seconds, last_time_sync_utc
             FROM access_doors ORDER BY device_id, address;
             """,
             static r =>
@@ -262,7 +264,7 @@ public sealed class AccessDoorRepository
             """
             SELECT id, device_id, address, name, default_direction, enabled,
                    compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
-                   camera_channel_id
+                   camera_channel_id, clock_offset_seconds, last_time_sync_utc
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -289,18 +291,25 @@ public sealed class AccessDoorRepository
         long? timeGroupId = null,
         long? freeAccessGroupId = null,
         int openSeconds = DefaultOpenSeconds,
-        int? cameraChannelId = null)
+        int? cameraChannelId = null,
+        int? clockOffsetSeconds = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         ValidateOpenSeconds(openSeconds);
         ValidateCameraChannel(cameraChannelId);
+        if (clockOffsetSeconds is { } offset)
+        {
+            ValidateClockOffset(offset);
+        }
+
         _store.Execute(
             """
             UPDATE access_doors
             SET address = $a, name = $n, default_direction = $dir, enabled = $e,
                 compare_card = $cc, compare_timezone = $ct, compare_validity = $cv,
                 time_group_id = $tg, free_access_group_id = $fg, open_seconds = $os,
-                camera_channel_id = $cam
+                camera_channel_id = $cam,
+                clock_offset_seconds = COALESCE($co, clock_offset_seconds)
             WHERE id = $id;
             """,
             cmd =>
@@ -317,7 +326,63 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$os", openSeconds);
                 cmd.Parameters.AddWithValue("$cam", (object?)cameraChannelId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$co", (object?)clockOffsetSeconds ?? DBNull.Value);
             });
+    }
+
+    /// <summary>設定某道門（刷卡機）的時鐘偏移（§161）；超出 ±86400 秒丟 <see cref="ArgumentOutOfRangeException"/>。</summary>
+    public void SetClockOffset(long doorId, int offsetSeconds)
+    {
+        ValidateClockOffset(offsetSeconds);
+        _store.Execute(
+            "UPDATE access_doors SET clock_offset_seconds = $o WHERE id = $id;",
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", doorId);
+                cmd.Parameters.AddWithValue("$o", offsetSeconds);
+            });
+    }
+
+    /// <summary>
+    /// 對時（§161）：把 <paramref name="syncedUtc"/> 記為這道門的上次對時時刻；
+    /// 有給 <paramref name="offsetSeconds"/> 就同時更新時鐘偏移（沒給＝沿用目前偏移）。
+    /// </summary>
+    public void RecordTimeSync(long doorId, DateTime syncedUtc, int? offsetSeconds = null)
+    {
+        if (offsetSeconds is { } offset)
+        {
+            ValidateClockOffset(offset);
+        }
+
+        _store.Execute(
+            """
+            UPDATE access_doors
+            SET last_time_sync_utc = $t,
+                clock_offset_seconds = COALESCE($o, clock_offset_seconds)
+            WHERE id = $id;
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", doorId);
+                cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(syncedUtc));
+                cmd.Parameters.AddWithValue("$o", (object?)offsetSeconds ?? DBNull.Value);
+            });
+    }
+
+    /// <summary>全體對時（§161）：把所有門的上次對時時刻記為 <paramref name="syncedUtc"/>（各自偏移保留）；回更新筆數。</summary>
+    public long RecordTimeSyncAll(DateTime syncedUtc)
+    {
+        return _store.Query(
+            """
+            UPDATE access_doors SET last_time_sync_utc = $t;
+            SELECT changes();
+            """,
+            static r =>
+            {
+                r.Read();
+                return r.GetInt64(0);
+            },
+            cmd => cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(syncedUtc)));
     }
 
     public void Delete(long id) =>
@@ -356,6 +421,18 @@ public sealed class AccessDoorRepository
         }
     }
 
+    /// <summary>刷卡機時鐘偏移（§161）須在 ±86400 秒內；超界丟 <see cref="ArgumentOutOfRangeException"/>（API 轉 400）。</summary>
+    private static void ValidateClockOffset(int offsetSeconds)
+    {
+        if (!AccessClockAlignment.IsValidOffset(offsetSeconds))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(offsetSeconds),
+                offsetSeconds,
+                $"時鐘偏移必須在 ±{AccessClockAlignment.MaxOffsetSeconds} 秒之間。");
+        }
+    }
+
     /// <summary>開門時間必須在 1–600 秒之間（§146）；超界丟 <see cref="ArgumentOutOfRangeException"/>（API 轉 400）。</summary>
     private static void ValidateOpenSeconds(int openSeconds)
     {
@@ -382,5 +459,7 @@ public sealed class AccessDoorRepository
             r.IsDBNull(9) ? null : r.GetInt64(9),
             r.IsDBNull(10) ? null : r.GetInt64(10),
             r.GetInt32(11),
-            r.IsDBNull(12) ? null : r.GetInt32(12));
+            r.IsDBNull(12) ? null : r.GetInt32(12),
+            r.GetInt32(13),
+            r.IsDBNull(14) ? null : SqliteStore.FromIso(r.GetString(14)));
 }
