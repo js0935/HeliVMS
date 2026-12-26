@@ -41,6 +41,17 @@ public sealed class AccessTimeRepository
     public void DeleteTimezone(long id) =>
         _store.Execute("DELETE FROM access_timezones WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
 
+    /// <summary>引用這個時區的時段群組數（§170：刪除時區前的引用檢查）。</summary>
+    public int CountGroupsUsingTimezone(long timezoneId) =>
+        (int)_store.Query(
+            "SELECT COUNT(DISTINCT group_id) FROM access_time_group_zones WHERE timezone_id = $z;",
+            static r =>
+            {
+                r.Read();
+                return r.GetInt64(0);
+            },
+            cmd => cmd.Parameters.AddWithValue("$z", timezoneId));
+
     public IReadOnlyList<AccessTimezone> ListTimezones() =>
         _store.Query(
             "SELECT id, name FROM access_timezones ORDER BY id;",

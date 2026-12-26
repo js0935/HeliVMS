@@ -343,6 +343,22 @@ public sealed class AccessDoorRepository
     }
 
     /// <summary>
+    /// 引用這個時段群組的門數（§170：時段群組／不管制時段／自動開門三種綁定都算）。
+    /// </summary>
+    public int CountDoorsUsingTimeGroup(long groupId) =>
+        (int)_store.Query(
+            """
+            SELECT COUNT(*) FROM access_doors
+            WHERE time_group_id = $g OR free_access_group_id = $g OR auto_open_group_id = $g;
+            """,
+            static r =>
+            {
+                r.Read();
+                return r.GetInt64(0);
+            },
+            cmd => cmd.Parameters.AddWithValue("$g", groupId));
+
+    /// <summary>
     /// 記錄某道門的自動開門已在這個時段起點觸發過（§166）：同一個時段不重複送開門命令。
     /// </summary>
     public void MarkAutoOpenTriggered(long doorId, DateTime slotStartUtc)
