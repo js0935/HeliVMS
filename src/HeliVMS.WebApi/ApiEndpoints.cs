@@ -180,6 +180,12 @@ public static class ApiEndpoints
         string GroupName,
         IReadOnlyList<AccessWeeklyWindowBody> Windows);
 
+    /// <summary>互鎖門組（§160）：同組的門不得同時開啟。</summary>
+    public sealed record AccessInterlockGroupBody(long Id, string Name, IReadOnlyList<long> DoorIds);
+
+    /// <summary>把門加入／移出互鎖門組（§160）。</summary>
+    public sealed record AccessInterlockDoorRequest(long DoorId);
+
     public sealed record AccessCardBody(long Id, string CardNo, string Name, string? ValidFromUtc, string? ValidToUtc, bool Enabled);
 
     /// <summary>新增卡號（§99）：<c>Enabled</c> 預設 true。</summary>
@@ -1521,6 +1527,71 @@ public sealed record RecordingCapacityDrive(
                     w.EndMinute,
                     w.CrossesMidnight,
                     w.ContinuesFromPreviousDay)).ToList()));
+        });
+
+        // 多門互鎖（§160）：同組的門不得同時開啟。開門前由 PongeeDoorCommandService 檢查，
+        // 這裡是門組設定（新增／刪除／加門／移門），寫入一律 admin-only 並寫 access 類別稽核。
+        api.MapGet("/access/interlock-groups", static (AccessInterlockRepository interlock) =>
+            Results.Ok(interlock.ListGroups().Select(g => new AccessInterlockGroupBody(
+                g.Id, g.Name, interlock.ListDoorIds(g.Id)))));
+
+        api.MapPost("/access/interlock-groups", static (AccessNameRequest body, AccessInterlockRepository interlock, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = interlock.AddGroup(body.Name);
+                audit.Record(ActorOf(context), "access.interlock.create", AuditCategories.Access, "access_interlock_group", id, body.Name);
+                return Results.Created($"/api/access/interlock-groups/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (SqliteException)
+            {
+                return Results.Conflict(new { error = "同名的互鎖門組已存在" });
+            }
+        });
+
+        api.MapDelete("/access/interlock-groups/{id:long}", static (long id, AccessInterlockRepository interlock, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (interlock.GetGroup(id) is null)
+            {
+                return Results.NotFound(new { error = "找不到互鎖門組" });
+            }
+
+            interlock.DeleteGroup(id);
+            audit.Record(ActorOf(context), "access.interlock.delete", AuditCategories.Access, "access_interlock_group", id);
+            return Results.Ok();
+        });
+
+        api.MapPost("/access/interlock-groups/{id:long}/doors", static (long id, AccessInterlockDoorRequest body, AccessInterlockRepository interlock, AccessDoorRepository doors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (interlock.GetGroup(id) is null)
+            {
+                return Results.NotFound(new { error = "找不到互鎖門組" });
+            }
+
+            if (doors.Get(body.DoorId) is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            interlock.AddDoor(id, body.DoorId);
+            audit.Record(ActorOf(context), "access.interlock.adddoor", AuditCategories.Access, "access_interlock_group", id, $"door={body.DoorId}");
+            return Results.Created($"/api/access/interlock-groups/{id}/doors/{body.DoorId}", new { groupId = id, doorId = body.DoorId });
+        });
+
+        api.MapDelete("/access/interlock-groups/{id:long}/doors/{doorId:long}", static (long id, long doorId, AccessInterlockRepository interlock, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (interlock.GetGroup(id) is null)
+            {
+                return Results.NotFound(new { error = "找不到互鎖門組" });
+            }
+
+            interlock.RemoveDoor(id, doorId);
+            audit.Record(ActorOf(context), "access.interlock.removedoor", AuditCategories.Access, "access_interlock_group", id, $"door={doorId}");
+            return Results.Ok();
         });
 
         api.MapPost("/access/time-groups", static (AccessNameRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>

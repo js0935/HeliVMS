@@ -146,11 +146,13 @@ public static class WebApiHost
         builder.Services.AddSingleton(static sp => new AccessStatsRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessDoorLinkRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessHeartbeatRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessInterlockRepository(sp.GetRequiredService<SqliteStore>()));
         // 門禁遠端開門（§85）：查門 → 查控制器 → 開一條 TCP 傳輸送 <06>DOaa。
         builder.Services.AddSingleton(static sp =>
         {
             var doors = sp.GetRequiredService<AccessDoorRepository>();
             var devices = sp.GetRequiredService<AccessDeviceRepository>();
+            var interlock = sp.GetRequiredService<AccessInterlockRepository>();
             return new HeliVMS.Devices.Pongee.PongeeDoorCommandService(
                 id =>
                 {
@@ -166,7 +168,23 @@ public static class WebApiHost
                         ? null
                         : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(d.Id, d.Name, d.Enabled, d.Host, d.Port, d.TimeoutMs);
                 },
-                (host, port) => new HeliVMS.Devices.Pongee.PongeeTcpTransport(host, port));
+                (host, port) => new HeliVMS.Devices.Pongee.PongeeTcpTransport(host, port),
+                // §160：多門互鎖——同組其他門仍開著就拒絕（不送 <06>DOaa）；成功才記錄開門狀態。
+                id =>
+                {
+                    var block = interlock.FindBlock(id, DateTime.UtcNow);
+                    if (block is null)
+                    {
+                        return null;
+                    }
+
+                    var blocking = doors.Get(block.BlockingDoorId);
+                    return new HeliVMS.Devices.Pongee.PongeeInterlockBlock(
+                        block.BlockingDoorId,
+                        blocking?.Name ?? $"#{block.BlockingDoorId}",
+                        block.RemainingSeconds);
+                },
+                (id, atUtc, openSeconds) => interlock.RecordOpening(id, atUtc, openSeconds));
         });
         builder.Services.AddSingleton(static sp => new DetectionRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new NotificationLogRepository(sp.GetRequiredService<SqliteStore>()));

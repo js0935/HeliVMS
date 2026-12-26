@@ -18,6 +18,7 @@ public sealed class PongeeAccessHost : IDisposable
     private readonly AccessDoorRepository _doors;
     private readonly DoorEventRepository _events;
     private readonly AccessHeartbeatRepository _heartbeats;
+    private readonly AccessInterlockRepository _interlock;
     private readonly AuditLogRepository _audit;
     private readonly AlarmEventRepository _alarmEvents;
     private readonly Action<AlarmEventRecord>? _notify;
@@ -40,6 +41,7 @@ public sealed class PongeeAccessHost : IDisposable
         _doors = new AccessDoorRepository(store);
         _events = new DoorEventRepository(store);
         _heartbeats = new AccessHeartbeatRepository(store);
+        _interlock = new AccessInterlockRepository(store);
         _audit = new AuditLogRepository(store);
         _alarmEvents = new AlarmEventRepository(store);
         _notify = notifications is null ? null : notifications.Enqueue;
@@ -144,7 +146,23 @@ public sealed class PongeeAccessHost : IDisposable
                     ? null
                     : new PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
             },
-            _transportFactory);
+            _transportFactory,
+            // §160：多門互鎖（開門／DO 橋接都走這裡）——同組其他門仍開著就拒絕，不送封包。
+            interlockCheck: id =>
+            {
+                var block = _interlock.FindBlock(id, DateTime.UtcNow);
+                if (block is null)
+                {
+                    return null;
+                }
+
+                var blocking = _doors.Get(block.BlockingDoorId);
+                return new PongeeInterlockBlock(
+                    block.BlockingDoorId,
+                    blocking?.Name ?? $"#{block.BlockingDoorId}",
+                    block.RemainingSeconds);
+            },
+            onOpened: (id, atUtc, openSeconds) => _interlock.RecordOpening(id, atUtc, openSeconds));
         return service.OpenDoorAsync(doorId, cancellationToken);
     }
 
