@@ -4535,3 +4535,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | 桌面測試開門顯示「將於 N 秒後復歸」並傳 `door.OpenSeconds`；三語鍵齊備 | `AccessSettingsContractTests`（`門禁頁每個新增刪除鈕都有事件綁定與稽核與重載`、`門禁頁三語字串齊備`） |
 
 實作過程中 `ApiTests.Access_DoorOpen_ResponseCarriesOpenSeconds` 先紅（回應是預設 5 而不是 30）——抓到 `WebApiHost` 的 DI 註冊另外建了一份 `PongeeDoorTarget` 沒帶 `OpenSeconds`，補上後轉綠（等於一次現成的突變驗證）。`HeliVMS.Api.Tests` 416/416、`HeliVMS.Devices.Tests` 345/345、`HeliVMS.Alarms.Tests` 516/516、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1142/1142、`HeliVMS.Web` vitest 457/457；`docs/ARCHITECTURE.md` §21.1 計數更新為 .NET 6,227／vitest 457。
+
+## 149. 403 顯示明確的「權限不足」訊息（§149，2026-12-26）
+
+### 149.1 事實
+
+- `WebRbacMiddleware` 的 403 回應是 `{ error = "forbidden", role, requiredRole }`——只有機器代碼，沒有人看得懂的句子。
+- Web 端只有 5 處走 `errorLine(info, status)`（會把 403＋forbidden 轉成 `state.forbidden`「需要管理員權限」），**門禁頁 15 處載入／操作失敗卻直接把 `resp.status` 塞進訊息**（例如「載入失敗：403」），其他面板也還有 2 處 `info?.error ?? status` 的寫法。
+
+### 149.2 設計
+
+- **API**：`WebRbacMiddleware` 的 403 回應新增 `message = "權限不足：此操作需要管理員（admin）角色。"`（`error`／`role`／`requiredRole` 保留不變，既有呼叫端與 `errorLine` 不受影響）。授權閘門（`LicenseGateMiddleware`）的 403 本來就有 `error = 具體原因`，不動。
+- **Web `lib.js`**：`errorLine(info, status, fallback)` 的 403 判斷從「`error === 'forbidden'`」放寬成「沒有 `error` 或 `error === 'forbidden'`」→ 任何 403 都顯示 `state.forbidden`（「需要管理員權限」／"Requires administrator permission"），只有 API 給了更具體的錯誤文字（例如授權閘門）才照顯示。
+- **Web `app.js`**：
+  - 新增 `failureText(resp)`：讀 JSON 後交給 `errorLine`，沒有 body 時退回狀態碼；
+  - 門禁頁 14 處 `access.loadFailed` 與 1 處 `access.statsFailed` 改走 `await failureText(resp)`；
+  - 12 處 `info?.error ?? resp.status`（`groupZoneFailed`／`deviceFailed`／`doorCreateFailed`／`doorDeleteFailed`／`doorSettingsFailed`／`linkFailed`／`decodeFailed`／`segmentsFailed`）與 1 處 `doorOpenFailed`（`body?.error ?? … ?? resp.status`）改走 `errorLine(info, resp.status, …)`；
+  - 另修兩處其他面板的殘留：播放清單失敗（`state.playlistFailed`）與 IO 載入失敗（`io.loadFailed`）。
+  - 結果：門禁頁與其他面板遇到 403 一律顯示「需要管理員權限」（i18n 既有鍵 `state.forbidden`，`zh-TW`／`en` 兩語都有）。
+
+### 149.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| API 403 除了 `error` 代碼還帶「權限不足」訊息 | `WebRbacTests.viewer改設定會回403並說明需要管理員`（加 `message`／`權限不足` 斷言） |
+| 任何 403 都轉成可讀訊息；有具體 error 的 403 照顯示 | `lib.test.js`「turns the RBAC 403 into a readable message」（加 `errorLine(null, 403)`／`({}, 403)`／`({ error: '此功能未授權' }, 403)` 三條斷言） |
+| 門禁頁不再把 `resp.status` 直接顯示給使用者、改走 `failureText`／`errorLine` | `app.access.test.js`「shows a clear permission message when the API returns 403」 |
+| `state.forbidden` 雙語齊備 | `app.access.test.js`「ships both locales for the permission message」 |
+
+突變驗證：把 `errorLine` 的 403 判斷改回只認 `error === 'forbidden'` → `lib.test.js`「turns the RBAC 403 into a readable message」紅（已還原）。`HeliVMS.Api.Tests` 416/416、`HeliVMS.Web` vitest 459/459；`docs/ARCHITECTURE.md` §21.1 vitest 計數更新為 459。
