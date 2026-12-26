@@ -1189,6 +1189,28 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Access_DoorLinks_ListIncludesDoorNames()
+    {
+        var devices = Service<AccessDeviceRepository>();
+        var doors = Service<AccessDoorRepository>();
+        var deviceId = devices.Add("連動名稱門禁", "192.168.1.81");
+        var doorA = doors.Add(deviceId, 1, "前門");
+        var doorB = doors.Add(deviceId, 2, "後門");
+        using var client = Client();
+
+        var created = await client.PostAsJsonAsync(
+            "/api/access/door-links",
+            new ApiEndpoints.AccessDoorLinkRequest(doorA, doorB, "unlock"));
+        var linkId = (await created.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        var list = await client.GetFromJsonAsync<List<ApiEndpoints.AccessDoorLinkBody>>("/api/access/door-links");
+        var link = list!.Single(l => l.Id == linkId);
+        Assert.Equal("前門", link.SourceName);
+        Assert.Equal("後門", link.TargetName);
+        Assert.Equal("unlock", link.Mode);
+    }
+
+    [Fact]
     public async Task Access_DecodePreview_DecodesSyntheticRecord()
     {
         using var client = Client();

@@ -175,6 +175,33 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('lists, adds and deletes door links', () => {
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/door-links'\)\.catch/);
+    expect(appSource).toMatch(/apiRaw\('\/api\/access\/door-links', \{\s*method: 'POST'/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/access\/door-links\/\$\{id\}`, \{\s*method: 'DELETE'/);
+    expect(appSource).toMatch(/\$\('access-link-form'\)\.addEventListener\('submit', addAccessLink\)/);
+    expect(appSource).toMatch(/closest\('\[data-access-link-del\]'\)/);
+    expect(appSource).toMatch(/sourceDoorId === targetDoorId/);
+  });
+
+  it('validates door links and reports failures', () => {
+    expect(appSource).toMatch(/access\.linkNeedDoors/);
+    expect(appSource).toMatch(/access\.linkSameDoor/);
+    expect(appSource).toMatch(/access\.linkFailed/);
+    expect(appSource).toMatch(/access\.linkAdded/);
+    expect(appSource).toMatch(/access\.linkDeleted/);
+  });
+
+  it('escapes door link fields and ships both locales', () => {
+    expect(appSource).toMatch(/<td>\$\{esc\(source\)\}<\/td><td>\$\{esc\(target\)\}<\/td>/);
+    expect(appSource).toMatch(/data-access-link-del="\$\{esc\(l\.id\)\}"/);
+    expect(appSource).toMatch(/esc\(accessLinkModeLabel\(l\.mode\)\)/);
+    for (const key of ['access.linksTitle', 'access.linkSource', 'access.linkModeLock', 'access.linkFailed']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
