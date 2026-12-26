@@ -62,6 +62,32 @@ public class PongeeIoOutputWriterTests : IDisposable
             _failures.Add);
 
     [Fact]
+    public void 綁定門的DO埠可以查到門的開門時間()
+    {
+        // §147：規則沒設 output_seconds 時，脈衝秒數由門的開門時間提供。
+        var doorPort = AddDoorPort(12);
+        var otherPort = _ports.Add(0, IoPortKind.Do, 2, "一般繼電器", IoPolarity.NormallyOpen);
+        var writer = new PongeeIoOutputWriter(
+            _ports,
+            (doorId, _) => Task.FromResult(new PongeeDoorOpenResult(PongeeDoorOpenOutcome.Opened, "test")),
+            _failures.Add,
+            doorId => doorId == 12 ? 30 : null);
+
+        Assert.Equal(30, writer.OpenSecondsFor(doorPort));
+        Assert.Null(writer.OpenSecondsFor(otherPort));
+        Assert.Null(writer.OpenSecondsFor(999_999));
+    }
+
+    [Fact]
+    public void 沒有注入開門時間查詢時綁定埠回空()
+    {
+        var doorPort = AddDoorPort(12);
+        var writer = Writer();
+
+        Assert.Null(writer.OpenSecondsFor(doorPort));
+    }
+
+    [Fact]
     public async Task 綁定access_door的DO埠會把開門命令送到對應的門()
     {
         var portId = AddDoorPort(12);

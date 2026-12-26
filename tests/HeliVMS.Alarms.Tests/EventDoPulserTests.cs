@@ -50,6 +50,67 @@ public sealed class EventDoPulserTests
         Assert.Equal((7L, false), writes[2]);
     }
 
+    [Fact]
+    public async Task 規則沒給秒數時門禁埠改用門的開門時間當脈衝()
+    {
+        // §147：事件規則沒設 DoSeconds（0）而該埠綁了門禁 → 用門的開門時間。
+        var clock = new ManualTimeProvider();
+        var writes = new List<(long PortId, bool On)>();
+        var pulser = new EventDoPulser(
+            () => new RecordingWriter(writes),
+            clock,
+            pulseSecondsFor: portId => portId == 9 ? 12 : null);
+
+        pulser.Trigger(9, 0);
+        await WaitUntilAsync(() => writes.Count >= 1);
+        Assert.Equal((9L, true), writes[0]);
+
+        clock.Advance(TimeSpan.FromSeconds(11));
+        await Task.Delay(30);
+        Assert.Single(writes);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await WaitUntilAsync(() => writes.Count >= 2);
+        Assert.Equal((9L, false), writes[1]);
+    }
+
+    [Fact]
+    public async Task 規則給了秒數時門的開門時間不會蓋過規則()
+    {
+        var clock = new ManualTimeProvider();
+        var writes = new List<(long PortId, bool On)>();
+        var pulser = new EventDoPulser(
+            () => new RecordingWriter(writes),
+            clock,
+            pulseSecondsFor: _ => 12);
+
+        pulser.Trigger(9, 2);
+        await WaitUntilAsync(() => writes.Count >= 1);
+
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await WaitUntilAsync(() => writes.Count >= 2);
+        Assert.Equal((9L, false), writes[1]);
+
+        clock.Advance(TimeSpan.FromSeconds(20));
+        await Task.Delay(30);
+        Assert.Equal(2, writes.Count);
+    }
+
+    [Fact]
+    public async Task 規則沒給秒數且埠沒綁門禁時不動作()
+    {
+        var clock = new ManualTimeProvider();
+        var writes = new List<(long PortId, bool On)>();
+        var pulser = new EventDoPulser(
+            () => new RecordingWriter(writes),
+            clock,
+            pulseSecondsFor: _ => null);
+
+        pulser.Trigger(9, 0);
+        await Task.Delay(30);
+        Assert.Empty(writes);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(2);

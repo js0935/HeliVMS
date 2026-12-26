@@ -191,6 +191,74 @@ public sealed class IoRuleHostPulseTests : IDisposable
         Assert.Equal((doPort, false), _writes[1]);
     }
 
+    [Fact]
+    public async Task 規則沒有輸出秒數時門禁埠改用門的開門時間當脈衝()
+    {
+        // §147：規則 outputSeconds=0（沒設）而 DO 埠綁了 access-door → 脈衝長度用門的開門時間。
+        var clock = new ManualTimeProvider();
+        var di = _ports.Add(1, IoPortKind.Di, 1, "門磁", IoPolarity.NormallyOpen);
+        var doPort = _ports.Add(
+            1,
+            IoPortKind.Do,
+            1,
+            "門禁開門",
+            IoPolarity.NormallyOpen,
+            terminalToken: PongeeIoOutputWriter.TokenFor(42));
+        _rules.Add(di, IoActionKind.ToggleDo, doPort, null, retriggerSec: 0, enabled: true, outputSeconds: 0);
+
+        var host = new IoRuleHost(
+            _ports,
+            _rules,
+            _events,
+            new ProbeWriter(writes => _writes.Add(writes)),
+            clock,
+            pulseSecondsFor: portId => portId == doPort ? 7 : null);
+
+        await host.FeedAsync(di, physicalOn: true);
+        Assert.Equal((doPort, true), SingleWrite());
+
+        clock.Advance(TimeSpan.FromMilliseconds(6900));
+        Assert.Single(_writes);
+
+        clock.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(2, _writes.Count);
+        Assert.Equal((doPort, false), _writes[1]);
+    }
+
+    [Fact]
+    public async Task 規則有輸出秒數時門的開門時間不會蓋過規則()
+    {
+        var clock = new ManualTimeProvider();
+        var di = _ports.Add(1, IoPortKind.Di, 1, "門磁", IoPolarity.NormallyOpen);
+        var doPort = _ports.Add(
+            1,
+            IoPortKind.Do,
+            1,
+            "門禁開門",
+            IoPolarity.NormallyOpen,
+            terminalToken: PongeeIoOutputWriter.TokenFor(42));
+        _rules.Add(di, IoActionKind.ToggleDo, doPort, null, retriggerSec: 0, enabled: true, outputSeconds: 3);
+
+        var host = new IoRuleHost(
+            _ports,
+            _rules,
+            _events,
+            new ProbeWriter(writes => _writes.Add(writes)),
+            clock,
+            pulseSecondsFor: _ => 30);
+
+        await host.FeedAsync(di, physicalOn: true);
+        Assert.Equal((doPort, true), SingleWrite());
+
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(2, _writes.Count);
+        Assert.Equal((doPort, false), _writes[1]);
+
+        // 門的 30 秒不該再排一次復歸（規則已明確指定 3 秒）。
+        clock.Advance(TimeSpan.FromSeconds(27));
+        Assert.Equal(2, _writes.Count);
+    }
+
     private (long, bool) SingleWrite()
     {
         lock (_writes)
