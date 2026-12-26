@@ -26,6 +26,12 @@ public static class EventTaxonomy
     /// <summary>門禁刷卡機恢復（§155）。</summary>
     public const string AccessDoorOnline = "access_door_online";
 
+    /// <summary>門禁卡片即將到期（§165；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessCardExpiring = "access_card_expiring";
+
+    /// <summary>門禁卡片已過期（§165）。</summary>
+    public const string AccessCardExpired = "access_card_expired";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 
