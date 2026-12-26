@@ -96,9 +96,13 @@ export function createLiveViewer({ apiRaw, t }) {
 
     if (!response.ok) {
       // 429 是「有人看太多，請稍後」、403 是授權不足，兩者對使用者的意義完全不同，
-      // 所以把伺服器給的訊息保留下來，而不是只顯示狀態碼。
+      // 所以把伺服器給的訊息保留下來；沒有訊息時顯示可讀的「請求失敗（狀態碼）」（§150），
+      // 不再把「live -> 502」這種內部字串丟給操作員。
       const info = await response.json().catch(() => null);
-      const error = new Error(info?.error ?? `live -> ${response.status}`);
+      const message = response.status === 403 && (!info?.error || info.error === 'forbidden')
+        ? t('state.forbidden')
+        : (info?.error ?? t('state.httpFailed', { status: response.status }));
+      const error = new Error(message);
       error.status = response.status;
       throw error;
     }

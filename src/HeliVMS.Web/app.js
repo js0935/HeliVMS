@@ -55,7 +55,14 @@ const POLL_MS = 12000; // 授權與健康狀態的輪詢；分頁隱藏或焦點
 
 async function api(path, init = {}) {
   const response = await apiRaw(path, init);
-  if (!response.ok) throw new Error(`${path} -> ${response.status}`);
+  if (!response.ok) {
+    // §150：錯誤訊息一律經過 errorLine（403 →「需要管理員權限」、401 →「未登入」），
+    // 沒有 JSON 內容才退回「請求失敗（狀態碼）」；不再把「/api/xxx -> 403」這種內部路徑丟給使用者。
+    const info = await response.json().catch(() => null);
+    const err = new Error(errorLine(info, response.status, t('state.httpFailed', { status: response.status })));
+    err.status = response.status;
+    throw err;
+  }
   return response.json();
 }
 
@@ -65,7 +72,8 @@ async function refreshHealth() {
     $('health').textContent = `ok · ${h.channels} ch · db ${h.database}`;
     $('health').classList.add('on');
   } catch (err) {
-    $('health').textContent = String(err);
+    // §150：api() 已把錯誤轉成可讀訊息（err.message），不要顯示「Error: ...」。
+    $('health').textContent = err?.message ?? String(err);
   }
 }
 
@@ -782,7 +790,13 @@ async function attachPlaylist(video, playlist, options = {}) {
 
   const fetchBytes = async (uri) => {
     const response = await apiRaw(uri);
-    if (!response.ok) throw new Error(`${uri} -> ${response.status}`);
+    if (!response.ok) {
+      // §150：與 api() 同一條規則——403／401 顯示可讀原因，不再顯示「網址 -> 狀態碼」。
+      const info = await response.json().catch(() => null);
+      const err = new Error(errorLine(info, response.status, t('state.httpFailed', { status: response.status })));
+      err.status = response.status;
+      throw err;
+    }
     return response.arrayBuffer();
   };
 
@@ -1943,14 +1957,22 @@ function exportStatusClass(status) {
 async function refreshExports() {
   const body = $('export-jobs')?.querySelector('tbody');
   if (!body) return;
-  const jobs = await api('/api/exports').catch(() => []);
+  const meta = $('export-meta');
+  let jobs;
+  try {
+    jobs = await api('/api/exports');
+  } catch (err) {
+    // §150：輪詢失敗要說出原因（403 →「需要管理員權限」），不能只顯示「沒有匯出工作」。
+    body.innerHTML = `<tr><td colspan="7">${esc(t('export.loadFailed', { reason: err?.message ?? t('state.failed') }))}</td></tr>`;
+    if (meta) meta.textContent = '';
+    return;
+  }
   const rows = Array.isArray(jobs) ? jobs : [];
   body.innerHTML = rows.length > 0
     ? rows
         .map((j) => `<tr><td>${Number(j.id)}</td><td>${esc(channelName(Number(j.channelId)))}</td><td class="wrap">${esc(formatTimestamp(j.startUtc))} – ${esc(formatTimestamp(j.endUtc))}</td><td><span class="${esc(exportStatusClass(j.status))}">${esc(localizedState('export.status', j.status))}</span></td><td>${esc(j.fileSizeBytes != null ? formatBytes(j.fileSizeBytes) : '—')}</td><td>${esc(formatTimestamp(j.createdUtc))}</td><td class="wrap">${esc(j.error || '—')}</td></tr>`)
         .join('')
     : `<tr><td colspan="7">${esc(t('export.empty'))}</td></tr>`;
-  const meta = $('export-meta');
   if (meta) meta.textContent = rows.length > 0 ? t('export.listMeta', { count: rows.length }) : '';
 }
 
@@ -2409,8 +2431,12 @@ async function addAccessCard(event) {
 async function deleteAccessCard(btn) {
   const id = btn.dataset.accessCardDel;
   const resp = await apiRaw(`/api/access/cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
-  if (!resp || !resp.ok) {
-    $('access-msg').textContent = t('access.loadFailed', { reason: resp?.status ?? 0 });
+  if (!resp) {
+    $('access-msg').textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    $('access-msg').textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   await refreshAccessCards();
@@ -3142,8 +3168,12 @@ async function addAccessHoliday(event) {
 async function deleteAccessHoliday(btn) {
   const id = btn.dataset.accessHolidayDel;
   const resp = await apiRaw(`/api/access/holidays/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
-  if (!resp || !resp.ok) {
-    $('access-holiday-msg').textContent = t('access.loadFailed', { reason: resp?.status ?? 0 });
+  if (!resp) {
+    $('access-holiday-msg').textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    $('access-holiday-msg').textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
   await refreshAccessHolidays();
@@ -3373,7 +3403,11 @@ async function refreshLicense() {
   try {
     const res = await apiRaw('/api/license');
     if (!res.ok) {
-      if (el) el.textContent = '';
+      // §150：拿不到授權狀態時顯示可讀原因（401 →「未登入」、403 →「需要管理員權限」），不再靜靜清空。
+      if (el) {
+        el.textContent = await failureText(res);
+        el.classList.add('off');
+      }
       return;
     }
     const status = await res.json();

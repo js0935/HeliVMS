@@ -714,6 +714,9 @@ export function isReadOnly(session) {
 export function errorLine(info, status, fallback = '') {
   // §149：403 一律顯示「需要管理員權限」——除非 API 給了更具體的錯誤文字（例如授權閘門的 feature 訊息）。
   if (status === 403 && (!info?.error || info.error === 'forbidden')) return t('state.forbidden');
+  // §150：401 的 error 是機器代碼 'unauthorized'（ApiKeyAuthMiddleware），顯示成「未登入」。
+  if (status === 401 && (!info?.error || info.error === 'unauthorized')) return t('state.notSignedIn');
+  // §150：401 的 error 是機器代碼 'unauthorized'（ApiKeyAuthMiddleware），顯示成「未登入」。
   return info?.error ?? (fallback || String(status));
 }
 

@@ -58,6 +58,7 @@ const CATALOGS = {
     'export.created': '已建立匯出工作',
     'export.needFields': '請選擇頻道與時間範圍',
     'export.createFailed': '建立匯出工作失敗',
+    'export.loadFailed': '匯出清單載入失敗：{reason}',
     'export.status.queued': '佇列中',
     'export.status.running': '執行中',
     'export.status.finished': '已完成',
@@ -137,6 +138,7 @@ const CATALOGS = {
 
     'state.disconnected': '連線中斷',
     'state.failed': '失敗',
+    'state.httpFailed': '請求失敗（{status}）',
     'state.forbidden': '需要管理員權限',
     'state.readOnly': '唯讀帳號：只能檢視',
     'state.ok': '成功',
@@ -713,6 +715,7 @@ const CATALOGS = {
     'export.created': 'Export job created',
     'export.needFields': 'Pick a channel and a time range',
     'export.createFailed': 'Failed to create the export job',
+    'export.loadFailed': 'Failed to load export jobs: {reason}',
     'export.status.queued': 'queued',
     'export.status.running': 'running',
     'export.status.finished': 'finished',
@@ -792,6 +795,7 @@ const CATALOGS = {
 
     'state.disconnected': 'Connection lost',
     'state.failed': 'Failed',
+    'state.httpFailed': 'Request failed ({status})',
     'state.forbidden': 'Requires administrator permission',
     'state.readOnly': 'Read-only account: view only',
     'state.ok': 'OK',
