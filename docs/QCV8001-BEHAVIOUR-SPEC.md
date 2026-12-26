@@ -4564,3 +4564,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | `state.forbidden` 雙語齊備 | `app.access.test.js`「ships both locales for the permission message」 |
 
 突變驗證：把 `errorLine` 的 403 判斷改回只認 `error === 'forbidden'` → `lib.test.js`「turns the RBAC 403 into a readable message」紅（已還原）。`HeliVMS.Api.Tests` 416/416、`HeliVMS.Web` vitest 459/459；`docs/ARCHITECTURE.md` §21.1 vitest 計數更新為 459。
+
+## 150. 剩餘輪詢與傳輸路徑的可讀錯誤訊息（§150，2026-12-26）
+
+### 150.1 事實
+
+- §149 只清了門禁頁與兩處殘留，仍有幾條路徑把裸狀態碼或內部字串顯示給使用者：
+  - `api()` 與 `fetchBytes` 失敗時 `throw new Error(\`\${path} -> \${status}\`)`；`refreshHealth` 直接把 `String(err)` 寫進健康徽章（「Error: /api/health -> 403」）。
+  - `refreshLicense` 在非 2xx 時把授權徽章清空（不說是 401 未登入還是 403 權限不足）；`refreshExports` 失敗時 `.catch(() => [])`，畫面顯示「目前沒有匯出工作」——把「沒權限」誤導成「沒有工作」。
+  - `deleteAccessCard`／`deleteAccessHoliday` 仍顯示 `resp?.status ?? 0`（「載入失敗：403」）。
+  - `live.js` 的 WHEP 協商失敗且回應不是 JSON 時顯示 `live -> 502`；403 的 `error: "forbidden"` 原樣顯示。
+  - `ApiKeyAuthMiddleware` 的 401 是 `{ error: "unauthorized" }`——機器代碼。
+
+### 150.2 設計
+
+- **`lib.js` `errorLine`**：加 401 規則——`info.error` 缺或為 `unauthorized` → `state.notSignedIn`（「未登入」／"Not signed in"）；有具體 `error` 的 401 照顯示。403 規則不變（§149）。
+- **`app.js` `api()`**：非 2xx 時讀 JSON（失敗則 null）→ `errorLine(info, status, t('state.httpFailed', { status }))`，`err.status` 保留狀態碼。
+- **`app.js` `fetchBytes`**（回放取段）：同一條規則。
+- **`refreshHealth`**：顯示 `err?.message ?? String(err)`（`api()` 已轉成可讀訊息）。
+- **`refreshLicense`**：非 2xx → `await failureText(res)` 寫進授權徽章並加 `off`（不再清空）。
+- **`refreshExports`**：改用 try/catch，失敗時表格顯示 `export.loadFailed`「匯出清單載入失敗：{reason}」並清空 meta（不再假裝沒有工作）。
+- **`deleteAccessCard`／`deleteAccessHoliday`**：連線失敗 → `state.disconnected`；非 2xx → `await failureText(resp)`。
+- **`live.js` WHEP 協商**：403＋`forbidden`（或缺 error）→ `t('state.forbidden')`；其餘 → `info.error ?? t('state.httpFailed', { status })`；429 仍由 catch 轉成 `state.liveBusy`。
+- **i18n 雙語**：新增 `state.httpFailed`（「請求失敗（{status}）」／"Request failed ({status})"）、`export.loadFailed`（「匯出清單載入失敗：{reason}」／"Failed to load export jobs: {reason}"）。
+
+### 150.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `api()`／`fetchBytes` 不再出現 `-> ${status}` 字串，改走 `errorLine`＋`state.httpFailed` | `app.errors.test.js`「api() and fetchBytes turn non-2xx into errorLine text instead of a raw path and status」 |
+| 健康／授權／匯出輪詢失敗都顯示可讀原因 | `app.errors.test.js`「health, license and exports polling all show a readable reason on failure」 |
+| 兩顆刪除鈕不再顯示裸狀態碼，連線失敗顯示「連線中斷」 | `app.errors.test.js`「the two remaining delete buttons use failureText and report disconnects」 |
+| WHEP 不再洩漏 `live -> 502`，403 顯示「需要管理員權限」 | `app.errors.test.js`「the WHEP path no longer leaks its internal string」、`live.test.js`「錯誤回應不是 JSON 時顯示可讀的請求失敗訊息」「403 授權不足顯示需要管理員權限而不是原始代碼」 |
+| 401 機器代碼 `unauthorized` 顯示成「未登入」；具體 401 訊息照顯示 | `lib.test.js`「turns the RBAC 403 into a readable message」（加 3 條 401 斷言） |
+| 新鍵雙語齊備 | `app.errors.test.js`「ships both locales for the new readable-error keys」 |
+
+突變驗證：把 `errorLine` 的 401 規則移除 → `lib.test.js` 該條紅（expected 'unauthorized' to be '未登入'，已還原）。`HeliVMS.Web` vitest 465/465（15 檔）；本節只動 Web，.NET 計數不變（6,227）；`docs/ARCHITECTURE.md` §21.1 vitest 計數 459 → 465。
