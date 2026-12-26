@@ -33,7 +33,8 @@ public sealed record AccessDoor(
     bool CompareValidity = false,
     long? TimeGroupId = null,
     long? FreeAccessGroupId = null,
-    int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds);
+    int OpenSeconds = AccessDoorRepository.DefaultOpenSeconds,
+    int? CameraChannelId = null);
 
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
 public sealed class AccessDeviceRepository
@@ -194,15 +195,18 @@ public sealed class AccessDoorRepository
         bool compareValidity = false,
         long? timeGroupId = null,
         long? freeAccessGroupId = null,
-        int openSeconds = DefaultOpenSeconds)
+        int openSeconds = DefaultOpenSeconds,
+        int? cameraChannelId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         ValidateOpenSeconds(openSeconds);
+        ValidateCameraChannel(cameraChannelId);
         _store.Execute(
             """
             INSERT INTO access_doors (device_id, address, name, default_direction, enabled,
-                                      compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds)
-            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg, $os);
+                                      compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
+                                      camera_channel_id)
+            VALUES ($d, $a, $n, $dir, $e, $cc, $ct, $cv, $tg, $fg, $os, $cam);
             """,
             cmd =>
             {
@@ -217,6 +221,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$os", openSeconds);
+                cmd.Parameters.AddWithValue("$cam", (object?)cameraChannelId ?? DBNull.Value);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -226,7 +231,8 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
+                   camera_channel_id
             FROM access_doors WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -236,7 +242,8 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
+                   camera_channel_id
             FROM access_doors ORDER BY device_id, address;
             """,
             static r =>
@@ -254,7 +261,8 @@ public sealed class AccessDoorRepository
         _store.Query(
             """
             SELECT id, device_id, address, name, default_direction, enabled,
-                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds
+                   compare_card, compare_timezone, compare_validity, time_group_id, free_access_group_id, open_seconds,
+                   camera_channel_id
             FROM access_doors WHERE device_id = $d ORDER BY address;
             """,
             static r =>
@@ -280,16 +288,19 @@ public sealed class AccessDoorRepository
         bool compareValidity = false,
         long? timeGroupId = null,
         long? freeAccessGroupId = null,
-        int openSeconds = DefaultOpenSeconds)
+        int openSeconds = DefaultOpenSeconds,
+        int? cameraChannelId = null)
     {
         var (normalizedName, normalizedDirection) = Validate(address, name, defaultDirection);
         ValidateOpenSeconds(openSeconds);
+        ValidateCameraChannel(cameraChannelId);
         _store.Execute(
             """
             UPDATE access_doors
             SET address = $a, name = $n, default_direction = $dir, enabled = $e,
                 compare_card = $cc, compare_timezone = $ct, compare_validity = $cv,
-                time_group_id = $tg, free_access_group_id = $fg, open_seconds = $os
+                time_group_id = $tg, free_access_group_id = $fg, open_seconds = $os,
+                camera_channel_id = $cam
             WHERE id = $id;
             """,
             cmd =>
@@ -305,6 +316,7 @@ public sealed class AccessDoorRepository
                 cmd.Parameters.AddWithValue("$tg", (object?)timeGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$fg", (object?)freeAccessGroupId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$os", openSeconds);
+                cmd.Parameters.AddWithValue("$cam", (object?)cameraChannelId ?? DBNull.Value);
             });
     }
 
@@ -335,6 +347,15 @@ public sealed class AccessDoorRepository
         return (AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "門名稱"), normalized);
     }
 
+    /// <summary>門→攝影機頻道綁定（§157）須為正整數；null＝不連動，非正數丟 <see cref="ArgumentOutOfRangeException"/>。</summary>
+    private static void ValidateCameraChannel(int? cameraChannelId)
+    {
+        if (cameraChannelId is { } channelId && channelId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cameraChannelId), cameraChannelId, "攝影機頻道必須是正整數（null＝不綁定）。");
+        }
+    }
+
     /// <summary>開門時間必須在 1–600 秒之間（§146）；超界丟 <see cref="ArgumentOutOfRangeException"/>（API 轉 400）。</summary>
     private static void ValidateOpenSeconds(int openSeconds)
     {
@@ -360,5 +381,6 @@ public sealed class AccessDoorRepository
             r.GetInt32(8) != 0,
             r.IsDBNull(9) ? null : r.GetInt64(9),
             r.IsDBNull(10) ? null : r.GetInt64(10),
-            r.GetInt32(11));
+            r.GetInt32(11),
+            r.IsDBNull(12) ? null : r.GetInt32(12));
 }
