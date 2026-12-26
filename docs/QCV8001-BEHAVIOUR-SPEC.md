@@ -4903,3 +4903,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證：把 `PongeeAccessHost.RefreshAndStart` 的 `ReadMissedThreshold(_store)` 改成常數 `DefaultMissedThreshold` → `宿主會讀心跳門檻設定並套用到監視器` 紅（已還原）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,669→**1,671**（+2）、`HeliVMS.Alarms.Tests` 533→**534**（+1）、`HeliVMS.Api.Tests` 418（既有測試擴充）、`HeliVMS.App.Tests`（排除 `SolutionCoverageTests`）1,145→**1,146**（+1）、vitest 468→**470**（+2）；.NET 合計 6,310→**6,314**。
+
+## 159. 一週時段查詢 API 與 Web 門禁頁顯示（2026-12-26）
+
+### 159.1 事實
+
+- 時段群組的時段是「`days_mask`（bit0＝週一…bit6＝週日）＋ `start_minute`／`end_minute`（`end <= start` 表跨午夜）」的原始形狀；`GET /api/access/time-groups` 只回每個群組的時段「數量」與時區 id，`GET /api/access/timezones` 回原始 segment 陣列——操作員無法一眼看出「這道門一週哪些時段放行」，跨午夜的時段更難從數字推出來。
+- 判定用的 `AccessDecision.IsWithin` 已有明確語意（非跨午夜在遮罩當天；跨午夜在遮罩當天 `[Start, 24:00)`、隔天 `[00:00, End)`；`Start == End` 視為空時段不匹配）；展開清單必須沿用同一套語意，否則畫面與實際判定會給出不同答案。
+
+### 159.2 設計
+
+- **純函式** `HeliVMS.Storage.AccessWeeklySchedule`：
+  - `Expand(IReadOnlyList<AccessTimeWindow>?)` → `AccessWeeklyWindow(Weekday, StartMinute, EndMinute, CrossesMidnight, ContinuesFromPreviousDay)` 清單；規則與 `IsWithin` 一致：非跨午夜只在遮罩當天出現；跨午夜在遮罩當天出現（`CrossesMidnight=true`）並在隔天（`(day + 1) % 7`，週日跨到週一）補一格 `00:00–End`（`ContinuesFromPreviousDay=true`）；空時段（`Start == End`）與空遮罩略過；完全重複的時段只列一次；排序依 `Weekday`→`StartMinute`→`EndMinute`。
+  - `FormatMinute(int)` → `"HH:mm"`（`0` → `"00:00"`、`1440` → `"24:00"`）。
+- **API（唯讀，GET 對 viewer 開放）**：
+  - `GET /api/access/doors/{id}/schedule`：門不存在回 404；回 `{ doorId, doorName, compareTimezone, timeGroupId, timeGroupName, windows[], freeAccessGroupId, freeAccessGroupName, freeWindows[] }`；沒綁時段群組／不管制時段時對應清單為空陣列。`windows[]` 每格 `{ weekday, start, end, startMinute, endMinute, crossesMidnight, continuesFromPreviousDay }`。
+  - `GET /api/access/time-groups/{id}/week`：群組不存在回 404；回 `{ groupId, groupName, windows[] }`。
+- **Web 門禁頁**：門設定表單下方新增「一週時段」區塊（`#access-door-schedule`，`.schedule-lines` 保留換行、`aria-live="polite"`）；`selectAccessDoor` 與 `saveAccessDoorSettings` 後呼叫 `loadAccessDoorSchedule(id)` 打 `GET /api/access/doors/{id}/schedule`；`formatWeeklyLines(windows)` 把每天組成一行（`t(ACCESS_WEEKDAY_KEYS[day])` ＋ `HH:mm-HH:mm` ＋ 跨午夜／承接前一日標示，以 `list.separator` 分隔多段）；沒綁群組顯示「此門未綁定時段群組」、群組沒時段顯示「此時段群組沒有任何時段」；有不管制時段時另列一段；全程 `textContent` 輸出（不經 innerHTML）。雙語鍵：`access.scheduleTitle`／`scheduleEmpty`／`scheduleNoGroup`／`scheduleFreeTitle`／`crossesMidnight`／`continuedFromPrevious`／`weekday0..6`。
+
+### 159.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 非跨午夜展開到遮罩每天；跨午夜當天標跨午夜＋隔天補承接前一日；週日跨到週一；空時段／空遮罩不產生項目；重複只列一次且排序正確；`FormatMinute` 補零與 24:00 | `AccessWeeklyScheduleTests`（6 條） |
+| `GET /api/access/doors/{id}/schedule` 展開門的時段群組與不管制時段（含 `timeGroupName`／`freeAccessGroupName`、跨午夜與承接標示）；`GET /api/access/time-groups/{id}/week` 回群組展開清單；不存在回 404；沒綁群組回空清單 | `ApiTests.Access_DoorSchedule_ExpandsWeeklyWindows` |
+| Web 門禁頁有 `#access-door-schedule`、選取與儲存門後呼叫 `loadAccessDoorSchedule`、打對端點、以星期鍵與跨午夜標示組行、新鍵雙語齊備 | `app.access.test.js`「shows the weekly schedule for the selected door」 |
+
+突變驗證：把 `AccessWeeklySchedule.Expand` 的跨午夜隔天承接那一行拿掉 → `AccessWeeklyScheduleTests` 2 條、`Access_DoorSchedule_ExpandsWeeklyWindows` 1 條紅（已還原）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,671→**1,677**（+6）、`HeliVMS.Api.Tests` 418→**419**（+1）、vitest 470→**471**（+1）；.NET 合計 6,314→**6,321**。
