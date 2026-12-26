@@ -476,6 +476,54 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('queries access events with filters and exports CSV', () => {
+    expect(indexSource).toMatch(/id="access-events-form"/);
+    expect(indexSource).toMatch(/id="access-events-from"[^>]*type="datetime-local"/);
+    expect(indexSource).toMatch(/id="access-events-to"[^>]*type="datetime-local"/);
+    expect(indexSource).toMatch(/id="access-events-door"/);
+    expect(indexSource).toMatch(/id="access-events-card"/);
+    expect(indexSource).toMatch(/id="access-events-granted"/);
+    expect(indexSource).toMatch(/id="access-events-export"/);
+    expect(indexSource).toMatch(/id="access-events"/);
+    expect(appSource).toMatch(/async function refreshAccessEvents\(\)/);
+    expect(appSource).toMatch(/apiRaw\(`\/api\/door\/events\?\$\{accessEventsQuery\(\)\}`\)/);
+    expect(appSource).toMatch(/params\.set\('from', new Date\(from\)\.toISOString\(\)\)/);
+    expect(appSource).toMatch(/params\.set\('to', new Date\(to\)\.toISOString\(\)\)/);
+    expect(appSource).toMatch(/params\.set\('doorId', doorId\)/);
+    expect(appSource).toMatch(/params\.set\('card', card\)/);
+    expect(appSource).toMatch(/params\.set\('granted', granted\)/);
+    expect(appSource).toMatch(/function rawHex\(raw\)/);
+    expect(appSource).toMatch(/function accessEventsCsv\(\)/);
+    expect(appSource).toMatch(/link\.download = 'access-events\.csv'/);
+    expect(appSource).toMatch(/fire\(refreshAccessEvents\(\)\);/);
+    expect(appSource).toMatch(/\$\('access-events-export'\)\.addEventListener\('click', exportAccessEventsCsv\)/);
+    for (const key of [
+      'access.eventsTitle',
+      'access.eventsFrom',
+      'access.eventsTo',
+      'access.eventsDoor',
+      'access.eventsAllDoors',
+      'access.eventsGranted',
+      'access.eventsGrantedAll',
+      'access.eventsGrantedYes',
+      'access.eventsGrantedNo',
+      'access.eventsLimit',
+      'access.eventsLoad',
+      'access.eventsExport',
+      'access.eventsTime',
+      'access.eventsDirection',
+      'access.eventsReason',
+      'access.eventsRaw',
+      'access.eventsLoaded',
+      'access.eventsEmpty',
+      'access.eventsExported',
+      'access.eventsFailed',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);

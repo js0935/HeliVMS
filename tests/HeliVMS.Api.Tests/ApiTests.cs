@@ -2660,7 +2660,7 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     {
         var doors = Service<DoorEventRepository>();
         doors.Insert(3, 1, "CARD-1", "In", true, "ok", new DateTime(2026, 1, 5, 8, 0, 0, DateTimeKind.Utc));
-        doors.Insert(3, 2, "CARD-2", "Out", false, "denied", new DateTime(2026, 1, 5, 8, 5, 0, DateTimeKind.Utc));
+        doors.Insert(3, 2, "CARD-2", "Out", false, "denied", new DateTime(2026, 1, 5, 8, 5, 0, DateTimeKind.Utc), "T<05>DEADBEEF");
 
         using var client = Client();
         var allResp = await client.GetAsync("/api/door/events?from=2026-01-05T00:00:00Z&to=2026-01-06T00:00:00Z");
@@ -2668,6 +2668,15 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         var all = await ReadAsync<List<DoorEventItem>>(allResp);
         Assert.Equal(2, all.Count);
         Assert.Equal("CARD-2", all[0].CardId);
+        // §163：查詢要帶回控制器原始回應（raw），Web 刷卡記錄頁才看得到原始 hex。
+        Assert.Equal("T<05>DEADBEEF", all[0].Raw);
+
+        // 依門過濾：只回 doorId=1 的那一筆（門 2 被排除）。
+        var byDoor = await ReadAsync<List<DoorEventItem>>(
+            await client.GetAsync("/api/door/events?from=2026-01-05T00:00:00Z&to=2026-01-06T00:00:00Z&doorId=1"));
+        Assert.Single(byDoor);
+        Assert.Equal("CARD-1", byDoor[0].CardId);
+        Assert.Equal(string.Empty, byDoor[0].Raw);
 
         var denied = await ReadAsync<List<DoorEventItem>>(
             await client.GetAsync("/api/door/events?from=2026-01-05T00:00:00Z&to=2026-01-06T00:00:00Z&granted=false"));
@@ -2679,7 +2688,7 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         Assert.Empty(empty);
     }
 
-    private sealed record DoorEventItem(long Id, int DeviceId, int DoorId, string CardId, string Direction, bool Granted, string Reason, string OccurredAtUtc);
+    private sealed record DoorEventItem(long Id, int DeviceId, int DoorId, string CardId, string Direction, bool Granted, string Reason, string OccurredAtUtc, string Raw);
 
     [Fact]
     public async Task Detections_ListAndSummary()
