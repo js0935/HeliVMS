@@ -4657,3 +4657,65 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 152.3 守門
 
 純文件更新，不改任何程式與測試；測試計數不變（.NET 6,227／vitest 465，§151 全量回歸已核對）。
+
+## 153. 測試覆蓋率量測與補強（2026-12-26）
+
+### 153.1 事實
+
+- 本輪以 coverlet（`coverlet.collector` 6.0.4，`dotnet test -c Release --collect:"XPlat Code Coverage"`）對 11 個 .NET 測試專案各跑一次，合併 11 份 cobertura 報告（以「組件＋正規化檔名＋行號」取最大命中數，避免同一檔在不同報告的相對路徑前綴造成重複計數）。
+- 量測前 `tests/HeliVMS.Api.Tests` 與 `tests/HeliVMS.Shared.Tests` 沒有參考 `coverlet.collector`（其餘 9 個測試專案都有），本輪補上（版本 6.0.4，與其他專案一致）。
+- 量測範圍：11 個被測試專案參考的組件。`HeliVMS.App`（WPF）與 `HeliVMS.Agent` 沒有被任何測試專案直接參考（以原始碼契約測試守門），不在 coverlet 量測內；`HeliVMS.Web` 為前端 JS，由 vitest 守門，本輪未量測 JS 覆蓋率。
+
+### 153.2 量測結果（補強前，11 專案合併）
+
+| 組件 | line 覆蓋 | branch 覆蓋 |
+|---|---|---|
+| HeliVMS.Core | 76/108（70.4%） | 9/18（50.0%） |
+| HeliVMS.Recording | 3,306/4,269（77.4%） | 1,511/1,990（75.9%） |
+| HeliVMS.Qctek | 3,153/3,588（87.9%） | 1,837/2,241（82.0%） |
+| HeliVMS.Media | 953/1,077（88.5%） | 388/466（83.3%） |
+| HeliVMS.Licensing | 367/412（89.1%） | 161/192（83.9%） |
+| HeliVMS.WebApi | 3,661/4,072（89.9%） | 1,089/1,410（77.2%） |
+| HeliVMS.Alarms | 4,020/4,461（90.1%） | 1,997/2,353（84.9%） |
+| HeliVMS.Devices | 2,600/2,884（90.2%） | 1,282/1,562（82.1%） |
+| HeliVMS.Rtc | 956/1,058（90.4%） | 402/486（82.7%） |
+| HeliVMS.Shared | 3,121/3,415（91.4%） | 2,227/2,578（86.4%） |
+| HeliVMS.Storage | 25,114/25,980（96.7%） | 4,967/5,884（84.4%） |
+| **合計** | **47,327/51,324（92.2%）** | **15,870/19,180（82.7%）** |
+
+最低的兩個組件是 **HeliVMS.Core（70.4%／50.0%）** 與 **HeliVMS.Recording（77.4%／75.9%，大型組件中最低）**。
+
+### 153.3 設計（補了什麼）
+
+**HeliVMS.Core**（`tests/HeliVMS.Storage.Tests/NtpClientEdgeTests.cs`，7 條）：
+
+- `NtpClient.QueryAsync`：逾時預算 0／負數直接回 `null`；外部取消（`ct.IsCancellationRequested`）要向上傳播而不是被逾時 catch 吞掉；本機沒監聽的埠在短逾時後收斂回 `null`（ICMP 不可達的 `SocketException` 與單純逾時兩條路都算）。
+- NTP 紀元／分數：`NtpSecondsToDateTime(0, 0)`＝1900-01-01；Unix 紀元→NTP 秒＝2,208,988,800、分數 0；分數 `0x80000000` 剛好是 0.5 秒（不多不少一個 tick）。
+- `SystemClock.ToSystemTime` 閏日與日末毫秒（2024-02-29 23:59:59.999，含 `DayOfWeek`）。
+- **刻意不測** `SystemClock.TrySetUtcNow`：它會真的呼叫 Win32 `SetSystemTime`（需要 `SeSystemtimePrivilege`，有權限時會把跑測試的機器時鐘設歪），本機無法安全測試；`SystemClock.cs` 仍停在 11/36 行是這個原因，不是漏測。
+
+**HeliVMS.Recording**（`RecordingOwnershipTests.cs` 15 條、`RecordingSegmentPolicyTests` +4 條、`TalkMicrophoneTests` +2 條）：
+
+- `RecordingOwnershipCoordinator`（原本 0%——類別註解寫著「測試以 in-memory 假時鐘演練」但 repo 裡沒有）：建構子守衛（null 儲存／空白身分／負優先序／非正租約期）；空租約取得並寫入優先序與到期；自身租約續約延長；他人有效租約同級退為待命且不改寫；到期邊界（恰等於到期時刻即過期可接管、到期前一刻不可）；服務（優先序 2）可搶桌面（1）的有效租約、桌面搶不走服務；同級搶佔只對服務開啟；`Release` 只刪自己的租約；`RecordingLease.IsExpiredAt` 邊界；角色身分前綴與優先序；`CreateService`／`CreateDesktop` 工廠（真 SQLite 單列租約，服務接手桌面的租約）。
+- `RecordingSegmentPolicy`：`ReadContinuous`（只認 `1`／`true` 不分大小寫，其餘含 `0`／`false`／`yes`／空字串為關）、`ReadRtspTransport`（只認 `udp` 不分大小寫，其餘回 `tcp`）、`TryParse` 合法邊界（5／600 回 true；4／601／null 回 false 並帶預設）、三個讀取函式傳 null 儲存擲 `ArgumentNullException`。
+- `MicrophoneCatalog.Parse`：音訊區段之後遇到其他 DirectShow 區段就停止收錄；重複名稱只列一次、空白名稱與未閉合引號忽略。
+
+### 153.4 補強後覆蓋率（只重跑 Recording.Tests＋Storage.Tests）
+
+| 組件 | 補強前 | 補強後 |
+|---|---|---|
+| HeliVMS.Core | 70.4% line／50.0% branch | **73.1%／55.6%**（79/108、10/18） |
+| HeliVMS.Recording | 77.4%／75.9% | **78.7%／77.7%**（3,358/4,269、1,547/1,990） |
+| `RecordingOwnership.cs` | 0/42、0/22 | **42/42、22/22（100%）** |
+| `RecordingSegmentPolicy.cs` | 14/23、6/16 | **23/23、16/16（100%）** |
+| `Talk\MicrophoneCatalog.cs` | 17/47、15/24 | **20/47、18/24**（`List()` 需真實 ffmpeg，維持不測） |
+| `Ntp\NtpClient.cs` | 29/36、3/6 | **32/36、4/6** |
+
+（補強後僅重跑這兩個專案，其餘組件不在該表；`HeliVMS.Core` 與 `HeliVMS.Recording` 的覆蓋來源就是這兩個專案。）
+
+### 153.5 守門與驗證
+
+- 新增 28 條測試：`HeliVMS.Storage.Tests` 1,643→**1,650**（+7）；`HeliVMS.Recording.Tests` 529→**550**（+21；本機 `HELIVMS_FFMPEG` 那 1 條已知紅，其餘 549 過）。
+- 突變驗證：把 `RecordingLease.IsExpiredAt` 的 `<=` 改成 `<` → `租約到期判定含等於到期時刻`、`他人租約到期時刻恰好等於現在時視為過期可接管` 兩條紅（已還原）。
+- `tests/HeliVMS.Api.Tests`、`tests/HeliVMS.Shared.Tests` 補 `coverlet.collector` 6.0.4（只影響測試專案，不影響產品程式）。
+- 全量回歸於 §151 為 .NET 6,227／vitest 465；本節新增 28 條後為 **.NET 6,255／vitest 465**，`docs/ARCHITECTURE.md` §21.1 同步更新。
