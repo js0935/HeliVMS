@@ -2205,6 +2205,13 @@ function wire() {
     const btn = e.target.closest('[data-access-door-open]');
     if (btn) fire(openAccessDoor(Number(btn.dataset.accessDoorOpen)));
   });
+  $('access-doors').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-access-door-sync]');
+    if (btn) fire(syncAccessDoor(Number(btn.dataset.accessDoorSync)));
+  });
+  $('access-timesync-all').addEventListener('click', () => {
+    fire(syncAllAccessDoors());
+  });
   $('access-link-form').addEventListener('submit', addAccessLink);
   $('access-links-refresh').addEventListener('click', () => {
     fire(refreshAccessLinks());
@@ -2868,6 +2875,45 @@ async function openAccessDoor(id) {
   msg.textContent = t('access.doorOpenedReverts', { seconds: body.openSeconds ?? 0 });
 }
 
+/** 對時（§161）：以主機 UTC 為基準記錄這道門的對時時刻（沿用目前時鐘偏移）。 */
+async function syncAccessDoor(id) {
+  const msg = $('access-door-msg');
+  const resp = await apiRaw(`/api/access/doors/${id}/time-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.timeSyncFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = t('access.timeSynced', {
+    device: body?.deviceUtc ?? '',
+    offset: body?.offsetSeconds ?? 0,
+  });
+}
+
+/** 全部對時（§161）：把所有門的對時時刻記為主機現在時間（各自偏移保留）。 */
+async function syncAllAccessDoors() {
+  const msg = $('access-door-msg');
+  const resp = await apiRaw('/api/access/time-sync', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.timeSyncFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = t('access.timeSyncAllDone', { count: body?.doors ?? 0 });
+}
+
 async function deleteAccessDoor(id) {
   const msg = $('access-door-msg');
   const resp = await apiRaw(`/api/access/doors/${id}`, { method: 'DELETE' }).catch(() => null);
@@ -2934,7 +2980,7 @@ function renderAccessDoors() {
     .map((d) => {
       const tg = d.timeGroupId == null ? '—' : accessGroupName(d.timeGroupId);
       const fg = d.freeAccessGroupId == null ? '—' : accessGroupName(d.freeAccessGroupId);
-      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td data-access-heartbeat-kind="door" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('door', d.id))}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
+      return `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(accessDeviceName(d.deviceId))}</td><td>${esc(d.address)}</td><td>${esc(d.openSeconds)}</td><td data-access-heartbeat-kind="door" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('door', d.id))}</td><td>${esc(tg)}</td><td>${esc(fg)}</td><td>${esc(accessCompareFlags(d) || '—')}</td><td><button type="button" data-access-door-sync="${esc(d.id)}">${tx('access.timeSync')}</button> <button type="button" data-access-door-open="${esc(d.id)}">${tx('access.openDoor')}</button> <button type="button" data-access-door-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-door-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`;
     })
     .join('');
   fillAccessDoorSelects();
@@ -2982,6 +3028,7 @@ function selectAccessDoor(id) {
   $('access-door-edit-direction').value = door.defaultDirection === 'Out' ? 'Out' : 'In';
   $('access-door-edit-enabled').checked = !!door.enabled;
   $('access-door-edit-open-seconds').value = String(door.openSeconds ?? 5);
+  $('access-door-clock-offset').value = String(door.clockOffsetSeconds ?? 0);
   $('access-door-compare-card').checked = !!door.compareCard;
   $('access-door-compare-timezone').checked = !!door.compareTimezone;
   $('access-door-compare-validity').checked = !!door.compareValidity;
@@ -3069,6 +3116,11 @@ async function saveAccessDoorSettings(event) {
     msg.textContent = t('access.openSecondsRange');
     return;
   }
+  const clockOffset = Number($('access-door-clock-offset').value || '0');
+  if (!Number.isInteger(clockOffset) || clockOffset < -86400 || clockOffset > 86400) {
+    msg.textContent = t('access.clockOffsetRange');
+    return;
+  }
   const timeGroup = $('access-door-timegroup').value;
   const freeGroup = $('access-door-freegroup').value;
   const camera = $('access-door-camera')?.value ?? '';
@@ -3083,6 +3135,7 @@ async function saveAccessDoorSettings(event) {
     timeGroupId: timeGroup === '' ? null : Number(timeGroup),
     freeAccessGroupId: freeGroup === '' ? null : Number(freeGroup),
     cameraChannelId: camera === '' ? null : Number(camera),
+    clockOffsetSeconds: clockOffset,
   };
   const resp = await apiRaw(`/api/access/doors/${accessDoorId}`, {
     method: 'PATCH',
