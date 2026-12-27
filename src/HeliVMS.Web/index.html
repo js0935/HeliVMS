@@ -732,6 +732,7 @@
         <button type="button" id="subtabbtn-maintenance" class="subtab" role="tab" data-subtab="maintenance" aria-selected="false" aria-controls="subpanel-maintenance"><span data-i18n="nav.maintenance">維護</span></button>
         <button type="button" id="subtabbtn-reports" class="subtab" role="tab" data-subtab="reports" aria-selected="false" aria-controls="subpanel-reports"><span data-i18n="nav.reports">報表</span></button>
         <button type="button" id="subtabbtn-shares" class="subtab" role="tab" data-subtab="shares" aria-selected="false" aria-controls="subpanel-shares"><span data-i18n="nav.shares">分享</span></button>
+        <button type="button" id="subtabbtn-legalholds" class="subtab" role="tab" data-subtab="legalholds" aria-selected="false" aria-controls="subpanel-legalholds"><span data-i18n="nav.legalHolds">法務保留</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -998,6 +999,33 @@
             <button type="submit" data-i18n="shares.create">建立分享</button>
             <button type="button" id="shares-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
             <span id="share-msg" class="muted" aria-live="polite"></span>
+          </form>
+        </div>
+        <div id="subpanel-legalholds" class="subpanel" data-subpanel="legalholds" role="tabpanel" aria-labelledby="subtabbtn-legalholds" hidden>
+          <h3 data-i18n="legalHolds.title">法務保留</h3>
+          <table id="legal-holds">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="legalHolds.channel">頻道</th><th scope="col" data-i18n="legalHolds.from">起</th><th scope="col" data-i18n="legalHolds.to">迄</th><th scope="col" data-i18n="legalHolds.reason">原因</th><th scope="col" data-i18n="legalHolds.createdBy">建立者</th><th scope="col" data-i18n="legalHolds.state">狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <form id="legal-hold-form" class="row-form">
+            <label class="field"><span data-i18n="legalHolds.channel">頻道</span>
+              <input id="legal-hold-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:legalHolds.channel" required />
+            </label>
+            <label class="field"><span data-i18n="legalHolds.from">起</span>
+              <input id="legal-hold-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:legalHolds.from" required />
+            </label>
+            <label class="field"><span data-i18n="legalHolds.to">迄</span>
+              <input id="legal-hold-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:legalHolds.to" required />
+            </label>
+            <label class="field"><span data-i18n="legalHolds.reason">原因</span>
+              <input id="legal-hold-reason" aria-label="Reason" data-i18n-attr="aria-label:legalHolds.reason" required />
+            </label>
+            <label class="field"><span data-i18n="legalHolds.createdBy">建立者</span>
+              <input id="legal-hold-by" aria-label="Created by" data-i18n-attr="aria-label:legalHolds.createdBy" />
+            </label>
+            <button type="submit" data-i18n="legalHolds.create">建立保留</button>
+            <button type="button" id="legal-holds-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="legal-hold-msg" class="muted" aria-live="polite"></span>
           </form>
         </div>
       </div>

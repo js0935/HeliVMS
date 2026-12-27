@@ -168,6 +168,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshBackupRuns());
   if (name === 'settings') fire(refreshNotifications());
   if (name === 'settings') fire(refreshShares());
+  if (name === 'settings') fire(refreshLegalHolds());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2078,6 +2079,86 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 法務保留（§205）：GET /api/legal-holds；列渲染全走 esc()／tx()。 */
+async function refreshLegalHolds() {
+  const msg = $('legal-hold-msg');
+  const resp = await apiRaw('/api/legal-holds').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('legalHolds.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const holds = await resp.json().catch(() => null);
+  if (!Array.isArray(holds)) return;
+  $('legal-holds').querySelector('tbody').innerHTML = holds
+    .map((h) => `<tr><td>${esc(h.id)}</td><td>${esc(h.channelId)}</td><td>${esc(formatAuditTime(h.fromUtc))}</td><td>${esc(formatAuditTime(h.toUtc))}</td><td>${esc(h.reason)}</td><td>${esc(h.createdBy || '—')}</td><td>${esc(h.active ? t('legalHolds.active') : t('legalHolds.revoked'))}</td><td><button type="button" data-legal-hold-revoke="${esc(h.id)}">${tx('legalHolds.revoke')}</button></td></tr>`)
+    .join('');
+  msg.textContent = holds.length
+    ? t('legalHolds.loaded', { count: holds.length })
+    : t('legalHolds.empty');
+}
+
+/** 建立法務保留（§205）：頻道 ≥1、起迄必填且迄晚於起、原因必填；時間轉 UTC ISO。 */
+async function createLegalHold(event) {
+  event.preventDefault();
+  const msg = $('legal-hold-msg');
+  const channelId = Number($('legal-hold-channel').value);
+  const fromValue = $('legal-hold-from').value;
+  const toValue = $('legal-hold-to').value;
+  const reason = $('legal-hold-reason').value.trim();
+  const from = fromValue ? new Date(fromValue) : null;
+  const to = toValue ? new Date(toValue) : null;
+  if (!Number.isInteger(channelId) || channelId < 1 || !from || !to || !(to > from) || !reason) {
+    msg.textContent = t('legalHolds.invalid');
+    return;
+  }
+  const body = {
+    channelId,
+    fromUtc: from.toISOString(),
+    toUtc: to.toISOString(),
+    reason,
+    createdBy: $('legal-hold-by').value.trim() || 'operator',
+  };
+  const resp = await apiRaw('/api/legal-holds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('legalHolds.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('legal-hold-reason').value = '';
+  await refreshLegalHolds();
+  $('legal-hold-msg').textContent = t('legalHolds.created');
+}
+
+async function revokeLegalHold(id) {
+  const msg = $('legal-hold-msg');
+  const resp = await apiRaw(`/api/legal-holds/${encodeURIComponent(id)}/revoke`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ by: 'operator', reason: t('legalHolds.revokeReason') }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('legalHolds.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshLegalHolds();
+  $('legal-hold-msg').textContent = t('legalHolds.revokedDone');
+}
+
 /** 分享連結（§204）：GET /api/shares；列渲染全走 esc()／tx()。 */
 async function refreshShares() {
   const msg = $('share-msg');
@@ -2814,6 +2895,14 @@ function wire() {
   $('share-form').addEventListener('submit', createShare);
   $('shares-refresh').addEventListener('click', () => {
     fire(refreshShares());
+  });
+  $('legal-hold-form').addEventListener('submit', createLegalHold);
+  $('legal-holds-refresh').addEventListener('click', () => {
+    fire(refreshLegalHolds());
+  });
+  $('legal-holds').addEventListener('click', (e) => {
+    const revoke = e.target.closest('[data-legal-hold-revoke]');
+    if (revoke) fire(revokeLegalHold(Number(revoke.dataset.legalHoldRevoke)));
   });
   $('shares').addEventListener('click', (e) => {
     const revoke = e.target.closest('[data-share-revoke]');
