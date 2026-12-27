@@ -6645,3 +6645,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：`POST /api/redactions` 路徑改字＋類型欄拿掉 `esc()` → `app.redactions.test.js` 1 條紅。
 
 測試計數：vitest 28 檔 531 條→**29 檔 534 條**（新增 `app.redactions.test.js`）；.NET 維持 **6,462**（本節純 Web）。
+
+## 213. Web 異地複寫狀態（replication，2026-12-27）
+
+### 213.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `GET /api/replication`（異地複寫工作清單：來源／目標路徑、間隔分鐘、啟用、上次執行與結果、連續失敗次數、錯誤、是否到期），Web 主控台沒有入口。
+- 異地備份是錄影保全的最後一道；值班需要一眼看到「哪些複寫到期、上次結果、連續失敗幾次」。純唯讀查詢、沿用既有端點，不動後端與資料庫。
+
+### 213.2 設計
+
+- **HTML（設定頁第 18 個次分頁）**：`subtabbtn-replication`（`data-subtab="replication"`、`aria-controls="subpanel-replication"`，標籤沿用既有 `nav.replication`）＋`subpanel-replication`：立即更新鈕 `#replication-refresh`、訊息列 `#replication-msg`、表 `#replication`（ID／來源／目標／間隔（分）／啟用／到期／上次執行／結果／連續失敗／錯誤）。
+- **JS（`app.js`）**：`refreshReplication()`：`GET /api/replication`；列以 `esc()` 全部跳脫（到期欄 `replication.dueYes`／`dueNo`、上次執行時間用 `formatAuditTime`、空值「—」）；訊息「共 N 筆複寫工作」／「尚無異地複寫工作」／失敗 `replication.failed`。開設定分頁時 `fire(refreshReplication())`（保留既有單行設定載入）；重新整理鈕接線在 `wire()`。
+- **i18n**：Web 兩語系新增 15 鍵（`replication.*`；`nav.replication` 沿用既有鍵）。
+
+### 213.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有異地複寫次分頁、立即更新鈕、aria-live 訊息列與十欄表 | `app.replication.test.js`「adds a replication sub-tab with a read-only table」（vitest +1） |
+| 開設定分頁會 `refreshReplication()`；`GET /api/replication` 呼叫、重新整理鈕接線、到期是／否與載入／空／失敗訊息鍵；列渲染走 `esc()` | `app.replication.test.js`「loads replication status through the existing endpoint」（vitest +1） |
+| 15 個新鍵兩語齊備（`nav.replication` 沿用既有） | `app.replication.test.js`「ships both locales for the replication keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `replication`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`GET /api/replication` 路徑改字＋來源欄拿掉 `esc()` → `app.replication.test.js` 1 條紅。
+
+備註：`nav.replication` 原已存在（Web 其他位置），第一次新增造成重複鍵，已移除新增的那筆改用既有鍵。
+
+測試計數：vitest 29 檔 534 條→**30 檔 537 條**（新增 `app.replication.test.js`）；.NET 維持 **6,462**（本節純 Web）。
