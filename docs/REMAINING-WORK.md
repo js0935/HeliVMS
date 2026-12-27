@@ -36,7 +36,7 @@
 
 | # | 工單 | 內容 | 來源 | 備註 |
 |---|---|---|---|---|
-| B1 | 門密碼 | `DoorKey` `Pincode1..8`（第 8 碼由啟動 ALTER 追加）、`UploadPin`／`ClearPin`、`frmDoorPin`（全部清除／儲存並上傳） | §1、§9.2、§17 | 資料層＋UI 可先做 |
+| B1 | 門密碼 | `DoorKey` `Pincode1..8`（第 8 碼由啟動 ALTER 追加）、`UploadPin`／`ClearPin`、`frmDoorPin`（全部清除／儲存並上傳） | §1、§9.2、§17 | **已完成（存 DB＋顯示＋全部清除，§240）**：`access_door_pins`（v76）、`AccessDoorPinsRepository`、API GET／PATCH／DELETE、Web／桌面表單、無硬體測試；**`UploadPin`／`ClearPin` 下發待實機封包** |
 | B2 | 電梯／樓層 | `Elevator`(ID/Name/Access/UploadCode)、`RelayDefine`（96 筆樓層名）、`Door.EID`、`frmElevatorName/Set/Upload/Crrl`、`VM` 命令 | §1、§9.2、§9.3 | 需實機封包（`VM`） |
 | B3 | 定時切換讀卡模式 | `SwitchCard`（`ttime`／`CardMode`／`Weekday`）、`frmSwitchCard` | §1、§9.3 | 純資料＋排程可施工 |
 | B4 | 自動班別 | `AutoClass`（`frmAutoClass`：勤務代碼、起迄、週一～日） | §9.2、§11.1 `0x684970` | 純資料可施工 |

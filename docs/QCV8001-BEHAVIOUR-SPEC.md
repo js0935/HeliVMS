@@ -7758,3 +7758,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：COM 埠名上界（`COM257`）改寬 → `AccessDeviceSerialParamsTests` 紅；RS-422 開通道位元組 `A`→`B` → `PongeeSerialTransportTests` 紅；API POST 不傳 `SerialPort` → `AccessDeviceSerialApiTests` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.Devices`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：實機 COM 埠、RS-422（PCP832-X）與 RS-485 方向腳行為；`Rs422Channel = StationAddress / 16` 的對應待實機確認。
+
+
+## 240. 門禁（Pongee）門密碼：DoorKey Pincode1..8（2026-12-27）
+
+### 240.1 事實與範圍
+
+- SDK §1／§9.3／§15.1 確認：`DoorKey` 表＝`DoorNo`＋`Pincode1..7`，啟動時 `alter table DoorKey add Pincode8 varchar(4)` 追加第 8 碼；`frmDoorPin` 有「全部清除（`cmdClear`→`ClearPin`）」與「儲存並上傳（`cmdPinUpload`）」；訊息 1716 明定「The pin code must be between 0001~9999」。
+- **本節只做「存 DB 與顯示」**：`UploadPin`／`ClearPin` 的實機封包未逐位確認，所以門密碼不下發、也不參與門禁判定。
+
+### 240.2 設計
+
+- **DB（SqliteStore v75 → v76）**：新表 `access_door_pins`（`door_id` 主鍵、`REFERENCES access_doors(id) ON DELETE CASCADE`、`pin1..pin8 TEXT`、`updated_utc TEXT`），建表在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）。
+- **Storage**：`AccessDoorPins`（record：`Pin1..Pin8`／`UpdatedUtc`、`Pins` 8 組清單、`IsEmpty`／`Count`、`FromPins` 組 8 組並正規化、`Normalize`（空白＝未設定）、`IsValidPin`（4 位數字且非 `0000`）、`Validate()` 指出第幾組不合法）＋`AccessDoorPinsRepository`（`Get`：門不存在回 `null`、沒存過回全部未設定不寫入；`Save`：整列 upsert，先驗證；`Clear`：刪列＝對應 `ClearPin`，門不存在回 `false`）。
+- **API**：`GET /api/access/doors/{id}/pins`（404 若門不存在，回 `AccessDoorPinsBody` 含 `count` 與 `updatedUtc`）；`PATCH /api/access/doors/{id}/pins`（`AccessDoorPinsPatch`：只改有給的欄位、空字串＝清除該組、驗證失敗 400、稽核 `access.door.pins`（只記組數，不記密碼值））；`DELETE /api/access/doors/{id}/pins`（全部清除，稽核 `access.door.pins.clear`）。`AccessDoorPinsRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁面板新增 `#access-door-pins-form`（8 個 `door-pin-1..8` 輸入框 `maxlength=4`、儲存鈕、`#door-pins-clear` 全部清除鈕、`#door-pins-msg` 狀態列），`loadDoorPins()`／`saveDoorPins()`／`clearDoorPins()` 走上述 API，選門時自動載入；i18n 兩語新增 25 鍵（`doorPins.*`）。
+- **桌面**：`SettingsWindow` 門禁時段頁新增「門密碼」卡片（`AccessDoorPinsDoorCombo`＋`AccessDoorPinsSaveButton`＋`AccessDoorPinsClearButton`＋8 組 `AccessDoorPin1..8Box`＋狀態列），`ReloadAccessDoorPins()`／`LoadAccessDoorPins()`／`OnAccessDoorPinsSaveClicked()`／`OnAccessDoorPinsClearClicked()`；三語 `I18n` 新增 16 鍵（`Settings.DoorPins*`、`Settings.DoorPin.Pin1..8`）。
+
+### 240.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 沒存過回未設定（不寫入）、門不存在回 `null`／`Save`／`Clear` 回 `false`、8 組存讀一致、再存是 upsert、空白正規化、不合法值（0000／位數不對／非數字）擋下且不寫入、合法邊界 0001／9999／0500、全部清除、刪門 cascade、`FromPins` 組數檢查 | `AccessDoorPinsRepositoryTests`（Storage，18 條） |
+| Schema v76 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v75→v76） |
+| API：沒存過回全未設定、門不存在 404、PATCH 只改有給欄位且空字串清除、不合法 400 且不改動資料、DELETE 全部清除、寫稽核 `access.door.pins`／`access.door.pins.clear` | `AccessDoorPinsApiTests`（Api，4 條） |
+| Web 表單 8 框齊備、走 GET／PATCH／DELETE、選門自動載入、不下發 | `app.doorpins.test.js`（3 條；函式內比對 PATCH／DELETE，不只比對整檔） |
+| 桌面控制項齊備（含 `MaxLength=4`）、存檔與清除走 `AccessDoorPinsRepository`、驗證失敗顯示在狀態列、不呼叫下發、三語鍵各 3 份 | `DoorPinsContractTests`（App，3 條） |
+
+### 240.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,763 → **1,781**（+18）；`HeliVMS.Api.Tests`：446 → **450**（+4）；`HeliVMS.App.Tests`：1,195 → **1,198**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,714 → **6,739**。
+- vitest：35 檔 552 → **36 檔 555**（+3）。
+- 突變驗證：`IsValidPin` 放行 `0000` → `AccessDoorPinsRepositoryTests` 紅；API PATCH 忽略 `Pin1` → `AccessDoorPinsApiTests` 紅；`clearDoorPins` 的 DELETE 改成 POST → `app.doorpins.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：`UploadPin`／`ClearPin` 實機封包與門密碼下發。
