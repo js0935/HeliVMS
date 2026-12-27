@@ -472,6 +472,9 @@ describe('login gating', () => {
       accessHeartbeatMissed: 3,
       accessCardExpiryDays: 7,
       accessDeniedNotify: false,
+      accessTimeSyncEnabled: false,
+      accessTimeSyncIntervalHours: 24,
+      accessTimeSyncMaxOffsetSeconds: 300,
     });
     expect(configCard({ AuthEnabled: 1, LockoutThreshold: '4', LockoutMinutes: 15 })).toEqual({
       authEnabled: true,
@@ -485,6 +488,9 @@ describe('login gating', () => {
       accessHeartbeatMissed: 3,
       accessCardExpiryDays: 7,
       accessDeniedNotify: false,
+      accessTimeSyncEnabled: false,
+      accessTimeSyncIntervalHours: 24,
+      accessTimeSyncMaxOffsetSeconds: 300,
     });
     expect(configCard(null)).toEqual({
       authEnabled: false,
@@ -498,10 +504,13 @@ describe('login gating', () => {
       accessHeartbeatMissed: 3,
       accessCardExpiryDays: 7,
       accessDeniedNotify: false,
+      accessTimeSyncEnabled: false,
+      accessTimeSyncIntervalHours: 24,
+      accessTimeSyncMaxOffsetSeconds: 300,
     });
     expect(
-      configCard({ recordingRetentionDays: 90, recordingWatermarkGb: '12.5', auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14, accessDeniedNotify: true }),
-    ).toMatchObject({ recordingRetentionDays: 90, recordingWatermarkGb: 12.5, auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14, accessDeniedNotify: true });
+      configCard({ recordingRetentionDays: 90, recordingWatermarkGb: '12.5', auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14, accessDeniedNotify: true, accessTimeSyncEnabled: true, accessTimeSyncIntervalHours: 6, accessTimeSyncMaxOffsetSeconds: 60 }),
+    ).toMatchObject({ recordingRetentionDays: 90, recordingWatermarkGb: 12.5, auditRetentionDays: 0, accessRetentionDays: 0, accessHeartbeatMissed: 7, accessCardExpiryDays: 14, accessDeniedNotify: true, accessTimeSyncEnabled: true, accessTimeSyncIntervalHours: 6, accessTimeSyncMaxOffsetSeconds: 60 });
   });
 
   it('maps smartwall tiles to classes and labels', () => {

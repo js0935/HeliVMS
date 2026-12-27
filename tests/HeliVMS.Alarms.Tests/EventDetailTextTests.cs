@@ -66,6 +66,17 @@ public class EventDetailTextTests
     }
 
     [Fact]
+    public void 時鐘偏差明細顯示繁中門名與偏移秒數()
+    {
+        Assert.Equal(
+            "刷卡機 #5（後門）時鐘偏差 -400 秒（門檻 300 秒）",
+            EventDetailText.Format("zh-Hant", "kind=drift;doorId=5;name=後門;offset=-400;max=300"));
+        Assert.Equal(
+            "Reader #5 (後門) clock drift 400s (limit 300s)",
+            EventDetailText.Format("en", "kind=drift;doorId=5;name=後門;offset=400;max=300"));
+    }
+
+    [Fact]
     public void 分析模組已在地化的明細原樣顯示()
     {
         const string detail = "車道A：跨越界線（A→B）";

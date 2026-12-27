@@ -2225,6 +2225,47 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task Config_AccessTimeSyncSettingsRoundTrip()
+    {
+        using var client = Client();
+        try
+        {
+            var defaults = await ReadAsync<ApiEndpoints.ConfigResponse>(await client.GetAsync("/api/config"));
+            Assert.False(defaults.AccessTimeSyncEnabled);
+            Assert.Equal(24, defaults.AccessTimeSyncIntervalHours);
+            Assert.Equal(300, defaults.AccessTimeSyncMaxOffsetSeconds);
+
+            var put = await client.PutAsJsonAsync(
+                "/api/config",
+                new { accessTimeSyncEnabled = true, accessTimeSyncIntervalHours = 12, accessTimeSyncMaxOffsetSeconds = 120 });
+            Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+            var updated = await ReadAsync<ApiEndpoints.ConfigResponse>(await client.GetAsync("/api/config"));
+            Assert.True(updated.AccessTimeSyncEnabled);
+            Assert.Equal(12, updated.AccessTimeSyncIntervalHours);
+            Assert.Equal(120, updated.AccessTimeSyncMaxOffsetSeconds);
+
+            // 超界 → 400，且不改動原值。
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(
+                "/api/config", new { accessTimeSyncIntervalHours = 0 })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(
+                "/api/config", new { accessTimeSyncIntervalHours = 169 })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(
+                "/api/config", new { accessTimeSyncMaxOffsetSeconds = 0 })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(
+                "/api/config", new { accessTimeSyncMaxOffsetSeconds = 86401 })).StatusCode);
+            var afterBad = await ReadAsync<ApiEndpoints.ConfigResponse>(await client.GetAsync("/api/config"));
+            Assert.Equal(12, afterBad.AccessTimeSyncIntervalHours);
+            Assert.Equal(120, afterBad.AccessTimeSyncMaxOffsetSeconds);
+        }
+        finally
+        {
+            await client.PutAsJsonAsync(
+                "/api/config",
+                new { accessTimeSyncEnabled = false, accessTimeSyncIntervalHours = 24, accessTimeSyncMaxOffsetSeconds = 300 });
+        }
+    }
+
+    [Fact]
     public async Task Access_DeniedNotify_SettingAndIngest()
     {
         using var client = Client();

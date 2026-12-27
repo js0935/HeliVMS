@@ -19,6 +19,7 @@ public sealed class AccessEventLabelContractTests
         ("access_emergency_clear", "EventCenter.TypeAccessEmergencyClear"),
         ("access_card_expiring", "EventCenter.TypeAccessCardExpiring"),
         ("access_card_expired", "EventCenter.TypeAccessCardExpired"),
+        ("access_clock_drift", "EventCenter.TypeAccessClockDrift"),
     ];
 
     private static readonly string[] DetailKeys =
@@ -35,6 +36,7 @@ public sealed class AccessEventLabelContractTests
         "EventCenter.DetailEmergencyClear",
         "EventCenter.DetailCardExpiring",
         "EventCenter.DetailCardExpired",
+        "EventCenter.DetailClockDrift",
     ];
 
     [Fact]

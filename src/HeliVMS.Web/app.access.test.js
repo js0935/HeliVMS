@@ -856,6 +856,30 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('shows and saves the scheduled time sync settings', () => {
+    // §184：設定頁的定期自動對時開關、間隔小時與偏差門檻；lib 正規化與雙語鍵。
+    expect(indexSource).toMatch(/id="set-access-timesync-enabled"/);
+    expect(indexSource).toMatch(/id="set-access-timesync-interval"/);
+    expect(indexSource).toMatch(/id="set-access-timesync-max-offset"/);
+    expect(appSource).toContain("$('set-access-timesync-enabled').checked = !!card.accessTimeSyncEnabled");
+    expect(appSource).toContain("$('set-access-timesync-interval').value = String(card.accessTimeSyncIntervalHours)");
+    expect(appSource).toContain("$('set-access-timesync-max-offset').value = String(card.accessTimeSyncMaxOffsetSeconds)");
+    expect(appSource).toContain("accessTimeSyncEnabled: $('set-access-timesync-enabled').checked");
+    expect(appSource).toContain("accessTimeSyncIntervalHours: Number($('set-access-timesync-interval').value)");
+    expect(appSource).toContain("accessTimeSyncMaxOffsetSeconds: Number($('set-access-timesync-max-offset').value)");
+    expect(libSource).toContain('accessTimeSyncEnabled: Boolean(r.accessTimeSyncEnabled ?? r.AccessTimeSyncEnabled ?? false)');
+    expect(libSource).toContain('accessTimeSyncIntervalHours: Number(r.accessTimeSyncIntervalHours ?? r.AccessTimeSyncIntervalHours ?? 24)');
+    expect(libSource).toContain('accessTimeSyncMaxOffsetSeconds: Number(r.accessTimeSyncMaxOffsetSeconds ?? r.AccessTimeSyncMaxOffsetSeconds ?? 300)');
+    for (const key of [
+      'setting.accessTimeSyncEnabled',
+      'setting.accessTimeSyncIntervalHours',
+      'setting.accessTimeSyncMaxOffsetSeconds',
+    ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
