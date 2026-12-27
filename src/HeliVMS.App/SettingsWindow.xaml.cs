@@ -305,6 +305,7 @@ public partial class SettingsWindow : Window
         _accessBlockCards = new AccessBlockCardRepository(store);
         _accessReaderInquiry = new AccessReaderInquiryRepository(store);
         _dbMaint = new DatabaseMaintenanceRepository(store);
+        _accessElevators = new AccessElevatorRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -815,6 +816,25 @@ public partial class SettingsWindow : Window
         AccessColAlarmTzData1.Header = Localizer.T("Settings.AlarmTzData1");
         AccessColAlarmTzData2.Header = Localizer.T("Settings.AlarmTzData2");
         AccessColAlarmTzDuration.Header = Localizer.T("Settings.AlarmTzDuration");
+        AccessElevatorHeading.Text = Localizer.T("Settings.ElevatorHeading");
+        AccessElevatorHint.Text = Localizer.T("Settings.ElevatorHint");
+        AccessElevatorNoLabel.Text = Localizer.T("Settings.ElevatorNo");
+        AccessElevatorNameLabel.Text = Localizer.T("Settings.ElevatorName");
+        AccessElevatorAccessLabel.Text = Localizer.T("Settings.ElevatorAccess");
+        AccessElevatorUploadCodeLabel.Text = Localizer.T("Settings.ElevatorUploadCode");
+        AccessElevatorSaveButton.Content = Localizer.T("Settings.ElevatorSave");
+        AccessElevatorDeleteButton.Content = Localizer.T("Settings.ElevatorDelete");
+        AccessColElevatorId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColElevatorNo.Header = Localizer.T("Settings.ElevatorNo");
+        AccessColElevatorName.Header = Localizer.T("Settings.ElevatorName");
+        AccessColElevatorAccess.Header = Localizer.T("Settings.ElevatorAccess");
+        AccessColElevatorUploadCode.Header = Localizer.T("Settings.ElevatorUploadCode");
+        AccessFloorRelayIdLabel.Text = Localizer.T("Settings.ElevatorRelayId");
+        AccessFloorRelayNameLabel.Text = Localizer.T("Settings.ElevatorRelayName");
+        AccessFloorRelaySaveButton.Content = Localizer.T("Settings.ElevatorRelaySave");
+        AccessDoorElevatorDoorLabel.Text = Localizer.T("Settings.ElevatorDoor");
+        AccessDoorElevatorElevatorLabel.Text = Localizer.T("Settings.ElevatorElevator");
+        AccessDoorElevatorBindButton.Content = Localizer.T("Settings.ElevatorBind");
         AccessPersonDoorHeading.Text = Localizer.T("Settings.PersonDoorHeading");
         AccessPersonDoorHint.Text = Localizer.T("Settings.PersonDoorHint");
         AccessPersonDoorCardNoLabel.Text = Localizer.T("Settings.PersonDoorCardNo");
@@ -3127,6 +3147,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessBlockCardRow(long Id, string StartCard, string EndCard, string CardCount, string Enabled);
 
+    private sealed record AccessElevatorRow(long Id, string ElevatorNo, string Name, string Access, string UploadCode);
+
     private sealed record AccessReaderInquiryRowModel(string CardNo, string EmployeeName, string EmpId, string Department, string Mode, string Door, string Device);
 
     private sealed record AccessEmployeeRow(long Id, string CardNo, string EmpId, string Name, string Department, string IssueDate, string EnableDate, string DisableDate, string TimeGroup, string PhotoPath, string EsdMode);
@@ -3149,6 +3171,7 @@ public partial class SettingsWindow : Window
     private readonly AccessBlockCardRepository _accessBlockCards;
     private readonly AccessReaderInquiryRepository _accessReaderInquiry;
     private readonly DatabaseMaintenanceRepository _dbMaint;
+    private readonly AccessElevatorRepository _accessElevators;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -5110,6 +5133,177 @@ public partial class SettingsWindow : Window
         }
     }
 
+
+    /// <summary>電梯／樓層控制（§248）：載入樓層群組、門與樓層群組下拉（只存與顯示，不下發）。</summary>
+    private void ReloadAccessElevators()
+    {
+        var elevators = _accessElevators.ListElevators();
+        var selected = (AccessElevatorList.SelectedItem as AccessElevatorRow)?.Id;
+        AccessElevatorList.ItemsSource = elevators
+            .Select(e => new AccessElevatorRow(
+                e.Id,
+                e.ElevatorNo,
+                e.Name,
+                e.Access.Length == 0 ? "—" : e.Access,
+                e.UploadCode.Length == 0 ? "—" : e.UploadCode))
+            .ToList();
+        if (selected is { } id)
+        {
+            AccessElevatorList.SelectedItem = (AccessElevatorList.ItemsSource as IEnumerable<AccessElevatorRow>)?
+                .FirstOrDefault(r => r.Id == id);
+        }
+
+        var doorTag = (AccessDoorElevatorDoorCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        AccessDoorElevatorDoorCombo.Items.Clear();
+        foreach (var door in _accessDoors.List())
+        {
+            AccessDoorElevatorDoorCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{door.Name} (#{door.Address})",
+                Tag = door.Id.ToString(CultureInfo.InvariantCulture),
+            });
+        }
+
+        if (AccessDoorElevatorDoorCombo.Items.Count > 0)
+        {
+            SelectComboTag(AccessDoorElevatorDoorCombo, doorTag ?? "0");
+            if (AccessDoorElevatorDoorCombo.SelectedIndex < 0)
+            {
+                AccessDoorElevatorDoorCombo.SelectedIndex = 0;
+            }
+        }
+
+        var elevatorTag = (AccessDoorElevatorElevatorCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        AccessDoorElevatorElevatorCombo.Items.Clear();
+        AccessDoorElevatorElevatorCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.ElevatorNone"), Tag = "0" });
+        foreach (var e in elevators)
+        {
+            AccessDoorElevatorElevatorCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{e.ElevatorNo} · {e.Name}",
+                Tag = e.ElevatorNo,
+            });
+        }
+
+        SelectComboTag(AccessDoorElevatorElevatorCombo, elevatorTag ?? "0");
+        AccessElevatorStatus.Text = Localizer.T("Settings.ElevatorLoaded");
+    }
+
+    private void OnAccessElevatorSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessElevatorList.SelectedItem is not AccessElevatorRow row)
+        {
+            return;
+        }
+
+        var elevator = _accessElevators.GetElevator(row.Id);
+        if (elevator is null)
+        {
+            return;
+        }
+
+        AccessElevatorNoBox.Text = elevator.ElevatorNo;
+        AccessElevatorNameBox.Text = elevator.Name;
+        AccessElevatorAccessBox.Text = elevator.Access;
+        AccessElevatorUploadCodeBox.Text = elevator.UploadCode;
+    }
+
+    /// <summary>新增或更新樓層群組（§248）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private void OnAccessElevatorSaveClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (AccessElevatorList.SelectedItem is AccessElevatorRow row)
+            {
+                if (!_accessElevators.UpdateElevator(
+                        row.Id,
+                        AccessElevatorNoBox.Text,
+                        AccessElevatorNameBox.Text,
+                        AccessElevatorAccessBox.Text,
+                        AccessElevatorUploadCodeBox.Text))
+                {
+                    AccessElevatorStatus.Text = Localizer.T("Settings.ElevatorNeedSelect");
+                    return;
+                }
+
+                ReloadAccessElevators();
+                AccessElevatorStatus.Text = Localizer.T("Settings.ElevatorUpdated");
+            }
+            else
+            {
+                _accessElevators.AddElevator(
+                    AccessElevatorNoBox.Text,
+                    AccessElevatorNameBox.Text,
+                    AccessElevatorAccessBox.Text,
+                    AccessElevatorUploadCodeBox.Text);
+                ReloadAccessElevators();
+                AccessElevatorStatus.Text = Localizer.T("Settings.ElevatorAdded");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            AccessElevatorStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>刪除選取的樓層群組（§248）。</summary>
+    private void OnAccessElevatorDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessElevatorList.SelectedItem is not AccessElevatorRow row)
+        {
+            AccessElevatorStatus.Text = Localizer.T("Settings.ElevatorNeedSelect");
+            return;
+        }
+
+        if (_accessElevators.DeleteElevator(row.Id))
+        {
+            ReloadAccessElevators();
+            AccessElevatorStatus.Text = Localizer.T("Settings.ElevatorDeleted");
+        }
+    }
+
+    /// <summary>設定樓層名稱（§248）：繼電器編號 1–96。</summary>
+    private void OnAccessFloorRelaySaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessFloorRelayIdBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var relayId)
+            || relayId is < AccessElevatorRules.MinRelayId or > AccessElevatorRules.MaxRelayId)
+        {
+            AccessFloorRelayStatus.Text = Localizer.T("Settings.ElevatorBadRelayId");
+            return;
+        }
+
+        try
+        {
+            _accessElevators.SetRelayName(relayId, AccessFloorRelayNameBox.Text);
+            AccessFloorRelayStatus.Text = Localizer.T("Settings.ElevatorRelaySaved");
+        }
+        catch (ArgumentException ex)
+        {
+            AccessFloorRelayStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>設定門的樓層群組綁定（§248，Door.EID；選「不綁定」＝解除）。</summary>
+    private void OnAccessDoorElevatorBindClicked(object sender, RoutedEventArgs e)
+    {
+        if (!long.TryParse(ComboTag(AccessDoorElevatorDoorCombo), out var doorId) || doorId <= 0)
+        {
+            AccessDoorElevatorStatus.Text = Localizer.T("Settings.ElevatorNeedDoor");
+            return;
+        }
+
+        var elevatorNo = ComboTag(AccessDoorElevatorElevatorCombo);
+        try
+        {
+            _accessElevators.SetDoorElevator(doorId, elevatorNo == "0" ? null : elevatorNo);
+            AccessDoorElevatorStatus.Text = Localizer.T("Settings.ElevatorBound");
+        }
+        catch (ArgumentException ex)
+        {
+            AccessDoorElevatorStatus.Text = ex.Message;
+        }
+    }
+
     private void ReloadAccessTimePage()
     {
         var zones = _accessTime.ListTimezones();
@@ -5132,6 +5326,7 @@ public partial class SettingsWindow : Window
         ReloadAccessDoorPins();
         ReloadAccessSwitchCards();
         ReloadAccessAlarmTimezones();
+        ReloadAccessElevators();
     }
 
     private void ReloadAccessSegments()

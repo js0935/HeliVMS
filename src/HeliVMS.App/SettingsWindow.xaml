@@ -2899,6 +2899,56 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="AccessElevatorHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="AccessElevatorHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                        <ListView x:Name="AccessElevatorList" AutomationProperties.AutomationId="AccessElevatorList"
+                                  SelectionMode="Single" Height="110" SelectionChanged="OnAccessElevatorSelectionChanged"
+                                  Style="{StaticResource Set.Table}">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                    <GridViewColumn x:Name="AccessColElevatorId" Header="" Width="50" DisplayMemberBinding="{Binding Id}"/>
+                                    <GridViewColumn x:Name="AccessColElevatorNo" Header="" Width="100" DisplayMemberBinding="{Binding ElevatorNo}"/>
+                                    <GridViewColumn x:Name="AccessColElevatorName" Header="" Width="150" DisplayMemberBinding="{Binding Name}"/>
+                                    <GridViewColumn x:Name="AccessColElevatorAccess" Header="" Width="110" DisplayMemberBinding="{Binding Access}"/>
+                                    <GridViewColumn x:Name="AccessColElevatorUploadCode" Header="" Width="110" DisplayMemberBinding="{Binding UploadCode}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <WrapPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="AccessElevatorNoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessElevatorNoBox" AutomationProperties.AutomationId="AccessElevatorNoBox" Width="80" Margin="6,0,8,0"/>
+                            <TextBlock x:Name="AccessElevatorNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessElevatorNameBox" AutomationProperties.AutomationId="AccessElevatorNameBox" Width="120" Margin="6,0,8,0"/>
+                            <TextBlock x:Name="AccessElevatorAccessLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessElevatorAccessBox" AutomationProperties.AutomationId="AccessElevatorAccessBox" Width="80" Margin="6,0,8,0"/>
+                            <TextBlock x:Name="AccessElevatorUploadCodeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessElevatorUploadCodeBox" AutomationProperties.AutomationId="AccessElevatorUploadCodeBox" Width="80" Margin="6,0,8,0"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button x:Name="AccessElevatorSaveButton" AutomationProperties.AutomationId="AccessElevatorSaveButton" Content="" Click="OnAccessElevatorSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <Button x:Name="AccessElevatorDeleteButton" AutomationProperties.AutomationId="AccessElevatorDeleteButton" Content="" Click="OnAccessElevatorDeleteClicked" Padding="10,4" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="AccessElevatorStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="AccessFloorRelayIdLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessFloorRelayIdBox" AutomationProperties.AutomationId="AccessFloorRelayIdBox" Width="50" Margin="6,0,8,0"/>
+                            <TextBlock x:Name="AccessFloorRelayNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessFloorRelayNameBox" AutomationProperties.AutomationId="AccessFloorRelayNameBox" Width="140" Margin="6,0,8,0"/>
+                            <Button x:Name="AccessFloorRelaySaveButton" AutomationProperties.AutomationId="AccessFloorRelaySaveButton" Content="" Click="OnAccessFloorRelaySaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <TextBlock x:Name="AccessFloorRelayStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="AccessDoorElevatorDoorLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="AccessDoorElevatorDoorCombo" AutomationProperties.AutomationId="AccessDoorElevatorDoorCombo" Width="150" Margin="6,0,8,0"/>
+                            <TextBlock x:Name="AccessDoorElevatorElevatorLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="AccessDoorElevatorElevatorCombo" AutomationProperties.AutomationId="AccessDoorElevatorElevatorCombo" Width="140" Margin="6,0,8,0"/>
+                            <Button x:Name="AccessDoorElevatorBindButton" AutomationProperties.AutomationId="AccessDoorElevatorBindButton" Content="" Click="OnAccessDoorElevatorBindClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <TextBlock x:Name="AccessDoorElevatorStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessLinkPanel" Visibility="Collapsed">
