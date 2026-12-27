@@ -302,6 +302,7 @@ public partial class SettingsWindow : Window
         _accessEmployees = new AccessEmployeeRepository(store);
         _accessAlarmTimezones = new AccessAlarmTimezoneRepository(store);
         _accessPersonDoors = new AccessPersonDoorRepository(store);
+        _accessBlockCards = new AccessBlockCardRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -824,6 +825,18 @@ public partial class SettingsWindow : Window
         AccessColPersonDoorCardNo.Header = Localizer.T("Settings.PersonDoorCardNo");
         AccessColPersonDoorDoorNo.Header = Localizer.T("Settings.PersonDoorDoorNo");
         AccessColPersonDoorMode.Header = Localizer.T("Settings.PersonDoorMode");
+        AccessBlockCardHeading.Text = Localizer.T("Settings.BlockCardHeading");
+        AccessBlockCardHint.Text = Localizer.T("Settings.BlockCardHint");
+        AccessBlockCardStartLabel.Text = Localizer.T("Settings.BlockCardStart");
+        AccessBlockCardEndLabel.Text = Localizer.T("Settings.BlockCardEnd");
+        AccessBlockCardEnabledCheck.Content = Localizer.T("Settings.SwitchCardEnabled");
+        AccessBlockCardSaveButton.Content = Localizer.T("Settings.BlockCardSave");
+        AccessBlockCardDeleteButton.Content = Localizer.T("Settings.BlockCardDelete");
+        AccessColBlockCardId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColBlockCardStart.Header = Localizer.T("Settings.BlockCardStart");
+        AccessColBlockCardEnd.Header = Localizer.T("Settings.BlockCardEnd");
+        AccessColBlockCardCount.Header = Localizer.T("Settings.BlockCardCount");
+        AccessColBlockCardEnabled.Header = Localizer.T("Settings.SwitchCardEnabled");
         foreach (var item in AccessSwitchCardModeCombo.Items)
         {
             if (item is ComboBoxItem { Tag: string tag } comboItem)
@@ -2959,6 +2972,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessPersonDoorRow(long Id, string CardNo, string DoorNo, string Mode);
 
+    private sealed record AccessBlockCardRow(long Id, string StartCard, string EndCard, string CardCount, string Enabled);
+
     private sealed record AccessEmployeeRow(long Id, string CardNo, string EmpId, string Name, string Department, string IssueDate, string EnableDate, string DisableDate, string TimeGroup, string PhotoPath, string EsdMode);
 
     private sealed record AccessChoice(long Id, string Label);
@@ -2976,6 +2991,7 @@ public partial class SettingsWindow : Window
     private readonly AccessEmployeeRepository _accessEmployees;
     private readonly AccessAlarmTimezoneRepository _accessAlarmTimezones;
     private readonly AccessPersonDoorRepository _accessPersonDoors;
+    private readonly AccessBlockCardRepository _accessBlockCards;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -3168,11 +3184,107 @@ public partial class SettingsWindow : Window
             deleted);
     }
 
+
+    /// <summary>區段卡號（§245）：載入 block mode 區段清單（只存與顯示，不下發）。</summary>
+    private void ReloadAccessBlockCards()
+    {
+        var selected = (AccessBlockCardList.SelectedItem as AccessBlockCardRow)?.Id;
+        AccessBlockCardList.ItemsSource = _accessBlockCards.List()
+            .Select(b =>
+            {
+                var count = AccessBlockCardRules.CardCount(b.StartCard, b.EndCard);
+                return new AccessBlockCardRow(
+                    b.Id,
+                    b.StartCard,
+                    b.EndCard,
+                    count?.ToString(CultureInfo.InvariantCulture) ?? "—",
+                    b.Enabled ? "✓" : "—");
+            })
+            .ToList();
+
+        if (selected is { } id)
+        {
+            AccessBlockCardList.SelectedItem = (AccessBlockCardList.ItemsSource as IEnumerable<AccessBlockCardRow>)?
+                .FirstOrDefault(r => r.Id == id);
+        }
+
+        AccessBlockCardStatus.Text = Localizer.T("Settings.BlockCardLoaded");
+    }
+
+    private void OnAccessBlockCardSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessBlockCardList.SelectedItem is not AccessBlockCardRow row)
+        {
+            return;
+        }
+
+        var block = _accessBlockCards.Get(row.Id);
+        if (block is null)
+        {
+            return;
+        }
+
+        AccessBlockCardStartBox.Text = block.StartCard;
+        AccessBlockCardEndBox.Text = block.EndCard;
+        AccessBlockCardEnabledCheck.IsChecked = block.Enabled;
+    }
+
+    /// <summary>新增或更新區段（§245）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private void OnAccessBlockCardSaveClicked(object sender, RoutedEventArgs e)
+    {
+        var enabled = AccessBlockCardEnabledCheck.IsChecked == true;
+        try
+        {
+            if (AccessBlockCardList.SelectedItem is AccessBlockCardRow row)
+            {
+                if (!_accessBlockCards.Update(
+                        row.Id,
+                        AccessBlockCardStartBox.Text,
+                        AccessBlockCardEndBox.Text,
+                        enabled))
+                {
+                    AccessBlockCardStatus.Text = Localizer.T("Settings.BlockCardNeedSelect");
+                    return;
+                }
+
+                ReloadAccessBlockCards();
+                AccessBlockCardStatus.Text = Localizer.T("Settings.BlockCardUpdated");
+            }
+            else
+            {
+                _accessBlockCards.Add(AccessBlockCardStartBox.Text, AccessBlockCardEndBox.Text, enabled);
+                ReloadAccessBlockCards();
+                AccessBlockCardStatus.Text = Localizer.T("Settings.BlockCardAdded");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            AccessBlockCardStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>刪除選取的區段（§245）。</summary>
+    private void OnAccessBlockCardDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessBlockCardList.SelectedItem is not AccessBlockCardRow row)
+        {
+            AccessBlockCardStatus.Text = Localizer.T("Settings.BlockCardNeedSelect");
+            return;
+        }
+
+        if (_accessBlockCards.Delete(row.Id))
+        {
+            ReloadAccessBlockCards();
+            AccessBlockCardStatus.Text = Localizer.T("Settings.BlockCardDeleted");
+        }
+    }
+
     private void ReloadAccessPage()
     {
         ReloadAccessOverview();
         ReloadAccessEmployees();
         ReloadAccessPersonDoors();
+        ReloadAccessBlockCards();
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
             .Select(d => new AccessDeviceRow(
