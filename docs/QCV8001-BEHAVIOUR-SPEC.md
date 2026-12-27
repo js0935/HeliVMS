@@ -6916,3 +6916,52 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `QctekChannelLabels.Snapshot` 的 catch 改成 `throw` → 1 條紅
   3. `QctekPortMux` 建構不檢查 `httpPort > 65535` → 1 條紅
   4. `QctekAlarmClient.Report` 拿掉 `_disposed` 守衛 → 1 條紅
+
+## 220. 覆蓋率第四輪：授權金鑰與授權字串的錯誤路徑（2026-12-27）
+
+### 220.1 事實
+
+- §219 之後不需硬體且覆蓋率最低的是 `HeliVMS.Media`（88.3%）與 `HeliVMS.Licensing`（89.1%，45 行未覆蓋）；`Licensing` 只有 45 行缺口且全是**純字串／純密碼學的錯誤路徑**，不需硬體也不需金鑰檔，單價最低、價值最高（使用者貼錯金鑰時唯一的回饋）。
+- 缺口集中在三個檔案：`LicenseSerializer.TryVerify`（Base64Url 解碼失敗、簽章有效但 payload 不是 JSON）、`RsaPem`（PEM 無內容、base64 壞掉、私鑰匯出）、`HmacLicenseKey`（空白金鑰、長度不符、非十六進位字元、`Format` 長度、`TryCreate` 的 licenseeId／機器碼、`Validate` 帶出解碼原因）。
+
+### 220.2 補的測試（+13，`HeliVMS.Licensing.Tests` 69 → 82）
+
+**`LicensingErrorPathTests.cs`**
+| 測試 | 保證 |
+|---|---|
+| 授權字串的 Base64Url 壞掉時回報解碼失敗 | `HELVMS-v2.@@@.@@@` → `error == "Base64Url 解碼失敗"`、payload 為 null |
+| 簽章有效但 payload 不是 JSON 時回報剖析失敗 | 用私鑰簽 `{not-json` 造出「簽章對、內容壞」的字串 → `error` 以 `payload 剖析失敗：` 開頭（不是簽章驗證失敗） |
+| PEM 只有標頭沒有內容時明確拒絕 | `ArgumentException`，訊息含 `PEM 不含 [PUBLIC KEY] 內容`，`ParamName == "pem"` |
+| PEM 內容不是合法 base64 時明確拒絕 | `ArgumentException`，訊息含 `PEM [PUBLIC KEY] base64 解碼失敗` |
+| 私鑰 PEM 匯出後可再解析回同一把金鑰 | `ToPrivatePem` 的標頭／結尾與 round-trip 後 `Modulus`、`D` 相同 |
+| 空白或 null 字串不是 HMAC 金鑰格式 | `IsKeyFormat(null／"   ")` → false |
+| 解碼空白金鑰時回報未提供金鑰 | `TryDecode(null／"   ")` → `error == "未提供授權金鑰"`、bytes 為空 |
+| 解碼長度不符的金鑰時回報實際收到的字元數 | `AAAA-BBBB` → 訊息含「16 個 16 進位字元」與「實際收到 8 個」 |
+| 解碼含非十六進位字元的金鑰時明確拒絕 | `ZZZZ-BBBB-CCCC-DDDD` → `error == "授權金鑰含有非 16 進位字元"` |
+| 格式化長度不對的位元組時拒絕 | `Format(new byte[7])` → `ArgumentException`（`bytes`） |
+| 簽發時拒絕超出範圍的授權對象索引 | `licenseeId` 16／-1 → 訊息含「授權對象索引必須介於 0 ~ 15」 |
+| 簽發時機器碼無效會直接拒絕 | 空字串／`ZZZZ` → 分別回「無法取得本機機器碼」「不是有效的 16 進位字串」 |
+| 驗證格式不對的金鑰時回報解碼失敗原因 | `Validate` → `Invalid` 且 `Message` 原封帶出解碼錯誤 |
+
+### 220.3 覆蓋率更新（Licensing）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `LicenseSerializer.cs` | **100.0%**（38/38） | 84.2%（32/38） |
+| `RsaPem.cs` | **100.0%**（30/30） | 86.7%（26/30） |
+| `HmacLicenseKey.cs` | **99.3%**（139/140） | 90.7%（127/140） |
+| `LicenseManager.cs` | 97.5%（39/40） | 97.5% |
+| `MachineIdProvider.cs` | 70.8%（51/72） | 70.8%（需 WMI／硬體） |
+| **HeliVMS.Licensing**（組件） | **94.4%**（389/412） | 89.1%（367/412） |
+| HeliVMS.Licensing 分支 | **89.6%**（172/192） | 83.9%（161/192） |
+
+剩餘未覆蓋：`HmacLicenseKey.cs:265`（`TryReadDevicePrefix` 已保證前 4 字元是十六進位，該分支是防禦性死碼）、`LicenseManager.cs:104`、`MachineIdProvider.cs` 21 行（WMI／硬體）。
+
+### 220.4 驗證
+
+- `HeliVMS.Licensing.Tests`：69 → **82**（全綠）；.NET 總計 6,523 → **6,536**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（四項皆已還原，各 1 條紅）：
+  1. `Base64Url 解碼失敗` 訊息改字 → 1 條紅
+  2. `TryVerify` 的 `catch (JsonException)` 改成回 `true` → 1 條紅
+  3. `RsaPem` 的「PEM 無內容」改成回空陣列不拋例外 → 1 條紅
+  4. `HmacLicenseKey` 的「授權金鑰含有非 16 進位字元」訊息改字 → 2 條紅（`TryDecode` 與 `Validate`）
