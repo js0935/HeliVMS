@@ -9049,3 +9049,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 整卡取代稽核 action 改壞 → Api `樓層權限操作會寫稽核` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：樓層權限下發與實機封包未做；本節皆為本機 DB／UI 與查詢。
+
+
+## 275. 樓層權限接進門禁模擬判定（2026-12-28）
+
+### 275.1 做了什麼
+
+- **判定純函式（Storage）**：`AccessDecision` 新增 `AccessDenyReason.FloorNotPermitted` 與 `CodeFloorNotPermitted = "floor-not-permitted"`；`Evaluate` 尾端新增可選 `bool? cardFloorAllowed = null`——`false` 時拒絕並回 `floor-not-permitted`，`true`／`null` 不影響；判斷順序：不管制時段（free-access）→ 門權限（not-permitted）→ 樓層權限（floor-not-permitted）→ 不比對（no-compare）→ 卡號／有效日期／時區。
+- **API**：`AccessEvaluateRequest` 尾端新增 `int? RelayId = null`；有給時先驗 1–96（超界 400 帶訊息），再用 `AccessCardFloorPolicy.IsAllowed(cardFloors.List(), card.CardNo, relayId)` 算 `floorAllowed`（未知卡帶樓層＝`false`）傳入 `Evaluate`；`AccessEvaluateResponse` 尾端新增 `bool? FloorAllowed = null`（沒帶樓層時為 `null`）。
+- **Web**：模擬判定表單新增樓層下拉 `#access-eval-floor`（`renderAccessEvalFloorOptions` 由 `/api/access/floor-relays` 填入，空白選項＝不檢查樓層），送出時帶 `relayId`（未選＝`null`）。
+- **i18n**：Web 雙語 2 鍵（`access.evalFloor`／`access.evalFloorNone`）。
+- 範圍：只影響模擬判定（唯讀試算），不動實機開門與背景門禁流程。
+
+### 275.2 補的測試（.NET +8、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Alarms.Tests/AccessDecisionFloorTests.cs`（新 4 條） | 樓層權限不允許時拒絕並回樓層理由碼、樓層權限允許時照常放行、沒帶樓層參數時不受樓層限制且門權限拒絕排在樓層之前、不管制時段優先於樓層權限 | `AccessDecision` 樓層條件與優先順序 |
+| `tests/HeliVMS.Api.Tests/AccessEvaluateFloorApiTests.cs`（新 4 條） | 有樓層權限時放行且回樓層允許、沒有該樓層權限時拒絕並回 floor-not-permitted、未帶樓層參數時不受樓層限制且未知卡帶樓層被拒、不合法樓層編號回 400 | §275 API 契約 |
+| `src/HeliVMS.Web/app.evalfloor.test.js`（新 1 檔 2 條） | 模擬判定表單樓層下拉與送出 relayId 接線、雙語 2 鍵齊備 | Web HTML／app.js／i18n |
+
+### 275.3 驗證
+
+- `HeliVMS.Alarms.Tests`：613 → **617**（+4）；`HeliVMS.Api.Tests`：542 → **546**（+4）；其餘專案未動。.NET 總計 7,258 → **7,266**。vitest 54 檔 604 → **55 檔 606**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessDecision.Evaluate` 的樓層判斷 `is false` 改壞成 `is true` → Alarms `樓層權限允許時照常放行` 等 2 條紅
+  2. API 的 `floorAllowed` 改成一律 `true` → Api `沒有該樓層權限時拒絕並回floor_not_permitted` 紅
+  3. `app.js` 送出 body 拿掉 `relayId` → vitest `app.evalfloor.test.js` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤（桌面未動）。
+- 硬體／現場仍跳過：樓層權限下發與實機封包未做；本節皆為判定純函式與模擬判定 API。
