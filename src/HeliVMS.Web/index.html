@@ -737,6 +737,7 @@
         <button type="button" id="subtabbtn-evidence" class="subtab" role="tab" data-subtab="evidence" aria-selected="false" aria-controls="subpanel-evidence"><span data-i18n="nav.evidence">證據</span></button>
         <button type="button" id="subtabbtn-authproviders" class="subtab" role="tab" data-subtab="authproviders" aria-selected="false" aria-controls="subpanel-authproviders"><span data-i18n="nav.authProviders">認證提供者</span></button>
         <button type="button" id="subtabbtn-pos" class="subtab" role="tab" data-subtab="pos" aria-selected="false" aria-controls="subpanel-pos"><span data-i18n="nav.pos">POS 對帳</span></button>
+        <button type="button" id="subtabbtn-detections" class="subtab" role="tab" data-subtab="detections" aria-selected="false" aria-controls="subpanel-detections"><span data-i18n="nav.detections">偵測紀錄</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1173,6 +1174,51 @@
           <p id="pos-anomalies-summary" class="muted"></p>
           <table id="pos-anomalies">
             <thead><tr><th scope="col" data-i18n="pos.colKind">種類</th><th scope="col">ID</th><th scope="col" data-i18n="pos.colRegister">收銀機</th><th scope="col" data-i18n="pos.colAmount">金額</th><th scope="col" data-i18n="pos.colTime">時間</th><th scope="col" data-i18n="pos.colScore">分數</th><th scope="col" data-i18n="pos.colMedian">同機中位數</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="subpanel-detections" class="subpanel" data-subpanel="detections" role="tabpanel" aria-labelledby="subtabbtn-detections" hidden>
+          <h3 data-i18n="detections.title">偵測紀錄</h3>
+          <form id="detection-form" class="row-form">
+            <label class="field"><span data-i18n="detections.channel">頻道</span>
+              <input id="detection-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:detections.channel" />
+            </label>
+            <label class="field"><span data-i18n="detections.class">類別</span>
+              <select id="detection-class" aria-label="Class" data-i18n-attr="aria-label:detections.class">
+                <option value="" data-i18n="detections.classAll">全部</option>
+                <option value="person">person</option>
+                <option value="car">car</option>
+                <option value="bus">bus</option>
+                <option value="truck">truck</option>
+                <option value="motorcycle">motorcycle</option>
+                <option value="bicycle">bicycle</option>
+                <option value="dog">dog</option>
+                <option value="cat">cat</option>
+              </select>
+            </label>
+            <label class="field"><span data-i18n="detections.minConfidence">最低信心度（0–1）</span>
+              <input id="detection-min-confidence" type="number" min="0" max="1" step="0.05" aria-label="Min confidence" data-i18n-attr="aria-label:detections.minConfidence" />
+            </label>
+            <label class="field"><span data-i18n="detections.from">起</span>
+              <input id="detection-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:detections.from" />
+            </label>
+            <label class="field"><span data-i18n="detections.to">迄</span>
+              <input id="detection-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:detections.to" />
+            </label>
+            <label class="field"><span data-i18n="detections.limit">筆數上限（1–500）</span>
+              <input id="detection-limit" type="number" min="1" max="500" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:detections.limit" />
+            </label>
+            <button type="submit" data-i18n="detections.query">查詢偵測</button>
+            <span id="detection-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <h4 data-i18n="detections.summaryTitle">類別統計</h4>
+          <table id="detection-summary">
+            <thead><tr><th scope="col" data-i18n="detections.colClass">類別</th><th scope="col" data-i18n="detections.colCount">筆數</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h4 data-i18n="detections.listTitle">偵測明細</h4>
+          <table id="detection-list">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="detections.colChannel">頻道</th><th scope="col" data-i18n="detections.colClass">類別</th><th scope="col" data-i18n="detections.colConfidence">信心度</th><th scope="col" data-i18n="detections.colBox">框（x,y,w,h）</th><th scope="col" data-i18n="detections.colTime">時間</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

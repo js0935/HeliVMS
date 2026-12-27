@@ -173,6 +173,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshEvidence());
   if (name === 'settings') fire(refreshAuthProviders());
   if (name === 'settings') fire(loadPosEvents());
+  if (name === 'settings') fire(loadDetections());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2083,6 +2084,74 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 偵測查詢時間窗（§210）：欄位空著就填最近 24 小時。 */
+function ensureDetectionWindow() {
+  const from = $('detection-from');
+  const to = $('detection-to');
+  if (from && !from.value) from.value = toLocalInputValue(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  if (to && !to.value) to.value = toLocalInputValue(new Date());
+}
+
+/** 偵測紀錄（§210）：GET /api/detections（明細）＋/api/detections/summary（類別統計）；列渲染全走 esc()。 */
+async function loadDetections(event) {
+  if (event) event.preventDefault();
+  ensureDetectionWindow();
+  const msg = $('detection-msg');
+  const fromValue = $('detection-from').value;
+  const toValue = $('detection-to').value;
+  const from = fromValue ? new Date(fromValue) : null;
+  const to = toValue ? new Date(toValue) : null;
+  if (!from || !to || !(to > from)) {
+    msg.textContent = t('detections.needWindow');
+    return;
+  }
+  const params = new URLSearchParams();
+  params.set('from', from.toISOString());
+  params.set('to', to.toISOString());
+  const channelRaw = $('detection-channel').value.trim();
+  if (channelRaw !== '') params.set('channelId', channelRaw);
+  const cls = $('detection-class').value;
+  if (cls) params.set('class', cls);
+  const confRaw = $('detection-min-confidence').value.trim();
+  if (confRaw !== '') params.set('minConfidence', confRaw);
+  const limitRaw = Number($('detection-limit').value || '200');
+  params.set('limit', String(Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200));
+  const query = params.toString();
+  const listResp = await apiRaw(`/api/detections?${query}`).catch(() => null);
+  if (!listResp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!listResp.ok) {
+    msg.textContent = t('detections.failed', { reason: await failureText(listResp) });
+    return;
+  }
+  const items = await listResp.json().catch(() => null);
+  if (!Array.isArray(items)) return;
+  $('detection-list').querySelector('tbody').innerHTML = items
+    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.channelId)}</td><td>${esc(d.class)}</td><td>${esc(Number(d.confidence ?? 0).toFixed(2))}</td><td>${esc(detectionBoxText(d))}</td><td>${esc(formatAuditTime(d.detectedUtc))}</td></tr>`)
+    .join('');
+
+  const summaryResp = await apiRaw(`/api/detections/summary?${query}`).catch(() => null);
+  if (summaryResp && summaryResp.ok) {
+    const summary = await summaryResp.json().catch(() => null);
+    if (Array.isArray(summary)) {
+      $('detection-summary').querySelector('tbody').innerHTML = summary
+        .map((c) => `<tr><td>${esc(c.class)}</td><td>${esc(c.count ?? 0)}</td></tr>`)
+        .join('');
+    }
+  }
+  msg.textContent = items.length
+    ? t('detections.loaded', { count: items.length })
+    : t('detections.empty');
+}
+
+/** 偵測框文字（§210）：x,y,w,h 各兩位小數。 */
+function detectionBoxText(d) {
+  const f = (v) => Number(v ?? 0).toFixed(2);
+  return `${f(d.x)},${f(d.y)},${f(d.w)},${f(d.h)}`;
+}
+
 /** POS 查詢時間窗（§209）：欄位空著就填最近 24 小時（本地 datetime-local 值）。 */
 function ensurePosWindow() {
   const from = $('pos-from');
@@ -3409,6 +3478,7 @@ function wire() {
   $('pos-anomalies-run').addEventListener('click', () => {
     fire(runPosAnomalies());
   });
+  $('detection-form').addEventListener('submit', loadDetections);
   $('auth-providers').addEventListener('click', (e) => {
     const toggle = e.target.closest('[data-auth-provider-toggle]');
     if (toggle) fire(toggleAuthProvider(Number(toggle.dataset.authProviderToggle), toggle.dataset.authProviderEnabled !== 'true'));
