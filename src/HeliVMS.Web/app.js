@@ -164,6 +164,7 @@ function showTab(name) {
   if (name === 'settings') fire(loadSettings());
   if (name === 'settings') fire(refreshAccounts());
   if (name === 'settings') fire(refreshAudit());
+  if (name === 'settings') fire(refreshAlertRules());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2071,6 +2072,128 @@ function toLocalInputValue(date) {
 }
 
 /** 寫回設定。範圍驗證在伺服器端（各欄上限不同），錯誤訊息照後端回傳顯示。 */
+let alertRules = [];
+let alertRuleId = null;
+
+/** 警報規則（§201）：GET /api/alert-rules；列渲染全走 esc()／tx()。 */
+async function refreshAlertRules() {
+  const msg = $('alert-rule-msg');
+  const resp = await apiRaw('/api/alert-rules').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alertRules.failed', { reason: await failureText(resp) });
+    return;
+  }
+  alertRules = await resp.json();
+  $('alert-rules').querySelector('tbody').innerHTML = alertRules
+    .map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.eventType || '—')}</td><td>${esc(r.channelId ?? '—')}</td><td>${esc(r.keyword || '—')}</td><td>${esc(r.channels || '—')}</td><td>${esc(alertRuleWindowText(r))}</td><td>${esc(r.enabled ? '✓' : '—')}</td><td><button type="button" data-alert-rule-edit="${esc(r.id)}">${tx('alertRules.edit')}</button> <button type="button" data-alert-rule-toggle="${esc(r.id)}" data-alert-rule-enabled="${esc(r.enabled ? 'true' : 'false')}">${esc(r.enabled ? t('alertRules.disable') : t('alertRules.enable'))}</button> <button type="button" data-alert-rule-del="${esc(r.id)}">${tx('action.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = alertRules.length
+    ? t('alertRules.loaded', { count: alertRules.length })
+    : t('alertRules.empty');
+}
+
+/** 彙整條件欄（§201）：frameMinutes 為 0 時顯示「—」，否則「每 N 分至少 M 筆」。 */
+function alertRuleWindowText(r) {
+  const minutes = Number(r.frameMinutes ?? 0);
+  if (!(minutes > 0)) {
+    return '—';
+  }
+  return t('alertRules.windowValue', { minutes, min: Number(r.minEventsInWindow ?? 1) });
+}
+
+function selectAlertRule(id) {
+  const rule = alertRules.find((r) => r.id === id);
+  if (!rule) return;
+  alertRuleId = id;
+  $('alert-rule-name').value = rule.name ?? '';
+  $('alert-rule-event-type').value = rule.eventType ?? '';
+  $('alert-rule-channel').value = rule.channelId == null ? '' : String(rule.channelId);
+  $('alert-rule-keyword').value = rule.keyword ?? '';
+  $('alert-rule-channels').value = rule.channels ?? '';
+  $('alert-rule-match-types').value = rule.matchEventTypes ?? '';
+  $('alert-rule-frame-minutes').value = String(rule.frameMinutes ?? 0);
+  $('alert-rule-min-events').value = String(rule.minEventsInWindow ?? 1);
+  $('alert-rule-msg').textContent = '';
+}
+
+/** 新增或更新警報規則（§201）：alertRuleId 為 null 走 POST、否則 PUT；成功後清狀態並重讀。 */
+async function saveAlertRule(event) {
+  event.preventDefault();
+  const msg = $('alert-rule-msg');
+  const name = $('alert-rule-name').value.trim();
+  if (!name) {
+    msg.textContent = t('alertRules.needName');
+    return;
+  }
+  const channelText = $('alert-rule-channel').value.trim();
+  const body = {
+    name,
+    eventType: $('alert-rule-event-type').value.trim() || null,
+    channelId: channelText === '' ? null : Number(channelText),
+    keyword: $('alert-rule-keyword').value.trim() || null,
+    channels: $('alert-rule-channels').value.trim() || null,
+    matchEventTypes: $('alert-rule-match-types').value.trim() || null,
+    frameMinutes: Number($('alert-rule-frame-minutes').value || '0'),
+    minEventsInWindow: Number($('alert-rule-min-events').value || '1'),
+  };
+  const url = alertRuleId === null ? '/api/alert-rules' : `/api/alert-rules/${encodeURIComponent(alertRuleId)}`;
+  const resp = await apiRaw(url, {
+    method: alertRuleId === null ? 'POST' : 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alertRules.failed', { reason: await failureText(resp) });
+    return;
+  }
+  alertRuleId = null;
+  await refreshAlertRules();
+  $('alert-rule-msg').textContent = t('alertRules.saved');
+}
+
+async function toggleAlertRule(id, enabled) {
+  const msg = $('alert-rule-msg');
+  const resp = await apiRaw(`/api/alert-rules/${encodeURIComponent(id)}/enabled`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alertRules.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAlertRules();
+  $('alert-rule-msg').textContent = t(enabled ? 'alertRules.enabledDone' : 'alertRules.disabledDone');
+}
+
+async function deleteAlertRule(id) {
+  const msg = $('alert-rule-msg');
+  const resp = await apiRaw(`/api/alert-rules/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alertRules.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (alertRuleId === id) alertRuleId = null;
+  await refreshAlertRules();
+  $('alert-rule-msg').textContent = t('alertRules.deleted');
+}
+
 let accounts = [];
 let accountId = null;
 
@@ -2419,6 +2542,18 @@ function wire() {
   });
   $('audit-export').addEventListener('click', () => {
     fire(exportAuditCsv());
+  });
+  $('alert-rule-form').addEventListener('submit', saveAlertRule);
+  $('alert-rules-refresh').addEventListener('click', () => {
+    fire(refreshAlertRules());
+  });
+  $('alert-rules').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-alert-rule-edit]');
+    if (edit) selectAlertRule(Number(edit.dataset.alertRuleEdit));
+    const toggle = e.target.closest('[data-alert-rule-toggle]');
+    if (toggle) fire(toggleAlertRule(Number(toggle.dataset.alertRuleToggle), toggle.dataset.alertRuleEnabled !== 'true'));
+    const del = e.target.closest('[data-alert-rule-del]');
+    if (del) fire(deleteAlertRule(Number(del.dataset.alertRuleDel)));
   });
 
   $('access-card-form').addEventListener('submit', addAccessCard);

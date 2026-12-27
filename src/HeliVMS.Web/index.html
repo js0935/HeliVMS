@@ -728,6 +728,7 @@
         <button type="button" id="subtabbtn-io" class="subtab" role="tab" data-subtab="io" aria-selected="false" aria-controls="subpanel-io"><span data-i18n="nav.io">IO 接點</span></button>
         <button type="button" id="subtabbtn-accounts" class="subtab" role="tab" data-subtab="accounts" aria-selected="false" aria-controls="subpanel-accounts"><span data-i18n="nav.accounts">帳號</span></button>
         <button type="button" id="subtabbtn-audit" class="subtab" role="tab" data-subtab="audit" aria-selected="false" aria-controls="subpanel-audit"><span data-i18n="nav.auditShort">稽核</span></button>
+        <button type="button" id="subtabbtn-alertrules" class="subtab" role="tab" data-subtab="alertrules" aria-selected="false" aria-controls="subpanel-alertrules"><span data-i18n="panel.alertRules">警示規則</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -864,6 +865,42 @@
             <thead><tr><th scope="col" data-i18n="audit.time">時間</th><th scope="col" data-i18n="audit.actor">操作者</th><th scope="col" data-i18n="audit.action">動作</th><th scope="col" data-i18n="audit.category">類別</th><th scope="col" data-i18n="audit.target">目標</th><th scope="col" data-i18n="audit.detail">明細</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <div id="subpanel-alertrules" class="subpanel" data-subpanel="alertrules" role="tabpanel" aria-labelledby="subtabbtn-alertrules" hidden>
+          <h3 data-i18n="alertRules.title">警報規則</h3>
+          <table id="alert-rules">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="alertRules.name">名稱</th><th scope="col" data-i18n="alertRules.eventType">事件類型</th><th scope="col" data-i18n="alertRules.channelId">頻道</th><th scope="col" data-i18n="alertRules.keyword">關鍵字</th><th scope="col" data-i18n="alertRules.channels">頻道清單</th><th scope="col" data-i18n="alertRules.window">彙整條件</th><th scope="col" data-i18n="alertRules.enabled">啟用</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <form id="alert-rule-form" class="row-form">
+            <label class="field"><span data-i18n="alertRules.name">名稱</span>
+              <input id="alert-rule-name" aria-label="Rule name" data-i18n-attr="aria-label:alertRules.name" required />
+            </label>
+            <label class="field"><span data-i18n="alertRules.eventType">事件類型</span>
+              <input id="alert-rule-event-type" aria-label="Event type" data-i18n-attr="aria-label:alertRules.eventType" />
+            </label>
+            <label class="field"><span data-i18n="alertRules.channelId">頻道</span>
+              <input id="alert-rule-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:alertRules.channelId" />
+            </label>
+            <label class="field"><span data-i18n="alertRules.keyword">關鍵字</span>
+              <input id="alert-rule-keyword" aria-label="Keyword" data-i18n-attr="aria-label:alertRules.keyword" />
+            </label>
+            <label class="field"><span data-i18n="alertRules.channels">頻道清單</span>
+              <input id="alert-rule-channels" aria-label="Channels" data-i18n-attr="aria-label:alertRules.channels" />
+            </label>
+            <label class="field"><span data-i18n="alertRules.matchTypes">符合事件類型</span>
+              <input id="alert-rule-match-types" aria-label="Match event types" data-i18n-attr="aria-label:alertRules.matchTypes" />
+            </label>
+            <label class="field"><span data-i18n="alertRules.frameMinutes">彙整分鐘</span>
+              <input id="alert-rule-frame-minutes" type="number" min="0" step="1" value="0" aria-label="Frame minutes" data-i18n-attr="aria-label:alertRules.frameMinutes" />
+            </label>
+            <label class="field"><span data-i18n="alertRules.minEvents">最少事件數</span>
+              <input id="alert-rule-min-events" type="number" min="1" step="1" value="1" aria-label="Min events" data-i18n-attr="aria-label:alertRules.minEvents" />
+            </label>
+            <button type="submit" data-i18n="alertRules.save">儲存規則</button>
+            <button type="button" id="alert-rules-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="alert-rule-msg" class="muted" aria-live="polite"></span>
+          </form>
         </div>
       </div>
     </section>
