@@ -8244,29 +8244,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 以 `python scripts/test-each.py`（Release，11 個 slnx 測試專案逐一跑、關閉 xUnit 平行）＋ `npx vitest run` 做 §217 之後（§218–§251）的第一次全量回歸。
 - 本機環境：單次 `test-each.py` 超過 10 分鐘工具逾時，分兩段跑（前半 Alarms→Qctek、後半 Recording→Storage；專案間無共享狀態，結果等價）。
 
-### 252.2 結果（實際數字）
+### 252.2 結果（實際數字，§253 修掉已知紅後重跑＝全綠）
 
 | 測試專案 | 通過 | 失敗 | 總數 | 備註 |
 |---|---:|---:|---:|---|
-| HeliVMS.Alarms.Tests | 577 | 0 | 577 | 1 m 04 s |
-| HeliVMS.Api.Tests | 487 | 0 | 487 | 2 m 31 s |
-| HeliVMS.App.Tests | 1,224 | 1 | 1,225 | 唯一紅＝`SolutionCoverageTests.每個專案都在解決方案內被編譯`（本機未追蹤 `Tools/`，既有已知紅） |
+| HeliVMS.Alarms.Tests | 577 | 0 | 577 | 1 m 20 s |
+| HeliVMS.Api.Tests | 487 | 0 | 487 | 5 m 01 s |
+| HeliVMS.App.Tests | 1,226 | 0 | 1,226 | 25 s（§253 後由 1,225→1,226，原本那條 `SolutionCoverageTests` 已轉綠） |
 | HeliVMS.Devices.Tests | 427 | 0 | 427 | 29 s（§239 +14、§250 +9、§251 +45） |
 | HeliVMS.Licensing.Tests | 82 | 0 | 82 | 1 s |
-| HeliVMS.Media.Tests | 208 | 0 | 208 | 52 s |
-| HeliVMS.Qctek.Tests | 513 | 0 | 513 | 1 m 04 s |
-| HeliVMS.Recording.Tests | 594 | 0 | 594 | 2 m 43 s（本機 ffmpeg 可用） |
+| HeliVMS.Media.Tests | 208 | 0 | 208 | 50 s |
+| HeliVMS.Qctek.Tests | 513 | 0 | 513 | 1 m 00 s |
+| HeliVMS.Recording.Tests | 594 | 0 | 594 | 2 m 18 s（本機 ffmpeg 可用） |
 | HeliVMS.Rtc.Tests | 173 | 0 | 173 | 33 s |
-| HeliVMS.Shared.Tests | 789 | 0 | 789 | 2 s |
-| HeliVMS.Storage.Tests | 1,938 | 0 | 1,938 | 5 m 41 s（`NtpClientTests`／`MqttClientTests` 的偶發紅本次未出現） |
-| **.NET 合計** | **7,012** | **1** | **7,013** | 已知紅 1 條＝`SolutionCoverageTests` |
+| HeliVMS.Shared.Tests | 789 | 0 | 789 | 3 s |
+| HeliVMS.Storage.Tests | 1,938 | 0 | 1,938 | 4 m 01 s |
+| **.NET 合計** | **7,014** | **0** | **7,014** | **全綠、0 已知紅** |
 
-- vitest：**45 檔 582 條全過**（16.9 s）。
-- **計數校正**：§238–§251 的逐節累加總數（6,678→6,969→7,014）比實際多 1（從 §236 前的累加起就有的漂移）；本節以全量回歸實測為準，**.NET 總數基線＝7,013（7,012 通過＋1 已知紅）**，並已同步 `docs/ARCHITECTURE.md` §21.1。
+- vitest：**45 檔 582 條全過**（11.6 s）。
+- 本節第一次跑（§253 之前）是 7,013 條＝7,012 通過＋1 已知紅（`SolutionCoverageTests.每個專案都在解決方案內被編譯`，本機未追蹤的 `Tools/授權/`）；§253 修掉後重跑即上表全綠。第一次跑的逐節累加也順手校正了 §238–§251 的 +1 漂移（基線改以實測為準）。
+- `scripts/test-each.py` 的 SUMMARY：`total=11 failed=0`。
 
 ### 252.3 結論
 
-- §218–§251 之間所有變更（覆蓋率補強、門禁第二波 A/B/C 資料層與 UI、序列埠、§250 測試補強、§251 封包建構器）沒有造成任何新紅；唯一紅是本機環境造成的 `SolutionCoverageTests`（未追蹤 `Tools/`）。
+- §218–§253 之間所有變更（覆蓋率補強、門禁第二波 A/B/C 資料層與 UI、序列埠、§250 測試補強、§251 封包建構器、§253 本機殘留排除）全量回歸 **0 紅**。
 - §245／§250／§251 期間偶發過的 `RecordingCapacityApiTests`、`NtpClientTests`、`MqttClientTests` 時間相依紅，在這次全量回歸（逐專案、關平行）全部為綠。
 
 
@@ -8296,3 +8297,53 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   1. `.gitignore` 拿掉 `Tools/授權/` → `本機排除清單必須同時列在gitignore` 紅
   2. `LocalOnlyExemptPrefixes` 換成不存在的路徑 → `每個專案都在解決方案內被編譯` 紅（真的漏編譯仍會被擋）
 - 建置：`HeliVMS.App.Tests` 0 警告 0 錯誤。
+
+
+## 254. 11 專案合併覆蓋率總表（§153 之後的更新，2026-12-27）
+
+### 254.1 事實與方式
+
+- 以 coverlet（`coverlet.collector` 6.0.4，`dotnet test -c Release --collect:"XPlat Code Coverage"`）對 11 個測試專案各跑一次（11 份 cobertura），以「組件＋檔名＋行號」取最大命中數合併（與 §153 同法；本次以 `(file, line)` 為鍵，避免相對路徑前綴造成重複計數）。
+- 量測時 11 個專案全數通過（Alarms 577、Api 487、App 1,226、Devices 427、Licensing 82、Media 208、Qctek 513、Recording 594、Rtc 173、Shared 789、Storage 1,938）。
+- 範圍：11 個被測試專案參考的組件。`HeliVMS.App`（WPF）、`HeliVMS.Agent`、`HeliVMS.Web`（JS）不在 coverlet 範圍（由契約測試與 vitest 守門），與 §153 同。
+
+### 254.2 合併結果（11 專案，2026-12-27）
+
+| 組件 | line 覆蓋 | branch 覆蓋 | §153 基線（line／branch） |
+|---|---|---|---|
+| HeliVMS.Recording | 3,476/4,276（81.3%） | 1,592/1,992（79.9%） | 77.4%／75.9% |
+| HeliVMS.Devices | 2,852/3,201（89.1%） | 1,433/1,738（82.5%） | 90.2%／82.1% |
+| HeliVMS.Alarms | 4,675/5,242（89.2%） | 2,204/2,658（82.9%） | 90.1%／84.9% |
+| HeliVMS.Media | 966/1,077（89.7%） | 392/466（84.1%） | 88.5%／83.3% |
+| HeliVMS.Qctek | 3,220/3,589（89.7%） | 1,897/2,241（84.6%） | 87.9%／82.0% |
+| HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） | 70.4%／50.0% |
+| HeliVMS.Rtc | 962/1,058（90.9%） | 405/486（83.3%） | 90.4%／82.7% |
+| HeliVMS.Shared | 3,194/3,446（92.7%） | 2,280/2,610（87.4%） | 91.4%／86.4% |
+| HeliVMS.WebApi | 6,013/6,464（93.0%） | 1,632/2,054（79.5%） | 89.9%／77.2% |
+| HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） | 89.1%／83.9% |
+| HeliVMS.Storage | 29,381/30,197（97.3%） | 6,159/7,146（86.2%） | 96.7%／84.4% |
+| **合計** | **55,226/59,070（93.5%）** | **18,179/21,601（84.2%）** | 92.2%／82.7% |
+
+- 總行數從 51,324 增至 59,070（+7,746，門禁第二波 A/B/C 資料層＋序列埠＋封包建構器＋維護動作）；合併行覆蓋 92.2% → **93.5%**、分支 82.7% → **84.2%**。
+- 各組件線覆蓋多數持平或上升（Core 70.4→90.7、Licensing 89.1→94.4、WebApi 89.9→93.0、Recording 77.4→81.3、Qctek 87.9→89.7、Shared 91.4→92.7、Storage 96.7→97.3）；**HeliVMS.Devices 90.2→89.1%、Alarms 90.1→89.2%** 是分母變大（`Win32SerialPort` 83 行需真 COM 埠、`OnnxRuntimeCpuEngine` 103 行需 ONNX 執行環境）造成的稀釋，不是退步。
+
+### 254.3 各組件目前最低的檔案（供下一輪挑點）
+
+| 組件 | 最低的三個檔案（line） |
+|---|---|
+| HeliVMS.Storage | `DiskHealthReader.cs` 4/96（4%，需 WMI／實機磁碟）、`SegmentShardPaths.cs` 1/11（9%）、`SegmentShardRegistry.cs` 5/22（23%） |
+| HeliVMS.Shared | `OrphanProcessCleanup.cs` 6/46（13%）、`MapDxfDocument.cs` 72/97（74%）、`BuildIdentity.cs` 18/24（75%） |
+| HeliVMS.Recording | `RedactionService.cs` 22/114（19%）、`DewarpService.cs` 27/138（20%）、`IProcessFactory.cs` 13/44（30%）（多需 ffmpeg 程序或 GPU 去變形） |
+| HeliVMS.WebApi | `SegmentReconcileService.cs` 11/45（24%）、`Program.cs` 2/3（67%）、`AccountSessionStore.cs` 26/35（74%） |
+| HeliVMS.Devices | `Win32SerialPort.cs` 0/83（0%，需真 COM 埠）、`OnvifPtzExecutor.cs` 17/25（68%）、`DiscoveryClient.cs` 236/336（70%） |
+| HeliVMS.Alarms | `OnnxRuntimeCpuEngine.cs` 0/103（0%，需 ONNX 執行環境）、`AccessCardExpiryMonitor.cs` 58/78（74%）、`AccessAutoOpenMonitor.cs` 64/86（74%） |
+| HeliVMS.Qctek | `QctekLiveSource.cs` 1/2（50%）、`QctekLiveSession.cs` 482/693（70%）、`QctekPortMux.cs` 169/201（84%） |
+| HeliVMS.Rtc | `AudioPresenceProbe.cs` 48/59（81%）、`FfmpegEncoderProbe.cs` 56/66（85%）、`LiveStreamService.cs` 102/120（85%） |
+| HeliVMS.Media | `FrameTimestamps.cs` 44/55（80%）、`MediaDurationProbe.cs` 42/52（81%）、`SnapshotGrabber.cs` 42/52（81%） |
+| HeliVMS.Licensing | `MachineIdProvider.cs` 51/72（71%）、`LicenseManager.cs` 39/40（98%）、`HmacLicenseKey.cs` 139/140（99%） |
+| HeliVMS.Core | `SystemClock.cs` 30/36（83%，`TrySetUtcNow` 刻意不測）、`NtpClient.cs` 32/36（89%） |
+
+### 254.4 驗證
+
+- 覆蓋率量測的 11 個專案全數通過（與 §252 全量回歸的數字一致：Alarms 577、Api 487、App 1,226、Devices 427、Licensing 82、Media 208、Qctek 513、Recording 594、Rtc 173、Shared 789、Storage 1,938）。
+- 無程式碼變更（本節只有量測與文件）；建置未動。
