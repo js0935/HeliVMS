@@ -461,6 +461,58 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         Assert.Equal(0, factory.Processes[0].KillCount);
     }
 
+    /// <summary>
+    /// 沒有在錄影時手動收檔要立刻回 false（不等待、不開行程）：操作員在沒錄的頻道按「收檔」
+    /// 不該看到轉圈圈（§228）。
+    /// </summary>
+    [Fact]
+    public async Task 未啟動時手動收檔直接回false()
+    {
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
+
+        var cut = await recorder.CutAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(cut);
+        Assert.Empty(factory.Processes);
+    }
+
+    /// <summary>
+    /// 錄影中手動收檔：要請 ffmpeg 收尾（RequestQuit）讓這一段變成 final，然後重開一條連線，
+    /// 並且在期限內回 true——只設旗標不請 ffmpeg 收尾的話，那一段會一直是 .tmp（§228）。
+    /// </summary>
+    [Fact]
+    public async Task 錄影中手動收檔會請ffmpeg收尾並換新行程()
+    {
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+
+        var cut = await recorder.CutAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(cut, "手動收檔在期限內沒有完成");
+        Assert.True(factory.Processes[0].QuitRequestCount >= 1, "沒有請 ffmpeg 收尾（RequestQuit）");
+        await WaitUntilAsync(() => factory.Processes.Count == 2, "收檔之後沒有重開新連線");
+
+        await recorder.StopAsync();
+    }
+
     /// <summary>RequestQuit 沒反應（模擬 ffmpeg 卡在 RTSP 握手）或正常回應，只有 Kill 一定結束。</summary>
     private sealed class StuckQuitFactory(bool respondToQuit) : IProcessFactory
     {

@@ -96,5 +96,56 @@ public sealed class KeyframeProbeTests
         Assert.True(rows[0].TimeSec < 0.5, $"第一個關鍵影格在 {rows[0].TimeSec:0.###}s，不是段首。");
         Assert.Contains(rows, r => r.TimeSec is >= 1.0 and <= 2.0 && r.MoofOffset > 0);
         Assert.Equal(rows.Select(r => r.TimeSec).OrderBy(t => t), rows.Select(r => r.TimeSec));
+    }
+
+    /// <summary>
+    /// 探測失敗一律回空清單而不是丟例外：關鍵影格只是時間軸的一層刻度，
+    /// 探不到不該讓整個回放日載入失敗（§228）。
+    /// </summary>
+    [Fact]
+    public void 檔案不存在時回空清單()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"helivms-kf-missing-{Guid.NewGuid():N}.mp4");
+
+        Assert.Empty(KeyframeProbe.Probe(missing, ffprobePath: "helivms-no-such-ffprobe.exe"));
     }
+
+    [Fact]
+    public void ffprobe不存在時回空清單而不是丟例外()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"helivms-kf-{Guid.NewGuid():N}.mp4");
+        File.WriteAllBytes(path, [0, 1, 2, 3]);
+        try
+        {
+            Assert.Empty(KeyframeProbe.Probe(path, ffprobePath: "helivms-no-such-ffprobe.exe"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ffprobe以非零結束時回空清單()
+    {
+        var system = Environment.SystemDirectory;
+        var program = Path.Combine(system, "cmd.exe");
+        if (!File.Exists(program))
+        {
+            return;
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), $"helivms-kf-{Guid.NewGuid():N}.mp4");
+        File.WriteAllBytes(path, [0, 1, 2, 3]);
+        try
+        {
+            // cmd.exe 不認得 ffprobe 的參數 → 非零結束，探測結果必須是空清單。
+            Assert.Empty(KeyframeProbe.Probe(path, ffprobePath: program));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
 }
