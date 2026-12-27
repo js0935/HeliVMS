@@ -288,8 +288,22 @@ public static class ApiEndpoints
     /// <summary>時區與它的時段（§99）。</summary>
     public sealed record AccessTimezoneBody(long Id, string Name, IReadOnlyList<AccessSegmentBody> Segments);
 
-    /// <summary>一個時段（§99）：DaysMask 位元 0=週一…6=週日。</summary>
-    public sealed record AccessSegmentBody(int DaysMask, int StartMinute, int EndMinute);
+    /// <summary>
+    /// 一個時段（§99）：DaysMask 位元 0=週一…6=週日（ISO 順序）。
+    /// <para>
+    /// <see cref="Days"/>（0=週日…6=週六）與 <see cref="DaysText"/>（「週一～週五（5 天）」）是
+    /// 同一個遮罩的人類可讀呈現（§237）：數字留給程式，畫面上不必再自己猜哪個 bit 是哪一天。
+    /// 兩者都是計算屬性，不進資料庫、也不改判定邏輯。
+    /// </para>
+    /// </summary>
+    public sealed record AccessSegmentBody(int DaysMask, int StartMinute, int EndMinute)
+    {
+        /// <summary>選到的星期（0＝週日 … 6＝週六），由小到大。</summary>
+        public IReadOnlyList<int> Days => WeekdayMask.Days(DaysMask, WeekdayBitOrder.MondayFirstIso);
+
+        /// <summary>範圍壓縮後的文字，例：週一～週五（5 天）、週一、週三、週五（3 天）、每天、未選。</summary>
+        public string DaysText => WeekdayMask.TextZh(DaysMask, WeekdayBitOrder.MondayFirstIso);
+    }
 
     /// <summary>整批取代時區的時段（§99）。</summary>
     public sealed record AccessSegmentsRequest(IReadOnlyList<AccessSegmentBody>? Segments);
@@ -521,7 +535,18 @@ public sealed record RecordingCapacityDrive(
         IReadOnlyList<CapacityTrendRow> Capacity,
         long Disconnects,
         IReadOnlyList<AiEventCountRow> Events);
-    public sealed record ScheduleBody(long Id, int ChannelId, int DaysMask, int StartMinute, int EndMinute, bool Enabled);
+    /// <summary>
+    /// 錄影排程（§237）：DaysMask 位元 0=週日…6=週六（<see cref="DayOfWeek"/> 順序；與門禁時段的 ISO 順序相反）。
+    /// <see cref="Days"/>（0=週日…6=週六）與 <see cref="DaysText"/> 是同一遮罩的可讀呈現。
+    /// </summary>
+    public sealed record ScheduleBody(long Id, int ChannelId, int DaysMask, int StartMinute, int EndMinute, bool Enabled)
+    {
+        /// <summary>選到的星期（0＝週日 … 6＝週六），由小到大。</summary>
+        public IReadOnlyList<int> Days => WeekdayMask.Days(DaysMask, WeekdayBitOrder.SundayFirst);
+
+        /// <summary>範圍壓縮後的文字，例：週日～週四（5 天）、每天、未選。</summary>
+        public string DaysText => WeekdayMask.TextZh(DaysMask, WeekdayBitOrder.SundayFirst);
+    }
     public sealed record ScheduleUpsertRequest(int ChannelId, int DaysMask, int StartMinute, int EndMinute, bool Enabled);
     public sealed record PatrolStepBody(string PresetName, int DwellSeconds);
     public sealed record LicenseStatusResponse(
