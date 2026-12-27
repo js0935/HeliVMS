@@ -434,6 +434,52 @@ public class NemoServerTests
         Assert.Equal("OK 8 ", (await ReadFrameAsync(stream, timeout.Token)).Payload);
     }
 
+    /// <summary>
+    /// 重複啟動要明確丟例外，而不是悄悄換掉 listener（舊的 accept 執行緒會變成孤兒、
+    /// 兩條迴圈搶同一個埠）（§235）。
+    /// </summary>
+    [Fact]
+    public async Task 重複啟動伺服器會丟出例外()
+    {
+        await using var server = new NemoServer(new TestContext(), IPAddress.Loopback);
+        server.Start();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => server.Start());
+
+        Assert.Equal("NEMO 伺服器已啟動。", ex.Message);
+    }
+
+    [Fact]
+    public async Task 從未啟動就停止不會丟例外()
+    {
+        var server = new NemoServer(new TestContext(), IPAddress.Loopback);
+
+        await server.StopAsync();
+
+        Assert.Equal(0, server.Port);
+    }
+
+    /// <summary>連線進來但一個位元組都沒送就關閉：要記一行日誌並關閉，不能當成「沉默逾時」。</summary>
+    [Fact]
+    public async Task 連線未送出位元組就關閉會被記下並關閉()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await using var server = new NemoServer(
+            new TestContext(),
+            IPAddress.Loopback,
+            log: line => log.Enqueue(line),
+            firstReadIdleTimeout: TimeSpan.FromSeconds(30));
+        server.Start();
+
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        }
+
+        await WaitForLogAsync(log, "連線未送出位元組就結束", timeout.Token);
+    }
+
     private static async Task<string> WaitForLogAsync(
         System.Collections.Concurrent.ConcurrentQueue<string> log,
         string fragment,
