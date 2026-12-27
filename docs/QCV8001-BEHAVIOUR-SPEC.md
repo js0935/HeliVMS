@@ -6382,3 +6382,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：第一版在列模板內用三元運算式包了一段巢狀模板（撤銷鈕只在 active 時出現），被安全契約（插值必須以 `esc(`／`tx(`／`Number(` 開頭）攔下；改成兩顆鈕固定渲染（對已撤銷的連結再按撤銷 API 會直接回 OK）後通過。
 
 測試計數：vitest 506→**509**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 205. Web 法務保留（legal holds，2026-12-27）
+
+### 205.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `GET /api/legal-holds`、`GET /api/legal-holds/active`、`POST /api/legal-holds`（頻道、起迄時間窗、原因、建立者）與 `PUT /api/legal-holds/{id}/revoke`，桌面沒有對應視窗，Web 主控台也沒有入口。
+- 法務保留是「證據不能被保留期清掉」的正式手段：建立後該頻道時間窗的錄影受保護，撤銷後才可被清理；從 Web 主控台就能建立與撤銷，才不會出現「要保全卻得回桌面或打 API」的情況。沿用既有端點、不動後端，影響大且風險低。
+
+### 205.2 設計
+
+- **HTML（設定頁第 10 個次分頁）**：`subtabbtn-legalholds`（`data-subtab="legalholds"`、`aria-controls="subpanel-legalholds"`、標籤新鍵 `nav.legalHolds`）＋`subpanel-legalholds`：表 `#legal-holds`（ID／頻道／起／迄／原因／建立者／狀態／動作）＋表單 `#legal-hold-form`（頻道 `#legal-hold-channel` 數字、起 `#legal-hold-from`／迄 `#legal-hold-to` `datetime-local`、原因 `#legal-hold-reason`、建立者 `#legal-hold-by`、建立鈕、立即更新鈕 `#legal-holds-refresh`、訊息列 `#legal-hold-msg`）。
+- **JS（`app.js`）**：
+  - `refreshLegalHolds()`：`GET /api/legal-holds`；列以 `esc()`／`tx()` 全部跳脫（時間用 `formatAuditTime`、狀態欄 `legalHolds.active`／`revoked`）；每列 `data-legal-hold-revoke` 鈕；訊息「共 N 筆法務保留」／「尚無法務保留」／失敗 `legalHolds.failed`。
+  - `createLegalHold(event)`：頻道需正整數、起迄必填且迄晚於起、原因必填，否則 `legalHolds.invalid`；`POST /api/legal-holds`（`{ channelId, fromUtc, toUtc, reason, createdBy: 空→'operator' }`，時間轉 UTC ISO）；成功清原因欄、重讀、訊息 `legalHolds.created`。
+  - `revokeLegalHold(id)`：`PUT /api/legal-holds/{id}/revoke`（`{ by: 'operator', reason: legalHolds.revokeReason }`）→ 重讀＋`legalHolds.revokedDone`。
+  - 開設定分頁時 `fire(refreshLegalHolds())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 19 鍵（`nav.legalHolds`＋`legalHolds.*`）。
+
+### 205.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有法務保留次分頁、清單、表單五個欄位（頻道數字、起迄 `datetime-local`、原因、建立者）、立即更新鈕與 aria-live 訊息列 | `app.legalholds.test.js`「adds a legal holds sub-tab with a table and a create form」（vitest +1） |
+| 開設定分頁會 `refreshLegalHolds()`；`GET /api/legal-holds`、`POST /api/legal-holds`（起迄轉 ISO）、`PUT …/revoke` 呼叫與事件接線；迄不晚於起／缺欄位擋下；列渲染走 `esc()`／`tx()` | `app.legalholds.test.js`「wires list, create and revoke through the legal-holds API」（vitest +1） |
+| 19 個新鍵兩語齊備 | `app.legalholds.test.js`「ships both locales for the legal hold keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `legalholds`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`PUT …/revoke` 路徑改字＋原因欄拿掉 `esc()` → `app.legalholds.test.js` 1 條紅。
+
+測試計數：vitest 509→**512**（+3）；.NET 維持 **6,462**（本節純 Web）。
