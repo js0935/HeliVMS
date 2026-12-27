@@ -186,6 +186,7 @@ function showTab(name) {
     fire(refreshAccessCards());
     fire(refreshAccessGroups());
     fire(refreshAccessHolidays());
+    fire(refreshAccessSwitchCards());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
@@ -4054,6 +4055,14 @@ function wire() {
     if (btn) fire(removeZoneFromGroup(Number(btn.dataset.accessGroupZoneDel)));
   });
   $('access-holiday-form').addEventListener('submit', addAccessHoliday);
+  $('access-switch-card-form').addEventListener('submit', addAccessSwitchCard);
+  $('access-switch-card-edit-form').addEventListener('submit', saveAccessSwitchCard);
+  $('access-switch-cards').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-switch-card-edit]');
+    if (edit) selectAccessSwitchCard(Number(edit.dataset.accessSwitchCardEdit));
+    const del = e.target.closest('[data-access-switch-card-del]');
+    if (del) fire(deleteAccessSwitchCard(Number(del.dataset.accessSwitchCardDel)));
+  });
   $('access-holidays').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-holiday-del]');
     if (btn) deleteAccessHoliday(btn).catch(console.error);
@@ -6160,6 +6169,169 @@ async function refreshAccessAudit() {
   accessAuditRows = body.items ?? [];
   renderAccessAudit();
   msg.textContent = t('access.auditLoaded', { count: accessAuditRows.length });
+}
+
+
+/** 定時切換讀卡模式（§241）：Pongee SwitchCard 的 CRUD，只存與顯示、不下發。 */
+const SWITCH_CARD_DAY_IDS = [
+  'switch-card-day0', 'switch-card-day1', 'switch-card-day2', 'switch-card-day3',
+  'switch-card-day4', 'switch-card-day5', 'switch-card-day6',
+];
+
+const SWITCH_CARD_EDIT_DAY_IDS = [
+  'switch-card-edit-day0', 'switch-card-edit-day1', 'switch-card-edit-day2', 'switch-card-edit-day3',
+  'switch-card-edit-day4', 'switch-card-edit-day5', 'switch-card-edit-day6',
+];
+
+const SWITCH_CARD_MODE_KEYS = {
+  card_only: 'readerParams.opt.opCard.card_only',
+  card_password: 'readerParams.opt.opCard.card_password',
+  card_or_pin: 'readerParams.opt.opCard.card_or_pin',
+  pin_only: 'readerParams.opt.opCard.pin_only',
+};
+
+let accessSwitchCards = [];
+let accessSwitchCardId = null;
+
+function switchCardModeText(mode) {
+  const key = SWITCH_CARD_MODE_KEYS[mode];
+  return key ? t(key) : String(mode ?? '');
+}
+
+function switchCardMaskFrom(dayIds, holidayId) {
+  let mask = 0;
+  dayIds.forEach((id, index) => {
+    if ($(id).checked) mask |= 1 << index;
+  });
+  if ($(holidayId).checked) mask |= 1 << 7;
+  return mask;
+}
+
+function switchCardSetMask(dayIds, holidayId, mask) {
+  const value = Number(mask ?? 0);
+  dayIds.forEach((id, index) => {
+    $(id).checked = (value & (1 << index)) !== 0;
+  });
+  $(holidayId).checked = (value & (1 << 7)) !== 0;
+}
+
+async function refreshAccessSwitchCards() {
+  const msg = $('switch-card-msg');
+  const resp = await apiRaw('/api/access/switch-cards').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('switchCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessSwitchCards = rows;
+  $('access-switch-cards').querySelector('tbody').innerHTML = rows
+    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.switchTime)}</td><td>${esc(switchCardModeText(c.cardMode))}</td><td>${esc(c.weekdayText)}</td><td>${esc(c.enabled ? '✓' : '—')}</td><td><button type="button" data-access-switch-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-switch-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('switchCard.loaded', { count: rows.length });
+}
+
+function selectAccessSwitchCard(id) {
+  const card = accessSwitchCards.find((c) => Number(c.id) === Number(id));
+  if (!card) return;
+  accessSwitchCardId = Number(card.id);
+  $('switch-card-edit-time').value = card.switchTime ?? '';
+  $('switch-card-edit-mode').value = card.cardMode ?? 'card_only';
+  switchCardSetMask(SWITCH_CARD_EDIT_DAY_IDS, 'switch-card-edit-holiday', card.weekdayMask);
+  $('switch-card-edit-enabled').checked = !!card.enabled;
+  $('switch-card-current').textContent = `#${card.id}`;
+}
+
+async function addAccessSwitchCard(event) {
+  event.preventDefault();
+  const msg = $('switch-card-msg');
+  const switchTime = $('switch-card-time').value.trim();
+  if (!switchTime) {
+    msg.textContent = t('switchCard.needTime');
+    return;
+  }
+  const weekdayMask = switchCardMaskFrom(SWITCH_CARD_DAY_IDS, 'switch-card-holiday');
+  if (weekdayMask === 0) {
+    msg.textContent = t('switchCard.needDays');
+    return;
+  }
+  const body = {
+    switchTime,
+    cardMode: $('switch-card-mode').value || 'card_only',
+    weekdayMask,
+    enabled: $('switch-card-enabled').checked,
+  };
+  const resp = await apiRaw('/api/access/switch-cards', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('switchCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessSwitchCards();
+  $('switch-card-time').value = '';
+  msg.textContent = t('switchCard.added');
+}
+
+async function saveAccessSwitchCard(event) {
+  event.preventDefault();
+  const msg = $('switch-card-edit-msg');
+  if (accessSwitchCardId === null) {
+    msg.textContent = t('switchCard.needTime');
+    return;
+  }
+  const switchTime = $('switch-card-edit-time').value.trim();
+  if (!switchTime) {
+    msg.textContent = t('switchCard.needTime');
+    return;
+  }
+  const weekdayMask = switchCardMaskFrom(SWITCH_CARD_EDIT_DAY_IDS, 'switch-card-edit-holiday');
+  if (weekdayMask === 0) {
+    msg.textContent = t('switchCard.needDays');
+    return;
+  }
+  const body = {
+    switchTime,
+    cardMode: $('switch-card-edit-mode').value || 'card_only',
+    weekdayMask,
+    enabled: $('switch-card-edit-enabled').checked,
+  };
+  const resp = await apiRaw(`/api/access/switch-cards/${encodeURIComponent(accessSwitchCardId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('switchCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessSwitchCards();
+  msg.textContent = t('switchCard.updated');
+}
+
+async function deleteAccessSwitchCard(id) {
+  const msg = $('switch-card-msg');
+  const resp = await apiRaw(`/api/access/switch-cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('switchCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (Number(accessSwitchCardId) === Number(id)) accessSwitchCardId = null;
+  await refreshAccessSwitchCards();
+  msg.textContent = t('switchCard.deleted');
 }
 
 async function refreshAccessHolidays() {
