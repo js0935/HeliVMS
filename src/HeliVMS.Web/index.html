@@ -737,6 +737,9 @@
             <label><span data-i18n="setting.accessHeartbeatMissed">心跳門檻</span> <input id="set-access-heartbeat-missed" type="number" min="1" max="20" step="1" aria-label="Heartbeat missed threshold" data-i18n-attr="aria-label:setting.accessHeartbeatMissed" /></label>
             <label><span data-i18n="setting.accessCardExpiryDays">卡片到期提醒天數</span> <input id="set-access-card-expiry-days" type="number" min="1" max="365" step="1" aria-label="Card expiry warning days" data-i18n-attr="aria-label:setting.accessCardExpiryDays" /></label>
             <label><input type="checkbox" id="set-access-denied-notify" /> <span data-i18n="setting.accessDeniedNotify">刷卡被拒通知</span></label>
+            <label><input type="checkbox" id="set-access-timesync-enabled" /> <span data-i18n="setting.accessTimeSyncEnabled">定期自動對時</span></label>
+            <label><span data-i18n="setting.accessTimeSyncIntervalHours">自動對時間隔（小時）</span> <input id="set-access-timesync-interval" type="number" min="1" max="168" step="1" aria-label="Time sync interval hours" data-i18n-attr="aria-label:setting.accessTimeSyncIntervalHours" /></label>
+            <label><span data-i18n="setting.accessTimeSyncMaxOffsetSeconds">時鐘偏差告警門檻（秒）</span> <input id="set-access-timesync-max-offset" type="number" min="1" max="86400" step="1" aria-label="Clock drift threshold seconds" data-i18n-attr="aria-label:setting.accessTimeSyncMaxOffsetSeconds" /></label>
             <button type="submit" data-i18n="setting.save">儲存設定</button>
             <span id="settings-msg" class="muted" aria-live="polite"></span>
           </form>

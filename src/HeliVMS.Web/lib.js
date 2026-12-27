@@ -771,6 +771,9 @@ export function configCard(raw) {
     accessHeartbeatMissed: Number(r.accessHeartbeatMissed ?? r.AccessHeartbeatMissed ?? 3),
     accessCardExpiryDays: Number(r.accessCardExpiryDays ?? r.AccessCardExpiryDays ?? 7),
     accessDeniedNotify: Boolean(r.accessDeniedNotify ?? r.AccessDeniedNotify ?? false),
+    accessTimeSyncEnabled: Boolean(r.accessTimeSyncEnabled ?? r.AccessTimeSyncEnabled ?? false),
+    accessTimeSyncIntervalHours: Number(r.accessTimeSyncIntervalHours ?? r.AccessTimeSyncIntervalHours ?? 24),
+    accessTimeSyncMaxOffsetSeconds: Number(r.accessTimeSyncMaxOffsetSeconds ?? r.AccessTimeSyncMaxOffsetSeconds ?? 300),
   };
 }
 

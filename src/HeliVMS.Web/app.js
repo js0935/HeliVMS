@@ -1827,6 +1827,9 @@ async function loadSettings() {
     $('set-access-heartbeat-missed').value = String(card.accessHeartbeatMissed);
     $('set-access-card-expiry-days').value = String(card.accessCardExpiryDays);
     $('set-access-denied-notify').checked = !!card.accessDeniedNotify;
+    $('set-access-timesync-enabled').checked = !!card.accessTimeSyncEnabled;
+    $('set-access-timesync-interval').value = String(card.accessTimeSyncIntervalHours);
+    $('set-access-timesync-max-offset').value = String(card.accessTimeSyncMaxOffsetSeconds);
     if (msg) msg.textContent = '';
   } catch (err) {
     if (msg) msg.textContent = t('setting.loadFailed');
@@ -2080,6 +2083,9 @@ async function saveSettings(event) {
     accessHeartbeatMissed: Number($('set-access-heartbeat-missed').value),
     accessCardExpiryDays: Number($('set-access-card-expiry-days').value),
     accessDeniedNotify: $('set-access-denied-notify').checked,
+    accessTimeSyncEnabled: $('set-access-timesync-enabled').checked,
+    accessTimeSyncIntervalHours: Number($('set-access-timesync-interval').value),
+    accessTimeSyncMaxOffsetSeconds: Number($('set-access-timesync-max-offset').value),
   };
   try {
     const response = await apiRaw('/api/config', {
