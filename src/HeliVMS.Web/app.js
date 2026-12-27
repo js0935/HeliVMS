@@ -189,6 +189,7 @@ function showTab(name) {
     fire(refreshAccessSwitchCards());
     fire(refreshAccessDepartments());
     fire(refreshAccessEmployees());
+    fire(refreshAccessAlarmTimezones());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
@@ -4059,6 +4060,14 @@ function wire() {
   $('access-holiday-form').addEventListener('submit', addAccessHoliday);
   $('access-switch-card-form').addEventListener('submit', addAccessSwitchCard);
   $('access-department-form').addEventListener('submit', addAccessDepartment);
+  $('access-alarm-tz-form').addEventListener('submit', addAccessAlarmTimezone);
+  $('access-alarm-tz-edit-form').addEventListener('submit', saveAccessAlarmTimezone);
+  $('access-alarm-tzs').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-alarm-tz-edit]');
+    if (edit) selectAccessAlarmTimezone(Number(edit.dataset.accessAlarmTzEdit));
+    const del = e.target.closest('[data-access-alarm-tz-del]');
+    if (del) fire(deleteAccessAlarmTimezone(Number(del.dataset.accessAlarmTzDel)));
+  });
   $('access-departments').addEventListener('click', (e) => {
     const del = e.target.closest('[data-access-department-del]');
     if (del) fire(deleteAccessDepartment(Number(del.dataset.accessDepartmentDel)));
@@ -6590,6 +6599,133 @@ async function deleteAccessEmployee(id) {
   if (Number(accessEmployeeId) === Number(id)) accessEmployeeId = null;
   await refreshAccessEmployees();
   msg.textContent = t('employees.deleted');
+}
+
+
+/** 告警時區（§243）：Pongee AlarmTZ／FrmAlarmTimer 的 CRUD，只存與顯示、不下發。 */
+const ALARM_TZ_FIELDS = [
+  ['alarm-tz-no', 'tzNo'],
+  ['alarm-tz-data1', 'tzData1'],
+  ['alarm-tz-data2', 'tzData2'],
+  ['alarm-tz-duration', 'duration'],
+];
+
+const ALARM_TZ_EDIT_FIELDS = [
+  ['alarm-tz-edit-no', 'tzNo'],
+  ['alarm-tz-edit-data1', 'tzData1'],
+  ['alarm-tz-edit-data2', 'tzData2'],
+  ['alarm-tz-edit-duration', 'duration'],
+];
+
+let accessAlarmTimezones = [];
+let accessAlarmTimezoneId = null;
+
+function alarmTzBodyFrom(fieldIds) {
+  const tzNoText = $(fieldIds[0]).value.trim();
+  const durationText = $(fieldIds[3]).value.trim();
+  return {
+    tzNo: tzNoText === '' ? NaN : Number(tzNoText),
+    tzData1: $(fieldIds[1]).value.trim(),
+    tzData2: $(fieldIds[2]).value.trim(),
+    duration: durationText === '' ? 0 : Number(durationText),
+  };
+}
+
+async function refreshAccessAlarmTimezones() {
+  const msg = $('alarm-tz-msg');
+  const resp = await apiRaw('/api/access/alarm-timezones').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alarmTz.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessAlarmTimezones = rows;
+  $('access-alarm-tzs').querySelector('tbody').innerHTML = rows
+    .map((z) => `<tr><td>${esc(z.id)}</td><td>${esc(String(z.tzNo).padStart(2, '0'))}</td><td>${esc(z.tzData1 || '—')}</td><td>${esc(z.tzData2 || '—')}</td><td>${esc(z.duration)}</td><td><button type="button" data-access-alarm-tz-edit="${esc(z.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-alarm-tz-del="${esc(z.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('alarmTz.loaded', { count: rows.length });
+}
+
+function selectAccessAlarmTimezone(id) {
+  const zone = accessAlarmTimezones.find((z) => Number(z.id) === Number(id));
+  if (!zone) return;
+  accessAlarmTimezoneId = Number(zone.id);
+  $('alarm-tz-edit-no').value = String(zone.tzNo ?? 0);
+  $('alarm-tz-edit-data1').value = zone.tzData1 ?? '';
+  $('alarm-tz-edit-data2').value = zone.tzData2 ?? '';
+  $('alarm-tz-edit-duration').value = String(zone.duration ?? 0);
+  $('alarm-tz-current').textContent = `#${zone.id}`;
+}
+
+async function addAccessAlarmTimezone(event) {
+  event.preventDefault();
+  const msg = $('alarm-tz-msg');
+  const body = alarmTzBodyFrom(ALARM_TZ_FIELDS.map(([id]) => id));
+  if (!Number.isInteger(body.tzNo) || body.tzNo < 0 || body.tzNo > 15) {
+    msg.textContent = t('alarmTz.needTzNo');
+    return;
+  }
+  const resp = await apiRaw('/api/access/alarm-timezones', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alarmTz.failed', { reason: await failureText(resp) });
+    return;
+  }
+  for (const [id] of ALARM_TZ_FIELDS) $(id).value = '';
+  await refreshAccessAlarmTimezones();
+  msg.textContent = t('alarmTz.added');
+}
+
+async function saveAccessAlarmTimezone(event) {
+  event.preventDefault();
+  const msg = $('alarm-tz-edit-msg');
+  if (accessAlarmTimezoneId === null) {
+    msg.textContent = t('alarmTz.needTzNo');
+    return;
+  }
+  const body = alarmTzBodyFrom(ALARM_TZ_EDIT_FIELDS.map(([id]) => id));
+  if (!Number.isInteger(body.tzNo) || body.tzNo < 0 || body.tzNo > 15) {
+    msg.textContent = t('alarmTz.needTzNo');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/alarm-timezones/${encodeURIComponent(accessAlarmTimezoneId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alarmTz.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessAlarmTimezones();
+  msg.textContent = t('alarmTz.updated');
+}
+
+async function deleteAccessAlarmTimezone(id) {
+  const msg = $('alarm-tz-msg');
+  const resp = await apiRaw(`/api/access/alarm-timezones/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('alarmTz.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (Number(accessAlarmTimezoneId) === Number(id)) accessAlarmTimezoneId = null;
+  await refreshAccessAlarmTimezones();
+  msg.textContent = t('alarmTz.deleted');
 }
 
 async function refreshAccessHolidays() {

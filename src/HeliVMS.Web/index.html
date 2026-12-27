@@ -805,6 +805,49 @@
         <span id="employee-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+
+      <h3 data-i18n="alarmTz.title">告警時區（Pongee AlarmTZ／FrmAlarmTimer）</h3>
+      <p class="muted" data-i18n="alarmTz.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
+      <form id="access-alarm-tz-form" class="row-form">
+        <label class="field"><span data-i18n="alarmTz.tzNo">時區代號（00–15）</span>
+          <input id="alarm-tz-no" type="number" min="0" max="15" step="1" aria-label="時區代號（00–15）" data-i18n-attr="aria-label:alarmTz.tzNo" />
+        </label>
+        <label class="field"><span data-i18n="alarmTz.data1">告警時段 1（tzData1）</span>
+          <input id="alarm-tz-data1" aria-label="告警時段 1（tzData1）" data-i18n-attr="aria-label:alarmTz.data1" />
+        </label>
+        <label class="field"><span data-i18n="alarmTz.data2">告警時段 2（tzdata2）</span>
+          <input id="alarm-tz-data2" aria-label="告警時段 2（tzdata2）" data-i18n-attr="aria-label:alarmTz.data2" />
+        </label>
+        <label class="field"><span data-i18n="alarmTz.duration">持續時間（秒）</span>
+          <input id="alarm-tz-duration" type="number" min="0" max="65535" step="1" aria-label="持續時間（秒）" data-i18n-attr="aria-label:alarmTz.duration" />
+        </label>
+        <button type="submit" data-i18n="alarmTz.add">新增告警時區</button>
+        <span id="alarm-tz-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-alarm-tzs">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="alarmTz.tzNo">時區代號（00–15）</th><th scope="col" data-i18n="alarmTz.data1">告警時段 1（tzData1）</th><th scope="col" data-i18n="alarmTz.data2">告警時段 2（tzdata2）</th><th scope="col" data-i18n="alarmTz.duration">持續時間（秒）</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="alarmTz.editTitle">編輯告警時區</h3>
+      <form id="access-alarm-tz-edit-form" class="row-form">
+        <span id="alarm-tz-current" class="muted"></span>
+        <label class="field"><span data-i18n="alarmTz.tzNo">時區代號（00–15）</span>
+          <input id="alarm-tz-edit-no" type="number" min="0" max="15" step="1" aria-label="時區代號（00–15）" data-i18n-attr="aria-label:alarmTz.tzNo" />
+        </label>
+        <label class="field"><span data-i18n="alarmTz.data1">告警時段 1（tzData1）</span>
+          <input id="alarm-tz-edit-data1" aria-label="告警時段 1（tzData1）" data-i18n-attr="aria-label:alarmTz.data1" />
+        </label>
+        <label class="field"><span data-i18n="alarmTz.data2">告警時段 2（tzdata2）</span>
+          <input id="alarm-tz-edit-data2" aria-label="告警時段 2（tzdata2）" data-i18n-attr="aria-label:alarmTz.data2" />
+        </label>
+        <label class="field"><span data-i18n="alarmTz.duration">持續時間（秒）</span>
+          <input id="alarm-tz-edit-duration" type="number" min="0" max="65535" step="1" aria-label="持續時間（秒）" data-i18n-attr="aria-label:alarmTz.duration" />
+        </label>
+        <button type="submit" data-i18n="alarmTz.save">儲存告警時區</button>
+        <span id="alarm-tz-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 
