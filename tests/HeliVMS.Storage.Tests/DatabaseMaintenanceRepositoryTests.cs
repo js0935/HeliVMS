@@ -231,6 +231,93 @@ public sealed class DatabaseMaintenanceRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void 匯入CSV欄位數不足與卡號空白都算不合法()
+    {
+        var csv = "device_id,door_id,card_id,direction,granted,reason,occurred_at_utc,raw\n" +
+                  "1,2\n" +
+                  "1,2,,In,1,ok,2026-01-01T00:00:00.0000000Z,\n";
+
+        var report = _db.ImportDoorEventsCsv(csv, dryRun: true);
+
+        Assert.Equal(2, report.Total);
+        Assert.Equal(0, report.Valid);
+        Assert.Equal(2, report.Invalid);
+        Assert.Contains(report.Errors, e => e.Contains("欄位數不足"));
+        Assert.Contains(report.Errors, e => e.Contains("card_id"));
+    }
+
+    [Fact]
+    public void 匯入CSV會解析引號跳脫與引號內的換行()
+    {
+        var csv = "device_id,door_id,card_id,direction,granted,reason,occurred_at_utc,raw\n" +
+                  "1,2,\"C\"\"1\",In,1,\"ok, \"\"quoted\"\"\",2026-01-01T00:00:00.0000000Z,\"line1\nline2\"\n";
+
+        var report = _db.ImportDoorEventsCsv(csv, dryRun: false);
+
+        Assert.Equal(1, report.Total);
+        Assert.Equal(1, report.Valid);
+        Assert.Equal(0, report.Invalid);
+        Assert.Equal(1, report.Imported);
+
+        var saved = _store.Query(
+            "SELECT card_id, reason, raw FROM door_events LIMIT 1;",
+            static r => r.Read() ? (Card: r.GetString(0), Reason: r.GetString(1), Raw: r.GetString(2)) : default);
+        Assert.Equal("C\"1", saved.Card);
+        Assert.Equal("ok, \"quoted\"", saved.Reason);
+        Assert.Equal("line1\nline2", saved.Raw);
+    }
+
+    [Fact]
+    public void 匯出後再匯入全部視為重複()
+    {
+        _events.Insert(1, 2, "C\"Q\"", "In", true, "ok, quoted", At(1));
+        _events.Insert(1, 2, "C2", "Out", false, "denied", At(2));
+        var csv = _db.ExportDoorEventsCsv();
+
+        var report = _db.ImportDoorEventsCsv(csv, dryRun: false);
+
+        Assert.Equal(2, report.Total);
+        Assert.Equal(0, report.Valid);
+        Assert.Equal(0, report.Invalid);
+        Assert.Equal(2, report.Duplicates);
+        Assert.Equal(0, report.Imported);
+        Assert.Equal(2, _db.Summary().DoorEvents);
+    }
+
+    [Fact]
+    public void 匯入舊資料庫超過列數上限整批拒絕()
+    {
+        var legacyPath = Path.Combine(Path.GetTempPath(), $"helivms-legacy-big-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var legacyStore = new SqliteStore(legacyPath))
+            {
+                legacyStore.Initialize();
+                legacyStore.Execute(
+                    """
+                    WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 10001)
+                    INSERT INTO door_events (device_id, door_id, card_id, direction, granted, reason, occurred_at_utc, raw)
+                    SELECT 1, 1, 'C' || x, 'In', 1, 'ok', '2026-01-01T00:00:00.000Z', '' FROM cnt;
+                    """);
+            }
+
+            var report = _db.ImportLegacyDatabase(legacyPath, dryRun: true);
+
+            Assert.Equal(0, report.Total);
+            Assert.Equal(0, report.Imported);
+            Assert.Contains(report.Errors, e => e.Contains("上限"));
+            Assert.Equal(0, _db.Summary().DoorEvents);
+        }
+        finally
+        {
+            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+            {
+                try { File.Delete(legacyPath + suffix); } catch (IOException) { }
+            }
+        }
+    }
+
+    [Fact]
     public void 匯入舊資料庫的錯誤情況會被擋下()
     {
         Assert.Throws<ArgumentException>(() => _db.ImportLegacyDatabase("", dryRun: true));
