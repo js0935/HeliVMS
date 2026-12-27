@@ -3152,6 +3152,57 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
     }
 
     [Fact]
+    public async Task AccessEventsWebSocket_StreamsNewDoorEvent()
+    {
+        using var client = Client();
+        var wsClient = _factory.Server.CreateWebSocketClient();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = await wsClient.ConnectAsync(
+            new Uri(_factory.Server.BaseAddress, $"/api/access/events/ws?key={Uri.EscapeDataString(Key)}&pollMs=100"), cts.Token);
+
+        var card = $"WS-{Guid.NewGuid():N}"[..20];
+        var posted = await client.PostAsJsonAsync(
+            "/api/door/events",
+            new ApiEndpoints.DoorEventRequest(1, 888, card, "In", true, "ws-test", DateTime.UtcNow));
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+
+        var buffer = new byte[4096];
+        JsonElement? found = null;
+        while (found is null)
+        {
+            var result = await socket.ReceiveAsync(buffer.AsMemory(), cts.Token);
+            Assert.Equal(System.Net.WebSockets.WebSocketMessageType.Text, result.MessageType);
+            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(buffer, 0, result.Count));
+            if (doc.RootElement.TryGetProperty("cardId", out var c) && c.GetString() == card)
+            {
+                found = doc.RootElement.Clone();
+            }
+        }
+
+        Assert.True(found!.Value.GetProperty("id").GetInt64() > 0);
+        Assert.Equal(888, found.Value.GetProperty("doorId").GetInt32());
+        Assert.Equal("In", found.Value.GetProperty("direction").GetString());
+        Assert.True(found.Value.GetProperty("granted").GetBoolean());
+        Assert.Equal("ws-test", found.Value.GetProperty("reason").GetString());
+        Assert.False(string.IsNullOrEmpty(found.Value.GetProperty("occurredAtUtc").GetString()));
+    }
+
+    [Fact]
+    public async Task AccessEventsWebSocket_WithoutKey_IsRefused()
+    {
+        var wsClient = _factory.Server.CreateWebSocketClient();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => wsClient.ConnectAsync(
+            new Uri(_factory.Server.BaseAddress, "/api/access/events/ws"), cts.Token));
+
+        // 非 WebSocket 的一般 GET（帶 query key 通過授權）→ 400。
+        using var probe = Client();
+        var probeResponse = await probe.GetAsync($"/api/access/events/ws?key={Uri.EscapeDataString(Key)}");
+        Assert.Equal(HttpStatusCode.BadRequest, probeResponse.StatusCode);
+    }
+
+    [Fact]
     public async Task AlertsWebSocket_WithoutKey_IsRefused()
     {
         var wsClient = _factory.Server.CreateWebSocketClient();

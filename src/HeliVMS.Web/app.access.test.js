@@ -908,6 +908,22 @@ describe('access control panel (§104)', () => {
     }
   });
 
+  it('streams live access events over the websocket', () => {
+    // §187：刷卡記錄表有即時狀態列，開門禁頁時連 /api/access/events/ws，新事件插到最前面。
+    expect(indexSource).toMatch(/id="access-events-live"[^>]*aria-live="polite"/);
+    expect(appSource).toContain('function connectAccessEvents()');
+    expect(appSource).toContain('/api/access/events/ws?key=');
+    expect(appSource).toContain('connectAccessEvents();');
+    expect(appSource).toContain('accessEventSocket?.close();');
+    expect(appSource).toContain('accessEvents = [msg, ...accessEvents].slice(0, 200)');
+    expect(appSource).toContain("t(online ? 'access.liveOn' : 'access.liveOff')");
+    expect(appSource).toContain("t('access.eventsLiveNew'");
+    for (const key of ['access.liveOn', 'access.liveOff', 'access.eventsLiveNew']) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
   it('reports results through aria-live regions', () => {
     expect(indexSource).toMatch(/id="access-msg"[^>]*aria-live="polite"/);
     expect(indexSource).toMatch(/id="access-eval-msg"[^>]*aria-live="polite"/);
