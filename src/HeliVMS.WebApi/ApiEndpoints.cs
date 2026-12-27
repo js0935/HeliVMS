@@ -305,6 +305,37 @@ public static class ApiEndpoints
         string? UpdatedUtc);
 
     /// <summary>
+    /// 自動班別（§249）：對應 Pongee <c>frmAutoClass</c>（勤務代碼、起迄 HH:mm、星期 1–127、啟用）。
+    /// <see cref="Line"/> 是 <c>AutoClass.txt</c> 的顯示用格式（不下發、不寫檔）；<see cref="WeekdayText"/> 是中文呈現。
+    /// </summary>
+    public sealed record AccessAutoClassBody(
+        long Id,
+        string ClassCode,
+        string StartTime,
+        string EndTime,
+        int WeekdayMask,
+        string WeekdayText,
+        string Line,
+        bool Enabled,
+        string? UpdatedAtUtc);
+
+    /// <summary>新增自動班別（§249）。</summary>
+    public sealed record AccessAutoClassRequest(
+        string ClassCode,
+        string StartTime,
+        string EndTime,
+        int WeekdayMask = 31,
+        bool Enabled = true);
+
+    /// <summary>更新自動班別（§249）；未給（<c>null</c>）的欄位沿用原值。</summary>
+    public sealed record AccessAutoClassUpdateRequest(
+        string? ClassCode = null,
+        string? StartTime = null,
+        string? EndTime = null,
+        int? WeekdayMask = null,
+        bool? Enabled = null);
+
+    /// <summary>
     /// 電梯／樓層群組（§248）：對應 Pongee <c>Elevator</c>（<c>ID</c> 編號／<c>Name</c> 名稱／<c>Access</c>／<c>UploadCode</c>）。
     /// 目前只存與顯示、不下發（<c>UploadElevator</c>／<c>VM</c> 封包待硬體）。
     /// </summary>
@@ -2456,6 +2487,72 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 自動班別（§249）：只存與顯示，不下發。AutoClass（勤務代碼／起迄／星期）的 CRUD。
+        api.MapGet("/access/auto-classes", static (AccessAutoClassRepository classes) =>
+            Results.Ok(classes.List().Select(ToAutoClassBody)));
+
+        api.MapPost("/access/auto-classes", static (AccessAutoClassRequest body, AccessAutoClassRepository classes, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = classes.Add(body.ClassCode, body.StartTime, body.EndTime, body.WeekdayMask, body.Enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.auto_class.create",
+                    AuditCategories.Access,
+                    "access_auto_class",
+                    id,
+                    $"{body.ClassCode} {body.StartTime}-{body.EndTime} mask={body.WeekdayMask}");
+                return Results.Created($"/api/access/auto-classes/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/auto-classes/{id:long}", static (long id, AccessAutoClassUpdateRequest body, AccessAutoClassRepository classes, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = classes.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到自動班別" });
+            }
+
+            var code = body.ClassCode ?? current.ClassCode;
+            var start = body.StartTime ?? current.StartTime;
+            var end = body.EndTime ?? current.EndTime;
+            var mask = body.WeekdayMask ?? current.WeekdayMask;
+            var enabled = body.Enabled ?? current.Enabled;
+            try
+            {
+                classes.Update(id, code, start, end, mask, enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.auto_class.update",
+                    AuditCategories.Access,
+                    "access_auto_class",
+                    id,
+                    $"{code} {start}-{end} mask={mask} enabled={enabled}");
+                return Results.Ok(ToAutoClassBody(classes.Get(id) ?? current));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/auto-classes/{id:long}", static (long id, AccessAutoClassRepository classes, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!classes.Delete(id))
+            {
+                return Results.NotFound(new { error = "找不到自動班別" });
+            }
+
+            audit.Record(ActorOf(context), "access.auto_class.delete", AuditCategories.Access, "access_auto_class", id);
+            return Results.Ok();
+        });
+
         // 電梯／樓層控制（§248）：只存與顯示，不下發。Elevator（樓層群組）、RelayDefine（樓層名稱 1–96）與 Door.EID 綁定。
         api.MapGet("/access/elevators", static (AccessElevatorRepository elevators) =>
             Results.Ok(elevators.ListElevators().Select(ToElevatorBody)));
@@ -4495,6 +4592,18 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessAutoClassBody ToAutoClassBody(AccessAutoClass c)
+        => new(
+            c.Id,
+            c.ClassCode,
+            c.StartTime,
+            c.EndTime,
+            c.WeekdayMask,
+            AccessAutoClassRules.WeekdayTextZh(c.WeekdayMask),
+            AccessAutoClassRules.FormatLine(c.ClassCode, c.StartTime, c.EndTime, c.WeekdayMask, c.Enabled),
+            c.Enabled,
+            c.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
 
     private static AccessElevatorBody ToElevatorBody(AccessElevator e)
         => new(
