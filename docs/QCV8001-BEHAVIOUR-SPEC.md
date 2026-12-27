@@ -6059,3 +6059,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：Storage 全量第一次跑出現 1 條未捕捉名稱的失敗，重跑 1,734/1,734 綠（既有偶發）。
 
 測試計數：`HeliVMS.Storage.Tests` 1,733→**1,734**（+1）、`HeliVMS.App.Tests` 1,171→**1,174**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,450→**6,454**；vitest 維持 **491**。
+
+## 195. 桌面門禁頁自動刷新（互鎖狀態與總覽，2026-12-27）
+
+### 195.1 事實
+
+- §189 的互鎖狀態欄與 §194 的門禁總覽目前都是快照：只有切頁或按「重新整理」才更新；門開著（剩餘秒）或緊急全開在變，畫面不會跟著動。
+- 設定中心已有「IO 即時狀態」節拍（`_ioStateTimer`，1 秒）可參考；門禁頁需要的是較慢的節拍（10 秒），且只在門禁頁可見時跑、關窗停掉。
+
+### 195.2 設計
+
+- **節拍（`SettingsWindow.xaml.cs`）**：新增 `DispatcherTimer _accessLiveTimer`，建構子設 `Interval = TimeSpan.FromSeconds(10)`、`Tick += OnAccessLiveTimerTick`（不立即 Start）。
+  - `OnNavChanged`：`PageAccess` 可見 → `ShowAccessSubPage(0)` 後 `_accessLiveTimer.Start()`；其他頁 → `_accessLiveTimer.Stop()`。
+  - `OnAccessLiveTimerTick`：若 `PageAccess.Visibility != Visibility.Visible` → `_accessLiveTimer.Stop()` 並 return；否則呼叫 `RefreshAccessLiveState()`。
+  - `OnClosed`：連同 `_ioStateTimer` 一起 `_accessLiveTimer.Stop()`。
+- **刷新範圍（`RefreshAccessLiveState`）**：只呼叫 `ReloadAccessOverview()`（§194 總覽文字）與 `AccessInterlockList.ItemsSource = BuildAccessInterlockRows()`（§189 互鎖狀態欄）；**不**重讀卡號／時段／裝置／下拉選單，避免每 10 秒把操作員正在選的群組／門或正在輸入的欄位洗掉。
+- **重構（`BuildAccessInterlockRows`）**：把「互鎖清單列」（門名對照＋`InterlockStateText(members, now)`）從 `ReloadAccessInterlockPage` 抽成獨立方法，兩者共用；`ReloadAccessInterlockPage` 仍負責重建下拉選單與緊急全開數文字。
+
+### 195.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `_accessLiveTimer` 欄位、10 秒間隔、Tick 接線；`OnNavChanged` 在門禁頁可見時 Start、其他頁 Stop；`OnClosed` 停掉（與 `_ioStateTimer` 並列） | `AccessDesktopLiveRefreshContractTests.門禁頁可見時啟動十秒節拍離開頁面與關窗停掉`（App +1） |
+| Tick 先檢查頁面可見性（不可見就停）；`RefreshAccessLiveState` 只做 `ReloadAccessOverview()` 與重建互鎖列，不含 `ReloadAccessCardPage`／下拉選單重建；`BuildAccessInterlockRows` 走 `ListGroups`／`ListDoorIds`／`InterlockStateText(members, now)` | `AccessDesktopLiveRefreshContractTests.節拍只重算總覽與互鎖狀態列不動編輯區`（App +1） |
+| 既有 §189 互鎖頁契約改指向 `BuildAccessInterlockRows`（列資料位置），群組／成員門查詢仍被驗到 | `AccessDesktopParityContractTests`、`AccessSettingsContractTests`（既有測試同步更新，維持綠） |
+
+突變驗證（皆已還原）：① 間隔改 60 秒、`RefreshAccessLiveState` 加回 `ReloadAccessCardPage()` → App 契約 2 條紅。
+
+備註：抽 `BuildAccessInterlockRows` 後，既有兩處契約（`AccessDesktopParityContractTests` 的 `InterlockStateText(members, now)`、`AccessSettingsContractTests` 的 `_accessInterlock.ListGroups()`／`ListDoorIds(`）原本抓在 `ReloadAccessInterlockPage` 身上而變紅；已改抓新方法，行為不變。
+
+測試計數：`HeliVMS.App.Tests` 1,174→**1,176**（+2，不含 `SolutionCoverageTests`）；.NET 合計 6,454→**6,456**；vitest 維持 **491**。
