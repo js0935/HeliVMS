@@ -6863,3 +6863,56 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `TryDeleteSegmentFile` 把 IOException 當成「已刪」 → 1 條紅
   3. 拿掉 reparse point 檢查 → 1 條紅
   4. `HourlyMergePolicy.Read` 的 `"1" or "true" or "True"` 改成回 `false` → 3 條紅
+
+## 219. 覆蓋率第三輪：QCTek 型別對映、頻道標籤、埠多工器與警報回報生命週期（2026-12-27）
+
+### 219.1 事實
+
+- §218 之後 `HeliVMS.Recording` 的剩餘缺口全要 ffmpeg／硬體；下一個不需硬體且覆蓋率最低的是 `HeliVMS.Qctek`（87.9%，435 行未覆蓋）。
+- 其中四塊是純邏輯或純 loopback（不需實機、不需 CMS）：`QctekEventTypes`（16.7%，型別對映與邊界）、`QctekChannelLabels`（84.6%，名稱快照失敗要吞例外）、`QctekPortMux`（83.6%，建構驗證與啟動生命週期）、`QctekAlarmClient`（85.4%，Start／Stop／Dispose 生命週期）。
+- **本輪測試抓到一個真競態**：`QctekAlarmClient.Start()` 的 `Task.Run(() => RunAsync(_cts.Token))` 讀的是欄位 `_cts`，而 `StopAsync()` 會先把 `_cts` 設回 `null` 再等迴圈——`Start()` 後立刻 `StopAsync()` 時，背景工作讀 `_cts.Token` 得到 `NullReferenceException`，由 `StopAsync` 等待迴圈時浮出來（`QctekAlarmClient.cs:94`）。已修：`Start` 先把 CTS 收進區域變數再交給背景工作（`var cts = ...; _cts = cts; _loop = Task.Run(() => RunAsync(cts.Token));`）。
+
+### 219.2 補的測試（+35，`HeliVMS.Qctek.Tests` 436 → 471）
+
+**`QctekEventTypesTests.cs`（18 條）**
+- `IsEventLog` 邊界：0／1／5／100／101／200。
+- `IsPosTag` 邊界：199／200／205／206（POS 標籤只有 200–205）。
+- `Matches`：查詢型別 0（不限）只比對事件日誌、**不含** POS 標籤；指定型別精確比對。
+- `Label`：五個已知型別的中文，其餘回「其他」。
+
+**`QctekChannelLabelsTests.cs`（5 條）**
+- 快照是複本且長度等於頻道數；**快照失敗（`ChannelNames` 拋例外）回空陣列**、不讓連線失敗。
+- `Of`：`null`／越界／負索引／空白名稱 → `#序號`；有名稱 → 攝影機名稱。
+
+**`QctekPortMuxTests.cs` 追加（5 條）**
+- 內部 HTTP 埠 0／-1／65536 → `ArgumentOutOfRangeException`（ParamName＝`httpPort`）；`null` context → `ArgumentNullException`。
+- `BoundAddress`／`InternalHttpPort` 回報值。
+- 重複 `Start()` → `InvalidOperationException("QCTek Web 埠多工器已啟動。")` 且第一次的監聽仍在；從未啟動就 `StopAsync()` 不做事、不拋例外。
+
+**`QctekAlarmClientTests.cs` 追加（5 條，沿用既有 loopback 假 CMS）**
+- `IsRunning`：啟動前 false → 啟動後 true → 停止後 false。
+- **啟動後立刻停止不會出現未處理例外**（釘住上述競態的修正）。
+- 重複 `Start()` 不會開第二條回報迴圈（連線數維持 1）。
+- 停止後 `Report` 被忽略（`PendingCount == 0`）；重複 `DisposeAsync` 不拋例外。
+
+### 219.3 覆蓋率更新（QCTek，補測後全新跑一次、單獨合併）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `QctekEventTypes.cs` | **100.0%**（12/12） | 16.7%（2/12） |
+| `QctekChannelLabels.cs` | **100.0%**（13/13） | 84.6%（11/13） |
+| `QctekPortMux.cs` | **86.1%**（173/201） | 83.6%（168/201） |
+| `QctekAlarmClient.cs` | **88.4%**（122/138） | 85.4%（117/137） |
+| **HeliVMS.Qctek**（組件） | **88.2%**（3,165/3,589） | 87.9%（3,153/3,588） |
+| HeliVMS.Qctek 分支 | **82.1%**（1,839/2,241） | 81.8%（1,834/2,241） |
+
+量測註記：同一個檔案若在補測前後行號位移（本節在 `QctekAlarmClient.cs` 的 `Start` 加了 4 行），把舊 run 與新 run 取聯集會讓分母多算（舊行號＋新行號），所以本節的 QCTek 數字改用**補測後那一次 run 單獨合併**；其餘組件未變動、沿用 §217／§218 的數字。未覆蓋的 `QctekLiveSession`（69.6%）與 `QctekPtz`／`QctekPtzSession` 需要真實串流／實機。
+
+### 219.4 驗證
+
+- `HeliVMS.Qctek.Tests`：436 → **471**（全綠）；.NET 總計 6,488 → **6,523**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（四項皆已還原）：
+  1. `IsPosTag` 上界 205→204 → 1 條紅
+  2. `QctekChannelLabels.Snapshot` 的 catch 改成 `throw` → 1 條紅
+  3. `QctekPortMux` 建構不檢查 `httpPort > 65535` → 1 條紅
+  4. `QctekAlarmClient.Report` 拿掉 `_disposed` 守衛 → 1 條紅

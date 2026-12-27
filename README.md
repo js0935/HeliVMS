@@ -113,6 +113,7 @@
 - **Web 中央節點**：設定頁「中央節點」次分頁——節點清單與探測狀態、新增／編輯（名稱／位址／API 金鑰／啟用）、刪除、跨機頻道、跨機警報，走既有 `/api/central/*`（§215）
 - **測試品質與覆蓋率**：coverlet 量測 11 個組件並補 `HeliVMS.Core`／`HeliVMS.Recording` 的錯誤路徑測試，修掉 ffmpeg 環境變數造成的假紅（§217）
 - **覆蓋率第二輪**：補留存清理的檔案系統錯誤路徑（被占用檔案、舊根目錄、目錄連結）與小時合併開關解析，`HourlyMergePolicy` 100%、`RetentionService` 85.9%（§218）
+- **覆蓋率第三輪**：補 QCTek 型別對映／頻道標籤／埠多工器／警報回報生命週期測試，順手修掉 `QctekAlarmClient` 啟動後立刻停止的競態，`QctekEventTypes` 與 `QctekChannelLabels` 皆 100%（§219）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
