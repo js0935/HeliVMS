@@ -895,6 +895,11 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         Assert.Single(saved.Segments);
         Assert.Equal(480, saved.Segments[0].StartMinute);
 
+        // §237：門禁時段的位元是 ISO（bit0＝週一），31＝週一～週五；API 要直接給可讀文字與星期陣列。
+        var zonesJson = await client.GetStringAsync("/api/access/timezones");
+        Assert.Contains("\"days\":[1,2,3,4,5]", zonesJson);
+        Assert.Contains("\"daysText\":\"週一～週五（5 天）\"", zonesJson);
+
         var badSegments = await client.PutAsJsonAsync(
             $"/api/access/timezones/{zoneId}/segments",
             new ApiEndpoints.AccessSegmentsRequest([new ApiEndpoints.AccessSegmentBody(1, 0, 1441)]));
@@ -4786,6 +4791,9 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         var row = await ReadAsync<ScheduleBody>(created);
         Assert.True(row.Id > 0);
         Assert.Equal(0b0111110, row.DaysMask);
+        // §237：錄影排程的位元是 bit0＝週日，62＝週一～週五；Days 一律 0＝週日…6＝週六。
+        Assert.Equal([1, 2, 3, 4, 5], row.Days);
+        Assert.Equal("週一～週五（5 天）", row.DaysText);
 
         var listResp = await client.GetAsync("/api/recording/schedules");
         var list = await ReadAsync<List<ScheduleBody>>(listResp);
@@ -4881,7 +4889,15 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
 
     private sealed record PagedBody<T>(IReadOnlyList<T> Items, int Count);
 
-    private sealed record ScheduleBody(long Id, int ChannelId, int DaysMask, int StartMinute, int EndMinute, bool Enabled);
+    private sealed record ScheduleBody(
+        long Id,
+        int ChannelId,
+        int DaysMask,
+        int StartMinute,
+        int EndMinute,
+        bool Enabled,
+        IReadOnlyList<int>? Days = null,
+        string? DaysText = null);
 
     private sealed record AuditEntry(long Id, string Actor, string Action, string Category, string? TargetType, long? TargetId, string? Detail);
 

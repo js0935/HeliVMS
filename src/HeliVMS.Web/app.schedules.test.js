@@ -31,7 +31,7 @@ describe('recording schedules panel (§211)', () => {
     expect(appSource).toContain("apiRaw('/api/recording/schedules')");
     expect(appSource).toContain('function formatScheduleMinute(minute)');
     expect(appSource).toContain('function parseScheduleMinute(text)');
-    expect(appSource).toContain('function scheduleDaysText(mask)');
+    expect(appSource).toContain('function applySchedulePreset(mask)');
     expect(appSource).toContain('async function createSchedule(event)');
     expect(appSource).toContain("apiRaw('/api/recording/schedules', {");
     expect(appSource).toContain('daysMask,');
@@ -45,7 +45,7 @@ describe('recording schedules panel (§211)', () => {
     expect(appSource).toContain('data-schedule-del=');
     // 列渲染全走 esc()／tx()。
     expect(appSource).toContain('<td>${esc(s.channelId)}</td>');
-    expect(appSource).toContain('scheduleDaysText(s.daysMask)');
+    expect(appSource).toContain('esc(s.daysText)');
   });
 
   it('ships both locales for the schedule keys', () => {
