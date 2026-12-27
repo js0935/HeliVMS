@@ -6820,3 +6820,46 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - 可修的 flaky 已修（ffmpeg 環境變數），不可修的只剩受「保留未追蹤殘留」限制的 `SolutionCoverageTests`，原因已寫清楚。
 - 覆蓋率最低的兩個模組都補了錯誤路徑測試；剩下的低覆蓋檔案都需要 ffmpeg 或硬體（麥克風／GPU／攝影機），列入硬體／外部依賴。
+
+## 218. 覆蓋率第二輪：留存清理與小時合併開關（2026-12-27）
+
+### 218.1 事實
+
+- §217 量測後仍最低的組件是 `HeliVMS.Recording`（79.5%）；剩下的缺口分兩類：需要 ffmpeg／硬體（`ExportService`、`DewarpService`、`RedactionService` 的執行段、`MicrophoneCatalog` 的裝置列舉），以及**只有真實檔案系統才演得出來的錯誤路徑**（被占用的檔案、舊根目錄、目錄連結）與 `HourlyMergePolicy.Read` 的開關解析（該分支 0%）。
+- 這批不需要任何外部進程或硬體，屬於「會刪使用者檔案」的路徑，錯了代價最高。
+
+### 218.2 補的測試
+
+**`tests/HeliVMS.Recording.Tests/RetentionSafetyEdgeTests.cs`（5 條）**
+| 測試 | 保證 |
+|---|---|
+| 舊根目錄上的區段仍會被配額清理刪除 | `additionalRoots` 有生效（換磁碟後舊根不會永遠佔空間） |
+| 舊根目錄清單的空白與重複項目會被忽略 | `""`／空白／大小寫不同的重複根都不會拋例外 |
+| 最舊區段檔案被占用時跳過它並改刪下一個 | 用 `FileShare.None` 鎖住最舊檔 → 改刪 middle／newest；被占用那一列**留在索引與磁碟**（不能刪了索引檔案還在） |
+| 被占用的逾時暫存檔會略過且不讓清理失敗 | `PurgeStaleTmp` 遇 IOException 略過、解鎖後下一輪清得掉 |
+| 快照目錄中的目錄連結不會被跟進去刪檔 | 真實 NTFS junction（`mklink /J`）→ `PurgeSnapshots` 不得跟進連結刪到錄影樹外的檔案 |
+
+**`tests/HeliVMS.Recording.Tests/HourlyMergePolicyTests.cs`（10 條：`[Theory]` 3＋5、2 條 `[Fact]`）**
+- `"1"`／`"true"`／`"True"` → 開；`"0"`／`"false"`／`"False"`／`"yes"`／`""` → 預設關（不拋例外）；未設定 → 預設關；`null` store → `ArgumentNullException`。
+
+### 218.3 覆蓋率更新
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `HourlyMergePolicy.cs` | **100.0%**（8/8） | 75.0%（6/8） |
+| `RetentionService.cs` | **85.9%**（134/156） | 79.5%（124/156） |
+| **HeliVMS.Recording**（組件） | **79.8%**（3,413/4,275） | 79.5%（3,398/4,275） |
+| HeliVMS.Recording 分支 | **79.0%**（1,575/1,994） | 78.4%（1,564/1,994） |
+
+其餘組件與 §217 相同（Core 90.7%、Qctek 87.9%、Media 88.3%、Licensing 89.1%、Alarms 89.7%、Rtc 90.2%、Devices 90.3%、Shared 91.4%、WebApi 91.5%、Storage 97.0%）。
+
+`RetentionService` 剩下未覆蓋的 22 行全數是 `UnauthorizedAccessException`／磁碟容量讀取失敗等**無法在測試中穩定製造**的 catch 分支（以及 `Path.GetFullPath` 前的空字串守衛）。
+
+### 218.4 驗證
+
+- `HeliVMS.Recording.Tests`：562 → **577**（+15，全綠）；.NET 總計 6,473 → **6,488**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（四項皆已還原，還原後 15/15 綠）：
+  1. `additionalRoots` 不加入舊根 → 2 條紅
+  2. `TryDeleteSegmentFile` 把 IOException 當成「已刪」 → 1 條紅
+  3. 拿掉 reparse point 檢查 → 1 條紅
+  4. `HourlyMergePolicy.Read` 的 `"1" or "true" or "True"` 改成回 `false` → 3 條紅
