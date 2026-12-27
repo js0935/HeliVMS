@@ -306,6 +306,17 @@ public static class ApiEndpoints
     /// <summary>模擬判定結果（§99）。</summary>
     public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode, bool Recorded = false);
 
+    /// <summary>即時推播的一筆門禁事件（§187）：欄位與 GET /api/door/events 相同（時間為 ISO UTC）。</summary>
+    public sealed record AccessEventPushBody(
+        long Id,
+        int DeviceId,
+        int DoorId,
+        string CardId,
+        string Direction,
+        bool Granted,
+        string Reason,
+        string OccurredAtUtc);
+
     /// <summary>進出報表的一列（§179）：本地日期＋卡號的彙總。</summary>
     public sealed record AccessAttendanceDayBody(
         string Date,
@@ -1373,6 +1384,10 @@ public sealed record RecordingCapacityDrive(
 
         // 門禁事件匯入端點：門禁控制器／中介服務可直接推送刷卡事件；以去重窗吸收重送。
         api.MapPost("/door/events", HandleDoorIngest);
+
+        // 即時門禁事件串流（§187）：WebSocket 連上後輪詢 door_events 的新資料並逐筆推 JSON 幀；
+        // 不做跨行程通知，任何來源（API 匯入、桌面輪詢器）寫入的新事件都會被推到。
+        api.Map("/access/events/ws", HandleAccessEventStream);
 
         // 門禁遠端開門（§85）：只有控制器回 T<06>00 才算成功；RBAC 對 POST 預設只允許 admin。
         api.MapPost("/access/doors/{id:long}/open", HandleAccessDoorOpen);
@@ -4458,6 +4473,71 @@ public sealed record RecordingCapacityDrive(
         {
         }
     }
+
+    /// <summary>
+    /// 即時門禁事件（§187）：WebSocket 連上後每 <paramref name="pollMs"/>（夾在 100–5000，預設 1000）
+    /// 查一次 <c>door_events</c> 的新資料並逐筆推送 JSON 幀；<paramref name="after"/> 省略時從目前最大 id
+    /// 之後開始（不重播歷史）。有資料時連續清空再等下一次，避免積壓。
+    /// </summary>
+    private static async Task HandleAccessEventStream(
+        HttpContext context,
+        DoorEventRepository events,
+        long? after,
+        int? pollMs)
+    {
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        // 起點要在握手完成前就決定：握手後用戶端可能立刻匯入事件，太晚取 MaxId 會把那一筆當歷史漏掉。
+        var cursor = after ?? events.MaxId();
+        var delay = Math.Clamp(pollMs ?? 1000, 100, 5000);
+        using var socket = await context.WebSockets.AcceptWebSocketAsync();
+        var token = context.RequestAborted;
+        try
+        {
+            while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
+            {
+                var rows = events.ListAfterId(cursor, 100);
+                foreach (var row in rows)
+                {
+                    cursor = row.Id;
+                    // Web 端吃 camelCase（與其他 /api JSON 一致）：預設序列化是 PascalCase，這裡要指定 Web 命名原則。
+                    var json = JsonSerializer.Serialize(new AccessEventPushBody(
+                        row.Id,
+                        row.DeviceId,
+                        row.DoorId,
+                        row.CardId,
+                        row.Direction,
+                        row.Granted,
+                        row.Reason,
+                        SqliteStore.Iso(row.OccurredAtUtc)), PushJson);
+                    await socket.SendAsync(
+                        Encoding.UTF8.GetBytes(json),
+                        WebSocketMessageType.Text,
+                        endOfMessage: true,
+                        token);
+                }
+
+                if (rows.Count == 0)
+                {
+                    await Task.Delay(delay, token);
+                }
+            }
+        }
+        catch (WebSocketException)
+        {
+            // Client went away.
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>即時推播幀的 JSON 選項（§187）：camelCase，與其他 /api 回應一致。</summary>
+    private static readonly JsonSerializerOptions PushJson = new(JsonSerializerDefaults.Web);
 
     private static DateTime Utc(DateTime value) =>
         value.Kind == DateTimeKind.Utc ? value : DateTime.SpecifyKind(value, DateTimeKind.Utc);
