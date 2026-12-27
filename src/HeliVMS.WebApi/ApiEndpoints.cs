@@ -479,7 +479,8 @@ public static class ApiEndpoints
         bool? Enabled = null,
         int? IntervalHours = null,
         string? DailyTime = null,
-        int? KeepCount = null);
+        int? KeepCount = null,
+        int? NotifyAfterFailures = null);
 
     /// <summary>自動備份排程的狀態回應（§269）。</summary>
     public sealed record AccessConfigAutoBackupStatusBody(
@@ -489,14 +490,37 @@ public static class ApiEndpoints
         int KeepCount,
         string? LastRunUtc,
         string LastFile,
-        int Snapshots);
+        int Snapshots,
+        int NotifyAfterFailures = 3,
+        int ConsecutiveFailures = 0);
 
     /// <summary>立即執行自動備份的回應（§269）。</summary>
     public sealed record AccessConfigAutoBackupRunBody(
         bool Ran,
         string? FileName,
         int SnapshotCount,
-        string? LastRunUtc);
+        string? LastRunUtc,
+        string? Error = null);
+
+    /// <summary>備份差異中被修改的一列（§270）。</summary>
+    public sealed record AccessConfigDiffRowBody(string Key, IReadOnlyList<string> ChangedColumns);
+
+    /// <summary>單一資料表的差異（§270）。</summary>
+    public sealed record AccessConfigDiffTableBody(
+        string Table,
+        IReadOnlyList<string> Added,
+        IReadOnlyList<AccessConfigDiffRowBody> Modified,
+        IReadOnlyList<string> Removed);
+
+    /// <summary>兩份備份的差異報告（§270）。</summary>
+    public sealed record AccessConfigDiffBody(
+        string From,
+        string To,
+        int TotalAdded,
+        int TotalModified,
+        int TotalRemoved,
+        bool HasChanges,
+        IReadOnlyList<AccessConfigDiffTableBody> Tables);
 
     /// <summary>備份匯入報告的單表筆數（§267）。</summary>
     public sealed record AccessConfigBackupTableBody(string Table, int Rows);
@@ -3190,6 +3214,15 @@ public sealed record RecordingCapacityDrive(
                 });
             }
 
+            if (body.NotifyAfterFailures is int notifyAfter
+                && !AccessConfigAutoBackupPolicy.IsValidFailNotifyThreshold(notifyAfter))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"失敗通知門檻須為 {AccessConfigAutoBackupPolicy.MinFailNotifyThreshold}..{AccessConfigAutoBackupPolicy.MaxFailNotifyThreshold}",
+                });
+            }
+
             if (body.IntervalHours is int interval)
             {
                 settings.Set(AccessConfigAutoBackupPolicy.IntervalHoursSettingKey, interval.ToString());
@@ -3207,6 +3240,11 @@ public sealed record RecordingCapacityDrive(
                 settings.Set(AccessConfigAutoBackupPolicy.KeepCountSettingKey, keepCount.ToString());
             }
 
+            if (body.NotifyAfterFailures is int notifyThreshold)
+            {
+                settings.Set(AccessConfigAutoBackupPolicy.FailNotifyThresholdSettingKey, notifyThreshold.ToString());
+            }
+
             if (body.Enabled is bool enabled)
             {
                 settings.Set(AccessConfigAutoBackupPolicy.EnabledSettingKey, enabled ? "1" : "0");
@@ -3219,11 +3257,78 @@ public sealed record RecordingCapacityDrive(
         {
             using var monitor = new HeliVMS.Alarms.AccessConfigAutoBackupMonitor(store, SnapshotDirOf(store));
             var result = monitor.RunNow();
-            return Results.Ok(new AccessConfigAutoBackupRunBody(
+            var body = new AccessConfigAutoBackupRunBody(
                 result.Ran,
                 result.FileName,
                 result.SnapshotCount,
-                result.LastRunUtc is { } last ? SqliteStore.Iso(last) : null));
+                result.LastRunUtc is { } last ? SqliteStore.Iso(last) : null,
+                result.Error);
+            return result.Ran ? Results.Ok(body) : Results.BadRequest(body);
+        });
+
+        // 快照差異瀏覽（§270）：from 省略＝目前設定，to 省略＝最新快照；只列出有差異的表／列。
+        api.MapGet("/access/config-backup/diff", static (
+            string? from,
+            string? to,
+            SqliteStore store,
+            AccessConfigBackupRepository backup) =>
+        {
+            var snapshots = new AccessConfigSnapshotStore(SnapshotDirOf(store));
+            var fromName = string.IsNullOrWhiteSpace(from) ? "current" : from!.Trim();
+            var toName = string.IsNullOrWhiteSpace(to) ? snapshots.Latest() ?? "current" : to!.Trim();
+
+            string fromJson;
+            if (string.Equals(fromName, "current", StringComparison.OrdinalIgnoreCase))
+            {
+                fromJson = backup.Export();
+            }
+            else
+            {
+                var content = snapshots.Read(fromName);
+                if (content is null)
+                {
+                    return Results.NotFound(new { error = $"找不到來源快照：{fromName}" });
+                }
+
+                fromJson = content;
+            }
+
+            string toJson;
+            if (string.Equals(toName, "current", StringComparison.OrdinalIgnoreCase))
+            {
+                toJson = backup.Export();
+            }
+            else
+            {
+                var content = snapshots.Read(toName);
+                if (content is null)
+                {
+                    return Results.NotFound(new { error = $"找不到目標快照：{toName}" });
+                }
+
+                toJson = content;
+            }
+
+            try
+            {
+                var report = new AccessConfigBackupDiff(store).Compare(fromJson, toJson, fromName, toName);
+                return Results.Ok(new AccessConfigDiffBody(
+                    report.From,
+                    report.To,
+                    report.TotalAdded,
+                    report.TotalModified,
+                    report.TotalRemoved,
+                    report.HasChanges,
+                    report.Tables.Select(static t => new AccessConfigDiffTableBody(
+                        t.Table,
+                        t.Added.ToList(),
+                        t.Modified.Select(static m => new AccessConfigDiffRowBody(m.Key, m.ChangedColumns.ToList())).ToList(),
+                        t.Removed.ToList())).ToList()));
+            }
+            catch (FormatException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
         });
 
         // 自訂報表（§267，對應 frmSetReport／frmSaveAs）：欄位勾選＋每日日期檔；唯讀。
@@ -5435,7 +5540,9 @@ public sealed record RecordingCapacityDrive(
             auto.KeepCount,
             AccessConfigAutoBackupPolicy.ReadLastRunUtc(settings) is { } last ? SqliteStore.Iso(last) : null,
             AccessConfigAutoBackupPolicy.ReadLastFile(settings),
-            snapshots);
+            snapshots,
+            auto.NotifyAfterFailures,
+            AccessConfigAutoBackupPolicy.ReadFailCount(settings));
     }
 
     private static AccessConfigBackupImportBody ToBackupImportBody(AccessConfigBackupImportReport report, string? snapshot)

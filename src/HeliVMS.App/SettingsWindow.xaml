@@ -2535,6 +2535,14 @@
                                 <Button x:Name="AccessBackupRollbackButton" AutomationProperties.AutomationId="AccessBackupRollbackButton" Content="" Click="OnAccessBackupRollbackClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
                             <TextBlock x:Name="AccessBackupStatus" AutomationProperties.AutomationId="AccessBackupStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,8,0,0">
+                                <TextBlock x:Name="AccessDiffFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDiffFromCombo" AutomationProperties.AutomationId="AccessDiffFromCombo" Width="240" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDiffToLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDiffToCombo" AutomationProperties.AutomationId="AccessDiffToCombo" Width="240" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessDiffRunButton" AutomationProperties.AutomationId="AccessDiffRunButton" Content="" Click="OnAccessDiffRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessDiffStatus" AutomationProperties.AutomationId="AccessDiffStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
@@ -2550,6 +2558,8 @@
                                 <TextBox x:Name="AccessAutoBackupDailyBox" AutomationProperties.AutomationId="AccessAutoBackupDailyBox" Width="80" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupKeepLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessAutoBackupKeepBox" AutomationProperties.AutomationId="AccessAutoBackupKeepBox" Width="70" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessAutoBackupNotifyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAutoBackupNotifyBox" AutomationProperties.AutomationId="AccessAutoBackupNotifyBox" Width="60" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessAutoBackupSaveButton" AutomationProperties.AutomationId="AccessAutoBackupSaveButton" Content="" Click="OnAccessAutoBackupSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessAutoBackupRunButton" AutomationProperties.AutomationId="AccessAutoBackupRunButton" Content="" Click="OnAccessAutoBackupRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>

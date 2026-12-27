@@ -25,7 +25,7 @@ public static class EventTypeText
         "access_denied", "access_device_offline", "access_device_online",
         "access_door_offline", "access_door_online", "access_emergency_release",
         "access_emergency_clear", "access_card_expiring", "access_card_expired",
-        "access_clock_drift",
+        "access_clock_drift", "access_config_backup_failed",
     ];
 
     public static string Label(string eventType) => eventType switch
@@ -54,6 +54,7 @@ public static class EventTypeText
         "access_card_expiring" => Localizer.T("EventCenter.TypeAccessCardExpiring"),
         "access_card_expired" => Localizer.T("EventCenter.TypeAccessCardExpired"),
         "access_clock_drift" => Localizer.T("EventCenter.TypeAccessClockDrift"),
+        "access_config_backup_failed" => Localizer.T("EventCenter.TypeAccessConfigBackupFailed"),
         _ => eventType,
     };
 }

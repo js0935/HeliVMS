@@ -830,6 +830,10 @@ public partial class SettingsWindow : Window
         AccessAutoBackupIntervalLabel.Text = Localizer.T("Settings.AccessAutoBackupInterval");
         AccessAutoBackupDailyLabel.Text = Localizer.T("Settings.AccessAutoBackupDaily");
         AccessAutoBackupKeepLabel.Text = Localizer.T("Settings.AccessAutoBackupKeep");
+        AccessAutoBackupNotifyLabel.Text = Localizer.T("Settings.AccessAutoBackupNotify");
+        AccessDiffFromLabel.Text = Localizer.T("Settings.AccessDiffFrom");
+        AccessDiffToLabel.Text = Localizer.T("Settings.AccessDiffTo");
+        AccessDiffRunButton.Content = Localizer.T("Settings.AccessDiffRun");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -4149,6 +4153,7 @@ public partial class SettingsWindow : Window
         AccessAutoBackupIntervalBox.Text = auto.IntervalHours.ToString(CultureInfo.InvariantCulture);
         AccessAutoBackupDailyBox.Text = auto.DailyTime;
         AccessAutoBackupKeepBox.Text = auto.KeepCount.ToString(CultureInfo.InvariantCulture);
+        AccessAutoBackupNotifyBox.Text = auto.NotifyAfterFailures.ToString(CultureInfo.InvariantCulture);
         var count = _accessBackupSnapshots.List().Count;
         AccessAutoBackupStatus.Text = AccessConfigAutoBackupPolicy.ReadLastRunUtc(_settings) is { } at
             ? string.Format(
@@ -4166,6 +4171,8 @@ public partial class SettingsWindow : Window
             || !AccessConfigAutoBackupPolicy.IsValidIntervalHours(hours)
             || !int.TryParse(AccessAutoBackupKeepBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var keep)
             || !AccessConfigAutoBackupPolicy.IsValidKeepCount(keep)
+            || !int.TryParse(AccessAutoBackupNotifyBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var notifyAfter)
+            || !AccessConfigAutoBackupPolicy.IsValidFailNotifyThreshold(notifyAfter)
             || !AccessConfigAutoBackupPolicy.IsValidDailyTime(AccessAutoBackupDailyBox.Text.Trim()))
         {
             AccessAutoBackupStatus.Text = Localizer.T("Settings.AccessAutoBackupInvalid");
@@ -4178,6 +4185,7 @@ public partial class SettingsWindow : Window
             AccessConfigAutoBackupPolicy.DailyTimeSettingKey,
             AccessConfigAutoBackupPolicy.NormalizeDailyTime(AccessAutoBackupDailyBox.Text.Trim()));
         _settings.Set(AccessConfigAutoBackupPolicy.KeepCountSettingKey, keep.ToString(CultureInfo.InvariantCulture));
+        _settings.Set(AccessConfigAutoBackupPolicy.FailNotifyThresholdSettingKey, notifyAfter.ToString(CultureInfo.InvariantCulture));
         ReloadAccessAutoBackup();
         AccessAutoBackupStatus.Text = Localizer.T("Settings.AccessAutoBackupSaved");
     }
@@ -4189,6 +4197,7 @@ public partial class SettingsWindow : Window
             using var monitor = new HeliVMS.Alarms.AccessConfigAutoBackupMonitor(_store, _accessBackupSnapshots.Directory);
             var result = monitor.RunNow();
             ReloadAccessAutoBackup();
+            ReloadAccessBackupDiffChoices();
             AccessAutoBackupStatus.Text = string.Format(
                 CultureInfo.InvariantCulture,
                 Localizer.T("Settings.AccessAutoBackupRan"),
@@ -4198,6 +4207,67 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AccessAutoBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), ex.Message);
+        }
+    }
+
+
+    private sealed record AccessDiffChoice(string Name, string Label);
+
+    /// <summary>快照差異比對的下拉（§270）：目前設定＋全部快照。</summary>
+    private void ReloadAccessBackupDiffChoices()
+    {
+        var choices = new List<AccessDiffChoice>
+        {
+            new("current", Localizer.T("Settings.AccessDiffCurrent")),
+        };
+        choices.AddRange(_accessBackupSnapshots.List().Select(s => new AccessDiffChoice(s.Name, s.Name)));
+        var fromPrev = AccessDiffFromCombo.SelectedValue as string;
+        var toPrev = AccessDiffToCombo.SelectedValue as string;
+        foreach (var combo in new[] { AccessDiffFromCombo, AccessDiffToCombo })
+        {
+            combo.ItemsSource = choices;
+            combo.DisplayMemberPath = nameof(AccessDiffChoice.Label);
+            combo.SelectedValuePath = nameof(AccessDiffChoice.Name);
+        }
+
+        AccessDiffFromCombo.SelectedValue = choices.Any(c => c.Name == fromPrev) ? fromPrev : "current";
+        AccessDiffToCombo.SelectedValue = choices.Any(c => c.Name == toPrev) ? toPrev : choices[^1].Name;
+    }
+
+    private void OnAccessDiffRunClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var fromName = AccessDiffFromCombo.SelectedValue as string ?? "current";
+            var toName = AccessDiffToCombo.SelectedValue as string ?? "current";
+            var fromJson = fromName == "current" ? _accessBackup.Export() : _accessBackupSnapshots.Read(fromName);
+            var toJson = toName == "current" ? _accessBackup.Export() : _accessBackupSnapshots.Read(toName);
+            if (fromJson is null || toJson is null)
+            {
+                AccessDiffStatus.Text = Localizer.T("Settings.AccessDiffMissing");
+                return;
+            }
+
+            var report = new AccessConfigBackupDiff(_store).Compare(fromJson, toJson, fromName, toName);
+            if (!report.HasChanges)
+            {
+                AccessDiffStatus.Text = Localizer.T("Settings.AccessDiffNoChanges");
+                return;
+            }
+
+            var lines = report.Tables.Select(t =>
+                $"{t.Table}: +{t.Added.Count} -{t.Removed.Count} ~{t.Modified.Count}");
+            AccessDiffStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessDiffSummary"),
+                report.TotalAdded,
+                report.TotalModified,
+                report.TotalRemoved)
+                + " " + string.Join("; ", lines);
+        }
+        catch (FormatException ex)
+        {
+            AccessDiffStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessDiffFailed"), ex.Message);
         }
     }
 
@@ -4311,6 +4381,7 @@ public partial class SettingsWindow : Window
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();
         ReloadAccessAutoBackup();
+        ReloadAccessBackupDiffChoices();
         ReloadAccessAdvancedDoors();
         ReloadAccessInquirySelects();
         var devices = _accessDevices.List();

@@ -3,7 +3,12 @@ using System.Globalization;
 namespace HeliVMS.Storage;
 
 /// <summary>門禁設定自動備份排程設定（§269）：開關、間隔小時、每日時間（UTC，HH:mm，空＝用間隔）、保留份數。</summary>
-public sealed record AccessConfigAutoBackupSettings(bool Enabled, int IntervalHours, string DailyTime, int KeepCount);
+public sealed record AccessConfigAutoBackupSettings(
+    bool Enabled,
+    int IntervalHours,
+    string DailyTime,
+    int KeepCount,
+    int NotifyAfterFailures = AccessConfigAutoBackupPolicy.DefaultFailNotifyThreshold);
 
 /// <summary>
 /// 門禁設定自動備份排程的純函式規則（§269）：設定鍵讀寫、範圍檢查、每日時間解析、到期判斷。
@@ -35,6 +40,19 @@ public static class AccessConfigAutoBackupPolicy
     /// <summary>上次自動備份的檔名（純狀態）。</summary>
     public const string LastFileSettingKey = "access.config_backup.last_file";
 
+    /// <summary>連續失敗幾次才寫事件中心＋外送通知（1–10，預設 3；§270）。</summary>
+    public const string FailNotifyThresholdSettingKey = "access.config_backup.notify_after_failures";
+
+    /// <summary>目前連續失敗次數（純狀態；成功一次歸零）。</summary>
+    public const string FailCountSettingKey = "access.config_backup.fail_count";
+
+    /// <summary>這一波連續失敗是否已通知過（0／1，純狀態；避免每次失敗重複外送）。</summary>
+    public const string FailNotifiedSettingKey = "access.config_backup.fail_notified";
+
+    public const int DefaultFailNotifyThreshold = 3;
+    public const int MinFailNotifyThreshold = 1;
+    public const int MaxFailNotifyThreshold = 10;
+
     public const int DefaultIntervalHours = 24;
     public const int MinIntervalHours = 1;
     public const int MaxIntervalHours = 168;
@@ -47,6 +65,9 @@ public static class AccessConfigAutoBackupPolicy
 
     /// <summary>保留份數是否在允許範圍（1–100）。</summary>
     public static bool IsValidKeepCount(int value) => value >= MinKeepCount && value <= MaxKeepCount;
+
+    /// <summary>連續失敗通知門檻是否在允許範圍（1–10）。</summary>
+    public static bool IsValidFailNotifyThreshold(int value) => value >= MinFailNotifyThreshold && value <= MaxFailNotifyThreshold;
 
     /// <summary>解析每日時間（HH:mm 或 H:mm，24 小時制）；空白或格式錯誤回 <c>false</c>。</summary>
     public static bool TryParseDailyTime(string? raw, out TimeSpan time)
@@ -87,7 +108,26 @@ public static class AccessConfigAutoBackupPolicy
             settings.GetOrDefault(EnabledSettingKey, "0") == "1",
             ParseClamped(settings.Get(IntervalHoursSettingKey), DefaultIntervalHours, MinIntervalHours, MaxIntervalHours),
             NormalizeDailyTime(settings.Get(DailyTimeSettingKey)),
-            ParseClamped(settings.Get(KeepCountSettingKey), DefaultKeepCount, MinKeepCount, MaxKeepCount));
+            ParseClamped(settings.Get(KeepCountSettingKey), DefaultKeepCount, MinKeepCount, MaxKeepCount),
+            ParseClamped(
+                settings.Get(FailNotifyThresholdSettingKey),
+                DefaultFailNotifyThreshold,
+                MinFailNotifyThreshold,
+                MaxFailNotifyThreshold));
+    }
+
+    /// <summary>讀目前連續失敗次數（沒設或壞值回 0）。</summary>
+    public static int ReadFailCount(SettingsRepository settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ParseClamped(settings.Get(FailCountSettingKey), 0, 0, int.MaxValue);
+    }
+
+    /// <summary>這一波連續失敗是否已通知過。</summary>
+    public static bool ReadFailNotified(SettingsRepository settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.Get(FailNotifiedSettingKey) == "1";
     }
 
     /// <summary>讀上次自動備份時刻；沒跑過或解析失敗回 <c>null</c>。</summary>

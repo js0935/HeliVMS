@@ -4001,6 +4001,7 @@ function wire() {
   $('access-backup-form').addEventListener('submit', importAccessConfigBackup);
   $('access-auto-backup-form').addEventListener('submit', saveAccessAutoBackup);
   $('access-auto-backup-run').addEventListener('click', () => fire(runAccessAutoBackup()));
+  $('access-diff-form').addEventListener('submit', runAccessConfigDiff);
   $('access-backup-snapshots').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-backup-rollback]');
     if (btn) fire(rollbackAccessConfigBackup(btn.dataset.backupRollback));
@@ -4984,6 +4985,75 @@ async function runAccessAutoBackup() {
   msg.textContent = t('autoBackup.ran', { file: body?.fileName ?? '—', snapshots: body?.snapshotCount ?? 0 });
 }
 
+function fillAccessDiffSelects(snapshots) {
+  const names = ['current', ...snapshots.map((s) => s.name)];
+  for (const [id, fallback] of [['access-diff-from', 'current'], ['access-diff-to', '']]) {
+    const select = $(id);
+    if (!select) {
+      continue;
+    }
+    const previous = select.value;
+    select.textContent = '';
+    for (const name of names) {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name === 'current' ? t('diff.current') : name;
+      select.appendChild(option);
+    }
+    if (previous && names.includes(previous)) {
+      select.value = previous;
+    } else if (fallback) {
+      select.value = fallback;
+    }
+  }
+}
+
+async function runAccessConfigDiff(event) {
+  event.preventDefault();
+  const msg = $('access-diff-msg');
+  const host = $('access-diff-result');
+  const params = new URLSearchParams();
+  const from = $('access-diff-from').value;
+  const to = $('access-diff-to').value;
+  if (from) {
+    params.set('from', from);
+  }
+  if (to) {
+    params.set('to', to);
+  }
+  const resp = await apiRaw(`/api/access/config-backup/diff?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  host.textContent = '';
+  const report = await resp.json().catch(() => null);
+  if (!resp.ok || !report) {
+    msg.textContent = t('diff.failed', { reason: report?.error ?? String(resp.status) });
+    return;
+  }
+  if (!report.hasChanges) {
+    msg.textContent = t('diff.noChanges');
+    return;
+  }
+  msg.textContent = t('diff.summary', {
+    added: report.totalAdded ?? 0,
+    modified: report.totalModified ?? 0,
+    removed: report.totalRemoved ?? 0,
+  });
+  for (const table of report.tables ?? []) {
+    const line = document.createElement('div');
+    const added = (table.added ?? []).join(', ');
+    const removed = (table.removed ?? []).join(', ');
+    const modified = (table.modified ?? []).map((m) => `${m.key}(${(m.changedColumns ?? []).join('/')})`).join(', ');
+    line.textContent = `${table.table}: +${(table.added ?? []).length} -${(table.removed ?? []).length} ~${(table.modified ?? []).length}`
+      + (added ? ` [+${added}]` : '')
+      + (modified ? ` [~${modified}]` : '')
+      + (removed ? ` [-${removed}]` : '');
+    host.appendChild(line);
+  }
+}
+
 async function loadAccessBackupSnapshots() {
   const host = $('access-backup-snapshots');
   if (!host) {
@@ -4995,6 +5065,7 @@ async function loadAccessBackupSnapshots() {
     return;
   }
   const list = await resp.json().catch(() => null);
+  fillAccessDiffSelects(Array.isArray(list) ? list : []);
   if (!Array.isArray(list) || list.length === 0) {
     host.textContent = t('backup.snapshotNone');
     return;

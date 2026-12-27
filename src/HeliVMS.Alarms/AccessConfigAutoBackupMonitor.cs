@@ -1,22 +1,36 @@
+using System.Globalization;
+using HeliVMS.Shared;
+using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Alarms;
 
-/// <summary>一次自動備份的結果（§269）：是否啟用、有沒有真的跑、產出的檔名、目前快照數、執行時刻。</summary>
+/// <summary>
+/// 一次自動備份的結果（§269／§270）：是否啟用、有沒有真的跑、產出的檔名、目前快照數、執行時刻；
+/// 失敗時 <see cref="Error"/> 帶原因、<see cref="ConsecutiveFailures"/> 帶連續失敗次數。
+/// </summary>
 public sealed record AccessConfigAutoBackupResult(
     bool Enabled,
     bool Ran,
     string? FileName,
     int SnapshotCount,
-    DateTime? LastRunUtc);
+    DateTime? LastRunUtc,
+    string? Error = null,
+    int ConsecutiveFailures = 0);
 
 /// <summary>
-/// 門禁設定自動備份監看（§269）：開關、間隔、每日時間與保留份數讀設定鍵（<see cref="AccessConfigAutoBackupPolicy"/>）。
+/// 門禁設定自動備份監看（§269／§270）：開關、間隔、每日時間、保留份數與連續失敗通知門檻讀設定鍵
+/// （<see cref="AccessConfigAutoBackupPolicy"/>）。
 /// <para>
 /// 每次到期時把 <see cref="AccessConfigBackupRepository.Export"/> 的 JSON 寫成
 /// <see cref="AccessConfigSnapshotStore"/> 快照（超過保留份數自動刪最舊），
 /// 更新狀態鍵（<c>last_run_utc</c>／<c>last_file</c>，不記設定稽核）並寫一筆
 /// <c>access.config.auto_backup</c> 稽核摘要。未啟用時 <see cref="RunIfDue"/> 什麼都不做。
+/// </para>
+/// <para>
+/// 失敗時（§270）：連續失敗次數 +1、寫 <c>access.config.auto_backup_failed</c> 稽核；
+/// 連續失敗達門檻（預設 3 次）才寫事件中心事件（<c>access_config_backup_failed</c>）＋外送通知，
+/// 同一波連續失敗只報一次；成功一次就把次數與已通知旗標歸零。
 /// </para>
 /// </summary>
 public sealed class AccessConfigAutoBackupMonitor : IDisposable
@@ -24,7 +38,10 @@ public sealed class AccessConfigAutoBackupMonitor : IDisposable
     private readonly AccessConfigBackupRepository _backup;
     private readonly SettingsRepository _settings;
     private readonly AuditLogRepository _audit;
+    private readonly AlarmEventRepository _alarmEvents;
     private readonly AccessConfigSnapshotStore _snapshots;
+    private readonly Action<AlarmEventRecord>? _notify;
+    private readonly Func<string> _export;
     private readonly Func<DateTime> _clock;
     private readonly TimeSpan _tick;
     private readonly object _gate = new();
@@ -39,13 +56,18 @@ public sealed class AccessConfigAutoBackupMonitor : IDisposable
         string snapshotDirectory,
         Func<DateTime>? clock = null,
         TimeSpan? interval = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Action<AlarmEventRecord>? notify = null,
+        Func<string>? export = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         _backup = new AccessConfigBackupRepository(store);
         _settings = new SettingsRepository(store);
         _audit = new AuditLogRepository(store);
+        _alarmEvents = new AlarmEventRepository(store);
         _snapshots = new AccessConfigSnapshotStore(snapshotDirectory);
+        _notify = notify;
+        _export = export ?? _backup.Export;
         _clock = clock ?? (() => DateTime.UtcNow);
         _tick = interval ?? TimeSpan.FromMinutes(15);
         Log = log;
@@ -124,23 +146,95 @@ public sealed class AccessConfigAutoBackupMonitor : IDisposable
     public AccessConfigAutoBackupResult RunNow()
         => RunOnce(_clock(), AccessConfigAutoBackupPolicy.ReadSettings(_settings), manual: true);
 
-    /// <summary>匯出目前門禁設定、寫成快照、更新狀態鍵並寫稽核。</summary>
+    /// <summary>匯出目前門禁設定、寫成快照、更新狀態鍵並寫稽核；失敗時計數並在達門檻時寫事件＋通知。</summary>
     public AccessConfigAutoBackupResult RunOnce(DateTime nowUtc, AccessConfigAutoBackupSettings settings, bool manual)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var json = _backup.Export();
-        var fileName = _snapshots.Save(json, settings.KeepCount);
-        _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.LastRunSettingKey, SqliteStore.Iso(nowUtc));
-        _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.LastFileSettingKey, fileName);
-        var count = _snapshots.List().Count;
+        try
+        {
+            var json = _export();
+            var fileName = _snapshots.Save(json, settings.KeepCount);
+            _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.LastRunSettingKey, SqliteStore.Iso(nowUtc));
+            _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.LastFileSettingKey, fileName);
+            ResetFailures();
+            var count = _snapshots.List().Count;
+            _audit.Record(
+                "system",
+                "access.config.auto_backup",
+                AuditCategories.Access,
+                "access_config",
+                null,
+                $"file={fileName};manual={(manual ? 1 : 0)};snapshots={count};keep={settings.KeepCount}");
+            return new AccessConfigAutoBackupResult(settings.Enabled, true, fileName, count, nowUtc);
+        }
+        catch (Exception ex)
+        {
+            var consecutive = RecordFailure(nowUtc, settings, ex, manual);
+            Log?.Invoke($"自動備份門禁設定失敗（連續 {consecutive} 次）：{ex.Message}");
+            return new AccessConfigAutoBackupResult(
+                settings.Enabled,
+                false,
+                null,
+                _snapshots.List().Count,
+                AccessConfigAutoBackupPolicy.ReadLastRunUtc(_settings),
+                ex.Message,
+                consecutive);
+        }
+    }
+
+    private int RecordFailure(DateTime nowUtc, AccessConfigAutoBackupSettings settings, Exception ex, bool manual)
+    {
+        var count = AccessConfigAutoBackupPolicy.ReadFailCount(_settings) + 1;
+        _settings.SetWithoutAudit(
+            AccessConfigAutoBackupPolicy.FailCountSettingKey,
+            count.ToString(CultureInfo.InvariantCulture));
+        var alreadyNotified = AccessConfigAutoBackupPolicy.ReadFailNotified(_settings);
+        var shouldNotify = count >= settings.NotifyAfterFailures && !alreadyNotified;
         _audit.Record(
             "system",
-            "access.config.auto_backup",
+            "access.config.auto_backup_failed",
             AuditCategories.Access,
             "access_config",
             null,
-            $"file={fileName};manual={(manual ? 1 : 0)};snapshots={count};keep={settings.KeepCount}");
-        return new AccessConfigAutoBackupResult(settings.Enabled, true, fileName, count, nowUtc);
+            $"consecutive={count};threshold={settings.NotifyAfterFailures};manual={(manual ? 1 : 0)};notified={(shouldNotify ? 1 : 0)};error={ex.Message}");
+        if (!shouldNotify)
+        {
+            return count;
+        }
+
+        try
+        {
+            var detail = $"kind=config_backup;consecutive={count};threshold={settings.NotifyAfterFailures};error={ex.Message}";
+            var id = _alarmEvents.Insert(null, EventTaxonomy.AccessConfigBackupFailed, nowUtc, null, detail);
+            _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.FailNotifiedSettingKey, "1");
+            _notify?.Invoke(new AlarmEventRecord
+            {
+                Id = id,
+                ChannelId = 0,
+                EventType = EventTaxonomy.AccessConfigBackupFailed,
+                StartUtc = nowUtc,
+                Detail = detail,
+            });
+        }
+        catch (Exception notifyEx)
+        {
+            Log?.Invoke($"自動備份失敗事件寫入失敗：{notifyEx.Message}");
+        }
+
+        return count;
+    }
+
+    private void ResetFailures()
+    {
+        if (AccessConfigAutoBackupPolicy.ReadFailCount(_settings) > 0)
+        {
+            _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.FailCountSettingKey, "0");
+        }
+
+        if (AccessConfigAutoBackupPolicy.ReadFailNotified(_settings))
+        {
+            _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.FailNotifiedSettingKey, "0");
+        }
     }
 
     public void Dispose()

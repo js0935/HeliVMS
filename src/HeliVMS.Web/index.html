@@ -1361,6 +1361,20 @@
         <span id="access-auto-backup-msg" class="muted" aria-live="polite"></span>
       </form>
 
+      <h2 data-i18n="diff.title">快照差異比對</h2>
+      <p class="muted" data-i18n="diff.hint">選兩份快照（或「目前設定」）比對差異，列出會被新增／修改／刪除的表與列，供回滾前確認。</p>
+      <form id="access-diff-form" class="row-form">
+        <label class="field"><span data-i18n="diff.from">來源</span>
+          <select id="access-diff-from" aria-label="Diff source" data-i18n-attr="aria-label:diff.from"></select>
+        </label>
+        <label class="field"><span data-i18n="diff.to">目標</span>
+          <select id="access-diff-to" aria-label="Diff target" data-i18n-attr="aria-label:diff.to"></select>
+        </label>
+        <button type="submit" data-i18n="diff.run">比對</button>
+        <span id="access-diff-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <div id="access-diff-result" class="muted" aria-live="polite"></div>
+
       <h2 data-i18n="access.attendanceTitle">進出報表（考勤）</h2>
       <form id="access-attendance-form" class="row-form">
         <label class="field"><span data-i18n="access.attendanceFrom">起日</span>

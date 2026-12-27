@@ -175,6 +175,20 @@ public static class EventDetailText
                 clockDrift.Groups["m"].Value);
         }
 
+        // 門禁設定自動備份連續失敗（§270）：kind=config_backup;consecutive=N;threshold=M;error=…
+        var configBackup = Regex.Match(
+            detail,
+            @"^kind=config_backup;consecutive=(?<c>\d+);threshold=(?<t>\d+);error=(?<e>.*)$");
+        if (configBackup.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailConfigBackupFailed",
+                configBackup.Groups["c"].Value,
+                configBackup.Groups["t"].Value,
+                configBackup.Groups["e"].Value);
+        }
+
         var offlineDur = Regex.Match(detail, @"^offline_duration=(?<d>\d{2}:\d{2}:\d{2})$");
         if (offlineDur.Success)
         {
