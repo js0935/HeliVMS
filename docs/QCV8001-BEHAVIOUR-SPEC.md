@@ -8307,13 +8307,13 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 量測時 11 個專案全數通過（Alarms 577、Api 487、App 1,226、Devices 427、Licensing 82、Media 208、Qctek 513、Recording 594、Rtc 173、Shared 789、Storage 1,938）。
 - 範圍：11 個被測試專案參考的組件。`HeliVMS.App`（WPF）、`HeliVMS.Agent`、`HeliVMS.Web`（JS）不在 coverlet 範圍（由契約測試與 vitest 守門），與 §153 同。
 
-### 254.2 合併結果（11 專案，2026-12-27；§256 後更新）
+### 254.2 合併結果（11 專案，2026-12-27；§258 後更新）
 
 | 組件 | line 覆蓋 | branch 覆蓋 | §153 基線（line／branch） |
 |---|---|---|---|
 | HeliVMS.Recording | 3,678/4,279（86.0%） | 1,656/1,996（83.0%） | 77.4%／75.9% |
 | HeliVMS.Devices | 2,852/3,201（89.1%） | 1,433/1,738（82.5%） | 90.2%／82.1% |
-| HeliVMS.Alarms | 4,707/5,242（89.8%） | 2,210/2,658（83.1%） | 90.1%／84.9% |
+| HeliVMS.Alarms | 4,749/5,242（90.6%） | 2,231/2,658（83.9%） | 90.1%／84.9% |
 | HeliVMS.Media | 966/1,077（89.7%） | 392/466（84.1%） | 88.5%／83.3% |
 | HeliVMS.Qctek | 3,220/3,589（89.7%） | 1,897/2,241（84.6%） | 87.9%／82.0% |
 | HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） | 70.4%／50.0% |
@@ -8322,9 +8322,9 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | HeliVMS.WebApi | 6,056/6,470（93.6%） | 1,647/2,058（80.0%） | 89.9%／77.2% |
 | HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） | 89.1%／83.9% |
 | HeliVMS.Storage | 29,421/30,197（97.4%） | 6,173/7,146（86.4%） | 96.7%／84.4% |
-| **合計** | **55,562/59,092（94.0%）** | **18,288/21,611（84.6%）** | 92.2%／82.7% |
+| **合計** | **55,604/59,092（94.1%）** | **18,309/21,611（84.7%）** | 92.2%／82.7% |
 
-> §256 之後的數字：Alarms／Recording／WebApi 用 §256 的新報告、Shared／Storage 用 §255 報告、其餘 6 個組件用 §254 報告合併；本次合併加了「版面過濾」——同一檔案只採目前原始碼版面的報告（舊版建置的報告行號已位移，會多算沒命中的幽靈行），因此 `Shared` 分母由 3,479 校正為 3,459（行覆蓋 92.4→92.9%，實際命中行不變 3,213）；逐檔前後對照與剩餘缺口見 §255.3／§256.3。
+> §258 之後的數字：Alarms 用 §258 的新報告、Recording／WebApi 用 §256 報告、Shared／Storage 用 §255 報告、其餘 6 個組件用 §254 報告合併；本次合併加了「版面過濾」——同一檔案只採目前原始碼版面的報告（舊版建置的報告行號已位移，會多算沒命中的幽靈行），因此 `Shared` 分母由 3,479 校正為 3,459（行覆蓋 92.4→92.9%，實際命中行不變 3,213）；逐檔前後對照與剩餘缺口見 §255.3／§256.3／§258.3。
 
 - 總行數從 51,324 增至 59,070（+7,746，門禁第二波 A/B/C 資料層＋序列埠＋封包建構器＋維護動作）；合併行覆蓋 92.2% → **93.5%**、分支 82.7% → **84.2%**。
 - 各組件線覆蓋多數持平或上升（Core 70.4→90.7、Licensing 89.1→94.4、WebApi 89.9→93.0、Recording 77.4→81.3、Qctek 87.9→89.7、Shared 91.4→92.7、Storage 96.7→97.3）；**HeliVMS.Devices 90.2→89.1%、Alarms 90.1→89.2%** 是分母變大（`Win32SerialPort` 83 行需真 COM 埠、`OnnxRuntimeCpuEngine` 103 行需 ONNX 執行環境）造成的稀釋，不是退步。
@@ -8344,6 +8344,8 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 | HeliVMS.Media | `FrameTimestamps.cs` 44/55（80%）、`MediaDurationProbe.cs` 42/52（81%）、`SnapshotGrabber.cs` 42/52（81%） |
 | HeliVMS.Licensing | `MachineIdProvider.cs` 51/72（71%）、`LicenseManager.cs` 39/40（98%）、`HmacLicenseKey.cs` 139/140（99%） |
 | HeliVMS.Core | `SystemClock.cs` 30/36（83%，`TrySetUtcNow` 刻意不測）、`NtpClient.cs` 32/36（89%） |
+
+> §255／§256 之後的進度：`SegmentReconcileService` 88.2%、`DiskHealthReader` 45.8%、`OrphanProcessCleanup` 42.4%、`RedactionService` 98.3%、`DewarpService` 95.0%、`AccountSessionStore` 100%、`OnnxRuntimeCpuEngine` 31.1%（見 §255.3／§256.3）。
 
 ### 254.4 驗證
 
@@ -8449,3 +8451,65 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `OnnxRuntimeCpuEngine.Prepare` 的 `padY = (InputSize - newH) / 2` 改成 `0` → `前處理把寬螢幕縮小並上下補零且BGR轉成RGB正規化` 紅（共 2 條紅）
 - 建置：`HeliVMS.Recording`、`HeliVMS.WebApi`、`HeliVMS.Alarms` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：`Win32SerialPort`、`OnnxRuntimeCpuEngine.Run` 真推理、WMI 成功路徑、`SegmentReconcileService` 的 `Repaired > 0`／`Backfilled > 0` 資訊日誌（需 ffprobe／特別造稽核列）。
+
+
+## 257. 文件一致性巡檢（README／ARCHITECTURE／REMAINING-WORK／QCV8001-BEHAVIOUR-SPEC）（2026-12-28）
+
+### 257.1 查到的矛盾與過期條目
+
+1. **README「已知限制」寫「COM 序列埠傳輸未實作」**：與 §239 矛盾（`PongeeSerialTransport` 已實作並由 `PongeeAccessHost` 依連線方式選用；實機 COM 待硬體）。
+2. **README 門禁功能漏列 §251**：12 命令封包建構器與 `PongeeResponse.TryParseWire` 沒列；覆蓋率條目停在 §236，缺 §250／§254／§255／§256；里程碑表停在 2026-12-26。
+3. **README 覆蓋率 20 輪條目放在「門禁（Pongee ELE）」小節**：內容是全組件覆蓋率，與門禁無關（歸類錯誤）。
+4. **ARCHITECTURE §16.2.1 協定條寫「COM `N,8,1` 尚未實作」**：與 §239 矛盾；資料表清單停在 v73（缺 v74–v83）；元件清單缺 `PongeeSerialTransport`／`PongeeSerialSettings`／`Win32SerialPort`；已知限制寫「其餘 13 個命令未實作」（§251 已建構器＋解析）；API 清單缺第二波端點；表格列 16／列 8 只寫到 §150。
+5. **ARCHITECTURE §21.1**：標題日期停在 §151；「自動化測試」列的開頭仍寫「2026-12-27 全量回歸 §216 實測：6,460 通過＋2 條本機已知紅」（與後面 7,049、0 已知紅矛盾）；條列尾端停在 §238。
+6. **REMAINING-WORK**：標題日期停在 2026-12-15；A2 狀態仍寫「換算與顯示已在 §238 做一半」；歷史紀錄停在 §238，缺 §239–§256；`§254.3` 剩餘清單缺 §255／§256 的進度指標。
+7. **QCV8001 §254.3**：剩餘清單是 §254 當下快照，缺指向 §255／§256 進度的註記。
+
+### 257.2 修正（純文件，不動程式與測試）
+
+- README：修正已知限制；補 §251 條目；把覆蓋率條目整段移到新小節「### 測試與覆蓋率」並補 §250／§254／§255／§256／§258；里程碑表加 2026-12-27～28 一列。
+- ARCHITECTURE：§16.2.1 協定條改「序列埠已於 §239 實作」；資料表標題改「schema v58 → v83」並補 v74–v83 條；元件補序列埠三件；已知限制改「封包建構器與回應解析已於 §251 完成，下發待實機」；API 清單補第二波端點；表格列 16／列 8 補第二波摘要；§21.1 標題日期、測試計數（7,055）與條列尾端（補 §239–§258）。
+- REMAINING-WORK：標題加巡檢日期；A2 狀態改「換算已完成，控制器端語意與下發待實機」；歷史紀錄補 §239–§258 八條。
+- 規格 §254.3 加一行指向 §255／§256 的進度指標。
+
+### 257.3 驗證
+
+- 本次巡檢為文件變更；無程式碼變更（測試變更屬 §258）。逐項以 `rg` 對帳：全 repo 文件不再出現「COM 序列埠傳輸未實作」；`schema v58 → v83` 與 `SqliteStore.CurrentSchemaVersion = 83` 一致；測試計數 7,055 與 §258 實測一致；覆蓋率於 §258 後為 94.1%／84.7%（§256 當時為 94.0%／84.6%）。
+
+
+## 258. 覆蓋率補強第三輪：門禁兩個監控器（§257 巡檢之餘力）（2026-12-28）
+
+### 258.1 事實與做法
+
+- §254.3 剩餘清單中，`HeliVMS.Alarms/AccessCardExpiryMonitor.cs` 與 `AccessAutoOpenMonitor.cs` 皆 74%（58/78、64/86），缺的都是計時器生命週期（`Start`／`Stop`／`Dispose` 與重複啟動、釋放後再啟動）、計時器回呼的例外吞掉與日誌、以及每張卡／每道門的單筆失敗路徑；兩支建構子本來就有 `clock`／`interval`／`log`（與 `notify`／`openDoor`）可注入，**不動程式**，只補測試。
+- 補 6 條測試：兩支各 3 條——失敗只記日誌不影響其他項目與稽核、啟動立即檢查且重複啟動／停止／釋放後再啟動都安全、計時器回呼遇到例外不外洩且寫日誌。計時器測試用 20 ms 間隔＋`SpinWait` 等條件，不靠固定長時間睡眠；「壞掉的 store」用獨立暫存 DB 先 `Dispose` 再注入，不影響測試夾具的 store。
+
+### 258.2 補的測試（+6：Alarms 582 → 588）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Alarms.Tests/AccessCardExpiryMonitorTests.cs`（4 → 7） | 通知外送丟例外時只記日誌且不影響其他卡與稽核、啟動後立即檢查一次且重複啟動停止與釋放後再啟動都安全、檢查例外時計時器不讓例外外洩且寫日誌 | `CheckOnce` 的單張卡 catch、`Start`／`Stop`／`Dispose` 的重複呼叫與釋放守衛、`Tick` 的 catch 與日誌 |
+| `tests/HeliVMS.Alarms.Tests/AccessAutoOpenMonitorTests.cs`（5 → 8） | 開門委派丟例外時記錯誤稽核與日誌且記下時段不重送、啟動後立即檢查且重複啟動停止與釋放後再啟動都安全、檢查例外時計時器不讓例外外洩且寫日誌 | `CheckOnceAsync` 的 `outcome=error:…` 與時段去重、`Start`／`Stop`／`Dispose`、`TickAsync` 的 catch 與日誌 |
+
+### 258.3 覆蓋率更新（逐檔，前＝§256 合併報告）
+
+| 檔案 | 行覆蓋（後） | 前 | 分支（後） |
+|---|---|---|---|
+| `AccessCardExpiryMonitor.cs` | **78/78（100.0%）** | 58/78（74%） | 25/30（83.3%） |
+| `AccessAutoOpenMonitor.cs` | **86/86（100.0%）** | 64/86（74%） | 39/44（88.6%） |
+
+組件與合計（11 專案）：
+
+| 組件 | line（後） | 前 | branch（後） | 前 |
+|---|---|---|---|---|
+| HeliVMS.Alarms | 4,749/5,242（90.6%） | 4,707/5,242（89.8%） | 2,231/2,658（83.9%） | 2,210/2,658（83.1%） |
+| **11 專案合計** | **55,604/59,092（94.1%）** | 55,562/59,092（94.0%） | **18,309/21,611（84.7%）** | 18,288/21,611（84.6%） |
+
+### 258.4 驗證
+
+- `HeliVMS.Alarms.Tests`：582 → **588**（+6）；其餘專案未動。.NET 總計 7,049 → **7,055**（全綠、0 已知紅）。vitest 維持 45 檔 582。
+- 突變驗證（三項皆已還原，還原後全綠；第一次用常數 `when (false)` 被 `TreatWarningsAsErrors` 擋下，改用非恆真條件）：
+  1. `AccessCardExpiryMonitor.CheckOnce` 的單張卡 `catch` 條件改成不成立 → `通知外送丟例外時只記日誌且不影響其他卡與稽核` 紅
+  2. `AccessAutoOpenMonitor.CheckOnceAsync` 的開門委派 `catch` 條件改成不成立 → `開門委派丟例外時記錯誤稽核與日誌且記下時段不重送` 紅
+  3. `AccessAutoOpenMonitor.TickAsync` 的日誌字串換掉 → `檢查例外時計時器不讓例外外洩且寫日誌` 紅
+- 硬體／現場仍跳過：`Win32SerialPort`、`OnnxRuntimeCpuEngine.Run` 真推理、WMI 成功路徑。

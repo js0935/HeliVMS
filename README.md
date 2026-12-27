@@ -75,6 +75,7 @@
 - **定時切換讀卡模式（SwitchCard）**：排程＝切換時間（HH:mm）、刷卡模式（僅讀卡／讀卡加密碼／讀卡或個人密碼／純按密碼）、使用星期別（週一～週日＋國定假日）、啟用；API（`GET／POST／PATCH／DELETE /api/access/switch-cards`）、Web 門禁頁與桌面設定中心皆可 CRUD（§241；只存與顯示，下發待實機封包）
 - **門密碼（DoorKey Pincode1..8）**：每道門最多 8 組 0001–9999 的 4 位門密碼，API（`GET／PATCH／DELETE /api/access/doors/{id}/pins`）、Web 門禁頁與桌面設定中心皆可設定與「全部清除」（§240；只存與顯示，`UploadPin`／`ClearPin` 下發待實機封包）
 - **序列埠控制器**：控制器連線方式可選 TCP（PC-T100）或序列埠（COM1–COM256），支援 RS-232／RS-422（PCP832-X 開通道 `<06>A0n<CR>`）／RS-485（半雙工方向切換），鮑率 2400–115200（出廠預設 4800）、站號 00–99；API／Web／桌面設定中心皆可設定與驗證（§239；實機 COM／RS-422／RS-485 待硬體驗證）
+- **協定命令封包建構器（C 組）**：12 個命令（`HM`／`PM`×2／`WS`／`WP`／`YS`／`FE`×2／`BC`／`PI`／`ZM`／`ZI`／`VM`）與 PCP832-X 開通道的封包建構器（`PongeeFrame`）及回應解析（`PongeeResponse.TryParseWire`／`IsSuccess`／`IsNoData`／`IsUnknownStatus`），純函式、不下發（§251；實機封包語意待硬體）
 - **解析器設定**：`access.record_parser`＝`raw`（預設）／`structured`（實驗），設定中心「門禁」→「控制器」子頁可切換
 - **心跳**：輪詢同時判定控制器與刷卡機存活（成功歸零、連續失敗 3 次判離線、轉換寫 `access.heartbeat.*` 稽核），`GET /api/access/heartbeats` 與 Web／桌面清單的「心跳」欄顯示在線／離線／未知（§154）
 - **心跳事件與通知**：控制器／刷卡機離線與恢復寫入事件中心（`access_device_offline`／`online`、`access_door_offline`／`online`）並走通知中心外送；`alarm_events.channel_id` 可空（schema v67，§155）
@@ -122,26 +123,6 @@
 - **Web 異地複寫**：設定頁「異地複寫」次分頁（唯讀）——來源／目標、間隔、到期、上次執行與結果、連續失敗、錯誤，走既有 `GET /api/replication`（§213）
 - **Web 智慧牆看板**：設定頁「智慧牆」次分頁（唯讀）——看板快照表（順位／頻道／事件類型／優先序／高亮／停留時間），走既有 `GET /api/smartwall/board`（§214）
 - **Web 中央節點**：設定頁「中央節點」次分頁——節點清單與探測狀態、新增／編輯（名稱／位址／API 金鑰／啟用）、刪除、跨機頻道、跨機警報，走既有 `/api/central/*`（§215）
-- **測試品質與覆蓋率**：coverlet 量測 11 個組件並補 `HeliVMS.Core`／`HeliVMS.Recording` 的錯誤路徑測試，修掉 ffmpeg 環境變數造成的假紅（§217）
-- **覆蓋率第二輪**：補留存清理的檔案系統錯誤路徑（被占用檔案、舊根目錄、目錄連結）與小時合併開關解析，`HourlyMergePolicy` 100%、`RetentionService` 85.9%（§218）
-- **覆蓋率第三輪**：補 QCTek 型別對映／頻道標籤／埠多工器／警報回報生命週期測試，順手修掉 `QctekAlarmClient` 啟動後立刻停止的競態，`QctekEventTypes` 與 `QctekChannelLabels` 皆 100%（§219）
-- **覆蓋率第四輪**：補授權金鑰／授權字串的錯誤路徑測試，`LicenseSerializer` 與 `RsaPem` 皆 100%、Licensing 組件 94.4%（§220）
-- **覆蓋率第五輪**：補媒體探測器（ffmpeg／ffprobe 不存在）的退回路徑與音訊接收器生命週期守門，Media 組件 89.7%（§221）
-- **覆蓋率第六輪**：補 AI 併發排程（例外仍釋放配額）、模型檔尋找順序與截圖寫入失敗路徑，`DetectionModelResolver` 100%、Alarms 組件 90.1%（§222）
-- **覆蓋率第七輪**：補 ONVIF PTZ 參數守門、既有主機集合與 SHA-384／SHA-512 摘要，`OnvifKnownDevices` 100%、Devices 組件 91.1%（§223）
-- **覆蓋率第八輪**：補 RTP ingest 回呼韌性（訂閱者／診斷回呼丟例外不停擺）與 WHEP payload type 邊界，`WhepPayloadType` 100%、Rtc 組件 90.9%（§224）
-- **覆蓋率第九輪**：補本機對外位址、關機看門狗、智慧警報全部重設與共用資料契約，`DeviceModels`／`RecordingHostContracts` 皆 100%、Shared 組件 92.6%（§225）
-- **覆蓋率第十輪**：修掉暫存段救援把「被占用讀不到」當成壞檔而刪掉好錄影的缺陷（新增 `Mp4Signature.TryLooksLikeMp4`）與同列重複處理，補麥克風清單退路測試，`MicrophoneCatalog` 93.6%、Recording 組件 80.5%（§226）
-- **覆蓋率第十一輪**：補磁碟壓力汰除出錯時保守停新錄＋節流、封包時刻探測失敗退路，`DiskPressureRelief` 100%、Recording 組件 81.0%（§227）
-- **覆蓋率第十二輪**：補手動收檔（CutAsync）與關鍵影格探測失敗退路，`ContinuousSegmentRecorder` 87.5%、`KeyframeProbe` 82.4%、Recording 組件 81.4%（§228）
-- **覆蓋率第十三輪**：補小時合併的探測失敗與孤兒合併檔刪不掉兩條失敗分支（皆不得換列），`HourlySegmentMerger` 74.3%、Recording 組件 81.5%（§229）
-- **覆蓋率第十四輪**：補小時合併的輸入長度探測失敗（inputs=unknown 不換列）與匯出佇列單參數建構子，`ExportJobService` 90.7%、`HourlySegmentMerger` 75.7%、Recording 組件 81.7%（§230）
-- **覆蓋率第十五輪**：補 QCTek Annex-B 存取單元分組的四種串流邊界（無 start code 前導、空 NAL、SEI 前綴、資料分割 B/C），`QctekH264AccessUnits` 98.1%、Qctek 組件 88.6%（§231）
-- **覆蓋率第十六輪**：補連線第一包閘門 `InitialReadGate`（Data／Closed／TimedOut 三態與逾時還原），`InitialReadGate` 100%（§232）
-- **覆蓋率第十七輪**：補 PTZ raw 分幀與 EOF 殘尾解析（`QctekPtzWire`：前導 NUL、空命令、Incomplete／Invalid／TooLong 邊界、殘尾斷線命令），`QctekPtzSession` 86.7%、Qctek 組件 88.7%（§233）
-- **覆蓋率第十八輪**：補 PTZ 控制器邊界（剩餘動詞、對角線向量、預設點探測失敗、Snapshot、裝置執行例外不往上拋），`QctekPtz` 99.3%、Qctek 組件 89.3%（§234）
-- **覆蓋率第十九輪**：補 NEMO 伺服器生命週期（重複 Start、未啟動 Stop、未送位元組就關閉）與 QCTek 探測請求判斷，`QctekHttpResponder` 99.0%、`NemoServer` 90.2%、Qctek 組件 89.6%（§235）
-- **覆蓋率第二十輪**：補 PTZ 連線迴圈的三條結束路徑（無 PTZ 控制器、客戶端 DisConnect、讀取例外），`QctekPtzSession` 96.0%、Qctek 組件 89.8%（§236）
 - **星期遮罩呈現**：`days_mask` 改由共用 `WeekdayMask` 唸成人話（API 回 `days`／`daysText`、Web 與桌面設定中心同一套文字、數字只留 tooltip），並加工作日／週末／每天／自訂預設鈕（門禁 31/96、錄影 62/65）（§237）
 - **門禁讀卡機參數（Pongee 第二波開工）**：新表 `access_door_params`（schema v74）＋`GET／PATCH /api/access/doors/{id}/params`＋Web／桌面表單，只存與顯示、不下發（§238）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
@@ -152,7 +133,7 @@
 - **保留期**：`access.retention.days`（預設 365 天、0＝永久保留）每小時清 `door_events` 與過期門禁心跳列；access 稽核沿用 `audit.retention.days`（§156）
 - **刷卡事件連動錄影**：門可綁定攝影機頻道（`access_doors.camera_channel_id`）；刷卡事件新增時觸發該頻道的事件錄影、截圖（`access-door-…bmp`）與回放書籤（§157）
 - **權限與錯誤訊息**：寫入端點需 admin；viewer 寫入回 403（`{ error: "forbidden", message }`）；Web 一律顯示可讀訊息——403 →「需要管理員權限」、401 →「未登入」，沒有具體訊息才顯示「請求失敗（狀態碼）」，不再把狀態碼直接給使用者（§149／§150）
-- 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`；判定引擎已完成但尚未接進輪詢器）；COM 序列埠傳輸未實作
+- 已知限制：刷卡記錄欄位切法待實機封包（`raw`-only，見 `docs/PONGEE-DECODE-PLAYBOOK.md`；判定引擎已完成但尚未接進輪詢器）；序列埠傳輸已實作（RS-232／RS-422／RS-485，§239），實機 COM／RS-422／RS-485 與撥號待硬體驗證
 
 ### PTZ
 - ONVIF PTZ 控制、預設點管理、巡航排程（預設點＋停留秒數＋每日時段，手動操作自動 Hold）
@@ -174,6 +155,33 @@
 ### 授權
 - RSA-2048 非對稱簽章序號（`HeliVMS-v2`）、機器綁定、等級矩陣（基本 4／標準 8／專業 16／進階 32／
   企業 64／客製 ≤1024）、時鐘回流防護、簽發端稽核（簽章鏈）
+
+### 測試與覆蓋率
+- **測試品質與覆蓋率**：coverlet 量測 11 個組件並補 `HeliVMS.Core`／`HeliVMS.Recording` 的錯誤路徑測試，修掉 ffmpeg 環境變數造成的假紅（§217）
+- **覆蓋率第二輪**：補留存清理的檔案系統錯誤路徑（被占用檔案、舊根目錄、目錄連結）與小時合併開關解析，`HourlyMergePolicy` 100%、`RetentionService` 85.9%（§218）
+- **覆蓋率第三輪**：補 QCTek 型別對映／頻道標籤／埠多工器／警報回報生命週期測試，順手修掉 `QctekAlarmClient` 啟動後立刻停止的競態，`QctekEventTypes` 與 `QctekChannelLabels` 皆 100%（§219）
+- **覆蓋率第四輪**：補授權金鑰／授權字串的錯誤路徑測試，`LicenseSerializer` 與 `RsaPem` 皆 100%、Licensing 組件 94.4%（§220）
+- **覆蓋率第五輪**：補媒體探測器（ffmpeg／ffprobe 不存在）的退回路徑與音訊接收器生命週期守門，Media 組件 89.7%（§221）
+- **覆蓋率第六輪**：補 AI 併發排程（例外仍釋放配額）、模型檔尋找順序與截圖寫入失敗路徑，`DetectionModelResolver` 100%、Alarms 組件 90.1%（§222）
+- **覆蓋率第七輪**：補 ONVIF PTZ 參數守門、既有主機集合與 SHA-384／SHA-512 摘要，`OnvifKnownDevices` 100%、Devices 組件 91.1%（§223）
+- **覆蓋率第八輪**：補 RTP ingest 回呼韌性（訂閱者／診斷回呼丟例外不停擺）與 WHEP payload type 邊界，`WhepPayloadType` 100%、Rtc 組件 90.9%（§224）
+- **覆蓋率第九輪**：補本機對外位址、關機看門狗、智慧警報全部重設與共用資料契約，`DeviceModels`／`RecordingHostContracts` 皆 100%、Shared 組件 92.6%（§225）
+- **覆蓋率第十輪**：修掉暫存段救援把「被占用讀不到」當成壞檔而刪掉好錄影的缺陷（新增 `Mp4Signature.TryLooksLikeMp4`）與同列重複處理，補麥克風清單退路測試，`MicrophoneCatalog` 93.6%、Recording 組件 80.5%（§226）
+- **覆蓋率第十一輪**：補磁碟壓力汰除出錯時保守停新錄＋節流、封包時刻探測失敗退路，`DiskPressureRelief` 100%、Recording 組件 81.0%（§227）
+- **覆蓋率第十二輪**：補手動收檔（CutAsync）與關鍵影格探測失敗退路，`ContinuousSegmentRecorder` 87.5%、`KeyframeProbe` 82.4%、Recording 組件 81.4%（§228）
+- **覆蓋率第十三輪**：補小時合併的探測失敗與孤兒合併檔刪不掉兩條失敗分支（皆不得換列），`HourlySegmentMerger` 74.3%、Recording 組件 81.5%（§229）
+- **覆蓋率第十四輪**：補小時合併的輸入長度探測失敗（inputs=unknown 不換列）與匯出佇列單參數建構子，`ExportJobService` 90.7%、`HourlySegmentMerger` 75.7%、Recording 組件 81.7%（§230）
+- **覆蓋率第十五輪**：補 QCTek Annex-B 存取單元分組的四種串流邊界（無 start code 前導、空 NAL、SEI 前綴、資料分割 B/C），`QctekH264AccessUnits` 98.1%、Qctek 組件 88.6%（§231）
+- **覆蓋率第十六輪**：補連線第一包閘門 `InitialReadGate`（Data／Closed／TimedOut 三態與逾時還原），`InitialReadGate` 100%（§232）
+- **覆蓋率第十七輪**：補 PTZ raw 分幀與 EOF 殘尾解析（`QctekPtzWire`：前導 NUL、空命令、Incomplete／Invalid／TooLong 邊界、殘尾斷線命令），`QctekPtzSession` 86.7%、Qctek 組件 88.7%（§233）
+- **覆蓋率第十八輪**：補 PTZ 控制器邊界（剩餘動詞、對角線向量、預設點探測失敗、Snapshot、裝置執行例外不往上拋），`QctekPtz` 99.3%、Qctek 組件 89.3%（§234）
+- **覆蓋率第十九輪**：補 NEMO 伺服器生命週期（重複 Start、未啟動 Stop、未送位元組就關閉）與 QCTek 探測請求判斷，`QctekHttpResponder` 99.0%、`NemoServer` 90.2%、Qctek 組件 89.6%（§235）
+- **覆蓋率第二十輪**：補 PTZ 連線迴圈的三條結束路徑（無 PTZ 控制器、客戶端 DisConnect、讀取例外），`QctekPtzSession` 96.0%、Qctek 組件 89.8%（§236）
+- **門禁第二波覆蓋率**：`DatabaseMaintenanceRepository` 94.1→100%、`PongeeSerialTransport` 85.4→95.1%、`OpenDoorAsync` 86.1→100%、Storage 新檔全 100%（§250）
+- **11 專案合併覆蓋率總表**：合計 55,226/59,070（93.5% 行）、18,179/21,601（84.2% 分支）（§254）
+- **覆蓋率補強第一輪**：`SegmentReconcileService` 24→88.2%、`DiskHealthReader` 4→45.8%、`OrphanProcessCleanup` 13→42.4%、`RedactionService` 19→98.3%、`DewarpService` 20→78.4%（§255）
+- **覆蓋率補強第二輪**：`AccountSessionStore` 74→100%、`DewarpService` 78.4→95.0%、`OnnxRuntimeCpuEngine` 0→31.1%；合併覆蓋率 **94.0% 行／84.6% 分支**（§256）
+- **覆蓋率補強第三輪**：`AccessCardExpiryMonitor`／`AccessAutoOpenMonitor` 補計時器生命週期、例外與日誌路徑（兩檔 74→100%，Alarms 90.6%、合併 **94.1% 行／84.7% 分支**）（§258）
 
 ### 相容層
 - **QCTek QCC**（`HeliVMS.Qctek`）：NEMO 即時／回放／事件／備份協定、QCV8001 設定行為對齊
@@ -293,6 +301,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 | 2026-12-26 | Pongee 門禁控制器整合：協定層／TCP 傳輸／設定資料（schema v58）／輪詢／遠端開門／設定中心「門禁」頁／DO 橋接（§81–§93） |
 | 2026-12-26 | 門禁管理：卡號／時段／假日／權限矩陣／連動／判定引擎／統計／`/api/access/*`／Web 門禁主頁／解析器設定與解碼預覽／控制器與門的建立・編輯・刪除／門禁稽核檢視（§94–§121） |
 | 2026-12-26 | 門禁開門時間與錯誤訊息：門的 `open_seconds`（schema v65，§146）、DO 橋接脈衝用開門時間（§147）、開門回應帶 `openSeconds`（§148）、403 權限不足訊息（§149）、Web 剩餘輪詢可讀錯誤（§150）、SQLite 查詢索引（schema v64，§145）、全量回歸 6,227／vitest 465（§151） |
+| 2026-12-27～28 | 門禁第二波（§238–§251）：讀卡機／控制器參數、序列埠（RS-232／RS-422／RS-485）、門密碼、定時切換讀卡模式、人員與部門、告警時區、個人門禁對應、區段卡號、可通行卡查詢、資料庫維護、電梯／樓層、自動班別（schema v74–v83）、協定命令封包建構器；§254–§258 覆蓋率總表與補強（.NET 7,055／vitest 582，合併 94.1% 行／84.7% 分支） |
 
 ## 授權
 

@@ -1,6 +1,6 @@
 # HeliVMS 剩餘工作清單與施工順序
 
-> 2026-12-15。本檔是「還沒做」的權威清單，取代散落在 `ARCHITECTURE.md` §13／§14、
+> 2026-12-15（最後巡檢：2026-12-28 §257 文件一致性巡檢）。本檔是「還沒做」的權威清單，取代散落在 `ARCHITECTURE.md` §13／§14、
 > `PLAYBACK-ALIGNMENT.md` §4、`QCTEK-CORE-ALIGNMENT-IMPACT.md` 的零散待辦。
 > 每一項都寫了**為什麼還沒做**——這裡大多數項目不是忘了，而是缺前置條件（目視、量測、硬體、決策）。
 
@@ -26,7 +26,7 @@
 | # | 工單 | 內容 | 來源 | 狀態 |
 |---|---|---|---|---|
 | A1 | 控制器屬性（資料層＋API＋UI） | 33 個欄位：`DoorOpenSec`（碼）、`RepeatCardTime`(0–99)、`Safety`、`TrialError`(0–99)、`Watch`／監視時間、`Polling`（卡機／電腦比對）、`Support24G`、防碰撞卡片數(≤80)、`OpCard`（僅讀卡／讀卡加密碼／讀卡或個人密碼／純按密碼）、`Password` 個人模式、防脅迫（個人／門密碼）、`8700` 滿筆數不自動清除、`ErrorSave`、`cardtZ`、自動報時、`chkSavePushButton`、`ShowName`、`MultiController`(RS-422)、`ConnectMode`（即時／離線）、`UploadTimeOut`／`RevTimeOut`、`CardDigits`、`ReaderType`（14 機型）、`Channel`／`IPphone`／`IPAddress`、卡號格式、`frmAdvanced` 六項（鍵盤鎖定／自訂訊息／反折返清除／N 小時自動清除／LCD 顯示員工代號／報時） | §9.1、§9.3、§11.2、§16 | **資料層／API／UI 已完成（§238）**；下發需實機封包 |
-| A2 | `DoorOpenSec` 語意對齊 | SDK：`00`＝關閉、`01–98`＝半秒為單位、`99`＝持續；HeliVMS 是 1–600 秒。要一層明確換算（含「持續」＝不自動關門）與判定對齊 | §9 欄位語意表 | 可施工（換算與顯示已在 §238 做一半：`OpenSecondsFromCode`） |
+| A2 | `DoorOpenSec` 語意對齊 | SDK：`00`＝關閉、`01–98`＝半秒為單位、`99`＝持續；HeliVMS 是 1–600 秒。要一層明確換算（含「持續」＝不自動關門）與判定對齊 | §9 欄位語意表 | **換算已完成（§238 `OpenSecondsFromCode`：0→0、1–98→半秒、99→null 持續）**；開門路徑仍用門的 `open_seconds`，控制器端「持續」語意與下發待實機封包 |
 | A3 | 機型版本查詢 | `ReaderType` 14 種機型字串（3750／3760／6730／6750／2750／PG2750／PR3762／6750V／1074／370-377／3790／PP6750VX／PP56／3760v）＋`CmdVersion` 版本回應（`Mid(resp, …)`） | §11.2、§18 | 機型清單已入 §238；版本查詢需實機封包 |
 | A4 | `frmAdvanced` 六項獨立表單 | 鍵盤鎖定、自訂訊息、反折返清除、N 小時後自動清除、LCD 顯示員工代號、報時（`Advanced` 欄位拆解） | §9.2 `frmAdvanced`、§9.3 | 欄位已入 §238（存與顯示）；拆成獨立表單可施工 |
 | A5 | 一進一出（`AnT`／`MultiController`）語意綁定 | 文件只到「對應這組欄位」，尚未綁定單一欄位；需釐清單門／多門與 RS-422 的關係 | §9 註 | 待決策（行為定義） |
@@ -260,6 +260,12 @@
 - **2026-12-27 覆蓋率第二十輪：PTZ 連線迴圈的三條結束路徑（§236）**：`QctekPtzTests` +3（沒有 PTZ 控制器時記日誌並結束、客戶端送 DisConnect 記日誌且不進裝置、讀取拋例外時記下並結束連線不往上冒）。覆蓋率：`QctekPtzSession` 86.7%→96.0%、Qctek 組件 89.6%→89.8%（分支 84.3%→84.7%）。Qctek.Tests 510→513；.NET 6,641→6,644（已知紅仍 1）；vitest 543。三項突變各 1 條紅（已還原）。
 - **2026-12-27 星期遮罩呈現（§237）**：新增共用純函式 `HeliVMS.Shared/WeekdayMask.cs`（`Days`／`Text`／`TextZh`、`WeekdayBitOrder`），API 的 `AccessSegmentBody`／`ScheduleBody` 尾端加計算屬性 `Days`（0＝週日…6＝週六）與 `DaysText`（範圍壓縮：週日～週四（5 天）、週一、週三、週五（3 天）、每天、未選）；Web 兩張表改顯示 `daysText`、數字只留 tooltip，加預設鈕（門禁 31/96/127/0、錄影 62/65/127/0，自訂＝清空）；桌面 `SettingsWindow`（門禁）與 `SchedulingWindow`（錄影）同一套文字＋預設鈕＋ToolTip 顯示數字；三語 I18n 補 10 鍵。**重點陷阱**：兩模組位元順序相反（門禁 ISO bit0＝週一；錄影 bit0＝週日），62 只對錄影是工作日、96 只對門禁是週末、錄影的週末是 65。測試：Shared +10、App +4、Api 2 條擴充、vitest +3（33 檔 546）；.NET 6,644→6,658。五項突變各 3／2／1／1／1 條紅（已還原）。不改 DB、不改判定邏輯。
 - **2026-12-27 門禁（Pongee）第二波開工：讀卡機／控制器參數（§238）**：`docs/REMAINING-WORK.md` 新增「門禁（Pongee）第二波 — 最高優先」工單（A 控制器參數 A1–A6／B 其他功能 B1–B13／C 協定命令 C1–C11，全部標來源與是否需實機封包）；A1 完成資料層＋API＋UI（只存與顯示，不下發）：新表 `access_door_params`（schema v73→v74，36 欄）、`AccessReaderParams`（含 `OpenSecondsFromCode` 與範圍驗證）＋`AccessReaderParamsRepository`、`GET／PATCH /api/access/doors/{id}/params`（含稽核）、Web `#access-reader-params-form`、桌面 `SettingsWindow` 讀卡機參數卡片、三語與兩語 i18n。測試：Storage +16（含 schema v74 同步）、Api +1、App +3、vitest +3（34 檔 549）；.NET 6,658→6,678。
+- **2026-12-27 門禁序列埠支援（§239，schema v75）**：`access_devices` 加序列欄位（`serial_port`／`baud_rate`／`data_bits`／`parity`／`stop_bits`／`interface_mode`）；`PongeeSerialSettings`（COM1–COM256、鮑率 2400–115200、RS-232／RS-422／RS-485）、`IPongeeSerialPort`／`Win32SerialPort`、`PongeeSerialTransport`（RS-422 開通道 `PongeeFrame.Pcp832ChannelOpen`、RS-485 方向切換）、`PongeeAccessHost` 依連線方式選 TCP 或序列埠；API／Web／桌面表單。測試 Devices +14／Storage +12／Api +7／App +3（.NET 6,678→6,714、vitest 549→552）。實機 COM／RS-422／RS-485 與撥號待硬體。
+- **2026-12-27 門禁第二波 B 組功能（§240–§249，schema v76–v83）**：門密碼（v76）、定時切換讀卡模式（v77）、人員與部門（v78）、告警時區（v79）、個人門禁對應（v80）、區段卡號（v81）、可通行卡查詢（維持 v81）、資料庫維護（維持 v81）、電梯／樓層（v82）、自動班別（v83）；皆為資料層＋API＋Web／桌面表單＋無硬體測試，下發待實機封包（.NET 6,714→6,956、vitest 552→582）。
+- **2026-12-27 門禁第二波覆蓋率與封包建構器（§250／§251）**：`DatabaseMaintenanceRepository` 94.1→100%、`PongeeSerialTransport` 85.4→95.1%、`OpenDoorAsync` 86.1→100%（Storage +4／Devices +9，6,956→6,969）；`PongeeFrame` 12 命令＋`Pcp832ChannelOpen` 與 `PongeeResponse.TryParseWire` 等（Devices +45，.NET 6,969→7,014）。
+- **2026-12-27 全量回歸與本機已知紅修復（§252／§253）**：`test-each.py`＋vitest 實測 7,014 全過、0 已知紅（`SolutionCoverageTests` 本機殘留 `Tools/授權/`、`Assets/Vnc/` 入 `.gitignore` 並加 `LocalOnlyExemptPrefixes` 對帳）；vitest 45 檔 582。
+- **2026-12-27 覆蓋率總表與補強（§254–§256）**：11 專案合併 55,226/59,070（93.5% 行）、18,179/21,601（84.2% 分支）（§254）；§255 補 `SegmentReconcileService` 24→88.2%、`DiskHealthReader` 4→45.8%、`OrphanProcessCleanup` 13→42.4%、`RedactionService` 19→98.3%、`DewarpService` 20→78.4%（7,035）；§256 補 `AccountSessionStore` 74→100%、`DewarpService` 78.4→95.0%、`OnnxRuntimeCpuEngine` 0→31.1%（7,049），合併 94.0% 行／84.6% 分支。
+- **2026-12-28 文件一致性巡檢與監控器覆蓋率（§257／§258）**：README／ARCHITECTURE／REMAINING-WORK／QCV8001-BEHAVIOUR-SPEC 對帳（COM 序列埠已實作、v74–v83 資料表、第二波端點與封包建構器、覆蓋率與測試計數、README 覆蓋率條目移至「測試與覆蓋率」）；`AccessCardExpiryMonitor`／`AccessAutoOpenMonitor` 補計時器生命週期、例外與日誌路徑（兩檔 74→100%，Alarms 582→588、組件 90.6%，.NET 7,049→7,055，合併 94.1% 行／84.7% 分支）。
 - **2026-12-26 §106–§109 後全量回歸（不需硬體）**：`python scripts/test-each.py`（Release）＋`npx vitest run`——`Alarms.Tests` 508、`Api.Tests` 396、`App.Tests` 1100（1099 過＋`SolutionCoverageTests` 1 條因本機未追蹤 `Tools/` 紅）、`Devices.Tests` 340、`Licensing.Tests` 69、`Media.Tests` 200、`Qctek.Tests` 434、`Recording.Tests` 529（528 過＋1 條因本機 `HELIVMS_FFMPEG` 指完整路徑紅，清空後 529/529）、`Rtc.Tests` 169、`Shared.Tests` 759、`Storage.Tests` 1623；合計 6,127 條，除兩條已知本機環境因素外全綠；vitest 417/417（12 檔）。
 - **程式面可自主施工清單已清空（2026-12-23；2026-12-26 門禁 §81–§93 後仍成立）**：§45～§62 與門禁 §81–§93 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-13 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。
