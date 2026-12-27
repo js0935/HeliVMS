@@ -413,4 +413,65 @@ public class QctekPortMuxTests
 
         return Encoding.ASCII.GetString(buffer.ToArray());
     }
+
+    // ── 建構與生命週期守門（§219）────────────────────────────────────────────
+
+    /// <summary>
+    /// 內部 HTTP 埠是 Kestrel 的埠：0 或超出 1–65535 會讓多工器把 HTTP 轉到不存在的埠，
+    /// 症狀是「QCC 連得上但網頁永遠白畫面」，所以在建構時就擋下來。
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(65536)]
+    public void 內部HTTP埠超出合法範圍時建構即拒絕(int httpPort)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new QctekPortMux(new GoldenContext(), httpPort));
+
+        Assert.Equal("httpPort", ex.ParamName);
+    }
+
+    [Fact]
+    public void 沒有裝置資訊時建構即拒絕()
+    {
+        Assert.Throws<ArgumentNullException>(() => new QctekPortMux(null!, 5170));
+    }
+
+    [Fact]
+    public void 多工器回報目前綁定的位址與內部HTTP埠()
+    {
+        var mux = new QctekPortMux(new GoldenContext(), 5170, IPAddress.Any, 0);
+
+        Assert.Equal(IPAddress.Any, mux.BoundAddress);
+        Assert.Equal(5170, mux.InternalHttpPort);
+    }
+
+    [Fact]
+    public async Task 重複啟動多工器時丟出明確例外且第一次的監聽仍在()
+    {
+        var mux = new QctekPortMux(new GoldenContext(), 5170);
+        mux.Start();
+        try
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => mux.Start());
+            Assert.Equal("QCTek Web 埠多工器已啟動。", ex.Message);
+            Assert.True(mux.Port > 0, "第一次啟動的監聽埠不應被第二次啟動弄掉");
+        }
+        finally
+        {
+            await mux.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task 從未啟動的多工器停止時不做事也不丟例外()
+    {
+        var mux = new QctekPortMux(new GoldenContext(), 5170);
+
+        await mux.StopAsync();
+
+        Assert.Equal(0, mux.Port);
+    }
+
 }

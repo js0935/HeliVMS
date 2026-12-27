@@ -420,4 +420,89 @@ public class QctekAlarmClientTests
 
         await client.DisposeAsync();
     }
+
+    // ── 生命週期守門（§219）──────────────────────────────────────────────────
+
+    [Fact]
+    public async Task 啟動前不執行停止後回到未執行()
+    {
+        await using var cms = new FakeCms();
+        await using var client = CreateClient(cms, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200));
+
+        Assert.False(client.IsRunning);
+
+        client.Start();
+        Assert.True(client.IsRunning);
+
+        await client.StopAsync();
+        Assert.False(client.IsRunning);
+    }
+
+    /// <summary>
+    /// 重複呼叫 Start 不可以開第二條回報迴圈：那會讓同一筆事件送兩次、
+    /// 也讓 CMS 看到兩條同識別的連線。
+    /// </summary>
+    /// <summary>
+    /// 啟動後立刻停止：背景迴圈可能還沒真正開跑就被 StopAsync 收掉。這條抓到的是一個真的競態
+    /// （<c>_cts</c> 被設回 null 後才讀 <c>_cts.Token</c> → NullReferenceException，由 StopAsync 等待
+    /// 迴圈時浮出來）。修法是 Start 先把 CTS 收進區域變數再交給背景工作。
+    /// </summary>
+    [Fact]
+    public async Task 啟動後立刻停止不會出現未處理例外()
+    {
+        await using var cms = new FakeCms();
+        await using var client = CreateClient(cms, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200));
+
+        client.Start();
+        await client.StopAsync();
+
+        Assert.False(client.IsRunning);
+    }
+
+    [Fact]
+    public async Task 重複啟動不會開第二條回報迴圈()
+    {
+        await using var cms = new FakeCms();
+        await using var client = CreateClient(cms, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200));
+
+        client.Start();
+        client.Start();
+
+        Assert.True(await WaitUntilAsync(() => cms.Received.Count >= 1, TimeSpan.FromSeconds(10)));
+        await Task.Delay(500);
+        Assert.Equal(1, cms.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task 停止後排入的事件會被忽略()
+    {
+        await using var cms = new FakeCms();
+        var client = CreateClient(cms, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200));
+        client.Start();
+        Assert.True(await WaitUntilAsync(() => cms.Received.Count >= 1, TimeSpan.FromSeconds(10)));
+
+        await client.DisposeAsync();
+        client.Report(new QctekAlarmEvent(
+            CameraNumber: 1,
+            LocalTime: DateTime.Now,
+            Name: "motion",
+            Describe: "after-dispose"));
+
+        Assert.Equal(0, client.PendingCount);
+    }
+
+    [Fact]
+    public async Task 重複釋放客戶端不會丟例外()
+    {
+        await using var cms = new FakeCms();
+        var client = CreateClient(cms, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200));
+        client.Start();
+        Assert.True(await WaitUntilAsync(() => cms.Received.Count >= 1, TimeSpan.FromSeconds(10)));
+
+        await client.DisposeAsync();
+        await client.DisposeAsync();
+
+        Assert.False(client.IsRunning);
+    }
+
 }
