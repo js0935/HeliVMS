@@ -304,6 +304,65 @@ public static class ApiEndpoints
         int Count,
         string? UpdatedUtc);
 
+    /// <summary>部門（§242）：對應 Pongee <c>Department</c> 表的 <c>Dep</c>。</summary>
+    public sealed record AccessDepartmentBody(long Id, string Name);
+
+    /// <summary>新增部門（§242）。</summary>
+    public sealed record AccessDepartmentRequest(string Name);
+
+    /// <summary>
+    /// 人員基本資料（§242）：對應 Pongee <c>Employee</c> 表（<c>frmEmployeeEdit</c>：卡號、密碼、
+    /// 人員編號、姓名、部門、發卡／啟用／失效日期、時間區群組、相片、ESD 測試方式）。
+    /// 日期為 <c>yyyy-MM-dd</c>（null＝未設定）。目前只存與顯示、不下發。
+    /// </summary>
+    public sealed record AccessEmployeeBody(
+        long Id,
+        string CardNo,
+        string? Password,
+        string EmpId,
+        string Name,
+        long? DepartmentId,
+        string? DepartmentName,
+        string? IssueDate,
+        string? EnableDate,
+        string? DisableDate,
+        long? TimeGroupId,
+        string? TimeGroupName,
+        string? PhotoPath,
+        string? EsdMode,
+        string? CreatedAtUtc,
+        string? UpdatedAtUtc);
+
+    /// <summary>新增人員（§242）。</summary>
+    public sealed record AccessEmployeeRequest(
+        string CardNo,
+        string Name,
+        string? Password = null,
+        string? EmpId = null,
+        long? DepartmentId = null,
+        string? IssueDate = null,
+        string? EnableDate = null,
+        string? DisableDate = null,
+        long? TimeGroupId = null,
+        string? PhotoPath = null,
+        string? EsdMode = null);
+
+    /// <summary>更新人員（§242）：未給（<c>null</c>）的欄位沿用原值；字串給空字串＝清除（日期同理）。</summary>
+    public sealed record AccessEmployeeUpdateRequest(
+        string? CardNo = null,
+        string? Name = null,
+        string? Password = null,
+        string? EmpId = null,
+        long? DepartmentId = null,
+        string? IssueDate = null,
+        string? EnableDate = null,
+        string? DisableDate = null,
+        long? TimeGroupId = null,
+        string? PhotoPath = null,
+        string? EsdMode = null,
+        bool ClearDepartment = false,
+        bool ClearTimeGroup = false);
+
     /// <summary>
     /// 定時切換讀卡模式（§241）：對應 Pongee <c>SwitchCard</c>（<c>ttime</c>／<c>CardMode</c>／<c>Weekday</c>）。
     /// <see cref="WeekdayMask"/> 的 bit0＝週一 … bit6＝週日、bit7＝國定假日；<see cref="WeekdayText"/> 是中文呈現。
@@ -2242,6 +2301,156 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 人員基本資料與部門（§242）：只存與顯示，不下發。Department 的列表／新增／刪除＋Employee 的 CRUD。
+        api.MapGet("/access/departments", static (AccessEmployeeRepository employees) =>
+            Results.Ok(employees.ListDepartments().Select(static d => new AccessDepartmentBody(d.Id, d.Name))));
+
+        api.MapPost("/access/departments", static (AccessDepartmentRequest body, AccessEmployeeRepository employees, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = employees.AddDepartment(body.Name);
+                audit.Record(ActorOf(context), "access.department.create", AuditCategories.Access, "access_department", id, body.Name);
+                return Results.Created($"/api/access/departments/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/departments/{id:long}", static (long id, AccessEmployeeRepository employees, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!employees.DeleteDepartment(id))
+            {
+                return Results.NotFound(new { error = "找不到部門" });
+            }
+
+            audit.Record(ActorOf(context), "access.department.delete", AuditCategories.Access, "access_department", id);
+            return Results.Ok();
+        });
+
+        api.MapGet("/access/employees", static (AccessEmployeeRepository employees) =>
+            Results.Ok(employees.List().Select(ToEmployeeBody)));
+
+        api.MapPost("/access/employees", static (AccessEmployeeRequest body, AccessEmployeeRepository employees, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!TryParseDate(body.IssueDate, out var issueDate, out var issueError))
+            {
+                return Results.BadRequest(new { error = $"發卡日期{issueError}" });
+            }
+
+            if (!TryParseDate(body.EnableDate, out var enableDate, out var enableError))
+            {
+                return Results.BadRequest(new { error = $"啟用日期{enableError}" });
+            }
+
+            if (!TryParseDate(body.DisableDate, out var disableDate, out var disableError))
+            {
+                return Results.BadRequest(new { error = $"失效日期{disableError}" });
+            }
+
+            try
+            {
+                var id = employees.Add(
+                    body.CardNo,
+                    body.Name,
+                    body.Password,
+                    body.EmpId,
+                    body.DepartmentId,
+                    issueDate,
+                    enableDate,
+                    disableDate,
+                    body.TimeGroupId,
+                    body.PhotoPath,
+                    body.EsdMode);
+                audit.Record(
+                    ActorOf(context),
+                    "access.employee.create",
+                    AuditCategories.Access,
+                    "access_employee",
+                    id,
+                    $"{body.CardNo} {body.Name} dept={body.DepartmentId} group={body.TimeGroupId}");
+                return Results.Created($"/api/access/employees/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/employees/{id:long}", static (long id, AccessEmployeeUpdateRequest body, AccessEmployeeRepository employees, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = employees.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到人員" });
+            }
+
+            if (!TryParseDatePatch(body.IssueDate, current.IssueDate, out var issueDate, out var issueError))
+            {
+                return Results.BadRequest(new { error = $"發卡日期{issueError}" });
+            }
+
+            if (!TryParseDatePatch(body.EnableDate, current.EnableDate, out var enableDate, out var enableError))
+            {
+                return Results.BadRequest(new { error = $"啟用日期{enableError}" });
+            }
+
+            if (!TryParseDatePatch(body.DisableDate, current.DisableDate, out var disableDate, out var disableError))
+            {
+                return Results.BadRequest(new { error = $"失效日期{disableError}" });
+            }
+
+            var cardNo = body.CardNo ?? current.CardNo;
+            var name = body.Name ?? current.Name;
+            var password = body.Password is null ? current.Password : NullIfBlank(body.Password);
+            var empId = body.EmpId ?? current.EmpId;
+            var departmentId = body.ClearDepartment ? null : body.DepartmentId ?? current.DepartmentId;
+            var timeGroupId = body.ClearTimeGroup ? null : body.TimeGroupId ?? current.TimeGroupId;
+            var photoPath = body.PhotoPath is null ? current.PhotoPath : NullIfBlank(body.PhotoPath);
+            var esdMode = body.EsdMode is null ? current.EsdMode : NullIfBlank(body.EsdMode);
+            try
+            {
+                employees.Update(
+                    id,
+                    cardNo,
+                    name,
+                    password,
+                    empId,
+                    departmentId,
+                    issueDate,
+                    enableDate,
+                    disableDate,
+                    timeGroupId,
+                    photoPath,
+                    esdMode);
+                audit.Record(
+                    ActorOf(context),
+                    "access.employee.update",
+                    AuditCategories.Access,
+                    "access_employee",
+                    id,
+                    $"{cardNo} {name} dept={departmentId} group={timeGroupId}");
+                return Results.Ok(ToEmployeeBody(employees.Get(id) ?? current));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/employees/{id:long}", static (long id, AccessEmployeeRepository employees, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!employees.Delete(id))
+            {
+                return Results.NotFound(new { error = "找不到人員" });
+            }
+
+            audit.Record(ActorOf(context), "access.employee.delete", AuditCategories.Access, "access_employee", id);
+            return Results.Ok();
+        });
+
         // 定時切換讀卡模式（§241）：只存與顯示，不下發。SwitchCard 的 CRUD。
         api.MapGet("/access/switch-cards", static (AccessSwitchCardRepository cards) =>
             Results.Ok(cards.List().Select(ToSwitchCardBody)));
@@ -3662,6 +3871,58 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessEmployeeBody ToEmployeeBody(AccessEmployee e)
+        => new(
+            e.Id,
+            e.CardNo,
+            e.Password,
+            e.EmpId,
+            e.Name,
+            e.DepartmentId,
+            e.DepartmentName,
+            e.IssueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            e.EnableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            e.DisableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            e.TimeGroupId,
+            e.TimeGroupName,
+            e.PhotoPath,
+            e.EsdMode,
+            e.CreatedAtUtc is { } created ? SqliteStore.Iso(created) : null,
+            e.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
+
+    /// <summary>空字串＝未設定（合法）；null 也視為未設定；其餘必須是 yyyy-MM-dd。</summary>
+    private static bool TryParseDate(string? text, out DateOnly? date, out string error)
+    {
+        date = null;
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            date = parsed;
+            return true;
+        }
+
+        error = "格式須為 yyyy-MM-dd";
+        return false;
+    }
+
+    /// <summary>PATCH 用：null＝沿用原值、空字串＝清除、其餘必須是 yyyy-MM-dd。</summary>
+    private static bool TryParseDatePatch(string? text, DateOnly? current, out DateOnly? date, out string error)
+    {
+        error = string.Empty;
+        if (text is null)
+        {
+            date = current;
+            return true;
+        }
+
+        return TryParseDate(text, out date, out error);
+    }
 
     private static AccessSwitchCardBody ToSwitchCardBody(AccessSwitchCard c)
         => new(
