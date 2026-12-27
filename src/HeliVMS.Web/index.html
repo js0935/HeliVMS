@@ -739,6 +739,7 @@
         <button type="button" id="subtabbtn-pos" class="subtab" role="tab" data-subtab="pos" aria-selected="false" aria-controls="subpanel-pos"><span data-i18n="nav.pos">POS 對帳</span></button>
         <button type="button" id="subtabbtn-detections" class="subtab" role="tab" data-subtab="detections" aria-selected="false" aria-controls="subpanel-detections"><span data-i18n="nav.detections">偵測紀錄</span></button>
         <button type="button" id="subtabbtn-schedules" class="subtab" role="tab" data-subtab="schedules" aria-selected="false" aria-controls="subpanel-schedules"><span data-i18n="nav.schedules">錄影排程</span></button>
+        <button type="button" id="subtabbtn-redactions" class="subtab" role="tab" data-subtab="redactions" aria-selected="false" aria-controls="subpanel-redactions"><span data-i18n="nav.redactions">遮蔽區域</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1253,6 +1254,73 @@
             <button type="submit" data-i18n="schedules.create">新增排程</button>
             <button type="button" id="schedules-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
             <span id="schedule-msg" class="muted" aria-live="polite"></span>
+          </form>
+        </div>
+        <div id="subpanel-redactions" class="subpanel" data-subpanel="redactions" role="tabpanel" aria-labelledby="subtabbtn-redactions" hidden>
+          <h3 data-i18n="redactions.title">遮蔽區域</h3>
+          <form id="redaction-filter-form" class="row-form">
+            <label class="field"><span data-i18n="redactions.sourceType">類型</span>
+              <select id="redaction-filter-source" aria-label="Source type" data-i18n-attr="aria-label:redactions.sourceType">
+                <option value="" data-i18n="redactions.sourceAll">全部</option>
+                <option value="clip" data-i18n="redactions.kindClip">clip（錄影）</option>
+                <option value="snapshot" data-i18n="redactions.kindSnapshot">snapshot（快照）</option>
+              </select>
+            </label>
+            <label class="field"><span data-i18n="redactions.refId">來源 ID</span>
+              <input id="redaction-filter-ref" type="number" min="1" step="1" aria-label="Ref id" data-i18n-attr="aria-label:redactions.refId" />
+            </label>
+            <label class="field"><span data-i18n="redactions.channel">頻道</span>
+              <input id="redaction-filter-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:redactions.channel" />
+            </label>
+            <label class="field"><span data-i18n="redactions.from">起</span>
+              <input id="redaction-filter-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:redactions.from" />
+            </label>
+            <label class="field"><span data-i18n="redactions.to">迄</span>
+              <input id="redaction-filter-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:redactions.to" />
+            </label>
+            <label class="field"><span data-i18n="redactions.limit">筆數上限（1–500）</span>
+              <input id="redaction-filter-limit" type="number" min="1" max="500" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:redactions.limit" />
+            </label>
+            <button type="submit" data-i18n="redactions.query">查詢遮蔽</button>
+            <button type="button" id="redactions-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="redaction-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <table id="redactions">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="redactions.sourceType">類型</th><th scope="col" data-i18n="redactions.refId">來源 ID</th><th scope="col" data-i18n="redactions.channel">頻道</th><th scope="col" data-i18n="redactions.occurredAt">影像時間</th><th scope="col" data-i18n="redactions.box">區域（x,y,w,h）</th><th scope="col" data-i18n="redactions.filled">實心</th><th scope="col" data-i18n="redactions.createdAt">建立時間</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h4 data-i18n="redactions.createTitle">新增遮蔽區域</h4>
+          <form id="redaction-create-form" class="row-form">
+            <label class="field"><span data-i18n="redactions.sourceType">類型</span>
+              <select id="redaction-source" aria-label="Source type" data-i18n-attr="aria-label:redactions.sourceType">
+                <option value="clip" data-i18n="redactions.kindClip">clip（錄影）</option>
+                <option value="snapshot" data-i18n="redactions.kindSnapshot">snapshot（快照）</option>
+              </select>
+            </label>
+            <label class="field"><span data-i18n="redactions.refId">來源 ID</span>
+              <input id="redaction-ref" type="number" min="1" step="1" aria-label="Ref id" data-i18n-attr="aria-label:redactions.refId" required />
+            </label>
+            <label class="field"><span data-i18n="redactions.channel">頻道</span>
+              <input id="redaction-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:redactions.channel" required />
+            </label>
+            <label class="field"><span data-i18n="redactions.occurredAt">影像時間</span>
+              <input id="redaction-occurred" type="datetime-local" aria-label="Occurred at" data-i18n-attr="aria-label:redactions.occurredAt" required />
+            </label>
+            <label class="field"><span data-i18n="redactions.x">X</span>
+              <input id="redaction-x" type="number" min="0" step="1" value="0" aria-label="X" data-i18n-attr="aria-label:redactions.x" />
+            </label>
+            <label class="field"><span data-i18n="redactions.y">Y</span>
+              <input id="redaction-y" type="number" min="0" step="1" value="0" aria-label="Y" data-i18n-attr="aria-label:redactions.y" />
+            </label>
+            <label class="field"><span data-i18n="redactions.width">寬</span>
+              <input id="redaction-width" type="number" min="1" step="1" aria-label="Width" data-i18n-attr="aria-label:redactions.width" required />
+            </label>
+            <label class="field"><span data-i18n="redactions.height">高</span>
+              <input id="redaction-height" type="number" min="1" step="1" aria-label="Height" data-i18n-attr="aria-label:redactions.height" required />
+            </label>
+            <label><input type="checkbox" id="redaction-filled" /> <span data-i18n="redactions.filled">實心</span></label>
+            <button type="submit" data-i18n="redactions.create">新增遮蔽</button>
+            <span id="redaction-create-msg" class="muted" aria-live="polite"></span>
           </form>
         </div>
       </div>

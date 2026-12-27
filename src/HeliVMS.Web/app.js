@@ -175,6 +175,7 @@ function showTab(name) {
   if (name === 'settings') fire(loadPosEvents());
   if (name === 'settings') fire(loadDetections());
   if (name === 'settings') fire(refreshSchedules());
+  if (name === 'settings') fire(refreshRedactions());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2085,6 +2086,111 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 遮蔽區域查詢（§212）：GET /api/redactions（類型／來源 ID／頻道／起迄／上限 1–500）；列渲染全走 esc()。 */
+async function refreshRedactions(event) {
+  if (event) event.preventDefault();
+  const msg = $('redaction-msg');
+  const params = new URLSearchParams();
+  const source = $('redaction-filter-source').value;
+  if (source) params.set('sourceType', source);
+  const refRaw = $('redaction-filter-ref').value.trim();
+  if (refRaw !== '') params.set('refId', refRaw);
+  const channelRaw = $('redaction-filter-channel').value.trim();
+  if (channelRaw !== '') params.set('channelId', channelRaw);
+  const fromValue = $('redaction-filter-from').value;
+  if (fromValue) params.set('from', new Date(fromValue).toISOString());
+  const toValue = $('redaction-filter-to').value;
+  if (toValue) params.set('to', new Date(toValue).toISOString());
+  const limitRaw = Number($('redaction-filter-limit').value || '200');
+  params.set('limit', String(Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200));
+  const query = params.toString();
+  const resp = await apiRaw(`/api/redactions?${query}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('redactions.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  $('redactions').querySelector('tbody').innerHTML = rows
+    .map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.sourceType)}</td><td>${esc(r.refId)}</td><td>${esc(r.channelId)}</td><td>${esc(formatAuditTime(r.occurredAtUtc))}</td><td>${esc(redactionBoxText(r))}</td><td>${esc(r.filled ? '✓' : '—')}</td><td>${esc(formatAuditTime(r.createdAtUtc))}</td><td><button type="button" data-redaction-del="${esc(r.id)}">${tx('action.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = rows.length
+    ? t('redactions.loaded', { count: rows.length })
+    : t('redactions.empty');
+}
+
+/** 遮蔽區域文字（§212）：x,y,w,h。 */
+function redactionBoxText(r) {
+  return `${Number(r.x ?? 0)},${Number(r.y ?? 0)},${Number(r.width ?? 0)},${Number(r.height ?? 0)}`;
+}
+
+/** 新增遮蔽區域（§212）：類型 clip/snapshot、來源 ID 與頻道正整數、影像時間必填、面積為正。 */
+async function createRedaction(event) {
+  event.preventDefault();
+  const msg = $('redaction-create-msg');
+  const sourceType = $('redaction-source').value;
+  const refId = Number($('redaction-ref').value);
+  const channelId = Number($('redaction-channel').value);
+  const occurredValue = $('redaction-occurred').value;
+  const x = Number($('redaction-x').value || '0');
+  const y = Number($('redaction-y').value || '0');
+  const width = Number($('redaction-width').value);
+  const height = Number($('redaction-height').value);
+  if ((sourceType !== 'clip' && sourceType !== 'snapshot')
+    || !Number.isInteger(refId) || refId < 1
+    || !Number.isInteger(channelId) || channelId < 1
+    || !occurredValue
+    || !Number.isInteger(x) || x < 0 || !Number.isInteger(y) || y < 0
+    || !Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
+    msg.textContent = t('redactions.invalid');
+    return;
+  }
+  const resp = await apiRaw('/api/redactions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sourceType,
+      refId,
+      channelId,
+      occurredAtUtc: new Date(occurredValue).toISOString(),
+      x,
+      y,
+      width,
+      height,
+      filled: $('redaction-filled').checked,
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('redactions.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshRedactions();
+  $('redaction-create-msg').textContent = t('redactions.created');
+}
+
+async function deleteRedaction(id) {
+  const msg = $('redaction-msg');
+  const resp = await apiRaw(`/api/redactions/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('redactions.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshRedactions();
+  $('redaction-msg').textContent = t('redactions.deleted');
+}
+
 /** 排程分鐘 → HH:mm（§211）。 */
 function formatScheduleMinute(minute) {
   const m = Math.max(0, Number(minute ?? 0));
@@ -3583,6 +3689,15 @@ function wire() {
   $('schedule-form').addEventListener('submit', createSchedule);
   $('schedules-refresh').addEventListener('click', () => {
     fire(refreshSchedules());
+  });
+  $('redaction-filter-form').addEventListener('submit', refreshRedactions);
+  $('redactions-refresh').addEventListener('click', () => {
+    fire(refreshRedactions());
+  });
+  $('redaction-create-form').addEventListener('submit', createRedaction);
+  $('redactions').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-redaction-del]');
+    if (del) fire(deleteRedaction(Number(del.dataset.redactionDel)));
   });
   $('schedules').addEventListener('click', (e) => {
     const del = e.target.closest('[data-schedule-del]');
