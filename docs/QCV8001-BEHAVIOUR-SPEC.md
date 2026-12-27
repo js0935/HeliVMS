@@ -6612,3 +6612,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：第一版星期串接用中文頓號 `'、'` 當分隔符，被 `i18n.test.js` 的「模組字串不得含中文」棘輪攔下（`app.js: 、`）；改用 ASCII `', '` 後通過。
 
 測試計數：vitest 27 檔 528 條→**28 檔 531 條**（新增 `app.schedules.test.js`）；.NET 維持 **6,462**（本節純 Web）。
+
+## 212. Web 遮蔽區域管理（redactions，2026-12-27）
+
+### 212.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `GET /api/redactions`（依類型＋來源 ID、或頻道＋時間範圍、或全域時間範圍查詢）、`POST /api/redactions`（類型 clip／snapshot、來源 ID、頻道、影像時間、x／y／寬／高、實心）、`DELETE /api/redactions/{id}`，桌面有遮蔽編輯視窗，Web 主控台沒有入口。
+- 遮蔽區域（實心遮罩或盒狀模糊）是隱私保護的設定面；沿用既有端點、不動後端，改動小、影響明確。
+
+### 212.2 設計
+
+- **HTML（設定頁第 17 個次分頁）**：`subtabbtn-redactions`（`data-subtab="redactions"`、`aria-controls="subpanel-redactions"`、標籤新鍵 `nav.redactions`）＋`subpanel-redactions`：
+  - 篩選表單 `#redaction-filter-form`：類型 `#redaction-filter-source`（全部／clip／snapshot）、來源 ID `#redaction-filter-ref`、頻道 `#redaction-filter-channel`、起迄 `#redaction-filter-from`／`#redaction-filter-to`（`datetime-local`）、上限 `#redaction-filter-limit`（1–500 預設 200）、查詢鈕、立即更新鈕 `#redactions-refresh`、訊息列 `#redaction-msg`。
+  - 表 `#redactions`（ID／類型／來源 ID／頻道／影像時間／區域（x,y,w,h）／實心／建立時間／動作）。
+  - 新增表單 `#redaction-create-form`：類型 `#redaction-source`、來源 ID `#redaction-ref`、頻道 `#redaction-channel`、影像時間 `#redaction-occurred`（`datetime-local`）、`#redaction-x`／`#redaction-y`／`#redaction-width`／`#redaction-height`、實心 `#redaction-filled`、新增鈕、訊息列 `#redaction-create-msg`。
+- **JS（`app.js`）**：
+  - `refreshRedactions(event)`：組參數（有填才帶 `sourceType`／`refId`／`channelId`／`from`／`to`，`limit` 夾 500）；`GET /api/redactions?…`；列以 `esc()`／`tx()` 全部跳脫（區域由 `redactionBoxText(r)` 組）；每列 `data-redaction-del`；訊息「共 N 筆遮蔽區域」／「查無遮蔽區域」／失敗 `redactions.failed`。
+  - `createRedaction(event)`：類型須 clip／snapshot、來源 ID 與頻道正整數、影像時間必填、x／y 非負整數、寬高正整數，否則 `redactions.invalid`；`POST /api/redactions`（影像時間轉 UTC ISO）；成功重讀＋`redactions.created`。
+  - `deleteRedaction(id)`：`DELETE /api/redactions/{id}` → 重讀＋`redactions.deleted`。
+  - 開設定分頁時 `fire(refreshRedactions())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 28 鍵（`nav.redactions`＋`redactions.*`）。
+
+### 212.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有遮蔽區域次分頁、篩選表單（類型／來源 ID／頻道／起迄／上限／立即更新／aria-live）、清單、新增表單（九個欄位含實心勾選與兩處 aria-live） | `app.redactions.test.js`「adds a redactions sub-tab with filter, table and create form」（vitest +1） |
+| 開設定分頁會 `refreshRedactions()`；`GET/POST /api/redactions` 與 `DELETE …/{id}` 呼叫與事件接線；參數組裝（sourceType／refId／channelId／limit 夾 500）；新增驗證與影像時間轉 ISO；列渲染走 `esc()`／`tx()` | `app.redactions.test.js`「wires list, create and delete through the redactions API」（vitest +1） |
+| 28 個新鍵兩語齊備 | `app.redactions.test.js`「ships both locales for the redaction keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `redactions`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`POST /api/redactions` 路徑改字＋類型欄拿掉 `esc()` → `app.redactions.test.js` 1 條紅。
+
+測試計數：vitest 28 檔 531 條→**29 檔 534 條**（新增 `app.redactions.test.js`）；.NET 維持 **6,462**（本節純 Web）。
