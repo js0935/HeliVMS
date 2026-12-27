@@ -6550,3 +6550,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：`GET /api/pos/recon` 路徑改字＋交易號欄拿掉 `esc()` → `app.pos.test.js` 1 條紅。
 
 測試計數：vitest 25 檔 522 條→**26 檔 525 條**（新增 `app.pos.test.js`）；.NET 維持 **6,462**（本節純 Web）。
+
+## 210. Web 偵測紀錄（detections，2026-12-27）
+
+### 210.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `GET /api/detections?channelId=&class=&minConfidence=&from=&to=&limit=`（偵測明細：頻道、類別、信心度、框、時間）與 `GET /api/detections/summary`（同篩選的類別筆數），桌面有 `DetectionWindow`，Web 主控台沒有入口。
+- AI 偵測（人／車／…）的明細與類別統計是事件搜尋之外的驗證與調校依據；沿用既有端點、純唯讀查詢，不動後端與資料庫。
+
+### 210.2 設計
+
+- **HTML（設定頁第 15 個次分頁）**：`subtabbtn-detections`（`data-subtab="detections"`、`aria-controls="subpanel-detections"`、標籤新鍵 `nav.detections`）＋`subpanel-detections`：篩選表單 `#detection-form`（頻道 `#detection-channel` 選填數字、類別 `#detection-class` 全部＋person／car／bus／truck／motorcycle／bicycle／dog／cat、最低信心度 `#detection-min-confidence`、起 `#detection-from`／迄 `#detection-to` `datetime-local`、上限 `#detection-limit` 1–500 預設 200、查詢鈕、訊息列 `#detection-msg`）＋類別統計表 `#detection-summary`（類別／筆數）＋明細表 `#detection-list`（ID／頻道／類別／信心度／框（x,y,w,h）／時間）。
+- **JS（`app.js`）**：
+  - `ensureDetectionWindow()`：起迄空著就填最近 24 小時（本地 `datetime-local` 值）；`detectionBoxText(d)` 把框四值各格式兩位小數。
+  - `loadDetections(event)`：起迄必填且迄晚於起（否則 `detections.needWindow`）；組參數 `from`／`to`（ISO）＋選填 `channelId`／`class`／`minConfidence`＋`limit`（夾 500）；`GET /api/detections?…` 填明細（列全走 `esc()`，信心度兩位小數）、`GET /api/detections/summary?…` 填類別統計；訊息「共 N 筆偵測」／「查無偵測紀錄」／失敗 `detections.failed`。
+  - 開設定分頁時 `fire(loadDetections())`（自動填窗並查一次，保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 22 鍵（`nav.detections`＋`detections.*`）。
+
+### 210.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有偵測次分頁、篩選表單六欄位（含類別下拉與 datetime-local）、類別統計表、明細表與 aria-live 訊息列 | `app.detections.test.js`「adds a detections sub-tab with a filter form, summary and list tables」（vitest +1） |
+| 開設定分頁會 `loadDetections()`；`GET /api/detections` 與 `/api/detections/summary` 呼叫、參數組裝（channelId／class／minConfidence／limit 夾 500）、`ensureDetectionWindow`／`detectionBoxText`、事件接線、缺欄位擋下；列渲染走 `esc()` | `app.detections.test.js`「loads detections and class summary through the existing endpoints」（vitest +1） |
+| 22 個新鍵兩語齊備 | `app.detections.test.js`「ships both locales for the detection keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `detections`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`GET /api/detections/summary` 路徑改字＋類別欄拿掉 `esc()` → `app.detections.test.js` 1 條紅。
+
+測試計數：vitest 26 檔 525 條→**27 檔 528 條**（新增 `app.detections.test.js`）；.NET 維持 **6,462**（本節純 Web）。
