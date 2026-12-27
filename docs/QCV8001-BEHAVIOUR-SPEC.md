@@ -8946,3 +8946,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - §265 基線 7,146 正確；§266 後 7,164 正確；§267 起逐節累計少 4（實為 7,182／7,196／7,209／7,225）。§267–§270 規格內寫的 7,178／7,192／7,205／7,221 一併以本節實測為準（各節測試增量本身無誤）。
 - 已知偶發紅（單獨重跑綠，非新測試問題）：`RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數`（磁碟容量相依）、`MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages`、`NotificationTests.WebhookNotifier_PostsJsonPayload`、`NtpClientTests.QueryAsync_NoReply_TimesOutReturnsNull`、vitest `i18n.test.js` 在 46+ worker 並行下偶發逾時；本次全量回歸一次通過，未出現任何紅。
 - 硬體／現場項目仍跳過。
+
+
+## 272. 回滾前差異確認與快照保留天數（2026-12-28）
+
+### 272.1 做了什麼
+
+- **回滾前差異確認**：
+  - Web：備份區按「回滾」不再直接送 `POST /rollback`，改為 `previewAccessConfigBackupRollback(name)`——先打 `GET /api/access/config-backup/diff?from=current&to=<快照>`，在 `#access-backup-rollback-confirm` 顯示「回滾到 {name} 會：新增 A 列、修改 M 列、刪除 R 列（T 個表有差異）」或「目前設定與 {name} 沒有差異，仍要回滾嗎？」，並產生「確認回滾」鈕（`data-backup-rollback-confirm`）；按下才送 `POST /api/access/config-backup/rollback`，成功後清掉確認區；預覽失敗顯示 `backup.rollbackPreviewFailed`。
+  - 桌面：`OnAccessBackupRollbackClicked` 先 `ConfirmRollbackWithDiff(latest, json)`——用 `AccessConfigBackupDiff` 算目前設定→最新快照差異，以 `MessageBox.Show(this, text, title, MessageBoxButton.YesNo, MessageBoxImage.Question)` 確認；取消則狀態顯示「已取消回滾」且不做預備份與匯入。
+- **快照保留天數（`keep_days`）**：
+  - Storage：`access.config_backup.keep_days`（0–3650，預設 0＝不依天數清除）；`AccessConfigAutoBackupSettings` 新增 `KeepDays`（尾端可選）；`AccessConfigSnapshotStore.Save(json, keepCount, keepDays, nowUtc)` 存檔後若 `keepDays > 0` 先 `PruneExpired`，再依保留份數 `Prune`；新增 `PruneExpired(keepDays, nowUtc)`（以檔案最後寫入時間 UTC 早於 `nowUtc - keepDays` 天為準，回傳刪除份數，`keepDays ≤ 0` 不做）。
+  - Alarms：`AccessConfigAutoBackupMonitor` 把 `settings.KeepDays` 與執行時刻傳入 `Save`，稽核明細加 `keepDays=`。
+  - API：`PUT /api/access/config-backup/auto` 收 `keepDays`（0–3650，不合法 400 且整筆不寫）；`GET /auto` 回應新增 `keepDays`。
+  - Web：自動備份表單新增 `#access-auto-backup-keepdays`（保留天數，0–3650），載入與儲存一併帶；桌面自動備份卡新增 `AccessAutoBackupKeepDaysBox`，存檔前驗證 `IsValidKeepDays`。
+  - i18n：Web 雙語 5 鍵（`backup.rollbackPreview`／`rollbackConfirm`／`rollbackNoDiff`／`rollbackPreviewFailed`、`autoBackup.keepDays`）；桌面三語 5 鍵（`Settings.AccessAutoBackupKeepDays`、`Settings.AccessBackupRollbackConfirm`／`NoDiff`／`Title`／`Cancelled`），並更新 `Settings.AccessAutoBackupInvalid` 訊息補上保留天數範圍。
+
+### 272.2 補的測試（.NET +9、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessConfigRetentionTests.cs`（新 4 條） | 保留天數到期會刪除舊快照、保留天數為零不刪任何快照、存檔時帶保留天數會順手清掉過期快照、保留天數設定解析夾回邊界且範圍為零到三千六百五十 | `PruneExpired`、`Save(keepDays)`、設定夾回邊界 |
+| `tests/HeliVMS.Api.Tests/AccessConfigRetentionApiTests.cs`（新 2 條） | 自動備份設定可設保留天數且不合法值回 400、回滾前預覽差異可取得目前設定與快照的差異 | §272 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessRollbackConfirmContractTests.cs`（新 3 條） | 保留天數與回滾確認控制項及接線齊備、回滾前先跳確認框取消就不會備份或匯入（順序斷言）、三語 5 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.rollbackconfirm.test.js`（新 1 檔 2 條） | 回滾前預覽差異並需按確認鈕、保留天數欄位與雙語 5 鍵齊備 | Web HTML／app.js／i18n |
+
+### 272.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,971 → **1,975**（+4）；`HeliVMS.Api.Tests`：532 → **534**（+2）；`HeliVMS.App.Tests`：1,246 → **1,249**（+3）；其餘專案未動。.NET 總計 7,225 → **7,234**。vitest 51 檔 598 → **52 檔 600**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessConfigSnapshotStore.PruneExpired` 的 `keepDays <= 0` 改壞成 `< 0` → Storage `保留天數為零不刪任何快照` 紅
+  2. API `PUT /auto` 的 `keepDays` 範圍檢查改壞（只擋 < -100）→ Api `自動備份設定可設保留天數且不合法值回400` 紅
+  3. `app.js` 回滾預覽的 diff 查詢把 `from` 改成快照自己 → vitest `app.rollbackconfirm.test.js` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機 DB／檔案與 UI 流程。
