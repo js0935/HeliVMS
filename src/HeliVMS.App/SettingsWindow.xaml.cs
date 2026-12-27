@@ -304,6 +304,7 @@ public partial class SettingsWindow : Window
         _accessPersonDoors = new AccessPersonDoorRepository(store);
         _accessBlockCards = new AccessBlockCardRepository(store);
         _accessReaderInquiry = new AccessReaderInquiryRepository(store);
+        _dbMaint = new DatabaseMaintenanceRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -1557,6 +1558,20 @@ public partial class SettingsWindow : Window
         // 備份與異地
         BackupTitle.Text = Localizer.T("Settings.BackupTitle");
         BackupDesc.Text = Localizer.T("Settings.BackupDesc");
+        DbMaintHeading.Text = Localizer.T("Settings.DbMaintHeading");
+        DbMaintHint.Text = Localizer.T("Settings.DbMaintHint");
+        DbMaintSummaryButton.Content = Localizer.T("Settings.DbMaintSummary");
+        DbMaintBeforeLabel.Text = Localizer.T("Settings.DbMaintBefore");
+        DbMaintClearEventsButton.Content = Localizer.T("Settings.DbMaintClearEvents");
+        DbMaintClearHistoryButton.Content = Localizer.T("Settings.DbMaintClearHistory");
+        DbMaintVacuumButton.Content = Localizer.T("Settings.DbMaintVacuum");
+        DbMaintExportButton.Content = Localizer.T("Settings.DbMaintExport");
+        DbMaintCsvLabel.Text = Localizer.T("Settings.DbMaintCsv");
+        DbMaintDryRunCheck.Content = Localizer.T("Settings.DbMaintDryRun");
+        DbMaintImportButton.Content = Localizer.T("Settings.DbMaintImport");
+        DbMaintLegacyPathLabel.Text = Localizer.T("Settings.DbMaintLegacyPath");
+        DbMaintLegacyDryRunCheck.Content = Localizer.T("Settings.DbMaintDryRun");
+        DbMaintLegacyImportButton.Content = Localizer.T("Settings.DbMaintImportLegacy");
         BackupSectionTitle.Text = Localizer.T("Settings.BackupSectionTitle");
         BackupEnabledBox.Content = Localizer.T("Settings.BackupEnabled");
         BackupEnabledBox.ToolTip = Localizer.T("Settings.BackupEnabledTip");
@@ -2265,6 +2280,130 @@ public partial class SettingsWindow : Window
     /// <summary>程式版本（匯出檔記錄用）。</summary>
     private static string AppVersionText()
         => System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+
+
+    /// <summary>資料庫維護（§247）：把輸入框的「保留自」轉成 UTC；空白＝不指定（全部清除）。</summary>
+    private bool TryDbMaintBeforeUtc(out DateTime? beforeUtc)
+    {
+        beforeUtc = null;
+        var text = DbMaintBeforeBox.Text.Trim();
+        if (text.Length == 0)
+        {
+            return true;
+        }
+
+        if (!DateTime.TryParse(
+                text,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                out var parsed))
+        {
+            DbMaintStatus.Text = Localizer.T("Settings.DbMaintBadTime");
+            return false;
+        }
+
+        beforeUtc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+        return true;
+    }
+
+    private void OnDbMaintSummaryClicked(object sender, RoutedEventArgs e)
+    {
+        var s = _dbMaint.Summary();
+        DbMaintStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.DbMaintSummaryText"),
+            s.DoorEvents,
+            s.AuditEntries,
+            s.DatabaseBytes);
+    }
+
+    private void OnDbMaintClearEventsClicked(object sender, RoutedEventArgs e)
+    {
+        if (!TryDbMaintBeforeUtc(out var before))
+        {
+            return;
+        }
+
+        var deleted = _dbMaint.ClearDoorEvents(before);
+        DbMaintStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DbMaintClearDone"), deleted);
+    }
+
+    private void OnDbMaintClearHistoryClicked(object sender, RoutedEventArgs e)
+    {
+        if (!TryDbMaintBeforeUtc(out var before))
+        {
+            return;
+        }
+
+        var deleted = _dbMaint.ClearAuditLog(before);
+        DbMaintStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DbMaintClearDone"), deleted);
+    }
+
+    private void OnDbMaintVacuumClicked(object sender, RoutedEventArgs e)
+    {
+        var result = _dbMaint.Vacuum();
+        DbMaintStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.DbMaintVacuumDone"),
+            result.BeforeBytes,
+            result.AfterBytes);
+    }
+
+    private void OnDbMaintExportClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = Localizer.T("Settings.DbMaintExport"),
+                FileName = $"door-events-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
+                Filter = "CSV (*.csv)|*.csv",
+            };
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            var csv = _dbMaint.ExportDoorEventsCsv();
+            File.WriteAllText(dialog.FileName, csv, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            DbMaintStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DbMaintExportDone"), dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            DbMaintStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DbMaintFailed"), ex.Message);
+        }
+    }
+
+    private static string DbMaintReportText(DoorEventImportReport report)
+        => string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.DbMaintImportDone"),
+            report.Total,
+            report.Valid,
+            report.Invalid,
+            report.Duplicates,
+            report.Imported);
+
+    private void OnDbMaintImportClicked(object sender, RoutedEventArgs e)
+    {
+        var report = _dbMaint.ImportDoorEventsCsv(DbMaintCsvBox.Text, DbMaintDryRunCheck.IsChecked == true);
+        DbMaintStatus.Text = DbMaintReportText(report)
+            + (report.Errors.Count > 0 ? " " + string.Join(" / ", report.Errors) : string.Empty);
+    }
+
+    private void OnDbMaintLegacyImportClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var report = _dbMaint.ImportLegacyDatabase(DbMaintLegacyPathBox.Text, DbMaintLegacyDryRunCheck.IsChecked == true);
+            DbMaintStatus.Text = DbMaintReportText(report)
+                + (report.Errors.Count > 0 ? " " + string.Join(" / ", report.Errors) : string.Empty);
+        }
+        catch (ArgumentException ex)
+        {
+            DbMaintStatus.Text = ex.Message;
+        }
+    }
 
     private void OnSaveBackupClicked(object sender, RoutedEventArgs e)
     {
@@ -3009,6 +3148,7 @@ public partial class SettingsWindow : Window
     private readonly AccessPersonDoorRepository _accessPersonDoors;
     private readonly AccessBlockCardRepository _accessBlockCards;
     private readonly AccessReaderInquiryRepository _accessReaderInquiry;
+    private readonly DatabaseMaintenanceRepository _dbMaint;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 

@@ -3535,6 +3535,36 @@
                         </ListView>
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="DbMaintHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="DbMaintHint" Text="" Style="{StaticResource Set.Hint}" Margin="0,0,0,14"/>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button x:Name="DbMaintSummaryButton" AutomationProperties.AutomationId="DbMaintSummaryButton" Content="" Click="OnDbMaintSummaryClicked" Style="{StaticResource Set.SecondaryButton}" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="DbMaintStatus" AutomationProperties.AutomationId="DbMaintStatus" Text="" Style="{StaticResource Set.Hint}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,0,0,8">
+                            <TextBlock x:Name="DbMaintBeforeLabel" Text="" Style="{StaticResource Set.RowLabel}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="DbMaintBeforeBox" AutomationProperties.AutomationId="DbMaintBeforeBox" Width="160" Margin="6,0,10,0"/>
+                            <Button x:Name="DbMaintClearEventsButton" AutomationProperties.AutomationId="DbMaintClearEventsButton" Content="" Click="OnDbMaintClearEventsClicked" Style="{StaticResource Set.DangerButton}" Margin="0,0,8,0"/>
+                            <Button x:Name="DbMaintClearHistoryButton" AutomationProperties.AutomationId="DbMaintClearHistoryButton" Content="" Click="OnDbMaintClearHistoryClicked" Style="{StaticResource Set.DangerButton}" Margin="0,0,8,0"/>
+                            <Button x:Name="DbMaintVacuumButton" AutomationProperties.AutomationId="DbMaintVacuumButton" Content="" Click="OnDbMaintVacuumClicked" Style="{StaticResource Set.PrimaryButton}" Margin="0,0,8,0"/>
+                            <Button x:Name="DbMaintExportButton" AutomationProperties.AutomationId="DbMaintExportButton" Content="" Click="OnDbMaintExportClicked" Style="{StaticResource Set.SecondaryButton}"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,0,0,8">
+                            <TextBlock x:Name="DbMaintCsvLabel" Text="" Style="{StaticResource Set.RowLabel}" VerticalAlignment="Top"/>
+                            <TextBox x:Name="DbMaintCsvBox" AutomationProperties.AutomationId="DbMaintCsvBox" Width="420" Height="60" AcceptsReturn="True" TextWrapping="Wrap" Margin="6,0,10,0"/>
+                            <CheckBox x:Name="DbMaintDryRunCheck" AutomationProperties.AutomationId="DbMaintDryRunCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button x:Name="DbMaintImportButton" AutomationProperties.AutomationId="DbMaintImportButton" Content="" Click="OnDbMaintImportClicked" Style="{StaticResource Set.PrimaryButton}"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <TextBlock x:Name="DbMaintLegacyPathLabel" Text="" Style="{StaticResource Set.RowLabel}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="DbMaintLegacyPathBox" AutomationProperties.AutomationId="DbMaintLegacyPathBox" Width="420" Margin="6,0,10,0"/>
+                            <CheckBox x:Name="DbMaintLegacyDryRunCheck" AutomationProperties.AutomationId="DbMaintLegacyDryRunCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button x:Name="DbMaintLegacyImportButton" AutomationProperties.AutomationId="DbMaintLegacyImportButton" Content="" Click="OnDbMaintLegacyImportClicked" Style="{StaticResource Set.PrimaryButton}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- System: Web/API, QCTek CMS compat, NTP, config transfer, about.
