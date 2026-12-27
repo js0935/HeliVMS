@@ -8842,3 +8842,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 匯入前快照改為 null → Api `略過策略匯入會回報略過列並在匯入前自動快照且可回滾` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：實機封包與控制器端操作；本節皆為本機 DB／檔案。
+
+
+## 269. 門禁設定自動備份排程（2026-12-28）
+
+### 269.1 做了什麼
+
+- **設定鍵與規則（Storage）**：新增 `AccessConfigAutoBackupPolicy`——`access.config_backup.auto_enabled`（0／1，預設 0）、`access.config_backup.interval_hours`（1–168，預設 24）、`access.config_backup.daily_time`（UTC 的 `HH:mm`，空＝用間隔）、`access.config_backup.keep_count`（1–100，預設 20）；狀態鍵 `access.config_backup.last_run_utc`／`last_file`（用 `SetWithoutAudit` 寫，不洗設定稽核）。`ReadSettings` 壞值夾回邊界；`TryParseDailyTime`／`NormalizeDailyTime` 支援 `H:mm` 正規化為 `HH:mm`；`IsDue`：每日時間模式看「今天是否已跑過且已過該時刻（UTC）」，否則看「從未跑過或距上次已達間隔小時」。
+- **快照保留份數可調（Storage）**：`AccessConfigSnapshotStore.Save(json, keepCount = null)` 省略＝`MaxSnapshots`（20）；`Prune(keepCount)` 依份數刪最舊。同毫秒存檔改成往後挪毫秒（維持 `access-config-snapshot-YYYYMMDD-HHmmss-fff.json` 白名單格式，避免被 `List()` 略過）。
+- **背景監看（Alarms）**：`AccessConfigAutoBackupMonitor`（`HeliVMS.Alarms`）——`Start()` 每 15 分鐘 `RunIfDue()`；到期時 `AccessConfigBackupRepository.Export()` → 存快照 → 更新狀態鍵 → 寫 `access.config.auto_backup` 稽核（`file=…;manual=0;snapshots=…;keep=…`）；`RunNow()` 手動立即備份（不受開關與到期限制，`manual=1`）。
+- **API**：`GET /api/access/config-backup/auto`（狀態：`enabled`／`intervalHours`／`dailyTime`／`keepCount`／`lastRunUtc`／`lastFile`／`snapshots`）、`PUT /api/access/config-backup/auto`（欄位省略＝不改；`dailyTime` 空字串＝清掉；間隔 1–168、每日時間 `HH:mm`、保留份數 1–100，不合法 400 且不寫入任何欄位）、`POST /api/access/config-backup/auto/run`（立即備份，回 `ran`／`fileName`／`snapshotCount`／`lastRunUtc`）。快照目錄沿用 §268 的 `<db檔名>-snapshots`。
+- **Web**：門禁頁備份區下方新增「自動備份排程」表單（`#access-auto-backup-form`：`#access-auto-backup-enabled`／`-interval`／`-daily`／`-keep`、儲存、`#access-auto-backup-run` 立即備份、`#access-auto-backup-msg` 狀態）；`app.js` 加 `loadAccessAutoBackup`／`saveAccessAutoBackup`／`runAccessAutoBackup`，進入門禁頁與備份後重新載入。
+- **桌面**：設定中心「門禁」頁新增「自動備份排程」卡片（`AccessAutoBackupEnabledCheck`／`IntervalBox`／`DailyBox`／`KeepBox`／`SaveButton`／`RunButton`／`Status`）；`ReloadAccessAutoBackup`、`OnAccessAutoBackupSaveClicked`（驗證後寫設定鍵）、`OnAccessAutoBackupRunClicked`（以 `_accessBackupSnapshots.Directory` 建監看器 `RunNow()`）。`MainWindow` 啟動時建 `AccessConfigAutoBackupMonitor`（目錄 `資料根/backup/snapshots`，與設定中心手動快照同資料夾）並在關窗時 `RunShutdownStep("關閉自動備份門禁設定", …)`。
+- **i18n**：Web 雙語 13 鍵（`autoBackup.*`）；桌面三語 13 鍵（`Settings.AccessAutoBackup*`）。
+
+### 269.2 補的測試（.NET +13、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Alarms.Tests/AccessConfigAutoBackupMonitorTests.cs`（新 6 條） | 未啟用時不備份也不寫稽核與狀態、啟用後到期才備份並寫快照狀態鍵與稽核（含未到間隔不重複、到間隔再跑）、每日時間模式未到時刻不跑今天跑過不重複隔天再跑、保留份數自訂超過上限會刪最舊、立即備份不受開關與到期限制且稽核標記手動、排程規則解析每日時間與到期判斷（含夾回邊界） | 到期判斷、快照寫入、狀態鍵、稽核、保留份數、立即備份 |
+| `tests/HeliVMS.Api.Tests/AccessAutoBackupApiTests.cs`（新 4 條） | 預設狀態為停用且快照數為零、儲存設定後回讀並正規化每日時間且不合法值回 400（含部分更新與清空每日時間）、立即執行會產生快照並更新狀態與列入快照清單、停用時立即執行仍可手動備份 | §269 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessAutoBackupContractTests.cs`（新 3 條） | 自動備份控制項與事件齊備、主視窗啟動自動備份監看並在關窗時釋放、三語 13 鍵各 3 份 | 桌面 XAML／code-behind／MainWindow 接線／三語字串 |
+| `src/HeliVMS.Web/app.autoBackup.test.js`（新 1 檔 2 條） | 自動備份表單與 JS 接線、雙語 13 鍵齊備 | Web HTML／app.js／i18n |
+
+### 269.3 驗證
+
+- `HeliVMS.Alarms.Tests`：603 → **609**（+6）；`HeliVMS.Api.Tests`：524 → **528**（+4）；`HeliVMS.App.Tests`：1,240 → **1,243**（+3）；`HeliVMS.Storage.Tests`：1,966（不變，快照存放區既有測試全過）；其餘專案未動。.NET 總計 7,192 → **7,205**。vitest 49 檔 594 → **50 檔 596**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessConfigAutoBackupPolicy.IsDue` 拿掉「未啟用回 false」→ Alarms `排程規則解析每日時間與到期判斷` 紅
+  2. `AccessConfigSnapshotStore.Prune` 忽略自訂保留份數改回 `MaxSnapshots` → Alarms `保留份數自訂超過上限會刪最舊` 紅
+  3. API `PUT /auto` 跳過每日時間格式檢查 → Api `儲存設定後回讀並正規化每日時間且不合法值回400` 紅
+  - 另兩個初始突變（監看器 `RunIfDue` 的重複啟用檢查、API 寫入前的 `NormalizeDailyTime`）存活，屬等價防禦（前者 `IsDue` 已擋、後者 `ReadSettings` 會再正規化），已改以能區分的突變重驗。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機 DB／檔案與排程器。
