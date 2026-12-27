@@ -6120,3 +6120,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① XAML 的 `Checked` 處理器改名；② 即時插入改 `Add`（插到尾端）並拿掉 `OnClosed` 的退訂 → App 契約 2 條紅。
 
 測試計數：`HeliVMS.App.Tests` 1,176→**1,179**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,456→**6,459**；vitest 維持 **491**。
+
+## 197. 桌面門禁統計圖表（2026-12-27）
+
+### 197.1 事實
+
+- §186 在 Web 用 `/api/access/stats` 的分桶資料畫了比例條與堆疊長條圖；桌面門禁頁仍只有表格與數字（§194 總覽、§190 刷卡記錄、§192 進出報表），沒有圖形統計。
+- WPF 沒有內建圖表控制項，但 `Canvas`＋`Rectangle` 足以畫簡單堆疊長條；`AccessStatsRepository.Query(fromUtc, toUtc, hourly, top)` 與 Web 端點共用同一份分桶（日 `yyyy-MM-dd`、時 `yyyy-MM-dd HH`）。
+
+### 197.2 設計
+
+- **XAML（門禁頁第 11 個子頁）**：按鈕 `AccessSubStatsButton`（`Tag="10"`、`Click="OnAccessSubPageClicked"`）＋面板 `AccessStatsPanel`：分桶下拉 `AccessStatsBucketCombo`（日／時）、查詢鈕 `AccessStatsQueryButton`（`OnAccessQueryAccessStatsClicked`）、總計文字 `AccessStatsLegendText`、畫布 `AccessStatsCanvas`（640×160）、狀態列 `AccessStatsStatusText`。
+- **程式（`SettingsWindow.xaml.cs`）**：
+  - 欄位 `_accessStats = new AccessStatsRepository(store)`；`ShowAccessSubPage` 加 `page == 10`；`ReloadAccessPage` 與查詢鈕呼叫 `ReloadAccessStatsPage()`。
+  - `ReloadAccessStatsPage()`：分桶＝下拉 index 1 → 時桶，否則日桶；日桶區間＝本地今天 −13 天 00:00 至明天 00:00（轉 UTC），時桶＝`now - 24h` 至 `now + 1h`；`_accessStats.Query(fromUtc, toUtc, hourly, top: 0)`；總計文字「共 N 筆（放行 G／拒絕 D）」／「尚無統計資料」；`DrawAccessStatsBars(stats.Buckets)`；狀態列「已更新統計（N 個分桶）」；例外清空畫布並顯示「統計失敗：…」。
+  - `DrawAccessStatsBars(buckets)`：清空 `Children`、只取最近 24 桶、最大桶＝柱高基準（`canvasHeight - topPad`）；每桶畫兩段 `Rectangle`（綠＝放行在下、紅＝拒絕在上，`Canvas.SetLeft/SetTop`），柱寬＝`min(20, max(4, slot - 2))`，`ToolTip` 帶分桶鍵與總數。
+- **三語**：`I18n.cs` 新增 10 鍵（`Settings.AccessSubStats`、`AccessStatsHeading`、`BucketLabel`、`BucketDay`、`BucketHour`、`Query`、`Legend`、`Empty`、`Loaded`、`Failed`）。
+
+### 197.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 第 11 個子頁按鈕（Tag 10）與面板、分桶下拉、查詢鈕、畫布、總計／狀態文字都在；`ShowAccessSubPage` 有 `page == 10`；`ReloadAccessPage`／查詢鈕呼叫 `ReloadAccessStatsPage` | `AccessDesktopStatsContractTests.門禁頁有統計子頁與查詢接線`（App +1） |
+| 查詢走 `_accessStats.Query(fromUtc, toUtc, hourly, top: 0)`，日桶 −13 天／時桶 −24 小時，總計／空／載入／失敗四種文字，呼叫 `DrawAccessStatsBars`；繪圖清空畫布、只取最近 24 桶、`new Rectangle`、`Canvas.SetLeft/SetTop`、柱高與放行拒絕比例依 total/max 與 denied/total；`ApplyI18n` 設新字串 | `AccessDesktopStatsContractTests.統計用既有倉儲分桶並自繪堆疊長條`（App +1） |
+| 10 個新字串三語齊備 | `AccessDesktopStatsContractTests.統計子頁字串三語齊備`（App +1） |
+| 既有「門禁頁子頁數」契約更新為 11 個子頁（按鈕、面板、`page == 0..10` 皆涵蓋） | `AccessSettingsContractTests.門禁頁十一個子頁都有面板與切頁按鈕且切頁涵蓋全部`（既有測試同步更新） |
+
+突變驗證（皆已還原）：① 子頁按鈕 `Tag="10"` 改 `Tag="9"`、日桶範圍改 −30 天、繪圖不再限 24 桶 → App 契約 2 條紅。
+
+測試計數：`HeliVMS.App.Tests` 1,179→**1,182**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,459→**6,462**；vitest 維持 **491**。
