@@ -162,6 +162,7 @@ function showTab(name) {
   }
   // 設定值不隨輪詢重載：每 12 秒覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
   if (name === 'settings') fire(loadSettings());
+  if (name === 'settings') fire(refreshAccounts());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2069,6 +2070,110 @@ function toLocalInputValue(date) {
 }
 
 /** 寫回設定。範圍驗證在伺服器端（各欄上限不同），錯誤訊息照後端回傳顯示。 */
+let accounts = [];
+let accountId = null;
+
+/** 帳號管理（§199）：GET /api/accounts（admin 才能寫入；viewer 讀清單仍可看）。 */
+async function refreshAccounts() {
+  const msg = $('accounts-msg');
+  const resp = await apiRaw('/api/accounts').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('accounts.failed', { reason: await failureText(resp) });
+    return;
+  }
+  accounts = await resp.json();
+  $('accounts').querySelector('tbody').innerHTML = accounts
+    .map((a) => `<tr><td>${esc(a.id)}</td><td>${esc(a.username)}</td><td>${esc(a.displayName || '—')}</td><td>${esc(a.role)}</td><td>${esc(a.enabled ? '✓' : '—')}</td><td>${esc(a.locked ? '✓' : '—')}</td><td><button type="button" data-account-edit="${esc(a.id)}">${tx('accounts.edit')}</button> <button type="button" data-account-del="${esc(a.id)}">${tx('action.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('accounts.loaded', { count: accounts.length });
+}
+
+function selectAccount(id) {
+  const account = accounts.find((a) => a.id === id);
+  if (!account) return;
+  accountId = id;
+  $('account-edit-current').textContent = account.username;
+  $('account-edit-role').value = account.role;
+  $('account-edit-display').value = account.displayName ?? '';
+  $('account-edit-enabled').checked = !!account.enabled;
+  $('account-edit-msg').textContent = '';
+}
+
+async function addAccount(event) {
+  event.preventDefault();
+  const msg = $('accounts-msg');
+  const username = $('account-username').value.trim();
+  const password = $('account-password').value;
+  const displayName = $('account-display').value.trim();
+  const role = $('account-role').value;
+  const resp = await apiRaw('/api/accounts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password, displayName: displayName || null, role }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('accounts.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('account-username').value = '';
+  $('account-password').value = '';
+  $('account-display').value = '';
+  await refreshAccounts();
+  $('accounts-msg').textContent = t('accounts.added');
+}
+
+async function saveAccount(event) {
+  event.preventDefault();
+  const msg = $('account-edit-msg');
+  if (accountId === null) {
+    msg.textContent = t('accounts.needSelect');
+    return;
+  }
+  const resp = await apiRaw(`/api/accounts/${encodeURIComponent(accountId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      role: $('account-edit-role').value,
+      enabled: $('account-edit-enabled').checked,
+      displayName: $('account-edit-display').value.trim(),
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('accounts.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccounts();
+  $('account-edit-msg').textContent = t('accounts.saved');
+}
+
+async function deleteAccount(id) {
+  const msg = $('accounts-msg');
+  const resp = await apiRaw(`/api/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('accounts.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (accountId === id) accountId = null;
+  await refreshAccounts();
+  $('accounts-msg').textContent = t('accounts.deleted');
+}
+
 async function saveSettings(event) {
   event.preventDefault();
   const msg = $('settings-msg');
@@ -2221,6 +2326,17 @@ function wire() {
   });
 
   $('settings-form').addEventListener('submit', saveSettings);
+  $('account-form').addEventListener('submit', addAccount);
+  $('accounts-refresh').addEventListener('click', () => {
+    fire(refreshAccounts());
+  });
+  $('accounts').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-account-del]');
+    if (del) fire(deleteAccount(Number(del.dataset.accountDel)));
+    const edit = e.target.closest('[data-account-edit]');
+    if (edit) selectAccount(Number(edit.dataset.accountEdit));
+  });
+  $('account-edit-form').addEventListener('submit', saveAccount);
 
   $('access-card-form').addEventListener('submit', addAccessCard);
   $('access-overview-refresh').addEventListener('click', () => {

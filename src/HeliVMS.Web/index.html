@@ -726,6 +726,7 @@
         <button type="button" id="subtabbtn-general" class="subtab active" role="tab" data-subtab="general" aria-selected="true" aria-controls="subpanel-general"><span data-i18n="sub.general">一般</span></button>
         <button type="button" id="subtabbtn-info" class="subtab" role="tab" data-subtab="info" aria-selected="false" aria-controls="subpanel-info"><span data-i18n="nav.info">裝置資訊</span></button>
         <button type="button" id="subtabbtn-io" class="subtab" role="tab" data-subtab="io" aria-selected="false" aria-controls="subpanel-io"><span data-i18n="nav.io">IO 接點</span></button>
+        <button type="button" id="subtabbtn-accounts" class="subtab" role="tab" data-subtab="accounts" aria-selected="false" aria-controls="subpanel-accounts"><span data-i18n="nav.accounts">帳號</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -790,6 +791,48 @@
             <thead><tr><th scope="col" data-i18n="col.token">權杖</th><th scope="col" data-i18n="col.name">名稱</th><th scope="col" data-i18n="col.label">標籤</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <div id="subpanel-accounts" class="subpanel" data-subpanel="accounts" role="tabpanel" aria-labelledby="subtabbtn-accounts" hidden>
+          <h3 data-i18n="accounts.title">帳號管理</h3>
+          <table id="accounts">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="accounts.username">帳號</th><th scope="col" data-i18n="accounts.displayName">顯示名稱</th><th scope="col" data-i18n="accounts.role">角色</th><th scope="col" data-i18n="accounts.enabled">啟用</th><th scope="col" data-i18n="accounts.locked">鎖定</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <form id="account-form" class="row-form">
+            <label class="field"><span data-i18n="accounts.username">帳號</span>
+              <input id="account-username" aria-label="Username" data-i18n-attr="aria-label:accounts.username" required />
+            </label>
+            <label class="field"><span data-i18n="accounts.password">密碼</span>
+              <input id="account-password" type="password" aria-label="Password" data-i18n-attr="aria-label:accounts.password" required />
+            </label>
+            <label class="field"><span data-i18n="accounts.displayName">顯示名稱</span>
+              <input id="account-display" aria-label="Display name" data-i18n-attr="aria-label:accounts.displayName" />
+            </label>
+            <label class="field"><span data-i18n="accounts.role">角色</span>
+              <select id="account-role" aria-label="Role" data-i18n-attr="aria-label:accounts.role">
+                <option value="viewer" data-i18n="accounts.roleViewer">viewer（觀看）</option>
+                <option value="admin" data-i18n="accounts.roleAdmin">admin（管理）</option>
+              </select>
+            </label>
+            <button type="submit" data-i18n="accounts.add">新增帳號</button>
+            <button type="button" id="accounts-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="accounts-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <form id="account-edit-form" class="row-form">
+            <span id="account-edit-current" class="muted"></span>
+            <label class="field"><span data-i18n="accounts.role">角色</span>
+              <select id="account-edit-role" aria-label="Role" data-i18n-attr="aria-label:accounts.role">
+                <option value="viewer" data-i18n="accounts.roleViewer">viewer（觀看）</option>
+                <option value="admin" data-i18n="accounts.roleAdmin">admin（管理）</option>
+              </select>
+            </label>
+            <label class="field"><span data-i18n="accounts.displayName">顯示名稱</span>
+              <input id="account-edit-display" aria-label="Display name" data-i18n-attr="aria-label:accounts.displayName" />
+            </label>
+            <label><input type="checkbox" id="account-edit-enabled" /> <span data-i18n="accounts.enabled">啟用</span></label>
+            <button type="submit" data-i18n="accounts.save">儲存帳號</button>
+            <span id="account-edit-msg" class="muted" aria-live="polite"></span>
+          </form>
         </div>
       </div>
     </section>
