@@ -433,6 +433,110 @@
         <button type="submit" data-i18n="access.saveDoorSettings">儲存設定</button>
       </form>
 
+      <h3 data-i18n="readerParams.title">讀卡機參數（Pongee Door 控制器屬性）</h3>
+      <p class="muted" data-i18n="readerParams.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
+      <form id="access-reader-params-form" class="row-form">
+        <label class="field"><span data-i18n="readerParams.openSecCode">開門秒數碼（0＝關閉、1–98＝半秒、99＝持續）</span>
+          <input id="reader-open-sec-code" type="number" min="0" max="99" step="1" aria-label="開門秒數碼（0＝關閉、1–98＝半秒、99＝持續）" data-i18n-attr="aria-label:readerParams.openSecCode" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.repeatCard">重複卡號比對秒數（0–99）</span>
+          <input id="reader-repeat-card" type="number" min="0" max="99" step="1" aria-label="重複卡號比對秒數（0–99）" data-i18n-attr="aria-label:readerParams.repeatCard" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.trialError">嘗試錯誤次數（0–99）</span>
+          <input id="reader-trial-error" type="number" min="0" max="99" step="1" aria-label="嘗試錯誤次數（0–99）" data-i18n-attr="aria-label:readerParams.trialError" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.antiCollision">防碰撞卡片數（≤80）</span>
+          <input id="reader-anti-collision" type="number" min="0" max="80" step="1" aria-label="防碰撞卡片數（≤80）" data-i18n-attr="aria-label:readerParams.antiCollision" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.watchSeconds">開門監視時間（秒）</span>
+          <input id="reader-watch-seconds" type="number" min="0" max="9999" step="1" aria-label="開門監視時間（秒）" data-i18n-attr="aria-label:readerParams.watchSeconds" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.cardDigits">卡號位碼（1–16）</span>
+          <input id="reader-card-digits" type="number" min="1" max="16" step="1" aria-label="卡號位碼（1–16）" data-i18n-attr="aria-label:readerParams.cardDigits" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.channel">頻道（0–255）</span>
+          <input id="reader-channel" type="number" min="0" max="255" step="1" aria-label="頻道（0–255）" data-i18n-attr="aria-label:readerParams.channel" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.uploadTimeout">傳輸時間（毫秒）</span>
+          <input id="reader-upload-timeout" type="number" min="0" max="60000" step="1" aria-label="傳輸時間（毫秒）" data-i18n-attr="aria-label:readerParams.uploadTimeout" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.revTimeout">接收傳輸時間（毫秒）</span>
+          <input id="reader-rev-timeout" type="number" min="0" max="60000" step="1" aria-label="接收傳輸時間（毫秒）" data-i18n-attr="aria-label:readerParams.revTimeout" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.autoClearHours">自動清除（小時）</span>
+          <input id="reader-auto-clear-hours" type="number" min="0" max="999" step="1" aria-label="自動清除（小時）" data-i18n-attr="aria-label:readerParams.autoClearHours" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.cardFormat">卡號格式</span>
+          <input id="reader-card-format" aria-label="卡號格式" data-i18n-attr="aria-label:readerParams.cardFormat" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.cardSwitchTz">自動切換讀卡模式時區（cardtZ）</span>
+          <input id="reader-card-switch-tz" aria-label="自動切換讀卡模式時區（cardtZ）" data-i18n-attr="aria-label:readerParams.cardSwitchTz" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.ipPhone">IP 話機</span>
+          <input id="reader-ip-phone" aria-label="IP 話機" data-i18n-attr="aria-label:readerParams.ipPhone" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.ipAddress">IP 位址</span>
+          <input id="reader-ip-address" aria-label="IP 位址" data-i18n-attr="aria-label:readerParams.ipAddress" />
+        </label>
+        <label class="field"><span data-i18n="readerParams.opCard">讀卡開門方式</span>
+          <select id="reader-op-card" aria-label="讀卡開門方式" data-i18n-attr="aria-label:readerParams.opCard">
+            <option value="card_only" data-i18n="readerParams.opt.opCard.card_only">僅讀卡</option>
+            <option value="card_password" data-i18n="readerParams.opt.opCard.card_password">讀卡加密碼</option>
+            <option value="card_or_pin" data-i18n="readerParams.opt.opCard.card_or_pin">讀卡或個人密碼</option>
+            <option value="pin_only" data-i18n="readerParams.opt.opCard.pin_only">純按密碼</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="readerParams.polling">比對模式</span>
+          <select id="reader-polling" aria-label="比對模式" data-i18n-attr="aria-label:readerParams.polling">
+            <option value="0" data-i18n="readerParams.opt.polling.0">電腦比對</option>
+            <option value="1" data-i18n="readerParams.opt.polling.1">卡機比對</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="readerParams.connectMode">連線模式</span>
+          <select id="reader-connect-mode" aria-label="連線模式" data-i18n-attr="aria-label:readerParams.connectMode">
+            <option value="online" data-i18n="readerParams.opt.connectMode.online">即時連線</option>
+            <option value="offline" data-i18n="readerParams.opt.connectMode.offline">離線模式</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="readerParams.readerType">卡機機型</span>
+          <select id="reader-reader-type" aria-label="卡機機型" data-i18n-attr="aria-label:readerParams.readerType">
+            <option value="3750">3750</option>
+            <option value="3760">3760</option>
+            <option value="6730">6730</option>
+            <option value="6750">6750</option>
+            <option value="2750">2750</option>
+            <option value="PG2750">PG2750</option>
+            <option value="PR3762">PR3762</option>
+            <option value="6750V">6750V</option>
+            <option value="1074">1074</option>
+            <option value="370/377">370/377</option>
+            <option value="3790">3790</option>
+            <option value="PP6750VX">PP6750VX</option>
+            <option value="PP56">PP56</option>
+            <option value="3760v">3760v</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="reader-watch" /> <span data-i18n="readerParams.watch">開門監視</span></label>
+        <label><input type="checkbox" id="reader-safety" /> <span data-i18n="readerParams.safety">啟動防盜</span></label>
+        <label><input type="checkbox" id="reader-support24g" /> <span data-i18n="readerParams.support24g">開啟 2.4G 接收模組</span></label>
+        <label><input type="checkbox" id="reader-person-mode" /> <span data-i18n="readerParams.personMode">啟動個人模式</span></label>
+        <label><input type="checkbox" id="reader-duress-person" /> <span data-i18n="readerParams.duressPerson">防脅迫（個人密碼）</span></label>
+        <label><input type="checkbox" id="reader-duress-door" /> <span data-i18n="readerParams.duressDoor">防脅迫（門密碼）</span></label>
+        <label><input type="checkbox" id="reader-no-auto-clear" /> <span data-i18n="readerParams.noAutoClear">讀卡滿筆數不自動清除（8700）</span></label>
+        <label><input type="checkbox" id="reader-error-save" /> <span data-i18n="readerParams.errorSave">錯誤記錄儲存（ErrorSave）</span></label>
+        <label><input type="checkbox" id="reader-auto-time-signal" /> <span data-i18n="readerParams.autoTimeSignal">啟動自動報時</span></label>
+        <label><input type="checkbox" id="reader-save-push-button" /> <span data-i18n="readerParams.savePushButton">開門按鈕記錄儲存</span></label>
+        <label><input type="checkbox" id="reader-show-name" /> <span data-i18n="readerParams.showName">啟動人員姓名顯示</span></label>
+        <label><input type="checkbox" id="reader-multi-controller" /> <span data-i18n="readerParams.multiController">RS-422 多卡機連接模式</span></label>
+        <label><input type="checkbox" id="reader-keypad-lock" /> <span data-i18n="readerParams.keypadLock">鍵盤鎖定</span></label>
+        <label><input type="checkbox" id="reader-custom-message" /> <span data-i18n="readerParams.customMessage">自訂訊息</span></label>
+        <label><input type="checkbox" id="reader-anti-passback-clear" /> <span data-i18n="readerParams.antiPassbackClear">反折返清除</span></label>
+        <label><input type="checkbox" id="reader-lcd-show-emp-id" /> <span data-i18n="readerParams.lcdShowEmpId">LCD 顯示員工代號</span></label>
+        <label><input type="checkbox" id="reader-advanced-time-signal" /> <span data-i18n="readerParams.advancedTimeSignal">啟動報時</span></label>
+        <button type="submit" data-i18n="readerParams.save">儲存讀卡機參數</button>
+        <span id="reader-params-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 

@@ -3970,6 +3970,7 @@ function wire() {
     if (btn) selectAccessDoor(Number(btn.dataset.accessDoorEdit));
   });
   $('access-door-form').addEventListener('submit', saveAccessDoorSettings);
+  $('access-reader-params-form').addEventListener('submit', saveReaderParams);
   $('access-device-form').addEventListener('submit', addAccessDevice);
   $('access-devices').addEventListener('click', (e) => {
     const del = e.target.closest('[data-access-device-del]');
@@ -5106,6 +5107,122 @@ async function deleteAccessDoor(id) {
 let accessDoors = [];
 let accessDoorId = null;
 
+/** 讀卡機參數（§238）：只存與顯示、不下發。欄位清單集中一份，載入與儲存都照它跑。 */
+const READER_PARAM_NUMBERS = [
+  ['reader-open-sec-code', 'openSecCode'],
+  ['reader-repeat-card', 'repeatCardTime'],
+  ['reader-trial-error', 'trialError'],
+  ['reader-anti-collision', 'antiCollision'],
+  ['reader-watch-seconds', 'watchSeconds'],
+  ['reader-card-digits', 'cardDigits'],
+  ['reader-channel', 'channel'],
+  ['reader-upload-timeout', 'uploadTimeoutMs'],
+  ['reader-rev-timeout', 'revTimeoutMs'],
+  ['reader-auto-clear-hours', 'autoClearHours'],
+];
+
+const READER_PARAM_TEXTS = [
+  ['reader-card-format', 'cardFormat'],
+  ['reader-card-switch-tz', 'cardSwitchTimezone'],
+  ['reader-ip-phone', 'ipPhone'],
+  ['reader-ip-address', 'ipAddress'],
+];
+
+const READER_PARAM_CHECKS = [
+  ['reader-watch', 'watch'],
+  ['reader-safety', 'safety'],
+  ['reader-support24g', 'support24G'],
+  ['reader-person-mode', 'personMode'],
+  ['reader-duress-person', 'duressPerson'],
+  ['reader-duress-door', 'duressDoor'],
+  ['reader-no-auto-clear', 'noAutoClear8700'],
+  ['reader-error-save', 'errorSave'],
+  ['reader-auto-time-signal', 'autoTimeSignal'],
+  ['reader-save-push-button', 'savePushButton'],
+  ['reader-show-name', 'showName'],
+  ['reader-multi-controller', 'multiController'],
+  ['reader-keypad-lock', 'keypadLock'],
+  ['reader-custom-message', 'customMessage'],
+  ['reader-anti-passback-clear', 'antiPassbackClear'],
+  ['reader-lcd-show-emp-id', 'lcdShowEmpId'],
+  ['reader-advanced-time-signal', 'advancedTimeSignal'],
+];
+
+const READER_PARAM_SELECTS = [
+  ['reader-op-card', 'opCard'],
+  ['reader-polling', 'polling'],
+  ['reader-connect-mode', 'connectMode'],
+  ['reader-reader-type', 'readerType'],
+];
+
+function readerOpenSecText(p) {
+  if (p.openSecCode === 0) return t('readerParams.openSecOff');
+  if (p.openSecCode >= 99) return t('readerParams.openSecContinuous');
+  return t('readerParams.openSecText', { seconds: p.openSeconds ?? p.openSecCode / 2 });
+}
+
+async function loadReaderParams() {
+  const msg = $('reader-params-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('readerParams.needDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/params`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('readerParams.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const p = await resp.json().catch(() => null);
+  if (!p) return;
+  for (const [id, field] of READER_PARAM_NUMBERS) $(id).value = String(p[field] ?? 0);
+  for (const [id, field] of READER_PARAM_TEXTS) $(id).value = p[field] ?? '';
+  for (const [id, field] of READER_PARAM_CHECKS) $(id).checked = Number(p[field] ?? 0) !== 0;
+  for (const [id, field] of READER_PARAM_SELECTS) {
+    const value = p[field] === null || p[field] === undefined ? '' : String(p[field]);
+    $(id).value = value;
+  }
+  msg.textContent = readerOpenSecText(p);
+}
+
+async function saveReaderParams(event) {
+  event.preventDefault();
+  const msg = $('reader-params-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('readerParams.needDoor');
+    return;
+  }
+  const body = {};
+  for (const [id, field] of READER_PARAM_NUMBERS) body[field] = Number($(id).value || 0);
+  for (const [id, field] of READER_PARAM_TEXTS) body[field] = $(id).value;
+  for (const [id, field] of READER_PARAM_CHECKS) body[field] = $(id).checked ? 1 : 0;
+  for (const [id, field] of READER_PARAM_SELECTS) body[field] = $(id).value;
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/params`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('readerParams.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const saved = await resp.json().catch(() => null);
+  if (saved) {
+    for (const [id, field] of READER_PARAM_NUMBERS) $(id).value = String(saved[field] ?? 0);
+    for (const [id, field] of READER_PARAM_CHECKS) $(id).checked = Number(saved[field] ?? 0) !== 0;
+    msg.textContent = t('readerParams.savedDetail', { detail: readerOpenSecText(saved) });
+  } else {
+    msg.textContent = t('readerParams.saved');
+  }
+}
+
+
 function accessGroupName(id) {
   const group = accessGroups.find((g) => g.id === id);
   return group ? group.name : `#${id}`;
@@ -5244,6 +5361,7 @@ function selectAccessDoor(id) {
   $('access-door-compare-validity').checked = !!door.compareValidity;
   fillAccessDoorSelects();
   fire(loadAccessDoorSchedule(door.id));
+  fire(loadReaderParams());
   $('access-door-current').textContent = `${door.name} (#${door.id})`;
   $('access-door-msg').textContent = door.name;
 }
