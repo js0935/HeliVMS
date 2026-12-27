@@ -7720,3 +7720,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `HeliVMS.Storage.Tests`：1,735 → **1,751**（+16）；`HeliVMS.Api.Tests`：438 → **439**（+1；`RecordingCapacityApiTests` 一條在本機全量跑時偶發紅、單獨跑綠，屬既有磁碟容量相依，非本節造成）；`HeliVMS.App.Tests`：1,189 → **1,192**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,658 → **6,678**。
 - vitest：33 檔 546 → **34 檔 549**（+3）。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+
+
+## 239. 門禁（Pongee）序列埠支援：RS-232／RS-422／RS-485／COM（2026-12-27）
+
+### 239.1 事實與範圍
+
+- SDK §8（`ACCESS_CONTROL.md`）確認：COM 設定 `N,8,1`；鮑率由卡機 `F4=990x` 決定（0＝9600、1＝4800 出廠預設、2＝2400、3＝19200）；位址 `F4=88aa`（00–99）；介面 RS-232／RS-422／RS-485（JP2 jumper）；RS-422 多卡機（PCP832-X）要先開通道 `<06>A0n<CR>`（A00–A15）。
+- 本節把門禁控制器從「只有 TCP（PC-T100）」擴充成可選序列埠，並在資料層／API／Web／桌面都能設定與驗證。**RS-422 站號→通道號的對應（`station_address / 16`）與實際 COM／RS-422／RS-485 行為待實機驗證**（無硬體以假埠測）。
+
+### 239.2 設計
+
+- **DB（SqliteStore v74 → v75）**：`access_devices` 追加 8 欄——`transport`（`tcp`／`serial`，預設 `tcp`）、`serial_port`（可空）、`baud_rate`（預設 4800）、`data_bits`（預設 8）、`parity`（預設 `N`）、`stop_bits`（預設 1）、`interface_mode`（`rs232`／`rs422`／`rs485`，預設 `rs232`）、`station_address`（0–99，預設 0）；`EnsureAdditiveColumns` 補欄（既有庫安全）＋基礎 `CREATE TABLE` 同步（重建舊庫時也帶欄）。TCP 預設行為不變。
+- **Storage**：`AccessDevice` record 尾端加 8 個可選參數（既有建構子呼叫不動）；`AccessDeviceRepository` 常數（`TransportTcp`／`TransportSerial`／`InterfaceRs232`／`InterfaceRs422`／`InterfaceRs485`、`DefaultBaudRate`＝4800、`AllowedBaudRates`、`AllowedInterfaceModes`、`AllowedTransports`）＋`Add`／`Update` 尾端可選參數＋驗證：埠名 `COM1`–`COM256`、鮑率白名單（2400／4800／9600／19200／38400／57600／115200）、資料位元 7／8、同位 N／E／O、停止位 1／2、介面白名單、站號 0–99、`serial` 模式必須給合法埠名（`host` 空時以埠名補上，欄位 NOT NULL）；字串大小寫正規化。
+- **Devices**：`PongeeSerialSettings`（record＋`Validate()`、`Rs422Channel = clamp(StationAddress / 16, 0, 15)`）、`IPongeeSerialPort`（最小埠抽象：`Open`／`DiscardInput`／`Write`／非阻塞 `Read`／`SetDirection`／`Dispose`）、`Win32SerialPort`（Win32 `CreateFile`／`SetCommState`／`SetCommTimeouts`／`PurgeComm`／`ReadFile`／`WriteFile`，不走 `System.IO.Ports` 套件；`DirectionHook` 供 RS-485 外部方向腳）、`PongeeSerialTransport : IPongeeTransport`（一問一答、逾時、分次讀迴圈、送前清緩衝、任何例外關埠下一輪重開；RS-485 送前切發送、送後切回接收；RS-422 開埠後先開通道 `<06>A0n<CR>` 等 CR 才算成功、通道沒開不送命令；非 Windows 預設工廠丟 `PlatformNotSupportedException`）。
+- **Alarms**：`PongeeAccessHost` 建構子尾端加 `serialTransportFactory`（null 用真的 `PongeeSerialTransport`），`CreateTransport`／`CreateTransportFromEndpoint` 依 `device.Transport` 分流（`serial` 走序列埠、其餘走原 TCP 工廠）；`PongeeDoorCommandService` 建構子尾端加 `deviceTransportFactory`（null 退回原 TCP 工廠）與 `PongeeDeviceEndpoint` 尾端加 8 個序列參數。
+- **API**：`AccessDeviceBody`／`AccessDeviceRequest`／`AccessDeviceUpdateRequest` 加 8 欄（尾端可選）；GET 帶回全部、POST 收下並驗證（不合法 400）、PATCH 未給沿用原值（空字串埠名視為未給）、稽核字串加 `transport=… serial=… iface=… station=…`。
+- **Web**：`#access-device-form` 與 `#access-device-edit-form` 各加「連線方式（TCP／序列埠）」與序列參數區（編輯表單另有資料位元／同位／停止位）；列表序列埠控制器顯示「埠名 · 介面」與鮑率（TCP 仍是 IP／埠）；選取控制器回填序列欄位；新增／編輯送出序列欄位；i18n 兩語 +13 鍵（`access.transport*`／`access.serialPort`／`access.baudRate`／`access.dataBits`／`access.parity`／`access.stopBits`／`access.interfaceMode`／`access.ifaceRs*`／`access.stationAddress`）。
+- **桌面**：`SettingsWindow` 門禁控制器表單加連線方式 ComboBox 與序列埠／鮑率／介面／站號控制項，新增時送進 `AccessDeviceRepository.Add`、列表顯示序列埠摘要；三語 `I18n` +5 鍵（`Settings.AccessDevice*Label`）。
+- **測試基建**：`i18n.test.js` 的 `stringLiterals()` 把 `code(source)` 提到迴圈外（原本每個字面值都重算整份檔案，O(n²)，逼近 5 秒逾時）。
+
+### 239.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 預設 TCP 欄位不變；序列欄位存讀一致；TCP↔序列可互改；埠名／鮑率／介面／站號／資料格式不合法全擋；大小寫正規化 | `AccessDeviceSerialParamsTests`（Storage，12 條） |
+| Schema v75 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests` |
+| RS-232 送收、分次讀、逾時後關埠重開、RS-485 方向切換、RS-422 開通道（通道號由站號推得、只開一次、無回應逾時且不送命令）、參數驗證、通道號分組、送前清緩衝 | `PongeeSerialTransportTests`（Devices，14 條，假埠無硬體） |
+| API 新增序列控制器讀得回全欄、預設仍 TCP、四組不合法參數回 400、PATCH 改序列保留未給欄位且不合法不改動資料 | `AccessDeviceSerialApiTests`（Api，7 條） |
+| Web 兩張表單控制項齊備、送出序列欄位、列表顯示序列摘要、兩語鍵齊 | `app.deviceserial.test.js`（3 條） |
+| 桌面控制項齊備、新增走倉儲帶序列參數、列表顯示序列摘要、三語鍵各 3 份 | `DeviceSerialContractTests`（App，3 條） |
+
+### 239.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,751 → **1,763**（+12）；`HeliVMS.Devices.Tests`：359 → **373**（+14）；`HeliVMS.Api.Tests`：439 → **446**（+7）；`HeliVMS.App.Tests`：1,192 → **1,195**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,678 → **6,714**。
+- vitest：34 檔 549 → **35 檔 552**（+3）。
+- 突變驗證：COM 埠名上界（`COM257`）改寬 → `AccessDeviceSerialParamsTests` 紅；RS-422 開通道位元組 `A`→`B` → `PongeeSerialTransportTests` 紅；API POST 不傳 `SerialPort` → `AccessDeviceSerialApiTests` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.Devices`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：實機 COM 埠、RS-422（PCP832-X）與 RS-485 方向腳行為；`Rs422Channel = StationAddress / 16` 的對應待實機確認。
