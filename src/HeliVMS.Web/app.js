@@ -170,6 +170,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshShares());
   if (name === 'settings') fire(refreshLegalHolds());
   if (name === 'settings') fire(refreshPatrols());
+  if (name === 'settings') fire(refreshEvidence());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2080,6 +2081,145 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 證據中心（§207）：GET /api/evidence 清單＋GET /api/evidence/signing-keys 金鑰現況；列渲染全走 esc()。 */
+async function refreshEvidence() {
+  const msg = $('evidence-msg');
+  const keys = $('evidence-keys');
+  const resp = await apiRaw('/api/evidence').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('evidence.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const items = await resp.json().catch(() => null);
+  if (!Array.isArray(items)) return;
+  $('evidence-list').querySelector('tbody').innerHTML = items
+    .map((m) => `<tr><td>${esc(m.id)}</td><td>${esc(m.status)}</td><td>${esc(m.items ?? 0)}</td><td>${esc(formatAuditTime(m.createdAt))}</td><td>${esc(m.lastVerifiedAt ? formatAuditTime(m.lastVerifiedAt) : '—')}</td></tr>`)
+    .join('');
+  msg.textContent = items.length
+    ? t('evidence.loaded', { count: items.length })
+    : t('evidence.empty');
+
+  const keyResp = await apiRaw('/api/evidence/signing-keys').catch(() => null);
+  if (!keyResp || !keyResp.ok) {
+    keys.textContent = '';
+    return;
+  }
+  const status = await keyResp.json().catch(() => null);
+  if (!status) return;
+  keys.textContent = t('evidence.keysSummary', {
+    current: status.currentFingerprint || '—',
+    trusted: (status.trustedFingerprints ?? []).length,
+    history: (status.history ?? []).length,
+  });
+}
+
+/** 封裝證據包（§207）：包名必填、來源檔至少一個（每行一路徑）、密碼選填。 */
+async function packageEvidence(event) {
+  event.preventDefault();
+  const msg = $('evidence-package-msg');
+  const result = $('evidence-package-result');
+  const bundleName = $('evidence-bundle-name').value.trim();
+  const files = $('evidence-files').value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (!bundleName || files.length === 0) {
+    msg.textContent = t('evidence.invalid');
+    return;
+  }
+  const password = $('evidence-password').value;
+  const resp = await apiRaw('/api/evidence/package', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bundleName, files, password: password || null }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('evidence.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const created = await resp.json().catch(() => null);
+  if (!created) return;
+  result.textContent = t('evidence.packaged', {
+    path: created.bundlePath || '—',
+    sha: created.bundleSha256 || '—',
+    items: created.items ?? 0,
+  });
+  msg.textContent = t('evidence.packagedDone');
+  await refreshEvidence();
+}
+
+/** 驗證證據包（§207）：包檔路徑必填，密碼選填；結果寫進文字列（有效／無效＋失敗原因）。 */
+async function verifyEvidence(event) {
+  event.preventDefault();
+  const msg = $('evidence-verify-msg');
+  const result = $('evidence-verify-result');
+  const bundlePath = $('evidence-verify-path').value.trim();
+  if (!bundlePath) {
+    msg.textContent = t('evidence.invalid');
+    return;
+  }
+  const password = $('evidence-verify-password').value;
+  const resp = await apiRaw('/api/evidence/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bundlePath, password: password || null }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('evidence.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (!report) return;
+  const failures = (report.failures ?? []).join('; ');
+  result.textContent = report.valid
+    ? t('evidence.verifyValid', { items: (report.items ?? []).length })
+    : t('evidence.verifyInvalid', { reason: failures || '—' });
+  msg.textContent = report.expired ? t('evidence.expired') : t('evidence.verified');
+}
+
+/** 換發簽章金鑰（§207）：操作者必填（可歸責），成功後重讀金鑰現況。 */
+async function rotateSigningKey(event) {
+  event.preventDefault();
+  const msg = $('evidence-keys-msg');
+  const actor = $('evidence-rotate-actor').value.trim();
+  if (!actor) {
+    msg.textContent = t('evidence.needActor');
+    return;
+  }
+  const resp = await apiRaw('/api/evidence/signing-keys/rotate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ actor }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('evidence.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rotated = await resp.json().catch(() => null);
+  if (!rotated) return;
+  await refreshEvidence();
+  $('evidence-keys-msg').textContent = t('evidence.rotated', {
+    previous: rotated.previousFingerprint || '—',
+    current: rotated.newFingerprint || '—',
+  });
+}
+
 let patrols = [];
 let patrolId = null;
 
@@ -3020,6 +3160,12 @@ function wire() {
   $('patrols-refresh').addEventListener('click', () => {
     fire(refreshPatrols());
   });
+  $('evidence-refresh').addEventListener('click', () => {
+    fire(refreshEvidence());
+  });
+  $('evidence-package-form').addEventListener('submit', packageEvidence);
+  $('evidence-verify-form').addEventListener('submit', verifyEvidence);
+  $('evidence-rotate-form').addEventListener('submit', rotateSigningKey);
   $('patrols').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-patrol-edit]');
     if (edit) selectPatrol(Number(edit.dataset.patrolEdit));

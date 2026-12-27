@@ -734,6 +734,7 @@
         <button type="button" id="subtabbtn-shares" class="subtab" role="tab" data-subtab="shares" aria-selected="false" aria-controls="subpanel-shares"><span data-i18n="nav.shares">分享</span></button>
         <button type="button" id="subtabbtn-legalholds" class="subtab" role="tab" data-subtab="legalholds" aria-selected="false" aria-controls="subpanel-legalholds"><span data-i18n="nav.legalHolds">法務保留</span></button>
         <button type="button" id="subtabbtn-patrols" class="subtab" role="tab" data-subtab="patrols" aria-selected="false" aria-controls="subpanel-patrols"><span data-i18n="nav.patrols">巡邏</span></button>
+        <button type="button" id="subtabbtn-evidence" class="subtab" role="tab" data-subtab="evidence" aria-selected="false" aria-controls="subpanel-evidence"><span data-i18n="nav.evidence">證據</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1055,6 +1056,54 @@
             <button type="submit" data-i18n="patrols.save">儲存巡邏</button>
             <button type="button" id="patrols-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
             <span id="patrol-msg" class="muted" aria-live="polite"></span>
+          </form>
+        </div>
+        <div id="subpanel-evidence" class="subpanel" data-subpanel="evidence" role="tabpanel" aria-labelledby="subtabbtn-evidence" hidden>
+          <h3 data-i18n="evidence.title">證據中心</h3>
+          <h4 data-i18n="evidence.listTitle">證據包清單</h4>
+          <div class="row-form">
+            <button type="button" id="evidence-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="evidence-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <table id="evidence-list">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="evidence.state">狀態</th><th scope="col" data-i18n="evidence.items">項目數</th><th scope="col" data-i18n="evidence.createdAt">建立時間</th><th scope="col" data-i18n="evidence.lastVerified">最後驗證</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h4 data-i18n="evidence.packageTitle">封裝證據包</h4>
+          <form id="evidence-package-form" class="row-form">
+            <label class="field"><span data-i18n="evidence.bundleName">包名</span>
+              <input id="evidence-bundle-name" aria-label="Bundle name" data-i18n-attr="aria-label:evidence.bundleName" required />
+            </label>
+            <label class="field"><span data-i18n="evidence.files">來源檔（每行一個路徑）</span>
+              <textarea id="evidence-files" rows="3" placeholder="/data/recordings/..." aria-label="Source files" data-i18n-attr="aria-label:evidence.files"></textarea>
+            </label>
+            <label class="field"><span data-i18n="evidence.password">密碼（選填）</span>
+              <input id="evidence-password" type="password" aria-label="Password" data-i18n-attr="aria-label:evidence.password" />
+            </label>
+            <button type="submit" data-i18n="evidence.package">封裝</button>
+            <span id="evidence-package-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <p id="evidence-package-result" class="muted"></p>
+          <h4 data-i18n="evidence.verifyTitle">驗證證據包</h4>
+          <form id="evidence-verify-form" class="row-form">
+            <label class="field"><span data-i18n="evidence.verifyPath">包檔路徑</span>
+              <input id="evidence-verify-path" aria-label="Bundle path" data-i18n-attr="aria-label:evidence.verifyPath" required />
+            </label>
+            <label class="field"><span data-i18n="evidence.password">密碼（選填）</span>
+              <input id="evidence-verify-password" type="password" aria-label="Password" data-i18n-attr="aria-label:evidence.password" />
+            </label>
+            <button type="submit" data-i18n="evidence.verify">驗證</button>
+            <span id="evidence-verify-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <p id="evidence-verify-result" class="muted"></p>
+          <h4 data-i18n="evidence.keysTitle">簽章金鑰</h4>
+          <p id="evidence-keys" class="muted"></p>
+          <form id="evidence-rotate-form" class="row-form">
+            <label class="field"><span data-i18n="evidence.rotateActor">操作者（換發金鑰必填）</span>
+              <input id="evidence-rotate-actor" aria-label="Actor" data-i18n-attr="aria-label:evidence.rotateActor" />
+            </label>
+            <button type="submit" data-i18n="evidence.rotate">換發簽章金鑰</button>
+            <span id="evidence-keys-msg" class="muted" aria-live="polite"></span>
           </form>
         </div>
       </div>
