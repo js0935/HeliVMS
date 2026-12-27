@@ -7,25 +7,23 @@
 
 ## 0. 摘要表
 
-| 命令（Acs 命令名） | frmCtr 方法（`ctr_events.txt`） | 呼叫（`modules/Acs.zip` → `functions.txt`） | frmView 分派／vtable | 已知證據 | 下一個要看的位址／函式 | 狀態 |
+| 命令（Acs 命令名） | frmCtr 方法（`ctr_events.txt`） | frmView 分派比對位址（`Acs.exe`） | 處理器 vtable／參數 | 已知證據 | 下一個要看的位址／函式 | 狀態 |
 |---|---|---|---|---|---|---|
-| `DelPAM` | `0x686110`（範圍 `0x686110–0x686365`） | `(**(code **)(*DAT_006c02cc + 0x1c4))(DAT_006c02cc, L"DelPAM")` | 未在 §17 的 14 命令表 | `ACCESS_CONTROL.md` §11.1、§13、§17（`Encode*` 先 `delete from upload_temp`） | `frmView` 分派 `0x5766d0` 內找 `DelPAM` 分支；若沒有，找 `+0x1c4` 真正處理器 | 待確認 |
-| `DelRecord` | `0x6875c0`（`0x6875c0–0x68782f`） | `... + 0x1c4)(DAT_006c02cc, L"DelRecord")` | 未在 §17 | §11.1 | 同上；另比對 `FunctionCode`（`FE`）的 `F4=` 碼是否包含清除記錄 | 待確認 |
-| `FreeAccesstz` | `0x687bc0`（`0x687bc0–0x687ce9`） | `... + 0x1c4)(DAT_006c02cc, L"FreeAccesstz")` | 未在 §17 | §11.1；§15.1 提到上傳時區／不管制／alarm timer 的 Lang 查字函式（`0x5a9d70`／`0x5abc40`／`0x5adac0`） | 先看 `0x5a9d70`／`0x5abc40`／`0x5adac0` 是否就是 `+0x1c4` 後呼叫的處理器；比對是否走 `TimeZone`（`ZM`） | 待確認 |
-| `FreeAccessTZbyReader` | `0x687cf0`（`0x687cf0–0x687e19`） | `... + 0x1c4)(DAT_006c02cc, L"FreeAccessTZbyReader")` | 未在 §17 | §11.1 | 同 `FreeAccesstz`；另看 reader 欄位（`DoorNo`／`IPphone`）如何進封包 | 待確認 |
-| `OpenReader` | `0x687f50`（`0x687f50–0x688079`） | `... + 0x1c4)(DAT_006c02cc, L"OpenReader")` | `0x57ba40` 比對 → `0x57baed` `call [eax+0x79c]`（§17） | §11.1、§17（分支內讀 `DoorNo`／`IPphone`） | 解 `frmView` 方法 `0x57ba40` 的 vtable `+0x79c` 目標（`edi` 為 frmView）；看是否呼叫 `Potocol.OpenDoor`（`0x11002f40`，`<06>DOaa`）或自行組字串 | 待確認 |
-| `Recall` | `0x689850`（`0x689850–0x689979`） | `... + 0x1c4)(DAT_006c02cc, L"Recall")` | 未在 §17 | §11.1 | 找 `+0x1c4` 處理器對 `Recall` 的分支；看是否有對應 `ProjPotocol` 方法（15 個之外） | 待確認 |
-| `ReSetBatch` | `0x68a7a0`（`0x68a7a0–0x68aac1`） | `... + 0x1c4)(DAT_006c02cc, L"ReSetBatch")` | 未在 §17 | §11.1；Lang 1642「Reset reader will cause the record in reader to be cleaned…」（`0x68a916`） | 同上；注意可能先送命令再等回應，觀察是否有 `T<cc>` 判定 | 待確認 |
-| `ReSetRealTime` | `0x68ac70`（`0x68ac70–0x68af93`） | `... + 0x1c4)(DAT_006c02cc, L"ReSetRealTime")` | 未在 §17 | §11.1；Lang 1642（`0x68ade1`） | 同 `ReSetBatch`；比較兩者封包差異 | 待確認 |
-| `cardtz` | `0x68bf80`（`0x68bf80–0x68c0a9`） | `... + 0x1c4)(DAT_006c02cc, L"cardtz")` | 未在 §17 | §11.1；`frmCtrProperty` 的 `TimeZone` 欄位（§11.2） | 找 `+0x1c4` 對 `cardtz` 的分支；比對是否走 `TimeZone`（`ZM`，`0x11004870`）或 `FunctionCode` | 待確認 |
-| `OpenDoorAll` | `0x68e8e0`（內含 `0x68fa60` 呼叫） | `... + 0x1c4)(DAT_006c02cc, L"OpenDoorAll")`（見 `cmd_refs2.txt`） | `0x57b856` 比對 → `0x57b9c1` `call [edx+0x78c]`（§17；帶一個整數旗標 `[ebp-0x164]=1`） | §11.1、§17 | 解 `+0x78c` 目標；看是廣播 `<06>DOaa` 還是逐一門送、旗標語意 | 待確認 |
-| （對照）`SetHolidayAll` | `0x68e8e0`（`0x68f9ce`） | `... + 0x1c4)(DAT_006c02cc, L"SetHolidayAll")` | `0x57b6b1` → `0x57b807` `call [edx+0x760]`（與 `SetHoliday` 共用） | §17；已於 §261.2 補 `PongeeFrame.SetHolidayAll`（格式同 `HM`） | 確認「全部假日」時參數的實際組法（`0x57b6c6–0x57b807` 之間從 DB 取資料後組字串的呼叫） | 格式已確認、參數待確認 |
-| （對照）`Setup` | `0x68b9e0` | `... + 0x1c4)(DAT_006c02cc, L"Setup")` | 不在 §17（走 `FunctionCode` 的 `F4=` 碼） | §8、§13：`F4=3200/3300/3301/3801/3803/88aa/990x` 屬 `FunctionCode` | 已在 §259 以 `functioncode`／`setup` 別名涵蓋 | 已確認（`FE`） |
-| （對照）`Time` | `0x68bb10` | `... + 0x1c4)(DAT_006c0628, L"Time")`（注意物件是 `DAT_006c0628`，不是 `DAT_006c02cc`） | 不在 §17 | §11.1；`clock`（`WS`） | 已在 §259 以 `clock` 涵蓋；待確認 `DAT_006c0628` 是什麼物件 | 已確認（`WS`） |
+| `DelPAM` | `0x686110`（`0x686110–0x686365`） | `0x577477` 比對 `L"DelPAM"`（`0x449d5c`） | `0x5774ac` `call [eax+0x7a4]`；參數 `0x44459c`＝`"0000"` | §11.1、§13、§17（`Encode*` 先 `delete from upload_temp`） | 解 `+0x7a4` 目標；確認 `"0000"` 是否為 `FunctionCode`（`FE`）的 4 碼參數 | 分派已定位；封包待確認 |
+| `DelRecord` | `0x6875c0`（`0x6875c0–0x68782f`） | `0x5774d1` 比對 `L"DelRecord"`（`0x449d70`） | `0x5774f9` `call [eax+0x790]`（無字串參數） | §11.1 | 解 `+0x790` 目標 | 分派已定位；封包待確認 |
+| `FreeAccesstz` | `0x687bc0`（`0x687bc0–0x687ce9`） | `0x5782b6` 比對 `L"FreeAccesstz"`（`0x449ec4`） | `0x5782e4` `call [eax+0x7b0]`；參數 `0x6c01ac`（全域） | §11.1；§15.1 的 `0x5a9d70`／`0x5abc40`／`0x5adac0` | 解 `+0x7b0` 目標與 `0x6c01ac` 是什麼（選取門／reader？） | 分派已定位；封包待確認 |
+| `FreeAccessTZbyReader` | `0x687cf0`（`0x687cf0–0x687e19`） | `0x5784a5` 比對 `L"FreeAccessTZbyReader"`（`0x449ee4`） | `0x57855d` `call [ecx+0x7b0]`；先查 `DoorNo`／`IPphone`，再傳 `0x6c01ac` | §11.1 | 同 `FreeAccesstz`；看 `DoorNo`／`IPphone` 如何放進 `0x6c01ac` 或參數 | 分派已定位；封包待確認 |
+| `OpenReader` | `0x687f50`（`0x687f50–0x688079`） | `0x57ba40` 比對 → `0x57baed` | `call [eax+0x79c]`（§17；讀 `DoorNo`／`IPphone`） | §11.1、§17 | 解 `+0x79c` 目標；看是否呼叫 `Potocol.OpenDoor`（`<06>DOaa`） | 分派已定位；封包待確認 |
+| `Recall` | `0x689850`（`0x689850–0x689979`） | `0x5776d4` 比對 `L"Recall"`（`0x449e2c`），相等跳 `0x578723` | `0x578723` 起（先 `call [edx+0x1c0]` 再比對空字串） | §11.1 | 解 `0x578723` 起的分支；看 `+0x1c0` 是什麼（查狀態？） | 分派已定位；封包待確認 |
+| `ReSetBatch` | `0x68a7a0`（`0x68a7a0–0x68aac1`） | `0x577620` 比對 `L"ReSetBatch"`（`0x449dd0`） | `0x577655` `call [eax+0x7a4]`；參數 `0x449dec`＝`"0850"` | §11.1；Lang 1642（`0x68a916`） | 解 `+0x7a4`；比對 `"0850"` 是否為 `F4=` 碼 | 分派已定位；封包待確認 |
+| `ReSetRealTime` | `0x68ac70`（`0x68ac70–0x68af93`） | `0x57767a` 比對 `L"ReSetRealTime"`（`0x449dfc`） | `0x5776af` `call [eax+0x7a4]`；參數 `0x449e1c`＝`"0750"` | §11.1；Lang 1642（`0x68ade1`） | 同 `ReSetBatch`；比對 `"0750"` | 分派已定位；封包待確認 |
+| `cardtz` | `0x68bf80`（`0x68bf80–0x68c0a9`） | `0x5780cc` 比對 `L"cardtz"`（`0x449eb0`） | `0x5780f5` `call [ecx+0x7ac]`（無字串參數） | §11.1；§11.2 的 `TimeZone` 欄位 | 解 `+0x7ac` 目標；比對是否走 `TimeZone`（`ZM`） | 分派已定位；封包待確認 |
+| `OpenDoorAll` | `0x68e8e0`（內含 `0x68fa60` 呼叫） | `0x57b856` 比對 `L"OpenDoorAll"`（`0x44a0bc`） | `0x57b9c1` `call [edx+0x78c]`（帶 `[ebp-0x164]=1`） | §11.1、§17 | 解 `+0x78c` 目標；看是廣播 `<06>DOaa` 還是逐門送 | 分派已定位；封包待確認 |
+| （對照）`SetHolidayAll` | `0x68e8e0`（`0x68f9ce`） | `0x57b6b1` → `0x57b807` | `call [edx+0x760]`（與 `SetHoliday` 共用） | §17；§261.2 已補 `PongeeFrame.SetHolidayAll`（格式同 `HM`） | 確認「全部假日」時參數組法（`0x57b6c6–0x57b807`） | 格式已確認、參數待確認 |
+| （對照）`Setup` | `0x68b9e0` | `0x5776f5` 比對 `L"Setup"`（`0x449e40`）；另有 `SetupAll`（`0x449e50`） | `0x57772a` `call [ecx+0x7a4]`；參數 `0x44018c`＝空字串 | §8、§13：`F4=` 碼屬 `FunctionCode` | 解 `+0x7a4` 與 `Setup`／`DelPAM`／`ReSet*` 共用是否為 `FunctionCode`（`FE`） | 格式已確認（`FE`）；共用處理器待確認 |
+| （對照）`Time` | `0x68bb10` | 不在 §17 | `(**(code **)(*DAT_006c0628 + 0x1c4))(DAT_006c0628, L"Time")` | §11.1；`clock`（`WS`） | 已以 `clock` 涵蓋；待確認 `DAT_006c0628` | 已確認（`WS`） |
 
-> 註：`frmCtr` 的方法呼叫 `frmView`（`DAT_006c02cc`）的 vtable `+0x1c4` 並傳命令名字串（`ACCESS_CONTROL.md` §13）。
-> `functions.txt` 中 `DelPAM`／`DelRecord`／`FreeAccesstz`／`FreeAccessTZbyReader`／`Recall`／`ReSetBatch`／`ReSetRealTime`／`cardtz`／`OpenReader` 的命令名字面只出現一次（就是 frmCtr 的呼叫），
-> 代表它們**不在 §17 的 14 命令比對表裡**——下一個關鍵就是找出 `+0x1c4` 對這些命令名的實際處理位置。
+> **2026-12-28 第二輪更新（§264）**：§263 寫「這 10 個命令不在 `0x5766d0` 的比對表」是錯的——`tools/disp_sites2.py` 當時只掃了 §17 列出的 14 個命令。直接掃 `Acs.exe` 的 `push imm32`（命令名字串位址）後，10 個命令的比對點都在 `0x5766d0` 函式內（`0x577477–0x5784a5`），並取得各自呼叫的 vtable 偏移與參數（見上表與 §6）。
 
 ## 1. 共用呼叫鏈與工具
 
@@ -140,7 +138,7 @@ Select-String -Path $env:TEMP\acs\functions.txt -Pattern '^0x686110' -Context 0,
 
 ## 4. 待決問題（先解這幾個，後面才順）
 
-1. **`+0x1c4` 的真正處理器在哪？** §13／§17 說 `frmView` 分派在 `0x5766d0`，但 `DelPAM`／`DelRecord`／`FreeAccesstz`／`FreeAccessTZbyReader`／`Recall`／`ReSetBatch`／`ReSetRealTime`／`cardtz`／`OpenReader` 的命令名字面在 `functions.txt` 只有 frmCtr 那一處，不在 14 命令比對表。→ 先解 `0x5766d0` 的 pseudocode（它怎麼處理不認得的命令名），或找 vtable `+0x1c4` 的實際 slot 目標（`frmView` 方法表）。
+1. ~~**`+0x1c4` 的真正處理器在哪？**~~ **已解（§264）**：分派就是 `0x5766d0`；10 個命令的比對點在 `0x577477–0x5784a5`（`push imm32` 掃描），各命令的 vtable 偏移與參數見 §0／§6。剩下的是「解 vtable 目標」：`+0x790`（DelRecord）、`+0x79c`（OpenReader）、`+0x7a4`（DelPAM／ReSetBatch／ReSetRealTime／Setup）、`+0x7ac`（cardtz）、`+0x7b0`（FreeAccesstz／FreeAccessTZbyReader）、`+0x78c`（OpenDoorAll）、`0x578723`（Recall）。
 2. **`DAT_006c0628` 是什麼？** `Time` 用它而不是 `DAT_006c02cc`；若是另一個 form，其他命令是否也有第二個入口。
 3. **`0x688080`（`pro,`）**：`ctr_events.txt` 有 `pro,` 字串，與 `frmCtrProperty` 的 `pro` 模式相關，可能是 `cardtz`／`FreeAccesstz` 的間接入口。
 4. **`ProjPotocol` 是否只有 15 個方法？** `ACCESS_CONTROL.md` §3 的方法表（`0x110014a8`）列 15 個；若上述命令最後仍呼叫 ProjPotocol，需確認是否有未列的方法或直接呼叫 `Communication.dll`。
@@ -152,3 +150,41 @@ Select-String -Path $env:TEMP\acs\functions.txt -Pattern '^0x686110' -Context 0,
 3. `PongeeControllerCommand` 加枚舉與 `TryParse` 別名、`PongeeControllerCommands.Build` 對照；`PongeeControllerCommandServiceTests` 用假傳輸驗送出／回應。
 4. 若命令要帶新參數：API `AccessDeviceCommandRequest` 已有 `Command`／`Address`／`Value`／`First`／`Second`，不足時再擴充（尾端可選欄位）；Web／桌面命令下拉加選項與 i18n。
 5. 更新規格 §261.3（把該列移到「已確認」）與 `docs/FIELD-VERIFICATION-CHECKLISTS.md` §18.4（標記已抓包／已驗證），並在 `docs/REMAINING-WORK.md` 的 B10 列更新狀態。
+
+
+## 6. 第二輪反組譯（2026-12-28，§264）
+
+### 6.1 方法
+
+- 用 `capstone` 掃 `Acs.exe` 的 `.text`，找 `push imm32` 的運算元等於各命令名 UTF-16 字串位址（`DelPAM` `0x449d5c`、`DelRecord` `0x449d70`、`ReSetBatch` `0x449dd0`、`ReSetRealTime` `0x449dfc`、`Recall` `0x449e2c`、`cardtz` `0x449eb0`、`FreeAccesstz` `0x449ec4`、`FreeAccessTZbyReader` `0x449ee4`、`OpenReader` `0x44a0d8`、`OpenDoorAll` `0x44a0bc`、`SetHolidayAll` `0x44a09c`、`Setup` `0x449e40`）。
+- 結果：這些 push 全部落在 `frmView` 分派函式 `0x5766d0` 內（`0x577477–0x5784a5`），推翻 §263 的「不在分派表」推論——`tools/disp_sites2.py` 只掃了 §17 的 14 個站點。
+- 逐一反組譯比對點後（`test eax,eax; jne <下一個>`），取得處理器呼叫的 vtable 偏移與參數。
+
+### 6.2 新證據（比對點 → 處理器 → 參數）
+
+| 命令 | 比對 push | `call [reg+offset]` | 參數／前置 | 備註 |
+|---|---|---|---|---|
+| `DelPAM` | `0x577477` `push 0x449d5c` | `0x5774ac` `[eax+0x7a4]` | `0x44459c`＝`"0000"`（經 `0x401360` 轉 variant） | 與 ReSetBatch／ReSetRealTime／Setup 共用 `+0x7a4` |
+| `DelRecord` | `0x5774d1` `push 0x449d70` | `0x5774f9` `[eax+0x790]` | 無字串參數 | 專用處理器 |
+| `ReSetBatch` | `0x577620` `push 0x449dd0` | `0x577655` `[eax+0x7a4]` | `0x449dec`＝`"0850"` | 同上 |
+| `ReSetRealTime` | `0x57767a` `push 0x449dfc` | `0x5776af` `[eax+0x7a4]` | `0x449e1c`＝`"0750"` | 同上 |
+| `Setup` | `0x5776f5` `push 0x449e40` | `0x57772a` `[ecx+0x7a4]` | `0x44018c`＝空字串（BSTR 長度 0） | 與上列共用 `+0x7a4`；另有 `SetupAll` 比對 `0x449e50` |
+| `Recall` | `0x5776d4` `push 0x449e2c` | 相等時 `je 0x578723` | `0x578723` 先 `call [edx+0x1c0]`，再與 `0x44018c`（空字串）比較 | 專用分支（不在 `+0x7a4`） |
+| `cardtz` | `0x5780cc` `push 0x449eb0` | `0x5780f5` `[ecx+0x7ac]` | 無字串參數 | 專用處理器 |
+| `FreeAccesstz` | `0x5782b6` `push 0x449ec4` | `0x5782e4` `[eax+0x7b0]` | `push 0x6c01ac`（全域變數） | 與 FreeAccessTZbyReader 共用 |
+| `FreeAccessTZbyReader` | `0x5784a5` `push 0x449ee4` | `0x57855d` `[ecx+0x7b0]` | 先查 `DoorNo`（`0x443710`）／`IPphone`（`0x443ce8`），再 `push 0x6c01ac` | 同上；比 FreeAccesstz 多了門／reader 查詢 |
+| `OpenReader` | `0x57ba40` `push 0x44a0d8` | `0x57baed` `[eax+0x79c]` | 讀 `DoorNo`／`IPphone` | 沿用 §17 |
+| `OpenDoorAll` | `0x57b856` `push 0x44a0bc` | `0x57b9c1` `[edx+0x78c]` | 帶 `[ebp-0x164]=1` 的整數旗標 | 沿用 §17 |
+
+### 6.3 這輪得到的三個線索
+
+1. **`+0x7a4` 是共用處理器**，被 `DelPAM`（`"0000"`）、`ReSetBatch`（`"0850"`）、`ReSetRealTime`（`"0750"`）、`Setup`（空字串）呼叫，參數都是 4 字元字串或空字串。下一個要看的是這個 vtable slot 的實作——若它呼叫 `ProjPotocol.FunctionCode`（`<09>FE<aa><code>G<CR><LF>`），則這四個命令的封包格式一次確認（`Setup` 空字串可能代表「用目前設定」或 `F4=` 的其他路徑，需確認）。
+2. **`Recall` 有自己的分支 `0x578723`**，而且先呼叫 `[edx+0x1c0]`（某個回傳字串的方法）再與空字串比較——可能不是直接送封包，而是查詢後再決定。
+3. **`ProjPotocol` 物件候選 `DAT_006c1f84`**（以 `__vbaNew2(&DAT_00441c58, &DAT_006c1f84)` 建立，`functions.txt` 有 133 處引用）；已觀察到的呼叫偏移有 `0x14`／`0x18`／`0x44`／`0x48`（其餘透過區域變數）。15 個方法表在 `0x110014a8`（`ACCESS_CONTROL.md` §3），但 `functions.txt` 看不到 `0x1100…` 位址（COM late binding）。
+
+### 6.4 下一個具體步驟
+
+1. **取得 `frmView` vtable 目標**（最直接）：在 x64dbg 開 `Acs.exe`，於 `__vbaNew2` 之後（或 `0x5766d0` 進入時）讀 `[0x6c02cc]` 取得 vtable 指標，dump `+0x78c`／`+0x790`／`+0x79c`／`+0x7a4`／`+0x7ac`／`+0x7b0` 六個 slot 的函式位址；或在 `0x5766d0` 對應的 `call [reg+0xNNN]` 下斷點，單步進入。
+2. **對照 `ProjPotocol` 的 15 個方法**：在那六個目標函式內找 `(**(code **)(*obj + 0xNN))` 呼叫；把 `obj` 是否為 `DAT_006c1f84`、`+0xNN` 對到 `0x110020d0` 等 15 個方法（方法表順序見 `ACCESS_CONTROL.md` §3）。
+3. **靜態替代路徑**：若不想跑 x64dbg，可在 `functions.txt` 的 `0x57c990`／`0x57e330`／`0x580450`／`0x580fb0`／`0x585850`／`0x585bb0`（`frmView` 方法範圍內的 6 個函式）逐一比對簽名與呼叫的 vtable 偏移，找出 `+0x7a4` 等 slot 的實作（本輪尚未對上）。
+4. 確認後照 §5 收斂：補 `PongeeFrame`／`PongeeControllerCommands`／假傳輸測試，並更新 §261.3 與現場清單 §18.4。
