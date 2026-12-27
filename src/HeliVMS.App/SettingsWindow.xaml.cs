@@ -649,6 +649,11 @@ public partial class SettingsWindow : Window
         AccessEventsGrantedCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessEventsGrantedYes") });
         AccessEventsGrantedCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessEventsGrantedNo") });
         AccessEventsGrantedCombo.SelectedIndex = 0;
+        AccessBatchExtendDaysLabel.Text = Localizer.T("Settings.AccessBatchExtendDaysLabel");
+        AccessBatchEnableCardsButton.Content = Localizer.T("Settings.AccessBatchEnable");
+        AccessBatchDisableCardsButton.Content = Localizer.T("Settings.AccessBatchDisable");
+        AccessBatchExtendCardsButton.Content = Localizer.T("Settings.AccessBatchExtend");
+        AccessBatchDeleteCardsButton.Content = Localizer.T("Settings.AccessBatchDelete");
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -3469,6 +3474,116 @@ public partial class SettingsWindow : Window
         {
             AccessStatusText.Text = ex.Message;
         }
+    }
+
+    private void OnAccessBatchEnableCardsClicked(object sender, RoutedEventArgs e)
+    {
+        RunAccessCardBatch("extend");
+    }
+
+    private void OnAccessBatchDisableCardsClicked(object sender, RoutedEventArgs e)
+    {
+        RunAccessCardBatch("disable");
+    }
+
+    private void OnAccessBatchExtendCardsClicked(object sender, RoutedEventArgs e)
+    {
+        RunAccessCardBatch("enable");
+    }
+
+    private void OnAccessBatchDeleteCardsClicked(object sender, RoutedEventArgs e)
+    {
+        RunAccessCardBatch("delete");
+    }
+
+    /// <summary>
+    /// 卡片批次動作（§191，對齊 §183 API）：對選取的卡（可多選）執行 enable／disable／delete／extend。
+    /// 逐筆處理，單張失敗不影響其他張；成功者各寫一筆 access.card.batch 稽核，最後寫一筆彙總。
+    /// extend 天數 1–3650，新到期日＝max(now, 原到期日)+days；沒設到期日的卡算該筆失敗。
+    /// </summary>
+    private void RunAccessCardBatch(string action)
+    {
+        var rows = AccessCardList.SelectedItems.OfType<AccessCardRow>().ToList();
+        if (rows.Count == 0)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessBatchNeedSelect");
+            return;
+        }
+
+        var days = 0;
+        if (action == "extend"
+            && (!int.TryParse(AccessBatchExtendDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out days)
+                || !AccessCardBatchPolicy.IsValidExtendDays(days)))
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var succeeded = 0;
+        var failed = 0;
+        foreach (var row in rows)
+        {
+            var card = _accessCards.Get(row.Id);
+            if (card is null)
+            {
+                failed++;
+                continue;
+            }
+
+            try
+            {
+                switch (action)
+                {
+                    case "enable":
+                    case "disable":
+                        _accessCards.Update(card.Id, card.CardNo, card.Name, card.ValidFromUtc, card.ValidToUtc, action == "enable");
+                        _accessAudit.Record(null, "access.card.batch", AuditCategories.Access, "access_card", card.Id, $"action={action}");
+                        break;
+                    case "delete":
+                        _accessCards.Delete(card.Id);
+                        _accessAudit.Record(null, "access.card.batch", AuditCategories.Access, "access_card", card.Id, "action=delete");
+                        break;
+                    default:
+                        if (AccessCardBatchPolicy.ExtendTo(card.ValidToUtc, now, days) is not { } extendedTo)
+                        {
+                            failed++;
+                            continue;
+                        }
+
+                        _accessCards.Update(card.Id, card.CardNo, card.Name, card.ValidFromUtc, extendedTo, card.Enabled);
+                        _accessAudit.Record(
+                            null,
+                            "access.card.batch",
+                            AuditCategories.Access,
+                            "access_card",
+                            card.Id,
+                            $"action=extend days={days} to={extendedTo.ToString("O", CultureInfo.InvariantCulture)}");
+                        break;
+                }
+
+                succeeded++;
+            }
+            catch (Exception ex)
+            {
+                _ = ex;
+                failed++;
+            }
+        }
+
+        _accessAudit.Record(
+            null,
+            "access.card.batch",
+            AuditCategories.Access,
+            "access_card",
+            null,
+            $"action={action} succeeded={succeeded} failed={failed}");
+        AccessStatusText.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.AccessBatchDone"),
+            succeeded,
+            failed);
+        ReloadAccessCardPage();
     }
 
     private void OnAccessAddTimeGroupClicked(object sender, RoutedEventArgs e)
