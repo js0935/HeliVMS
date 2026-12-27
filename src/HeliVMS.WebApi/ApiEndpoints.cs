@@ -304,6 +304,32 @@ public static class ApiEndpoints
         int Count,
         string? UpdatedUtc);
 
+    /// <summary>
+    /// 告警時區（§243）：對應 Pongee <c>AlarmTZ</c>（<c>TZno</c>／<c>tzData1</c>／<c>tzdata2</c>／<c>Duration</c>）
+    /// 與 <c>FrmAlarmTimer</c>（自動報時時區代號 00–15、持續時間）。目前只存與顯示、不下發。
+    /// </summary>
+    public sealed record AccessAlarmTimezoneBody(
+        long Id,
+        int TzNo,
+        string TzData1,
+        string TzData2,
+        int Duration,
+        string? UpdatedAtUtc);
+
+    /// <summary>新增告警時區（§243）。</summary>
+    public sealed record AccessAlarmTimezoneRequest(
+        int TzNo,
+        string? TzData1 = null,
+        string? TzData2 = null,
+        int Duration = 0);
+
+    /// <summary>更新告警時區（§243）；未給（<c>null</c>）的欄位沿用原值。</summary>
+    public sealed record AccessAlarmTimezoneUpdateRequest(
+        int? TzNo = null,
+        string? TzData1 = null,
+        string? TzData2 = null,
+        int? Duration = null);
+
     /// <summary>部門（§242）：對應 Pongee <c>Department</c> 表的 <c>Dep</c>。</summary>
     public sealed record AccessDepartmentBody(long Id, string Name);
 
@@ -2301,6 +2327,71 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 告警時區（§243）：只存與顯示，不下發。AlarmTZ／FrmAlarmTimer 的 CRUD。
+        api.MapGet("/access/alarm-timezones", static (AccessAlarmTimezoneRepository zones) =>
+            Results.Ok(zones.List().Select(ToAlarmTimezoneBody)));
+
+        api.MapPost("/access/alarm-timezones", static (AccessAlarmTimezoneRequest body, AccessAlarmTimezoneRepository zones, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = zones.Add(body.TzNo, body.TzData1, body.TzData2, body.Duration);
+                audit.Record(
+                    ActorOf(context),
+                    "access.alarm_timezone.create",
+                    AuditCategories.Access,
+                    "access_alarm_timezone",
+                    id,
+                    $"tz={body.TzNo:00} duration={body.Duration}");
+                return Results.Created($"/api/access/alarm-timezones/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/alarm-timezones/{id:long}", static (long id, AccessAlarmTimezoneUpdateRequest body, AccessAlarmTimezoneRepository zones, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = zones.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到告警時區" });
+            }
+
+            var tzNo = body.TzNo ?? current.TzNo;
+            var data1 = body.TzData1 ?? current.TzData1;
+            var data2 = body.TzData2 ?? current.TzData2;
+            var duration = body.Duration ?? current.Duration;
+            try
+            {
+                zones.Update(id, tzNo, data1, data2, duration);
+                audit.Record(
+                    ActorOf(context),
+                    "access.alarm_timezone.update",
+                    AuditCategories.Access,
+                    "access_alarm_timezone",
+                    id,
+                    $"tz={tzNo:00} duration={duration}");
+                return Results.Ok(ToAlarmTimezoneBody(zones.Get(id) ?? current));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/alarm-timezones/{id:long}", static (long id, AccessAlarmTimezoneRepository zones, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!zones.Delete(id))
+            {
+                return Results.NotFound(new { error = "找不到告警時區" });
+            }
+
+            audit.Record(ActorOf(context), "access.alarm_timezone.delete", AuditCategories.Access, "access_alarm_timezone", id);
+            return Results.Ok();
+        });
+
         // 人員基本資料與部門（§242）：只存與顯示，不下發。Department 的列表／新增／刪除＋Employee 的 CRUD。
         api.MapGet("/access/departments", static (AccessEmployeeRepository employees) =>
             Results.Ok(employees.ListDepartments().Select(static d => new AccessDepartmentBody(d.Id, d.Name))));
@@ -3871,6 +3962,15 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessAlarmTimezoneBody ToAlarmTimezoneBody(AccessAlarmTimezone z)
+        => new(
+            z.Id,
+            z.TzNo,
+            z.TzData1,
+            z.TzData2,
+            z.Duration,
+            z.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
 
     private static AccessEmployeeBody ToEmployeeBody(AccessEmployee e)
         => new(
