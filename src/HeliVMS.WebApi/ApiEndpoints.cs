@@ -78,6 +78,11 @@ public static class ApiEndpoints
     }
 
     /// <summary>卡號（§99）：日期以 ISO 字串回傳（null＝不設限）。</summary>
+    /// <summary>
+    /// 門禁控制器（§118；§239 追加序列埠參數）。<see cref="Transport"/>＝<c>tcp</c> 用 <c>Host</c>／<c>Port</c>；
+    /// <c>serial</c> 用 <c>SerialPort</c>／<c>BaudRate</c>／<c>DataBits</c>／<c>Parity</c>／<c>StopBits</c>／
+    /// <c>InterfaceMode</c>（rs232／rs422／rs485）／<c>StationAddress</c>（00–99）。
+    /// </summary>
     public sealed record AccessDeviceBody(
         long Id,
         string Name,
@@ -86,7 +91,15 @@ public static class ApiEndpoints
         int Port,
         int PollMs,
         int TimeoutMs,
-        bool Enabled);
+        bool Enabled,
+        string Transport = "tcp",
+        string? SerialPort = null,
+        int BaudRate = 4800,
+        int DataBits = 8,
+        string Parity = "N",
+        int StopBits = 1,
+        string InterfaceMode = "rs232",
+        int StationAddress = 0);
 
     /// <summary>門禁心跳狀態（§154）：控制器與刷卡機的最後一次存活結果（輪詢器寫入）。</summary>
     public sealed record AccessHeartbeatBody(
@@ -107,7 +120,15 @@ public static class ApiEndpoints
         string Protocol = "pongee_tcp",
         int PollMs = 500,
         int TimeoutMs = 2000,
-        bool Enabled = true);
+        bool Enabled = true,
+        string Transport = "tcp",
+        string? SerialPort = null,
+        int BaudRate = 4800,
+        int DataBits = 8,
+        string Parity = "N",
+        int StopBits = 1,
+        string InterfaceMode = "rs232",
+        int StationAddress = 0);
 
     /// <summary>更新控制器設定（§120）；未給（null）的欄位沿用原值。</summary>
     public sealed record AccessDeviceUpdateRequest(
@@ -116,7 +137,15 @@ public static class ApiEndpoints
         int? Port = null,
         int? PollMs = null,
         int? TimeoutMs = null,
-        bool? Enabled = null);
+        bool? Enabled = null,
+        string? Transport = null,
+        string? SerialPort = null,
+        int? BaudRate = null,
+        int? DataBits = null,
+        string? Parity = null,
+        int? StopBits = null,
+        string? InterfaceMode = null,
+        int? StationAddress = null);
 
     /// <summary>新增門（§118）。</summary>
     public sealed record AccessDoorCreateRequest(
@@ -1524,7 +1553,15 @@ public sealed record RecordingCapacityDrive(
                 d.Port,
                 d.PollMs,
                 d.TimeoutMs,
-                d.Enabled))));
+                d.Enabled,
+                d.Transport,
+                d.SerialPort,
+                d.BaudRate,
+                d.DataBits,
+                d.Parity,
+                d.StopBits,
+                d.InterfaceMode,
+                d.StationAddress))));
 
         api.MapPost("/access/devices", static (AccessDeviceRequest body, AccessDeviceRepository devices, AuditLogRepository audit, HttpContext context) =>
         {
@@ -1537,8 +1574,22 @@ public sealed record RecordingCapacityDrive(
                     body.Protocol ?? "pongee_tcp",
                     body.PollMs,
                     body.TimeoutMs,
-                    body.Enabled);
-                audit.Record(ActorOf(context), "access.device.create", AuditCategories.Access, "access_device", id, $"{body.Name}@{body.Host}:{body.Port}");
+                    body.Enabled,
+                    body.Transport,
+                    body.SerialPort,
+                    body.BaudRate,
+                    body.DataBits,
+                    body.Parity,
+                    body.StopBits,
+                    body.InterfaceMode,
+                    body.StationAddress);
+                audit.Record(
+                    ActorOf(context),
+                    "access.device.create",
+                    AuditCategories.Access,
+                    "access_device",
+                    id,
+                    $"{body.Name}@{body.Host}:{body.Port} transport={body.Transport} serial={body.SerialPort} iface={body.InterfaceMode} station={body.StationAddress}");
                 return Results.Created($"/api/access/devices/{id}", new { id });
             }
             catch (ArgumentException ex)
@@ -1561,11 +1612,58 @@ public sealed record RecordingCapacityDrive(
             var pollMs = body.PollMs ?? device.PollMs;
             var timeoutMs = body.TimeoutMs ?? device.TimeoutMs;
             var enabled = body.Enabled ?? device.Enabled;
+            var transport = body.Transport ?? device.Transport;
+            var serialPort = body.SerialPort is null ? device.SerialPort : NullIfBlank(body.SerialPort);
+            var baudRate = body.BaudRate ?? device.BaudRate;
+            var dataBits = body.DataBits ?? device.DataBits;
+            var parity = body.Parity ?? device.Parity;
+            var stopBits = body.StopBits ?? device.StopBits;
+            var interfaceMode = body.InterfaceMode ?? device.InterfaceMode;
+            var stationAddress = body.StationAddress ?? device.StationAddress;
             try
             {
-                devices.Update(id, name, host, port, device.Protocol, pollMs, timeoutMs, enabled);
-                audit.Record(ActorOf(context), "access.device.update", AuditCategories.Access, "access_device", id, $"{name}@{host}:{port} poll={pollMs} timeout={timeoutMs} enabled={enabled}");
-                return Results.Ok(new AccessDeviceBody(id, name, device.Protocol, host, port, pollMs, timeoutMs, enabled));
+                devices.Update(
+                    id,
+                    name,
+                    host,
+                    port,
+                    device.Protocol,
+                    pollMs,
+                    timeoutMs,
+                    enabled,
+                    transport,
+                    serialPort,
+                    baudRate,
+                    dataBits,
+                    parity,
+                    stopBits,
+                    interfaceMode,
+                    stationAddress);
+                audit.Record(
+                    ActorOf(context),
+                    "access.device.update",
+                    AuditCategories.Access,
+                    "access_device",
+                    id,
+                    $"{name}@{host}:{port} poll={pollMs} timeout={timeoutMs} enabled={enabled} transport={transport} serial={serialPort} iface={interfaceMode} station={stationAddress}");
+                var saved = devices.Get(id) ?? device;
+                return Results.Ok(new AccessDeviceBody(
+                    id,
+                    saved.Name,
+                    saved.Protocol,
+                    saved.Host,
+                    saved.Port,
+                    saved.PollMs,
+                    saved.TimeoutMs,
+                    saved.Enabled,
+                    saved.Transport,
+                    saved.SerialPort,
+                    saved.BaudRate,
+                    saved.DataBits,
+                    saved.Parity,
+                    saved.StopBits,
+                    saved.InterfaceMode,
+                    saved.StationAddress));
             }
             catch (ArgumentException ex)
             {
