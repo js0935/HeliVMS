@@ -8875,3 +8875,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   - 另兩個初始突變（監看器 `RunIfDue` 的重複啟用檢查、API 寫入前的 `NormalizeDailyTime`）存活，屬等價防禦（前者 `IsDue` 已擋、後者 `ReadSettings` 會再正規化），已改以能區分的突變重驗。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機 DB／檔案與排程器。
+
+
+## 270. 自動備份失敗事件通知與快照差異比對（2026-12-28）
+
+### 270.1 做了什麼
+
+- **失敗事件通知（§270）**：
+  - 設定鍵：`access.config_backup.notify_after_failures`（1–10，預設 3；連續失敗幾次才寫事件中心＋外送）；狀態鍵（`SetWithoutAudit`）：`access.config_backup.fail_count`（目前連續失敗次數）、`access.config_backup.fail_notified`（這一波是否已通知，0／1）。`AccessConfigAutoBackupSettings` 新增 `NotifyAfterFailures`（尾端可選）。
+  - `AccessConfigAutoBackupMonitor`（新增可選參數 `notify`／`export`）：`RunOnce` 包 try/catch——失敗時連續次數 +1、寫 `access.config.auto_backup_failed` 稽核（`consecutive=…;threshold=…;manual=…;notified=…;error=…`）；連續失敗達門檻且這一波尚未通知時，寫事件中心事件（`EventTaxonomy.AccessConfigBackupFailed = "access_config_backup_failed"`，`channel_id` NULL，明細 `kind=config_backup;consecutive=N;threshold=M;error=…`）並 `notify` 外送一次；同一波不重複外送；成功一次即把次數與已通知旗標歸零。`AccessConfigAutoBackupResult` 新增 `Error`／`ConsecutiveFailures`（尾端可選）。
+  - 事件顯示：`EventDetailText` 新增 `EventCenter.DetailConfigBackupFailed` 格式；`EventTypeText` 新增 `access_config_backup_failed` 標籤與 `KnownTypes`；三語新增 `EventCenter.TypeAccessConfigBackupFailed`／`EventCenter.DetailConfigBackupFailed`。
+  - API：`GET /api/access/config-backup/auto` 回應新增 `notifyAfterFailures`／`consecutiveFailures`；`PUT /auto` 可設 `notifyAfterFailures`（1–10 否則 400，且整筆不寫入）；`POST /auto/run` 失敗回 400 帶 `ran=false`／`error`。
+- **快照差異比對（§270）**：
+  - Storage：新增 `AccessConfigBackupDiff`（`Compare(fromJson, toJson, fromLabel, toLabel)` → `AccessConfigDiffReport`；只比對白名單 24 表，只列出有差異的表；列識別用 `PRAGMA table_info` 主鍵欄位，複合主鍵照順序串接成 `group_id=1,door_id=2`，無主鍵退回整列內容；輸出 `Added`／`Removed` 主鍵清單與 `Modified`（主鍵＋被改欄位名）；值以字串比較；空白／超過上限／JSON 錯誤／版本不支援丟 `FormatException`）。
+  - API：`GET /api/access/config-backup/diff?from=&to=`——`from` 省略＝目前設定（`current`）、`to` 省略＝最新快照；找不到快照 404、格式錯誤 400；回 `from`／`to`／`totalAdded`／`totalModified`／`totalRemoved`／`hasChanges`／`tables[{ table, added[], modified[{ key, changedColumns[] }], removed[] }]`。
+  - Web：備份區新增「快照差異比對」表單（`#access-diff-form`、`#access-diff-from`／`#access-diff-to` 下拉＝目前設定＋全部快照、`#access-diff-run` 比對鈕、`#access-diff-msg`／`#access-diff-result`）；`fillAccessDiffSelects` 隨快照清單更新、`runAccessConfigDiff` 以 DOM 節點列出每表 `+新增 -刪除 ~修改` 與主鍵／欄位。
+  - 桌面：備份卡新增差異下拉（`AccessDiffFromCombo`／`AccessDiffToCombo`／`AccessDiffRunButton`／`AccessDiffStatus`）與 `ReloadAccessBackupDiffChoices`／`OnAccessDiffRunClicked`（顯示合計與每表 `+ - ~` 計數）；自動備份卡新增 `AccessAutoBackupNotifyBox`（連續失敗通知門檻）。
+  - i18n：Web 雙語 9 鍵（`diff.*`）；桌面三語 9 鍵（`Settings.AccessAutoBackupNotify`／`Settings.AccessDiff*`），並更新 `Settings.AccessAutoBackupInvalid` 訊息補上通知門檻範圍。
+
+### 270.2 補的測試（.NET +16、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessConfigDiffTests.cs`（新 5 條） | 相同備份沒有差異、新增修改刪除的列會出現在差異報告（含反轉方向）、複合主鍵用主鍵欄位當識別、非法 JSON 與版本錯誤與空白會丟 FormatException、沒有出現的表視為空所以整表列都算新增 | 差異比對核心與錯誤處理 |
+| `tests/HeliVMS.Alarms.Tests/AccessConfigAutoBackupFailureTests.cs`（新 4 條） | 失敗未達門檻不寫事件只寫稽核與失敗次數、連續失敗達門檻寫事件中心並通知一次之後不重複、成功後重置失敗次數再連續失敗會重新通知、門檻設為一第一次失敗就通知且事件明細完整 | 失敗計數、門檻通知、去重、重置 |
+| `tests/HeliVMS.Api.Tests/AccessConfigDiffApiTests.cs`（新 4 條） | 比對快照與目前設定會列出新增與修改的列（含反向）、同一份快照相比沒有差異、找不到快照或沒有快照時回 404、自動備份狀態帶失敗通知門檻且不合法值回 400 | §270 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessDiffContractTests.cs`（新 3 條） | 差異比對與通知門檻控制項齊備、三語都補齊差異比對與通知門檻的鍵、自動備份失敗事件類型與詳情三語齊備 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.accessdiff.test.js`（新 1 檔 2 條） | 差異表單與 JS 接線、雙語 9 鍵齊備 | Web HTML／app.js／i18n |
+
+### 270.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,966 → **1,971**（+5）；`HeliVMS.Alarms.Tests`：609 → **613**（+4）；`HeliVMS.Api.Tests`：528 → **532**（+4）；`HeliVMS.App.Tests`：1,243 → **1,246**（+3）；其餘專案未動。.NET 總計 7,205 → **7,221**。vitest 50 檔 596 → **51 檔 598**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessConfigBackupDiff.CompareTable` 的修改偵測條件改壞（`changed.Count > 999999`）→ Storage `新增修改刪除的列會出現在差異報告` 紅
+  2. `AccessConfigAutoBackupMonitor.RecordFailure` 的通知門檻判斷改壞（`count >= 999999`）→ Alarms 三條失敗通知測試紅
+  3. API 差異回應的 `TotalModified` 改成 0 → Api `比對快照與目前設定會列出新增與修改的列` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機 DB／檔案與事件／通知路徑。
