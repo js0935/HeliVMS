@@ -175,4 +175,52 @@ public class OnvifPtzExecutorTests
         Assert.Contains(handler.Bodies, b => b.Contains("GotoPreset") && b.Contains("tok3"));
         Assert.DoesNotContain(handler.Bodies, b => b.Contains("GotoPreset") && b.Contains("tok1"));
     }
+
+    // ── 軌跡巡航的參數守門（§223）─────────────────────────────────────────────
+
+    /// <summary>
+    /// 參數不合法時要在送任何 SOAP 之前就擋下來：一個全 0 的移動向量送出去，
+    /// 攝影機的回應是「成功」，但畫面根本沒動——操作員只會以為 PTZ 壞了。
+    /// </summary>
+    [Fact]
+    public async Task 軌跡巡航的移動向量為空時直接拒絕()
+    {
+        var executor = new OnvifPtzExecutor(
+            new OnvifDeviceService("http://127.0.0.1/onvif/device_service"), "prof1");
+
+        var ex = await Assert.ThrowsAsync<ArgumentNullException>(
+            () => executor.ContinuousMoveAsync(null!, TimeSpan.FromSeconds(1)));
+
+        Assert.Equal("move", ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(2, 0, 0)]
+    [InlineData(0, -1.5, 0)]
+    public async Task 軌跡巡航的移動向量不合法時直接拒絕(double pan, double tilt, double zoom)
+    {
+        var executor = new OnvifPtzExecutor(
+            new OnvifDeviceService("http://127.0.0.1/onvif/device_service"), "prof1");
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(
+            () => executor.ContinuousMoveAsync(new PatrolMove(pan, tilt, zoom), TimeSpan.FromSeconds(1)));
+
+        Assert.Equal("move", ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task 軌跡巡航的移動秒數不是正數時直接拒絕(double seconds)
+    {
+        var executor = new OnvifPtzExecutor(
+            new OnvifDeviceService("http://127.0.0.1/onvif/device_service"), "prof1");
+
+        var ex = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => executor.ContinuousMoveAsync(new PatrolMove(1, 0, 0), TimeSpan.FromSeconds(seconds)));
+
+        Assert.Equal("duration", ex.ParamName);
+    }
+
 }

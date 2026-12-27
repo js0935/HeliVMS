@@ -49,6 +49,8 @@ public class OnvifAuthTests
     public void TryParse_UnsupportedScheme_IsNull()
     {
         Assert.Null(OnvifHttpChallenge.TryParse("Negotiate"));
+        // 有參數的未知 scheme（例如 Negotiate abc）也要回 null，而不是被當成 Digest。
+        Assert.Null(OnvifHttpChallenge.TryParse("Negotiate abc"));
         Assert.Null(OnvifHttpChallenge.TryParse("Digest"));
         Assert.Null(OnvifHttpChallenge.TryParse(null));
     }
@@ -237,5 +239,53 @@ public class OnvifAuthTests
     private sealed record ParsedDigest(string Scheme, IReadOnlyDictionary<string, string> Parameter)
     {
         public string? this[string key] => Parameter.TryGetValue(key, out var value) ? value : null;
+    }
+
+    /// <summary>
+    /// RFC 7616 的強摘要：SHA-384／SHA-512 也要算得出來（部分高階機型只回這兩種挑戰）。
+    /// </summary>
+    [Theory]
+    [InlineData("SHA-384")]
+    [InlineData("SHA-512")]
+    public void BuildAuthorization_Sha384AndSha512_UseStrongerDigest(string algorithm)
+    {
+        var challenge = OnvifHttpChallenge.TryParse(
+            $"Digest realm=\"R\", nonce=\"n\", qop=\"auth\", algorithm={algorithm}")!;
+
+        var header = Parse(challenge.BuildAuthorization("POST", "/x", "u", "p"));
+
+        var ha1 = Hash(algorithm, "u:R:p");
+        var ha2 = Hash(algorithm, "POST:/x");
+        var expected = Hash(algorithm, $"{ha1}:n:{header.Parameter["nc"]}:{header.Parameter["cnonce"]}:auth:{ha2}");
+        Assert.Equal(expected, header.Parameter["response"]);
+        Assert.Equal(algorithm, header.Parameter["algorithm"]);
     }
+
+    /// <summary>
+    /// 挑戰值裡的引號可以用反斜線跳脫（<c>realm="a\"b"</c>）；沒處理跳脫會把 realm 切錯，
+    /// 之後整個 response 都算不對，設備只回 401。
+    /// </summary>
+    [Fact]
+    public void TryParse_QuotedValueWithEscapedQuote_IsUnescaped()
+    {
+        var challenge = OnvifHttpChallenge.TryParse("Digest realm=\"a\\\"b\", nonce=\"n\"");
+
+        Assert.NotNull(challenge);
+        Assert.Equal("a\"b", challenge!.Realm);
+        Assert.Equal("n", challenge.Nonce);
+    }
+
+    private static string Hash(string algorithm, string input)
+    {
+        var bytes = Encoding.UTF8.GetBytes(input);
+        var digest = algorithm switch
+        {
+            "SHA-256" => SHA256.HashData(bytes),
+            "SHA-384" => SHA384.HashData(bytes),
+            "SHA-512" => SHA512.HashData(bytes),
+            _ => MD5.HashData(bytes),
+        };
+        return Convert.ToHexStringLower(digest);
+    }
+
 }
