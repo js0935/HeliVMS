@@ -5906,3 +5906,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：第一次把一進一出塞進既有 `Update(...)` 尾端參數時，`AccessSettingsContractTests` 因釘住 `autoOpenGroupId: autoOpenGroupId);` 而變紅；改為獨立的 `SetAntiPassback` 後既有契約全綠。
 
 測試計數：`HeliVMS.Storage.Tests` 1,730→**1,731**（+1）、`HeliVMS.App.Tests` 1,158→**1,162**（+4，不含 `SolutionCoverageTests`）；.NET 合計 6,434→**6,439**；vitest 維持 **491**。
+
+## 190. 桌面門禁頁刷卡記錄子頁（2026-12-27）
+
+### 190.1 事實
+
+- §189 盤點後桌面門禁頁仍缺「刷卡記錄」：`door_events` 資料與 `DoorEventRepository.Query(DoorEventQuery)` 早已存在（Web 的 `/api/door/events` 與刷卡記錄表就是用這支），但桌面設定中心看不到，操作員要查某張卡某道門刷了什麼只能開 Web 或看事件中心。
+- 純唯讀查詢、不碰控制器、不改資料庫結構，風險最低，且與 Web §163 的刷卡記錄對稱。
+
+### 190.2 設計
+
+- **XAML（`SettingsWindow.xaml` 門禁頁）**：新增第 9 個子頁按鈕 `AccessSubEventsButton`（`Tag="8"`、`Click="OnAccessSubPageClicked"`）與面板 `AccessEventsPanel`：篩選列（門 `AccessEventsDoorCombo`、卡號 `AccessEventsCardBox`、放行 `AccessEventsGrantedCombo`（全部／放行／拒絕）、筆數上限 `AccessEventsLimitBox` 預設 100、查詢鈕 `AccessEventsQueryButton`）＋清單 `AccessEventsList`（時間／門／卡號／方向／放行／理由）＋狀態列 `AccessEventsStatusText`。
+- **程式（`SettingsWindow.xaml.cs`）**：
+  - `_accessEvents = new DoorEventRepository(store)`；`ShowAccessSubPage` 加 `page == 8` 的面板切換與按鈕底色；`ReloadAccessPage` 尾端呼叫 `ReloadAccessEventsPage()`；查詢鈕 `OnAccessQueryEventsClicked` → `ReloadAccessEventsPage()`。
+  - `ReloadAccessEventsPage()`：門下拉＝「全部門」＋每道門（`控制器 / 位址 門名`）；卡號去空白、空＝不過濾；放行下拉 0／1／2 → null／true／false；上限解析失敗用 100、`Math.Clamp(1, 500)`；呼叫 `_accessEvents.Query(new DoorEventQuery(DoorId: …, CardId: …, Granted: …, Limit: …))`（新到舊，沿用倉儲排序）；每列時間以本地時區 `yyyy-MM-dd HH:mm:ss`、門名查不到顯示 `#id`、放行欄用 `Settings.AccessEventsGrantedYes`／`No`；狀態列顯示筆數（`Settings.AccessEventsLoaded`）／查無（`Empty`）／例外訊息（`Failed`，不丟例外）。
+- **三語**：`I18n.cs` 新增 20 鍵（`Settings.AccessSubEvents`、`AccessEventsHeading`、`AccessColEventTime`／`Door`／`Card`／`Direction`／`Granted`／`Reason`、`AccessEventsDoorLabel`／`CardLabel`／`GrantedLabel`／`GrantedAll`／`GrantedYes`／`GrantedNo`／`LimitLabel`／`AllDoors`／`Query`／`Loaded`／`Empty`／`Failed`）。
+
+### 190.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 第 9 個子頁按鈕（Tag 8）與面板、六個欄位、篩選控制項、查詢鈕、狀態列都在；`ShowAccessSubPage` 有 `page == 8` 的面板與按鈕切換；`ReloadAccessPage` 與查詢鈕都會呼叫 `ReloadAccessEventsPage` | `AccessDesktopEventsContractTests.門禁頁有刷卡記錄子頁與查詢接線`（App +1） |
+| 查詢走 `_accessEvents.Query(new DoorEventQuery(…))`，帶 DoorId／CardId／Granted／Limit、上限夾 1–500、時間本地顯示、狀態列三態、`ApplyI18n` 設新字串 | `AccessDesktopEventsContractTests.刷卡記錄查詢走既有倉儲並帶門卡放行與上限`（App +1） |
+| 20 個新字串三語齊備 | `AccessDesktopEventsContractTests.刷卡記錄子頁字串三語齊備`（App +1） |
+| 既有「門禁頁子頁數」契約更新為 9 個子頁（按鈕、面板、`page == 0..8` 皆涵蓋） | `AccessSettingsContractTests.門禁頁九個子頁都有面板與切頁按鈕且切頁涵蓋全部`（既有測試同步更新） |
+
+突變驗證（皆已還原）：① `AccessEventsPanel.Visibility` 的 `page == 8` 改 `page == 9`、`Limit: limit` 改 `Limit: 10` → App 契約 2 條紅。
+
+備註：新增第 9 個子頁使既有 `AccessSettingsContractTests` 的「八個子頁」計數（8 個按鈕、8 個面板、`page < 8`）變紅；已把該契約同步更新為九個子頁並把新按鈕／面板納入清單（測試名也改為九個子頁）。
+
+測試計數：`HeliVMS.App.Tests` 1,162→**1,165**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,439→**6,442**；vitest 維持 **491**。
