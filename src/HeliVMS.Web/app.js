@@ -192,6 +192,9 @@ function showTab(name) {
     fire(refreshAccessAlarmTimezones());
     fire(refreshAccessPersonDoors());
     fire(refreshAccessBlockCards());
+    fire(refreshAccessElevators());
+    fire(refreshAccessFloorRelays());
+    fire(refreshAccessDoorElevators());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
@@ -4072,6 +4075,20 @@ function wire() {
   $('access-alarm-tz-form').addEventListener('submit', addAccessAlarmTimezone);
   $('access-person-door-form').addEventListener('submit', addAccessPersonDoor);
   $('access-block-card-form').addEventListener('submit', addAccessBlockCard);
+  $('access-elevator-form').addEventListener('submit', addAccessElevator);
+  $('access-elevator-edit-form').addEventListener('submit', saveAccessElevator);
+  $('access-floor-relay-form').addEventListener('submit', saveAccessFloorRelay);
+  $('access-door-elevator-form').addEventListener('submit', bindAccessDoorElevator);
+  $('access-elevators').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-elevator-edit]');
+    if (edit) selectAccessElevator(Number(edit.dataset.accessElevatorEdit));
+    const del = e.target.closest('[data-access-elevator-del]');
+    if (del) fire(deleteAccessElevator(Number(del.dataset.accessElevatorDel)));
+  });
+  $('access-floor-relays').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-relay-edit]');
+    if (edit) selectAccessFloorRelay(Number(edit.dataset.accessRelayEdit));
+  });
   $('access-reader-inquiry-form').addEventListener('submit', queryReaderInquiry);
   $('access-block-card-edit-form').addEventListener('submit', saveAccessBlockCard);
   $('access-block-cards').addEventListener('click', (e) => {
@@ -5487,6 +5504,7 @@ function renderAccessDoors() {
   fillAccessDoorSelects();
   if (typeof fillEmployeeSelects === 'function') fillEmployeeSelects();
   if (typeof fillReaderInquirySelects === 'function') fillReaderInquirySelects();
+  if (typeof fillDoorElevatorSelects === 'function') fillDoorElevatorSelects();
   fillAccessEventDoorSelect();
 }
 
@@ -7209,6 +7227,257 @@ async function submitDbMaintenanceLegacy(event) {
   }
   const report = await resp.json().catch(() => null);
   if (report) msg.textContent = dbMaintReportText(report);
+}
+
+
+/** 電梯／樓層控制（§248）：Pongee Elevator／RelayDefine 與 Door.EID 綁定，只存與顯示、不下發。 */
+let accessElevators = [];
+let accessElevatorId = null;
+let accessFloorRelays = [];
+
+function fillDoorElevatorSelects() {
+  const doorSelect = $('door-elevator-door');
+  if (doorSelect) {
+    const current = doorSelect.value;
+    doorSelect.innerHTML = '';
+    for (const d of accessDoors) {
+      const option = document.createElement('option');
+      option.value = String(d.id);
+      option.textContent = `${d.name} (#${d.address})`;
+      doorSelect.appendChild(option);
+    }
+    doorSelect.value = current;
+  }
+  const elevatorSelect = $('door-elevator-elevator');
+  if (elevatorSelect) {
+    const current = elevatorSelect.value;
+    elevatorSelect.innerHTML = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = t('elevator.none');
+    elevatorSelect.appendChild(none);
+    for (const e of accessElevators) {
+      const option = document.createElement('option');
+      option.value = e.elevatorNo;
+      option.textContent = `${e.elevatorNo} · ${e.name}`;
+      elevatorSelect.appendChild(option);
+    }
+    elevatorSelect.value = current;
+  }
+}
+
+async function refreshAccessElevators() {
+  const msg = $('elevator-msg');
+  const resp = await apiRaw('/api/access/elevators').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessElevators = rows;
+  $('access-elevators').querySelector('tbody').innerHTML = rows
+    .map((e) => `<tr><td>${esc(e.id)}</td><td>${esc(e.elevatorNo)}</td><td>${esc(e.name)}</td><td>${esc(e.access || '—')}</td><td>${esc(e.uploadCode || '—')}</td><td><button type="button" data-access-elevator-edit="${esc(e.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-elevator-del="${esc(e.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('elevator.loaded', { count: rows.length });
+  fillDoorElevatorSelects();
+}
+
+function selectAccessElevator(id) {
+  const elevator = accessElevators.find((e) => Number(e.id) === Number(id));
+  if (!elevator) return;
+  accessElevatorId = Number(elevator.id);
+  $('elevator-edit-no').value = elevator.elevatorNo ?? '';
+  $('elevator-edit-name').value = elevator.name ?? '';
+  $('elevator-edit-access').value = elevator.access ?? '';
+  $('elevator-edit-upload-code').value = elevator.uploadCode ?? '';
+  $('elevator-current').textContent = `#${elevator.id}`;
+}
+
+async function addAccessElevator(event) {
+  event.preventDefault();
+  const msg = $('elevator-msg');
+  const elevatorNo = $('elevator-no').value.trim();
+  const name = $('elevator-name').value.trim();
+  if (!elevatorNo || !name) {
+    msg.textContent = t('elevator.needNoName');
+    return;
+  }
+  const body = {
+    elevatorNo,
+    name,
+    access: $('elevator-access').value.trim(),
+    uploadCode: $('elevator-upload-code').value.trim(),
+  };
+  const resp = await apiRaw('/api/access/elevators', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('elevator-no').value = '';
+  $('elevator-name').value = '';
+  $('elevator-access').value = '';
+  $('elevator-upload-code').value = '';
+  await refreshAccessElevators();
+  msg.textContent = t('elevator.added');
+}
+
+async function saveAccessElevator(event) {
+  event.preventDefault();
+  const msg = $('elevator-edit-msg');
+  if (accessElevatorId === null) {
+    msg.textContent = t('elevator.needNoName');
+    return;
+  }
+  const elevatorNo = $('elevator-edit-no').value.trim();
+  const name = $('elevator-edit-name').value.trim();
+  if (!elevatorNo || !name) {
+    msg.textContent = t('elevator.needNoName');
+    return;
+  }
+  const body = {
+    elevatorNo,
+    name,
+    access: $('elevator-edit-access').value.trim(),
+    uploadCode: $('elevator-edit-upload-code').value.trim(),
+  };
+  const resp = await apiRaw(`/api/access/elevators/${encodeURIComponent(accessElevatorId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessElevators();
+  await refreshAccessDoorElevators();
+  msg.textContent = t('elevator.updated');
+}
+
+async function deleteAccessElevator(id) {
+  const msg = $('elevator-msg');
+  const resp = await apiRaw(`/api/access/elevators/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (Number(accessElevatorId) === Number(id)) accessElevatorId = null;
+  await refreshAccessElevators();
+  await refreshAccessDoorElevators();
+  msg.textContent = t('elevator.deleted');
+}
+
+async function refreshAccessFloorRelays() {
+  const msg = $('floor-relay-msg');
+  const resp = await apiRaw('/api/access/floor-relays').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessFloorRelays = rows;
+  $('access-floor-relays').querySelector('tbody').innerHTML = rows
+    .map((r) => `<tr><td>${esc(r.relayId)}</td><td>${esc(r.name || '—')}</td><td><button type="button" data-access-relay-edit="${esc(r.relayId)}">${tx('access.zoneSelect')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('elevator.relaysLoaded', { count: rows.length });
+}
+
+function selectAccessFloorRelay(relayId) {
+  const relay = accessFloorRelays.find((r) => Number(r.relayId) === Number(relayId));
+  if (!relay) return;
+  $('floor-relay-id').value = String(relay.relayId);
+  $('floor-relay-name').value = relay.name ?? '';
+}
+
+async function saveAccessFloorRelay(event) {
+  event.preventDefault();
+  const msg = $('floor-relay-msg');
+  const relayId = Number($('floor-relay-id').value);
+  if (!Number.isInteger(relayId) || relayId < 1 || relayId > 96) {
+    msg.textContent = t('elevator.needRelayId');
+    return;
+  }
+  const name = $('floor-relay-name').value.trim();
+  const resp = await apiRaw(`/api/access/floor-relays/${relayId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessFloorRelays();
+  msg.textContent = t('elevator.relaySaved');
+}
+
+async function refreshAccessDoorElevators() {
+  const msg = $('door-elevator-msg');
+  const resp = await apiRaw('/api/access/door-elevators').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  $('access-door-elevators').querySelector('tbody').innerHTML = rows
+    .map((d) => `<tr><td>${esc(d.doorId)}</td><td>${esc(d.doorName)}</td><td>${esc(d.doorAddress)}</td><td>${esc(d.elevatorNo || '—')}</td></tr>`)
+    .join('');
+  fillDoorElevatorSelects();
+  msg.textContent = t('elevator.doorsLoaded', { count: rows.length });
+}
+
+async function bindAccessDoorElevator(event) {
+  event.preventDefault();
+  const msg = $('door-elevator-msg');
+  const doorId = Number($('door-elevator-door').value);
+  if (!Number.isInteger(doorId) || doorId <= 0) {
+    msg.textContent = t('elevator.needDoor');
+    return;
+  }
+  const elevatorNo = $('door-elevator-elevator').value;
+  const resp = await apiRaw(`/api/access/door-elevators/${doorId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ elevatorNo }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevator.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessDoorElevators();
+  msg.textContent = t('elevator.bound');
 }
 
 async function refreshAccessHolidays() {

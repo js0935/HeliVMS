@@ -940,6 +940,81 @@
         <tbody></tbody>
       </table>
 
+
+      <h3 data-i18n="elevator.title">電梯／樓層控制（Pongee Elevator／RelayDefine／Door.EID）</h3>
+      <p class="muted" data-i18n="elevator.hint">目前只儲存與顯示，尚未下發到樓層控制主機（等 UploadElevator／VM 實機封包確認後再接）。</p>
+      <form id="access-elevator-form" class="row-form">
+        <label class="field"><span data-i18n="elevator.no">樓層群組編號（ID）</span>
+          <input id="elevator-no" aria-label="樓層群組編號（ID）" data-i18n-attr="aria-label:elevator.no" required />
+        </label>
+        <label class="field"><span data-i18n="elevator.name">樓層群組名稱</span>
+          <input id="elevator-name" aria-label="樓層群組名稱" data-i18n-attr="aria-label:elevator.name" required />
+        </label>
+        <label class="field"><span data-i18n="elevator.access">Access</span>
+          <input id="elevator-access" aria-label="Access" data-i18n-attr="aria-label:elevator.access" />
+        </label>
+        <label class="field"><span data-i18n="elevator.uploadCode">UploadCode</span>
+          <input id="elevator-upload-code" aria-label="UploadCode" data-i18n-attr="aria-label:elevator.uploadCode" />
+        </label>
+        <button type="submit" data-i18n="elevator.add">新增樓層群組</button>
+        <span id="elevator-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-elevators">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="elevator.no">樓層群組編號（ID）</th><th scope="col" data-i18n="elevator.name">樓層群組名稱</th><th scope="col" data-i18n="elevator.access">Access</th><th scope="col" data-i18n="elevator.uploadCode">UploadCode</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="elevator.editTitle">編輯樓層群組</h3>
+      <form id="access-elevator-edit-form" class="row-form">
+        <span id="elevator-current" class="muted"></span>
+        <label class="field"><span data-i18n="elevator.no">樓層群組編號（ID）</span>
+          <input id="elevator-edit-no" aria-label="樓層群組編號（ID）" data-i18n-attr="aria-label:elevator.no" />
+        </label>
+        <label class="field"><span data-i18n="elevator.name">樓層群組名稱</span>
+          <input id="elevator-edit-name" aria-label="樓層群組名稱" data-i18n-attr="aria-label:elevator.name" />
+        </label>
+        <label class="field"><span data-i18n="elevator.access">Access</span>
+          <input id="elevator-edit-access" aria-label="Access" data-i18n-attr="aria-label:elevator.access" />
+        </label>
+        <label class="field"><span data-i18n="elevator.uploadCode">UploadCode</span>
+          <input id="elevator-edit-upload-code" aria-label="UploadCode" data-i18n-attr="aria-label:elevator.uploadCode" />
+        </label>
+        <button type="submit" data-i18n="elevator.save">儲存樓層群組</button>
+        <span id="elevator-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
+      <h3 data-i18n="elevator.relayTitle">樓層名稱（Pongee RelayDefine 1–96）</h3>
+      <form id="access-floor-relay-form" class="row-form">
+        <label class="field"><span data-i18n="elevator.relayId">繼電器編號（1–96）</span>
+          <input id="floor-relay-id" type="number" min="1" max="96" step="1" aria-label="繼電器編號（1–96）" data-i18n-attr="aria-label:elevator.relayId" />
+        </label>
+        <label class="field"><span data-i18n="elevator.relayName">樓層名稱</span>
+          <input id="floor-relay-name" aria-label="樓層名稱" data-i18n-attr="aria-label:elevator.relayName" />
+        </label>
+        <button type="submit" data-i18n="elevator.saveRelay">儲存樓層名稱</button>
+        <span id="floor-relay-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-floor-relays">
+        <thead><tr><th scope="col" data-i18n="elevator.relayId">繼電器編號（1–96）</th><th scope="col" data-i18n="elevator.relayName">樓層名稱</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="elevator.doorTitle">門 ↔ 樓層群組（Door.EID）</h3>
+      <form id="access-door-elevator-form" class="row-form">
+        <label class="field"><span data-i18n="elevator.door">門</span>
+          <select id="door-elevator-door" aria-label="門" data-i18n-attr="aria-label:elevator.door"></select>
+        </label>
+        <label class="field"><span data-i18n="elevator.elevator">樓層群組</span>
+          <select id="door-elevator-elevator" aria-label="樓層群組" data-i18n-attr="aria-label:elevator.elevator"></select>
+        </label>
+        <button type="submit" data-i18n="elevator.bind">設定綁定</button>
+        <span id="door-elevator-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-door-elevators">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="elevator.doorName">門名</th><th scope="col" data-i18n="elevator.doorAddress">門號（address）</th><th scope="col" data-i18n="elevator.elevator">樓層群組</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 
