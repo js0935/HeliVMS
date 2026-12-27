@@ -166,6 +166,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshAudit());
   if (name === 'settings') fire(refreshAlertRules());
   if (name === 'settings') fire(refreshBackupRuns());
+  if (name === 'settings') fire(refreshNotifications());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2076,6 +2077,72 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 通知紀錄（§203）：GET /api/notifications?limit=（1–500），列渲染全走 esc()。 */
+async function refreshNotifications() {
+  const msg = $('notif-msg');
+  const rawLimit = Number($('notif-limit').value || '50');
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 500) : 50;
+  const resp = await apiRaw(`/api/notifications?limit=${limit}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('reports.notifyFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  $('notif-log').querySelector('tbody').innerHTML = rows
+    .map((n) => `<tr><td>${esc(formatAuditTime(n.tsUtc))}</td><td>${esc(n.channelId)}</td><td>${esc(n.eventType)}</td><td>${esc(n.route || '—')}</td><td>${esc(n.ok ? t('reports.okYes') : t('reports.okNo'))}</td><td>${esc(n.attempts ?? 0)}</td><td>${esc(n.detail || '—')}</td></tr>`)
+    .join('');
+  msg.textContent = rows.length
+    ? t('reports.notifyLoaded', { count: rows.length })
+    : t('reports.notifyEmpty');
+}
+
+/** 每日報表（§203）：GET /api/reports/daily?from=&to=（起日 00:00 含、迄日隔日 00:00 不含，本地轉 UTC）。 */
+async function loadDailyReport(event) {
+  if (event) event.preventDefault();
+  const msg = $('daily-msg');
+  const params = new URLSearchParams();
+  const fromValue = $('daily-from').value;
+  const toValue = $('daily-to').value;
+  if (fromValue) params.set('from', new Date(`${fromValue}T00:00:00`).toISOString());
+  if (toValue) {
+    const to = new Date(`${toValue}T00:00:00`);
+    to.setDate(to.getDate() + 1);
+    params.set('to', to.toISOString());
+  }
+  const resp = await apiRaw(`/api/reports/daily?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('reports.dailyFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (!report) return;
+  const recording = report.recording ?? [];
+  const capacity = report.capacity ?? [];
+  const events = report.events ?? [];
+  $('daily-disconnects').textContent = t('reports.dailyDisconnects', { count: report.disconnects ?? 0 });
+  $('daily-recording').querySelector('tbody').innerHTML = recording
+    .map((r) => `<tr><td>${esc(r.channelId)}</td><td>${esc(r.channelName)}</td><td>${esc(Number(r.hours ?? 0).toFixed(2))}</td><td>${esc(r.bytes ?? 0)}</td></tr>`)
+    .join('');
+  $('daily-capacity').querySelector('tbody').innerHTML = capacity
+    .map((c) => `<tr><td>${esc(c.day)}</td><td>${esc(c.bytes ?? 0)}</td><td>${esc(Number(c.hours ?? 0).toFixed(2))}</td></tr>`)
+    .join('');
+  $('daily-events').querySelector('tbody').innerHTML = events
+    .map((e) => `<tr><td>${esc(e.eventType)}</td><td>${esc(e.count ?? 0)}</td></tr>`)
+    .join('');
+  msg.textContent = recording.length + capacity.length + events.length > 0
+    ? t('reports.dailyLoaded')
+    : t('reports.dailyEmpty');
+}
+
 /** 保留清理（§202）：POST /api/retention/run，結果寫進文字列（各類清理筆數與釋放位元組）。 */
 async function runRetentionPurge() {
   const msg = $('retention-run-msg');
@@ -2640,6 +2707,10 @@ function wire() {
   $('backup-runs-refresh').addEventListener('click', () => {
     fire(refreshBackupRuns());
   });
+  $('notif-refresh').addEventListener('click', () => {
+    fire(refreshNotifications());
+  });
+  $('daily-report-form').addEventListener('submit', loadDailyReport);
   $('alert-rules').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-alert-rule-edit]');
     if (edit) selectAlertRule(Number(edit.dataset.alertRuleEdit));

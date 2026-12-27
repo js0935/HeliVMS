@@ -730,6 +730,7 @@
         <button type="button" id="subtabbtn-audit" class="subtab" role="tab" data-subtab="audit" aria-selected="false" aria-controls="subpanel-audit"><span data-i18n="nav.auditShort">稽核</span></button>
         <button type="button" id="subtabbtn-alertrules" class="subtab" role="tab" data-subtab="alertrules" aria-selected="false" aria-controls="subpanel-alertrules"><span data-i18n="panel.alertRules">警示規則</span></button>
         <button type="button" id="subtabbtn-maintenance" class="subtab" role="tab" data-subtab="maintenance" aria-selected="false" aria-controls="subpanel-maintenance"><span data-i18n="nav.maintenance">維護</span></button>
+        <button type="button" id="subtabbtn-reports" class="subtab" role="tab" data-subtab="reports" aria-selected="false" aria-controls="subpanel-reports"><span data-i18n="nav.reports">報表</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -925,6 +926,45 @@
           </form>
           <table id="backup-runs">
             <thead><tr><th scope="col" data-i18n="maintenance.time">時間</th><th scope="col" data-i18n="maintenance.sourceRoot">來源目錄</th><th scope="col" data-i18n="maintenance.targetRoot">目標目錄</th><th scope="col" data-i18n="maintenance.copied">複製</th><th scope="col" data-i18n="maintenance.failed">失敗</th><th scope="col" data-i18n="maintenance.detail">明細</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="subpanel-reports" class="subpanel" data-subpanel="reports" role="tabpanel" aria-labelledby="subtabbtn-reports" hidden>
+          <h3 data-i18n="reports.title">報表</h3>
+          <h4 data-i18n="reports.notifyTitle">通知紀錄</h4>
+          <div class="row-form">
+            <label class="field"><span data-i18n="reports.notifyLimit">筆數上限（1–500）</span>
+              <input id="notif-limit" type="number" min="1" max="500" step="1" value="50" aria-label="Notification limit" data-i18n-attr="aria-label:reports.notifyLimit" />
+            </label>
+            <button type="button" id="notif-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="notif-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <table id="notif-log">
+            <thead><tr><th scope="col" data-i18n="reports.notifyTime">時間</th><th scope="col" data-i18n="reports.notifyChannel">頻道</th><th scope="col" data-i18n="reports.notifyEvent">事件類型</th><th scope="col" data-i18n="reports.notifyRoute">通道</th><th scope="col" data-i18n="reports.notifyOk">結果</th><th scope="col" data-i18n="reports.notifyAttempts">嘗試</th><th scope="col" data-i18n="reports.notifyDetail">明細</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h4 data-i18n="reports.dailyTitle">每日報表</h4>
+          <form id="daily-report-form" class="row-form">
+            <label class="field"><span data-i18n="reports.dailyFrom">起日</span>
+              <input id="daily-from" type="date" aria-label="From date" data-i18n-attr="aria-label:reports.dailyFrom" />
+            </label>
+            <label class="field"><span data-i18n="reports.dailyTo">迄日</span>
+              <input id="daily-to" type="date" aria-label="To date" data-i18n-attr="aria-label:reports.dailyTo" />
+            </label>
+            <button type="submit" data-i18n="reports.dailyQuery">查詢報表</button>
+            <span id="daily-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <p id="daily-disconnects" class="muted"></p>
+          <table id="daily-recording">
+            <thead><tr><th scope="col" data-i18n="reports.dailyChannel">頻道</th><th scope="col" data-i18n="reports.dailyName">名稱</th><th scope="col" data-i18n="reports.dailyHours">錄影時數</th><th scope="col" data-i18n="reports.dailyBytes">位元組</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <table id="daily-capacity">
+            <thead><tr><th scope="col" data-i18n="reports.dailyDay">日期</th><th scope="col" data-i18n="reports.dailyBytes">位元組</th><th scope="col" data-i18n="reports.dailyHours">錄影時數</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <table id="daily-events">
+            <thead><tr><th scope="col" data-i18n="reports.dailyEventType">事件類型</th><th scope="col" data-i18n="reports.dailyCount">次數</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
