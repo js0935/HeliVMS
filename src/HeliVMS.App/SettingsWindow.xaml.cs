@@ -75,6 +75,7 @@ public partial class SettingsWindow : Window
     /// 第一個想看的東西——參考機的 IO 頁就有。只在 IO 頁可見時做事（見 <see cref="OnIoStateTimerTick"/>）。
     /// </summary>
     private readonly System.Windows.Threading.DispatcherTimer _ioStateTimer = new();
+    private readonly System.Windows.Threading.DispatcherTimer _accessLiveTimer = new();
 
     /// <summary>上次畫出來的狀態特徵。狀態沒變就不重建 ItemsSource：清單的選取與捲動位置才不會每秒跳一次。</summary>
     private string _ioStateSignature = string.Empty;
@@ -332,6 +333,10 @@ public partial class SettingsWindow : Window
         _ioStateTimer.Interval = TimeSpan.FromSeconds(1);
         _ioStateTimer.Tick += OnIoStateTimerTick;
         _ioStateTimer.Start();
+
+        // 門禁總覽與互鎖狀態自動刷新（§195）：只在門禁頁可見時跑（見導覽切頁與 OnAccessLiveTimerTick）。
+        _accessLiveTimer.Interval = TimeSpan.FromSeconds(10);
+        _accessLiveTimer.Tick += OnAccessLiveTimerTick;
 
 
         // 裝置／頻道管理限 admin（與主視窗一致）；viewer 仍看得到入口，但按鈕停用。
@@ -1840,9 +1845,15 @@ public partial class SettingsWindow : Window
         }
 
         // 門禁頁（§87）：每次切進來都回到「控制器」子頁並重讀清單。
+        // §195：門禁頁可見時啟動自動刷新節拍（每 10 秒重算總覽與互鎖狀態），離開頁面停掉。
         if (PageAccess.Visibility == Visibility.Visible)
         {
             ShowAccessSubPage(0);
+            _accessLiveTimer.Start();
+        }
+        else
+        {
+            _accessLiveTimer.Stop();
         }
     }
 
@@ -3045,9 +3056,30 @@ public partial class SettingsWindow : Window
         AccessInterlockDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
         AccessInterlockDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
 
-        var byId = doors.ToDictionary(d => d.Id, d => d.Label);
+        AccessInterlockList.ItemsSource = BuildAccessInterlockRows();
+        AccessEmergencyStatusText.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.AccessEmergencyStatus"),
+            _accessEmergency.ListActive().Count);
+    }
+
+    /// <summary>
+    /// 互鎖門組清單的列（§189 狀態欄＋§195 自動刷新共用）：只讀目前門名與開門狀態，不動下拉選單，
+    /// 讓每 10 秒的刷新不會洗掉操作員正在選的群組／門。
+    /// </summary>
+    private List<AccessInterlockRow> BuildAccessInterlockRows()
+    {
+        var byId = new Dictionary<long, string>();
+        foreach (var device in _accessDevices.List())
+        {
+            foreach (var door in _accessDoors.ListByDevice(device.Id))
+            {
+                byId[door.Id] = $"{device.Name} / {door.Address:00} {door.Name}";
+            }
+        }
+
         var now = DateTime.UtcNow;
-        AccessInterlockList.ItemsSource = groups
+        return _accessInterlock.ListGroups()
             .Select(g =>
             {
                 var members = _accessInterlock.ListDoorIds(g.Id);
@@ -3059,10 +3091,35 @@ public partial class SettingsWindow : Window
                     state);
             })
             .ToList();
-        AccessEmergencyStatusText.Text = string.Format(
-            CultureInfo.InvariantCulture,
-            Localizer.T("Settings.AccessEmergencyStatus"),
-            _accessEmergency.ListActive().Count);
+    }
+
+    /// <summary>門禁頁自動刷新節拍（§195，每 10 秒）：離開頁面就停掉；可見時重算總覽與互鎖狀態。</summary>
+    private void OnAccessLiveTimerTick(object? sender, EventArgs e)
+    {
+        if (PageAccess.Visibility != Visibility.Visible)
+        {
+            _accessLiveTimer.Stop();
+            return;
+        }
+
+        RefreshAccessLiveState();
+    }
+
+    /// <summary>
+    /// 刷新門禁頁的唯讀即時狀態（§195）：總覽文字與互鎖清單狀態欄；不重讀卡號／時段等編輯區，
+    /// 避免覆蓋操作員正在輸入的內容。
+    /// </summary>
+    private void RefreshAccessLiveState()
+    {
+        ReloadAccessOverview();
+        try
+        {
+            AccessInterlockList.ItemsSource = BuildAccessInterlockRows();
+        }
+        catch (Exception ex)
+        {
+            AccessStatusText.Text = ex.Message;
+        }
     }
 
     /// <summary>互鎖門組狀態（§189）：成員門有任一道仍在開門時間內 → 顯示「開啟中（剩餘 N 秒）」；否則「—」。</summary>
@@ -8433,11 +8490,12 @@ public partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>關窗時停掉 IO 即時狀態的節拍：設定中心可能開很久，計時器不留著空轉。</summary>
+    /// <summary>關窗時停掉 IO 即時狀態與門禁自動刷新的節拍：設定中心可能開很久，計時器不留著空轉。</summary>
     protected override void OnClosed(EventArgs e)
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _ioStateTimer.Stop();
+        _accessLiveTimer.Stop();
         base.OnClosed(e);
     }
 }
