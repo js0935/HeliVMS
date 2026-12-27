@@ -7595,3 +7595,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `Closed` 不寫日誌 → 1 條紅
   4. `IsProbeRequest` 不檢查 method → 1 條紅
   5. `IsProbeRequest` 根路徑不檢查 Basic → 1 條紅
+
+## 236. 覆蓋率第二十輪：PTZ 連線迴圈的三條結束路徑（QctekPtzSession）（2026-12-27）
+
+### 236.1 事實
+
+- `HeliVMS.Recording` 剩餘缺口都要真實 ffmpeg；不需硬體且仍低的是 `HeliVMS.Qctek`（89.6%）。`QctekPtzSession.RunSync`（86.7%）用 `MemoryStream` 就能驅動，缺口是三條「連線怎麼結束」的路徑：
+  - 沒有 PTZ 控制器的部署（`context.Ptz is null`）→ 記日誌並關閉。
+  - 客戶端送 `PTZ_DisConnect` → 記日誌並結束迴圈（不能當成動作送進裝置）。
+  - 讀取時出錯（對端重設、socket 被關）→ 記下例外並結束這條連線，不能讓例外往上冒把伺服器本體弄掛。
+
+### 236.2 補的測試（+3，`HeliVMS.Qctek.Tests` 510 → 513）
+
+**`QctekPtzTests.cs` 追加（3 條，沿用既有 `PtzContext`／`FakePtzDevice` 與 `NemoConnection`）**
+| 測試 | 保證 |
+|---|---|
+| 沒有 PTZ 控制器時 PTZ 迴圈直接結束並記日誌 | 日誌含「沒有 PTZ 控制器」，不互等、不吞連線 |
+| 客戶端送斷線命令時 PTZ 迴圈結束並記日誌 | 日誌含「PTZ：客戶端結束」，且 `Disconnect` 不進裝置（`Executed` 為空） |
+| 讀取時出錯會記下例外並結束連線 | 自訂 `ThrowingReadStream` 讓 `Read` 拋 `IOException` → 日誌含「PTZ 連線結束」、例外不往上冒 |
+
+### 236.3 覆蓋率更新（QCTek）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `QctekPtzSession.cs` | **96.0%**（72/75） | 86.7%（65/75） |
+| **HeliVMS.Qctek**（組件，單次 run） | **89.8%**（3,223/3,589） | 89.6%（3,216/3,589） |
+| HeliVMS.Qctek 分支 | **84.7%**（1,898/2,241） | 84.3%（1,889/2,241） |
+
+`QctekPtzSession` 剩 3 行是 `controller.Apply` 拋例外時的防禦分支（`QctekPtzController.Execute` 自己已吞掉裝置例外，正常情況走不到）。
+
+### 236.4 驗證
+
+- `HeliVMS.Qctek.Tests`：510 → **513**（全綠）；.NET 總計 6,641 → **6,644**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（三項皆已還原，還原後 23/23 綠）：
+  1. 沒有 PTZ 控制器不寫日誌 → 1 條紅
+  2. 斷線命令的日誌改字 → 1 條紅
+  3. 連線例外改往上拋 → 1 條紅
