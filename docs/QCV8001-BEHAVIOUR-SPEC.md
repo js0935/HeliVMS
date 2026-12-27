@@ -8675,3 +8675,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - 純文件變更：`HeliVMS` 程式與測試未動（.NET 7,146／vitest 46 檔 586 不變）。
 - 對照檢查：§261.3 的 10 個命令全部在 §0 摘要表與 §3 各有一節；`frmCtr` 方法位址取自 `tools/ctr_events.txt`、`+0x1c4` 呼叫字面取自 `modules/Acs.zip` 的 `functions.txt`、`frmView` 分派與 vtable 偏移取自 `ACCESS_CONTROL.md` §17；`README.md` 結構清單、`ARCHITECTURE.md` 文件引用與 `REMAINING-WORK.md` 第二波段落皆連到新文件。
+
+
+## 264. Acs.exe 第二輪反組譯：10 個待確認命令的分派點與 vtable 偏移（2026-12-28）
+
+### 264.1 事實與方法
+
+- §263 的工作單推論「10 個待確認命令不在 `frmView` 分派 `0x5766d0` 的 14 命令比對表」；本輪用 `capstone` 直接掃 `Acs.exe` 的 `push imm32`（各命令名 UTF-16 字串位址：`DelPAM` `0x449d5c`、`DelRecord` `0x449d70`、`ReSetBatch` `0x449dd0`、`ReSetRealTime` `0x449dfc`、`Recall` `0x449e2c`、`cardtz` `0x449eb0`、`FreeAccesstz` `0x449ec4`、`FreeAccessTZbyReader` `0x449ee4`、`OpenReader` `0x44a0d8`、`OpenDoorAll` `0x44a0bc`、`SetHolidayAll` `0x44a09c`、`Setup` `0x449e40`），發現**全部都在 `0x5766d0` 內（`0x577477–0x5784a5`）**——`tools/disp_sites2.py` 當時只掃了 §17 列出的 14 個站點，才漏掉。
+- 逐一反組譯比對點後取得處理器的 vtable 偏移與參數（`DelPAM`→`+0x7a4` 帶 `0000`、`ReSetBatch`→`+0x7a4` 帶 `0850`、`ReSetRealTime`→`+0x7a4` 帶 `0750`、`Setup`→`+0x7a4` 帶空字串、`DelRecord`→`+0x790`、`Recall`→相等跳 `0x578723`（先 `call [edx+0x1c0]`）、`cardtz`→`+0x7ac`、`FreeAccesstz`／`FreeAccessTZbyReader`→`+0x7b0` 帶全域 `0x6c01ac`、`OpenReader`→`+0x79c`、`OpenDoorAll`→`+0x78c`）。
+- 封包欄位**仍未確認**：vtable 目標（`+0x7a4` 等）尚未解到 `ProjPotocol` 方法；因此本節**不新增** `PongeeFrame`／`PongeeControllerCommands` 建構器（不猜測封包）。新證據全部回填 `docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md` §0（摘要表更新）與 §6（第二輪反組譯、三個線索、下一步）。
+
+### 264.2 新線索（已寫入工作單 §6.3）
+
+1. `+0x7a4` 是共用處理器，被 `DelPAM`／`ReSetBatch`／`ReSetRealTime`／`Setup` 呼叫，參數為 4 字元字串或空字串——若它呼叫 `ProjPotocol.FunctionCode`（`FE`），四個命令可一次確認。
+2. `Recall` 有自己的分支 `0x578723`，先呼叫 `[edx+0x1c0]` 再比對空字串，可能不是直接送封包。
+3. `ProjPotocol` 物件候選 `DAT_006c1f84`（`__vbaNew2(&DAT_00441c58, &DAT_006c1f84)`，133 處引用）；`functions.txt` 看不到 `0x1100…` 位址（COM late binding），需靠 vtable slot 對照。
+
+### 264.3 下一步（工作單 §6.4）
+
+- 用 x64dbg 在 `__vbaNew2` 後或 `0x5766d0` 進入時讀 `[0x6c02cc]` 的 vtable，dump `+0x78c`／`+0x790`／`+0x79c`／`+0x7a4`／`+0x7ac`／`+0x7b0` 六個 slot 的函式位址，或靜態比對 `frmView` 方法範圍內 6 個函式（`0x57c990`／`0x57e330`／`0x580450`／`0x580fb0`／`0x585850`／`0x585bb0`）；解到 `ProjPotocol` 的 15 方法後再回填 §261.3 與現場清單 §18.4。
+
+### 264.4 驗證
+
+- 純文件變更：程式與測試未動（.NET 7,146／vitest 46 檔 586 不變）。
+- 對照：§261.3 的 10 個命令在摘要表與 §6.2 各有一列；`frmCtr` 位址與字面取自 `functions.txt`，字串位址與比對點取自 `Acs.exe`（`capstone` 掃描），`Setup`／`Time`／`SetHolidayAll` 對照列同步更新；`REMAINING-WORK.md` 歷史紀錄新增 §264 條。
