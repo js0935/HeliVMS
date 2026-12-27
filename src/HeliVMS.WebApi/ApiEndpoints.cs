@@ -304,6 +304,25 @@ public static class ApiEndpoints
         int Count,
         string? UpdatedUtc);
 
+    /// <summary>資料庫維護：清除進出記錄／清除歷史（§247）；<c>BeforeUtc</c> 有值＝只刪該時間之前的（保留自該時間起）。</summary>
+    public sealed record MaintenanceClearRequest(string? BeforeUtc = null);
+
+    /// <summary>資料庫維護：匯入進出記錄 CSV（§247）；<c>DryRun</c>＝只預檢不寫入。</summary>
+    public sealed record MaintenanceImportCsvRequest(string Csv, bool DryRun = true);
+
+    /// <summary>資料庫維護：匯入舊資料庫（§247）；<c>DryRun</c>＝只預檢不寫入。</summary>
+    public sealed record MaintenanceImportLegacyRequest(string Path, bool DryRun = true);
+
+    /// <summary>資料庫維護：匯入報告（§247）。</summary>
+    public sealed record MaintenanceImportReportBody(
+        int Total,
+        int Valid,
+        int Invalid,
+        int Duplicates,
+        int Imported,
+        bool DryRun,
+        IReadOnlyList<string> Errors);
+
     /// <summary>
     /// 查詢卡機可通行卡的一列（§246，唯讀）：對應 Pongee <c>frmInquireReader</c>。帶出卡號、人員資料、
     /// 開門模式與門／控制器。
@@ -2399,6 +2418,114 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 資料庫維護（§247）：對應 Pongee frmDatabase。全部是本機 DB 動作、不涉硬體、不下發；
+        // 匯入一律有列數上限與乾跑（DryRun）；每個動作寫稽核 maintenance.db.*。
+        api.MapGet("/maintenance/database", static (DatabaseMaintenanceRepository db) =>
+        {
+            var summary = db.Summary();
+            return Results.Ok(new
+            {
+                doorEvents = summary.DoorEvents,
+                auditEntries = summary.AuditEntries,
+                databaseBytes = summary.DatabaseBytes,
+                maxExportRows = DatabaseMaintenanceRepository.MaxExportRows,
+                maxImportRows = DatabaseMaintenanceRepository.MaxImportRows,
+            });
+        });
+
+        api.MapPost("/maintenance/database/clear-door-events", static (MaintenanceClearRequest body, DatabaseMaintenanceRepository db, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!TryParseOptionalUtc(body.BeforeUtc, out var before, out var error))
+            {
+                return Results.BadRequest(new { error });
+            }
+
+            var deleted = db.ClearDoorEvents(before);
+            audit.Record(
+                ActorOf(context),
+                "maintenance.db.clear_door_events",
+                AuditCategories.Config,
+                "database",
+                0,
+                $"deleted={deleted} before={body.BeforeUtc ?? "all"}");
+            return Results.Ok(new { deleted, beforeUtc = before is { } b ? SqliteStore.Iso(b) : null });
+        });
+
+        api.MapPost("/maintenance/database/clear-history", static (MaintenanceClearRequest body, DatabaseMaintenanceRepository db, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!TryParseOptionalUtc(body.BeforeUtc, out var before, out var error))
+            {
+                return Results.BadRequest(new { error });
+            }
+
+            var deleted = db.ClearAuditLog(before);
+            audit.Record(
+                ActorOf(context),
+                "maintenance.db.clear_history",
+                AuditCategories.Config,
+                "database",
+                0,
+                $"deleted={deleted} before={body.BeforeUtc ?? "all"}");
+            return Results.Ok(new { deleted, beforeUtc = before is { } b ? SqliteStore.Iso(b) : null });
+        });
+
+        api.MapPost("/maintenance/database/vacuum", static (DatabaseMaintenanceRepository db, AuditLogRepository audit, HttpContext context) =>
+        {
+            var result = db.Vacuum();
+            audit.Record(
+                ActorOf(context),
+                "maintenance.db.vacuum",
+                AuditCategories.Config,
+                "database",
+                0,
+                $"before={result.BeforeBytes} after={result.AfterBytes}");
+            return Results.Ok(new { beforeBytes = result.BeforeBytes, afterBytes = result.AfterBytes });
+        });
+
+        api.MapGet("/maintenance/database/export/door-events", async (int? limit, DatabaseMaintenanceRepository db, AuditLogRepository audit, HttpContext context) =>
+        {
+            var csv = db.ExportDoorEventsCsv(limit ?? DatabaseMaintenanceRepository.MaxExportRows);
+            var rows = Math.Max(0, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1);
+            audit.Record(ActorOf(context), "maintenance.db.export_door_events", AuditCategories.Config, "database", 0, $"rows={rows}");
+            context.Response.ContentType = "text/csv; charset=utf-8";
+            context.Response.Headers.ContentDisposition = $"attachment; filename=door-events-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
+            await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
+            await context.Response.WriteAsync(csv);
+        });
+
+        api.MapPost("/maintenance/database/import/door-events", static (MaintenanceImportCsvRequest body, DatabaseMaintenanceRepository db, AuditLogRepository audit, HttpContext context) =>
+        {
+            var report = db.ImportDoorEventsCsv(body.Csv, body.DryRun);
+            audit.Record(
+                ActorOf(context),
+                "maintenance.db.import_door_events",
+                AuditCategories.Config,
+                "database",
+                0,
+                $"dryRun={body.DryRun} total={report.Total} imported={report.Imported} invalid={report.Invalid} duplicates={report.Duplicates}");
+            return Results.Ok(ToImportReportBody(report));
+        });
+
+        api.MapPost("/maintenance/database/import/legacy", static (MaintenanceImportLegacyRequest body, DatabaseMaintenanceRepository db, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var report = db.ImportLegacyDatabase(body.Path, body.DryRun);
+                audit.Record(
+                    ActorOf(context),
+                    "maintenance.db.import_legacy",
+                    AuditCategories.Config,
+                    "database",
+                    0,
+                    $"dryRun={body.DryRun} total={report.Total} imported={report.Imported} duplicates={report.Duplicates}");
+                return Results.Ok(ToImportReportBody(report));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
         // 查詢卡機可通行卡（§246，唯讀）：對應 Pongee frmInquireReader。不寫任何資料、不下發。
         api.MapGet("/access/reader-inquiry", static (long? deviceId, long? timeGroupId, string? cardNo, int? limit, AccessReaderInquiryRepository inquiry) =>
         {
@@ -4214,6 +4341,33 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static MaintenanceImportReportBody ToImportReportBody(DoorEventImportReport r)
+        => new(r.Total, r.Valid, r.Invalid, r.Duplicates, r.Imported, r.DryRun, r.Errors);
+
+    /// <summary>空字串＝未指定；其餘必須是可解析的時間（一律轉 UTC）。</summary>
+    private static bool TryParseOptionalUtc(string? text, out DateTime? utc, out string error)
+    {
+        utc = null;
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (DateTime.TryParse(
+                text.Trim(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                out var parsed))
+        {
+            utc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            return true;
+        }
+
+        error = "beforeUtc 必須是 ISO 時間（例：2026-01-01T00:00:00Z）。";
+        return false;
+    }
 
     private static AccessBlockCardBody ToBlockCardBody(AccessBlockCard b)
         => new(
