@@ -168,10 +168,16 @@ public sealed class TemporarySegmentRecovery
                 continue;
             }
 
-            if (!Mp4Signature.LooksLikeMp4(source))
+            // 讀不到（被防毒／仍在寫的 ffmpeg 佔用）與「讀到了但不是 MP4」必須分開：
+            // 前者要留給下一輪，照舊當成不是 MP4 就會把一段好錄影標成 corrupt 並刪掉（§226）。
+            if (!Mp4Signature.TryLooksLikeMp4(source, out var looksLikeMp4))
             {
-                // 開頭就不是 MP4（空檔、半個 box header、被其他程式佔用後留下的垃圾）：
-                // 這種檔案改什麼名字都播不出來，留著只會被保留清理再掃一次。
+                skipped++;
+                continue;
+            }
+
+            if (!looksLikeMp4)
+            {
                 // 開頭就不是 MP4（空檔、半個 box header、被其他程式佔用後留下的垃圾）：
                 // 這種檔案改什麼名字都播不出來，留著只會被保留清理再掃一次。
                 _repo.MarkCorrupt(row.Id, "檔案開頭不是 MP4（空檔或內容損毀）");
@@ -227,17 +233,13 @@ public sealed class TemporarySegmentRecovery
     /// 本輪要看的未收尾列：先 <c>tmp</c>（正式的救援對象），再 <c>corrupt</c>（收尾失敗但檔案
     /// 可能還在磁碟上）。兩批各自有上限，否則一堆救不回來的 corrupt 列會把 tmp 擠出批次。
     /// </summary>
-    private IEnumerable<SegmentRecord> Unfinished(int batchSize)
+    private List<SegmentRecord> Unfinished(int batchSize)
     {
-        foreach (var row in _repo.ListTemporary(batchSize))
-        {
-            yield return row;
-        }
-
-        foreach (var row in _repo.ListCorruptNewest(batchSize))
-        {
-            yield return row;
-        }
+        // 兩批都要「先查完再處理」：本方法若用 yield 延遲查詢，第二批（corrupt）會在第一輪
+        // 已經改過狀態之後才執行，同一列於是被處理兩次（計數重複、批次額度被吃光）。
+        var rows = new List<SegmentRecord>(_repo.ListTemporary(batchSize));
+        rows.AddRange(_repo.ListCorruptNewest(batchSize));
+        return rows;
     }
 
     private static void TryDelete(string path)

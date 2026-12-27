@@ -25,8 +25,21 @@ public static class Mp4Signature
     private static readonly byte[] Ftyp = "ftyp"u8.ToArray();
 
     /// <summary>第一個 box 是不是 <c>ftyp</c>；讀不到或不足 12 bytes 一律視為不是。</summary>
-    public static bool LooksLikeMp4(string path)
+    public static bool LooksLikeMp4(string path) => TryLooksLikeMp4(path, out var looksLikeMp4) && looksLikeMp4;
+
+    /// <summary>
+    /// 與 <see cref="LooksLikeMp4"/> 相同，但把「讀不到」（被其他行程占用、權限不足、檔案剛被移走）
+    /// 與「讀到了但不是 MP4」分開回報（§226）。
+    /// </summary>
+    /// <remarks>
+    /// 這個區分是為了不要把「現在讀不到」當成「檔案壞了」：救援路徑遇到讀不到的暫存檔要留給
+    /// 下一輪（<c>skipped</c>），若照舊回 <c>false</c> 就會被標成 corrupt 並刪掉——防毒掃描
+    /// 或仍在寫的 ffmpeg 佔著檔案時，那段錄影就永久消失了。
+    /// </remarks>
+    /// <returns><c>false</c>＝檔案讀不到；<c>true</c>＝讀到了，判定結果在 <paramref name="looksLikeMp4"/>。</returns>
+    public static bool TryLooksLikeMp4(string path, out bool looksLikeMp4)
     {
+        looksLikeMp4 = false;
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -43,7 +56,8 @@ public static class Mp4Signature
                 read += n;
             }
 
-            return read >= 12 && header.AsSpan(4, 4).SequenceEqual(Ftyp);
+            looksLikeMp4 = read >= 12 && header.AsSpan(4, 4).SequenceEqual(Ftyp);
+            return true;
         }
         catch (IOException)
         {
