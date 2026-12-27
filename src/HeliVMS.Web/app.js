@@ -195,6 +195,7 @@ function showTab(name) {
     fire(refreshAccessElevators());
     fire(refreshAccessFloorRelays());
     fire(refreshAccessDoorElevators());
+    fire(refreshAccessAutoClasses());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
@@ -4076,6 +4077,14 @@ function wire() {
   $('access-person-door-form').addEventListener('submit', addAccessPersonDoor);
   $('access-block-card-form').addEventListener('submit', addAccessBlockCard);
   $('access-elevator-form').addEventListener('submit', addAccessElevator);
+  $('access-auto-class-form').addEventListener('submit', addAccessAutoClass);
+  $('access-auto-class-edit-form').addEventListener('submit', saveAccessAutoClass);
+  $('access-auto-classes').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-auto-class-edit]');
+    if (edit) selectAccessAutoClass(Number(edit.dataset.accessAutoClassEdit));
+    const del = e.target.closest('[data-access-auto-class-del]');
+    if (del) fire(deleteAccessAutoClass(Number(del.dataset.accessAutoClassDel)));
+  });
   $('access-elevator-edit-form').addEventListener('submit', saveAccessElevator);
   $('access-floor-relay-form').addEventListener('submit', saveAccessFloorRelay);
   $('access-door-elevator-form').addEventListener('submit', bindAccessDoorElevator);
@@ -7478,6 +7487,150 @@ async function bindAccessDoorElevator(event) {
   }
   await refreshAccessDoorElevators();
   msg.textContent = t('elevator.bound');
+}
+
+
+/** 自動班別（§249）：Pongee frmAutoClass 的 CRUD，只存與顯示、不下發。 */
+const AUTO_CLASS_DAY_IDS = [
+  'auto-class-day0', 'auto-class-day1', 'auto-class-day2', 'auto-class-day3',
+  'auto-class-day4', 'auto-class-day5', 'auto-class-day6',
+];
+
+const AUTO_CLASS_EDIT_DAY_IDS = [
+  'auto-class-edit-day0', 'auto-class-edit-day1', 'auto-class-edit-day2', 'auto-class-edit-day3',
+  'auto-class-edit-day4', 'auto-class-edit-day5', 'auto-class-edit-day6',
+];
+
+let accessAutoClasses = [];
+let accessAutoClassId = null;
+
+function autoClassMaskFrom(dayIds) {
+  let mask = 0;
+  dayIds.forEach((id, index) => {
+    if ($(id).checked) mask |= 1 << index;
+  });
+  return mask;
+}
+
+function autoClassSetMask(dayIds, mask) {
+  const value = Number(mask ?? 0);
+  dayIds.forEach((id, index) => {
+    $(id).checked = (value & (1 << index)) !== 0;
+  });
+}
+
+async function refreshAccessAutoClasses() {
+  const msg = $('auto-class-msg');
+  const resp = await apiRaw('/api/access/auto-classes').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('autoClass.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessAutoClasses = rows;
+  $('access-auto-classes').querySelector('tbody').innerHTML = rows
+    .map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.classCode)}</td><td>${esc(c.startTime)}</td><td>${esc(c.endTime)}</td><td>${esc(c.weekdayText)}</td><td>${esc(c.enabled ? '✓' : '—')}</td><td><code>${esc(c.line)}</code></td><td><button type="button" data-access-auto-class-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-auto-class-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('autoClass.loaded', { count: rows.length });
+}
+
+function selectAccessAutoClass(id) {
+  const item = accessAutoClasses.find((c) => Number(c.id) === Number(id));
+  if (!item) return;
+  accessAutoClassId = Number(item.id);
+  $('auto-class-edit-code').value = item.classCode ?? '';
+  $('auto-class-edit-start').value = item.startTime ?? '';
+  $('auto-class-edit-end').value = item.endTime ?? '';
+  autoClassSetMask(AUTO_CLASS_EDIT_DAY_IDS, item.weekdayMask);
+  $('auto-class-edit-enabled').checked = !!item.enabled;
+  $('auto-class-current').textContent = `#${item.id}`;
+}
+
+async function addAccessAutoClass(event) {
+  event.preventDefault();
+  const msg = $('auto-class-msg');
+  const classCode = $('auto-class-code').value.trim();
+  const startTime = $('auto-class-start').value.trim();
+  const endTime = $('auto-class-end').value.trim();
+  if (!classCode || !startTime || !endTime) {
+    msg.textContent = t('autoClass.needFields');
+    return;
+  }
+  const weekdayMask = autoClassMaskFrom(AUTO_CLASS_DAY_IDS);
+  if (weekdayMask === 0) {
+    msg.textContent = t('autoClass.needDays');
+    return;
+  }
+  const body = { classCode, startTime, endTime, weekdayMask, enabled: $('auto-class-enabled').checked };
+  const resp = await apiRaw('/api/access/auto-classes', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('autoClass.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('auto-class-code').value = '';
+  await refreshAccessAutoClasses();
+  msg.textContent = t('autoClass.added');
+}
+
+async function saveAccessAutoClass(event) {
+  event.preventDefault();
+  const msg = $('auto-class-edit-msg');
+  if (accessAutoClassId === null) {
+    msg.textContent = t('autoClass.needFields');
+    return;
+  }
+  const classCode = $('auto-class-edit-code').value.trim();
+  const startTime = $('auto-class-edit-start').value.trim();
+  const endTime = $('auto-class-edit-end').value.trim();
+  if (!classCode || !startTime || !endTime) {
+    msg.textContent = t('autoClass.needFields');
+    return;
+  }
+  const weekdayMask = autoClassMaskFrom(AUTO_CLASS_EDIT_DAY_IDS);
+  if (weekdayMask === 0) {
+    msg.textContent = t('autoClass.needDays');
+    return;
+  }
+  const body = { classCode, startTime, endTime, weekdayMask, enabled: $('auto-class-edit-enabled').checked };
+  const resp = await apiRaw(`/api/access/auto-classes/${encodeURIComponent(accessAutoClassId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('autoClass.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessAutoClasses();
+  msg.textContent = t('autoClass.updated');
+}
+
+async function deleteAccessAutoClass(id) {
+  const msg = $('auto-class-msg');
+  const resp = await apiRaw(`/api/access/auto-classes/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('autoClass.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (Number(accessAutoClassId) === Number(id)) accessAutoClassId = null;
+  await refreshAccessAutoClasses();
+  msg.textContent = t('autoClass.deleted');
 }
 
 async function refreshAccessHolidays() {

@@ -1015,6 +1015,59 @@
         <tbody></tbody>
       </table>
 
+
+      <h3 data-i18n="autoClass.title">自動班別（Pongee AutoClass）</h3>
+      <p class="muted" data-i18n="autoClass.hint">目前只儲存與顯示（AutoClass.txt 行僅供檢視），尚未下發到卡機（等實機封包確認後再接）。</p>
+      <form id="access-auto-class-form" class="row-form">
+        <label class="field"><span data-i18n="autoClass.code">勤務代碼</span>
+          <input id="auto-class-code" aria-label="勤務代碼" data-i18n-attr="aria-label:autoClass.code" />
+        </label>
+        <label class="field"><span data-i18n="autoClass.start">起始時間（HH:mm）</span>
+          <input id="auto-class-start" type="time" aria-label="起始時間（HH:mm）" data-i18n-attr="aria-label:autoClass.start" />
+        </label>
+        <label class="field"><span data-i18n="autoClass.end">結束時間（HH:mm）</span>
+          <input id="auto-class-end" type="time" aria-label="結束時間（HH:mm）" data-i18n-attr="aria-label:autoClass.end" />
+        </label>
+        <label><input type="checkbox" id="auto-class-day0" /> <span data-i18n="access.weekday0">週一</span></label>
+        <label><input type="checkbox" id="auto-class-day1" /> <span data-i18n="access.weekday1">週二</span></label>
+        <label><input type="checkbox" id="auto-class-day2" /> <span data-i18n="access.weekday2">週三</span></label>
+        <label><input type="checkbox" id="auto-class-day3" /> <span data-i18n="access.weekday3">週四</span></label>
+        <label><input type="checkbox" id="auto-class-day4" /> <span data-i18n="access.weekday4">週五</span></label>
+        <label><input type="checkbox" id="auto-class-day5" /> <span data-i18n="access.weekday5">週六</span></label>
+        <label><input type="checkbox" id="auto-class-day6" /> <span data-i18n="access.weekday6">週日</span></label>
+        <label><input type="checkbox" id="auto-class-enabled" checked /> <span data-i18n="access.deviceEnabled">啟用</span></label>
+        <button type="submit" data-i18n="autoClass.add">新增班別</button>
+        <span id="auto-class-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-auto-classes">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="autoClass.code">勤務代碼</th><th scope="col" data-i18n="autoClass.start">起始時間（HH:mm）</th><th scope="col" data-i18n="autoClass.end">結束時間（HH:mm）</th><th scope="col" data-i18n="autoClass.weekday">使用星期別</th><th scope="col" data-i18n="access.deviceEnabled">啟用</th><th scope="col" data-i18n="autoClass.line">AutoClass.txt 行</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="autoClass.editTitle">編輯自動班別</h3>
+      <form id="access-auto-class-edit-form" class="row-form">
+        <span id="auto-class-current" class="muted"></span>
+        <label class="field"><span data-i18n="autoClass.code">勤務代碼</span>
+          <input id="auto-class-edit-code" aria-label="勤務代碼" data-i18n-attr="aria-label:autoClass.code" />
+        </label>
+        <label class="field"><span data-i18n="autoClass.start">起始時間（HH:mm）</span>
+          <input id="auto-class-edit-start" type="time" aria-label="起始時間（HH:mm）" data-i18n-attr="aria-label:autoClass.start" />
+        </label>
+        <label class="field"><span data-i18n="autoClass.end">結束時間（HH:mm）</span>
+          <input id="auto-class-edit-end" type="time" aria-label="結束時間（HH:mm）" data-i18n-attr="aria-label:autoClass.end" />
+        </label>
+        <label><input type="checkbox" id="auto-class-edit-day0" /> <span data-i18n="access.weekday0">週一</span></label>
+        <label><input type="checkbox" id="auto-class-edit-day1" /> <span data-i18n="access.weekday1">週二</span></label>
+        <label><input type="checkbox" id="auto-class-edit-day2" /> <span data-i18n="access.weekday2">週三</span></label>
+        <label><input type="checkbox" id="auto-class-edit-day3" /> <span data-i18n="access.weekday3">週四</span></label>
+        <label><input type="checkbox" id="auto-class-edit-day4" /> <span data-i18n="access.weekday4">週五</span></label>
+        <label><input type="checkbox" id="auto-class-edit-day5" /> <span data-i18n="access.weekday5">週六</span></label>
+        <label><input type="checkbox" id="auto-class-edit-day6" /> <span data-i18n="access.weekday6">週日</span></label>
+        <label><input type="checkbox" id="auto-class-edit-enabled" checked /> <span data-i18n="access.deviceEnabled">啟用</span></label>
+        <button type="submit" data-i18n="autoClass.save">儲存班別</button>
+        <span id="auto-class-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 
