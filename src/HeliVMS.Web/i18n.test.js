@@ -30,8 +30,10 @@ function code(source) {
 function stringLiterals(source) {
   const out = [];
   const re = /'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`\\]*)`/g;
+  // code() 只算一次：放在迴圈裡會對 2,600 多個字面值各重算一次整份檔案，測試會慢慢逼近 5 秒逾時。
+  const body = code(source);
   let m;
-  while ((m = re.exec(code(source))) !== null) out.push(m[1] ?? m[2] ?? m[3] ?? '');
+  while ((m = re.exec(body)) !== null) out.push(m[1] ?? m[2] ?? m[3] ?? '');
   return out;
 }
 

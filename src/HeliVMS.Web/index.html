@@ -324,6 +324,36 @@
         <label class="field"><span data-i18n="access.devicePort">埠</span>
           <input id="access-device-port" type="number" min="1" max="65535" step="1" value="4001" aria-label="Port" data-i18n-attr="aria-label:access.devicePort" />
         </label>
+        <label class="field"><span data-i18n="access.transport">連線方式</span>
+          <select id="access-device-transport" aria-label="Transport" data-i18n-attr="aria-label:access.transport">
+            <option value="tcp" data-i18n="access.transportTcp">TCP（PC-T100）</option>
+            <option value="serial" data-i18n="access.transportSerial">序列埠（COM）</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.serialPort">序列埠（COM1–COM256）</span>
+          <input id="access-device-serial-port" placeholder="COM3" aria-label="Serial port" data-i18n-attr="aria-label:access.serialPort" />
+        </label>
+        <label class="field"><span data-i18n="access.baudRate">鮑率</span>
+          <select id="access-device-baud" aria-label="Baud rate" data-i18n-attr="aria-label:access.baudRate">
+            <option value="2400">2400</option>
+            <option value="4800" selected>4800</option>
+            <option value="9600">9600</option>
+            <option value="19200">19200</option>
+            <option value="38400">38400</option>
+            <option value="57600">57600</option>
+            <option value="115200">115200</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.interfaceMode">介面</span>
+          <select id="access-device-interface" aria-label="Serial interface" data-i18n-attr="aria-label:access.interfaceMode">
+            <option value="rs232" data-i18n="access.ifaceRs232">RS-232</option>
+            <option value="rs422" data-i18n="access.ifaceRs422">RS-422（PCP832-X）</option>
+            <option value="rs485" data-i18n="access.ifaceRs485">RS-485</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.stationAddress">站號（00–99）</span>
+          <input id="access-device-station" type="number" min="0" max="99" step="1" value="0" aria-label="Station address" data-i18n-attr="aria-label:access.stationAddress" />
+        </label>
         <button type="submit" data-i18n="access.addDevice">新增控制器</button>
         <span id="access-device-msg" class="muted" aria-live="polite"></span>
       </form>
@@ -351,6 +381,55 @@
           <input id="access-device-edit-timeout" type="number" min="1" step="1" aria-label="Timeout ms" data-i18n-attr="aria-label:access.deviceTimeout" />
         </label>
         <label><input type="checkbox" id="access-device-edit-enabled" /> <span data-i18n="access.deviceEnabled">啟用</span></label>
+        <label class="field"><span data-i18n="access.transport">連線方式</span>
+          <select id="access-device-edit-transport" aria-label="Transport" data-i18n-attr="aria-label:access.transport">
+            <option value="tcp" data-i18n="access.transportTcp">TCP（PC-T100）</option>
+            <option value="serial" data-i18n="access.transportSerial">序列埠（COM）</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.serialPort">序列埠（COM1–COM256）</span>
+          <input id="access-device-edit-serial-port" placeholder="COM3" aria-label="Serial port" data-i18n-attr="aria-label:access.serialPort" />
+        </label>
+        <label class="field"><span data-i18n="access.baudRate">鮑率</span>
+          <select id="access-device-edit-baud" aria-label="Baud rate" data-i18n-attr="aria-label:access.baudRate">
+            <option value="2400">2400</option>
+            <option value="4800" selected>4800</option>
+            <option value="9600">9600</option>
+            <option value="19200">19200</option>
+            <option value="38400">38400</option>
+            <option value="57600">57600</option>
+            <option value="115200">115200</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.dataBits">資料位元</span>
+          <select id="access-device-edit-databits" aria-label="Data bits" data-i18n-attr="aria-label:access.dataBits">
+            <option value="8" selected>8</option>
+            <option value="7">7</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.parity">同位檢查</span>
+          <select id="access-device-edit-parity" aria-label="Parity" data-i18n-attr="aria-label:access.parity">
+            <option value="N" selected>N</option>
+            <option value="E">E</option>
+            <option value="O">O</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.stopBits">停止位元</span>
+          <select id="access-device-edit-stopbits" aria-label="Stop bits" data-i18n-attr="aria-label:access.stopBits">
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.interfaceMode">介面</span>
+          <select id="access-device-edit-interface" aria-label="Serial interface" data-i18n-attr="aria-label:access.interfaceMode">
+            <option value="rs232" data-i18n="access.ifaceRs232">RS-232</option>
+            <option value="rs422" data-i18n="access.ifaceRs422">RS-422（PCP832-X）</option>
+            <option value="rs485" data-i18n="access.ifaceRs485">RS-485</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.stationAddress">站號（00–99）</span>
+          <input id="access-device-edit-station" type="number" min="0" max="99" step="1" aria-label="Station address" data-i18n-attr="aria-label:access.stationAddress" />
+        </label>
         <button type="submit" data-i18n="access.saveDevice">儲存控制器</button>
         <span id="access-device-edit-msg" class="muted" aria-live="polite"></span>
       </form>

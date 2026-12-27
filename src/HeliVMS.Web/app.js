@@ -4863,7 +4863,7 @@ function accessDeviceName(id) {
 
 function renderAccessDevices() {
   $('access-devices').querySelector('tbody').innerHTML = accessDevices
-    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td>${esc(d.port)}</td><td data-access-heartbeat-kind="device" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('device', d.id))}</td><td><button type="button" data-access-device-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
+    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td>${esc(d.transport === 'serial' ? `${d.serialPort ?? '—'} · ${d.interfaceMode ?? 'rs232'}` : d.host)}</td><td>${esc(d.transport === 'serial' ? d.baudRate : d.port)}</td><td data-access-heartbeat-kind="device" data-access-heartbeat-id="${esc(d.id)}">${esc(accessHeartbeatText('device', d.id))}</td><td><button type="button" data-access-device-edit="${esc(d.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-device-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
   fillAccessDoorNewDeviceSelect();
 }
@@ -4880,6 +4880,14 @@ function selectAccessDevice(id) {
   $('access-device-edit-poll').value = String(device.pollMs ?? 500);
   $('access-device-edit-timeout').value = String(device.timeoutMs ?? 2000);
   $('access-device-edit-enabled').checked = !!device.enabled;
+  $('access-device-edit-transport').value = device.transport === 'serial' ? 'serial' : 'tcp';
+  $('access-device-edit-serial-port').value = device.serialPort ?? '';
+  $('access-device-edit-baud').value = String(device.baudRate ?? 4800);
+  $('access-device-edit-databits').value = String(device.dataBits ?? 8);
+  $('access-device-edit-parity').value = device.parity ?? 'N';
+  $('access-device-edit-stopbits').value = String(device.stopBits ?? 1);
+  $('access-device-edit-interface').value = device.interfaceMode ?? 'rs232';
+  $('access-device-edit-station').value = String(device.stationAddress ?? 0);
   $('access-device-current').textContent = `${device.name} (#${device.id})`;
   $('access-device-edit-msg').textContent = device.name;
 }
@@ -4893,7 +4901,9 @@ async function saveAccessDevice(event) {
   }
   const name = $('access-device-edit-name').value.trim();
   const host = $('access-device-edit-host').value.trim();
-  if (!name || !host) {
+  const transport = $('access-device-edit-transport').value === 'serial' ? 'serial' : 'tcp';
+  const serialPort = $('access-device-edit-serial-port').value.trim();
+  if (!name || (transport === 'tcp' && !host) || (transport === 'serial' && !serialPort)) {
     msg.textContent = t('access.deviceNeedName');
     return;
   }
@@ -4904,6 +4914,14 @@ async function saveAccessDevice(event) {
     pollMs: Number($('access-device-edit-poll').value) || 500,
     timeoutMs: Number($('access-device-edit-timeout').value) || 2000,
     enabled: $('access-device-edit-enabled').checked,
+    transport,
+    serialPort,
+    baudRate: Number($('access-device-edit-baud').value) || 4800,
+    dataBits: Number($('access-device-edit-databits').value) || 8,
+    parity: $('access-device-edit-parity').value || 'N',
+    stopBits: Number($('access-device-edit-stopbits').value) || 1,
+    interfaceMode: $('access-device-edit-interface').value || 'rs232',
+    stationAddress: Number($('access-device-edit-station').value) || 0,
   };
   const resp = await apiRaw(`/api/access/devices/${accessDeviceId}`, {
     method: 'PATCH',
@@ -4945,12 +4963,23 @@ async function addAccessDevice(event) {
   const msg = $('access-device-msg');
   const name = $('access-device-name').value.trim();
   const host = $('access-device-host').value.trim();
-  if (!name || !host) {
+  const transport = $('access-device-transport').value === 'serial' ? 'serial' : 'tcp';
+  const serialPort = $('access-device-serial-port').value.trim();
+  if (!name || (transport === 'tcp' && !host) || (transport === 'serial' && !serialPort)) {
     msg.textContent = t('access.deviceNeedName');
     return;
   }
   const port = Number($('access-device-port').value);
-  const body = { name, host, port: port > 0 ? port : 4001 };
+  const body = {
+    name,
+    host,
+    port: port > 0 ? port : 4001,
+    transport,
+    serialPort,
+    baudRate: Number($('access-device-baud').value) || 4800,
+    interfaceMode: $('access-device-interface').value || 'rs232',
+    stationAddress: Number($('access-device-station').value) || 0,
+  };
   const resp = await apiRaw('/api/access/devices', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -4966,6 +4995,7 @@ async function addAccessDevice(event) {
   }
   $('access-device-name').value = '';
   $('access-device-host').value = '';
+  $('access-device-serial-port').value = '';
   await refreshAccessDevices();
   msg.textContent = t('access.deviceAdded');
 }
