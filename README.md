@@ -64,6 +64,7 @@
   控制器與門（位址 00–99／方向／**開門時間 1–600 秒**／測試開門）、**卡號名冊**（有效期間）、**比對設定**（比對卡號／比對時間區／比對有效日期）、**時段群組**（8 段×7 週）、**假日**、**不管制時段**、**卡號↔門權限矩陣**（allow／deny）、**門連動**（lock／unlock）、**一進一出**（單門／多門）與**重複讀卡間隔**、**模擬判定**與**統計**（日／時分桶＋top 卡號）
 - **Web 門禁頁**：控制器（新增／編輯／刪除）、門（新增／刪除／**開門鈕**（成功顯示「已開門，將於 N 秒後復歸」，§148）／綁定：名稱・方向・啟用・開門時間・比對旗標・時段群組・不管制時段）、時段群組（含時段歸屬）、時區與最多 8 段編輯、假日、卡號、權限矩陣、門連動、模擬判定、統計、解碼預覽（貼原始回應跑 `PongeeRecordParser`）、稽核記錄（`category=access`）
 - **API**：`/api/access/*`（`devices` GET／POST、`devices/{id}` PATCH／DELETE、`doors` GET／POST、`doors/{id}` PATCH／DELETE、`doors/{id}/open`、`cards`、`cards/{id}/doors/{doorId}`、`time-groups`、`time-groups/{id}/zones`、`timezones`＋`PUT …/segments`、`holidays`、`door-links`、`stats`、`evaluate`、`decode-preview`），寫入需 admin 並寫 `access` 類別稽核
+- **區段卡號（BlockID／SetBlockCardNo）**：block mode 卡號區段（起卡號、迄卡號、啟用、區段卡數上限 32,000）；API（`GET／POST／PATCH／DELETE /api/access/block-cards`）、Web 門禁頁與桌面設定中心皆可 CRUD（§245；只存與顯示，下發待實機封包）
 - **個人門禁對應（Person）**：卡號（ID）↔門區（DoorNo）↔開門模式（Mode 00–99）；API（`GET／POST／PATCH／DELETE /api/access/person-doors`，另有 `DELETE /api/access/person-doors` 全部清除＝`DelPAM` 的資料層動作）、Web 門禁頁與桌面設定中心皆可 CRUD／全部清除（§244；只存與顯示、清除只清本機 DB，下發待實機封包）
 - **告警時區（AlarmTZ／FrmAlarmTimer）**：時區代號 00–15、告警時段 1／2（tzData1／tzdata2）、持續時間（秒）；API（`GET／POST／PATCH／DELETE /api/access/alarm-timezones`）、Web 門禁頁與桌面設定中心皆可 CRUD（§243；只存與顯示，`alarmtz` 下發待實機封包）
 - **人員基本資料與部門（Employee／Department）**：部門名冊與人員資料（卡號、密碼、人員編號、姓名、部門、發卡／啟用／失效日期、時間區群組、相片、ESD 測試方式）；API（`GET／POST／DELETE /api/access/departments`、`GET／POST／PATCH／DELETE /api/access/employees`）、Web 門禁頁與桌面設定中心皆可 CRUD（§242；只存與顯示，下發待實機封包）

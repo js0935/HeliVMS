@@ -7931,3 +7931,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：`ClearAll` 回傳寫死 0 → `AccessPersonDoorRepositoryTests` 紅；API PATCH 忽略 `Mode` → `AccessPersonDoorApiTests` 紅；Web 全部清除鈕 id 改掉 → `app.persondoor.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：`DelPAM` 清除命令、`EncodeSelect`／`EncodeAll`／`EncodeTG` 人員門禁下發封包、`Mode` 實際代碼表。
+
+
+## 245. 門禁（Pongee）區段卡號：BlockID／SetBlockCardNo（2026-12-27）
+
+### 245.1 事實與範圍
+
+- SDK §11／§17 確認：`BlockID`（`0x57be24`／`frmCtr` `0x684aa0`）與 `SetBlockCardNo`（`0x57bfda`／`frmCtr` `0x68b270`，同函式另有 `66660000`／`9999` 常數）是區段卡號（block mode）命令；相關訊息＝1347「Start Card No.」、1348「End Card No.」、1346「Add Card No. in block mode」、1356「Delete Card No. in block mode」、1369「Add Card No. in block mode complete!」、1712「More than 32,000 card numbers !!」、1713「Before you add card no. in block mode, do you want to delete all the personal access map ?」。
+- **本節只做「存 DB 與顯示」**：`BlockID`／`SetBlockCardNo` 的實機封包尚未確認，所以區段不下發、也不參與門禁判定。
+
+### 245.2 設計
+
+- **DB（SqliteStore v80 → v81）**：新表 `access_block_cards`（`id` 主鍵、`start_card TEXT NOT NULL`、`end_card TEXT NOT NULL`、`enabled INTEGER NOT NULL DEFAULT 1`、`updated_at_utc TEXT`、`UNIQUE (start_card, end_card)`），建表在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）。
+- **Storage**：`AccessBlockCard`（record）＋`AccessBlockCardRules`（`MaxCardsPerBlock`＝32000、`CardCount`：兩端皆十進位數字時回「迄 − 起 + 1」否則 `null`、`Validate`：起迄非空 ≤64、兩端皆數字時檢查起 ≤ 迄且卡數 ≤ 32,000）＋`AccessBlockCardRepository`（`List` 依起卡號再依 id、`Get`、`Add`、`Update`、`Delete`；起迄組合唯一，重複丟 `ArgumentException`；頭尾空白正規化）。
+- **API**：`GET／POST／PATCH／DELETE /api/access/block-cards`——回應 `AccessBlockCardBody` 帶 `cardCount`；PATCH 未給沿用原值、不存在 404、驗證失敗（空白、起 > 迄、超過 32,000 張、重複起迄）400；稽核 `access.block_card.create`／`update`／`delete`。`AccessBlockCardRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增 `#access-block-card-form`（起卡號、迄卡號、啟用、新增鈕、狀態列）、`#access-block-cards` 表格（ID／起卡號／迄卡號／區段卡數／啟用／編輯／刪除）、`#access-block-card-edit-form`；`refreshAccessBlockCards()`／`addAccessBlockCard()`／`saveAccessBlockCard()`／`deleteAccessBlockCard()`／`selectAccessBlockCard()`，切到門禁頁即載入；i18n 兩語新增 14 鍵（`blockCard.*`）。
+- **桌面**：`SettingsWindow` 門禁「卡號」子頁新增「區段卡號」卡片（清單 `AccessBlockCardList`、起卡號／迄卡號／啟用、新增／儲存鈕、刪除鈕、狀態列），`ReloadAccessBlockCards()`／`OnAccessBlockCardSelectionChanged()`／`OnAccessBlockCardSaveClicked()`／`OnAccessBlockCardDeleteClicked()`；三語 `I18n` 新增 12 鍵（`Settings.BlockCard*`）。
+
+### 245.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 空清單、新增讀回全欄、清單依起卡號再 id 排序、更新（含停用）／刪除、不存在回 false、起迄組合重複（新增與更新）擋下、起迄空白擋下、起 > 迄擋下、超過 32,000 張擋下（剛好 32,000 可以）、長度上限、非數字卡號也收但不計卡數、卡數計算含頭尾（1／11／null）、頭尾空白正規化 | `AccessBlockCardRepositoryTests`（Storage，15 條） |
+| Schema v81 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v80→v81） |
+| API：新增後 GET 排序與 `cardCount`、PATCH 只改有給欄位且可停用、不合法與重複起迄 400 且不改動資料、DELETE 移除並寫稽核、不存在 404 | `AccessBlockCardApiTests`（Api，4 條） |
+| Web 新增／編輯表單與表格齊備（含區段卡數欄）、走 GET／POST／PATCH／DELETE、切到門禁頁載入、不下發 | `app.blockcard.test.js`（3 條） |
+| 桌面控制項齊備（清單、起卡號／迄卡號、啟用、新增／儲存、刪除、狀態列）、走 `AccessBlockCardRepository`、驗證失敗顯示在狀態列、不呼叫 `BlockID`／`SetBlockCardNo`、三語鍵各 3 份 | `BlockCardContractTests`（App，3 條） |
+
+### 245.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,858 → **1,873**（+15；全量跑時 `NtpClientTests.QueryAsync_NoReply_TimesOutReturnsNull` 一條偶發紅、單獨跑 10/10 綠，屬既有 UDP 逾時時間相依，非本節造成）；`HeliVMS.Api.Tests`：467 → **471**（+4）；`HeliVMS.App.Tests`：1,210 → **1,213**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,845 → **6,867**。
+- vitest：40 檔 567 → **41 檔 570**（+3）。
+- 突變驗證：起 > 迄檢查短路 → `AccessBlockCardRepositoryTests` 紅；API PATCH 忽略 `EndCard` → `AccessBlockCardApiTests` 紅；Web 區段卡數欄拿掉 `—` 判斷 → `app.blockcard.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：`BlockID`／`SetBlockCardNo` 實機封包、`66660000`／`9999` 常數語意、區段卡號在卡機端的實際表示法。
