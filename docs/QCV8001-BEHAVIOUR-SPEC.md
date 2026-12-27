@@ -6149,3 +6149,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① 子頁按鈕 `Tag="10"` 改 `Tag="9"`、日桶範圍改 −30 天、繪圖不再限 24 桶 → App 契約 2 條紅。
 
 測試計數：`HeliVMS.App.Tests` 1,179→**1,182**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,459→**6,462**；vitest 維持 **491**。
+
+## 198. §194–§197 後全量回歸（2026-12-27）
+
+### 198.1 事實
+
+- §193 全量回歸之後又落地 §194（桌面門禁總覽，計算抽到 Storage `AccessOverviewBuilder`）、§195（桌面門禁頁自動刷新）、§196（桌面刷卡記錄即時更新）、§197（桌面門禁統計圖表）；其間只跑過受影響專案的局部測試。
+- 本次以 `python scripts/test-each.py`（Release、11 個 .NET 專案逐一單獨跑、暫時關閉 xUnit 平行）與 `npx vitest run` 實測。
+
+### 198.2 實測結果（2026-12-27）
+
+| 專案 | 通過 | 失敗 | 總計 | 備註 |
+|---|---:|---:|---:|---|
+| HeliVMS.Alarms.Tests | 560 | 0 | 560 | |
+| HeliVMS.Api.Tests | 438 | 0 | 438 | |
+| HeliVMS.App.Tests | 1,184 | 1 | 1,185 | 紅：`SolutionCoverageTests.每個專案都在解決方案內被編譯`（本機未追蹤 `Tools/`，既有） |
+| HeliVMS.Devices.Tests | 348 | 0 | 348 | |
+| HeliVMS.Licensing.Tests | 69 | 0 | 69 | |
+| HeliVMS.Media.Tests | 200 | 0 | 200 | |
+| HeliVMS.Qctek.Tests | 436 | 0 | 436 | |
+| HeliVMS.Recording.Tests | 551 | 1 | 552 | 紅：`SegmentRecorderTests.ffmpeg參數必須直拷畫面並輸出fMP4`（本機 `HELIVMS_FFMPEG` 環境，既有） |
+| HeliVMS.Rtc.Tests | 169 | 0 | 169 | |
+| HeliVMS.Shared.Tests | 771 | 0 | 771 | |
+| HeliVMS.Storage.Tests | 1,734 | 0 | 1,734 | |
+| **合計** | **6,460** | **2** | **6,462** | 11 個專案、`total=11 failed=2`（2 條皆本機已知紅） |
+
+- vitest：**15 檔、491/491 通過**（`npx vitest run`，與 dotnet 建置錯開跑）。
+- 兩條紅皆為本機環境既有（`SolutionCoverageTests` 因未追蹤 `Tools/`；Recording 因本機 ffmpeg 環境），與 §194–§197 變更無關；排除 `SolutionCoverageTests`（3 條）後 .NET 為 **6,459**。
+- 與 §193 相比：App（含 SolutionCoverage）1,174→1,185、Storage 1,733→1,734，其餘專案不變；vitest 維持 491。總計 6,450→6,462。
+
+### 198.3 守門
+
+- 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,462／vitest 491）與本節一致。
