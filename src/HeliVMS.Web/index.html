@@ -886,6 +886,39 @@
         <span id="person-door-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+
+      <h3 data-i18n="blockCard.title">區段卡號（Pongee BlockID／SetBlockCardNo）</h3>
+      <p class="muted" data-i18n="blockCard.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
+      <form id="access-block-card-form" class="row-form">
+        <label class="field"><span data-i18n="blockCard.start">起卡號</span>
+          <input id="block-card-start" aria-label="起卡號" data-i18n-attr="aria-label:blockCard.start" required />
+        </label>
+        <label class="field"><span data-i18n="blockCard.end">迄卡號</span>
+          <input id="block-card-end" aria-label="迄卡號" data-i18n-attr="aria-label:blockCard.end" required />
+        </label>
+        <label><input type="checkbox" id="block-card-enabled" checked /> <span data-i18n="access.deviceEnabled">啟用</span></label>
+        <button type="submit" data-i18n="blockCard.add">新增區段（加卡）</button>
+        <span id="block-card-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-block-cards">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="blockCard.start">起卡號</th><th scope="col" data-i18n="blockCard.end">迄卡號</th><th scope="col" data-i18n="blockCard.count">區段卡數</th><th scope="col" data-i18n="access.deviceEnabled">啟用</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="blockCard.editTitle">編輯區段卡號</h3>
+      <form id="access-block-card-edit-form" class="row-form">
+        <span id="block-card-current" class="muted"></span>
+        <label class="field"><span data-i18n="blockCard.start">起卡號</span>
+          <input id="block-card-edit-start" aria-label="起卡號" data-i18n-attr="aria-label:blockCard.start" />
+        </label>
+        <label class="field"><span data-i18n="blockCard.end">迄卡號</span>
+          <input id="block-card-edit-end" aria-label="迄卡號" data-i18n-attr="aria-label:blockCard.end" />
+        </label>
+        <label><input type="checkbox" id="block-card-edit-enabled" /> <span data-i18n="access.deviceEnabled">啟用</span></label>
+        <button type="submit" data-i18n="blockCard.save">儲存區段</button>
+        <span id="block-card-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 

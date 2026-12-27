@@ -191,6 +191,7 @@ function showTab(name) {
     fire(refreshAccessEmployees());
     fire(refreshAccessAlarmTimezones());
     fire(refreshAccessPersonDoors());
+    fire(refreshAccessBlockCards());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
@@ -4063,6 +4064,14 @@ function wire() {
   $('access-department-form').addEventListener('submit', addAccessDepartment);
   $('access-alarm-tz-form').addEventListener('submit', addAccessAlarmTimezone);
   $('access-person-door-form').addEventListener('submit', addAccessPersonDoor);
+  $('access-block-card-form').addEventListener('submit', addAccessBlockCard);
+  $('access-block-card-edit-form').addEventListener('submit', saveAccessBlockCard);
+  $('access-block-cards').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-block-card-edit]');
+    if (edit) selectAccessBlockCard(Number(edit.dataset.accessBlockCardEdit));
+    const del = e.target.closest('[data-access-block-card-del]');
+    if (del) fire(deleteAccessBlockCard(Number(del.dataset.accessBlockCardDel)));
+  });
   $('access-person-door-edit-form').addEventListener('submit', saveAccessPersonDoor);
   $('person-door-clear').addEventListener('click', () => fire(clearAccessPersonDoors()));
   $('access-person-doors').addEventListener('click', (e) => {
@@ -6877,6 +6886,112 @@ async function clearAccessPersonDoors() {
   accessPersonDoorId = null;
   await refreshAccessPersonDoors();
   msg.textContent = t('personDoor.cleared', { count: Number(result?.deleted ?? 0) });
+}
+
+
+/** 區段卡號（§245）：Pongee block mode 的 CRUD，只存與顯示、不下發。 */
+let accessBlockCards = [];
+let accessBlockCardId = null;
+
+async function refreshAccessBlockCards() {
+  const msg = $('block-card-msg');
+  const resp = await apiRaw('/api/access/block-cards').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('blockCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessBlockCards = rows;
+  $('access-block-cards').querySelector('tbody').innerHTML = rows
+    .map((b) => `<tr><td>${esc(b.id)}</td><td>${esc(b.startCard)}</td><td>${esc(b.endCard)}</td><td>${esc(b.cardCount == null ? '—' : b.cardCount)}</td><td>${esc(b.enabled ? '✓' : '—')}</td><td><button type="button" data-access-block-card-edit="${esc(b.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-block-card-del="${esc(b.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('blockCard.loaded', { count: rows.length });
+}
+
+function selectAccessBlockCard(id) {
+  const block = accessBlockCards.find((b) => Number(b.id) === Number(id));
+  if (!block) return;
+  accessBlockCardId = Number(block.id);
+  $('block-card-edit-start').value = block.startCard ?? '';
+  $('block-card-edit-end').value = block.endCard ?? '';
+  $('block-card-edit-enabled').checked = !!block.enabled;
+  $('block-card-current').textContent = `#${block.id}`;
+}
+
+async function addAccessBlockCard(event) {
+  event.preventDefault();
+  const msg = $('block-card-msg');
+  const startCard = $('block-card-start').value.trim();
+  const endCard = $('block-card-end').value.trim();
+  if (!startCard || !endCard) {
+    msg.textContent = t('blockCard.needCards');
+    return;
+  }
+  const body = { startCard, endCard, enabled: $('block-card-enabled').checked };
+  const resp = await apiRaw('/api/access/block-cards', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('blockCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('block-card-start').value = '';
+  $('block-card-end').value = '';
+  await refreshAccessBlockCards();
+  msg.textContent = t('blockCard.added');
+}
+
+async function saveAccessBlockCard(event) {
+  event.preventDefault();
+  const msg = $('block-card-edit-msg');
+  if (accessBlockCardId === null) {
+    msg.textContent = t('blockCard.needCards');
+    return;
+  }
+  const startCard = $('block-card-edit-start').value.trim();
+  const endCard = $('block-card-edit-end').value.trim();
+  if (!startCard || !endCard) {
+    msg.textContent = t('blockCard.needCards');
+    return;
+  }
+  const body = { startCard, endCard, enabled: $('block-card-edit-enabled').checked };
+  const resp = await apiRaw(`/api/access/block-cards/${encodeURIComponent(accessBlockCardId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('blockCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessBlockCards();
+  msg.textContent = t('blockCard.updated');
+}
+
+async function deleteAccessBlockCard(id) {
+  const msg = $('block-card-msg');
+  const resp = await apiRaw(`/api/access/block-cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('blockCard.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (Number(accessBlockCardId) === Number(id)) accessBlockCardId = null;
+  await refreshAccessBlockCards();
+  msg.textContent = t('blockCard.deleted');
 }
 
 async function refreshAccessHolidays() {
