@@ -8073,3 +8073,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：繼電器上界放寬（`> MaxRelayId` → `> 999`）→ `AccessElevatorRepositoryTests` 紅；API PATCH 忽略樓層群組 `Name` → `AccessElevatorApiTests` 紅；Web 表單 id 改掉 → `app.elevator.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：`UploadElevator`／`VM` 實機封包、`Elevator.Access`／`UploadCode` 的實際語意與 `RelayDefine` 在樓層控制主機上的對應。
+
+
+## 249. 門禁（Pongee）自動班別：AutoClass（2026-12-27）
+
+### 249.1 事實與範圍
+
+- SDK §9.2／§12.1 確認：`frmAutoClass`（`0x424f74`，8 方法）＝自動班別（`TimeZone=`、`HHmm`），控制項 `Label1` 勤務代碼、`lblstime`／`lbletime` 起始／結束時間、`lblw1`..`lblw7` 週一..週日；`frmCtr` 的 `AutoClass`（`0x684970`）為上傳命令；`frmMain`（`0x551360`／`0x5517c0`）會產出 `AutoClass.txt`，行格式範例 `11,0800,1200,0000000,1`（代碼,起始HHmm,結束HHmm,星期7位,啟用）。
+- **本節只做「存 DB 與顯示」**：`AutoClass` 上傳命令與 `AutoClass.txt` 實機寫檔流程尚未確認，所以班別不下發、不寫檔、不參與門禁判定；`AutoClass.txt` 行只供畫面檢視。
+
+### 249.2 設計
+
+- **DB（SqliteStore v82 → v83）**：新表 `access_auto_classes`（`id` 主鍵、`class_code TEXT NOT NULL UNIQUE`、`start_time TEXT NOT NULL`、`end_time TEXT NOT NULL`、`weekday_mask INTEGER NOT NULL CHECK (weekday_mask BETWEEN 1 AND 127)`、`enabled INTEGER NOT NULL DEFAULT 1`、`updated_at_utc TEXT`），建表在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）。
+- **Storage**：`AccessAutoClass`（record）＋`AccessAutoClassRules`（`MaxCodeLength`＝16、`WeekdaysMask`＝0x7F、`NormalizeTime`：嚴格 `HH:mm` 00:00–23:59、`Validate`：代碼非空 ≤16、起迄合法、遮罩 1–127、`FormatLine`：顯示用 `AutoClass.txt` 行（代碼,HHmm,HHmm,7 位星期,啟用）、`WeekdayTextZh`：沿用 `WeekdayMask.TextZh` 的 ISO 順序）＋`AccessAutoClassRepository`（`List` 依代碼再 id、`Get`、`Add`、`Update`、`Delete`；勤務代碼唯一，重複丟 `ArgumentException`）。
+- **API**：`GET／POST／PATCH／DELETE /api/access/auto-classes`——回應 `AccessAutoClassBody` 帶 `weekdayText` 與 `line`；PATCH 未給沿用原值、不存在 404、驗證失敗（代碼空白、時間格式、遮罩 0／128、重複代碼）400；稽核 `access.auto_class.create`／`update`／`delete`。`AccessAutoClassRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增 `#access-auto-class-form`（勤務代碼、起迄 `type=time`、七天勾選、啟用、新增鈕、狀態列）、`#access-auto-classes` 表格（ID／代碼／起／迄／星期／啟用／AutoClass.txt 行／編輯／刪除）、`#access-auto-class-edit-form`；`refreshAccessAutoClasses()`／`addAccessAutoClass()`／`saveAccessAutoClass()`／`deleteAccessAutoClass()`／`selectAccessAutoClass()`，切到門禁頁即載入；i18n 兩語新增 17 鍵（`autoClass.*`）。
+- **桌面**：`SettingsWindow` 門禁時段頁新增「自動班別」卡片（清單 `AccessAutoClassList`、勤務代碼／起迄／七天勾選／啟用、新增／儲存鈕、刪除鈕、狀態列），`ReloadAccessAutoClasses()`／`OnAccessAutoClassSelectionChanged()`／`OnAccessAutoClassSaveClicked()`／`OnAccessAutoClassDeleteClicked()`；三語 `I18n` 新增 13 鍵（`Settings.AutoClass*`）。
+
+### 249.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 空清單、新增讀回全欄、清單依代碼再 id 排序、代碼重複擋下、更新（含停用）／不存在回 false、更新成別人的代碼擋下但自己的可以、刪除、代碼空白與長度上限擋下、時間格式（8:00／24:00／08:60／0800／ab:cd／空）擋下、起迄空白正規化、遮罩 0／-1／128 擋下、邊界 1／127 都收、顯示行格式（`11,0800,1200,1111100,1`／`22,1300,1700,0000001,0`／`33,0000,2359,1111111,1`）、中文星期呈現 | `AccessAutoClassRepositoryTests`（Storage，22 條） |
+| Schema v83 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v82→v83） |
+| API：新增後 GET 讀回與 `line`／`weekdayText`、PATCH 只改有給欄位且可停用、不合法參數與重複代碼 400 且不改動資料、DELETE 移除並寫稽核、不存在 404 | `AccessAutoClassApiTests`（Api，4 條） |
+| Web 新增／編輯表單與表格齊備（含 AutoClass.txt 行欄）、走 GET／POST／PATCH／DELETE、切到門禁頁載入、不下發 | `app.autoclass.test.js`（3 條） |
+| 桌面控制項齊備（清單、代碼、起迄、七天勾選、啟用、新增／儲存、刪除、狀態列）、走 `AccessAutoClassRepository`、驗證失敗顯示在狀態列、不呼叫 `AutoClass` 命令、三語鍵各 3 份 | `AutoClassContractTests`（App，3 條） |
+
+### 249.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,912 → **1,934**（+22）；`HeliVMS.Api.Tests`：483 → **487**（+4）；`HeliVMS.App.Tests`：1,222 → **1,225**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,927 → **6,956**。
+- vitest：44 檔 579 → **45 檔 582**（+3）。
+- 突變驗證：星期遮罩上界放寬（`> WeekdaysMask` → `> 999`）→ `AccessAutoClassRepositoryTests` 紅；API PATCH 忽略 `EndTime` → `AccessAutoClassApiTests` 紅；Web 表格拿掉 `<code>` 顯示行 → `app.autoclass.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：`AutoClass` 上傳命令、`AutoClass.txt` 寫檔流程、星期 7 位的實際位元順序（SDK 範例為全 0，待實機確認）。

@@ -64,6 +64,7 @@
   控制器與門（位址 00–99／方向／**開門時間 1–600 秒**／測試開門）、**卡號名冊**（有效期間）、**比對設定**（比對卡號／比對時間區／比對有效日期）、**時段群組**（8 段×7 週）、**假日**、**不管制時段**、**卡號↔門權限矩陣**（allow／deny）、**門連動**（lock／unlock）、**一進一出**（單門／多門）與**重複讀卡間隔**、**模擬判定**與**統計**（日／時分桶＋top 卡號）
 - **Web 門禁頁**：控制器（新增／編輯／刪除）、門（新增／刪除／**開門鈕**（成功顯示「已開門，將於 N 秒後復歸」，§148）／綁定：名稱・方向・啟用・開門時間・比對旗標・時段群組・不管制時段）、時段群組（含時段歸屬）、時區與最多 8 段編輯、假日、卡號、權限矩陣、門連動、模擬判定、統計、解碼預覽（貼原始回應跑 `PongeeRecordParser`）、稽核記錄（`category=access`）
 - **API**：`/api/access/*`（`devices` GET／POST、`devices/{id}` PATCH／DELETE、`doors` GET／POST、`doors/{id}` PATCH／DELETE、`doors/{id}/open`、`cards`、`cards/{id}/doors/{doorId}`、`time-groups`、`time-groups/{id}/zones`、`timezones`＋`PUT …/segments`、`holidays`、`door-links`、`stats`、`evaluate`、`decode-preview`），寫入需 admin 並寫 `access` 類別稽核
+- **自動班別（AutoClass）**：勤務代碼、起迄時間（HH:mm）、使用星期別（週一～週日）、啟用；顯示 `AutoClass.txt` 行（`代碼,起始HHmm,結束HHmm,星期7位,啟用`）；API（`GET／POST／PATCH／DELETE /api/access/auto-classes`）、Web 門禁頁與桌面設定中心皆可 CRUD（§249；只存與顯示，`AutoClass` 下發與寫檔待實機封包）
 - **電梯／樓層控制（Elevator／RelayDefine／Door.EID）**：樓層群組（編號、名稱、Access、UploadCode）、樓層名稱（繼電器 1–96）與門↔樓層群組綁定；API（`/api/access/elevators`、`/api/access/floor-relays`、`/api/access/door-elevators`）、Web 門禁頁與桌面設定中心皆可維護（§248；只存與顯示，`UploadElevator`／`VM` 下發待實機封包）
 - **資料庫維護（frmDatabase）**：清除進出記錄（可指定「保留自」時間）、清除事件歷史、壓縮（VACUUM）、匯出／匯入進出記錄 CSV、匯入舊資料庫——匯入皆有列數上限（10,000）與乾跑（預檢），全部是本機 DB 動作；API（`/api/maintenance/database/*`）、Web 設定頁「維護」與桌面設定中心「備份」頁皆有區塊（§247）
 - **查詢卡機可通行卡（frmInquireReader）**：依控制器＋時間區群組（門綁定的時段群組）＋卡號前綴反查目前可通行的人員／卡號（唯讀查詢，`GET /api/access/reader-inquiry`，上限 500 筆）；Web 門禁頁與桌面設定中心都有查詢畫面（§246）
