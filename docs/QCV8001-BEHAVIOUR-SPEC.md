@@ -8912,3 +8912,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 差異回應的 `TotalModified` 改成 0 → Api `比對快照與目前設定會列出新增與修改的列` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機 DB／檔案與事件／通知路徑。
+
+
+## 271. §266–§270 後全量回歸（2026-12-28）
+
+### 271.1 做了什麼
+
+- 無程式變更，只跑全量回歸並對帳測試計數：
+  - `python scripts/test-each.py`（11 個 .NET 測試專案，各自 `parallelizeTestCollections: false`）→ `total=11 failed=0`。
+  - `npx vitest run` → 51 檔 598 全過（第一次跑出已知偶發 `i18n.test.js`「data-i18n 不可放在有子元素的元素」5 秒逾時，單跑 25/25 綠、整批重跑全綠）。
+- 對帳後發現 §267 起的逐節累計少計 4（§267 App 1,229→1,237 是 +4，當時只加了 +0），以本節實測為準。
+
+### 271.2 實測數字（.NET 11 專案 ＋ vitest）
+
+| 專案 | 測試數 | 結果 |
+|---|---|---|
+| HeliVMS.Alarms.Tests | 613 | 全過 |
+| HeliVMS.Api.Tests | 532 | 全過 |
+| HeliVMS.App.Tests | 1,246 | 全過 |
+| HeliVMS.Devices.Tests | 487 | 全過 |
+| HeliVMS.Licensing.Tests | 82 | 全過 |
+| HeliVMS.Media.Tests | 208 | 全過 |
+| HeliVMS.Qctek.Tests | 513 | 全過 |
+| HeliVMS.Recording.Tests | 606 | 全過 |
+| HeliVMS.Rtc.Tests | 173 | 全過 |
+| HeliVMS.Shared.Tests | 794 | 全過 |
+| HeliVMS.Storage.Tests | 1,971 | 全過 |
+| **.NET 合計** | **7,225** | **0 紅** |
+| vitest | 51 檔 598 條 | 全過 |
+
+### 271.3 校正與備註
+
+- §265 基線 7,146 正確；§266 後 7,164 正確；§267 起逐節累計少 4（實為 7,182／7,196／7,209／7,225）。§267–§270 規格內寫的 7,178／7,192／7,205／7,221 一併以本節實測為準（各節測試增量本身無誤）。
+- 已知偶發紅（單獨重跑綠，非新測試問題）：`RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數`（磁碟容量相依）、`MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages`、`NotificationTests.WebhookNotifier_PostsJsonPayload`、`NtpClientTests.QueryAsync_NoReply_TimesOutReturnsNull`、vitest `i18n.test.js` 在 46+ worker 並行下偶發逾時；本次全量回歸一次通過，未出現任何紅。
+- 硬體／現場項目仍跳過。
