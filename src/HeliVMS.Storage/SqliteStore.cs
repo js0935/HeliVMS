@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 75;
+    private const int CurrentSchemaVersion = 76;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1455,6 +1455,19 @@ public sealed class SqliteStore : IDisposable
                 lcd_show_emp_id       INTEGER NOT NULL DEFAULT 0,
                 advanced_time_signal  INTEGER NOT NULL DEFAULT 0,
                 updated_utc           TEXT
+            );
+            -- 門密碼（§240）：對應 Pongee DoorKey 表的 Pincode1..8，一扇門一列（未設定＝NULL）。
+            CREATE TABLE IF NOT EXISTS access_door_pins (
+                door_id     INTEGER PRIMARY KEY REFERENCES access_doors(id) ON DELETE CASCADE,
+                pin1        TEXT,
+                pin2        TEXT,
+                pin3        TEXT,
+                pin4        TEXT,
+                pin5        TEXT,
+                pin6        TEXT,
+                pin7        TEXT,
+                pin8        TEXT,
+                updated_utc TEXT
             );
             """);
     }
