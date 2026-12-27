@@ -5965,3 +5965,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `ExtendTo` 基準改成只看原到期日 → Storage 1 條紅；② `SelectionMode` 改回 `"Single"` 且 extend 鈕改呼叫 `RunAccessCardBatch("enable")` → App 契約 1 條紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,731→**1,733**（+2）、`HeliVMS.App.Tests` 1,165→**1,168**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,442→**6,447**；vitest 維持 **491**。
+
+## 192. 桌面進出報表子頁（2026-12-27）
+
+### 192.1 事實
+
+- §179／§180 在 Storage 已備好 `AccessAttendancePolicy.Build`（日明細）、`BuildCardSummary`（依卡彙總）與 `AccessAttendanceCsv`（日明細＋依卡彙總兩段 CSV，UTF-8 BOM）；Web 有 `/api/access/attendance` 與 CSV 端點，但桌面設定中心沒有進出報表入口，考勤只能在 Web 查。
+- §190 的刷卡記錄子頁已證明「桌面唯讀子頁＋既有 Storage 查詢」的模式可行且低風險；進出報表用同一套模式，直接複用 §179／§180 的共用政策，不會出現兩份規則。
+
+### 192.2 設計
+
+- **XAML（門禁頁第 10 個子頁）**：按鈕 `AccessSubAttendanceButton`（`Tag="9"`、`Click="OnAccessSubPageClicked"`）＋面板 `AccessAttendancePanel`：篩選列（起日 `AccessAttendanceFromBox`／迄日 `AccessAttendanceToBox`，`yyyy-MM-dd`，留空＝最近 7 天；查詢鈕 `AccessAttendanceQueryButton`、匯出鈕 `AccessAttendanceExportButton`）＋狀態列 `AccessAttendanceStatusText`＋日明細清單 `AccessAttendanceDayList`（日期／卡號／首次進／最後出／進／出／被拒／在場分鐘）＋依卡彙總清單 `AccessAttendanceCardList`（卡號／首次進／最後出／進／出／被拒／總停留分鐘／天數）。
+- **程式（`SettingsWindow.xaml.cs`）**：
+  - `ShowAccessSubPage` 加 `page == 9` 的面板切換與按鈕底色；`ReloadAccessPage` 尾端呼叫 `ReloadAccessAttendancePage()`；查詢鈕 → `ReloadAccessAttendancePage()`。
+  - `AttendanceRange(FromUtc, ToUtc, Offset)` 與 `TryResolveAttendanceRange()`：起迄以本地日期解析（`yyyy-MM-dd`，格式錯或起日不早於迄日或區間 > `AccessAttendancePolicy.MaxRangeDays` → 狀態列 `Settings.AccessAttendanceRangeInvalid` 並回 null）；換算 UTC 為「起日 00:00 含、迄日隔日 00:00 不含」；位移取 `TimeZoneInfo.Local.GetUtcOffset(DateTime.Now)`。
+  - `ReloadAccessAttendancePage()`：`_accessEvents.Query(new DoorEventQuery(FromUtc: …, ToUtc: …, Limit: 50_000))` → `AccessAttendancePolicy.Build(rows, offset)` → `BuildCardSummary(days)`；兩份清單時間以本地 `yyyy-MM-dd HH:mm` 顯示（null 顯示「—」）、在場／總停留分鐘 null 顯示「—」；狀態列顯示「日明細 N 列、依卡彙總 M 列」／查無／例外訊息（不丟例外）。
+  - `OnAccessExportAttendanceClicked`：重算同一區間，無資料顯示查無；否則寫 `_dataRoot/attendance/attendance-{UTC 時間}.csv`，內容 `AccessAttendanceCsv.Render(days, cards, "all")`（UTF-8 BOM，與 Web §180 同一份格式），狀態列顯示列數與路徑。
+- **三語**：`I18n.cs` 新增 20 鍵（`Settings.AccessSubAttendance`、`AccessAttendanceHeading`、`FromLabel`、`ToLabel`、`Query`、`Export`、`RangeInvalid`、`Loaded`、`Empty`、`Exported`、`Failed`、`AccessColAttDate`、`FirstIn`、`LastOut`、`In`、`Out`、`Denied`、`Span`、`TotalSpan`、`Days`）。
+
+### 192.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 第 10 個子頁按鈕（Tag 9）與面板、起迄框、查詢／匯出鈕、兩份清單、狀態列都在；`ShowAccessSubPage` 有 `page == 9`；`ReloadAccessPage`／查詢鈕呼叫 `ReloadAccessAttendancePage`；匯出鈕先用 `TryResolveAttendanceRange` | `AccessDesktopAttendanceContractTests.門禁頁有進出報表子頁與查詢匯出接線`（App +1） |
+| 查詢用 `DoorEventQuery`（Limit 50,000）→ `AccessAttendancePolicy.Build` → `BuildCardSummary`；區間驗證用 `MaxRangeDays`、本地起日轉 UTC、迄日 +1 天；匯出用 `AccessAttendanceCsv.Render(days, cards, "all")`＋`UTF8Encoding(true)` 寫 `_dataRoot/attendance`；`ApplyI18n` 設新字串 | `AccessDesktopAttendanceContractTests.進出報表用共用政策算日明細與依卡彙總並可匯出CSV`（App +1） |
+| 20 個新字串三語齊備 | `AccessDesktopAttendanceContractTests.進出報表子頁字串三語齊備`（App +1） |
+| 既有「門禁頁子頁數」契約更新為 10 個子頁（按鈕、面板、`page == 0..9` 皆涵蓋） | `AccessSettingsContractTests.門禁頁十個子頁都有面板與切頁按鈕且切頁涵蓋全部`（既有測試同步更新） |
+
+突變驗證（皆已還原）：① 子頁按鈕 `Tag="9"` 改 `Tag="8"`、區間上限改 `999`、CSV `Render(…, "all")` 改 `"days"` → App 契約 2 條紅。
+
+備註：`TryResolveAttendanceRange` 原本回傳值元組（`(DateTime, DateTime, TimeSpan)?`），`SourceContract.BodyOf` 的簽章正則不容許回傳型別含括號，抓不到方法主體；改成具名 record `AttendanceRange` 後契約可驗。
+
+測試計數：`HeliVMS.App.Tests` 1,168→**1,171**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,447→**6,450**；vitest 維持 **491**。
