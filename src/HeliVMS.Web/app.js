@@ -167,6 +167,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshAlertRules());
   if (name === 'settings') fire(refreshBackupRuns());
   if (name === 'settings') fire(refreshNotifications());
+  if (name === 'settings') fire(refreshShares());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2077,6 +2078,105 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 分享連結（§204）：GET /api/shares；列渲染全走 esc()／tx()。 */
+async function refreshShares() {
+  const msg = $('share-msg');
+  const resp = await apiRaw('/api/shares').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('shares.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const shares = await resp.json().catch(() => null);
+  if (!Array.isArray(shares)) return;
+  $('shares').querySelector('tbody').innerHTML = shares
+    .map((s) => `<tr><td>${esc(s.id)}</td><td>${esc(s.kind)}</td><td>${esc(s.resourcePath)}</td><td>${esc(s.label || '—')}</td><td>${esc(s.createdBy || '—')}</td><td>${esc(s.expiresAt || t('shares.noExpiry'))}</td><td>${esc(shareUsesText(s))}</td><td>${esc(s.active ? t('shares.active') : t('shares.inactive'))}</td><td><button type="button" data-share-revoke="${esc(s.id)}">${tx('shares.revoke')}</button> <button type="button" data-share-del="${esc(s.id)}">${tx('shares.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = shares.length
+    ? t('shares.loaded', { count: shares.length })
+    : t('shares.empty');
+}
+
+/** 使用次數欄（§204）：maxUses 為 0 顯示「已用 N 次（不限）」。 */
+function shareUsesText(s) {
+  const used = Number(s.useCount ?? 0);
+  const max = Number(s.maxUses ?? 0);
+  return max > 0
+    ? t('shares.usesOf', { used, max })
+    : t('shares.usesUnlimited', { used });
+}
+
+/** 建立分享連結（§204）：POST /api/shares（類型／資源路徑必填、到期選填轉 UTC ISO、使用上限 0＝不限）。 */
+async function createShare(event) {
+  event.preventDefault();
+  const msg = $('share-msg');
+  const resourcePath = $('share-path').value.trim();
+  if (!resourcePath) {
+    msg.textContent = t('shares.needPath');
+    return;
+  }
+  const expiresValue = $('share-expires').value;
+  const maxUsesRaw = Number($('share-max-uses').value || '0');
+  const body = {
+    kind: $('share-kind').value,
+    resourcePath,
+    label: $('share-label').value.trim() || null,
+    expiresAt: expiresValue ? new Date(expiresValue).toISOString() : null,
+    maxUses: Number.isInteger(maxUsesRaw) && maxUsesRaw > 0 ? maxUsesRaw : 0,
+  };
+  const resp = await apiRaw('/api/shares', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('shares.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('share-path').value = '';
+  $('share-label').value = '';
+  $('share-expires').value = '';
+  await refreshShares();
+  $('share-msg').textContent = t('shares.created');
+}
+
+async function revokeShare(id) {
+  const msg = $('share-msg');
+  const resp = await apiRaw(`/api/shares/${encodeURIComponent(id)}/revoke`, { method: 'PUT' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('shares.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshShares();
+  $('share-msg').textContent = t('shares.revoked');
+}
+
+async function deleteShare(id) {
+  const msg = $('share-msg');
+  const resp = await apiRaw(`/api/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('shares.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshShares();
+  $('share-msg').textContent = t('shares.deleted');
+}
+
 /** 通知紀錄（§203）：GET /api/notifications?limit=（1–500），列渲染全走 esc()。 */
 async function refreshNotifications() {
   const msg = $('notif-msg');
@@ -2711,6 +2811,16 @@ function wire() {
     fire(refreshNotifications());
   });
   $('daily-report-form').addEventListener('submit', loadDailyReport);
+  $('share-form').addEventListener('submit', createShare);
+  $('shares-refresh').addEventListener('click', () => {
+    fire(refreshShares());
+  });
+  $('shares').addEventListener('click', (e) => {
+    const revoke = e.target.closest('[data-share-revoke]');
+    if (revoke) fire(revokeShare(Number(revoke.dataset.shareRevoke)));
+    const del = e.target.closest('[data-share-del]');
+    if (del) fire(deleteShare(Number(del.dataset.shareDel)));
+  });
   $('alert-rules').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-alert-rule-edit]');
     if (edit) selectAlertRule(Number(edit.dataset.alertRuleEdit));

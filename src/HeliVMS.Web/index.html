@@ -731,6 +731,7 @@
         <button type="button" id="subtabbtn-alertrules" class="subtab" role="tab" data-subtab="alertrules" aria-selected="false" aria-controls="subpanel-alertrules"><span data-i18n="panel.alertRules">警示規則</span></button>
         <button type="button" id="subtabbtn-maintenance" class="subtab" role="tab" data-subtab="maintenance" aria-selected="false" aria-controls="subpanel-maintenance"><span data-i18n="nav.maintenance">維護</span></button>
         <button type="button" id="subtabbtn-reports" class="subtab" role="tab" data-subtab="reports" aria-selected="false" aria-controls="subpanel-reports"><span data-i18n="nav.reports">報表</span></button>
+        <button type="button" id="subtabbtn-shares" class="subtab" role="tab" data-subtab="shares" aria-selected="false" aria-controls="subpanel-shares"><span data-i18n="nav.shares">分享</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -967,6 +968,37 @@
             <thead><tr><th scope="col" data-i18n="reports.dailyEventType">事件類型</th><th scope="col" data-i18n="reports.dailyCount">次數</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <div id="subpanel-shares" class="subpanel" data-subpanel="shares" role="tabpanel" aria-labelledby="subtabbtn-shares" hidden>
+          <h3 data-i18n="shares.title">分享連結</h3>
+          <table id="shares">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="shares.kind">類型</th><th scope="col" data-i18n="shares.path">資源路徑</th><th scope="col" data-i18n="shares.label">標籤</th><th scope="col" data-i18n="shares.createdBy">建立者</th><th scope="col" data-i18n="shares.expires">到期</th><th scope="col" data-i18n="shares.uses">使用次數</th><th scope="col" data-i18n="shares.state">狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <form id="share-form" class="row-form">
+            <label class="field"><span data-i18n="shares.kind">類型</span>
+              <select id="share-kind" aria-label="Share kind" data-i18n-attr="aria-label:shares.kind">
+                <option value="segment" data-i18n="shares.kindSegment">segment（錄影）</option>
+                <option value="snapshot" data-i18n="shares.kindSnapshot">snapshot（快照）</option>
+                <option value="evidence" data-i18n="shares.kindEvidence">evidence（證據）</option>
+              </select>
+            </label>
+            <label class="field"><span data-i18n="shares.path">資源路徑</span>
+              <input id="share-path" aria-label="Resource path" data-i18n-attr="aria-label:shares.path" required />
+            </label>
+            <label class="field"><span data-i18n="shares.label">標籤</span>
+              <input id="share-label" aria-label="Label" data-i18n-attr="aria-label:shares.label" />
+            </label>
+            <label class="field"><span data-i18n="shares.expires">到期</span>
+              <input id="share-expires" type="datetime-local" aria-label="Expires at" data-i18n-attr="aria-label:shares.expires" />
+            </label>
+            <label class="field"><span data-i18n="shares.maxUses">使用上限（0＝不限）</span>
+              <input id="share-max-uses" type="number" min="0" step="1" value="0" aria-label="Max uses" data-i18n-attr="aria-label:shares.maxUses" />
+            </label>
+            <button type="submit" data-i18n="shares.create">建立分享</button>
+            <button type="button" id="shares-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="share-msg" class="muted" aria-live="polite"></span>
+          </form>
         </div>
       </div>
     </section>
