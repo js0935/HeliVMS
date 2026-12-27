@@ -256,6 +256,65 @@ public sealed class PongeeAccessHost : IDisposable
         return service.OpenDoorAsync(doorId, cancellationToken);
     }
 
+    /// <summary>
+    /// 送出一個控制器管理命令（§259）：查控制器 → 用 §251 的封包建構器組封包 →
+    /// 走同一組傳輸（TCP／序列埠）→ 解析回應，並寫一筆 <c>access.controller.command</c> 稽核。
+    /// 失敗一律回結果不丟例外；只有呼叫端取消才往外拋。
+    /// </summary>
+    /// <param name="deviceId">控制器 id。</param>
+    /// <param name="command">命令。</param>
+    /// <param name="address">位址 00–99；省略時用控制器站號。</param>
+    /// <param name="value">字串參數（依命令）。</param>
+    /// <param name="first">PmCommand／PmCommandOver 的第一個參數。</param>
+    /// <param name="second">PmCommand 的第二個參數。</param>
+    /// <param name="cancellationToken">取消權杖。</param>
+    public async Task<PongeeControllerCommandResult> SendControllerCommandAsync(
+        long deviceId,
+        PongeeControllerCommand command,
+        int? address = null,
+        string? value = null,
+        byte first = 0,
+        byte second = 0,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var service = new PongeeControllerCommandService(
+            id =>
+            {
+                var device = _devices.Get(id);
+                return device is null
+                    ? null
+                    : new PongeeDeviceEndpoint(
+                        device.Id,
+                        device.Name,
+                        device.Enabled,
+                        device.Host,
+                        device.Port,
+                        device.TimeoutMs,
+                        device.Transport,
+                        device.SerialPort,
+                        device.BaudRate,
+                        device.DataBits,
+                        device.Parity,
+                        device.StopBits,
+                        device.InterfaceMode,
+                        device.StationAddress);
+            },
+            CreateTransportFromEndpoint);
+        var result = await service
+            .SendAsync(deviceId, command, address, value, first, second, cancellationToken)
+            .ConfigureAwait(false);
+        var station = address ?? _devices.Get(deviceId)?.StationAddress ?? 0;
+        _audit.Record(
+            null,
+            "access.controller.command",
+            AuditCategories.Access,
+            "access_device",
+            deviceId,
+            $"command={command} address={station:00} outcome={result.Outcome} raw={result.RawResponse ?? "-"}");
+        return result;
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

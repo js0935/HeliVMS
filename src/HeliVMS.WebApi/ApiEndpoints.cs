@@ -147,6 +147,26 @@ public static class ApiEndpoints
         string? InterfaceMode = null,
         int? StationAddress = null);
 
+    /// <summary>
+    /// 送出控制器管理命令（§259）：<c>command</c> 為命令名或 token（clock／ws、setholiday／hm、
+    /// functioncode／fe／setup、dutycode、buffercounter／bc、inquiry／pi、timezone／zm、
+    /// inquirytimezone／zi、floor／vm、pmcommand／pm、pmcommandover、broadcast／wp、dateadjust／ys）；
+    /// <c>address</c> 省略時用控制器站號；<c>value</c>／<c>first</c>／<c>second</c> 依命令。
+    /// </summary>
+    public sealed record AccessDeviceCommandRequest(
+        string? Command = null,
+        int? Address = null,
+        string? Value = null,
+        int? First = null,
+        int? Second = null);
+
+    /// <summary>控制器管理命令的回應（§259）。</summary>
+    public sealed record AccessDeviceCommandResponse(
+        bool Sent,
+        string Outcome,
+        string Message,
+        string? RawResponse);
+
     /// <summary>新增門（§118）。</summary>
     public sealed record AccessDoorCreateRequest(
         long DeviceId,
@@ -1983,6 +2003,100 @@ public sealed record RecordingCapacityDrive(
             devices.Delete(id);
             audit.Record(ActorOf(context), "access.device.delete", AuditCategories.Access, "access_device", id);
             return Results.Ok();
+        });
+
+        // 控制器管理命令下發（§259）：把 §251 的封包建構器接到控制器管理動作（校時／假日／功能碼／時區／樓層／PM 等）。
+        // 欄位語意待實機封包確認，所以預設關閉：設定 access.command_dispatch 為 1／true 才放行（見 AccessCommandDispatchPolicy）。
+        api.MapPost("/access/devices/{id:long}/command", async (
+            long id,
+            AccessDeviceCommandRequest body,
+            AccessDeviceRepository devices,
+            SqliteStore store,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (!HeliVMS.Alarms.AccessCommandDispatchPolicy.IsEnabled(store))
+            {
+                return Results.Json(
+                    new { error = "控制器命令下發尚未啟用：需實機封包確認，請先把設定 access.command_dispatch 設為 1。" },
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
+            if (!HeliVMS.Devices.Pongee.PongeeControllerCommands.TryParse(body.Command, out var command))
+            {
+                return Results.BadRequest(new { error = "不支援的控制器命令。" });
+            }
+
+            if (body.First is < 0 or > 255 || body.Second is < 0 or > 255)
+            {
+                return Results.BadRequest(new { error = "first／second 必須在 0–255 之間。" });
+            }
+
+            var device = devices.Get(id);
+            if (device is null)
+            {
+                return Results.NotFound(new { error = "找不到控制器" });
+            }
+
+            var service = new HeliVMS.Devices.Pongee.PongeeControllerCommandService(
+                deviceId =>
+                {
+                    var d = devices.Get(deviceId);
+                    return d is null
+                        ? null
+                        : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(
+                            d.Id,
+                            d.Name,
+                            d.Enabled,
+                            d.Host,
+                            d.Port,
+                            d.TimeoutMs,
+                            d.Transport,
+                            d.SerialPort,
+                            d.BaudRate,
+                            d.DataBits,
+                            d.Parity,
+                            d.StopBits,
+                            d.InterfaceMode,
+                            d.StationAddress);
+                },
+                endpoint => string.Equals(endpoint.Transport, AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+                    ? new HeliVMS.Devices.Pongee.PongeeSerialTransport(new HeliVMS.Devices.Pongee.PongeeSerialSettings(
+                        endpoint.SerialPort ?? endpoint.Host,
+                        endpoint.BaudRate,
+                        endpoint.DataBits,
+                        endpoint.Parity,
+                        endpoint.StopBits,
+                        endpoint.InterfaceMode,
+                        endpoint.StationAddress))
+                    : new HeliVMS.Devices.Pongee.PongeeTcpTransport(endpoint.Host, endpoint.Port));
+
+            var result = await service.SendAsync(
+                id,
+                command,
+                body.Address,
+                body.Value,
+                (byte)(body.First ?? 0),
+                (byte)(body.Second ?? 0),
+                context.RequestAborted);
+
+            audit.Record(
+                ActorOf(context),
+                "access.controller.command",
+                AuditCategories.Access,
+                "access_device",
+                id,
+                $"command={command} address={body.Address ?? device.StationAddress:00} outcome={result.Outcome} raw={result.RawResponse ?? "-"}");
+
+            var response = new AccessDeviceCommandResponse(result.Sent, result.Outcome.ToString(), result.Message, result.RawResponse);
+            return result.Outcome switch
+            {
+                HeliVMS.Devices.Pongee.PongeeControllerCommandOutcome.Sent => Results.Ok(response),
+                HeliVMS.Devices.Pongee.PongeeControllerCommandOutcome.DeviceNotFound => Results.NotFound(response),
+                HeliVMS.Devices.Pongee.PongeeControllerCommandOutcome.Invalid => Results.BadRequest(response),
+                HeliVMS.Devices.Pongee.PongeeControllerCommandOutcome.DeviceDisabled => Results.Json(response, statusCode: StatusCodes.Status409Conflict),
+                _ => Results.Json(response, statusCode: StatusCodes.Status502BadGateway),
+            };
         });
 
         api.MapPost("/access/doors", static (AccessDoorCreateRequest body, AccessDoorRepository doors, AccessDeviceRepository devices, ChannelRepository channels, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
