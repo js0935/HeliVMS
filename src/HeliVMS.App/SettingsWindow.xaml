@@ -2638,6 +2638,9 @@
                                 <Button x:Name="AccessEventsQueryButton" AutomationProperties.AutomationId="AccessEventsQueryButton"
                                         Content="" Click="OnAccessQueryEventsClicked" Width="110" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
+                                <CheckBox x:Name="AccessEventsLiveCheck" AutomationProperties.AutomationId="AccessEventsLiveCheck"
+                                          Content="" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0"
+                                          Checked="OnAccessEventsLiveChanged" Unchecked="OnAccessEventsLiveChanged"/>
                             </WrapPanel>
                             <ListView x:Name="AccessEventsList" AutomationProperties.AutomationId="AccessEventsList"
                                       SelectionMode="Single" Height="220" Style="{StaticResource Set.Table}">

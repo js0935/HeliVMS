@@ -173,6 +173,8 @@ public partial class SettingsWindow : Window
     private readonly AccessInterlockRepository _accessInterlock;
     private readonly AccessEmergencyRepository _accessEmergency;
     private readonly DoorEventRepository _accessEvents;
+    private bool _accessEventsLiveSubscribed;
+    private List<AccessEventRow> _accessEventRows = [];
     private bool _suppressAccessParser;
 
     /// <summary>
@@ -650,6 +652,7 @@ public partial class SettingsWindow : Window
         AccessEventsGrantedLabel.Text = Localizer.T("Settings.AccessEventsGrantedLabel");
         AccessEventsLimitLabel.Text = Localizer.T("Settings.AccessEventsLimitLabel");
         AccessEventsQueryButton.Content = Localizer.T("Settings.AccessEventsQuery");
+        AccessEventsLiveCheck.Content = Localizer.T("Settings.AccessEventsLive");
         AccessEventsGrantedCombo.Items.Clear();
         AccessEventsGrantedCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessEventsGrantedAll") });
         AccessEventsGrantedCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessEventsGrantedYes") });
@@ -3151,14 +3154,11 @@ public partial class SettingsWindow : Window
     private void ReloadAccessEventsPage()
     {
         var doors = new List<AccessChoice> { new(0, Localizer.T("Settings.AccessEventsAllDoors")) };
-        var doorNames = new Dictionary<long, string>();
         foreach (var device in _accessDevices.List())
         {
             foreach (var door in _accessDoors.ListByDevice(device.Id))
             {
-                var label = $"{device.Name} / {door.Address:00} {door.Name}";
-                doors.Add(new AccessChoice(door.Id, label));
-                doorNames[door.Id] = label;
+                doors.Add(new AccessChoice(door.Id, $"{device.Name} / {door.Address:00} {door.Name}"));
             }
         }
 
@@ -3185,19 +3185,16 @@ public partial class SettingsWindow : Window
                 CardId: card.Length > 0 ? card : null,
                 Granted: granted,
                 Limit: limit));
-            AccessEventsList.ItemsSource = rows
-                .Select(e => new AccessEventRow(
-                    e.Id,
-                    e.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-                    doorNames.TryGetValue(e.DoorId, out var name) ? name : $"#{e.DoorId}",
-                    e.CardId,
-                    e.Direction,
-                    Localizer.T(e.Granted ? "Settings.AccessEventsGrantedYes" : "Settings.AccessEventsGrantedNo"),
-                    e.Reason))
-                .ToList();
+            _accessEventRows = rows.Select(ToAccessEventRow).ToList();
+            AccessEventsList.ItemsSource = _accessEventRows;
             AccessEventsStatusText.Text = rows.Count > 0
                 ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessEventsLoaded"), rows.Count)
                 : Localizer.T("Settings.AccessEventsEmpty");
+            // 勾著「即時更新」時確保已訂閱（宿主可能在開窗後才設定）。
+            if (AccessEventsLiveCheck.IsChecked == true)
+            {
+                SetAccessEventsLive(true);
+            }
         }
         catch (Exception ex)
         {
@@ -3208,6 +3205,85 @@ public partial class SettingsWindow : Window
     private void OnAccessQueryEventsClicked(object sender, RoutedEventArgs e)
     {
         ReloadAccessEventsPage();
+    }
+
+    /// <summary>一筆刷卡事件 → 清單列（§190／§196 共用）：時間本地時區、門名查不到顯示 #id、放行欄在地化。</summary>
+    private AccessEventRow ToAccessEventRow(DoorEvent e)
+    {
+        var doorLabel = $"#{e.DoorId}";
+        if (_accessDoors.Get(e.DoorId) is { } door && _accessDevices.Get(door.DeviceId) is { } device)
+        {
+            doorLabel = $"{device.Name} / {door.Address:00} {door.Name}";
+        }
+
+        return new AccessEventRow(
+            e.Id,
+            e.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            doorLabel,
+            e.CardId,
+            e.Direction,
+            Localizer.T(e.Granted ? "Settings.AccessEventsGrantedYes" : "Settings.AccessEventsGrantedNo"),
+            e.Reason);
+    }
+
+    private void OnAccessEventsLiveChanged(object sender, RoutedEventArgs e)
+    {
+        SetAccessEventsLive(AccessEventsLiveCheck.IsChecked == true);
+    }
+
+    /// <summary>
+    /// 即時更新開關（§196）：勾選＝訂閱 <see cref="PongeeAccessHost.DoorEventInserted"/>，新事件插到清單最前面；
+    /// 取消或關窗即退訂，不留下事件處理器。
+    /// </summary>
+    private void SetAccessEventsLive(bool on)
+    {
+        if (on)
+        {
+            if (!_accessEventsLiveSubscribed && AccessHost is { } host)
+            {
+                host.DoorEventInserted += OnAccessHostDoorEvent;
+                _accessEventsLiveSubscribed = true;
+            }
+
+            return;
+        }
+
+        if (_accessEventsLiveSubscribed && AccessHost is { } subscribed)
+        {
+            subscribed.DoorEventInserted -= OnAccessHostDoorEvent;
+        }
+
+        _accessEventsLiveSubscribed = false;
+    }
+
+    /// <summary>輪詢執行緒來的刷卡事件（§196）：切回 UI 執行緒後插入清單最前面，重複 id 忽略、上限 500 列。</summary>
+    private void OnAccessHostDoorEvent(object? sender, DoorEvent doorEvent)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!_accessEventsLiveSubscribed)
+            {
+                return;
+            }
+
+            if (_accessEventRows.Any(r => r.Id == doorEvent.Id))
+            {
+                return;
+            }
+
+            _accessEventRows.Insert(0, ToAccessEventRow(doorEvent));
+            if (_accessEventRows.Count > 500)
+            {
+                _accessEventRows.RemoveAt(_accessEventRows.Count - 1);
+            }
+
+            AccessEventsList.ItemsSource = null;
+            AccessEventsList.ItemsSource = _accessEventRows;
+            AccessEventsStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessEventsLoaded"),
+                _accessEventRows.Count);
+        }));
     }
 
     /// <summary>
@@ -8494,6 +8570,7 @@ public partial class SettingsWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SetAccessEventsLive(false);
         _ioStateTimer.Stop();
         _accessLiveTimer.Stop();
         base.OnClosed(e);
