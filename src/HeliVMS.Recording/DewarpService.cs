@@ -183,7 +183,17 @@ public sealed class DewarpService
 
     /// <summary>對單一影片檔抽一格並套用矯正 filter，輸出 PNG（供 UI 預覽）。</summary>
     public static void RenderPreview(string sourcePath, DewarpSettings settings, string outputPng)
+        => RenderPreview(sourcePath, settings, outputPng, processFactory: null);
+
+    // processFactory（§256）：ffmpeg 行程工廠；null＝真的 DefaultProcessFactory。測試注入假行程，不必跑真 ffmpeg。
+    /// <inheritdoc cref="RenderPreview(string, DewarpSettings, string)"/>
+    public static void RenderPreview(
+        string sourcePath,
+        DewarpSettings settings,
+        string outputPng,
+        IProcessFactory? processFactory)
     {
+        var factory = processFactory ?? new DefaultProcessFactory();
         var filter = DewarpFilter.Build(settings);
 
         var psi = new ProcessStartInfo
@@ -207,11 +217,10 @@ public sealed class DewarpService
         psi.ArgumentList.Add("-y");
         psi.ArgumentList.Add(outputPng);
 
-        using var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException("無法啟動 ffmpeg 預覽進程");
+        using var proc = factory.Start(psi);
 
         var stderrTask = proc.StandardError.ReadToEndAsync();
-        proc.WaitForExit();
+        proc.WaitForExitAsync().GetAwaiter().GetResult();
         var stderr = stderrTask.GetAwaiter().GetResult();
 
         if (proc.ExitCode != 0)
