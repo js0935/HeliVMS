@@ -873,6 +873,85 @@ public class ApiTests : IClassFixture<ApiFactory>, IDisposable
         Assert.Empty(after!);
     }
 
+    /// <summary>
+    /// 讀卡機參數（§238）：GET 回預設值、PATCH 只改有給的欄位、越界 400、門不存在 404、留稽核。
+    /// 這一層目前只存與顯示（下發等實機封包到位）。
+    /// </summary>
+    [Fact]
+    public async Task Access_DoorReaderParams_GetAndPatch()
+    {
+        using var client = Client();
+        var device = await client.PostAsJsonAsync(
+            "/api/access/devices",
+            new ApiEndpoints.AccessDeviceRequest("參數控制器", "192.168.1.72"));
+        var deviceId = (await device.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+        var door = await client.PostAsJsonAsync(
+            "/api/access/doors",
+            new ApiEndpoints.AccessDoorCreateRequest(deviceId, 7, "參數門"));
+        var doorId = (await door.Content.ReadFromJsonAsync<Dictionary<string, long>>())!["id"];
+
+        // 沒存過：回預設值（開門秒數碼 10＝5 秒、重複卡號 5 秒、僅讀卡、即時連線）。
+        var initial = await client.GetFromJsonAsync<ApiEndpoints.AccessReaderParamsBody>(
+            $"/api/access/doors/{doorId}/params");
+        Assert.Equal(10, initial!.OpenSecCode);
+        Assert.Equal(5, initial.OpenSeconds);
+        Assert.Equal(5, initial.RepeatCardTime);
+        Assert.Equal("card_only", initial.OpCard);
+        Assert.Equal("online", initial.ConnectMode);
+        Assert.Equal(10, initial.CardDigits);
+
+        var patch = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}/params",
+            new ApiEndpoints.AccessReaderParamsPatch(
+                OpenSecCode: 20,
+                RepeatCardTime: 8,
+                TrialError: 3,
+                AntiCollision: 80,
+                OpCard: "card_password",
+                Polling: 1,
+                ReaderType: "6750",
+                CardDigits: 8,
+                ConnectMode: "offline",
+                ShowName: 1));
+        Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
+        var updated = await ReadAsync<ApiEndpoints.AccessReaderParamsBody>(patch);
+        Assert.Equal(20, updated.OpenSecCode);
+        Assert.Equal(10, updated.OpenSeconds);
+        Assert.Equal(8, updated.RepeatCardTime);
+        Assert.Equal(3, updated.TrialError);
+        Assert.Equal(80, updated.AntiCollision);
+        Assert.Equal("card_password", updated.OpCard);
+        Assert.Equal(1, updated.Polling);
+        Assert.Equal("6750", updated.ReaderType);
+        Assert.Equal(8, updated.CardDigits);
+        Assert.Equal("offline", updated.ConnectMode);
+        Assert.Equal(1, updated.ShowName);
+
+        // 只改有給的：其餘欄位保持原值。
+        var second = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}/params",
+            new ApiEndpoints.AccessReaderParamsPatch(TrialError: 1));
+        var afterSecond = await ReadAsync<ApiEndpoints.AccessReaderParamsBody>(second);
+        Assert.Equal(1, afterSecond.TrialError);
+        Assert.Equal(20, afterSecond.OpenSecCode);
+        Assert.Equal("card_password", afterSecond.OpCard);
+        Assert.Equal(80, afterSecond.AntiCollision);
+
+        var bad = await client.PatchAsJsonAsync(
+            $"/api/access/doors/{doorId}/params",
+            new ApiEndpoints.AccessReaderParamsPatch(AntiCollision: 81));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+
+        var missing = await client.GetAsync("/api/access/doors/999999/params");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var audit = await client.GetFromJsonAsync<ApiEndpoints.Paged<AuditLogEntry>>(
+            "/api/audit?category=access&limit=200");
+        Assert.Contains(
+            audit!.Items,
+            i => i.Action == "access.door.params" && i.TargetId == doorId && i.TargetType == "access_door");
+    }
+
     [Fact]
     public async Task Access_TimeGroups_Timezones_Holidays_Crud()
     {
