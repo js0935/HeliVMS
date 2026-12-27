@@ -128,6 +128,74 @@ public sealed class AudioStreamReceiverTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new AudioStreamReceiver(chunkMilliseconds: 1));
     }
 
+    /// <summary>建構參數要如實反映在屬性上（ffmpeg 的參數是靠這兩個值組出來的）。</summary>
+    [Fact]
+    public void 取樣率與片段位元組數反映建構參數()
+    {
+        using var receiver = new AudioStreamReceiver(sampleRate: 48000, chunkMilliseconds: 100);
+
+        Assert.Equal(48000, receiver.SampleRate);
+        Assert.Equal(9600, receiver.ChunkBytes);
+    }
+
+    /// <summary>
+    /// 重複啟動不可以開第二條接收迴圈：兩條迴圈會各自從同一個 socket 搶封包，
+    /// 拼出來的片段就會缺塊（聽起來是斷斷續續的雜音）。
+    /// </summary>
+    [Fact]
+    public async Task 重複啟動不會開第二條接收迴圈()
+    {
+        using var receiver = new AudioStreamReceiver();
+        var chunks = new List<byte[]>();
+        receiver.ChunkReady += (_, chunk) =>
+        {
+            lock (chunks)
+            {
+                chunks.Add(chunk);
+            }
+        };
+
+        receiver.Start();
+        receiver.Start();
+
+        using var sender = new UdpClient();
+        var target = new IPEndPoint(IPAddress.Loopback, receiver.Port);
+        Send(sender, target, Pattern(receiver.ChunkBytes, 5));
+
+        await WaitForAsync(() => Count(chunks) >= 1);
+        await Task.Delay(200);
+
+        Assert.True(receiver.IsRunning);
+        lock (chunks)
+        {
+            Assert.Single(chunks);
+            Assert.Equal(receiver.ChunkBytes, chunks[0].Length);
+        }
+    }
+
+    /// <summary>
+    /// 播放端（ChunkReady 的訂閱者）丟例外不可以讓接收迴圈停擺：音訊播放失敗只是沒聲音，
+    /// 不該讓整條聲音通道收掉、之後再也收不到。
+    /// </summary>
+    [Fact]
+    public async Task 播放端丟例外不會讓接收迴圈停擺()
+    {
+        using var receiver = new AudioStreamReceiver();
+        receiver.ChunkReady += (_, _) => throw new InvalidOperationException("播放端爆了");
+
+        receiver.Start();
+
+        using var sender = new UdpClient();
+        var target = new IPEndPoint(IPAddress.Loopback, receiver.Port);
+        Send(sender, target, Pattern(receiver.ChunkBytes, 1));
+        await WaitForAsync(() => receiver.ChunksReceived >= 1);
+        Send(sender, target, Pattern(receiver.ChunkBytes, 2));
+        await WaitForAsync(() => receiver.ChunksReceived >= 2);
+
+        Assert.True(receiver.IsRunning);
+        Assert.True(receiver.ChunksReceived >= 2, $"接收迴圈停了（ChunksReceived={receiver.ChunksReceived}）");
+    }
+
     private static byte[] Pattern(int length, byte value) => Enumerable.Repeat(value, length).ToArray();
 
     private static void Send(UdpClient sender, IPEndPoint target, byte[] data) =>
