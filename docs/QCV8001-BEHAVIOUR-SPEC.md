@@ -8307,24 +8307,24 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 量測時 11 個專案全數通過（Alarms 577、Api 487、App 1,226、Devices 427、Licensing 82、Media 208、Qctek 513、Recording 594、Rtc 173、Shared 789、Storage 1,938）。
 - 範圍：11 個被測試專案參考的組件。`HeliVMS.App`（WPF）、`HeliVMS.Agent`、`HeliVMS.Web`（JS）不在 coverlet 範圍（由契約測試與 vitest 守門），與 §153 同。
 
-### 254.2 合併結果（11 專案，2026-12-27；§255 後更新）
+### 254.2 合併結果（11 專案，2026-12-27；§256 後更新）
 
 | 組件 | line 覆蓋 | branch 覆蓋 | §153 基線（line／branch） |
 |---|---|---|---|
-| HeliVMS.Recording | 3,653/4,278（85.4%） | 1,653/1,996（82.8%） | 77.4%／75.9% |
+| HeliVMS.Recording | 3,678/4,279（86.0%） | 1,656/1,996（83.0%） | 77.4%／75.9% |
 | HeliVMS.Devices | 2,852/3,201（89.1%） | 1,433/1,738（82.5%） | 90.2%／82.1% |
-| HeliVMS.Alarms | 4,675/5,242（89.2%） | 2,204/2,658（82.9%） | 90.1%／84.9% |
+| HeliVMS.Alarms | 4,707/5,242（89.8%） | 2,210/2,658（83.1%） | 90.1%／84.9% |
 | HeliVMS.Media | 966/1,077（89.7%） | 392/466（84.1%） | 88.5%／83.3% |
 | HeliVMS.Qctek | 3,220/3,589（89.7%） | 1,897/2,241（84.6%） | 87.9%／82.0% |
 | HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） | 70.4%／50.0% |
 | HeliVMS.Rtc | 962/1,058（90.9%） | 405/486（83.3%） | 90.4%／82.7% |
-| HeliVMS.Shared | 3,213/3,479（92.4%） | 2,290/2,630（87.1%） | 91.4%／86.4% |
-| HeliVMS.WebApi | 6,047/6,470（93.5%） | 1,642/2,058（79.8%） | 89.9%／77.2% |
+| HeliVMS.Shared | 3,213/3,459（92.9%） | 2,290/2,612（87.7%） | 91.4%／86.4% |
+| HeliVMS.WebApi | 6,056/6,470（93.6%） | 1,647/2,058（80.0%） | 89.9%／77.2% |
 | HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） | 89.1%／83.9% |
-| HeliVMS.Storage | 29,420/30,197（97.4%） | 6,173/7,146（86.4%） | 96.7%／84.4% |
-| **合計** | **55,495/59,111（93.9%）** | **18,274/21,629（84.5%）** | 92.2%／82.7% |
+| HeliVMS.Storage | 29,421/30,197（97.4%） | 6,173/7,146（86.4%） | 96.7%／84.4% |
+| **合計** | **55,562/59,092（94.0%）** | **18,288/21,611（84.6%）** | 92.2%／82.7% |
 
-> §255 之後的數字：Recording／Shared／WebApi／Storage 四個組件用 §255 的新報告與其餘 7 個組件的 §254 報告重新合併（其餘 7 個組件未動）；逐檔前後對照與剩餘缺口見 §255.3。
+> §256 之後的數字：Alarms／Recording／WebApi 用 §256 的新報告、Shared／Storage 用 §255 報告、其餘 6 個組件用 §254 報告合併；本次合併加了「版面過濾」——同一檔案只採目前原始碼版面的報告（舊版建置的報告行號已位移，會多算沒命中的幽靈行），因此 `Shared` 分母由 3,479 校正為 3,459（行覆蓋 92.4→92.9%，實際命中行不變 3,213）；逐檔前後對照與剩餘缺口見 §255.3／§256.3。
 
 - 總行數從 51,324 增至 59,070（+7,746，門禁第二波 A/B/C 資料層＋序列埠＋封包建構器＋維護動作）；合併行覆蓋 92.2% → **93.5%**、分支 82.7% → **84.2%**。
 - 各組件線覆蓋多數持平或上升（Core 70.4→90.7、Licensing 89.1→94.4、WebApi 89.9→93.0、Recording 77.4→81.3、Qctek 87.9→89.7、Shared 91.4→92.7、Storage 96.7→97.3）；**HeliVMS.Devices 90.2→89.1%、Alarms 90.1→89.2%** 是分母變大（`Win32SerialPort` 83 行需真 COM 埠、`OnnxRuntimeCpuEngine` 103 行需 ONNX 執行環境）造成的稀釋，不是退步。
@@ -8401,3 +8401,51 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `SegmentReconcileService` 的 `if (report.AnyMarked)` 短路 → `跑一輪會對帳標missing並記警告後停止` 紅
   3. `RedactionService` 的 `if (exitCode != 0)` 短路 → `遮蔽ffmpeg失敗時訊息帶exit與stderr` 紅
 - 建置：`HeliVMS.Shared`、`HeliVMS.WebApi`、`HeliVMS.Recording`、`HeliVMS.Storage` 皆 0 警告 0 錯誤。
+
+
+## 256. 覆蓋率補強第二輪：WebApi／Recording／Alarms（§255.3 剩餘不需硬體者）（2026-12-28）
+
+### 256.1 事實與做法
+
+- 依 §255.3 的剩餘缺口再挑三個「不需真硬體、不需真 ffmpeg、不需 ONNX 模型」的檔案：
+  1. `HeliVMS.Recording/DewarpService.cs`（78.4%）：剩餘最大缺口是靜態 `RenderPreview`（UI 預覽抽格，原本直接 `Process.Start`）。**加尾端可選參數的 4 參數多載** `RenderPreview(sourcePath, settings, outputPng, IProcessFactory? processFactory)`（3 參數舊簽章保留並委派 `processFactory: null`），內部改用 `factory.Start(psi)` 與 `WaitForExitAsync()`；正式路徑仍是 `DefaultProcessFactory`。
+  2. `HeliVMS.WebApi/AccountSessionStore.cs`（74%）：原本只被間接走過簽發／取回，沒有釘住過期邊界、撤銷、累積清除門檻與 token 格式。測試注入 `TimeProvider`（建構子本來就有 `TimeProvider? clock = null`，不需改程式）。
+  3. `HeliVMS.Alarms/OnnxRuntimeCpuEngine.cs`（0%）：真推理需 ONNX 模型與執行環境，維持不打；測不需要模型的兩塊——建構子遇到不存在的模型檔或損壞檔要明確失敗，以及 `Prepare`（`internal`，Alarms 測試專案有 `InternalsVisibleTo`）的 BGR24 → letterbox 640×640／RGB／0–1／NCHW 前處理（寬螢幕縮小上下補零、窄畫面放大左右補零、非整數縮放邊界不越界）。
+
+### 256.2 補的測試（+14：Recording +2、Api +7、Alarms +5）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Recording.Tests/RedactionAndDewarpProcessTests.cs`（10 → 12） | 預覽成功會啟動 ffmpeg 並套用矯正 filter（參數含 `-vf`／`-frames:v`／來源與輸出路徑、行程已釋放）、預覽 ffmpeg 失敗時訊息帶 exit 與 stderr（`ffmpeg 預覽失敗（exit=3）：preview boom`） | `RenderPreview` 的 4 參數多載、成功與失敗兩條路徑；用假行程，不跑真 ffmpeg |
+| `tests/HeliVMS.Api.Tests/AccountSessionStoreTests.cs`（新 7 條） | 簽發後可以取回且帶出帳號角色顯示名稱與到期時間、不存在的 token 與空字串都回 false、登出後 token 立即失效、登出空字串或 null 不會丟例外、過期後取回回 false 並移除該工作階段（含到期前一刻仍有效、剛好到期即失效）、新增累積到門檻時會順手清掉過期項目（第 64 次簽發觸發 PurgeExpired）、token 是 base64url 無填充且每次不同（43 字元、`^[A-Za-z0-9_-]+$`） | `Create`／`TryGet`／`Revoke`／`PurgeExpired`／`GenerateToken` 與過期邊界（`<=`）；時鐘用 `TimeProvider` 注入，不等 12 小時 |
+| `tests/HeliVMS.Alarms.Tests/OnnxRuntimeCpuEngineTests.cs`（新 5 條） | 建構子遇到不存在的模型檔會丟例外、建構子遇到損壞的模型檔會丟例外、前處理把寬螢幕縮小並上下補零且 BGR 轉成 RGB 正規化、前處理把窄畫面放大並左右補零、前處理遇到非整數縮放時邊界像素仍落在影格內不越界 | 建構子失敗路徑與 `Prepare` 的縮放／補零／通道順序／邊界裁切；不載入模型、不跑推理 |
+
+### 256.3 覆蓋率更新（逐檔，前＝§255 合併報告）
+
+| 檔案 | 行覆蓋（後） | 前 | 分支（後） | 剩餘缺口 |
+|---|---|---|---|---|
+| `AccountSessionStore.cs` | **35/35（100.0%）** | 26/35（74%） | 16/16（100%） | 無 |
+| `DewarpService.cs` | **133/140（95.0%）** | 109/139（78.4%） | 36/40（90.0%） | 7 行：`DewarpService(SqliteStore, IProcessFactory?)` 建構子多載（4 行，測試走 `SegmentRepository` 多載）、3 參數 `RenderPreview` 委派（1 行，測試走 4 參數多載）、兩個 `catch { }` 防禦（2 行） |
+| `OnnxRuntimeCpuEngine.cs` | **32/103（31.1%）** | 0/103（0%） | 6/30（20.0%） | 71 行是 `Run` 的張量解碼／NMS 與 `Dispose`，需真 ONNX 模型與執行環境 |
+
+組件與合計（11 專案，版面過濾後重算）：
+
+| 組件 | line（後） | 前 | branch（後） | 前 |
+|---|---|---|---|---|
+| HeliVMS.Alarms | 4,707/5,242（89.8%） | 4,675/5,242（89.2%） | 2,210/2,658（83.1%） | 2,204/2,658（82.9%） |
+| HeliVMS.Recording | 3,678/4,279（86.0%） | 3,653/4,278（85.4%） | 1,656/1,996（83.0%） | 1,653/1,996（82.8%） |
+| HeliVMS.WebApi | 6,056/6,470（93.6%） | 6,047/6,470（93.5%） | 1,647/2,058（80.0%） | 1,642/2,058（79.8%） |
+| HeliVMS.Shared | 3,213/3,459（92.9%） | 3,213/3,479（92.4%） | 2,290/2,612（87.7%） | 2,290/2,630（87.1%） |
+| **11 專案合計** | **55,562/59,092（94.0%）** | 55,495/59,111（93.9%） | **18,288/21,611（84.6%）** | 18,274/21,629（84.5%） |
+
+> 合併方法修正：先前合併把不同時間點建置的報告按行號取最大命中，舊版建置的報告（檔案行號已位移）會多出沒命中的幽靈行。本次改為「同一檔案只採目前原始碼版面的報告（類別行號集合須與最新報告一致，舊版才有的類別如 `<DewarpAsync>d__3` 丟棄）」，其餘不變。Shared 分母因此由 3,479 校正為 3,459（命中行不變 3,213）。
+
+### 256.4 驗證
+
+- `HeliVMS.Recording.Tests`：604 → **606**（+2）；`HeliVMS.Api.Tests`：491 → **498**（+7）；`HeliVMS.Alarms.Tests`：577 → **582**（+5）；其餘專案未動。.NET 總計 7,035 → **7,049**（全綠、0 已知紅）。vitest 維持 45 檔 582。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `DewarpService.RenderPreview` 的 `if (proc.ExitCode != 0)` 短路 → `預覽ffmpeg失敗時訊息帶exit與stderr` 紅
+  2. `AccountSessionStore.TryGet` 的 `<=` 改成 `<` → `過期後取回回false並移除該工作階段` 紅
+  3. `OnnxRuntimeCpuEngine.Prepare` 的 `padY = (InputSize - newH) / 2` 改成 `0` → `前處理把寬螢幕縮小並上下補零且BGR轉成RGB正規化` 紅（共 2 條紅）
+- 建置：`HeliVMS.Recording`、`HeliVMS.WebApi`、`HeliVMS.Alarms` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：`Win32SerialPort`、`OnnxRuntimeCpuEngine.Run` 真推理、WMI 成功路徑、`SegmentReconcileService` 的 `Repaired > 0`／`Backfilled > 0` 資訊日誌（需 ffprobe／特別造稽核列）。
