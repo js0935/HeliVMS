@@ -6444,3 +6444,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：儲存方法固定成 `POST`（不再依 `patrolId` 切 `PUT`）＋名稱欄拿掉 `esc()` → `app.patrols.test.js` 1 條紅。
 
 測試計數：vitest 512→**515**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 207. Web 證據中心：封裝、驗證與簽章金鑰（2026-12-27）
+
+### 207.1 事實
+
+- 第二輪對稱盤點（§199.1）之後，先確認「匯出中心」在 Web 其實已有（回放分頁的「匯出」次分頁：`#export-jobs`／`#export-form`／`refreshExports`／`submitExport`，走 `/api/exports`），第一次誤加的重複區塊已整段還原。
+- 真正缺的是「證據」：API 已有 `GET /api/evidence`（證據包清單）、`POST /api/evidence/package`（封裝 .evp：包名、來源檔清單、選填密碼）、`POST /api/evidence/verify`（驗證：包檔路徑、選填密碼，回有效／過期／失敗原因／項目清單）、`GET /api/evidence/signing-keys`（目前指紋、信任清單、歷史金鑰）與 `POST /api/evidence/signing-keys/rotate`（換發，需操作者），桌面有 `EvidenceWindow`／`SigningKeysWindow`，Web 主控台沒有入口。
+- 證據鏈（稽核 §200、法務保留 §205、分享 §204、匯出既有）補上封裝／驗證／金鑰狀態與換發就完整；純沿用既有端點、不動後端。
+
+### 207.2 設計
+
+- **HTML（設定頁第 12 個次分頁）**：`subtabbtn-evidence`（`data-subtab="evidence"`、`aria-controls="subpanel-evidence"`，標籤沿用既有 `nav.evidence`）＋`subpanel-evidence`：
+  - 清單區：`#evidence-refresh`、`#evidence-msg`、表 `#evidence-list`（ID／狀態／項目數／建立時間／最後驗證）。
+  - 封裝區：`#evidence-package-form`（包名 `#evidence-bundle-name`、來源檔 `#evidence-files` 多行每行一路徑、密碼 `#evidence-password` `type=password`、封裝鈕、訊息 `#evidence-package-msg`）＋結果文字 `#evidence-package-result`。
+  - 驗證區：`#evidence-verify-form`（包檔路徑 `#evidence-verify-path`、密碼 `#evidence-verify-password`、驗證鈕、訊息 `#evidence-verify-msg`）＋結果文字 `#evidence-verify-result`。
+  - 金鑰區：現況文字 `#evidence-keys`＋換發表單 `#evidence-rotate-form`（操作者 `#evidence-rotate-actor`、換發鈕、訊息 `#evidence-keys-msg`）。
+- **JS（`app.js`）**：
+  - `refreshEvidence()`：`GET /api/evidence` 填清單（列全走 `esc()`）；再 `GET /api/evidence/signing-keys` 填「目前指紋（信任 N 把、歷史 M 把）」（`evidence.keysSummary`）。
+  - `packageEvidence(event)`：包名或來源檔為空 → `evidence.invalid`；`POST /api/evidence/package`（`{ bundleName, files, password: 空→null }`），成功把「路徑／SHA-256／項目數」寫進結果文字（`evidence.packaged`）並重讀清單。
+  - `verifyEvidence(event)`：路徑為空 → `evidence.invalid`；`POST /api/evidence/verify`（`{ bundlePath, password: 空→null }`），有效顯示項目數（`evidence.verifyValid`）、無效顯示失敗原因串（`evidence.verifyInvalid`），`expired` 時訊息列改顯示 `evidence.expired`。
+  - `rotateSigningKey(event)`：操作者為空 → `evidence.needActor`；`POST /api/evidence/signing-keys/rotate`（`{ actor }`），成功重讀金鑰現況並顯示「舊指紋 → 新指紋」（`evidence.rotated`）。
+  - 開設定分頁時 `fire(refreshEvidence())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 30 鍵（`evidence.*`；`nav.evidence` 沿用既有鍵）。
+- **測試基建**：新增 `src/HeliVMS.Web/vitest.config.js`，`testTimeout: 20000`——`i18n.test.js` 的「掃描所有模組字串」棘輪在慢機器上實測 5–7 秒，超過預設 5 秒會被誤判為紅（§207 觀察到兩次）。
+
+### 207.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有證據次分頁、清單、封裝／驗證表單（含兩處 password 欄位與結果列）、金鑰現況與換發表單 | `app.evidence.test.js`「adds an evidence sub-tab with list, package, verify and signing key sections」（vitest +1） |
+| 開設定分頁會 `refreshEvidence()`；`GET /api/evidence`、`GET /api/evidence/signing-keys`、`POST /api/evidence/package`（files 陣列、密碼空→null）、`POST /api/evidence/verify`、`POST /api/evidence/signing-keys/rotate`（actor）呼叫與事件接線；缺欄位擋下；列渲染走 `esc()` | `app.evidence.test.js`「wires evidence list, package, verify and key rotation through the API」（vitest +1） |
+| 30 個新鍵兩語齊備（`nav.evidence` 沿用既有） | `app.evidence.test.js`「ships both locales for the evidence keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `evidence`）、i18n 棘輪（放寬逾時後不再因機器慢誤紅） | `app.security.test.js`、`app.a11y.test.js`、`i18n.test.js`（新增 `vitest.config.js`） |
+
+突變驗證（皆已還原）：`POST /api/evidence/verify` 路徑改字＋狀態欄拿掉 `esc()` → `app.evidence.test.js` 1 條紅。
+
+備註：本節開頭誤把「匯出中心」當成缺口（實際上回放分頁已有 `#export-jobs` 與 `submitExport`），重複的區塊與函式已用 `git checkout` 整段還原，改做證據中心；`nav.evidence` 原已存在，重複鍵已移除。
+
+測試計數：vitest 23 檔 515 條→**24 檔 519 條**（新增 `app.evidence.test.js`，實測總數）；.NET 維持 **6,462**（本節純 Web）。

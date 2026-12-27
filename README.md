@@ -102,6 +102,7 @@
 - **Web 分享連結**：設定頁「分享」次分頁——清單、建立分享（segment／snapshot／evidence、路徑、標籤、到期、使用上限 0＝不限）、撤銷、刪除，走既有 `/api/shares`（§204）
 - **Web 法務保留**：設定頁「法務保留」次分頁——清單、建立保留（頻道、起迄時間窗、原因、建立者）、撤銷，走既有 `/api/legal-holds`（§205）
 - **Web 巡邏**：設定頁「巡邏」次分頁——清單、新增／編輯（名稱／頻道／時窗 HH:mm／啟用／步驟 preset,dwell秒）、刪除，走既有 `/api/patrols`（§206）
+- **Web 證據中心**：設定頁「證據」次分頁——證據包清單、封裝（包名／來源檔／選填密碼）、驗證（有效／過期／失敗原因）、簽章金鑰現況與換發，走既有 `/api/evidence`、`/api/evidence/package`、`/api/evidence/verify`、`/api/evidence/signing-keys`（§207）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
