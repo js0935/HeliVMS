@@ -7863,3 +7863,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：重複卡號檢查短路 → `AccessEmployeeRepositoryTests` 紅；API PATCH 忽略 `ClearDepartment` → `AccessEmployeeApiTests` 紅；Web `clearDepartment` 寫死 false → `app.employees.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：人員資料下發（`EncodeSelect`／`EncodeAll`／`EncodeTG`）與 `ESD` 測試方式實機值域。
+
+
+## 243. 門禁（Pongee）告警時區：AlarmTZ ＋ FrmAlarmTimer（2026-12-27）
+
+### 243.1 事實與範圍
+
+- SDK §1／§9.2／§11.2 確認：`AlarmTZ` 表＝`TZno`、`tzData1`、`tzdata2`、`Duration`；`FrmAlarmTimer`（`0x41fccc`，13 方法）為告警計時（`add/edit/del`、`tzdata1`／`tzdata2`），控制項 `Label1` 自動報時時區代號、`Label3` 持續時間；訊息 1575 明定「The value must be 00~15.」（時區代號）；`frmCtr`／`frmCtrProperty` 以 `alarmtz` 上傳。
+- **本節只做「存 DB 與顯示」**：`alarmtz` 上傳命令與卡機端告警時區封包尚未確認，所以這些值還不下發、也不參與門禁判定。
+
+### 243.2 設計
+
+- **DB（SqliteStore v78 → v79）**：新表 `access_alarm_timezones`（`id` 主鍵、`tz_no INTEGER NOT NULL UNIQUE CHECK (tz_no BETWEEN 0 AND 15)`、`tz_data1 TEXT NOT NULL DEFAULT ''`、`tz_data2 TEXT NOT NULL DEFAULT ''`、`duration INTEGER NOT NULL DEFAULT 0 CHECK (duration BETWEEN 0 AND 65535)`、`updated_at_utc TEXT`），建表在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）。
+- **Storage**：`AccessAlarmTimezone`（record）＋`AccessAlarmTimezoneRules`（`MinTzNo`／`MaxTzNo`＝0／15、`MaxDataLength`＝50、`MinDuration`／`MaxDuration`＝0／65535、`Validate`）＋`AccessAlarmTimezoneRepository`（`List` 依時區代號再依 id 排序、`Get`、`Add`、`Update`、`Delete`；同一個時區代號唯一，重複丟 `ArgumentException`；時段資料去頭尾空白）。
+- **API**：`GET／POST／PATCH／DELETE /api/access/alarm-timezones`——PATCH 未給沿用原值、不存在 404、驗證失敗（代號越界、時段資料過長、持續時間越界、代號重複）400；稽核 `access.alarm_timezone.create`／`update`／`delete`。`AccessAlarmTimezoneRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增 `#access-alarm-tz-form`（時區代號 `min=0 max=15`、告警時段 1／2、持續時間 `max=65535`、新增鈕、狀態列）、`#access-alarm-tzs` 表格（編輯／刪除鈕）、`#access-alarm-tz-edit-form`；`refreshAccessAlarmTimezones()`／`addAccessAlarmTimezone()`／`saveAccessAlarmTimezone()`／`deleteAccessAlarmTimezone()`／`selectAccessAlarmTimezone()`，切到門禁頁即載入；i18n 兩語新增 15 鍵（`alarmTz.*`）。
+- **桌面**：`SettingsWindow` 門禁時段頁新增「告警時區」卡片（清單 `AccessAlarmTzList`、時區代號／時段 1／時段 2／持續時間輸入、新增／儲存鈕、刪除鈕、狀態列），`ReloadAccessAlarmTimezones()`／`OnAccessAlarmTzSelectionChanged()`／`OnAccessAlarmTzSaveClicked()`／`OnAccessAlarmTzDeleteClicked()`；三語 `I18n` 新增 14 鍵（`Settings.AlarmTz*`）。
+
+### 243.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 空清單、新增讀回全欄、清單依時區代號再依 id 排序、更新（含換代號）／刪除、不存在回 false、代號重複（新增與更新）擋下、代號 -1／16／99 擋下、邊界 0／15 都收、時段資料 >50 字擋下、持續時間 -1／65536 擋下、持續時間邊界 0／65535 與空白時段資料都收 | `AccessAlarmTimezoneRepositoryTests`（Storage，17 條） |
+| Schema v79 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v78→v79） |
+| API：新增後 GET 排序、PATCH 只改有給欄位、不合法參數與重複代號 400 且不改動資料、DELETE 移除並寫稽核、不存在 404 | `AccessAlarmTimezoneApiTests`（Api，4 條） |
+| Web 新增／編輯表單與表格齊備（代號 0–15、持續時間 0–65535）、走 GET／POST／PATCH／DELETE、切到門禁頁載入、不下發 | `app.alarmtz.test.js`（3 條） |
+| 桌面控制項齊備（清單、代號、兩段時段、持續時間、新增／儲存、刪除、狀態列）、走 `AccessAlarmTimezoneRepository`、驗證失敗顯示在狀態列、不呼叫下發、三語鍵各 3 份 | `AlarmTzContractTests`（App，3 條） |
+
+### 243.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,824 → **1,841**（+17）；`HeliVMS.Api.Tests`：459 → **463**（+4）；`HeliVMS.App.Tests`：1,204 → **1,207**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,797 → **6,821**。
+- vitest：38 檔 561 → **39 檔 564**（+3）。
+- 突變驗證：時區代號上界放寬（`> MaxTzNo` → `> 99`）→ `AccessAlarmTimezoneRepositoryTests` 紅；API PATCH 忽略 `Duration` → `AccessAlarmTimezoneApiTests` 紅；Web 表單 id 改掉 → `app.alarmtz.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：`alarmtz` 上傳命令與卡機端告警時區封包、`tzData1`／`tzdata2` 的實際編碼格式。
