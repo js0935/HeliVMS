@@ -6743,3 +6743,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - API 端點對應的 Web 主控台缺口至此**全部補完**（§199–§215 共新增 19 個設定頁次分頁：帳號、稽核、警示規則、維護、報表、分享、法務保留、巡邏、證據、認證提供者、POS 對帳、偵測紀錄、錄影排程、遮蔽區域、異地複寫、智慧牆、中央節點，以及原本已存在但盤點時確認的匯出中心）。
 - 剩下的全是硬體／現場或外部依賴項目：Pongee 13 個未解命令、`<05>DOaa` 實機封包 D1–D6、D-13 現場驗收、COM 序列埠、GPU 管線、QCC 實機、M5 磁碟格式、外部依賴。
+
+## 216. 第二輪盤點收尾與全量回歸（2026-12-27）
+
+### 216.1 盤點結論（API ↔ Web 主控台已無可補缺口）
+
+- 逐一比對 `ApiEndpoints.cs` 全部路由與 `src/HeliVMS.Web/app.js` 的呼叫，§199–§215 已補齊 19 個設定頁次分頁（帳號、稽核、警示規則、維護、報表、分享、法務保留、巡邏、證據、認證提供者、POS 對帳、偵測紀錄、錄影排程、遮蔽區域、異地複寫、智慧牆、中央節點；匯出中心盤點時確認為回放分頁既有）。
+- 唯一未接的 API 群組是 `/api/alarm-board*`（看板清單／摘要、確認、處置、分診），但這是**既有契約刻意排除**：`app.integration.test.js`「shows id and status, and leaves the table read-only」明定「事件紀錄是唯讀檢視：不再有確認／誤報的列內動作，也不再打 alarm-board」（`expect(appSource).not.toMatch(/\/api\/alarm-board/)`）。本節先嘗試加「警報看板」次分頁，該契約立即變紅，已整段還原——警報處置留在桌面端，Web 事件頁維持唯讀是既定設計，不是缺口。
+- 其餘未被 Web 呼叫的端點（`/stream/*`、`/recording/timeline`、`/recording/segments`、`/health`、`/license`、`/channels`、`/node`、`/system-metrics*` 等）屬播放器／啟動流程內部使用或由其他頁面間接呼叫，非缺口。
+
+### 216.2 剩餘項目（全為硬體／現場／外部依賴，本輪跳過）
+
+- Pongee 13 個未解命令（校時、參數下發、持續解鎖等）
+- `<05>DOaa` 實機封包 D1–D6（卡號切法 → `PongeeRecordParser` 仍 raw-only）
+- D-13 現場驗收、COM 序列埠、GPU 管線、QCC 實機、M5 磁碟格式、外部依賴
+- 既有本機環境紅：`SolutionCoverageTests`（未追蹤 `Tools/`）、Recording ffmpeg 環境
+
+### 216.3 全量回歸（2026-12-27，§199–§215 之後）
+
+- `python scripts/test-each.py`（Release、11 個 .NET 專案逐一單獨跑、關閉平行）：**總計 6,462、通過 6,460、失敗 2**（皆本機已知紅：`SolutionCoverageTests.每個專案都在解決方案內被編譯`、`SegmentRecorderTests.ffmpeg參數必須直拷畫面並輸出fMP4`）；排除 `SolutionCoverageTests`（3 條）為 **6,459**。
+  - 各專案：Alarms 560、Api 438、App 1,184/1,185、Devices 348、Licensing 69、Media 200、Qctek 436、Recording 551/552、Rtc 169、Shared 771、Storage 1,734。
+- `npx vitest run`：**32 檔、543/543 通過**。
+- 與 §198（6,462／vitest 491）相比：.NET 總數不變（§199–§215 全為 Web 變更），vitest 491→543（+52，新增 15 個測試檔與多個次分頁契約）。
