@@ -173,6 +173,91 @@ public static class ApiEndpoints
         string? AntiPassbackMode = null,
         int? RepeatCardSeconds = null);
 
+    /// <summary>
+    /// 讀卡機／控制器參數（§238）：對應 Pongee <c>Door</c> 表的控制器屬性（<c>frmCtrProperty</c>）。
+    /// 目前只存與顯示、不下發（下發等 <c>UploadReaderParameter</c> 封包到位）。
+    /// <see cref="OpenSeconds"/> 是 <see cref="OpenSecCode"/> 換算後的秒數（0＝關閉、null＝持續）。
+    /// </summary>
+    public sealed record AccessReaderParamsBody(
+        long DoorId,
+        int OpenSecCode,
+        double? OpenSeconds,
+        int Watch,
+        int WatchSeconds,
+        int Safety,
+        int TrialError,
+        int RepeatCardTime,
+        int Polling,
+        int Support24G,
+        int AntiCollision,
+        string OpCard,
+        int PersonMode,
+        int DuressPerson,
+        int DuressDoor,
+        int NoAutoClear8700,
+        int ErrorSave,
+        string? CardSwitchTimezone,
+        int AutoTimeSignal,
+        int SavePushButton,
+        int ShowName,
+        int MultiController,
+        string ConnectMode,
+        int UploadTimeoutMs,
+        int RevTimeoutMs,
+        int CardDigits,
+        string? ReaderType,
+        int Channel,
+        string? IpPhone,
+        string? IpAddress,
+        string? CardFormat,
+        int KeypadLock,
+        int CustomMessage,
+        int AntiPassbackClear,
+        int AutoClearHours,
+        int LcdShowEmpId,
+        int AdvancedTimeSignal,
+        string? UpdatedUtc);
+
+    /// <summary>
+    /// 更新讀卡機參數（§238）：只改有給的欄位（<c>null</c>＝沿用原值）；字串欄位給空字串＝清除。
+    /// </summary>
+    public sealed record AccessReaderParamsPatch(
+        int? OpenSecCode = null,
+        int? Watch = null,
+        int? WatchSeconds = null,
+        int? Safety = null,
+        int? TrialError = null,
+        int? RepeatCardTime = null,
+        int? Polling = null,
+        int? Support24G = null,
+        int? AntiCollision = null,
+        string? OpCard = null,
+        int? PersonMode = null,
+        int? DuressPerson = null,
+        int? DuressDoor = null,
+        int? NoAutoClear8700 = null,
+        int? ErrorSave = null,
+        string? CardSwitchTimezone = null,
+        int? AutoTimeSignal = null,
+        int? SavePushButton = null,
+        int? ShowName = null,
+        int? MultiController = null,
+        string? ConnectMode = null,
+        int? UploadTimeoutMs = null,
+        int? RevTimeoutMs = null,
+        int? CardDigits = null,
+        string? ReaderType = null,
+        int? Channel = null,
+        string? IpPhone = null,
+        string? IpAddress = null,
+        string? CardFormat = null,
+        int? KeypadLock = null,
+        int? CustomMessage = null,
+        int? AntiPassbackClear = null,
+        int? AutoClearHours = null,
+        int? LcdShowEmpId = null,
+        int? AdvancedTimeSignal = null);
+
     /// <summary>一週時段清單的一格（§159）：星期（0＝週一…6＝週日）、起迄（HH:mm 與分鐘數）、跨午夜與承接前一日標示。</summary>
     public sealed record AccessWeeklyWindowBody(
         int Weekday,
@@ -1917,6 +2002,43 @@ public sealed record RecordingCapacityDrive(
                 saved.RepeatCardSeconds));
         });
 
+        // 讀卡機／控制器參數（§238）：只存與顯示，不下發。GET 回整列（沒存過回預設），PATCH 只改有給的欄位。
+        api.MapGet("/access/doors/{id:long}/params", static (long id, AccessReaderParamsRepository readerParams) =>
+        {
+            var current = readerParams.Get(id);
+            return current is null
+                ? Results.NotFound(new { error = "找不到門" })
+                : Results.Ok(ToReaderParamsBody(id, current));
+        });
+
+        api.MapPatch("/access/doors/{id:long}/params", static (long id, AccessReaderParamsPatch body, AccessReaderParamsRepository readerParams, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = readerParams.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            var next = ApplyReaderParamsPatch(current, body);
+            try
+            {
+                readerParams.Save(id, next);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.door.params",
+                AuditCategories.Access,
+                "access_door",
+                id,
+                $"openSec={next.OpenSecCode} opCard={next.OpCard} repeatCard={next.RepeatCardTime} trialError={next.TrialError} polling={next.Polling} connect={next.ConnectMode} readerType={next.ReaderType}");
+            return Results.Ok(ToReaderParamsBody(id, readerParams.Get(id) ?? next));
+        });
+
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
         // 卡號清單（§165）：附到期狀態（none／expiring／expired）與剩餘天數，提醒天數讀設定鍵。
         api.MapGet("/access/cards", static (AccessCardRepository cards, SettingsRepository settings) =>
@@ -3272,6 +3394,87 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessReaderParamsBody ToReaderParamsBody(long doorId, AccessReaderParams p)
+        => new(
+            doorId,
+            p.OpenSecCode,
+            AccessReaderParams.OpenSecondsFromCode(p.OpenSecCode),
+            p.Watch,
+            p.WatchSeconds,
+            p.Safety,
+            p.TrialError,
+            p.RepeatCardTime,
+            p.Polling,
+            p.Support24G,
+            p.AntiCollision,
+            p.OpCard,
+            p.PersonMode,
+            p.DuressPerson,
+            p.DuressDoor,
+            p.NoAutoClear8700,
+            p.ErrorSave,
+            p.CardSwitchTimezone,
+            p.AutoTimeSignal,
+            p.SavePushButton,
+            p.ShowName,
+            p.MultiController,
+            p.ConnectMode,
+            p.UploadTimeoutMs,
+            p.RevTimeoutMs,
+            p.CardDigits,
+            p.ReaderType,
+            p.Channel,
+            p.IpPhone,
+            p.IpAddress,
+            p.CardFormat,
+            p.KeypadLock,
+            p.CustomMessage,
+            p.AntiPassbackClear,
+            p.AutoClearHours,
+            p.LcdShowEmpId,
+            p.AdvancedTimeSignal,
+            p.UpdatedUtc is { } updated ? SqliteStore.Iso(updated) : null);
+
+    private static AccessReaderParams ApplyReaderParamsPatch(AccessReaderParams current, AccessReaderParamsPatch body)
+        => current with
+        {
+            OpenSecCode = body.OpenSecCode ?? current.OpenSecCode,
+            Watch = body.Watch ?? current.Watch,
+            WatchSeconds = body.WatchSeconds ?? current.WatchSeconds,
+            Safety = body.Safety ?? current.Safety,
+            TrialError = body.TrialError ?? current.TrialError,
+            RepeatCardTime = body.RepeatCardTime ?? current.RepeatCardTime,
+            Polling = body.Polling ?? current.Polling,
+            Support24G = body.Support24G ?? current.Support24G,
+            AntiCollision = body.AntiCollision ?? current.AntiCollision,
+            OpCard = body.OpCard ?? current.OpCard,
+            PersonMode = body.PersonMode ?? current.PersonMode,
+            DuressPerson = body.DuressPerson ?? current.DuressPerson,
+            DuressDoor = body.DuressDoor ?? current.DuressDoor,
+            NoAutoClear8700 = body.NoAutoClear8700 ?? current.NoAutoClear8700,
+            ErrorSave = body.ErrorSave ?? current.ErrorSave,
+            CardSwitchTimezone = body.CardSwitchTimezone is null ? current.CardSwitchTimezone : NullIfBlank(body.CardSwitchTimezone),
+            AutoTimeSignal = body.AutoTimeSignal ?? current.AutoTimeSignal,
+            SavePushButton = body.SavePushButton ?? current.SavePushButton,
+            ShowName = body.ShowName ?? current.ShowName,
+            MultiController = body.MultiController ?? current.MultiController,
+            ConnectMode = body.ConnectMode ?? current.ConnectMode,
+            UploadTimeoutMs = body.UploadTimeoutMs ?? current.UploadTimeoutMs,
+            RevTimeoutMs = body.RevTimeoutMs ?? current.RevTimeoutMs,
+            CardDigits = body.CardDigits ?? current.CardDigits,
+            ReaderType = body.ReaderType is null ? current.ReaderType : NullIfBlank(body.ReaderType),
+            Channel = body.Channel ?? current.Channel,
+            IpPhone = body.IpPhone is null ? current.IpPhone : NullIfBlank(body.IpPhone),
+            IpAddress = body.IpAddress is null ? current.IpAddress : NullIfBlank(body.IpAddress),
+            CardFormat = body.CardFormat is null ? current.CardFormat : NullIfBlank(body.CardFormat),
+            KeypadLock = body.KeypadLock ?? current.KeypadLock,
+            CustomMessage = body.CustomMessage ?? current.CustomMessage,
+            AntiPassbackClear = body.AntiPassbackClear ?? current.AntiPassbackClear,
+            AutoClearHours = body.AutoClearHours ?? current.AutoClearHours,
+            LcdShowEmpId = body.LcdShowEmpId ?? current.LcdShowEmpId,
+            AdvancedTimeSignal = body.AdvancedTimeSignal ?? current.AdvancedTimeSignal,
+        };
 
     private sealed record InputAck(bool Acknowledged);
 
