@@ -82,9 +82,12 @@ public sealed class AccessDesktopParityContractTests
 
         var code = SourceContract.Read(Code);
         var reload = SourceContract.BodyOf(code, "ReloadAccessInterlockPage");
-        Assert.Contains("InterlockStateText(members, now)", reload);
+        Assert.Contains("BuildAccessInterlockRows()", reload);
         Assert.Contains("_accessEmergency.ListActive().Count", reload);
         Assert.Contains("Settings.AccessEmergencyStatus", reload);
+
+        var rows = SourceContract.BodyOf(code, "BuildAccessInterlockRows");
+        Assert.Contains("InterlockStateText(members, now)", rows);
 
         var state = SourceContract.BodyOf(code, "InterlockStateText");
         Assert.Contains("_accessInterlock.GetOpening(doorId)", state);

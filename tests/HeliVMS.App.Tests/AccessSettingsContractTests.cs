@@ -511,10 +511,13 @@ public sealed class AccessSettingsContractTests
         var code = SourceContract.Read(Code);
         Assert.Contains("_accessInterlock = new AccessInterlockRepository(store)", code);
         var reload = SourceContract.BodyOf(code, "ReloadAccessInterlockPage");
-        Assert.Contains("_accessInterlock.ListGroups()", reload);
-        Assert.Contains("_accessInterlock.ListDoorIds(", reload);
+        Assert.Contains("BuildAccessInterlockRows()", reload);
         Assert.Contains("AccessInterlockGroupCombo.ItemsSource", reload);
         Assert.Contains("AccessInterlockDoorCombo.ItemsSource", reload);
+        // §195：列資料抽到 BuildAccessInterlockRows（自動刷新共用），群組與成員門查詢在這裡。
+        var rows = SourceContract.BodyOf(code, "BuildAccessInterlockRows");
+        Assert.Contains("_accessInterlock.ListGroups()", rows);
+        Assert.Contains("_accessInterlock.ListDoorIds(", rows);
 
         var addDoor = SourceContract.BodyOf(code, "OnAccessAddInterlockDoorClicked");
         Assert.Contains("_accessInterlock.AddDoor(groupId, doorId)", addDoor);
