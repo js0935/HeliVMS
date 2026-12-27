@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 81;
+    private const int CurrentSchemaVersion = 82;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1233,6 +1233,8 @@ public sealed class SqliteStore : IDisposable
         // 一進一出與重複讀卡（§174）：off／single／multi；重複讀卡間隔秒數（0＝關）。
         EnsureColumn("access_doors", "anti_passback_mode", "TEXT NOT NULL DEFAULT 'off'");
         EnsureColumn("access_doors", "repeat_card_seconds", "INTEGER NOT NULL DEFAULT 0");
+        // 電梯／樓層群組綁定（§248）：Door.EID（對應 Pongee Door.EID；NULL＝未綁）。
+        EnsureColumn("access_doors", "elevator_no", "TEXT");
         // §239：序列埠支援（RS-232／RS-422／RS-485）。既有資料庫一律補欄，預設仍是 TCP。
         EnsureColumn("access_devices", "transport", "TEXT NOT NULL DEFAULT 'tcp'");
         EnsureColumn("access_devices", "serial_port", "TEXT");
@@ -1455,6 +1457,20 @@ public sealed class SqliteStore : IDisposable
                 lcd_show_emp_id       INTEGER NOT NULL DEFAULT 0,
                 advanced_time_signal  INTEGER NOT NULL DEFAULT 0,
                 updated_utc           TEXT
+            );
+            -- 電梯／樓層（§248）：對應 Pongee Elevator（樓層群組）與 RelayDefine（樓層名稱 1–96）。
+            CREATE TABLE IF NOT EXISTS access_elevators (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                elevator_no    TEXT    NOT NULL UNIQUE,
+                name           TEXT    NOT NULL,
+                access         TEXT    NOT NULL DEFAULT '',
+                upload_code    TEXT    NOT NULL DEFAULT '',
+                updated_at_utc TEXT
+            );
+            CREATE TABLE IF NOT EXISTS access_floor_relays (
+                relay_id       INTEGER PRIMARY KEY CHECK (relay_id BETWEEN 1 AND 96),
+                name           TEXT    NOT NULL DEFAULT '',
+                updated_at_utc TEXT
             );
             -- 區段卡號（§245）：Pongee block mode（起卡號／迄卡號／啟用），起迄組合唯一。
             CREATE TABLE IF NOT EXISTS access_block_cards (
