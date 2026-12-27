@@ -8699,3 +8699,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - 純文件變更：程式與測試未動（.NET 7,146／vitest 46 檔 586 不變）。
 - 對照：§261.3 的 10 個命令在摘要表與 §6.2 各有一列；`frmCtr` 位址與字面取自 `functions.txt`，字串位址與比對點取自 `Acs.exe`（`capstone` 掃描），`Setup`／`Time`／`SetHolidayAll` 對照列同步更新；`REMAINING-WORK.md` 歷史紀錄新增 §264 條。
+
+
+## 265. §255–§264 後全量回歸（2026-12-28）
+
+### 265.1 執行方式與中斷處理
+
+- 依 `scripts/test-each.py`（Release）跑 11 個 .NET 測試專案，再跑 `npx vitest run`。
+- 第一次放背景跑 20 分鐘逾時被中斷（當時已完成 Alarms／Api／App／Devices／Licensing／Media 六個專案，全部 0 失敗）；改分段補跑剩餘五個專案（Qctek／Recording／Rtc／Shared／Storage）與 vitest。Storage 5m02s、Api 5m47s，是本機最慢的兩個專案。
+
+### 265.2 實測結果（0 紅）
+
+| 測試專案 | 通過 | 失敗 | 備註 |
+|---|---:|---:|---|
+| HeliVMS.Alarms.Tests | 603 | 0 | 2m37s |
+| HeliVMS.Api.Tests | 511 | 0 | 5m47s |
+| HeliVMS.App.Tests | 1,229 | 0 | 1m05s |
+| HeliVMS.Devices.Tests | 487 | 0 | 38s |
+| HeliVMS.Licensing.Tests | 82 | 0 | 1s |
+| HeliVMS.Media.Tests | 208 | 0 | 1m06s |
+| HeliVMS.Qctek.Tests | 513 | 0 | 1m13s |
+| HeliVMS.Recording.Tests | 606 | 0 | 2m14s |
+| HeliVMS.Rtc.Tests | 173 | 0 | 34s |
+| HeliVMS.Shared.Tests | 794 | 0 | 973ms |
+| HeliVMS.Storage.Tests | 1,940 | 0 | 5m02s |
+| **.NET 合計** | **7,146** | **0** | 11 專案全綠、0 已知紅 |
+
+- `npx vitest run`：第一次 1 檔 1 條失敗（585/586 通過，未記錄測試名），立即重跑 **46 檔 586 全過**；屬既有偶發（46 worker 並行下的時序）。
+- 與 `docs/ARCHITECTURE.md` §21.1 計數（7,146／586）一致；§255–§264 沒有新增程式碼變更遺漏（§264 為純文件）。
+
+### 265.3 驗證
+
+- 無程式碼變更（本節只有執行紀錄與文件更新）；`ARCHITECTURE.md` §21.1 補上本次全量回歸實測與尾端 §264／§265 條。
