@@ -641,6 +641,62 @@ public sealed class HourlySegmentMergerTests : IDisposable
     }
 
     /// <summary>remux 替身：抄第一個輸入的 bytes 當成產物，讓檔案語意為真；探測由測試指定。</summary>
+    /// <summary>
+    /// 探測不到輸出長度（ffprobe 讀不到／檔案壞了）時不能換列：換了就是「索引說有一小時、
+    /// 打開卻播不出來」。原檔與索引都留著、暫存輸出清掉，回報 <c>DurationProbeFailed</c>（§229）。
+    /// </summary>
+    [Fact]
+    public void 輸出長度探測不到時不換列並回報探測失敗()
+    {
+        var rows = SeedHour(Hour14, segments: 2, minutesEach: 20);
+        _remuxer.Probe = _ => null;
+        var now = Hour14.AddHours(2);
+
+        var report = NewMerger(now).Run(now);
+
+        Assert.Equal(0, report.MergedHours);
+        var failure = Assert.Single(report.Failures!);
+        Assert.Equal(MergeFailureReason.DurationProbeFailed, failure.Reason);
+        Assert.Equal(2, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
+        foreach (var row in rows)
+        {
+            Assert.True(File.Exists(row.FilePath), row.FilePath);
+        }
+
+        var dir = Path.GetDirectoryName(rows[0].FilePath)!;
+        Assert.Empty(Directory.EnumerateFiles(dir, "merged-*.mp4*"));
+    }
+
+    /// <summary>
+    /// 交易前留下的孤兒合併檔刪不掉（被占用）時要回報 <c>OrphanDeleteFailed</c> 且不換列：
+    /// 孤兒檔還在就代表它可能是上一次寫到一半的產物，直接改名覆蓋等於把壞檔當成合併結果（§229）。
+    /// </summary>
+    [Fact]
+    public void 孤兒合併檔刪不掉時回報失敗且不換列()
+    {
+        var rows = SeedHour(Hour14, segments: 2, minutesEach: 20);
+        var mergedPath = Path.Combine(_root, "ch1", "20261009", "14", "merged-140000000.mp4");
+        File.WriteAllBytes(mergedPath, new byte[512]);
+        _remuxer.Probe = _ => 2400;
+        var now = Hour14.AddHours(2);
+
+        MergeFailureReason reason;
+        using (new FileStream(mergedPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var report = NewMerger(now).Run(now);
+
+            Assert.Equal(0, report.MergedHours);
+            reason = Assert.Single(report.Failures!).Reason;
+        }
+
+        Assert.Equal(MergeFailureReason.OrphanDeleteFailed, reason);
+        Assert.Equal(2, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
+        foreach (var row in rows)
+        {
+            Assert.True(File.Exists(row.FilePath), row.FilePath);
+        }
+    }
+
     private sealed class FakeRemuxer : HourlySegmentMerger.IRemuxer
     {
         public bool FailRemux { get; set; }
