@@ -65,4 +65,18 @@ public class SystemClockTests
         Assert.Equal(41, st.Second);
         Assert.Equal(59, st.Milliseconds);
     }
+
+    /// <summary>
+    /// 系統時鐘設定失敗時必須「回 false 並帶原因」，而不是丟例外或靜默什麼都沒發生（§217）。
+    /// 用 <see cref="DateTime.MinValue"/>（西元 1 年）當輸入：Win32 的 <c>SYSTEMTIME</c> 只接受
+    /// 1601–30827 年，所以這條一定被系統拒絕——順便保證測試本身<b>不會真的改到機器時鐘</b>。
+    /// </summary>
+    [Fact]
+    public void 設定系統時鐘失敗時回傳false並帶出原因且不擲例外()
+    {
+        var ok = SystemClock.TrySetUtcNow(DateTime.MinValue, out var error);
+
+        Assert.False(ok);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
 }
