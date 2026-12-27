@@ -35,6 +35,9 @@ public enum AccessDenyReason
 
     /// <summary>卡號↔門權限矩陣不允許（這張卡不在這道門的允許清單內）。</summary>
     NotPermitted,
+
+    /// <summary>樓層權限矩陣不允許（§275：這張卡沒有這個樓層的通行權限）。</summary>
+    FloorNotPermitted,
 }
 
 /// <summary>放行判定結果（§94）：<see cref="ReasonCode"/> 是寫進 <c>door_events.reason</c> 的穩定字串。</summary>
@@ -65,6 +68,9 @@ public static class AccessDecision
     public const string CodeOutsideTimeWindow = "outside-time-window";
     public const string CodeNotPermitted = "not-permitted";
 
+    /// <summary>樓層權限不允許（§275）。</summary>
+    public const string CodeFloorNotPermitted = "floor-not-permitted";
+
     /// <summary>不管制時段內（§102）：一律放行，不再看卡號／權限／時段。</summary>
     public const string CodeFreeAccess = "free-access";
 
@@ -83,6 +89,10 @@ public static class AccessDecision
     /// 門的不管制時段（§102）：這段時間內一律放行並回 <c>free-access</c>，不再看卡號／權限／時段；
     /// <c>null</c> 或空集合＝沒有不管制時段。
     /// </param>
+    /// <param name="cardFloorAllowed">
+    /// 樓層權限矩陣的結果（§275）：<c>true</c>＝有這個樓層的通行權限、<c>false</c>＝沒有（拒絕
+    /// <c>floor-not-permitted</c>）、<c>null</c>＝這次判定不檢查樓層（沒帶樓層參數）。
+    /// </param>
     public static AccessDecisionResult Evaluate(
         AccessCard? card,
         AccessDoor door,
@@ -91,7 +101,8 @@ public static class AccessDecision
         IReadOnlySet<DateOnly>? holidays = null,
         TimeSpan? utcOffset = null,
         bool? cardDoorAllowed = null,
-        IReadOnlyList<AccessTimeWindow>? freeAccessWindows = null)
+        IReadOnlyList<AccessTimeWindow>? freeAccessWindows = null,
+        bool? cardFloorAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(door);
 
@@ -107,6 +118,11 @@ public static class AccessDecision
         if (cardDoorAllowed is false)
         {
             return new AccessDecisionResult(false, AccessDenyReason.NotPermitted, CodeNotPermitted);
+        }
+
+        if (cardFloorAllowed is false)
+        {
+            return new AccessDecisionResult(false, AccessDenyReason.FloorNotPermitted, CodeFloorNotPermitted);
         }
 
         if (!door.CompareCard && !door.CompareValidity && !door.CompareTimezone)

@@ -872,10 +872,17 @@ public static class ApiEndpoints
     public sealed record AccessHolidayRequest(string Day);
 
     /// <summary>模擬判定請求（§99）：CardNo 可空（測未知卡）；AtUtc 省略＝現在；UtcOffsetMinutes 省略＝UTC。</summary>
-    public sealed record AccessEvaluateRequest(long DoorId, string? CardNo = null, DateTime? AtUtc = null, int? UtcOffsetMinutes = null, string? Direction = null, bool Record = false);
+    public sealed record AccessEvaluateRequest(
+        long DoorId,
+        string? CardNo = null,
+        DateTime? AtUtc = null,
+        int? UtcOffsetMinutes = null,
+        string? Direction = null,
+        bool Record = false,
+        int? RelayId = null);
 
     /// <summary>模擬判定結果（§99）。</summary>
-    public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode, bool Recorded = false);
+    public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode, bool Recorded = false, bool? FloorAllowed = null);
 
     /// <summary>即時推播的一筆門禁事件（§187）：欄位與 GET /api/door/events 相同（時間為 ISO UTC）。</summary>
     public sealed record AccessEventPushBody(
@@ -6475,7 +6482,8 @@ public sealed record RecordingCapacityDrive(
         AccessDoorRepository doors,
         AccessTimeRepository time,
         AccessPermissionRepository permissions,
-        AccessCardTrailRepository trails)
+        AccessCardTrailRepository trails,
+        AccessCardFloorRepository cardFloors)
     {
         var door = doors.Get(body.DoorId);
         if (door is null)
@@ -6483,6 +6491,22 @@ public sealed record RecordingCapacityDrive(
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             await context.Response.WriteAsJsonAsync(new { error = $"找不到門 {body.DoorId}。" }, context.RequestAborted);
             return;
+        }
+
+        // §275：帶樓層參數時一併檢查樓層權限矩陣（卡號 × 樓層繼電器 1–96）。
+        bool? floorAllowed = null;
+        if (body.RelayId is int relayId)
+        {
+            if (relayId is < AccessCardFloorPolicy.MinRelayId or > AccessCardFloorPolicy.MaxRelayId)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(
+                    new { error = $"樓層繼電器編號必須在 {AccessCardFloorPolicy.MinRelayId}–{AccessCardFloorPolicy.MaxRelayId} 之間。" },
+                    context.RequestAborted);
+                return;
+            }
+
+            floorAllowed = false;
         }
 
         var atUtc = body.AtUtc ?? DateTime.UtcNow;
@@ -6493,7 +6517,12 @@ public sealed record RecordingCapacityDrive(
         var allowed = card is null ? (bool?)null : permissions.CanPass(card.Id, door.Id);
         var offset = body.UtcOffsetMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : (TimeSpan?)null;
 
-        var result = AccessDecision.Evaluate(card, door, atUtc, windows, holidays, offset, allowed, freeWindows);
+        if (floorAllowed is false && body.RelayId is int requestedRelay && card is not null)
+        {
+            floorAllowed = AccessCardFloorPolicy.IsAllowed(cardFloors.List(), card.CardNo, requestedRelay);
+        }
+
+        var result = AccessDecision.Evaluate(card, door, atUtc, windows, holidays, offset, allowed, freeWindows, floorAllowed);
 
         // §174：方向有給時再套「重複讀卡間隔」與「一進一出」（狀態來自 access_card_trails）。
         var recorded = false;
@@ -6521,7 +6550,7 @@ public sealed record RecordingCapacityDrive(
         }
 
         await context.Response.WriteAsJsonAsync(
-            new AccessEvaluateResponse(result.Granted, result.Reason.ToString(), result.ReasonCode, recorded),
+            new AccessEvaluateResponse(result.Granted, result.Reason.ToString(), result.ReasonCode, recorded, floorAllowed),
             context.RequestAborted);
     }
 

@@ -4603,9 +4603,11 @@ async function evaluateAccess(event) {
   const cardNo = $('access-eval-card').value.trim();
   const direction = $('access-eval-direction')?.value ?? '';
   const record = $('access-eval-record')?.checked === true;
+  const floorValue = $('access-eval-floor')?.value ?? '';
+  const relayId = floorValue ? Number(floorValue) : null;
   const resp = await apiRaw('/api/access/evaluate', {
     method: 'POST',
-    body: JSON.stringify({ doorId, cardNo: cardNo || null, direction: direction || null, record }),
+    body: JSON.stringify({ doorId, cardNo: cardNo || null, direction: direction || null, record, relayId }),
   }).catch(() => null);
   if (!resp) {
     msg.textContent = t('state.disconnected');
@@ -8056,6 +8058,28 @@ async function deleteAccessElevator(id) {
 
 let accessCardFloorRelays = [];
 
+function renderAccessEvalFloorOptions() {
+  const select = $('access-eval-floor');
+  if (!select) {
+    return;
+  }
+  const previous = select.value;
+  select.textContent = '';
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = t('access.evalFloorNone');
+  select.appendChild(none);
+  for (const relay of accessCardFloorRelays) {
+    const option = document.createElement('option');
+    option.value = String(relay.relayId);
+    option.textContent = relay.name ? `${relay.relayId} ${relay.name}` : String(relay.relayId);
+    select.appendChild(option);
+  }
+  if (previous && Array.from(select.options).some((o) => o.value === previous)) {
+    select.value = previous;
+  }
+}
+
 function renderAccessCardFloorCards() {
   const select = $('card-floor-card');
   const previous = select.value;
@@ -8151,6 +8175,7 @@ async function loadAccessCardFloors() {
   accessCardFloorCards = Array.isArray(cards) ? cards : [];
   accessCardFloorRelays = Array.isArray(relays) ? relays.slice().sort((a, b) => a.relayId - b.relayId) : [];
   renderAccessCardFloorCards();
+  renderAccessEvalFloorOptions();
   renderAccessCardFloorChecks(Array.isArray(floors) ? floors : []);
   renderAccessCardFloorTable(Array.isArray(floors) ? floors : []);
 }
