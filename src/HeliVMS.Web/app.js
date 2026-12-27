@@ -165,6 +165,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshAccounts());
   if (name === 'settings') fire(refreshAudit());
   if (name === 'settings') fire(refreshAlertRules());
+  if (name === 'settings') fire(refreshBackupRuns());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2075,6 +2076,91 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 保留清理（§202）：POST /api/retention/run，結果寫進文字列（各類清理筆數與釋放位元組）。 */
+async function runRetentionPurge() {
+  const msg = $('retention-run-msg');
+  const result = $('retention-run-result');
+  msg.textContent = t('maintenance.working');
+  const resp = await apiRaw('/api/retention/run', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('maintenance.retentionFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const r = await resp.json().catch(() => null);
+  if (!r) return;
+  result.textContent = t('maintenance.retentionResult', {
+    age: r.agePurged ?? 0,
+    watermark: r.watermarkPurged ?? 0,
+    alarm: r.alarmPurged ?? 0,
+    audit: r.auditPurged ?? 0,
+    doorEvent: r.doorEventPurged ?? 0,
+    heartbeat: r.heartbeatPurged ?? 0,
+    skipped: r.skipped ?? 0,
+    gb: ((r.bytesFreed ?? 0) / (1024 * 1024 * 1024)).toFixed(2),
+  });
+  msg.textContent = t('maintenance.retentionDone');
+}
+
+/** 最近備份紀錄（§202）：GET /api/backup/runs，列渲染全走 esc()。 */
+async function refreshBackupRuns() {
+  const msg = $('backup-msg');
+  const resp = await apiRaw('/api/backup/runs').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('maintenance.backupFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const runs = await resp.json().catch(() => null);
+  if (!Array.isArray(runs)) return;
+  $('backup-runs').querySelector('tbody').innerHTML = runs
+    .map((r) => `<tr><td>${esc(formatAuditTime(r.runAt))}</td><td>${esc(r.sourceRoot)}</td><td>${esc(r.targetRoot)}</td><td>${esc(r.copiedCount ?? 0)}</td><td>${esc(r.failedCount ?? 0)}</td><td>${esc(r.detail || '—')}</td></tr>`)
+    .join('');
+  msg.textContent = runs.length
+    ? t('maintenance.runsLoaded', { count: runs.length })
+    : t('maintenance.runsEmpty');
+}
+
+/** 立即備份（§202）：POST /api/backup/run（來源／目標目錄必填），成功後重讀紀錄。 */
+async function runBackup(event) {
+  event.preventDefault();
+  const msg = $('backup-msg');
+  const sourceRoot = $('backup-source').value.trim();
+  const targetRoot = $('backup-target').value.trim();
+  if (!sourceRoot || !targetRoot) {
+    msg.textContent = t('maintenance.backupNeedRoots');
+    return;
+  }
+  msg.textContent = t('maintenance.working');
+  const resp = await apiRaw('/api/backup/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sourceRoot, targetRoot }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('maintenance.backupFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const r = await resp.json().catch(() => null);
+  if (!r) return;
+  await refreshBackupRuns();
+  $('backup-msg').textContent = t('maintenance.backupDone', {
+    copied: r.copied ?? 0,
+    failed: r.failed ?? 0,
+    advanced: r.advanced ? t('maintenance.yes') : t('maintenance.no'),
+  });
+}
+
 /** 警報規則（§201）：GET /api/alert-rules；列渲染全走 esc()／tx()。 */
 async function refreshAlertRules() {
   const msg = $('alert-rule-msg');
@@ -2546,6 +2632,13 @@ function wire() {
   $('alert-rule-form').addEventListener('submit', saveAlertRule);
   $('alert-rules-refresh').addEventListener('click', () => {
     fire(refreshAlertRules());
+  });
+  $('retention-run').addEventListener('click', () => {
+    fire(runRetentionPurge());
+  });
+  $('backup-form').addEventListener('submit', runBackup);
+  $('backup-runs-refresh').addEventListener('click', () => {
+    fire(refreshBackupRuns());
   });
   $('alert-rules').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-alert-rule-edit]');

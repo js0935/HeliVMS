@@ -729,6 +729,7 @@
         <button type="button" id="subtabbtn-accounts" class="subtab" role="tab" data-subtab="accounts" aria-selected="false" aria-controls="subpanel-accounts"><span data-i18n="nav.accounts">帳號</span></button>
         <button type="button" id="subtabbtn-audit" class="subtab" role="tab" data-subtab="audit" aria-selected="false" aria-controls="subpanel-audit"><span data-i18n="nav.auditShort">稽核</span></button>
         <button type="button" id="subtabbtn-alertrules" class="subtab" role="tab" data-subtab="alertrules" aria-selected="false" aria-controls="subpanel-alertrules"><span data-i18n="panel.alertRules">警示規則</span></button>
+        <button type="button" id="subtabbtn-maintenance" class="subtab" role="tab" data-subtab="maintenance" aria-selected="false" aria-controls="subpanel-maintenance"><span data-i18n="nav.maintenance">維護</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -901,6 +902,31 @@
             <button type="button" id="alert-rules-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
             <span id="alert-rule-msg" class="muted" aria-live="polite"></span>
           </form>
+        </div>
+        <div id="subpanel-maintenance" class="subpanel" data-subpanel="maintenance" role="tabpanel" aria-labelledby="subtabbtn-maintenance" hidden>
+          <h3 data-i18n="maintenance.title">維護</h3>
+          <h4 data-i18n="maintenance.retentionTitle">保留清理</h4>
+          <div class="row-form">
+            <button type="button" id="retention-run" data-i18n="maintenance.runRetention">立即執行保留清理</button>
+            <span id="retention-run-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <p id="retention-run-result" class="muted"></p>
+          <h4 data-i18n="maintenance.backupTitle">異地備份</h4>
+          <form id="backup-form" class="row-form">
+            <label class="field"><span data-i18n="maintenance.sourceRoot">來源目錄</span>
+              <input id="backup-source" aria-label="Source root" data-i18n-attr="aria-label:maintenance.sourceRoot" />
+            </label>
+            <label class="field"><span data-i18n="maintenance.targetRoot">目標目錄</span>
+              <input id="backup-target" aria-label="Target root" data-i18n-attr="aria-label:maintenance.targetRoot" />
+            </label>
+            <button type="submit" data-i18n="maintenance.runBackup">立即備份</button>
+            <button type="button" id="backup-runs-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="backup-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <table id="backup-runs">
+            <thead><tr><th scope="col" data-i18n="maintenance.time">時間</th><th scope="col" data-i18n="maintenance.sourceRoot">來源目錄</th><th scope="col" data-i18n="maintenance.targetRoot">目標目錄</th><th scope="col" data-i18n="maintenance.copied">複製</th><th scope="col" data-i18n="maintenance.failed">失敗</th><th scope="col" data-i18n="maintenance.detail">明細</th></tr></thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
     </section>
