@@ -7792,3 +7792,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：`IsValidPin` 放行 `0000` → `AccessDoorPinsRepositoryTests` 紅；API PATCH 忽略 `Pin1` → `AccessDoorPinsApiTests` 紅；`clearDoorPins` 的 DELETE 改成 POST → `app.doorpins.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：`UploadPin`／`ClearPin` 實機封包與門密碼下發。
+
+
+## 241. 門禁（Pongee）定時切換讀卡模式：SwitchCard（2026-12-27）
+
+### 241.1 事實與範圍
+
+- SDK §1／§9.3／§15.1 確認：`SwitchCard` 表＝`ttime varchar(4)`（切換時間 HHmm）、`CardMode varchar(50)`（刷卡模式）、`Weekday varchar(8)`（啟動時 `alter table SwitchCard add Weekday varchar(8)`）；`frmSwitchCard` 為「定時切換讀卡模式」（`select * from SwitchCard order by ttime`、`add/edit/del`、`HHmm`、控制項 `lblSwitchTime`→`ttime`、`lblCardMode`→`CardMode`、`chkWeek` 星期一..日＋國定假日→`Weekday`）；`F4=3803` 為自動切換讀卡模式指令。實機 `CardMode` 填入的字樣與下發封包尚未確認。
+- **本節只做「存 DB 與顯示」**：排程不下發、也不參與門禁判定。
+
+### 241.2 設計
+
+- **DB（SqliteStore v76 → v77）**：新表 `access_switch_cards`（`id` 主鍵、`switch_time TEXT NOT NULL UNIQUE`、`card_mode TEXT NOT NULL`、`weekday_mask INTEGER NOT NULL CHECK (1–255)`、`enabled INTEGER NOT NULL DEFAULT 1`、`updated_at_utc TEXT`），建表在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）。
+- **Storage**：`AccessSwitchCard`（record）＋`AccessSwitchCardRules`：`HolidayBit`（bit7）／`WeekdaysMask`（0x7F）／`MaxMask`（0xFF）、`CardModes`（暫沿用 `AccessReaderParams.OpenModes` 的 card_only／card_password／card_or_pin／pin_only，待實機字串確認）、`HasHoliday`、`NormalizeTime`（嚴格 `HH:mm`，00:00–23:59）、`WeekdayTextZh`（沿用 `WeekdayMask.TextZh` 的 ISO 順序，含國定假日加「＋國定假日」）、`Validate`（時間／模式／遮罩 1–255）；`AccessSwitchCardRepository`（`List` 依時間再依 id 排序、`Get`、`Add`、`Update`、`Delete`；同一個切換時間唯一，重複丟 `ArgumentException`）。
+- **API**：`GET /api/access/switch-cards`、`POST /api/access/switch-cards`（201）、`PATCH /api/access/switch-cards/{id}`（未給沿用原值、404 找不到）、`DELETE /api/access/switch-cards/{id}`（404 找不到）；回應 `AccessSwitchCardBody` 帶 `holiday` 與 `weekdayText`；驗證失敗 400（含重複時間）；稽核 `access.switch_card.create`／`update`／`delete`。`AccessSwitchCardRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增 `#access-switch-card-form`（時間 `type=time`、模式下拉、`switch-card-day0..6` 七個勾選、`switch-card-holiday` 國定假日、啟用、新增鈕、狀態列）、`#access-switch-cards` 表格（編輯／刪除鈕）、`#access-switch-card-edit-form`（編輯表單）；`refreshAccessSwitchCards()`／`addAccessSwitchCard()`／`saveAccessSwitchCard()`／`deleteAccessSwitchCard()`／`selectAccessSwitchCard()`，切到門禁頁即載入；i18n 兩語新增 16 鍵（`switchCard.*`）。
+- **桌面**：`SettingsWindow` 門禁時段頁新增「定時切換讀卡模式」卡片（清單 `AccessSwitchCardList`、時間框、模式下拉、七天＋國定假日勾選、啟用、新增／儲存鈕、刪除鈕、狀態列），`ReloadAccessSwitchCards()`／`OnAccessSwitchCardSaveClicked()`／`OnAccessSwitchCardDeleteClicked()`；三語 `I18n` 新增 28 鍵（`Settings.SwitchCard*`）。
+
+### 241.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 空清單、新增讀回全欄、清單依時間再依 id 排序、更新／刪除、不存在回 false、重複時間（新增與更新）擋下、時間格式（7:30／24:00／12:60／1230／12:3／ab:cd／空）擋下、頭尾空白正規化、四種模式都收、未知模式擋下、遮罩 0／-1／256 擋下、國定假日 bit7 與呈現文字 | `AccessSwitchCardRepositoryTests`（Storage，25 條） |
+| Schema v77 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v76→v77） |
+| API：新增後 GET 排序與 `holiday`／`weekdayText`、PATCH 只改有給欄位且可停用、不合法參數與重複時間 400 且不改動資料、DELETE 移除並寫稽核、不存在 404 | `AccessSwitchCardApiTests`（Api，4 條） |
+| Web 新增／編輯表單與表格齊備、走 GET／POST／PATCH／DELETE、切到門禁頁載入、國定假日 bit7、不下發 | `app.switchcard.test.js`（3 條） |
+| 桌面控制項齊備（清單、時間、模式四選項、七天＋國定假日、新增／儲存、刪除、狀態列）、走 `AccessSwitchCardRepository` 的 Add／Update／Delete、驗證失敗顯示在狀態列、不呼叫下發、三語鍵各 3 份 | `SwitchCardContractTests`（App，3 條） |
+
+### 241.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,781 → **1,806**（+25）；`HeliVMS.Api.Tests`：450 → **454**（+4）；`HeliVMS.App.Tests`：1,198 → **1,201**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,739 → **6,771**。
+- vitest：36 檔 555 → **37 檔 558**（+3）。
+- 突變驗證：遮罩上界放寬（`< 1 or > MaxMask` → `< 0 or > 999`）→ `AccessSwitchCardRepositoryTests` 紅；API PATCH 忽略 `Enabled` → `AccessSwitchCardApiTests` 紅；Web 國定假日位元 `1 << 7` 改 `1 << 6` → `app.switchcard.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：`CardMode` 實機字樣、`F4=3803` 自動切換讀卡模式下發封包。
