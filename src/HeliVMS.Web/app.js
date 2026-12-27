@@ -3812,6 +3812,13 @@ function wire() {
   $('backup-runs-refresh').addEventListener('click', () => {
     fire(refreshBackupRuns());
   });
+  $('dbmaint-summary').addEventListener('click', () => fire(loadDbMaintenanceSummary()));
+  $('dbmaint-clear-events').addEventListener('click', () => fire(runDbMaintenanceClear('clear-door-events', 'dbmaint-action-msg')));
+  $('dbmaint-clear-history').addEventListener('click', () => fire(runDbMaintenanceClear('clear-history', 'dbmaint-action-msg')));
+  $('dbmaint-vacuum').addEventListener('click', () => fire(runDbMaintenanceVacuum()));
+  $('dbmaint-export').addEventListener('click', () => fire(exportDbMaintenanceEvents()));
+  $('dbmaint-import-form').addEventListener('submit', submitDbMaintenanceImport);
+  $('dbmaint-legacy-form').addEventListener('submit', submitDbMaintenanceLegacy);
   $('notif-refresh').addEventListener('click', () => {
     fire(refreshNotifications());
   });
@@ -7061,6 +7068,147 @@ async function queryReaderInquiry(event) {
   msg.textContent = result?.truncated
     ? t('readerInquiry.truncated', { count: rows.length })
     : t('readerInquiry.loaded', { count: rows.length });
+}
+
+
+/** 資料庫維護（§247）：對應 Pongee frmDatabase 的本機 DB 動作，不涉硬體、不下發卡機命令。 */
+function dbMaintBeforeUtc() {
+  const value = $('dbmaint-before').value;
+  return value ? new Date(value).toISOString() : null;
+}
+
+async function loadDbMaintenanceSummary() {
+  const msg = $('dbmaint-summary-msg');
+  const resp = await apiRaw('/api/maintenance/database').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('dbMaint.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const s = await resp.json().catch(() => null);
+  if (!s) return;
+  $('dbmaint-summary-text').textContent = t('dbMaint.summaryText', {
+    events: Number(s.doorEvents ?? 0),
+    audits: Number(s.auditEntries ?? 0),
+    bytes: Number(s.databaseBytes ?? 0),
+  });
+  msg.textContent = t('dbMaint.summaryLoaded');
+}
+
+async function runDbMaintenanceClear(path, msgId) {
+  const resp = await apiRaw(`/api/maintenance/database/${path}`, {
+    method: 'POST',
+    body: JSON.stringify({ beforeUtc: dbMaintBeforeUtc() }),
+  }).catch(() => null);
+  if (!resp) {
+    $(msgId).textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    $(msgId).textContent = t('dbMaint.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  $(msgId).textContent = t('dbMaint.clearDone', { count: Number(result?.deleted ?? 0) });
+}
+
+async function runDbMaintenanceVacuum() {
+  const msg = $('dbmaint-action-msg');
+  const resp = await apiRaw('/api/maintenance/database/vacuum', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('dbMaint.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  msg.textContent = t('dbMaint.vacuumDone', {
+    before: Number(result?.beforeBytes ?? 0),
+    after: Number(result?.afterBytes ?? 0),
+  });
+}
+
+async function exportDbMaintenanceEvents() {
+  const msg = $('dbmaint-action-msg');
+  const resp = await apiRaw('/api/maintenance/database/export/door-events').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('dbMaint.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'door-events.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
+  msg.textContent = t('dbMaint.exported', { count: Math.max(0, lines - 1) });
+}
+
+function dbMaintReportText(report) {
+  return t('dbMaint.importDone', {
+    total: Number(report?.total ?? 0),
+    valid: Number(report?.valid ?? 0),
+    invalid: Number(report?.invalid ?? 0),
+    duplicates: Number(report?.duplicates ?? 0),
+    imported: Number(report?.imported ?? 0),
+    mode: report?.dryRun ? t('dbMaint.modeDryRun') : t('dbMaint.modeWrite'),
+  });
+}
+
+async function submitDbMaintenanceImport(event) {
+  event.preventDefault();
+  const msg = $('dbmaint-import-msg');
+  const csv = $('dbmaint-import-csv').value;
+  const dryRun = $('dbmaint-import-dryrun').checked;
+  const resp = await apiRaw('/api/maintenance/database/import/door-events', {
+    method: 'POST',
+    body: JSON.stringify({ csv, dryRun }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('dbMaint.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (!report) return;
+  const errors = Array.isArray(report.errors) && report.errors.length > 0 ? ` ${report.errors.join(' / ')}` : '';
+  msg.textContent = dbMaintReportText(report) + errors;
+}
+
+async function submitDbMaintenanceLegacy(event) {
+  event.preventDefault();
+  const msg = $('dbmaint-legacy-msg');
+  const path = $('dbmaint-legacy-path').value.trim();
+  const dryRun = $('dbmaint-legacy-dryrun').checked;
+  const resp = await apiRaw('/api/maintenance/database/import/legacy', {
+    method: 'POST',
+    body: JSON.stringify({ path, dryRun }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('dbMaint.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (report) msg.textContent = dbMaintReportText(report);
 }
 
 async function refreshAccessHolidays() {

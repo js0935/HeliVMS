@@ -1453,6 +1453,42 @@
             <thead><tr><th scope="col" data-i18n="maintenance.time">時間</th><th scope="col" data-i18n="maintenance.sourceRoot">來源目錄</th><th scope="col" data-i18n="maintenance.targetRoot">目標目錄</th><th scope="col" data-i18n="maintenance.copied">複製</th><th scope="col" data-i18n="maintenance.failed">失敗</th><th scope="col" data-i18n="maintenance.detail">明細</th></tr></thead>
             <tbody></tbody>
           </table>
+
+          <h4 data-i18n="dbMaint.title">資料庫維護（Pongee frmDatabase）</h4>
+          <p class="muted" data-i18n="dbMaint.hint">本機資料庫操作，不涉硬體、不下發卡機命令；匯入一律支援乾跑（預檢）。</p>
+          <div class="row-form">
+            <button type="button" id="dbmaint-summary" class="btn-quiet" data-i18n="dbMaint.summaryBtn">讀取現況</button>
+            <span id="dbmaint-summary-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <p id="dbmaint-summary-text" class="muted"></p>
+          <div class="row-form">
+            <label class="field"><span data-i18n="dbMaint.before">保留自（此時間之前的資料會被清除）</span>
+              <input id="dbmaint-before" type="datetime-local" aria-label="保留自（此時間之前的資料會被清除）" data-i18n-attr="aria-label:dbMaint.before" />
+            </label>
+            <button type="button" id="dbmaint-clear-events" data-i18n="dbMaint.clearEvents">清除進出記錄</button>
+            <button type="button" id="dbmaint-clear-history" data-i18n="dbMaint.clearHistory">清除事件歷史</button>
+            <button type="button" id="dbmaint-vacuum" data-i18n="dbMaint.vacuum">壓縮資料庫（VACUUM）</button>
+            <button type="button" id="dbmaint-export" data-i18n="dbMaint.export">匯出進出記錄（CSV）</button>
+            <span id="dbmaint-action-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <h4 data-i18n="dbMaint.importTitle">匯入進出記錄（CSV）</h4>
+          <form id="dbmaint-import-form" class="row-form">
+            <label class="field"><span data-i18n="dbMaint.csv">CSV 內容</span>
+              <textarea id="dbmaint-import-csv" rows="3" aria-label="CSV 內容" data-i18n-attr="aria-label:dbMaint.csv"></textarea>
+            </label>
+            <label><input type="checkbox" id="dbmaint-import-dryrun" checked /> <span data-i18n="dbMaint.dryRun">乾跑（只預檢不寫入）</span></label>
+            <button type="submit" data-i18n="dbMaint.import">匯入</button>
+            <span id="dbmaint-import-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <h4 data-i18n="dbMaint.legacyTitle">匯入舊資料庫</h4>
+          <form id="dbmaint-legacy-form" class="row-form">
+            <label class="field"><span data-i18n="dbMaint.legacyPath">舊資料庫檔案路徑</span>
+              <input id="dbmaint-legacy-path" aria-label="舊資料庫檔案路徑" data-i18n-attr="aria-label:dbMaint.legacyPath" />
+            </label>
+            <label><input type="checkbox" id="dbmaint-legacy-dryrun" checked /> <span data-i18n="dbMaint.dryRun">乾跑（只預檢不寫入）</span></label>
+            <button type="submit" data-i18n="dbMaint.importLegacy">匯入舊資料庫</button>
+            <span id="dbmaint-legacy-msg" class="muted" aria-live="polite"></span>
+          </form>
         </div>
         <div id="subpanel-reports" class="subpanel" data-subpanel="reports" role="tabpanel" aria-labelledby="subtabbtn-reports" hidden>
           <h3 data-i18n="reports.title">報表</h3>
