@@ -297,6 +297,7 @@ public partial class SettingsWindow : Window
         _accessDevices = new AccessDeviceRepository(store);
         _accessDoors = new AccessDoorRepository(store);
         _accessReaderParams = new AccessReaderParamsRepository(store);
+        _accessInquiry = new AccessEventInquiryRepository(store);
         _accessDoorPins = new AccessDoorPinsRepository(store);
         _accessSwitchCards = new AccessSwitchCardRepository(store);
         _accessEmployees = new AccessEmployeeRepository(store);
@@ -754,6 +755,48 @@ public partial class SettingsWindow : Window
         AccessReaderParamsHeading.Text = Localizer.T("Settings.ReaderParamsHeading");
         AccessReaderParamsHint.Text = Localizer.T("Settings.ReaderParamsHint");
         AccessReaderParamsSaveButton.Content = Localizer.T("Settings.ReaderParamsSave");
+        AccessAdvancedHeading.Text = Localizer.T("Settings.AccessAdvancedHeading");
+        AccessAdvancedHint.Text = Localizer.T("Settings.AccessAdvancedHint");
+        AccessAdvancedDoorLabel.Text = Localizer.T("Settings.AccessAdvancedDoor");
+        AccessAdvancedSaveButton.Content = Localizer.T("Settings.AccessAdvancedSave");
+        AccessAdvancedKeypadLabel.Text = Localizer.T("Settings.AccessAdvancedKeypad");
+        AccessAdvancedKeypadOffItem.Content = Localizer.T("Settings.AccessAdvancedLockOff");
+        AccessAdvancedKeypadOnItem.Content = Localizer.T("Settings.AccessAdvancedLockOn");
+        AccessAdvancedCustomMessageLabel.Text = Localizer.T("Settings.AccessAdvancedCustomMessage");
+        AccessAdvancedMessageOriginalItem.Content = Localizer.T("Settings.AccessAdvancedMessageOriginal");
+        AccessAdvancedMessageCustomItem.Content = Localizer.T("Settings.AccessAdvancedMessageCustom");
+        AccessAdvancedAutoClearHoursLabel.Text = Localizer.T("Settings.AccessAdvancedAutoClearHours");
+        AccessAdvancedAntiPassbackClearCheck.Content = Localizer.T("Settings.AccessAdvancedAntiPassbackClear");
+        AccessAdvancedLcdShowEmpIdCheck.Content = Localizer.T("Settings.AccessAdvancedLcdShowEmpId");
+        AccessAdvancedTimeSignalCheck.Content = Localizer.T("Settings.AccessAdvancedTimeSignal");
+        AccessInquiryHeading.Text = Localizer.T("Settings.AccessInquiryHeading");
+        AccessInquiryHint.Text = Localizer.T("Settings.AccessInquiryHint");
+        AccessInquiryDepartmentLabel.Text = Localizer.T("Settings.AccessInquiryDepartment");
+        AccessInquiryEmployeeLabel.Text = Localizer.T("Settings.AccessInquiryEmployee");
+        AccessInquiryEmpIdLabel.Text = Localizer.T("Settings.AccessInquiryEmpId");
+        AccessInquiryCardNoLabel.Text = Localizer.T("Settings.AccessInquiryCardNo");
+        AccessInquiryFromLabel.Text = Localizer.T("Settings.AccessInquiryFrom");
+        AccessInquiryToLabel.Text = Localizer.T("Settings.AccessInquiryTo");
+        AccessInquiryDeviceLabel.Text = Localizer.T("Settings.AccessInquiryDevice");
+        AccessInquiryGrantedLabel.Text = Localizer.T("Settings.AccessInquiryGranted");
+        AccessInquiryGrantedAllItem.Content = Localizer.T("Settings.AccessInquiryAll");
+        AccessInquiryGrantedYesItem.Content = Localizer.T("Settings.AccessInquiryGrantedYes");
+        AccessInquiryGrantedNoItem.Content = Localizer.T("Settings.AccessInquiryGrantedNo");
+        AccessInquiryDirectionLabel.Text = Localizer.T("Settings.AccessInquiryDirection");
+        AccessInquiryDirectionAllItem.Content = Localizer.T("Settings.AccessInquiryAll");
+        AccessInquiryLimitLabel.Text = Localizer.T("Settings.AccessInquiryLimit");
+        AccessInquiryQueryButton.Content = Localizer.T("Settings.AccessInquiryQuery");
+        AccessInquiryExportButton.Content = Localizer.T("Settings.AccessInquiryExport");
+        AccessColEventInquiryTime.Header = Localizer.T("Settings.AccessInquiryColTime");
+        AccessColEventInquiryCard.Header = Localizer.T("Settings.AccessInquiryColCard");
+        AccessColEventInquiryDirection.Header = Localizer.T("Settings.AccessInquiryColDirection");
+        AccessColEventInquiryResult.Header = Localizer.T("Settings.AccessInquiryColResult");
+        AccessColEventInquiryReason.Header = Localizer.T("Settings.AccessInquiryColReason");
+        AccessColEventInquiryDoor.Header = Localizer.T("Settings.AccessInquiryColDoor");
+        AccessColEventInquiryDevice.Header = Localizer.T("Settings.AccessInquiryColDevice");
+        AccessColEventInquiryEmpId.Header = Localizer.T("Settings.AccessInquiryColEmpId");
+        AccessColEventInquiryEmployee.Header = Localizer.T("Settings.AccessInquiryColEmployee");
+        AccessColEventInquiryDepartment.Header = Localizer.T("Settings.AccessInquiryColDepartment");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
         AccessDoorPinsHint.Text = Localizer.T("Settings.DoorPinsHint");
         AccessDoorPinsSaveButton.Content = Localizer.T("Settings.DoorPinsSave");
@@ -3201,6 +3244,7 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessSegmentRow(string Days, string Start, string End, string DaysMaskTip);
     private readonly AccessReaderParamsRepository _accessReaderParams;
+    private readonly AccessEventInquiryRepository _accessInquiry;
     private readonly AccessDoorPinsRepository _accessDoorPins;
     private readonly AccessSwitchCardRepository _accessSwitchCards;
     private readonly AccessEmployeeRepository _accessEmployees;
@@ -3650,6 +3694,289 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private sealed record AccessInquiryRowModel(
+        string Time,
+        string Card,
+        string Direction,
+        string Result,
+        string Reason,
+        string Door,
+        string Device,
+        string EmpId,
+        string Employee,
+        string Department);
+
+    private void ReloadAccessAdvancedDoors()
+    {
+        var selected = (AccessAdvancedDoorCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        AccessAdvancedDoorCombo.Items.Clear();
+        foreach (var door in _accessDoors.List())
+        {
+            AccessAdvancedDoorCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{door.Name} (#{door.Id})",
+                Tag = door.Id.ToString(CultureInfo.InvariantCulture),
+            });
+        }
+
+        if (AccessAdvancedDoorCombo.Items.Count == 0)
+        {
+            AccessAdvancedStatus.Text = Localizer.T("Settings.AccessAdvancedNeedDoor");
+            return;
+        }
+
+        var index = 0;
+        for (var i = 0; i < AccessAdvancedDoorCombo.Items.Count; i++)
+        {
+            if ((AccessAdvancedDoorCombo.Items[i] as ComboBoxItem)?.Tag as string == selected)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        AccessAdvancedDoorCombo.SelectedIndex = index;
+        LoadAccessAdvanced();
+    }
+
+    private long SelectedAdvancedDoorId()
+        => (AccessAdvancedDoorCombo.SelectedItem as ComboBoxItem)?.Tag is string tag
+           && long.TryParse(tag, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : 0;
+
+    private void OnAccessAdvancedDoorChanged(object sender, SelectionChangedEventArgs e) => LoadAccessAdvanced();
+
+    private void LoadAccessAdvanced()
+    {
+        var doorId = SelectedAdvancedDoorId();
+        if (doorId == 0)
+        {
+            return;
+        }
+
+        var p = _accessReaderParams.Get(doorId);
+        if (p is null)
+        {
+            AccessAdvancedStatus.Text = Localizer.T("Settings.AccessAdvancedNeedDoor");
+            return;
+        }
+
+        SelectComboTag(AccessAdvancedKeypadCombo, p.KeypadLock != 0 ? "1" : "0");
+        SelectComboTag(AccessAdvancedCustomMessageCombo, p.CustomMessage != 0 ? "1" : "0");
+        AccessAdvancedAntiPassbackClearCheck.IsChecked = p.AntiPassbackClear != 0;
+        AccessAdvancedAutoClearHoursBox.Text = p.AutoClearHours.ToString(CultureInfo.InvariantCulture);
+        AccessAdvancedLcdShowEmpIdCheck.IsChecked = p.LcdShowEmpId != 0;
+        AccessAdvancedTimeSignalCheck.IsChecked = p.AdvancedTimeSignal != 0;
+        AccessAdvancedStatus.Text = string.Empty;
+    }
+
+    private void OnAccessAdvancedSaveClicked(object sender, RoutedEventArgs e)
+    {
+        var doorId = SelectedAdvancedDoorId();
+        if (doorId == 0)
+        {
+            AccessAdvancedStatus.Text = Localizer.T("Settings.AccessAdvancedNeedDoor");
+            return;
+        }
+
+        var current = _accessReaderParams.Get(doorId);
+        if (current is null)
+        {
+            AccessAdvancedStatus.Text = Localizer.T("Settings.AccessAdvancedNeedDoor");
+            return;
+        }
+
+        if (!int.TryParse(AccessAdvancedAutoClearHoursBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            || hours is < 0 or > 999)
+        {
+            AccessAdvancedStatus.Text = Localizer.T("Settings.AccessAdvancedInvalid");
+            return;
+        }
+
+        var next = current with
+        {
+            KeypadLock = ComboTag(AccessAdvancedKeypadCombo) == "1" ? 1 : 0,
+            CustomMessage = ComboTag(AccessAdvancedCustomMessageCombo) == "1" ? 1 : 0,
+            AntiPassbackClear = AccessAdvancedAntiPassbackClearCheck.IsChecked == true ? 1 : 0,
+            AutoClearHours = hours,
+            LcdShowEmpId = AccessAdvancedLcdShowEmpIdCheck.IsChecked == true ? 1 : 0,
+            AdvancedTimeSignal = AccessAdvancedTimeSignalCheck.IsChecked == true ? 1 : 0,
+        };
+        try
+        {
+            _accessReaderParams.Save(doorId, next);
+            _accessAudit.Record(
+                null,
+                "access.door.params",
+                AuditCategories.Access,
+                "access_door",
+                doorId,
+                $"advanced keypad={next.KeypadLock} customMsg={next.CustomMessage} apbClear={next.AntiPassbackClear} autoClear={next.AutoClearHours} lcdEmp={next.LcdShowEmpId} timeSignal={next.AdvancedTimeSignal}");
+            AccessAdvancedStatus.Text = Localizer.T("Settings.AccessAdvancedSaved");
+        }
+        catch (ArgumentException ex)
+        {
+            AccessAdvancedStatus.Text = ex.Message;
+        }
+    }
+
+    private void ReloadAccessInquirySelects()
+    {
+        AccessInquiryDepartmentCombo.Items.Clear();
+        AccessInquiryDepartmentCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessInquiryAll"), Tag = "0" });
+        foreach (var d in _accessEmployees.ListDepartments())
+        {
+            AccessInquiryDepartmentCombo.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        AccessInquiryDepartmentCombo.SelectedIndex = 0;
+
+        AccessInquiryDeviceCombo.Items.Clear();
+        AccessInquiryDeviceCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessInquiryAll"), Tag = "0" });
+        foreach (var d in _accessDevices.List())
+        {
+            AccessInquiryDeviceCombo.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        AccessInquiryDeviceCombo.SelectedIndex = 0;
+    }
+
+    private (DateTime FromUtc, DateTime ToUtc)? TryResolveInquiryRange()
+    {
+        var today = DateTime.Now.Date;
+        DateTime fromDate;
+        DateTime toDate;
+        try
+        {
+            fromDate = string.IsNullOrWhiteSpace(AccessInquiryFromBox.Text)
+                ? today.AddDays(-6)
+                : DateTime.ParseExact(AccessInquiryFromBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            toDate = string.IsNullOrWhiteSpace(AccessInquiryToBox.Text)
+                ? today
+                : DateTime.ParseExact(AccessInquiryToBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        catch (FormatException)
+        {
+            AccessInquiryStatus.Text = Localizer.T("Settings.AccessInquiryInvalid");
+            return null;
+        }
+
+        var fromUtc = DateTime.SpecifyKind(fromDate, DateTimeKind.Local).ToUniversalTime();
+        var toUtc = DateTime.SpecifyKind(toDate.AddDays(1), DateTimeKind.Local).ToUniversalTime();
+        if (fromUtc >= toUtc)
+        {
+            AccessInquiryStatus.Text = Localizer.T("Settings.AccessInquiryInvalid");
+            return null;
+        }
+
+        return (fromUtc, toUtc);
+    }
+
+    private AccessInquiryQuery? BuildInquiryQuery(int limit)
+    {
+        if (TryResolveInquiryRange() is not { } range)
+        {
+            return null;
+        }
+
+        var department = long.TryParse(ComboTag(AccessInquiryDepartmentCombo), out var dep) && dep > 0 ? dep : (long?)null;
+        var device = long.TryParse(ComboTag(AccessInquiryDeviceCombo), out var dev) && dev > 0 ? dev : (long?)null;
+        bool? granted = ComboTag(AccessInquiryGrantedCombo) switch
+        {
+            "true" => true,
+            "false" => false,
+            _ => null,
+        };
+        var direction = ComboTag(AccessInquiryDirectionCombo) is { Length: > 0 } dir ? dir : null;
+        return new AccessInquiryQuery(
+            department,
+            NullIfBlank(AccessInquiryEmployeeBox.Text),
+            NullIfBlank(AccessInquiryEmpIdBox.Text),
+            NullIfBlank(AccessInquiryCardNoBox.Text),
+            range.FromUtc,
+            range.ToUtc,
+            device,
+            null,
+            granted,
+            direction,
+            limit);
+    }
+
+    private void OnAccessInquiryQueryClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessInquiryLimitBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit)
+            || limit is < 1 or > AccessEventInquiryRepository.MaxLimit)
+        {
+            AccessInquiryStatus.Text = Localizer.T("Settings.AccessInquiryInvalid");
+            return;
+        }
+
+        if (BuildInquiryQuery(limit) is not { } query)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = _accessInquiry.Search(query);
+            AccessInquiryList.ItemsSource = result.Rows
+                .Select(r => new AccessInquiryRowModel(
+                    r.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    r.CardNo,
+                    r.Direction,
+                    r.Granted ? Localizer.T("Settings.AccessInquiryGrantedYes") : Localizer.T("Settings.AccessInquiryGrantedNo"),
+                    r.Reason,
+                    r.DoorName ?? "—",
+                    r.DeviceName ?? "—",
+                    r.EmpId ?? "—",
+                    r.EmployeeName ?? "—",
+                    r.DepartmentName ?? "—"))
+                .ToList();
+            AccessInquiryStatus.Text = result.Rows.Count == 0
+                ? Localizer.T("Settings.AccessInquiryEmpty")
+                : result.Truncated
+                    ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessInquiryTruncated"), result.Rows.Count, result.Limit)
+                    : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessInquiryLoaded"), result.Rows.Count);
+        }
+        catch (Exception ex)
+        {
+            AccessInquiryStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessInquiryFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessInquiryExportClicked(object sender, RoutedEventArgs e)
+    {
+        if (BuildInquiryQuery(AccessEventInquiryRepository.MaxLimit) is not { } query)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = _accessInquiry.Search(query);
+            if (result.Rows.Count == 0)
+            {
+                AccessInquiryStatus.Text = Localizer.T("Settings.AccessInquiryEmpty");
+                return;
+            }
+
+            var dir = Path.Combine(_dataRoot, "inquiry");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"access-inquiry-{DateTime.UtcNow:yyyyMMddHHmmss}.csv");
+            File.WriteAllText(path, AccessInquiryCsv.Render(result.Rows), new UTF8Encoding(true));
+            AccessInquiryStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessInquiryExported"),
+                result.Rows.Count,
+                path);
+        }
+        catch (Exception ex)
+        {
+            AccessInquiryStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessInquiryFailed"), ex.Message);
+        }
+    }
+
     private void ReloadAccessPage()
     {
         ReloadAccessOverview();
@@ -3659,6 +3986,8 @@ public partial class SettingsWindow : Window
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();
+        ReloadAccessAdvancedDoors();
+        ReloadAccessInquirySelects();
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
             .Select(d => new AccessDeviceRow(

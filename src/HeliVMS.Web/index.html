@@ -656,6 +656,31 @@
         <span id="reader-params-msg" class="muted" aria-live="polite"></span>
       </form>
 
+      <h3 data-i18n="advanced.title">進階設定（frmAdvanced）</h3>
+      <p class="muted" data-i18n="advanced.hint">只存與顯示、不下發；對應 Pongee frmAdvanced 六項（鍵盤鎖定／自訂訊息／反折返清除／N 小時自動清除／LCD 顯示員工代號／報時）。</p>
+      <form id="access-advanced-form" class="row-form">
+        <label class="field"><span data-i18n="advanced.keypadLock">鍵盤鎖定</span>
+          <select id="advanced-keypad-lock" aria-label="Keypad lock" data-i18n-attr="aria-label:advanced.keypadLock">
+            <option value="0" data-i18n="advanced.lockOff">解除鍵盤鎖</option>
+            <option value="1" data-i18n="advanced.lockOn">設定鍵盤鎖</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="advanced.customMessage">訊息顯示</span>
+          <select id="advanced-custom-message" aria-label="Message mode" data-i18n-attr="aria-label:advanced.customMessage">
+            <option value="0" data-i18n="advanced.messageOriginal">固定訊息</option>
+            <option value="1" data-i18n="advanced.messageCustom">自訂訊息</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="advanced-anti-passback-clear" /> <span data-i18n="advanced.antiPassbackClear">反折返清除</span></label>
+        <label class="field"><span data-i18n="advanced.autoClearHours">N 小時後自動清除（0＝停用）</span>
+          <input id="advanced-auto-clear-hours" type="number" min="0" max="999" step="1" aria-label="Auto clear hours" data-i18n-attr="aria-label:advanced.autoClearHours" />
+        </label>
+        <label><input type="checkbox" id="advanced-lcd-show-emp-id" /> <span data-i18n="advanced.lcdShowEmpId">LCD 顯示員工代號</span></label>
+        <label><input type="checkbox" id="advanced-time-signal" /> <span data-i18n="advanced.timeSignal">啟動報時</span></label>
+        <button type="submit" data-i18n="advanced.save">儲存進階設定</button>
+        <span id="advanced-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h3 data-i18n="doorPins.title">門密碼（Pongee DoorKey Pincode1..8）</h3>
       <p class="muted" data-i18n="doorPins.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-door-pins-form" class="row-form">
@@ -1223,6 +1248,56 @@
         <div id="access-stats-ratio" class="stats-ratio"></div>
         <div id="access-stats-bars" class="stats-bars"></div>
       </div>
+
+      <h2 data-i18n="inquiry.title">合併查詢（frmInquiry）</h2>
+      <p class="muted" data-i18n="inquiry.hint">依部門／人員姓名／員工編號／卡號／日期範圍／控制器／狀態／方向查詢進出記錄（唯讀，上限 500 筆）。</p>
+      <form id="access-inquiry-form" class="row-form">
+        <label class="field"><span data-i18n="inquiry.department">部門</span>
+          <select id="access-inquiry-department" aria-label="Department" data-i18n-attr="aria-label:inquiry.department"></select>
+        </label>
+        <label class="field"><span data-i18n="inquiry.employee">人員姓名</span>
+          <input id="access-inquiry-employee" aria-label="Employee name" data-i18n-attr="aria-label:inquiry.employee" />
+        </label>
+        <label class="field"><span data-i18n="inquiry.empid">員工編號</span>
+          <input id="access-inquiry-empid" aria-label="Employee ID" data-i18n-attr="aria-label:inquiry.empid" />
+        </label>
+        <label class="field"><span data-i18n="inquiry.cardno">卡號</span>
+          <input id="access-inquiry-cardno" aria-label="Card no" data-i18n-attr="aria-label:inquiry.cardno" />
+        </label>
+        <label class="field"><span data-i18n="inquiry.from">起（本地時間）</span>
+          <input id="access-inquiry-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:inquiry.from" />
+        </label>
+        <label class="field"><span data-i18n="inquiry.to">迄（本地時間）</span>
+          <input id="access-inquiry-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:inquiry.to" />
+        </label>
+        <label class="field"><span data-i18n="inquiry.device">控制器</span>
+          <select id="access-inquiry-device" aria-label="Controller" data-i18n-attr="aria-label:inquiry.device"></select>
+        </label>
+        <label class="field"><span data-i18n="inquiry.granted">狀態</span>
+          <select id="access-inquiry-granted" aria-label="Status" data-i18n-attr="aria-label:inquiry.granted">
+            <option value="" data-i18n="inquiry.all">全部</option>
+            <option value="true" data-i18n="inquiry.grantedYes">放行</option>
+            <option value="false" data-i18n="inquiry.grantedNo">拒絕</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="inquiry.direction">方向</span>
+          <select id="access-inquiry-direction" aria-label="Direction" data-i18n-attr="aria-label:inquiry.direction">
+            <option value="" data-i18n="inquiry.all">全部</option>
+            <option value="In" data-i18n="access.dirIn">In（進）</option>
+            <option value="Out" data-i18n="access.dirOut">Out（出）</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="inquiry.limit">上限</span>
+          <input id="access-inquiry-limit" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:inquiry.limit" />
+        </label>
+        <button type="submit" data-i18n="inquiry.query">查詢</button>
+        <button type="button" id="access-inquiry-csv" class="btn-quiet" data-i18n="inquiry.exportCsv">匯出 CSV</button>
+        <span id="access-inquiry-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-inquiry">
+        <thead><tr><th scope="col" data-i18n="inquiry.colTime">時間</th><th scope="col" data-i18n="inquiry.colCard">卡號</th><th scope="col" data-i18n="access.direction">方向</th><th scope="col" data-i18n="inquiry.colResult">結果</th><th scope="col" data-i18n="inquiry.colReason">原因</th><th scope="col" data-i18n="access.doorName">門名稱</th><th scope="col" data-i18n="access.controller">控制器</th><th scope="col" data-i18n="inquiry.colEmpId">員工編號</th><th scope="col" data-i18n="inquiry.colEmployee">姓名</th><th scope="col" data-i18n="inquiry.colDepartment">部門</th></tr></thead>
+        <tbody></tbody>
+      </table>
 
       <h2 data-i18n="access.attendanceTitle">進出報表（考勤）</h2>
       <form id="access-attendance-form" class="row-form">

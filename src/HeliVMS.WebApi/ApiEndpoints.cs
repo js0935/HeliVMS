@@ -437,6 +437,28 @@ public static class ApiEndpoints
         bool Truncated,
         IReadOnlyList<AccessReaderInquiryRowBody> Rows);
 
+    /// <summary>合併查詢的一列（§266，對應 Pongee <c>frmInquiry</c>）。</summary>
+    public sealed record AccessInquiryRowBody(
+        long EventId,
+        string OccurredAtUtc,
+        string CardNo,
+        string Direction,
+        bool Granted,
+        string Reason,
+        long DoorId,
+        string? DoorName,
+        long DeviceId,
+        string? DeviceName,
+        string? EmpId,
+        string? EmployeeName,
+        string? DepartmentName);
+
+    /// <summary>合併查詢的回應（§266）：<see cref="Truncated"/>＝已達上限還有更多列。</summary>
+    public sealed record AccessInquiryBody(
+        int Limit,
+        bool Truncated,
+        IReadOnlyList<AccessInquiryRowBody> Rows);
+
     /// <summary>
     /// 區段卡號（§245）：Pongee block mode（起卡號／迄卡號／啟用），對應 <c>BlockID</c>／<c>SetBlockCardNo</c>。
     /// <see cref="CardCount"/> 是兩端皆十進位數字時的區段卡數（否則 null）。目前只存與顯示、不下發。
@@ -2556,7 +2578,7 @@ public sealed record RecordingCapacityDrive(
                 AuditCategories.Access,
                 "access_door",
                 id,
-                $"openSec={next.OpenSecCode} opCard={next.OpCard} repeatCard={next.RepeatCardTime} trialError={next.TrialError} polling={next.Polling} connect={next.ConnectMode} readerType={next.ReaderType}");
+                $"openSec={next.OpenSecCode} opCard={next.OpCard} repeatCard={next.RepeatCardTime} trialError={next.TrialError} polling={next.Polling} connect={next.ConnectMode} readerType={next.ReaderType} advancedKeypad={next.KeypadLock} customMsg={next.CustomMessage} apbClear={next.AntiPassbackClear} autoClear={next.AutoClearHours} lcdEmp={next.LcdShowEmpId} advTimeSignal={next.AdvancedTimeSignal}");
             return Results.Ok(ToReaderParamsBody(id, readerParams.Get(id) ?? next));
         });
 
@@ -2935,6 +2957,70 @@ public sealed record RecordingCapacityDrive(
                     r.DeviceId,
                     r.DeviceName)).ToList()));
         });
+
+        // 合併查詢（§266，唯讀，對應 Pongee frmInquiry）：部門／人員／員工編號／卡號／日期範圍／控制器／門／狀態／方向。
+        // 不寫任何資料、不下發；viewer 可用。
+        api.MapGet("/access/inquiry", static (
+            long? departmentId,
+            string? employee,
+            string? empId,
+            string? cardNo,
+            DateTime? from,
+            DateTime? to,
+            long? deviceId,
+            long? doorId,
+            bool? granted,
+            string? direction,
+            int? limit,
+            AccessEventInquiryRepository inquiry) =>
+        {
+            if (limit is { } requested && (requested < 1 || requested > AccessEventInquiryRepository.MaxLimit))
+            {
+                return Results.BadRequest(new { error = $"limit 必須在 1–{AccessEventInquiryRepository.MaxLimit} 之間。" });
+            }
+
+            AccessInquiryResult result;
+            try
+            {
+                result = inquiry.Search(new AccessInquiryQuery(
+                    departmentId,
+                    employee,
+                    empId,
+                    cardNo,
+                    from ?? DateTime.UtcNow.AddDays(-7),
+                    to,
+                    deviceId,
+                    doorId,
+                    granted,
+                    direction,
+                    limit ?? AccessEventInquiryRepository.DefaultLimit));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            return Results.Ok(new AccessInquiryBody(
+                result.Limit,
+                result.Truncated,
+                result.Rows.Select(static r => new AccessInquiryRowBody(
+                    r.EventId,
+                    SqliteStore.Iso(r.OccurredAtUtc),
+                    r.CardNo,
+                    r.Direction,
+                    r.Granted,
+                    r.Reason,
+                    r.DoorId,
+                    r.DoorName,
+                    r.DeviceId,
+                    r.DeviceName,
+                    r.EmpId,
+                    r.EmployeeName,
+                    r.DepartmentName)).ToList()));
+        });
+
+        // 合併查詢 CSV 匯出（§266）：同一組條件、UTF-8 BOM、上限 500 筆。
+        api.MapGet("/access/inquiry/csv", HandleAccessInquiryCsv);
 
         // 區段卡號（§245）：只存與顯示，不下發。BlockID／SetBlockCardNo 的資料層 CRUD。
         api.MapGet("/access/block-cards", static (AccessBlockCardRepository blocks) =>
@@ -5096,6 +5182,57 @@ public sealed record RecordingCapacityDrive(
             ? TimeSpan.FromMinutes(Math.Clamp(minutes, -14 * 60, 14 * 60))
             : TimeZoneInfo.Local.GetUtcOffset(now);
         return (fromUtc, toUtc, offset, null);
+    }
+
+    private static async Task HandleAccessInquiryCsv(
+        HttpContext context,
+        AccessEventInquiryRepository inquiry,
+        long? departmentId,
+        string? employee,
+        string? empId,
+        string? cardNo,
+        DateTime? from,
+        DateTime? to,
+        long? deviceId,
+        long? doorId,
+        bool? granted,
+        string? direction,
+        int? limit)
+    {
+        if (limit is { } requested && (requested < 1 || requested > AccessEventInquiryRepository.MaxLimit))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = $"limit 必須在 1–{AccessEventInquiryRepository.MaxLimit} 之間。" });
+            return;
+        }
+
+        AccessInquiryResult result;
+        try
+        {
+            result = inquiry.Search(new AccessInquiryQuery(
+                departmentId,
+                employee,
+                empId,
+                cardNo,
+                from ?? DateTime.UtcNow.AddDays(-7),
+                to,
+                deviceId,
+                doorId,
+                granted,
+                direction,
+                limit ?? AccessEventInquiryRepository.MaxLimit));
+        }
+        catch (ArgumentException ex)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            return;
+        }
+
+        context.Response.ContentType = "text/csv; charset=utf-8";
+        context.Response.Headers.ContentDisposition = $"attachment; filename=access-inquiry-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
+        await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
+        await context.Response.WriteAsync(AccessInquiryCsv.Render(result.Rows));
     }
 
     private static async Task HandleAttendanceCsv(

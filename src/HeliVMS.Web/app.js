@@ -3990,6 +3990,9 @@ function wire() {
   });
   $('access-door-form').addEventListener('submit', saveAccessDoorSettings);
   $('access-reader-params-form').addEventListener('submit', saveReaderParams);
+  $('access-advanced-form').addEventListener('submit', saveAdvancedSettings);
+  $('access-inquiry-form').addEventListener('submit', queryAccessInquiry);
+  $('access-inquiry-csv').addEventListener('click', () => fire(exportAccessInquiryCsv()));
   $('access-door-pins-form').addEventListener('submit', saveDoorPins);
   $('door-pins-clear').addEventListener('click', () => fire(clearDoorPins()));
   $('access-device-form').addEventListener('submit', addAccessDevice);
@@ -4713,6 +4716,87 @@ async function loadAccessAttendance(event) {
   msg.textContent = t('access.attendanceLoaded', { rows: days.length, denied: body.deniedTotal ?? 0 });
 }
 
+function fillAccessInquiryDeviceSelect() {
+  const select = $('access-inquiry-device');
+  if (!select) {
+    return;
+  }
+  const current = select.value;
+  select.innerHTML = `<option value="">${esc(t('inquiry.all'))}</option>` + accessDevices
+    .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+    .join('');
+  if (current !== '' && accessDevices.some((d) => String(d.id) === current)) {
+    select.value = current;
+  }
+}
+
+function inquiryQueryParams() {
+  const params = new URLSearchParams();
+  const add = (key, value) => {
+    if (value !== null && value !== undefined && String(value).trim() !== '') params.set(key, String(value).trim());
+  };
+  add('departmentId', $('access-inquiry-department').value);
+  add('employee', $('access-inquiry-employee').value);
+  add('empId', $('access-inquiry-empid').value);
+  add('cardNo', $('access-inquiry-cardno').value);
+  const from = $('access-inquiry-from').value;
+  const to = $('access-inquiry-to').value;
+  if (from) add('from', new Date(from).toISOString());
+  if (to) add('to', new Date(to).toISOString());
+  add('deviceId', $('access-inquiry-device').value);
+  add('granted', $('access-inquiry-granted').value);
+  add('direction', $('access-inquiry-direction').value);
+  add('limit', $('access-inquiry-limit').value);
+  return params;
+}
+
+async function queryAccessInquiry(event) {
+  if (event) event.preventDefault();
+  const msg = $('access-inquiry-msg');
+  const params = inquiryQueryParams();
+  const resp = await apiRaw(`/api/access/inquiry?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('inquiry.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  const rows = body?.rows ?? [];
+  $('access-inquiry').querySelector('tbody').innerHTML = rows
+    .map((r) => `<tr><td>${esc(r.occurredAtUtc)}</td><td>${esc(r.cardNo)}</td><td>${esc(r.direction)}</td><td>${esc(r.granted ? t('inquiry.grantedYes') : t('inquiry.grantedNo'))}</td><td>${esc(r.reason)}</td><td>${esc(r.doorName ?? '—')}</td><td>${esc(r.deviceName ?? '—')}</td><td>${esc(r.empId ?? '—')}</td><td>${esc(r.employeeName ?? '—')}</td><td>${esc(r.departmentName ?? '—')}</td></tr>`)
+    .join('');
+  msg.textContent = body?.truncated
+    ? t('inquiry.truncated', { count: rows.length, limit: body.limit ?? 500 })
+    : t('inquiry.loaded', { count: rows.length });
+}
+
+async function exportAccessInquiryCsv() {
+  const msg = $('access-inquiry-msg');
+  const params = inquiryQueryParams();
+  const resp = await apiRaw(`/api/access/inquiry/csv?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('inquiry.exportFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'access-inquiry.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
+  msg.textContent = t('inquiry.exported', { count: Math.max(0, lines - 1) });
+}
+
 /** 進出報表 CSV 匯出（§180）：part=days 日明細、part=cards 依卡彙總；帶目前表單的起迄日。 */
 async function exportAccessAttendanceCsv(part) {
   const msg = $('access-attendance-msg');
@@ -5047,6 +5131,7 @@ async function refreshAccessDevices() {
   renderAccessDevices();
   renderAccessDoors();
   fillAccessCommandDeviceSelect();
+  fillAccessInquiryDeviceSelect();
   msg.textContent = t('access.devicesLoaded', { count: accessDevices.length });
 }
 
@@ -5394,6 +5479,63 @@ async function clearDoorPins() {
   msg.textContent = t('doorPins.cleared');
 }
 
+async function loadAdvancedSettings() {
+  const msg = $('advanced-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('advanced.needDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/params`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('advanced.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const p = await resp.json().catch(() => null);
+  if (!p) return;
+  $('advanced-keypad-lock').value = Number(p.keypadLock ?? 0) !== 0 ? '1' : '0';
+  $('advanced-custom-message').value = Number(p.customMessage ?? 0) !== 0 ? '1' : '0';
+  $('advanced-anti-passback-clear').checked = Number(p.antiPassbackClear ?? 0) !== 0;
+  $('advanced-auto-clear-hours').value = String(p.autoClearHours ?? 0);
+  $('advanced-lcd-show-emp-id').checked = Number(p.lcdShowEmpId ?? 0) !== 0;
+  $('advanced-time-signal').checked = Number(p.advancedTimeSignal ?? 0) !== 0;
+  msg.textContent = t('advanced.loaded');
+}
+
+async function saveAdvancedSettings(event) {
+  event.preventDefault();
+  const msg = $('advanced-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('advanced.needDoor');
+    return;
+  }
+  const body = {
+    keypadLock: $('advanced-keypad-lock').value === '1' ? 1 : 0,
+    customMessage: $('advanced-custom-message').value === '1' ? 1 : 0,
+    antiPassbackClear: $('advanced-anti-passback-clear').checked ? 1 : 0,
+    autoClearHours: Number($('advanced-auto-clear-hours').value) || 0,
+    lcdShowEmpId: $('advanced-lcd-show-emp-id').checked ? 1 : 0,
+    advancedTimeSignal: $('advanced-time-signal').checked ? 1 : 0,
+  };
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/params`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('advanced.failed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('advanced.saved');
+  await loadAdvancedSettings();
+}
+
 async function saveReaderParams(event) {
   event.preventDefault();
   const msg = $('reader-params-msg');
@@ -5628,6 +5770,7 @@ function selectAccessDoor(id) {
   fillAccessDoorSelects();
   fire(loadAccessDoorSchedule(door.id));
   fire(loadReaderParams());
+  fire(loadAdvancedSettings());
   fire(loadDoorPins());
   $('access-door-current').textContent = `${door.name} (#${door.id})`;
   $('access-door-msg').textContent = door.name;
@@ -6506,7 +6649,7 @@ let accessEmployees = [];
 let accessEmployeeId = null;
 
 function fillEmployeeSelects() {
-  for (const id of ['employee-department', 'employee-edit-department']) {
+  for (const id of ['employee-department', 'employee-edit-department', 'access-inquiry-department']) {
     const select = $(id);
     if (!select) continue;
     const current = select.value;

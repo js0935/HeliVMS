@@ -2419,6 +2419,77 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessAdvancedHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessAdvancedHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessAdvancedDoorLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessAdvancedDoorCombo" AutomationProperties.AutomationId="AccessAdvancedDoorCombo" Width="200" Margin="6,0,8,0" SelectionChanged="OnAccessAdvancedDoorChanged"/>
+                                <Button x:Name="AccessAdvancedSaveButton" AutomationProperties.AutomationId="AccessAdvancedSaveButton" Content="" Click="OnAccessAdvancedSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <TextBlock x:Name="AccessAdvancedStatus" AutomationProperties.AutomationId="AccessAdvancedStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessAdvancedKeypadLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessAdvancedKeypadCombo" AutomationProperties.AutomationId="AccessAdvancedKeypadCombo" Width="130" SelectedIndex="0"><ComboBoxItem x:Name="AccessAdvancedKeypadOffItem" Content="" Tag="0"/><ComboBoxItem x:Name="AccessAdvancedKeypadOnItem" Content="" Tag="1"/></ComboBox></StackPanel>
+                                <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessAdvancedCustomMessageLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessAdvancedCustomMessageCombo" AutomationProperties.AutomationId="AccessAdvancedCustomMessageCombo" Width="130" SelectedIndex="0"><ComboBoxItem x:Name="AccessAdvancedMessageOriginalItem" Content="" Tag="0"/><ComboBoxItem x:Name="AccessAdvancedMessageCustomItem" Content="" Tag="1"/></ComboBox></StackPanel>
+                                <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessAdvancedAutoClearHoursLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessAdvancedAutoClearHoursBox" AutomationProperties.AutomationId="AccessAdvancedAutoClearHoursBox" Width="70"/></StackPanel>
+                                <CheckBox x:Name="AccessAdvancedAntiPassbackClearCheck" AutomationProperties.AutomationId="AccessAdvancedAntiPassbackClearCheck" Content="" VerticalAlignment="Bottom" Margin="0,0,10,6"/>
+                                <CheckBox x:Name="AccessAdvancedLcdShowEmpIdCheck" AutomationProperties.AutomationId="AccessAdvancedLcdShowEmpIdCheck" Content="" VerticalAlignment="Bottom" Margin="0,0,10,6"/>
+                                <CheckBox x:Name="AccessAdvancedTimeSignalCheck" AutomationProperties.AutomationId="AccessAdvancedTimeSignalCheck" Content="" VerticalAlignment="Bottom" Margin="0,0,10,6"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessInquiryHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessInquiryHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessInquiryDepartmentLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessInquiryDepartmentCombo" AutomationProperties.AutomationId="AccessInquiryDepartmentCombo" Width="130" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessInquiryEmployeeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessInquiryEmployeeBox" AutomationProperties.AutomationId="AccessInquiryEmployeeBox" Width="90" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessInquiryEmpIdLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessInquiryEmpIdBox" AutomationProperties.AutomationId="AccessInquiryEmpIdBox" Width="80" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessInquiryCardNoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessInquiryCardNoBox" AutomationProperties.AutomationId="AccessInquiryCardNoBox" Width="100" Margin="6,0,0,0"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessInquiryFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessInquiryFromBox" AutomationProperties.AutomationId="AccessInquiryFromBox" Width="95" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessInquiryToLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessInquiryToBox" AutomationProperties.AutomationId="AccessInquiryToBox" Width="95" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessInquiryDeviceLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessInquiryDeviceCombo" AutomationProperties.AutomationId="AccessInquiryDeviceCombo" Width="130" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessInquiryGrantedLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessInquiryGrantedCombo" AutomationProperties.AutomationId="AccessInquiryGrantedCombo" Width="80" Margin="6,0,8,0" SelectedIndex="0"><ComboBoxItem x:Name="AccessInquiryGrantedAllItem" Content="" Tag=""/><ComboBoxItem x:Name="AccessInquiryGrantedYesItem" Content="" Tag="true"/><ComboBoxItem x:Name="AccessInquiryGrantedNoItem" Content="" Tag="false"/></ComboBox>
+                                <TextBlock x:Name="AccessInquiryDirectionLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessInquiryDirectionCombo" AutomationProperties.AutomationId="AccessInquiryDirectionCombo" Width="80" Margin="6,0,8,0" SelectedIndex="0"><ComboBoxItem x:Name="AccessInquiryDirectionAllItem" Content="" Tag=""/><ComboBoxItem Content="In" Tag="In"/><ComboBoxItem Content="Out" Tag="Out"/></ComboBox>
+                                <TextBlock x:Name="AccessInquiryLimitLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessInquiryLimitBox" AutomationProperties.AutomationId="AccessInquiryLimitBox" Width="50" Margin="6,0,8,0" Text="100"/>
+                                <Button x:Name="AccessInquiryQueryButton" AutomationProperties.AutomationId="AccessInquiryQueryButton" Content="" Click="OnAccessInquiryQueryClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessInquiryExportButton" AutomationProperties.AutomationId="AccessInquiryExportButton" Content="" Click="OnAccessInquiryExportClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessInquiryStatus" AutomationProperties.AutomationId="AccessInquiryStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <ListView x:Name="AccessInquiryList" AutomationProperties.AutomationId="AccessInquiryList" SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColEventInquiryTime" Header="" Width="130" DisplayMemberBinding="{Binding Time}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryCard" Header="" Width="110" DisplayMemberBinding="{Binding Card}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryDirection" Header="" Width="50" DisplayMemberBinding="{Binding Direction}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryResult" Header="" Width="60" DisplayMemberBinding="{Binding Result}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryReason" Header="" Width="110" DisplayMemberBinding="{Binding Reason}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryDoor" Header="" Width="100" DisplayMemberBinding="{Binding Door}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryDevice" Header="" Width="110" DisplayMemberBinding="{Binding Device}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryEmpId" Header="" Width="80" DisplayMemberBinding="{Binding EmpId}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryEmployee" Header="" Width="100" DisplayMemberBinding="{Binding Employee}"/>
+                                        <GridViewColumn x:Name="AccessColEventInquiryDepartment" Header="" Width="100" DisplayMemberBinding="{Binding Department}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessTestPanel" Visibility="Collapsed">
