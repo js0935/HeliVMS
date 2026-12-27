@@ -184,14 +184,14 @@ public sealed class AccessSettingsContractTests
     }
 
     [Fact]
-    public void 門禁頁八個子頁都有面板與切頁按鈕且切頁涵蓋全部()
+    public void 門禁頁九個子頁都有面板與切頁按鈕且切頁涵蓋全部()
     {
         var xaml = SourceContract.Read(Xaml);
         foreach (var name in new[]
                  {
                      "AccessSubDeviceButton", "AccessSubDoorButton", "AccessSubTestButton",
                      "AccessSubCardButton", "AccessSubTimeButton", "AccessSubHolidayButton", "AccessSubLinkButton",
-                     "AccessSubInterlockButton",
+                     "AccessSubInterlockButton", "AccessSubEventsButton",
                  })
         {
             Assert.Contains($"x:Name=\"{name}\"", xaml);
@@ -201,14 +201,15 @@ public sealed class AccessSettingsContractTests
                  {
                      "AccessDevicePanel", "AccessDoorPanel", "AccessTestPanel", "AccessCardPanel",
                      "AccessTimePanel", "AccessHolidayPanel", "AccessLinkPanel", "AccessInterlockPanel",
+                     "AccessEventsPanel",
                  })
         {
             Assert.Contains($"x:Name=\"{panel}\"", xaml);
         }
 
-        Assert.Equal(8, CountOf(xaml, "Click=\"OnAccessSubPageClicked\""));
+        Assert.Equal(9, CountOf(xaml, "Click=\"OnAccessSubPageClicked\""));
         var body = SourceContract.BodyOf(SourceContract.Read(Code), "ShowAccessSubPage");
-        for (var page = 0; page < 8; page++)
+        for (var page = 0; page < 9; page++)
         {
             Assert.Contains($"page == {page} ? Visibility.Visible", body);
         }
