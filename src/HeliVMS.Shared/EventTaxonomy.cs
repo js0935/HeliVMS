@@ -41,6 +41,9 @@ public static class EventTaxonomy
     /// <summary>刷卡被拒（§172；事件沒有頻道，channel_id 為 NULL）。</summary>
     public const string AccessDenied = "access_denied";
 
+    /// <summary>刷卡機時鐘偏差超過門檻（§184；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessClockDrift = "access_clock_drift";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 
