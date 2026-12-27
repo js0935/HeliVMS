@@ -87,5 +87,24 @@ public sealed class SmartAlertGateTests
         gate.Reset(1);
 
         Assert.True(gate.Observe(1, 8, 4, T0.AddMinutes(1), 5).FirstCrossing);
+    }
+
+    /// <summary>
+    /// 全部重設之後每一條規則都要能重新告警（設定頁「清除告警狀態」／規則整批改動時用）。
+    /// 只重設到部分規則的症狀是：改完規則之後有些規則永遠不再告警。
+    /// </summary>
+    [Fact]
+    public void 全部重設後所有規則都可以重新告警()
+    {
+        var gate = new SmartAlertGate();
+        Assert.True(gate.Observe(ruleId: 1, windowCount: 8, minEvents: 8, T0, windowMinutes: 5).FirstCrossing);
+        Assert.True(gate.Observe(ruleId: 2, windowCount: 8, minEvents: 8, T0, windowMinutes: 5).FirstCrossing);
+        Assert.False(gate.Observe(ruleId: 1, windowCount: 9, minEvents: 8, T0, windowMinutes: 5).FirstCrossing);
+
+        gate.ResetAll();
+
+        Assert.True(gate.Observe(ruleId: 1, windowCount: 8, minEvents: 8, T0, windowMinutes: 5).FirstCrossing);
+        Assert.True(gate.Observe(ruleId: 2, windowCount: 8, minEvents: 8, T0, windowMinutes: 5).FirstCrossing);
     }
+
 }
