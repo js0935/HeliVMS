@@ -3993,6 +3993,10 @@ function wire() {
   $('access-advanced-form').addEventListener('submit', saveAdvancedSettings);
   $('access-inquiry-form').addEventListener('submit', queryAccessInquiry);
   $('access-inquiry-csv').addEventListener('click', () => fire(exportAccessInquiryCsv()));
+  $('access-report-form').addEventListener('submit', exportAccessReportCsv);
+  $('access-report-daily').addEventListener('click', () => fire(exportAccessReportDaily()));
+  $('access-backup-export').addEventListener('click', () => fire(exportAccessConfigBackup()));
+  $('access-backup-form').addEventListener('submit', importAccessConfigBackup);
   $('access-door-pins-form').addEventListener('submit', saveDoorPins);
   $('door-pins-clear').addEventListener('click', () => fire(clearDoorPins()));
   $('access-device-form').addEventListener('submit', addAccessDevice);
@@ -4771,6 +4775,141 @@ async function queryAccessInquiry(event) {
   msg.textContent = body?.truncated
     ? t('inquiry.truncated', { count: rows.length, limit: body.limit ?? 500 })
     : t('inquiry.loaded', { count: rows.length });
+}
+
+function accessReportCols() {
+  const checked = Array.from(document.querySelectorAll('[data-report-col]'))
+    .filter((el) => el.checked)
+    .map((el) => el.dataset.reportCol);
+  return checked.join(',');
+}
+
+function accessReportParams() {
+  const params = new URLSearchParams();
+  const from = $('access-report-from').value;
+  const to = $('access-report-to').value;
+  if (from) params.set('from', new Date(`${from}T00:00:00`).toISOString());
+  if (to) params.set('to', new Date(new Date(`${to}T00:00:00`).getTime() + 86400000).toISOString());
+  const cols = accessReportCols();
+  if (cols) params.set('cols', cols);
+  return params;
+}
+
+async function exportAccessReportCsv(event) {
+  if (event) event.preventDefault();
+  const msg = $('access-report-msg');
+  const params = accessReportParams();
+  const resp = await apiRaw(`/api/access/report/csv?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('report.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'access-report.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
+  msg.textContent = t('report.exported', { count: Math.max(0, lines - 1) });
+}
+
+let accessReportDailyUrls = [];
+
+async function exportAccessReportDaily() {
+  const msg = $('access-report-msg');
+  const params = accessReportParams();
+  params.set('utcOffsetMinutes', String(-new Date().getTimezoneOffset()));
+  const resp = await apiRaw(`/api/access/report/daily?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('report.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  const files = body?.files ?? [];
+  for (const url of accessReportDailyUrls) URL.revokeObjectURL(url);
+  accessReportDailyUrls = [];
+  const host = $('access-report-daily-files');
+  host.innerHTML = '';
+  for (const file of files) {
+    const blob = new Blob([`\uFEFF${file.content}`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    accessReportDailyUrls.push(url);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.fileName;
+    link.textContent = `${file.fileName} (${file.date})`;
+    link.className = 'muted';
+    host.appendChild(link);
+    host.appendChild(document.createTextNode(' '));
+  }
+  msg.textContent = t('report.dailyLoaded', { count: files.length });
+}
+
+async function exportAccessConfigBackup() {
+  const msg = $('access-backup-msg');
+  const resp = await apiRaw('/api/access/config-backup').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('backup.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'access-config-backup.json';
+  link.click();
+  URL.revokeObjectURL(url);
+  msg.textContent = t('backup.exported', { size: text.length });
+}
+
+async function importAccessConfigBackup(event) {
+  event.preventDefault();
+  const msg = $('access-backup-msg');
+  const input = $('access-backup-file');
+  const file = input.files && input.files[0];
+  if (!file) {
+    msg.textContent = t('backup.needFile');
+    return;
+  }
+  const json = await file.text();
+  const dryRun = $('access-backup-dryrun').checked;
+  const resp = await apiRaw('/api/access/config-backup/import', {
+    method: 'POST',
+    body: JSON.stringify({ json, dryRun }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (!report) {
+    msg.textContent = t('backup.failed', { reason: String(resp.status) });
+    return;
+  }
+  if (!resp.ok || report.ok === false) {
+    const errors = (report.errors ?? []).join('; ');
+    msg.textContent = t('backup.invalid', { reason: errors || String(resp.status) });
+    return;
+  }
+  msg.textContent = report.dryRun
+    ? t('backup.dryRunOk', { total: report.totalRows ?? 0, tables: (report.tables ?? []).length })
+    : t('backup.imported', { total: report.totalRows ?? 0, imported: report.importedRows ?? 0 });
 }
 
 async function exportAccessInquiryCsv() {

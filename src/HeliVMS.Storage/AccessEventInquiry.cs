@@ -52,17 +52,25 @@ public sealed class AccessEventInquiryRepository
     /// <summary>上限（與可通行卡查詢同為 500）。</summary>
     public const int MaxLimit = 500;
 
+    /// <summary>報表查詢上限（§267：自訂報表／每日日期檔用，較寬但仍有界）。</summary>
+    public const int ReportMaxLimit = 5000;
+
     private readonly SqliteStore _store;
 
     public AccessEventInquiryRepository(SqliteStore store) => _store = store;
 
     /// <summary>依條件查詢；<paramref name="q"/> 的 Limit 會被夾在 1–<see cref="MaxLimit"/>。</summary>
-    public AccessInquiryResult Search(AccessInquiryQuery q)
+    public AccessInquiryResult Search(AccessInquiryQuery q) => SearchCore(q, MaxLimit);
+
+    /// <summary>報表查詢（§267）：同 <see cref="Search"/>，但上限放寬到 <see cref="ReportMaxLimit"/>。</summary>
+    public AccessInquiryResult SearchReport(AccessInquiryQuery q) => SearchCore(q, ReportMaxLimit);
+
+    private AccessInquiryResult SearchCore(AccessInquiryQuery q, int maxLimit)
     {
         ArgumentNullException.ThrowIfNull(q);
 
         var direction = NormalizeDirection(q.Direction);
-        var limit = Math.Clamp(q.Limit <= 0 ? DefaultLimit : q.Limit, 1, MaxLimit);
+        var limit = Math.Clamp(q.Limit <= 0 ? DefaultLimit : q.Limit, 1, maxLimit);
 
         var where = new List<string>();
         if (q.DepartmentId is not null) where.Add("m.department_id = $dep");

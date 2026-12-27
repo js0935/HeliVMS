@@ -2490,6 +2490,46 @@
                             </ListView>
                         </StackPanel>
                     </Border>
+
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessReportHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessReportHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessReportFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessReportFromBox" AutomationProperties.AutomationId="AccessReportFromBox" Width="95" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessReportToLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessReportToBox" AutomationProperties.AutomationId="AccessReportToBox" Width="95" Margin="6,0,8,0"/>
+                                <Button x:Name="AccessReportExportButton" AutomationProperties.AutomationId="AccessReportExportButton" Content="" Click="OnAccessReportExportClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessReportDailyButton" AutomationProperties.AutomationId="AccessReportDailyButton" Content="" Click="OnAccessReportDailyClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,0,0,6">
+                                <CheckBox x:Name="AccessReportColTimeCheck" AutomationProperties.AutomationId="AccessReportColTimeCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColCardCheck" AutomationProperties.AutomationId="AccessReportColCardCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColResultCheck" AutomationProperties.AutomationId="AccessReportColResultCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColReasonCheck" AutomationProperties.AutomationId="AccessReportColReasonCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColDoorCheck" AutomationProperties.AutomationId="AccessReportColDoorCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColDeviceCheck" AutomationProperties.AutomationId="AccessReportColDeviceCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColEmpIdCheck" AutomationProperties.AutomationId="AccessReportColEmpIdCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColEmployeeCheck" AutomationProperties.AutomationId="AccessReportColEmployeeCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="AccessReportColDepartmentCheck" AutomationProperties.AutomationId="AccessReportColDepartmentCheck" Content="" IsChecked="True" Margin="0,0,10,4"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessReportStatus" AutomationProperties.AutomationId="AccessReportStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessBackupHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessBackupHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button x:Name="AccessBackupExportButton" AutomationProperties.AutomationId="AccessBackupExportButton" Content="" Click="OnAccessBackupExportClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <CheckBox x:Name="AccessBackupDryRunCheck" AutomationProperties.AutomationId="AccessBackupDryRunCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Button x:Name="AccessBackupImportButton" AutomationProperties.AutomationId="AccessBackupImportButton" Content="" Click="OnAccessBackupImportClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessBackupStatus" AutomationProperties.AutomationId="AccessBackupStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessTestPanel" Visibility="Collapsed">

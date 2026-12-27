@@ -298,6 +298,7 @@ public partial class SettingsWindow : Window
         _accessDoors = new AccessDoorRepository(store);
         _accessReaderParams = new AccessReaderParamsRepository(store);
         _accessInquiry = new AccessEventInquiryRepository(store);
+        _accessBackup = new AccessConfigBackupRepository(store);
         _accessDoorPins = new AccessDoorPinsRepository(store);
         _accessSwitchCards = new AccessSwitchCardRepository(store);
         _accessEmployees = new AccessEmployeeRepository(store);
@@ -797,6 +798,26 @@ public partial class SettingsWindow : Window
         AccessColEventInquiryEmpId.Header = Localizer.T("Settings.AccessInquiryColEmpId");
         AccessColEventInquiryEmployee.Header = Localizer.T("Settings.AccessInquiryColEmployee");
         AccessColEventInquiryDepartment.Header = Localizer.T("Settings.AccessInquiryColDepartment");
+        AccessReportHeading.Text = Localizer.T("Settings.AccessReportHeading");
+        AccessReportHint.Text = Localizer.T("Settings.AccessReportHint");
+        AccessReportFromLabel.Text = Localizer.T("Settings.AccessReportFrom");
+        AccessReportToLabel.Text = Localizer.T("Settings.AccessReportTo");
+        AccessReportExportButton.Content = Localizer.T("Settings.AccessReportExport");
+        AccessReportDailyButton.Content = Localizer.T("Settings.AccessReportDaily");
+        AccessReportColTimeCheck.Content = Localizer.T("Settings.AccessReportColTime");
+        AccessReportColCardCheck.Content = Localizer.T("Settings.AccessReportColCard");
+        AccessReportColResultCheck.Content = Localizer.T("Settings.AccessReportColResult");
+        AccessReportColReasonCheck.Content = Localizer.T("Settings.AccessReportColReason");
+        AccessReportColDoorCheck.Content = Localizer.T("Settings.AccessReportColDoor");
+        AccessReportColDeviceCheck.Content = Localizer.T("Settings.AccessReportColDevice");
+        AccessReportColEmpIdCheck.Content = Localizer.T("Settings.AccessReportColEmpId");
+        AccessReportColEmployeeCheck.Content = Localizer.T("Settings.AccessReportColEmployee");
+        AccessReportColDepartmentCheck.Content = Localizer.T("Settings.AccessReportColDepartment");
+        AccessBackupHeading.Text = Localizer.T("Settings.AccessBackupHeading");
+        AccessBackupHint.Text = Localizer.T("Settings.AccessBackupHint");
+        AccessBackupExportButton.Content = Localizer.T("Settings.AccessBackupExport");
+        AccessBackupDryRunCheck.Content = Localizer.T("Settings.AccessBackupDryRun");
+        AccessBackupImportButton.Content = Localizer.T("Settings.AccessBackupImport");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
         AccessDoorPinsHint.Text = Localizer.T("Settings.DoorPinsHint");
         AccessDoorPinsSaveButton.Content = Localizer.T("Settings.DoorPinsSave");
@@ -3245,6 +3266,7 @@ public partial class SettingsWindow : Window
     private sealed record AccessSegmentRow(string Days, string Start, string End, string DaysMaskTip);
     private readonly AccessReaderParamsRepository _accessReaderParams;
     private readonly AccessEventInquiryRepository _accessInquiry;
+    private readonly AccessConfigBackupRepository _accessBackup;
     private readonly AccessDoorPinsRepository _accessDoorPins;
     private readonly AccessSwitchCardRepository _accessSwitchCards;
     private readonly AccessEmployeeRepository _accessEmployees;
@@ -3974,6 +3996,179 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AccessInquiryStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessInquiryFailed"), ex.Message);
+        }
+    }
+
+    private AccessReportColumns BuildReportColumns()
+        => new(
+            AccessReportColTimeCheck.IsChecked == true,
+            AccessReportColCardCheck.IsChecked == true,
+            AccessReportColResultCheck.IsChecked == true,
+            AccessReportColReasonCheck.IsChecked == true,
+            AccessReportColDoorCheck.IsChecked == true,
+            AccessReportColDeviceCheck.IsChecked == true,
+            AccessReportColEmpIdCheck.IsChecked == true,
+            AccessReportColEmployeeCheck.IsChecked == true,
+            AccessReportColDepartmentCheck.IsChecked == true);
+
+    private (DateTime FromUtc, DateTime ToUtc)? TryResolveReportRange()
+    {
+        var today = DateTime.Now.Date;
+        DateTime fromDate;
+        DateTime toDate;
+        try
+        {
+            fromDate = string.IsNullOrWhiteSpace(AccessReportFromBox.Text)
+                ? today
+                : DateTime.ParseExact(AccessReportFromBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            toDate = string.IsNullOrWhiteSpace(AccessReportToBox.Text)
+                ? today
+                : DateTime.ParseExact(AccessReportToBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        catch (FormatException)
+        {
+            AccessReportStatus.Text = Localizer.T("Settings.AccessReportInvalid");
+            return null;
+        }
+
+        var fromUtc = DateTime.SpecifyKind(fromDate, DateTimeKind.Local).ToUniversalTime();
+        var toUtc = DateTime.SpecifyKind(toDate.AddDays(1), DateTimeKind.Local).ToUniversalTime();
+        if (fromUtc >= toUtc)
+        {
+            AccessReportStatus.Text = Localizer.T("Settings.AccessReportInvalid");
+            return null;
+        }
+
+        return (fromUtc, toUtc);
+    }
+
+    private void OnAccessReportExportClicked(object sender, RoutedEventArgs e)
+    {
+        if (TryResolveReportRange() is not { } range)
+        {
+            return;
+        }
+
+        try
+        {
+            var rows = _accessInquiry.SearchReport(new AccessInquiryQuery(
+                FromUtc: range.FromUtc,
+                ToUtc: range.ToUtc,
+                Limit: AccessEventInquiryRepository.ReportMaxLimit)).Rows;
+            if (rows.Count == 0)
+            {
+                AccessReportStatus.Text = Localizer.T("Settings.AccessReportEmpty");
+                return;
+            }
+
+            var dir = Path.Combine(_dataRoot, "reports");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"access-report-{DateTime.UtcNow:yyyyMMddHHmmss}.csv");
+            File.WriteAllText(path, AccessReportCsv.Render(rows, BuildReportColumns()), new UTF8Encoding(true));
+            AccessReportStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessReportExported"), rows.Count, path);
+        }
+        catch (Exception ex)
+        {
+            AccessReportStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessReportFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessReportDailyClicked(object sender, RoutedEventArgs e)
+    {
+        if (TryResolveReportRange() is not { } range)
+        {
+            return;
+        }
+
+        try
+        {
+            var rows = _accessInquiry.SearchReport(new AccessInquiryQuery(
+                FromUtc: range.FromUtc,
+                ToUtc: range.ToUtc,
+                Limit: AccessEventInquiryRepository.ReportMaxLimit)).Rows;
+            var files = AccessDailyReport.Build(rows, BuildReportColumns(), TimeZoneInfo.Local.GetUtcOffset(DateTime.Now));
+            if (files.Count == 0)
+            {
+                AccessReportStatus.Text = Localizer.T("Settings.AccessReportEmpty");
+                return;
+            }
+
+            var dir = Path.Combine(_dataRoot, "reports");
+            Directory.CreateDirectory(dir);
+            foreach (var file in files)
+            {
+                File.WriteAllText(Path.Combine(dir, file.FileName), file.Content, new UTF8Encoding(true));
+            }
+
+            AccessReportStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessReportDailyExported"), files.Count, dir);
+        }
+        catch (Exception ex)
+        {
+            AccessReportStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessReportFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessBackupExportClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dir = Path.Combine(_dataRoot, "backup");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"access-config-backup-{DateTime.UtcNow:yyyyMMddHHmmss}.json");
+            var json = _accessBackup.Export();
+            File.WriteAllText(path, json, new UTF8Encoding(false));
+            AccessBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupExported"), json.Length, path);
+        }
+        catch (Exception ex)
+        {
+            AccessBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessBackupImportClicked(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = Localizer.T("Settings.AccessBackupPickFile"),
+            Filter = "JSON (*.json)|*.json|All files (*.*)|*.*",
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var json = File.ReadAllText(dialog.FileName, Encoding.UTF8);
+            var dryRun = AccessBackupDryRunCheck.IsChecked == true;
+            var report = _accessBackup.Import(json, dryRun);
+            _accessAudit.Record(
+                null,
+                "access.config.import",
+                AuditCategories.Access,
+                "access_config",
+                null,
+                $"dryRun={report.DryRun} version={report.Version} total={report.TotalRows} imported={report.ImportedRows} errors={report.Errors.Count}");
+            if (!report.Ok)
+            {
+                AccessBackupStatus.Text = string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Settings.AccessBackupInvalid"),
+                    string.Join("; ", report.Errors));
+                return;
+            }
+
+            AccessBackupStatus.Text = report.DryRun
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupDryRunOk"), report.Tables.Count, report.TotalRows)
+                : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupImported"), report.TotalRows, report.ImportedRows);
+            if (!report.DryRun)
+            {
+                ReloadAccessPage();
+            }
+        }
+        catch (Exception ex)
+        {
+            AccessBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), ex.Message);
         }
     }
 

@@ -149,6 +149,7 @@ public static class WebApiHost
         builder.Services.AddSingleton(static sp => new AccessBlockCardRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessReaderInquiryRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessEventInquiryRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessConfigBackupRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new DatabaseMaintenanceRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessElevatorRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessAutoClassRepository(sp.GetRequiredService<SqliteStore>()));

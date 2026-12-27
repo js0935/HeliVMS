@@ -459,6 +459,28 @@ public static class ApiEndpoints
         bool Truncated,
         IReadOnlyList<AccessInquiryRowBody> Rows);
 
+    /// <summary>門禁設定整組匯入的請求（§267）：<c>Json</c> 為匯出格式；<c>DryRun</c>＝只預檢不寫入。</summary>
+    public sealed record AccessConfigBackupImportRequest([property: ApiTextLimit(AccessConfigBackupRepository.MaxJsonChars)] string? Json, bool DryRun = false);
+
+    /// <summary>備份匯入報告的單表筆數（§267）。</summary>
+    public sealed record AccessConfigBackupTableBody(string Table, int Rows);
+
+    /// <summary>門禁設定整組匯入的回應（§267）。</summary>
+    public sealed record AccessConfigBackupImportBody(
+        bool DryRun,
+        int Version,
+        int TotalRows,
+        int ImportedRows,
+        bool Ok,
+        IReadOnlyList<AccessConfigBackupTableBody> Tables,
+        IReadOnlyList<string> Errors);
+
+    /// <summary>每日日期檔的一檔（§267）。</summary>
+    public sealed record AccessDailyFileBody(string Date, string FileName, string Content);
+
+    /// <summary>每日日期檔的回應（§267）。</summary>
+    public sealed record AccessDailyReportBody(IReadOnlyList<AccessDailyFileBody> Files);
+
     /// <summary>
     /// 區段卡號（§245）：Pongee block mode（起卡號／迄卡號／啟用），對應 <c>BlockID</c>／<c>SetBlockCardNo</c>。
     /// <see cref="CardCount"/> 是兩端皆十進位數字時的區段卡數（否則 null）。目前只存與顯示、不下發。
@@ -3022,6 +3044,69 @@ public sealed record RecordingCapacityDrive(
         // 合併查詢 CSV 匯出（§266）：同一組條件、UTF-8 BOM、上限 500 筆。
         api.MapGet("/access/inquiry/csv", HandleAccessInquiryCsv);
 
+        // 門禁設定整組匯出／匯入（§267）：JSON 備份（版本、白名單資料表／欄位、列數上限、乾跑）。
+        api.MapGet("/access/config-backup", static (HttpContext context, AccessConfigBackupRepository backup) =>
+        {
+            context.Response.Headers.ContentDisposition = $"attachment; filename=access-config-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json";
+            return Results.Text(backup.Export(), "application/json; charset=utf-8");
+        });
+
+        api.MapPost("/access/config-backup/import", static (
+            AccessConfigBackupImportRequest body,
+            AccessConfigBackupRepository backup,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var report = backup.Import(body.Json, body.DryRun);
+            audit.Record(
+                ActorOf(context),
+                "access.config.import",
+                AuditCategories.Access,
+                "access_config",
+                null,
+                $"dryRun={report.DryRun} version={report.Version} total={report.TotalRows} imported={report.ImportedRows} errors={report.Errors.Count}");
+            var response = new AccessConfigBackupImportBody(
+                report.DryRun,
+                report.Version,
+                report.TotalRows,
+                report.ImportedRows,
+                report.Ok,
+                report.Tables.Select(static t => new AccessConfigBackupTableBody(t.Table, t.Rows)).ToList(),
+                report.Errors.ToList());
+            return report.Ok ? Results.Ok(response) : Results.BadRequest(response);
+        });
+
+        // 自訂報表（§267，對應 frmSetReport／frmSaveAs）：欄位勾選＋每日日期檔；唯讀。
+        api.MapGet("/access/report/csv", HandleAccessReportCsv);
+
+        api.MapGet("/access/report/daily", static (
+            DateTime? from,
+            DateTime? to,
+            string? cols,
+            int? utcOffsetMinutes,
+            AccessEventInquiryRepository inquiry) =>
+        {
+            if (!AccessReportColumns.TryParse(cols, out var columns))
+            {
+                return Results.BadRequest(new { error = "cols 含有不認識的欄位（合法：time,cardNo,result,reason,door,device,empId,employee,department）。" });
+            }
+
+            var offsetMinutes = utcOffsetMinutes ?? 0;
+            if (offsetMinutes is < -720 or > 840)
+            {
+                return Results.BadRequest(new { error = "utcOffsetMinutes 必須在 -720–840 之間。" });
+            }
+
+            var result = inquiry.SearchReport(new AccessInquiryQuery(
+                FromUtc: from ?? DateTime.UtcNow.AddDays(-7),
+                ToUtc: to,
+                Limit: AccessEventInquiryRepository.ReportMaxLimit));
+            var files = AccessDailyReport.Build(result.Rows, columns, TimeSpan.FromMinutes(offsetMinutes));
+            return Results.Ok(new AccessDailyReportBody(files
+                .Select(static f => new AccessDailyFileBody(f.Date, f.FileName, f.Content))
+                .ToList()));
+        });
+
         // 區段卡號（§245）：只存與顯示，不下發。BlockID／SetBlockCardNo 的資料層 CRUD。
         api.MapGet("/access/block-cards", static (AccessBlockCardRepository blocks) =>
             Results.Ok(blocks.List().Select(ToBlockCardBody)));
@@ -5233,6 +5318,30 @@ public sealed record RecordingCapacityDrive(
         context.Response.Headers.ContentDisposition = $"attachment; filename=access-inquiry-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
         await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
         await context.Response.WriteAsync(AccessInquiryCsv.Render(result.Rows));
+    }
+
+    private static async Task HandleAccessReportCsv(
+        HttpContext context,
+        AccessEventInquiryRepository inquiry,
+        DateTime? from,
+        DateTime? to,
+        string? cols)
+    {
+        if (!AccessReportColumns.TryParse(cols, out var columns))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "cols 含有不認識的欄位（合法：time,cardNo,result,reason,door,device,empId,employee,department）。" });
+            return;
+        }
+
+        var result = inquiry.SearchReport(new AccessInquiryQuery(
+            FromUtc: from ?? DateTime.UtcNow.AddDays(-7),
+            ToUtc: to,
+            Limit: AccessEventInquiryRepository.ReportMaxLimit));
+        context.Response.ContentType = "text/csv; charset=utf-8";
+        context.Response.Headers.ContentDisposition = $"attachment; filename=access-report-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
+        await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
+        await context.Response.WriteAsync(AccessReportCsv.Render(result.Rows, columns));
     }
 
     private static async Task HandleAttendanceCsv(
