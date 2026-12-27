@@ -7066,3 +7066,51 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   4. 模型尋找順序拿掉環境變數優先 → 1 條紅
   5. 規則截圖 `IOException` 改拋例外 → 1 條紅
   6. 刷卡截圖 `IOException` 改拋例外 → 1 條紅
+
+## 223. 覆蓋率第七輪：ONVIF PTZ 參數守門、既有主機集合與強摘要（2026-12-27）
+
+### 223.1 事實
+
+- §222 之後不需硬體且仍最低的是 `HeliVMS.Rtc`（90.2%）與 `HeliVMS.Devices`（90.3%，281 行未覆蓋）；`Devices` 的缺口多為 ONVIF 協定層，挑三塊**純邏輯／不需實機**的：
+  - `OnvifKnownDevices.Build`（70.0%）：由 `devices.ip` 與頻道 `main_rtsp` 組出「既有主機」集合（重掃時標示「已加入」，避免同一台被加兩次、時間軸各錄一半）。
+  - `OnvifPtzExecutor.ContinuousMoveAsync`（48.0%）：軌跡巡航的參數守門——移動向量為 null／不合法（各軸 -1～1 且至少一軸非 0）／秒數 ≤ 0 都要在送 SOAP 之前擋下。
+  - `OnvifAuth`（95.4%）：RFC 7616 的 SHA-384／SHA-512 強摘要、未知 scheme 回 null、挑戰值裡的跳脫引號。
+
+### 223.2 補的測試（+11，`HeliVMS.Devices.Tests` 348 → 359）
+
+**`OnvifPtzExecutorTests.cs` 追加（6 條）**
+- 移動向量為 `null` → `ArgumentNullException`（`move`）。
+- 移動向量不合法（`(0,0,0)`、`(2,0,0)`、`(0,-1.5,0)`）→ `ArgumentException`（`move`）——全 0 的移動送出去設備會回「成功」但畫面沒動，操作員只會以為 PTZ 壞了。
+- 移動秒數 `0`／`-1` → `ArgumentOutOfRangeException`（`duration`）。
+（參數守門都發生在 `EnsurePtzCapabilityAsync` 之前，因此不碰網路。）
+
+**`OnvifKnownDevicesTests.cs` 追加（2 條）**
+- `Build`：設備 IP 與 RTSP 位址（含帳密與埠）都認得，空值／空白／無法解析者略過，主機比對大小寫不敏感（`CAM-01` 與 `cam-01`）。
+- 空清單不影響後續 `IsKnown` 比對。
+
+**`OnvifAuthTests.cs` 追加（3 條）**
+- SHA-384／SHA-512 摘要（`[Theory]`）算出正確 response 且 `algorithm` 明示。
+- `Digest realm="a\"b"` 的跳脫引號要還原成 `a"b`（沒還原會把 realm 切錯、整個 response 算不對，設備只回 401）。
+- 有參數的未知 scheme（`Negotiate abc`）回 `null`。
+
+### 223.3 覆蓋率更新（Devices）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `OnvifKnownDevices.cs` | **100.0%**（30/30） | 70.0%（21/30） |
+| `OnvifAuth.cs` | **99.3%**（151/152） | 95.4%（145/152） |
+| `OnvifPtzExecutor.cs` | **68.0%**（17/25） | 48.0%（12/25） |
+| **HeliVMS.Devices**（組件） | **91.1%**（2,638/2,897） | 90.3%（2,616/2,897） |
+| HeliVMS.Devices 分支 | **83.1%**（1,304/1,570） | 82.2%（1,290/1,570） |
+
+`OnvifPtzExecutor` 剩下的 8 行是「裝置支援 PTZ 之後」的 ContinuousMove／Delay／Stop 路徑（需假的 ONVIF HTTP 裝置，已有 `OnvifPtzExecutorTests` 的 Handler 骨架可延伸）；`OnvifAuth.cs:96` 是 `WwwAuthenticate` 型別化標頭的回退分支（實務上同一個 raw 標頭存放區，幾乎走不到）。
+
+### 223.4 驗證
+
+- `HeliVMS.Devices.Tests`：348 → **359**（全綠）；.NET 總計 6,561 → **6,572**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（五項皆已還原，還原後 38/38 綠）：
+  1. 不檢查移動向量 → 3 條紅
+  2. 不檢查移動秒數 → 2 條紅
+  3. `Build` 不收 RTSP 主機 → 1 條紅
+  4. SHA-384 改用 MD5 → 1 條紅
+  5. 跳脫引號不還原 → 1 條紅
