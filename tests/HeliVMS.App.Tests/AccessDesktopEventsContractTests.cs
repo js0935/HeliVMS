@@ -77,10 +77,16 @@ public sealed class AccessDesktopEventsContractTests
         Assert.Contains("Granted: granted", body);
         Assert.Contains("Limit: limit", body);
         Assert.Contains("Math.Clamp(parsedLimit, 1, 500)", body);
-        Assert.Contains("e.OccurredAtUtc.ToLocalTime()", body);
+        Assert.Contains("rows.Select(ToAccessEventRow)", body);
         Assert.Contains("Settings.AccessEventsLoaded", body);
         Assert.Contains("Settings.AccessEventsEmpty", body);
         Assert.Contains("Settings.AccessEventsFailed", body);
+
+        // §196：列格式化抽到 ToAccessEventRow（即時插入共用），時間仍是本地時區、放行欄在地化。
+        var row = SourceContract.BodyOf(code, "ToAccessEventRow");
+        Assert.Contains("e.OccurredAtUtc.ToLocalTime()", row);
+        Assert.Contains("Settings.AccessEventsGrantedYes", row);
+        Assert.Contains("_accessDoors.Get(e.DoorId)", row);
 
         var localize = SourceContract.BodyOf(code, "ApplyI18n");
         Assert.Contains("Settings.AccessSubEvents", localize);
