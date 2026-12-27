@@ -176,6 +176,7 @@ function showTab(name) {
   if (name === 'settings') fire(loadDetections());
   if (name === 'settings') fire(refreshSchedules());
   if (name === 'settings') fire(refreshRedactions());
+  if (name === 'settings') fire(refreshReplication());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2086,6 +2087,28 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 異地複寫狀態（§213）：GET /api/replication（唯讀）；列渲染全走 esc()。 */
+async function refreshReplication() {
+  const msg = $('replication-msg');
+  const resp = await apiRaw('/api/replication').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('replication.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const jobs = await resp.json().catch(() => null);
+  if (!Array.isArray(jobs)) return;
+  $('replication').querySelector('tbody').innerHTML = jobs
+    .map((j) => `<tr><td>${esc(j.id)}</td><td class="wrap">${esc(j.sourcePath)}</td><td class="wrap">${esc(j.destinationPath)}</td><td>${esc(j.intervalMinutes)}</td><td>${esc(j.enabled ? '✓' : '—')}</td><td>${esc(j.due ? t('replication.dueYes') : t('replication.dueNo'))}</td><td>${esc(j.lastRunUtc ? formatAuditTime(j.lastRunUtc) : '—')}</td><td>${esc(j.lastResult || '—')}</td><td>${esc(j.consecutiveFailures ?? 0)}</td><td class="wrap">${esc(j.lastError || '—')}</td></tr>`)
+    .join('');
+  msg.textContent = jobs.length
+    ? t('replication.loaded', { count: jobs.length })
+    : t('replication.empty');
+}
+
 /** 遮蔽區域查詢（§212）：GET /api/redactions（類型／來源 ID／頻道／起迄／上限 1–500）；列渲染全走 esc()。 */
 async function refreshRedactions(event) {
   if (event) event.preventDefault();
@@ -3695,6 +3718,9 @@ function wire() {
     fire(refreshRedactions());
   });
   $('redaction-create-form').addEventListener('submit', createRedaction);
+  $('replication-refresh').addEventListener('click', () => {
+    fire(refreshReplication());
+  });
   $('redactions').addEventListener('click', (e) => {
     const del = e.target.closest('[data-redaction-del]');
     if (del) fire(deleteRedaction(Number(del.dataset.redactionDel)));
