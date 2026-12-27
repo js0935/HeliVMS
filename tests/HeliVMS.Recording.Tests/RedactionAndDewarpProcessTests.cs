@@ -357,4 +357,36 @@ public sealed class RedactionAndDewarpProcessTests : IDisposable
         Assert.Contains(progress, p => p.Status.Contains("已略過 1 段不存在的錄影。"));
         Assert.Equal(60, result.DurationSeconds);
     }
+
+    // ---- 魚眼預覽（RenderPreview，§256） ----
+
+    [Fact]
+    public void 預覽成功會啟動ffmpeg並套用矯正filter()
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"helivms-preview-{Guid.NewGuid():N}.png");
+        var process = new FakeProcess(autoExit: true, exitCode: 0, stderr: string.Empty);
+        var factory = new FakeFactory(process);
+
+        DewarpService.RenderPreview("C:\\rec\\seg.mp4", DewarpSettings.Default, output, factory);
+
+        var args = Assert.Single(factory.StartInfos).ArgumentList;
+        Assert.Contains("-vf", args);
+        Assert.Contains("-frames:v", args);
+        Assert.Contains(output, args);
+        Assert.Contains("C:\\rec\\seg.mp4", args);
+        Assert.True(process.Disposed);
+    }
+
+    [Fact]
+    public void 預覽ffmpeg失敗時訊息帶exit與stderr()
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"helivms-preview-{Guid.NewGuid():N}.png");
+        var service = new FakeFactory(new FakeProcess(autoExit: true, exitCode: 3, stderr: "preview boom\n"));
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => DewarpService.RenderPreview("C:\\rec\\seg.mp4", DewarpSettings.Default, output, service));
+
+        Assert.Contains("ffmpeg 預覽失敗（exit=3）", ex.Message);
+        Assert.Contains("preview boom", ex.Message);
+    }
 }
