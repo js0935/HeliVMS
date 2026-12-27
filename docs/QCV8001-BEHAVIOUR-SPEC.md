@@ -6412,3 +6412,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：`PUT …/revoke` 路徑改字＋原因欄拿掉 `esc()` → `app.legalholds.test.js` 1 條紅。
 
 測試計數：vitest 509→**512**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 206. Web 巡邏管理（patrols，2026-12-27）
+
+### 206.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：巡邏 API 已有 `GET /api/patrols`、`POST /api/patrols`、`PUT /api/patrols/{id}`、`DELETE /api/patrols/{id}`（名稱、頻道、啟用、每日時窗 HH:mm、步驟 preset＋停留秒數），桌面有 `PatrolWindow`，Web 主控台沒有入口。
+- 巡邏排程（例如夜間自動巡視各預設點）是保全值班常調整的設定；能從 Web 主控台檢視、新增／修改／刪除，才不用為了一個時窗改動回桌面。沿用既有端點、不動後端，影響大且風險低。
+
+### 206.2 設計
+
+- **HTML（設定頁第 11 個次分頁）**：`subtabbtn-patrols`（`data-subtab="patrols"`、`aria-controls="subpanel-patrols"`、標籤新鍵 `nav.patrols`）＋`subpanel-patrols`：表 `#patrols`（ID／名稱／頻道／時窗／啟用／步驟／更新時間／動作）＋表單 `#patrol-form`（名稱 `#patrol-name`、頻道 `#patrol-channel` 數字、時窗起 `#patrol-window-start`／迄 `#patrol-window-end`（預設 00:00／23:59）、啟用 `#patrol-enabled`、步驟 `#patrol-steps` 多行文字每行 `preset,dwell秒`、儲存鈕、立即更新鈕 `#patrols-refresh`、訊息列 `#patrol-msg`）。
+- **JS（`app.js`）**：
+  - `refreshPatrols()`：`GET /api/patrols`；列以 `esc()`／`tx()` 全部跳脫（時窗 `windowStart–windowEnd`、步驟數 `patrols.stepsValue`、更新時間 `formatAuditTime`）；每列 `data-patrol-edit`／`data-patrol-del`；訊息「共 N 套巡邏」／「尚無巡邏排程」／失敗 `patrols.failed`。
+  - `parsePatrolSteps(text)`：每行「preset,dwell秒」，空行略過；欄位不足或秒數非正整數回 `null`。
+  - `selectPatrol(id)` 帶入表單（步驟序列化為每行 `presetName,dwellSeconds`）。
+  - `savePatrol(event)`：名稱、頻道（正整數）、時窗（`HH:mm` 正則）、步驟（非 null）任一不合 → `patrols.invalid`；`patrolId` null → `POST /api/patrols`、否則 `PUT /api/patrols/{id}`（`{ name, channelId, enabled, windowStart, windowEnd, steps }`）；成功清狀態、重讀、訊息 `patrols.saved`。
+  - `deletePatrol(id)`：`DELETE /api/patrols/{id}` → 重讀＋`patrols.deleted`。
+  - 開設定分頁時 `fire(refreshPatrols())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 20 鍵（`nav.patrols`＋`patrols.*`）。
+
+### 206.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有巡邏次分頁、清單、表單六個控制項（含數字頻道、時窗、啟用勾選、多行步驟）、立即更新鈕與 aria-live 訊息列 | `app.patrols.test.js`「adds a patrols sub-tab with a table and a form」（vitest +1） |
+| 開設定分頁會 `refreshPatrols()`；`GET/POST/PUT/DELETE /api/patrols` 呼叫與事件接線；POST 與 PUT 依 `patrolId` 切換；`parsePatrolSteps` 解析步驟；不合格式擋下；列渲染走 `esc()`／`tx()` | `app.patrols.test.js`「wires list, create, update and delete through the patrols API」（vitest +1） |
+| 20 個新鍵兩語齊備 | `app.patrols.test.js`「ships both locales for the patrol keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `patrols`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：儲存方法固定成 `POST`（不再依 `patrolId` 切 `PUT`）＋名稱欄拿掉 `esc()` → `app.patrols.test.js` 1 條紅。
+
+測試計數：vitest 512→**515**（+3）；.NET 維持 **6,462**（本節純 Web）。
