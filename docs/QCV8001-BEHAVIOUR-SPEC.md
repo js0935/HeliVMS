@@ -5702,3 +5702,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① 延長基準改成只看原到期日（已過期卡不會從現在起算）＋彙總 detail 固定 0 → Api 1 條紅；② Web 批次端點路徑改字 → vitest 1 條紅。
 
 測試計數：`HeliVMS.Api.Tests` 434→**435**（+1）、vitest 487→**488**（+1）；.NET 合計 6,421→**6,422**。
+
+## 184. 定期自動對時與時鐘偏差告警（2026-12-27）
+
+### 184.1 事實
+
+- §161 已有「刷卡機對時」的手動入口（`POST /api/access/doors/{id}/time-sync`、`POST /api/access/time-sync`、`GET /api/access/time-sync`）：把主機目前 UTC 記成門的 `last_time_sync_utc`，偏移存在 `clock_offset_seconds`；Pongee 沒有可用的「寫控制器時鐘」命令（未解命令），所以對時＝記錄主機基準時刻＋沿用偏移。沒有任何背景機制定期做這件事，也沒有「偏移太大」的告警。
+- 既有的背景監看模式（`AccessCardExpiryMonitor`）：設定鍵控制、Timer 定期 Tick、`RunIfDue` 去重、寫事件中心事件（`channel_id` NULL）＋`NotificationService` 外送＋稽核摘要。
+
+### 184.2 設計
+
+- **設定鍵與純函式（`AccessTimeSyncPolicy`，Storage）**：
+  - `access.timesync.enabled`（`0`／`1`，預設 0＝關）、`access.timesync.interval_hours`（1–168，預設 24）、`access.timesync.max_offset_seconds`（1–86400，預設 300）。
+  - `ReadSettings`：缺值用預設、壞值用預設、超界夾回邊界；`IsValidIntervalHours`／`IsValidMaxOffsetSeconds` 供 API 驗證；`IsDue(door, now, intervalHours)`＝從未對時或距上次對時 ≥ 間隔；`IsDrifted(door, maxOffsetSeconds)`＝`|clock_offset_seconds| > 門檻`（快慢都算）。
+- **事件類型**：`EventTaxonomy.AccessClockDrift = "access_clock_drift"`（`channel_id` NULL）；明細固定格式 `kind=drift;doorId=N;name=…;offset=N;max=N`。三語譯文（`EventCenter.TypeAccessClockDrift`、`EventCenter.DetailClockDrift`）、`EventTypeText.KnownTypes`／`Label`、`EventDetailText.Format` 都認得。
+- **監看器（`AccessTimeSyncMonitor`，Alarms）**：
+  - `Start()` 起 Timer（預設 15 分鐘 Tick）；`RunIfDue()`：未啟用回 null、距上次執行未滿設定間隔回 null，否則跑 `CheckOnce`。
+  - `CheckOnce(now)`：未啟用→回 `Enabled=false` 且不對時、不寫事件、不寫稽核；啟用→逐門：到期者 `RecordTimeSync(door.Id, now)` 並計數；`IsDrifted` 者寫 `access_clock_drift` 事件＋外送通知（同一道門同一個 UTC 日期只報一次，記憶體去重）；最後寫一筆 `access.timesync.auto` 稽核（`intervalHours=… maxOffset=… synced=… drifted=… events=…`）。
+- **主視窗接線**：`MainWindow` 在既有卡片到期／自動開門監看旁建立 `_accessTimeSync = new AccessTimeSyncMonitor(_store, _notify.Enqueue, log: OnIoRuleActionLog)` 並 `Start()`；關窗時 `RunShutdownStep("關閉自動對時", … DisposeSync(timeSync) …)`。
+- **Web API**：`GET /api/config` 回應新增 `accessTimeSyncEnabled`／`accessTimeSyncIntervalHours`／`accessTimeSyncMaxOffsetSeconds`；`PUT /api/config` 接受同名欄位，間隔或門檻超界回 400（且不改動原值）。
+- **Web 設定頁**：新增三個欄位 `#set-access-timesync-enabled`（核取）、`#set-access-timesync-interval`（1–168）、`#set-access-timesync-max-offset`（1–86400）；`lib.js` 的 `configCard` 正規化三個欄位；雙語 3 鍵。
+
+### 184.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定預設／夾回邊界／範圍檢查、`IsDue`（從未對時、未滿、剛好、超過）、`IsDrifted`（±門檻邊界） | `AccessTimeSyncPolicyTests`（Storage +3） |
+| 未啟用什麼都不做（不對時、不寫事件、不寫稽核、`RunIfDue` 回 null）；到期的門對時、最近對過的不重對；偏差超標寫事件＋通知且同門同日只報一次、隔天再報；稽核摘要；到間隔才跑 | `AccessTimeSyncMonitorTests`（Alarms +3） |
+| 偏差明細在地化（繁中／英文） | `EventDetailTextTests.時鐘偏差明細顯示繁中門名與偏移秒數`（Alarms +1） |
+| 事件類型標籤與三語譯文齊備、`KnownTypes` 列出 | `AccessEventLabelContractTests`（擴充清單） |
+| 主視窗建立、啟動、關窗釋放 | `AccessTimeSyncWiringContractTests`（App +1） |
+| `/api/config` 三個欄位預設值、往返更新、四種超界 400 且不改動原值 | `ApiTests.Config_AccessTimeSyncSettingsRoundTrip`（Api +1） |
+| 設定頁三欄位讀寫、`configCard` 正規化、3 鍵雙語 | `app.access.test.js`「shows and saves the scheduled time sync settings」＋`lib.test.js`（vitest +1） |
+
+突變驗證（皆已還原）：① `IsDrifted` 的 `>` 改 `>=` → Storage 1 條紅；② 同門同日去重失效 → Alarms 2 條紅；③ 間隔驗證放行 0 → Api 1 條紅（第一次突變寫成 `if (false)` 被編譯器「執行不到的程式碼」擋下，改寫成 `timeSyncHours < 0` 才驗到測試紅）；④ `access_clock_drift` 標籤對到錯的翻譯鍵 → App 契約 1 條紅；⑤ Web 送出固定 `accessTimeSyncEnabled: false` → vitest 1 條紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,726→**1,729**（+3）、`HeliVMS.Alarms.Tests` 556→**560**（+4）、`HeliVMS.Api.Tests` 435→**436**（+1）、`HeliVMS.App.Tests` 1,157→**1,158**（+1，不含 `SolutionCoverageTests`）、vitest 488→**489**（+1）；.NET 合計 6,422→**6,431**。
