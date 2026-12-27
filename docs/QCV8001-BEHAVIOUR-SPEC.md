@@ -6224,3 +6224,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：`nav.accounts` 原本就存在（Web 其他位置用「帳號管理」），第一次新增造成重複鍵，已移除新增的那一筆改用既有鍵；a11y 契約的次分頁清單同步加入 `accounts`。
 
 測試計數：vitest 491→**494**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 200. Web 稽核日誌（唯讀查詢＋CSV 匯出，2026-12-27）
+
+### 200.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：稽核日誌在桌面有 `AuditLogWindow`（查詢＋CSV）、API 已有 `GET /api/audit`（category／actor／action／from／to／limit，Paged 回應）與 `GET /api/audit/export.csv`（同篩選、全量、UTF-8 BOM），Web 主控台完全沒有入口。
+- 資安治理最常問「誰在什麼時候改了什麼」，Web 主控台是值班人員最常開的介面；純唯讀、沿用既有端點，不需新 API、不需硬體，影響大且風險低。
+
+### 200.2 設計
+
+- **HTML（設定頁第 5 個次分頁）**：`subtabbtn-audit`（`data-subtab="audit"`、`aria-controls="subpanel-audit"`，標籤沿用既有 `nav.auditShort`）＋`subpanel-audit`：篩選表單 `#audit-form`（類別 `#audit-category`／操作者 `#audit-actor`／動作 `#audit-action`／起 `#audit-from`／迄 `#audit-to`（皆 `datetime-local`）／上限 `#audit-limit`（1–500，預設 100）／查詢鈕／匯出鈕 `#audit-export`／訊息列 `#audit-msg`）＋清單 `#audit-log`（時間／操作者／動作／類別／目標／明細）。
+- **JS（`app.js`）**：
+  - `auditQuery()`：有填才帶 `category`／`actor`／`action`；`from`／`to` 轉 UTC ISO；`limit` 非正整數用 100、`Math.min(limit, 500)`。
+  - `refreshAudit()`：`GET /api/audit?…`；回應 `{ items, total }`（變數取名 `result`，避免撞既有「搜尋不可讀 page.total」契約）；列以 `esc()` 全部跳脫（時間用既有 `formatAuditTime`、目標由 `auditTarget(a)` 組 `type#id`、明細空顯示「—」）；訊息列顯示「顯示 N／共 M 筆」或「查無稽核紀錄」；連不上／非 2xx 顯示 `state.disconnected`／`audit.failed`（帶 `failureText`）。
+  - `exportAuditCsv()`：`GET /api/audit/export.csv?…`（同篩選），取文字後補 `\uFEFF` 以 Blob 下載 `audit.csv`，訊息列顯示匯出列數；失敗顯示 `audit.exportFailed`。
+  - 開設定分頁時 `fire(refreshAudit())`（維持 `if (name === 'settings') fire(loadSettings());` 原行）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 17 鍵（`audit.title`／`category`／`actor`／`action`／`from`／`to`／`limit`／`query`／`export`／`time`／`target`／`detail`／`loaded`／`empty`／`failed`／`exported`／`exportFailed`）；`nav.auditShort` 沿用既有鍵。
+
+### 200.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有稽核次分頁與篩選表單（類別／操作者／動作／起迄 datetime-local／上限數字／匯出鈕／aria-live 訊息列）與清單 | `app.audit.test.js`「adds an audit sub-tab under settings with filters and a table」（vitest +1） |
+| 開設定分頁會 `refreshAudit()`；`GET /api/audit` 與 `/api/audit/export.csv` 走 `apiRaw`；查詢參數組裝（含 from／to ISO 與 limit 夾 500）；列渲染走 `esc()`；`auditTarget` 組目標；匯出 Blob 下載 `audit.csv` | `app.audit.test.js`「queries /api/audit with filters and exports CSV through the shared transport」（vitest +1） |
+| 17 個新鍵兩語齊備 | `app.audit.test.js`「ships both locales for the audit keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `audit`）、搜尋契約（`app.js` 不出現 `page.total`） | `app.security.test.js`、`app.a11y.test.js`（清單同步）、`app.integration.test.js`（既有） |
+
+突變驗證（皆已還原）：`GET /api/audit` 路徑改字＋操作者欄拿掉 `esc()` → `app.audit.test.js` 1 條紅。
+
+備註：第一版把回應變數命名 `page` 並讀 `page.total`，被既有搜尋契約（`expect(appSource).not.toMatch(/page\.total/)`）攔下；改名 `result` 後通過，行為不變。
+
+測試計數：vitest 494→**497**（+3）；.NET 維持 **6,462**（本節純 Web）。
