@@ -8766,3 +8766,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `app.js` 的 `keypadLock` 欄位名改掉 → vitest `app.accessadvanced.test.js` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：實機封包（`UploadPin`／`ClearPin`／`Encode*`／`BlockID`／`AutoClass`／`alarmtz`／`VM`／`UploadElevator` 等）與 `DoorInquire` 控制器端封包；本節的合併查詢只查本機 `door_events`。
+
+
+## 267. 報表自訂（frmSetReport／frmSaveAs）與門禁設定整組備份（JSON）（2026-12-28）
+
+### 267.1 做了什麼
+
+- **報表自訂（`frmSetReport`／`frmSaveAs`）**：
+  - Storage：`AccessReportColumns`（9 欄：time／cardNo／result／reason／door／device／empId／employee／department；`TryParse` 逗號清單、空＝全部、不認識回 false）、`AccessReportCsv.Render`（依勾選順序輸出、CSV 跳脫）、`AccessDailyReport.Build`（依本地日期 `UTC＋utcOffset` 分檔，檔名 `access-YYYYMMDD.txt`、依日期升冪）；`AccessEventInquiryRepository` 新增 `SearchReport`（上限 5000）。
+  - API：`GET /api/access/report/csv`（`from`／`to`／`cols`，UTF-8 BOM、attachment、上限 5000；`cols` 不合法 400）、`GET /api/access/report/daily`（`from`／`to`／`cols`／`utcOffsetMinutes`，回 `{ files: [{ date, fileName, content }] }`；偏移 -720–840 超界 400）。
+  - Web：門禁頁新增「報表自訂（frmSetReport／frmSaveAs）」表單（起迄日＋9 欄勾選＋匯出 CSV＋每日日期檔連結清單）。
+  - 桌面：設定中心「門禁」頁新增「報表自訂」卡片（同欄位；匯出到 `資料根/reports/access-report-<時間>.csv`、每日檔寫到 `資料根/reports/access-YYYYMMDD.txt`）。
+- **門禁設定整組匯出／匯入（JSON 備份）**：
+  - Storage：`AccessConfigBackupRepository`——24 張設定表（部門／時段／群組／時段片段／群組對應／假日／控制器／電梯／樓層名稱／門／人員／卡號／卡號權限／門連動／互鎖群組／互鎖成員／緊急全開／讀卡機參數／門密碼／切換卡／自動班別／告警時區／個人對應／區段卡號；父表在前）；`Export` 產生 `{ version: 1, exportedAtUtc, tables: { 表名: [ {欄位: 值} ] } }`（不轉義中文）；`Import(json, dryRun)` 驗證空白／JSON 格式／版本／tables 結構／未知資料表／未知欄位（用 `PRAGMA table_info` 對帳）／巢狀值／單表 10000 列與總 50000 列上限，乾跑只回報；實際匯入在單一交易內反向刪除（子表→父表）再正向插入（父表→子表），只處理備份中有出現的資料表。
+  - API：`GET /api/access/config-backup`（attachment JSON）、`POST /api/access/config-backup/import`（body `{ json, dryRun }`；驗證失敗 400 帶 `errors`；成功 200 帶 `dryRun`／`version`／`totalRows`／`importedRows`／`tables`／`ok`；寫 `access.config.import` 稽核；`Json` 欄位用 `[ApiTextLimit(MaxJsonChars)]` 放寬上限）。
+  - Web：門禁頁「門禁設定備份（JSON）」表單（匯出 JSON、選檔、乾跑勾選、匯入、狀態顯示）。
+  - 桌面：設定中心「門禁」頁「門禁設定備份（JSON）」卡片（匯出到 `資料根/backup/`、`OpenFileDialog` 選檔匯入、乾跑、稽核與匯入後重載）。
+  - i18n：Web 雙語 30 鍵（`report.*` 18＋`backup.*` 12）；桌面三語 31 鍵（`Settings.AccessReport*` 20＋`Settings.AccessBackup*` 11）。
+
+### 267.2 補的測試（.NET +18、vitest +3）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessConfigBackupRepositoryTests.cs`（新 4 條） | 空資料庫匯出後乾跑匯入回報零列、匯出再匯入可完整還原且乾跑不寫入（含 24 表關鍵資料與多出來控制器被清掉）、空白／格式／版本／缺 tables／非物件錯誤、未知表／未知欄位／巢狀值／超量列數被擋下 | 備份 JSON 版本、白名單、上限、乾跑與交易內整批取代 |
+| `tests/HeliVMS.Storage.Tests/AccessReportTests.cs`（新 6 條） | 欄位清單空白代表全部、可只勾部分且不分大小寫、不認識欄位回 false、報表 CSV 依勾選欄位輸出且跳脫逗號／引號、每日日期檔依本地日期分檔且檔名正確、沒有資料回空清單 | 欄位勾選解析、CSV 輸出、每日分檔 |
+| `tests/HeliVMS.Api.Tests/AccessBackupReportApiTests.cs`（新 4 條） | 備份匯出含版本與資料表且乾跑不寫入、實際匯入整批取代（含稽核）、無效 JSON／版本錯誤 400 帶錯誤清單、自訂報表 CSV 與每日日期檔（含不合法 cols／偏移 400） | §267 API 契約（每測試獨立 ApiFactory） |
+| `tests/HeliVMS.App.Tests/AccessReportBackupContractTests.cs`（新 4 條） | 報表自訂控制項與事件齊備、報表自訂走合併查詢與欄位勾選並輸出每日日期檔、備份控制項與匯出匯入稽核齊備、三語 31 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.accessreport.test.js`（新 1 檔 3 條） | 報表自訂表單與 JS 接線、備份表單與匯出／匯入接線、雙語 30 鍵齊備 | Web HTML／app.js／i18n |
+
+### 267.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,949 → **1,959**（+10）；`HeliVMS.Api.Tests`：516 → **520**（+4）；`HeliVMS.App.Tests`：1,233 → **1,237**（+4）；其餘專案未動。.NET 總計 7,164 → **7,178**。vitest 47 檔 589 → **48 檔 592**（+3）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessConfigBackupRepository.Import` 的 `if (dryRun)` 短路 → Storage `匯出再匯入可完整還原且乾跑不寫入` 紅（2 條）
+  2. `AccessDailyReport.Build` 的分組忽略 `utcOffset` → Storage `每日日期檔依本地日期分檔且檔名為accessYYYYMMDD` 紅
+  3. API 備份匯入回應的 `ImportedRows` 改成 0 → Api `備份匯出含版本與資料表且乾跑不寫入實際匯入整批取代` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：實機封包與控制器端查詢；本節皆為本機 DB／檔案輸出。
