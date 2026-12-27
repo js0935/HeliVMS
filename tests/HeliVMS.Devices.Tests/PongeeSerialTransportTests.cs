@@ -36,6 +36,15 @@ public class PongeeSerialTransportTests
 
         public int EmptyReadsLeft { get; private set; }
 
+        /// <summary>每次 Read 開始前呼叫（用來在讀取途中取消權杖）。</summary>
+        public Action? OnRead { get; set; }
+
+        /// <summary>Read 要丟的例外（模擬對端重設／埠被關）。</summary>
+        public Exception? ReadError { get; set; }
+
+        /// <summary>Dispose 要丟的例外（模擬關埠失敗）。</summary>
+        public bool DisposeThrows { get; set; }
+
         public void Enqueue(string text) => _chunks.Enqueue(Encoding.ASCII.GetBytes(text));
 
         public void EnqueueRaw(byte[] bytes) => _chunks.Enqueue(bytes);
@@ -56,6 +65,12 @@ public class PongeeSerialTransportTests
 
         public int Read(byte[] buffer, int offset, int count)
         {
+            OnRead?.Invoke();
+            if (ReadError is not null)
+            {
+                throw ReadError;
+            }
+
             if (EmptyReadsLeft > 0)
             {
                 EmptyReadsLeft--;
@@ -92,6 +107,10 @@ public class PongeeSerialTransportTests
         {
             IsOpen = false;
             DisposeCount++;
+            if (DisposeThrows)
+            {
+                throw new IOException("關埠失敗（測試）。");
+            }
         }
     }
 
@@ -224,6 +243,8 @@ public class PongeeSerialTransportTests
         Assert.Throws<ArgumentException>(() => new PongeeSerialTransport(new PongeeSerialSettings("COM3", InterfaceMode: "rs999"), () => new FakeSerialPort()));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PongeeSerialTransport(new PongeeSerialSettings("COM3", StationAddress: 100), () => new FakeSerialPort()));
         Assert.Throws<ArgumentException>(() => new PongeeSerialTransport(new PongeeSerialSettings("COM3", Parity: "X"), () => new FakeSerialPort()));
+        Assert.Throws<ArgumentException>(() => new PongeeSerialTransport(new PongeeSerialSettings("COM3", DataBits: 6), () => new FakeSerialPort()));
+        Assert.Throws<ArgumentException>(() => new PongeeSerialTransport(new PongeeSerialSettings("COM3", StopBits: 3), () => new FakeSerialPort()));
     }
 
     [Fact]
@@ -245,5 +266,80 @@ public class PongeeSerialTransportTests
         await transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.FromSeconds(1));
 
         Assert.Equal(1, port.DiscardCount);
+    }
+
+    [Fact]
+    public async Task 逾時必須大於零()
+    {
+        var port = new FakeSerialPort();
+        using var transport = new PongeeSerialTransport(Settings(), () => port);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.Zero));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.FromMilliseconds(-1)));
+        Assert.Equal(0, port.OpenCount);
+    }
+
+    [Fact]
+    public void 重複釋放不會出錯()
+    {
+        var port = new FakeSerialPort();
+        var transport = new PongeeSerialTransport(Settings(), () => port);
+
+        transport.Dispose();
+        transport.Dispose();
+
+        // 從未開過埠，所以一次 Dispose 也不會發生。
+        Assert.Equal(0, port.DisposeCount);
+    }
+
+    [Fact]
+    public async Task 埠讀取丟例外時會關埠並把例外往外拋()
+    {
+        var port = new FakeSerialPort { ReadError = new IOException("對端重設（測試）。") };
+        using var transport = new PongeeSerialTransport(Settings(), () => port);
+
+        var ex = await Assert.ThrowsAsync<IOException>(
+            () => transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.FromSeconds(1)));
+        Assert.Contains("對端重設", ex.Message);
+        Assert.Equal(1, port.DisposeCount);
+
+        // 例外之後埠被關掉，下一輪重開且照常收得到。
+        port.ReadError = null;
+        port.Enqueue("T\u000600\r\n");
+        var response = await transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.FromSeconds(1));
+        Assert.Equal("T\u000600", response);
+        Assert.Equal(2, port.OpenCount);
+    }
+
+    [Fact]
+    public async Task 讀取途中取消會關埠並拋取消例外()
+    {
+        using var cts = new CancellationTokenSource();
+        var port = new FakeSerialPort { OnRead = () => cts.Cancel() };
+        using var transport = new PongeeSerialTransport(Settings(), () => port);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.FromSeconds(5), cts.Token));
+
+        Assert.Equal(1, port.DisposeCount);
+    }
+
+    [Fact]
+    public async Task 關埠時丟例外不會擋住下一輪重開()
+    {
+        var port = new FakeSerialPort { DisposeThrows = true };
+        using var transport = new PongeeSerialTransport(Settings(), () => port);
+
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.FromMilliseconds(50)));
+        Assert.Equal(1, port.DisposeCount);
+
+        port.DisposeThrows = false;
+        port.Enqueue("T\u000600\r\n");
+        var response = await transport.ExchangeAsync("<06>DO01"u8.ToArray(), TimeSpan.FromSeconds(1));
+        Assert.Equal("T\u000600", response);
+        Assert.Equal(2, port.OpenCount);
     }
 }

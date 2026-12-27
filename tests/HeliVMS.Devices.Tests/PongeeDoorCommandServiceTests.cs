@@ -222,4 +222,59 @@ public class PongeeDoorCommandServiceTests
         Assert.Equal(PongeeDoorOpenOutcome.Rejected, result.Outcome);
         Assert.Empty(opened);
     }
+
+    [Fact]
+    public async Task 門位址超出範圍時不送封包並回門不存在()
+    {
+        var transport = new StubTransport("T\u000612", null);
+        var service = new PongeeDoorCommandService(
+            id => id == 7 ? new PongeeDoorTarget(7, "前門", true, 3, 100, 30) : null,
+            id => id == 3 ? Device() : null,
+            (_, _) => transport);
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.DoorNotFound, result.Outcome);
+        Assert.Contains("位址 100", result.Message);
+        Assert.Equal(30, result.OpenSeconds);
+        Assert.Empty(transport.Requests);
+    }
+
+    [Fact]
+    public async Task 找不到所屬控制器時不送封包並回裝置不存在()
+    {
+        var transport = new StubTransport("T\u000612", null);
+        var service = new PongeeDoorCommandService(
+            id => id == 7 ? Door() : null,
+            _ => null,
+            (_, _) => transport);
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.DeviceNotFound, result.Outcome);
+        Assert.Contains("找不到門「前門」所屬的控制器", result.Message);
+        Assert.Empty(transport.Requests);
+    }
+
+    [Fact]
+    public async Task 控制器回應空白內容時回拒絕()
+    {
+        var (service, _) = Build(string.Empty);
+
+        var result = await service.OpenDoorAsync(7);
+
+        Assert.Equal(PongeeDoorOpenOutcome.Rejected, result.Outcome);
+        Assert.Contains("沒有回應內容", result.Message);
+    }
+
+    [Fact]
+    public async Task 已取消的權杖會把取消例外往外拋()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var (service, _) = Build(error: new OperationCanceledException());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => service.OpenDoorAsync(7, cts.Token));
+    }
 }
