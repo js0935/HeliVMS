@@ -15,6 +15,61 @@
 
 ---
 
+## 門禁（Pongee）第二波 — 最高優先（2026-12-27）
+
+> 來源：`D:\SDK\Pongee\ACCESS_CONTROL.md`（§9.1／§9.2／§9.3／§11／§16／§17 與 `tools/*`）。
+> 使用者指定：**目前以開發門禁系統為最高優先**。
+> 排序原則：先資料層＋API＋UI（可測試、可突變驗證），後下發。**凡標「需實機封包」者在封包確認前只能存與顯示，不得下發。**
+
+### A. 刷卡機／控制器參數（`Door` 表欄位，`frmCtrProperty`）
+
+| # | 工單 | 內容 | 來源 | 狀態 |
+|---|---|---|---|---|
+| A1 | 控制器屬性（資料層＋API＋UI） | 33 個欄位：`DoorOpenSec`（碼）、`RepeatCardTime`(0–99)、`Safety`、`TrialError`(0–99)、`Watch`／監視時間、`Polling`（卡機／電腦比對）、`Support24G`、防碰撞卡片數(≤80)、`OpCard`（僅讀卡／讀卡加密碼／讀卡或個人密碼／純按密碼）、`Password` 個人模式、防脅迫（個人／門密碼）、`8700` 滿筆數不自動清除、`ErrorSave`、`cardtZ`、自動報時、`chkSavePushButton`、`ShowName`、`MultiController`(RS-422)、`ConnectMode`（即時／離線）、`UploadTimeOut`／`RevTimeOut`、`CardDigits`、`ReaderType`（14 機型）、`Channel`／`IPphone`／`IPAddress`、卡號格式、`frmAdvanced` 六項（鍵盤鎖定／自訂訊息／反折返清除／N 小時自動清除／LCD 顯示員工代號／報時） | §9.1、§9.3、§11.2、§16 | **資料層／API／UI 已完成（§238）**；下發需實機封包 |
+| A2 | `DoorOpenSec` 語意對齊 | SDK：`00`＝關閉、`01–98`＝半秒為單位、`99`＝持續；HeliVMS 是 1–600 秒。要一層明確換算（含「持續」＝不自動關門）與判定對齊 | §9 欄位語意表 | 可施工（換算與顯示已在 §238 做一半：`OpenSecondsFromCode`） |
+| A3 | 機型版本查詢 | `ReaderType` 14 種機型字串（3750／3760／6730／6750／2750／PG2750／PR3762／6750V／1074／370-377／3790／PP6750VX／PP56／3760v）＋`CmdVersion` 版本回應（`Mid(resp, …)`） | §11.2、§18 | 機型清單已入 §238；版本查詢需實機封包 |
+| A4 | `frmAdvanced` 六項獨立表單 | 鍵盤鎖定、自訂訊息、反折返清除、N 小時後自動清除、LCD 顯示員工代號、報時（`Advanced` 欄位拆解） | §9.2 `frmAdvanced`、§9.3 | 欄位已入 §238（存與顯示）；拆成獨立表單可施工 |
+| A5 | 一進一出（`AnT`／`MultiController`）語意綁定 | 文件只到「對應這組欄位」，尚未綁定單一欄位；需釐清單門／多門與 RS-422 的關係 | §9 註 | 待決策（行為定義） |
+| A6 | 位址與連線欄位 | `Address`／`Channel`／`IPphone`／`IPAddress` 與 `MultiController`（RS-422 多卡機，PCP832-X） | §9.1 `Frame1`、§11.1 `0x689980` | 欄位已入 §238；位址對應表待決策 |
+
+### B. 其他門禁功能
+
+| # | 工單 | 內容 | 來源 | 備註 |
+|---|---|---|---|---|
+| B1 | 門密碼 | `DoorKey` `Pincode1..8`（第 8 碼由啟動 ALTER 追加）、`UploadPin`／`ClearPin`、`frmDoorPin`（全部清除／儲存並上傳） | §1、§9.2、§17 | 資料層＋UI 可先做 |
+| B2 | 電梯／樓層 | `Elevator`(ID/Name/Access/UploadCode)、`RelayDefine`（96 筆樓層名）、`Door.EID`、`frmElevatorName/Set/Upload/Crrl`、`VM` 命令 | §1、§9.2、§9.3 | 需實機封包（`VM`） |
+| B3 | 定時切換讀卡模式 | `SwitchCard`（`ttime`／`CardMode`／`Weekday`）、`frmSwitchCard` | §1、§9.3 | 純資料＋排程可施工 |
+| B4 | 自動班別 | `AutoClass`（`frmAutoClass`：勤務代碼、起迄、週一～日） | §9.2、§11.1 `0x684970` | 純資料可施工 |
+| B5 | 告警時區 | `AlarmTZ`（`TZno`／`tzData1`／`tzdata2`／`Duration`）＋`FrmAlarmTimer` | §1、§9.2、§11.2 `0x6990e0` | 資料＋UI 可施工 |
+| B6 | 個人門禁對應 | `Person`(ID/DoorNo/Mode)、`DelPAM`、`EncodeSelect`／`EncodeAll`／`EncodeTG`（都先 `delete from upload_temp`）、`upload_temp` | §1、§9.3、§17 | 資料層可施工；Encode 下發需封包 |
+| B7 | 區段卡號 | `BlockID`／`SetBlockCardNo`（Lang 1346–1348／1356 起訖卡號、區段增刪） | §11.1、§11.3、§17 | 資料＋UI 可施工 |
+| B8 | 查詢卡機可通行卡 | `frmInquireReader`：`TGSetting` × `Employee`（選卡機＋時間區） | §9.2、§9.3 | 純查詢可施工 |
+| B9 | `DoorInquire` 查詢 | `frmView` 分派 14 命令之一（vtable `0x304`） | §17 | 需實機封包 |
+| B10 | 控制器管理動作 | `Setup`／`Time`／`cardtz`／`FreeAccesstz`／`FreeAccessTZbyReader`／`SetHoliday`／`SetHolidayAll`／`OpenDoorAll`／`OpenReader`／`ReSetBatch`／`ReSetRealTime`／`DelRecord`／`DelPAM`／`Recall` | §11.1、§17 | 全部需實機封包 |
+| B11 | 通訊設定 | COM 埠／RS-232／RS-422／撥號（`frmConnect`、`Communication.dll` 的 `Address`／`Inteface`／`LenID`／polling-direct） | §3、§9.2 | 部分可施工（設定儲存）；撥號需硬體 |
+| B12 | 機型版本查詢（介面） | `CmdVersion` 按鈕與回應解析（`0x54c1a4`） | §9.1、§3.2 | 需實機封包 |
+| B13 | 資料庫維護 | `frmDatabase`：清除進出記錄、壓縮、匯出／匯入、保留期限（`frmSaveAs`／`frmSetReport`） | §9.2 | 純資料可施工 |
+
+### C. 協定命令（**全部需實機封包確認**）
+
+| # | 命令 | 函式 | 對應工單 | 備註 |
+|---|---|---|---|---|
+| C1 | `HM`（Chr(7)） | `SetHoliday` `0x110020d0` | B10（假日下發） | 封包順序待確認 |
+| C2 | `PM`（Chr(8)／0x12） | `PmCommand`／`PmCommandOver` | B6（個人門禁對應） | 兩支命令差異待確認 |
+| C3 | `WS`（Chr(7)） | `clock` `0x110030d0` | B10（校時） | 已有 `<05>DOaa` 經驗但參數待確認 |
+| C4 | `WP`（Chr(7)） | `BroadCast` `0x11003480` | B10（廣播） | — |
+| C5 | `YS`（Chr(7)） | `DateAdjust` `0x11003830` | B10（日期調整） | — |
+| C6 | `FE`（Chr(9)） | `DutyCode`／`FunctionCode`（`F4=3200/3300/3301/3801/3803/88aa/990x`） | B4（班別）／B10（Setup） | 功能碼對應表待確認 |
+| C7 | `BC`（Chr(7)） | `BufferCounter` `0x11004240` | B10（佇列計數） | — |
+| C8 | `PI`（Chr(9)） | `Inquiry` `0x11004570` | B9（DoorInquire） | — |
+| C9 | `ZM`（0x12） | `TimeZone` `0x11004870` | B10（時區下發） | — |
+| C10 | `ZI`（Chr(9)） | `InquiryTimeZone` `0x11004d90` | B10（時區查詢） | — |
+| C11 | `VM`（0x13） | `Floor` `0x110050c0` | B2（樓層／電梯） | — |
+
+> 已確認不需要封包的部分（可直接施工）：A1／A2／A3（機型清單）／A4／B1／B3／B4／B5／B6（資料層）／B7／B8／B11（設定）／B13。
+
+---
+
 ## 0. 結論
 
 - **可施工 9 項全部完成**（2026-12-15）：第 1 批 1-1～1-5；第 2 批 2-1（`IPlaybackSource`，2-1a～2-1e）、2-2（Windows 服務錄影切換入口）、2-3（智慧牆多螢幕拼接）、2-4（多路同步倒轉，A2 決策 A）。只剩 2-6（GPU 管線，需有 GPU 的機器）與 2-5（遠端回放快取，等 0-1 量測）。
@@ -201,6 +256,7 @@
 - **2026-12-27 覆蓋率第十九輪：NEMO 伺服器生命週期與探測請求判斷（§235）**：`NemoServerTests` +3（重複 Start 例外、未啟動 Stop 無事、連線未送位元組就關閉記日誌）＋新檔 `QctekHttpProbeTests` 8 條（裝置資訊路徑不分大小寫算探測、Basic 根路徑才算探測、非 GET 與一般路徑不算）。覆蓋率：`QctekHttpResponder` 89.6%→99.0%、`NemoServer` 87.0%→90.2%、Qctek 組件 89.3%→89.6%（分支 83.6%→84.3%）。Qctek.Tests 499→510；.NET 6,630→6,641（已知紅仍 1）；vitest 543。五項突變各 1 條紅（已還原）。
 - **2026-12-27 覆蓋率第二十輪：PTZ 連線迴圈的三條結束路徑（§236）**：`QctekPtzTests` +3（沒有 PTZ 控制器時記日誌並結束、客戶端送 DisConnect 記日誌且不進裝置、讀取拋例外時記下並結束連線不往上冒）。覆蓋率：`QctekPtzSession` 86.7%→96.0%、Qctek 組件 89.6%→89.8%（分支 84.3%→84.7%）。Qctek.Tests 510→513；.NET 6,641→6,644（已知紅仍 1）；vitest 543。三項突變各 1 條紅（已還原）。
 - **2026-12-27 星期遮罩呈現（§237）**：新增共用純函式 `HeliVMS.Shared/WeekdayMask.cs`（`Days`／`Text`／`TextZh`、`WeekdayBitOrder`），API 的 `AccessSegmentBody`／`ScheduleBody` 尾端加計算屬性 `Days`（0＝週日…6＝週六）與 `DaysText`（範圍壓縮：週日～週四（5 天）、週一、週三、週五（3 天）、每天、未選）；Web 兩張表改顯示 `daysText`、數字只留 tooltip，加預設鈕（門禁 31/96/127/0、錄影 62/65/127/0，自訂＝清空）；桌面 `SettingsWindow`（門禁）與 `SchedulingWindow`（錄影）同一套文字＋預設鈕＋ToolTip 顯示數字；三語 I18n 補 10 鍵。**重點陷阱**：兩模組位元順序相反（門禁 ISO bit0＝週一；錄影 bit0＝週日），62 只對錄影是工作日、96 只對門禁是週末、錄影的週末是 65。測試：Shared +10、App +4、Api 2 條擴充、vitest +3（33 檔 546）；.NET 6,644→6,658。五項突變各 3／2／1／1／1 條紅（已還原）。不改 DB、不改判定邏輯。
+- **2026-12-27 門禁（Pongee）第二波開工：讀卡機／控制器參數（§238）**：`docs/REMAINING-WORK.md` 新增「門禁（Pongee）第二波 — 最高優先」工單（A 控制器參數 A1–A6／B 其他功能 B1–B13／C 協定命令 C1–C11，全部標來源與是否需實機封包）；A1 完成資料層＋API＋UI（只存與顯示，不下發）：新表 `access_door_params`（schema v73→v74，36 欄）、`AccessReaderParams`（含 `OpenSecondsFromCode` 與範圍驗證）＋`AccessReaderParamsRepository`、`GET／PATCH /api/access/doors/{id}/params`（含稽核）、Web `#access-reader-params-form`、桌面 `SettingsWindow` 讀卡機參數卡片、三語與兩語 i18n。測試：Storage +16（含 schema v74 同步）、Api +1、App +3、vitest +3（34 檔 549）；.NET 6,658→6,678。
 - **2026-12-26 §106–§109 後全量回歸（不需硬體）**：`python scripts/test-each.py`（Release）＋`npx vitest run`——`Alarms.Tests` 508、`Api.Tests` 396、`App.Tests` 1100（1099 過＋`SolutionCoverageTests` 1 條因本機未追蹤 `Tools/` 紅）、`Devices.Tests` 340、`Licensing.Tests` 69、`Media.Tests` 200、`Qctek.Tests` 434、`Recording.Tests` 529（528 過＋1 條因本機 `HELIVMS_FFMPEG` 指完整路徑紅，清空後 529/529）、`Rtc.Tests` 169、`Shared.Tests` 759、`Storage.Tests` 1623；合計 6,127 條，除兩條已知本機環境因素外全綠；vitest 417/417（12 檔）。
 - **程式面可自主施工清單已清空（2026-12-23；2026-12-26 門禁 §81–§93 後仍成立）**：§45～§62 與門禁 §81–§93 完成後，`docs/REMAINING-WORK.md` 已無「可施工」項目；剩餘全為現場驗證（D-1～D-13 等）、硬體（GPU 管線）、量測（遠端回放快取、QCC A1／A4）與外部依賴（行動端／雲端／GPS／真機模型／廠牌專有 API）。§55 以全部測試專案回歸（本機排除 `SolutionCoverageTests` 與需 `HELIVMS_FFMPEG` 的錄影測試，CI 全量）釘住這個狀態。
 - 沒有任何一項是「現有功能壞掉」。現場已知的三台故障相機不在本 repo；QCC 端的預覽解析器已於 §75／§9.20 定位在外部模組（`QC_IPCAM_Aver.dll`），不是 `QC_Live.exe` 的 `nvr_live.cpp`／`remote_channel.cpp`。

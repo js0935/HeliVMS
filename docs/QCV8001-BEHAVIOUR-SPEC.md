@@ -7686,3 +7686,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `HeliVMS.Shared.Tests`：779 → **789**（+10）；`HeliVMS.App.Tests`：1,185 → **1,189**（+4）；`HeliVMS.Api.Tests`：438（既有 2 條擴充斷言，全綠）；`HeliVMS.Storage.Tests` I18n 9 條全綠。.NET 總計 6,644 → **6,658**（已知紅仍 1 條＝`SolutionCoverageTests`）。
 - vitest：32 檔 543 → **33 檔 546**（+3）。
 - 建置：`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+
+## 238. 門禁（Pongee）第二波開工：讀卡機／控制器參數（資料層＋API＋UI）（2026-12-27）
+
+### 238.1 事實與範圍
+
+- 使用者指定「目前以開發門禁系統為最高優先」，並要求把 `D:\SDK\Pongee\ACCESS_CONTROL.md` 尚未實作的門禁功能寫成工單（已寫入 `docs/REMAINING-WORK.md`「門禁（Pongee）第二波 — 最高優先」A／B／C 三組），同時立刻開工 A 組第 1 項。
+- A1＝Pongee `Door` 表的控制器屬性（`frmCtrProperty`，§9.1／§9.3／§11.2／§16）：`DoorOpenSec`、`RepeatCardTime`、`Safety`、`TrialError`、`Watch`、`Polling`、`Support24G`、防碰撞卡片數、`OpCard`、`Password` 個人模式、防脅迫、`8700`、`ErrorSave`、`cardtZ`、自動報時、`chkSavePushButton`、`ShowName`、`MultiController`、`ConnectMode`、`UploadTimeOut`／`RevTimeOut`、`CardDigits`、`ReaderType`、`Channel`／`IPphone`／`IPAddress`、卡號格式、`frmAdvanced` 六項。
+- **本節只做「存 DB 與顯示」**：`UploadReaderParameter` 的欄位順序尚未由實機封包確認，所以這些值**不下發**、也**不參與門禁判定**（判定仍用 `access_doors` 既有欄位）。
+
+### 238.2 設計
+
+- **DB（SqliteStore v73 → v74）**：新表 `access_door_params`（`door_id` 主鍵、`REFERENCES access_doors(id) ON DELETE CASCADE`、36 個欄位），建表在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）。
+- **Storage**：`AccessReaderParams`（record，含 `OpenSecondsFromCode`：0→0、1–98→半秒、99→null＝持續；`OpenModes`／`ConnectModes`／`ReaderTypes` 清單；`Validate()` 檢查 0–99／0–80／1–16／0–255／0–60000 等範圍與列舉）＋`AccessReaderParamsRepository`（`Get`：門不存在回 `null`、沒存過回預設值不寫入；`Save`：整列 upsert，先驗證）。
+- **API**：`GET /api/access/doors/{id}/params`（404 若門不存在，回 `AccessReaderParamsBody` 含換算後的 `openSeconds`）與 `PATCH /api/access/doors/{id}/params`（`AccessReaderParamsPatch`：只改有給的欄位、字串給空字串＝清除；驗證失敗 400；成功寫稽核 `access.door.params`）。`AccessReaderParamsRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁面板新增 `#access-reader-params-form`（門清單沿用既有選取的那扇門；35 個控制項＋`#reader-params-msg`），`loadReaderParams()`／`saveReaderParams()` 走上述兩支 API，選門時自動載入；狀態列顯示開門秒數換算（關閉／N 秒／持續）。i18n 兩語新增 53 鍵（`readerParams.*`）。
+- **桌面**：`SettingsWindow` 門禁時段頁新增「讀卡機參數」卡片（`AccessReaderDoorCombo`＋`AccessReaderParamsSaveButton`＋35 個控制項＋狀態列），`ReloadAccessReaderParams()`／`LoadAccessReaderParams()`／`OnAccessReaderParamsSaveClicked()`；三語 `I18n` 新增 43 鍵（`Settings.ReaderParams*`、`Settings.ReaderParam.*`）。
+
+### 238.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 沒存過回預設值（不寫入資料列）、門不存在回 `null`、整列存讀一致、再存是 upsert 不是多一列 | `AccessReaderParamsRepositoryTests`（Storage，15 條） |
+| 範圍與列舉驗證：開門秒數碼 0–99、重複卡號 0–99、防碰撞 ≤80、卡號位碼 1–16、`OpCard`／`ConnectMode`／`ReaderType` 只收已知值 | 同上（`[Theory]`） |
+| `OpenSecondsFromCode`：0→0、1→0.5、10→5、98→49、99→null（持續） | 同上 |
+| Schema 版本為 74 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v73→v74） |
+| API：GET 回預設、PATCH 只改有給的欄位、越界 400、門不存在 404、寫稽核 `access.door.params` | `ApiTests.Access_DoorReaderParams_GetAndPatch` |
+| Web 表單控制項齊備（含四種開門方式）、走 GET／PATCH、選門自動載入、不下發 | `app.readerparams.test.js`（3 條） |
+| 桌面表單控制項齊備、存檔走 `AccessReaderParamsRepository.Save`、驗證失敗顯示在狀態列、不呼叫下發、三語鍵齊 | `ReaderParamsContractTests`（App，3 條） |
+
+### 238.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,735 → **1,751**（+16）；`HeliVMS.Api.Tests`：438 → **439**（+1；`RecordingCapacityApiTests` 一條在本機全量跑時偶發紅、單獨跑綠，屬既有磁碟容量相依，非本節造成）；`HeliVMS.App.Tests`：1,189 → **1,192**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,658 → **6,678**。
+- vitest：33 檔 546 → **34 檔 549**（+3）。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
