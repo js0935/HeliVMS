@@ -2183,6 +2183,19 @@
                 <TextBlock x:Name="AccessTitle" Text="" Style="{StaticResource Set.PageTitle}" Margin="0,0,0,6"/>
                 <TextBlock x:Name="AccessDesc" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,10" TextWrapping="Wrap"/>
 
+                <Border Style="{StaticResource Set.Card}" Margin="0,0,0,10">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="AccessOverviewTitle" Text="" Style="{StaticResource Set.CardTitle}" VerticalAlignment="Center"/>
+                            <Button x:Name="AccessOverviewRefreshButton" AutomationProperties.AutomationId="AccessOverviewRefreshButton"
+                                    Content="" Click="OnAccessOverviewRefreshClicked" Width="110" Padding="0,6" Margin="10,0,0,0"
+                                    Style="{StaticResource Set.SecondaryButton}"/>
+                        </StackPanel>
+                        <TextBlock x:Name="AccessOverviewText" AutomationProperties.AutomationId="AccessOverviewText" Text=""
+                                   Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                     <Button x:Name="AccessSubDeviceButton" AutomationProperties.AutomationId="AccessSubDeviceButton"
                             Content="" Tag="0" Click="OnAccessSubPageClicked" Width="110" Padding="0,6"

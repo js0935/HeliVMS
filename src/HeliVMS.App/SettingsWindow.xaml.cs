@@ -677,6 +677,8 @@ public partial class SettingsWindow : Window
         AccessColAttCardDenied.Header = Localizer.T("Settings.AccessColAttDenied");
         AccessColAttTotalSpan.Header = Localizer.T("Settings.AccessColAttTotalSpan");
         AccessColAttDays.Header = Localizer.T("Settings.AccessColAttDays");
+        AccessOverviewTitle.Text = Localizer.T("Settings.AccessOverviewTitle");
+        AccessOverviewRefreshButton.Content = Localizer.T("Settings.AccessRefresh");
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2874,6 +2876,7 @@ public partial class SettingsWindow : Window
 
     private void ReloadAccessPage()
     {
+        ReloadAccessOverview();
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
             .Select(d => new AccessDeviceRow(
@@ -2988,6 +2991,37 @@ public partial class SettingsWindow : Window
         {
             AccessStatusText.Text = ex.Message;
         }
+    }
+
+    /// <summary>
+    /// 門禁總覽（§194）：與 Web §178 共用 <see cref="AccessOverviewBuilder"/>，唯讀；重新整理鈕重算。
+    /// </summary>
+    private void ReloadAccessOverview()
+    {
+        try
+        {
+            var o = AccessOverviewBuilder.Build(_store, DateTime.UtcNow);
+            var lines = new[]
+            {
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOverviewDevices"), o.DevicesOnline, o.Devices),
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOverviewDoors"), o.DoorsOnline, o.Doors),
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOverviewInterlocks"), o.ActiveInterlocks),
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOverviewEmergency"), o.ActiveEmergencyReleases),
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOverviewAutoOpen"), o.AutoOpenActive),
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOverviewCards"), o.Cards, o.CardsExpiringSoon, o.CardsExpired),
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOverviewToday"), o.GrantedToday, o.DeniedToday),
+            };
+            AccessOverviewText.Text = string.Join(Environment.NewLine, lines);
+        }
+        catch (Exception ex)
+        {
+            AccessOverviewText.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessOverviewRefreshClicked(object sender, RoutedEventArgs e)
+    {
+        ReloadAccessOverview();
     }
 
     private void ReloadAccessInterlockPage()
