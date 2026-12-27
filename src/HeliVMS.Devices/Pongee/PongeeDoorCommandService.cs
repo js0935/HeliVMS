@@ -14,8 +14,25 @@ public sealed record PongeeDoorTarget(
     int Address,
     int OpenSeconds = 5);
 
-/// <summary>開門命令要用的控制器端點（§85）。</summary>
-public sealed record PongeeDeviceEndpoint(long Id, string Name, bool Enabled, string Host, int Port, int TimeoutMs);
+/// <summary>
+/// 開門命令要用的控制器端點（§85；§239 追加序列埠參數）。
+/// <c>Transport</c>＝<c>tcp</c> 時用 <c>Host</c>／<c>Port</c>；<c>serial</c> 時用 <c>SerialPort</c> 與後面的序列參數。
+/// </summary>
+public sealed record PongeeDeviceEndpoint(
+    long Id,
+    string Name,
+    bool Enabled,
+    string Host,
+    int Port,
+    int TimeoutMs,
+    string Transport = "tcp",
+    string? SerialPort = null,
+    int BaudRate = 4800,
+    int DataBits = 8,
+    string Parity = "N",
+    int StopBits = 1,
+    string InterfaceMode = "rs232",
+    int StationAddress = 0);
 
 /// <summary>互鎖阻擋（§160）：同組的門仍開著時，開門前就被擋下（不送封包）。</summary>
 public sealed record PongeeInterlockBlock(long BlockingDoorId, string BlockingDoorName, int RemainingSeconds);
@@ -57,6 +74,7 @@ public sealed class PongeeDoorCommandService
     private readonly Func<long, PongeeDoorTarget?> _findDoor;
     private readonly Func<long, PongeeDeviceEndpoint?> _findDevice;
     private readonly Func<string, int, IPongeeTransport> _transportFactory;
+    private readonly Func<PongeeDeviceEndpoint, IPongeeTransport> _deviceTransportFactory;
     private readonly Func<long, PongeeInterlockBlock?>? _interlockCheck;
     private readonly Action<long, DateTime, int>? _onOpened;
     private readonly Func<DateTime> _clock;
@@ -67,17 +85,23 @@ public sealed class PongeeDoorCommandService
     /// <param name="interlockCheck">互鎖檢查（§160）：回阻擋資訊就拒絕開門、不送封包；null＝不檢查。</param>
     /// <param name="onOpened">開門成功（控制器回 <c>T&lt;06&gt;00</c>）後記錄開門狀態（doorId、時刻、開門秒數）。</param>
     /// <param name="clock">目前 UTC 時間（測試可注入）。</param>
+    /// <param name="deviceTransportFactory">
+    /// 依完整端點建立傳輸（§239）：序列埠控制器要靠它才拿得到埠名與序列參數；
+    /// null 時退回 <paramref name="transportFactory"/>（TCP，行為與舊版相同）。
+    /// </param>
     public PongeeDoorCommandService(
         Func<long, PongeeDoorTarget?> findDoor,
         Func<long, PongeeDeviceEndpoint?> findDevice,
         Func<string, int, IPongeeTransport> transportFactory,
         Func<long, PongeeInterlockBlock?>? interlockCheck = null,
         Action<long, DateTime, int>? onOpened = null,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        Func<PongeeDeviceEndpoint, IPongeeTransport>? deviceTransportFactory = null)
     {
         _findDoor = findDoor;
         _findDevice = findDevice;
         _transportFactory = transportFactory;
+        _deviceTransportFactory = deviceTransportFactory ?? (e => transportFactory(e.Host, e.Port));
         _interlockCheck = interlockCheck;
         _onOpened = onOpened;
         _clock = clock ?? (static () => DateTime.UtcNow);
@@ -124,7 +148,7 @@ public sealed class PongeeDoorCommandService
         }
 
         var timeout = TimeSpan.FromMilliseconds(Math.Max(1, device.TimeoutMs));
-        using var transport = _transportFactory(device.Host, device.Port);
+        using var transport = _deviceTransportFactory(device);
         try
         {
             var line = await transport

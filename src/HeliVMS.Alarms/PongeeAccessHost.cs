@@ -23,16 +23,19 @@ public sealed class PongeeAccessHost : IDisposable
     private readonly AlarmEventRepository _alarmEvents;
     private readonly Action<AlarmEventRecord>? _notify;
     private readonly Func<string, int, IPongeeTransport> _transportFactory;
+    private readonly Func<PongeeSerialSettings, IPongeeTransport> _serialTransportFactory;
     private readonly IPongeeRecordParser? _recordParser;
     private readonly Dictionary<long, PongeeDoorMonitor> _monitors = [];
     private readonly object _gate = new();
     private bool _disposed;
 
+    // serialTransportFactory（§239）：序列埠控制器的傳輸工廠；null 時用真的 PongeeSerialTransport（Win32 COM 埠）。
     public PongeeAccessHost(
         SqliteStore store,
         Func<string, int, IPongeeTransport>? transportFactory = null,
         IPongeeRecordParser? recordParser = null,
-        NotificationService? notifications = null)
+        NotificationService? notifications = null,
+        Func<PongeeSerialSettings, IPongeeTransport>? serialTransportFactory = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
@@ -46,6 +49,7 @@ public sealed class PongeeAccessHost : IDisposable
         _alarmEvents = new AlarmEventRepository(store);
         _notify = notifications is null ? null : notifications.Enqueue;
         _transportFactory = transportFactory ?? ((host, port) => new PongeeTcpTransport(host, port));
+        _serialTransportFactory = serialTransportFactory ?? (static settings => new PongeeSerialTransport(settings));
     }
 
     /// <summary>輪詢日誌（接到既有的 IO 動作日誌即可）。</summary>
@@ -94,7 +98,7 @@ public sealed class PongeeAccessHost : IDisposable
                 var monitor = new PongeeDoorMonitor(
                     device,
                     doors,
-                    _transportFactory(device.Host, device.Port),
+                    CreateTransport(device),
                     _events,
                     parser: _recordParser,
                     log: Log,
@@ -109,6 +113,37 @@ public sealed class PongeeAccessHost : IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// 依控制器的傳輸方式建立傳輸（§239）：<c>serial</c> 走序列埠（RS-232／RS-422／RS-485），
+    /// 其餘（預設 <c>tcp</c>）沿用原本的 TCP 工廠——既有行為不變。
+    /// </summary>
+    private IPongeeTransport CreateTransport(AccessDevice device)
+        => string.Equals(device.Transport, AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+            ? _serialTransportFactory(SerialSettingsOf(device))
+            : _transportFactory(device.Host, device.Port);
+
+    private IPongeeTransport CreateTransportFromEndpoint(PongeeDeviceEndpoint endpoint)
+        => string.Equals(endpoint.Transport, AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+            ? _serialTransportFactory(new PongeeSerialSettings(
+                endpoint.SerialPort ?? endpoint.Host,
+                endpoint.BaudRate,
+                endpoint.DataBits,
+                endpoint.Parity,
+                endpoint.StopBits,
+                endpoint.InterfaceMode,
+                endpoint.StationAddress))
+            : _transportFactory(endpoint.Host, endpoint.Port);
+
+    private static PongeeSerialSettings SerialSettingsOf(AccessDevice device)
+        => new(
+            device.SerialPort ?? device.Host,
+            device.BaudRate,
+            device.DataBits,
+            device.Parity,
+            device.StopBits,
+            device.InterfaceMode,
+            device.StationAddress);
 
     /// <summary>取得某台控制器的監看器（診斷／測試用）；沒有建立時回 null。</summary>
     public PongeeDoorMonitor? GetMonitor(long deviceId)
@@ -144,9 +179,24 @@ public sealed class PongeeAccessHost : IDisposable
                 var device = _devices.Get(id);
                 return device is null
                     ? null
-                    : new PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
+                    : new PongeeDeviceEndpoint(
+                        device.Id,
+                        device.Name,
+                        device.Enabled,
+                        device.Host,
+                        device.Port,
+                        device.TimeoutMs,
+                        device.Transport,
+                        device.SerialPort,
+                        device.BaudRate,
+                        device.DataBits,
+                        device.Parity,
+                        device.StopBits,
+                        device.InterfaceMode,
+                        device.StationAddress);
             },
             _transportFactory,
+            deviceTransportFactory: CreateTransportFromEndpoint,
             // §160：多門互鎖（開門／DO 橋接都走這裡）——同組其他門仍開著就拒絕，不送封包。
             interlockCheck: id =>
             {
@@ -185,9 +235,24 @@ public sealed class PongeeAccessHost : IDisposable
                 var device = _devices.Get(id);
                 return device is null
                     ? null
-                    : new PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
+                    : new PongeeDeviceEndpoint(
+                        device.Id,
+                        device.Name,
+                        device.Enabled,
+                        device.Host,
+                        device.Port,
+                        device.TimeoutMs,
+                        device.Transport,
+                        device.SerialPort,
+                        device.BaudRate,
+                        device.DataBits,
+                        device.Parity,
+                        device.StopBits,
+                        device.InterfaceMode,
+                        device.StationAddress);
             },
-            _transportFactory);
+            _transportFactory,
+            deviceTransportFactory: CreateTransportFromEndpoint);
         return service.OpenDoorAsync(doorId, cancellationToken);
     }
 
