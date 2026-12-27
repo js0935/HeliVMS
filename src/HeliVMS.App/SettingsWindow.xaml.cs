@@ -303,6 +303,7 @@ public partial class SettingsWindow : Window
         _accessAlarmTimezones = new AccessAlarmTimezoneRepository(store);
         _accessPersonDoors = new AccessPersonDoorRepository(store);
         _accessBlockCards = new AccessBlockCardRepository(store);
+        _accessReaderInquiry = new AccessReaderInquiryRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -837,6 +838,19 @@ public partial class SettingsWindow : Window
         AccessColBlockCardEnd.Header = Localizer.T("Settings.BlockCardEnd");
         AccessColBlockCardCount.Header = Localizer.T("Settings.BlockCardCount");
         AccessColBlockCardEnabled.Header = Localizer.T("Settings.SwitchCardEnabled");
+        AccessReaderInquiryHeading.Text = Localizer.T("Settings.InquiryHeading");
+        AccessReaderInquiryHint.Text = Localizer.T("Settings.InquiryHint");
+        AccessReaderInquiryDeviceLabel.Text = Localizer.T("Settings.InquiryDevice");
+        AccessReaderInquiryTimeGroupLabel.Text = Localizer.T("Settings.InquiryTimeGroup");
+        AccessReaderInquiryCardLabel.Text = Localizer.T("Settings.InquiryCardNo");
+        AccessReaderInquiryQueryButton.Content = Localizer.T("Settings.InquiryQuery");
+        AccessColInquiryCardNo.Header = Localizer.T("Settings.InquiryCardNo");
+        AccessColInquiryName.Header = Localizer.T("Settings.EmployeeName");
+        AccessColInquiryEmpId.Header = Localizer.T("Settings.EmployeeEmpId");
+        AccessColInquiryDepartment.Header = Localizer.T("Settings.EmployeeDepartment");
+        AccessColInquiryMode.Header = Localizer.T("Settings.PersonDoorMode");
+        AccessColInquiryDoor.Header = Localizer.T("Settings.InquiryDoor");
+        AccessColInquiryDevice.Header = Localizer.T("Settings.InquiryDevice");
         foreach (var item in AccessSwitchCardModeCombo.Items)
         {
             if (item is ComboBoxItem { Tag: string tag } comboItem)
@@ -2974,6 +2988,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessBlockCardRow(long Id, string StartCard, string EndCard, string CardCount, string Enabled);
 
+    private sealed record AccessReaderInquiryRowModel(string CardNo, string EmployeeName, string EmpId, string Department, string Mode, string Door, string Device);
+
     private sealed record AccessEmployeeRow(long Id, string CardNo, string EmpId, string Name, string Department, string IssueDate, string EnableDate, string DisableDate, string TimeGroup, string PhotoPath, string EsdMode);
 
     private sealed record AccessChoice(long Id, string Label);
@@ -2992,6 +3008,7 @@ public partial class SettingsWindow : Window
     private readonly AccessAlarmTimezoneRepository _accessAlarmTimezones;
     private readonly AccessPersonDoorRepository _accessPersonDoors;
     private readonly AccessBlockCardRepository _accessBlockCards;
+    private readonly AccessReaderInquiryRepository _accessReaderInquiry;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -3279,12 +3296,59 @@ public partial class SettingsWindow : Window
         }
     }
 
+
+    /// <summary>查詢卡機可通行卡（§246）：填控制器與時間區群組下拉（唯讀查詢，不下發）。</summary>
+    private void ReloadAccessReaderInquirySelects()
+    {
+        var deviceTag = (AccessReaderInquiryDeviceCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        AccessReaderInquiryDeviceCombo.Items.Clear();
+        AccessReaderInquiryDeviceCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.InquiryAll"), Tag = "0" });
+        foreach (var d in _accessDevices.List())
+        {
+            AccessReaderInquiryDeviceCombo.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        SelectComboTag(AccessReaderInquiryDeviceCombo, deviceTag ?? "0");
+
+        var groupTag = (AccessReaderInquiryTimeGroupCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        AccessReaderInquiryTimeGroupCombo.Items.Clear();
+        AccessReaderInquiryTimeGroupCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.InquiryAll"), Tag = "0" });
+        foreach (var g in _accessTime.ListGroups())
+        {
+            AccessReaderInquiryTimeGroupCombo.Items.Add(new ComboBoxItem { Content = g.Name, Tag = g.Id.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        SelectComboTag(AccessReaderInquiryTimeGroupCombo, groupTag ?? "0");
+    }
+
+    /// <summary>查詢卡機可通行卡（§246）：依控制器＋時間區群組＋卡號前綴查詢並列出結果。</summary>
+    private void OnAccessReaderInquiryQueryClicked(object sender, RoutedEventArgs e)
+    {
+        long? deviceId = long.TryParse(ComboTag(AccessReaderInquiryDeviceCombo), out var dev) && dev > 0 ? dev : null;
+        long? timeGroupId = long.TryParse(ComboTag(AccessReaderInquiryTimeGroupCombo), out var tg) && tg > 0 ? tg : null;
+        var result = _accessReaderInquiry.Search(deviceId, timeGroupId, AccessReaderInquiryCardBox.Text, 200);
+        AccessReaderInquiryList.ItemsSource = result.Rows
+            .Select(r => new AccessReaderInquiryRowModel(
+                r.CardNo,
+                r.EmployeeName ?? "—",
+                r.EmpId ?? "—",
+                r.DepartmentName ?? "—",
+                r.Mode,
+                $"{r.DoorName} (#{r.DoorAddress})",
+                r.DeviceName))
+            .ToList();
+        AccessReaderInquiryStatus.Text = result.Truncated
+            ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.InquiryTruncated"), result.Rows.Count)
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.InquiryLoaded"), result.Rows.Count);
+    }
+
     private void ReloadAccessPage()
     {
         ReloadAccessOverview();
         ReloadAccessEmployees();
         ReloadAccessPersonDoors();
         ReloadAccessBlockCards();
+        ReloadAccessReaderInquirySelects();
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
             .Select(d => new AccessDeviceRow(
