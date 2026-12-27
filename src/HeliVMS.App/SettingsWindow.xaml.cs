@@ -169,6 +169,7 @@ public partial class SettingsWindow : Window
     private readonly AccessDoorLinkRepository _accessLinks;
     private readonly AccessHeartbeatRepository _accessHeartbeats;
     private readonly AccessInterlockRepository _accessInterlock;
+    private readonly AccessEmergencyRepository _accessEmergency;
     private bool _suppressAccessParser;
 
     /// <summary>
@@ -296,6 +297,7 @@ public partial class SettingsWindow : Window
         _accessLinks = new AccessDoorLinkRepository(store);
         _accessHeartbeats = new AccessHeartbeatRepository(store);
         _accessInterlock = new AccessInterlockRepository(store);
+        _accessEmergency = new AccessEmergencyRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -617,6 +619,16 @@ public partial class SettingsWindow : Window
         AccessInterlockDoorLabel.Text = Localizer.T("Settings.AccessInterlockDoorLabel");
         AccessAddInterlockDoorButton.Content = Localizer.T("Settings.AccessAddInterlockDoor");
         AccessRemoveInterlockDoorButton.Content = Localizer.T("Settings.AccessRemoveInterlockDoor");
+        AccessColInterlockState.Header = Localizer.T("Settings.AccessColInterlockState");
+        AccessRefreshInterlockButton.Content = Localizer.T("Settings.AccessRefresh");
+        AccessDoorAntiPassbackLabel.Text = Localizer.T("Settings.AccessDoorAntiPassbackLabel");
+        AccessDoorRepeatCardLabel.Text = Localizer.T("Settings.AccessDoorRepeatCardLabel");
+        AccessDoorAntiPassbackCombo.Items.Clear();
+        AccessDoorAntiPassbackCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessDoorAntiPassbackOff") });
+        AccessDoorAntiPassbackCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessDoorAntiPassbackSingle") });
+        AccessDoorAntiPassbackCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessDoorAntiPassbackMulti") });
+        AccessDoorAntiPassbackCombo.SelectedIndex = 0;
+        AccessTestReasonLabel.Text = Localizer.T("Settings.AccessTestReasonLabel");
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2732,7 +2744,7 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessLinkRow(long Id, string Source, string Target, string Mode);
 
-    private sealed record AccessInterlockRow(long Id, string Name, string Members);
+    private sealed record AccessInterlockRow(long Id, string Name, string Members, string State);
 
     /// <summary>
     /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
@@ -2922,13 +2934,45 @@ public partial class SettingsWindow : Window
         AccessInterlockDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
 
         var byId = doors.ToDictionary(d => d.Id, d => d.Label);
+        var now = DateTime.UtcNow;
         AccessInterlockList.ItemsSource = groups
-            .Select(g => new AccessInterlockRow(
-                g.Id,
-                g.Name,
-                string.Join(", ", _accessInterlock.ListDoorIds(g.Id)
-                    .Select(id => byId.TryGetValue(id, out var label) ? label : $"#{id}"))))
+            .Select(g =>
+            {
+                var members = _accessInterlock.ListDoorIds(g.Id);
+                var state = InterlockStateText(members, now);
+                return new AccessInterlockRow(
+                    g.Id,
+                    g.Name,
+                    string.Join(", ", members.Select(id => byId.TryGetValue(id, out var label) ? label : $"#{id}")),
+                    state);
+            })
             .ToList();
+        AccessEmergencyStatusText.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.AccessEmergencyStatus"),
+            _accessEmergency.ListActive().Count);
+    }
+
+    /// <summary>互鎖門組狀態（§189）：成員門有任一道仍在開門時間內 → 顯示「開啟中（剩餘 N 秒）」；否則「—」。</summary>
+    private string InterlockStateText(IReadOnlyList<long> doorIds, DateTime utcNow)
+    {
+        var remaining = 0;
+        foreach (var doorId in doorIds)
+        {
+            if (_accessInterlock.GetOpening(doorId) is { } opening && opening.IsOpenAt(utcNow))
+            {
+                remaining = Math.Max(remaining, (int)Math.Ceiling((opening.ReleaseUtc - utcNow).TotalSeconds));
+            }
+        }
+
+        return remaining > 0
+            ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessInterlockActive"), remaining)
+            : "—";
+    }
+
+    private void OnAccessRefreshInterlockClicked(object sender, RoutedEventArgs e)
+    {
+        ReloadAccessInterlockPage();
     }
 
     private void OnAccessAddInterlockClicked(object sender, RoutedEventArgs e)
@@ -3562,6 +3606,13 @@ public partial class SettingsWindow : Window
         AccessDoorTimeGroupCombo.SelectedValue = door.TimeGroupId is { } groupId ? groupId : 0L;
         AccessDoorCameraCombo.SelectedValue = door.CameraChannelId is { } cameraId ? (long)cameraId : 0L;
         AccessDoorAutoOpenCombo.SelectedValue = door.AutoOpenGroupId is { } autoGroupId ? autoGroupId : 0L;
+        AccessDoorAntiPassbackCombo.SelectedIndex = door.AntiPassbackMode switch
+        {
+            "single" => 1,
+            "multi" => 2,
+            _ => 0,
+        };
+        AccessDoorRepeatCardBox.Text = door.RepeatCardSeconds.ToString(CultureInfo.InvariantCulture);
     }
 
     private void OnAccessApplyDoorSettingsClicked(object sender, RoutedEventArgs e)
@@ -3587,6 +3638,20 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!int.TryParse(AccessDoorRepeatCardBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var repeatCardSeconds)
+            || repeatCardSeconds < 0
+            || repeatCardSeconds > 600)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        var antiPassbackMode = AccessDoorAntiPassbackCombo.SelectedIndex switch
+        {
+            1 => "single",
+            2 => "multi",
+            _ => "off",
+        };
         var timeGroupId = AccessDoorTimeGroupCombo.SelectedValue is long groupId && groupId > 0 ? groupId : (long?)null;
         var cameraChannelId = AccessDoorCameraCombo.SelectedValue is long cameraValue && cameraValue > 0 ? (int?)cameraValue : null;
         var autoOpenGroupId = AccessDoorAutoOpenCombo.SelectedValue is long autoValue && autoValue > 0 ? autoValue : 0L;
@@ -3606,13 +3671,15 @@ public partial class SettingsWindow : Window
                 openSeconds,
                 cameraChannelId,
                 autoOpenGroupId: autoOpenGroupId);
+            // 一進一出／重複讀卡（§189）：走獨立的 SetAntiPassback，既有 Update 呼叫形狀不變（契約測試釘住）。
+            _accessDoors.SetAntiPassback(door.Id, antiPassbackMode, repeatCardSeconds);
             _accessAudit.Record(
                 null,
                 "access.door.settings",
                 AuditCategories.Access,
                 "access_door",
                 door.Id,
-                $"open={openSeconds} compare={AccessDoorCompareCardCheck.IsChecked == true}/{AccessDoorCompareTimezoneCheck.IsChecked == true}/{AccessDoorCompareValidityCheck.IsChecked == true} tg={timeGroupId} camera={cameraChannelId} autoOpen={autoOpenGroupId}");
+                $"open={openSeconds} compare={AccessDoorCompareCardCheck.IsChecked == true}/{AccessDoorCompareTimezoneCheck.IsChecked == true}/{AccessDoorCompareValidityCheck.IsChecked == true} tg={timeGroupId} camera={cameraChannelId} autoOpen={autoOpenGroupId} ap={antiPassbackMode} repeat={repeatCardSeconds}");
             AccessStatusText.Text = Localizer.T("Settings.AccessDoorSaved");
             ReloadAccessPage();
             AccessHost?.RefreshAndStart();
@@ -3693,6 +3760,14 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // 開門原因（§189，對齊 §181 API）：選填、上限 200 字元，寫進 access.door.open 稽核明細。
+        var reason = AccessTestReasonBox.Text.Trim();
+        if (reason.Length > 200)
+        {
+            AccessStatusText.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
         AccessStatusText.Text = Localizer.T("Settings.AccessTestBusy");
         var service = new HeliVMS.Devices.Pongee.PongeeDoorCommandService(
             id =>
@@ -3713,6 +3788,10 @@ public partial class SettingsWindow : Window
         try
         {
             var result = await service.OpenDoorAsync(doorId);
+            var detail = reason.Length > 0
+                ? $"{result.Outcome}: {result.Message}；原因：{reason}"
+                : $"{result.Outcome}: {result.Message}";
+            _accessAudit.Record(null, "access.door.open", AuditCategories.Access, "access_door", doorId, detail);
             // §148：開門成功時附上「將於 N 秒後復歸」（門的開門時間）。
             AccessStatusText.Text = result.Opened
                 ? $"{result.Outcome}: {result.Message}{string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOpenReverts"), result.OpenSeconds)}"
