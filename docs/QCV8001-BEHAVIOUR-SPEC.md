@@ -8307,22 +8307,24 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 量測時 11 個專案全數通過（Alarms 577、Api 487、App 1,226、Devices 427、Licensing 82、Media 208、Qctek 513、Recording 594、Rtc 173、Shared 789、Storage 1,938）。
 - 範圍：11 個被測試專案參考的組件。`HeliVMS.App`（WPF）、`HeliVMS.Agent`、`HeliVMS.Web`（JS）不在 coverlet 範圍（由契約測試與 vitest 守門），與 §153 同。
 
-### 254.2 合併結果（11 專案，2026-12-27）
+### 254.2 合併結果（11 專案，2026-12-27；§255 後更新）
 
 | 組件 | line 覆蓋 | branch 覆蓋 | §153 基線（line／branch） |
 |---|---|---|---|
-| HeliVMS.Recording | 3,476/4,276（81.3%） | 1,592/1,992（79.9%） | 77.4%／75.9% |
+| HeliVMS.Recording | 3,653/4,278（85.4%） | 1,653/1,996（82.8%） | 77.4%／75.9% |
 | HeliVMS.Devices | 2,852/3,201（89.1%） | 1,433/1,738（82.5%） | 90.2%／82.1% |
 | HeliVMS.Alarms | 4,675/5,242（89.2%） | 2,204/2,658（82.9%） | 90.1%／84.9% |
 | HeliVMS.Media | 966/1,077（89.7%） | 392/466（84.1%） | 88.5%／83.3% |
 | HeliVMS.Qctek | 3,220/3,589（89.7%） | 1,897/2,241（84.6%） | 87.9%／82.0% |
 | HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） | 70.4%／50.0% |
 | HeliVMS.Rtc | 962/1,058（90.9%） | 405/486（83.3%） | 90.4%／82.7% |
-| HeliVMS.Shared | 3,194/3,446（92.7%） | 2,280/2,610（87.4%） | 91.4%／86.4% |
-| HeliVMS.WebApi | 6,013/6,464（93.0%） | 1,632/2,054（79.5%） | 89.9%／77.2% |
+| HeliVMS.Shared | 3,213/3,479（92.4%） | 2,290/2,630（87.1%） | 91.4%／86.4% |
+| HeliVMS.WebApi | 6,047/6,470（93.5%） | 1,642/2,058（79.8%） | 89.9%／77.2% |
 | HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） | 89.1%／83.9% |
-| HeliVMS.Storage | 29,381/30,197（97.3%） | 6,159/7,146（86.2%） | 96.7%／84.4% |
-| **合計** | **55,226/59,070（93.5%）** | **18,179/21,601（84.2%）** | 92.2%／82.7% |
+| HeliVMS.Storage | 29,420/30,197（97.4%） | 6,173/7,146（86.4%） | 96.7%／84.4% |
+| **合計** | **55,495/59,111（93.9%）** | **18,274/21,629（84.5%）** | 92.2%／82.7% |
+
+> §255 之後的數字：Recording／Shared／WebApi／Storage 四個組件用 §255 的新報告與其餘 7 個組件的 §254 報告重新合併（其餘 7 個組件未動）；逐檔前後對照與剩餘缺口見 §255.3。
 
 - 總行數從 51,324 增至 59,070（+7,746，門禁第二波 A/B/C 資料層＋序列埠＋封包建構器＋維護動作）；合併行覆蓋 92.2% → **93.5%**、分支 82.7% → **84.2%**。
 - 各組件線覆蓋多數持平或上升（Core 70.4→90.7、Licensing 89.1→94.4、WebApi 89.9→93.0、Recording 77.4→81.3、Qctek 87.9→89.7、Shared 91.4→92.7、Storage 96.7→97.3）；**HeliVMS.Devices 90.2→89.1%、Alarms 90.1→89.2%** 是分母變大（`Win32SerialPort` 83 行需真 COM 埠、`OnnxRuntimeCpuEngine` 103 行需 ONNX 執行環境）造成的稀釋，不是退步。
@@ -8347,3 +8349,55 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - 覆蓋率量測的 11 個專案全數通過（與 §252 全量回歸的數字一致：Alarms 577、Api 487、App 1,226、Devices 427、Licensing 82、Media 208、Qctek 513、Recording 594、Rtc 173、Shared 789、Storage 1,938）。
 - 無程式碼變更（本節只有量測與文件）；建置未動。
+
+
+## 255. 覆蓋率補強：§254.3 最低清單（不需硬體）（2026-12-27）
+
+### 255.1 事實與做法
+
+- 依 §254.3 的清單挑不需硬體的檔案，全部用「注入替身或真檔案系統的錯誤路徑」補測試、不依賴真硬體／真 ffmpeg：
+  1. `HeliVMS.WebApi/SegmentReconcileService.cs`（24%）：背景服務寫死延後 5 分鐘、每小時一輪，測試跑不到任何一輪。**加尾端可選參數** `initialDelay`／`interval`（DI 不傳＝沿用正式值），測試縮短等待。
+  2. `HeliVMS.Storage/DiskHealthReader.cs`（4%）：WMI 成功路徑需實機與管理員權限，維持不打；補 **fail-open 契約**測試（任何情況不丟例外、每個固定磁碟區一筆、欄位可為 null）與 `VolumeDiskHealth.Level` 換算。
+  3. `HeliVMS.Shared/OrphanProcessCleanup.cs`（13%）：把清掃迴圈抽出 **`KillOrphansFromSnapshot(entries, currentPid, wantedNames, kill)`** 與 `NormalizeNames`（純邏輯可注入），`KillOrphans` 改成先快照再委派——Toolhelp 快照與真的 `Process.Kill` 仍只走正式路徑。
+  4. `HeliVMS.Recording/RedactionService.cs`（19%）／`DewarpService.cs`（20%）：原本直接 `Process.Start`，改用既有的 **`IProcessFactory`** 縫（尾端可選參數，null＝`DefaultProcessFactory`），測試用假行程驗成功／失敗／取消。
+- 都是尾端可選參數或新方法，既有建構子呼叫與契約不變。
+
+### 255.2 補的測試（+21：Shared +5、Api +4、Storage +2、Recording +10）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Shared.Tests/OrphanProcessCleanupTests.cs`（5 → 10） | 名稱正規化會去掉目錄與副檔名且不分大小寫、快照清掃只砍名稱相符且該砍的孤兒（自己的子行程／父已死／父 PID 0／路徑前綴；父還活著的與自己與非目標不砍）、終止某個行程失敗時不影響其他行程計數、空快照或空名稱清單回零且不呼叫終止動作、空參數丟 `ArgumentNullException` | `NormalizeNames`、`KillOrphansFromSnapshot` 的名稱比對、`ShouldKill` 套用、例外吞掉與 null 守衛 |
+| `tests/HeliVMS.Api.Tests/SegmentReconcileServiceTests.cs`（新 4 條） | 延遲期間取消時直接結束且不跑任何一輪、跑一輪會對帳標 missing 並記警告後停止、三個協調器丟例外時各自記警告且服務不停擺（砍 `segments` 表觸發三條 catch）、沒有要對帳的段時不記警告仍照常停止 | 服務生命週期（延遲取消、一輪、停止日誌）、`AnyMarked` 分支、三條 catch 分支；用暫存 SQLite，不跑 ffmpeg |
+| `tests/HeliVMS.Storage.Tests/DiskHealthReaderTests.cs`（新 2 條） | Wmi 來源對每個磁碟區都回一筆且不丟例外、磁碟區健康等級依 SMART 取樣換算 | `WmiDiskHealthSource.Read` 的 fail-open 契約與 `VolumeDiskHealth.Level` |
+| `tests/HeliVMS.Recording.Tests/RedactionAndDewarpProcessTests.cs`（新 10 條） | 遮蔽／矯正：成功會啟動 ffmpeg 並回傳大小與 SHA-256（含進度 50／85／100 與參數 `-filter_complex`／`-vf`）、不產生雜湊時不回 SHA-256、ffmpeg 失敗時訊息帶 exit 與 stderr、已取消時砍掉行程並丟取消例外、部分缺檔時略過並回報進度後照常成功 | 兩支服務的行程成功／失敗／取消／略過四條路徑與回傳值；假行程可控制退出時間與 exit code，不跑真 ffmpeg |
+
+### 255.3 覆蓋率更新（逐檔，前＝§254 合併報告）
+
+| 檔案 | 行覆蓋（後） | 前 | 剩餘缺口 |
+|---|---|---|---|
+| `RedactionService.cs` | **113/115（98.3%）**、分支 39/40 | 22/114（19%） | 2 行是取消砍行程與 finally 刪暫存目錄的 `catch { }` 防禦 |
+| `SegmentReconcileService.cs` | **45/51（88.2%）**、分支 10/12 | 11/45（24%） | 6 行是「段長修正 Repaired > 0」「失敗原因回填 Backfilled > 0」的資訊日誌（需真的 ffprobe／特別造的稽核列） |
+| `DewarpService.cs` | **109/139（78.4%）**、分支 35/40 | 27/138（20%） | 30 行是 `RenderPreview`（static，真 ffmpeg 抽格）與兩個 `catch { }` 防禦 |
+| `DiskHealthReader.cs` | **44/96（45.8%）**、分支 14/56 | 4/96（4%） | 52 行是 WMI 成功路徑（`FindPhysicalDisk`／`OwnsPartition`／`ReadSmart`），需實機與管理員權限 |
+| `OrphanProcessCleanup.cs` | **25/59（42.4%）**、分支 18/32 | 6/46（13%） | 34 行是 Toolhelp 快照與真的 `Process.Kill`（`KillOrphans` 本體），需真的行程 |
+
+組件（與其餘 7 個組件的 §254 報告重新合併）：
+
+| 組件 | line（後） | 前 | branch（後） | 前 |
+|---|---|---|---|---|
+| HeliVMS.WebApi | 6,047/6,470（93.5%） | 6,013/6,464（93.0%） | 1,642/2,058（79.8%） | 1,632/2,054（79.5%） |
+| HeliVMS.Recording | 3,653/4,278（85.4%） | 3,476/4,276（81.3%） | 1,653/1,996（82.8%） | 1,592/1,992（79.9%） |
+| HeliVMS.Shared | 3,213/3,479（92.4%） | 3,194/3,446（92.7%） | 2,290/2,630（87.1%） | 2,280/2,610（87.4%） |
+| HeliVMS.Storage | 29,420/30,197（97.4%） | 29,381/30,197（97.3%） | 6,173/7,146（86.4%） | 6,159/7,146（86.2%） |
+| **11 專案合計** | **55,495/59,111（93.9%）** | 55,226/59,070（93.5%） | **18,274/21,629（84.5%）** | 18,179/21,601（84.2%） |
+
+`HeliVMS.Shared` 的百分比略降是分母變大（`OrphanProcessCleanup` 從 46 行增為 59 行：抽出 `KillOrphansFromSnapshot`／`NormalizeNames`），實際命中 +19 行。
+
+### 255.4 驗證
+
+- `HeliVMS.Shared.Tests`：789 → **794**（+5）；`HeliVMS.Api.Tests`：487 → **491**（+4）；`HeliVMS.Storage.Tests`：1,938 → **1,940**（+2）；`HeliVMS.Recording.Tests`：594 → **604**（+10）；`HeliVMS.App.Tests` 1,226（不變）。.NET 總計 7,014 → **7,035**（全綠、0 已知紅）。vitest 維持 45 檔 582。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `OrphanProcessCleanup.KillOrphansFromSnapshot` 的 `ShouldKill` 判斷短路 → `快照清掃只砍名稱相符且該砍的孤兒` 紅
+  2. `SegmentReconcileService` 的 `if (report.AnyMarked)` 短路 → `跑一輪會對帳標missing並記警告後停止` 紅
+  3. `RedactionService` 的 `if (exitCode != 0)` 短路 → `遮蔽ffmpeg失敗時訊息帶exit與stderr` 紅
+- 建置：`HeliVMS.Shared`、`HeliVMS.WebApi`、`HeliVMS.Recording`、`HeliVMS.Storage` 皆 0 警告 0 錯誤。
