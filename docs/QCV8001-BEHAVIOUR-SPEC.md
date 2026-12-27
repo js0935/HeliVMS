@@ -7631,3 +7631,58 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   1. 沒有 PTZ 控制器不寫日誌 → 1 條紅
   2. 斷線命令的日誌改字 → 1 條紅
   3. 連線例外改往上拋 → 1 條紅
+
+## 237. 星期遮罩呈現（days_mask → 人話，2026-12-27）
+
+### 237.1 事實（含一個必須講清楚的陷阱）
+
+- `days_mask` 是 7 個位元的星期遮罩，但**兩個模組的位元順序相反**：
+  - **門禁時段**（`access_timezone_segments`／`AccessSegmentBody`／`AccessTimeWindow`）：**bit0＝週一 … bit6＝週日**（ISO 8601，`AccessDecision` 以 `((int)DayOfWeek + 6) % 7` 取當天）。
+  - **錄影排程**（`recording_schedule`／`ScheduleBody`／`RecordingScheduleRecord`）：**bit0＝週日 … bit6＝週六**（`DayOfWeek` 順序，`1 << (int)DayOfWeek`）。
+- 因此同一個數字在兩邊意思不同：**31** 在門禁是「週一～週五」、在錄影排程是「週日～週四」；**62** 在錄影排程是「週一～週五」、在門禁是「週二～週六」；連**週末**都不同：門禁（ISO）是 **96**（bit5 週六＋bit6 週日），錄影排程是 **65**（bit0 週日＋bit6 週六）；只有 **127**（每天）兩邊相同。
+- 原本的畫面：Web 的門禁時段表自己拼 `day0…day6`（「一 二 三」）、錄影排程拼「日, 一, 二…」沒有範圍壓縮；桌面設定中心的門禁時段清單直接把數字印出來（`w.DaysMask.ToString()` → 「31」），操作員得自己換算。
+- 本次**不改 DB、不改判定邏輯**，只把遮罩唸成人話，並把「哪個數字屬於哪個模組」寫死在程式與 UI 標籤上。
+
+### 237.2 設計
+
+- **共用純函式** `src/HeliVMS.Shared/WeekdayMask.cs`：
+  - `WeekdayBitOrder { SundayFirst, MondayFirstIso }`；常數 `Everyday=127`、`WeekendMondayFirstIso=96`、`WeekendSundayFirst=65`、`WorkdaysSundayFirst=62`、`WorkdaysMondayFirst=31`。
+  - `Days(mask, order)` → 一律 **0＝週日 … 6＝週六**（與 `DayOfWeek` 同序）的已選星期陣列；`Has(mask, day, order)`。
+  - `Text(mask, order, dayNames, everyday, none, rangeSep, listSep, countFormat)`：連續 3 天以上壓成「起～迄」、其餘以分隔字並列、最後附天數；全選回「每天」、全未選回「未選」。`TextZh(...)` 是中文版（`週日…週六`、`～`、`、`、`（{0} 天）`）。
+- **API（唯讀計算屬性，不進 DB）**：
+  - `AccessSegmentBody.Days`／`DaysText` 以 `MondayFirstIso` 計算；`ScheduleBody.Days`／`DaysText` 以 `SundayFirst` 計算。
+  - 兩者都是 get-only 計算屬性，請求端送來的 `daysMask` 解析不受影響，回應多了 `days` 與 `daysText` 兩個欄位。
+- **Web**：
+  - 兩張表（`#schedules`、`#access-segments`）的星期欄改顯示 API 的 `daysText`，原始數字只放 `title`（`days_mask={mask}`）。
+  - 刪掉本地拼字串的 `scheduleDaysText`／`accessDayLabels`（同一件事只留一份來源）。
+  - 預設鈕：門禁 `31／96／127／0`（工作日／週末／每天／自訂）、錄影排程 `62／65／127／0`；「自訂」＝全部清空。i18n 兩語新增 8 鍵（`days.presets`、`days.presetWorkdays31`、`days.presetWorkdays62`、`days.presetWeekend96`、`days.presetWeekend65`、`days.presetEveryday127`、`days.presetCustom`、`days.maskTip`）。
+- **桌面設定中心**：
+  - `SettingsWindow` 門禁時段列改顯示 `WeekdayMask.Text(...)`（`MondayFirstIso`，字串取自 `Localizer` 以維持三語），數字移到列的 `ToolTip`（`days_mask={0}`）；新增四顆預設鈕（`Tag=31/96/127/0`）。
+  - `SchedulingWindow` 的 `FormatDays` 改走同一套壓縮規則（`SundayFirst`），新增四顆預設鈕（`Tag=62/65/127/0`）。
+  - 三語 `I18n` 新增 10 鍵：`Schedule.DayPrefix／DayRangeSep／DayListSep／DayCount`、`Settings.AccessSegmentWorkdays／Weekend／Everyday／Custom／DaysTip`、`Settings.ScheduleWeekend65`。
+
+### 237.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 兩種位元順序各自唸對：31（門禁＝週一～週五、錄影＝週日～週四）、62（錄影＝週一～週五、門禁＝週二～週六）、96（門禁＝週末、錄影＝週五、週六）、65（錄影＝週末）、127＝每天、0＝未選 | `WeekdayMaskTests`（Shared，10 條） |
+| 連續 3 天以上才壓成範圍、兩天並列、混合範圍與單日 | 同上 |
+| 語系字串由呼叫端注入（英文 `Mon–Fri (5 days)`） | 同上 |
+| API 回應帶 `days`（0＝週日…6＝週六）與 `daysText`，且門禁用 ISO、錄影用週日開頭 | `ApiTests`：`Access_TimeGroups_Timezones_Holidays_Crud`（`days:[1,2,3,4,5]`／`週一～週五（5 天）`）、`RecordingSchedules_CrudAndValidation`（`Days=[1..5]`／`週一～週五（5 天）`） |
+| Web 兩張表顯示 `daysText`、數字只在 tooltip；本地拼字串已移除 | `app.weekdaymask.test.js`（3 條）＋ `app.schedules.test.js` 更新 |
+| Web 預設鈕用各自模組的數字（門禁 31/96/127/0；錄影 62/65/127/0）且不可互換 | 同上 |
+| 桌面門禁清單顯示文字、數字只在 ToolTip；兩邊預設鈕的 `Tag` 正確 | `WeekdayMaskPresentationContractTests`（App，4 條） |
+| 三語 `I18n` 補齊 10 鍵 | 同上 |
+
+突變驗證（皆已還原）：
+1. `WeekdayMask.BitOf` 的 ISO 分支退化成週日開頭 → Shared 3 條紅
+2. 範圍門檻 `run >= 3` 改成 `>= 2` → Shared 2 條紅
+3. `AccessSegmentBody.DaysText` 用錯順序（改成 SundayFirst）→ API 1 條紅
+4. Web 錄影排程週末鈕 `65` 改成 `96` → vitest 1 條紅
+5. 桌面門禁預設鈕 `Tag=31` 改成 `62` → App 1 條紅
+
+### 237.4 驗證
+
+- `HeliVMS.Shared.Tests`：779 → **789**（+10）；`HeliVMS.App.Tests`：1,185 → **1,189**（+4）；`HeliVMS.Api.Tests`：438（既有 2 條擴充斷言，全綠）；`HeliVMS.Storage.Tests` I18n 9 條全綠。.NET 總計 6,644 → **6,658**（已知紅仍 1 條＝`SolutionCoverageTests`）。
+- vitest：32 檔 543 → **33 檔 546**（+3）。
+- 建置：`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
