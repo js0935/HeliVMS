@@ -7399,3 +7399,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   1. 輸入探測回 0 被當成有效長度（改成 1）→ 1 條紅
   2. 輸入探測的 catch 改往上拋 → 1 條紅
   3. 單參數建構子改拋例外 → 1 條紅
+
+## 231. 覆蓋率第十五輪：QCTek Annex-B 存取單元分組的邊界（2026-12-27）
+
+### 231.1 事實
+
+- `HeliVMS.Recording` 剩下的缺口都要真實 ffmpeg 執行段；不需硬體且下一個最低的是 `HeliVMS.Qctek`（88.2%）。其中 `QctekH264AccessUnits.cs`（87.5%）是**純位元組解析**（Annex-B → AU 分組），不需實機也不需網路。
+- 缺口集中在四種「串流邊界」：沒有 start code 的前導／殘留、相鄰 start code 之間的空 NAL、SEI 前綴、資料分割 B／C。
+
+### 231.2 補的測試（+5，`HeliVMS.Qctek.Tests` 471 → 476）
+
+**`QctekH264AccessUnitTests.cs` 追加（5 條）**
+| 測試 | 保證 |
+|---|---|
+| 沒有 start code 的前導位元組留著等下一包而更早的垃圾丟掉 | 純垃圾包不產生 AU；之後正常串流照常分組（第一個 start code 之前的無主資料丟棄） |
+| 沒有 start code 的殘留超過上限就丟棄 | 灌 1 MB+1 的無 start code 位元組不拋例外，之後的 AU 仍正確（上限防呆不污染正常封包） |
+| 相鄰 start code 之間的空 NAL 被忽略 | `00 00 01 00 00 01` 不會組出空片段，兩個 AU 都正確 |
+| SEI 前綴會跟著下一個 AU 走 | SEI 不自成 AU，而是接在後面的 IDR AU 的 video 前面（否則會多出一格沒有畫面的時戳） |
+| 資料分割 B 與 C 併進目前的 AU | type 3／4 不帶 slice header，不能判 AU 邊界，只能併進目前 AU |
+
+### 231.3 覆蓋率更新（QCTek）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `QctekH264AccessUnits.cs` | **98.1%**（102/104） | 87.5%（91/104） |
+| **HeliVMS.Qctek**（組件） | **88.6%**（3,181/3,589） | 88.2%（3,165/3,589） |
+| HeliVMS.Qctek 分支 | **82.6%**（1,851/2,241） | 82.1%（1,839/2,241） |
+
+（QCTek 以補測後那一次 run 單獨合併；`QctekH264AccessUnits` 剩 2 行是 `_currentVideo is null` 與 `StripStartCode` 無 start code 的防禦分支。）
+
+### 231.4 驗證
+
+- `HeliVMS.Qctek.Tests`：471 → **476**（全綠）；.NET 總計 6,602 → **6,607**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（三項皆已還原，還原後 13/13 綠）：
+  1. 空 NAL 不忽略 → 1 條紅（空 span 取 `content[0]` 直接炸）
+  2. SEI 前綴不接進下一個 AU → 1 條紅
+  3. 資料分割 B／C 不併進 AU → 1 條紅
+  （另記：`MaxCarryLength` 上限是記憶體防呆，從公開 API 觀察不到差異，因此未以突變釘住。）
