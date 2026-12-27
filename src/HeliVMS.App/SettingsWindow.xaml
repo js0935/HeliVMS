@@ -2532,6 +2532,83 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+
+                <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="AccessReaderParamsHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="AccessReaderParamsHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <ComboBox x:Name="AccessReaderDoorCombo" AutomationProperties.AutomationId="AccessReaderDoorCombo" Width="200" Margin="0,0,8,0" SelectionChanged="OnAccessReaderDoorChanged"/>
+                            <Button x:Name="AccessReaderParamsSaveButton" AutomationProperties.AutomationId="AccessReaderParamsSaveButton" Content="" Click="OnAccessReaderParamsSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <TextBlock x:Name="AccessReaderParamsStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamOpenSecCodeLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamOpenSecCodeBox" AutomationProperties.AutomationId="AccessReaderParamOpenSecCodeBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamRepeatCardTimeLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamRepeatCardTimeBox" AutomationProperties.AutomationId="AccessReaderParamRepeatCardTimeBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamTrialErrorLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamTrialErrorBox" AutomationProperties.AutomationId="AccessReaderParamTrialErrorBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamAntiCollisionLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamAntiCollisionBox" AutomationProperties.AutomationId="AccessReaderParamAntiCollisionBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamWatchSecondsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamWatchSecondsBox" AutomationProperties.AutomationId="AccessReaderParamWatchSecondsBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamCardDigitsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamCardDigitsBox" AutomationProperties.AutomationId="AccessReaderParamCardDigitsBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamChannelLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamChannelBox" AutomationProperties.AutomationId="AccessReaderParamChannelBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamUploadTimeoutMsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamUploadTimeoutMsBox" AutomationProperties.AutomationId="AccessReaderParamUploadTimeoutMsBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamRevTimeoutMsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamRevTimeoutMsBox" AutomationProperties.AutomationId="AccessReaderParamRevTimeoutMsBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamAutoClearHoursLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamAutoClearHoursBox" AutomationProperties.AutomationId="AccessReaderParamAutoClearHoursBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamCardFormatLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamCardFormatBox" AutomationProperties.AutomationId="AccessReaderParamCardFormatBox" Width="120"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamCardSwitchTimezoneLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamCardSwitchTimezoneBox" AutomationProperties.AutomationId="AccessReaderParamCardSwitchTimezoneBox" Width="120"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamIpPhoneLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamIpPhoneBox" AutomationProperties.AutomationId="AccessReaderParamIpPhoneBox" Width="120"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamIpAddressLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamIpAddressBox" AutomationProperties.AutomationId="AccessReaderParamIpAddressBox" Width="120"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamOpCardLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamOpCardCombo" AutomationProperties.AutomationId="AccessReaderParamOpCardCombo" Width="120">
+                                <ComboBoxItem Content="card_only" Tag="card_only"/>
+                                <ComboBoxItem Content="card_password" Tag="card_password"/>
+                                <ComboBoxItem Content="card_or_pin" Tag="card_or_pin"/>
+                                <ComboBoxItem Content="pin_only" Tag="pin_only"/>
+                            </ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamPollingLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamPollingCombo" AutomationProperties.AutomationId="AccessReaderParamPollingCombo" Width="120">
+                                <ComboBoxItem Content="0" Tag="0"/>
+                                <ComboBoxItem Content="1" Tag="1"/>
+                            </ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamConnectModeLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamConnectModeCombo" AutomationProperties.AutomationId="AccessReaderParamConnectModeCombo" Width="120">
+                                <ComboBoxItem Content="online" Tag="online"/>
+                                <ComboBoxItem Content="offline" Tag="offline"/>
+                            </ComboBox></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamReaderTypeLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamReaderTypeCombo" AutomationProperties.AutomationId="AccessReaderParamReaderTypeCombo" Width="120">
+                                <ComboBoxItem Content="3750" Tag="3750"/>
+                                <ComboBoxItem Content="3760" Tag="3760"/>
+                                <ComboBoxItem Content="6730" Tag="6730"/>
+                                <ComboBoxItem Content="6750" Tag="6750"/>
+                                <ComboBoxItem Content="2750" Tag="2750"/>
+                                <ComboBoxItem Content="PG2750" Tag="PG2750"/>
+                                <ComboBoxItem Content="PR3762" Tag="PR3762"/>
+                                <ComboBoxItem Content="6750V" Tag="6750V"/>
+                                <ComboBoxItem Content="1074" Tag="1074"/>
+                                <ComboBoxItem Content="370/377" Tag="370/377"/>
+                                <ComboBoxItem Content="3790" Tag="3790"/>
+                                <ComboBoxItem Content="PP6750VX" Tag="PP6750VX"/>
+                                <ComboBoxItem Content="PP56" Tag="PP56"/>
+                                <ComboBoxItem Content="3760v" Tag="3760v"/>
+                            </ComboBox></StackPanel>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <CheckBox x:Name="AccessReaderParamWatchCheck" AutomationProperties.AutomationId="AccessReaderParamWatchCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamSafetyCheck" AutomationProperties.AutomationId="AccessReaderParamSafetyCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamSupport24GCheck" AutomationProperties.AutomationId="AccessReaderParamSupport24GCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamPersonModeCheck" AutomationProperties.AutomationId="AccessReaderParamPersonModeCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamDuressPersonCheck" AutomationProperties.AutomationId="AccessReaderParamDuressPersonCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamDuressDoorCheck" AutomationProperties.AutomationId="AccessReaderParamDuressDoorCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamNoAutoClear8700Check" AutomationProperties.AutomationId="AccessReaderParamNoAutoClear8700Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamErrorSaveCheck" AutomationProperties.AutomationId="AccessReaderParamErrorSaveCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamAutoTimeSignalCheck" AutomationProperties.AutomationId="AccessReaderParamAutoTimeSignalCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamSavePushButtonCheck" AutomationProperties.AutomationId="AccessReaderParamSavePushButtonCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamShowNameCheck" AutomationProperties.AutomationId="AccessReaderParamShowNameCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamMultiControllerCheck" AutomationProperties.AutomationId="AccessReaderParamMultiControllerCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamKeypadLockCheck" AutomationProperties.AutomationId="AccessReaderParamKeypadLockCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamCustomMessageCheck" AutomationProperties.AutomationId="AccessReaderParamCustomMessageCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamAntiPassbackClearCheck" AutomationProperties.AutomationId="AccessReaderParamAntiPassbackClearCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamLcdShowEmpIdCheck" AutomationProperties.AutomationId="AccessReaderParamLcdShowEmpIdCheck" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessReaderParamAdvancedTimeSignalCheck" AutomationProperties.AutomationId="AccessReaderParamAdvancedTimeSignalCheck" Content="" Margin="0,0,10,4"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessLinkPanel" Visibility="Collapsed">

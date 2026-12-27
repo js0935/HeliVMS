@@ -296,6 +296,7 @@ public partial class SettingsWindow : Window
         _ioHost = ioHost;
         _accessDevices = new AccessDeviceRepository(store);
         _accessDoors = new AccessDoorRepository(store);
+        _accessReaderParams = new AccessReaderParamsRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -722,6 +723,45 @@ public partial class SettingsWindow : Window
         AccessSegmentWeekendButton.Content = Localizer.T("Settings.AccessSegmentWeekend");
         AccessSegmentEverydayButton.Content = Localizer.T("Settings.AccessSegmentEveryday");
         AccessSegmentCustomButton.Content = Localizer.T("Settings.AccessSegmentCustom");
+        AccessReaderParamsHeading.Text = Localizer.T("Settings.ReaderParamsHeading");
+        AccessReaderParamsHint.Text = Localizer.T("Settings.ReaderParamsHint");
+        AccessReaderParamsSaveButton.Content = Localizer.T("Settings.ReaderParamsSave");
+        AccessReaderParamOpenSecCodeLabel.Text = Localizer.T("Settings.ReaderParam.OpenSecCode");
+        AccessReaderParamRepeatCardTimeLabel.Text = Localizer.T("Settings.ReaderParam.RepeatCardTime");
+        AccessReaderParamTrialErrorLabel.Text = Localizer.T("Settings.ReaderParam.TrialError");
+        AccessReaderParamAntiCollisionLabel.Text = Localizer.T("Settings.ReaderParam.AntiCollision");
+        AccessReaderParamWatchSecondsLabel.Text = Localizer.T("Settings.ReaderParam.WatchSeconds");
+        AccessReaderParamCardDigitsLabel.Text = Localizer.T("Settings.ReaderParam.CardDigits");
+        AccessReaderParamChannelLabel.Text = Localizer.T("Settings.ReaderParam.Channel");
+        AccessReaderParamUploadTimeoutMsLabel.Text = Localizer.T("Settings.ReaderParam.UploadTimeoutMs");
+        AccessReaderParamRevTimeoutMsLabel.Text = Localizer.T("Settings.ReaderParam.RevTimeoutMs");
+        AccessReaderParamAutoClearHoursLabel.Text = Localizer.T("Settings.ReaderParam.AutoClearHours");
+        AccessReaderParamCardFormatLabel.Text = Localizer.T("Settings.ReaderParam.CardFormat");
+        AccessReaderParamCardSwitchTimezoneLabel.Text = Localizer.T("Settings.ReaderParam.CardSwitchTimezone");
+        AccessReaderParamIpPhoneLabel.Text = Localizer.T("Settings.ReaderParam.IpPhone");
+        AccessReaderParamIpAddressLabel.Text = Localizer.T("Settings.ReaderParam.IpAddress");
+        AccessReaderParamOpCardLabel.Text = Localizer.T("Settings.ReaderParam.OpCard");
+        AccessReaderParamPollingLabel.Text = Localizer.T("Settings.ReaderParam.Polling");
+        AccessReaderParamConnectModeLabel.Text = Localizer.T("Settings.ReaderParam.ConnectMode");
+        AccessReaderParamReaderTypeLabel.Text = Localizer.T("Settings.ReaderParam.ReaderType");
+        AccessReaderParamWatchCheck.Content = Localizer.T("Settings.ReaderParam.Watch");
+        AccessReaderParamSafetyCheck.Content = Localizer.T("Settings.ReaderParam.Safety");
+        AccessReaderParamSupport24GCheck.Content = Localizer.T("Settings.ReaderParam.Support24G");
+        AccessReaderParamPersonModeCheck.Content = Localizer.T("Settings.ReaderParam.PersonMode");
+        AccessReaderParamDuressPersonCheck.Content = Localizer.T("Settings.ReaderParam.DuressPerson");
+        AccessReaderParamDuressDoorCheck.Content = Localizer.T("Settings.ReaderParam.DuressDoor");
+        AccessReaderParamNoAutoClear8700Check.Content = Localizer.T("Settings.ReaderParam.NoAutoClear8700");
+        AccessReaderParamErrorSaveCheck.Content = Localizer.T("Settings.ReaderParam.ErrorSave");
+        AccessReaderParamAutoTimeSignalCheck.Content = Localizer.T("Settings.ReaderParam.AutoTimeSignal");
+        AccessReaderParamSavePushButtonCheck.Content = Localizer.T("Settings.ReaderParam.SavePushButton");
+        AccessReaderParamShowNameCheck.Content = Localizer.T("Settings.ReaderParam.ShowName");
+        AccessReaderParamMultiControllerCheck.Content = Localizer.T("Settings.ReaderParam.MultiController");
+        AccessReaderParamKeypadLockCheck.Content = Localizer.T("Settings.ReaderParam.KeypadLock");
+        AccessReaderParamCustomMessageCheck.Content = Localizer.T("Settings.ReaderParam.CustomMessage");
+        AccessReaderParamAntiPassbackClearCheck.Content = Localizer.T("Settings.ReaderParam.AntiPassbackClear");
+        AccessReaderParamLcdShowEmpIdCheck.Content = Localizer.T("Settings.ReaderParam.LcdShowEmpId");
+        AccessReaderParamAdvancedTimeSignalCheck.Content = Localizer.T("Settings.ReaderParam.AdvancedTimeSignal");
+
         AccessHolidayHeading.Text = Localizer.T("Settings.AccessHolidayHeading");
         AccessColHolidayDay.Header = Localizer.T("Settings.AccessColHolidayDay");
         AccessHolidayLabel.Text = Localizer.T("Settings.AccessHolidayLabel");
@@ -2815,6 +2855,7 @@ public partial class SettingsWindow : Window
     private sealed record AccessTimezoneRow(long Id, string Name, string Segments);
 
     private sealed record AccessSegmentRow(string Days, string Start, string End, string DaysMaskTip);
+    private readonly AccessReaderParamsRepository _accessReaderParams;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -3801,6 +3842,195 @@ public partial class SettingsWindow : Window
         }
     }
 
+
+    /// <summary>讀卡機參數（§238）：把門清單填進下拉並載入目前選取那扇門的參數（只存與顯示，不下發）。</summary>
+    private void ReloadAccessReaderParams()
+    {
+        var selected = (AccessReaderDoorCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        var doors = _accessDoors.List();
+        AccessReaderDoorCombo.Items.Clear();
+        foreach (var door in doors)
+        {
+            AccessReaderDoorCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{door.Name} (#{door.Id})",
+                Tag = door.Id.ToString(CultureInfo.InvariantCulture),
+            });
+        }
+
+        if (AccessReaderDoorCombo.Items.Count == 0)
+        {
+            AccessReaderParamsStatus.Text = Localizer.T("Settings.ReaderParamsNeedDoor");
+            return;
+        }
+
+        var index = 0;
+        for (var i = 0; i < AccessReaderDoorCombo.Items.Count; i++)
+        {
+            if ((AccessReaderDoorCombo.Items[i] as ComboBoxItem)?.Tag as string == selected)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        AccessReaderDoorCombo.SelectedIndex = index;
+        LoadAccessReaderParams();
+    }
+
+    private long SelectedReaderDoorId()
+        => (AccessReaderDoorCombo.SelectedItem as ComboBoxItem)?.Tag is string tag
+           && long.TryParse(tag, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : 0;
+
+    private void OnAccessReaderDoorChanged(object sender, SelectionChangedEventArgs e) => LoadAccessReaderParams();
+
+    private void LoadAccessReaderParams()
+    {
+        var doorId = SelectedReaderDoorId();
+        if (doorId == 0)
+        {
+            return;
+        }
+
+        var p = _accessReaderParams.Get(doorId);
+        if (p is null)
+        {
+            AccessReaderParamsStatus.Text = Localizer.T("Settings.ReaderParamsNeedDoor");
+            return;
+        }
+
+        AccessReaderParamOpenSecCodeBox.Text = p.OpenSecCode.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamRepeatCardTimeBox.Text = p.RepeatCardTime.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamTrialErrorBox.Text = p.TrialError.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamAntiCollisionBox.Text = p.AntiCollision.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamWatchSecondsBox.Text = p.WatchSeconds.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamCardDigitsBox.Text = p.CardDigits.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamChannelBox.Text = p.Channel.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamUploadTimeoutMsBox.Text = p.UploadTimeoutMs.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamRevTimeoutMsBox.Text = p.RevTimeoutMs.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamAutoClearHoursBox.Text = p.AutoClearHours.ToString(CultureInfo.InvariantCulture);
+        AccessReaderParamCardFormatBox.Text = p.CardFormat ?? string.Empty;
+        AccessReaderParamCardSwitchTimezoneBox.Text = p.CardSwitchTimezone ?? string.Empty;
+        AccessReaderParamIpPhoneBox.Text = p.IpPhone ?? string.Empty;
+        AccessReaderParamIpAddressBox.Text = p.IpAddress ?? string.Empty;
+        AccessReaderParamWatchCheck.IsChecked = p.Watch != 0;
+        AccessReaderParamSafetyCheck.IsChecked = p.Safety != 0;
+        AccessReaderParamSupport24GCheck.IsChecked = p.Support24G != 0;
+        AccessReaderParamPersonModeCheck.IsChecked = p.PersonMode != 0;
+        AccessReaderParamDuressPersonCheck.IsChecked = p.DuressPerson != 0;
+        AccessReaderParamDuressDoorCheck.IsChecked = p.DuressDoor != 0;
+        AccessReaderParamNoAutoClear8700Check.IsChecked = p.NoAutoClear8700 != 0;
+        AccessReaderParamErrorSaveCheck.IsChecked = p.ErrorSave != 0;
+        AccessReaderParamAutoTimeSignalCheck.IsChecked = p.AutoTimeSignal != 0;
+        AccessReaderParamSavePushButtonCheck.IsChecked = p.SavePushButton != 0;
+        AccessReaderParamShowNameCheck.IsChecked = p.ShowName != 0;
+        AccessReaderParamMultiControllerCheck.IsChecked = p.MultiController != 0;
+        AccessReaderParamKeypadLockCheck.IsChecked = p.KeypadLock != 0;
+        AccessReaderParamCustomMessageCheck.IsChecked = p.CustomMessage != 0;
+        AccessReaderParamAntiPassbackClearCheck.IsChecked = p.AntiPassbackClear != 0;
+        AccessReaderParamLcdShowEmpIdCheck.IsChecked = p.LcdShowEmpId != 0;
+        AccessReaderParamAdvancedTimeSignalCheck.IsChecked = p.AdvancedTimeSignal != 0;
+        SelectComboTag(AccessReaderParamOpCardCombo, p.OpCard);
+        SelectComboTag(AccessReaderParamPollingCombo, p.Polling.ToString(CultureInfo.InvariantCulture));
+        SelectComboTag(AccessReaderParamConnectModeCombo, p.ConnectMode);
+        SelectComboTag(AccessReaderParamReaderTypeCombo, p.ReaderType ?? string.Empty);
+        AccessReaderParamsStatus.Text = DescribeOpenSec(p.OpenSecCode);
+    }
+
+    private static void SelectComboTag(ComboBox combo, string tag)
+    {
+        for (var i = 0; i < combo.Items.Count; i++)
+        {
+            if (combo.Items[i] is ComboBoxItem { Tag: string value } && value == tag)
+            {
+                combo.SelectedIndex = i;
+                return;
+            }
+        }
+
+        combo.SelectedIndex = -1;
+    }
+
+    private static string ComboTag(ComboBox combo)
+        => (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? string.Empty;
+
+    private static string DescribeOpenSec(int code)
+        => code <= 0
+            ? Localizer.T("Settings.ReaderParamsOpenSecOff")
+            : code >= 99
+                ? Localizer.T("Settings.ReaderParamsOpenSecContinuous")
+                : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ReaderParamsOpenSecSeconds"), code / 2.0);
+
+    private static int IntText(TextBox box, int fallback)
+        => int.TryParse(box.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : fallback;
+
+    /// <summary>儲存讀卡機參數（§238）：驗證失敗時把訊息顯示在狀態列，不讓例外往上冒。</summary>
+    private void OnAccessReaderParamsSaveClicked(object sender, RoutedEventArgs e)
+    {
+        var doorId = SelectedReaderDoorId();
+        if (doorId == 0)
+        {
+            AccessReaderParamsStatus.Text = Localizer.T("Settings.ReaderParamsNeedDoor");
+            return;
+        }
+
+        var current = _accessReaderParams.Get(doorId) ?? new AccessReaderParams();
+        var next = current with
+        {
+            OpenSecCode = IntText(AccessReaderParamOpenSecCodeBox, current.OpenSecCode),
+            RepeatCardTime = IntText(AccessReaderParamRepeatCardTimeBox, current.RepeatCardTime),
+            TrialError = IntText(AccessReaderParamTrialErrorBox, current.TrialError),
+            AntiCollision = IntText(AccessReaderParamAntiCollisionBox, current.AntiCollision),
+            WatchSeconds = IntText(AccessReaderParamWatchSecondsBox, current.WatchSeconds),
+            CardDigits = IntText(AccessReaderParamCardDigitsBox, current.CardDigits),
+            Channel = IntText(AccessReaderParamChannelBox, current.Channel),
+            UploadTimeoutMs = IntText(AccessReaderParamUploadTimeoutMsBox, current.UploadTimeoutMs),
+            RevTimeoutMs = IntText(AccessReaderParamRevTimeoutMsBox, current.RevTimeoutMs),
+            AutoClearHours = IntText(AccessReaderParamAutoClearHoursBox, current.AutoClearHours),
+            CardFormat = NullIfBlank(AccessReaderParamCardFormatBox.Text),
+            CardSwitchTimezone = NullIfBlank(AccessReaderParamCardSwitchTimezoneBox.Text),
+            IpPhone = NullIfBlank(AccessReaderParamIpPhoneBox.Text),
+            IpAddress = NullIfBlank(AccessReaderParamIpAddressBox.Text),
+            Watch = AccessReaderParamWatchCheck.IsChecked == true ? 1 : 0,
+            Safety = AccessReaderParamSafetyCheck.IsChecked == true ? 1 : 0,
+            Support24G = AccessReaderParamSupport24GCheck.IsChecked == true ? 1 : 0,
+            PersonMode = AccessReaderParamPersonModeCheck.IsChecked == true ? 1 : 0,
+            DuressPerson = AccessReaderParamDuressPersonCheck.IsChecked == true ? 1 : 0,
+            DuressDoor = AccessReaderParamDuressDoorCheck.IsChecked == true ? 1 : 0,
+            NoAutoClear8700 = AccessReaderParamNoAutoClear8700Check.IsChecked == true ? 1 : 0,
+            ErrorSave = AccessReaderParamErrorSaveCheck.IsChecked == true ? 1 : 0,
+            AutoTimeSignal = AccessReaderParamAutoTimeSignalCheck.IsChecked == true ? 1 : 0,
+            SavePushButton = AccessReaderParamSavePushButtonCheck.IsChecked == true ? 1 : 0,
+            ShowName = AccessReaderParamShowNameCheck.IsChecked == true ? 1 : 0,
+            MultiController = AccessReaderParamMultiControllerCheck.IsChecked == true ? 1 : 0,
+            KeypadLock = AccessReaderParamKeypadLockCheck.IsChecked == true ? 1 : 0,
+            CustomMessage = AccessReaderParamCustomMessageCheck.IsChecked == true ? 1 : 0,
+            AntiPassbackClear = AccessReaderParamAntiPassbackClearCheck.IsChecked == true ? 1 : 0,
+            LcdShowEmpId = AccessReaderParamLcdShowEmpIdCheck.IsChecked == true ? 1 : 0,
+            AdvancedTimeSignal = AccessReaderParamAdvancedTimeSignalCheck.IsChecked == true ? 1 : 0,
+            OpCard = ComboTag(AccessReaderParamOpCardCombo) is { Length: > 0 } opCard ? opCard : current.OpCard,
+            Polling = int.TryParse(ComboTag(AccessReaderParamPollingCombo), out var polling) ? polling : current.Polling,
+            ConnectMode = ComboTag(AccessReaderParamConnectModeCombo) is { Length: > 0 } connect ? connect : current.ConnectMode,
+            ReaderType = NullIfBlank(ComboTag(AccessReaderParamReaderTypeCombo)),
+        };
+
+        try
+        {
+            _accessReaderParams.Save(doorId, next);
+            AccessReaderParamsStatus.Text = Localizer.T("Settings.ReaderParamsSaved");
+            LoadAccessReaderParams();
+        }
+        catch (ArgumentException ex)
+        {
+            AccessReaderParamsStatus.Text = ex.Message;
+        }
+    }
+
+    private static string? NullIfBlank(string? text)
+        => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
     private void ReloadAccessTimePage()
     {
         var zones = _accessTime.ListTimezones();
@@ -3819,6 +4049,7 @@ public partial class SettingsWindow : Window
             .ToList();
 
         ReloadAccessSegments();
+        ReloadAccessReaderParams();
     }
 
     private void ReloadAccessSegments()
