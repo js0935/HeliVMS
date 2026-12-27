@@ -7257,3 +7257,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `Unfinished` 改回延遲查詢 → 1 條紅
   3. `TryLooksLikeMp4` 把 `IOException` 當成「讀到了且不是 MP4」→ 1 條紅
   4. `MicrophoneCatalog.List` 失敗改拋例外 → 2 條紅
+
+## 227. 覆蓋率第十一輪：磁碟壓力汰除的出錯退路與封包時刻探測失敗（2026-12-27）
+
+### 227.1 事實
+
+- §226 之後不需硬體且仍最低的是 `HeliVMS.Recording`（80.5%）。剩下的低覆蓋檔案多為 ffmpeg 執行段，但兩塊純邏輯／純檔案系統的錯誤路徑還沒被走到：
+  - `DiskPressureRelief`（81.8%，8 行）：`ApplyPressure` 本身出錯（索引讀不到、磁碟查詢失敗）時要**保守回報停新錄**並節流，不能把例外往外拋讓錄影排程器整圈掛掉。
+  - `SegmentPacketTimes.Read`（84.4%）：ffprobe 不在／被擋時要回空結果而不是丟例外（回放的最佳化路徑）。
+
+### 227.2 補的測試（+3，`HeliVMS.Recording.Tests` 582 → 585）
+
+**`DiskPressureReliefTests.cs` 追加（1 條）**
+- 汰除過程出錯（注入的 `serviceFor` 指向已釋放的 `SqliteStore` → `ObjectDisposedException`，屬 `InvalidOperationException`）時：
+  第一次呼叫回 `true`（停新錄）且只嘗試 1 次；1 分鐘後再呼叫仍回 `true` 且**不再重掃**（節流）。
+
+**`SegmentPacketTimesTests.cs` 追加（2 條）**
+- ffprobe 不存在（不存在的執行檔路徑）→ `FrameTimes` 與 `Keyframes` 皆空，不拋例外。
+- 檔案根本不存在 → 直接回空結果（不必白跑 ffprobe）。
+
+### 227.3 覆蓋率更新（Recording）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `DiskPressureRelief.cs` | **100.0%**（44/44） | 81.8%（36/44） |
+| `SegmentPacketTimes.cs` | **87.2%**（95/109） | 84.4%（92/109） |
+| **HeliVMS.Recording**（組件） | **81.0%**（3,483/4,301） | 80.5%（3,464/4,301） |
+| HeliVMS.Recording 分支 | **79.5%**（1,594/2,004） | 79.4%（1,591/2,004） |
+
+剩餘未覆蓋集中在需要 ffmpeg 的執行段（`ExportService` 34.7%、`RedactionService` 19.3%、`DewarpService` 19.6%、`HourlySegmentMerger` 72.9%、`IProcessFactory` 29.5%）與逾時／`TryKill` 分支。
+
+### 227.4 驗證
+
+- `HeliVMS.Recording.Tests`：582 → **585**（全綠）；.NET 總計 6,589 → **6,592**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（三項皆已還原，還原後 16/16 綠）：
+  1. 汰除出錯改往上拋 → 1 條紅
+  2. 汰除出錯不節流 → 1 條紅
+  3. 封包時刻探測失敗改往上拋 → 1 條紅
