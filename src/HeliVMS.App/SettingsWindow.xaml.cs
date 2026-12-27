@@ -718,6 +718,10 @@ public partial class SettingsWindow : Window
         AccessSegmentStartLabel.Text = Localizer.T("Settings.AccessSegmentStartLabel");
         AccessSegmentEndLabel.Text = Localizer.T("Settings.AccessSegmentEndLabel");
         AccessAddSegmentButton.Content = Localizer.T("Settings.AccessAddSegment");
+        AccessSegmentWorkdaysButton.Content = Localizer.T("Settings.AccessSegmentWorkdays");
+        AccessSegmentWeekendButton.Content = Localizer.T("Settings.AccessSegmentWeekend");
+        AccessSegmentEverydayButton.Content = Localizer.T("Settings.AccessSegmentEveryday");
+        AccessSegmentCustomButton.Content = Localizer.T("Settings.AccessSegmentCustom");
         AccessHolidayHeading.Text = Localizer.T("Settings.AccessHolidayHeading");
         AccessColHolidayDay.Header = Localizer.T("Settings.AccessColHolidayDay");
         AccessHolidayLabel.Text = Localizer.T("Settings.AccessHolidayLabel");
@@ -2810,7 +2814,7 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessTimezoneRow(long Id, string Name, string Segments);
 
-    private sealed record AccessSegmentRow(string Days, string Start, string End);
+    private sealed record AccessSegmentRow(string Days, string Start, string End, string DaysMaskTip);
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -3824,10 +3828,50 @@ public partial class SettingsWindow : Window
             : [];
         AccessSegmentList.ItemsSource = windows
             .Select(w => new AccessSegmentRow(
-                w.DaysMask.ToString(CultureInfo.InvariantCulture),
+                FormatAccessDays(w.DaysMask),
                 $"{w.StartMinute / 60:00}:{w.StartMinute % 60:00}",
-                $"{w.EndMinute / 60:00}:{w.EndMinute % 60:00}"))
+                $"{w.EndMinute / 60:00}:{w.EndMinute % 60:00}",
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessSegmentDaysTip"), w.DaysMask)))
             .ToList();
+    }
+
+    /// <summary>
+    /// 門禁時段的星期遮罩文字（§237）：與 API 的 <c>daysText</c> 同一套壓縮規則。
+    /// 門禁的位元順序是 ISO（bit0＝週一），與錄影排程（bit0＝週日）相反，所以不能共用同一個數字常數。
+    /// </summary>
+    private static string FormatAccessDays(int mask)
+        => WeekdayMask.Text(
+            mask,
+            WeekdayBitOrder.MondayFirstIso,
+            AccessDayNames(),
+            Localizer.T("Schedule.Everyday"),
+            Localizer.T("Schedule.NoneDay"),
+            Localizer.T("Schedule.DayRangeSep"),
+            Localizer.T("Schedule.DayListSep"),
+            Localizer.T("Schedule.DayCount"));
+
+    private static string[] AccessDayNames()
+    {
+        var prefix = Localizer.T("Schedule.DayPrefix");
+        return
+        [
+            prefix + Localizer.T("Schedule.DaySun"),
+            prefix + Localizer.T("Schedule.DayMon"),
+            prefix + Localizer.T("Schedule.DayTue"),
+            prefix + Localizer.T("Schedule.DayWed"),
+            prefix + Localizer.T("Schedule.DayThu"),
+            prefix + Localizer.T("Schedule.DayFri"),
+            prefix + Localizer.T("Schedule.DaySat"),
+        ];
+    }
+
+    /// <summary>門禁時段的星期預設鈕（§237）：工作日＝31（ISO）、週末＝96、每天＝127、自訂＝清空。</summary>
+    private void OnAccessSegmentPresetClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag })
+        {
+            AccessSegmentDaysBox.Text = tag == "0" ? string.Empty : tag;
+        }
     }
 
     private void ReloadAccessHolidayPage()

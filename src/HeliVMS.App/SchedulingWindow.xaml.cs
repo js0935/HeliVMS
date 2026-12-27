@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using HeliVMS.Shared;
 using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
@@ -48,6 +49,10 @@ public partial class SchedulingWindow : Window
         FriBox.ToolTip = Localizer.T("Schedule.DayFriTip");
         SatBox.Content = Localizer.T("Schedule.DaySat");
         SatBox.ToolTip = Localizer.T("Schedule.DaySatTip");
+        WeekdayWorkdaysButton.Content = Localizer.T("Settings.AccessSegmentWorkdays");
+        WeekdayWeekendButton.Content = Localizer.T("Settings.ScheduleWeekend65");
+        WeekdayEverydayButton.Content = Localizer.T("Settings.AccessSegmentEveryday");
+        WeekdayCustomButton.Content = Localizer.T("Settings.AccessSegmentCustom");
         EnabledBox.Content = Localizer.T("Schedule.Enable");
         EnabledBox.ToolTip = Localizer.T("Schedule.EnableTip");
         AddButton.Content = Localizer.T("Schedule.Add");
@@ -109,34 +114,45 @@ public partial class SchedulingWindow : Window
             .ToList();
     }
 
+    /// <summary>
+    /// 星期遮罩的文字（§237）：與 API 的 <c>daysText</c> 同一套壓縮規則（連續 3 天以上壓成
+    /// 「起～迄」、最後附天數），差別只在字串取自 Localizer 以維持三語。
+    /// 錄影排程的位元順序是 bit0＝週日（<see cref="WeekdayBitOrder.SundayFirst"/>）。
+    /// </summary>
     private static string FormatDays(int mask)
+        => WeekdayMask.Text(
+            mask,
+            WeekdayBitOrder.SundayFirst,
+            DayNames(),
+            Localizer.T("Schedule.Everyday"),
+            Localizer.T("Schedule.NoneDay"),
+            Localizer.T("Schedule.DayRangeSep"),
+            Localizer.T("Schedule.DayListSep"),
+            Localizer.T("Schedule.DayCount"));
+
+    /// <summary>七天名稱（索引 0＝週日 … 6＝週六）。</summary>
+    private static string[] DayNames()
     {
-        if (mask == 127)
-        {
-            return Localizer.T("Schedule.Everyday");
-        }
+        var prefix = Localizer.T("Schedule.DayPrefix");
+        return
+        [
+            prefix + Localizer.T("Schedule.DaySun"),
+            prefix + Localizer.T("Schedule.DayMon"),
+            prefix + Localizer.T("Schedule.DayTue"),
+            prefix + Localizer.T("Schedule.DayWed"),
+            prefix + Localizer.T("Schedule.DayThu"),
+            prefix + Localizer.T("Schedule.DayFri"),
+            prefix + Localizer.T("Schedule.DaySat"),
+        ];
+    }
 
-        var days = new[]
+    /// <summary>星期預設鈕（§237）：工作日＝62、週末＝96、每天＝127、自訂＝全部清空。</summary>
+    private void OnWeekdayPresetClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag } && int.TryParse(tag, out var mask))
         {
-            Localizer.T("Schedule.DaySun"),
-            Localizer.T("Schedule.DayMon"),
-            Localizer.T("Schedule.DayTue"),
-            Localizer.T("Schedule.DayWed"),
-            Localizer.T("Schedule.DayThu"),
-            Localizer.T("Schedule.DayFri"),
-            Localizer.T("Schedule.DaySat"),
-        };
-        var sep = Localizer.T("Schedule.DaySep");
-        var parts = new List<string>();
-        for (var i = 0; i < days.Length; i++)
-        {
-            if ((mask & (1 << i)) != 0)
-            {
-                parts.Add(days[i]);
-            }
+            ApplyMask(mask);
         }
-
-        return parts.Count > 0 ? string.Join(sep, parts) : Localizer.T("Schedule.NoneDay");
     }
 
     private static string FormatMinute(int minute) => $"{minute / 60:00}:{minute % 60:00}";

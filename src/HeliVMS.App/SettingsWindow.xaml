@@ -2492,6 +2492,11 @@
                             </WrapPanel>
                             <ListView x:Name="AccessSegmentList" AutomationProperties.AutomationId="AccessSegmentList"
                                       SelectionMode="Single" Height="90" Margin="0,10,0,0" Style="{StaticResource Set.Table}">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="ToolTip" Value="{Binding DaysMaskTip}"/>
+                                    </Style>
+                                </ListView.ItemContainerStyle>
                                 <ListView.View>
                                     <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
                                         <GridViewColumn x:Name="AccessColSegmentDays" Header="" Width="80" DisplayMemberBinding="{Binding Days}"/>
@@ -2510,6 +2515,20 @@
                                 <Button x:Name="AccessAddSegmentButton" AutomationProperties.AutomationId="AccessAddSegmentButton"
                                         Content="" Click="OnAccessAddSegmentClicked" Width="130" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="AccessSegmentWorkdaysButton" AutomationProperties.AutomationId="AccessSegmentWorkdaysButton"
+                                        Content="" Click="OnAccessSegmentPresetClicked" Tag="31" Padding="8,4" Margin="0,0,6,0"
+                                        Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessSegmentWeekendButton" AutomationProperties.AutomationId="AccessSegmentWeekendButton"
+                                        Content="" Click="OnAccessSegmentPresetClicked" Tag="96" Padding="8,4" Margin="0,0,6,0"
+                                        Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessSegmentEverydayButton" AutomationProperties.AutomationId="AccessSegmentEverydayButton"
+                                        Content="" Click="OnAccessSegmentPresetClicked" Tag="127" Padding="8,4" Margin="0,0,6,0"
+                                        Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessSegmentCustomButton" AutomationProperties.AutomationId="AccessSegmentCustomButton"
+                                        Content="" Click="OnAccessSegmentPresetClicked" Tag="0" Padding="8,4"
+                                        Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
