@@ -7997,3 +7997,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：時間區群組條件短路 → `AccessReaderInquiryRepositoryTests` 紅；API 上限檢查拿掉 → `AccessReaderInquiryApiTests` 紅；Web 查詢 URL 改掉 → `app.readerinquiry.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - 無 schema 變更（維持 v81）；無硬體相依。
+
+
+## 247. 門禁（Pongee）資料庫維護：frmDatabase（2026-12-27）
+
+### 247.1 事實與範圍
+
+- SDK §9.2 確認：`frmDatabase`（`0x433bbc`，23 方法）＝資料庫備份／匯入匯出（`*.mdb`、`TxtFormat`、`YYYY-MM-DD HH:mm:ss`、`export/import/imold`、`delete from History`）；控制項 `Opclear` 清除進出記錄、`Opcompare` 壓縮資料庫、`Opexport`／`Opimport` 匯出／匯入、`Opimold` 匯入舊資料庫、`ChkAccess`／`ChkEmployee`／`ChkDoor` 資料表、`opPeriod`／`opDate`、`ChkDBUseFormat` 自訂文字檔格式、`Label1`／`Label2` 保留自…日起的資料；訊息 1000「Export to Excel file completed!」。
+- **本節全是本機 DB 操作、不涉硬體、不下發任何卡機命令**：清除進出記錄（可指定「保留自某時間起」＝只刪該時間之前的）、清除事件歷史（對應本機 `audit_log`）、壓縮（`VACUUM`）、匯出／匯入進出記錄 CSV（列數上限＋乾跑）、匯入舊資料庫（列數上限＋乾跑）。沒有 schema 變更（維持 v81）。
+
+### 247.2 設計
+
+- **Storage**：`DatabaseMaintenanceRepository`（以 `SqliteStore` 的 `DatabasePath` 算檔案大小，含 `-wal`）：
+  - `Summary()` → 進出記錄數／稽核筆數／DB 位元組。
+  - `ClearDoorEvents(beforeUtc?)`：有 `beforeUtc`＝只刪 `occurred_at_utc < beforeUtc`（保留自該時間起），否則全清；回傳刪掉筆數。
+  - `ClearAuditLog(beforeUtc?)`：同上語意，對 `audit_log`（`delete from History`）。
+  - `Vacuum()`：`VACUUM;`，回傳壓縮前後檔案大小。
+  - `ExportDoorEventsCsv(limit = 50000)`：表頭 `device_id,door_id,card_id,direction,granted,reason,occurred_at_utc,raw`，CSV 跳脫（逗號／引號／換行），依時間排序、上限 50,000 列。
+  - `ImportDoorEventsCsv(csv, dryRun)`：極簡 CSV 解析（支援引號與跳脫）、上限 `MaxImportRows`＝10,000 列（超過整批拒絕）、逐列驗證（`device_id`／`door_id` 非負整數、`card_id` 非空、`direction` In／Out、`granted` 0／1／true／false、`occurred_at_utc` 可解析）、重複以 `(device_id, door_id, card_id, occurred_at_utc)` 判斷（含批次內重複）、報告 `Total／Valid／Invalid／Duplicates／Imported／DryRun／Errors`（最多 20 條訊息）；**乾跑不寫入任何資料**。
+  - `ImportLegacyDatabase(path, dryRun)`：驗證檔案存在、不是現行 DB 同檔、舊檔有 `door_events` 表（否則 `ArgumentException` → API 400）；讀舊檔 `door_events`（上限 10,000 列）後與 `ImportDoorEventsCsv` 同規則重複判斷與乾跑。
+- **API**（`/api/maintenance/database/*`，`DatabaseMaintenanceRepository` 已註冊 DI）：`GET /api/maintenance/database`（摘要＋`maxExportRows`／`maxImportRows`）；`POST .../clear-door-events`、`POST .../clear-history`（`{ beforeUtc? }`，ISO 時間，格式錯 400，回 `{ deleted, beforeUtc }`）；`POST .../vacuum`（回 `{ beforeBytes, afterBytes }`）；`GET .../export/door-events`（`text/csv` 附件）；`POST .../import/door-events`（`{ csv, dryRun }`）；`POST .../import/legacy`（`{ path, dryRun }`，路徑錯誤 400）；每個動作寫稽核 `maintenance.db.*`（`AuditCategories.Config`）。
+- **Web**（設定頁「維護」子頁）：新增資料庫維護區塊——摘要鈕、保留自（`datetime-local` → `toISOString()`）、清除進出記錄／清除事件歷史、壓縮、匯出 CSV（Blob 下載）、匯入 CSV（`textarea`＋乾跑勾選，預設勾）、匯入舊資料庫（路徑＋乾跑勾選，預設勾），全部顯示報告訊息；i18n 兩語新增 24 鍵（`dbMaint.*`）。
+- **桌面**（`SettingsWindow` 備份頁）：新增「資料庫維護」卡片（摘要、保留自輸入、清除進出記錄／歷史、壓縮、匯出（`SaveFileDialog`）、匯入 CSV＋乾跑、匯入舊資料庫＋乾跑、狀態列），`OnDbMaint*` 七個 handler；三語 `I18n` 新增 20 鍵（`Settings.DbMaint*`）。
+
+### 247.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 摘要筆數與檔案大小；清除進出記錄全清／只清 before 之前／沒資料回 0；清除事件歷史全清／只清 before 之前；VACUUM 前後大小且不會變大；匯出表頭、資料、逗號與引號跳脫、上限；匯入 CSV 乾跑不寫入、實際寫入＋略過重複＋計數不合法列與錯誤訊息、超過 10,000 列整批拒絕；匯入舊資料庫乾跑與實際匯入、重複略過、路徑錯誤／同檔／無 `door_events` 表擋下 | `DatabaseMaintenanceRepositoryTests`（Storage，10 條） |
+| API：摘要與上限欄位、VACUUM 回數字、`beforeUtc` 格式錯 400、清除寫稽核 `maintenance.db.clear_door_events`／`clear_history`／`vacuum`、匯出 `text/csv` 含資料、匯入 CSV 乾跑不寫入／實際寫入／重複、舊資料庫路徑錯誤 400、匯入／匯出寫稽核 | `DatabaseMaintenanceApiTests`（Api，4 條） |
+| Web 區塊控制項齊備（乾跑預設勾）、走摘要／清除／壓縮／匯出／匯入 CSV／匯入舊資料庫端點、乾跑旗標有送、CSV 下載 | `app.dbmaint.test.js`（3 條） |
+| 桌面控制項齊備（兩個乾跑預設勾）、走 `DatabaseMaintenanceRepository` 各動作且匯入帶乾跑旗標、`ArgumentException` 有接、不下發、三語鍵各 3 份 | `DatabaseMaintenanceContractTests`（App，3 條） |
+
+### 247.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,884 → **1,894**（+10；全量跑時 `MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages` 一條偶發紅、單獨跑 39/39 綠，屬既有時序相依，非本節造成）；`HeliVMS.Api.Tests`：475 → **479**（+4；`RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數` 一條偶發紅、單獨跑 2/2 綠，既有磁碟容量相依）；`HeliVMS.App.Tests`：1,216 → **1,219**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,885 → **6,902**。
+- vitest：42 檔 573 → **43 檔 576**（+3）。
+- 突變驗證：清除進出記錄的 `before` 條件短路 → `DatabaseMaintenanceRepositoryTests` 紅；匯入乾跑旗標被忽略（`if (!dryRun)` 改 `if (true)`）→ `DatabaseMaintenanceRepositoryTests` 紅；Web 匯入乾跑寫死 false → `app.dbmaint.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- 無 schema 變更（維持 v81）；無硬體相依。

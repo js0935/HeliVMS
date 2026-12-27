@@ -48,7 +48,7 @@
 | B10 | 控制器管理動作 | `Setup`／`Time`／`cardtz`／`FreeAccesstz`／`FreeAccessTZbyReader`／`SetHoliday`／`SetHolidayAll`／`OpenDoorAll`／`OpenReader`／`ReSetBatch`／`ReSetRealTime`／`DelRecord`／`DelPAM`／`Recall` | §11.1、§17 | 全部需實機封包 |
 | B11 | 通訊設定 | COM 埠／RS-232／RS-422／撥號（`frmConnect`、`Communication.dll` 的 `Address`／`Inteface`／`LenID`／polling-direct） | §3、§9.2 | **已完成（設定＋傳輸＋UI，§239）**：`access_devices` 序列欄位（v75）、`PongeeSerialTransport`（RS-232／RS-422 開通道／RS-485 方向 hook）、API／Web／桌面表單、無硬體測試；**實機 COM／RS-422／RS-485 與撥號待硬體** |
 | B12 | 機型版本查詢（介面） | `CmdVersion` 按鈕與回應解析（`0x54c1a4`） | §9.1、§3.2 | 需實機封包 |
-| B13 | 資料庫維護 | `frmDatabase`：清除進出記錄、壓縮、匯出／匯入、保留期限（`frmSaveAs`／`frmSetReport`） | §9.2 | 純資料可施工 |
+| B13 | 資料庫維護 | `frmDatabase`：清除進出記錄、壓縮、匯出／匯入、保留期限（`frmSaveAs`／`frmSetReport`） | §9.2 | **已完成（本機 DB 動作，§247）**：`DatabaseMaintenanceRepository`（清除進出記錄／歷史、VACUUM、匯出／匯入 CSV、匯入舊資料庫，上限＋乾跑）、`/api/maintenance/database/*`、Web 設定頁與桌面備份頁區塊、無硬體測試；`frmSaveAs`／`frmSetReport` 的報表格式自訂未做 |
 | B14 | 人員基本資料與部門 | `Employee`／`Department`（`frmEmployeeEdit`：卡號、密碼、人員編號、姓名、部門、發卡／啟用／失效日期、時間區群組、相片、ESD 測試方式） | §1、§9.2 | **已完成（存 DB＋顯示＋CRUD，§242）**：`access_employees`／`access_departments`（v78）、`AccessEmployeeRepository`、API CRUD、Web／桌面表單、無硬體測試；**人員下發（`EncodeSelect`／`EncodeAll`／`EncodeTG`）與 ESD 實機值域待實機封包** |
 
 ### C. 協定命令（**全部需實機封包確認**）
