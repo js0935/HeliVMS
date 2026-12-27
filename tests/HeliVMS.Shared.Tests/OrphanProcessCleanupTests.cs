@@ -51,4 +51,89 @@ public class OrphanProcessCleanupTests
         Assert.Equal(0, OrphanProcessCleanup.KillOrphans());
         Assert.Equal(0, OrphanProcessCleanup.KillOrphans(Array.Empty<string>()));
     }
+
+    [Fact]
+    public void 名稱正規化會去掉目錄與副檔名且不分大小寫()
+    {
+        var names = OrphanProcessCleanup.NormalizeNames(
+            ["C:\\tools\\FFMPEG.EXE", "ffprobe", "  ", "", "ffmpeg"]);
+
+        Assert.Equal(2, names.Count);
+        Assert.Contains("ffmpeg", names);
+        Assert.Contains("ffprobe", names);
+        Assert.Empty(OrphanProcessCleanup.NormalizeNames(null));
+    }
+
+    [Fact]
+    public void 快照清掃只砍名稱相符且該砍的孤兒()
+    {
+        // 目前行程 500；活著的行程：500（自己）、600（服務）。
+        var entries = new (int Pid, int ParentPid, string Name)[]
+        {
+            (500, 1, "HeliVMS.Agent.exe"),      // 自己：不砍
+            (600, 500, "ffmpeg.exe"),            // 自己的子行程：砍
+            (601, 9999, "FFMPEG.EXE"),           // 父行程已死：砍（不分大小寫）
+            (602, 600, "ffmpeg.exe"),            // 服務錄影中的：不砍
+            (603, 9999, "notepad.exe"),          // 名稱不符：不砍
+            (604, 0, "ffprobe.exe"),             // 父 PID 0：砍
+            (605, 9999, "C:\\bin\\ffprobe.exe"), // 路徑前綴：仍比對副檔名前的檔名
+        };
+        var killed = new List<int>();
+
+        var count = OrphanProcessCleanup.KillOrphansFromSnapshot(
+            entries,
+            currentPid: 500,
+            OrphanProcessCleanup.NormalizeNames(["ffmpeg", "ffprobe"]),
+            killed.Add);
+
+        Assert.Equal(4, count);
+        Assert.Equal([600, 601, 604, 605], killed.Order().ToArray());
+    }
+
+    [Fact]
+    public void 終止某個行程失敗時不影響其他行程計數()
+    {
+        var entries = new (int Pid, int ParentPid, string Name)[]
+        {
+            (700, 9999, "ffmpeg.exe"),
+            (701, 9999, "ffmpeg.exe"),
+        };
+        var killed = new List<int>();
+
+        var count = OrphanProcessCleanup.KillOrphansFromSnapshot(
+            entries,
+            currentPid: 500,
+            OrphanProcessCleanup.NormalizeNames(["ffmpeg"]),
+            pid =>
+            {
+                if (pid == 700)
+                {
+                    throw new InvalidOperationException("行程已結束");
+                }
+
+                killed.Add(pid);
+            });
+
+        Assert.Equal(1, count);
+        Assert.Equal([701], killed);
+    }
+
+    [Fact]
+    public void 空快照或空名稱清單回零且不呼叫終止動作()
+    {
+        var called = false;
+        void Kill(int _) => called = true;
+
+        Assert.Equal(0, OrphanProcessCleanup.KillOrphansFromSnapshot([], 500, new HashSet<string> { "ffmpeg" }, Kill));
+        Assert.Equal(0, OrphanProcessCleanup.KillOrphansFromSnapshot([(700, 9999, "ffmpeg.exe")], 500, new HashSet<string>(), Kill));
+        Assert.False(called);
+    }
+
+    [Fact]
+    public void 空參數會丟ArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => OrphanProcessCleanup.KillOrphansFromSnapshot(null!, 500, new HashSet<string>(), _ => { }));
+        Assert.Throws<ArgumentNullException>(() => OrphanProcessCleanup.KillOrphansFromSnapshot([], 500, null!, _ => { }));
+        Assert.Throws<ArgumentNullException>(() => OrphanProcessCleanup.KillOrphansFromSnapshot([], 500, new HashSet<string> { "ffmpeg" }, null!));
+    }
 }
