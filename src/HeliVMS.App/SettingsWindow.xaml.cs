@@ -301,6 +301,7 @@ public partial class SettingsWindow : Window
         _accessSwitchCards = new AccessSwitchCardRepository(store);
         _accessEmployees = new AccessEmployeeRepository(store);
         _accessAlarmTimezones = new AccessAlarmTimezoneRepository(store);
+        _accessPersonDoors = new AccessPersonDoorRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -811,6 +812,18 @@ public partial class SettingsWindow : Window
         AccessColAlarmTzData1.Header = Localizer.T("Settings.AlarmTzData1");
         AccessColAlarmTzData2.Header = Localizer.T("Settings.AlarmTzData2");
         AccessColAlarmTzDuration.Header = Localizer.T("Settings.AlarmTzDuration");
+        AccessPersonDoorHeading.Text = Localizer.T("Settings.PersonDoorHeading");
+        AccessPersonDoorHint.Text = Localizer.T("Settings.PersonDoorHint");
+        AccessPersonDoorCardNoLabel.Text = Localizer.T("Settings.PersonDoorCardNo");
+        AccessPersonDoorDoorNoLabel.Text = Localizer.T("Settings.PersonDoorDoorNo");
+        AccessPersonDoorModeLabel.Text = Localizer.T("Settings.PersonDoorMode");
+        AccessPersonDoorSaveButton.Content = Localizer.T("Settings.PersonDoorSave");
+        AccessPersonDoorDeleteButton.Content = Localizer.T("Settings.PersonDoorDelete");
+        AccessPersonDoorClearAllButton.Content = Localizer.T("Settings.PersonDoorClearAll");
+        AccessColPersonDoorId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColPersonDoorCardNo.Header = Localizer.T("Settings.PersonDoorCardNo");
+        AccessColPersonDoorDoorNo.Header = Localizer.T("Settings.PersonDoorDoorNo");
+        AccessColPersonDoorMode.Header = Localizer.T("Settings.PersonDoorMode");
         foreach (var item in AccessSwitchCardModeCombo.Items)
         {
             if (item is ComboBoxItem { Tag: string tag } comboItem)
@@ -2944,6 +2957,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessAlarmTzRow(long Id, string TzNo, string Data1, string Data2, int Duration);
 
+    private sealed record AccessPersonDoorRow(long Id, string CardNo, string DoorNo, string Mode);
+
     private sealed record AccessEmployeeRow(long Id, string CardNo, string EmpId, string Name, string Department, string IssueDate, string EnableDate, string DisableDate, string TimeGroup, string PhotoPath, string EsdMode);
 
     private sealed record AccessChoice(long Id, string Label);
@@ -2960,6 +2975,7 @@ public partial class SettingsWindow : Window
     private readonly AccessSwitchCardRepository _accessSwitchCards;
     private readonly AccessEmployeeRepository _accessEmployees;
     private readonly AccessAlarmTimezoneRepository _accessAlarmTimezones;
+    private readonly AccessPersonDoorRepository _accessPersonDoors;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -3049,10 +3065,114 @@ public partial class SettingsWindow : Window
         return Localizer.T(heartbeat.Online ? "Settings.AccessHeartbeatOnline" : "Settings.AccessHeartbeatOffline");
     }
 
+
+    /// <summary>個人門禁對應（§244）：載入 Person 清單（只存與顯示，不下發）。</summary>
+    private void ReloadAccessPersonDoors()
+    {
+        var selected = (AccessPersonDoorList.SelectedItem as AccessPersonDoorRow)?.Id;
+        AccessPersonDoorList.ItemsSource = _accessPersonDoors.List()
+            .Select(p => new AccessPersonDoorRow(
+                p.Id,
+                p.CardNo,
+                p.DoorNo.Length == 0 ? "—" : p.DoorNo,
+                p.Mode))
+            .ToList();
+
+        if (selected is { } id)
+        {
+            AccessPersonDoorList.SelectedItem = (AccessPersonDoorList.ItemsSource as IEnumerable<AccessPersonDoorRow>)?
+                .FirstOrDefault(r => r.Id == id);
+        }
+
+        AccessPersonDoorStatus.Text = Localizer.T("Settings.PersonDoorLoaded");
+    }
+
+    private void OnAccessPersonDoorSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessPersonDoorList.SelectedItem is not AccessPersonDoorRow row)
+        {
+            return;
+        }
+
+        var link = _accessPersonDoors.Get(row.Id);
+        if (link is null)
+        {
+            return;
+        }
+
+        AccessPersonDoorCardNoBox.Text = link.CardNo;
+        AccessPersonDoorDoorNoBox.Text = link.DoorNo;
+        AccessPersonDoorModeBox.Text = link.Mode;
+    }
+
+    /// <summary>新增或更新個人門禁對應（§244）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private void OnAccessPersonDoorSaveClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (AccessPersonDoorList.SelectedItem is AccessPersonDoorRow row)
+            {
+                if (!_accessPersonDoors.Update(
+                        row.Id,
+                        AccessPersonDoorCardNoBox.Text,
+                        AccessPersonDoorDoorNoBox.Text,
+                        AccessPersonDoorModeBox.Text))
+                {
+                    AccessPersonDoorStatus.Text = Localizer.T("Settings.PersonDoorNeedSelect");
+                    return;
+                }
+
+                ReloadAccessPersonDoors();
+                AccessPersonDoorStatus.Text = Localizer.T("Settings.PersonDoorUpdated");
+            }
+            else
+            {
+                _accessPersonDoors.Add(
+                    AccessPersonDoorCardNoBox.Text,
+                    AccessPersonDoorDoorNoBox.Text,
+                    AccessPersonDoorModeBox.Text);
+                ReloadAccessPersonDoors();
+                AccessPersonDoorStatus.Text = Localizer.T("Settings.PersonDoorAdded");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            AccessPersonDoorStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>刪除選取的個人門禁對應（§244）。</summary>
+    private void OnAccessPersonDoorDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessPersonDoorList.SelectedItem is not AccessPersonDoorRow row)
+        {
+            AccessPersonDoorStatus.Text = Localizer.T("Settings.PersonDoorNeedSelect");
+            return;
+        }
+
+        if (_accessPersonDoors.Delete(row.Id))
+        {
+            ReloadAccessPersonDoors();
+            AccessPersonDoorStatus.Text = Localizer.T("Settings.PersonDoorDeleted");
+        }
+    }
+
+    /// <summary>全部清除（§244）：DelPAM 的資料層動作，只清本機 DB、不送卡機命令。</summary>
+    private void OnAccessPersonDoorClearAllClicked(object sender, RoutedEventArgs e)
+    {
+        var deleted = _accessPersonDoors.ClearAll();
+        ReloadAccessPersonDoors();
+        AccessPersonDoorStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.PersonDoorCleared"),
+            deleted);
+    }
+
     private void ReloadAccessPage()
     {
         ReloadAccessOverview();
         ReloadAccessEmployees();
+        ReloadAccessPersonDoors();
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
             .Select(d => new AccessDeviceRow(
