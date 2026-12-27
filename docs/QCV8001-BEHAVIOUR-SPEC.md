@@ -6515,3 +6515,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：`nav.authProviders` 原已存在（Web 其他位置「認證提供者」），第一次新增造成重複鍵，已移除新增的那筆改用既有鍵；第一次突變腳本因 `body: JSON.stringify({ enabled })` 在 `toggleAlertRule` 也出現（2 處）而中止（未改到檔），改用含端點上下文的唯一字串後驗到紅。
 
 測試計數：vitest 24 檔 519 條→**25 檔 522 條**（新增 `app.authproviders.test.js`）；.NET 維持 **6,462**（本節純 Web）。
+
+## 209. Web POS 對帳（2026-12-27）
+
+### 209.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：POS API 已有 `GET /api/pos?deviceId=&from=&to=&limit=`（交易清單，Paged）、`GET /api/pos/recon?deviceId=&registerId=&from=&to=`（對帳：總數／相符／未符／重複）、`GET /api/pos/anomalies?deviceId=&from=&to=`（異常：金額離群與短時連發），Web 主控台沒有入口。
+- POS 對帳是防損核心（交易與監看事件比對、找未符與異常交易），值班與稽核都會用；沿用既有端點、純唯讀查詢，不動後端與資料庫。
+
+### 209.2 設計
+
+- **HTML（設定頁第 14 個次分頁）**：`subtabbtn-pos`（`data-subtab="pos"`、`aria-controls="subpanel-pos"`、標籤新鍵 `nav.pos`）＋`subpanel-pos`：
+  - 查詢表單 `#pos-form`：裝置 `#pos-device`（選填數字）、收銀機 `#pos-register`、起 `#pos-from`／迄 `#pos-to`（`datetime-local`）、上限 `#pos-limit`（1–1000，預設 200）、查詢鈕、訊息列 `#pos-msg`。
+  - 交易表 `#pos-events`（ID／裝置／收銀機／交易號／金額／時間）。
+  - 對帳區：`#pos-recon-run`、`#pos-recon-msg`、結果列 `#pos-recon-result`。
+  - 異常區：`#pos-anomalies-run`、`#pos-anomalies-msg`、摘要 `#pos-anomalies-summary`、表 `#pos-anomalies`（種類／ID／收銀機／金額／時間／分數／同機中位數）。
+- **JS（`app.js`）**：
+  - `ensurePosWindow()`：起迄空著就填最近 24 小時（本地 `datetime-local` 值）；`formatPosAmount(cents)` 兩位小數。
+  - `loadPosEvents(event)`：起迄必填且迄晚於起（否則 `pos.needWindow`）；`GET /api/pos?from&to[&deviceId]&limit=`（limit 夾 1000）；列以 `esc()` 全部跳脫；訊息「共 N 筆 POS 交易」／「查無 POS 交易」／失敗 `pos.failed`。
+  - `runPosRecon()`：裝置（正整數）、收銀機與有效起迄必填（否則 `pos.needReconFields`）；`GET /api/pos/recon?…`；結果文字「總數 N：相符 X、未符 Y、重複 Z」（`pos.reconResult`）。
+  - `runPosAnomalies()`：起迄必填（`pos.needWindow`）；`GET /api/pos/anomalies?…`；摘要「共 N 筆異常（金額離群 A、短時連發 B）」＋逐筆表（種類由 `posAnomalyKindText` 認數字 0／1 與名稱字串兩種序列化）。
+  - 開設定分頁時 `fire(loadPosEvents())`（自動填最近 24 小時並查一次，保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 33 鍵（`nav.pos`＋`pos.*`）。
+
+### 209.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有 POS 次分頁、查詢表單五欄位、交易表、對帳與異常區控制項 | `app.pos.test.js`「adds a pos sub-tab with transactions, recon and anomalies sections」（vitest +1） |
+| 開設定分頁會 `loadPosEvents()`；`GET /api/pos`、`/api/pos/recon`、`/api/pos/anomalies` 呼叫與事件接線；`ensurePosWindow`／`formatPosAmount`／`posAnomalyKindText`；缺欄位擋下；列渲染走 `esc()` | `app.pos.test.js`「queries transactions, runs recon and anomaly detection through the API」（vitest +1） |
+| 33 個新鍵兩語齊備 | `app.pos.test.js`「ships both locales for the pos keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `pos`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`GET /api/pos/recon` 路徑改字＋交易號欄拿掉 `esc()` → `app.pos.test.js` 1 條紅。
+
+測試計數：vitest 25 檔 522 條→**26 檔 525 條**（新增 `app.pos.test.js`）；.NET 維持 **6,462**（本節純 Web）。
