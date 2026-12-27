@@ -6181,3 +6181,46 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 198.3 守門
 
 - 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,462／vitest 491）與本節一致。
+
+## 199. 第二輪對稱盤點：門禁以外模組（2026-12-27）
+
+### 199.1 盤點（Web 主控台 vs 桌面設定中心 vs API）
+
+| 模組 | Web 主控台 | 桌面設定中心／視窗 | API | 本節處理 |
+|---|---|---|---|---|
+| 帳號管理 | **原缺**（只有登入頁與角色閘門） | 設定中心「使用者」頁 | `/api/accounts`（GET／POST／PATCH／DELETE，寫入 admin-only） | **補上**（設定頁第 4 個次分頁「帳號」） |
+| 稽核日誌 | 缺 | `AuditLogWindow`（查詢＋CSV 匯出） | `/api/audit`、`/api/audit/export.csv` | 未補（下一建議） |
+| 警報規則 | 缺 | `RulesWindow` | `/api/alert-rules`（CRUD＋enabled） | 未補 |
+| 保留清理／備份 | 設定頁只有用量與磁碟資訊（`/api/config/usage`、`/api/system/disk-health`），沒有「立即清理／立即備份」 | 設定中心「備份」「儲存」頁 | `/retention/run`、`/backup/run`、`/backup/runs` | 未補 |
+| 通知紀錄／每日報表 | 缺 | `NotificationLogWindow`／`ReportsWindow` | `/api/notifications`、`/api/reports/daily` | 未補 |
+| 分享連結／證據封裝／法務保留／巡邏／POS／智慧牆／匯出中心 | 缺 | 各自桌面視窗 | `/shares`、`/evidence/*`、`/legal-holds`、`/patrols`、`/pos`、`/smartwall/board`、`/exports` | 未補（進階功能，非主控台核心） |
+| 中央節點（多站） | 缺 | 無 | `/central/*` | 未補（多站管理，較大） |
+| 事件搜尋／回放／即時監看／IO 接點 | 有 | 有 | 有 | 已對稱 |
+
+挑「帳號管理」的理由：沒有它，只用 Web 主控台的部署（或現場只有瀏覽器）就無法新增／停用帳號或改角色，只能回桌面或直接打 API；API 與 RBAC 已完備（寫入 admin-only、viewer 讀清單可看），前端補一個次分頁即可，屬影響最大且不需硬體的一項。
+
+### 199.2 設計（本節補上：Web 帳號管理）
+
+- **HTML（設定頁第 4 個次分頁）**：`subtabbtn-accounts`（`data-subtab="accounts"`、`aria-controls="subpanel-accounts"`，標籤沿用既有 `nav.accounts`）＋`subpanel-accounts`：清單表 `#accounts`（ID／帳號／顯示名稱／角色／啟用／鎖定／動作）、新增表單 `#account-form`（帳號、密碼 `type=password`、顯示名稱、角色下拉 viewer／admin、新增鈕、立即更新鈕、訊息列 `#accounts-msg`）、編輯表單 `#account-edit-form`（目前帳號、角色、顯示名稱、啟用勾選、儲存鈕、訊息列 `#account-edit-msg`）。
+- **JS（`app.js`）**：
+  - `refreshAccounts()`：`GET /api/accounts` → 表格列以 `esc()`／`tx()` 全部跳脫（`<td>${esc(a.username)}</td>` 等），列上放 `data-account-edit`／`data-account-del`；連不上／非 2xx 顯示 `state.disconnected`／`accounts.failed`（帶 `failureText`）。
+  - `addAccount(event)`：`POST /api/accounts`（`{ username, password, displayName: 空→null, role }`），成功清空表單並重讀、訊息 `accounts.added`。
+  - `selectAccount(id)` 帶入編輯表單；`saveAccount(event)`：未選帳號 → `accounts.needSelect`；否則 `PATCH /api/accounts/{id}`（`role`／`enabled`／`displayName`），成功重讀＋`accounts.saved`。
+  - `deleteAccount(id)`：`DELETE /api/accounts/{id}`，成功清選取、重讀＋`accounts.deleted`。
+  - 開啟設定分頁時一併 `fire(refreshAccounts())`（保留原本 `if (name === 'settings') fire(loadSettings());` 這一行，既有契約不變）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 18 鍵（`accounts.title`／`username`／`password`／`displayName`／`role`／`roleViewer`／`roleAdmin`／`enabled`／`locked`／`edit`／`add`／`save`／`added`／`saved`／`deleted`／`loaded`／`needSelect`／`failed`）；`nav.accounts` 沿用既有鍵（未重複定義）。
+
+### 199.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有帳號次分頁與清單／新增表單／編輯表單（含密碼欄位 type=password、兩處 aria-live 訊息列） | `app.accounts.test.js`「adds an accounts sub-tab under settings with list, add and edit forms」（vitest +1） |
+| 開設定分頁會 `refreshAccounts()`；`GET/POST/PATCH/DELETE /api/accounts` 呼叫與事件接線齊全；列渲染走 `esc()`／`tx()` | `app.accounts.test.js`「loads accounts on settings tab open and wires create, edit and delete」（vitest +1） |
+| 18 個新鍵兩語齊備（`nav.accounts` 沿用既有） | `app.accounts.test.js`「ships both locales for the account keys」（vitest +1） |
+| 既有安全契約（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單含 `accounts`）、設定分頁載入契約（`if (name === 'settings') fire(loadSettings());` 原樣）維持綠 | `app.security.test.js`、`app.a11y.test.js`（清單加 `accounts`）、`app.integration.test.js`（既有，維持綠） |
+
+突變驗證（皆已還原）：① `POST /api/accounts` 路徑改字＋列渲染拿掉 `esc()` → `app.accounts.test.js` 1 條紅。
+
+備註：`nav.accounts` 原本就存在（Web 其他位置用「帳號管理」），第一次新增造成重複鍵，已移除新增的那一筆改用既有鍵；a11y 契約的次分頁清單同步加入 `accounts`。
+
+測試計數：vitest 491→**494**（+3）；.NET 維持 **6,462**（本節純 Web）。
