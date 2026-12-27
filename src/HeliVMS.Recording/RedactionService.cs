@@ -30,15 +30,20 @@ public sealed record RedactionResult(
 public sealed class RedactionService
 {
     private readonly SegmentRepository _segRepo;
+    private readonly IProcessFactory _processFactory;
 
-    public RedactionService(SqliteStore store)
+    // processFactory（§255）：ffmpeg 行程工廠；null＝真的 DefaultProcessFactory。
+    // 測試注入假行程，不必真的跑 ffmpeg 也能驗成功／失敗／取消三條路徑。
+    public RedactionService(SqliteStore store, IProcessFactory? processFactory = null)
     {
         _segRepo = new SegmentRepository(store);
+        _processFactory = processFactory ?? new DefaultProcessFactory();
     }
 
-    public RedactionService(SegmentRepository segRepo)
+    public RedactionService(SegmentRepository segRepo, IProcessFactory? processFactory = null)
     {
         _segRepo = segRepo;
+        _processFactory = processFactory ?? new DefaultProcessFactory();
     }
 
     public async Task<RedactionResult> RedactAsync(
@@ -130,8 +135,7 @@ public sealed class RedactionService
             psi.ArgumentList.Add("-y");
             psi.ArgumentList.Add(request.OutputPath);
 
-            using var proc = Process.Start(psi)
-                ?? throw new InvalidOperationException("無法啟動 ffmpeg 遮蔽進程");
+            using var proc = _processFactory.Start(psi);
 
             var stderrTask = proc.StandardError.ReadToEndAsync(ct);
 
@@ -140,7 +144,7 @@ public sealed class RedactionService
             {
                 if (ct.IsCancellationRequested)
                 {
-                    try { proc.Kill(entireProcessTree: true); }
+                    try { proc.Kill(); }
                     catch { }
                     ct.ThrowIfCancellationRequested();
                 }

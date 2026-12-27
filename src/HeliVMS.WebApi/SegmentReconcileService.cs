@@ -33,20 +33,32 @@ public sealed class SegmentReconcileService : BackgroundService
 
     private readonly SqliteStore _store;
     private readonly ILogger<SegmentReconcileService> _logger;
+    private readonly TimeSpan _initialDelay;
+    private readonly TimeSpan _interval;
 
-    public SegmentReconcileService(SqliteStore store, ILogger<SegmentReconcileService> logger)
+    /// <summary>
+    /// 建構子；<paramref name="initialDelay"/>／<paramref name="interval"/> 只給測試縮短等待用，
+    /// 正式註冊（DI）不傳＝沿用 <see cref="InitialDelay"/>／<see cref="Interval"/>。
+    /// </summary>
+    public SegmentReconcileService(
+        SqliteStore store,
+        ILogger<SegmentReconcileService> logger,
+        TimeSpan? initialDelay = null,
+        TimeSpan? interval = null)
     {
         _store = store;
         _logger = logger;
+        _initialDelay = initialDelay ?? InitialDelay;
+        _interval = interval ?? Interval;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Segment reconcile worker starting (interval {Interval})", Interval);
+        _logger.LogInformation("Segment reconcile worker starting (interval {Interval})", _interval);
 
         try
         {
-            await Task.Delay(InitialDelay, stoppingToken).ConfigureAwait(false);
+            await Task.Delay(_initialDelay, stoppingToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -103,7 +115,7 @@ public sealed class SegmentReconcileService : BackgroundService
 
             try
             {
-                await Task.Delay(Interval, stoppingToken).ConfigureAwait(false);
+                await Task.Delay(_interval, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

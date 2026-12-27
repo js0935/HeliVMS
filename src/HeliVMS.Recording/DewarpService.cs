@@ -30,15 +30,20 @@ public sealed record DewarpResult(
 public sealed class DewarpService
 {
     private readonly SegmentRepository _segRepo;
+    private readonly IProcessFactory _processFactory;
 
-    public DewarpService(SqliteStore store)
+    // processFactory（§255）：ffmpeg 行程工廠；null＝真的 DefaultProcessFactory。
+    // 測試注入假行程，不必真的跑 ffmpeg 也能驗成功／失敗／取消三條路徑。
+    public DewarpService(SqliteStore store, IProcessFactory? processFactory = null)
     {
         _segRepo = new SegmentRepository(store);
+        _processFactory = processFactory ?? new DefaultProcessFactory();
     }
 
-    public DewarpService(SegmentRepository segRepo)
+    public DewarpService(SegmentRepository segRepo, IProcessFactory? processFactory = null)
     {
         _segRepo = segRepo;
+        _processFactory = processFactory ?? new DefaultProcessFactory();
     }
 
     public async Task<DewarpResult> DewarpAsync(
@@ -123,8 +128,7 @@ public sealed class DewarpService
             psi.ArgumentList.Add("-y");
             psi.ArgumentList.Add(request.OutputPath);
 
-            using var proc = Process.Start(psi)
-                ?? throw new InvalidOperationException("無法啟動 ffmpeg 矯正進程");
+            using var proc = _processFactory.Start(psi);
 
             var stderrTask = proc.StandardError.ReadToEndAsync(ct);
 
@@ -133,7 +137,7 @@ public sealed class DewarpService
             {
                 if (ct.IsCancellationRequested)
                 {
-                    try { proc.Kill(entireProcessTree: true); }
+                    try { proc.Kill(); }
                     catch { }
                     ct.ThrowIfCancellationRequested();
                 }

@@ -53,41 +53,67 @@ public static class OrphanProcessCleanup
             return 0;
         }
 
-        var wanted = new HashSet<string>(
-            names
-                .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Select(n => Path.GetFileNameWithoutExtension(n.Trim())),
-            StringComparer.OrdinalIgnoreCase);
+        var wanted = NormalizeNames(names);
         if (wanted.Count == 0)
         {
             return 0;
         }
 
-        var entries = Snapshot();
+        var entries = Snapshot()
+            .Select(e => (e.Pid, e.ParentPid, e.Name))
+            .ToList();
         if (entries.Count == 0)
         {
             return 0;
         }
 
+        return KillOrphansFromSnapshot(
+            entries,
+            Environment.ProcessId,
+            wanted,
+            static pid =>
+            {
+                using var process = Process.GetProcessById(pid);
+                process.Kill(entireProcessTree: true);
+            });
+    }
+
+    /// <summary>
+    /// 孤兒清掃的核心（可注入行程快照與終止動作，供測試）：只砍名稱在 <paramref name="wantedNames"/> 內、
+    /// 且 <see cref="ShouldKill"/> 判為該砍的行程；終止失敗（行程已結束、權限不足）不影響其他行程。
+    /// </summary>
+    /// <param name="entries">行程快照（PID、父 PID、執行檔名）。</param>
+    /// <param name="currentPid">本行程 PID。</param>
+    /// <param name="wantedNames">要比對的行程名稱（已去掉目錄與副檔名）。</param>
+    /// <param name="kill">實際終止一個行程的動作。</param>
+    /// <returns>實際終止的行程數。</returns>
+    public static int KillOrphansFromSnapshot(
+        IReadOnlyList<(int Pid, int ParentPid, string Name)> entries,
+        int currentPid,
+        IReadOnlyCollection<string> wantedNames,
+        Action<int> kill)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(wantedNames);
+        ArgumentNullException.ThrowIfNull(kill);
+
         var alive = entries.Select(e => e.Pid).ToHashSet();
-        var current = Environment.ProcessId;
         var killed = 0;
         foreach (var entry in entries)
         {
-            if (entry.Pid == current || !wanted.Contains(Path.GetFileNameWithoutExtension(entry.Name)))
+            if (entry.Pid == currentPid || !wantedNames.Contains(Path.GetFileNameWithoutExtension(entry.Name)))
             {
                 continue;
             }
 
-            if (!ShouldKill(entry.ParentPid, current, alive))
+            if (!ShouldKill(entry.ParentPid, currentPid, alive))
             {
                 continue;
             }
 
             try
             {
-                using var process = Process.GetProcessById(entry.Pid);
-                process.Kill(entireProcessTree: true);
+                kill(entry.Pid);
                 killed++;
             }
             catch (Exception)
@@ -98,6 +124,14 @@ public static class OrphanProcessCleanup
 
         return killed;
     }
+
+    /// <summary>把呼叫端給的名稱正規化成「去目錄、去副檔名、不分大小寫」的集合。</summary>
+    public static HashSet<string> NormalizeNames(IEnumerable<string>? names)
+        => new(
+            (names ?? [])
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => Path.GetFileNameWithoutExtension(n.Trim())),
+            StringComparer.OrdinalIgnoreCase);
 
     private readonly record struct ProcessEntry(int Pid, int ParentPid, string Name);
 
