@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 83;
+    private const int CurrentSchemaVersion = 84;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1482,6 +1482,16 @@ public sealed class SqliteStore : IDisposable
                 name           TEXT    NOT NULL DEFAULT '',
                 updated_at_utc TEXT
             );
+            -- 樓層權限矩陣（§274）：卡號 × 樓層繼電器（1–96），同卡同樓層一列一權限。
+            CREATE TABLE IF NOT EXISTS access_card_floors (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                card_no        TEXT    NOT NULL,
+                relay_id       INTEGER NOT NULL CHECK (relay_id BETWEEN 1 AND 96),
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                updated_at_utc TEXT,
+                UNIQUE (card_no, relay_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_access_card_floors_relay ON access_card_floors(relay_id);
             -- 區段卡號（§245）：Pongee block mode（起卡號／迄卡號／啟用），起迄組合唯一。
             CREATE TABLE IF NOT EXISTS access_block_cards (
                 id             INTEGER PRIMARY KEY AUTOINCREMENT,

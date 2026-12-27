@@ -596,6 +596,15 @@ public static class ApiEndpoints
         string? DoorNo = null,
         string? Mode = null);
 
+    /// <summary>樓層權限矩陣的一列請求（§274）：卡號、樓層繼電器 1–96、是否啟用。</summary>
+    public sealed record AccessCardFloorRequest(string? CardNo, int RelayId, bool Enabled = true);
+
+    /// <summary>整張卡樓層權限取代請求（§274）：空陣列＝清空該卡樓層權限。</summary>
+    public sealed record AccessCardFloorReplaceRequest(IReadOnlyList<int>? RelayIds);
+
+    /// <summary>樓層權限判定回應（§274）。</summary>
+    public sealed record AccessCardFloorAllowedBody(string CardNo, bool Allowed, IReadOnlyList<int> AllowedRelays);
+
     /// <summary>
     /// 告警時區（§243）：對應 Pongee <c>AlarmTZ</c>（<c>TZno</c>／<c>tzData1</c>／<c>tzdata2</c>／<c>Duration</c>）
     /// 與 <c>FrmAlarmTimer</c>（自動報時時區代號 00–15、持續時間）。目前只存與顯示、不下發。
@@ -3559,6 +3568,99 @@ public sealed record RecordingCapacityDrive(
                 "access_person_door",
                 0,
                 $"deleted={deleted}");
+            return Results.Ok(new { deleted });
+        });
+
+        // 樓層權限矩陣（§274）：卡號 × 樓層繼電器（1–96），只存與顯示、不下發；權限判定用純函式。
+        api.MapGet("/access/card-floors", static (string? card, AccessCardFloorRepository floors) =>
+            Results.Ok(string.IsNullOrWhiteSpace(card) ? floors.List() : floors.ListByCard(card)));
+
+        api.MapGet("/access/card-floors/allowed", static (string? card, int? relayId, AccessCardFloorRepository floors) =>
+        {
+            if (string.IsNullOrWhiteSpace(card))
+            {
+                return Results.BadRequest(new { error = "card 不能是空白。" });
+            }
+
+            var entries = floors.List();
+            var allowedRelays = AccessCardFloorPolicy.AllowedRelays(entries, card);
+            var allowed = relayId is int id && AccessCardFloorPolicy.IsAllowed(entries, card, id);
+            return Results.Ok(new AccessCardFloorAllowedBody(card.Trim(), allowed, allowedRelays));
+        });
+
+        api.MapPost("/access/card-floors", static (AccessCardFloorRequest body, AccessCardFloorRepository floors, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = floors.Set(body.CardNo, body.RelayId, body.Enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.card_floor.set",
+                    AuditCategories.Access,
+                    "access_card_floor",
+                    id,
+                    $"cardNo={body.CardNo?.Trim()};relay={body.RelayId};enabled={(body.Enabled ? 1 : 0)}");
+                return Results.Created($"/api/access/card-floors/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPut("/access/card-floors/{cardNo}", static (string cardNo, AccessCardFloorReplaceRequest body, AccessCardFloorRepository floors, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var count = floors.ReplaceForCard(cardNo, body.RelayIds);
+                var relays = AccessCardFloorPolicy.AllowedRelays(floors.ListByCard(cardNo), cardNo);
+                audit.Record(
+                    ActorOf(context),
+                    "access.card_floor.replace",
+                    AuditCategories.Access,
+                    "access_card_floor",
+                    null,
+                    $"cardNo={cardNo.Trim()};count={count};relays={string.Join(",", relays)}");
+                return Results.Ok(new { cardNo = cardNo.Trim(), count, relayIds = relays });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/card-floors/{cardNo}/{relayId:int}", static (string cardNo, int relayId, AccessCardFloorRepository floors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!floors.Delete(cardNo, relayId))
+            {
+                return Results.NotFound(new { error = $"找不到樓層權限：{cardNo} / {relayId}" });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.card_floor.delete",
+                AuditCategories.Access,
+                "access_card_floor",
+                null,
+                $"cardNo={cardNo.Trim()};relay={relayId}");
+            return Results.Ok();
+        });
+
+        api.MapDelete("/access/card-floors/{cardNo}", static (string cardNo, AccessCardFloorRepository floors, AuditLogRepository audit, HttpContext context) =>
+        {
+            var deleted = floors.ClearCard(cardNo);
+            if (deleted == 0)
+            {
+                return Results.NotFound(new { error = $"找不到樓層權限：{cardNo}" });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.card_floor.clear",
+                AuditCategories.Access,
+                "access_card_floor",
+                null,
+                $"cardNo={cardNo.Trim()};deleted={deleted}");
             return Results.Ok(new { deleted });
         });
 

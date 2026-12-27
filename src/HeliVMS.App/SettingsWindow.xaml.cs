@@ -165,6 +165,7 @@ public partial class SettingsWindow : Window
     private readonly AccessDeviceRepository _accessDevices;
     private readonly AccessDoorRepository _accessDoors;
     private readonly AccessCardRepository _accessCards;
+    private readonly AccessCardFloorRepository _accessCardFloors;
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
@@ -311,6 +312,7 @@ public partial class SettingsWindow : Window
         _accessElevators = new AccessElevatorRepository(store);
         _accessAutoClasses = new AccessAutoClassRepository(store);
         _accessCards = new AccessCardRepository(store);
+        _accessCardFloors = new AccessCardFloorRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
@@ -836,6 +838,11 @@ public partial class SettingsWindow : Window
         AccessDiffToLabel.Text = Localizer.T("Settings.AccessDiffTo");
         AccessDiffRunButton.Content = Localizer.T("Settings.AccessDiffRun");
         AccessSnapshotDeleteButton.Content = Localizer.T("Settings.AccessSnapshotDelete");
+        AccessCardFloorHeading.Text = Localizer.T("Settings.CardFloorHeading");
+        AccessCardFloorHint.Text = Localizer.T("Settings.CardFloorHint");
+        AccessCardFloorCardLabel.Text = Localizer.T("Settings.CardFloorCard");
+        AccessCardFloorSaveButton.Content = Localizer.T("Settings.CardFloorSave");
+        AccessCardFloorClearButton.Content = Localizer.T("Settings.CardFloorClear");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3536,6 +3543,122 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>新增或更新區段（§245）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private sealed record AccessFloorRelayChoice(int RelayId, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private sealed record AccessCardChoice(string CardNo, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    /// <summary>樓層權限矩陣（§274）：卡號下拉＋樓層多選（1–96），只存與顯示、不下發。</summary>
+    private void ReloadAccessCardFloors()
+    {
+        var previous = AccessCardFloorCardCombo.SelectedValue as string;
+        var cards = _accessCards.List().Select(c => new AccessCardChoice(c.CardNo, string.IsNullOrWhiteSpace(c.Name) ? c.CardNo : $"{c.CardNo} ({c.Name})")).ToList();
+        AccessCardFloorCardCombo.ItemsSource = cards;
+        AccessCardFloorCardCombo.DisplayMemberPath = nameof(AccessCardChoice.Label);
+        AccessCardFloorCardCombo.SelectedValuePath = nameof(AccessCardChoice.CardNo);
+        AccessCardFloorCardCombo.SelectedValue = cards.Any(c => c.CardNo == previous) ? previous : cards.FirstOrDefault()?.CardNo;
+        AccessCardFloorRelayList.ItemsSource = _accessElevators.ListRelays()
+            .OrderBy(static r => r.RelayId)
+            .Select(r => new AccessFloorRelayChoice(r.RelayId, string.IsNullOrWhiteSpace(r.Name) ? r.RelayId.ToString(CultureInfo.InvariantCulture) : $"{r.RelayId} {r.Name}"))
+            .ToList();
+        ReloadAccessCardFloorChecks();
+        var entries = _accessCardFloors.List();
+        if (entries.Count == 0)
+        {
+            AccessCardFloorStatus.Text = Localizer.T("Settings.CardFloorNone");
+            return;
+        }
+
+        var summary = string.Join(
+            "; ",
+            entries.Where(static e => e.Enabled)
+                .GroupBy(static e => e.CardNo, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(static g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => $"{g.Key}: {string.Join(",", g.Select(static e => e.RelayId).OrderBy(static id => id))}"));
+        AccessCardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorSummary"), summary);
+    }
+
+    private void ReloadAccessCardFloorChecks()
+    {
+        var card = AccessCardFloorCardCombo.SelectedValue as string;
+        var allowed = card is null ? [] : AccessCardFloorPolicy.AllowedRelays(_accessCardFloors.List(), card);
+        AccessCardFloorRelayList.SelectedItems.Clear();
+        if (AccessCardFloorRelayList.ItemsSource is not IEnumerable<AccessFloorRelayChoice> choices)
+        {
+            return;
+        }
+
+        foreach (var choice in choices)
+        {
+            if (allowed.Contains(choice.RelayId))
+            {
+                AccessCardFloorRelayList.SelectedItems.Add(choice);
+            }
+        }
+    }
+
+    private void OnAccessCardFloorCardChanged(object sender, SelectionChangedEventArgs e)
+        => ReloadAccessCardFloorChecks();
+
+    private void OnAccessCardFloorSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessCardFloorCardCombo.SelectedValue is not string card)
+        {
+            AccessCardFloorStatus.Text = Localizer.T("Settings.CardFloorNeedCard");
+            return;
+        }
+
+        try
+        {
+            var relays = AccessCardFloorRelayList.SelectedItems.OfType<AccessFloorRelayChoice>().Select(static c => c.RelayId).ToList();
+            var count = _accessCardFloors.ReplaceForCard(card, relays);
+            _accessAudit.Record(
+                null,
+                "access.card_floor.replace",
+                AuditCategories.Access,
+                "access_card_floor",
+                null,
+                $"cardNo={card};count={count};relays={string.Join(",", relays)}");
+            ReloadAccessCardFloors();
+            AccessCardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorSaved"), card, count);
+        }
+        catch (ArgumentException ex)
+        {
+            AccessCardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessCardFloorClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessCardFloorCardCombo.SelectedValue is not string card)
+        {
+            AccessCardFloorStatus.Text = Localizer.T("Settings.CardFloorNeedCard");
+            return;
+        }
+
+        var deleted = _accessCardFloors.ClearCard(card);
+        if (deleted == 0)
+        {
+            AccessCardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorCleared"), card);
+            return;
+        }
+
+        _accessAudit.Record(
+            null,
+            "access.card_floor.clear",
+            AuditCategories.Access,
+            "access_card_floor",
+            null,
+            $"cardNo={card};deleted={deleted}");
+        ReloadAccessCardFloors();
+        AccessCardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorCleared"), card);
+    }
+
     private void OnAccessBlockCardSaveClicked(object sender, RoutedEventArgs e)
     {
         var enabled = AccessBlockCardEnabledCheck.IsChecked == true;
@@ -4491,6 +4614,7 @@ public partial class SettingsWindow : Window
         ReloadAccessEmployees();
         ReloadAccessPersonDoors();
         ReloadAccessBlockCards();
+        ReloadAccessCardFloors();
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();

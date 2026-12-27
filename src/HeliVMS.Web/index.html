@@ -1080,6 +1080,21 @@
         <tbody></tbody>
       </table>
 
+      <h3 data-i18n="cardFloor.title">樓層權限矩陣（卡號 × 樓層繼電器）</h3>
+      <p class="muted" data-i18n="cardFloor.hint">選一張卡再勾選可通行的樓層（1–96），儲存即整張卡取代；本表只存與顯示，尚未下發（等實機封包確認）。</p>
+      <form id="access-card-floor-form" class="row-form">
+        <label class="field"><span data-i18n="cardFloor.card">卡號</span>
+          <select id="card-floor-card" aria-label="卡號" data-i18n-attr="aria-label:cardFloor.card"></select>
+        </label>
+        <div id="card-floor-checks" class="row-form" aria-live="polite"></div>
+        <button type="submit" data-i18n="cardFloor.save">儲存此卡樓層權限</button>
+        <span id="card-floor-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-card-floors">
+        <thead><tr><th scope="col" data-i18n="cardFloor.card">卡號</th><th scope="col" data-i18n="cardFloor.floors">可通行樓層</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
 
       <h3 data-i18n="autoClass.title">自動班別（Pongee AutoClass）</h3>
       <p class="muted" data-i18n="autoClass.hint">目前只儲存與顯示（AutoClass.txt 行僅供檢視），尚未下發到卡機（等實機封包確認後再接）。</p>

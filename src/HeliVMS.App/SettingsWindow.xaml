@@ -2803,6 +2803,20 @@
                     </Border>
                     <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
                         <StackPanel>
+                            <TextBlock x:Name="AccessCardFloorHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessCardFloorHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessCardFloorCardLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessCardFloorCardCombo" AutomationProperties.AutomationId="AccessCardFloorCardCombo" Width="180" Margin="6,0,10,0" SelectionChanged="OnAccessCardFloorCardChanged"/>
+                                <Button x:Name="AccessCardFloorSaveButton" AutomationProperties.AutomationId="AccessCardFloorSaveButton" Content="" Click="OnAccessCardFloorSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessCardFloorClearButton" AutomationProperties.AutomationId="AccessCardFloorClearButton" Content="" Click="OnAccessCardFloorClearClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <ListBox x:Name="AccessCardFloorRelayList" AutomationProperties.AutomationId="AccessCardFloorRelayList" Height="110" SelectionMode="Multiple" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="AccessCardFloorStatus" AutomationProperties.AutomationId="AccessCardFloorStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
                             <TextBlock x:Name="AccessReaderInquiryHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
                             <TextBlock x:Name="AccessReaderInquiryHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
                             <WrapPanel Margin="0,0,0,6">

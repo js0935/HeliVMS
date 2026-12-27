@@ -206,6 +206,7 @@ function showTab(name) {
     fire(refreshAccessDevices());
     fire(loadAccessBackupSnapshots());
     fire(loadAccessAutoBackup());
+    fire(loadAccessCardFloors());
   }
 }
 
@@ -4115,6 +4116,12 @@ function wire() {
   });
   $('access-elevator-edit-form').addEventListener('submit', saveAccessElevator);
   $('access-floor-relay-form').addEventListener('submit', saveAccessFloorRelay);
+  $('access-card-floor-form').addEventListener('submit', saveAccessCardFloors);
+  $('card-floor-card').addEventListener('change', () => fire(reloadAccessCardFloorChecks()));
+  $('access-card-floors').addEventListener('click', (e) => {
+    const clear = e.target.closest('[data-card-floor-clear]');
+    if (clear) fire(clearAccessCardFloors(clear.dataset.cardFloorClear));
+  });
   $('access-door-elevator-form').addEventListener('submit', bindAccessDoorElevator);
   $('access-elevators').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-access-elevator-edit]');
@@ -8045,6 +8052,161 @@ async function deleteAccessElevator(id) {
   await refreshAccessElevators();
   await refreshAccessDoorElevators();
   msg.textContent = t('elevator.deleted');
+}
+
+let accessCardFloorRelays = [];
+
+function renderAccessCardFloorCards() {
+  const select = $('card-floor-card');
+  const previous = select.value;
+  select.textContent = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = t('cardFloor.pick');
+  select.appendChild(placeholder);
+  for (const card of accessCardFloorCards) {
+    const option = document.createElement('option');
+    option.value = card.cardNo;
+    option.textContent = card.name ? `${card.cardNo} (${card.name})` : card.cardNo;
+    select.appendChild(option);
+  }
+  if (previous && accessCardFloorCards.some((c) => c.cardNo === previous)) {
+    select.value = previous;
+  }
+}
+
+function renderAccessCardFloorChecks(floors) {
+  const host = $('card-floor-checks');
+  host.textContent = '';
+  if (accessCardFloorRelays.length === 0) {
+    host.textContent = t('cardFloor.noRelays');
+    return;
+  }
+  const card = $('card-floor-card').value;
+  const enabled = new Set((floors || []).filter((f) => f.enabled && f.cardNo === card).map((f) => f.relayId));
+  for (const relay of accessCardFloorRelays) {
+    const label = document.createElement('label');
+    label.className = 'field';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.cardFloorRelay = String(relay.relayId);
+    box.checked = enabled.has(relay.relayId);
+    label.appendChild(box);
+    label.appendChild(document.createTextNode(` ${relay.relayId}${relay.name ? ' ' + relay.name : ''}`));
+    host.appendChild(label);
+  }
+}
+
+function renderAccessCardFloorTable(floors) {
+  const body = $('access-card-floors').querySelector('tbody');
+  body.textContent = '';
+  const groups = new Map();
+  for (const floor of floors || []) {
+    if (!floor.enabled) {
+      continue;
+    }
+    if (!groups.has(floor.cardNo)) {
+      groups.set(floor.cardNo, []);
+    }
+    groups.get(floor.cardNo).push(floor.relayId);
+  }
+  if (groups.size === 0) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 3;
+    cell.textContent = t('cardFloor.none');
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const [cardNo, relays] of groups) {
+    const row = document.createElement('tr');
+    const cardCell = document.createElement('td');
+    cardCell.textContent = cardNo;
+    row.appendChild(cardCell);
+    const relayCell = document.createElement('td');
+    relayCell.textContent = relays.sort((a, b) => a - b).join(', ');
+    row.appendChild(relayCell);
+    const actionCell = document.createElement('td');
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'btn-quiet';
+    clear.dataset.cardFloorClear = cardNo;
+    clear.textContent = t('cardFloor.clear');
+    actionCell.appendChild(clear);
+    row.appendChild(actionCell);
+    body.appendChild(row);
+  }
+}
+
+async function loadAccessCardFloors() {
+  const [cardsResp, relaysResp, floorsResp] = await Promise.all([
+    apiRaw('/api/access/cards').catch(() => null),
+    apiRaw('/api/access/floor-relays').catch(() => null),
+    apiRaw('/api/access/card-floors').catch(() => null),
+  ]);
+  const cards = cardsResp && cardsResp.ok ? await cardsResp.json().catch(() => []) : [];
+  const relays = relaysResp && relaysResp.ok ? await relaysResp.json().catch(() => []) : [];
+  const floors = floorsResp && floorsResp.ok ? await floorsResp.json().catch(() => []) : [];
+  accessCardFloorCards = Array.isArray(cards) ? cards : [];
+  accessCardFloorRelays = Array.isArray(relays) ? relays.slice().sort((a, b) => a.relayId - b.relayId) : [];
+  renderAccessCardFloorCards();
+  renderAccessCardFloorChecks(Array.isArray(floors) ? floors : []);
+  renderAccessCardFloorTable(Array.isArray(floors) ? floors : []);
+}
+
+async function reloadAccessCardFloorChecks() {
+  const card = $('card-floor-card').value;
+  if (!card) {
+    renderAccessCardFloorChecks([]);
+    return;
+  }
+  const resp = await apiRaw(`/api/access/card-floors?card=${encodeURIComponent(card)}`).catch(() => null);
+  const floors = resp && resp.ok ? await resp.json().catch(() => []) : [];
+  renderAccessCardFloorChecks(Array.isArray(floors) ? floors : []);
+}
+
+async function saveAccessCardFloors(event) {
+  event.preventDefault();
+  const msg = $('card-floor-msg');
+  const card = $('card-floor-card').value;
+  if (!card) {
+    msg.textContent = t('cardFloor.needCard');
+    return;
+  }
+  const relayIds = Array.from(document.querySelectorAll('#card-floor-checks [data-card-floor-relay]'))
+    .filter((box) => box.checked)
+    .map((box) => Number(box.dataset.cardFloorRelay));
+  const resp = await apiRaw(`/api/access/card-floors/${encodeURIComponent(card)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ relayIds }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('cardFloor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = t('cardFloor.saved', { card, count: body?.count ?? relayIds.length });
+  await loadAccessCardFloors();
+}
+
+async function clearAccessCardFloors(card) {
+  const msg = $('card-floor-msg');
+  const resp = await apiRaw(`/api/access/card-floors/${encodeURIComponent(card)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('cardFloor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('cardFloor.cleared', { card });
+  await loadAccessCardFloors();
 }
 
 async function refreshAccessFloorRelays() {

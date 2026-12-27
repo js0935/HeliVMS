@@ -80,6 +80,7 @@ public sealed class AccessConfigBackupRepository
         "access_auto_classes",
         "access_alarm_timezones",
         "access_person_doors",
+        "access_card_floors",
         "access_block_cards",
     ];
 
