@@ -6673,3 +6673,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：`nav.replication` 原已存在（Web 其他位置），第一次新增造成重複鍵，已移除新增的那筆改用既有鍵。
 
 測試計數：vitest 29 檔 534 條→**30 檔 537 條**（新增 `app.replication.test.js`）；.NET 維持 **6,462**（本節純 Web）。
+
+## 214. Web 智慧牆看板（smartwall board，2026-12-27）
+
+### 214.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `GET /api/smartwall/board`（每頻道保留窗內最新事件、依規則順序／優先序／時間排序、至多 64 格、≤5 秒高亮、附停留時間），Web 主控台沒有入口。
+- 智慧牆看板是值班室大屏／監看牆的資料來源；在 Web 主控台能以表格看到目前看板內容（順位、頻道、事件類型、優先序、高亮、停留時間），值班不必開桌面視窗。純唯讀、沿用既有端點。
+
+### 214.2 設計
+
+- **HTML（設定頁第 19 個次分頁）**：`subtabbtn-smartwall`（`data-subtab="smartwall"`、`aria-controls="subpanel-smartwall"`，標籤沿用既有 `nav.smartwall`）＋`subpanel-smartwall`：立即更新鈕 `#smartwall-refresh`、訊息列 `#smartwall-msg`、表 `#smartwall-board`（順位／頻道／事件類型／優先序／高亮／停留時間）。
+- **JS（`app.js`）**：`refreshSmartwallBoard()`：`GET /api/smartwall/board`；列以 `esc()` 全部跳脫（高亮欄 `smartwall.highlightYes`／`No`、停留時間直接顯示序列化值、空值「—」）；訊息「看板共 N 格」／「看板目前沒有事件」／失敗 `smartwall.failed`。開設定分頁時 `fire(refreshSmartwallBoard())`（保留既有單行設定載入）；重新整理鈕接線在 `wire()`。
+- **i18n**：Web 兩語系新增 12 鍵（`smartwall.*`；`nav.smartwall` 沿用既有鍵）。
+
+### 214.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有智慧牆次分頁、立即更新鈕、aria-live 訊息列與六欄看板表 | `app.smartwall.test.js`「adds a smartwall sub-tab with a read-only board table」（vitest +1） |
+| 開設定分頁會 `refreshSmartwallBoard()`；`GET /api/smartwall/board` 呼叫、重新整理鈕接線、高亮是／否與載入／空／失敗訊息鍵；列渲染走 `esc()` | `app.smartwall.test.js`「loads the board snapshot through the existing endpoint」（vitest +1） |
+| 12 個新鍵兩語齊備（`nav.smartwall` 沿用既有） | `app.smartwall.test.js`「ships both locales for the smartwall keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `smartwall`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`GET /api/smartwall/board` 路徑改字＋事件類型欄拿掉 `esc()` → `app.smartwall.test.js` 1 條紅。
+
+備註：`nav.smartwall` 原已存在，第一次新增造成重複鍵，已移除新增的那筆改用既有鍵。
+
+測試計數：vitest 30 檔 537 條→**31 檔 540 條**（新增 `app.smartwall.test.js`）；.NET 維持 **6,462**（本節純 Web）。
