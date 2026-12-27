@@ -304,6 +304,44 @@ public static class ApiEndpoints
         int Count,
         string? UpdatedUtc);
 
+    /// <summary>
+    /// 電梯／樓層群組（§248）：對應 Pongee <c>Elevator</c>（<c>ID</c> 編號／<c>Name</c> 名稱／<c>Access</c>／<c>UploadCode</c>）。
+    /// 目前只存與顯示、不下發（<c>UploadElevator</c>／<c>VM</c> 封包待硬體）。
+    /// </summary>
+    public sealed record AccessElevatorBody(
+        long Id,
+        string ElevatorNo,
+        string Name,
+        string Access,
+        string UploadCode,
+        string? UpdatedAtUtc);
+
+    /// <summary>新增樓層群組（§248）。</summary>
+    public sealed record AccessElevatorRequest(
+        string ElevatorNo,
+        string Name,
+        string? Access = null,
+        string? UploadCode = null);
+
+    /// <summary>更新樓層群組（§248）；未給（<c>null</c>）的欄位沿用原值。</summary>
+    public sealed record AccessElevatorUpdateRequest(
+        string? ElevatorNo = null,
+        string? Name = null,
+        string? Access = null,
+        string? UploadCode = null);
+
+    /// <summary>樓層名稱（§248）：對應 Pongee <c>RelayDefine</c>（<c>RelayID</c> 1–96、<c>RelayName</c>）。</summary>
+    public sealed record AccessFloorRelayBody(int RelayId, string Name);
+
+    /// <summary>設定樓層名稱（§248）；空字串＝清除名稱。</summary>
+    public sealed record AccessFloorRelayUpdateRequest(string? Name = null);
+
+    /// <summary>門 ↔ 樓層群組綁定（§248，<c>Door.EID</c>）。</summary>
+    public sealed record AccessDoorElevatorBody(long DoorId, string DoorName, int DoorAddress, string? ElevatorNo);
+
+    /// <summary>設定門的樓層群組（§248）；空字串＝解除綁定。</summary>
+    public sealed record AccessDoorElevatorUpdateRequest(string? ElevatorNo = null);
+
     /// <summary>資料庫維護：清除進出記錄／清除歷史（§247）；<c>BeforeUtc</c> 有值＝只刪該時間之前的（保留自該時間起）。</summary>
     public sealed record MaintenanceClearRequest(string? BeforeUtc = null);
 
@@ -2418,6 +2456,122 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 電梯／樓層控制（§248）：只存與顯示，不下發。Elevator（樓層群組）、RelayDefine（樓層名稱 1–96）與 Door.EID 綁定。
+        api.MapGet("/access/elevators", static (AccessElevatorRepository elevators) =>
+            Results.Ok(elevators.ListElevators().Select(ToElevatorBody)));
+
+        api.MapPost("/access/elevators", static (AccessElevatorRequest body, AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = elevators.AddElevator(body.ElevatorNo, body.Name, body.Access, body.UploadCode);
+                audit.Record(
+                    ActorOf(context),
+                    "access.elevator.create",
+                    AuditCategories.Access,
+                    "access_elevator",
+                    id,
+                    $"{body.ElevatorNo} {body.Name}");
+                return Results.Created($"/api/access/elevators/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/elevators/{id:long}", static (long id, AccessElevatorUpdateRequest body, AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = elevators.GetElevator(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到樓層群組" });
+            }
+
+            var no = body.ElevatorNo ?? current.ElevatorNo;
+            var name = body.Name ?? current.Name;
+            var access = body.Access ?? current.Access;
+            var uploadCode = body.UploadCode ?? current.UploadCode;
+            try
+            {
+                elevators.UpdateElevator(id, no, name, access, uploadCode);
+                audit.Record(
+                    ActorOf(context),
+                    "access.elevator.update",
+                    AuditCategories.Access,
+                    "access_elevator",
+                    id,
+                    $"{no} {name}");
+                return Results.Ok(ToElevatorBody(elevators.GetElevator(id) ?? current));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/elevators/{id:long}", static (long id, AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!elevators.DeleteElevator(id))
+            {
+                return Results.NotFound(new { error = "找不到樓層群組" });
+            }
+
+            audit.Record(ActorOf(context), "access.elevator.delete", AuditCategories.Access, "access_elevator", id);
+            return Results.Ok();
+        });
+
+        api.MapGet("/access/floor-relays", static (AccessElevatorRepository elevators) =>
+            Results.Ok(elevators.ListRelays().Select(static r => new AccessFloorRelayBody(r.RelayId, r.Name))));
+
+        api.MapPatch("/access/floor-relays/{relayId:int}", static (int relayId, AccessFloorRelayUpdateRequest body, AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                elevators.SetRelayName(relayId, body.Name);
+                audit.Record(
+                    ActorOf(context),
+                    "access.floor_relay.update",
+                    AuditCategories.Access,
+                    "access_floor_relay",
+                    relayId,
+                    body.Name ?? string.Empty);
+                return Results.Ok(new AccessFloorRelayBody(
+                    relayId,
+                    elevators.ListRelays().FirstOrDefault(r => r.RelayId == relayId)?.Name ?? string.Empty));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapGet("/access/door-elevators", static (AccessElevatorRepository elevators) =>
+            Results.Ok(elevators.ListDoorElevators().Select(static d => new AccessDoorElevatorBody(d.DoorId, d.DoorName, d.DoorAddress, d.ElevatorNo))));
+
+        api.MapPatch("/access/door-elevators/{doorId:long}", static (long doorId, AccessDoorElevatorUpdateRequest body, AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                elevators.SetDoorElevator(doorId, body.ElevatorNo);
+                var row = elevators.ListDoorElevators().FirstOrDefault(d => d.DoorId == doorId);
+                audit.Record(
+                    ActorOf(context),
+                    "access.door_elevator.set",
+                    AuditCategories.Access,
+                    "access_door",
+                    doorId,
+                    $"elevator={body.ElevatorNo ?? "(none)"}");
+                return row is null
+                    ? Results.NotFound(new { error = "找不到門" })
+                    : Results.Ok(new AccessDoorElevatorBody(row.DoorId, row.DoorName, row.DoorAddress, row.ElevatorNo));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
         // 資料庫維護（§247）：對應 Pongee frmDatabase。全部是本機 DB 動作、不涉硬體、不下發；
         // 匯入一律有列數上限與乾跑（DryRun）；每個動作寫稽核 maintenance.db.*。
         api.MapGet("/maintenance/database", static (DatabaseMaintenanceRepository db) =>
@@ -4341,6 +4495,15 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessElevatorBody ToElevatorBody(AccessElevator e)
+        => new(
+            e.Id,
+            e.ElevatorNo,
+            e.Name,
+            e.Access,
+            e.UploadCode,
+            e.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
 
     private static MaintenanceImportReportBody ToImportReportBody(DoorEventImportReport r)
         => new(r.Total, r.Valid, r.Invalid, r.Duplicates, r.Imported, r.DryRun, r.Errors);
