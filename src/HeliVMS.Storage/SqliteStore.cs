@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 80;
+    private const int CurrentSchemaVersion = 81;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1455,6 +1455,15 @@ public sealed class SqliteStore : IDisposable
                 lcd_show_emp_id       INTEGER NOT NULL DEFAULT 0,
                 advanced_time_signal  INTEGER NOT NULL DEFAULT 0,
                 updated_utc           TEXT
+            );
+            -- 區段卡號（§245）：Pongee block mode（起卡號／迄卡號／啟用），起迄組合唯一。
+            CREATE TABLE IF NOT EXISTS access_block_cards (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                start_card     TEXT    NOT NULL,
+                end_card       TEXT    NOT NULL,
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                updated_at_utc TEXT,
+                UNIQUE (start_card, end_card)
             );
             -- 個人門禁對應（§244）：對應 Pongee Person 表（ID／DoorNo／Mode），同卡同門一列。
             CREATE TABLE IF NOT EXISTS access_person_doors (
