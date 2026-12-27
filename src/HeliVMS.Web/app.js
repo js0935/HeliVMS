@@ -171,6 +171,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshLegalHolds());
   if (name === 'settings') fire(refreshPatrols());
   if (name === 'settings') fire(refreshEvidence());
+  if (name === 'settings') fire(refreshAuthProviders());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2081,6 +2082,98 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 認證提供者（§208）：GET /api/auth/providers；列渲染全走 esc()／tx()。 */
+async function refreshAuthProviders() {
+  const msg = $('auth-provider-msg');
+  const resp = await apiRaw('/api/auth/providers').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('authProviders.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const providers = await resp.json().catch(() => null);
+  if (!Array.isArray(providers)) return;
+  $('auth-providers').querySelector('tbody').innerHTML = providers
+    .map((p) => `<tr><td>${esc(p.id)}</td><td>${esc(p.name)}</td><td>${esc(p.kind)}</td><td>${esc(p.enabled ? '✓' : '—')}</td><td class="wrap">${esc(p.configJson || '—')}</td><td>${esc(formatAuditTime(p.createdAt))}</td><td><button type="button" data-auth-provider-toggle="${esc(p.id)}" data-auth-provider-enabled="${esc(p.enabled ? 'true' : 'false')}">${esc(p.enabled ? t('authProviders.disable') : t('authProviders.enable'))}</button> <button type="button" data-auth-provider-del="${esc(p.id)}">${tx('action.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = providers.length
+    ? t('authProviders.loaded', { count: providers.length })
+    : t('authProviders.empty');
+}
+
+/** 新增認證提供者（§208）：名稱、類型（ldap／oidc）與合法 JSON 設定必填。 */
+async function createAuthProvider(event) {
+  event.preventDefault();
+  const msg = $('auth-provider-msg');
+  const name = $('auth-provider-name').value.trim();
+  const kind = $('auth-provider-kind').value;
+  const configJson = $('auth-provider-config').value.trim();
+  if (!name || !kind || !configJson) {
+    msg.textContent = t('authProviders.needFields');
+    return;
+  }
+  try {
+    JSON.parse(configJson);
+  } catch {
+    msg.textContent = t('authProviders.invalidJson');
+    return;
+  }
+  const resp = await apiRaw('/api/auth/providers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, kind, configJson, enabled: $('auth-provider-enabled').checked }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('authProviders.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('auth-provider-name').value = '';
+  $('auth-provider-config').value = '{}';
+  await refreshAuthProviders();
+  $('auth-provider-msg').textContent = t('authProviders.created');
+}
+
+async function toggleAuthProvider(id, enabled) {
+  const msg = $('auth-provider-msg');
+  const resp = await apiRaw(`/api/auth/providers/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('authProviders.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAuthProviders();
+  $('auth-provider-msg').textContent = t('authProviders.toggled');
+}
+
+async function deleteAuthProvider(id) {
+  const msg = $('auth-provider-msg');
+  const resp = await apiRaw(`/api/auth/providers/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('authProviders.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAuthProviders();
+  $('auth-provider-msg').textContent = t('authProviders.deleted');
+}
+
 /** 證據中心（§207）：GET /api/evidence 清單＋GET /api/evidence/signing-keys 金鑰現況；列渲染全走 esc()。 */
 async function refreshEvidence() {
   const msg = $('evidence-msg');
@@ -3166,6 +3259,16 @@ function wire() {
   $('evidence-package-form').addEventListener('submit', packageEvidence);
   $('evidence-verify-form').addEventListener('submit', verifyEvidence);
   $('evidence-rotate-form').addEventListener('submit', rotateSigningKey);
+  $('auth-provider-form').addEventListener('submit', createAuthProvider);
+  $('auth-providers-refresh').addEventListener('click', () => {
+    fire(refreshAuthProviders());
+  });
+  $('auth-providers').addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-auth-provider-toggle]');
+    if (toggle) fire(toggleAuthProvider(Number(toggle.dataset.authProviderToggle), toggle.dataset.authProviderEnabled !== 'true'));
+    const del = e.target.closest('[data-auth-provider-del]');
+    if (del) fire(deleteAuthProvider(Number(del.dataset.authProviderDel)));
+  });
   $('patrols').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-patrol-edit]');
     if (edit) selectPatrol(Number(edit.dataset.patrolEdit));
