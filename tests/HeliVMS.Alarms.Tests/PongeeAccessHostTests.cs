@@ -257,4 +257,95 @@ public class PongeeAccessHostTests : IDisposable
         Assert.True(result.Opened);
         Assert.Equal(new[] { "\u0006DO12" }, transport.Requests);
     }
+
+    [Fact]
+    public async Task 送出控制器管理命令會走同一組傳輸並寫稽核()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50", stationAddress: 7);
+        var transport = new StubTransport("T\u000600");
+        using var host = new PongeeAccessHost(_store, (_, _) => transport);
+        var audit = new AuditLogRepository(_store);
+
+        var result = await host.SendControllerCommandAsync(deviceId, PongeeControllerCommand.Clock);
+
+        Assert.Equal(PongeeControllerCommandOutcome.Sent, result.Outcome);
+        Assert.Equal("\u0007WS007G\r\n", Assert.Single(transport.Requests));
+        var row = Assert.Single(audit.List(new AuditLogQuery { Action = "access.controller.command" }));
+        Assert.Equal(deviceId, row.TargetId);
+        Assert.Contains("command=Clock", row.Detail);
+        Assert.Contains("address=07", row.Detail);
+        Assert.Contains("outcome=Sent", row.Detail);
+        Assert.Contains("raw=T", row.Detail);
+    }
+
+    [Fact]
+    public async Task 控制器管理命令失敗仍寫稽核且不丟例外()
+    {
+        var deviceId = _devices.Add("一樓門禁", "192.168.1.50");
+        using var host = new PongeeAccessHost(_store, (_, _) => new FailingTransport());
+        var audit = new AuditLogRepository(_store);
+
+        var result = await host.SendControllerCommandAsync(deviceId, PongeeControllerCommand.FunctionCode, value: "3200");
+
+        Assert.Equal(PongeeControllerCommandOutcome.Timeout, result.Outcome);
+        var row = Assert.Single(audit.List(new AuditLogQuery { Action = "access.controller.command" }));
+        Assert.Contains("command=FunctionCode", row.Detail);
+        Assert.Contains("outcome=Timeout", row.Detail);
+        Assert.Contains("raw=-", row.Detail);
+    }
+
+    [Fact]
+    public async Task 找不到控制器與停用控制器都不建立傳輸()
+    {
+        var created = 0;
+        using var host = new PongeeAccessHost(
+            _store,
+            (_, _) =>
+            {
+                created++;
+                return new StubTransport("T\u000600");
+            });
+
+        var missing = await host.SendControllerCommandAsync(999, PongeeControllerCommand.Clock);
+        Assert.Equal(PongeeControllerCommandOutcome.DeviceNotFound, missing.Outcome);
+
+        var disabledId = _devices.Add("停用控制器", "192.168.1.60", enabled: false);
+        var disabled = await host.SendControllerCommandAsync(disabledId, PongeeControllerCommand.Clock);
+        Assert.Equal(PongeeControllerCommandOutcome.DeviceDisabled, disabled.Outcome);
+
+        Assert.Equal(0, created);
+        var audit = new AuditLogRepository(_store);
+        Assert.Contains(audit.List(new AuditLogQuery { Action = "access.controller.command" }),
+            a => a.Detail!.Contains("outcome=DeviceNotFound"));
+        Assert.Contains(audit.List(new AuditLogQuery { Action = "access.controller.command" }),
+            a => a.Detail!.Contains("outcome=DeviceDisabled"));
+    }
+
+    [Fact]
+    public async Task 序列埠控制器的管理命令走序列埠工廠()
+    {
+        var deviceId = _devices.Add(
+            "序列埠控制器",
+            string.Empty,
+            transport: "serial",
+            serialPort: "COM7",
+            stationAddress: 3);
+        var transport = new StubTransport("T\u000600");
+        PongeeSerialSettings? seen = null;
+        using var host = new PongeeAccessHost(
+            _store,
+            (_, _) => throw new InvalidOperationException("不該走 TCP"),
+            serialTransportFactory: settings =>
+            {
+                seen = settings;
+                return transport;
+            });
+
+        var result = await host.SendControllerCommandAsync(deviceId, PongeeControllerCommand.Clock);
+
+        Assert.Equal(PongeeControllerCommandOutcome.Sent, result.Outcome);
+        Assert.NotNull(seen);
+        Assert.Equal("COM7", seen!.PortName);
+        Assert.Equal("\u0007WS003G\r\n", Assert.Single(transport.Requests));
+    }
 }
