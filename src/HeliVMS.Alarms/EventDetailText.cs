@@ -160,6 +160,21 @@ public static class EventDetailText
                 : Build(lang, "EventCenter.DetailCardExpiring", cardExpiry.Groups["c"].Value, cardExpiry.Groups["n"].Value, cardExpiry.Groups["v"].Value, cardExpiry.Groups["d"].Value);
         }
 
+        // 時鐘偏差（§184）：kind=drift;doorId=N;name=…;offset=N;max=N
+        var clockDrift = Regex.Match(
+            detail,
+            @"^kind=drift;doorId=(?<id>\d+);name=(?<n>.*?);offset=(?<o>-?\d+);max=(?<m>\d+)$");
+        if (clockDrift.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailClockDrift",
+                clockDrift.Groups["id"].Value,
+                clockDrift.Groups["n"].Value,
+                clockDrift.Groups["o"].Value,
+                clockDrift.Groups["m"].Value);
+        }
+
         var offlineDur = Regex.Match(detail, @"^offline_duration=(?<d>\d{2}:\d{2}:\d{2})$");
         if (offlineDur.Success)
         {
