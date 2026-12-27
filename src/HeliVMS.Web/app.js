@@ -3971,6 +3971,8 @@ function wire() {
   });
   $('access-door-form').addEventListener('submit', saveAccessDoorSettings);
   $('access-reader-params-form').addEventListener('submit', saveReaderParams);
+  $('access-door-pins-form').addEventListener('submit', saveDoorPins);
+  $('door-pins-clear').addEventListener('click', () => fire(clearDoorPins()));
   $('access-device-form').addEventListener('submit', addAccessDevice);
   $('access-devices').addEventListener('click', (e) => {
     const del = e.target.closest('[data-access-device-del]');
@@ -5218,6 +5220,90 @@ async function loadReaderParams() {
   msg.textContent = readerOpenSecText(p);
 }
 
+/** 門密碼（§240）：DoorKey 的 Pincode1..8，只存與顯示、不下發。欄位清單集中一份。 */
+const DOOR_PIN_FIELDS = [
+  ['door-pin-1', 'pin1'],
+  ['door-pin-2', 'pin2'],
+  ['door-pin-3', 'pin3'],
+  ['door-pin-4', 'pin4'],
+  ['door-pin-5', 'pin5'],
+  ['door-pin-6', 'pin6'],
+  ['door-pin-7', 'pin7'],
+  ['door-pin-8', 'pin8'],
+];
+
+async function loadDoorPins() {
+  const msg = $('door-pins-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('doorPins.needDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/pins`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('doorPins.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const p = await resp.json().catch(() => null);
+  if (!p) return;
+  for (const [id, field] of DOOR_PIN_FIELDS) $(id).value = p[field] ?? '';
+  msg.textContent = t('doorPins.count', { count: Number(p.count ?? 0) });
+}
+
+async function saveDoorPins(event) {
+  event.preventDefault();
+  const msg = $('door-pins-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('doorPins.needDoor');
+    return;
+  }
+  const body = {};
+  for (const [id, field] of DOOR_PIN_FIELDS) body[field] = $(id).value.trim();
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/pins`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('doorPins.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const saved = await resp.json().catch(() => null);
+  if (saved) {
+    for (const [id, field] of DOOR_PIN_FIELDS) $(id).value = saved[field] ?? '';
+    msg.textContent = t('doorPins.saved', { count: Number(saved.count ?? 0) });
+  } else {
+    msg.textContent = t('doorPins.saved', { count: 0 });
+  }
+}
+
+async function clearDoorPins() {
+  const msg = $('door-pins-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('doorPins.needDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/pins`, {
+    method: 'DELETE',
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('doorPins.failed', { reason: await failureText(resp) });
+    return;
+  }
+  for (const [id] of DOOR_PIN_FIELDS) $(id).value = '';
+  msg.textContent = t('doorPins.cleared');
+}
+
 async function saveReaderParams(event) {
   event.preventDefault();
   const msg = $('reader-params-msg');
@@ -5392,6 +5478,7 @@ function selectAccessDoor(id) {
   fillAccessDoorSelects();
   fire(loadAccessDoorSchedule(door.id));
   fire(loadReaderParams());
+  fire(loadDoorPins());
   $('access-door-current').textContent = `${door.name} (#${door.id})`;
   $('access-door-msg').textContent = door.name;
 }
