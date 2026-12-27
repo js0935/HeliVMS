@@ -738,6 +738,7 @@
         <button type="button" id="subtabbtn-authproviders" class="subtab" role="tab" data-subtab="authproviders" aria-selected="false" aria-controls="subpanel-authproviders"><span data-i18n="nav.authProviders">認證提供者</span></button>
         <button type="button" id="subtabbtn-pos" class="subtab" role="tab" data-subtab="pos" aria-selected="false" aria-controls="subpanel-pos"><span data-i18n="nav.pos">POS 對帳</span></button>
         <button type="button" id="subtabbtn-detections" class="subtab" role="tab" data-subtab="detections" aria-selected="false" aria-controls="subpanel-detections"><span data-i18n="nav.detections">偵測紀錄</span></button>
+        <button type="button" id="subtabbtn-schedules" class="subtab" role="tab" data-subtab="schedules" aria-selected="false" aria-controls="subpanel-schedules"><span data-i18n="nav.schedules">錄影排程</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1221,6 +1222,38 @@
             <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="detections.colChannel">頻道</th><th scope="col" data-i18n="detections.colClass">類別</th><th scope="col" data-i18n="detections.colConfidence">信心度</th><th scope="col" data-i18n="detections.colBox">框（x,y,w,h）</th><th scope="col" data-i18n="detections.colTime">時間</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <div id="subpanel-schedules" class="subpanel" data-subpanel="schedules" role="tabpanel" aria-labelledby="subtabbtn-schedules" hidden>
+          <h3 data-i18n="schedules.title">錄影排程</h3>
+          <table id="schedules">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="schedules.channel">頻道</th><th scope="col" data-i18n="schedules.days">星期</th><th scope="col" data-i18n="schedules.window">時段</th><th scope="col" data-i18n="schedules.enabled">啟用</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <form id="schedule-form" class="row-form">
+            <label class="field"><span data-i18n="schedules.channel">頻道</span>
+              <input id="schedule-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:schedules.channel" required />
+            </label>
+            <fieldset class="row-form">
+              <legend data-i18n="schedules.days">星期</legend>
+              <label><input type="checkbox" id="schedule-day-0" /> <span data-i18n="schedules.day0">日</span></label>
+              <label><input type="checkbox" id="schedule-day-1" /> <span data-i18n="schedules.day1">一</span></label>
+              <label><input type="checkbox" id="schedule-day-2" /> <span data-i18n="schedules.day2">二</span></label>
+              <label><input type="checkbox" id="schedule-day-3" /> <span data-i18n="schedules.day3">三</span></label>
+              <label><input type="checkbox" id="schedule-day-4" /> <span data-i18n="schedules.day4">四</span></label>
+              <label><input type="checkbox" id="schedule-day-5" /> <span data-i18n="schedules.day5">五</span></label>
+              <label><input type="checkbox" id="schedule-day-6" /> <span data-i18n="schedules.day6">六</span></label>
+            </fieldset>
+            <label class="field"><span data-i18n="schedules.start">開始（HH:mm）</span>
+              <input id="schedule-start" aria-label="Start" data-i18n-attr="aria-label:schedules.start" value="00:00" />
+            </label>
+            <label class="field"><span data-i18n="schedules.end">結束（HH:mm）</span>
+              <input id="schedule-end" aria-label="End" data-i18n-attr="aria-label:schedules.end" value="23:59" />
+            </label>
+            <label><input type="checkbox" id="schedule-enabled" checked /> <span data-i18n="schedules.enabled">啟用</span></label>
+            <button type="submit" data-i18n="schedules.create">新增排程</button>
+            <button type="button" id="schedules-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="schedule-msg" class="muted" aria-live="polite"></span>
+          </form>
         </div>
       </div>
     </section>

@@ -174,6 +174,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshAuthProviders());
   if (name === 'settings') fire(loadPosEvents());
   if (name === 'settings') fire(loadDetections());
+  if (name === 'settings') fire(refreshSchedules());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2084,6 +2085,106 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 排程分鐘 → HH:mm（§211）。 */
+function formatScheduleMinute(minute) {
+  const m = Math.max(0, Number(minute ?? 0));
+  const hh = String(Math.floor(m / 60)).padStart(2, '0');
+  const mm = String(m % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/** HH:mm → 分鐘（§211）：格式錯或超界回 null。 */
+function parseScheduleMinute(text) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(text ?? '').trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** 星期遮罩 → 文字（§211）：bit0=週日…bit6=週六。 */
+function scheduleDaysText(mask) {
+  const bits = Number(mask ?? 0);
+  const labels = [];
+  for (let i = 0; i < 7; i++) {
+    if (bits & (1 << i)) labels.push(t(`schedules.day${i}`));
+  }
+  return labels.length ? labels.join(', ') : t('schedules.daysNone');
+}
+
+/** 錄影排程（§211）：GET /api/recording/schedules；列渲染全走 esc()／tx()。 */
+async function refreshSchedules() {
+  const msg = $('schedule-msg');
+  const resp = await apiRaw('/api/recording/schedules').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('schedules.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  $('schedules').querySelector('tbody').innerHTML = rows
+    .map((s) => `<tr><td>${esc(s.id)}</td><td>${esc(s.channelId)}</td><td>${esc(scheduleDaysText(s.daysMask))}</td><td>${esc(`${formatScheduleMinute(s.startMinute)}–${formatScheduleMinute(s.endMinute)}`)}</td><td>${esc(s.enabled ? '✓' : '—')}</td><td><button type="button" data-schedule-del="${esc(s.id)}">${tx('action.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = rows.length
+    ? t('schedules.loaded', { count: rows.length })
+    : t('schedules.empty');
+}
+
+/** 新增錄影排程（§211）：頻道正整數、至少一天、起迄 HH:mm 且結束不早於開始。 */
+async function createSchedule(event) {
+  event.preventDefault();
+  const msg = $('schedule-msg');
+  const channelId = Number($('schedule-channel').value);
+  let daysMask = 0;
+  for (let i = 0; i < 7; i++) {
+    if ($(`schedule-day-${i}`).checked) daysMask |= 1 << i;
+  }
+  const startMinute = parseScheduleMinute($('schedule-start').value);
+  const endMinute = parseScheduleMinute($('schedule-end').value);
+  if (!Number.isInteger(channelId) || channelId < 1 || daysMask === 0 || startMinute === null || endMinute === null || endMinute < startMinute) {
+    msg.textContent = t('schedules.invalid');
+    return;
+  }
+  const resp = await apiRaw('/api/recording/schedules', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      channelId,
+      daysMask,
+      startMinute,
+      endMinute,
+      enabled: $('schedule-enabled').checked,
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('schedules.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshSchedules();
+  $('schedule-msg').textContent = t('schedules.created');
+}
+
+async function deleteSchedule(id) {
+  const msg = $('schedule-msg');
+  const resp = await apiRaw(`/api/recording/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('schedules.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshSchedules();
+  $('schedule-msg').textContent = t('schedules.deleted');
+}
+
 /** 偵測查詢時間窗（§210）：欄位空著就填最近 24 小時。 */
 function ensureDetectionWindow() {
   const from = $('detection-from');
@@ -3479,6 +3580,14 @@ function wire() {
     fire(runPosAnomalies());
   });
   $('detection-form').addEventListener('submit', loadDetections);
+  $('schedule-form').addEventListener('submit', createSchedule);
+  $('schedules-refresh').addEventListener('click', () => {
+    fire(refreshSchedules());
+  });
+  $('schedules').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-schedule-del]');
+    if (del) fire(deleteSchedule(Number(del.dataset.scheduleDel)));
+  });
   $('auth-providers').addEventListener('click', (e) => {
     const toggle = e.target.closest('[data-auth-provider-toggle]');
     if (toggle) fire(toggleAuthProvider(Number(toggle.dataset.authProviderToggle), toggle.dataset.authProviderEnabled !== 'true'));
