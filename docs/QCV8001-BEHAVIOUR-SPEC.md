@@ -6965,3 +6965,50 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `TryVerify` 的 `catch (JsonException)` 改成回 `true` → 1 條紅
   3. `RsaPem` 的「PEM 無內容」改成回空陣列不拋例外 → 1 條紅
   4. `HmacLicenseKey` 的「授權金鑰含有非 16 進位字元」訊息改字 → 2 條紅（`TryDecode` 與 `Validate`）
+
+## 221. 覆蓋率第五輪：媒體探測器的失敗路徑與音訊接收器守門（2026-12-27）
+
+### 221.1 事實
+
+- §220 之後不需硬體且最低的是 `HeliVMS.Media`（88.3%，126 行未覆蓋）。盤點後確認：`RtspClient`／`FrameSampleExtractor`／`StreamProbe` 的缺口要真實串流或 ffmpeg；但**探測器的「執行檔不存在／無法啟動」分支**與**音訊接收器的生命週期守門**完全不需要 ffmpeg 或硬體（用不存在的執行檔名稱與 loopback UDP 即可）。
+- 這些分支是「有就用、沒有就退回」的最佳化路徑（`FfmpegHwAccel.Probe`、`FrameTimestamps.Read`、`MediaDurationProbe.ProbeSeconds`）與取影（`SnapshotGrabber.Grab`）；它們壞掉的症狀是「一開監看就整台掛掉」而不是一行清楚錯誤。
+
+### 221.2 補的測試（+8，`HeliVMS.Media.Tests` 200 → 208）
+
+**`MediaProbeFailureTests.cs`（5 條，全部用不存在的執行檔名稱，不依賴本機 ffmpeg）**
+| 測試 | 保證 |
+|---|---|
+| 加速探測在執行檔不存在時回空集合而不是拋例外 | `FfmpegHwAccel.Probe` 的 catch → 空集合 |
+| 加速探測快取對不存在的執行檔也只回空集合 | `ProbeCached` 兩次呼叫都回空集合（不拋） |
+| 影格時間戳探測在 ffprobe 不存在時回空清單 | `FrameTimestamps.Read` 的 catch → `[]` |
+| 長度探測在 ffprobe 不存在時回空值 | `MediaDurationProbe.ProbeSeconds` 的 catch → `null` |
+| 取影在 ffmpeg 不存在時直接丟例外且不留下輸出檔 | `SnapshotGrabber.Grab` 往上丟例外，且不留下半張圖（否則下次任務會以為已截圖） |
+
+**`AudioStreamReceiverTests.cs` 追加（3 條，沿用既有 loopback UDP）**
+- 取樣率與片段位元組數反映建構參數（用 48000／100ms → `ChunkBytes == 9600`，刻意與預設 16000 不同，才驗得出屬性沒寫死）。
+- 重複 `Start()` 不會開第二條接收迴圈（單筆 chunk 只會被拼出一次）。
+- **播放端（`ChunkReady` 訂閱者）丟例外不會讓接收迴圈停擺**：`ChunksReceived` 仍繼續增加、`IsRunning` 維持 true。
+
+### 221.3 覆蓋率更新（Media）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `FfmpegHwAccel.cs` | **87.5%**（42/48） | 83.3%（40/48） |
+| `FrameTimestamps.cs` | **80.0%**（44/55） | 76.4%（42/55） |
+| `MediaDurationProbe.cs` | **80.8%**（42/52） | 76.9%（40/52） |
+| `SnapshotGrabber.cs` | **80.8%**（42/52） | 75.0%（39/52） |
+| `AudioStreamReceiver.cs` | **89.0%**（81/91） | 84.6%（77/91） |
+| **HeliVMS.Media**（組件） | **89.7%**（966/1,077） | 88.3%（951/1,077） |
+| HeliVMS.Media 分支 | **84.1%**（392/466） | 82.8%（386/466） |
+
+剩餘未覆蓋集中在需要真實串流／ffmpeg 的逾時與 `TryKill` 分支（`RtspClient`、`FrameSampleExtractor`、`StreamProbe` 的 `ParseFrameRate` 預設值分支）與 `SnapshotGrabber` 的取消／逾時迴圈。
+
+### 221.4 驗證
+
+- `HeliVMS.Media.Tests`：200 → **208**（全綠）；.NET 總計 6,536 → **6,544**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（五項皆已還原，還原後 13/13 綠）：
+  1. `FfmpegHwAccel.Probe` 的 catch 改 `throw` → 2 條紅
+  2. `FrameTimestamps.Read` 的 catch 改 `throw` → 1 條紅
+  3. `MediaDurationProbe.ProbeSeconds` 的 catch 改 `throw` → 1 條紅
+  4. `AudioStreamReceiver` 播放端例外不再吞掉（改 `throw`）→ 1 條紅
+  5. `AudioStreamReceiver.SampleRate` 寫死成預設 16000 → 1 條紅（第一版測試用 16000 驗不出來，改成 48000 後才抓得到）
