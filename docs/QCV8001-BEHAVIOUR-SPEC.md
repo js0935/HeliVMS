@@ -7294,3 +7294,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   1. 汰除出錯改往上拋 → 1 條紅
   2. 汰除出錯不節流 → 1 條紅
   3. 封包時刻探測失敗改往上拋 → 1 條紅
+
+## 228. 覆蓋率第十二輪：手動收檔（CutAsync）與關鍵影格探測失敗（2026-12-27）
+
+### 228.1 事實
+
+- §227 之後不需硬體且仍最低的是 `HeliVMS.Recording`（81.0%）。挑兩塊**不需要 ffmpeg**（用既有 `FakeFactory`／不存在的執行檔）的：
+  - `ContinuousSegmentRecorder.CutAsync`（84.1%）：操作員手動收檔——沒在錄時要立刻回 `false`；錄影中要請 ffmpeg 收尾（讓這一段變成 `final`）並重開連線，且在期限內回 `true`。
+  - `KeyframeProbe.Probe`（78.4%）：檔案不存在／ffprobe 不存在／ffprobe 非零結束三種情況都要回空清單，不拋例外（關鍵影格只是時間軸的一層刻度）。
+
+### 228.2 補的測試（+5，`HeliVMS.Recording.Tests` 585 → 590）
+
+**`ContinuousSegmentRecorderTests.cs` 追加（2 條，沿用既有 `FakeFactory`）**
+- 未啟動時 `CutAsync` 直接回 `false`（不等待、不開行程）。
+- 錄影中 `CutAsync` 回 `true`、`QuitRequestCount >= 1`（有請 ffmpeg 收尾）、之後行程數變成 2（重開新連線）。
+
+**`KeyframeProbeTests.cs` 追加（3 條）**
+- 檔案不存在 → 空清單。
+- ffprobe 不存在 → 空清單不拋例外。
+- ffprobe 以非零結束（用 `cmd.exe` 當假 ffprobe）→ 空清單。
+
+### 228.3 覆蓋率更新（Recording）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `ContinuousSegmentRecorder.cs` | **87.5%**（364/416） | 84.1%（350/416） |
+| `KeyframeProbe.cs` | **82.4%**（61/74） | 78.4%（58/74） |
+| **HeliVMS.Recording**（組件） | **81.4%**（3,500/4,301） | 81.0%（3,483/4,301） |
+| HeliVMS.Recording 分支 | **80.0%**（1,604/2,004） | 79.5%（1,591/2,004） |
+
+剩餘未覆蓋幾乎都在需要 ffmpeg 執行段（`ExportService`、`RedactionService`、`DewarpService`、`HourlySegmentMerger`、`IProcessFactory`）與逾時／`TryKill` 分支。
+
+### 228.4 驗證
+
+- `HeliVMS.Recording.Tests`：585 → **590**（全綠）；.NET 總計 6,592 → **6,597**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（三項皆已還原，還原後 13/13 綠）：
+  1. `CutAsync` 未啟動也回 `true` → 1 條紅
+  2. `CutAsync` 完成時回 `false` → 1 條紅
+  3. `KeyframeProbe.Probe` 的 catch 改往上拋 → 1 條紅
+  （另驗過「手動收檔分支不呼叫 `QuitAsync`」不會紅：`finally` 區塊本來就會補呼叫，屬冗餘防護。）
