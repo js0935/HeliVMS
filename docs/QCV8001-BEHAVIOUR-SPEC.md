@@ -7554,3 +7554,44 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. 執行動作例外改往上拋 → 1 條紅
   4. `Snapshot` 速度寫死 1 → 1 條紅
   5. `LowerLeft` 正負號反了 → 1 條紅
+
+## 235. 覆蓋率第十九輪：NEMO 伺服器生命週期與探測請求判斷（2026-12-27）
+
+### 235.1 事實
+
+- `HeliVMS.Recording` 剩餘缺口都要真實 ffmpeg；不需硬體且仍低的是 `HeliVMS.Qctek`（89.3%）。挑兩塊不需實機的：
+  - `NemoServer`（87.0%，loopback TCP）：重複 `Start()` 要明確丟例外（否則舊的 accept 執行緒變孤兒、兩條迴圈搶同一個埠）、從未啟動就 `StopAsync()` 不做事、連線進來但沒送任何位元組就關閉要記日誌並關閉（不能記成「沉默逾時」）。
+  - `QctekHttpResponder.IsProbeRequest`（89.6%，純函式，**原本沒有直接測試**）：這個判斷決定 Web 中介層要不要把請求轉給 QCTek 相容回應——漏判＝QCC 加裝置回「無法確認型號」，誤判＝HeliVMS 自己的 SPA 與 API 被吃掉。
+
+### 235.2 補的測試（+11，`HeliVMS.Qctek.Tests` 499 → 510）
+
+**`NemoServerTests.cs` 追加（3 條）**
+- 重複啟動伺服器會丟例外（`InvalidOperationException`，訊息「NEMO 伺服器已啟動。」）。
+- 從未啟動就停止不會丟例外（`Port == 0`）。
+- 連線未送出位元組就關閉會被記下並關閉（日誌含「連線未送出位元組就結束」）。
+
+**`QctekHttpProbeTests.cs`（新檔，8 條）**
+- 裝置資訊路徑不分大小寫都算探測（`[Theory]` 6 條：`/DVR_Info.htm`、`/dvr_info.htm`、`/getparam.cgi?...`、`/GETPARAM.CGI?...`、`/emap/EmapInfo.txt`、`/emap/emapinfo.txt`；`GET`／`get` 都算）。
+- 帶 Basic 授權的根路徑才算探測（`Basic`／`basic` 算；`null`／`Bearer`／只有 `Basic` 字串不算）。
+- 非 GET 或一般路徑都不算探測（`POST /DVR_Info.htm`、`HEAD /getparam.cgi`、`GET /api/channels`、`GET /index.html`）。
+
+### 235.3 覆蓋率更新（QCTek）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `QctekHttpResponder.cs` | **99.0%**（95/96） | 89.6%（86/96） |
+| `NemoServer.cs` | **90.2%**（111/123） | 87.0%（107/123） |
+| **HeliVMS.Qctek**（組件，單次 run） | **89.6%**（3,216/3,589） | 89.3%（3,204/3,589） |
+| HeliVMS.Qctek 分支 | **84.3%**（1,889/2,241） | 83.6%（1,873/2,241） |
+
+`QctekHttpResponder` 剩 1 行是 `BuildBinaryBody` 的預設分支（`IsSupportBinPath` 已保證只會落到五個已知路徑，屬防禦性死碼）；`NemoServer` 剩的是 accept 迴圈的例外分支與連線例外日誌。
+
+### 235.4 驗證
+
+- `HeliVMS.Qctek.Tests`：499 → **510**（全綠）；.NET 總計 6,630 → **6,641**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（五項皆已還原，還原後 24/24 綠）：
+  1. 重複啟動不丟例外（改 `return`）→ 1 條紅
+  2. 從未啟動的停止改丟例外 → 1 條紅
+  3. `Closed` 不寫日誌 → 1 條紅
+  4. `IsProbeRequest` 不檢查 method → 1 條紅
+  5. `IsProbeRequest` 根路徑不檢查 Basic → 1 條紅
