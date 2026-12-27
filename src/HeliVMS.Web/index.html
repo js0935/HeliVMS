@@ -736,6 +736,7 @@
         <button type="button" id="subtabbtn-patrols" class="subtab" role="tab" data-subtab="patrols" aria-selected="false" aria-controls="subpanel-patrols"><span data-i18n="nav.patrols">巡邏</span></button>
         <button type="button" id="subtabbtn-evidence" class="subtab" role="tab" data-subtab="evidence" aria-selected="false" aria-controls="subpanel-evidence"><span data-i18n="nav.evidence">證據</span></button>
         <button type="button" id="subtabbtn-authproviders" class="subtab" role="tab" data-subtab="authproviders" aria-selected="false" aria-controls="subpanel-authproviders"><span data-i18n="nav.authProviders">認證提供者</span></button>
+        <button type="button" id="subtabbtn-pos" class="subtab" role="tab" data-subtab="pos" aria-selected="false" aria-controls="subpanel-pos"><span data-i18n="nav.pos">POS 對帳</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1131,6 +1132,49 @@
             <button type="button" id="auth-providers-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
             <span id="auth-provider-msg" class="muted" aria-live="polite"></span>
           </form>
+        </div>
+        <div id="subpanel-pos" class="subpanel" data-subpanel="pos" role="tabpanel" aria-labelledby="subtabbtn-pos" hidden>
+          <h3 data-i18n="pos.title">POS 對帳</h3>
+          <form id="pos-form" class="row-form">
+            <label class="field"><span data-i18n="pos.device">裝置</span>
+              <input id="pos-device" type="number" min="1" step="1" aria-label="Device id" data-i18n-attr="aria-label:pos.device" />
+            </label>
+            <label class="field"><span data-i18n="pos.register">收銀機</span>
+              <input id="pos-register" aria-label="Register id" data-i18n-attr="aria-label:pos.register" />
+            </label>
+            <label class="field"><span data-i18n="pos.from">起</span>
+              <input id="pos-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:pos.from" />
+            </label>
+            <label class="field"><span data-i18n="pos.to">迄</span>
+              <input id="pos-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:pos.to" />
+            </label>
+            <label class="field"><span data-i18n="pos.limit">筆數上限（1–1000）</span>
+              <input id="pos-limit" type="number" min="1" max="1000" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:pos.limit" />
+            </label>
+            <button type="submit" data-i18n="pos.query">查詢交易</button>
+            <span id="pos-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <h4 data-i18n="pos.eventsTitle">POS 交易</h4>
+          <table id="pos-events">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="pos.colDevice">裝置</th><th scope="col" data-i18n="pos.colRegister">收銀機</th><th scope="col" data-i18n="pos.colTx">交易號</th><th scope="col" data-i18n="pos.colAmount">金額</th><th scope="col" data-i18n="pos.colTime">時間</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h4 data-i18n="pos.reconTitle">交易對帳</h4>
+          <div class="row-form">
+            <button type="button" id="pos-recon-run" data-i18n="pos.runRecon">執行對帳</button>
+            <span id="pos-recon-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <p id="pos-recon-result" class="muted"></p>
+          <h4 data-i18n="pos.anomaliesTitle">交易異常</h4>
+          <div class="row-form">
+            <button type="button" id="pos-anomalies-run" data-i18n="pos.runAnomalies">偵測異常</button>
+            <span id="pos-anomalies-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <p id="pos-anomalies-summary" class="muted"></p>
+          <table id="pos-anomalies">
+            <thead><tr><th scope="col" data-i18n="pos.colKind">種類</th><th scope="col">ID</th><th scope="col" data-i18n="pos.colRegister">收銀機</th><th scope="col" data-i18n="pos.colAmount">金額</th><th scope="col" data-i18n="pos.colTime">時間</th><th scope="col" data-i18n="pos.colScore">分數</th><th scope="col" data-i18n="pos.colMedian">同機中位數</th></tr></thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
     </section>

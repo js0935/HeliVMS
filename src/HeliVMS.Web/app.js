@@ -172,6 +172,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshPatrols());
   if (name === 'settings') fire(refreshEvidence());
   if (name === 'settings') fire(refreshAuthProviders());
+  if (name === 'settings') fire(loadPosEvents());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2082,6 +2083,144 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** POS 查詢時間窗（§209）：欄位空著就填最近 24 小時（本地 datetime-local 值）。 */
+function ensurePosWindow() {
+  const from = $('pos-from');
+  const to = $('pos-to');
+  if (from && !from.value) from.value = toLocalInputValue(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  if (to && !to.value) to.value = toLocalInputValue(new Date());
+}
+
+/** 金額（分）→ 顯示字串（§209）：兩位小數。 */
+function formatPosAmount(cents) {
+  return (Number(cents ?? 0) / 100).toFixed(2);
+}
+
+/** POS 交易清單（§209）：GET /api/pos?from=&to=&deviceId=&limit=（Paged 回應）；列渲染全走 esc()。 */
+async function loadPosEvents(event) {
+  if (event) event.preventDefault();
+  ensurePosWindow();
+  const msg = $('pos-msg');
+  const fromValue = $('pos-from').value;
+  const toValue = $('pos-to').value;
+  const from = fromValue ? new Date(fromValue) : null;
+  const to = toValue ? new Date(toValue) : null;
+  if (!from || !to || !(to > from)) {
+    msg.textContent = t('pos.needWindow');
+    return;
+  }
+  const params = new URLSearchParams();
+  params.set('from', from.toISOString());
+  params.set('to', to.toISOString());
+  const deviceRaw = $('pos-device').value.trim();
+  if (deviceRaw !== '') params.set('deviceId', deviceRaw);
+  const limitRaw = Number($('pos-limit').value || '200');
+  params.set('limit', String(Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 1000) : 200));
+  const resp = await apiRaw(`/api/pos?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('pos.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const page = await resp.json().catch(() => null);
+  if (!page) return;
+  const items = page.items ?? [];
+  $('pos-events').querySelector('tbody').innerHTML = items
+    .map((p) => `<tr><td>${esc(p.id)}</td><td>${esc(p.deviceId)}</td><td>${esc(p.registerId)}</td><td>${esc(p.transactionNo)}</td><td>${esc(formatPosAmount(p.amountCents))}</td><td>${esc(formatAuditTime(p.occurredAtUtc))}</td></tr>`)
+    .join('');
+  msg.textContent = items.length
+    ? t('pos.loaded', { count: items.length })
+    : t('pos.empty');
+}
+
+/** POS 對帳（§209）：GET /api/pos/recon?deviceId=&registerId=&from=&to= → 總數／相符／未符／重複。 */
+async function runPosRecon() {
+  const msg = $('pos-recon-msg');
+  const result = $('pos-recon-result');
+  ensurePosWindow();
+  const deviceId = Number($('pos-device').value);
+  const registerId = $('pos-register').value.trim();
+  const from = $('pos-from').value ? new Date($('pos-from').value) : null;
+  const to = $('pos-to').value ? new Date($('pos-to').value) : null;
+  if (!Number.isInteger(deviceId) || deviceId < 1 || !registerId || !from || !to || !(to > from)) {
+    msg.textContent = t('pos.needReconFields');
+    return;
+  }
+  const params = new URLSearchParams();
+  params.set('deviceId', String(deviceId));
+  params.set('registerId', registerId);
+  params.set('from', from.toISOString());
+  params.set('to', to.toISOString());
+  const resp = await apiRaw(`/api/pos/recon?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('pos.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const r = await resp.json().catch(() => null);
+  if (!r) return;
+  result.textContent = t('pos.reconResult', {
+    total: r.total ?? 0,
+    matched: r.matched ?? 0,
+    unmatched: r.unmatched ?? 0,
+    duplicates: r.duplicates ?? 0,
+  });
+  msg.textContent = t('pos.reconDone');
+}
+
+/** POS 異常偵測（§209）：GET /api/pos/anomalies?from=&to=&deviceId= → 摘要＋逐筆異常表。 */
+async function runPosAnomalies() {
+  const msg = $('pos-anomalies-msg');
+  const summary = $('pos-anomalies-summary');
+  ensurePosWindow();
+  const from = $('pos-from').value ? new Date($('pos-from').value) : null;
+  const to = $('pos-to').value ? new Date($('pos-to').value) : null;
+  if (!from || !to || !(to > from)) {
+    msg.textContent = t('pos.needWindow');
+    return;
+  }
+  const params = new URLSearchParams();
+  params.set('from', from.toISOString());
+  params.set('to', to.toISOString());
+  const deviceRaw = $('pos-device').value.trim();
+  if (deviceRaw !== '') params.set('deviceId', deviceRaw);
+  const resp = await apiRaw(`/api/pos/anomalies?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('pos.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (!report) return;
+  const anomalies = report.anomalies ?? [];
+  summary.textContent = t('pos.anomaliesSummary', {
+    total: report.total ?? 0,
+    outliers: report.amountOutliers ?? 0,
+    repeats: report.rapidRepeats ?? 0,
+  });
+  $('pos-anomalies').querySelector('tbody').innerHTML = anomalies
+    .map((a) => `<tr><td>${esc(posAnomalyKindText(a.kind))}</td><td>${esc(a.id)}</td><td>${esc(a.registerId)}</td><td>${esc(formatPosAmount(a.amountCents))}</td><td>${esc(formatAuditTime(a.occurredAtUtc))}</td><td>${esc(Number(a.score ?? 0).toFixed(2))}</td><td>${esc(a.peerMedianCents == null ? '—' : formatPosAmount(a.peerMedianCents))}</td></tr>`)
+    .join('');
+  msg.textContent = anomalies.length ? t('pos.anomaliesLoaded', { count: anomalies.length }) : t('pos.anomaliesEmpty');
+}
+
+/** 異常種類（§209）：後端列舉序列化可能是數字（0/1）或名稱字串，兩種都認。 */
+function posAnomalyKindText(kind) {
+  const key = String(kind ?? '');
+  if (key === '0' || key === 'AmountOutlier') return t('pos.kindOutlier');
+  if (key === '1' || key === 'RapidRepeat') return t('pos.kindRepeat');
+  return key || '—';
+}
+
 /** 認證提供者（§208）：GET /api/auth/providers；列渲染全走 esc()／tx()。 */
 async function refreshAuthProviders() {
   const msg = $('auth-provider-msg');
@@ -3262,6 +3401,13 @@ function wire() {
   $('auth-provider-form').addEventListener('submit', createAuthProvider);
   $('auth-providers-refresh').addEventListener('click', () => {
     fire(refreshAuthProviders());
+  });
+  $('pos-form').addEventListener('submit', loadPosEvents);
+  $('pos-recon-run').addEventListener('click', () => {
+    fire(runPosRecon());
+  });
+  $('pos-anomalies-run').addEventListener('click', () => {
+    fire(runPosAnomalies());
   });
   $('auth-providers').addEventListener('click', (e) => {
     const toggle = e.target.closest('[data-auth-provider-toggle]');
