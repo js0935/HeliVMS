@@ -2256,6 +2256,34 @@
                                 <TextBlock x:Name="AccessDevicePortLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessDevicePortBox" AutomationProperties.AutomationId="AccessDevicePortBox" Width="56" Margin="6,0,0,0" Text="4001"/>
                             </WrapPanel>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock x:Name="AccessDeviceTransportLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDeviceTransportCombo" AutomationProperties.AutomationId="AccessDeviceTransportCombo" Width="90" Margin="6,0,10,0">
+                                    <ComboBoxItem Content="TCP" Tag="tcp"/>
+                                    <ComboBoxItem Content="Serial" Tag="serial"/>
+                                </ComboBox>
+                                <TextBlock x:Name="AccessDeviceSerialPortLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDeviceSerialPortBox" AutomationProperties.AutomationId="AccessDeviceSerialPortBox" Width="70" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDeviceBaudLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDeviceBaudCombo" AutomationProperties.AutomationId="AccessDeviceBaudCombo" Width="80" Margin="6,0,10,0">
+                                    <ComboBoxItem Content="2400" Tag="2400"/>
+                                    <ComboBoxItem Content="4800" Tag="4800"/>
+                                    <ComboBoxItem Content="9600" Tag="9600"/>
+                                    <ComboBoxItem Content="19200" Tag="19200"/>
+                                    <ComboBoxItem Content="38400" Tag="38400"/>
+                                    <ComboBoxItem Content="57600" Tag="57600"/>
+                                    <ComboBoxItem Content="115200" Tag="115200"/>
+                                </ComboBox>
+                                <TextBlock x:Name="AccessDeviceInterfaceLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDeviceInterfaceCombo" AutomationProperties.AutomationId="AccessDeviceInterfaceCombo" Width="90" Margin="6,0,10,0">
+                                    <ComboBoxItem Content="RS-232" Tag="rs232"/>
+                                    <ComboBoxItem Content="RS-422" Tag="rs422"/>
+                                    <ComboBoxItem Content="RS-485" Tag="rs485"/>
+                                </ComboBox>
+                                <TextBlock x:Name="AccessDeviceStationLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDeviceStationBox" AutomationProperties.AutomationId="AccessDeviceStationBox" Width="50" Margin="6,0,0,0" Text="0"/>
+                            </WrapPanel>
+
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <Button x:Name="AccessAddDeviceButton" AutomationProperties.AutomationId="AccessAddDeviceButton"
                                         Content="" Click="OnAccessAddDeviceClicked" Width="130" Padding="0,6"

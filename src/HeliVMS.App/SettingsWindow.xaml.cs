@@ -558,6 +558,11 @@ public partial class SettingsWindow : Window
         AccessDeviceNameLabel.Text = Localizer.T("Settings.AccessColName");
         AccessDeviceHostLabel.Text = Localizer.T("Settings.AccessColEndpoint");
         AccessDevicePortLabel.Text = Localizer.T("Settings.AccessPortLabel");
+        AccessDeviceTransportLabel.Text = Localizer.T("Settings.AccessDeviceTransportLabel");
+        AccessDeviceSerialPortLabel.Text = Localizer.T("Settings.AccessDeviceSerialPortLabel");
+        AccessDeviceBaudLabel.Text = Localizer.T("Settings.AccessDeviceBaudLabel");
+        AccessDeviceInterfaceLabel.Text = Localizer.T("Settings.AccessDeviceInterfaceLabel");
+        AccessDeviceStationLabel.Text = Localizer.T("Settings.AccessDeviceStationLabel");
         AccessAddDeviceButton.Content = Localizer.T("Settings.AccessAddDevice");
         AccessDeleteDeviceButton.Content = Localizer.T("Settings.AccessDeleteDevice");
         AccessParserLabel.Text = Localizer.T("Settings.AccessParserLabel");
@@ -2953,7 +2958,9 @@ public partial class SettingsWindow : Window
             .Select(d => new AccessDeviceRow(
                 d.Id,
                 d.Name,
-                $"{d.Host}:{d.Port}",
+                string.Equals(d.Transport, AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+                    ? $"{d.SerialPort} · {d.InterfaceMode} · {d.BaudRate}"
+                    : $"{d.Host}:{d.Port}",
                 d.PollMs,
                 d.Enabled ? "✓" : "—",
                 AccessHeartbeatText(AccessHeartbeatKind.Device, d.Id)))
@@ -4481,11 +4488,27 @@ public partial class SettingsWindow : Window
 
         try
         {
-            var deviceId = _accessDevices.Add(AccessDeviceNameBox.Text, AccessDeviceHostBox.Text, port);
+            var transport = (AccessDeviceTransportCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? AccessDeviceRepository.TransportTcp;
+            var serialPort = AccessDeviceSerialPortBox.Text.Trim();
+            var baud = int.TryParse((AccessDeviceBaudCombo.SelectedItem as ComboBoxItem)?.Tag as string, out var parsedBaud)
+                ? parsedBaud
+                : AccessDeviceRepository.DefaultBaudRate;
+            var iface = (AccessDeviceInterfaceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? AccessDeviceRepository.InterfaceRs232;
+            var station = int.TryParse(AccessDeviceStationBox.Text.Trim(), out var parsedStation) ? parsedStation : 0;
+            var deviceId = _accessDevices.Add(
+                AccessDeviceNameBox.Text,
+                AccessDeviceHostBox.Text,
+                port,
+                transport: transport,
+                serialPort: serialPort.Length == 0 ? null : serialPort,
+                baudRate: baud,
+                interfaceMode: iface,
+                stationAddress: station);
             _accessAudit.Record(null, "access.device.create", AuditCategories.Access, "access_device", deviceId, AccessDeviceNameBox.Text.Trim());
             AccessStatusText.Text = Localizer.T("Settings.AccessAdded");
             AccessDeviceNameBox.Text = string.Empty;
             AccessDeviceHostBox.Text = string.Empty;
+            AccessDeviceSerialPortBox.Text = string.Empty;
             ReloadAccessPage();
             AccessHost?.RefreshAndStart();
         }
