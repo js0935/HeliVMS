@@ -6701,3 +6701,45 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：`nav.smartwall` 原已存在，第一次新增造成重複鍵，已移除新增的那筆改用既有鍵。
 
 測試計數：vitest 30 檔 537 條→**31 檔 540 條**（新增 `app.smartwall.test.js`）；.NET 維持 **6,462**（本節純 Web）。
+
+## 215. Web 中央節點（多站聚合，2026-12-27）
+
+### 215.1 事實
+
+- 第二輪對稱盤點（§199.1）剩下的最後一個缺口：API 已有 `GET /api/central/nodes`（探測所有啟用節點回狀態快照，不含金鑰）、`POST /api/central/nodes`、`PUT /api/central/nodes/{id}`、`DELETE /api/central/nodes/{id}`、`GET /api/central/channels`（跨機頻道）、`GET /api/central/alarms?take=`（跨機警報），Web 主控台沒有入口。
+- 多站部署時，中央站需要管理子節點、看跨機頻道與警報；補上此頁後，API 對 Web 的對稱缺口即全部補完。
+
+### 215.2 設計
+
+- **HTML（設定頁第 20 個次分頁）**：`subtabbtn-central`（`data-subtab="central"`、`aria-controls="subpanel-central"`、標籤新鍵 `nav.central`）＋`subpanel-central`：
+  - 立即更新鈕 `#central-refresh`、訊息列 `#central-msg`。
+  - 節點表 `#central-nodes`（ID／名稱／位址／啟用／在線／版本／頻道數／最後出現／錯誤／動作）。
+  - 表單 `#central-form`（名稱 `#central-name`、位址 `#central-url`、API 金鑰 `#central-key` `type=password`（編輯留空＝不變）、啟用 `#central-enabled`、儲存鈕、訊息列 `#central-form-msg`）。
+  - 跨機頻道表 `#central-channels`（節點／頻道 ID／頻道名稱／啟用）。
+  - 跨機警報表 `#central-alarms`（節點／事件 ID／頻道 ID／事件類型／狀態／優先序／逾期／開始時間）。
+- **JS（`app.js`）**：
+  - `refreshCentral()`：`GET /api/central/nodes`（列全走 `esc()`／`tx()`：在線欄 `central.onlineYes`／`onlineNo`／`—`、最後出現用 `formatAuditTime`、錯誤與位址 `class="wrap"`）；再 `GET /api/central/channels` 與 `GET /api/central/alarms?take=100` 填兩張跨機表；訊息「共 N 個中央節點」／「尚無中央節點」／失敗 `central.failed`。
+  - `selectCentralNode(id)` 帶入表單並清空金鑰欄；`saveCentralNode(event)`：名稱與位址必填（否則 `central.invalid`）；編輯中走 `PUT /api/central/nodes/{id}`（金鑰空 → `null`＝不變）、新增走 `POST /api/central/nodes`（金鑰空 → `null`）；成功清狀態與金鑰欄、重讀、`central.saved`。
+  - `deleteCentralNode(id)`：`DELETE /api/central/nodes/{id}` → 重讀＋`central.deleted`。
+  - 開設定分頁時 `fire(refreshCentral())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 30 鍵（`nav.central`＋`central.*`；`central.online`／`central.deleted` 沿用既有鍵）。
+
+### 215.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有中央節點次分頁、立即更新鈕、節點表、表單（含 `type=password` 金鑰與啟用勾選）、跨機頻道表、跨機警報表與兩處 aria-live 訊息列 | `app.central.test.js`「adds a central sub-tab with nodes, channels and alarms tables」（vitest +1） |
+| 開設定分頁會 `refreshCentral()`；`GET /api/central/nodes`、`/central/channels`、`/central/alarms?take=100`、`POST/PUT/DELETE /api/central/nodes` 呼叫與事件接線；POST 與 PUT 依編輯狀態切換、編輯時金鑰空 → `null`；缺欄位擋下；列渲染走 `esc()`／`tx()` | `app.central.test.js`「wires node list, create, update and delete through the central API」（vitest +1） |
+| 30 個新鍵兩語齊備（沿用既有 `central.online`／`central.deleted`） | `app.central.test.js`「ships both locales for the central keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `central`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`GET /api/central/channels` 路徑改字＋位址欄拿掉 `esc()` → `app.central.test.js` 1 條紅。
+
+備註：`nav.central`、`central.online`、`central.deleted` 原已存在，第一次新增造成重複鍵，已移除新增的那幾筆改用既有鍵。
+
+測試計數：vitest 31 檔 540 條→**32 檔 543 條**（新增 `app.central.test.js`）；.NET 維持 **6,462**（本節純 Web）。
+
+### 215.4 第二輪盤點收尾
+
+- API 端點對應的 Web 主控台缺口至此**全部補完**（§199–§215 共新增 19 個設定頁次分頁：帳號、稽核、警示規則、維護、報表、分享、法務保留、巡邏、證據、認證提供者、POS 對帳、偵測紀錄、錄影排程、遮蔽區域、異地複寫、智慧牆、中央節點，以及原本已存在但盤點時確認的匯出中心）。
+- 剩下的全是硬體／現場或外部依賴項目：Pongee 13 個未解命令、`<05>DOaa` 實機封包 D1–D6、D-13 現場驗收、COM 序列埠、GPU 管線、QCC 實機、M5 磁碟格式、外部依賴。
