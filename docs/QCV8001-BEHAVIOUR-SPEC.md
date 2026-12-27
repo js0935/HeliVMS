@@ -7333,3 +7333,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `CutAsync` 完成時回 `false` → 1 條紅
   3. `KeyframeProbe.Probe` 的 catch 改往上拋 → 1 條紅
   （另驗過「手動收檔分支不呼叫 `QuitAsync`」不會紅：`finally` 區塊本來就會補呼叫，屬冗餘防護。）
+
+## 229. 覆蓋率第十三輪：小時合併的探測失敗與孤兒檔刪不掉（2026-12-27）
+
+### 229.1 事實
+
+- §228 之後不需硬體且仍最低的是 `HeliVMS.Recording`（81.4%）。`HourlySegmentMerger`（72.9%）已可注入 `IRemuxer` 替身，不必真的跑 ffmpeg；盤點後挑兩條**失敗時會決定「換不換列」**的分支：
+  - 輸出長度探測不到（`DurationProbeFailed`）：換了列就是「索引說有一小時、打開卻播不出來」。
+  - 交易前留下的孤兒合併檔刪不掉（`OrphanDeleteFailed`）：孤兒檔可能是上一次寫到一半的產物，直接改名覆蓋等於把壞檔當合併結果。
+
+### 229.2 補的測試（+2，`HeliVMS.Recording.Tests` 590 → 592）
+
+**`HourlySegmentMergerTests.cs` 追加（2 條，沿用既有 `FakeRemuxer`）**
+- `Probe = _ => null` → `MergedHours == 0`、`Failures` 單筆 `DurationProbeFailed`、索引仍 2 列 final、原檔都在、目錄裡沒有 `merged-*` 殘留。
+- 孤兒 `merged-140000000.mp4` 被 `FileShare.None` 占用 → `MergedHours == 0`、`Failures` 單筆 `OrphanDeleteFailed`、索引與原檔都不動。
+
+### 229.3 覆蓋率更新（Recording）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `HourlySegmentMerger.cs` | **74.3%**（217/292） | 72.9%（213/292） |
+| **HeliVMS.Recording**（組件） | **81.5%**（3,504/4,301） | 81.4%（3,500/4,301） |
+| HeliVMS.Recording 分支 | **80.1%**（1,605/2,004） | 80.0%（1,604/2,004） |
+
+`HourlySegmentMerger` 剩下的 75 行主要是取消時機（remux 前後、探測中）、雜湊失敗與刪原檔失敗等無法穩定製造的分支。
+
+### 229.4 驗證
+
+- `HeliVMS.Recording.Tests`：590 → **592**（全綠）；.NET 總計 6,597 → **6,599**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（兩項皆已還原，還原後 23/23 綠）：
+  1. 探測失敗改回 `Skipped` → 1 條紅
+  2. 孤兒刪不掉改回 `Skipped` → 1 條紅
