@@ -6350,3 +6350,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：`GET /api/reports/daily` 路徑改字＋頻道名稱欄拿掉 `esc()` → `app.reports.test.js` 1 條紅。
 
 測試計數：vitest 503→**506**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 204. Web 分享連結管理（2026-12-27）
+
+### 204.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：分享連結 API 已有 `GET /api/shares`、`POST /api/shares`（類型 segment／snapshot／evidence、資源路徑、標籤、到期、使用上限）、`PUT /api/shares/{id}/revoke`、`DELETE /api/shares/{id}`，桌面有 `ShareWindow`，但 Web 主控台沒有入口。
+- 分享連結是對外提供錄影／快照／證據的常見途徑，值班最需要的操作是「看目前有哪些連結、哪個過期或已用完、把可疑的立刻撤銷」；純沿用既有端點、不動後端，影響大且風險低。
+
+### 204.2 設計
+
+- **HTML（設定頁第 9 個次分頁）**：`subtabbtn-shares`（`data-subtab="shares"`、`aria-controls="subpanel-shares"`、標籤新鍵 `nav.shares`）＋`subpanel-shares`：表 `#shares`（ID／類型／資源路徑／標籤／建立者／到期／使用次數／狀態／動作）＋表單 `#share-form`（類型 `#share-kind` segment／snapshot／evidence、路徑 `#share-path`、標籤 `#share-label`、到期 `#share-expires` `datetime-local`、使用上限 `#share-max-uses`（0＝不限）、建立鈕、立即更新鈕 `#shares-refresh`、訊息列 `#share-msg`）。
+- **JS（`app.js`）**：
+  - `refreshShares()`：`GET /api/shares`；列以 `esc()`／`tx()` 全部跳脫；到期空顯示 `shares.noExpiry`、狀態欄 `shares.active`／`shares.inactive`、使用次數由 `shareUsesText(s)` 組（上限 > 0 →「已用 N／M」、否則「已用 N（不限）」）；每列有 `data-share-revoke` 與 `data-share-del` 兩顆鈕；訊息「共 N 筆分享連結」／「尚無分享連結」／失敗 `shares.failed`。
+  - `createShare(event)`：路徑空白 → `shares.needPath`；`POST /api/shares`（`{ kind, resourcePath, label: 空→null, expiresAt: 空→null 否則 UTC ISO, maxUses: 正整數否則 0 }`）；成功清表單、重讀、訊息 `shares.created`。
+  - `revokeShare(id)`：`PUT /api/shares/{id}/revoke` → 重讀＋`shares.revoked`；`deleteShare(id)`：`DELETE /api/shares/{id}` → 重讀＋`shares.deleted`。
+  - 開設定分頁時 `fire(refreshShares())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 28 鍵（`nav.shares`＋`shares.*`）。
+
+### 204.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有分享次分頁、清單、表單五個欄位（含 `datetime-local` 到期與數字上限）、立即更新鈕與 aria-live 訊息列 | `app.shares.test.js`「adds a shares sub-tab with a table and a create form」（vitest +1） |
+| 開設定分頁會 `refreshShares()`；`GET/POST /api/shares`、`PUT …/revoke`、`DELETE …/{id}` 呼叫與事件接線；空路徑擋下；到期轉 UTC ISO；列渲染走 `esc()`／`tx()`；`shareUsesText` 組使用次數 | `app.shares.test.js`「wires list, create, revoke and delete through the shares API」（vitest +1） |
+| 28 個新鍵兩語齊備 | `app.shares.test.js`「ships both locales for the share keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `shares`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`PUT …/revoke` 路徑改字＋資源路徑欄拿掉 `esc()` → `app.shares.test.js` 1 條紅。
+
+備註：第一版在列模板內用三元運算式包了一段巢狀模板（撤銷鈕只在 active 時出現），被安全契約（插值必須以 `esc(`／`tx(`／`Number(` 開頭）攔下；改成兩顆鈕固定渲染（對已撤銷的連結再按撤銷 API 會直接回 OK）後通過。
+
+測試計數：vitest 506→**509**（+3）；.NET 維持 **6,462**（本節純 Web）。
