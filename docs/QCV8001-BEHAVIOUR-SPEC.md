@@ -7205,3 +7205,55 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `Dispose` 不處置計時器 → 1 條紅
   4. `ResetAll` 不清標記 → 1 條紅
   5. `SegmentQuery.Status` 預設值改成 `"final"` → 1 條紅
+
+## 226. 覆蓋率第十輪：暫存段救援的「讀不到 ≠ 壞檔」與麥克風清單退路（2026-12-27）
+
+### 226.1 事實
+
+- §225 之後不需硬體且仍最低的是 `HeliVMS.Recording`（79.8%）。盤點後挑兩塊不碰 ffmpeg 的：
+  - `TemporarySegmentRecovery`（80.4%）：中斷收尾的 `.tmp` 救援。**本輪測試抓到一個會丟失錄影的真缺陷**（見 226.2）。
+  - `MicrophoneCatalog.List`（42.6%）：沒有 ffmpeg／沒有麥克風時要回空清單，而不是把對講整頁弄壞。
+- 另外在整包跑 `HeliVMS.Recording.Tests` 時撞到一條計時型 flaky（`PlaybackSessionTests.高倍速會追上排程而不是被Delay粒度綁住`，單獨跑綠、整包跑紅），順手把它的訊噪比拉開（見 226.4）。
+
+### 226.2 抓到的真缺陷與修正
+
+1. **被占用的暫存檔被當成壞檔丟掉（資料遺失）**：`TemporarySegmentRecovery` 用 `Mp4Signature.LooksLikeMp4` 判斷暫存檔能不能救，而該方法把「開檔失敗（`IOException`／`UnauthorizedAccessException`，例如防毒掃描、仍在寫的 ffmpeg 佔著檔案）」與「讀到了但不是 MP4」**都回 `false`**。於是救援流程把一段好錄影 `MarkCorrupt` 並刪掉 `.tmp`，正是類別說明裡「被占用要留給下一輪」要避免的事。
+   - 修正：`Mp4Signature` 新增 `TryLooksLikeMp4(path, out bool looksLikeMp4)`（回 `false`＝讀不到），`LooksLikeMp4` 改為它的包裝（其他呼叫端行為不變）；救援流程讀不到時算 `skipped`（下一輪再試），讀到了才判定 MP4。
+2. **同一列在同一輪被處理兩次**：`Unfinished()` 用 `yield` 延遲查詢，第二批（`ListCorruptNewest`）是在第一輪已改過狀態之後才執行，於是剛被判死的列又以 corrupt 身分再被處理一次（`Discarded` 重複計數、批次額度被吃光）。
+   - 修正：`Unfinished()` 先查完兩批再回傳（`List<SegmentRecord>`），並用新測試釘住「空白路徑的列只算一次丟棄」。
+
+### 226.3 補的測試（+5，`HeliVMS.Recording.Tests` 577 → 582）
+
+**`TemporarySegmentRecoveryTests.cs` 追加（2 條）**
+- 沒有檔案路徑的暫存段 → `Discarded == 1`、列變成 `corrupt` 且原因為「暫存段沒有檔案路徑，無從救援」。
+- **暫存檔被占用（`FileShare.None`）時記為 `Skipped == 1`、`Discarded == 0`、`Recovered == 0`**，檔案仍在、列仍是 `tmp`；解鎖後下一輪救回成 `final`。
+
+**`MicrophoneCatalogTests.cs`（3 條）**
+- 執行檔不存在 → 空清單不拋例外。
+- 外部程式（`cmd.exe`）輸出沒有音訊區段 → 空清單。
+- 解析只取「DirectShow audio devices」之後的帶引號行（影片裝置與重複名稱不混進清單）。
+
+### 226.4 順手修的 flaky
+
+`PlaybackSessionTests.高倍速會追上排程而不是被Delay粒度綁住`：25 格在 16× 下只有約 62ms 的預算，整包平行跑時會超過 4 倍寬容而紅（單獨跑綠）。改成 100 格（正確路徑約 250ms、被 15.6ms 粒度量化約 1560ms），寬容倍數不變、訊噪比拉大。
+
+### 226.5 覆蓋率更新（Recording／Storage）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `MicrophoneCatalog.cs` | **93.6%**（44/47） | 42.6%（20/47） |
+| `TemporarySegmentRecovery.cs` | **83.7%**（103/123） | 80.4%（78/97） |
+| `Mp4Signature.cs`（Storage） | **80.8%**（21/26） | 71.4%（10/14） |
+| **HeliVMS.Recording**（組件） | **80.5%**（3,464/4,301） | 79.8%（3,413/4,275） |
+| HeliVMS.Recording 分支 | **79.4%**（1,591/2,004） | 79.0%（1,575/1,994） |
+
+（分母變大是因為本節的產品修正新增了 26 行可執行碼。）
+
+### 226.6 驗證
+
+- `HeliVMS.Recording.Tests`：577 → **582**（全綠）；`HeliVMS.Storage.Tests`：1,735 全綠（`Mp4Signature` 變更的既有呼叫端無回歸）。.NET 總計 6,584 → **6,589**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（四項皆已還原，還原後 14/14 綠）：
+  1. 救援改回不區分「讀不到」→ 1 條紅
+  2. `Unfinished` 改回延遲查詢 → 1 條紅
+  3. `TryLooksLikeMp4` 把 `IOException` 當成「讀到了且不是 MP4」→ 1 條紅
+  4. `MicrophoneCatalog.List` 失敗改拋例外 → 2 條紅

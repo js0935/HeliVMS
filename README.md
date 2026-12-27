@@ -120,6 +120,7 @@
 - **覆蓋率第七輪**：補 ONVIF PTZ 參數守門、既有主機集合與 SHA-384／SHA-512 摘要，`OnvifKnownDevices` 100%、Devices 組件 91.1%（§223）
 - **覆蓋率第八輪**：補 RTP ingest 回呼韌性（訂閱者／診斷回呼丟例外不停擺）與 WHEP payload type 邊界，`WhepPayloadType` 100%、Rtc 組件 90.9%（§224）
 - **覆蓋率第九輪**：補本機對外位址、關機看門狗、智慧警報全部重設與共用資料契約，`DeviceModels`／`RecordingHostContracts` 皆 100%、Shared 組件 92.6%（§225）
+- **覆蓋率第十輪**：修掉暫存段救援把「被占用讀不到」當成壞檔而刪掉好錄影的缺陷（新增 `Mp4Signature.TryLooksLikeMp4`）與同列重複處理，補麥克風清單退路測試，`MicrophoneCatalog` 93.6%、Recording 組件 80.5%（§226）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
