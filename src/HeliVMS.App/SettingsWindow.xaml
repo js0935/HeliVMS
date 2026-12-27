@@ -2659,6 +2659,49 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="AccessSwitchCardHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="AccessSwitchCardHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                        <ListView x:Name="AccessSwitchCardList" AutomationProperties.AutomationId="AccessSwitchCardList"
+                                  SelectionMode="Single" Height="120" Style="{StaticResource Set.Table}">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                    <GridViewColumn x:Name="AccessColSwitchCardId" Header="" Width="50" DisplayMemberBinding="{Binding Id}"/>
+                                    <GridViewColumn x:Name="AccessColSwitchCardTime" Header="" Width="80" DisplayMemberBinding="{Binding Time}"/>
+                                    <GridViewColumn x:Name="AccessColSwitchCardMode" Header="" Width="120" DisplayMemberBinding="{Binding Mode}"/>
+                                    <GridViewColumn x:Name="AccessColSwitchCardWeekday" Header="" Width="220" DisplayMemberBinding="{Binding Weekday}"/>
+                                    <GridViewColumn x:Name="AccessColSwitchCardEnabled" Header="" Width="70" DisplayMemberBinding="{Binding Enabled}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <WrapPanel Margin="0,10,0,0">
+                            <TextBlock x:Name="AccessSwitchCardTimeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessSwitchCardTimeBox" AutomationProperties.AutomationId="AccessSwitchCardTimeBox" Width="60" Margin="6,0,10,0"/>
+                            <TextBlock x:Name="AccessSwitchCardModeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="AccessSwitchCardModeCombo" AutomationProperties.AutomationId="AccessSwitchCardModeCombo" Width="130" Margin="6,0,10,0">
+                                    <ComboBoxItem Content="" Tag="card_only"/>
+                                    <ComboBoxItem Content="" Tag="card_password"/>
+                                    <ComboBoxItem Content="" Tag="card_or_pin"/>
+                                    <ComboBoxItem Content="" Tag="pin_only"/>
+                            </ComboBox>
+                            <CheckBox x:Name="AccessSwitchCardEnabledCheck" AutomationProperties.AutomationId="AccessSwitchCardEnabledCheck" Content="" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                            <Button x:Name="AccessSwitchCardSaveButton" AutomationProperties.AutomationId="AccessSwitchCardSaveButton" Content="" Click="OnAccessSwitchCardSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <Button x:Name="AccessSwitchCardDeleteButton" AutomationProperties.AutomationId="AccessSwitchCardDeleteButton" Content="" Click="OnAccessSwitchCardDeleteClicked" Padding="10,4" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="AccessSwitchCardStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,6,0,0">
+                            <CheckBox x:Name="AccessSwitchCardDay0Check" AutomationProperties.AutomationId="AccessSwitchCardDay0Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessSwitchCardDay1Check" AutomationProperties.AutomationId="AccessSwitchCardDay1Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessSwitchCardDay2Check" AutomationProperties.AutomationId="AccessSwitchCardDay2Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessSwitchCardDay3Check" AutomationProperties.AutomationId="AccessSwitchCardDay3Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessSwitchCardDay4Check" AutomationProperties.AutomationId="AccessSwitchCardDay4Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessSwitchCardDay5Check" AutomationProperties.AutomationId="AccessSwitchCardDay5Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessSwitchCardDay6Check" AutomationProperties.AutomationId="AccessSwitchCardDay6Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessSwitchCardHolidayCheck" AutomationProperties.AutomationId="AccessSwitchCardHolidayCheck" Content="" Margin="0,0,10,4"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessLinkPanel" Visibility="Collapsed">

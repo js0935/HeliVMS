@@ -298,6 +298,7 @@ public partial class SettingsWindow : Window
         _accessDoors = new AccessDoorRepository(store);
         _accessReaderParams = new AccessReaderParamsRepository(store);
         _accessDoorPins = new AccessDoorPinsRepository(store);
+        _accessSwitchCards = new AccessSwitchCardRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -744,6 +745,33 @@ public partial class SettingsWindow : Window
         AccessDoorPin6Label.Text = Localizer.T("Settings.DoorPin.Pin6");
         AccessDoorPin7Label.Text = Localizer.T("Settings.DoorPin.Pin7");
         AccessDoorPin8Label.Text = Localizer.T("Settings.DoorPin.Pin8");
+        AccessSwitchCardHeading.Text = Localizer.T("Settings.SwitchCardHeading");
+        AccessSwitchCardHint.Text = Localizer.T("Settings.SwitchCardHint");
+        AccessSwitchCardTimeLabel.Text = Localizer.T("Settings.SwitchCardTime");
+        AccessSwitchCardModeLabel.Text = Localizer.T("Settings.SwitchCardMode");
+        AccessSwitchCardEnabledCheck.Content = Localizer.T("Settings.SwitchCardEnabled");
+        AccessSwitchCardHolidayCheck.Content = Localizer.T("Settings.SwitchCardHoliday");
+        AccessSwitchCardSaveButton.Content = Localizer.T("Settings.SwitchCardSave");
+        AccessSwitchCardDeleteButton.Content = Localizer.T("Settings.SwitchCardDelete");
+        AccessColSwitchCardId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColSwitchCardTime.Header = Localizer.T("Settings.SwitchCardTime");
+        AccessColSwitchCardMode.Header = Localizer.T("Settings.SwitchCardMode");
+        AccessColSwitchCardWeekday.Header = Localizer.T("Settings.SwitchCardWeekday");
+        AccessColSwitchCardEnabled.Header = Localizer.T("Settings.SwitchCardEnabled");
+        AccessSwitchCardDay0Check.Content = Localizer.T("Settings.SwitchCardDay0");
+        AccessSwitchCardDay1Check.Content = Localizer.T("Settings.SwitchCardDay1");
+        AccessSwitchCardDay2Check.Content = Localizer.T("Settings.SwitchCardDay2");
+        AccessSwitchCardDay3Check.Content = Localizer.T("Settings.SwitchCardDay3");
+        AccessSwitchCardDay4Check.Content = Localizer.T("Settings.SwitchCardDay4");
+        AccessSwitchCardDay5Check.Content = Localizer.T("Settings.SwitchCardDay5");
+        AccessSwitchCardDay6Check.Content = Localizer.T("Settings.SwitchCardDay6");
+        foreach (var item in AccessSwitchCardModeCombo.Items)
+        {
+            if (item is ComboBoxItem { Tag: string tag } comboItem)
+            {
+                comboItem.Content = SwitchCardModeLabel(tag);
+            }
+        }
         AccessReaderParamOpenSecCodeLabel.Text = Localizer.T("Settings.ReaderParam.OpenSecCode");
         AccessReaderParamRepeatCardTimeLabel.Text = Localizer.T("Settings.ReaderParam.RepeatCardTime");
         AccessReaderParamTrialErrorLabel.Text = Localizer.T("Settings.ReaderParam.TrialError");
@@ -2864,6 +2892,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessDoorRow(long Id, string Device, string Address, string Name, string Direction, string Enabled, string Heartbeat);
 
+    private sealed record AccessSwitchCardRow(long Id, string Time, string Mode, string Weekday, string Enabled);
+
     private sealed record AccessChoice(long Id, string Label);
 
     private sealed record AccessCardRow(long Id, string CardNo, string Name, string ValidFrom, string ValidTo, string Enabled, bool EnabledOn);
@@ -2875,6 +2905,7 @@ public partial class SettingsWindow : Window
     private sealed record AccessSegmentRow(string Days, string Start, string End, string DaysMaskTip);
     private readonly AccessReaderParamsRepository _accessReaderParams;
     private readonly AccessDoorPinsRepository _accessDoorPins;
+    private readonly AccessSwitchCardRepository _accessSwitchCards;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -4168,6 +4199,108 @@ public partial class SettingsWindow : Window
         AccessDoorPinsStatus.Text = Localizer.T("Settings.DoorPinsCleared");
     }
 
+
+    /// <summary>定時切換讀卡模式（§241）：載入 SwitchCard 排程清單並刷新欄位標題（只存與顯示，不下發）。</summary>
+    private void ReloadAccessSwitchCards()
+    {
+        var selected = (AccessSwitchCardList.SelectedItem as AccessSwitchCardRow)?.Id;
+        AccessSwitchCardList.ItemsSource = _accessSwitchCards.List()
+            .Select(c => new AccessSwitchCardRow(
+                c.Id,
+                c.SwitchTime,
+                SwitchCardModeLabel(c.CardMode),
+                AccessSwitchCardRules.WeekdayTextZh(c.WeekdayMask),
+                c.Enabled ? "✓" : "—"))
+            .ToList();
+
+        if (selected is { } id)
+        {
+            AccessSwitchCardList.SelectedItem = (AccessSwitchCardList.ItemsSource as IEnumerable<AccessSwitchCardRow>)?
+                .FirstOrDefault(r => r.Id == id);
+        }
+
+        AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardLoaded");
+    }
+
+    private static string SwitchCardModeLabel(string mode) => mode switch
+    {
+        "card_only" => Localizer.T("Settings.SwitchCardMode.card_only"),
+        "card_password" => Localizer.T("Settings.SwitchCardMode.card_password"),
+        "card_or_pin" => Localizer.T("Settings.SwitchCardMode.card_or_pin"),
+        "pin_only" => Localizer.T("Settings.SwitchCardMode.pin_only"),
+        _ => mode,
+    };
+
+    private int SelectedSwitchCardMask()
+    {
+        var mask = 0;
+        CheckBox[] days = [AccessSwitchCardDay0Check, AccessSwitchCardDay1Check, AccessSwitchCardDay2Check, AccessSwitchCardDay3Check, AccessSwitchCardDay4Check, AccessSwitchCardDay5Check, AccessSwitchCardDay6Check];
+        for (var i = 0; i < days.Length; i++)
+        {
+            if (days[i].IsChecked == true)
+            {
+                mask |= 1 << i;
+            }
+        }
+
+        if (AccessSwitchCardHolidayCheck.IsChecked == true)
+        {
+            mask |= AccessSwitchCardRules.HolidayBit;
+        }
+
+        return mask;
+    }
+
+    /// <summary>新增或更新排程（§241）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private void OnAccessSwitchCardSaveClicked(object sender, RoutedEventArgs e)
+    {
+        var time = AccessSwitchCardTimeBox.Text.Trim();
+        var mode = (AccessSwitchCardModeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "card_only";
+        var mask = SelectedSwitchCardMask();
+        var enabled = AccessSwitchCardEnabledCheck.IsChecked == true;
+        try
+        {
+            if (AccessSwitchCardList.SelectedItem is AccessSwitchCardRow row)
+            {
+                if (!_accessSwitchCards.Update(row.Id, time, mode, mask, enabled))
+                {
+                    AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardNotFound");
+                    return;
+                }
+
+                AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardUpdated");
+            }
+            else
+            {
+                _accessSwitchCards.Add(time, mode, mask, enabled);
+                AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardAdded");
+            }
+
+            ReloadAccessSwitchCards();
+            AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardSaved");
+        }
+        catch (ArgumentException ex)
+        {
+            AccessSwitchCardStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>刪除選取的排程（§241）。</summary>
+    private void OnAccessSwitchCardDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessSwitchCardList.SelectedItem is not AccessSwitchCardRow row)
+        {
+            AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardNeedSelect");
+            return;
+        }
+
+        if (_accessSwitchCards.Delete(row.Id))
+        {
+            ReloadAccessSwitchCards();
+            AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardDeleted");
+        }
+    }
+
     private void ReloadAccessTimePage()
     {
         var zones = _accessTime.ListTimezones();
@@ -4188,6 +4321,7 @@ public partial class SettingsWindow : Window
         ReloadAccessSegments();
         ReloadAccessReaderParams();
         ReloadAccessDoorPins();
+        ReloadAccessSwitchCards();
     }
 
     private void ReloadAccessSegments()
