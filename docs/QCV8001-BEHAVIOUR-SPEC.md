@@ -7012,3 +7012,57 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `MediaDurationProbe.ProbeSeconds` 的 catch 改 `throw` → 1 條紅
   4. `AudioStreamReceiver` 播放端例外不再吞掉（改 `throw`）→ 1 條紅
   5. `AudioStreamReceiver.SampleRate` 寫死成預設 16000 → 1 條紅（第一版測試用 16000 驗不出來，改成 48000 後才抓得到）
+
+## 222. 覆蓋率第六輪：AI 併發排程、模型檔尋找與快照寫入失敗路徑（2026-12-27）
+
+### 222.1 事實
+
+- §221 之後不需硬體且最低的是 `HeliVMS.Alarms`（89.7%，536 行未覆蓋）。盤點後挑三塊純邏輯／純檔案系統、完全不碰硬體的缺口：
+  - `DetectionModelResolver`（**0%**，9 行）：模型檔尋找順序（環境變數 → 資料根目錄 `models\` → `C:\HeliVMSData\models\`）。
+  - `AiConcurrencyScheduler`（66.7%，10 行）：AI 推理全域限併發的 `MaxConcurrency`／`ActiveCount`／`TryRun` 與「例外後配額一定還回來」。
+  - `RuleSnapshotWriter`／`AccessEventSnapshotWriter`（各 80%，各 4 行）：截圖目錄建不起來時要回 `null`，不能讓規則通知或刷卡事件中斷。
+- 其餘低覆蓋檔案（`OnnxRuntimeCpuEngine` 0% 需 ONNX 模型、`Access*Monitor` 需門禁裝置事件流、`IoRuleHost`／`IoRuleExecutor` 需 IO 模組）屬硬體／外部依賴。
+
+### 222.2 補的測試（+17，`HeliVMS.Alarms.Tests` 560 → 577）
+
+**`AiConcurrencySchedulerTests.cs`（11 條）**
+- 上限夾在 1–16（`0`→1、`-5`→1、`99`→16、`3`→3、`1`→1）。
+- `ActiveCount` 只在執行期間計入、結束後歸零。
+- **工作丟例外時仍會釋放配額**（`RunSync` 與 `TryRun` 各一條；否則排程器從此卡死、AI 事件整批不再出）。
+- 配額已滿時 `TryRun` 回 `false` 且不執行工作（用佔住配額的執行緒驗）。
+- 配額滿時第二條工作會等待直到配額釋放。
+- 全域共享實例上限落在 1–16。
+
+**`DetectionModelResolverTests.cs`（4 條，環境變數測試放 `DisableParallelization` 集合）**
+- 環境變數指定的模型檔優先於資料根目錄。
+- 環境變數指向不存在的檔 → 退回資料根目錄的 `models\yolov8n.onnx`。
+- 環境變數是空白 → 仍找資料根目錄。
+- 候選都不存在 → 退回 `C:\HeliVMSData\models\yolov8n.onnx`（本機存在就是它，否則 `null`；兩種都斷言）。
+
+**`RuleSnapshotTests.cs` 追加（2 條）**
+- 快照目錄無法建立（路徑被一個檔案佔住 → `IOException`）時，規則截圖與刷卡截圖都回 `null`、不拋例外。
+- 刷卡截圖檔名固定 `access-door-<doorId>-ch<頻道>-<時間>.bmp`。
+
+### 222.3 覆蓋率更新（Alarms）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `DetectionModelResolver.cs` | **100.0%**（9/9） | 0.0%（0/9） |
+| `AiConcurrencyScheduler.cs` | **96.7%**（29/30） | 66.7%（20/30） |
+| `RuleSnapshotWriter.cs` | **90.0%**（18/20） | 80.0%（16/20） |
+| `AccessEventSnapshotWriter.cs` | **90.0%**（18/20） | 80.0%（16/20） |
+| **HeliVMS.Alarms**（組件） | **90.1%**（4,675/5,189） | 89.7%（4,653/5,189） |
+| HeliVMS.Alarms 分支 | **84.1%**（2,226/2,648） | 83.9%（2,221/2,648） |
+
+剩餘未覆蓋主要是 `OnnxRuntimeCpuEngine`（需 ONNX 模型檔）、`Access*Monitor`（需門禁裝置事件流）與兩個截圖寫入器的 `UnauthorizedAccessException` 分支。
+
+### 222.4 驗證
+
+- `HeliVMS.Alarms.Tests`：560 → **577**（全綠）；.NET 總計 6,544 → **6,561**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（六項皆已還原，還原後 22/22 綠）：
+  1. 併發上限夾到 8 → 1 條紅
+  2. `RunSync` 不釋放配額 → 4 條紅
+  3. `TryRun` 改成阻塞等待 → 1 條紅
+  4. 模型尋找順序拿掉環境變數優先 → 1 條紅
+  5. 規則截圖 `IOException` 改拋例外 → 1 條紅
+  6. 刷卡截圖 `IOException` 改拋例外 → 1 條紅

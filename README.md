@@ -116,6 +116,7 @@
 - **覆蓋率第三輪**：補 QCTek 型別對映／頻道標籤／埠多工器／警報回報生命週期測試，順手修掉 `QctekAlarmClient` 啟動後立刻停止的競態，`QctekEventTypes` 與 `QctekChannelLabels` 皆 100%（§219）
 - **覆蓋率第四輪**：補授權金鑰／授權字串的錯誤路徑測試，`LicenseSerializer` 與 `RsaPem` 皆 100%、Licensing 組件 94.4%（§220）
 - **覆蓋率第五輪**：補媒體探測器（ffmpeg／ffprobe 不存在）的退回路徑與音訊接收器生命週期守門，Media 組件 89.7%（§221）
+- **覆蓋率第六輪**：補 AI 併發排程（例外仍釋放配額）、模型檔尋找順序與截圖寫入失敗路徑，`DetectionModelResolver` 100%、Alarms 組件 90.1%（§222）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
