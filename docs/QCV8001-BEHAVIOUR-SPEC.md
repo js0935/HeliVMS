@@ -6483,3 +6483,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：本節開頭誤把「匯出中心」當成缺口（實際上回放分頁已有 `#export-jobs` 與 `submitExport`），重複的區塊與函式已用 `git checkout` 整段還原，改做證據中心；`nav.evidence` 原已存在，重複鍵已移除。
 
 測試計數：vitest 23 檔 515 條→**24 檔 519 條**（新增 `app.evidence.test.js`，實測總數）；.NET 維持 **6,462**（本節純 Web）。
+
+## 208. Web 認證提供者管理（2026-12-27）
+
+### 208.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `GET /api/auth/providers`、`POST /api/auth/providers`（名稱、類型 ldap／oidc、設定 JSON、啟用）、`PUT /api/auth/providers/{id}`（切換啟用）、`DELETE /api/auth/providers/{id}`，Web 主控台沒有入口。
+- 外部認證（LDAP／OIDC）是企業部署的常見需求：管理者需要在不碰 API 的情況下新增／停用／刪除提供者；沿用既有端點、不動後端，影響明確且風險低。
+
+### 208.2 設計
+
+- **HTML（設定頁第 13 個次分頁）**：`subtabbtn-authproviders`（`data-subtab="authproviders"`、`aria-controls="subpanel-authproviders"`，標籤沿用既有 `nav.authProviders`）＋`subpanel-authproviders`：表 `#auth-providers`（ID／名稱／類型／啟用／設定 JSON／建立時間／動作）＋表單 `#auth-provider-form`（名稱 `#auth-provider-name`、類型 `#auth-provider-kind` ldap／oidc、設定 JSON `#auth-provider-config` 預設 `{}`、啟用 `#auth-provider-enabled`、新增鈕、立即更新鈕 `#auth-providers-refresh`、訊息列 `#auth-provider-msg`）。
+- **JS（`app.js`）**：
+  - `refreshAuthProviders()`：`GET /api/auth/providers`；列以 `esc()`／`tx()` 全部跳脫（設定 JSON 可能含任意字元，放 `class="wrap"` 格並 `esc()`）；每列 `data-auth-provider-toggle`（帶 `data-auth-provider-enabled`）與 `data-auth-provider-del`；訊息「共 N 個認證提供者」／「尚無認證提供者」／失敗 `authProviders.failed`。
+  - `createAuthProvider(event)`：名稱／類型／設定 JSON 任一空 → `authProviders.needFields`；`JSON.parse` 失敗 → `authProviders.invalidJson`（前端先擋，後端仍會驗）；`POST /api/auth/providers`（`{ name, kind, configJson, enabled }`）；成功清名稱、設定重設 `{}`、重讀、訊息 `authProviders.created`。
+  - `toggleAuthProvider(id, enabled)`：`PUT /api/auth/providers/{id}`（`{ enabled }`）→ 重讀＋`authProviders.toggled`；`deleteAuthProvider(id)`：`DELETE /api/auth/providers/{id}` → 重讀＋`authProviders.deleted`。
+  - 開設定分頁時 `fire(refreshAuthProviders())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 17 鍵（`authProviders.*`；`nav.authProviders` 沿用既有鍵）。
+
+### 208.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有認證提供者次分頁、清單、表單四個欄位（名稱／類型／設定 JSON／啟用勾選）、立即更新鈕與 aria-live 訊息列 | `app.authproviders.test.js`「adds an auth providers sub-tab with a table and a form」（vitest +1） |
+| 開設定分頁會 `refreshAuthProviders()`；`GET/POST/PUT/DELETE /api/auth/providers` 呼叫與事件接線；缺欄位與非法 JSON 前端先擋；切換帶 `{ enabled }`；列渲染走 `esc()`／`tx()` | `app.authproviders.test.js`「wires list, create, toggle and delete through the auth providers API」（vitest +1） |
+| 17 個新鍵兩語齊備（`nav.authProviders` 沿用既有） | `app.authproviders.test.js`「ships both locales for the auth provider keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `authproviders`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：切換的 body 改 `{}`＋設定 JSON 欄拿掉 `esc()` → `app.authproviders.test.js` 1 條紅。
+
+備註：`nav.authProviders` 原已存在（Web 其他位置「認證提供者」），第一次新增造成重複鍵，已移除新增的那筆改用既有鍵；第一次突變腳本因 `body: JSON.stringify({ enabled })` 在 `toggleAlertRule` 也出現（2 處）而中止（未改到檔），改用含端點上下文的唯一字串後驗到紅。
+
+測試計數：vitest 24 檔 519 條→**25 檔 522 條**（新增 `app.authproviders.test.js`）；.NET 維持 **6,462**（本節純 Web）。
