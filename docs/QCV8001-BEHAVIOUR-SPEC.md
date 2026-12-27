@@ -7114,3 +7114,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `Build` 不收 RTSP 主機 → 1 條紅
   4. SHA-384 改用 MD5 → 1 條紅
   5. 跳脫引號不還原 → 1 條紅
+
+## 224. 覆蓋率第八輪：RTP ingest 回呼韌性與 WHEP payload type 邊界（2026-12-27）
+
+### 224.1 事實
+
+- §223 之後不需硬體且仍最低的是 `HeliVMS.Rtc`（90.2%，104 行未覆蓋）。挑兩塊純邏輯／loopback UDP、不需實機也不需瀏覽器的：
+  - `RtpIngest`（82.3%）：pump 迴圈裡的兩個回呼（`OnPacket` 單一觀看者轉送、`OnSourceChange` 診斷）丟例外時必須被吞掉——否則整個 Task fault，之後再也沒人收封包，畫面永遠停在最後一張而日誌只有一行無關例外。
+  - `WhepPayloadType`（95.6%，2 行）：`OffersMedia` 的空輸入要回 `false`（否則 answer 會多出對端沒要的 m-line，瀏覽器直接拒收整份 answer）；m-line 沒有合法 payload type 時回 `null` 而不是挑一個不存在的編號。
+
+### 224.2 補的測試（+4，`HeliVMS.Rtc.Tests` 169 → 173）
+
+**`RtpIngestResilienceTests.cs`（2 條，掛 `rtc-io` collection，真的 loopback UDP 送封包）**
+- 訂閱者（`OnPacket`）丟例外不會讓收包停擺：送 3 個封包 → `PacketCount` 達 3、回呼被叫 ≥ 3 次。
+- 來源變更回呼（`OnSourceChange`）丟例外不會讓收包停擺：SSRC 由 A 換 B（回呼爆掉）再送同一 SSRC → 3 個封包都收到、回呼只被叫 1 次。
+
+**`WhepPayloadTypeTests.cs` 追加（2 條）**
+- `OffersMedia`：`null`／空字串／空白／空 mediaType → `false`；Chrome 實機 answer 的 `video` → `true`、`audio` → `false`。
+- m-line 上只有 `0` 與 `200`（都不是合法 payload type）→ `FromAnswerSdp` 回 `null`。
+
+### 224.3 覆蓋率更新（Rtc）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `WhepPayloadType.cs` | **100.0%**（45/45） | 95.6%（43/45） |
+| `RtpIngest.cs` | **87.3%**（69/79） | 82.3%（65/79） |
+| **HeliVMS.Rtc**（組件） | **90.9%**（962/1,058） | 90.2%（954/1,058） |
+| HeliVMS.Rtc 分支 | **83.3%**（405/486） | 82.7%（402/486） |
+
+剩餘未覆蓋集中在 `AudioPresenceProbe`（需真實音訊流）、`FfmpegEncoderProbe`（需 ffmpeg）、`LiveStreamService`／`ChannelRuntime`／`WhepPeer`（需 SIPSorcery 連線生命週期）。
+
+### 224.4 驗證
+
+- `HeliVMS.Rtc.Tests`：169 → **173**（全綠）；.NET 總計 6,572 → **6,576**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（四項皆已還原，還原後 10/10 綠）：
+  1. `OnPacket` 例外改往上拋 → 1 條紅（收包停擺、封包數等不到）
+  2. `OnSourceChange` 例外改往上拋 → 1 條紅
+  3. `OffersMedia` 空輸入回 `true` → 1 條紅
+  4. 空 payload 清單不擋（改成塞 0）→ 1 條紅
