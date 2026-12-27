@@ -2330,6 +2330,7 @@
                                 <ComboBox x:Name="AccessCommandKindCombo" AutomationProperties.AutomationId="AccessCommandKindCombo" Width="180" Margin="6,0,0,0" SelectedIndex="0">
                                     <ComboBoxItem Content="WS (clock)" Tag="clock"/>
                                     <ComboBoxItem Content="HM (holiday)" Tag="setholiday"/>
+                                    <ComboBoxItem Content="HM All (holiday all)" Tag="setholidayall"/>
                                     <ComboBoxItem Content="FE (function code)" Tag="functioncode"/>
                                     <ComboBoxItem Content="FC (duty code)" Tag="dutycode"/>
                                     <ComboBoxItem Content="BC (buffer counter)" Tag="buffercounter"/>

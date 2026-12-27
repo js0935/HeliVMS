@@ -20,6 +20,9 @@ public enum PongeeControllerCommand
     /// <summary>假日設定 <c>HM</c>（控制字元 7；參數見 <see cref="PongeeFrame.SetHoliday"/>）。</summary>
     SetHoliday,
 
+    /// <summary>全部假日 <c>HM</c>（§261；與 <see cref="SetHoliday"/> 共用處理器，格式同 HM，參數組法待實機確認）。</summary>
+    SetHolidayAll,
+
     /// <summary>功能碼 <c>FE … F4=xxxx</c>（控制字元 9；Setup／卡機模式等）。</summary>
     FunctionCode,
 
@@ -120,6 +123,10 @@ public static class PongeeControllerCommands
             case "hm":
                 command = PongeeControllerCommand.SetHoliday;
                 return true;
+            case "setholidayall":
+            case "hmall":
+                command = PongeeControllerCommand.SetHolidayAll;
+                return true;
             case "functioncode":
             case "fe":
             case "setup":
@@ -189,6 +196,8 @@ public static class PongeeControllerCommands
                 return PongeeFrame.DateAdjust(address);
             case PongeeControllerCommand.SetHoliday:
                 return PongeeFrame.SetHoliday(value);
+            case PongeeControllerCommand.SetHolidayAll:
+                return PongeeFrame.SetHolidayAll(value);
             case PongeeControllerCommand.FunctionCode:
                 return PongeeFrame.FunctionCode(address, value);
             case PongeeControllerCommand.DutyCode:

@@ -88,6 +88,13 @@ public static class PongeeFrame
     }
 
     /// <summary>
+    /// SetHolidayAll（<c>HM</c>，§261）：與 <see cref="SetHoliday"/> 共用同一個處理器（<c>ACCESS_CONTROL.md</c> §17：
+    /// <c>SetHoliday</c>／<c>SetHolidayAll</c> 都呼叫 vtable <c>+0x760</c>），封包格式同為 <c>HM</c>；
+    /// 但「全部假日」時 <paramref name="parameter"/> 的組法尚未由反組譯確認，呼叫端需自行給參數、待實機驗證。
+    /// </summary>
+    public static byte[] SetHolidayAll(string? parameter) => SetHoliday(parameter);
+
+    /// <summary>
     /// PmCommand（<c>PM</c>）：控制字元 8＋<c>PM</c>＋<c>{first:00}</c>＋<c>0000</c>＋<c>{second:00}</c>＋<c>0000</c>＋<c>G</c>＋CR LF。
     /// 兩個 2 位參數（00–99）的語意待實機確認。
     /// </summary>
