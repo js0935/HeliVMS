@@ -170,6 +170,7 @@ public partial class SettingsWindow : Window
     private readonly AccessHeartbeatRepository _accessHeartbeats;
     private readonly AccessInterlockRepository _accessInterlock;
     private readonly AccessEmergencyRepository _accessEmergency;
+    private readonly DoorEventRepository _accessEvents;
     private bool _suppressAccessParser;
 
     /// <summary>
@@ -298,6 +299,7 @@ public partial class SettingsWindow : Window
         _accessHeartbeats = new AccessHeartbeatRepository(store);
         _accessInterlock = new AccessInterlockRepository(store);
         _accessEmergency = new AccessEmergencyRepository(store);
+        _accessEvents = new DoorEventRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -629,6 +631,24 @@ public partial class SettingsWindow : Window
         AccessDoorAntiPassbackCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessDoorAntiPassbackMulti") });
         AccessDoorAntiPassbackCombo.SelectedIndex = 0;
         AccessTestReasonLabel.Text = Localizer.T("Settings.AccessTestReasonLabel");
+        AccessSubEventsButton.Content = Localizer.T("Settings.AccessSubEvents");
+        AccessEventsHeading.Text = Localizer.T("Settings.AccessEventsHeading");
+        AccessColEventTime.Header = Localizer.T("Settings.AccessColEventTime");
+        AccessColEventDoor.Header = Localizer.T("Settings.AccessColEventDoor");
+        AccessColEventCard.Header = Localizer.T("Settings.AccessColEventCard");
+        AccessColEventDirection.Header = Localizer.T("Settings.AccessColEventDirection");
+        AccessColEventGranted.Header = Localizer.T("Settings.AccessColEventGranted");
+        AccessColEventReason.Header = Localizer.T("Settings.AccessColEventReason");
+        AccessEventsDoorLabel.Text = Localizer.T("Settings.AccessEventsDoorLabel");
+        AccessEventsCardLabel.Text = Localizer.T("Settings.AccessEventsCardLabel");
+        AccessEventsGrantedLabel.Text = Localizer.T("Settings.AccessEventsGrantedLabel");
+        AccessEventsLimitLabel.Text = Localizer.T("Settings.AccessEventsLimitLabel");
+        AccessEventsQueryButton.Content = Localizer.T("Settings.AccessEventsQuery");
+        AccessEventsGrantedCombo.Items.Clear();
+        AccessEventsGrantedCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessEventsGrantedAll") });
+        AccessEventsGrantedCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessEventsGrantedYes") });
+        AccessEventsGrantedCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessEventsGrantedNo") });
+        AccessEventsGrantedCombo.SelectedIndex = 0;
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2746,6 +2766,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessInterlockRow(long Id, string Name, string Members, string State);
 
+    private sealed record AccessEventRow(long Id, string Time, string Door, string Card, string Direction, string Granted, string Reason);
+
     /// <summary>
     /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
     /// 切頁就重讀清單——在別頁改完設定回來看到的必須是現在的狀態。
@@ -2760,6 +2782,7 @@ public partial class SettingsWindow : Window
         AccessHolidayPanel.Visibility = page == 5 ? Visibility.Visible : Visibility.Collapsed;
         AccessLinkPanel.Visibility = page == 6 ? Visibility.Visible : Visibility.Collapsed;
         AccessInterlockPanel.Visibility = page == 7 ? Visibility.Visible : Visibility.Collapsed;
+        AccessEventsPanel.Visibility = page == 8 ? Visibility.Visible : Visibility.Collapsed;
 
         var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
         var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
@@ -2771,6 +2794,7 @@ public partial class SettingsWindow : Window
         AccessSubHolidayButton.Background = page == 5 ? active : idle;
         AccessSubLinkButton.Background = page == 6 ? active : idle;
         AccessSubInterlockButton.Background = page == 7 ? active : idle;
+        AccessSubEventsButton.Background = page == 8 ? active : idle;
 
         ReloadAccessPage();
     }
@@ -2840,6 +2864,7 @@ public partial class SettingsWindow : Window
         ReloadAccessHolidayPage();
         ReloadAccessLinkPage();
         ReloadAccessInterlockPage();
+        ReloadAccessEventsPage();
     }
 
     private void ReloadAccessLinkPage()
@@ -2973,6 +2998,72 @@ public partial class SettingsWindow : Window
     private void OnAccessRefreshInterlockClicked(object sender, RoutedEventArgs e)
     {
         ReloadAccessInterlockPage();
+    }
+
+    /// <summary>
+    /// 刷卡記錄（§190）：唯讀查詢 door_events（門／卡號／放行／筆數上限 1–500），新到舊排序；
+    /// 門名用「控制器 / 位址 門名」，時間以本地時區顯示。失敗只寫狀態列不丟例外。
+    /// </summary>
+    private void ReloadAccessEventsPage()
+    {
+        var doors = new List<AccessChoice> { new(0, Localizer.T("Settings.AccessEventsAllDoors")) };
+        var doorNames = new Dictionary<long, string>();
+        foreach (var device in _accessDevices.List())
+        {
+            foreach (var door in _accessDoors.ListByDevice(device.Id))
+            {
+                var label = $"{device.Name} / {door.Address:00} {door.Name}";
+                doors.Add(new AccessChoice(door.Id, label));
+                doorNames[door.Id] = label;
+            }
+        }
+
+        var selectedDoor = AccessEventsDoorCombo.SelectedValue is long doorId ? doorId : 0L;
+        AccessEventsDoorCombo.ItemsSource = doors;
+        AccessEventsDoorCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessEventsDoorCombo.SelectedValuePath = nameof(AccessChoice.Id);
+        AccessEventsDoorCombo.SelectedValue = selectedDoor;
+
+        var limit = int.TryParse(AccessEventsLimitBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedLimit)
+            ? Math.Clamp(parsedLimit, 1, 500)
+            : 100;
+        var card = AccessEventsCardBox.Text.Trim();
+        bool? granted = AccessEventsGrantedCombo.SelectedIndex switch
+        {
+            1 => true,
+            2 => false,
+            _ => null,
+        };
+        try
+        {
+            var rows = _accessEvents.Query(new DoorEventQuery(
+                DoorId: selectedDoor > 0 ? (int)selectedDoor : null,
+                CardId: card.Length > 0 ? card : null,
+                Granted: granted,
+                Limit: limit));
+            AccessEventsList.ItemsSource = rows
+                .Select(e => new AccessEventRow(
+                    e.Id,
+                    e.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                    doorNames.TryGetValue(e.DoorId, out var name) ? name : $"#{e.DoorId}",
+                    e.CardId,
+                    e.Direction,
+                    Localizer.T(e.Granted ? "Settings.AccessEventsGrantedYes" : "Settings.AccessEventsGrantedNo"),
+                    e.Reason))
+                .ToList();
+            AccessEventsStatusText.Text = rows.Count > 0
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessEventsLoaded"), rows.Count)
+                : Localizer.T("Settings.AccessEventsEmpty");
+        }
+        catch (Exception ex)
+        {
+            AccessEventsStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessEventsFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessQueryEventsClicked(object sender, RoutedEventArgs e)
+    {
+        ReloadAccessEventsPage();
     }
 
     private void OnAccessAddInterlockClicked(object sender, RoutedEventArgs e)

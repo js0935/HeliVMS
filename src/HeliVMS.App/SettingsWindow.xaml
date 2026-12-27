@@ -2208,6 +2208,9 @@
                     <Button x:Name="AccessSubInterlockButton" AutomationProperties.AutomationId="AccessSubInterlockButton"
                             Content="" Tag="7" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
                             Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubEventsButton" AutomationProperties.AutomationId="AccessSubEventsButton"
+                            Content="" Tag="8" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessDevicePanel">
@@ -2583,6 +2586,42 @@
                                         Content="" Click="OnAccessDeleteHolidayClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
                                         Style="{StaticResource Set.DangerButton}"/>
                             </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessEventsPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessEventsHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <WrapPanel Margin="0,0,0,10">
+                                <TextBlock x:Name="AccessEventsDoorLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessEventsDoorCombo" AutomationProperties.AutomationId="AccessEventsDoorCombo" Width="220" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessEventsCardLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEventsCardBox" AutomationProperties.AutomationId="AccessEventsCardBox" Width="120" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessEventsGrantedLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessEventsGrantedCombo" AutomationProperties.AutomationId="AccessEventsGrantedCombo" Width="90" Margin="6,0,10,0" SelectedIndex="0"/>
+                                <TextBlock x:Name="AccessEventsLimitLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEventsLimitBox" AutomationProperties.AutomationId="AccessEventsLimitBox" Width="56" Margin="6,0,10,0" Text="100"/>
+                                <Button x:Name="AccessEventsQueryButton" AutomationProperties.AutomationId="AccessEventsQueryButton"
+                                        Content="" Click="OnAccessQueryEventsClicked" Width="110" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
+                            <ListView x:Name="AccessEventsList" AutomationProperties.AutomationId="AccessEventsList"
+                                      SelectionMode="Single" Height="220" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColEventTime" Header="" Width="150" DisplayMemberBinding="{Binding Time}"/>
+                                        <GridViewColumn x:Name="AccessColEventDoor" Header="" Width="140" DisplayMemberBinding="{Binding Door}"/>
+                                        <GridViewColumn x:Name="AccessColEventCard" Header="" Width="120" DisplayMemberBinding="{Binding Card}"/>
+                                        <GridViewColumn x:Name="AccessColEventDirection" Header="" Width="70" DisplayMemberBinding="{Binding Direction}"/>
+                                        <GridViewColumn x:Name="AccessColEventGranted" Header="" Width="70" DisplayMemberBinding="{Binding Granted}"/>
+                                        <GridViewColumn x:Name="AccessColEventReason" Header="" Width="220" DisplayMemberBinding="{Binding Reason}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <TextBlock x:Name="AccessEventsStatusText" AutomationProperties.AutomationId="AccessEventsStatusText" Text=""
+                                       Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
