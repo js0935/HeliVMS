@@ -6089,3 +6089,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：抽 `BuildAccessInterlockRows` 後，既有兩處契約（`AccessDesktopParityContractTests` 的 `InterlockStateText(members, now)`、`AccessSettingsContractTests` 的 `_accessInterlock.ListGroups()`／`ListDoorIds(`）原本抓在 `ReloadAccessInterlockPage` 身上而變紅；已改抓新方法，行為不變。
 
 測試計數：`HeliVMS.App.Tests` 1,174→**1,176**（+2，不含 `SolutionCoverageTests`）；.NET 合計 6,454→**6,456**；vitest 維持 **491**。
+
+## 196. 桌面刷卡記錄即時更新（2026-12-27）
+
+### 196.1 事實
+
+- §190 的桌面刷卡記錄子頁是唯讀查詢：新刷卡要再按「查詢記錄」才看得到；桌面端事件其實已由 `PongeeAccessHost.DoorEventInserted`（輪詢器插入事件時觸發，MainWindow 已用於被拒通知）即時送到行程內。
+- 只要在子頁加一個「即時更新」開關訂閱這個事件，就能讓清單自己長出新列，不必改輪詢器或資料庫。
+
+### 196.2 設計
+
+- **XAML**：刷卡記錄子頁篩選列加 `AccessEventsLiveCheck`（`Checked`／`Unchecked` 都接 `OnAccessEventsLiveChanged`）。
+- **程式（`SettingsWindow.xaml.cs`）**：
+  - 欄位 `_accessEventsLiveSubscribed`、`_accessEventRows`（清單目前的列）。
+  - `OnAccessEventsLiveChanged` → `SetAccessEventsLive(AccessEventsLiveCheck.IsChecked == true)`；`SetAccessEventsLive(bool on)`：on 且尚未訂閱且有 `AccessHost` → `host.DoorEventInserted += OnAccessHostDoorEvent`；off → `-=` 並清旗標（取消勾選或 `OnClosed` 都會退訂）。
+  - `OnAccessHostDoorEvent`（輪詢執行緒來的）→ `Dispatcher.BeginInvoke` 切回 UI 執行緒：未訂閱就忽略；同 id 已在清單就忽略；`ToAccessEventRow(doorEvent)` 插到最前面；超過 500 列移除最後一列；重設 `ItemsSource` 重畫；狀態列顯示目前列數。
+  - `ToAccessEventRow(DoorEvent)`：把 §190 的列格式化（本地時區 `yyyy-MM-dd HH:mm:ss`、門名「控制器 / 位址 門名」查不到顯示 `#id`、放行欄 `Settings.AccessEventsGrantedYes/No`）抽成共用方法，查詢與即時插入用同一份。
+  - `ReloadAccessEventsPage` 改存 `_accessEventRows` 並在勾選「即時更新」時確保已訂閱（宿主可能在開窗後才設定）。
+- **三語**：新增 `Settings.AccessEventsLive`（即時更新（自動插入新事件））。
+
+### 196.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| XAML 有即時更新勾選（Checked／Unchecked 接 `OnAccessEventsLiveChanged`）；欄位存在；切換呼叫 `SetAccessEventsLive`；訂閱／退訂 `DoorEventInserted`；`OnClosed` 退訂；查詢存 `_accessEventRows` 並在勾選時確保訂閱；`ApplyI18n` 設字串 | `AccessDesktopEventsLiveContractTests.刷卡記錄子頁有即時更新勾選並接上刷卡事件`（App +1） |
+| 新事件 `Dispatcher.BeginInvoke` 回 UI、未訂閱忽略、同 id 忽略、`Insert(0, …)` 插最前、上限 500 列、重設 `ItemsSource`、狀態列更新 | `AccessDesktopEventsLiveContractTests.新事件切回UI執行緒插最前面並去重與限制五百列`（App +1） |
+| `Settings.AccessEventsLive` 三語齊備 | `AccessDesktopEventsLiveContractTests.即時更新字串三語齊備`（App +1） |
+| §190 契約更新：列格式化改由 `ToAccessEventRow` 負責（時間本地時區、放行欄在地化、門名查詢），查詢仍存清單與狀態列三態 | `AccessDesktopEventsContractTests`（既有測試同步更新，維持綠） |
+
+突變驗證（皆已還原）：① XAML 的 `Checked` 處理器改名；② 即時插入改 `Add`（插到尾端）並拿掉 `OnClosed` 的退訂 → App 契約 2 條紅。
+
+測試計數：`HeliVMS.App.Tests` 1,176→**1,179**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,456→**6,459**；vitest 維持 **491**。
