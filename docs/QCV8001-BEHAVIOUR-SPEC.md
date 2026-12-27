@@ -8235,3 +8235,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. PCP832 通道上界 `15` 改 `99` → 1 條紅
 - 建置：`HeliVMS.Devices`、`HeliVMS.Alarms` 皆 0 警告 0 錯誤。
 - **待實機**：各命令欄位語意（`HM` 參數、`PM` 兩個欄位、`ZM` 時區與 `1100G`、`VM` 的 `9999` 與 16 位遮罩）、實機是否接受這些封包、`T<cc>` 其餘狀態字元的成功／失敗對照。
+
+
+## 252. §217 之後（§218–§251）全量回歸（2026-12-27）
+
+### 252.1 事實與方式
+
+- 以 `python scripts/test-each.py`（Release，11 個 slnx 測試專案逐一跑、關閉 xUnit 平行）＋ `npx vitest run` 做 §217 之後（§218–§251）的第一次全量回歸。
+- 本機環境：單次 `test-each.py` 超過 10 分鐘工具逾時，分兩段跑（前半 Alarms→Qctek、後半 Recording→Storage；專案間無共享狀態，結果等價）。
+
+### 252.2 結果（實際數字）
+
+| 測試專案 | 通過 | 失敗 | 總數 | 備註 |
+|---|---:|---:|---:|---|
+| HeliVMS.Alarms.Tests | 577 | 0 | 577 | 1 m 04 s |
+| HeliVMS.Api.Tests | 487 | 0 | 487 | 2 m 31 s |
+| HeliVMS.App.Tests | 1,224 | 1 | 1,225 | 唯一紅＝`SolutionCoverageTests.每個專案都在解決方案內被編譯`（本機未追蹤 `Tools/`，既有已知紅） |
+| HeliVMS.Devices.Tests | 427 | 0 | 427 | 29 s（§239 +14、§250 +9、§251 +45） |
+| HeliVMS.Licensing.Tests | 82 | 0 | 82 | 1 s |
+| HeliVMS.Media.Tests | 208 | 0 | 208 | 52 s |
+| HeliVMS.Qctek.Tests | 513 | 0 | 513 | 1 m 04 s |
+| HeliVMS.Recording.Tests | 594 | 0 | 594 | 2 m 43 s（本機 ffmpeg 可用） |
+| HeliVMS.Rtc.Tests | 173 | 0 | 173 | 33 s |
+| HeliVMS.Shared.Tests | 789 | 0 | 789 | 2 s |
+| HeliVMS.Storage.Tests | 1,938 | 0 | 1,938 | 5 m 41 s（`NtpClientTests`／`MqttClientTests` 的偶發紅本次未出現） |
+| **.NET 合計** | **7,012** | **1** | **7,013** | 已知紅 1 條＝`SolutionCoverageTests` |
+
+- vitest：**45 檔 582 條全過**（16.9 s）。
+- **計數校正**：§238–§251 的逐節累加總數（6,678→6,969→7,014）比實際多 1（從 §236 前的累加起就有的漂移）；本節以全量回歸實測為準，**.NET 總數基線＝7,013（7,012 通過＋1 已知紅）**，並已同步 `docs/ARCHITECTURE.md` §21.1。
+
+### 252.3 結論
+
+- §218–§251 之間所有變更（覆蓋率補強、門禁第二波 A/B/C 資料層與 UI、序列埠、§250 測試補強、§251 封包建構器）沒有造成任何新紅；唯一紅是本機環境造成的 `SolutionCoverageTests`（未追蹤 `Tools/`）。
+- §245／§250／§251 期間偶發過的 `RecordingCapacityApiTests`、`NtpClientTests`、`MqttClientTests` 時間相依紅，在這次全量回歸（逐專案、關平行）全部為綠。
