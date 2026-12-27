@@ -7965,3 +7965,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：起 > 迄檢查短路 → `AccessBlockCardRepositoryTests` 紅；API PATCH 忽略 `EndCard` → `AccessBlockCardApiTests` 紅；Web 區段卡數欄拿掉 `—` 判斷 → `app.blockcard.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：`BlockID`／`SetBlockCardNo` 實機封包、`66660000`／`9999` 常數語意、區段卡號在卡機端的實際表示法。
+
+
+## 246. 門禁（Pongee）查詢卡機可通行卡：frmInquireReader（2026-12-27）
+
+### 246.1 事實與範圍
+
+- SDK §9.2／§9.3 確認：`frmInquireReader`（`0x41b2a0`，6 方法）＝讀卡機查詢（`SELECT * FROM TgSetting WHERE DoorNo='…' AND …`、`FROM Employee ORDER BY …`；控制項 `Label1` 卡機→`DoorNo`、`Label2` 時間區→`TGNo`）。
+- **本節是唯讀查詢**：不寫任何資料、不下發，只把既有資料表（`access_person_doors`、`access_employees`、`access_departments`、`access_doors`、`access_devices`、`access_time_groups`）兜起來反查「這台控制器（＋這個時間區群組）目前哪些卡號／人員可通行」。沒有新表、schema 維持 v81。
+
+### 246.2 設計
+
+- **Storage**：`AccessReaderInquiryRow`（卡號、姓名、人員編號、部門名、開門模式、門 id／名稱／地址、控制器 id／名稱）＋`AccessReaderInquiryResult`（`Rows`／`Limit`／`Truncated`）＋`AccessReaderInquiryRepository`：`Search(deviceId?, timeGroupId?, cardNo?, limit)`——以 `access_person_doors` 為主、`JOIN access_doors ON CAST(door.address AS TEXT) = p.door_no`、`JOIN access_devices`、`LEFT JOIN access_employees`／`access_departments`；條件：控制器（`dev.id = $dev`）、時間區群組（`door.time_group_id = $tg`）、卡號前綴（`p.card_no LIKE $card || '%'`）；排序卡號→控制器→門地址；`limit` 0／負數用預設 100、上限夾 500，多撈一筆判斷 `Truncated`；`DeviceExists`／`TimeGroupExists` 供 API 判 404。
+- **API**：`GET /api/access/reader-inquiry?deviceId=&timeGroupId=&cardNo=&limit=`——`limit` 不在 1–500 回 400；控制器或時間區群組不存在回 404；回應 `AccessReaderInquiryBody`（回顯條件、`limit`、`truncated`、`rows`）。唯讀、無稽核、不寫入。`AccessReaderInquiryRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增 `#access-reader-inquiry-form`（控制器下拉、時間區群組下拉、卡號前綴、查詢鈕、狀態列）＋`#reader-inquiry-rows` 結果表（卡號／姓名／人員編號／部門／開門模式／門／控制器）；`fillReaderInquirySelects()` 在控制器與時段群組清單更新時重填下拉，`queryReaderInquiry()` 走 GET（`limit=200`），超上限顯示截斷訊息；i18n 兩語新增 11 鍵（`readerInquiry.*`）。
+- **桌面**：`SettingsWindow` 門禁「卡號」子頁新增「查詢卡機可通行卡」卡片（`AccessReaderInquiryDeviceCombo`／`AccessReaderInquiryTimeGroupCombo`／`AccessReaderInquiryCardBox`／`AccessReaderInquiryQueryButton`／`AccessReaderInquiryList`／`AccessReaderInquiryStatus`），`ReloadAccessReaderInquirySelects()`／`OnAccessReaderInquiryQueryClicked()`（`limit` 200）；三語 `I18n` 新增 10 鍵（`Settings.Inquiry*`）。
+
+### 246.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 無資料回空、帶出卡號／人員／模式／門／控制器、對應卡號沒有人員資料時姓名等為 null、部門名帶出、依控制器過濾、依時間區群組過濾、依卡號前綴過濾（空白＝不過濾）、排序（卡號→控制器→門地址，含同卡多門多控制器）、超過上限截斷與標示、上限夾在 1–500／0 與負數用預設、`DeviceExists`／`TimeGroupExists` | `AccessReaderInquiryRepositoryTests`（Storage，11 條） |
+| API：依控制器與卡號前綴查得回人員與門、依時間區群組過濾且查詢是唯讀的（查詢前後資料筆數不變）、`limit` 0／501 回 400、不存在的控制器／時間區群組回 404、`limit=500` 正常、超過上限截斷並標示 `truncated` | `AccessReaderInquiryApiTests`（Api，4 條） |
+| Web 查詢表單與結果表齊備、走唯讀 GET、三個條件參數、截斷／載入訊息、不下發 | `app.readerinquiry.test.js`（3 條） |
+| 桌面控制項齊備、走 `AccessReaderInquiryRepository.Search`、不寫入不下發、三語鍵各 3 份 | `ReaderInquiryContractTests`（App，3 條） |
+
+### 246.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,873 → **1,884**（+11）；`HeliVMS.Api.Tests`：471 → **475**（+4；全量跑時 `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數` 一條偶發紅、單獨跑 2/2 綠，屬既有磁碟容量相依，非本節造成）；`HeliVMS.App.Tests`：1,213 → **1,216**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,867 → **6,885**。
+- vitest：41 檔 570 → **42 檔 573**（+3）。
+- 突變驗證：時間區群組條件短路 → `AccessReaderInquiryRepositoryTests` 紅；API 上限檢查拿掉 → `AccessReaderInquiryApiTests` 紅；Web 查詢 URL 改掉 → `app.readerinquiry.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- 無 schema 變更（維持 v81）；無硬體相依。

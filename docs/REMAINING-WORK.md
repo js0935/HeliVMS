@@ -43,7 +43,7 @@
 | B5 | 告警時區 | `AlarmTZ`（`TZno`／`tzData1`／`tzdata2`／`Duration`）＋`FrmAlarmTimer` | §1、§9.2、§11.2 `0x6990e0` | **已完成（存 DB＋顯示＋CRUD，§243）**：`access_alarm_timezones`（v79）、`AccessAlarmTimezoneRepository`、API CRUD、Web／桌面表單、無硬體測試；**`alarmtz` 上傳與 `tzData1`／`tzdata2` 實機編碼待實機封包** |
 | B6 | 個人門禁對應 | `Person`(ID/DoorNo/Mode)、`DelPAM`、`EncodeSelect`／`EncodeAll`／`EncodeTG`（都先 `delete from upload_temp`）、`upload_temp` | §1、§9.3、§17 | **已完成（存 DB＋顯示＋CRUD＋本機全部清除，§244）**：`access_person_doors`（v80）、`AccessPersonDoorRepository`、API CRUD＋`DELETE` 全部清除、Web／桌面表單、無硬體測試；**`DelPAM`／`Encode*` 實機封包與 `Mode` 代碼表待硬體** |
 | B7 | 區段卡號 | `BlockID`／`SetBlockCardNo`（Lang 1346–1348／1356 起訖卡號、區段增刪） | §11.1、§11.3、§17 | **已完成（存 DB＋顯示＋CRUD，§245）**：`access_block_cards`（v81）、`AccessBlockCardRepository`、API CRUD、Web／桌面表單、無硬體測試；**`BlockID`／`SetBlockCardNo` 實機封包與 `66660000`／`9999` 語意待硬體** |
-| B8 | 查詢卡機可通行卡 | `frmInquireReader`：`TGSetting` × `Employee`（選卡機＋時間區） | §9.2、§9.3 | 純查詢可施工 |
+| B8 | 查詢卡機可通行卡 | `frmInquireReader`：`TGSetting` × `Employee`（選卡機＋時間區） | §9.2、§9.3 | **已完成（唯讀查詢，§246）**：`AccessReaderInquiryRepository`（Person×Employee×門×控制器×時間區群組）、`GET /api/access/reader-inquiry`（分頁上限 500）、Web／桌面查詢畫面、無硬體測試 |
 | B9 | `DoorInquire` 查詢 | `frmView` 分派 14 命令之一（vtable `0x304`） | §17 | 需實機封包 |
 | B10 | 控制器管理動作 | `Setup`／`Time`／`cardtz`／`FreeAccesstz`／`FreeAccessTZbyReader`／`SetHoliday`／`SetHolidayAll`／`OpenDoorAll`／`OpenReader`／`ReSetBatch`／`ReSetRealTime`／`DelRecord`／`DelPAM`／`Recall` | §11.1、§17 | 全部需實機封包 |
 | B11 | 通訊設定 | COM 埠／RS-232／RS-422／撥號（`frmConnect`、`Communication.dll` 的 `Address`／`Inteface`／`LenID`／polling-direct） | §3、§9.2 | **已完成（設定＋傳輸＋UI，§239）**：`access_devices` 序列欄位（v75）、`PongeeSerialTransport`（RS-232／RS-422 開通道／RS-485 方向 hook）、API／Web／桌面表單、無硬體測試；**實機 COM／RS-422／RS-485 與撥號待硬體** |
