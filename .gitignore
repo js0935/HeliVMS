@@ -50,3 +50,10 @@ node_modules/
 ghidra-proj/
 scripts/__pycache__/
 
+
+# --- local-only leftovers (§253) ---
+# User's local license tool (Chinese folder, alongside tracked Tools/LicenseKeyGen) and TightVNC installer:
+# not committed, not built; SolutionCoverageTests.ExemptPrefixes lists the same paths (guard test keeps them in sync).
+Tools/授權/
+Tools/授權.rar
+Assets/Vnc/

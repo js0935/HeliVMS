@@ -22,6 +22,14 @@ public sealed class SolutionCoverageTests
     private static readonly string[] ExemptPrefixes = ["Tools/_deprecated/", "Tools/_archived/"];
 
     /// <summary>
+    /// 只存在於本機的目錄前綴（不入庫）：<c>Tools/授權/</c> 是使用者本機的授權工具中文目錄
+    /// （與已入庫的 <c>Tools/LicenseKeyGen</c> 並存），已在 <c>.gitignore</c> 忽略，見規格 §253。
+    /// 這些路徑不屬於解決方案要編譯的專案；每一項都必須同時列在 <c>.gitignore</c>
+    /// （由 <see cref="本機排除清單必須同時列在gitignore"/> 對帳）。
+    /// </summary>
+    private static readonly string[] LocalOnlyExemptPrefixes = ["Tools/授權/"];
+
+    /// <summary>
     /// 沒進解決方案的專案等於沒有任何東西會編譯它。
     ///
     /// 現場症狀：CI 全綠，但該專案的原始碼可能壞了好幾年。
@@ -38,7 +46,8 @@ public sealed class SolutionCoverageTests
         foreach (var project in AllProjectsOnDisk(root))
         {
             var relative = Relative(root, project);
-            if (ExemptPrefixes.Any(relative.StartsWith))
+            if (ExemptPrefixes.Any(relative.StartsWith)
+                || LocalOnlyExemptPrefixes.Any(relative.StartsWith))
             {
                 continue;
             }
@@ -64,6 +73,20 @@ public sealed class SolutionCoverageTests
     /// 那會讓所有人在本機與 CI 都看到紅燈，屬於容易發現的錯誤，
     /// 但擋在前面仍然比事後回頭找便宜。
     /// </summary>
+    [Fact]
+    public void 本機排除清單必須同時列在gitignore()
+    {
+        var root = SourceContract.RepoRoot();
+        var gitignore = File.ReadAllText(Path.Combine(root, ".gitignore"));
+
+        foreach (var prefix in LocalOnlyExemptPrefixes)
+        {
+            Assert.True(
+                gitignore.Contains(prefix, StringComparison.Ordinal),
+                $"排除清單的 {prefix} 沒有列在 .gitignore：本機殘留不入庫，但清單也要對得上，否則下一個人看不出為什麼它被排除。");
+        }
+    }
+
     [Fact]
     public void 解決方案內的專案都真的存在()
     {

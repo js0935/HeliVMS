@@ -8268,3 +8268,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - §218–§251 之間所有變更（覆蓋率補強、門禁第二波 A/B/C 資料層與 UI、序列埠、§250 測試補強、§251 封包建構器）沒有造成任何新紅；唯一紅是本機環境造成的 `SolutionCoverageTests`（未追蹤 `Tools/`）。
 - §245／§250／§251 期間偶發過的 `RecordingCapacityApiTests`、`NtpClientTests`、`MqttClientTests` 時間相依紅，在這次全量回歸（逐專案、關平行）全部為綠。
+
+
+## 253. 修掉本機已知紅：`SolutionCoverageTests`（本機殘留排除，2026-12-27）
+
+### 253.1 事實
+
+- 本機那條紅（§217 起一路記錄的「已知紅 1 條」）的實際內容：`SolutionCoverageTests.每個專案都在解決方案內被編譯` 掃到 `Tools/授權/LicenseKeyGen/LicenseKeyGen.csproj` 不在 `HeliVMS.slnx` 內。
+- 該目錄是使用者本機的授權工具中文目錄（與已入庫的 `Tools/LicenseKeyGen` 並存，另有 `Tools/授權.rar`）與 `Assets/Vnc/`（TightVNC 安裝檔），都只是本機殘留、不是要被解決方案編譯的專案；依指示**不刪檔、不提交內容**。
+- 之前的 `.gitignore` 沒有列這些路徑，所以 `git status` 一直掛著 `?? Tools/`／`?? Assets/Vnc/`，契約測試也把它們當成「漏編譯的專案」。
+
+### 253.2 設計（採納「加入 .gitignore ＋ 契約測試排除清單」）
+
+- **`.gitignore`** 追加一區（註解用英文，避免與檔內既有的 Big5 註解混編）：
+  - `Tools/授權/`、`Tools/授權.rar`、`Assets/Vnc/`。
+  - `git check-ignore -v` 確認三個路徑都被 `.gitignore` 命中；`git status` 之後只剩 `.gitignore` 本身與另一支本機未追蹤測試檔（`tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs`，維持原樣）。
+- **`SolutionCoverageTests`** 把「刻意不納入建置」拆成兩份清單，語意分開：
+  - `ExemptPrefixes`（既有）＝`Tools/_deprecated/`、`Tools/_archived/`：repo 內「已棄用」的既有慣例。
+  - `LocalOnlyExemptPrefixes`（新）＝`Tools/授權/`：只存在於本機、已在 `.gitignore` 忽略的殘留（不是解決方案要編譯的專案）。
+  - 掃描迴圈同時排除兩份清單；新增守門測試 `本機排除清單必須同時列在gitignore`，把「排除清單」與「`.gitignore`」互相對帳——兩邊不同步就紅，避免下一個人看不懂為什麼它被排除。
+- 沒有改任何既有守門語意：真的漏進 slnx 的專案仍會被 `每個專案都在解決方案內被編譯` 擋下（見突變驗證第 2 項）。
+
+### 253.3 驗證
+
+- `HeliVMS.App.Tests`：1,225 → **1,226**（+1 對帳測試），**全綠 0 紅**（原本的 `SolutionCoverageTests` 那條已轉綠）；.NET 總計 7,013 → **7,014（7,014 通過、0 已知紅）**。vitest 維持 45 檔 582。
+- 突變驗證（兩項皆已還原，還原後 `SolutionCoverageTests` 4/4 綠、`App.Tests` 1,226/1,226 綠）：
+  1. `.gitignore` 拿掉 `Tools/授權/` → `本機排除清單必須同時列在gitignore` 紅
+  2. `LocalOnlyExemptPrefixes` 換成不存在的路徑 → `每個專案都在解決方案內被編譯` 紅（真的漏編譯仍會被擋）
+- 建置：`HeliVMS.App.Tests` 0 警告 0 錯誤。
