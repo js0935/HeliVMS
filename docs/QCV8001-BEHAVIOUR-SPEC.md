@@ -8803,3 +8803,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 備份匯入回應的 `ImportedRows` 改成 0 → Api `備份匯出含版本與資料表且乾跑不寫入實際匯入整批取代` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：實機封包與控制器端查詢；本節皆為本機 DB／檔案輸出。
+
+
+## 268. 門禁設定匯入的衝突策略與自動快照回滾（2026-12-28）
+
+### 268.1 做了什麼
+
+- **衝突策略（Storage）**：`AccessConfigImportMode`（`Overwrite` 覆蓋／`Skip` 略過／`AddOnly` 僅新增）＋`AccessConfigImportModes.TryParse`（不分大小寫：overwrite／skip／addonly，空白＝overwrite）。`AccessConfigBackupRepository.Import(json, dryRun, mode)`：
+  - `Overwrite`：同 §267（先反向刪子表→父表，再正向插入）。
+  - `Skip`：保留既有資料，逐列 `INSERT OR IGNORE`（主鍵／唯一鍵衝突的列計入 `SkippedRows`，不衝突的插入並計入 `ImportedRows`）。
+  - `AddOnly`：資料表已有任何列就整表略過（該表列數全部計入 `SkippedRows`），只有空表才寫入。
+  - 報告新增 `Mode`、`SkippedRows`；乾跑一律 `ImportedRows=0`。
+- **匯入前自動快照與回滾（Storage）**：新增 `AccessConfigSnapshotStore`——`Save(json)` 寫 `access-config-snapshot-<UTC時間>.json`（同名加序號）並只保留最近 20 份；`List()`（新到舊）、`Read(name)`（嚴格白名單檔名，拒絕路徑穿越）、`Latest()`。上傳大小上限沿用 `AccessConfigBackupRepository.MaxJsonChars`（8,000,000 字元）。
+- **API**：
+  - `POST /api/access/config-backup/import` 請求加 `mode`（省略＝overwrite；不合法 400）；實際匯入前先 `Export()` 存一份快照，回應加 `mode`／`skippedRows`／`snapshot`，稽核明細加 `mode=`／`skipped=`／`snapshot=`。
+  - `GET /api/access/config-backup/snapshots`：列出快照（`name`／`createdAtUtc`／`sizeBytes`）。
+  - `POST /api/access/config-backup/rollback`：`name` 省略＝最新一份；找不到 404；回滾前也會先把目前設定存一份快照；以 `Overwrite` 匯入，寫 `access.config.rollback` 稽核。
+  - 快照目錄＝DB 所在目錄的 `<db檔名>-snapshots`（不同 DB 互不干擾）。
+- **Web**：備份表單加衝突策略下拉（`#access-backup-mode`：覆蓋／略過／僅新增）、快照區塊（`#access-backup-snapshots`，以 DOM 建立按鈕，含每份快照的「回滾」鈕）、匯入成功訊息帶略過列數與快照檔名；匯入後與進入門禁頁時重新載入快照清單。
+- **桌面**：備份卡片加 `AccessBackupModeCombo`（覆蓋／略過／僅新增）、`AccessBackupRollbackButton`（回滾最新快照）；匯入非乾跑前自動存快照（`資料根/backup/snapshots/`）並在狀態顯示略過列數與快照檔名；回滾前先存目前快照、匯入 Overwrite、寫 `access.config.rollback` 稽核並重載。
+- **i18n**：Web 雙語 9 鍵（`backup.mode*`／`backup.snapshots`／`snapshotNone`／`rollback`／`rolledBack`／`rollbackFailed`）；桌面三語 8 鍵（`Settings.AccessBackupMode*`／`Rollback*`／`RolledBack`／`InvalidMode`）＋更新 `AccessBackupImported` 格式（加略過列數與快照）。
+
+### 268.2 補的測試（.NET +14、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessConfigConflictAndSnapshotTests.cs`（新 7 條） | 略過策略保留既有列只插入不衝突的列、僅新增策略對已有資料的表整表略過對空表才寫入、覆蓋策略仍整批取代、策略字串解析與不認識回 false、快照存放區存／列／讀／拒絕不合法檔名、快照超過保留上限刪最舊、上傳大小超過上限回報錯誤且不寫入 | 三種衝突策略、`SkippedRows`、快照存讀與保留上限、大小上限 |
+| `tests/HeliVMS.Api.Tests/AccessBackupModesApiTests.cs`（新 4 條） | 略過策略匯入回報略過列＋匯入前自動快照＋列出快照＋回滾、僅新增策略與不合法策略 400、沒有快照時回滾 404 且乾跑不產生快照、上傳大小超限 400 | §268 API 契約與回滾 |
+| `tests/HeliVMS.App.Tests/AccessBackupModesContractTests.cs`（新 3 條） | 衝突策略下拉與回滾按鈕齊備、匯入依策略呼叫並在匯入前存快照且可回滾、三語 8 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.accessbackupmode.test.js`（新 1 檔 2 條） | 衝突策略下拉與快照回滾區塊、雙語 9 鍵齊備 | Web HTML／app.js／i18n |
+
+### 268.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,959 → **1,966**（+7）；`HeliVMS.Api.Tests`：520 → **524**（+4）；`HeliVMS.App.Tests`：1,237 → **1,240**（+3；另更新 §267 契約測試對 `Import(json, dryRun, mode)` 的斷言）；其餘專案未動。.NET 總計 7,178 → **7,192**。vitest 48 檔 592 → **49 檔 594**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `InsertRow` 的 `INSERT OR IGNORE` 改回 `INSERT` → Storage `略過策略保留既有列只插入不衝突的列` 紅
+  2. `Import` 的 `AddOnly` 整表略過條件短路 → Storage `僅新增策略對已有資料的表整表略過對空表才寫入` 紅（測試已強化：非空表有非衝突列也不會被補回）
+  3. API 匯入前快照改為 null → Api `略過策略匯入會回報略過列並在匯入前自動快照且可回滾` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：實機封包與控制器端操作；本節皆為本機 DB／檔案。

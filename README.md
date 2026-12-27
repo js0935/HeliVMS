@@ -81,7 +81,7 @@
 - **進階設定（frmAdvanced）**：Web 門禁頁與桌面設定中心「門禁」頁新增六項獨立表單（鍵盤鎖定設定／解除、自訂／固定訊息、反折返清除、N 小時後自動清除、LCD 顯示員工代號、報時），走既有 `PATCH /api/access/doors/{id}/params`（只改六欄、其餘保留）並寫 `access.door.params` 稽核（§266）
 - **合併查詢（frmInquiry）**：依部門／人員姓名／員工編號／卡號／日期範圍／控制器／狀態／方向查詢進出記錄（`GET /api/access/inquiry`，唯讀、上限 500 筆、截斷旗標），Web 門禁頁與桌面設定中心都有查詢畫面與 CSV 匯出（`GET /api/access/inquiry/csv`，UTF-8 BOM）（§266）
 - **報表自訂（frmSetReport／frmSaveAs）**：勾選輸出欄位（時間／卡號／結果／原因／門／控制器／員工編號／姓名／部門），匯出 CSV（`GET /api/access/report/csv`）或依本地日期分檔的每日日期檔（`GET /api/access/report/daily`，一天一個 `access-YYYYMMDD.txt`）；Web 門禁頁與桌面設定中心都有畫面（§267）
-- **門禁設定整組備份（JSON）**：控制器／門／卡號／時段／群組／假日／權限／互鎖／緊急全開／樓層／樓層名稱／門密碼／切換卡／自動班別／告警時區／個人對應／區段卡號／人員／部門／讀卡機參數一次打包（`GET /api/access/config-backup`、`POST /api/access/config-backup/import`，含版本、白名單表／欄位、列數上限與乾跑）；Web 設定頁與桌面設定中心都有匯出／匯入（§267）
+- **門禁設定整組備份（JSON）**：控制器／門／卡號／時段／群組／假日／權限／互鎖／緊急全開／樓層／樓層名稱／門密碼／切換卡／自動班別／告警時區／個人對應／區段卡號／人員／部門／讀卡機參數一次打包（`GET /api/access/config-backup`、`POST /api/access/config-backup/import`，含版本、白名單表／欄位、列數上限與乾跑）；Web 設定頁與桌面設定中心都有匯出／匯入（§267）；匯入可選衝突策略（覆蓋／略過／僅新增）、匯入前自動快照並可回滾、上傳大小上限與乾跑預檢（§268）
 - **解析器設定**：`access.record_parser`＝`raw`（預設）／`structured`（實驗），設定中心「門禁」→「控制器」子頁可切換
 - **心跳**：輪詢同時判定控制器與刷卡機存活（成功歸零、連續失敗 3 次判離線、轉換寫 `access.heartbeat.*` 稽核），`GET /api/access/heartbeats` 與 Web／桌面清單的「心跳」欄顯示在線／離線／未知（§154）
 - **心跳事件與通知**：控制器／刷卡機離線與恢復寫入事件中心（`access_device_offline`／`online`、`access_door_offline`／`online`）並走通知中心外送；`alarm_events.channel_id` 可空（schema v67，§155）
@@ -308,7 +308,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 | 2026-12-26 | Pongee 門禁控制器整合：協定層／TCP 傳輸／設定資料（schema v58）／輪詢／遠端開門／設定中心「門禁」頁／DO 橋接（§81–§93） |
 | 2026-12-26 | 門禁管理：卡號／時段／假日／權限矩陣／連動／判定引擎／統計／`/api/access/*`／Web 門禁主頁／解析器設定與解碼預覽／控制器與門的建立・編輯・刪除／門禁稽核檢視（§94–§121） |
 | 2026-12-26 | 門禁開門時間與錯誤訊息：門的 `open_seconds`（schema v65，§146）、DO 橋接脈衝用開門時間（§147）、開門回應帶 `openSeconds`（§148）、403 權限不足訊息（§149）、Web 剩餘輪詢可讀錯誤（§150）、SQLite 查詢索引（schema v64，§145）、全量回歸 6,227／vitest 465（§151） |
-| 2026-12-27～28 | 門禁第二波（§238–§251）：讀卡機／控制器參數、序列埠（RS-232／RS-422／RS-485）、門密碼、定時切換讀卡模式、人員與部門、告警時區、個人門禁對應、區段卡號、可通行卡查詢、資料庫維護、電梯／樓層、自動班別（schema v74–v83）、協定命令封包建構器；§254–§258 覆蓋率總表與補強（.NET 7,055／vitest 582，合併 94.1% 行／84.7% 分支）；§259 控制器管理命令下發接線（預設關閉、假傳輸＋loopback 測試）；§260 Web／桌面命令面板與 `access.command_dispatch` 開關；§261 SDK 再核對後補 `SetHolidayAll`（HM）並列出 B10 其餘命令待實機確認清單；§265 全量回歸（.NET 7,146／vitest 586 全綠）；§266 frmAdvanced 六項表單與合併查詢；§267 報表自訂與門禁設定整組備份（.NET 7,178／vitest 48 檔 592） |
+| 2026-12-27～28 | 門禁第二波（§238–§251）：讀卡機／控制器參數、序列埠（RS-232／RS-422／RS-485）、門密碼、定時切換讀卡模式、人員與部門、告警時區、個人門禁對應、區段卡號、可通行卡查詢、資料庫維護、電梯／樓層、自動班別（schema v74–v83）、協定命令封包建構器；§254–§258 覆蓋率總表與補強（.NET 7,055／vitest 582，合併 94.1% 行／84.7% 分支）；§259 控制器管理命令下發接線（預設關閉、假傳輸＋loopback 測試）；§260 Web／桌面命令面板與 `access.command_dispatch` 開關；§261 SDK 再核對後補 `SetHolidayAll`（HM）並列出 B10 其餘命令待實機確認清單；§265 全量回歸（.NET 7,146／vitest 586 全綠）；§266 frmAdvanced 六項表單與合併查詢；§267 報表自訂與門禁設定整組備份；§268 備份匯入衝突策略與自動快照回滾（.NET 7,192／vitest 49 檔 594） |
 
 ## 授權
 
