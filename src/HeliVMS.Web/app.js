@@ -178,6 +178,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshRedactions());
   if (name === 'settings') fire(refreshReplication());
   if (name === 'settings') fire(refreshSmartwallBoard());
+  if (name === 'settings') fire(refreshCentral());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2088,6 +2089,116 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+let centralNodes = [];
+let centralNodeId = null;
+
+/** 中央節點（§215）：GET /api/central/nodes（探測所有啟用節點）＋/central/channels＋/central/alarms；列渲染全走 esc()。 */
+async function refreshCentral() {
+  const msg = $('central-msg');
+  const nodesResp = await apiRaw('/api/central/nodes').catch(() => null);
+  if (!nodesResp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!nodesResp.ok) {
+    msg.textContent = t('central.failed', { reason: await failureText(nodesResp) });
+    return;
+  }
+  centralNodes = await nodesResp.json().catch(() => null);
+  if (!Array.isArray(centralNodes)) {
+    centralNodes = [];
+  }
+  $('central-nodes').querySelector('tbody').innerHTML = centralNodes
+    .map((n) => `<tr><td>${esc(n.id)}</td><td>${esc(n.name)}</td><td class="wrap">${esc(n.baseUrl)}</td><td>${esc(n.enabled ? '✓' : '—')}</td><td>${esc(n.online == null ? '—' : n.online ? t('central.onlineYes') : t('central.onlineNo'))}</td><td>${esc(n.version || '—')}</td><td>${esc(n.channels ?? '—')}</td><td>${esc(n.lastSeenUtc ? formatAuditTime(n.lastSeenUtc) : '—')}</td><td class="wrap">${esc(n.lastError || '—')}</td><td><button type="button" data-central-edit="${esc(n.id)}">${tx('central.edit')}</button> <button type="button" data-central-del="${esc(n.id)}">${tx('action.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = centralNodes.length
+    ? t('central.loaded', { count: centralNodes.length })
+    : t('central.empty');
+
+  const channelsResp = await apiRaw('/api/central/channels').catch(() => null);
+  if (channelsResp && channelsResp.ok) {
+    const channels = await channelsResp.json().catch(() => null);
+    if (Array.isArray(channels)) {
+      $('central-channels').querySelector('tbody').innerHTML = channels
+        .map((c) => `<tr><td>${esc(c.nodeName)}</td><td>${esc(c.channelId)}</td><td>${esc(c.channelName)}</td><td>${esc(c.enabled ? '✓' : '—')}</td></tr>`)
+        .join('');
+    }
+  }
+
+  const alarmsResp = await apiRaw('/api/central/alarms?take=100').catch(() => null);
+  if (alarmsResp && alarmsResp.ok) {
+    const alarms = await alarmsResp.json().catch(() => null);
+    if (Array.isArray(alarms)) {
+      $('central-alarms').querySelector('tbody').innerHTML = alarms
+        .map((a) => `<tr><td>${esc(a.nodeName)}</td><td>${esc(a.eventId)}</td><td>${esc(a.channelId)}</td><td>${esc(a.eventType)}</td><td>${esc(a.status)}</td><td>${esc(a.priority)}</td><td>${esc(a.overdue ? '✓' : '—')}</td><td>${esc(formatAuditTime(a.startUtc))}</td></tr>`)
+        .join('');
+    }
+  }
+}
+
+function selectCentralNode(id) {
+  const node = centralNodes.find((n) => n.id === id);
+  if (!node) return;
+  centralNodeId = id;
+  $('central-name').value = node.name ?? '';
+  $('central-url').value = node.baseUrl ?? '';
+  $('central-key').value = '';
+  $('central-enabled').checked = !!node.enabled;
+  $('central-form-msg').textContent = '';
+}
+
+/** 新增或更新中央節點（§215）：名稱與位址必填；金鑰編輯時留空＝不變（PUT 不帶 apiKey）。 */
+async function saveCentralNode(event) {
+  event.preventDefault();
+  const msg = $('central-form-msg');
+  const name = $('central-name').value.trim();
+  const baseUrl = $('central-url').value.trim();
+  if (!name || !baseUrl) {
+    msg.textContent = t('central.invalid');
+    return;
+  }
+  const key = $('central-key').value;
+  const enabled = $('central-enabled').checked;
+  const editing = centralNodeId !== null;
+  const body = editing
+    ? { name, baseUrl, apiKey: key ? key : null, enabled }
+    : { name, baseUrl, apiKey: key || null, enabled };
+  const url = editing ? `/api/central/nodes/${encodeURIComponent(centralNodeId)}` : '/api/central/nodes';
+  const resp = await apiRaw(url, {
+    method: editing ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('central.failed', { reason: await failureText(resp) });
+    return;
+  }
+  centralNodeId = null;
+  $('central-key').value = '';
+  await refreshCentral();
+  $('central-form-msg').textContent = t('central.saved');
+}
+
+async function deleteCentralNode(id) {
+  const msg = $('central-form-msg');
+  const resp = await apiRaw(`/api/central/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('central.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (centralNodeId === id) centralNodeId = null;
+  await refreshCentral();
+  $('central-form-msg').textContent = t('central.deleted');
+}
+
 /** 智慧牆看板（§214）：GET /api/smartwall/board（每頻道最新事件、排序、高亮、停留時間）；列渲染全走 esc()。 */
 async function refreshSmartwallBoard() {
   const msg = $('smartwall-msg');
@@ -3746,6 +3857,16 @@ function wire() {
   });
   $('smartwall-refresh').addEventListener('click', () => {
     fire(refreshSmartwallBoard());
+  });
+  $('central-refresh').addEventListener('click', () => {
+    fire(refreshCentral());
+  });
+  $('central-form').addEventListener('submit', saveCentralNode);
+  $('central-nodes').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-central-edit]');
+    if (edit) selectCentralNode(Number(edit.dataset.centralEdit));
+    const del = e.target.closest('[data-central-del]');
+    if (del) fire(deleteCentralNode(Number(del.dataset.centralDel)));
   });
   $('redactions').addEventListener('click', (e) => {
     const del = e.target.closest('[data-redaction-del]');

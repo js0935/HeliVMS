@@ -742,6 +742,7 @@
         <button type="button" id="subtabbtn-redactions" class="subtab" role="tab" data-subtab="redactions" aria-selected="false" aria-controls="subpanel-redactions"><span data-i18n="nav.redactions">遮蔽區域</span></button>
         <button type="button" id="subtabbtn-replication" class="subtab" role="tab" data-subtab="replication" aria-selected="false" aria-controls="subpanel-replication"><span data-i18n="nav.replication">異地複寫</span></button>
         <button type="button" id="subtabbtn-smartwall" class="subtab" role="tab" data-subtab="smartwall" aria-selected="false" aria-controls="subpanel-smartwall"><span data-i18n="nav.smartwall">智慧牆</span></button>
+        <button type="button" id="subtabbtn-central" class="subtab" role="tab" data-subtab="central" aria-selected="false" aria-controls="subpanel-central"><span data-i18n="nav.central">中央節點</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1344,6 +1345,42 @@
           </div>
           <table id="smartwall-board">
             <thead><tr><th scope="col" data-i18n="smartwall.rank">順位</th><th scope="col" data-i18n="smartwall.channel">頻道</th><th scope="col" data-i18n="smartwall.eventType">事件類型</th><th scope="col" data-i18n="smartwall.priority">優先序</th><th scope="col" data-i18n="smartwall.highlight">高亮</th><th scope="col" data-i18n="smartwall.age">停留時間</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="subpanel-central" class="subpanel" data-subpanel="central" role="tabpanel" aria-labelledby="subtabbtn-central" hidden>
+          <h3 data-i18n="central.title">中央節點（多站聚合）</h3>
+          <div class="row-form">
+            <button type="button" id="central-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="central-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <h4 data-i18n="central.nodesTitle">節點清單</h4>
+          <table id="central-nodes">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="central.name">名稱</th><th scope="col" data-i18n="central.baseUrl">位址</th><th scope="col" data-i18n="central.enabled">啟用</th><th scope="col" data-i18n="central.online">在線</th><th scope="col" data-i18n="central.version">版本</th><th scope="col" data-i18n="central.channels">頻道數</th><th scope="col" data-i18n="central.lastSeen">最後出現</th><th scope="col" data-i18n="central.error">錯誤</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <form id="central-form" class="row-form">
+            <label class="field"><span data-i18n="central.name">名稱</span>
+              <input id="central-name" aria-label="Node name" data-i18n-attr="aria-label:central.name" required />
+            </label>
+            <label class="field"><span data-i18n="central.baseUrl">位址</span>
+              <input id="central-url" aria-label="Base URL" data-i18n-attr="aria-label:central.baseUrl" required />
+            </label>
+            <label class="field"><span data-i18n="central.apiKey">API 金鑰（編輯留空＝不變）</span>
+              <input id="central-key" type="password" aria-label="API key" data-i18n-attr="aria-label:central.apiKey" />
+            </label>
+            <label><input type="checkbox" id="central-enabled" checked /> <span data-i18n="central.enabled">啟用</span></label>
+            <button type="submit" data-i18n="central.save">儲存節點</button>
+            <span id="central-form-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <h4 data-i18n="central.channelsTitle">跨機頻道</h4>
+          <table id="central-channels">
+            <thead><tr><th scope="col" data-i18n="central.node">節點</th><th scope="col" data-i18n="central.channelId">頻道 ID</th><th scope="col" data-i18n="central.channelName">頻道名稱</th><th scope="col" data-i18n="central.enabled">啟用</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h4 data-i18n="central.alarmsTitle">跨機警報</h4>
+          <table id="central-alarms">
+            <thead><tr><th scope="col" data-i18n="central.node">節點</th><th scope="col" data-i18n="central.eventId">事件 ID</th><th scope="col" data-i18n="central.channelId">頻道 ID</th><th scope="col" data-i18n="central.eventType">事件類型</th><th scope="col" data-i18n="central.status">狀態</th><th scope="col" data-i18n="central.priority">優先序</th><th scope="col" data-i18n="central.overdue">逾期</th><th scope="col" data-i18n="central.startTime">開始時間</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
