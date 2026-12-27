@@ -8181,3 +8181,57 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `PongeeSerialTransport` 取消分支的 `Reset()` 拿掉 → `PongeeSerialTransportTests` 1 條紅
   3. `PongeeDoorCommandService` 門位址上界放寬（`> 99` → `> 999`）→ `PongeeDoorCommandServiceTests` 1 條紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.Devices` 皆 0 警告 0 錯誤（本輪未動 WebApi／App 程式碼）。
+
+
+## 251. 門禁（Pongee）C 組協定命令：封包建構器與回應解析（純函式，不下發）（2026-12-27）
+
+### 251.1 事實與範圍
+
+- SDK `ACCESS_CONTROL.md` §3／§3.1（`tools/proto_frames_asm.txt` 逐指令確認）與 §8（硬體／教材文件對照）確認 12 個命令的**控制字元、token、欄位寬度、結尾 `G`、CR LF** 與 PCP832 開通道封包；封包沒有 checksum／BCC。回應格式 `T<控制字元>AA<CR><LF>`：`04`＝無資料、`06`＝成功，其餘狀態字元未逐一解出。
+- **本節只做建構與解析、不下發**：欄位語意（例如 `HM` 的參數、`PM` 的兩個欄位、`VM` 的樓層遮罩內容）與實機接受度待實機封包驗證，所以這些建構器目前沒有任何傳輸路徑呼叫；唯一例外是 RS-422 開通道（`<06>A0n<CR>`）原本在 `PongeeSerialTransport` 內手組，改為呼叫 `PongeeFrame.Pcp832ChannelOpen`（同一份定義）。
+
+### 251.2 設計（`src/HeliVMS.Devices/Pongee/PongeeFrame.cs`／`PongeeResponse.cs`）
+
+共同結構：控制字元＋token＋欄位＋`G`＋CR LF；位址兩位補零（00–99）；只有 `<05>DOaa`／`<06>DOaa` 不加 CR LF。
+
+| 命令（方法） | 控制字元 | 封包內容（位址 aa 為兩位補零） | 欄位規則 |
+|---|---|---|---|
+| `SetHoliday(parameter)` | 7 | `<7>HM{p[1]}0{p[3]}G\r\n` | 參數至少 3 字元；第 1、3 個字元原樣填入，中間固定 0（對應 `Mid(p,1,1)`／`Mid(p,3,1)`） |
+| `PmCommand(first, second)` | 8 | `<8>PM{first:00}0000{second:00}0000G\r\n` | 兩個 2 位參數 00–99 |
+| `PmCommandOver(first)` | 0x12 | `<12>PM{first:00}0000G\r\n` | 2 位參數 00–99 |
+| `Clock(address)` | 7 | `<7>WS0{aa}G\r\n` | 位址 00–99 |
+| `BroadCast(address)` | 7 | `<7>WP0{aa}G\r\n` | 位址 00–99 |
+| `DateAdjust(address)` | 7 | `<7>YS{aa}G\r\n` | 位址 00–99 |
+| `DutyCode(address, dutyCode)` | 9 | `<9>FE{aa}FC{n}G\r\n` | 勤務代碼 0–9 單一數字 |
+| `FunctionCode(address, code)` | 9 | `<9>FE{aa}{code}G\r\n` | 功能碼剛好 4 個十六進位字元（3200／3300／3301／3801／3803／88aa／9900–9903） |
+| `BufferCounter(address, counter)` | 7 | `<7>BC{aa}R{counter:0000}G\r\n` | 計數 0–9999 |
+| `Inquiry(address, inquiryCode)` | 9 | `<9>PI{aa}{code:0000}G\r\n` | 代碼 0–9999 |
+| `TimeZone(address, timeZoneNo)` | 0x12 | `<12>ZM{aa}{tz:0000}001100G\r\n` | 時區代號 0–9999 |
+| `InquiryTimeZone(address)` | 9 | `<9>ZI{aa}G\r\n` | 位址 00–99 |
+| `Floor(address, floorMask)` | 0x13 | `<13>VM{aa}9999{mask}G\r\n` | 樓層遮罩剛好 16 位數字 |
+| `Pcp832ChannelOpen(channel)` | 6 | `<6>A0n<CR>`（6 位元組，只有 CR） | 通道 00–15 |
+
+- 錯誤輸入一律丟 `ArgumentOutOfRangeException`（位址／通道／數值超界）或 `ArgumentException`（長度不對、非數字、空值），不產生殘缺封包。
+- **回應解析**：`PongeeResponse.TryParseWire(wire)` 先去掉結尾的 CR／LF（允許 `\r\n`、`\n` 或沒有換行）再交給既有的 `TryParse`；新增 `IsSuccess`（`T<06>AA`）、`IsNoData`（`T<04>AA`）、`IsUnknownStatus`（其他控制字元，不當成成功也不猜成特定失敗碼）。長度不足 3 的 `T<cc>`、非 `T` 開頭的字串維持記錄路徑；空字串／只有換行回 `null`；位址解析不出來回 -1。
+
+### 251.3 守門（`tests/HeliVMS.Devices.Tests/PongeeFrameCommandTests.cs`，45 條）
+
+| 保證 | 測試 |
+|---|---|
+| DO 讀取／開門封包位址補零且不加 CRLF、位址 100 擋下；PCP832 開通道 6 位元組只有 CR、通道 0／1／15 與 16 擋下 | `讀取與開門封包位址補零且不加CRLF`、`PCP832開通道封包是六位元組且只有CR` |
+| `HM` 取第 1／3 字元、中間補 0、參數太短／空擋下 | `SetHoliday取參數第1與第3字元且中間補零`、`SetHoliday只取第1與第3字元`、`SetHoliday參數太短或為空會擋下` |
+| `PM`／`PM Over` 控制字元、欄位寬度與 0000 位置、邊界 0／99 與 100 擋下 | `PmCommand…`（2 條）、`PmCommandOver…` |
+| `WS`／`WP`／`YS` 控制字元 7、固定 `0`、位址補零與超界 | `clock校時…`、`BroadCast廣播…`、`DateAdjust日期調整…` |
+| `FE` 勤務代碼（FCn、0–9 與 10 擋下）與功能碼（7 個合法碼；長度／非十六進位／空值擋下） | `DutyCode…`、`FunctionCode收四字元功能碼`（8 組）、`FunctionCode長度或字元不對會擋下`（5 組）、`FunctionCode為空值會擋下` |
+| `BC`／`PI`／`ZM`／`ZI`／`VM` 控制字元、欄位寬度、邊界（0／9999／16 位遮罩）與超界擋下 | `BufferCounter…`、`Inquiry…`、`TimeZone…`、`InquiryTimeZone…`、`Floor…`（3 條含 Theory） |
+| 回應解析：`T<06>AA<CR><LF>`＝成功、`T<04>AA`＝無資料、其他控制字元＝未知（不當成功）、非 `T` 開頭＝記錄、空／只有換行＝null、`T<cc>` 長度不足＝記錄、位址無法解析＝-1、只有 LF 結尾也能解析、Raw 去掉 CRLF | 8 條回應測試 |
+
+### 251.4 驗證
+
+- `HeliVMS.Devices.Tests`：382 → **427**（+45，全綠）；.NET 總計 6,969 → **7,014**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 45 檔 582。
+- 突變驗證（三項皆已還原，還原後 45/45 綠）：
+  1. `SetHoliday` 中間固定字元 `0` 改 `1` → 2 條紅
+  2. `TryParseWire` 不 TrimEnd CRLF → 5 條紅
+  3. PCP832 通道上界 `15` 改 `99` → 1 條紅
+- 建置：`HeliVMS.Devices`、`HeliVMS.Alarms` 皆 0 警告 0 錯誤。
+- **待實機**：各命令欄位語意（`HM` 參數、`PM` 兩個欄位、`ZM` 時區與 `1100G`、`VM` 的 `9999` 與 16 位遮罩）、實機是否接受這些封包、`T<cc>` 其餘狀態字元的成功／失敗對照。

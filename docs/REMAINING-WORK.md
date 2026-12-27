@@ -55,19 +55,21 @@
 
 | # | 命令 | 函式 | 對應工單 | 備註 |
 |---|---|---|---|---|
-| C1 | `HM`（Chr(7)） | `SetHoliday` `0x110020d0` | B10（假日下發） | 封包順序待確認 |
-| C2 | `PM`（Chr(8)／0x12） | `PmCommand`／`PmCommandOver` | B6（個人門禁對應） | 兩支命令差異待確認 |
-| C3 | `WS`（Chr(7)） | `clock` `0x110030d0` | B10（校時） | 已有 `<05>DOaa` 經驗但參數待確認 |
-| C4 | `WP`（Chr(7)） | `BroadCast` `0x11003480` | B10（廣播） | — |
-| C5 | `YS`（Chr(7)） | `DateAdjust` `0x11003830` | B10（日期調整） | — |
-| C6 | `FE`（Chr(9)） | `DutyCode`／`FunctionCode`（`F4=3200/3300/3301/3801/3803/88aa/990x`） | B4（班別）／B10（Setup） | 功能碼對應表待確認 |
-| C7 | `BC`（Chr(7)） | `BufferCounter` `0x11004240` | B10（佇列計數） | — |
-| C8 | `PI`（Chr(9)） | `Inquiry` `0x11004570` | B9（DoorInquire） | — |
-| C9 | `ZM`（0x12） | `TimeZone` `0x11004870` | B10（時區下發） | — |
-| C10 | `ZI`（Chr(9)） | `InquiryTimeZone` `0x11004d90` | B10（時區查詢） | — |
-| C11 | `VM`（0x13） | `Floor` `0x110050c0` | B2（樓層／電梯） | — |
+| C1 | `HM`（Chr(7)） | `SetHoliday` `0x110020d0` | B10（假日下發） | **建構器完成（§251）**：`PongeeFrame.SetHoliday`；欄位語意與實機接受度待硬體 |
+| C2 | `PM`（Chr(8)／0x12） | `PmCommand`／`PmCommandOver` | B6（個人門禁對應） | **建構器完成（§251）**：`PmCommand`／`PmCommandOver`；欄位語意待硬體 |
+| C3 | `WS`（Chr(7)） | `clock` `0x110030d0` | B10（校時） | **建構器完成（§251）**：`PongeeFrame.Clock`；實機驗證待硬體 |
+| C4 | `WP`（Chr(7)） | `BroadCast` `0x11003480` | B10（廣播） | **建構器完成（§251）**：`PongeeFrame.BroadCast` |
+| C5 | `YS`（Chr(7)） | `DateAdjust` `0x11003830` | B10（日期調整） | **建構器完成（§251）**：`PongeeFrame.DateAdjust` |
+| C6 | `FE`（Chr(9)） | `DutyCode`／`FunctionCode`（`F4=3200/3300/3301/3801/3803/88aa/990x`） | B4（班別）／B10（Setup） | **建構器完成（§251）**：`DutyCode`／`FunctionCode`；功能碼對應表待硬體 |
+| C7 | `BC`（Chr(7)） | `BufferCounter` `0x11004240` | B10（佇列計數） | **建構器完成（§251）**：`PongeeFrame.BufferCounter` |
+| C8 | `PI`（Chr(9)） | `Inquiry` `0x11004570` | B9（DoorInquire） | **建構器完成（§251）**：`PongeeFrame.Inquiry` |
+| C9 | `ZM`（0x12） | `TimeZone` `0x11004870` | B10（時區下發） | **建構器完成（§251）**：`PongeeFrame.TimeZone`；時區欄位與 `1100G` 語意待硬體 |
+| C10 | `ZI`（Chr(9)） | `InquiryTimeZone` `0x11004d90` | B10（時區查詢） | **建構器完成（§251）**：`PongeeFrame.InquiryTimeZone` |
+| C11 | `VM`（0x13） | `Floor` `0x110050c0` | B2（樓層／電梯） | **建構器完成（§251）**：`PongeeFrame.Floor`；`9999` 與 16 位遮罩語意待硬體 |
 
 > 已確認不需要封包的部分（可直接施工）：A1／A2／A3（機型清單）／A4／B1／B3／B4／B5／B6（資料層）／B7／B8／B11（設定）／B13。
+>
+> C 組（C1–C11）已於 §251 完成封包建構器與回應解析（純函式＋單元測試、不下發），只剩實機封包驗證。
 
 ---
 
