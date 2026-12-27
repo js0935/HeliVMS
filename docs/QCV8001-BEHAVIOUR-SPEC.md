@@ -8036,3 +8036,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：清除進出記錄的 `before` 條件短路 → `DatabaseMaintenanceRepositoryTests` 紅；匯入乾跑旗標被忽略（`if (!dryRun)` 改 `if (true)`）→ `DatabaseMaintenanceRepositoryTests` 紅；Web 匯入乾跑寫死 false → `app.dbmaint.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - 無 schema 變更（維持 v81）；無硬體相依。
+
+
+## 248. 門禁（Pongee）電梯／樓層控制：Elevator／RelayDefine／Door.EID（2026-12-27）
+
+### 248.1 事實與範圍
+
+- SDK §1／§9.2／§9.3 確認：`Elevator` 表＝`識別碼`、`ID`（編號）、`Name`、`Access`、`UploadCode`；`RelayDefine`＝`RelayID`（1–96）、`RelayName`；`Door.EID` 是門綁定的樓層群組編號。表單：`frmElevatorSet`（`Label1` 編號→`Elevator.ID`、`Label2` 名稱→`Elevator.Name`、`UPDATE Door SET EID='' WHERE EID=`）、`frmElevatorName`（`UPDATE RelayDefine SET RelayNAME='…' WHERE RelayID=`）、`frmElevatorCrrl`（`SELECT * FROM RelayDefine ORDER BY RelayID`）、`frmElevatorUpload`（`UploadElevator`）；`VM` 為電梯命令；訊息 1629「You do not create any Elevator groups」、1690「Erase Elevator Group Setting」、1577「Elevator Group Setup」、1587「Upload Elevator Group Setting」。
+- **本節只做「存 DB 與顯示」**：`UploadElevator`／`VM` 的實機封包尚未確認，所以樓層群組不下發、也不參與門禁判定。
+
+### 248.2 設計
+
+- **DB（SqliteStore v81 → v82）**：
+  - 新表 `access_elevators`（`id` 主鍵、`elevator_no TEXT NOT NULL UNIQUE`、`name TEXT NOT NULL`、`access TEXT NOT NULL DEFAULT ''`、`upload_code TEXT NOT NULL DEFAULT ''`、`updated_at_utc TEXT`）。
+  - 新表 `access_floor_relays`（`relay_id INTEGER PRIMARY KEY CHECK 1–96`、`name TEXT NOT NULL DEFAULT ''`、`updated_at_utc TEXT`）。
+  - `access_doors` 追加 `elevator_no TEXT`（`EnsureColumn`，既有庫安全；對應 `Door.EID`，NULL＝未綁）。
+- **Storage**：`AccessElevator`／`AccessFloorRelay`／`AccessDoorElevator` record＋`AccessElevatorRules`（編號非空 ≤64、名稱非空 ≤100、`Access` ≤50、`UploadCode` ≤50、繼電器 1–96、樓層名稱 ≤100）＋`AccessElevatorRepository`：樓層群組 `ListElevators`（依編號再 id）／`GetElevator`／`AddElevator`（編號唯一）／`UpdateElevator`（換編號時把綁在舊編號的門改綁新編號）／`DeleteElevator`（綁在它的門解除綁定）；樓層名稱 `ListRelays`（固定回 96 筆，沒命名過為空字串）／`SetRelayName`（upsert）；門綁定 `ListDoorElevators`（依控制器、門號排序）／`SetDoorElevator`（空白＝解除；門或樓層群組不存在丟 `ArgumentException`）。
+- **API**：`GET／POST／PATCH／DELETE /api/access/elevators`（編號重複、空白 400；不存在 404；稽核 `access.elevator.create/update/delete`）；`GET /api/access/floor-relays`（96 筆）、`PATCH /api/access/floor-relays/{relayId:int}`（範圍外 400；稽核 `access.floor_relay.update`）；`GET /api/access/door-elevators`、`PATCH /api/access/door-elevators/{doorId}`（空字串＝解除；不存在群組／門 400；稽核 `access.door_elevator.set`）。`AccessElevatorRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增三區——樓層群組（`#access-elevator-form`／`#access-elevators`／`#access-elevator-edit-form`，欄位編號／名稱／Access／UploadCode）、樓層名稱（`#access-floor-relay-form` 繼電器編號 `min=1 max=96`＋名稱、`#access-floor-relays` 96 列可選填）、門↔樓層群組（`#access-door-elevator-form` 門下拉＋樓層群組下拉（含「不綁定」）＋綁定鈕、`#access-door-elevators` 清單）；`refreshAccessElevators`／`addAccessElevator`／`saveAccessElevator`／`deleteAccessElevator`／`selectAccessElevator`／`refreshAccessFloorRelays`／`saveAccessFloorRelay`／`selectAccessFloorRelay`／`refreshAccessDoorElevators`／`bindAccessDoorElevator`／`fillDoorElevatorSelects`；i18n 兩語新增 33 鍵（`elevator.*`）。
+- **桌面**：`SettingsWindow` 門禁時段頁新增「電梯／樓層控制」卡片（樓層群組清單＋四個欄位＋新增／儲存／刪除；樓層繼電器編號／名稱＋儲存；門與樓層群組下拉＋設定綁定鈕；三個狀態列），`ReloadAccessElevators()`／`OnAccessElevatorSelectionChanged()`／`OnAccessElevatorSaveClicked()`／`OnAccessElevatorDeleteClicked()`／`OnAccessFloorRelaySaveClicked()`／`OnAccessDoorElevatorBindClicked()`；三語 `I18n` 新增 24 鍵（`Settings.Elevator*`）。
+
+### 248.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 樓層群組：空清單、新增讀回全欄、排序、編號重複擋下、編號／名稱空白與各欄長度上限擋下、更新與不存在回 false、更新成別人編號擋下、刪除與不存在回 false；樓層繼電器：96 筆皆空、設定與讀回、空白清空、編號 0／97／-1 擋下、名稱長度上限；門綁定：綁定與解除（null／空白）、不存在的群組／門擋下、換編號時門跟著改、刪群組時門解除、清單依控制器與門號排序 | `AccessElevatorRepositoryTests`（Storage，18 條） |
+| Schema v82 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v81→v82） |
+| API：樓層群組 CRUD 與編號唯一、不存在 404、樓層名稱 96 筆與範圍驗證、門綁定與解除、不存在的群組／門 400、空白欄位 400、稽核 `access.elevator.*`／`access.floor_relay.update`／`access.door_elevator.set` | `AccessElevatorApiTests`（Api，4 條） |
+| Web 三區表單與表格齊備、走樓層群組／樓層名稱／門綁定 API、切到門禁頁載入、不下發 | `app.elevator.test.js`（3 條） |
+| 桌面控制項齊備、走 `AccessElevatorRepository` 的各方法、驗證失敗顯示在狀態列、不呼叫 `UploadElevator`、三語鍵各 3 份 | `ElevatorContractTests`（App，3 條） |
+
+### 248.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,894 → **1,912**（+18）；`HeliVMS.Api.Tests`：479 → **483**（+4）；`HeliVMS.App.Tests`：1,219 → **1,222**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,902 → **6,927**。
+- vitest：43 檔 576 → **44 檔 579**（+3）。
+- 突變驗證：繼電器上界放寬（`> MaxRelayId` → `> 999`）→ `AccessElevatorRepositoryTests` 紅；API PATCH 忽略樓層群組 `Name` → `AccessElevatorApiTests` 紅；Web 表單 id 改掉 → `app.elevator.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：`UploadElevator`／`VM` 實機封包、`Elevator.Access`／`UploadCode` 的實際語意與 `RelayDefine` 在樓層控制主機上的對應。
