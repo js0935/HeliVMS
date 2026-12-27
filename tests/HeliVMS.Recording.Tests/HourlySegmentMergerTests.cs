@@ -697,6 +697,47 @@ public sealed class HourlySegmentMergerTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// 索引長度對不上、回頭探測輸入檔時，其中一個輸入探不到長度（拋例外或回 0）：
+    /// 寧可判 <c>DurationMismatch</c> 也不能拿猜的長度換列——診斷要寫 <c>inputs=unknown</c>（§230）。
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 輸入檔長度探測失敗時判長度不符且不換列(bool throwOnProbe)
+    {
+        var rows = SeedHour(Hour14, segments: 2, minutesEach: 20);
+        _remuxer.Probe = p =>
+        {
+            if (p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            {
+                return 100; // 與索引的 2400 秒對不上，逼進第二道「輸入內容合計」驗證
+            }
+
+            if (throwOnProbe)
+            {
+                throw new InvalidOperationException("probe boom");
+            }
+
+            return 0;
+        };
+        var now = Hour14.AddHours(2);
+
+        var report = NewMerger(now).Run(now);
+
+        Assert.Equal(0, report.MergedHours);
+        var failure = Assert.Single(report.Failures!);
+        Assert.Equal(MergeFailureReason.DurationMismatch, failure.Reason);
+        Assert.Contains("inputs=unknown", failure.Detail);
+        Assert.Equal(2, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
+        foreach (var row in rows)
+        {
+            Assert.True(File.Exists(row.FilePath), row.FilePath);
+        }
+
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(rows[0].FilePath)!, "merged-*.mp4*"));
+    }
+
     private sealed class FakeRemuxer : HourlySegmentMerger.IRemuxer
     {
         public bool FailRemux { get; set; }

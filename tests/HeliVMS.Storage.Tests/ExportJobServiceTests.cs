@@ -51,6 +51,20 @@ public sealed class ExportJobServiceTests : IDisposable
         };
     }
 
+    /// <summary>
+    /// 單參數建構子（正式路徑：用真的 <see cref="ExportService"/>）在沒有佇列工作時是無操作，
+    /// 不能因為它去建 ExportService 就順便叫 ffmpeg 或拋例外（§230）。
+    /// </summary>
+    [Fact]
+    public async Task ProcessQueued_空佇列時單參數建構子不碰ffmpeg()
+    {
+        var svc = new ExportJobService(_store);
+
+        var result = await svc.ProcessQueuedAsync(_dir);
+
+        Assert.Equal(new ExportJobBatchResult(0, 0, 0), result);
+    }
+
     [Fact]
     public async Task ProcessQueued_Empty_Noop()
     {
