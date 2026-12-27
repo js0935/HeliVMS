@@ -727,6 +727,7 @@
         <button type="button" id="subtabbtn-info" class="subtab" role="tab" data-subtab="info" aria-selected="false" aria-controls="subpanel-info"><span data-i18n="nav.info">裝置資訊</span></button>
         <button type="button" id="subtabbtn-io" class="subtab" role="tab" data-subtab="io" aria-selected="false" aria-controls="subpanel-io"><span data-i18n="nav.io">IO 接點</span></button>
         <button type="button" id="subtabbtn-accounts" class="subtab" role="tab" data-subtab="accounts" aria-selected="false" aria-controls="subpanel-accounts"><span data-i18n="nav.accounts">帳號</span></button>
+        <button type="button" id="subtabbtn-audit" class="subtab" role="tab" data-subtab="audit" aria-selected="false" aria-controls="subpanel-audit"><span data-i18n="nav.auditShort">稽核</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -833,6 +834,36 @@
             <button type="submit" data-i18n="accounts.save">儲存帳號</button>
             <span id="account-edit-msg" class="muted" aria-live="polite"></span>
           </form>
+        </div>
+        <div id="subpanel-audit" class="subpanel" data-subpanel="audit" role="tabpanel" aria-labelledby="subtabbtn-audit" hidden>
+          <h3 data-i18n="audit.title">稽核日誌</h3>
+          <form id="audit-form" class="row-form">
+            <label class="field"><span data-i18n="audit.category">類別</span>
+              <input id="audit-category" aria-label="Category" data-i18n-attr="aria-label:audit.category" />
+            </label>
+            <label class="field"><span data-i18n="audit.actor">操作者</span>
+              <input id="audit-actor" aria-label="Actor" data-i18n-attr="aria-label:audit.actor" />
+            </label>
+            <label class="field"><span data-i18n="audit.action">動作</span>
+              <input id="audit-action" aria-label="Action" data-i18n-attr="aria-label:audit.action" />
+            </label>
+            <label class="field"><span data-i18n="audit.from">起</span>
+              <input id="audit-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:audit.from" />
+            </label>
+            <label class="field"><span data-i18n="audit.to">迄</span>
+              <input id="audit-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:audit.to" />
+            </label>
+            <label class="field"><span data-i18n="audit.limit">筆數上限</span>
+              <input id="audit-limit" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:audit.limit" />
+            </label>
+            <button type="submit" data-i18n="audit.query">查詢稽核</button>
+            <button type="button" id="audit-export" class="btn-quiet" data-i18n="audit.export">匯出 CSV</button>
+            <span id="audit-msg" class="muted" aria-live="polite"></span>
+          </form>
+          <table id="audit-log">
+            <thead><tr><th scope="col" data-i18n="audit.time">時間</th><th scope="col" data-i18n="audit.actor">操作者</th><th scope="col" data-i18n="audit.action">動作</th><th scope="col" data-i18n="audit.category">類別</th><th scope="col" data-i18n="audit.target">目標</th><th scope="col" data-i18n="audit.detail">明細</th></tr></thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
     </section>

@@ -163,6 +163,7 @@ function showTab(name) {
   // 設定值不隨輪詢重載：每 12 秒覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
   if (name === 'settings') fire(loadSettings());
   if (name === 'settings') fire(refreshAccounts());
+  if (name === 'settings') fire(refreshAudit());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2073,6 +2074,81 @@ function toLocalInputValue(date) {
 let accounts = [];
 let accountId = null;
 
+/** 稽核日誌查詢條件（§200）：類別／操作者／動作／起迄（轉 UTC ISO）／上限（1–500）。 */
+function auditQuery() {
+  const params = new URLSearchParams();
+  const category = $('audit-category').value.trim();
+  if (category) params.set('category', category);
+  const actor = $('audit-actor').value.trim();
+  if (actor) params.set('actor', actor);
+  const action = $('audit-action').value.trim();
+  if (action) params.set('action', action);
+  const from = $('audit-from').value;
+  if (from) params.set('from', new Date(from).toISOString());
+  const to = $('audit-to').value;
+  if (to) params.set('to', new Date(to).toISOString());
+  const limit = Number($('audit-limit').value || '100');
+  params.set('limit', String(Number.isInteger(limit) && limit > 0 ? Math.min(limit, 500) : 100));
+  return params.toString();
+}
+
+/** 稽核目標欄（§200）：targetType／targetId 有值才顯示，否則「—」。 */
+function auditTarget(a) {
+  if (!a.targetType && a.targetId == null) {
+    return '—';
+  }
+  return `${a.targetType ?? ''}${a.targetId != null ? `#${a.targetId}` : ''}`;
+}
+
+/** 稽核日誌（§200，唯讀）：GET /api/audit（Paged 回應），列渲染全走 esc()。 */
+async function refreshAudit() {
+  const msg = $('audit-msg');
+  const resp = await apiRaw(`/api/audit?${auditQuery()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('audit.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  if (!result) {
+    return;
+  }
+  const items = result.items ?? [];
+  $('audit-log').querySelector('tbody').innerHTML = items
+    .map((a) => `<tr><td>${esc(formatAuditTime(a.occurredAtUtc))}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td>${esc(a.category)}</td><td>${esc(auditTarget(a))}</td><td>${esc(a.detail || '—')}</td></tr>`)
+    .join('');
+  msg.textContent = items.length
+    ? t('audit.loaded', { count: items.length, total: result.total ?? items.length })
+    : t('audit.empty');
+}
+
+/** 稽核 CSV 匯出（§200）：走 /api/audit/export.csv（同一組篩選、全量、UTF-8 BOM），Blob 下載。 */
+async function exportAuditCsv() {
+  const msg = $('audit-msg');
+  const resp = await apiRaw(`/api/audit/export.csv?${auditQuery()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('audit.exportFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'audit.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
+  msg.textContent = t('audit.exported', { count: Math.max(0, lines - 1) });
+}
+
 /** 帳號管理（§199）：GET /api/accounts（admin 才能寫入；viewer 讀清單仍可看）。 */
 async function refreshAccounts() {
   const msg = $('accounts-msg');
@@ -2337,6 +2413,13 @@ function wire() {
     if (edit) selectAccount(Number(edit.dataset.accountEdit));
   });
   $('account-edit-form').addEventListener('submit', saveAccount);
+  $('audit-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    fire(refreshAudit());
+  });
+  $('audit-export').addEventListener('click', () => {
+    fire(exportAuditCsv());
+  });
 
   $('access-card-form').addEventListener('submit', addAccessCard);
   $('access-overview-refresh').addEventListener('click', () => {
