@@ -6765,3 +6765,58 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   - 各專案：Alarms 560、Api 438、App 1,184/1,185、Devices 348、Licensing 69、Media 200、Qctek 436、Recording 551/552、Rtc 169、Shared 771、Storage 1,734。
 - `npx vitest run`：**32 檔、543/543 通過**。
 - 與 §198（6,462／vitest 491）相比：.NET 總數不變（§199–§215 全為 Web 變更），vitest 491→543（+52，新增 15 個測試檔與多個次分頁契約）。
+
+## 217. 測試品質與覆蓋率一輪（flaky 盤點 ＋ coverlet 量測 ＋ 補測，2026-12-27）
+
+### 217.1 已知紅／flaky 盤點
+
+| 測試 | 現象 | 原因 | 可修？ | 處置 |
+|---|---|---|---|---|
+| `SegmentRecorderTests.ffmpeg參數必須直拷畫面並輸出fMP4` | 開發機固定紅，CI 綠 | 斷言 `psi.FileName == "ffmpeg"`（PATH 回退），但開發機常設 `HELIVMS_FFMPEG`，`FfmpegLocator` 會解析成絕對路徑 | **可修（本節已修）** | 測試內暫存／清除／還原 `HELIVMS_FFMPEG`（`try/finally`），讓斷言只驗「沒有內建檔、沒有覆寫時回退裸名」；本機（`HELIVMS_FFMPEG=C:\Users\JS\scoop\apps\ffmpeg\current\bin\ffmpeg.exe`）實測 72/72 綠 |
+| `SolutionCoverageTests.每個專案都在解決方案內被編譯` | 本機固定紅、CI 綠 | 工作樹有三個未追蹤殘留（`Tools/`、`Assets/Vnc/`、`tests/.../QctekBackupSystemApiTests.cs`），其中 `Tools/` 內含 BrandGen、HeliVMS.Decoder、LicenseKeyGen… 等未進 `HeliVMS.slnx` 的 `.csproj`；契約掃的是磁碟 | **不可修（受「保留三個未追蹤殘留」限制）** | 維持紅並在文件記錄：CI 沒有 `Tools/` 所以綠；要轉綠只能提交或刪除 `Tools/` |
+| `SegmentRecorderTests`（時鐘） | 曾擔心整點附近隨機紅 | 已用固定時鐘（`clock: () => start`，12:00:07）避開 `PlanSeconds` 的整點縮短 | 否（已免疫） | 註解保留 |
+| `SegmentRecorderTests` 內 `BeginFirstSegment` 等用 `Task.WaitAsync(10s)` | 理論上慢機器可能逾時 | 等的是記憶體內的假行程回呼，非真實 ffmpeg | 否 | 維持 |
+
+### 217.2 coverlet 覆蓋率量測
+
+- 方法：`dotnet test <專案>.csproj -c Release --collect:XPlat Code Coverage --results-directory <dir>`，11 個 .NET 測試專案逐一跑，合併 `coverage.cobertura.xml`（同一組件跨專案取聯集、依檔名去重）。
+- 覆蓋率表（行覆蓋／分支覆蓋，2026-12-27；「前」＝本節補測前、「後」＝補測後）：
+
+| 組件 | 行覆蓋（後） | 行覆蓋（前） | 分支覆蓋 | 備註 |
+|---|---|---|---|---|
+| HeliVMS.Core | **90.7%**（98/108） | 73.1%（79/108） | 72.2% | 本節補測 |
+| HeliVMS.Recording | **79.5%**（3,398/4,275） | 78.8%（3,370/4,275） | 78.4% | 本節補測 |
+| HeliVMS.Qctek | 87.9%（3,153/3,588） | — | 81.8% | |
+| HeliVMS.Media | 88.3%（951/1,077） | — | 82.8% | |
+| HeliVMS.Licensing | 89.1%（367/412） | — | 83.9% | |
+| HeliVMS.Alarms | 89.7%（4,653/5,189） | — | 83.9% | |
+| HeliVMS.Rtc | 90.2%（954/1,058） | — | 82.7% | |
+| HeliVMS.Devices | 90.3%（2,616/2,897） | — | 82.2% | |
+| HeliVMS.Shared | 91.4%（3,121/3,415） | — | 86.4% | |
+| HeliVMS.WebApi | 91.5%（4,680/5,114） | — | 79.9% | |
+| HeliVMS.Storage | 97.0%（26,701/27,521） | — | 85.4% | |
+| HeliVMS.App | 未量測 | — | — | WinUI 桌面 App 無自動化測試專案（`HeliVMS.App.Tests` 測的是 Core／Licensing／Shared／Storage 的契約） |
+
+- 量測註記：`filename` 在不同測試專案會是相對路徑或 `<組件>\<檔名>`，合併前必須正規化為檔名，否則同一行會被算兩次（第一次解析得到 50% 的假數字就是這個坑）。
+
+### 217.3 補的高價值測試（覆蓋率最低的 2 個模組，邊界與錯誤路徑）
+
+**HeliVMS.Core（最低，73.1%）** — `tests/HeliVMS.Storage.Tests/SystemClockTests.cs` 加 1 條：
+- 「設定系統時鐘失敗時回傳false並帶出原因且不擲例外」：以 `DateTime.MinValue`（西元 1 年，Win32 `SYSTEMTIME` 只收 1601–30827）觸發 `TrySetUtcNow` 的失敗路徑——同時保證測試**不會真的改到機器時鐘**。剩下的 `EnablePrivilege` 成功路徑需 `SeSystemtimePrivilege`，本機不可測。
+
+**HeliVMS.Recording（次低，78.8%）** — 兩個新檔：
+- `tests/HeliVMS.Recording.Tests/RedactionAndDewarpGuardTests.cs`（6 條）：`RedactionService` 三條前置拒絕（範圍無 final 段／索引有段但檔案不在磁碟／沒有畫任何區域，各釘訊息字串）、`DewarpService` 兩條（無段／檔案不在磁碟）、以及「部分段落缺檔時先回報『已略過 1 段不存在的錄影。』再往下走」（以「輸出目錄指到一個檔案底下」讓 `CreateDirectory` 拋 `IOException`，流程停在啟動 ffmpeg 之前，不需外部進程）。全部不啟動 ffmpeg。
+- `tests/HeliVMS.Recording.Tests/SegmentFailureReasonBackfillCoordinatorTests.cs`（4 條）：`SegmentFailureReasonBackfillCoordinator.RunConfigured` 原本 0%——釘住 0／負值＝停用且不推進游標、未設定＝預設把空索引一次掃完（游標 `-1`）、設定 `2`＝每輪掃 2 段（游標停在第 2 筆）再掃 1 段收尾。
+
+### 217.4 驗證與計數
+
+- `HeliVMS.Recording.Tests`：552 → **562**（+10，全綠；原本的 ffmpeg 紅轉綠）。
+- `HeliVMS.Storage.Tests`：1,734 → **1,735**（+1）。
+- .NET 總計：6,462 → **6,473**（已知紅由 2 條降為 **1 條**＝`SolutionCoverageTests`，受保留殘留限制）。
+- vitest 維持 **32 檔 543 條**（本節未改 Web）。
+- 覆蓋率：`HeliVMS.Core` 73.1%→**90.7%**；`HeliVMS.Recording` 78.8%→**79.5%**（其餘未補的缺口集中在 `ExportService`／`DewarpService`／`RedactionService` 的 ffmpeg 執行段與 `MicrophoneCatalog` 的裝置列舉，屬外部進程／硬體）。
+
+### 217.5 結論
+
+- 可修的 flaky 已修（ffmpeg 環境變數），不可修的只剩受「保留未追蹤殘留」限制的 `SolutionCoverageTests`，原因已寫清楚。
+- 覆蓋率最低的兩個模組都補了錯誤路徑測試；剩下的低覆蓋檔案都需要 ffmpeg 或硬體（麥克風／GPU／攝影機），列入硬體／外部依賴。
