@@ -396,6 +396,24 @@ public sealed class AccessDoorRepository
     }
 
     /// <summary>設定某道門（刷卡機）的時鐘偏移（§161）；超出 ±86400 秒丟 <see cref="ArgumentOutOfRangeException"/>。</summary>
+    /// <summary>
+    /// 設定門的一進一出模式與重複讀卡間隔（§189，欄位與 §174 相同；驗證規則同 <see cref="Update"/>）。
+    /// 桌面門禁頁用這支單獨套用，避免動到既有的 Update 呼叫形狀（既有契約測試釘住）。
+    /// </summary>
+    public void SetAntiPassback(long doorId, string antiPassbackMode, int repeatCardSeconds)
+    {
+        var normalized = ValidateAntiPassbackMode(antiPassbackMode);
+        ValidateRepeatCardSeconds(repeatCardSeconds);
+        _store.Execute(
+            "UPDATE access_doors SET anti_passback_mode = $ap, repeat_card_seconds = $rc WHERE id = $id;",
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$id", doorId);
+                cmd.Parameters.AddWithValue("$ap", normalized);
+                cmd.Parameters.AddWithValue("$rc", repeatCardSeconds);
+            });
+    }
+
     public void SetClockOffset(long doorId, int offsetSeconds)
     {
         ValidateClockOffset(offsetSeconds);
