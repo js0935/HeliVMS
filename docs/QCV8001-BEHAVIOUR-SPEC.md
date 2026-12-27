@@ -5770,3 +5770,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 185.3 守門
 
 - 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,431／vitest 489）與本節一致。
+
+## 186. 門禁統計圖表（2026-12-27）
+
+### 186.1 事實
+
+- 門禁頁「門禁統計」已有 `/api/access/stats?bucket=day|hour&top=` 的分桶資料（`buckets[{key,total,granted,denied}]`、`topCards`）與兩張表格，但沒有圖形；操作員要一眼看出「哪個時段刷卡最多、放行／拒絕比例」得自己掃表格。
+- Web 的 CSP 是 `style-src 'self'`（不能用 inline `style="..."` 屬性），`app.security.test.js` 也要求所有 `.innerHTML =` 區塊的插值都要經過 `esc(`／`tx(`／`Number(`。Web 語系目錄（`LOCALES`）只有 `zh-TW` 與 `en`（桌面 `I18n.cs` 才有三語，本節是純 Web 變更，不動桌面）。
+
+### 186.2 設計
+
+- **HTML（`index.html`）**：統計兩張表之後新增 `#access-stats-chart`（`role="img"`、`data-i18n-attr="aria-label:access.chartLabel"`），內含比例條容器 `#access-stats-ratio` 與長條容器 `#access-stats-bars`。
+- **JS（`app.js` 的 `renderAccessStatsChart(buckets)`）**：`loadAccessStats` 成功後呼叫（`stats.buckets ?? []`）：
+  - 空資料 → 在 `#access-stats-bars` 顯示「尚無統計資料」。
+  - 取最近 24 個分桶（`buckets.slice(-24)`）：加總 total／granted／denied，算放行百分比（四捨五入）與拒絕百分比（`100 - 放行`）；比例條兩個圖例以 `textContent` 填「放行 N%／拒絕 M%」。
+  - 長條：每個分桶一欄，柱高＝該桶 total ÷ 最大值（`stack.style.height`，百分比），柱內上下兩段以 `flexGrow` 比例顯示 granted（綠）／denied（紅）；滑鼠停留的 `title` 用 `access.chartBarTitle`（key、總筆數、放行、拒絕）；分桶 key 與所有文字都用 `textContent`（不組 HTML 字串，不經 `innerHTML`）。
+  - 錯誤處理沿用既有：連不上→`state.disconnected`、非 2xx→`access.statsFailed` 帶 `failureText`，圖表不更新（保留上一次結果）。
+- **CSS（`styles.css`）**：`.stats-chart`／`.stats-ratio`／`.stats-legend-*`／`.stats-bars`（高 120px、可橫向捲動）／`.stats-bar`／`.stats-bar-stack`／`.stats-bar-granted`／`.stats-bar-denied`／`.stats-bar-label`。
+- **i18n（Web 兩語系）**：`access.chartLabel`、`access.chartEmpty`、`access.chartBarTitle`（zh-TW／en 各一份）。
+
+### 186.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 長條圖容器（`#access-stats-chart`／`#access-stats-ratio`／`#access-stats-bars`、`role="img"` 與 i18n aria-label）、`renderAccessStatsChart(buckets)` 由 `loadAccessStats` 呼叫、取最近 24 桶、`title` 用 `chartBarTitle`、空資料用 `chartEmpty`、柱高與比例用 `style.height`／`flexGrow`、文字走 `textContent`（分桶 key 不進 innerHTML）、樣式在 `styles.css`、3 鍵雙語齊備 | `app.access.test.js`「draws the access stats bar chart from bucketed totals」（vitest +1） |
+| 既有安全契約：`.innerHTML =` 插值仍全數經 `esc(`／`tx(`／`Number(`（新程式不新增 innerHTML sink） | `app.security.test.js`（既有，維持綠） |
+
+突變驗證（皆已還原）：① 取桶改成 `const recent = buckets;`（不再限 24 桶）→ vitest 1 條紅；② `access.chartBarTitle` 的 zh-TW 鍵改名 → vitest 1 條紅（雙語鍵數不符）。
+
+測試計數：vitest 489→**490**（+1）；.NET 維持 **6,431**（本節未改 .NET 程式碼）。

@@ -84,6 +84,7 @@
 - **遠端開門原因註記**：`POST /api/access/doors/{id}/open` 可選 JSON `{ reason }`（上限 200 字元，不帶 body 的舊呼叫不變），原因寫進 `access.door.open` 稽核明細；Web 門清單上方有原因輸入框（§181）
 - **卡片批次動作**：`POST /api/access/cards/batch`（enable／disable／delete／extend，cardIds ≤500、extend days 1–3650，逐筆回報成功與失敗並寫稽核）；Web 卡號表有勾選欄、全選與批次操作列（§183）
 - **定期自動對時與時鐘偏差告警**：設定鍵 `access.timesync.enabled`／`interval_hours`（1–168）／`max_offset_seconds`（1–86400）；`AccessTimeSyncMonitor` 對到期的門記對時時刻、時鐘偏移超過門檻寫 `access_clock_drift` 事件＋通知（同門同日一次）並留 `access.timesync.auto` 稽核；`/api/config` 與 Web 設定頁可調（§184）
+- **門禁統計圖表**：Web 門禁頁統計區用 `/api/access/stats` 分桶資料畫放行／拒絕比例條與最近 24 個分桶的堆疊長條圖（純前端，`textContent`＋`styles.css`，符合 CSP；§186）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）
