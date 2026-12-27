@@ -831,6 +831,7 @@ public partial class SettingsWindow : Window
         AccessAutoBackupDailyLabel.Text = Localizer.T("Settings.AccessAutoBackupDaily");
         AccessAutoBackupKeepLabel.Text = Localizer.T("Settings.AccessAutoBackupKeep");
         AccessAutoBackupNotifyLabel.Text = Localizer.T("Settings.AccessAutoBackupNotify");
+        AccessAutoBackupKeepDaysLabel.Text = Localizer.T("Settings.AccessAutoBackupKeepDays");
         AccessDiffFromLabel.Text = Localizer.T("Settings.AccessDiffFrom");
         AccessDiffToLabel.Text = Localizer.T("Settings.AccessDiffTo");
         AccessDiffRunButton.Content = Localizer.T("Settings.AccessDiffRun");
@@ -4154,6 +4155,7 @@ public partial class SettingsWindow : Window
         AccessAutoBackupDailyBox.Text = auto.DailyTime;
         AccessAutoBackupKeepBox.Text = auto.KeepCount.ToString(CultureInfo.InvariantCulture);
         AccessAutoBackupNotifyBox.Text = auto.NotifyAfterFailures.ToString(CultureInfo.InvariantCulture);
+        AccessAutoBackupKeepDaysBox.Text = auto.KeepDays.ToString(CultureInfo.InvariantCulture);
         var count = _accessBackupSnapshots.List().Count;
         AccessAutoBackupStatus.Text = AccessConfigAutoBackupPolicy.ReadLastRunUtc(_settings) is { } at
             ? string.Format(
@@ -4173,6 +4175,8 @@ public partial class SettingsWindow : Window
             || !AccessConfigAutoBackupPolicy.IsValidKeepCount(keep)
             || !int.TryParse(AccessAutoBackupNotifyBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var notifyAfter)
             || !AccessConfigAutoBackupPolicy.IsValidFailNotifyThreshold(notifyAfter)
+            || !int.TryParse(AccessAutoBackupKeepDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var keepDays)
+            || !AccessConfigAutoBackupPolicy.IsValidKeepDays(keepDays)
             || !AccessConfigAutoBackupPolicy.IsValidDailyTime(AccessAutoBackupDailyBox.Text.Trim()))
         {
             AccessAutoBackupStatus.Text = Localizer.T("Settings.AccessAutoBackupInvalid");
@@ -4186,6 +4190,7 @@ public partial class SettingsWindow : Window
             AccessConfigAutoBackupPolicy.NormalizeDailyTime(AccessAutoBackupDailyBox.Text.Trim()));
         _settings.Set(AccessConfigAutoBackupPolicy.KeepCountSettingKey, keep.ToString(CultureInfo.InvariantCulture));
         _settings.Set(AccessConfigAutoBackupPolicy.FailNotifyThresholdSettingKey, notifyAfter.ToString(CultureInfo.InvariantCulture));
+        _settings.Set(AccessConfigAutoBackupPolicy.KeepDaysSettingKey, keepDays.ToString(CultureInfo.InvariantCulture));
         ReloadAccessAutoBackup();
         AccessAutoBackupStatus.Text = Localizer.T("Settings.AccessAutoBackupSaved");
     }
@@ -4271,6 +4276,29 @@ public partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>回滾前先算目前設定與快照的差異並跳確認框（§272）；取消回傳 false。</summary>
+    private bool ConfirmRollbackWithDiff(string snapshotName, string json)
+    {
+        var report = new AccessConfigBackupDiff(_store).Compare(_accessBackup.Export(), json, "current", snapshotName);
+        var text = report.HasChanges
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessBackupRollbackConfirm"),
+                snapshotName,
+                report.TotalAdded,
+                report.TotalModified,
+                report.TotalRemoved,
+                report.Tables.Count)
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupRollbackNoDiff"), snapshotName);
+        var answer = MessageBox.Show(
+            this,
+            text,
+            Localizer.T("Settings.AccessBackupRollbackTitle"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        return answer == MessageBoxResult.Yes;
+    }
+
     private void OnAccessBackupRollbackClicked(object sender, RoutedEventArgs e)
     {
         var latest = _accessBackupSnapshots.Latest();
@@ -4286,6 +4314,12 @@ public partial class SettingsWindow : Window
             if (json is null)
             {
                 AccessBackupStatus.Text = Localizer.T("Settings.AccessBackupRollbackNone");
+                return;
+            }
+
+            if (!ConfirmRollbackWithDiff(latest, json))
+            {
+                AccessBackupStatus.Text = Localizer.T("Settings.AccessBackupRollbackCancelled");
                 return;
             }
 

@@ -480,7 +480,8 @@ public static class ApiEndpoints
         int? IntervalHours = null,
         string? DailyTime = null,
         int? KeepCount = null,
-        int? NotifyAfterFailures = null);
+        int? NotifyAfterFailures = null,
+        int? KeepDays = null);
 
     /// <summary>自動備份排程的狀態回應（§269）。</summary>
     public sealed record AccessConfigAutoBackupStatusBody(
@@ -492,7 +493,8 @@ public static class ApiEndpoints
         string LastFile,
         int Snapshots,
         int NotifyAfterFailures = 3,
-        int ConsecutiveFailures = 0);
+        int ConsecutiveFailures = 0,
+        int KeepDays = 0);
 
     /// <summary>立即執行自動備份的回應（§269）。</summary>
     public sealed record AccessConfigAutoBackupRunBody(
@@ -3223,6 +3225,14 @@ public sealed record RecordingCapacityDrive(
                 });
             }
 
+            if (body.KeepDays is int keepDays && !AccessConfigAutoBackupPolicy.IsValidKeepDays(keepDays))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"保留天數須為 {AccessConfigAutoBackupPolicy.MinKeepDays}..{AccessConfigAutoBackupPolicy.MaxKeepDays}（0＝不依天數清除）",
+                });
+            }
+
             if (body.IntervalHours is int interval)
             {
                 settings.Set(AccessConfigAutoBackupPolicy.IntervalHoursSettingKey, interval.ToString());
@@ -3243,6 +3253,11 @@ public sealed record RecordingCapacityDrive(
             if (body.NotifyAfterFailures is int notifyThreshold)
             {
                 settings.Set(AccessConfigAutoBackupPolicy.FailNotifyThresholdSettingKey, notifyThreshold.ToString());
+            }
+
+            if (body.KeepDays is int keepDaysValue)
+            {
+                settings.Set(AccessConfigAutoBackupPolicy.KeepDaysSettingKey, keepDaysValue.ToString());
             }
 
             if (body.Enabled is bool enabled)
@@ -5542,7 +5557,8 @@ public sealed record RecordingCapacityDrive(
             AccessConfigAutoBackupPolicy.ReadLastFile(settings),
             snapshots,
             auto.NotifyAfterFailures,
-            AccessConfigAutoBackupPolicy.ReadFailCount(settings));
+            AccessConfigAutoBackupPolicy.ReadFailCount(settings),
+            auto.KeepDays);
     }
 
     private static AccessConfigBackupImportBody ToBackupImportBody(AccessConfigBackupImportReport report, string? snapshot)

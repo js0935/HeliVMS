@@ -83,13 +83,14 @@ public sealed class AccessConfigSnapshotStore
 
     /// <summary>
     /// 把一份匯出 JSON 存成快照並回傳檔名；同時清掉超過保留份數的最舊快照。
-    /// <paramref name="keepCount"/> 省略＝<see cref="MaxSnapshots"/>（§269 自動備份可自訂保留份數）。
+    /// <paramref name="keepCount"/> 省略＝<see cref="MaxSnapshots"/>（§269 自動備份可自訂保留份數）；
+    /// <paramref name="keepDays"/> &gt; 0 時先清掉超過保留天數的快照（§272）。
     /// </summary>
-    public string Save(string json, int? keepCount = null)
+    public string Save(string json, int? keepCount = null, int keepDays = 0, DateTime? nowUtc = null)
     {
         ArgumentNullException.ThrowIfNull(json);
         System.IO.Directory.CreateDirectory(_directory);
-        var now = DateTime.UtcNow;
+        var now = nowUtc ?? DateTime.UtcNow;
         string name;
         string path;
         var offset = 0;
@@ -108,8 +109,47 @@ public sealed class AccessConfigSnapshotStore
         }
 
         File.WriteAllText(path, json, new System.Text.UTF8Encoding(false));
+        if (keepDays > 0)
+        {
+            PruneExpired(keepDays, now);
+        }
+
         Prune(keepCount ?? MaxSnapshots);
         return name;
+    }
+
+    /// <summary>
+    /// 刪除超過保留天數的快照（§272）：以檔案最後寫入時間（UTC）早於
+    /// <paramref name="nowUtc"/> 減 <paramref name="keepDays"/> 天者為準；<paramref name="keepDays"/> ≤ 0 不做；
+    /// 回傳實際刪除份數。
+    /// </summary>
+    public int PruneExpired(int keepDays, DateTime? nowUtc = null)
+    {
+        if (keepDays <= 0)
+        {
+            return 0;
+        }
+
+        var cutoff = (nowUtc ?? DateTime.UtcNow).AddDays(-keepDays);
+        var deleted = 0;
+        foreach (var snapshot in List())
+        {
+            if (snapshot.CreatedAtUtc >= cutoff)
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(Path.Combine(_directory, snapshot.Name));
+                deleted++;
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        return deleted;
     }
 
     /// <summary>列出快照（新到舊）。</summary>

@@ -153,7 +153,7 @@ public sealed class AccessConfigAutoBackupMonitor : IDisposable
         try
         {
             var json = _export();
-            var fileName = _snapshots.Save(json, settings.KeepCount);
+            var fileName = _snapshots.Save(json, settings.KeepCount, settings.KeepDays, nowUtc);
             _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.LastRunSettingKey, SqliteStore.Iso(nowUtc));
             _settings.SetWithoutAudit(AccessConfigAutoBackupPolicy.LastFileSettingKey, fileName);
             ResetFailures();
@@ -164,7 +164,7 @@ public sealed class AccessConfigAutoBackupMonitor : IDisposable
                 AuditCategories.Access,
                 "access_config",
                 null,
-                $"file={fileName};manual={(manual ? 1 : 0)};snapshots={count};keep={settings.KeepCount}");
+                $"file={fileName};manual={(manual ? 1 : 0)};snapshots={count};keep={settings.KeepCount};keepDays={settings.KeepDays}");
             return new AccessConfigAutoBackupResult(settings.Enabled, true, fileName, count, nowUtc);
         }
         catch (Exception ex)

@@ -8,7 +8,8 @@ public sealed record AccessConfigAutoBackupSettings(
     int IntervalHours,
     string DailyTime,
     int KeepCount,
-    int NotifyAfterFailures = AccessConfigAutoBackupPolicy.DefaultFailNotifyThreshold);
+    int NotifyAfterFailures = AccessConfigAutoBackupPolicy.DefaultFailNotifyThreshold,
+    int KeepDays = AccessConfigAutoBackupPolicy.DefaultKeepDays);
 
 /// <summary>
 /// 門禁設定自動備份排程的純函式規則（§269）：設定鍵讀寫、範圍檢查、每日時間解析、到期判斷。
@@ -33,6 +34,9 @@ public static class AccessConfigAutoBackupPolicy
 
     /// <summary>自動備份保留份數（1–100，預設 20）。</summary>
     public const string KeepCountSettingKey = "access.config_backup.keep_count";
+
+    /// <summary>快照保留天數（0–3650，預設 0＝不依天數清除；§272）。</summary>
+    public const string KeepDaysSettingKey = "access.config_backup.keep_days";
 
     /// <summary>上次自動備份時刻（UTC ISO；純狀態，不記設定稽核）。</summary>
     public const string LastRunSettingKey = "access.config_backup.last_run_utc";
@@ -60,6 +64,10 @@ public static class AccessConfigAutoBackupPolicy
     public const int MinKeepCount = 1;
     public const int MaxKeepCount = 100;
 
+    public const int DefaultKeepDays = 0;
+    public const int MinKeepDays = 0;
+    public const int MaxKeepDays = 3650;
+
     /// <summary>間隔小時是否在允許範圍（1–168）。</summary>
     public static bool IsValidIntervalHours(int value) => value >= MinIntervalHours && value <= MaxIntervalHours;
 
@@ -68,6 +76,9 @@ public static class AccessConfigAutoBackupPolicy
 
     /// <summary>連續失敗通知門檻是否在允許範圍（1–10）。</summary>
     public static bool IsValidFailNotifyThreshold(int value) => value >= MinFailNotifyThreshold && value <= MaxFailNotifyThreshold;
+
+    /// <summary>保留天數是否在允許範圍（0–3650；0＝不依天數清除）。</summary>
+    public static bool IsValidKeepDays(int value) => value >= MinKeepDays && value <= MaxKeepDays;
 
     /// <summary>解析每日時間（HH:mm 或 H:mm，24 小時制）；空白或格式錯誤回 <c>false</c>。</summary>
     public static bool TryParseDailyTime(string? raw, out TimeSpan time)
@@ -113,7 +124,8 @@ public static class AccessConfigAutoBackupPolicy
                 settings.Get(FailNotifyThresholdSettingKey),
                 DefaultFailNotifyThreshold,
                 MinFailNotifyThreshold,
-                MaxFailNotifyThreshold));
+                MaxFailNotifyThreshold),
+            ParseClamped(settings.Get(KeepDaysSettingKey), DefaultKeepDays, MinKeepDays, MaxKeepDays));
     }
 
     /// <summary>讀目前連續失敗次數（沒設或壞值回 0）。</summary>

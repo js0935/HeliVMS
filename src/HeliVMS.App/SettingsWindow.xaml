@@ -2560,6 +2560,8 @@
                                 <TextBox x:Name="AccessAutoBackupKeepBox" AutomationProperties.AutomationId="AccessAutoBackupKeepBox" Width="70" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupNotifyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessAutoBackupNotifyBox" AutomationProperties.AutomationId="AccessAutoBackupNotifyBox" Width="60" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessAutoBackupKeepDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAutoBackupKeepDaysBox" AutomationProperties.AutomationId="AccessAutoBackupKeepDaysBox" Width="60" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessAutoBackupSaveButton" AutomationProperties.AutomationId="AccessAutoBackupSaveButton" Content="" Click="OnAccessAutoBackupSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessAutoBackupRunButton" AutomationProperties.AutomationId="AccessAutoBackupRunButton" Content="" Click="OnAccessAutoBackupRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>

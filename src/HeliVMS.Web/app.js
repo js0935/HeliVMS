@@ -4004,7 +4004,11 @@ function wire() {
   $('access-diff-form').addEventListener('submit', runAccessConfigDiff);
   $('access-backup-snapshots').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-backup-rollback]');
-    if (btn) fire(rollbackAccessConfigBackup(btn.dataset.backupRollback));
+    if (btn) fire(previewAccessConfigBackupRollback(btn.dataset.backupRollback));
+  });
+  $('access-backup-rollback-confirm').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-backup-rollback-confirm]');
+    if (btn) fire(rollbackAccessConfigBackup(btn.dataset.backupRollbackConfirm));
   });
   $('access-door-pins-form').addEventListener('submit', saveDoorPins);
   $('door-pins-clear').addEventListener('click', () => fire(clearDoorPins()));
@@ -4939,6 +4943,7 @@ async function loadAccessAutoBackup() {
   $('access-auto-backup-interval').value = String(s.intervalHours);
   $('access-auto-backup-daily').value = s.dailyTime || '';
   $('access-auto-backup-keep').value = String(s.keepCount);
+  $('access-auto-backup-keepdays').value = String(s.keepDays ?? 0);
   msg.textContent = s.lastRunUtc
     ? t('autoBackup.lastRun', { time: s.lastRunUtc, file: s.lastFile || '—', snapshots: s.snapshots ?? 0 })
     : t('autoBackup.never', { snapshots: s.snapshots ?? 0 });
@@ -4954,6 +4959,7 @@ async function saveAccessAutoBackup(event) {
       intervalHours: Number($('access-auto-backup-interval').value),
       dailyTime: $('access-auto-backup-daily').value.trim(),
       keepCount: Number($('access-auto-backup-keep').value),
+      keepDays: Number($('access-auto-backup-keepdays').value),
     }),
   }).catch(() => null);
   if (!resp) {
@@ -5087,6 +5093,41 @@ async function loadAccessBackupSnapshots() {
   }
 }
 
+async function previewAccessConfigBackupRollback(name) {
+  const msg = $('access-backup-msg');
+  const host = $('access-backup-rollback-confirm');
+  host.textContent = '';
+  const params = new URLSearchParams({ from: 'current', to: name });
+  const resp = await apiRaw(`/api/access/config-backup/diff?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (!resp.ok || !report) {
+    msg.textContent = t('backup.rollbackPreviewFailed', { reason: report?.error ?? String(resp.status) });
+    return;
+  }
+  const text = document.createElement('span');
+  text.textContent = report.hasChanges
+    ? t('backup.rollbackPreview', {
+      name,
+      added: report.totalAdded ?? 0,
+      modified: report.totalModified ?? 0,
+      removed: report.totalRemoved ?? 0,
+      tables: (report.tables ?? []).length,
+    })
+    : t('backup.rollbackNoDiff', { name });
+  host.appendChild(text);
+  host.appendChild(document.createTextNode(' '));
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.backupRollbackConfirm = name;
+  button.textContent = t('backup.rollbackConfirm');
+  host.appendChild(button);
+  msg.textContent = '';
+}
+
 async function rollbackAccessConfigBackup(name) {
   const msg = $('access-backup-msg');
   const resp = await apiRaw('/api/access/config-backup/rollback', {
@@ -5103,6 +5144,7 @@ async function rollbackAccessConfigBackup(name) {
     return;
   }
   msg.textContent = t('backup.rolledBack', { name, imported: report.importedRows ?? 0 });
+  $('access-backup-rollback-confirm').textContent = '';
   await loadAccessBackupSnapshots();
 }
 
