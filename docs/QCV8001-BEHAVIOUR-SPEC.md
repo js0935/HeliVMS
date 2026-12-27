@@ -5865,3 +5865,44 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 188.3 守門
 
 - 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,434／vitest 491）與本節一致。
+
+## 189. 桌面門禁頁對稱補齊（2026-12-27）
+
+### 189.1 盤點（§174–§187 加在 Web 門禁頁、桌面設定中心「門禁」頁還缺的）
+
+| 項目 | 桌面現況 | 本節處理 |
+|---|---|---|
+| §174 一進一出／重複讀卡 | 門設定只有比對旗標、時段群組、開門時間、攝影機、自動開門 | **補上**：門設定加「一進一出」下拉（停用／單門／多門）與「重複讀卡間隔（秒，0–600）」 |
+| §178 互鎖狀態 | 互鎖門組只有名稱與成員 | **補上**：互鎖清單加「狀態」欄（開啟中（剩餘 N 秒）／—）＋「重新整理」鈕；下方顯示作用中緊急全開數 |
+| §181 遠端開門原因 | 測試開門沒有原因、也沒寫稽核 | **補上**：測試開門加「開門原因（選填）」輸入框，寫 `access.door.open` 稽核（有原因時附「；原因：…」） |
+| §178 門禁總覽卡片列 | 無 | 未補（後續） |
+| §179／§180 進出報表與 CSV | 無 | 未補（後續） |
+| §183 卡片批次操作 | 卡號清單單選、只有單張新增／更新／刪除 | 未補（後續） |
+| §186 統計圖表 | 無 | 未補（後續） |
+| §187 即時門禁事件列表 | 無（桌面端事件由 `PongeeAccessHost.DoorEventInserted` 進來，已被被拒通知使用） | 未補（後續） |
+
+未補理由：桌面設定中心是設定頁，報表／統計圖表需要表格與自繪 Canvas 控制項（WPF 沒有內建圖表），卡片批次要改清單選取模式（多選）與新增批次鈕，即時事件要另開子頁（事件列表）——都屬於較大的 UI 變更，另開章節處理比塞進這一節安全；互鎖狀態目前是快照（按「重新整理」或切頁更新），沒有自動輪詢。
+
+### 189.2 設計（本節補上的三項）
+
+- **門設定一進一出（Storage＋App）**：`AccessDoorRepository.SetAntiPassback(doorId, mode, repeatCardSeconds)`——正規化模式（off／single／multi，不分大小寫）、秒數 0–600，非法丟例外且不改資料。桌面門設定子頁新增 `AccessDoorAntiPassbackCombo`（選項文字由 `ApplyI18n` 以三語設定）與 `AccessDoorRepeatCardBox`；選取門時帶入現值（`door.AntiPassbackMode`／`RepeatCardSeconds`），「套用門設定」先驗秒數（0–600，超界顯示 `Settings.AccessInvalid`）再呼叫 `SetAntiPassback`，稽核明細加 `ap={mode} repeat={seconds}`。**既有 `_accessDoors.Update(... autoOpenGroupId: autoOpenGroupId);` 呼叫形狀不動**（既有契約測試釘住），因此另外開一支方法而不是往 `Update` 尾端加參數。
+- **測試開門原因（App）**：`AccessTestReasonBox`（選填，上限 200 字元，超長顯示 `Settings.AccessInvalid`）；送出後無論成功或失敗都寫一筆 `access.door.open` 稽核（`target_type=access_door`、`target_id=門 id`、明細 `"{outcome}: {message}"`，有原因時附 `；原因：{reason}`），與 §181 API 同口徑。
+- **互鎖狀態與緊急全開（App）**：`AccessInterlockRow` 加 `State`；`ReloadAccessInterlockPage` 用 `_accessInterlock.GetOpening(doorId)` 與 `IsOpenAt(now)` 算成員門剩餘秒數（無條件進位），有門開著顯示「開啟中（剩餘 N 秒）」（`Settings.AccessInterlockActive`）、否則「—」；同時把 `_accessEmergency.ListActive().Count` 寫進 `AccessEmergencyStatusText`（`Settings.AccessEmergencyStatus`）。新增 `AccessRefreshInterlockButton` → `OnAccessRefreshInterlockClicked` → `ReloadAccessInterlockPage()`。
+- **三語**：`I18n.cs` 新增 10 鍵（`Settings.AccessColInterlockState`、`AccessRefresh`、`AccessInterlockActive`、`AccessEmergencyStatus`、`AccessDoorAntiPassbackLabel`、`AccessDoorAntiPassbackOff`、`AccessDoorAntiPassbackSingle`、`AccessDoorAntiPassbackMulti`、`AccessDoorRepeatCardLabel`、`AccessTestReasonLabel`），繁中／簡中／英文各一份。
+
+### 189.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 門設定 XAML 有四個新控制項、選取帶入現值、套用驗 0–600 並呼叫 `SetAntiPassback`、稽核帶 `ap=`／`repeat=`、選項文字在三語流程設定 | `AccessDesktopParityContractTests.門設定頁可設一進一出模式與重複讀卡間隔`（App +1） |
+| 測試開門有原因輸入、>200 字元擋下、稽核 `access.door.open` 且明細附「；原因：…」 | `AccessDesktopParityContractTests.測試開門可填原因並寫進稽核明細`（App +1） |
+| 互鎖清單有狀態欄與重新整理鈕、狀態由 `GetOpening`＋`IsOpenAt` 算、緊急全開數由 `ListActive().Count` 來 | `AccessDesktopParityContractTests.互鎖頁顯示開啟中狀態與作用中緊急全開數`（App +1） |
+| 10 個新字串三語齊備 | `AccessDesktopParityContractTests.補齊的門禁字串三語齊備`（App +1） |
+| `SetAntiPassback` 寫入兩個欄位、模式正規化、非法模式／超界秒數丟例外且不改資料 | `AccessDesktopAntiPassbackTests`（Storage +1） |
+| 既有門設定契約（`Update(... autoOpenGroupId: autoOpenGroupId);`）不變 | `AccessSettingsContractTests`（既有，維持綠） |
+
+突變驗證（皆已還原）：① 套用時把 `antiPassbackMode` 寫死 `"off"`、稽核動作改 `access.door.openX`、`IsOpenAt` 恆假 → App 契約 3 條紅；② 只把 `SetAntiPassback(door.Id, antiPassbackMode, repeatCardSeconds)` 改成寫死 `"off", 0` → App 契約 1 條紅。
+
+備註：第一次把一進一出塞進既有 `Update(...)` 尾端參數時，`AccessSettingsContractTests` 因釘住 `autoOpenGroupId: autoOpenGroupId);` 而變紅；改為獨立的 `SetAntiPassback` 後既有契約全綠。
+
+測試計數：`HeliVMS.Storage.Tests` 1,730→**1,731**（+1）、`HeliVMS.App.Tests` 1,158→**1,162**（+4，不含 `SolutionCoverageTests`）；.NET 合計 6,434→**6,439**；vitest 維持 **491**。
