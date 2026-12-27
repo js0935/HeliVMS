@@ -6256,3 +6256,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：第一版把回應變數命名 `page` 並讀 `page.total`，被既有搜尋契約（`expect(appSource).not.toMatch(/page\.total/)`）攔下；改名 `result` 後通過，行為不變。
 
 測試計數：vitest 494→**497**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 201. Web 警報規則管理（2026-12-27）
+
+### 201.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：警報規則在桌面有 `RulesWindow`、API 已有 `/api/alert-rules`（GET／POST／PUT／`PUT {id}/enabled`／DELETE，寫入 admin-only），Web 主控台沒有入口。
+- 規則（名稱、事件類型、頻道、關鍵字、頻道清單、符合事件類型、彙整分鐘與最少事件數、啟用）是告警分派的核心設定；Web 是值班與管理者最常開的介面，補一個次分頁即可對稱，沿用既有端點、不動後端與資料庫。
+
+### 201.2 設計
+
+- **HTML（設定頁第 6 個次分頁）**：`subtabbtn-alertrules`（`data-subtab="alertrules"`、`aria-controls="subpanel-alertrules"`，標籤沿用既有 `panel.alertRules`）＋`subpanel-alertrules`：清單 `#alert-rules`（ID／名稱／事件類型／頻道／關鍵字／頻道清單／彙整條件／啟用／動作）＋表單 `#alert-rule-form`（`#alert-rule-name`、`#alert-rule-event-type`、`#alert-rule-channel`、`#alert-rule-keyword`、`#alert-rule-channels`、`#alert-rule-match-types`、`#alert-rule-frame-minutes`、`#alert-rule-min-events`、儲存鈕、立即更新鈕、訊息列 `#alert-rule-msg`）。
+- **JS（`app.js`）**：
+  - `refreshAlertRules()`：`GET /api/alert-rules`；列全走 `esc()`／`tx()`；彙整條件欄由 `alertRuleWindowText(r)` 組（`frameMinutes` 為 0 顯示「—」，否則「每 N 分至少 M 筆」）；列上放 `data-alert-rule-edit`／`data-alert-rule-toggle`（帶 `data-alert-rule-enabled`）／`data-alert-rule-del`。
+  - `selectAlertRule(id)` 帶入表單並記住 `alertRuleId`；`saveAlertRule(event)`：名稱空白 → `alertRules.needName`；`alertRuleId` 為 null 走 `POST /api/alert-rules`、否則 `PUT /api/alert-rules/{id}`（body：name、eventType／keyword／channels／matchEventTypes 空→null、channelId 空→null、frameMinutes、minEventsInWindow），成功清 `alertRuleId` 並重讀、訊息 `alertRules.saved`。
+  - `toggleAlertRule(id, enabled)`：`PUT /api/alert-rules/{id}/enabled`（`{ enabled }`），成功重讀＋訊息 `enabledDone`／`disabledDone`。
+  - `deleteAlertRule(id)`：`DELETE /api/alert-rules/{id}`，成功重讀＋`alertRules.deleted`；失敗一律顯示 `alertRules.failed`（帶 `failureText`），連不上顯示 `state.disconnected`。
+  - 開設定分頁時 `fire(refreshAlertRules())`（維持既有 `if (name === 'settings') fire(loadSettings());` 一行）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 24 鍵（`alertRules.*`）；次分頁標籤沿用既有 `panel.alertRules`。
+
+### 201.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有警報規則次分頁、清單、表單八個欄位、立即更新鈕與 aria-live 訊息列 | `app.alertrules.test.js`「adds an alert rules sub-tab under settings with a table and a form」（vitest +1） |
+| 開設定分頁會 `refreshAlertRules()`；GET／POST／PUT／`PUT …/enabled`／DELETE 五個呼叫與事件接線；POST 與 PUT 依 `alertRuleId` 切換；列渲染走 `esc()`／`tx()`；`alertRuleWindowText` 組彙整條件；空名稱擋下 | `app.alertrules.test.js`「wires list, create, update, enable toggle and delete through the alert-rules API」（vitest +1） |
+| 24 個新鍵兩語齊備 | `app.alertrules.test.js`「ships both locales for the alert rule keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `alertrules`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：儲存方法固定成 `POST`（不再依 `alertRuleId` 切 `PUT`）＋名稱欄拿掉 `esc()` → `app.alertrules.test.js` 1 條紅。
+
+測試計數：vitest 497→**500**（+3）；.NET 維持 **6,462**（本節純 Web）。
