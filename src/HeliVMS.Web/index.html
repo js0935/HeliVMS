@@ -1330,10 +1330,18 @@
         <label class="field"><span data-i18n="backup.file">備份檔</span>
           <input id="access-backup-file" type="file" accept=".json,application/json" aria-label="Backup file" data-i18n-attr="aria-label:backup.file" />
         </label>
+        <label class="field"><span data-i18n="backup.mode">衝突策略</span>
+          <select id="access-backup-mode" aria-label="Import mode" data-i18n-attr="aria-label:backup.mode">
+            <option value="overwrite" data-i18n="backup.modeOverwrite">覆蓋（整批取代）</option>
+            <option value="skip" data-i18n="backup.modeSkip">略過（保留既有、只補不衝突的列）</option>
+            <option value="addonly" data-i18n="backup.modeAddOnly">僅新增（表已有資料就略過該表）</option>
+          </select>
+        </label>
         <label><input type="checkbox" id="access-backup-dryrun" checked /> <span data-i18n="backup.dryRun">只預檢（乾跑）</span></label>
         <button type="submit" data-i18n="backup.import">匯入</button>
         <span id="access-backup-msg" class="muted" aria-live="polite"></span>
       </form>
+      <div id="access-backup-snapshots" class="row-form" aria-live="polite"></div>
 
       <h2 data-i18n="access.attendanceTitle">進出報表（考勤）</h2>
       <form id="access-attendance-form" class="row-form">

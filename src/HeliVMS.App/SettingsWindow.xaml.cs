@@ -299,6 +299,7 @@ public partial class SettingsWindow : Window
         _accessReaderParams = new AccessReaderParamsRepository(store);
         _accessInquiry = new AccessEventInquiryRepository(store);
         _accessBackup = new AccessConfigBackupRepository(store);
+        _accessBackupSnapshots = new AccessConfigSnapshotStore(Path.Combine(_dataRoot, "backup", "snapshots"));
         _accessDoorPins = new AccessDoorPinsRepository(store);
         _accessSwitchCards = new AccessSwitchCardRepository(store);
         _accessEmployees = new AccessEmployeeRepository(store);
@@ -818,6 +819,11 @@ public partial class SettingsWindow : Window
         AccessBackupExportButton.Content = Localizer.T("Settings.AccessBackupExport");
         AccessBackupDryRunCheck.Content = Localizer.T("Settings.AccessBackupDryRun");
         AccessBackupImportButton.Content = Localizer.T("Settings.AccessBackupImport");
+        AccessBackupModeLabel.Text = Localizer.T("Settings.AccessBackupMode");
+        AccessBackupModeOverwriteItem.Content = Localizer.T("Settings.AccessBackupModeOverwrite");
+        AccessBackupModeSkipItem.Content = Localizer.T("Settings.AccessBackupModeSkip");
+        AccessBackupModeAddOnlyItem.Content = Localizer.T("Settings.AccessBackupModeAddOnly");
+        AccessBackupRollbackButton.Content = Localizer.T("Settings.AccessBackupRollback");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
         AccessDoorPinsHint.Text = Localizer.T("Settings.DoorPinsHint");
         AccessDoorPinsSaveButton.Content = Localizer.T("Settings.DoorPinsSave");
@@ -3267,6 +3273,7 @@ public partial class SettingsWindow : Window
     private readonly AccessReaderParamsRepository _accessReaderParams;
     private readonly AccessEventInquiryRepository _accessInquiry;
     private readonly AccessConfigBackupRepository _accessBackup;
+    private readonly AccessConfigSnapshotStore _accessBackupSnapshots;
     private readonly AccessDoorPinsRepository _accessDoorPins;
     private readonly AccessSwitchCardRepository _accessSwitchCards;
     private readonly AccessEmployeeRepository _accessEmployees;
@@ -4125,6 +4132,47 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void OnAccessBackupRollbackClicked(object sender, RoutedEventArgs e)
+    {
+        var latest = _accessBackupSnapshots.Latest();
+        if (latest is null)
+        {
+            AccessBackupStatus.Text = Localizer.T("Settings.AccessBackupRollbackNone");
+            return;
+        }
+
+        try
+        {
+            var json = _accessBackupSnapshots.Read(latest);
+            if (json is null)
+            {
+                AccessBackupStatus.Text = Localizer.T("Settings.AccessBackupRollbackNone");
+                return;
+            }
+
+            var before = _accessBackupSnapshots.Save(_accessBackup.Export());
+            var report = _accessBackup.Import(json, dryRun: false, AccessConfigImportMode.Overwrite);
+            _accessAudit.Record(
+                null,
+                "access.config.rollback",
+                AuditCategories.Access,
+                "access_config",
+                null,
+                $"snapshot={latest} preSnapshot={before} total={report.TotalRows} imported={report.ImportedRows} errors={report.Errors.Count}");
+            AccessBackupStatus.Text = report.Ok
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupRolledBack"), latest, report.ImportedRows)
+                : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupInvalid"), string.Join("; ", report.Errors));
+            if (report.Ok)
+            {
+                ReloadAccessPage();
+            }
+        }
+        catch (Exception ex)
+        {
+            AccessBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), ex.Message);
+        }
+    }
+
     private void OnAccessBackupImportClicked(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
@@ -4141,14 +4189,26 @@ public partial class SettingsWindow : Window
         {
             var json = File.ReadAllText(dialog.FileName, Encoding.UTF8);
             var dryRun = AccessBackupDryRunCheck.IsChecked == true;
-            var report = _accessBackup.Import(json, dryRun);
+            if (!AccessConfigImportModes.TryParse(ComboTag(AccessBackupModeCombo), out var mode))
+            {
+                AccessBackupStatus.Text = Localizer.T("Settings.AccessBackupInvalidMode");
+                return;
+            }
+
+            string? snapshot = null;
+            if (!dryRun)
+            {
+                snapshot = _accessBackupSnapshots.Save(_accessBackup.Export());
+            }
+
+            var report = _accessBackup.Import(json, dryRun, mode);
             _accessAudit.Record(
                 null,
                 "access.config.import",
                 AuditCategories.Access,
                 "access_config",
                 null,
-                $"dryRun={report.DryRun} version={report.Version} total={report.TotalRows} imported={report.ImportedRows} errors={report.Errors.Count}");
+                $"dryRun={report.DryRun} mode={report.Mode} version={report.Version} total={report.TotalRows} imported={report.ImportedRows} skipped={report.SkippedRows} snapshot={snapshot ?? "-"} errors={report.Errors.Count}");
             if (!report.Ok)
             {
                 AccessBackupStatus.Text = string.Format(
@@ -4160,7 +4220,7 @@ public partial class SettingsWindow : Window
 
             AccessBackupStatus.Text = report.DryRun
                 ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupDryRunOk"), report.Tables.Count, report.TotalRows)
-                : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupImported"), report.TotalRows, report.ImportedRows);
+                : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupImported"), report.TotalRows, report.ImportedRows, report.SkippedRows, snapshot ?? "—");
             if (!report.DryRun)
             {
                 ReloadAccessPage();

@@ -1,0 +1,164 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace HeliVMS.Storage;
+
+/// <summary>備份匯入的衝突策略（§268）。</summary>
+public enum AccessConfigImportMode
+{
+    /// <summary>覆蓋：備份中有出現的資料表先整表清空再寫入（預設，行為同 §267）。</summary>
+    Overwrite,
+
+    /// <summary>略過：保留既有資料，只插入不衝突的列（主鍵／唯一鍵衝突的列略過）。</summary>
+    Skip,
+
+    /// <summary>僅新增：資料表已有任何列就整表略過，只有空表才寫入。</summary>
+    AddOnly,
+}
+
+/// <summary>匯入策略字串解析（不分大小寫：overwrite／skip／addonly；空白＝Overwrite）。</summary>
+public static class AccessConfigImportModes
+{
+    /// <summary>解析策略字串；不認識回 <c>false</c>。</summary>
+    public static bool TryParse(string? value, out AccessConfigImportMode mode)
+    {
+        switch ((value ?? string.Empty).Trim().ToLowerInvariant())
+        {
+            case "":
+            case "overwrite":
+                mode = AccessConfigImportMode.Overwrite;
+                return true;
+            case "skip":
+                mode = AccessConfigImportMode.Skip;
+                return true;
+            case "addonly":
+            case "add-only":
+                mode = AccessConfigImportMode.AddOnly;
+                return true;
+            default:
+                mode = AccessConfigImportMode.Overwrite;
+                return false;
+        }
+    }
+
+    /// <summary>轉成 API／報告用的字串（overwrite／skip／addonly）。</summary>
+    public static string ToWire(AccessConfigImportMode mode)
+        => mode switch
+        {
+            AccessConfigImportMode.Skip => "skip",
+            AccessConfigImportMode.AddOnly => "addonly",
+            _ => "overwrite",
+        };
+}
+
+/// <summary>一份自動快照的資訊（§268）。</summary>
+public sealed record AccessConfigSnapshotInfo(string Name, DateTime CreatedAtUtc, long SizeBytes);
+
+/// <summary>
+/// 匯入前的自動快照存放區（§268）：每次實際匯入前把目前設定匯出成一份 JSON 存檔，
+/// 保留最近 <see cref="MaxSnapshots"/> 份，可列出與讀回（回滾用）。
+/// 檔名固定 <c>access-config-snapshot-&lt;UTC時間&gt;.json</c>，讀取時嚴格檢查檔名避免路徑穿越。
+/// </summary>
+public sealed class AccessConfigSnapshotStore
+{
+    /// <summary>最多保留幾份快照（超過刪最舊）。</summary>
+    public const int MaxSnapshots = 20;
+
+    private static readonly Regex NamePattern = new(@"^access-config-snapshot-[0-9]{8}-[0-9]{6}-[0-9]{3}\.json$", RegexOptions.CultureInvariant);
+
+    private readonly string _directory;
+
+    public AccessConfigSnapshotStore(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            throw new ArgumentException("快照目錄不能是空白。", nameof(directory));
+        }
+
+        _directory = directory;
+    }
+
+    /// <summary>快照目錄。</summary>
+    public string Directory => _directory;
+
+    /// <summary>把一份匯出 JSON 存成快照並回傳檔名；同時清掉超過上限的最舊快照。</summary>
+    public string Save(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        System.IO.Directory.CreateDirectory(_directory);
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+        var name = $"access-config-snapshot-{stamp}.json";
+        var path = Path.Combine(_directory, name);
+        var suffix = 1;
+        while (File.Exists(path))
+        {
+            name = $"access-config-snapshot-{stamp}-{suffix}.json";
+            // 檔名格式固定；同名（同毫秒）時退而用序號避免覆蓋，但保持可讀取的白名單格式。
+            name = $"access-config-snapshot-{stamp}{suffix:000}.json";
+            path = Path.Combine(_directory, name);
+            suffix++;
+            if (suffix > 999)
+            {
+                break;
+            }
+        }
+
+        File.WriteAllText(path, json, new System.Text.UTF8Encoding(false));
+        Prune();
+        return name;
+    }
+
+    /// <summary>列出快照（新到舊）。</summary>
+    public IReadOnlyList<AccessConfigSnapshotInfo> List()
+    {
+        if (!System.IO.Directory.Exists(_directory))
+        {
+            return [];
+        }
+
+        var list = new List<AccessConfigSnapshotInfo>();
+        foreach (var path in System.IO.Directory.EnumerateFiles(_directory, "access-config-snapshot-*.json"))
+        {
+            var name = Path.GetFileName(path);
+            if (!NamePattern.IsMatch(name))
+            {
+                continue;
+            }
+
+            var info = new FileInfo(path);
+            list.Add(new AccessConfigSnapshotInfo(name, info.LastWriteTimeUtc, info.Length));
+        }
+
+        return list.OrderByDescending(s => s.Name, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>讀取指定快照；檔名不合法或不存在回 <c>null</c>。</summary>
+    public string? Read(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !NamePattern.IsMatch(name))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(_directory, name);
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
+    /// <summary>最新一份快照的檔名；沒有回 <c>null</c>。</summary>
+    public string? Latest() => List().FirstOrDefault()?.Name;
+
+    private void Prune()
+    {
+        var snapshots = List();
+        foreach (var old in snapshots.Skip(MaxSnapshots))
+        {
+            try
+            {
+                File.Delete(Path.Combine(_directory, old.Name));
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+}

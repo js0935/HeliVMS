@@ -16,7 +16,9 @@ public sealed record AccessConfigBackupImportReport(
     int TotalRows,
     int ImportedRows,
     IReadOnlyList<AccessConfigBackupTableReport> Tables,
-    IReadOnlyList<string> Errors)
+    IReadOnlyList<string> Errors,
+    string Mode = "overwrite",
+    int SkippedRows = 0)
 {
     /// <summary>沒有任何驗證錯誤。</summary>
     public bool Ok => Errors.Count == 0;
@@ -111,8 +113,9 @@ public sealed class AccessConfigBackupRepository
     /// 匯入整組門禁設定；<paramref name="dryRun"/>＝true 時只驗證與回報筆數，不寫入任何資料。
     /// 驗證失敗（JSON 格式、版本、未知資料表／欄位、列數上限）時不寫入並在 <c>Errors</c> 回報。
     /// </summary>
-    public AccessConfigBackupImportReport Import(string? json, bool dryRun)
+    public AccessConfigBackupImportReport Import(string? json, bool dryRun, AccessConfigImportMode mode = AccessConfigImportMode.Overwrite)
     {
+        var modeWire = AccessConfigImportModes.ToWire(mode);
         var errors = new List<string>();
         var tableReports = new List<AccessConfigBackupTableReport>();
         var parsed = new Dictionary<string, List<Dictionary<string, object?>>>(StringComparer.Ordinal);
@@ -244,18 +247,22 @@ public sealed class AccessConfigBackupRepository
 
         if (dryRun)
         {
-            return new AccessConfigBackupImportReport(true, version, totalRows, 0, tableReports, []);
+            return new AccessConfigBackupImportReport(true, version, totalRows, 0, tableReports, [], modeWire, 0);
         }
 
         var imported = 0;
+        var skipped = 0;
         _store.InTransaction(() =>
         {
-            // 先刪子表、再刪父表（反向順序），再照正向順序插入。
-            for (var i = Tables.Length - 1; i >= 0; i--)
+            if (mode == AccessConfigImportMode.Overwrite)
             {
-                if (parsed.ContainsKey(Tables[i]))
+                // 先刪子表、再刪父表（反向順序），再照正向順序插入。
+                for (var i = Tables.Length - 1; i >= 0; i--)
                 {
-                    _store.Execute($"DELETE FROM {Tables[i]};");
+                    if (parsed.ContainsKey(Tables[i]))
+                    {
+                        _store.Execute($"DELETE FROM {Tables[i]};");
+                    }
                 }
             }
 
@@ -266,15 +273,27 @@ public sealed class AccessConfigBackupRepository
                     continue;
                 }
 
+                if (mode == AccessConfigImportMode.AddOnly && !TableIsEmpty(table))
+                {
+                    skipped += rows.Count;
+                    continue;
+                }
+
                 foreach (var row in rows)
                 {
-                    InsertRow(table, row);
-                    imported++;
+                    if (InsertRow(table, row, ignoreConflicts: mode != AccessConfigImportMode.Overwrite))
+                    {
+                        imported++;
+                    }
+                    else
+                    {
+                        skipped++;
+                    }
                 }
             }
         });
 
-        return new AccessConfigBackupImportReport(false, version, totalRows, imported, tableReports, []);
+        return new AccessConfigBackupImportReport(false, version, totalRows, imported, tableReports, [], modeWire, skipped);
     }
 
     private List<Dictionary<string, object?>> ExportTable(string table)
@@ -315,15 +334,19 @@ public sealed class AccessConfigBackupRepository
             });
     }
 
-    private void InsertRow(string table, Dictionary<string, object?> row)
+    private bool TableIsEmpty(string table)
+        => _store.Query($"SELECT COUNT(*) FROM {table};", static r => r.Read() && r.GetInt64(0) == 0);
+
+    private bool InsertRow(string table, Dictionary<string, object?> row, bool ignoreConflicts)
     {
         if (row.Count == 0)
         {
-            return;
+            return false;
         }
 
         var columns = row.Keys.ToList();
-        var sql = $"INSERT INTO {table} ({string.Join(", ", columns.Select(c => "\"" + c + "\""))}) VALUES ({string.Join(", ", columns.Select((_, i) => "$p" + i))});";
+        var verb = ignoreConflicts ? "INSERT OR IGNORE" : "INSERT";
+        var sql = $"{verb} INTO {table} ({string.Join(", ", columns.Select(c => "\"" + c + "\""))}) VALUES ({string.Join(", ", columns.Select((_, i) => "$p" + i))});";
         _store.Execute(sql, cmd =>
         {
             for (var i = 0; i < columns.Count; i++)
@@ -331,6 +354,7 @@ public sealed class AccessConfigBackupRepository
                 cmd.Parameters.AddWithValue("$p" + i, row[columns[i]] ?? DBNull.Value);
             }
         });
+        return _store.Query("SELECT changes();", static r => r.Read() && r.GetInt64(0) > 0);
     }
 
     private static object ToDbValue(JsonElement element)

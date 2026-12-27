@@ -459,8 +459,20 @@ public static class ApiEndpoints
         bool Truncated,
         IReadOnlyList<AccessInquiryRowBody> Rows);
 
-    /// <summary>門禁設定整組匯入的請求（§267）：<c>Json</c> 為匯出格式；<c>DryRun</c>＝只預檢不寫入。</summary>
-    public sealed record AccessConfigBackupImportRequest([property: ApiTextLimit(AccessConfigBackupRepository.MaxJsonChars)] string? Json, bool DryRun = false);
+    /// <summary>
+    /// 門禁設定整組匯入的請求（§267）：<c>Json</c> 為匯出格式；<c>DryRun</c>＝只預檢不寫入；
+    /// <c>Mode</c>（§268）＝overwrite／skip／addonly（省略＝overwrite）。
+    /// </summary>
+    public sealed record AccessConfigBackupImportRequest(
+        [property: ApiTextLimit(AccessConfigBackupRepository.MaxJsonChars)] string? Json,
+        bool DryRun = false,
+        string? Mode = null);
+
+    /// <summary>回滾請求（§268）：<c>Name</c> 省略＝最新一份快照。</summary>
+    public sealed record AccessConfigRollbackRequest(string? Name = null);
+
+    /// <summary>自動快照清單的一筆（§268）。</summary>
+    public sealed record AccessConfigSnapshotBody(string Name, string CreatedAtUtc, long SizeBytes);
 
     /// <summary>備份匯入報告的單表筆數（§267）。</summary>
     public sealed record AccessConfigBackupTableBody(string Table, int Rows);
@@ -473,7 +485,10 @@ public static class ApiEndpoints
         int ImportedRows,
         bool Ok,
         IReadOnlyList<AccessConfigBackupTableBody> Tables,
-        IReadOnlyList<string> Errors);
+        IReadOnlyList<string> Errors,
+        string Mode = "overwrite",
+        int SkippedRows = 0,
+        string? Snapshot = null);
 
     /// <summary>每日日期檔的一檔（§267）。</summary>
     public sealed record AccessDailyFileBody(string Date, string FileName, string Content);
@@ -3054,25 +3069,70 @@ public sealed record RecordingCapacityDrive(
         api.MapPost("/access/config-backup/import", static (
             AccessConfigBackupImportRequest body,
             AccessConfigBackupRepository backup,
+            SqliteStore store,
             AuditLogRepository audit,
             HttpContext context) =>
         {
-            var report = backup.Import(body.Json, body.DryRun);
+            if (!AccessConfigImportModes.TryParse(body.Mode, out var mode))
+            {
+                return Results.BadRequest(new { error = "mode 必須是 overwrite、skip 或 addonly。" });
+            }
+
+            var snapshots = new AccessConfigSnapshotStore(SnapshotDirOf(store));
+            string? snapshotName = null;
+            if (!body.DryRun)
+            {
+                snapshotName = snapshots.Save(backup.Export());
+            }
+
+            var report = backup.Import(body.Json, body.DryRun, mode);
             audit.Record(
                 ActorOf(context),
                 "access.config.import",
                 AuditCategories.Access,
                 "access_config",
                 null,
-                $"dryRun={report.DryRun} version={report.Version} total={report.TotalRows} imported={report.ImportedRows} errors={report.Errors.Count}");
-            var response = new AccessConfigBackupImportBody(
-                report.DryRun,
-                report.Version,
-                report.TotalRows,
-                report.ImportedRows,
-                report.Ok,
-                report.Tables.Select(static t => new AccessConfigBackupTableBody(t.Table, t.Rows)).ToList(),
-                report.Errors.ToList());
+                $"dryRun={report.DryRun} mode={report.Mode} version={report.Version} total={report.TotalRows} imported={report.ImportedRows} skipped={report.SkippedRows} snapshot={snapshotName ?? "-"} errors={report.Errors.Count}");
+            var response = ToBackupImportBody(report, snapshotName);
+            return report.Ok ? Results.Ok(response) : Results.BadRequest(response);
+        });
+
+        // 匯入前的自動快照（§268）：列出與回滾（回滾前也會先快照目前設定）。
+        api.MapGet("/access/config-backup/snapshots", static (SqliteStore store) =>
+            Results.Ok(new AccessConfigSnapshotStore(SnapshotDirOf(store)).List()
+                .Select(static s => new AccessConfigSnapshotBody(s.Name, SqliteStore.Iso(s.CreatedAtUtc), s.SizeBytes))
+                .ToList()));
+
+        api.MapPost("/access/config-backup/rollback", static (
+            AccessConfigRollbackRequest body,
+            AccessConfigBackupRepository backup,
+            SqliteStore store,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var snapshots = new AccessConfigSnapshotStore(SnapshotDirOf(store));
+            var name = string.IsNullOrWhiteSpace(body.Name) ? snapshots.Latest() : body.Name!.Trim();
+            if (name is null)
+            {
+                return Results.NotFound(new { error = "目前沒有任何快照可回滾。" });
+            }
+
+            var json = snapshots.Read(name);
+            if (json is null)
+            {
+                return Results.NotFound(new { error = "找不到指定的快照。" });
+            }
+
+            var beforeRollback = snapshots.Save(backup.Export());
+            var report = backup.Import(json, dryRun: false, AccessConfigImportMode.Overwrite);
+            audit.Record(
+                ActorOf(context),
+                "access.config.rollback",
+                AuditCategories.Access,
+                "access_config",
+                null,
+                $"snapshot={name} preSnapshot={beforeRollback} total={report.TotalRows} imported={report.ImportedRows} errors={report.Errors.Count}");
+            var response = ToBackupImportBody(report, name);
             return report.Ok ? Results.Ok(response) : Results.BadRequest(response);
         });
 
@@ -5268,6 +5328,24 @@ public sealed record RecordingCapacityDrive(
             : TimeZoneInfo.Local.GetUtcOffset(now);
         return (fromUtc, toUtc, offset, null);
     }
+
+    private static string SnapshotDirOf(SqliteStore store)
+        => Path.Combine(
+            Path.GetDirectoryName(store.DatabasePath) ?? Path.GetTempPath(),
+            Path.GetFileNameWithoutExtension(store.DatabasePath) + "-snapshots");
+
+    private static AccessConfigBackupImportBody ToBackupImportBody(AccessConfigBackupImportReport report, string? snapshot)
+        => new(
+            report.DryRun,
+            report.Version,
+            report.TotalRows,
+            report.ImportedRows,
+            report.Ok,
+            report.Tables.Select(static t => new AccessConfigBackupTableBody(t.Table, t.Rows)).ToList(),
+            report.Errors.ToList(),
+            report.Mode,
+            report.SkippedRows,
+            snapshot);
 
     private static async Task HandleAccessInquiryCsv(
         HttpContext context,

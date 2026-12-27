@@ -2524,8 +2524,15 @@
                             <TextBlock x:Name="AccessBackupHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
                             <WrapPanel Margin="0,0,0,6">
                                 <Button x:Name="AccessBackupExportButton" AutomationProperties.AutomationId="AccessBackupExportButton" Content="" Click="OnAccessBackupExportClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <TextBlock x:Name="AccessBackupModeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessBackupModeCombo" AutomationProperties.AutomationId="AccessBackupModeCombo" Width="150" Margin="6,0,8,0" SelectedIndex="0">
+                                    <ComboBoxItem x:Name="AccessBackupModeOverwriteItem" Content="" Tag="overwrite"/>
+                                    <ComboBoxItem x:Name="AccessBackupModeSkipItem" Content="" Tag="skip"/>
+                                    <ComboBoxItem x:Name="AccessBackupModeAddOnlyItem" Content="" Tag="addonly"/>
+                                </ComboBox>
                                 <CheckBox x:Name="AccessBackupDryRunCheck" AutomationProperties.AutomationId="AccessBackupDryRunCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <Button x:Name="AccessBackupImportButton" AutomationProperties.AutomationId="AccessBackupImportButton" Content="" Click="OnAccessBackupImportClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessBackupImportButton" AutomationProperties.AutomationId="AccessBackupImportButton" Content="" Click="OnAccessBackupImportClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessBackupRollbackButton" AutomationProperties.AutomationId="AccessBackupRollbackButton" Content="" Click="OnAccessBackupRollbackClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
                             <TextBlock x:Name="AccessBackupStatus" AutomationProperties.AutomationId="AccessBackupStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
                         </StackPanel>
