@@ -218,6 +218,7 @@ HeliVMS.slnx
    ├─ REMAINING-WORK.md           剩餘工作表與施工順序
    ├─ FIELD-VERIFICATION-CHECKLISTS.md  現場驗證操作單（D-1～D-14）
    ├─ PONGEE-DECODE-PLAYBOOK.md   門禁 <05>DOaa 封包解碼待辦與操作單
+   ├─ PONGEE-COMMAND-REVERSE-ENGINEERING.md  Acs.exe 封包反組譯工作單（B10 待確認命令，§263）
    ├─ WEB.md／BRAND.md             Web 主控台操作、品牌規範
    └─ QCC-*.md／PLAYBACK-*.md     QCTek 診斷、回放對齊與效能
 ```

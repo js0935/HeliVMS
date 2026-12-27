@@ -8652,3 +8652,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 - 純文件變更：`HeliVMS` 程式與測試未動，.NET 7,146／vitest 46 檔 586 不變。
 - 對照檢查：§261.3 表格 10 個命令全部在 §18.4 各有一列（另加 `Setup`／`Time`／`SetHolidayAll`／狀態字元）；§239 的 COM／RS-232／RS-422／RS-485／鮑率／站號都在 §18.2；§238 `OpenSecondsFromCode` 的 0／1–98／99 在 §18.3；B1–B14 的下發項目在 §18.5；`REMAINING-WORK.md` 第二波段落與 §3 第 16 列皆指向 §18。
+
+
+## 263. Acs.exe 封包反組譯工作單（B10 待確認命令）（2026-12-28）
+
+### 263.1 事實與範圍
+
+- 規格 §261.3 列了 10 個 B10 待確認命令，但只有「命令名＋frmCtr 方法位址」，沒有可照著查的工作單；本節新增 `docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`，把每個命令的呼叫點、已知證據、下一個要看的位址／函式與確認封包欄位的方法寫清楚。純文件，不動程式與測試。
+
+### 263.2 工作單內容（`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`）
+
+| 節 | 內容 |
+|---|---|
+| §0 摘要表 | 10 個命令（`DelPAM`／`DelRecord`／`FreeAccesstz`／`FreeAccessTZbyReader`／`OpenReader`／`Recall`／`ReSetBatch`／`ReSetRealTime`／`cardtz`／`OpenDoorAll`）逐列：frmCtr 方法位址與範圍、`functions.txt` 的 `(**(code **)(*DAT_006c02cc + 0x1c4))(…, L"命令名")` 呼叫、§17 的 frmView 分派位址／vtable 偏移（OpenReader `0x57ba40`→`+0x79c`、OpenDoorAll `0x57b856`→`+0x78c`、SetHolidayAll `0x57b6b1`→`+0x760`）、已知證據、下一個要看的位址、狀態；另列對照的 `SetHolidayAll`／`Setup`／`Time`（`Time` 走 `DAT_006c0628` 而非 `DAT_006c02cc`） |
+| §1 共用呼叫鏈與工具 | frmCtr → frmView `+0x1c4` → 分派 `0x5766d0` → vtable 目標 → ProjPotocol／字串組包；列出 `modules/Acs.zip`（`functions.txt` 等）、`ACCESS_CONTROL.md` 章節與 `tools/*.txt`、動態工具；附 `functions.txt` 查詢指令 |
+| §2 標準流程 | 6 步（確認命令名送進 frmView → 找 `+0x1c4` 處理器 → 追 vtable 目標 → 在目標找 ProjPotocol 呼叫或字串組法 → 動態抓包驗證 → 回填）＋封包記錄表 11 欄 |
+| §3 逐命令工作單 | 10 個命令各自「已知／下一個要看／要記」＋ `SetHolidayAll` 參數、`Setup`、`Time` 對照 |
+| §4 待決問題 | `+0x1c4` 真正處理器（9 個命令名在 `functions.txt` 只出現於 frmCtr，不在 14 命令表）、`DAT_006c0628`、`0x688080`（`pro,`）、ProjPotocol 是否只有 15 方法 |
+| §5 收斂 | 確認後照 §259／§261 模式補 `PongeeFrame`＋`PongeeControllerCommands`＋假傳輸測試＋UI／API 選項，並更新 §261.3 與現場清單 §18.4 |
+
+### 263.3 驗證
+
+- 純文件變更：`HeliVMS` 程式與測試未動（.NET 7,146／vitest 46 檔 586 不變）。
+- 對照檢查：§261.3 的 10 個命令全部在 §0 摘要表與 §3 各有一節；`frmCtr` 方法位址取自 `tools/ctr_events.txt`、`+0x1c4` 呼叫字面取自 `modules/Acs.zip` 的 `functions.txt`、`frmView` 分派與 vtable 偏移取自 `ACCESS_CONTROL.md` §17；`README.md` 結構清單、`ARCHITECTURE.md` 文件引用與 `REMAINING-WORK.md` 第二波段落皆連到新文件。
