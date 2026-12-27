@@ -2774,6 +2774,40 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="AccessAlarmTzHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="AccessAlarmTzHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                        <ListView x:Name="AccessAlarmTzList" AutomationProperties.AutomationId="AccessAlarmTzList"
+                                  SelectionMode="Single" Height="120" SelectionChanged="OnAccessAlarmTzSelectionChanged"
+                                  Style="{StaticResource Set.Table}">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                    <GridViewColumn x:Name="AccessColAlarmTzId" Header="" Width="50" DisplayMemberBinding="{Binding Id}"/>
+                                    <GridViewColumn x:Name="AccessColAlarmTzNo" Header="" Width="90" DisplayMemberBinding="{Binding TzNo}"/>
+                                    <GridViewColumn x:Name="AccessColAlarmTzData1" Header="" Width="180" DisplayMemberBinding="{Binding Data1}"/>
+                                    <GridViewColumn x:Name="AccessColAlarmTzData2" Header="" Width="180" DisplayMemberBinding="{Binding Data2}"/>
+                                    <GridViewColumn x:Name="AccessColAlarmTzDuration" Header="" Width="90" DisplayMemberBinding="{Binding Duration}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <WrapPanel Margin="0,10,0,0">
+                            <TextBlock x:Name="AccessAlarmTzNoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessAlarmTzNoBox" AutomationProperties.AutomationId="AccessAlarmTzNoBox" Width="50" Margin="6,0,10,0"/>
+                            <TextBlock x:Name="AccessAlarmTzData1Label" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessAlarmTzData1Box" AutomationProperties.AutomationId="AccessAlarmTzData1Box" Width="140" Margin="6,0,10,0"/>
+                            <TextBlock x:Name="AccessAlarmTzData2Label" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessAlarmTzData2Box" AutomationProperties.AutomationId="AccessAlarmTzData2Box" Width="140" Margin="6,0,10,0"/>
+                            <TextBlock x:Name="AccessAlarmTzDurationLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessAlarmTzDurationBox" AutomationProperties.AutomationId="AccessAlarmTzDurationBox" Width="70" Margin="6,0,10,0"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button x:Name="AccessAlarmTzSaveButton" AutomationProperties.AutomationId="AccessAlarmTzSaveButton" Content="" Click="OnAccessAlarmTzSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <Button x:Name="AccessAlarmTzDeleteButton" AutomationProperties.AutomationId="AccessAlarmTzDeleteButton" Content="" Click="OnAccessAlarmTzDeleteClicked" Padding="10,4" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="AccessAlarmTzStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessLinkPanel" Visibility="Collapsed">

@@ -300,6 +300,7 @@ public partial class SettingsWindow : Window
         _accessDoorPins = new AccessDoorPinsRepository(store);
         _accessSwitchCards = new AccessSwitchCardRepository(store);
         _accessEmployees = new AccessEmployeeRepository(store);
+        _accessAlarmTimezones = new AccessAlarmTimezoneRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -797,6 +798,19 @@ public partial class SettingsWindow : Window
         AccessColEmployeeTimeGroup.Header = Localizer.T("Settings.EmployeeTimeGroup");
         AccessColEmployeePhoto.Header = Localizer.T("Settings.EmployeePhoto");
         AccessColEmployeeEsd.Header = Localizer.T("Settings.EmployeeEsd");
+        AccessAlarmTzHeading.Text = Localizer.T("Settings.AlarmTzHeading");
+        AccessAlarmTzHint.Text = Localizer.T("Settings.AlarmTzHint");
+        AccessAlarmTzNoLabel.Text = Localizer.T("Settings.AlarmTzNo");
+        AccessAlarmTzData1Label.Text = Localizer.T("Settings.AlarmTzData1");
+        AccessAlarmTzData2Label.Text = Localizer.T("Settings.AlarmTzData2");
+        AccessAlarmTzDurationLabel.Text = Localizer.T("Settings.AlarmTzDuration");
+        AccessAlarmTzSaveButton.Content = Localizer.T("Settings.AlarmTzSave");
+        AccessAlarmTzDeleteButton.Content = Localizer.T("Settings.AlarmTzDelete");
+        AccessColAlarmTzId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColAlarmTzNo.Header = Localizer.T("Settings.AlarmTzNo");
+        AccessColAlarmTzData1.Header = Localizer.T("Settings.AlarmTzData1");
+        AccessColAlarmTzData2.Header = Localizer.T("Settings.AlarmTzData2");
+        AccessColAlarmTzDuration.Header = Localizer.T("Settings.AlarmTzDuration");
         foreach (var item in AccessSwitchCardModeCombo.Items)
         {
             if (item is ComboBoxItem { Tag: string tag } comboItem)
@@ -2928,6 +2942,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessDepartmentRow(long Id, string Name);
 
+    private sealed record AccessAlarmTzRow(long Id, string TzNo, string Data1, string Data2, int Duration);
+
     private sealed record AccessEmployeeRow(long Id, string CardNo, string EmpId, string Name, string Department, string IssueDate, string EnableDate, string DisableDate, string TimeGroup, string PhotoPath, string EsdMode);
 
     private sealed record AccessChoice(long Id, string Label);
@@ -2943,6 +2959,7 @@ public partial class SettingsWindow : Window
     private readonly AccessDoorPinsRepository _accessDoorPins;
     private readonly AccessSwitchCardRepository _accessSwitchCards;
     private readonly AccessEmployeeRepository _accessEmployees;
+    private readonly AccessAlarmTimezoneRepository _accessAlarmTimezones;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -4553,6 +4570,110 @@ public partial class SettingsWindow : Window
         }
     }
 
+
+    /// <summary>告警時區（§243）：載入 AlarmTZ／FrmAlarmTimer 清單（只存與顯示，不下發）。</summary>
+    private void ReloadAccessAlarmTimezones()
+    {
+        var selected = (AccessAlarmTzList.SelectedItem as AccessAlarmTzRow)?.Id;
+        AccessAlarmTzList.ItemsSource = _accessAlarmTimezones.List()
+            .Select(z => new AccessAlarmTzRow(
+                z.Id,
+                z.TzNo.ToString("00", CultureInfo.InvariantCulture),
+                z.TzData1.Length == 0 ? "—" : z.TzData1,
+                z.TzData2.Length == 0 ? "—" : z.TzData2,
+                z.Duration))
+            .ToList();
+
+        if (selected is { } id)
+        {
+            AccessAlarmTzList.SelectedItem = (AccessAlarmTzList.ItemsSource as IEnumerable<AccessAlarmTzRow>)?
+                .FirstOrDefault(r => r.Id == id);
+        }
+
+        AccessAlarmTzStatus.Text = Localizer.T("Settings.AlarmTzLoaded");
+    }
+
+    private void OnAccessAlarmTzSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessAlarmTzList.SelectedItem is not AccessAlarmTzRow row)
+        {
+            return;
+        }
+
+        var zone = _accessAlarmTimezones.Get(row.Id);
+        if (zone is null)
+        {
+            return;
+        }
+
+        AccessAlarmTzNoBox.Text = zone.TzNo.ToString(CultureInfo.InvariantCulture);
+        AccessAlarmTzData1Box.Text = zone.TzData1;
+        AccessAlarmTzData2Box.Text = zone.TzData2;
+        AccessAlarmTzDurationBox.Text = zone.Duration.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>新增或更新告警時區（§243）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private void OnAccessAlarmTzSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessAlarmTzNoBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tzNo)
+            || tzNo is < AccessAlarmTimezoneRules.MinTzNo or > AccessAlarmTimezoneRules.MaxTzNo)
+        {
+            AccessAlarmTzStatus.Text = Localizer.T("Settings.AlarmTzBadTzNo");
+            return;
+        }
+
+        var duration = IntText(AccessAlarmTzDurationBox, 0);
+        try
+        {
+            if (AccessAlarmTzList.SelectedItem is AccessAlarmTzRow row)
+            {
+                if (!_accessAlarmTimezones.Update(
+                        row.Id,
+                        tzNo,
+                        AccessAlarmTzData1Box.Text,
+                        AccessAlarmTzData2Box.Text,
+                        duration))
+                {
+                    AccessAlarmTzStatus.Text = Localizer.T("Settings.AlarmTzNeedSelect");
+                    return;
+                }
+
+                ReloadAccessAlarmTimezones();
+                AccessAlarmTzStatus.Text = Localizer.T("Settings.AlarmTzUpdated");
+            }
+            else
+            {
+                _accessAlarmTimezones.Add(
+                    tzNo,
+                    AccessAlarmTzData1Box.Text,
+                    AccessAlarmTzData2Box.Text,
+                    duration);
+                ReloadAccessAlarmTimezones();
+                AccessAlarmTzStatus.Text = Localizer.T("Settings.AlarmTzAdded");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            AccessAlarmTzStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>刪除選取的告警時區（§243）。</summary>
+    private void OnAccessAlarmTzDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessAlarmTzList.SelectedItem is not AccessAlarmTzRow row)
+        {
+            AccessAlarmTzStatus.Text = Localizer.T("Settings.AlarmTzNeedSelect");
+            return;
+        }
+
+        if (_accessAlarmTimezones.Delete(row.Id))
+        {
+            ReloadAccessAlarmTimezones();
+            AccessAlarmTzStatus.Text = Localizer.T("Settings.AlarmTzDeleted");
+        }
+    }
+
     private void ReloadAccessTimePage()
     {
         var zones = _accessTime.ListTimezones();
@@ -4574,6 +4695,7 @@ public partial class SettingsWindow : Window
         ReloadAccessReaderParams();
         ReloadAccessDoorPins();
         ReloadAccessSwitchCards();
+        ReloadAccessAlarmTimezones();
     }
 
     private void ReloadAccessSegments()
