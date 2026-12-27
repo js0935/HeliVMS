@@ -2471,6 +2471,78 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessEmployeeHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessEmployeeHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessDepartmentNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDepartmentNameBox" AutomationProperties.AutomationId="AccessDepartmentNameBox" Width="140" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessDepartmentAddButton" AutomationProperties.AutomationId="AccessDepartmentAddButton" Content="" Click="OnAccessDepartmentAddClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDepartmentDeleteButton" AutomationProperties.AutomationId="AccessDepartmentDeleteButton" Content="" Click="OnAccessDepartmentDeleteClicked" Padding="10,4" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="AccessDepartmentStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            </WrapPanel>
+                            <ListView x:Name="AccessDepartmentList" AutomationProperties.AutomationId="AccessDepartmentList"
+                                      SelectionMode="Single" Height="80" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColDepartmentId" Header="" Width="50" DisplayMemberBinding="{Binding Id}"/>
+                                        <GridViewColumn x:Name="AccessColDepartmentName" Header="" Width="200" DisplayMemberBinding="{Binding Name}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <ListView x:Name="AccessEmployeeList" AutomationProperties.AutomationId="AccessEmployeeList"
+                                      SelectionMode="Single" Height="120" Margin="0,8,0,0" SelectionChanged="OnAccessEmployeeSelectionChanged"
+                                      Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColEmployeeId" Header="" Width="50" DisplayMemberBinding="{Binding Id}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeCardNo" Header="" Width="110" DisplayMemberBinding="{Binding CardNo}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeEmpId" Header="" Width="90" DisplayMemberBinding="{Binding EmpId}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeName" Header="" Width="110" DisplayMemberBinding="{Binding Name}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeDepartment" Header="" Width="110" DisplayMemberBinding="{Binding Department}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeIssue" Header="" Width="90" DisplayMemberBinding="{Binding IssueDate}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeEnable" Header="" Width="90" DisplayMemberBinding="{Binding EnableDate}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeDisable" Header="" Width="90" DisplayMemberBinding="{Binding DisableDate}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeTimeGroup" Header="" Width="110" DisplayMemberBinding="{Binding TimeGroup}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeePhoto" Header="" Width="120" DisplayMemberBinding="{Binding PhotoPath}"/>
+                                        <GridViewColumn x:Name="AccessColEmployeeEsd" Header="" Width="90" DisplayMemberBinding="{Binding EsdMode}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <WrapPanel Margin="0,8,0,0">
+                                <TextBlock x:Name="AccessEmployeeCardNoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeeCardNoBox" AutomationProperties.AutomationId="AccessEmployeeCardNoBox" Width="100" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeePasswordLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeePasswordBox" AutomationProperties.AutomationId="AccessEmployeePasswordBox" Width="80" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeEmpIdLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeeEmpIdBox" AutomationProperties.AutomationId="AccessEmployeeEmpIdBox" Width="80" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeeNameBox" AutomationProperties.AutomationId="AccessEmployeeNameBox" Width="100" Margin="6,0,8,0"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,6,0,0">
+                                <TextBlock x:Name="AccessEmployeeDepartmentLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessEmployeeDepartmentCombo" AutomationProperties.AutomationId="AccessEmployeeDepartmentCombo" Width="120" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeTimeGroupLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessEmployeeTimeGroupCombo" AutomationProperties.AutomationId="AccessEmployeeTimeGroupCombo" Width="120" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeIssueDateLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeeIssueDateBox" AutomationProperties.AutomationId="AccessEmployeeIssueDateBox" Width="90" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeEnableDateLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeeEnableDateBox" AutomationProperties.AutomationId="AccessEmployeeEnableDateBox" Width="90" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeDisableDateLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeeDisableDateBox" AutomationProperties.AutomationId="AccessEmployeeDisableDateBox" Width="90" Margin="6,0,8,0"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,6,0,0">
+                                <TextBlock x:Name="AccessEmployeePhotoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeePhotoBox" AutomationProperties.AutomationId="AccessEmployeePhotoBox" Width="160" Margin="6,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeEsdLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessEmployeeEsdBox" AutomationProperties.AutomationId="AccessEmployeeEsdBox" Width="100" Margin="6,0,8,0"/>
+                                <Button x:Name="AccessEmployeeSaveButton" AutomationProperties.AutomationId="AccessEmployeeSaveButton" Content="" Click="OnAccessEmployeeSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessEmployeeDeleteButton" AutomationProperties.AutomationId="AccessEmployeeDeleteButton" Content="" Click="OnAccessEmployeeDeleteClicked" Padding="10,4" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="AccessEmployeeStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessTimePanel" Visibility="Collapsed">

@@ -299,6 +299,7 @@ public partial class SettingsWindow : Window
         _accessReaderParams = new AccessReaderParamsRepository(store);
         _accessDoorPins = new AccessDoorPinsRepository(store);
         _accessSwitchCards = new AccessSwitchCardRepository(store);
+        _accessEmployees = new AccessEmployeeRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -765,6 +766,37 @@ public partial class SettingsWindow : Window
         AccessSwitchCardDay4Check.Content = Localizer.T("Settings.SwitchCardDay4");
         AccessSwitchCardDay5Check.Content = Localizer.T("Settings.SwitchCardDay5");
         AccessSwitchCardDay6Check.Content = Localizer.T("Settings.SwitchCardDay6");
+        AccessEmployeeHeading.Text = Localizer.T("Settings.EmployeeHeading");
+        AccessEmployeeHint.Text = Localizer.T("Settings.EmployeeHint");
+        AccessDepartmentNameLabel.Text = Localizer.T("Settings.DepartmentName");
+        AccessDepartmentAddButton.Content = Localizer.T("Settings.DepartmentAdd");
+        AccessDepartmentDeleteButton.Content = Localizer.T("Settings.DepartmentDelete");
+        AccessEmployeeCardNoLabel.Text = Localizer.T("Settings.EmployeeCardNo");
+        AccessEmployeePasswordLabel.Text = Localizer.T("Settings.EmployeePassword");
+        AccessEmployeeEmpIdLabel.Text = Localizer.T("Settings.EmployeeEmpId");
+        AccessEmployeeNameLabel.Text = Localizer.T("Settings.EmployeeName");
+        AccessEmployeeDepartmentLabel.Text = Localizer.T("Settings.EmployeeDepartment");
+        AccessEmployeeTimeGroupLabel.Text = Localizer.T("Settings.EmployeeTimeGroup");
+        AccessEmployeeIssueDateLabel.Text = Localizer.T("Settings.EmployeeIssueDate");
+        AccessEmployeeEnableDateLabel.Text = Localizer.T("Settings.EmployeeEnableDate");
+        AccessEmployeeDisableDateLabel.Text = Localizer.T("Settings.EmployeeDisableDate");
+        AccessEmployeePhotoLabel.Text = Localizer.T("Settings.EmployeePhoto");
+        AccessEmployeeEsdLabel.Text = Localizer.T("Settings.EmployeeEsd");
+        AccessEmployeeSaveButton.Content = Localizer.T("Settings.EmployeeSave");
+        AccessEmployeeDeleteButton.Content = Localizer.T("Settings.EmployeeDelete");
+        AccessColDepartmentId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColDepartmentName.Header = Localizer.T("Settings.DepartmentName");
+        AccessColEmployeeId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColEmployeeCardNo.Header = Localizer.T("Settings.EmployeeCardNo");
+        AccessColEmployeeEmpId.Header = Localizer.T("Settings.EmployeeEmpId");
+        AccessColEmployeeName.Header = Localizer.T("Settings.EmployeeName");
+        AccessColEmployeeDepartment.Header = Localizer.T("Settings.EmployeeDepartment");
+        AccessColEmployeeIssue.Header = Localizer.T("Settings.EmployeeIssueDate");
+        AccessColEmployeeEnable.Header = Localizer.T("Settings.EmployeeEnableDate");
+        AccessColEmployeeDisable.Header = Localizer.T("Settings.EmployeeDisableDate");
+        AccessColEmployeeTimeGroup.Header = Localizer.T("Settings.EmployeeTimeGroup");
+        AccessColEmployeePhoto.Header = Localizer.T("Settings.EmployeePhoto");
+        AccessColEmployeeEsd.Header = Localizer.T("Settings.EmployeeEsd");
         foreach (var item in AccessSwitchCardModeCombo.Items)
         {
             if (item is ComboBoxItem { Tag: string tag } comboItem)
@@ -2894,6 +2926,10 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessSwitchCardRow(long Id, string Time, string Mode, string Weekday, string Enabled);
 
+    private sealed record AccessDepartmentRow(long Id, string Name);
+
+    private sealed record AccessEmployeeRow(long Id, string CardNo, string EmpId, string Name, string Department, string IssueDate, string EnableDate, string DisableDate, string TimeGroup, string PhotoPath, string EsdMode);
+
     private sealed record AccessChoice(long Id, string Label);
 
     private sealed record AccessCardRow(long Id, string CardNo, string Name, string ValidFrom, string ValidTo, string Enabled, bool EnabledOn);
@@ -2906,6 +2942,7 @@ public partial class SettingsWindow : Window
     private readonly AccessReaderParamsRepository _accessReaderParams;
     private readonly AccessDoorPinsRepository _accessDoorPins;
     private readonly AccessSwitchCardRepository _accessSwitchCards;
+    private readonly AccessEmployeeRepository _accessEmployees;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -2998,6 +3035,7 @@ public partial class SettingsWindow : Window
     private void ReloadAccessPage()
     {
         ReloadAccessOverview();
+        ReloadAccessEmployees();
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
             .Select(d => new AccessDeviceRow(
@@ -4298,6 +4336,220 @@ public partial class SettingsWindow : Window
         {
             ReloadAccessSwitchCards();
             AccessSwitchCardStatus.Text = Localizer.T("Settings.SwitchCardDeleted");
+        }
+    }
+
+
+    /// <summary>人員基本資料與部門（§242）：載入部門、時間區群組下拉與人員清單（只存與顯示，不下發）。</summary>
+    private void ReloadAccessEmployees()
+    {
+        var departments = _accessEmployees.ListDepartments();
+        AccessDepartmentList.ItemsSource = departments
+            .Select(d => new AccessDepartmentRow(d.Id, d.Name))
+            .ToList();
+
+        AccessEmployeeDepartmentCombo.Items.Clear();
+        AccessEmployeeDepartmentCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.EmployeeNone"), Tag = "0" });
+        foreach (var d in departments)
+        {
+            AccessEmployeeDepartmentCombo.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        AccessEmployeeTimeGroupCombo.Items.Clear();
+        AccessEmployeeTimeGroupCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.EmployeeNone"), Tag = "0" });
+        foreach (var g in _accessTime.ListGroups())
+        {
+            AccessEmployeeTimeGroupCombo.Items.Add(new ComboBoxItem { Content = g.Name, Tag = g.Id.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        var selected = (AccessEmployeeList.SelectedItem as AccessEmployeeRow)?.Id;
+        AccessEmployeeList.ItemsSource = _accessEmployees.List()
+            .Select(e => new AccessEmployeeRow(
+                e.Id,
+                e.CardNo,
+                e.EmpId,
+                e.Name,
+                e.DepartmentName ?? "—",
+                e.IssueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—",
+                e.EnableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—",
+                e.DisableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—",
+                e.TimeGroupName ?? "—",
+                e.PhotoPath ?? "—",
+                e.EsdMode ?? "—"))
+            .ToList();
+
+        if (selected is { } id)
+        {
+            AccessEmployeeList.SelectedItem = (AccessEmployeeList.ItemsSource as IEnumerable<AccessEmployeeRow>)?
+                .FirstOrDefault(r => r.Id == id);
+        }
+
+        AccessEmployeeStatus.Text = Localizer.T("Settings.EmployeeLoaded");
+    }
+
+    private void OnAccessDepartmentAddClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _accessEmployees.AddDepartment(AccessDepartmentNameBox.Text);
+            AccessDepartmentNameBox.Text = string.Empty;
+            ReloadAccessEmployees();
+            AccessDepartmentStatus.Text = Localizer.T("Settings.DepartmentAdded");
+        }
+        catch (ArgumentException ex)
+        {
+            AccessDepartmentStatus.Text = ex.Message;
+        }
+    }
+
+    private void OnAccessDepartmentDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDepartmentList.SelectedItem is not AccessDepartmentRow row)
+        {
+            AccessDepartmentStatus.Text = Localizer.T("Settings.EmployeeNeedSelect");
+            return;
+        }
+
+        if (_accessEmployees.DeleteDepartment(row.Id))
+        {
+            ReloadAccessEmployees();
+            AccessDepartmentStatus.Text = Localizer.T("Settings.DepartmentDeleted");
+        }
+    }
+
+    private void OnAccessEmployeeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessEmployeeList.SelectedItem is not AccessEmployeeRow row)
+        {
+            return;
+        }
+
+        var emp = _accessEmployees.Get(row.Id);
+        if (emp is null)
+        {
+            return;
+        }
+
+        AccessEmployeeCardNoBox.Text = emp.CardNo;
+        AccessEmployeePasswordBox.Text = emp.Password ?? string.Empty;
+        AccessEmployeeEmpIdBox.Text = emp.EmpId;
+        AccessEmployeeNameBox.Text = emp.Name;
+        SelectComboTag(AccessEmployeeDepartmentCombo, (emp.DepartmentId ?? 0).ToString(CultureInfo.InvariantCulture));
+        SelectComboTag(AccessEmployeeTimeGroupCombo, (emp.TimeGroupId ?? 0).ToString(CultureInfo.InvariantCulture));
+        AccessEmployeeIssueDateBox.Text = emp.IssueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+        AccessEmployeeEnableDateBox.Text = emp.EnableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+        AccessEmployeeDisableDateBox.Text = emp.DisableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+        AccessEmployeePhotoBox.Text = emp.PhotoPath ?? string.Empty;
+        AccessEmployeeEsdBox.Text = emp.EsdMode ?? string.Empty;
+    }
+
+    private static bool TryEmployeeDate(string text, out DateOnly? date, out string error)
+    {
+        error = string.Empty;
+        date = null;
+        var value = text.Trim();
+        if (value.Length == 0)
+        {
+            return true;
+        }
+
+        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            date = parsed;
+            return true;
+        }
+
+        error = Localizer.T("Settings.EmployeeBadDate");
+        return false;
+    }
+
+    /// <summary>新增或更新人員（§242）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private void OnAccessEmployeeSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (!TryEmployeeDate(AccessEmployeeIssueDateBox.Text, out var issue, out var issueError))
+        {
+            AccessEmployeeStatus.Text = issueError;
+            return;
+        }
+
+        if (!TryEmployeeDate(AccessEmployeeEnableDateBox.Text, out var enable, out var enableError))
+        {
+            AccessEmployeeStatus.Text = enableError;
+            return;
+        }
+
+        if (!TryEmployeeDate(AccessEmployeeDisableDateBox.Text, out var disable, out var disableError))
+        {
+            AccessEmployeeStatus.Text = disableError;
+            return;
+        }
+
+        var departmentTag = ComboTag(AccessEmployeeDepartmentCombo);
+        var groupTag = ComboTag(AccessEmployeeTimeGroupCombo);
+        long? departmentId = long.TryParse(departmentTag, out var depId) && depId > 0 ? depId : null;
+        long? timeGroupId = long.TryParse(groupTag, out var groupId) && groupId > 0 ? groupId : null;
+        try
+        {
+            if (AccessEmployeeList.SelectedItem is AccessEmployeeRow row)
+            {
+                if (!_accessEmployees.Update(
+                        row.Id,
+                        AccessEmployeeCardNoBox.Text,
+                        AccessEmployeeNameBox.Text,
+                        AccessEmployeePasswordBox.Text,
+                        AccessEmployeeEmpIdBox.Text,
+                        departmentId,
+                        issue,
+                        enable,
+                        disable,
+                        timeGroupId,
+                        AccessEmployeePhotoBox.Text,
+                        AccessEmployeeEsdBox.Text))
+                {
+                    AccessEmployeeStatus.Text = Localizer.T("Settings.EmployeeNeedSelect");
+                    return;
+                }
+
+                ReloadAccessEmployees();
+                AccessEmployeeStatus.Text = Localizer.T("Settings.EmployeeUpdated");
+            }
+            else
+            {
+                _accessEmployees.Add(
+                    AccessEmployeeCardNoBox.Text,
+                    AccessEmployeeNameBox.Text,
+                    AccessEmployeePasswordBox.Text,
+                    AccessEmployeeEmpIdBox.Text,
+                    departmentId,
+                    issue,
+                    enable,
+                    disable,
+                    timeGroupId,
+                    AccessEmployeePhotoBox.Text,
+                    AccessEmployeeEsdBox.Text);
+                ReloadAccessEmployees();
+                AccessEmployeeStatus.Text = Localizer.T("Settings.EmployeeAdded");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            AccessEmployeeStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>刪除選取的人員（§242）。</summary>
+    private void OnAccessEmployeeDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessEmployeeList.SelectedItem is not AccessEmployeeRow row)
+        {
+            AccessEmployeeStatus.Text = Localizer.T("Settings.EmployeeNeedSelect");
+            return;
+        }
+
+        if (_accessEmployees.Delete(row.Id))
+        {
+            ReloadAccessEmployees();
+            AccessEmployeeStatus.Text = Localizer.T("Settings.EmployeeDeleted");
         }
     }
 
