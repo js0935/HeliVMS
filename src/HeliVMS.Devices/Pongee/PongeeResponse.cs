@@ -29,6 +29,35 @@ public enum PongeeResponseKind
 /// <param name="Raw">原始回應文字（不含 CR LF）。</param>
 public sealed record PongeeResponse(PongeeResponseKind Kind, int Address, char StatusChar, string Raw)
 {
+    /// <summary>是否為命令成功（<c>T&lt;06&gt;AA</c>）。</summary>
+    public bool IsSuccess => Kind == PongeeResponseKind.Ack;
+
+    /// <summary>是否為「無資料」（<c>T&lt;04&gt;AA</c>）。</summary>
+    public bool IsNoData => Kind == PongeeResponseKind.NoData;
+
+    /// <summary>是否為無法辨識的狀態字元（不當成成功，也不算確定的失敗代碼）。</summary>
+    public bool IsUnknownStatus => Kind == PongeeResponseKind.Unknown;
+
+    /// <summary>
+    /// 解析一行「線路格式」的回應：允許結尾帶 <c>CR LF</c>（或只有 CR／LF），
+    /// 去掉結尾換行後交給 <see cref="TryParse"/>。空字串／全空白回 <c>null</c>。
+    /// </summary>
+    public static PongeeResponse? TryParseWire(string? wire)
+    {
+        if (wire is null)
+        {
+            return null;
+        }
+
+        var trimmed = wire.TrimEnd('\r', '\n');
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+
+        return TryParse(trimmed);
+    }
+
     /// <summary>
     /// 解析一行回應（已去掉 CR LF）。
     /// 以 <c>T</c> ＋控制字元開頭者視為回應框，其餘非空字串視為刷卡記錄；空字串回 <c>null</c>。

@@ -165,13 +165,7 @@ public sealed class PongeeSerialTransport : IPongeeTransport
     private void OpenRs422Channel(CancellationToken cancellationToken)
     {
         var channel = _settings.Rs422Channel.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
-        var request = new byte[6];
-        request[0] = 0x06;
-        request[1] = (byte)'A';
-        request[2] = (byte)'0';
-        request[3] = (byte)channel[0];
-        request[4] = (byte)channel[1];
-        request[5] = 0x0D;
+        var request = PongeeFrame.Pcp832ChannelOpen((byte)_settings.Rs422Channel);
 
         _port!.DiscardInput();
         if (_settings.IsRs485)
