@@ -138,8 +138,23 @@ public sealed class SegmentRecorderTests : IDisposable
     public async Task ffmpeg參數必須直拷畫面並輸出fMP4()
     {
         var start = new DateTime(2026, 1, 1, 12, 0, 7, DateTimeKind.Utc);
-        var (recorder, factory, first) = BeginFirstSegment(FirstCompletesThenPending, clock: () => start);
-        await first.WaitAsync(TimeSpan.FromSeconds(10));
+        // 這條斷言驗的是「沒有內建檔、沒有覆寫時回退到裸執行檔名 ffmpeg」；
+        // 本機若設了 HELIVMS_FFMPEG（開發機常見）會解析成絕對路徑而誤紅（§217）。
+        // 暫時清掉環境變數再還原，讓測試不依賴機器環境。
+        var previousFfmpeg = Environment.GetEnvironmentVariable(FfmpegLocator.FfmpegVariable);
+        Environment.SetEnvironmentVariable(FfmpegLocator.FfmpegVariable, null);
+        SegmentRecorder recorder;
+        FakeProcessFactory factory;
+        Task<SegmentRecord> first;
+        try
+        {
+            (recorder, factory, first) = BeginFirstSegment(FirstCompletesThenPending, clock: () => start);
+            await first.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(FfmpegLocator.FfmpegVariable, previousFfmpeg);
+        }
 
         var psi = factory.Processes[0].StartInfo;
         var args = psi.ArgumentList;
