@@ -15,7 +15,15 @@ public sealed record AccessDevice(
     int Port,
     int PollMs,
     int TimeoutMs,
-    bool Enabled);
+    bool Enabled,
+    string Transport = AccessDeviceRepository.TransportTcp,
+    string? SerialPort = null,
+    int BaudRate = AccessDeviceRepository.DefaultBaudRate,
+    int DataBits = AccessDeviceRepository.DefaultDataBits,
+    string Parity = AccessDeviceRepository.DefaultParity,
+    int StopBits = AccessDeviceRepository.DefaultStopBits,
+    string InterfaceMode = AccessDeviceRepository.InterfaceRs232,
+    int StationAddress = 0);
 
 /// <summary>
 /// 門禁的門（§83）：<c>Address</c> 是卡機位址（<c>F4=88aa</c>，00–99），
@@ -42,9 +50,42 @@ public sealed record AccessDoor(
     string AntiPassbackMode = "off",
     int RepeatCardSeconds = 0);
 
-/// <summary>門禁控制器倉儲（§83，SqliteStore v58）：Add／Get／List／Update／Delete。</summary>
+/// <summary>門禁控制器倉儲（§83，SqliteStore v58；§239 追加序列埠參數）。</summary>
 public sealed class AccessDeviceRepository
 {
+    /// <summary>傳輸方式：TCP（PC-T100，預設）。</summary>
+    public const string TransportTcp = "tcp";
+
+    /// <summary>傳輸方式：序列埠（COM）。</summary>
+    public const string TransportSerial = "serial";
+
+    /// <summary>介面：RS-232（點對點）。</summary>
+    public const string InterfaceRs232 = "rs232";
+
+    /// <summary>介面：RS-422（經 PCP832-X 開通道）。</summary>
+    public const string InterfaceRs422 = "rs422";
+
+    /// <summary>介面：RS-485（半雙工）。</summary>
+    public const string InterfaceRs485 = "rs485";
+
+    /// <summary>出廠鮑率（SDK §8：<c>F4=9901</c> 為 4800）。</summary>
+    public const int DefaultBaudRate = 4800;
+
+    public const int DefaultDataBits = 8;
+
+    public const string DefaultParity = "N";
+
+    public const int DefaultStopBits = 1;
+
+    /// <summary>允許的鮑率（SDK §8 的 2400／4800／9600／19200，另加常見的 38400／57600／115200）。</summary>
+    public static readonly int[] AllowedBaudRates = [2400, 4800, 9600, 19200, 38400, 57600, 115200];
+
+    /// <summary>允許的介面模式。</summary>
+    public static readonly string[] AllowedInterfaceModes = [InterfaceRs232, InterfaceRs422, InterfaceRs485];
+
+    /// <summary>允許的傳輸方式。</summary>
+    public static readonly string[] AllowedTransports = [TransportTcp, TransportSerial];
+
     private readonly SqliteStore _store;
 
     public AccessDeviceRepository(SqliteStore store) => _store = store;
@@ -56,13 +97,26 @@ public sealed class AccessDeviceRepository
         string protocol = "pongee_tcp",
         int pollMs = 500,
         int timeoutMs = 2000,
-        bool enabled = true)
+        bool enabled = true,
+        string transport = TransportTcp,
+        string? serialPort = null,
+        int baudRate = DefaultBaudRate,
+        int dataBits = DefaultDataBits,
+        string parity = DefaultParity,
+        int stopBits = DefaultStopBits,
+        string interfaceMode = InterfaceRs232,
+        int stationAddress = 0)
     {
-        var normalized = Validate(name, host, port, pollMs, timeoutMs);
+        var normalized = Validate(
+            name, host, port, pollMs, timeoutMs,
+            transport, serialPort, baudRate, dataBits, parity, stopBits, interfaceMode, stationAddress);
         _store.Execute(
             """
-            INSERT INTO access_devices (name, protocol, host, port, poll_ms, timeout_ms, enabled)
-            VALUES ($n, $p, $h, $port, $poll, $timeout, $e);
+            INSERT INTO access_devices (name, protocol, host, port, poll_ms, timeout_ms, enabled,
+                                        transport, serial_port, baud_rate, data_bits, parity, stop_bits,
+                                        interface_mode, station_address)
+            VALUES ($n, $p, $h, $port, $poll, $timeout, $e,
+                    $t, $sp, $baud, $bits, $par, $stop, $iface, $addr);
             """,
             cmd =>
             {
@@ -73,6 +127,7 @@ public sealed class AccessDeviceRepository
                 cmd.Parameters.AddWithValue("$poll", pollMs);
                 cmd.Parameters.AddWithValue("$timeout", timeoutMs);
                 cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+                BindSerial(cmd, normalized);
             });
 
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
@@ -81,7 +136,8 @@ public sealed class AccessDeviceRepository
     public AccessDevice? Get(long id) =>
         _store.Query(
             """
-            SELECT id, name, protocol, host, port, poll_ms, timeout_ms, enabled
+            SELECT id, name, protocol, host, port, poll_ms, timeout_ms, enabled,
+                   transport, serial_port, baud_rate, data_bits, parity, stop_bits, interface_mode, station_address
             FROM access_devices WHERE id = $id;
             """,
             static r => r.Read() ? Read(r) : null,
@@ -90,7 +146,8 @@ public sealed class AccessDeviceRepository
     public IReadOnlyList<AccessDevice> List() =>
         _store.Query(
             """
-            SELECT id, name, protocol, host, port, poll_ms, timeout_ms, enabled
+            SELECT id, name, protocol, host, port, poll_ms, timeout_ms, enabled,
+                   transport, serial_port, baud_rate, data_bits, parity, stop_bits, interface_mode, station_address
             FROM access_devices ORDER BY id;
             """,
             static r =>
@@ -112,14 +169,26 @@ public sealed class AccessDeviceRepository
         string protocol = "pongee_tcp",
         int pollMs = 500,
         int timeoutMs = 2000,
-        bool enabled = true)
+        bool enabled = true,
+        string transport = TransportTcp,
+        string? serialPort = null,
+        int baudRate = DefaultBaudRate,
+        int dataBits = DefaultDataBits,
+        string parity = DefaultParity,
+        int stopBits = DefaultStopBits,
+        string interfaceMode = InterfaceRs232,
+        int stationAddress = 0)
     {
-        var normalized = Validate(name, host, port, pollMs, timeoutMs);
+        var normalized = Validate(
+            name, host, port, pollMs, timeoutMs,
+            transport, serialPort, baudRate, dataBits, parity, stopBits, interfaceMode, stationAddress);
         _store.Execute(
             """
             UPDATE access_devices
             SET name = $n, protocol = $p, host = $h, port = $port,
-                poll_ms = $poll, timeout_ms = $timeout, enabled = $e
+                poll_ms = $poll, timeout_ms = $timeout, enabled = $e,
+                transport = $t, serial_port = $sp, baud_rate = $baud, data_bits = $bits,
+                parity = $par, stop_bits = $stop, interface_mode = $iface, station_address = $addr
             WHERE id = $id;
             """,
             cmd =>
@@ -132,27 +201,31 @@ public sealed class AccessDeviceRepository
                 cmd.Parameters.AddWithValue("$poll", pollMs);
                 cmd.Parameters.AddWithValue("$timeout", timeoutMs);
                 cmd.Parameters.AddWithValue("$e", enabled ? 1 : 0);
+                BindSerial(cmd, normalized);
             });
     }
 
     public void Delete(long id) =>
         _store.Execute("DELETE FROM access_devices WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));
 
-    private static (string Name, string Host) Validate(string name, string host, int port, int pollMs, int timeoutMs)
+    private static NormalizedDevice Validate(
+        string name,
+        string host,
+        int port,
+        int pollMs,
+        int timeoutMs,
+        string transport,
+        string? serialPort,
+        int baudRate,
+        int dataBits,
+        string parity,
+        int stopBits,
+        string interfaceMode,
+        int stationAddress)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new ArgumentException("控制器名稱不能是空白。", nameof(name));
-        }
-
-        if (string.IsNullOrWhiteSpace(host))
-        {
-            throw new ArgumentException("控制器位址不能是空白。", nameof(host));
-        }
-
-        if (port <= 0 || port > 65535)
-        {
-            throw new ArgumentOutOfRangeException(nameof(port), port, "埠號必須在 1–65535 之間。");
         }
 
         if (pollMs <= 0)
@@ -165,13 +238,140 @@ public sealed class AccessDeviceRepository
             throw new ArgumentOutOfRangeException(nameof(timeoutMs), timeoutMs, "逾時必須大於 0。");
         }
 
-        return (
+        var normalizedTransport = (transport ?? string.Empty).Trim().ToLowerInvariant();
+        if (!AllowedTransports.Contains(normalizedTransport, StringComparer.Ordinal))
+        {
+            throw new ArgumentException("傳輸方式必須是 tcp 或 serial。", nameof(transport));
+        }
+
+        var normalizedInterface = (interfaceMode ?? string.Empty).Trim().ToLowerInvariant();
+        if (!AllowedInterfaceModes.Contains(normalizedInterface, StringComparer.Ordinal))
+        {
+            throw new ArgumentException("序列埠介面必須是 rs232／rs422／rs485。", nameof(interfaceMode));
+        }
+
+        if (!AllowedBaudRates.Contains(baudRate))
+        {
+            throw new ArgumentException($"鮑率必須是 {string.Join("／", AllowedBaudRates)} 之一。", nameof(baudRate));
+        }
+
+        if (dataBits is not (7 or 8))
+        {
+            throw new ArgumentException("資料位元必須是 7 或 8。", nameof(dataBits));
+        }
+
+        var normalizedParity = (parity ?? string.Empty).Trim().ToUpperInvariant();
+        if (normalizedParity is not ("N" or "E" or "O"))
+        {
+            throw new ArgumentException("同位檢查必須是 N／E／O。", nameof(parity));
+        }
+
+        if (stopBits is not (1 or 2))
+        {
+            throw new ArgumentException("停止位元必須是 1 或 2。", nameof(stopBits));
+        }
+
+        if (stationAddress is < 0 or > 99)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stationAddress), stationAddress, "站號必須在 0–99 之間。");
+        }
+
+        string? normalizedSerialPort = null;
+        var normalizedHost = (host ?? string.Empty).Trim();
+        if (normalizedTransport == TransportSerial)
+        {
+            var candidate = (serialPort ?? string.Empty).Trim().ToUpperInvariant();
+            if (!IsComPortName(candidate))
+            {
+                throw new ArgumentException("序列埠名稱必須是 COM1–COM256 的格式（例：COM3）。", nameof(serialPort));
+            }
+
+            normalizedSerialPort = candidate;
+            if (normalizedHost.Length == 0)
+            {
+                normalizedHost = candidate;
+            }
+        }
+        else
+        {
+            if (normalizedHost.Length == 0)
+            {
+                throw new ArgumentException("控制器位址不能是空白。", nameof(host));
+            }
+
+            if (port <= 0 || port > 65535)
+            {
+                throw new ArgumentOutOfRangeException(nameof(port), port, "埠號必須在 1–65535 之間。");
+            }
+        }
+
+        return new NormalizedDevice(
             AccessLimits.CheckLength(name, AccessLimits.MaxNameLength, "控制器名稱"),
-            AccessLimits.CheckLength(host, AccessLimits.MaxHostLength, "控制器位址"));
+            AccessLimits.CheckLength(normalizedHost, AccessLimits.MaxHostLength, "控制器位址"),
+            normalizedTransport,
+            normalizedSerialPort,
+            baudRate,
+            dataBits,
+            normalizedParity,
+            stopBits,
+            normalizedInterface,
+            stationAddress);
     }
 
+    /// <summary>COM 埠名：<c>COM</c> ＋ 1–256（Windows 的序列埠命名）。</summary>
+    private static bool IsComPortName(string text)
+    {
+        if (!text.StartsWith("COM", StringComparison.Ordinal) || text.Length <= 3)
+        {
+            return false;
+        }
+
+        return int.TryParse(text[3..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            && number is >= 1 and <= 256;
+    }
+
+    private static void BindSerial(SqliteCommand cmd, NormalizedDevice normalized)
+    {
+        cmd.Parameters.AddWithValue("$t", normalized.Transport);
+        cmd.Parameters.AddWithValue("$sp", (object?)normalized.SerialPort ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$baud", normalized.BaudRate);
+        cmd.Parameters.AddWithValue("$bits", normalized.DataBits);
+        cmd.Parameters.AddWithValue("$par", normalized.Parity);
+        cmd.Parameters.AddWithValue("$stop", normalized.StopBits);
+        cmd.Parameters.AddWithValue("$iface", normalized.InterfaceMode);
+        cmd.Parameters.AddWithValue("$addr", normalized.StationAddress);
+    }
+
+    private sealed record NormalizedDevice(
+        string Name,
+        string Host,
+        string Transport,
+        string? SerialPort,
+        int BaudRate,
+        int DataBits,
+        string Parity,
+        int StopBits,
+        string InterfaceMode,
+        int StationAddress);
+
     private static AccessDevice Read(SqliteDataReader r) =>
-        new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7) != 0);
+        new(
+            r.GetInt64(0),
+            r.GetString(1),
+            r.GetString(2),
+            r.GetString(3),
+            r.GetInt32(4),
+            r.GetInt32(5),
+            r.GetInt32(6),
+            r.GetInt32(7) != 0,
+            r.IsDBNull(8) ? TransportTcp : r.GetString(8),
+            r.IsDBNull(9) ? null : r.GetString(9),
+            r.GetInt32(10),
+            r.GetInt32(11),
+            r.GetString(12),
+            r.GetInt32(13),
+            r.GetString(14),
+            r.GetInt32(15));
 }
 
 /// <summary>門禁的門倉儲（§83，SqliteStore v58）：(device_id,address) 唯一，address 00–99。</summary>

@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 74;
+    private const int CurrentSchemaVersion = 75;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1233,6 +1233,15 @@ public sealed class SqliteStore : IDisposable
         // 一進一出與重複讀卡（§174）：off／single／multi；重複讀卡間隔秒數（0＝關）。
         EnsureColumn("access_doors", "anti_passback_mode", "TEXT NOT NULL DEFAULT 'off'");
         EnsureColumn("access_doors", "repeat_card_seconds", "INTEGER NOT NULL DEFAULT 0");
+        // §239：序列埠支援（RS-232／RS-422／RS-485）。既有資料庫一律補欄，預設仍是 TCP。
+        EnsureColumn("access_devices", "transport", "TEXT NOT NULL DEFAULT 'tcp'");
+        EnsureColumn("access_devices", "serial_port", "TEXT");
+        EnsureColumn("access_devices", "baud_rate", "INTEGER NOT NULL DEFAULT 4800");
+        EnsureColumn("access_devices", "data_bits", "INTEGER NOT NULL DEFAULT 8");
+        EnsureColumn("access_devices", "parity", "TEXT NOT NULL DEFAULT 'N'");
+        EnsureColumn("access_devices", "stop_bits", "INTEGER NOT NULL DEFAULT 1");
+        EnsureColumn("access_devices", "interface_mode", "TEXT NOT NULL DEFAULT 'rs232'");
+        EnsureColumn("access_devices", "station_address", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("patrol_steps", "pan", "REAL");
         EnsureColumn("patrol_steps", "tilt", "REAL");
         EnsureColumn("patrol_steps", "zoom", "REAL");
@@ -1268,15 +1277,23 @@ public sealed class SqliteStore : IDisposable
         Execute(
             """
             CREATE TABLE IF NOT EXISTS access_devices (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                name        TEXT    NOT NULL,
-                protocol    TEXT    NOT NULL DEFAULT 'pongee_tcp',
-                host        TEXT    NOT NULL,
-                port        INTEGER NOT NULL DEFAULT 4001,
-                poll_ms     INTEGER NOT NULL DEFAULT 500,
-                timeout_ms  INTEGER NOT NULL DEFAULT 2000,
-                enabled     INTEGER NOT NULL DEFAULT 1,
-                created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                name           TEXT    NOT NULL,
+                protocol       TEXT    NOT NULL DEFAULT 'pongee_tcp',
+                host           TEXT    NOT NULL,
+                port           INTEGER NOT NULL DEFAULT 4001,
+                poll_ms        INTEGER NOT NULL DEFAULT 500,
+                timeout_ms     INTEGER NOT NULL DEFAULT 2000,
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                created_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                transport      TEXT    NOT NULL DEFAULT 'tcp',
+                serial_port    TEXT,
+                baud_rate      INTEGER NOT NULL DEFAULT 4800,
+                data_bits      INTEGER NOT NULL DEFAULT 8,
+                parity         TEXT    NOT NULL DEFAULT 'N',
+                stop_bits      INTEGER NOT NULL DEFAULT 1,
+                interface_mode TEXT    NOT NULL DEFAULT 'rs232',
+                station_address INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS access_doors (
                 id                INTEGER PRIMARY KEY AUTOINCREMENT,
