@@ -116,6 +116,47 @@ public sealed class DoorEventRepository
         });
     }
 
+    /// <summary>目前最大的事件 id（§187；沒有資料回 0）。即時推播連線時當起點，不重播歷史。</summary>
+    public long MaxId() =>
+        _store.Query("SELECT COALESCE(MAX(id), 0) FROM door_events;", static r => r.Read() ? r.GetInt64(0) : 0);
+
+    /// <summary>
+    /// 取 id 大於 <paramref name="afterId"/> 的事件（§187 即時推播用）：依 id 升序、最多 <paramref name="limit"/> 筆。
+    /// </summary>
+    public IReadOnlyList<DoorEvent> ListAfterId(long afterId, int limit = 100) =>
+        _store.Query(
+            """
+            SELECT id, device_id, door_id, card_id, direction, granted, reason, occurred_at_utc, raw
+            FROM door_events
+            WHERE id > $after
+            ORDER BY id
+            LIMIT $lim;
+            """,
+            static r =>
+            {
+                var rows = new List<DoorEvent>();
+                while (r.Read())
+                {
+                    rows.Add(new DoorEvent(
+                        r.GetInt64(0),
+                        r.GetInt32(1),
+                        r.GetInt32(2),
+                        r.GetString(3),
+                        r.GetString(4),
+                        r.GetInt32(5) != 0,
+                        r.GetString(6),
+                        SqliteStore.FromIso(r.GetString(7)),
+                        r.IsDBNull(8) ? string.Empty : r.GetString(8)));
+                }
+
+                return rows;
+            },
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$after", afterId);
+                cmd.Parameters.AddWithValue("$lim", Math.Clamp(limit, 1, 500));
+            });
+
     /// <summary>
     /// 去重匯入（M92／§14.7 #8 門禁接口）：同設備＋同門＋同卡＋同方向＋同放行結果＋同原因，
     /// 且時間落在 <paramref name="keyWindow"/> 內視為重複（回傳既有 id，不新增）。回 (Id, Inserted)。
