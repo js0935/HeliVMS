@@ -656,6 +656,12 @@
           <label><input type="checkbox" data-day="4" /> <span data-i18n="access.day4">五</span></label>
           <label><input type="checkbox" data-day="5" /> <span data-i18n="access.day5">六</span></label>
           <label><input type="checkbox" data-day="6" /> <span data-i18n="access.day6">日</span></label>
+          <span class="preset-row" role="group" aria-label="Presets" data-i18n-attr="aria-label:days.presets">
+            <button type="button" class="btn-quiet" data-access-preset="31" data-i18n="days.presetWorkdays31">工作日（31）</button>
+            <button type="button" class="btn-quiet" data-access-preset="96" data-i18n="days.presetWeekend96">週末（96）</button>
+            <button type="button" class="btn-quiet" data-access-preset="127" data-i18n="days.presetEveryday127">每天（127）</button>
+            <button type="button" class="btn-quiet" data-access-preset="0" data-i18n="days.presetCustom">自訂</button>
+          </span>
         </div>
         <label class="field"><span data-i18n="access.segmentStart">開始</span>
           <input id="access-segment-start" type="time" aria-label="Start" data-i18n-attr="aria-label:access.segmentStart" required />
@@ -1246,6 +1252,12 @@
               <label><input type="checkbox" id="schedule-day-4" /> <span data-i18n="schedules.day4">四</span></label>
               <label><input type="checkbox" id="schedule-day-5" /> <span data-i18n="schedules.day5">五</span></label>
               <label><input type="checkbox" id="schedule-day-6" /> <span data-i18n="schedules.day6">六</span></label>
+              <span class="preset-row" role="group" aria-label="Presets" data-i18n-attr="aria-label:days.presets">
+                <button type="button" class="btn-quiet" data-schedule-preset="62" data-i18n="days.presetWorkdays62">工作日（62）</button>
+                <button type="button" class="btn-quiet" data-schedule-preset="65" data-i18n="days.presetWeekend65">週末（65）</button>
+                <button type="button" class="btn-quiet" data-schedule-preset="127" data-i18n="days.presetEveryday127">每天（127）</button>
+                <button type="button" class="btn-quiet" data-schedule-preset="0" data-i18n="days.presetCustom">自訂</button>
+              </span>
             </fieldset>
             <label class="field"><span data-i18n="schedules.start">開始（HH:mm）</span>
               <input id="schedule-start" aria-label="Start" data-i18n-attr="aria-label:schedules.start" value="00:00" />

@@ -2363,14 +2363,11 @@ function parseScheduleMinute(text) {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
-/** 星期遮罩 → 文字（§211）：bit0=週日…bit6=週六。 */
-function scheduleDaysText(mask) {
-  const bits = Number(mask ?? 0);
-  const labels = [];
-  for (let i = 0; i < 7; i++) {
-    if (bits & (1 << i)) labels.push(t(`schedules.day${i}`));
+/** 錄影排程的星期遮罩預設鈕（§237）：bit0=週日…bit6=週六；0＝自訂（全部清空）。 */
+function applySchedulePreset(mask) {
+  for (let i = 0; i < 7; i += 1) {
+    $(`schedule-day-${i}`).checked = mask !== 0 && (mask & (1 << i)) !== 0;
   }
-  return labels.length ? labels.join(', ') : t('schedules.daysNone');
 }
 
 /** 錄影排程（§211）：GET /api/recording/schedules；列渲染全走 esc()／tx()。 */
@@ -2388,7 +2385,7 @@ async function refreshSchedules() {
   const rows = await resp.json().catch(() => null);
   if (!Array.isArray(rows)) return;
   $('schedules').querySelector('tbody').innerHTML = rows
-    .map((s) => `<tr><td>${esc(s.id)}</td><td>${esc(s.channelId)}</td><td>${esc(scheduleDaysText(s.daysMask))}</td><td>${esc(`${formatScheduleMinute(s.startMinute)}–${formatScheduleMinute(s.endMinute)}`)}</td><td>${esc(s.enabled ? '✓' : '—')}</td><td><button type="button" data-schedule-del="${esc(s.id)}">${tx('action.delete')}</button></td></tr>`)
+    .map((s) => `<tr><td>${esc(s.id)}</td><td>${esc(s.channelId)}</td><td title="${esc(t('days.maskTip', { mask: s.daysMask }))}">${esc(s.daysText)}</td><td>${esc(`${formatScheduleMinute(s.startMinute)}–${formatScheduleMinute(s.endMinute)}`)}</td><td>${esc(s.enabled ? '✓' : '—')}</td><td><button type="button" data-schedule-del="${esc(s.id)}">${tx('action.delete')}</button></td></tr>`)
     .join('');
   msg.textContent = rows.length
     ? t('schedules.loaded', { count: rows.length })
@@ -3844,6 +3841,10 @@ function wire() {
   });
   $('detection-form').addEventListener('submit', loadDetections);
   $('schedule-form').addEventListener('submit', createSchedule);
+  $('schedule-form').addEventListener('click', (e) => {
+    const preset = e.target.closest('[data-schedule-preset]');
+    if (preset) applySchedulePreset(Number(preset.dataset.schedulePreset));
+  });
   $('schedules-refresh').addEventListener('click', () => {
     fire(refreshSchedules());
   });
@@ -4073,6 +4074,10 @@ function wire() {
     if (del) fire(deleteAccessZone(Number(del.dataset.accessZoneDel)));
   });
   $('access-segment-form').addEventListener('submit', addAccessSegment);
+  $('access-segment-days').addEventListener('click', (e) => {
+    const preset = e.target.closest('[data-access-preset]');
+    if (preset) applyAccessPreset(Number(preset.dataset.accessPreset));
+  });
   $('access-segment-clear').addEventListener('click', () => {
     fire(clearAccessSegments());
   });
@@ -6054,14 +6059,11 @@ function formatAccessMinutes(total) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function accessDayLabels(mask) {
-  const labels = [];
-  for (let i = 0; i < 7; i += 1) {
-    if (mask & (1 << i)) {
-      labels.push(t(`access.day${i}`));
-    }
+/** 門禁時段的星期遮罩預設鈕（§237）：bit0=週一…bit6=週日（ISO；與錄影排程相反）；0＝自訂。 */
+function applyAccessPreset(mask) {
+  for (const box of $('access-segment-days').querySelectorAll('input[data-day]')) {
+    box.checked = mask !== 0 && (mask & (1 << Number(box.dataset.day))) !== 0;
   }
-  return labels.join(' ');
 }
 
 function renderAccessZones() {
@@ -6073,7 +6075,7 @@ function renderAccessZones() {
 
 function renderAccessSegments() {
   $('access-segments').querySelector('tbody').innerHTML = accessSegments
-    .map((seg, index) => `<tr><td>${esc(accessDayLabels(seg.daysMask))}</td><td>${esc(formatAccessMinutes(seg.startMinute))}</td><td>${esc(formatAccessMinutes(seg.endMinute))}</td><td><button type="button" data-access-segment-del="${esc(index)}">${tx('access.delete')}</button></td></tr>`)
+    .map((seg, index) => `<tr><td title="${esc(t('days.maskTip', { mask: seg.daysMask }))}">${esc(seg.daysText)}</td><td>${esc(formatAccessMinutes(seg.startMinute))}</td><td>${esc(formatAccessMinutes(seg.endMinute))}</td><td><button type="button" data-access-segment-del="${esc(index)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
 }
 
