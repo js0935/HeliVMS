@@ -9015,3 +9015,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `app.js` 刪除快照的 URL 拿掉檔名 → vitest `app.snapshotmanage.test.js` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機檔案與 DB／UI 流程。
+
+
+## 274. 樓層權限矩陣（卡號 × 樓層繼電器）（2026-12-28，schema v84）
+
+### 274.1 做了什麼
+
+- **Schema v84**：新表 `access_card_floors`（`id`、`card_no`、`relay_id` CHECK 1–96、`enabled`、`updated_at_utc`，`UNIQUE(card_no, relay_id)`、`idx_access_card_floors_relay`）；`CurrentSchemaVersion` 83 → 84，五處版號斷言同步改 84（`AuditLogRepositoryTests`／`RuleRepositoryTests`／`SmartwallLayoutTests` 的 `SchemaVersion_IsV84`、`AlarmEventChannelNullableTests` 的 `Assert.Equal(84, version)`、`SqliteSchemaMigrationTests.CurrentVersion`）；表也加進 §267 備份白名單（25 張表）。
+- **Storage（`AccessCardFloor.cs`）**：
+  - `AccessCardFloorPolicy`：`NormalizeCardNo`（去空白、驗長度、不可空白）、`ValidateRelayId`（1–96）、`IsAllowed(entries, cardNo, relayId)`（純函式：只認 `Enabled` 且卡號不分大小寫相符）、`AllowedRelays(entries, cardNo)`（啟用中樓層升冪去重）。
+  - `AccessCardFloorRepository`：`List`／`ListByCard`／`Set`（同卡同樓層 upsert，回傳列 id）／`Delete`／`ClearCard`（回傳刪除列數）／`ReplaceForCard`（單一交易內先刪該卡全部列再寫入去重後的樓層，空集合＝清空）。
+- **API**：`GET /api/access/card-floors[?card=]`、`GET /api/access/card-floors/allowed?card=&relayId=`（回 `allowed`／`allowedRelays`，缺 card 400）、`POST /api/access/card-floors`（`{ cardNo, relayId, enabled }`，不合法 400，稽核 `access.card_floor.set`）、`PUT /api/access/card-floors/{cardNo}`（`{ relayIds }` 整卡取代，稽核 `access.card_floor.replace`）、`DELETE /api/access/card-floors/{cardNo}/{relayId}`（找不到 404，稽核 `access.card_floor.delete`）、`DELETE /api/access/card-floors/{cardNo}`（找不到 404，稽核 `access.card_floor.clear`）。
+- **Web**：門禁頁「樓層權限矩陣」——卡號下拉（`#card-floor-card`，來自 `/api/access/cards`）、樓層核取方塊格（`#card-floor-checks`，來自 `/api/access/floor-relays`，切換卡自動載入已勾選）、儲存（PUT 整卡取代）與清除（DELETE 該卡）、矩陣表（每卡一列：卡號、可通行樓層、清除鈕）。
+- **桌面**：設定中心門禁頁「樓層權限矩陣」卡片——`AccessCardFloorCardCombo`（卡號）、`AccessCardFloorRelayList`（樓層多選）、`AccessCardFloorSaveButton`／`ClearButton`／`Status`；`ReloadAccessCardFloors`／`ReloadAccessCardFloorChecks`／`OnAccessCardFloorCardChanged`／`OnAccessCardFloorSaveClicked`／`OnAccessCardFloorClearClicked`，寫同一批稽核。
+- **i18n**：Web 雙語 13 鍵（`cardFloor.*`）；桌面三語 11 鍵（`Settings.CardFloor*`）。
+- **範圍**：只存與顯示，樓層權限下發（`UploadElevator`／`VM` 等）待實機封包確認；判定目前只有純函式與查詢端點。
+
+### 274.2 補的測試（.NET +13、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessCardFloorTests.cs`（新 6 條） | 權限判定純函式只認啟用中的卡與樓層、設定同一卡同一樓層會更新而不重複、整卡取代會刪掉舊樓層並寫入新樓層且去重、刪除單筆與清除整卡、不合法卡號與樓層被擋下、樓層權限會隨備份匯出匯入 | 純函式判定、upsert、整卡取代、驗證、備份涵蓋 |
+| `tests/HeliVMS.Api.Tests/AccessCardFloorApiTests.cs`（新 4 條） | 新增整卡取代查詢與刪除的完整流程、權限判定端點回是否允許與可通行樓層、不合法樓層與空白卡號回 400、樓層權限操作會寫稽核 | §274 API 契約與稽核 |
+| `tests/HeliVMS.App.Tests/AccessCardFloorContractTests.cs`（新 3 條） | 樓層權限控制項與事件齊備、重新載入門禁頁會刷新樓層權限、三語 11 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.cardfloor.test.js`（新 1 檔 2 條） | 卡號下拉與樓層核取方塊接線、雙語 13 鍵齊備 | Web HTML／app.js／i18n |
+
+### 274.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,979 → **1,985**（+6；版號斷言 5 處改 84 後全量 1,985 全過）；`HeliVMS.Api.Tests`：538 → **542**（+4）；`HeliVMS.App.Tests`：1,252 → **1,255**（+3）；其餘專案未動。.NET 總計 7,245 → **7,258**。vitest 53 檔 602 → **54 檔 604**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessCardFloorPolicy.IsAllowed` 拿掉 `e.Enabled` 條件 → Storage `權限判定純函式只認啟用中的卡與樓層` 紅
+  2. `ReplaceForCard` 的舊列刪除改成刪不到任何列 → Storage `整卡取代會刪掉舊樓層並寫入新樓層且去重` 紅
+  3. API 整卡取代稽核 action 改壞 → Api `樓層權限操作會寫稽核` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：樓層權限下發與實機封包未做；本節皆為本機 DB／UI 與查詢。
