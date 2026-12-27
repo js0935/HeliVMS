@@ -8589,3 +8589,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `ApiEndpoints.cs` 的 `body.AccessCommandDispatch` 寫入條件改成不成立 → `AccessCommandConfigApiTests` 2 條紅
 - 建置：`HeliVMS.App`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：實機封包語意、真 COM／RS-422／RS-485、`Win32SerialPort`。
+
+
+## 261. B10 其餘控制器命令封包再核對：可確認的補上、其餘列待實機確認（2026-12-28）
+
+### 261.1 核對來源與結論
+
+- 重讀 `D:\SDK\Pongee\ACCESS_CONTROL.md` §3（ProjPotocol.dll 15 個命令函式）、§3.1（各命令封包組字表）、§8（文件已確認的封包：`<05>DOaa`／`<06>DOaa`／`<06>A01<0D>` 與 `F4=` 功能碼）、§11.1（`frmCtr` 48 方法 ↔ 命令字串）、§13／§17（`frmCtr` → `frmView` 命令分派與 14 個命令分支的 vtable 目標）、§18（回應判定），以及 `tools/proto_frames_asm.txt`（只有 15 個 ProjPotocol 函式的組語）與 `tools/proto_docs.txt`（手冊只給 DO／PCP832 與 `F4=88aa`／`990x`／`3200`／`3300`／`3301`／`3801`／`3803`）。
+- 結論：B10 清單中，**只有 `SetHolidayAll` 的封包格式可由共用處理器推定為 `HM`**（§17：`SetHoliday` 與 `SetHolidayAll` 都呼叫 vtable `+0x760`，而 `SetHoliday` 對到 `Potocol.SetHoliday`＝`Chr$(7)+HM+…+G+CRLF`）；`Setup` 與 `Time` 不是新命令，前者是 `FunctionCode`（`FE`＋`F4=xxxx` 功能碼，§8），後者是 `Clock`（`WS`），§259 已涵蓋。其餘 10 個命令在 SDK 文件與組語中只有「`frmCtr` 方法名 → `frmView` 命令名 → vtable 偏移」，沒有封包欄位組成，無法確認。
+
+### 261.2 已補（可確認者）
+
+- `HeliVMS.Devices.Pongee.PongeeFrame.SetHolidayAll(string? parameter)`：與 `SetHoliday` 同格式（`HM`）的別名建構器；XML 註解寫明「格式由共用處理器確認，但『全部假日』時參數的組法尚未確認、待實機」。
+- `PongeeControllerCommand.SetHolidayAll`：`TryParse` 接受 `setholidayall`／`hmall`（不分大小寫）；`Build` 走 `PongeeFrame.SetHolidayAll(value)`（參數不足／格式錯一樣丟 `ArgumentException` → `Invalid`）；送出沿用 §259 的 `PongeeControllerCommandService`（`access.command_dispatch` 開關與 `access.controller.command` 稽核不變）。
+- UI：Web 門禁頁命令下拉加 `setholidayall`（雙語鍵 `access.commandHolidayAll`）；桌面設定中心命令下拉加 `HM All (holiday all)`（Tag `setholidayall`）。
+- 測試：`PongeeControllerCommandServiceTests` 加名稱解析 2 組、`Build` 對照 `PongeeFrame.SetHolidayAll`、`全部假日命令送出HM封包並回Sent`（假傳輸收到 `\u0007HM103G\r\n`）；App 契約測試的命令 tag 清單加 `setholidayall`；Web vitest 的選項與鍵清單加 `setholidayall`／`access.commandHolidayAll`。
+
+### 261.3 待實機確認清單（SDK 文件中無法確認封包格式）
+
+| B10 命令 | 文件證據（僅到這裡） | 缺少什麼 |
+|---|---|---|
+| `cardtz`（卡片時區） | `ACCESS_CONTROL.md` §11.1：`frmCtr` `0x68bf80`；§13 命令名分派 | 命令字串後的位元組／控制字元／欄位寬度；是否等於 `TimeZone`（`ZM`）或 `FunctionCode` 未確認 |
+| `FreeAccesstz`（上傳不管制時段） | §11.1：`frmCtr` `0x687bc0`；§15.1 提及上傳時區／不管制／alarm timer 的 Lang 查字函式 | 封包格式與是否走 `TimeZone`／`SetHoliday` 家族 |
+| `FreeAccessTZbyReader`（依讀卡機上傳不管制時段） | §11.1：`frmCtr` `0x687cf0` | 同上，另需知道 reader 欄位放哪 |
+| `OpenReader`（讀卡機開門） | §11.1：`frmCtr` `0x687f50`；§17：`frmView` `0x57ba40` → vtable `+0x79c`，分支讀 `DoorNo`／`IPphone` | 是否送 `<06>DOaa` 或別的控制字元；`DoorNo`／`IPphone` 如何進封包 |
+| `DelRecord`（清除記錄） | §11.1：`frmCtr` `0x6875c0` | 封包格式；是否為 `FunctionCode` 的某個 `F4=` 碼 |
+| `Recall`（回召） | §11.1：`frmCtr` `0x689850` | 封包格式與參數 |
+| `ReSetBatch`（重置批次） | §11.1：`frmCtr` `0x68a7a0`；Lang 1642「Reset reader…」 | 封包格式；是否要先斷線／清記錄 |
+| `ReSetRealTime`（重置即時） | §11.1：`frmCtr` `0x68ac70`；Lang 1642 | 同上 |
+| `DelPAM`（清除個人門禁資料） | §11.1：`frmCtr` `0x686110`；§17 只列 `EncodeSelect`／`EncodeAll`／`EncodeTG`（PM 上傳前 `delete from upload_temp`） | `DelPAM` 自己的封包（`PmCommand`／`PmCommandOver` 是否即其下發） |
+| `OpenDoorAll`（全部開門） | §11.1：`frmCtr` `0x68e8e0`；§17：`frmView` `0x57b856` → vtable `+0x78c`（帶一個整數旗標） | 是廣播 `<06>DOaa` 還是逐一門送；旗標語意 |
+
+> 上述命令在 HeliVMS 仍只做資料層／UI（若已有），不在 `PongeeControllerCommands` 開放；等實機封包（或更完整的反組譯）確認後再依 §259／§261 同一套模式加入建構器、命令對照與假傳輸測試。
+
+### 261.4 驗證
+
+- `HeliVMS.Devices.Tests`：484 → **487**（+3；`PongeeControllerCommandServiceTests` 57 → 60）；`HeliVMS.App.Tests` 1,229（契約清單擴充，不增條數）；.NET 總計 7,143 → **7,146**。vitest 維持 46 檔 586（既有 4 條測試擴充清單；全量首跑 2 條既有 i18n 測試因 46 worker 並行逾時偶發紅，重跑綠）。
+- 突變驗證（已還原，還原後全綠）：`PongeeControllerCommands.Build` 的 `SetHolidayAll` 改回固定 `SetHoliday("000")` → `全部假日命令送出HM封包並回Sent` 與 `每個命令都對應到PongeeFrame的建構器` 共 2 條紅。
+- 建置：`HeliVMS.Devices` 0 警告 0 錯誤。
