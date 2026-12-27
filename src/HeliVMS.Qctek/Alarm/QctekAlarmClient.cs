@@ -90,8 +90,12 @@ public sealed class QctekAlarmClient : IAsyncDisposable
             return;
         }
 
-        _cts = new CancellationTokenSource();
-        _loop = Task.Run(() => RunAsync(_cts.Token));
+        // 先把 CTS 收進區域變數再交給背景工作：StopAsync 會把 _cts 設回 null，
+        // 若背景工作在 StopAsync 之後才真正開跑，讀 _cts.Token 就會是 NullReferenceException
+        // （§219 的「啟動後立刻停止」測試抓到的競態）。
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        _loop = Task.Run(() => RunAsync(cts.Token));
     }
 
     /// <summary>
