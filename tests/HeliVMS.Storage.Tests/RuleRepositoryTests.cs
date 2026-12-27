@@ -27,7 +27,7 @@ public class RuleRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void SchemaVersion_IsV76()
+    public void SchemaVersion_IsV77()
     {
         var version = _store.Query(
             "PRAGMA user_version;",
@@ -36,7 +36,7 @@ public class RuleRepositoryTests : IDisposable
                 r.Read();
                 return r.GetInt32(0);
             });
-        Assert.Equal(76, version);
+        Assert.Equal(77, version);
     }
 
     [Fact]
