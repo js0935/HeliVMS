@@ -7152,3 +7152,56 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `OnSourceChange` 例外改往上拋 → 1 條紅
   3. `OffersMedia` 空輸入回 `true` → 1 條紅
   4. 空 payload 清單不擋（改成塞 0）→ 1 條紅
+
+## 225. 覆蓋率第九輪：本機位址、關機看門狗、智慧警報重設與共用資料契約（2026-12-27）
+
+### 225.1 事實
+
+- §224 之後不需硬體且缺口仍大的是 `HeliVMS.Shared`（91.4%，294 行未覆蓋；`Core` 只剩 10 行防禦性分支）。盤點後挑五塊**純邏輯／純記憶體**、完全不碰硬體的：
+  - `LocalHostAddress`（**0%**，24 行）：狀態列要顯示的「從辦公室連進來的位址」；不能是迴圈位址，也不能是 169.254.x.x（DHCP 失敗）。
+  - `ShutdownWatchdog`（76.2%）：關機預算到了要觸發 `onFire`、`onFire` 自己爆掉要留日誌、正常收尾 `Dispose` 後不得再觸發。
+  - `SmartAlertGate.ResetAll`（78.3%）：全部重設後每一條規則都要能重新告警。
+  - `DeviceModels.SegmentQuery`（72.2%）：省略 `Status` 時必須是 `null`＝不限狀態（否則查詢會少掉一半區段）。
+  - `RecordingHostContracts`（**0%**）：桌面與 Headless Agent 共用的 `RecordingStallEvent`／`RecordingStateSnapshot` 欄位契約。
+
+### 225.2 補的測試（+8，`HeliVMS.Shared.Tests` 771 → 779）
+
+**`LocalHostAddressTests.cs`（2 條）**
+- 回傳的位址一定是可用的非迴圈 IPv4（不是 169.254.x.x）或 `null`——結果依機器而異，但這條在任何機器上都成立。
+- 重複呼叫結果一致且不擲例外。
+
+**`ShutdownWatchdogTests.cs`（3 條，用 50ms 預算 ＋ 輪詢等待）**
+- 預算到了會觸發一次（`fired == 1`）並寫下含「強制結束行程」的日誌。
+- `onFire` 丟例外時不往外拋，但日誌記「強制結束失敗」。
+- 正常收尾 `Dispose` 之後預算到了也不再觸發（`HasFired == false`、`fired == 0`）。
+
+**`SharedModelContractTests.cs`（2 條）**
+- `SegmentQuery` 省略狀態時 `Status == null`、值相等語意成立、指定狀態時不相等。
+- `RecordingStallEvent`／`RecordingStateSnapshot` 的所有欄位與值相等語意。
+
+**`SmartAlertGateTests.cs` 追加（1 條）**
+- `ResetAll` 後兩條規則都能再次告警（`FirstCrossing` 皆為 true）。
+
+### 225.3 覆蓋率更新（Shared）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `DeviceModels.cs` | **100.0%**（18/18） | 72.2%（13/18） |
+| `RecordingHostContracts.cs` | **100.0%**（11/11） | 0.0%（0/11） |
+| `SmartAlertGate.cs` | **95.7%**（22/23） | 78.3%（18/23） |
+| `ShutdownWatchdog.cs` | **90.5%**（19/21） | 76.2%（16/21） |
+| `LocalHostAddress.cs` | **79.2%**（19/24） | 0.0%（0/24） |
+| **HeliVMS.Shared**（組件） | **92.6%**（3,163/3,415） | 91.4%（3,121/3,415） |
+| HeliVMS.Shared 分支 | **87.2%**（2,258/2,588） | 86.4%（2,237/2,588） |
+
+剩餘最大缺口：`OrphanProcessCleanup`（13.0%，需真實孤兒行程）、`MapDxfDocument`／`MapDxfParser`／`MapDxfSpline`（DXF 解析器，缺的是特殊圖元分支）、`LocalHostAddress` 的網卡列舉分支（需多網卡環境）。
+
+### 225.4 驗證
+
+- `HeliVMS.Shared.Tests`：771 → **779**（全綠）；.NET 總計 6,576 → **6,584**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（五項皆已還原，還原後 14/14 綠）：
+  1. `LocalHostAddress.Primary` 回傳迴圈位址 → 1 條紅
+  2. 看門狗吞掉失敗日誌 → 1 條紅
+  3. `Dispose` 不處置計時器 → 1 條紅
+  4. `ResetAll` 不清標記 → 1 條紅
+  5. `SegmentQuery.Status` 預設值改成 `"final"` → 1 條紅
