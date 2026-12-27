@@ -1625,86 +1625,24 @@ public sealed record RecordingCapacityDrive(
         // 門禁總覽（§178）：唯讀彙總，viewer 可用。控制器／門線上數來自心跳表；作用中互鎖看
         // access_door_openings（剩餘秒 > 0）；自動開門中與門清單同一套規則（一次預載群組／時段／假日）；
         // 卡片到期讀提醒天數設定；今日放行／拒絕用 AccessStatsRepository 的當日彙總。
-        api.MapGet("/access/overview", static (
-            AccessDeviceRepository devices,
-            AccessDoorRepository doors,
-            AccessHeartbeatRepository heartbeats,
-            AccessInterlockRepository interlock,
-            AccessEmergencyRepository emergency,
-            AccessCardRepository cards,
-            AccessTimeRepository time,
-            AccessStatsRepository stats,
-            SettingsRepository settings) =>
+        // 門禁總覽（§178；§194 起計算抽到 Storage 的 AccessOverviewBuilder，與桌面門禁頁總覽共用同一份規則）。
+        api.MapGet("/access/overview", static (SqliteStore store) =>
         {
             var now = DateTime.UtcNow;
-            var deviceList = devices.List();
-            var doorList = doors.List();
-            var heartbeatList = heartbeats.List();
-            var onlineDevices = heartbeatList
-                .Where(static h => h.Kind == AccessHeartbeatKind.Device && h.Online)
-                .Select(static h => h.TargetId)
-                .ToHashSet();
-            var onlineDoors = heartbeatList
-                .Where(static h => h.Kind == AccessHeartbeatKind.Door && h.Online)
-                .Select(static h => h.TargetId)
-                .ToHashSet();
-
-            var activeInterlocks = interlock.ListGroups().Count(g =>
-                interlock.ListDoorIds(g.Id).Any(id => interlock.GetOpening(id)?.IsOpenAt(now) == true));
-
-            var offset = TimeZoneInfo.Local.GetUtcOffset(now);
-            var groupIds = time.ListGroups().Select(static g => g.Id).ToHashSet();
-            var holidays = time.HolidaySet();
-            var windowsByGroup = new Dictionary<long, IReadOnlyList<AccessTimeWindow>>();
-            IReadOnlyList<AccessTimeWindow> WindowsOf(long groupId)
-            {
-                if (!windowsByGroup.TryGetValue(groupId, out var cached))
-                {
-                    cached = time.ListWindowsForGroup(groupId);
-                    windowsByGroup[groupId] = cached;
-                }
-
-                return cached;
-            }
-
-            var autoOpenActive = doorList.Count(d => d.Enabled
-                && d.AutoOpenGroupId is { } gid
-                && groupIds.Contains(gid)
-                && AccessAutoOpenPolicy.IsActive(WindowsOf(gid), now, offset, holidays));
-
-            var warnDays = AccessCardExpiryPolicy.ReadWarnDays(settings);
-            var cardList = cards.List();
-            var expiring = 0;
-            var expired = 0;
-            foreach (var card in cardList)
-            {
-                switch (AccessCardExpiryPolicy.Evaluate(card, now, warnDays))
-                {
-                    case AccessCardExpiryState.ExpiringSoon:
-                        expiring++;
-                        break;
-                    case AccessCardExpiryState.Expired:
-                        expired++;
-                        break;
-                }
-            }
-
-            var today = now.Date;
-            var statsToday = stats.Query(today, today.AddDays(1), hourly: false, top: 0);
-
+            var overview = AccessOverviewBuilder.Build(store, now);
             return Results.Ok(new AccessOverviewResponse(
-                deviceList.Count,
-                deviceList.Count(d => onlineDevices.Contains(d.Id)),
-                doorList.Count,
-                doorList.Count(d => onlineDoors.Contains(d.Id)),
-                activeInterlocks,
-                emergency.ListActive().Count,
-                autoOpenActive,
-                cardList.Count,
-                expiring,
-                expired,
-                statsToday.Granted,
-                statsToday.Denied,
+                overview.Devices,
+                overview.DevicesOnline,
+                overview.Doors,
+                overview.DoorsOnline,
+                overview.ActiveInterlocks,
+                overview.ActiveEmergencyReleases,
+                overview.AutoOpenActive,
+                overview.Cards,
+                overview.CardsExpiringSoon,
+                overview.CardsExpired,
+                overview.GrantedToday,
+                overview.DeniedToday,
                 SqliteStore.Iso(now)));
         });
 
