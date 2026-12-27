@@ -4065,6 +4065,7 @@ function wire() {
   $('access-alarm-tz-form').addEventListener('submit', addAccessAlarmTimezone);
   $('access-person-door-form').addEventListener('submit', addAccessPersonDoor);
   $('access-block-card-form').addEventListener('submit', addAccessBlockCard);
+  $('access-reader-inquiry-form').addEventListener('submit', queryReaderInquiry);
   $('access-block-card-edit-form').addEventListener('submit', saveAccessBlockCard);
   $('access-block-cards').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-access-block-card-edit]');
@@ -5478,6 +5479,7 @@ function renderAccessDoors() {
     .join('');
   fillAccessDoorSelects();
   if (typeof fillEmployeeSelects === 'function') fillEmployeeSelects();
+  if (typeof fillReaderInquirySelects === 'function') fillReaderInquirySelects();
   fillAccessEventDoorSelect();
 }
 
@@ -6992,6 +6994,73 @@ async function deleteAccessBlockCard(id) {
   if (Number(accessBlockCardId) === Number(id)) accessBlockCardId = null;
   await refreshAccessBlockCards();
   msg.textContent = t('blockCard.deleted');
+}
+
+
+/** 查詢卡機可通行卡（§246）：Pongee frmInquireReader 的唯讀查詢，依控制器＋時間區群組反查 Person×Employee。 */
+function fillReaderInquirySelects() {
+  const device = $('reader-inquiry-device');
+  if (device) {
+    const current = device.value;
+    device.innerHTML = '';
+    const all = document.createElement('option');
+    all.value = '';
+    all.textContent = t('readerInquiry.all');
+    device.appendChild(all);
+    for (const d of accessDevices) {
+      const option = document.createElement('option');
+      option.value = String(d.id);
+      option.textContent = d.name;
+      device.appendChild(option);
+    }
+    device.value = current;
+  }
+  const group = $('reader-inquiry-timegroup');
+  if (group) {
+    const current = group.value;
+    group.innerHTML = '';
+    const all = document.createElement('option');
+    all.value = '';
+    all.textContent = t('readerInquiry.all');
+    group.appendChild(all);
+    for (const g of accessGroups) {
+      const option = document.createElement('option');
+      option.value = String(g.id);
+      option.textContent = g.name;
+      group.appendChild(option);
+    }
+    group.value = current;
+  }
+}
+
+async function queryReaderInquiry(event) {
+  event.preventDefault();
+  const msg = $('reader-inquiry-msg');
+  const params = new URLSearchParams();
+  const deviceId = $('reader-inquiry-device').value;
+  const timeGroupId = $('reader-inquiry-timegroup').value;
+  const cardNo = $('reader-inquiry-card').value.trim();
+  if (deviceId) params.set('deviceId', deviceId);
+  if (timeGroupId) params.set('timeGroupId', timeGroupId);
+  if (cardNo) params.set('cardNo', cardNo);
+  params.set('limit', '200');
+  const resp = await apiRaw(`/api/access/reader-inquiry?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('readerInquiry.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  const rows = Array.isArray(result?.rows) ? result.rows : [];
+  $('reader-inquiry-rows').querySelector('tbody').innerHTML = rows
+    .map((r) => `<tr><td>${esc(r.cardNo)}</td><td>${esc(r.employeeName ?? '—')}</td><td>${esc(r.empId || '—')}</td><td>${esc(r.departmentName ?? '—')}</td><td>${esc(r.mode)}</td><td>${esc(`${r.doorName} (#${r.doorAddress})`)}</td><td>${esc(r.deviceName)}</td></tr>`)
+    .join('');
+  msg.textContent = result?.truncated
+    ? t('readerInquiry.truncated', { count: rows.length })
+    : t('readerInquiry.loaded', { count: rows.length });
 }
 
 async function refreshAccessHolidays() {

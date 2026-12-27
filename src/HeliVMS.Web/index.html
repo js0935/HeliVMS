@@ -919,6 +919,27 @@
         <span id="block-card-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+
+      <h3 data-i18n="readerInquiry.title">查詢卡機可通行卡（Pongee frmInquireReader）</h3>
+      <p class="muted" data-i18n="readerInquiry.hint">依控制器與時間區群組反查目前可通行的人員／卡號（唯讀查詢，不下發）。</p>
+      <form id="access-reader-inquiry-form" class="row-form">
+        <label class="field"><span data-i18n="readerInquiry.device">控制器</span>
+          <select id="reader-inquiry-device" aria-label="控制器" data-i18n-attr="aria-label:readerInquiry.device"></select>
+        </label>
+        <label class="field"><span data-i18n="readerInquiry.timeGroup">時間區群組</span>
+          <select id="reader-inquiry-timegroup" aria-label="時間區群組" data-i18n-attr="aria-label:readerInquiry.timeGroup"></select>
+        </label>
+        <label class="field"><span data-i18n="readerInquiry.cardNo">卡號（前綴）</span>
+          <input id="reader-inquiry-card" aria-label="卡號（前綴）" data-i18n-attr="aria-label:readerInquiry.cardNo" />
+        </label>
+        <button type="submit" data-i18n="readerInquiry.query">查詢</button>
+        <span id="reader-inquiry-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="reader-inquiry-rows">
+        <thead><tr><th scope="col" data-i18n="readerInquiry.cardNo">卡號（前綴）</th><th scope="col" data-i18n="employees.name">姓名</th><th scope="col" data-i18n="employees.empId">人員編號</th><th scope="col" data-i18n="employees.department">部門</th><th scope="col" data-i18n="personDoor.mode">開門模式（Mode 00–99）</th><th scope="col" data-i18n="readerInquiry.door">門</th><th scope="col" data-i18n="readerInquiry.device">控制器</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 
