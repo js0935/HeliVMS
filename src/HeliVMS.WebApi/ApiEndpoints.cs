@@ -287,6 +287,34 @@ public static class ApiEndpoints
         int? LcdShowEmpId = null,
         int? AdvancedTimeSignal = null);
 
+    /// <summary>
+    /// 門密碼（§240）：對應 Pongee <c>DoorKey</c> 的 <c>Pincode1..8</c>（每組 0001–9999、未設定＝null）。
+    /// 目前只存與顯示、不下發（下發等 <c>UploadPin</c>／<c>ClearPin</c> 封包到位）。
+    /// </summary>
+    public sealed record AccessDoorPinsBody(
+        long DoorId,
+        string? Pin1,
+        string? Pin2,
+        string? Pin3,
+        string? Pin4,
+        string? Pin5,
+        string? Pin6,
+        string? Pin7,
+        string? Pin8,
+        int Count,
+        string? UpdatedUtc);
+
+    /// <summary>更新門密碼（§240）：只改有給的欄位（<c>null</c>＝沿用原值）；空字串＝清除該組。</summary>
+    public sealed record AccessDoorPinsPatch(
+        string? Pin1 = null,
+        string? Pin2 = null,
+        string? Pin3 = null,
+        string? Pin4 = null,
+        string? Pin5 = null,
+        string? Pin6 = null,
+        string? Pin7 = null,
+        string? Pin8 = null);
+
     /// <summary>一週時段清單的一格（§159）：星期（0＝週一…6＝週日）、起迄（HH:mm 與分鐘數）、跨午夜與承接前一日標示。</summary>
     public sealed record AccessWeeklyWindowBody(
         int Weekday,
@@ -2137,6 +2165,54 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToReaderParamsBody(id, readerParams.Get(id) ?? next));
         });
 
+        // 門密碼（§240）：只存與顯示，不下發。GET 回整列（沒存過回全部未設定），PATCH 只改有給的欄位，DELETE 全部清除。
+        api.MapGet("/access/doors/{id:long}/pins", static (long id, AccessDoorPinsRepository pins) =>
+        {
+            var current = pins.Get(id);
+            return current is null
+                ? Results.NotFound(new { error = "找不到門" })
+                : Results.Ok(ToDoorPinsBody(id, current));
+        });
+
+        api.MapPatch("/access/doors/{id:long}/pins", static (long id, AccessDoorPinsPatch body, AccessDoorPinsRepository pins, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = pins.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            var next = ApplyDoorPinsPatch(current, body);
+            try
+            {
+                pins.Save(id, next);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.door.pins",
+                AuditCategories.Access,
+                "access_door",
+                id,
+                $"pins={next.Count}");
+            return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? next));
+        });
+
+        api.MapDelete("/access/doors/{id:long}/pins", static (long id, AccessDoorPinsRepository pins, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!pins.Clear(id))
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            audit.Record(ActorOf(context), "access.door.pins.clear", AuditCategories.Access, "access_door", id, "pins=0");
+            return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
+        });
+
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
         // 卡號清單（§165）：附到期狀態（none／expiring／expired）與剩餘天數，提醒天數讀設定鍵。
         api.MapGet("/access/cards", static (AccessCardRepository cards, SettingsRepository settings) =>
@@ -3492,6 +3568,33 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessDoorPinsBody ToDoorPinsBody(long doorId, AccessDoorPins p)
+        => new(
+            doorId,
+            p.Pin1,
+            p.Pin2,
+            p.Pin3,
+            p.Pin4,
+            p.Pin5,
+            p.Pin6,
+            p.Pin7,
+            p.Pin8,
+            p.Count,
+            p.UpdatedUtc is { } updated ? SqliteStore.Iso(updated) : null);
+
+    private static AccessDoorPins ApplyDoorPinsPatch(AccessDoorPins current, AccessDoorPinsPatch body)
+        => current with
+        {
+            Pin1 = body.Pin1 is null ? current.Pin1 : AccessDoorPins.Normalize(body.Pin1),
+            Pin2 = body.Pin2 is null ? current.Pin2 : AccessDoorPins.Normalize(body.Pin2),
+            Pin3 = body.Pin3 is null ? current.Pin3 : AccessDoorPins.Normalize(body.Pin3),
+            Pin4 = body.Pin4 is null ? current.Pin4 : AccessDoorPins.Normalize(body.Pin4),
+            Pin5 = body.Pin5 is null ? current.Pin5 : AccessDoorPins.Normalize(body.Pin5),
+            Pin6 = body.Pin6 is null ? current.Pin6 : AccessDoorPins.Normalize(body.Pin6),
+            Pin7 = body.Pin7 is null ? current.Pin7 : AccessDoorPins.Normalize(body.Pin7),
+            Pin8 = body.Pin8 is null ? current.Pin8 : AccessDoorPins.Normalize(body.Pin8),
+        };
 
     private static AccessReaderParamsBody ToReaderParamsBody(long doorId, AccessReaderParams p)
         => new(
