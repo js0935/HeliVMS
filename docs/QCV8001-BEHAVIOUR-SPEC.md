@@ -5799,3 +5799,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① 取桶改成 `const recent = buckets;`（不再限 24 桶）→ vitest 1 條紅；② `access.chartBarTitle` 的 zh-TW 鍵改名 → vitest 1 條紅（雙語鍵數不符）。
 
 測試計數：vitest 489→**490**（+1）；.NET 維持 **6,431**（本節未改 .NET 程式碼）。
+
+## 187. 即時門禁事件推播（WebSocket，2026-12-27）
+
+### 187.1 事實
+
+- 門禁頁「刷卡記錄」靠 `GET /api/door/events` 手動查詢（重新整理／查詢鈕），新刷卡要自己按才看得到；已有 `/api/alerts/ws` 的 WebSocket 基礎（`createAlertSocket` 自動重連、query `key` 授權）可以沿用。
+- 門禁事件可能來自 Web API 匯入（`POST /api/door/events`）或桌面端的 Pongee 輪詢器（直接寫 DB），兩者在不同行程；行程內廣播抓不到桌面端寫入的事件。
+
+### 187.2 設計
+
+- **Storage（`DoorEventRepository`）**：`MaxId()`（目前最大 id，沒有資料回 0）與 `ListAfterId(afterId, limit = 100)`（`WHERE id > $after ORDER BY id LIMIT $lim`，limit 夾在 1–500）。
+- **API（唯讀，viewer 可用）**：`GET /api/access/events/ws?key=&after=&pollMs=`（WebSocket，query `key` 沿用既有 WebSocket 授權例外）：
+  - 非 WebSocket 請求回 400。
+  - `after` 省略＝從**握手完成前**讀到的 `MaxId()` 之後開始（不重播歷史；起點在 `AcceptWebSocketAsync` 之前決定，避免握手後立刻匯入的那一筆被當歷史漏掉）；`after` 有給則從該 id 之後開始（可續傳）。
+  - `pollMs` 夾在 100–5000（預設 1000）；每輪 `ListAfterId(cursor, 100)` 把新事件逐筆序列化成 camelCase JSON 幀（`AccessEventPushBody`：`id`／`deviceId`／`doorId`／`cardId`／`direction`／`granted`／`reason`／`occurredAtUtc`）；有資料時不等待直接下一輪，沒資料才 `Task.Delay`。
+  - 因為是輪詢 DB，任何來源（API 匯入、桌面輪詢器）寫入的新事件都會被推到。
+- **Web（門禁頁）**：
+  - 刷卡記錄表單加狀態列 `#access-events-live`（`aria-live="polite"`）。
+  - `connectAccessEvents()`（開門禁頁時呼叫；`showTab('access')` 內）：沿用 `createAlertSocket`（自動重連）連 `/api/access/events/ws?key=…`；收到訊息且 `id` 為數字、清單裡沒有同 id → 插到 `accessEvents` 最前面（上限 200 筆）→ 重畫表格 → 訊息列顯示 `access.eventsLiveNew`；連線狀態顯示「即時事件：已連線／未連線」（`access.liveOn`／`access.liveOff`）。`disconnectLive()`（pagehide／登出）一併關掉這條 socket。
+  - Web 雙語 3 鍵（`access.liveOn`／`liveOff`／`eventsLiveNew`）。
+
+### 187.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `MaxId` 起點（空表 0、插入後為最後 id）、`ListAfterId` 只回 id 更大、依 id 升序、`after` 跳過舊事件、`limit` 生效 | `DoorEventStreamTests`（Storage +1） |
+| WebSocket 推播：連上後匯入一筆事件，收到 camelCase JSON 幀且欄位（id、doorId、direction、granted、reason、occurredAtUtc）正確；無 key 連線被拒；帶 query key 的一般 GET 回 400 | `ApiTests.AccessEventsWebSocket_StreamsNewDoorEvent`、`AccessEventsWebSocket_WithoutKey_IsRefused`（Api +2） |
+| Web：`#access-events-live` 狀態列、`connectAccessEvents()` 連 `/api/access/events/ws?key=`、`showTab('access')` 會呼叫、`disconnectLive` 會關、新事件插最前上限 200、狀態文字用 `liveOn`／`liveOff`、3 鍵雙語 | `app.access.test.js`「streams live access events over the websocket」（vitest +1） |
+
+突變驗證（皆已還原）：① `WHERE id > $after` 改 `>=` → Storage 1 條紅；② 查詢起點改成 `cursor + 1000` → Api 1 條紅；③ Web 端點路徑改字 → vitest 1 條紅。
+
+備註：實作過程修正兩點——(a) 起始 cursor 必須在握手前決定（原本握手後才讀 `MaxId`，測試先連線再匯入時會把新事件當歷史漏掉）；(b) 推播幀要用 `JsonSerializerDefaults.Web`（camelCase），否則 Web 端讀不到 `cardId` 等欄位。全量 `HeliVMS.Api.Tests` 首次跑出現 1 條未捕捉名稱的失敗，重跑 438/438 綠（既有偶發）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,729→**1,730**（+1）、`HeliVMS.Api.Tests` 436→**438**（+2）、vitest 490→**491**（+1）；.NET 合計 6,431→**6,434**。
