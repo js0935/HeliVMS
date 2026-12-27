@@ -51,6 +51,8 @@ public sealed class PongeeControllerCommandServiceTests
     [InlineData("ys", PongeeControllerCommand.DateAdjust)]
     [InlineData("setholiday", PongeeControllerCommand.SetHoliday)]
     [InlineData("HM", PongeeControllerCommand.SetHoliday)]
+    [InlineData("setholidayall", PongeeControllerCommand.SetHolidayAll)]
+    [InlineData("HMAll", PongeeControllerCommand.SetHolidayAll)]
     [InlineData("functioncode", PongeeControllerCommand.FunctionCode)]
     [InlineData("fe", PongeeControllerCommand.FunctionCode)]
     [InlineData("setup", PongeeControllerCommand.FunctionCode)]
@@ -95,6 +97,8 @@ public sealed class PongeeControllerCommandServiceTests
         Assert.Equal(PongeeFrame.BroadCast(7), PongeeControllerCommands.Build(PongeeControllerCommand.BroadCast, 7));
         Assert.Equal(PongeeFrame.DateAdjust(7), PongeeControllerCommands.Build(PongeeControllerCommand.DateAdjust, 7));
         Assert.Equal(PongeeFrame.SetHoliday("101"), PongeeControllerCommands.Build(PongeeControllerCommand.SetHoliday, 7, "101"));
+        Assert.Equal(PongeeFrame.SetHolidayAll("101"), PongeeControllerCommands.Build(PongeeControllerCommand.SetHolidayAll, 7, "101"));
+        Assert.Equal(PongeeFrame.SetHoliday("101"), PongeeFrame.SetHolidayAll("101"));
         Assert.Equal(PongeeFrame.FunctionCode(7, "3200"), PongeeControllerCommands.Build(PongeeControllerCommand.FunctionCode, 7, "3200"));
         Assert.Equal(PongeeFrame.DutyCode(7, 3), PongeeControllerCommands.Build(PongeeControllerCommand.DutyCode, 7, "3"));
         Assert.Equal(PongeeFrame.BufferCounter(7, 12), PongeeControllerCommands.Build(PongeeControllerCommand.BufferCounter, 7, "12"));
@@ -139,6 +143,19 @@ public sealed class PongeeControllerCommandServiceTests
     public void 參數不合法會丟ArgumentException(PongeeControllerCommand command, string value)
     {
         Assert.ThrowsAny<ArgumentException>(() => PongeeControllerCommands.Build(command, 7, value));
+    }
+
+    [Fact]
+    public async Task 全部假日命令送出HM封包並回Sent()
+    {
+        var transport = new FakeTransport(_ => "T\u000600");
+        var service = new PongeeControllerCommandService(_ => Device(stationAddress: 5), _ => transport);
+
+        var result = await service.SendAsync(1, PongeeControllerCommand.SetHolidayAll, value: "1x3");
+
+        Assert.True(result.Sent);
+        Assert.Equal("\u0007HM103G\r\n", Ascii(Assert.Single(transport.Requests)));
+        Assert.Equal(PongeeFrame.SetHoliday("1x3"), result.Request);
     }
 
     [Fact]

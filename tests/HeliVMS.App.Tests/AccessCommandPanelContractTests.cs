@@ -42,7 +42,7 @@ public sealed class AccessCommandPanelContractTests
         Assert.Contains("Click=\"OnAccessCommandSendClicked\"", xaml);
         foreach (var tag in new[]
                  {
-                     "clock", "setholiday", "functioncode", "dutycode", "buffercounter", "inquiry",
+                     "clock", "setholiday", "setholidayall", "functioncode", "dutycode", "buffercounter", "inquiry",
                      "timezone", "inquirytimezone", "floor", "pmcommand", "pmcommandover", "broadcast", "dateadjust",
                  })
         {

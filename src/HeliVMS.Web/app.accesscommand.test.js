@@ -23,6 +23,7 @@ describe('controller command panel and dispatch switch (§260)', () => {
     for (const kind of [
       'clock',
       'setholiday',
+      'setholidayall',
       'functioncode',
       'dutycode',
       'buffercounter',
@@ -73,6 +74,7 @@ describe('controller command panel and dispatch switch (§260)', () => {
       'access.commandKind',
       'access.commandClock',
       'access.commandHoliday',
+      'access.commandHolidayAll',
       'access.commandFunction',
       'access.commandDuty',
       'access.commandCounter',
