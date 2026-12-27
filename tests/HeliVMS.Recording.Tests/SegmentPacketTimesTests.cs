@@ -128,4 +128,39 @@ public sealed class SegmentPacketTimesTests
         Assert.True(times.Keyframes[0].TimeSec < 0.5, $"第一個關鍵影格在 {times.Keyframes[0].TimeSec:0.###}s，不是段首。");
         Assert.All(times.Keyframes, row => Assert.Contains(row.TimeSec, times.FrameTimes));
     }
+
+    /// <summary>
+    /// ffprobe 不在（精簡安裝、被防毒擋掉）時要回空結果而不是丟例外：這是回放的最佳化路徑，
+    /// 探測失敗只該讓時間軸退回舊口徑，不該讓回放開不起來（§227）。
+    /// </summary>
+    [Fact]
+    public void ffprobe不存在時回空結果而不是丟例外()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"helivms-spt-{Guid.NewGuid():N}.mp4");
+        File.WriteAllBytes(path, [0, 1, 2, 3]);
+        try
+        {
+            var result = SegmentPacketTimes.Read(path, ffprobePath: "helivms-no-such-ffprobe.exe");
+
+            Assert.Empty(result.FrameTimes);
+            Assert.Empty(result.Keyframes);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>檔案根本不存在時也不必白跑一個 ffprobe。</summary>
+    [Fact]
+    public void 檔案不存在時回空結果()
+    {
+        var result = SegmentPacketTimes.Read(
+            Path.Combine(Path.GetTempPath(), $"helivms-spt-missing-{Guid.NewGuid():N}.mp4"),
+            ffprobePath: "helivms-no-such-ffprobe.exe");
+
+        Assert.Empty(result.FrameTimes);
+        Assert.Empty(result.Keyframes);
+    }
+
 }

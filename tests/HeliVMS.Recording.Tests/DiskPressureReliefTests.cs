@@ -179,6 +179,52 @@ public sealed class DiskPressureReliefTests : IDisposable
         Assert.Empty(_audit.List(new AuditLogQuery { Action = DiskPressureRelief.EvictionAuditAction }));
     }
 
+    /// <summary>
+    /// 汰除過程本身出錯（索引讀不到、磁碟查詢失敗）時要<b>保守回報停新錄</b>，而不是把錯誤往外拋
+    /// 讓排程器整圈掛掉；而且這一輪失敗之後要節流，不能每 30 秒重掃一次（§227）。
+    /// </summary>
+    [Fact]
+    public void 汰除過程出錯時保守回報停新錄並節流()
+    {
+        var now = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+        SeedFinal(now.AddHours(-3), 1000);
+        SeedDrive(baseFree: 30);
+
+        var brokenPath = Path.Combine(Path.GetTempPath(), $"helivms-relief-broken-{Guid.NewGuid():N}.db");
+        var broken = new SqliteStore(brokenPath);
+        broken.Initialize();
+        broken.Dispose();
+
+        var calls = 0;
+        var relief = NewRelief(now, serviceFor: (_, _) =>
+        {
+            calls++;
+            // 已釋放的 store：ApplyPressure 會丟 ObjectDisposedException（屬 InvalidOperationException）。
+            return new RetentionService(new SegmentRepository(broken), _root);
+        });
+
+        try
+        {
+            var first = relief.ShouldStopNewRecording(_store, _root, UsageFor, _audit);
+
+            Assert.True(first, "汰除出錯時要保守停新錄");
+            Assert.Equal(1, calls);
+
+            Advance(TimeSpan.FromMinutes(1));
+            var second = relief.ShouldStopNewRecording(_store, _root, UsageFor, _audit);
+
+            Assert.True(second);
+            Assert.Equal(1, calls);
+        }
+        finally
+        {
+            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+            {
+                try { File.Delete(brokenPath + suffix); } catch (IOException) { }
+            }
+        }
+    }
+
     // ===== 測試替身 =====
 
     private DateTime _nowUtc = DateTime.MinValue;
