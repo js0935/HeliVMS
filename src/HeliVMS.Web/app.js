@@ -187,6 +187,8 @@ function showTab(name) {
     fire(refreshAccessGroups());
     fire(refreshAccessHolidays());
     fire(refreshAccessSwitchCards());
+    fire(refreshAccessDepartments());
+    fire(refreshAccessEmployees());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
@@ -4056,6 +4058,19 @@ function wire() {
   });
   $('access-holiday-form').addEventListener('submit', addAccessHoliday);
   $('access-switch-card-form').addEventListener('submit', addAccessSwitchCard);
+  $('access-department-form').addEventListener('submit', addAccessDepartment);
+  $('access-departments').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-access-department-del]');
+    if (del) fire(deleteAccessDepartment(Number(del.dataset.accessDepartmentDel)));
+  });
+  $('access-employee-form').addEventListener('submit', addAccessEmployee);
+  $('access-employee-edit-form').addEventListener('submit', saveAccessEmployee);
+  $('access-employees').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-employee-edit]');
+    if (edit) selectAccessEmployee(Number(edit.dataset.accessEmployeeEdit));
+    const del = e.target.closest('[data-access-employee-del]');
+    if (del) fire(deleteAccessEmployee(Number(del.dataset.accessEmployeeDel)));
+  });
   $('access-switch-card-edit-form').addEventListener('submit', saveAccessSwitchCard);
   $('access-switch-cards').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-access-switch-card-edit]');
@@ -5434,6 +5449,7 @@ function renderAccessDoors() {
     })
     .join('');
   fillAccessDoorSelects();
+  if (typeof fillEmployeeSelects === 'function') fillEmployeeSelects();
   fillAccessEventDoorSelect();
 }
 
@@ -6332,6 +6348,248 @@ async function deleteAccessSwitchCard(id) {
   if (Number(accessSwitchCardId) === Number(id)) accessSwitchCardId = null;
   await refreshAccessSwitchCards();
   msg.textContent = t('switchCard.deleted');
+}
+
+
+/** 人員基本資料與部門（§242）：Pongee Employee／Department，只存與顯示、不下發。 */
+const EMPLOYEE_TEXT_FIELDS = [
+  ['employee-card-no', 'cardNo'],
+  ['employee-password', 'password'],
+  ['employee-emp-id', 'empId'],
+  ['employee-name', 'name'],
+  ['employee-issue-date', 'issueDate'],
+  ['employee-enable-date', 'enableDate'],
+  ['employee-disable-date', 'disableDate'],
+  ['employee-photo', 'photoPath'],
+  ['employee-esd', 'esdMode'],
+];
+
+const EMPLOYEE_EDIT_TEXT_FIELDS = [
+  ['employee-edit-card-no', 'cardNo'],
+  ['employee-edit-password', 'password'],
+  ['employee-edit-emp-id', 'empId'],
+  ['employee-edit-name', 'name'],
+  ['employee-edit-issue-date', 'issueDate'],
+  ['employee-edit-enable-date', 'enableDate'],
+  ['employee-edit-disable-date', 'disableDate'],
+  ['employee-edit-photo', 'photoPath'],
+  ['employee-edit-esd', 'esdMode'],
+];
+
+let accessDepartments = [];
+let accessEmployees = [];
+let accessEmployeeId = null;
+
+function fillEmployeeSelects() {
+  for (const id of ['employee-department', 'employee-edit-department']) {
+    const select = $(id);
+    if (!select) continue;
+    const current = select.value;
+    select.innerHTML = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = t('employees.none');
+    select.appendChild(none);
+    for (const d of accessDepartments) {
+      const option = document.createElement('option');
+      option.value = String(d.id);
+      option.textContent = d.name;
+      select.appendChild(option);
+    }
+    select.value = current;
+  }
+  for (const id of ['employee-timegroup', 'employee-edit-timegroup']) {
+    const select = $(id);
+    if (!select) continue;
+    const current = select.value;
+    select.innerHTML = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = t('employees.none');
+    select.appendChild(none);
+    for (const g of accessGroups) {
+      const option = document.createElement('option');
+      option.value = String(g.id);
+      option.textContent = g.name;
+      select.appendChild(option);
+    }
+    select.value = current;
+  }
+}
+
+async function refreshAccessDepartments() {
+  const msg = $('access-department-msg');
+  const resp = await apiRaw('/api/access/departments').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('employees.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessDepartments = rows;
+  $('access-departments').querySelector('tbody').innerHTML = rows
+    .map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.name)}</td><td><button type="button" data-access-department-del="${esc(d.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('employees.deptLoaded', { count: rows.length });
+  fillEmployeeSelects();
+}
+
+async function addAccessDepartment(event) {
+  event.preventDefault();
+  const msg = $('access-department-msg');
+  const name = $('access-department-name').value.trim();
+  if (!name) {
+    msg.textContent = t('employees.needDept');
+    return;
+  }
+  const resp = await apiRaw('/api/access/departments', { method: 'POST', body: JSON.stringify({ name }) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('employees.failed', { reason: await failureText(resp) });
+    return;
+  }
+  $('access-department-name').value = '';
+  await refreshAccessDepartments();
+  msg.textContent = t('employees.deptAdded');
+}
+
+async function deleteAccessDepartment(id) {
+  const msg = $('access-department-msg');
+  const resp = await apiRaw(`/api/access/departments/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('employees.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessDepartments();
+  await refreshAccessEmployees();
+  msg.textContent = t('employees.deptDeleted');
+}
+
+function employeeBodyFrom(prefix, textFields) {
+  const body = {};
+  for (const [id, field] of textFields) body[field] = $(id).value.trim();
+  const departmentId = $(`${prefix}department`).value;
+  const timeGroupId = $(`${prefix}timegroup`).value;
+  return {
+    body,
+    departmentId: departmentId ? Number(departmentId) : null,
+    timeGroupId: timeGroupId ? Number(timeGroupId) : null,
+  };
+}
+
+async function refreshAccessEmployees() {
+  const msg = $('employee-msg');
+  const resp = await apiRaw('/api/access/employees').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('employees.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessEmployees = rows;
+  $('access-employees').querySelector('tbody').innerHTML = rows
+    .map((e) => `<tr><td>${esc(e.id)}</td><td>${esc(e.cardNo)}</td><td>${esc(e.empId)}</td><td>${esc(e.name)}</td><td>${esc(e.departmentName ?? '—')}</td><td>${esc(e.issueDate ?? '—')}</td><td>${esc(e.enableDate ?? '—')}</td><td>${esc(e.disableDate ?? '—')}</td><td>${esc(e.timeGroupName ?? '—')}</td><td>${esc(e.photoPath ?? '—')}</td><td>${esc(e.esdMode ?? '—')}</td><td><button type="button" data-access-employee-edit="${esc(e.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-employee-del="${esc(e.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('employees.loaded', { count: rows.length });
+}
+
+function selectAccessEmployee(id) {
+  const emp = accessEmployees.find((e) => Number(e.id) === Number(id));
+  if (!emp) return;
+  accessEmployeeId = Number(emp.id);
+  for (const [fieldId, field] of EMPLOYEE_EDIT_TEXT_FIELDS) {
+    $(fieldId).value = emp[field] ?? '';
+  }
+  $('employee-edit-department').value = emp.departmentId ? String(emp.departmentId) : '';
+  $('employee-edit-timegroup').value = emp.timeGroupId ? String(emp.timeGroupId) : '';
+  $('employee-current').textContent = `#${emp.id}`;
+}
+
+async function addAccessEmployee(event) {
+  event.preventDefault();
+  const msg = $('employee-msg');
+  const { body, departmentId, timeGroupId } = employeeBodyFrom('employee-', EMPLOYEE_TEXT_FIELDS);
+  if (!body.cardNo || !body.name) {
+    msg.textContent = t('employees.needCardName');
+    return;
+  }
+  body.departmentId = departmentId;
+  body.timeGroupId = timeGroupId;
+  const resp = await apiRaw('/api/access/employees', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('employees.failed', { reason: await failureText(resp) });
+    return;
+  }
+  for (const [id] of EMPLOYEE_TEXT_FIELDS) $(id).value = '';
+  await refreshAccessEmployees();
+  msg.textContent = t('employees.added');
+}
+
+async function saveAccessEmployee(event) {
+  event.preventDefault();
+  const msg = $('employee-edit-msg');
+  if (accessEmployeeId === null) {
+    msg.textContent = t('employees.needCardName');
+    return;
+  }
+  const { body, departmentId, timeGroupId } = employeeBodyFrom('employee-edit-', EMPLOYEE_EDIT_TEXT_FIELDS);
+  if (!body.cardNo || !body.name) {
+    msg.textContent = t('employees.needCardName');
+    return;
+  }
+  body.departmentId = departmentId;
+  body.timeGroupId = timeGroupId;
+  body.clearDepartment = departmentId === null;
+  body.clearTimeGroup = timeGroupId === null;
+  const resp = await apiRaw(`/api/access/employees/${encodeURIComponent(accessEmployeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('employees.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessEmployees();
+  msg.textContent = t('employees.updated');
+}
+
+async function deleteAccessEmployee(id) {
+  const msg = $('employee-msg');
+  const resp = await apiRaw(`/api/access/employees/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('employees.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (Number(accessEmployeeId) === Number(id)) accessEmployeeId = null;
+  await refreshAccessEmployees();
+  msg.textContent = t('employees.deleted');
 }
 
 async function refreshAccessHolidays() {

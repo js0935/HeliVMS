@@ -707,6 +707,104 @@
         <span id="switch-card-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+
+      <h3 data-i18n="employees.deptTitle">部門（Pongee Department）</h3>
+      <form id="access-department-form" class="row-form">
+        <label class="field"><span data-i18n="employees.deptName">部門名稱</span>
+          <input id="access-department-name" aria-label="部門名稱" data-i18n-attr="aria-label:employees.deptName" required />
+        </label>
+        <button type="submit" data-i18n="employees.addDept">新增部門</button>
+        <span id="access-department-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-departments">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="employees.deptName">部門名稱</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="employees.title">人員基本資料（Pongee Employee）</h3>
+      <p class="muted" data-i18n="employees.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
+      <form id="access-employee-form" class="row-form">
+        <label class="field"><span data-i18n="employees.cardNo">卡號</span>
+          <input id="employee-card-no" aria-label="卡號" data-i18n-attr="aria-label:employees.cardNo" />
+        </label>
+        <label class="field"><span data-i18n="employees.password">密碼</span>
+          <input id="employee-password" aria-label="密碼" data-i18n-attr="aria-label:employees.password" />
+        </label>
+        <label class="field"><span data-i18n="employees.empId">人員編號</span>
+          <input id="employee-emp-id" aria-label="人員編號" data-i18n-attr="aria-label:employees.empId" />
+        </label>
+        <label class="field"><span data-i18n="employees.name">姓名</span>
+          <input id="employee-name" aria-label="姓名" data-i18n-attr="aria-label:employees.name" />
+        </label>
+        <label class="field"><span data-i18n="employees.department">部門</span>
+          <select id="employee-department" aria-label="部門" data-i18n-attr="aria-label:employees.department"></select>
+        </label>
+        <label class="field"><span data-i18n="employees.issueDate">發卡日期</span>
+          <input id="employee-issue-date" type="date" aria-label="發卡日期" data-i18n-attr="aria-label:employees.issueDate" />
+        </label>
+        <label class="field"><span data-i18n="employees.enableDate">啟用日期</span>
+          <input id="employee-enable-date" type="date" aria-label="啟用日期" data-i18n-attr="aria-label:employees.enableDate" />
+        </label>
+        <label class="field"><span data-i18n="employees.disableDate">失效日期</span>
+          <input id="employee-disable-date" type="date" aria-label="失效日期" data-i18n-attr="aria-label:employees.disableDate" />
+        </label>
+        <label class="field"><span data-i18n="employees.timeGroup">時間區群組</span>
+          <select id="employee-timegroup" aria-label="時間區群組" data-i18n-attr="aria-label:employees.timeGroup"></select>
+        </label>
+        <label class="field"><span data-i18n="employees.photo">相片路徑</span>
+          <input id="employee-photo" aria-label="相片路徑" data-i18n-attr="aria-label:employees.photo" />
+        </label>
+        <label class="field"><span data-i18n="employees.esd">ESD 測試方式</span>
+          <input id="employee-esd" aria-label="ESD 測試方式" data-i18n-attr="aria-label:employees.esd" />
+        </label>
+        <button type="submit" data-i18n="employees.add">新增人員</button>
+        <span id="employee-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-employees">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="employees.cardNo">卡號</th><th scope="col" data-i18n="employees.empId">人員編號</th><th scope="col" data-i18n="employees.name">姓名</th><th scope="col" data-i18n="employees.department">部門</th><th scope="col" data-i18n="employees.issueDate">發卡日期</th><th scope="col" data-i18n="employees.enableDate">啟用日期</th><th scope="col" data-i18n="employees.disableDate">失效日期</th><th scope="col" data-i18n="employees.timeGroup">時間區群組</th><th scope="col" data-i18n="employees.photo">相片路徑</th><th scope="col" data-i18n="employees.esd">ESD 測試方式</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="employees.editTitle">編輯人員基本資料</h3>
+      <form id="access-employee-edit-form" class="row-form">
+        <span id="employee-current" class="muted"></span>
+        <label class="field"><span data-i18n="employees.cardNo">卡號</span>
+          <input id="employee-edit-card-no" aria-label="卡號" data-i18n-attr="aria-label:employees.cardNo" />
+        </label>
+        <label class="field"><span data-i18n="employees.password">密碼</span>
+          <input id="employee-edit-password" aria-label="密碼" data-i18n-attr="aria-label:employees.password" />
+        </label>
+        <label class="field"><span data-i18n="employees.empId">人員編號</span>
+          <input id="employee-edit-emp-id" aria-label="人員編號" data-i18n-attr="aria-label:employees.empId" />
+        </label>
+        <label class="field"><span data-i18n="employees.name">姓名</span>
+          <input id="employee-edit-name" aria-label="姓名" data-i18n-attr="aria-label:employees.name" />
+        </label>
+        <label class="field"><span data-i18n="employees.department">部門</span>
+          <select id="employee-edit-department" aria-label="部門" data-i18n-attr="aria-label:employees.department"></select>
+        </label>
+        <label class="field"><span data-i18n="employees.issueDate">發卡日期</span>
+          <input id="employee-edit-issue-date" type="date" aria-label="發卡日期" data-i18n-attr="aria-label:employees.issueDate" />
+        </label>
+        <label class="field"><span data-i18n="employees.enableDate">啟用日期</span>
+          <input id="employee-edit-enable-date" type="date" aria-label="啟用日期" data-i18n-attr="aria-label:employees.enableDate" />
+        </label>
+        <label class="field"><span data-i18n="employees.disableDate">失效日期</span>
+          <input id="employee-edit-disable-date" type="date" aria-label="失效日期" data-i18n-attr="aria-label:employees.disableDate" />
+        </label>
+        <label class="field"><span data-i18n="employees.timeGroup">時間區群組</span>
+          <select id="employee-edit-timegroup" aria-label="時間區群組" data-i18n-attr="aria-label:employees.timeGroup"></select>
+        </label>
+        <label class="field"><span data-i18n="employees.photo">相片路徑</span>
+          <input id="employee-edit-photo" aria-label="相片路徑" data-i18n-attr="aria-label:employees.photo" />
+        </label>
+        <label class="field"><span data-i18n="employees.esd">ESD 測試方式</span>
+          <input id="employee-edit-esd" aria-label="ESD 測試方式" data-i18n-attr="aria-label:employees.esd" />
+        </label>
+        <button type="submit" data-i18n="employees.save">儲存人員</button>
+        <span id="employee-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 
