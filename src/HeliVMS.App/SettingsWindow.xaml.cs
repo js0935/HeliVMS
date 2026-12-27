@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Text;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -654,6 +655,28 @@ public partial class SettingsWindow : Window
         AccessBatchDisableCardsButton.Content = Localizer.T("Settings.AccessBatchDisable");
         AccessBatchExtendCardsButton.Content = Localizer.T("Settings.AccessBatchExtend");
         AccessBatchDeleteCardsButton.Content = Localizer.T("Settings.AccessBatchDelete");
+        AccessSubAttendanceButton.Content = Localizer.T("Settings.AccessSubAttendance");
+        AccessAttendanceHeading.Text = Localizer.T("Settings.AccessAttendanceHeading");
+        AccessAttendanceFromLabel.Text = Localizer.T("Settings.AccessAttendanceFromLabel");
+        AccessAttendanceToLabel.Text = Localizer.T("Settings.AccessAttendanceToLabel");
+        AccessAttendanceQueryButton.Content = Localizer.T("Settings.AccessAttendanceQuery");
+        AccessAttendanceExportButton.Content = Localizer.T("Settings.AccessAttendanceExport");
+        AccessColAttDate.Header = Localizer.T("Settings.AccessColAttDate");
+        AccessColAttDayCard.Header = Localizer.T("Settings.AccessColCardNo");
+        AccessColAttFirstIn.Header = Localizer.T("Settings.AccessColAttFirstIn");
+        AccessColAttLastOut.Header = Localizer.T("Settings.AccessColAttLastOut");
+        AccessColAttIn.Header = Localizer.T("Settings.AccessColAttIn");
+        AccessColAttOut.Header = Localizer.T("Settings.AccessColAttOut");
+        AccessColAttDenied.Header = Localizer.T("Settings.AccessColAttDenied");
+        AccessColAttSpan.Header = Localizer.T("Settings.AccessColAttSpan");
+        AccessColAttCard.Header = Localizer.T("Settings.AccessColCardNo");
+        AccessColAttCardFirstIn.Header = Localizer.T("Settings.AccessColAttFirstIn");
+        AccessColAttCardLastOut.Header = Localizer.T("Settings.AccessColAttLastOut");
+        AccessColAttCardIn.Header = Localizer.T("Settings.AccessColAttIn");
+        AccessColAttCardOut.Header = Localizer.T("Settings.AccessColAttOut");
+        AccessColAttCardDenied.Header = Localizer.T("Settings.AccessColAttDenied");
+        AccessColAttTotalSpan.Header = Localizer.T("Settings.AccessColAttTotalSpan");
+        AccessColAttDays.Header = Localizer.T("Settings.AccessColAttDays");
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2773,6 +2796,28 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessEventRow(long Id, string Time, string Door, string Card, string Direction, string Granted, string Reason);
 
+    private sealed record AttendanceRange(DateTime FromUtc, DateTime ToUtc, TimeSpan Offset);
+
+    private sealed record AccessAttendanceDayRow(
+        string Date,
+        string Card,
+        string FirstIn,
+        string LastOut,
+        int In,
+        int Out,
+        int Denied,
+        string Span);
+
+    private sealed record AccessAttendanceCardRow(
+        string Card,
+        string FirstIn,
+        string LastOut,
+        int In,
+        int Out,
+        int Denied,
+        string TotalSpan,
+        int Days);
+
     /// <summary>
     /// 門禁頁三個子頁（§87）：控制器／門／測試開門。
     /// 切頁就重讀清單——在別頁改完設定回來看到的必須是現在的狀態。
@@ -2788,6 +2833,7 @@ public partial class SettingsWindow : Window
         AccessLinkPanel.Visibility = page == 6 ? Visibility.Visible : Visibility.Collapsed;
         AccessInterlockPanel.Visibility = page == 7 ? Visibility.Visible : Visibility.Collapsed;
         AccessEventsPanel.Visibility = page == 8 ? Visibility.Visible : Visibility.Collapsed;
+        AccessAttendancePanel.Visibility = page == 9 ? Visibility.Visible : Visibility.Collapsed;
 
         var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
         var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
@@ -2800,6 +2846,7 @@ public partial class SettingsWindow : Window
         AccessSubLinkButton.Background = page == 6 ? active : idle;
         AccessSubInterlockButton.Background = page == 7 ? active : idle;
         AccessSubEventsButton.Background = page == 8 ? active : idle;
+        AccessSubAttendanceButton.Background = page == 9 ? active : idle;
 
         ReloadAccessPage();
     }
@@ -2870,6 +2917,7 @@ public partial class SettingsWindow : Window
         ReloadAccessLinkPage();
         ReloadAccessInterlockPage();
         ReloadAccessEventsPage();
+        ReloadAccessAttendancePage();
     }
 
     private void ReloadAccessLinkPage()
@@ -3069,6 +3117,130 @@ public partial class SettingsWindow : Window
     private void OnAccessQueryEventsClicked(object sender, RoutedEventArgs e)
     {
         ReloadAccessEventsPage();
+    }
+
+    /// <summary>
+    /// 進出報表（§192，對齊 §179／§180）：查詢區間以本地日期解析（起日 00:00 含、迄日隔日 00:00 不含；
+    /// 留空＝最近 7 天），上限 <see cref="AccessAttendancePolicy.MaxRangeDays"/> 天；失敗回 null 並寫狀態列。
+    /// </summary>
+    private AttendanceRange? TryResolveAttendanceRange()
+    {
+        var today = DateTime.Now.Date;
+        DateTime fromDate;
+        DateTime toDate;
+        try
+        {
+            fromDate = string.IsNullOrWhiteSpace(AccessAttendanceFromBox.Text)
+                ? today.AddDays(-6)
+                : DateTime.ParseExact(AccessAttendanceFromBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            toDate = string.IsNullOrWhiteSpace(AccessAttendanceToBox.Text)
+                ? today
+                : DateTime.ParseExact(AccessAttendanceToBox.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        catch (FormatException)
+        {
+            AccessAttendanceStatusText.Text = Localizer.T("Settings.AccessAttendanceRangeInvalid");
+            return null;
+        }
+
+        var fromUtc = DateTime.SpecifyKind(fromDate, DateTimeKind.Local).ToUniversalTime();
+        var toUtc = DateTime.SpecifyKind(toDate.AddDays(1), DateTimeKind.Local).ToUniversalTime();
+        if (fromUtc >= toUtc || (toUtc - fromUtc).TotalDays > AccessAttendancePolicy.MaxRangeDays)
+        {
+            AccessAttendanceStatusText.Text = Localizer.T("Settings.AccessAttendanceRangeInvalid");
+            return null;
+        }
+
+        return new AttendanceRange(fromUtc, toUtc, TimeZoneInfo.Local.GetUtcOffset(DateTime.Now));
+    }
+
+    private static string FormatAttendanceTime(DateTime? utc) =>
+        utc is { } value
+            ? value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : "—";
+
+    private void ReloadAccessAttendancePage()
+    {
+        if (TryResolveAttendanceRange() is not { } range)
+        {
+            return;
+        }
+
+        try
+        {
+            var rows = _accessEvents.Query(new DoorEventQuery(FromUtc: range.FromUtc, ToUtc: range.ToUtc, Limit: 50_000));
+            var days = AccessAttendancePolicy.Build(rows, range.Offset);
+            var cards = AccessAttendancePolicy.BuildCardSummary(days);
+            AccessAttendanceDayList.ItemsSource = days
+                .Select(d => new AccessAttendanceDayRow(
+                    d.Date,
+                    d.CardId,
+                    FormatAttendanceTime(d.FirstInUtc),
+                    FormatAttendanceTime(d.LastOutUtc),
+                    d.InCount,
+                    d.OutCount,
+                    d.DeniedCount,
+                    d.SpanMinutes?.ToString(CultureInfo.InvariantCulture) ?? "—"))
+                .ToList();
+            AccessAttendanceCardList.ItemsSource = cards
+                .Select(c => new AccessAttendanceCardRow(
+                    c.CardId,
+                    FormatAttendanceTime(c.FirstInUtc),
+                    FormatAttendanceTime(c.LastOutUtc),
+                    c.InCount,
+                    c.OutCount,
+                    c.DeniedCount,
+                    c.TotalSpanMinutes?.ToString(CultureInfo.InvariantCulture) ?? "—",
+                    c.Days))
+                .ToList();
+            AccessAttendanceStatusText.Text = days.Count > 0
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessAttendanceLoaded"), days.Count, cards.Count)
+                : Localizer.T("Settings.AccessAttendanceEmpty");
+        }
+        catch (Exception ex)
+        {
+            AccessAttendanceStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessAttendanceFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessQueryAttendanceClicked(object sender, RoutedEventArgs e)
+    {
+        ReloadAccessAttendancePage();
+    }
+
+    /// <summary>匯出進出報表 CSV（§192）：與 Web §180 同一份 <see cref="AccessAttendanceCsv"/>（日明細＋依卡彙總兩段，UTF-8 BOM）。</summary>
+    private void OnAccessExportAttendanceClicked(object sender, RoutedEventArgs e)
+    {
+        if (TryResolveAttendanceRange() is not { } range)
+        {
+            return;
+        }
+
+        try
+        {
+            var rows = _accessEvents.Query(new DoorEventQuery(FromUtc: range.FromUtc, ToUtc: range.ToUtc, Limit: 50_000));
+            var days = AccessAttendancePolicy.Build(rows, range.Offset);
+            var cards = AccessAttendancePolicy.BuildCardSummary(days);
+            if (days.Count == 0)
+            {
+                AccessAttendanceStatusText.Text = Localizer.T("Settings.AccessAttendanceEmpty");
+                return;
+            }
+
+            var dir = Path.Combine(_dataRoot, "attendance");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"attendance-{DateTime.UtcNow:yyyyMMddHHmmss}.csv");
+            File.WriteAllText(path, AccessAttendanceCsv.Render(days, cards, "all"), new UTF8Encoding(true));
+            AccessAttendanceStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessAttendanceExported"),
+                days.Count,
+                path);
+        }
+        catch (Exception ex)
+        {
+            AccessAttendanceStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessAttendanceFailed"), ex.Message);
+        }
     }
 
     private void OnAccessAddInterlockClicked(object sender, RoutedEventArgs e)

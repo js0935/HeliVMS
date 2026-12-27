@@ -2211,6 +2211,9 @@
                     <Button x:Name="AccessSubEventsButton" AutomationProperties.AutomationId="AccessSubEventsButton"
                             Content="" Tag="8" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
                             Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubAttendanceButton" AutomationProperties.AutomationId="AccessSubAttendanceButton"
+                            Content="" Tag="9" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessDevicePanel">
@@ -2638,6 +2641,58 @@
                             </ListView>
                             <TextBlock x:Name="AccessEventsStatusText" AutomationProperties.AutomationId="AccessEventsStatusText" Text=""
                                        Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessAttendancePanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessAttendanceHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <WrapPanel Margin="0,0,0,10">
+                                <TextBlock x:Name="AccessAttendanceFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAttendanceFromBox" AutomationProperties.AutomationId="AccessAttendanceFromBox" Width="110" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessAttendanceToLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAttendanceToBox" AutomationProperties.AutomationId="AccessAttendanceToBox" Width="110" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessAttendanceQueryButton" AutomationProperties.AutomationId="AccessAttendanceQueryButton"
+                                        Content="" Click="OnAccessQueryAttendanceClicked" Width="110" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessAttendanceExportButton" AutomationProperties.AutomationId="AccessAttendanceExportButton"
+                                        Content="" Click="OnAccessExportAttendanceClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                                        Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessAttendanceStatusText" AutomationProperties.AutomationId="AccessAttendanceStatusText" Text=""
+                                       Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <ListView x:Name="AccessAttendanceDayList" AutomationProperties.AutomationId="AccessAttendanceDayList"
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColAttDate" Header="" Width="90" DisplayMemberBinding="{Binding Date}"/>
+                                        <GridViewColumn x:Name="AccessColAttDayCard" Header="" Width="120" DisplayMemberBinding="{Binding Card}"/>
+                                        <GridViewColumn x:Name="AccessColAttFirstIn" Header="" Width="120" DisplayMemberBinding="{Binding FirstIn}"/>
+                                        <GridViewColumn x:Name="AccessColAttLastOut" Header="" Width="120" DisplayMemberBinding="{Binding LastOut}"/>
+                                        <GridViewColumn x:Name="AccessColAttIn" Header="" Width="50" DisplayMemberBinding="{Binding In}"/>
+                                        <GridViewColumn x:Name="AccessColAttOut" Header="" Width="50" DisplayMemberBinding="{Binding Out}"/>
+                                        <GridViewColumn x:Name="AccessColAttDenied" Header="" Width="50" DisplayMemberBinding="{Binding Denied}"/>
+                                        <GridViewColumn x:Name="AccessColAttSpan" Header="" Width="80" DisplayMemberBinding="{Binding Span}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <ListView x:Name="AccessAttendanceCardList" AutomationProperties.AutomationId="AccessAttendanceCardList"
+                                      SelectionMode="Single" Height="140" Margin="0,10,0,0" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessColAttCard" Header="" Width="120" DisplayMemberBinding="{Binding Card}"/>
+                                        <GridViewColumn x:Name="AccessColAttCardFirstIn" Header="" Width="120" DisplayMemberBinding="{Binding FirstIn}"/>
+                                        <GridViewColumn x:Name="AccessColAttCardLastOut" Header="" Width="120" DisplayMemberBinding="{Binding LastOut}"/>
+                                        <GridViewColumn x:Name="AccessColAttCardIn" Header="" Width="50" DisplayMemberBinding="{Binding In}"/>
+                                        <GridViewColumn x:Name="AccessColAttCardOut" Header="" Width="50" DisplayMemberBinding="{Binding Out}"/>
+                                        <GridViewColumn x:Name="AccessColAttCardDenied" Header="" Width="50" DisplayMemberBinding="{Binding Denied}"/>
+                                        <GridViewColumn x:Name="AccessColAttTotalSpan" Header="" Width="90" DisplayMemberBinding="{Binding TotalSpan}"/>
+                                        <GridViewColumn x:Name="AccessColAttDays" Header="" Width="50" DisplayMemberBinding="{Binding Days}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
                         </StackPanel>
                     </Border>
                 </StackPanel>
