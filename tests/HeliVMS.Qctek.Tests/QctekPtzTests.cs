@@ -327,6 +327,86 @@ public class QctekPtzTests
         Assert.Empty(device.Executed);
     }
 
+    /// <summary>
+    /// 沒有 PTZ 控制器的部署：交棒後（或直接進 PTZ 迴圈）要記一行日誌並關閉連線，
+    /// 不能兩邊互等或吞掉連線（§236）。
+    /// </summary>
+    [Fact]
+    public void 沒有PTZ控制器時PTZ迴圈直接結束並記日誌()
+    {
+        var log = new List<string>();
+        var stream = new MemoryStream(Encoding.ASCII.GetBytes("PTZ_Up \0"));
+
+        QctekPtzSession.RunSync(new NemoConnection(stream, [], "test", line => log.Add(line)), new PtzContext(null), 0);
+
+        Assert.Contains(log, l => l.Contains("沒有 PTZ 控制器"));
+    }
+
+    /// <summary>客戶端送 PTZ_DisConnect 時要結束迴圈並記日誌（而不是把它當成動作送進裝置）。</summary>
+    [Fact]
+    public void 客戶端送斷線命令時PTZ迴圈結束並記日誌()
+    {
+        var device = new FakePtzDevice();
+        var log = new List<string>();
+        var stream = new MemoryStream(Encoding.ASCII.GetBytes("PTZ_DisConnect\0"));
+
+        QctekPtzSession.RunSync(
+            new NemoConnection(stream, [], "test", line => log.Add(line)),
+            new PtzContext(new QctekPtzController(device)),
+            0);
+
+        Assert.Contains(log, l => l.Contains("PTZ：客戶端結束"));
+        Assert.Empty(device.Executed);
+    }
+
+    /// <summary>
+    /// 連線讀取時出錯（對端重設、socket 被關）：要記下例外並結束這條連線，
+    /// 不能讓例外往上冒把伺服器本體弄掛（§236）。
+    /// </summary>
+    [Fact]
+    public void 讀取時出錯會記下例外並結束連線()
+    {
+        var device = new FakePtzDevice();
+        var log = new List<string>();
+        using var stream = new ThrowingReadStream();
+
+        QctekPtzSession.RunSync(
+            new NemoConnection(stream, [], "test", line => log.Add(line)),
+            new PtzContext(new QctekPtzController(device)),
+            0);
+
+        Assert.Contains(log, l => l.Contains("PTZ 連線結束"));
+    }
+
+    private sealed class ThrowingReadStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => 0;
+
+        public override long Position
+        {
+            get => 0;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("對端重設");
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     private sealed class FakePtzDevice : IQctekPtzDevice
     {
         public bool Supported { get; init; } = true;
