@@ -115,4 +115,33 @@ public class WhepPayloadTypeTests
 
         Assert.Equal(102, WhepPayloadType.FromAnswerSdp(answer));
     }
+
+    /// <summary>
+    /// <see cref="WhepPayloadType.OffersMedia"/> 的空輸入要回 false：空 SDP 或空媒體型別
+    /// 不該被當成「有 offer」，否則 answer 會多出對端沒要的 m-line，瀏覽器直接拒收整份 answer。
+    /// </summary>
+    [Fact]
+    public void OffersMedia_空白或空輸入回false()
+    {
+        Assert.False(WhepPayloadType.OffersMedia(null, "audio"));
+        Assert.False(WhepPayloadType.OffersMedia("", "audio"));
+        Assert.False(WhepPayloadType.OffersMedia("   ", "audio"));
+        Assert.False(WhepPayloadType.OffersMedia(RealChromeAnswer, ""));
+        Assert.False(WhepPayloadType.OffersMedia(RealChromeAnswer, "audio"));
+        Assert.True(WhepPayloadType.OffersMedia(RealChromeAnswer, "video"));
+    }
+
+    /// <summary>m-line 上沒有任何合法 payload type（0 或 ≥128）時回 null，而不是挑一個不存在的編號。</summary>
+    [Fact]
+    public void 沒有合法payloadType的mline回空值()
+    {
+        const string answer = """
+            v=0
+            m=video 9 UDP/TLS/RTP/SAVP 0 200
+            a=rtpmap:0 H264/90000
+            """;
+
+        Assert.Null(WhepPayloadType.FromAnswerSdp(answer));
+    }
+
 }
