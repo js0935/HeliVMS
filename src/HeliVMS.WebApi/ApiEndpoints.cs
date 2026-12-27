@@ -305,6 +305,30 @@ public static class ApiEndpoints
         string? UpdatedUtc);
 
     /// <summary>
+    /// 區段卡號（§245）：Pongee block mode（起卡號／迄卡號／啟用），對應 <c>BlockID</c>／<c>SetBlockCardNo</c>。
+    /// <see cref="CardCount"/> 是兩端皆十進位數字時的區段卡數（否則 null）。目前只存與顯示、不下發。
+    /// </summary>
+    public sealed record AccessBlockCardBody(
+        long Id,
+        string StartCard,
+        string EndCard,
+        bool Enabled,
+        int? CardCount,
+        string? UpdatedAtUtc);
+
+    /// <summary>新增區段卡號（§245，加卡）。</summary>
+    public sealed record AccessBlockCardRequest(
+        string StartCard,
+        string EndCard,
+        bool Enabled = true);
+
+    /// <summary>更新區段卡號（§245）；未給（<c>null</c>）的欄位沿用原值。</summary>
+    public sealed record AccessBlockCardUpdateRequest(
+        string? StartCard = null,
+        string? EndCard = null,
+        bool? Enabled = null);
+
+    /// <summary>
     /// 個人門禁對應（§244）：對應 Pongee <c>Person</c>（<c>ID</c> 卡號／<c>DoorNo</c> 門區／<c>Mode</c> 開門模式）。
     /// 目前只存與顯示、不下發（<c>DelPAM</c>／<c>Encode*</c> 等實機封包待硬體）。
     /// </summary>
@@ -2350,6 +2374,70 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 區段卡號（§245）：只存與顯示，不下發。BlockID／SetBlockCardNo 的資料層 CRUD。
+        api.MapGet("/access/block-cards", static (AccessBlockCardRepository blocks) =>
+            Results.Ok(blocks.List().Select(ToBlockCardBody)));
+
+        api.MapPost("/access/block-cards", static (AccessBlockCardRequest body, AccessBlockCardRepository blocks, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = blocks.Add(body.StartCard, body.EndCard, body.Enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.block_card.create",
+                    AuditCategories.Access,
+                    "access_block_card",
+                    id,
+                    $"{body.StartCard}-{body.EndCard} enabled={body.Enabled}");
+                return Results.Created($"/api/access/block-cards/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/block-cards/{id:long}", static (long id, AccessBlockCardUpdateRequest body, AccessBlockCardRepository blocks, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = blocks.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到區段卡號" });
+            }
+
+            var start = body.StartCard ?? current.StartCard;
+            var end = body.EndCard ?? current.EndCard;
+            var enabled = body.Enabled ?? current.Enabled;
+            try
+            {
+                blocks.Update(id, start, end, enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.block_card.update",
+                    AuditCategories.Access,
+                    "access_block_card",
+                    id,
+                    $"{start}-{end} enabled={enabled}");
+                return Results.Ok(ToBlockCardBody(blocks.Get(id) ?? current));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/block-cards/{id:long}", static (long id, AccessBlockCardRepository blocks, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!blocks.Delete(id))
+            {
+                return Results.NotFound(new { error = "找不到區段卡號" });
+            }
+
+            audit.Record(ActorOf(context), "access.block_card.delete", AuditCategories.Access, "access_block_card", id);
+            return Results.Ok();
+        });
+
         // 個人門禁對應（§244）：只存與顯示，不下發。Person 的 CRUD＋全部清除（DelPAM 的資料層動作）。
         api.MapGet("/access/person-doors", static (AccessPersonDoorRepository links) =>
             Results.Ok(links.List().Select(ToPersonDoorBody)));
@@ -4063,6 +4151,15 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessBlockCardBody ToBlockCardBody(AccessBlockCard b)
+        => new(
+            b.Id,
+            b.StartCard,
+            b.EndCard,
+            b.Enabled,
+            AccessBlockCardRules.CardCount(b.StartCard, b.EndCard),
+            b.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
 
     private static AccessPersonDoorBody ToPersonDoorBody(AccessPersonDoor p)
         => new(
