@@ -7513,3 +7513,44 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. 全 NUL 回 Incomplete → 1 條紅
   3. 長度上限邊界改成 `>=` → 1 條紅
   4. `ParseTail` 不擋不可列印位元組 → 1 條紅
+
+## 234. 覆蓋率第十八輪：PTZ 控制器邊界與向量表（QctekPtz）（2026-12-27）
+
+### 234.1 事實
+
+- `HeliVMS.Recording` 剩餘缺口都要真實 ffmpeg；不需硬體且仍低的是 `HeliVMS.Qctek`（88.7%）。其中 `QctekPtz.cs`（86.1%，可注入 `IQctekPtzDevice` 替身）缺口集中在三種「面板按得下去但攝影機沒反應」的分支：
+  - 動詞表漏項（`PTZ_Down`、`PTZ_UPPERRIGHT`、`PTZ_LOWERLEFT`、`PTZ_ZoomOut`、`PTZ_FocusIn`、`PTZ_FocusOut`）會被當成未知命令——不回任何位元組，客戶端繼續送下一條。
+  - 預設點數量探測失敗（攝影機離線）若往上拋，`PTZ_Connect` 會變成連線中斷。
+  - 裝置端執行失敗若往上拋，整條 PTZ 迴圈會被收掉。
+  - 另外 `Snapshot` 與四個對角線向量也還沒被走到。
+
+### 234.2 補的測試（+10，`HeliVMS.Qctek.Tests` 489 → 499）
+
+**`QctekPtzControllerEdgeTests.cs`（新檔）**
+| 測試 | 保證 |
+|---|---|
+| 剩餘的方向與對焦動詞都解析成對應動作（`[Theory]` 6 條） | Down／UpperRight／LowerLeft／ZoomOut／FocusIn／FocusOut 都不是 Unknown |
+| 四個對角線各有對應的正負號向量 | UpperLeft `(-d, d)`、UpperRight `(d, d)`、LowerLeft `(-d, -d)`、LowerRight `(d, -d)` |
+| 預設點數量探測失敗時回零而不是讓連線失敗 | `GetPresetCount` 拋例外 → `Connect` 仍回狀態且 `PresetCount == 0` |
+| 狀態快照帶出目前速度與自動巡航狀態 | `SetSpeed 3` + `AutoPan` 成功 → `Snapshot(0)` 的 `Speed == 3`、`AutoPan == true` |
+| 裝置執行動作丟例外時不會往外拋且不記成成功 | `Execute` 拋例外 → `Apply` 不拋、`AutoPan` 維持 false、其他命令仍被送出 |
+
+### 234.3 覆蓋率更新（QCTek）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `QctekPtz.cs` | **99.3%**（136/137） | 86.1%（118/137） |
+| **HeliVMS.Qctek**（組件，單次 run） | **89.3%**（3,204/3,589） | 88.7%（3,185/3,589） |
+| HeliVMS.Qctek 分支 | **83.6%**（1,873/2,241） | 82.9%（1,858/2,241） |
+
+`QctekPtz.cs` 只剩 1 行（`PTZ_Connect`/`PTZ_DisConnect`/`Unknown` 在 `Apply` 裡直接 return 的其中一條路徑）。
+
+### 234.4 驗證
+
+- `HeliVMS.Qctek.Tests`：489 → **499**（全綠）；.NET 總計 6,620 → **6,630**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（五項皆已還原，還原後 10/10 綠）：
+  1. `PTZ_Down` 從動詞表移除（改 Unknown）→ 1 條紅（Theory 的那一格）
+  2. 預設點數量例外改往上拋 → 1 條紅
+  3. 執行動作例外改往上拋 → 1 條紅
+  4. `Snapshot` 速度寫死 1 → 1 條紅
+  5. `LowerLeft` 正負號反了 → 1 條紅
