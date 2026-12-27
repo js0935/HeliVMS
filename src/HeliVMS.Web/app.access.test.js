@@ -8,6 +8,7 @@ const appSource = readFileSync(join(root, 'app.js'), 'utf8');
 const indexSource = readFileSync(join(root, 'index.html'), 'utf8');
 const i18nSource = readFileSync(join(root, 'i18n.js'), 'utf8');
 const libSource = readFileSync(join(root, 'lib.js'), 'utf8');
+const cssSource = readFileSync(join(root, 'styles.css'), 'utf8');
 
 describe('access control panel (§104)', () => {
   it('adds an access tab wired to its panel', () => {
@@ -875,6 +876,33 @@ describe('access control panel (§104)', () => {
       'setting.accessTimeSyncIntervalHours',
       'setting.accessTimeSyncMaxOffsetSeconds',
     ]) {
+      const matches = i18nSource.split(`'${key}':`).length - 1;
+      expect(matches, key).toBe(2);
+    }
+  });
+
+  it('draws the access stats bar chart from bucketed totals', () => {
+    // §186：統計區塊下有長條圖容器（比例條＋最近 24 個分桶的堆疊長條），純前端用 /api/access/stats 的分桶資料畫。
+    expect(indexSource).toMatch(/id="access-stats-chart"/);
+    expect(indexSource).toMatch(/id="access-stats-ratio"/);
+    expect(indexSource).toMatch(/id="access-stats-bars"/);
+    expect(indexSource).toMatch(/role="img"[^>]*data-i18n-attr="aria-label:access.chartLabel"/);
+    expect(appSource).toContain('function renderAccessStatsChart(buckets)');
+    expect(appSource).toContain('renderAccessStatsChart(stats.buckets ?? [])');
+    expect(appSource).toContain('buckets.slice(-24)');
+    expect(appSource).toContain("t('access.chartBarTitle'");
+    expect(appSource).toContain("t('access.chartEmpty')");
+    expect(appSource).toContain('stack.style.height');
+    expect(appSource).toContain('ok.style.flexGrow');
+    expect(appSource).toContain('bad.style.flexGrow');
+    // 文字一律 textContent（不組 HTML 字串，分桶 key 不進 innerHTML）。
+    expect(appSource).toContain('label.textContent = String(b.key');
+    expect(appSource).toContain('empty.textContent = t(\'access.chartEmpty\')');
+    // 樣式在 styles.css（CSP style-src 'self'，不用 inline style 屬性）。
+    expect(cssSource).toContain('.stats-bars');
+    expect(cssSource).toContain('.stats-bar-granted');
+    expect(cssSource).toContain('.stats-bar-denied');
+    for (const key of ['access.chartLabel', 'access.chartEmpty', 'access.chartBarTitle']) {
       const matches = i18nSource.split(`'${key}':`).length - 1;
       expect(matches, key).toBe(2);
     }
