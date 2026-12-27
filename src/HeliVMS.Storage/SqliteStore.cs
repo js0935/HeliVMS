@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 76;
+    private const int CurrentSchemaVersion = 77;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1455,6 +1455,15 @@ public sealed class SqliteStore : IDisposable
                 lcd_show_emp_id       INTEGER NOT NULL DEFAULT 0,
                 advanced_time_signal  INTEGER NOT NULL DEFAULT 0,
                 updated_utc           TEXT
+            );
+            -- 定時切換讀卡模式（§241）：對應 Pongee SwitchCard 表（ttime／CardMode／Weekday）。
+            CREATE TABLE IF NOT EXISTS access_switch_cards (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                switch_time    TEXT    NOT NULL UNIQUE,
+                card_mode      TEXT    NOT NULL,
+                weekday_mask   INTEGER NOT NULL CHECK (weekday_mask BETWEEN 1 AND 255),
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                updated_at_utc TEXT
             );
             -- 門密碼（§240）：對應 Pongee DoorKey 表的 Pincode1..8，一扇門一列（未設定＝NULL）。
             CREATE TABLE IF NOT EXISTS access_door_pins (
