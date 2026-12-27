@@ -758,3 +758,16 @@ tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.14); }
   overflow-wrap: anywhere;
 }
 .schedule-lines { white-space: pre-line; }
+
+/* 門禁統計長條圖（§186）：放行／拒絕比例條與最近 24 個分桶的堆疊長條。 */
+.stats-chart { margin: 8px 0 12px; }
+.stats-ratio { display: flex; gap: 10px; font-size: 13px; margin-bottom: 6px; }
+.stats-legend { padding: 1px 6px; border-radius: 3px; }
+.stats-legend-granted { background: rgba(60, 200, 120, 0.25); }
+.stats-legend-denied { background: rgba(230, 80, 80, 0.25); }
+.stats-bars { display: flex; align-items: flex-end; gap: 4px; height: 120px; overflow-x: auto; }
+.stats-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 14px; flex: 0 0 auto; }
+.stats-bar-stack { display: flex; flex-direction: column-reverse; width: 12px; min-height: 1px; border-radius: 2px; overflow: hidden; }
+.stats-bar-granted { background: #3cc878; flex-basis: 0; }
+.stats-bar-denied { background: #e65050; flex-basis: 0; }
+.stats-bar-label { font-size: 10px; color: #9fe8f5; margin-top: 2px; white-space: nowrap; }

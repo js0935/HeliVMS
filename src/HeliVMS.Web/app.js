@@ -2800,7 +2800,73 @@ async function loadAccessStats(event) {
   $('access-top-cards').querySelector('tbody').innerHTML = (stats.topCards ?? [])
     .map((c) => `<tr><td>${esc(c.cardId)}</td><td>${esc(c.total)}</td><td>${esc(c.denied)}</td></tr>`)
     .join('');
+  renderAccessStatsChart(stats.buckets ?? []);
   msg.textContent = t('access.statsLoaded', { total: stats.total, granted: stats.granted, denied: stats.denied });
+}
+
+/**
+ * 門禁統計長條圖（§186）：放行／拒絕比例條與最近 24 個分桶的堆疊長條。
+ * 純前端畫在既有 DOM 上（尺寸用 element.style 設定，文字一律 textContent，不組 HTML 字串）。
+ */
+function renderAccessStatsChart(buckets) {
+  const ratio = $('access-stats-ratio');
+  const bars = $('access-stats-bars');
+  ratio.textContent = '';
+  bars.textContent = '';
+  if (!Array.isArray(buckets) || buckets.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent = t('access.chartEmpty');
+    bars.appendChild(empty);
+    return;
+  }
+  const recent = buckets.slice(-24);
+  let total = 0;
+  let granted = 0;
+  let denied = 0;
+  for (const b of recent) {
+    total += Number(b.total ?? 0);
+    granted += Number(b.granted ?? 0);
+    denied += Number(b.denied ?? 0);
+  }
+  const grantedPct = total > 0 ? Math.round((granted / total) * 100) : 0;
+  const deniedPct = total > 0 ? 100 - grantedPct : 0;
+  const okLegend = document.createElement('span');
+  okLegend.className = 'stats-legend stats-legend-granted';
+  okLegend.textContent = `${t('access.granted')} ${grantedPct}%`;
+  const badLegend = document.createElement('span');
+  badLegend.className = 'stats-legend stats-legend-denied';
+  badLegend.textContent = `${t('access.denied')} ${deniedPct}%`;
+  ratio.appendChild(okLegend);
+  ratio.appendChild(badLegend);
+  const max = Math.max(1, ...recent.map((b) => Number(b.total ?? 0)));
+  for (const b of recent) {
+    const col = document.createElement('div');
+    col.className = 'stats-bar';
+    col.title = t('access.chartBarTitle', {
+      key: b.key,
+      total: b.total ?? 0,
+      granted: b.granted ?? 0,
+      denied: b.denied ?? 0,
+    });
+    const stack = document.createElement('div');
+    stack.className = 'stats-bar-stack';
+    stack.style.height = `${Math.round((Number(b.total ?? 0) / max) * 100)}%`;
+    const ok = document.createElement('div');
+    ok.className = 'stats-bar-granted';
+    ok.style.flexGrow = String(Number(b.granted ?? 0));
+    const bad = document.createElement('div');
+    bad.className = 'stats-bar-denied';
+    bad.style.flexGrow = String(Number(b.denied ?? 0));
+    stack.appendChild(ok);
+    stack.appendChild(bad);
+    const label = document.createElement('span');
+    label.className = 'stats-bar-label';
+    label.textContent = String(b.key ?? '');
+    col.appendChild(stack);
+    col.appendChild(label);
+    bars.appendChild(col);
+  }
 }
 
 /** 進出報表（§179）：把區間內刷卡事件依「本地日期＋卡號」彙總（首次進／最後出／進出次數／被拒／在場分鐘）。 */
