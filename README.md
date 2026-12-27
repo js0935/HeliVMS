@@ -124,6 +124,7 @@
 - **覆蓋率第十一輪**：補磁碟壓力汰除出錯時保守停新錄＋節流、封包時刻探測失敗退路，`DiskPressureRelief` 100%、Recording 組件 81.0%（§227）
 - **覆蓋率第十二輪**：補手動收檔（CutAsync）與關鍵影格探測失敗退路，`ContinuousSegmentRecorder` 87.5%、`KeyframeProbe` 82.4%、Recording 組件 81.4%（§228）
 - **覆蓋率第十三輪**：補小時合併的探測失敗與孤兒合併檔刪不掉兩條失敗分支（皆不得換列），`HourlySegmentMerger` 74.3%、Recording 組件 81.5%（§229）
+- **覆蓋率第十四輪**：補小時合併的輸入長度探測失敗（inputs=unknown 不換列）與匯出佇列單參數建構子，`ExportJobService` 90.7%、`HourlySegmentMerger` 75.7%、Recording 組件 81.7%（§230）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）

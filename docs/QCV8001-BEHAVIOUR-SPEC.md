@@ -7364,3 +7364,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證（兩項皆已還原，還原後 23/23 綠）：
   1. 探測失敗改回 `Skipped` → 1 條紅
   2. 孤兒刪不掉改回 `Skipped` → 1 條紅
+
+## 230. 覆蓋率第十四輪：小時合併的輸入長度探測失敗與匯出佇列單參數建構子（2026-12-27）
+
+### 230.1 事實
+
+- §229 之後不需硬體且仍最低的是 `HeliVMS.Recording`（81.5%）。再挑兩塊不需 ffmpeg 的：
+  - `HourlySegmentMerger`（74.3%）：索引長度對不上、回頭探測每個輸入檔時，若某個輸入探不到長度（探測器拋例外或回 0），必須判 `DurationMismatch` 且診斷寫 `inputs=unknown`——不能拿猜的長度換列。
+  - `ExportJobService`（83.7%）：單參數建構子（正式路徑，用真的 `ExportService`）在空佇列時要是無操作，不能順便碰 ffmpeg。
+
+### 230.2 補的測試（+3，Recording.Tests 592 → 594、Storage.Tests 1,735 → 1,736）
+
+**`HourlySegmentMergerTests.cs` 追加（`[Theory]` 2 條）**
+- `輸入檔長度探測失敗時判長度不符且不換列`：輸出探測回 100（與索引 2400 對不上）→ 進入第二道驗證；輸入探測分別「拋例外」與「回 0」→ 兩種都回 `DurationMismatch`、`Detail` 含 `inputs=unknown`、索引仍 2 列 final、原檔都在、無 `merged-*` 殘留。
+
+**`ExportJobServiceTests.cs` 追加（1 條）**
+- `ProcessQueued_空佇列時單參數建構子不碰ffmpeg`：`new ExportJobService(_store)` 跑空佇列 → `ExportJobBatchResult(0, 0, 0)`。
+
+### 230.3 覆蓋率更新（Recording）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `ExportJobService.cs` | **90.7%**（39/43） | 83.7%（36/43） |
+| `HourlySegmentMerger.cs` | **75.7%**（221/292） | 74.3%（217/292） |
+| **HeliVMS.Recording**（組件） | **81.7%**（3,512/4,301） | 81.5%（3,504/4,301） |
+| HeliVMS.Recording 分支 | **80.4%**（1,611/2,004） | 80.1%（1,605/2,004） |
+
+`ExportJobService` 剩 4 行是「非注入執行器真的呼叫 `ExportService.ExportAsync`」的 ffmpeg 路徑。
+
+### 230.4 驗證
+
+- `HeliVMS.Recording.Tests`：592 → **594**；`HeliVMS.Storage.Tests`：1,735 → **1,736**（全綠）。.NET 總計 6,599 → **6,602**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（三項皆已還原，還原後 25/25 與 8/8 綠）：
+  1. 輸入探測回 0 被當成有效長度（改成 1）→ 1 條紅
+  2. 輸入探測的 catch 改往上拋 → 1 條紅
+  3. 單參數建構子改拋例外 → 1 條紅
