@@ -6287,3 +6287,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：儲存方法固定成 `POST`（不再依 `alertRuleId` 切 `PUT`）＋名稱欄拿掉 `esc()` → `app.alertrules.test.js` 1 條紅。
 
 測試計數：vitest 497→**500**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 202. Web 維護：保留清理與異地備份（2026-12-27）
+
+### 202.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `POST /api/retention/run`（回各類清理筆數與釋放位元組）、`POST /api/backup/run`（來源／目標目錄，回複製數／失敗數／是否推進檢查點）與 `GET /api/backup/runs`（最近備份紀錄），桌面設定中心有「備份」「儲存」頁，但 Web 設定頁只有用量與磁碟資訊，沒有「立即清理」「立即備份」入口。
+- 維運最常需要「空間快滿了先清一次」「換機前先跑一次備份」，Web 主控台補一個維護次分頁即可，沿用既有端點、不動後端與資料庫。
+
+### 202.2 設計
+
+- **HTML（設定頁第 7 個次分頁）**：`subtabbtn-maintenance`（`data-subtab="maintenance"`、`aria-controls="subpanel-maintenance"`、標籤新鍵 `nav.maintenance`）＋`subpanel-maintenance`：
+  - 保留清理區：按鈕 `#retention-run`、訊息列 `#retention-run-msg`、結果文字 `#retention-run-result`。
+  - 異地備份區：表單 `#backup-form`（來源目錄 `#backup-source`、目標目錄 `#backup-target`、送出鈕、立即更新鈕 `#backup-runs-refresh`、訊息列 `#backup-msg`）＋紀錄表 `#backup-runs`（時間／來源目錄／目標目錄／複製／失敗／明細）。
+- **JS（`app.js`）**：
+  - `runRetentionPurge()`：按鈕先顯示「執行中…」，`POST /api/retention/run`（無 body）；成功把 `agePurged`／`watermarkPurged`／`alarmPurged`／`auditPurged`／`doorEventPurged`／`heartbeatPurged`／`bytesFreed`（換 GiB，兩位小數）／`skipped` 填進 `maintenance.retentionResult` 文字，訊息列「保留清理完成」；失敗 `maintenance.retentionFailed`（帶 `failureText`）或 `state.disconnected`。
+  - `refreshBackupRuns()`：`GET /api/backup/runs`；列以 `esc()` 全部跳脫（時間用既有 `formatAuditTime`，明細空顯示「—」）；訊息「共 N 次備份紀錄」／「尚無備份紀錄」。
+  - `runBackup(event)`：來源或目標空白 → `maintenance.backupNeedRoots`；否則 `POST /api/backup/run`（`{ sourceRoot, targetRoot }`），成功重讀紀錄後訊息顯示「備份完成：複製 N 筆、失敗 M、推進檢查點 是／否」（`maintenance.backupDone`）；失敗 `maintenance.backupFailed`。
+  - 開設定分頁時 `fire(refreshBackupRuns())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 22 鍵（`nav.maintenance`＋`maintenance.*`）。
+
+### 202.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有維護次分頁、保留清理鈕與結果列、備份表單（來源／目標／立即更新／aria-live 訊息列）與紀錄表 | `app.maintenance.test.js`「adds a maintenance sub-tab with retention purge and backup controls」（vitest +1） |
+| 開設定分頁會 `refreshBackupRuns()`；`POST /api/retention/run`、`GET /api/backup/runs`、`POST /api/backup/run`（帶 `{ sourceRoot, targetRoot }`）呼叫與事件接線；空目錄擋下；結果文字用 `maintenance.retentionResult`／`backupDone`；紀錄列渲染走 `esc()` | `app.maintenance.test.js`「runs retention purge and backup through the existing endpoints」（vitest +1） |
+| 22 個新鍵兩語齊備 | `app.maintenance.test.js`「ships both locales for the maintenance keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `maintenance`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`POST /api/backup/run` 路徑改字＋來源目錄欄拿掉 `esc()` → `app.maintenance.test.js` 1 條紅。
+
+測試計數：vitest 500→**503**（+3）；.NET 維持 **6,462**（本節純 Web）。
