@@ -304,6 +304,35 @@ public static class ApiEndpoints
         int Count,
         string? UpdatedUtc);
 
+    /// <summary>
+    /// 定時切換讀卡模式（§241）：對應 Pongee <c>SwitchCard</c>（<c>ttime</c>／<c>CardMode</c>／<c>Weekday</c>）。
+    /// <see cref="WeekdayMask"/> 的 bit0＝週一 … bit6＝週日、bit7＝國定假日；<see cref="WeekdayText"/> 是中文呈現。
+    /// 目前只存與顯示、不下發（下發等 <c>F4=3803</c> 封包確認）。
+    /// </summary>
+    public sealed record AccessSwitchCardBody(
+        long Id,
+        string SwitchTime,
+        string CardMode,
+        int WeekdayMask,
+        bool Holiday,
+        string WeekdayText,
+        bool Enabled,
+        string? UpdatedAtUtc);
+
+    /// <summary>新增定時切換讀卡模式排程（§241）。</summary>
+    public sealed record AccessSwitchCardRequest(
+        string SwitchTime,
+        string CardMode = "card_only",
+        int WeekdayMask = 31,
+        bool Enabled = true);
+
+    /// <summary>更新定時切換讀卡模式排程（§241）；未給（<c>null</c>）的欄位沿用原值。</summary>
+    public sealed record AccessSwitchCardUpdateRequest(
+        string? SwitchTime = null,
+        string? CardMode = null,
+        int? WeekdayMask = null,
+        bool? Enabled = null);
+
     /// <summary>更新門密碼（§240）：只改有給的欄位（<c>null</c>＝沿用原值）；空字串＝清除該組。</summary>
     public sealed record AccessDoorPinsPatch(
         string? Pin1 = null,
@@ -2213,6 +2242,71 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 定時切換讀卡模式（§241）：只存與顯示，不下發。SwitchCard 的 CRUD。
+        api.MapGet("/access/switch-cards", static (AccessSwitchCardRepository cards) =>
+            Results.Ok(cards.List().Select(ToSwitchCardBody)));
+
+        api.MapPost("/access/switch-cards", static (AccessSwitchCardRequest body, AccessSwitchCardRepository cards, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = cards.Add(body.SwitchTime, body.CardMode, body.WeekdayMask, body.Enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.switch_card.create",
+                    AuditCategories.Access,
+                    "access_switch_card",
+                    id,
+                    $"{body.SwitchTime} mode={body.CardMode} mask={body.WeekdayMask}");
+                return Results.Created($"/api/access/switch-cards/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/switch-cards/{id:long}", static (long id, AccessSwitchCardUpdateRequest body, AccessSwitchCardRepository cards, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = cards.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到排程" });
+            }
+
+            var time = body.SwitchTime ?? current.SwitchTime;
+            var mode = body.CardMode ?? current.CardMode;
+            var mask = body.WeekdayMask ?? current.WeekdayMask;
+            var enabled = body.Enabled ?? current.Enabled;
+            try
+            {
+                cards.Update(id, time, mode, mask, enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.switch_card.update",
+                    AuditCategories.Access,
+                    "access_switch_card",
+                    id,
+                    $"{time} mode={mode} mask={mask} enabled={enabled}");
+                return Results.Ok(ToSwitchCardBody(cards.Get(id) ?? current));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/switch-cards/{id:long}", static (long id, AccessSwitchCardRepository cards, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!cards.Delete(id))
+            {
+                return Results.NotFound(new { error = "找不到排程" });
+            }
+
+            audit.Record(ActorOf(context), "access.switch_card.delete", AuditCategories.Access, "access_switch_card", id);
+            return Results.Ok();
+        });
+
         // 門禁管理 API（§99，A12）：卡號名冊／卡號↔門權限／時段群組／時區／假日／模擬判定。
         // 卡號清單（§165）：附到期狀態（none／expiring／expired）與剩餘天數，提醒天數讀設定鍵。
         api.MapGet("/access/cards", static (AccessCardRepository cards, SettingsRepository settings) =>
@@ -3568,6 +3662,17 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessSwitchCardBody ToSwitchCardBody(AccessSwitchCard c)
+        => new(
+            c.Id,
+            c.SwitchTime,
+            c.CardMode,
+            c.WeekdayMask,
+            AccessSwitchCardRules.HasHoliday(c.WeekdayMask),
+            AccessSwitchCardRules.WeekdayTextZh(c.WeekdayMask),
+            c.Enabled,
+            c.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
 
     private static AccessDoorPinsBody ToDoorPinsBody(long doorId, AccessDoorPins p)
         => new(
