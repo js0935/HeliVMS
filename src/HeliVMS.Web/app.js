@@ -169,6 +169,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshNotifications());
   if (name === 'settings') fire(refreshShares());
   if (name === 'settings') fire(refreshLegalHolds());
+  if (name === 'settings') fire(refreshPatrols());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2079,6 +2080,121 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+let patrols = [];
+let patrolId = null;
+
+/** 巡邏（§206）：GET /api/patrols；列渲染全走 esc()／tx()。 */
+async function refreshPatrols() {
+  const msg = $('patrol-msg');
+  const resp = await apiRaw('/api/patrols').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('patrols.failed', { reason: await failureText(resp) });
+    return;
+  }
+  patrols = await resp.json().catch(() => null);
+  if (!Array.isArray(patrols)) {
+    patrols = [];
+    return;
+  }
+  $('patrols').querySelector('tbody').innerHTML = patrols
+    .map((p) => `<tr><td>${esc(p.id)}</td><td>${esc(p.name)}</td><td>${esc(p.channelId)}</td><td>${esc(`${p.windowStart}–${p.windowEnd}`)}</td><td>${esc(p.enabled ? '✓' : '—')}</td><td>${esc(t('patrols.stepsValue', { count: (p.steps ?? []).length }))}</td><td>${esc(formatAuditTime(p.updatedAtUtc))}</td><td><button type="button" data-patrol-edit="${esc(p.id)}">${tx('patrols.edit')}</button> <button type="button" data-patrol-del="${esc(p.id)}">${tx('action.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = patrols.length
+    ? t('patrols.loaded', { count: patrols.length })
+    : t('patrols.empty');
+}
+
+/** 步驟文字解析（§206）：每行「preset,dwell秒」；空行略過，秒數非正整數或欄位不足回 null。 */
+function parsePatrolSteps(text) {
+  const steps = [];
+  for (const rawLine of String(text ?? '').split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const parts = line.split(',');
+    if (parts.length < 2) return null;
+    const dwell = Number(parts[1].trim());
+    if (!Number.isInteger(dwell) || dwell < 1) return null;
+    steps.push({ presetName: parts[0].trim(), dwellSeconds: dwell });
+  }
+  return steps;
+}
+
+function selectPatrol(id) {
+  const patrol = patrols.find((p) => p.id === id);
+  if (!patrol) return;
+  patrolId = id;
+  $('patrol-name').value = patrol.name ?? '';
+  $('patrol-channel').value = String(patrol.channelId ?? '');
+  $('patrol-window-start').value = patrol.windowStart ?? '00:00';
+  $('patrol-window-end').value = patrol.windowEnd ?? '23:59';
+  $('patrol-enabled').checked = !!patrol.enabled;
+  $('patrol-steps').value = (patrol.steps ?? [])
+    .map((s) => `${s.presetName ?? ''},${s.dwellSeconds ?? 5}`)
+    .join('\n');
+  $('patrol-msg').textContent = '';
+}
+
+/** 新增或更新巡邏（§206）：patrolId 為 null 走 POST、否則 PUT；驗名稱／頻道／時窗／步驟。 */
+async function savePatrol(event) {
+  event.preventDefault();
+  const msg = $('patrol-msg');
+  const name = $('patrol-name').value.trim();
+  const channelId = Number($('patrol-channel').value);
+  const windowStart = $('patrol-window-start').value.trim() || '00:00';
+  const windowEnd = $('patrol-window-end').value.trim() || '23:59';
+  const steps = parsePatrolSteps($('patrol-steps').value);
+  const timeOk = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+  if (!name || !Number.isInteger(channelId) || channelId < 1 || !timeOk(windowStart) || !timeOk(windowEnd) || steps === null) {
+    msg.textContent = t('patrols.invalid');
+    return;
+  }
+  const body = {
+    name,
+    channelId,
+    enabled: $('patrol-enabled').checked,
+    windowStart,
+    windowEnd,
+    steps,
+  };
+  const url = patrolId === null ? '/api/patrols' : `/api/patrols/${encodeURIComponent(patrolId)}`;
+  const resp = await apiRaw(url, {
+    method: patrolId === null ? 'POST' : 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('patrols.failed', { reason: await failureText(resp) });
+    return;
+  }
+  patrolId = null;
+  await refreshPatrols();
+  $('patrol-msg').textContent = t('patrols.saved');
+}
+
+async function deletePatrol(id) {
+  const msg = $('patrol-msg');
+  const resp = await apiRaw(`/api/patrols/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('patrols.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (patrolId === id) patrolId = null;
+  await refreshPatrols();
+  $('patrol-msg').textContent = t('patrols.deleted');
+}
+
 /** 法務保留（§205）：GET /api/legal-holds；列渲染全走 esc()／tx()。 */
 async function refreshLegalHolds() {
   const msg = $('legal-hold-msg');
@@ -2899,6 +3015,16 @@ function wire() {
   $('legal-hold-form').addEventListener('submit', createLegalHold);
   $('legal-holds-refresh').addEventListener('click', () => {
     fire(refreshLegalHolds());
+  });
+  $('patrol-form').addEventListener('submit', savePatrol);
+  $('patrols-refresh').addEventListener('click', () => {
+    fire(refreshPatrols());
+  });
+  $('patrols').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-patrol-edit]');
+    if (edit) selectPatrol(Number(edit.dataset.patrolEdit));
+    const del = e.target.closest('[data-patrol-del]');
+    if (del) fire(deletePatrol(Number(del.dataset.patrolDel)));
   });
   $('legal-holds').addEventListener('click', (e) => {
     const revoke = e.target.closest('[data-legal-hold-revoke]');

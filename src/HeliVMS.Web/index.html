@@ -733,6 +733,7 @@
         <button type="button" id="subtabbtn-reports" class="subtab" role="tab" data-subtab="reports" aria-selected="false" aria-controls="subpanel-reports"><span data-i18n="nav.reports">報表</span></button>
         <button type="button" id="subtabbtn-shares" class="subtab" role="tab" data-subtab="shares" aria-selected="false" aria-controls="subpanel-shares"><span data-i18n="nav.shares">分享</span></button>
         <button type="button" id="subtabbtn-legalholds" class="subtab" role="tab" data-subtab="legalholds" aria-selected="false" aria-controls="subpanel-legalholds"><span data-i18n="nav.legalHolds">法務保留</span></button>
+        <button type="button" id="subtabbtn-patrols" class="subtab" role="tab" data-subtab="patrols" aria-selected="false" aria-controls="subpanel-patrols"><span data-i18n="nav.patrols">巡邏</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1026,6 +1027,34 @@
             <button type="submit" data-i18n="legalHolds.create">建立保留</button>
             <button type="button" id="legal-holds-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
             <span id="legal-hold-msg" class="muted" aria-live="polite"></span>
+          </form>
+        </div>
+        <div id="subpanel-patrols" class="subpanel" data-subpanel="patrols" role="tabpanel" aria-labelledby="subtabbtn-patrols" hidden>
+          <h3 data-i18n="patrols.title">巡邏</h3>
+          <table id="patrols">
+            <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="patrols.name">名稱</th><th scope="col" data-i18n="patrols.channel">頻道</th><th scope="col" data-i18n="patrols.window">時窗</th><th scope="col" data-i18n="patrols.enabled">啟用</th><th scope="col" data-i18n="patrols.steps">步驟</th><th scope="col" data-i18n="patrols.updated">更新時間</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <form id="patrol-form" class="row-form">
+            <label class="field"><span data-i18n="patrols.name">名稱</span>
+              <input id="patrol-name" aria-label="Patrol name" data-i18n-attr="aria-label:patrols.name" required />
+            </label>
+            <label class="field"><span data-i18n="patrols.channel">頻道</span>
+              <input id="patrol-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:patrols.channel" required />
+            </label>
+            <label class="field"><span data-i18n="patrols.windowStart">時窗起（HH:mm）</span>
+              <input id="patrol-window-start" aria-label="Window start" data-i18n-attr="aria-label:patrols.windowStart" value="00:00" />
+            </label>
+            <label class="field"><span data-i18n="patrols.windowEnd">時窗迄（HH:mm）</span>
+              <input id="patrol-window-end" aria-label="Window end" data-i18n-attr="aria-label:patrols.windowEnd" value="23:59" />
+            </label>
+            <label><input type="checkbox" id="patrol-enabled" checked /> <span data-i18n="patrols.enabled">啟用</span></label>
+            <label class="field"><span data-i18n="patrols.steps">步驟（每行 preset,dwell秒）</span>
+              <textarea id="patrol-steps" rows="3" placeholder="Preset1,5" aria-label="Patrol steps" data-i18n-attr="aria-label:patrols.steps,placeholder:patrols.stepsPh"></textarea>
+            </label>
+            <button type="submit" data-i18n="patrols.save">儲存巡邏</button>
+            <button type="button" id="patrols-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="patrol-msg" class="muted" aria-live="polite"></span>
           </form>
         </div>
       </div>
