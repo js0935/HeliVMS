@@ -173,6 +173,7 @@ public partial class SettingsWindow : Window
     private readonly AccessInterlockRepository _accessInterlock;
     private readonly AccessEmergencyRepository _accessEmergency;
     private readonly DoorEventRepository _accessEvents;
+    private readonly AccessStatsRepository _accessStats;
     private bool _accessEventsLiveSubscribed;
     private List<AccessEventRow> _accessEventRows = [];
     private bool _suppressAccessParser;
@@ -304,6 +305,7 @@ public partial class SettingsWindow : Window
         _accessInterlock = new AccessInterlockRepository(store);
         _accessEmergency = new AccessEmergencyRepository(store);
         _accessEvents = new DoorEventRepository(store);
+        _accessStats = new AccessStatsRepository(store);
         _cameraDiHost = cameraDiHost;
         _channels = new ChannelRepository(store);
         _devices = new DeviceRepository(store, new AuditLogRepository(store));
@@ -687,6 +689,14 @@ public partial class SettingsWindow : Window
         AccessColAttDays.Header = Localizer.T("Settings.AccessColAttDays");
         AccessOverviewTitle.Text = Localizer.T("Settings.AccessOverviewTitle");
         AccessOverviewRefreshButton.Content = Localizer.T("Settings.AccessRefresh");
+        AccessSubStatsButton.Content = Localizer.T("Settings.AccessSubStats");
+        AccessStatsHeading.Text = Localizer.T("Settings.AccessStatsHeading");
+        AccessStatsBucketLabel.Text = Localizer.T("Settings.AccessStatsBucketLabel");
+        AccessStatsQueryButton.Content = Localizer.T("Settings.AccessStatsQuery");
+        AccessStatsBucketCombo.Items.Clear();
+        AccessStatsBucketCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessStatsBucketDay") });
+        AccessStatsBucketCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessStatsBucketHour") });
+        AccessStatsBucketCombo.SelectedIndex = 0;
         AccessCardAllowDoorButton.Content = Localizer.T("Settings.AccessCardAllowDoor");
         AccessCardRevokeDoorButton.Content = Localizer.T("Settings.AccessCardRevokeDoor");
         AccessTimeHeading.Text = Localizer.T("Settings.AccessTimeHeading");
@@ -2850,6 +2860,7 @@ public partial class SettingsWindow : Window
         AccessInterlockPanel.Visibility = page == 7 ? Visibility.Visible : Visibility.Collapsed;
         AccessEventsPanel.Visibility = page == 8 ? Visibility.Visible : Visibility.Collapsed;
         AccessAttendancePanel.Visibility = page == 9 ? Visibility.Visible : Visibility.Collapsed;
+        AccessStatsPanel.Visibility = page == 10 ? Visibility.Visible : Visibility.Collapsed;
 
         var active = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A));
         var idle = new SolidColorBrush(Color.FromRgb(0x24, 0x3B, 0x5E));
@@ -2863,6 +2874,7 @@ public partial class SettingsWindow : Window
         AccessSubInterlockButton.Background = page == 7 ? active : idle;
         AccessSubEventsButton.Background = page == 8 ? active : idle;
         AccessSubAttendanceButton.Background = page == 9 ? active : idle;
+        AccessSubStatsButton.Background = page == 10 ? active : idle;
 
         ReloadAccessPage();
     }
@@ -2935,6 +2947,7 @@ public partial class SettingsWindow : Window
         ReloadAccessInterlockPage();
         ReloadAccessEventsPage();
         ReloadAccessAttendancePage();
+        ReloadAccessStatsPage();
     }
 
     private void ReloadAccessLinkPage()
@@ -3373,6 +3386,103 @@ public partial class SettingsWindow : Window
     private void OnAccessQueryAttendanceClicked(object sender, RoutedEventArgs e)
     {
         ReloadAccessAttendancePage();
+    }
+
+    /// <summary>
+    /// 門禁統計圖表（§197，對齊 §186 的 /api/access/stats 分桶）：日桶看最近 14 天、時桶看最近 24 小時，
+    /// 自繪 Canvas 堆疊長條（放行綠／拒絕紅）＋總計文字；失敗只寫狀態列。
+    /// </summary>
+    private void ReloadAccessStatsPage()
+    {
+        var hourly = AccessStatsBucketCombo.SelectedIndex == 1;
+        var now = DateTime.UtcNow;
+        DateTime fromUtc;
+        DateTime toUtc;
+        if (hourly)
+        {
+            fromUtc = now.AddHours(-24);
+            toUtc = now.AddHours(1);
+        }
+        else
+        {
+            var todayLocal = DateTime.Now.Date;
+            fromUtc = DateTime.SpecifyKind(todayLocal.AddDays(-13), DateTimeKind.Local).ToUniversalTime();
+            toUtc = DateTime.SpecifyKind(todayLocal.AddDays(1), DateTimeKind.Local).ToUniversalTime();
+        }
+
+        try
+        {
+            var stats = _accessStats.Query(fromUtc, toUtc, hourly, top: 0);
+            AccessStatsLegendText.Text = stats.Total > 0
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessStatsLegend"), stats.Total, stats.Granted, stats.Denied)
+                : Localizer.T("Settings.AccessStatsEmpty");
+            DrawAccessStatsBars(stats.Buckets);
+            AccessStatsStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessStatsLoaded"),
+                stats.Buckets.Count);
+        }
+        catch (Exception ex)
+        {
+            AccessStatsCanvas.Children.Clear();
+            AccessStatsStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessStatsFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>在 Canvas 上畫最近 24 個分桶的堆疊長條（下綠上紅），柱高＝該桶總數 ÷ 最大桶。</summary>
+    private void DrawAccessStatsBars(IReadOnlyList<AccessStatsBucket> buckets)
+    {
+        AccessStatsCanvas.Children.Clear();
+        var recent = buckets.Count > 24 ? buckets.Skip(buckets.Count - 24).ToList() : buckets.ToList();
+        if (recent.Count == 0)
+        {
+            return;
+        }
+
+        const double canvasWidth = 640;
+        const double canvasHeight = 160;
+        const double topPad = 6;
+        var max = Math.Max(1, recent.Max(b => b.Total));
+        var slot = (canvasWidth - 16) / recent.Count;
+        var barWidth = Math.Min(20, Math.Max(4, slot - 2));
+        var grantedBrush = new SolidColorBrush(Color.FromRgb(0x3C, 0xC8, 0x78));
+        var deniedBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0x50, 0x50));
+        for (var i = 0; i < recent.Count; i++)
+        {
+            var bucket = recent[i];
+            var totalHeight = (canvasHeight - topPad) * bucket.Total / max;
+            var deniedHeight = bucket.Total > 0 ? totalHeight * bucket.Denied / bucket.Total : 0;
+            var grantedHeight = totalHeight - deniedHeight;
+            var left = 8 + (i * slot) + ((slot - barWidth) / 2);
+            var grantedRect = new Rectangle
+            {
+                Width = barWidth,
+                Height = grantedHeight,
+                Fill = grantedBrush,
+                ToolTip = $"{bucket.Key}  {bucket.Total}",
+            };
+            Canvas.SetLeft(grantedRect, left);
+            Canvas.SetTop(grantedRect, canvasHeight - grantedHeight);
+            AccessStatsCanvas.Children.Add(grantedRect);
+            if (deniedHeight > 0)
+            {
+                var deniedRect = new Rectangle
+                {
+                    Width = barWidth,
+                    Height = deniedHeight,
+                    Fill = deniedBrush,
+                    ToolTip = $"{bucket.Key}  {bucket.Total}",
+                };
+                Canvas.SetLeft(deniedRect, left);
+                Canvas.SetTop(deniedRect, canvasHeight - totalHeight);
+                AccessStatsCanvas.Children.Add(deniedRect);
+            }
+        }
+    }
+
+    private void OnAccessQueryAccessStatsClicked(object sender, RoutedEventArgs e)
+    {
+        ReloadAccessStatsPage();
     }
 
     /// <summary>匯出進出報表 CSV（§192）：與 Web §180 同一份 <see cref="AccessAttendanceCsv"/>（日明細＋依卡彙總兩段，UTF-8 BOM）。</summary>

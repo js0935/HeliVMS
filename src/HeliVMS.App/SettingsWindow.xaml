@@ -2227,6 +2227,9 @@
                     <Button x:Name="AccessSubAttendanceButton" AutomationProperties.AutomationId="AccessSubAttendanceButton"
                             Content="" Tag="9" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
                             Foreground="White" Background="#243B5E" BorderThickness="0"/>
+                    <Button x:Name="AccessSubStatsButton" AutomationProperties.AutomationId="AccessSubStatsButton"
+                            Content="" Tag="10" Click="OnAccessSubPageClicked" Width="110" Padding="0,6" Margin="8,0,0,0"
+                            Foreground="White" Background="#243B5E" BorderThickness="0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessDevicePanel">
@@ -2709,6 +2712,27 @@
                                     </GridView>
                                 </ListView.View>
                             </ListView>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AccessStatsPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource Set.Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessStatsHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <WrapPanel Margin="0,0,0,10">
+                                <TextBlock x:Name="AccessStatsBucketLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessStatsBucketCombo" AutomationProperties.AutomationId="AccessStatsBucketCombo" Width="90" Margin="6,0,10,0" SelectedIndex="0"/>
+                                <Button x:Name="AccessStatsQueryButton" AutomationProperties.AutomationId="AccessStatsQueryButton"
+                                        Content="" Click="OnAccessQueryAccessStatsClicked" Width="110" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessStatsLegendText" AutomationProperties.AutomationId="AccessStatsLegendText" Text=""
+                                       Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <Canvas x:Name="AccessStatsCanvas" AutomationProperties.AutomationId="AccessStatsCanvas"
+                                    Height="160" Width="640" HorizontalAlignment="Left" Background="#101B2C" ClipToBounds="True"/>
+                            <TextBlock x:Name="AccessStatsStatusText" AutomationProperties.AutomationId="AccessStatsStatusText" Text=""
+                                       Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
