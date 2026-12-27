@@ -8107,3 +8107,77 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：星期遮罩上界放寬（`> WeekdaysMask` → `> 999`）→ `AccessAutoClassRepositoryTests` 紅；API PATCH 忽略 `EndTime` → `AccessAutoClassApiTests` 紅；Web 表格拿掉 `<code>` 顯示行 → `app.autoclass.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：`AutoClass` 上傳命令、`AutoClass.txt` 寫檔流程、星期 7 位的實際位元順序（SDK 範例為全 0，待實機確認）。
+
+
+## 250. 覆蓋率量測與補強：門禁（Pongee）第二波（§238–§249）（2026-12-27）
+
+### 250.1 事實（量測方式與結果）
+
+- 以 coverlet（`coverlet.collector` 6.0.4，`dotnet test -c Release --collect:"XPlat Code Coverage"`）對 `HeliVMS.Storage.Tests`、`HeliVMS.Devices.Tests`、`HeliVMS.Api.Tests` 各跑一次，解析 cobertura 報告取「組件＋檔名＋行號」最大命中數。`HeliVMS.App`（WPF）與 `HeliVMS.Web`（JS）不在 coverlet 範圍（由契約測試與 vitest 守門），與 §153 同。
+- 量測對象＝§238–§249 新增／修改的門禁第二波程式碼：
+  - **Storage 的 11 個新檔全部 100.0% 行覆蓋**（`AccessReaderParams`、`AccessDoorPins`、`AccessSwitchCard`、`AccessEmployee`、`AccessAlarmTimezone`、`AccessPersonDoor`、`AccessBlockCard`、`AccessReaderInquiry`、`AccessElevator`、`AccessAutoClass`、`DatabaseMaintenance`）；分支覆蓋 90–100%（例：`AccessEmployeeRepository` 87/90、`AccessDoorPinsRepository` 43/44、`AccessReaderInquiryRepository` 18/18）。
+  - **`DatabaseMaintenanceRepository` 94.1%（256/272）、分支 137/162**：缺口在 CSV 解析的引號／跳脫分支、欄位數不足與空卡號的錯誤列、舊資料庫超過列數上限的整批拒絕、匯出再匯入的往返。
+  - **`PongeeSerialTransport` 85.4%（88/103）、分支 31/38**：缺口在逾時 ≤ 0 驗證、重複 Dispose、讀取途中取消（catch + Reset）、埠讀取例外（catch + Reset + 往外拋）、關埠失敗被吞（Reset 的 catch）；`PongeeSerialSettings` 94.4%（34/36）缺 `DataBits`／`StopBits` 驗證。
+  - **`PongeeDoorCommandService.OpenDoorAsync` 86.1%（31/36）、分支 19/24**：缺口在門位址超界、找不到所屬控制器、控制器回空白內容、取消權杖往外拋。
+  - **`Win32SerialPort` 0.0%（0/83）**：全是 Win32 P/Invoke（`CreateFile`／`SetCommState`／`ReadFile`／`WriteFile`），需要真的 COM 埠才能走；與 §153 的 `SystemClock.TrySetUtcNow` 同類，**刻意不測**，不是漏測。
+  - **`PongeeDeviceEndpoint`／`PongeeDoorTarget` 的「缺行」是編譯器產生的選擇性參數預設值序號點**（`Transport = "tcp"`、`OpenSeconds = 5` 等），不是可執行邏輯。
+  - **`ApiEndpoints.cs` 95.8%（3,365/3,514）、分支 839/1,098**：§238–§249 新增的 record（Body／Request／Patch）全部 100%；未覆蓋的行是既有端點的防禦分支（非本節新增）。
+
+### 250.2 補的測試（+13：Storage +4、Devices +9）
+
+**`tests/HeliVMS.Storage.Tests/DatabaseMaintenanceRepositoryTests.cs`（+4，10 → 14）**
+
+| 測試 | 保證 |
+|---|---|
+| 匯入CSV欄位數不足與卡號空白都算不合法 | `<7` 欄與空 `card_id` 都進 Invalid，錯誤訊息分別指出「欄位數不足」與「card_id」 |
+| 匯入CSV會解析引號跳脫與引號內的換行 | 兩個連續雙引號→一個雙引號、引號內逗號原樣保留、引號內換行原樣保留 |
+| 匯出後再匯入全部視為重複 | 匯出（含逗號／引號卡號與原因）再匯入 → Total 2、Duplicates 2、Imported 0（CSV 往返一致） |
+| 匯入舊資料庫超過列數上限整批拒絕 | 舊檔 10,001 列 → Total 0、Errors 含「上限」、本機 DB 不變 |
+
+**`tests/HeliVMS.Devices.Tests/PongeeSerialTransportTests.cs`（+5，14 → 19；另在既有驗證測試補 2 個斷言）**
+
+| 測試 | 保證 |
+|---|---|
+| 逾時必須大於零 | `TimeSpan.Zero` 與負值丟 `ArgumentOutOfRangeException`，不開埠 |
+| 重複釋放不會出錯 | 連兩次 `Dispose` 不出錯、沒開過埠時 DisposeCount 為 0 |
+| 埠讀取丟例外時會關埠並把例外往外拋 | `Read` 丟 `IOException` → 例外往外拋、埠被關、下一輪重開且照常收得到 |
+| 讀取途中取消會關埠並拋取消例外 | 讀取途中取消權杖 → `OperationCanceledException` 往外拋且埠被關 |
+| 關埠時丟例外不會擋住下一輪重開 | `Dispose` 丟例外被吞掉，下一輪照常重開成功 |
+
+**`tests/HeliVMS.Devices.Tests/PongeeDoorCommandServiceTests.cs`（+4，13 → 17）**
+
+| 測試 | 保證 |
+|---|---|
+| 門位址超出範圍時不送封包並回門不存在 | 位址 100 → `DoorNotFound`、訊息含「位址 100」、不送任何封包 |
+| 找不到所屬控制器時不送封包並回裝置不存在 | `findDevice` 回 null → `DeviceNotFound`、不送封包 |
+| 控制器回應空白內容時回拒絕 | 回應空字串 → `Rejected`、訊息含「沒有回應內容」 |
+| 已取消的權杖會把取消例外往外拋 | 權杖已取消 → `OperationCanceledException` 往外拋（不轉成 Timeout／Offline） |
+
+### 250.3 覆蓋率更新（§238–§249 檔案）
+
+| 檔案／成員 | 行覆蓋（後） | 前 | 備註 |
+|---|---|---|---|
+| `DatabaseMaintenance.cs`（Repository） | **100.0%**（272/272）、分支 149/162 | 94.1%（256/272）、137/162 | 剩 13 分支是防禦性 null／空字串檢查 |
+| `PongeeSerialTransport.cs` | **95.1%**（98/103）、分支 33/38 | 85.4%（88/103）、31/38 | 剩 5 行：非 Windows 預設工廠（3）＋RS-422 開通道裡的 RS-485 方向切換（2，RS-422／RS-485 互斥、防禦性不可達） |
+| `PongeeSerialSettings.cs` | **100.0%**（36/36）、分支 38/42 | 94.4%（34/36） | — |
+| `PongeeDoorCommandService.OpenDoorAsync` | **100.0%**（36/36）、分支 24/24 | 86.1%（31/36）、19/24 | — |
+| `AccessReaderParams`／`AccessDoorPins`／`AccessSwitchCard`／`AccessEmployee`／`AccessAlarmTimezone`／`AccessPersonDoor`／`AccessBlockCard`／`AccessReaderInquiry`／`AccessElevator`／`AccessAutoClass`（Storage） | **全部 100.0%**（本輪未動） | 100.0% | 分支 90–100% |
+| `Win32SerialPort.cs` | 0.0%（0/83） | 0.0% | 需真 COM 埠，刻意不測 |
+| `ApiEndpoints.cs`（組件內） | 95.8%（3,365/3,514）、分支 839/1,098 | 同 | §238–§249 新 record 全 100%；未覆蓋為既有端點防禦分支 |
+
+組件級（各以對應測試專案單次 run 量測，與 §153 的 11 專案合併數字不可直接比較）：
+
+| 組件 | 行覆蓋 | 分支覆蓋 |
+|---|---|---|
+| HeliVMS.Storage | 28,858/30,197（95.6%） | 5,954/7,146（83.3%） |
+| HeliVMS.Devices | 2,780/3,135（88.7%） | 1,380/1,688（81.8%） |
+| HeliVMS.WebApi | 6,013/6,464（93.0%） | 1,632/2,054（79.5%） |
+
+### 250.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,934 → **1,938**（+4；全量跑時 `NtpClientTests.QueryAsync_NoReply_TimesOutReturnsNull` 一條偶發紅、單獨跑 10/10 綠，屬既有 UDP 逾時時間相依）；`HeliVMS.Devices.Tests`：373 → **382**（+9）；`HeliVMS.Api.Tests`：487（不變）；`HeliVMS.App.Tests`：1,225（不變，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,956 → **6,969**。vitest 維持 45 檔 582。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. CSV 匯入列數上限放寬（`> MaxImportRows` → `> 999999`）→ `DatabaseMaintenanceRepositoryTests` 1 條紅
+  2. `PongeeSerialTransport` 取消分支的 `Reset()` 拿掉 → `PongeeSerialTransportTests` 1 條紅
+  3. `PongeeDoorCommandService` 門位址上界放寬（`> 99` → `> 999`）→ `PongeeDoorCommandServiceTests` 1 條紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.Devices` 皆 0 警告 0 錯誤（本輪未動 WebApi／App 程式碼）。
