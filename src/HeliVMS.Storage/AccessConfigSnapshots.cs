@@ -81,30 +81,34 @@ public sealed class AccessConfigSnapshotStore
     /// <summary>快照目錄。</summary>
     public string Directory => _directory;
 
-    /// <summary>把一份匯出 JSON 存成快照並回傳檔名；同時清掉超過上限的最舊快照。</summary>
-    public string Save(string json)
+    /// <summary>
+    /// 把一份匯出 JSON 存成快照並回傳檔名；同時清掉超過保留份數的最舊快照。
+    /// <paramref name="keepCount"/> 省略＝<see cref="MaxSnapshots"/>（§269 自動備份可自訂保留份數）。
+    /// </summary>
+    public string Save(string json, int? keepCount = null)
     {
         ArgumentNullException.ThrowIfNull(json);
         System.IO.Directory.CreateDirectory(_directory);
-        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
-        var name = $"access-config-snapshot-{stamp}.json";
-        var path = Path.Combine(_directory, name);
-        var suffix = 1;
-        while (File.Exists(path))
+        var now = DateTime.UtcNow;
+        string name;
+        string path;
+        var offset = 0;
+        while (true)
         {
-            name = $"access-config-snapshot-{stamp}-{suffix}.json";
-            // 檔名格式固定；同名（同毫秒）時退而用序號避免覆蓋，但保持可讀取的白名單格式。
-            name = $"access-config-snapshot-{stamp}{suffix:000}.json";
+            // 檔名固定格式；同毫秒時往後挪毫秒避免覆蓋，且維持白名單可讀回的格式。
+            var stamp = now.AddMilliseconds(offset).ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+            name = $"access-config-snapshot-{stamp}.json";
             path = Path.Combine(_directory, name);
-            suffix++;
-            if (suffix > 999)
+            if (!File.Exists(path) || offset > 999)
             {
                 break;
             }
+
+            offset++;
         }
 
         File.WriteAllText(path, json, new System.Text.UTF8Encoding(false));
-        Prune();
+        Prune(keepCount ?? MaxSnapshots);
         return name;
     }
 
@@ -147,10 +151,10 @@ public sealed class AccessConfigSnapshotStore
     /// <summary>最新一份快照的檔名；沒有回 <c>null</c>。</summary>
     public string? Latest() => List().FirstOrDefault()?.Name;
 
-    private void Prune()
+    private void Prune(int keepCount)
     {
         var snapshots = List();
-        foreach (var old in snapshots.Skip(MaxSnapshots))
+        foreach (var old in snapshots.Skip(Math.Max(1, keepCount)))
         {
             try
             {

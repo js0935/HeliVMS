@@ -1343,6 +1343,24 @@
       </form>
       <div id="access-backup-snapshots" class="row-form" aria-live="polite"></div>
 
+      <h2 data-i18n="autoBackup.title">自動備份排程</h2>
+      <p class="muted" data-i18n="autoBackup.hint">定期把目前門禁設定匯出成快照檔（與手動快照同一個資料夾，超過保留份數自動刪最舊）。</p>
+      <form id="access-auto-backup-form" class="row-form">
+        <label><input type="checkbox" id="access-auto-backup-enabled" /> <span data-i18n="autoBackup.enabled">啟用自動備份</span></label>
+        <label class="field"><span data-i18n="autoBackup.interval">間隔（小時）</span>
+          <input id="access-auto-backup-interval" type="number" min="1" max="168" step="1" aria-label="Auto backup interval hours" data-i18n-attr="aria-label:autoBackup.interval" />
+        </label>
+        <label class="field"><span data-i18n="autoBackup.dailyTime">每日時間（UTC，HH:mm，留空＝用間隔）</span>
+          <input id="access-auto-backup-daily" type="text" placeholder="HH:mm" aria-label="Auto backup daily time" data-i18n-attr="aria-label:autoBackup.dailyTime" />
+        </label>
+        <label class="field"><span data-i18n="autoBackup.keep">保留份數</span>
+          <input id="access-auto-backup-keep" type="number" min="1" max="100" step="1" aria-label="Auto backup keep count" data-i18n-attr="aria-label:autoBackup.keep" />
+        </label>
+        <button type="submit" data-i18n="autoBackup.save">儲存排程</button>
+        <button type="button" id="access-auto-backup-run" class="btn-quiet" data-i18n="autoBackup.runNow">立即備份</button>
+        <span id="access-auto-backup-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h2 data-i18n="access.attendanceTitle">進出報表（考勤）</h2>
       <form id="access-attendance-form" class="row-form">
         <label class="field"><span data-i18n="access.attendanceFrom">起日</span>

@@ -397,6 +397,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private AccessCardExpiryMonitor? _accessCardExpiry;
     private AccessAutoOpenMonitor? _accessAutoOpen;
     private AccessTimeSyncMonitor? _accessTimeSync;
+    private AccessConfigAutoBackupMonitor? _accessConfigAutoBackup;
     private AccessEmergencyService? _accessEmergency;
     private AccessDeniedNotifier? _accessDeniedNotifier;
     private CameraDiHost? _cameraDiHost;
@@ -1328,6 +1329,13 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 到期未對時的門記錄對時時刻，時鐘偏移超過門檻的門寫事件中心＋通知（同門同日一次）。
         _accessTimeSync = new AccessTimeSyncMonitor(_store, _notify.Enqueue, log: OnIoRuleActionLog);
         _accessTimeSync.Start();
+
+        // 自動備份門禁設定（§269）：開關預設關；啟用時把門禁設定匯出成快照檔（與設定中心手動快照同一個資料夾）。
+        _accessConfigAutoBackup = new AccessConfigAutoBackupMonitor(
+            _store,
+            Path.Combine(_dataRoot, "backup", "snapshots"),
+            log: OnIoRuleActionLog);
+        _accessConfigAutoBackup.Start();
         TraceStartup("access-hosts");
 
         // 消防／緊急全開（§167）：由 IO 規則（DI 乾接點）或 Web API 觸發；開門走 EmergencyOpenDoorAsync（跳過互鎖）。
@@ -8113,6 +8121,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         var cardExpiry = _accessCardExpiry;
         var autoOpen = _accessAutoOpen;
         var timeSync = _accessTimeSync;
+        var configAutoBackup = _accessConfigAutoBackup;
         var shareHost = _shareHost;
         var notify = _notify;
         var detWriter = _detWriter;
@@ -8134,6 +8143,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _accessCardExpiry = null;
         _accessAutoOpen = null;
         _accessTimeSync = null;
+        _accessConfigAutoBackup = null;
         _accessDeniedNotifier = null;
         _shareHost = null;
         _notify = null;
@@ -8180,6 +8190,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         RunShutdownStep("關閉卡片到期提醒", () => DisposeSync(cardExpiry), QuickStepTimeout);
         RunShutdownStep("關閉自動開門排程", () => DisposeSync(autoOpen), QuickStepTimeout);
         RunShutdownStep("關閉自動對時", () => DisposeSync(timeSync), QuickStepTimeout);
+        RunShutdownStep("關閉自動備份門禁設定", () => DisposeSync(configAutoBackup), QuickStepTimeout);
         RunShutdownStep("關閉分享主機", () => DisposeSync(shareHost), QuickStepTimeout);
         RunShutdownStep("關閉網頁主機", () => DisposeSync(webHost), QuickStepTimeout);
         RunShutdownStep("關閉 QCTek 相容服務", () => DisposeSync(qctekHost), QuickStepTimeout);

@@ -474,6 +474,30 @@ public static class ApiEndpoints
     /// <summary>自動快照清單的一筆（§268）。</summary>
     public sealed record AccessConfigSnapshotBody(string Name, string CreatedAtUtc, long SizeBytes);
 
+    /// <summary>自動備份排程設定的請求（§269）：欄位省略＝不改；<c>DailyTime</c> 空字串＝清掉每日時間改看間隔。</summary>
+    public sealed record AccessConfigAutoBackupRequest(
+        bool? Enabled = null,
+        int? IntervalHours = null,
+        string? DailyTime = null,
+        int? KeepCount = null);
+
+    /// <summary>自動備份排程的狀態回應（§269）。</summary>
+    public sealed record AccessConfigAutoBackupStatusBody(
+        bool Enabled,
+        int IntervalHours,
+        string DailyTime,
+        int KeepCount,
+        string? LastRunUtc,
+        string LastFile,
+        int Snapshots);
+
+    /// <summary>立即執行自動備份的回應（§269）。</summary>
+    public sealed record AccessConfigAutoBackupRunBody(
+        bool Ran,
+        string? FileName,
+        int SnapshotCount,
+        string? LastRunUtc);
+
     /// <summary>備份匯入報告的單表筆數（§267）。</summary>
     public sealed record AccessConfigBackupTableBody(string Table, int Rows);
 
@@ -3136,6 +3160,72 @@ public sealed record RecordingCapacityDrive(
             return report.Ok ? Results.Ok(response) : Results.BadRequest(response);
         });
 
+        // 自動備份排程（§269）：狀態、設定、立即執行。
+        api.MapGet("/access/config-backup/auto", static (SqliteStore store, SettingsRepository settings) =>
+            Results.Ok(AutoBackupStatusOf(store, settings)));
+
+        api.MapPut("/access/config-backup/auto", static (
+            AccessConfigAutoBackupRequest body,
+            SqliteStore store,
+            SettingsRepository settings) =>
+        {
+            if (body.IntervalHours is int hours && !AccessConfigAutoBackupPolicy.IsValidIntervalHours(hours))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"自動備份間隔須為 {AccessConfigAutoBackupPolicy.MinIntervalHours}..{AccessConfigAutoBackupPolicy.MaxIntervalHours} 小時",
+                });
+            }
+
+            if (body.DailyTime is not null && !AccessConfigAutoBackupPolicy.IsValidDailyTime(body.DailyTime))
+            {
+                return Results.BadRequest(new { error = "每日時間須為 HH:mm（UTC，24 小時制）或留空。" });
+            }
+
+            if (body.KeepCount is int keep && !AccessConfigAutoBackupPolicy.IsValidKeepCount(keep))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"保留份數須為 {AccessConfigAutoBackupPolicy.MinKeepCount}..{AccessConfigAutoBackupPolicy.MaxKeepCount}",
+                });
+            }
+
+            if (body.IntervalHours is int interval)
+            {
+                settings.Set(AccessConfigAutoBackupPolicy.IntervalHoursSettingKey, interval.ToString());
+            }
+
+            if (body.DailyTime is not null)
+            {
+                settings.Set(
+                    AccessConfigAutoBackupPolicy.DailyTimeSettingKey,
+                    AccessConfigAutoBackupPolicy.NormalizeDailyTime(body.DailyTime));
+            }
+
+            if (body.KeepCount is int keepCount)
+            {
+                settings.Set(AccessConfigAutoBackupPolicy.KeepCountSettingKey, keepCount.ToString());
+            }
+
+            if (body.Enabled is bool enabled)
+            {
+                settings.Set(AccessConfigAutoBackupPolicy.EnabledSettingKey, enabled ? "1" : "0");
+            }
+
+            return Results.Ok(AutoBackupStatusOf(store, settings));
+        });
+
+        api.MapPost("/access/config-backup/auto/run", static (SqliteStore store) =>
+        {
+            using var monitor = new HeliVMS.Alarms.AccessConfigAutoBackupMonitor(store, SnapshotDirOf(store));
+            var result = monitor.RunNow();
+            return Results.Ok(new AccessConfigAutoBackupRunBody(
+                result.Ran,
+                result.FileName,
+                result.SnapshotCount,
+                result.LastRunUtc is { } last ? SqliteStore.Iso(last) : null));
+        });
+
         // 自訂報表（§267，對應 frmSetReport／frmSaveAs）：欄位勾選＋每日日期檔；唯讀。
         api.MapGet("/access/report/csv", HandleAccessReportCsv);
 
@@ -5333,6 +5423,20 @@ public sealed record RecordingCapacityDrive(
         => Path.Combine(
             Path.GetDirectoryName(store.DatabasePath) ?? Path.GetTempPath(),
             Path.GetFileNameWithoutExtension(store.DatabasePath) + "-snapshots");
+
+    private static AccessConfigAutoBackupStatusBody AutoBackupStatusOf(SqliteStore store, SettingsRepository settings)
+    {
+        var auto = AccessConfigAutoBackupPolicy.ReadSettings(settings);
+        var snapshots = new AccessConfigSnapshotStore(SnapshotDirOf(store)).List().Count;
+        return new AccessConfigAutoBackupStatusBody(
+            auto.Enabled,
+            auto.IntervalHours,
+            auto.DailyTime,
+            auto.KeepCount,
+            AccessConfigAutoBackupPolicy.ReadLastRunUtc(settings) is { } last ? SqliteStore.Iso(last) : null,
+            AccessConfigAutoBackupPolicy.ReadLastFile(settings),
+            snapshots);
+    }
 
     private static AccessConfigBackupImportBody ToBackupImportBody(AccessConfigBackupImportReport report, string? snapshot)
         => new(

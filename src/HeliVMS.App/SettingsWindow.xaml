@@ -2537,6 +2537,25 @@
                             <TextBlock x:Name="AccessBackupStatus" AutomationProperties.AutomationId="AccessBackupStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
+
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessAutoBackupHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessAutoBackupHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <CheckBox x:Name="AccessAutoBackupEnabledCheck" AutomationProperties.AutomationId="AccessAutoBackupEnabledCheck" Content="" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="AccessAutoBackupIntervalLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAutoBackupIntervalBox" AutomationProperties.AutomationId="AccessAutoBackupIntervalBox" Width="70" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessAutoBackupDailyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAutoBackupDailyBox" AutomationProperties.AutomationId="AccessAutoBackupDailyBox" Width="80" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessAutoBackupKeepLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAutoBackupKeepBox" AutomationProperties.AutomationId="AccessAutoBackupKeepBox" Width="70" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessAutoBackupSaveButton" AutomationProperties.AutomationId="AccessAutoBackupSaveButton" Content="" Click="OnAccessAutoBackupSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessAutoBackupRunButton" AutomationProperties.AutomationId="AccessAutoBackupRunButton" Content="" Click="OnAccessAutoBackupRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessAutoBackupStatus" AutomationProperties.AutomationId="AccessAutoBackupStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessTestPanel" Visibility="Collapsed">

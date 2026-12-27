@@ -205,6 +205,7 @@ function showTab(name) {
     fire(refreshAccessAudit());
     fire(refreshAccessDevices());
     fire(loadAccessBackupSnapshots());
+    fire(loadAccessAutoBackup());
   }
 }
 
@@ -3998,6 +3999,8 @@ function wire() {
   $('access-report-daily').addEventListener('click', () => fire(exportAccessReportDaily()));
   $('access-backup-export').addEventListener('click', () => fire(exportAccessConfigBackup()));
   $('access-backup-form').addEventListener('submit', importAccessConfigBackup);
+  $('access-auto-backup-form').addEventListener('submit', saveAccessAutoBackup);
+  $('access-auto-backup-run').addEventListener('click', () => fire(runAccessAutoBackup()));
   $('access-backup-snapshots').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-backup-rollback]');
     if (btn) fire(rollbackAccessConfigBackup(btn.dataset.backupRollback));
@@ -4919,6 +4922,66 @@ async function importAccessConfigBackup(event) {
   if (!report.dryRun) {
     await loadAccessBackupSnapshots();
   }
+}
+
+async function loadAccessAutoBackup() {
+  const msg = $('access-auto-backup-msg');
+  const resp = await apiRaw('/api/access/config-backup/auto').catch(() => null);
+  if (!resp || !resp.ok) {
+    return;
+  }
+  const s = await resp.json().catch(() => null);
+  if (!s) {
+    return;
+  }
+  $('access-auto-backup-enabled').checked = !!s.enabled;
+  $('access-auto-backup-interval').value = String(s.intervalHours);
+  $('access-auto-backup-daily').value = s.dailyTime || '';
+  $('access-auto-backup-keep').value = String(s.keepCount);
+  msg.textContent = s.lastRunUtc
+    ? t('autoBackup.lastRun', { time: s.lastRunUtc, file: s.lastFile || '—', snapshots: s.snapshots ?? 0 })
+    : t('autoBackup.never', { snapshots: s.snapshots ?? 0 });
+}
+
+async function saveAccessAutoBackup(event) {
+  event.preventDefault();
+  const msg = $('access-auto-backup-msg');
+  const resp = await apiRaw('/api/access/config-backup/auto', {
+    method: 'PUT',
+    body: JSON.stringify({
+      enabled: $('access-auto-backup-enabled').checked,
+      intervalHours: Number($('access-auto-backup-interval').value),
+      dailyTime: $('access-auto-backup-daily').value.trim(),
+      keepCount: Number($('access-auto-backup-keep').value),
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('autoBackup.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await loadAccessAutoBackup();
+  msg.textContent = t('autoBackup.saved');
+}
+
+async function runAccessAutoBackup() {
+  const msg = $('access-auto-backup-msg');
+  const resp = await apiRaw('/api/access/config-backup/auto/run', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('autoBackup.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  await loadAccessBackupSnapshots();
+  await loadAccessAutoBackup();
+  msg.textContent = t('autoBackup.ran', { file: body?.fileName ?? '—', snapshots: body?.snapshotCount ?? 0 });
 }
 
 async function loadAccessBackupSnapshots() {

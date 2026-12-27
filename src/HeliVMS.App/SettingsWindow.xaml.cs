@@ -824,6 +824,14 @@ public partial class SettingsWindow : Window
         AccessBackupModeSkipItem.Content = Localizer.T("Settings.AccessBackupModeSkip");
         AccessBackupModeAddOnlyItem.Content = Localizer.T("Settings.AccessBackupModeAddOnly");
         AccessBackupRollbackButton.Content = Localizer.T("Settings.AccessBackupRollback");
+        AccessAutoBackupHeading.Text = Localizer.T("Settings.AccessAutoBackupHeading");
+        AccessAutoBackupHint.Text = Localizer.T("Settings.AccessAutoBackupHint");
+        AccessAutoBackupEnabledCheck.Content = Localizer.T("Settings.AccessAutoBackupEnabled");
+        AccessAutoBackupIntervalLabel.Text = Localizer.T("Settings.AccessAutoBackupInterval");
+        AccessAutoBackupDailyLabel.Text = Localizer.T("Settings.AccessAutoBackupDaily");
+        AccessAutoBackupKeepLabel.Text = Localizer.T("Settings.AccessAutoBackupKeep");
+        AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
+        AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
         AccessDoorPinsHint.Text = Localizer.T("Settings.DoorPinsHint");
         AccessDoorPinsSaveButton.Content = Localizer.T("Settings.DoorPinsSave");
@@ -4132,6 +4140,67 @@ public partial class SettingsWindow : Window
         }
     }
 
+
+    /// <summary>自動備份排程（§269）：讀設定鍵回填控制項並顯示上次備份狀態。</summary>
+    private void ReloadAccessAutoBackup()
+    {
+        var auto = AccessConfigAutoBackupPolicy.ReadSettings(_settings);
+        AccessAutoBackupEnabledCheck.IsChecked = auto.Enabled;
+        AccessAutoBackupIntervalBox.Text = auto.IntervalHours.ToString(CultureInfo.InvariantCulture);
+        AccessAutoBackupDailyBox.Text = auto.DailyTime;
+        AccessAutoBackupKeepBox.Text = auto.KeepCount.ToString(CultureInfo.InvariantCulture);
+        var count = _accessBackupSnapshots.List().Count;
+        AccessAutoBackupStatus.Text = AccessConfigAutoBackupPolicy.ReadLastRunUtc(_settings) is { } at
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessAutoBackupLastRun"),
+                SqliteStore.Iso(at),
+                AccessConfigAutoBackupPolicy.ReadLastFile(_settings),
+                count)
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessAutoBackupNever"), count);
+    }
+
+    private void OnAccessAutoBackupSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessAutoBackupIntervalBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            || !AccessConfigAutoBackupPolicy.IsValidIntervalHours(hours)
+            || !int.TryParse(AccessAutoBackupKeepBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var keep)
+            || !AccessConfigAutoBackupPolicy.IsValidKeepCount(keep)
+            || !AccessConfigAutoBackupPolicy.IsValidDailyTime(AccessAutoBackupDailyBox.Text.Trim()))
+        {
+            AccessAutoBackupStatus.Text = Localizer.T("Settings.AccessAutoBackupInvalid");
+            return;
+        }
+
+        _settings.Set(AccessConfigAutoBackupPolicy.EnabledSettingKey, AccessAutoBackupEnabledCheck.IsChecked == true ? "1" : "0");
+        _settings.Set(AccessConfigAutoBackupPolicy.IntervalHoursSettingKey, hours.ToString(CultureInfo.InvariantCulture));
+        _settings.Set(
+            AccessConfigAutoBackupPolicy.DailyTimeSettingKey,
+            AccessConfigAutoBackupPolicy.NormalizeDailyTime(AccessAutoBackupDailyBox.Text.Trim()));
+        _settings.Set(AccessConfigAutoBackupPolicy.KeepCountSettingKey, keep.ToString(CultureInfo.InvariantCulture));
+        ReloadAccessAutoBackup();
+        AccessAutoBackupStatus.Text = Localizer.T("Settings.AccessAutoBackupSaved");
+    }
+
+    private void OnAccessAutoBackupRunClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var monitor = new HeliVMS.Alarms.AccessConfigAutoBackupMonitor(_store, _accessBackupSnapshots.Directory);
+            var result = monitor.RunNow();
+            ReloadAccessAutoBackup();
+            AccessAutoBackupStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessAutoBackupRan"),
+                result.FileName ?? "—",
+                result.SnapshotCount);
+        }
+        catch (Exception ex)
+        {
+            AccessAutoBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), ex.Message);
+        }
+    }
+
     private void OnAccessBackupRollbackClicked(object sender, RoutedEventArgs e)
     {
         var latest = _accessBackupSnapshots.Latest();
@@ -4241,6 +4310,7 @@ public partial class SettingsWindow : Window
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();
+        ReloadAccessAutoBackup();
         ReloadAccessAdvancedDoors();
         ReloadAccessInquirySelects();
         var devices = _accessDevices.List();
