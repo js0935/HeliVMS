@@ -741,6 +741,7 @@
         <button type="button" id="subtabbtn-schedules" class="subtab" role="tab" data-subtab="schedules" aria-selected="false" aria-controls="subpanel-schedules"><span data-i18n="nav.schedules">錄影排程</span></button>
         <button type="button" id="subtabbtn-redactions" class="subtab" role="tab" data-subtab="redactions" aria-selected="false" aria-controls="subpanel-redactions"><span data-i18n="nav.redactions">遮蔽區域</span></button>
         <button type="button" id="subtabbtn-replication" class="subtab" role="tab" data-subtab="replication" aria-selected="false" aria-controls="subpanel-replication"><span data-i18n="nav.replication">異地複寫</span></button>
+        <button type="button" id="subtabbtn-smartwall" class="subtab" role="tab" data-subtab="smartwall" aria-selected="false" aria-controls="subpanel-smartwall"><span data-i18n="nav.smartwall">智慧牆</span></button>
       </nav>
 
       <div class="subpanels" data-subpanel-group="settings">
@@ -1332,6 +1333,17 @@
           </div>
           <table id="replication">
             <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="replication.source">來源</th><th scope="col" data-i18n="replication.dest">目標</th><th scope="col" data-i18n="replication.interval">間隔（分）</th><th scope="col" data-i18n="replication.enabled">啟用</th><th scope="col" data-i18n="replication.due">到期</th><th scope="col" data-i18n="replication.lastRun">上次執行</th><th scope="col" data-i18n="replication.result">結果</th><th scope="col" data-i18n="replication.failures">連續失敗</th><th scope="col" data-i18n="replication.error">錯誤</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="subpanel-smartwall" class="subpanel" data-subpanel="smartwall" role="tabpanel" aria-labelledby="subtabbtn-smartwall" hidden>
+          <h3 data-i18n="smartwall.title">智慧牆看板</h3>
+          <div class="row-form">
+            <button type="button" id="smartwall-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+            <span id="smartwall-msg" class="muted" aria-live="polite"></span>
+          </div>
+          <table id="smartwall-board">
+            <thead><tr><th scope="col" data-i18n="smartwall.rank">順位</th><th scope="col" data-i18n="smartwall.channel">頻道</th><th scope="col" data-i18n="smartwall.eventType">事件類型</th><th scope="col" data-i18n="smartwall.priority">優先序</th><th scope="col" data-i18n="smartwall.highlight">高亮</th><th scope="col" data-i18n="smartwall.age">停留時間</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

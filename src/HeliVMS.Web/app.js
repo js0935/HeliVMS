@@ -177,6 +177,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshSchedules());
   if (name === 'settings') fire(refreshRedactions());
   if (name === 'settings') fire(refreshReplication());
+  if (name === 'settings') fire(refreshSmartwallBoard());
   if (name === 'access') {
     connectAccessEvents();
     fire(refreshAccessOverview());
@@ -2087,6 +2088,28 @@ function toLocalInputValue(date) {
 let alertRules = [];
 let alertRuleId = null;
 
+/** 智慧牆看板（§214）：GET /api/smartwall/board（每頻道最新事件、排序、高亮、停留時間）；列渲染全走 esc()。 */
+async function refreshSmartwallBoard() {
+  const msg = $('smartwall-msg');
+  const resp = await apiRaw('/api/smartwall/board').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('smartwall.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const cells = await resp.json().catch(() => null);
+  if (!Array.isArray(cells)) return;
+  $('smartwall-board').querySelector('tbody').innerHTML = cells
+    .map((c) => `<tr><td>${esc(c.rank)}</td><td>${esc(c.channelId)}</td><td>${esc(c.eventType)}</td><td>${esc(c.priority)}</td><td>${esc(c.highlight ? t('smartwall.highlightYes') : t('smartwall.highlightNo'))}</td><td>${esc(c.age ?? '—')}</td></tr>`)
+    .join('');
+  msg.textContent = cells.length
+    ? t('smartwall.loaded', { count: cells.length })
+    : t('smartwall.empty');
+}
+
 /** 異地複寫狀態（§213）：GET /api/replication（唯讀）；列渲染全走 esc()。 */
 async function refreshReplication() {
   const msg = $('replication-msg');
@@ -3720,6 +3743,9 @@ function wire() {
   $('redaction-create-form').addEventListener('submit', createRedaction);
   $('replication-refresh').addEventListener('click', () => {
     fire(refreshReplication());
+  });
+  $('smartwall-refresh').addEventListener('click', () => {
+    fire(refreshSmartwallBoard());
   });
   $('redactions').addEventListener('click', (e) => {
     const del = e.target.closest('[data-redaction-del]');
