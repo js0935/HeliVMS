@@ -190,6 +190,7 @@ function showTab(name) {
     fire(refreshAccessDepartments());
     fire(refreshAccessEmployees());
     fire(refreshAccessAlarmTimezones());
+    fire(refreshAccessPersonDoors());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
     fire(refreshAccessLinks());
@@ -4061,6 +4062,15 @@ function wire() {
   $('access-switch-card-form').addEventListener('submit', addAccessSwitchCard);
   $('access-department-form').addEventListener('submit', addAccessDepartment);
   $('access-alarm-tz-form').addEventListener('submit', addAccessAlarmTimezone);
+  $('access-person-door-form').addEventListener('submit', addAccessPersonDoor);
+  $('access-person-door-edit-form').addEventListener('submit', saveAccessPersonDoor);
+  $('person-door-clear').addEventListener('click', () => fire(clearAccessPersonDoors()));
+  $('access-person-doors').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-access-person-door-edit]');
+    if (edit) selectAccessPersonDoor(Number(edit.dataset.accessPersonDoorEdit));
+    const del = e.target.closest('[data-access-person-door-del]');
+    if (del) fire(deleteAccessPersonDoor(Number(del.dataset.accessPersonDoorDel)));
+  });
   $('access-alarm-tz-edit-form').addEventListener('submit', saveAccessAlarmTimezone);
   $('access-alarm-tzs').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-access-alarm-tz-edit]');
@@ -6726,6 +6736,147 @@ async function deleteAccessAlarmTimezone(id) {
   if (Number(accessAlarmTimezoneId) === Number(id)) accessAlarmTimezoneId = null;
   await refreshAccessAlarmTimezones();
   msg.textContent = t('alarmTz.deleted');
+}
+
+
+/** 個人門禁對應（§244）：Pongee Person 的 CRUD 與全部清除（DelPAM 的資料層動作，只清本機 DB、不下發）。 */
+const PERSON_DOOR_FIELDS = [
+  ['person-door-card-no', 'cardNo'],
+  ['person-door-door-no', 'doorNo'],
+  ['person-door-mode', 'mode'],
+];
+
+const PERSON_DOOR_EDIT_FIELDS = [
+  ['person-door-edit-card-no', 'cardNo'],
+  ['person-door-edit-door-no', 'doorNo'],
+  ['person-door-edit-mode', 'mode'],
+];
+
+let accessPersonDoors = [];
+let accessPersonDoorId = null;
+
+function personDoorBodyFrom(fieldIds) {
+  const cardNo = $(fieldIds[0]).value.trim();
+  const doorNo = $(fieldIds[1]).value.trim();
+  const modeText = $(fieldIds[2]).value.trim();
+  return {
+    cardNo,
+    doorNo,
+    mode: modeText === '' ? '00' : String(Number(modeText)).padStart(2, '0'),
+  };
+}
+
+async function refreshAccessPersonDoors() {
+  const msg = $('person-door-msg');
+  const resp = await apiRaw('/api/access/person-doors').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('personDoor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessPersonDoors = rows;
+  $('access-person-doors').querySelector('tbody').innerHTML = rows
+    .map((p) => `<tr><td>${esc(p.id)}</td><td>${esc(p.cardNo)}</td><td>${esc(p.doorNo || '—')}</td><td>${esc(p.mode)}</td><td><button type="button" data-access-person-door-edit="${esc(p.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-person-door-del="${esc(p.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  msg.textContent = t('personDoor.loaded', { count: rows.length });
+}
+
+function selectAccessPersonDoor(id) {
+  const link = accessPersonDoors.find((p) => Number(p.id) === Number(id));
+  if (!link) return;
+  accessPersonDoorId = Number(link.id);
+  $('person-door-edit-card-no').value = link.cardNo ?? '';
+  $('person-door-edit-door-no').value = link.doorNo ?? '';
+  $('person-door-edit-mode').value = String(Number(link.mode ?? 0));
+  $('person-door-current').textContent = `#${link.id}`;
+}
+
+async function addAccessPersonDoor(event) {
+  event.preventDefault();
+  const msg = $('person-door-msg');
+  const body = personDoorBodyFrom(PERSON_DOOR_FIELDS.map(([id]) => id));
+  if (!body.cardNo) {
+    msg.textContent = t('personDoor.needCardNo');
+    return;
+  }
+  const resp = await apiRaw('/api/access/person-doors', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('personDoor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  for (const [id] of PERSON_DOOR_FIELDS) $(id).value = '';
+  await refreshAccessPersonDoors();
+  msg.textContent = t('personDoor.added');
+}
+
+async function saveAccessPersonDoor(event) {
+  event.preventDefault();
+  const msg = $('person-door-edit-msg');
+  if (accessPersonDoorId === null) {
+    msg.textContent = t('personDoor.needCardNo');
+    return;
+  }
+  const body = personDoorBodyFrom(PERSON_DOOR_EDIT_FIELDS.map(([id]) => id));
+  if (!body.cardNo) {
+    msg.textContent = t('personDoor.needCardNo');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/person-doors/${encodeURIComponent(accessPersonDoorId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('personDoor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await refreshAccessPersonDoors();
+  msg.textContent = t('personDoor.updated');
+}
+
+async function deleteAccessPersonDoor(id) {
+  const msg = $('person-door-msg');
+  const resp = await apiRaw(`/api/access/person-doors/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('personDoor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  if (Number(accessPersonDoorId) === Number(id)) accessPersonDoorId = null;
+  await refreshAccessPersonDoors();
+  msg.textContent = t('personDoor.deleted');
+}
+
+async function clearAccessPersonDoors() {
+  const msg = $('person-door-msg');
+  const resp = await apiRaw('/api/access/person-doors', { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('personDoor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  accessPersonDoorId = null;
+  await refreshAccessPersonDoors();
+  msg.textContent = t('personDoor.cleared', { count: Number(result?.deleted ?? 0) });
 }
 
 async function refreshAccessHolidays() {

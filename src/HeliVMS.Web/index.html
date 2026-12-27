@@ -848,6 +848,44 @@
         <span id="alarm-tz-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+
+      <h3 data-i18n="personDoor.title">個人門禁對應（Pongee Person）</h3>
+      <p class="muted" data-i18n="personDoor.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
+      <form id="access-person-door-form" class="row-form">
+        <label class="field"><span data-i18n="personDoor.cardNo">卡號（ID）</span>
+          <input id="person-door-card-no" aria-label="卡號（ID）" data-i18n-attr="aria-label:personDoor.cardNo" />
+        </label>
+        <label class="field"><span data-i18n="personDoor.doorNo">門區（DoorNo）</span>
+          <input id="person-door-door-no" aria-label="門區（DoorNo）" data-i18n-attr="aria-label:personDoor.doorNo" />
+        </label>
+        <label class="field"><span data-i18n="personDoor.mode">開門模式（Mode 00–99）</span>
+          <input id="person-door-mode" type="number" min="0" max="99" step="1" aria-label="開門模式（Mode 00–99）" data-i18n-attr="aria-label:personDoor.mode" />
+        </label>
+        <button type="submit" data-i18n="personDoor.add">新增對應</button>
+        <button type="button" id="person-door-clear" data-i18n="personDoor.clearAll">全部清除（DelPAM）</button>
+        <span id="person-door-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-person-doors">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="personDoor.cardNo">卡號（ID）</th><th scope="col" data-i18n="personDoor.doorNo">門區（DoorNo）</th><th scope="col" data-i18n="personDoor.mode">開門模式（Mode 00–99）</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="personDoor.editTitle">編輯個人門禁對應</h3>
+      <form id="access-person-door-edit-form" class="row-form">
+        <span id="person-door-current" class="muted"></span>
+        <label class="field"><span data-i18n="personDoor.cardNo">卡號（ID）</span>
+          <input id="person-door-edit-card-no" aria-label="卡號（ID）" data-i18n-attr="aria-label:personDoor.cardNo" />
+        </label>
+        <label class="field"><span data-i18n="personDoor.doorNo">門區（DoorNo）</span>
+          <input id="person-door-edit-door-no" aria-label="門區（DoorNo）" data-i18n-attr="aria-label:personDoor.doorNo" />
+        </label>
+        <label class="field"><span data-i18n="personDoor.mode">開門模式（Mode 00–99）</span>
+          <input id="person-door-edit-mode" type="number" min="0" max="99" step="1" aria-label="開門模式（Mode 00–99）" data-i18n-attr="aria-label:personDoor.mode" />
+        </label>
+        <button type="submit" data-i18n="personDoor.save">儲存對應</button>
+        <span id="person-door-edit-msg" class="muted" aria-live="polite"></span>
+      </form>
+
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 
