@@ -8627,3 +8627,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `HeliVMS.Devices.Tests`：484 → **487**（+3；`PongeeControllerCommandServiceTests` 57 → 60）；`HeliVMS.App.Tests` 1,229（契約清單擴充，不增條數）；.NET 總計 7,143 → **7,146**。vitest 維持 46 檔 586（既有 4 條測試擴充清單；全量首跑 2 條既有 i18n 測試因 46 worker 並行逾時偶發紅，重跑綠）。
 - 突變驗證（已還原，還原後全綠）：`PongeeControllerCommands.Build` 的 `SetHolidayAll` 改回固定 `SetHoliday("000")` → `全部假日命令送出HM封包並回Sent` 與 `每個命令都對應到PongeeFrame的建構器` 共 2 條紅。
 - 建置：`HeliVMS.Devices` 0 警告 0 錯誤。
+
+
+## 262. 門禁實機驗收清單（D-14，§261.3／§239／§238／B 組下發）（2026-12-28）
+
+### 262.1 事實與範圍
+
+- §238–§261 的門禁第二波工作幾乎都停在「只存與顯示／純函式不下發」，實機驗收沒有可照做的操作單；`docs/FIELD-VERIFICATION-CHECKLISTS.md` 只有到 §16（D-13 門禁基本輪詢／開門／刷卡）。
+- 本節只做文件：在 `docs/FIELD-VERIFICATION-CHECKLISTS.md` 新增 **§18 D-14 門禁第二波實機驗收**（原 §17 收案規則順延為 §19），並在 `docs/REMAINING-WORK.md` 第二波段落與 §3 第 16 列連到它。不動程式與測試。
+
+### 262.2 清單內容（`docs/FIELD-VERIFICATION-CHECKLISTS.md` §18）
+
+| 子節 | 內容 | 步數 | 對應章節 |
+|---|---|---:|---|
+| 18.1 | 共用前置與封包記錄表（`access.command_dispatch` 開關、命令面板、`clock`／`functioncode` 基準封包、記錄欄位定義） | 4 | §259／§260 |
+| 18.2 | 序列埠：COM／RS-232、開門、站號帶位址、RS-422 `PCP832-X` 開通道、RS-485 方向、鮑率與站號不一致、非法設定、自動開門排程 | 9 | §239／§85／§166 |
+| 18.3 | 開門秒數語意：`OpenSecCode` 0／1／10／98／99 的顯示與實測復歸時間、與門 `open_seconds` 並存時的差異、Acs 抓包對照 | 5 | §238／A2／§146／§148 |
+| 18.4 | §261.3 待確認命令：`cardtz`、`FreeAccesstz`、`FreeAccessTZbyReader`、`OpenReader`、`DelRecord`、`Recall`、`ReSetBatch`、`ReSetRealTime`、`DelPAM`、`OpenDoorAll`，另加 `Setup`（F4 碼）、`Time`（校時）、`SetHolidayAll` 參數與失敗狀態字元 | 14 | §261.3／§251／§259 |
+| 18.5 | B 組資料下發：`UploadPin`／`ClearPin`、`EncodeSelect`／`EncodeAll`／`EncodeTG`、`BlockID`／`SetBlockCardNo`、`AutoClass`、`alarmtz`、`VM`／`UploadElevator`／`RelayDefine`、`SwitchCard`、`Employee`／`Department`、`UploadReaderParameter`、`DatabaseMaintenance` | 10 | §240–§249／B1–B14 |
+| 18.6 | 失敗時要抓的清單（封包記錄表、API 回應、控制器 `F4=` 設定、DB 列、COM 埠與線材、SDK 章節與 Acs 版本） | — | — |
+| 18.7 | 收案對照表（各子節通過後要更新哪個工單／章節、要加哪些測試） | — | §259／§261 |
+
+### 262.3 驗證
+
+- 純文件變更：`HeliVMS` 程式與測試未動，.NET 7,146／vitest 46 檔 586 不變。
+- 對照檢查：§261.3 表格 10 個命令全部在 §18.4 各有一列（另加 `Setup`／`Time`／`SetHolidayAll`／狀態字元）；§239 的 COM／RS-232／RS-422／RS-485／鮑率／站號都在 §18.2；§238 `OpenSecondsFromCode` 的 0／1–98／99 在 §18.3；B1–B14 的下發項目在 §18.5；`REMAINING-WORK.md` 第二波段落與 §3 第 16 列皆指向 §18。

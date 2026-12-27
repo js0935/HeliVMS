@@ -18,6 +18,7 @@
 ## 門禁（Pongee）第二波 — 最高優先（2026-12-27）
 
 > 來源：`D:\SDK\Pongee\ACCESS_CONTROL.md`（§9.1／§9.2／§9.3／§11／§16／§17 與 `tools/*`）。
+> 實機驗收操作單：`docs/FIELD-VERIFICATION-CHECKLISTS.md` §18（D-14 門禁第二波：序列埠／開門秒數／B10 命令封包／B 組下發）。
 > 使用者指定：**目前以開發門禁系統為最高優先**。
 > 排序原則：先資料層＋API＋UI（可測試、可突變驗證），後下發。**凡標「需實機封包」者在封包確認前只能存與顯示，不得下發。**
 
@@ -266,6 +267,7 @@
 - **2026-12-27 全量回歸與本機已知紅修復（§252／§253）**：`test-each.py`＋vitest 實測 7,014 全過、0 已知紅（`SolutionCoverageTests` 本機殘留 `Tools/授權/`、`Assets/Vnc/` 入 `.gitignore` 並加 `LocalOnlyExemptPrefixes` 對帳）；vitest 45 檔 582。
 - **2026-12-27 覆蓋率總表與補強（§254–§256）**：11 專案合併 55,226/59,070（93.5% 行）、18,179/21,601（84.2% 分支）（§254）；§255 補 `SegmentReconcileService` 24→88.2%、`DiskHealthReader` 4→45.8%、`OrphanProcessCleanup` 13→42.4%、`RedactionService` 19→98.3%、`DewarpService` 20→78.4%（7,035）；§256 補 `AccountSessionStore` 74→100%、`DewarpService` 78.4→95.0%、`OnnxRuntimeCpuEngine` 0→31.1%（7,049），合併 94.0% 行／84.6% 分支。
 - **2026-12-28 文件一致性巡檢與監控器覆蓋率（§257／§258）**：README／ARCHITECTURE／REMAINING-WORK／QCV8001-BEHAVIOUR-SPEC 對帳（COM 序列埠已實作、v74–v83 資料表、第二波端點與封包建構器、覆蓋率與測試計數、README 覆蓋率條目移至「測試與覆蓋率」）；`AccessCardExpiryMonitor`／`AccessAutoOpenMonitor` 補計時器生命週期、例外與日誌路徑（兩檔 74→100%，Alarms 582→588、組件 90.6%，.NET 7,049→7,055，合併 94.1% 行／84.7% 分支）。
+- **2026-12-28 門禁實機驗收清單（§262）**：`docs/FIELD-VERIFICATION-CHECKLISTS.md` 新增 §18（D-14 門禁第二波實機驗收：共用前置與封包記錄表、§239 序列埠 9 步、開門秒數語意 5 步、§261.3 待確認命令 14 步、B 組資料下發 10 步、失敗要抓、收案對照），原 §17 收案規則順延為 §19；`REMAINING-WORK.md` 第二波段落加連結、§3 新增第 16 列 D-14。純文件，測試計數不變（.NET 7,146／vitest 586）。
 - **2026-12-28 控制器管理命令下發接線（§259）**：新增 `HeliVMS.Devices.Pongee.PongeeControllerCommandService`（`PongeeControllerCommands.TryParse`／`Build` 對照 §251 建構器，`SendAsync` 走 `IPongeeTransport` 並以 `PongeeResponse.TryParseWire` 判讀，逾時／斷線／未知回結果不丟例外）、`HeliVMS.Alarms.AccessCommandDispatchPolicy`（設定鍵 `access.command_dispatch`，預設關）、`PongeeAccessHost.SendControllerCommandAsync`（寫 `access.controller.command` 稽核）、`POST /api/access/devices/{id}/command`（未啟用回 409、命令或參數不合法 400、找不到 404、停用 409、逾時／斷線 502）。測試 +83（Devices +57、Alarms +15、Api +11；含 loopback 假控制器驗成功路徑與稽核）；突變 3 處紅（已還原）。.NET 7,055→7,138。
 - **2026-12-28 控制器命令面板與下發開關（§260）**：Web 門禁頁新增「控制器命令（實驗性）」面板（控制器／命令／位址／value／first／second → `POST /api/access/devices/{id}/command`，顯示 outcome／raw），設定頁新增 `set-access-command-dispatch` 開關；桌面設定中心「門禁」頁新增命令卡片與下發開關（`PongeeControllerCommandService`＋稽核 `access.controller.command`）；`/api/config` 新增 `accessCommandDispatch`（GET／PUT，對應設定鍵 `access.command_dispatch`）；`lib.js` 的 `configCard` 補欄位。測試：App +3 契約、Api +2、vitest +4（46 檔 586）。.NET 7,138→7,143。
 - **2026-12-28 B10 其餘命令封包再核對（§261）**：重讀 `ACCESS_CONTROL.md` §3／§3.1／§8／§11.1／§13／§17／§18 與 `tools/proto_frames_asm.txt`、`tools/proto_docs.txt`——ProjPotocol.dll 只有 15 個命令有封包格式；`SetHolidayAll` 與 `SetHoliday` 共用處理器（vtable `+0x760`）故格式同 `HM`，新增 `PongeeFrame.SetHolidayAll` 與 `PongeeControllerCommand.SetHolidayAll`（別名 `setholidayall`／`hmall`）＋Web／桌面選項；`Setup`／`Time` 已由 `functioncode`／`clock` 涵蓋；其餘 10 個 B10 命令列待實機確認清單（§261.3）。測試 Devices +3（57→60 條），.NET 7,143→7,146。
@@ -330,6 +332,7 @@
 | 13 | D-11 桌面遠端節點回放 | 依 §14：設定中心填另一台 HeliVMS 的節點網址與 API 金鑰並勾啟用→回放視窗列段與播放都來自那台、片段下載到 `%TEMP%\helivms-remote-playback`；網址／金鑰改錯顯示載入失敗；取消勾選回到本機 |
 | 14 | D-12 設備影像調整（ONVIF Imaging） | 依 `FIELD-VERIFICATION-CHECKLISTS.md` §15：支援的相機讀取回填、只改一項時只送改動欄位、前後對照視窗看得出差異、範圍外先擋下、清空欄位回「不改」、不支援如實回報、快照最多留 20 張、操作歷史有 `imaging` 列 |
 | 15 | D-13 門禁（Pongee） | 依 `FIELD-VERIFICATION-CHECKLISTS.md` §16：設定中心「門禁」頁新增控制器／門、測試開門回 `Opened`（`T<06>00`）、刷卡事件進 `door_events`（含 `raw`）、DO 橋接（`access-door:{id}`）觸發開門；並抓 `<05>DOaa` 有資料的回應全文（解鎖記錄欄位切法）與失敗狀態字元 |
+| 16 | D-14 門禁第二波（序列埠／開門秒數／B10 命令封包／B 組下發） | 依 `FIELD-VERIFICATION-CHECKLISTS.md` §18：開啟 `access.command_dispatch` 與命令面板可用；COM／RS-232／RS-422／RS-485、鮑率與站號各驗一輪；`OpenSecCode` 0／1–98／99 的實際復歸時間；用 Acs.exe 抓 §261.3 十個待確認命令與 `Setup`／`Time`／`SetHolidayAll` 封包；B 組 `UploadPin`／`ClearPin`／`Encode*`／`BlockID`／`AutoClass`／`alarmtz`／`VM`／`UploadElevator`／`DelPAM` 下發各記一列 |
 
 ---
 

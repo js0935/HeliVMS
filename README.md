@@ -216,7 +216,7 @@ HeliVMS.slnx
    ├─ ARCHITECTURE.md             系統藍圖與各子系統設計
    ├─ QCV8001-BEHAVIOUR-SPEC.md   QCV8001 行為對齊（事實→設計→守門，§1～§93）
    ├─ REMAINING-WORK.md           剩餘工作表與施工順序
-   ├─ FIELD-VERIFICATION-CHECKLISTS.md  現場驗證操作單（D-1～D-13）
+   ├─ FIELD-VERIFICATION-CHECKLISTS.md  現場驗證操作單（D-1～D-14）
    ├─ PONGEE-DECODE-PLAYBOOK.md   門禁 <05>DOaa 封包解碼待辦與操作單
    ├─ WEB.md／BRAND.md             Web 主控台操作、品牌規範
    └─ QCC-*.md／PLAYBACK-*.md     QCTek 診斷、回放對齊與效能
