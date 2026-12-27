@@ -305,6 +305,29 @@ public static class ApiEndpoints
         string? UpdatedUtc);
 
     /// <summary>
+    /// 個人門禁對應（§244）：對應 Pongee <c>Person</c>（<c>ID</c> 卡號／<c>DoorNo</c> 門區／<c>Mode</c> 開門模式）。
+    /// 目前只存與顯示、不下發（<c>DelPAM</c>／<c>Encode*</c> 等實機封包待硬體）。
+    /// </summary>
+    public sealed record AccessPersonDoorBody(
+        long Id,
+        string CardNo,
+        string DoorNo,
+        string Mode,
+        string? UpdatedAtUtc);
+
+    /// <summary>新增個人門禁對應（§244）。</summary>
+    public sealed record AccessPersonDoorRequest(
+        string CardNo,
+        string? DoorNo = null,
+        string? Mode = null);
+
+    /// <summary>更新個人門禁對應（§244）；未給（<c>null</c>）的欄位沿用原值。</summary>
+    public sealed record AccessPersonDoorUpdateRequest(
+        string? CardNo = null,
+        string? DoorNo = null,
+        string? Mode = null);
+
+    /// <summary>
     /// 告警時區（§243）：對應 Pongee <c>AlarmTZ</c>（<c>TZno</c>／<c>tzData1</c>／<c>tzdata2</c>／<c>Duration</c>）
     /// 與 <c>FrmAlarmTimer</c>（自動報時時區代號 00–15、持續時間）。目前只存與顯示、不下發。
     /// </summary>
@@ -2327,6 +2350,84 @@ public sealed record RecordingCapacityDrive(
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
         });
 
+        // 個人門禁對應（§244）：只存與顯示，不下發。Person 的 CRUD＋全部清除（DelPAM 的資料層動作）。
+        api.MapGet("/access/person-doors", static (AccessPersonDoorRepository links) =>
+            Results.Ok(links.List().Select(ToPersonDoorBody)));
+
+        api.MapPost("/access/person-doors", static (AccessPersonDoorRequest body, AccessPersonDoorRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = links.Add(body.CardNo, body.DoorNo, body.Mode);
+                audit.Record(
+                    ActorOf(context),
+                    "access.person_door.create",
+                    AuditCategories.Access,
+                    "access_person_door",
+                    id,
+                    $"{body.CardNo} door={body.DoorNo} mode={body.Mode}");
+                return Results.Created($"/api/access/person-doors/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/person-doors/{id:long}", static (long id, AccessPersonDoorUpdateRequest body, AccessPersonDoorRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            var current = links.Get(id);
+            if (current is null)
+            {
+                return Results.NotFound(new { error = "找不到個人門禁對應" });
+            }
+
+            var cardNo = body.CardNo ?? current.CardNo;
+            var doorNo = body.DoorNo ?? current.DoorNo;
+            var mode = body.Mode ?? current.Mode;
+            try
+            {
+                links.Update(id, cardNo, doorNo, mode);
+                audit.Record(
+                    ActorOf(context),
+                    "access.person_door.update",
+                    AuditCategories.Access,
+                    "access_person_door",
+                    id,
+                    $"{cardNo} door={doorNo} mode={mode}");
+                return Results.Ok(ToPersonDoorBody(links.Get(id) ?? current));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/person-doors/{id:long}", static (long id, AccessPersonDoorRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!links.Delete(id))
+            {
+                return Results.NotFound(new { error = "找不到個人門禁對應" });
+            }
+
+            audit.Record(ActorOf(context), "access.person_door.delete", AuditCategories.Access, "access_person_door", id);
+            return Results.Ok();
+        });
+
+        // 全部清除＝DelPAM 的資料層動作（只清本機 DB，不送卡機命令）；回傳刪掉幾筆。
+        api.MapDelete("/access/person-doors", static (AccessPersonDoorRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            var deleted = links.ClearAll();
+            audit.Record(
+                ActorOf(context),
+                "access.person_door.clear_all",
+                AuditCategories.Access,
+                "access_person_door",
+                0,
+                $"deleted={deleted}");
+            return Results.Ok(new { deleted });
+        });
+
         // 告警時區（§243）：只存與顯示，不下發。AlarmTZ／FrmAlarmTimer 的 CRUD。
         api.MapGet("/access/alarm-timezones", static (AccessAlarmTimezoneRepository zones) =>
             Results.Ok(zones.List().Select(ToAlarmTimezoneBody)));
@@ -3962,6 +4063,14 @@ public sealed record RecordingCapacityDrive(
     private sealed record SemanticSearchRequest(string? Q, float[]? Vector, DateTime? From, DateTime? To, int? Limit = 20);
     private sealed record AudioItem(long EventId, long ChannelId, DateTime StartedAtUtc, int DurationMs, string Mime, string Sha256);
     private sealed record AudioUpsert(long EventId, long ChannelId, DateTime? StartedAtUtc, int DurationMs, string? Mime, string? Bytes);
+
+    private static AccessPersonDoorBody ToPersonDoorBody(AccessPersonDoor p)
+        => new(
+            p.Id,
+            p.CardNo,
+            p.DoorNo,
+            p.Mode,
+            p.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
 
     private static AccessAlarmTimezoneBody ToAlarmTimezoneBody(AccessAlarmTimezone z)
         => new(

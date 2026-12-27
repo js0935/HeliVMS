@@ -145,6 +145,7 @@ public static class WebApiHost
         builder.Services.AddSingleton(static sp => new AccessSwitchCardRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessEmployeeRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessAlarmTimezoneRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new AccessPersonDoorRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessCardTrailRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessCardRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessTimeRepository(sp.GetRequiredService<SqliteStore>()));
