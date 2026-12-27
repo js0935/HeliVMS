@@ -127,6 +127,7 @@
 - **覆蓋率第十四輪**：補小時合併的輸入長度探測失敗（inputs=unknown 不換列）與匯出佇列單參數建構子，`ExportJobService` 90.7%、`HourlySegmentMerger` 75.7%、Recording 組件 81.7%（§230）
 - **覆蓋率第十五輪**：補 QCTek Annex-B 存取單元分組的四種串流邊界（無 start code 前導、空 NAL、SEI 前綴、資料分割 B/C），`QctekH264AccessUnits` 98.1%、Qctek 組件 88.6%（§231）
 - **覆蓋率第十六輪**：補連線第一包閘門 `InitialReadGate`（Data／Closed／TimedOut 三態與逾時還原），`InitialReadGate` 100%（§232）
+- **覆蓋率第十七輪**：補 PTZ raw 分幀與 EOF 殘尾解析（`QctekPtzWire`：前導 NUL、空命令、Incomplete／Invalid／TooLong 邊界、殘尾斷線命令），`QctekPtzSession` 86.7%、Qctek 組件 88.7%（§233）
 - **效能**：Web／QCTek 相容服務延後到視窗顯示後啟動、啟動階段計時 log、門清單與自動開門監看 N+1 預載、門禁事件去重查詢加索引（§175）
 - **效能（第二輪）**：頻道並行連線、音訊取樣率延後探測、檢索視窗不再全量重建 FTS、時段查詢 2 秒快取（寫入即失效）、分享連結服務延後啟動（§176）
 - **卡片到期提醒**：啟動時與每日檢查即將到期（`access.card_expiry_days`，預設 7 天）與已過期卡片，寫事件中心（`access_card_expiring`／`access_card_expired`）＋通知中心＋稽核 `access.card.expiry_check`；Web 卡號表顯示到期狀態（§165）

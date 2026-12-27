@@ -7472,3 +7472,44 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   1. 不還原逾時設定 → 1 條紅
   2. 設定逾時失敗改往上拋 → 1 條紅
   3. 讀到 0 位元組仍當 Data → 1 條紅
+
+## 233. 覆蓋率第十七輪：PTZ raw 分幀與 EOF 殘尾（QctekPtzWire）（2026-12-27）
+
+### 233.1 事實
+
+- `HeliVMS.Recording` 剩餘缺口都要真實 ffmpeg；不需硬體且仍低的是 `HeliVMS.Qctek`（88.6%）。其中 `QctekPtzSession.cs`（81.3%）的 `QctekPtzWire`（純函式：PTZ raw 分幀與 EOF 殘尾解析）**原本沒有任何直接測試**，只被連線迴圈間接走到。
+- 它的每個狀態都對應一種現場症狀：前導 NUL 沒吃掉＝第一條命令就解析失敗；不可列印位元組沒擋＝把別的協議當 PTZ；超過上限沒擋＝對端不是講這個協議卻一直收；EOF 殘尾（`PTZ_DisConnect` 不帶 NUL）沒當成最後一條命令＝連線關不掉。
+
+### 233.2 補的測試（+9，`HeliVMS.Qctek.Tests` 480 → 489）
+
+**`QctekPtzWireTests.cs`（新檔，純位元組，不碰 socket）**
+| 測試 | 保證 |
+|---|---|
+| 命令以 NUL 結尾時回 Command 且消耗含結尾 NUL 的位元組數 | `PTZ_Up\0` → Command、Consumed 7 |
+| 前導 NUL 被吃掉後面的命令仍解析得出來 | `\0\0PTZ_Up\0` → Command、Consumed 9 |
+| 全是 NUL 時回 Empty 並吃掉全部 | `\0\0\0` → Empty、Consumed 3 |
+| 還沒有結尾 NUL 時回 Incomplete 且不消耗 | `PTZ_Up` → Incomplete、Consumed 0 |
+| 不可列印位元組回 Invalid | 壞位元組位置即 Consumed |
+| 命令超過長度上限回 TooLong | 4097 個可列印位元組 → TooLong、Consumed 4097（邊界 `>` 不是 `>=`） |
+| EOF 殘尾的斷線命令會被當成最後一條命令 | `PTZ_DisConnect`（無 NUL）→ Disconnect |
+| EOF 殘尾只有 NUL 或空白時回空值 | `\0\0\0`／`"   "` → null |
+| EOF 殘尾含不可列印位元組或超長時回空值 | 壞位元組／4097 字元 → null |
+
+### 233.3 覆蓋率更新（QCTek）
+
+| 檔案／組件 | 行覆蓋（後） | 前 |
+|---|---|---|
+| `QctekPtzSession.cs` | **86.7%**（65/75） | 81.3%（61/75） |
+| **HeliVMS.Qctek**（組件，單次 run） | **88.7%**（3,185/3,589） | 88.6%（3,181/3,589） |
+| HeliVMS.Qctek 分支 | **82.9%**（1,858/2,241） | 82.5%（1,849/2,241） |
+
+`QctekPtzSession` 剩下的 10 行是連線迴圈層（沒有 PTZ 控制器、PTZ 執行失敗、EOF 與例外），需完整 NEMO 連線。
+
+### 233.4 驗證
+
+- `HeliVMS.Qctek.Tests`：480 → **489**（全綠）；.NET 總計 6,611 → **6,620**（已知紅仍 1 條＝`SolutionCoverageTests`）。vitest 維持 543。
+- 突變驗證（四項皆已還原，還原後 9/9 綠）：
+  1. 不吃前導 NUL → 1 條紅
+  2. 全 NUL 回 Incomplete → 1 條紅
+  3. 長度上限邊界改成 `>=` → 1 條紅
+  4. `ParseTail` 不擋不可列印位元組 → 1 條紅
