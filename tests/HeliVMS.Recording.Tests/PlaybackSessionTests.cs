@@ -483,7 +483,9 @@ public sealed class PlaybackSessionTests : IDisposable
     [Fact]
     public async Task 高倍速會追上排程而不是被Delay粒度綁住()
     {
-        const int frames = 25;
+        // 25 格在 16× 下只有約 62ms 的預算，平行測試一擠（§226 實測在整包跑時紅過）就超過 4 倍寬容；
+        // 加到 100 格讓「正確路徑 ≈ 250ms」與「被 15.6ms 粒度量化 ≈ 1560ms」拉開，寬容倍數不用放寬。
+        const int frames = 100;
         const double speed = 16;
         var contentMs = frames / 25.0 * 1000;
         var limitMs = contentMs / speed * 4;

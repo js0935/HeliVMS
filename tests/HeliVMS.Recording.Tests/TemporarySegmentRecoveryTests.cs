@@ -270,6 +270,53 @@ public sealed class TemporarySegmentRecoveryTests : IDisposable
         Assert.Null(row.FailureReason);
     }
 
+    /// <summary>
+    /// 索引列沒有檔案路徑（舊版寫壞的資料）：沒東西可救，直接標成 corrupt 並記原因，
+    /// 不能讓它每輪都回來排隊（§226）。
+    /// </summary>
+    [Fact]
+    public void 沒有檔案路徑的暫存段會標成corrupt並計入丟棄()
+    {
+        var id = _segments.BeginSegment(_channelId, "main", string.Empty, Now.AddMinutes(-10));
+
+        var report = NewRecovery().Run();
+
+        Assert.Equal(1, report.Discarded);
+        Assert.Equal(0, report.Recovered);
+        var row = Assert.IsType<SegmentRecord>(_segments.Get(id));
+        Assert.Equal(SegmentStatus.Corrupt, row.Status);
+        Assert.Equal("暫存段沒有檔案路徑，無從救援", row.FailureReason);
+    }
+
+    /// <summary>
+    /// 暫存檔被占用（正在錄、防毒掃描）時要記為「跳過」而不是判死：這一輪先放著，
+    /// 下一輪還救得回來——若誤判成 corrupt，那段影片就永久消失了。
+    /// </summary>
+    [Fact]
+    public void 暫存檔被占用時記為跳過且下一輪仍救得回來()
+    {
+        var bytes = Mp4Bytes();
+        var (id, finalPath, tmpPath) = SeedTemporary(bytes, Now.AddMinutes(-5), Now.AddMinutes(-10));
+
+        TemporaryRecoveryReport blocked;
+        using (new FileStream(tmpPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            blocked = NewRecovery().Run();
+        }
+
+        Assert.Equal(0, blocked.Recovered);
+        Assert.Equal(0, blocked.Discarded);
+        Assert.Equal(1, blocked.Skipped);
+        Assert.True(File.Exists(tmpPath), "被占用的暫存檔不能被刪掉");
+        Assert.Equal(SegmentStatus.Temporary, _segments.Get(id)!.Status);
+
+        var report = NewRecovery().Run();
+
+        Assert.Equal(1, report.Recovered);
+        Assert.True(File.Exists(finalPath));
+        Assert.Equal(SegmentStatus.Final, _segments.Get(id)!.Status);
+    }
+
     private TemporarySegmentRecovery NewRecovery(Func<string, bool>? isVolumeReady = null)
         => new(_segments, () => Now, isVolumeReady);
 
