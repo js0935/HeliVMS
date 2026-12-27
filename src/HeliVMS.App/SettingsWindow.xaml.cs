@@ -835,6 +835,7 @@ public partial class SettingsWindow : Window
         AccessDiffFromLabel.Text = Localizer.T("Settings.AccessDiffFrom");
         AccessDiffToLabel.Text = Localizer.T("Settings.AccessDiffTo");
         AccessDiffRunButton.Content = Localizer.T("Settings.AccessDiffRun");
+        AccessSnapshotDeleteButton.Content = Localizer.T("Settings.AccessSnapshotDelete");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -4221,6 +4222,7 @@ public partial class SettingsWindow : Window
     /// <summary>快照差異比對的下拉（§270）：目前設定＋全部快照。</summary>
     private void ReloadAccessBackupDiffChoices()
     {
+        ReloadAccessSnapshots();
         var choices = new List<AccessDiffChoice>
         {
             new("current", Localizer.T("Settings.AccessDiffCurrent")),
@@ -4237,6 +4239,84 @@ public partial class SettingsWindow : Window
 
         AccessDiffFromCombo.SelectedValue = choices.Any(c => c.Name == fromPrev) ? fromPrev : "current";
         AccessDiffToCombo.SelectedValue = choices.Any(c => c.Name == toPrev) ? toPrev : choices[^1].Name;
+    }
+
+    private sealed record AccessSnapshotRow(string Name, string Display)
+    {
+        public override string ToString() => Display;
+    }
+
+    /// <summary>快照清單與用量（§273）：每份的檔名、大小、時間、列數；超過容量上限時提示。</summary>
+    private void ReloadAccessSnapshots()
+    {
+        var snapshots = _accessBackupSnapshots.ListDetailed();
+        var total = snapshots.Sum(static s => s.SizeBytes);
+        AccessSnapshotUsageText.Text = total > AccessConfigSnapshotStore.MaxTotalBytes
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessSnapshotUsageOver"),
+                FormatBytes(total),
+                FormatBytes(AccessConfigSnapshotStore.MaxTotalBytes))
+            : string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessSnapshotUsage"),
+                snapshots.Count,
+                FormatBytes(total),
+                FormatBytes(AccessConfigSnapshotStore.MaxTotalBytes));
+        var selected = (AccessSnapshotList.SelectedItem as AccessSnapshotRow)?.Name;
+        AccessSnapshotList.ItemsSource = snapshots
+            .Select(s => new AccessSnapshotRow(
+                s.Name,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Settings.AccessSnapshotRow"),
+                    s.Name,
+                    FormatBytes(s.SizeBytes),
+                    SqliteStore.Iso(s.CreatedAtUtc),
+                    s.RowCount)))
+            .ToList();
+        if (selected is not null)
+        {
+            AccessSnapshotList.SelectedItem = AccessSnapshotList.Items
+                .OfType<AccessSnapshotRow>()
+                .FirstOrDefault(r => r.Name == selected);
+        }
+    }
+
+    private void OnAccessSnapshotDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessSnapshotList.SelectedItem is not AccessSnapshotRow row)
+        {
+            AccessBackupStatus.Text = Localizer.T("Settings.AccessSnapshotDeleteNone");
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            this,
+            string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessSnapshotDeleteConfirm"), row.Name),
+            Localizer.T("Settings.AccessSnapshotDeleteTitle"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        if (!_accessBackupSnapshots.Delete(row.Name))
+        {
+            AccessBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), row.Name);
+            return;
+        }
+
+        _accessAudit.Record(
+            null,
+            "access.config.snapshot_delete",
+            AuditCategories.Access,
+            "access_config",
+            null,
+            $"snapshot={row.Name};manual=1");
+        ReloadAccessBackupDiffChoices();
+        AccessBackupStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessSnapshotDeleted"), row.Name);
     }
 
     private void OnAccessDiffRunClicked(object sender, RoutedEventArgs e)

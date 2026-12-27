@@ -471,8 +471,11 @@ public static class ApiEndpoints
     /// <summary>回滾請求（§268）：<c>Name</c> 省略＝最新一份快照。</summary>
     public sealed record AccessConfigRollbackRequest(string? Name = null);
 
-    /// <summary>自動快照清單的一筆（§268）。</summary>
-    public sealed record AccessConfigSnapshotBody(string Name, string CreatedAtUtc, long SizeBytes);
+    /// <summary>自動快照清單的一筆（§268；§273 加 <c>RowCount</c> 列數）。</summary>
+    public sealed record AccessConfigSnapshotBody(string Name, string CreatedAtUtc, long SizeBytes, int RowCount = 0);
+
+    /// <summary>快照目錄用量（§273）。</summary>
+    public sealed record AccessConfigSnapshotUsageBody(int Count, long TotalBytes, long MaxTotalBytes, bool OverLimit);
 
     /// <summary>自動備份排程設定的請求（§269）：欄位省略＝不改；<c>DailyTime</c> 空字串＝清掉每日時間改看間隔。</summary>
     public sealed record AccessConfigAutoBackupRequest(
@@ -3147,11 +3150,51 @@ public sealed record RecordingCapacityDrive(
             return report.Ok ? Results.Ok(response) : Results.BadRequest(response);
         });
 
-        // 匯入前的自動快照（§268）：列出與回滾（回滾前也會先快照目前設定）。
+        // 匯入前的自動快照（§268）：列出與回滾（回滾前也會先快照目前設定）；§273 加列數、用量與單份刪除。
         api.MapGet("/access/config-backup/snapshots", static (SqliteStore store) =>
-            Results.Ok(new AccessConfigSnapshotStore(SnapshotDirOf(store)).List()
-                .Select(static s => new AccessConfigSnapshotBody(s.Name, SqliteStore.Iso(s.CreatedAtUtc), s.SizeBytes))
+            Results.Ok(new AccessConfigSnapshotStore(SnapshotDirOf(store)).ListDetailed()
+                .Select(static s => new AccessConfigSnapshotBody(s.Name, SqliteStore.Iso(s.CreatedAtUtc), s.SizeBytes, s.RowCount))
                 .ToList()));
+
+        api.MapGet("/access/config-backup/snapshots/usage", static (SqliteStore store) =>
+        {
+            var snapshots = new AccessConfigSnapshotStore(SnapshotDirOf(store)).List();
+            var total = snapshots.Sum(static s => s.SizeBytes);
+            return Results.Ok(new AccessConfigSnapshotUsageBody(
+                snapshots.Count,
+                total,
+                AccessConfigSnapshotStore.MaxTotalBytes,
+                total > AccessConfigSnapshotStore.MaxTotalBytes));
+        });
+
+        // 刪除單份快照（§273）：DELETE 屬寫入，RBAC 閘門只放行 admin（viewer 工作階段回 403）。
+        api.MapDelete("/access/config-backup/snapshots/{name}", static (
+            string name,
+            SqliteStore store,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var snapshots = new AccessConfigSnapshotStore(SnapshotDirOf(store));
+            var existing = snapshots.List().FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.Ordinal));
+            if (existing is null)
+            {
+                return Results.NotFound(new { error = $"找不到快照：{name}" });
+            }
+
+            if (!snapshots.Delete(existing.Name))
+            {
+                return Results.BadRequest(new { error = $"無法刪除快照：{existing.Name}" });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.config.snapshot_delete",
+                AuditCategories.Access,
+                "access_config",
+                null,
+                $"snapshot={existing.Name};size={existing.SizeBytes}");
+            return Results.Ok(new { deleted = existing.Name });
+        });
 
         api.MapPost("/access/config-backup/rollback", static (
             AccessConfigRollbackRequest body,

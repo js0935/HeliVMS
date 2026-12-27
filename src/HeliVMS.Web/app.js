@@ -4003,6 +4003,11 @@ function wire() {
   $('access-auto-backup-run').addEventListener('click', () => fire(runAccessAutoBackup()));
   $('access-diff-form').addEventListener('submit', runAccessConfigDiff);
   $('access-backup-snapshots').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-backup-delete]');
+    if (del) {
+      fire(deleteAccessConfigBackupSnapshot(del.dataset.backupDelete));
+      return;
+    }
     const btn = e.target.closest('[data-backup-rollback]');
     if (btn) fire(previewAccessConfigBackupRollback(btn.dataset.backupRollback));
   });
@@ -5072,6 +5077,7 @@ async function loadAccessBackupSnapshots() {
   }
   const list = await resp.json().catch(() => null);
   fillAccessDiffSelects(Array.isArray(list) ? list : []);
+  await loadAccessBackupUsage();
   if (!Array.isArray(list) || list.length === 0) {
     host.textContent = t('backup.snapshotNone');
     return;
@@ -5081,16 +5087,84 @@ async function loadAccessBackupSnapshots() {
   label.className = 'muted';
   label.textContent = t('backup.snapshots');
   host.appendChild(label);
-  host.appendChild(document.createTextNode(' '));
   for (const snapshot of list) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn-quiet';
-    button.dataset.backupRollback = snapshot.name;
-    button.textContent = `${t('backup.rollback')} ${snapshot.name}`;
-    host.appendChild(button);
-    host.appendChild(document.createTextNode(' '));
+    const row = document.createElement('div');
+    const meta = document.createElement('span');
+    meta.textContent = `${snapshot.name} · ${t('backup.snapshotMeta', {
+      rows: snapshot.rowCount ?? 0,
+      size: formatSnapshotBytes(snapshot.sizeBytes),
+      time: snapshot.createdAtUtc,
+    })} `;
+    row.appendChild(meta);
+    const rollback = document.createElement('button');
+    rollback.type = 'button';
+    rollback.className = 'btn-quiet';
+    rollback.dataset.backupRollback = snapshot.name;
+    rollback.textContent = t('backup.rollback');
+    row.appendChild(rollback);
+    row.appendChild(document.createTextNode(' '));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn-quiet';
+    remove.dataset.backupDelete = snapshot.name;
+    remove.textContent = t('backup.delete');
+    row.appendChild(remove);
+    host.appendChild(row);
   }
+}
+
+function formatSnapshotBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value >= 1024 * 1024) {
+    return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
+  }
+  if (value >= 1024) {
+    return `${(value / 1024).toFixed(1)} KiB`;
+  }
+  return `${value} B`;
+}
+
+async function loadAccessBackupUsage() {
+  const host = $('access-backup-usage');
+  if (!host) {
+    return;
+  }
+  const resp = await apiRaw('/api/access/config-backup/snapshots/usage').catch(() => null);
+  if (!resp || !resp.ok) {
+    return;
+  }
+  const usage = await resp.json().catch(() => null);
+  if (!usage) {
+    return;
+  }
+  host.textContent = usage.overLimit
+    ? t('backup.usageOver', { used: formatSnapshotBytes(usage.totalBytes), max: formatSnapshotBytes(usage.maxTotalBytes) })
+    : t('backup.usage', {
+      count: usage.count ?? 0,
+      used: formatSnapshotBytes(usage.totalBytes),
+      max: formatSnapshotBytes(usage.maxTotalBytes),
+    });
+}
+
+async function deleteAccessConfigBackupSnapshot(name) {
+  const msg = $('access-backup-msg');
+  if (!window.confirm(t('backup.deleteConfirm', { name }))) {
+    return;
+  }
+  const resp = await apiRaw(`/api/access/config-backup/snapshots/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('backup.deleteFailed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('backup.deleted', { name });
+  $('access-backup-rollback-confirm').textContent = '';
+  await loadAccessBackupSnapshots();
 }
 
 async function previewAccessConfigBackupRollback(name) {

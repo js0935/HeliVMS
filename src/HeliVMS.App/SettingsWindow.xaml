@@ -2535,6 +2535,9 @@
                                 <Button x:Name="AccessBackupRollbackButton" AutomationProperties.AutomationId="AccessBackupRollbackButton" Content="" Click="OnAccessBackupRollbackClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
                             <TextBlock x:Name="AccessBackupStatus" AutomationProperties.AutomationId="AccessBackupStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="AccessSnapshotUsageText" AutomationProperties.AutomationId="AccessSnapshotUsageText" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <ListBox x:Name="AccessSnapshotList" AutomationProperties.AutomationId="AccessSnapshotList" Height="90" Margin="0,4,0,4"/>
+                            <Button x:Name="AccessSnapshotDeleteButton" AutomationProperties.AutomationId="AccessSnapshotDeleteButton" Content="" Click="OnAccessSnapshotDeleteClicked" Padding="10,4" HorizontalAlignment="Left" Style="{StaticResource Set.SecondaryButton}"/>
                             <WrapPanel Margin="0,8,0,0">
                                 <TextBlock x:Name="AccessDiffFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessDiffFromCombo" AutomationProperties.AutomationId="AccessDiffFromCombo" Width="240" Margin="6,0,10,0"/>

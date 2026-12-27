@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace HeliVMS.Storage;
@@ -51,8 +52,8 @@ public static class AccessConfigImportModes
         };
 }
 
-/// <summary>一份自動快照的資訊（§268）。</summary>
-public sealed record AccessConfigSnapshotInfo(string Name, DateTime CreatedAtUtc, long SizeBytes);
+/// <summary>一份快照的資訊（§268）；<see cref="RowCount"/> 只在 <see cref="AccessConfigSnapshotStore.ListDetailed"/> 填（§273）。</summary>
+public sealed record AccessConfigSnapshotInfo(string Name, DateTime CreatedAtUtc, long SizeBytes, int RowCount = 0);
 
 /// <summary>
 /// 匯入前的自動快照存放區（§268）：每次實際匯入前把目前設定匯出成一份 JSON 存檔，
@@ -63,6 +64,9 @@ public sealed class AccessConfigSnapshotStore
 {
     /// <summary>最多保留幾份快照（超過刪最舊）。</summary>
     public const int MaxSnapshots = 20;
+
+    /// <summary>快照目錄容量上限（位元組，§273：64 MiB；超過時 API／UI 提示刪舊或匯出）。</summary>
+    public const long MaxTotalBytes = 64L * 1024 * 1024;
 
     private static readonly Regex NamePattern = new(@"^access-config-snapshot-[0-9]{8}-[0-9]{6}-[0-9]{3}\.json$", RegexOptions.CultureInvariant);
 
@@ -190,6 +194,93 @@ public sealed class AccessConfigSnapshotStore
 
     /// <summary>最新一份快照的檔名；沒有回 <c>null</c>。</summary>
     public string? Latest() => List().FirstOrDefault()?.Name;
+
+    /// <summary>
+    /// 列出快照並附上每份的列數（§273：解析 JSON 的 <c>tables</c> 各表陣列長度加總；壞檔回 0）。
+    /// </summary>
+    public IReadOnlyList<AccessConfigSnapshotInfo> ListDetailed()
+    {
+        var list = new List<AccessConfigSnapshotInfo>();
+        foreach (var snapshot in List())
+        {
+            var path = Path.Combine(_directory, snapshot.Name);
+            var rows = 0;
+            try
+            {
+                rows = CountRows(File.ReadAllText(path));
+            }
+            catch (IOException)
+            {
+            }
+
+            list.Add(snapshot with { RowCount = rows });
+        }
+
+        return list;
+    }
+
+    /// <summary>快照目錄總用量（位元組）。</summary>
+    public long TotalBytes() => List().Sum(static s => s.SizeBytes);
+
+    /// <summary>刪除指定快照（§273）；檔名不合法或不存在回 <c>false</c>。</summary>
+    public bool Delete(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !NamePattern.IsMatch(name))
+        {
+            return false;
+        }
+
+        var path = Path.Combine(_directory, name);
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>數一份備份 JSON 的總列數（<c>tables</c> 各表陣列長度加總）；格式錯誤回 0。</summary>
+    public static int CountRows(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return 0;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("tables", out var tables)
+                || tables.ValueKind != JsonValueKind.Object)
+            {
+                return 0;
+            }
+
+            var total = 0;
+            foreach (var table in tables.EnumerateObject())
+            {
+                if (table.Value.ValueKind == JsonValueKind.Array)
+                {
+                    total += table.Value.GetArrayLength();
+                }
+            }
+
+            return total;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
 
     private void Prune(int keepCount)
     {
