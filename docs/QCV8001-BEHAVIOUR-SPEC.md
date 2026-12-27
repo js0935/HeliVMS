@@ -5738,3 +5738,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：① `IsDrifted` 的 `>` 改 `>=` → Storage 1 條紅；② 同門同日去重失效 → Alarms 2 條紅；③ 間隔驗證放行 0 → Api 1 條紅（第一次突變寫成 `if (false)` 被編譯器「執行不到的程式碼」擋下，改寫成 `timeSyncHours < 0` 才驗到測試紅）；④ `access_clock_drift` 標籤對到錯的翻譯鍵 → App 契約 1 條紅；⑤ Web 送出固定 `accessTimeSyncEnabled: false` → vitest 1 條紅。
 
 測試計數：`HeliVMS.Storage.Tests` 1,726→**1,729**（+3）、`HeliVMS.Alarms.Tests` 556→**560**（+4）、`HeliVMS.Api.Tests` 435→**436**（+1）、`HeliVMS.App.Tests` 1,157→**1,158**（+1，不含 `SolutionCoverageTests`）、vitest 488→**489**（+1）；.NET 合計 6,422→**6,431**。
+
+## 185. §183–§184 後全量回歸（2026-12-27）
+
+### 185.1 事實
+
+- §182 全量回歸之後又落地 §183（卡片批次動作）與 §184（定期自動對時與時鐘偏差告警）；其間只跑過受影響專案的局部測試。
+- 本次以 `python scripts/test-each.py`（Release、11 個 .NET 專案逐一單獨跑、暫時關閉 xUnit 平行）與 `npx vitest run` 實測。
+
+### 185.2 實測結果（2026-12-27）
+
+| 專案 | 通過 | 失敗 | 總計 | 備註 |
+|---|---:|---:|---:|---|
+| HeliVMS.Alarms.Tests | 560 | 0 | 560 | |
+| HeliVMS.Api.Tests | 436 | 0 | 436 | |
+| HeliVMS.App.Tests | 1,160 | 1 | 1,161 | 紅：`SolutionCoverageTests.每個專案都在解決方案內被編譯`（本機未追蹤 `Tools/`，既有） |
+| HeliVMS.Devices.Tests | 348 | 0 | 348 | |
+| HeliVMS.Licensing.Tests | 69 | 0 | 69 | |
+| HeliVMS.Media.Tests | 200 | 0 | 200 | |
+| HeliVMS.Qctek.Tests | 436 | 0 | 436 | |
+| HeliVMS.Recording.Tests | 551 | 1 | 552 | 紅：`SegmentRecorderTests.ffmpeg參數必須直拷畫面並輸出fMP4`（本機 `HELIVMS_FFMPEG` 環境，既有） |
+| HeliVMS.Rtc.Tests | 169 | 0 | 169 | |
+| HeliVMS.Shared.Tests | 771 | 0 | 771 | |
+| HeliVMS.Storage.Tests | 1,729 | 0 | 1,729 | |
+| **合計** | **6,429** | **2** | **6,431** | 11 個專案、`total=11 failed=2`（2 條皆本機已知紅） |
+
+- vitest：**15 檔、489/489 通過**（`npx vitest run`，與 dotnet 建置錯開跑）。
+- 兩條紅皆為本機環境既有（`SolutionCoverageTests` 因未追蹤 `Tools/`；Recording 因本機 ffmpeg 環境），與 §183–§184 變更無關；排除 `SolutionCoverageTests`（3 條）後 .NET 為 **6,428**。
+- 與 §182 相比：Alarms 556→560、Api 434→436、App（含 SolutionCoverage）1,160→1,161、Storage 1,726→1,729，其餘專案不變；vitest 487→489。總計 6,421→6,431。
+
+### 185.3 守門
+
+- 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,431／vitest 489）與本節一致。
