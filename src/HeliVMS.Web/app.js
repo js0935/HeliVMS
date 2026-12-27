@@ -163,6 +163,7 @@ function showTab(name) {
   // 設定值不隨輪詢重載：每 12 秒覆寫會蓋掉正在編輯的欄位，所以只在開啟設定分頁時載入。
   if (name === 'settings') fire(loadSettings());
   if (name === 'access') {
+    connectAccessEvents();
     fire(refreshAccessOverview());
     fire(refreshAccessInterlockStatus());
     fire(refreshAccessCards());
@@ -2106,6 +2107,7 @@ async function saveSettings(event) {
 }
 
 let alertSocket = null;
+let accessEventSocket = null;
 
 function connectLive() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -2133,6 +2135,33 @@ function connectLive() {
 function disconnectLive() {
   alertSocket?.close();
   alertSocket = null;
+  accessEventSocket?.close();
+  accessEventSocket = null;
+}
+
+/**
+ * 即時門禁事件（§187）：開門禁頁時連上 /api/access/events/ws，新事件逐筆插入清單最前面並重畫表格；
+ * 沿用 createAlertSocket 的自動重連，狀態顯示在 #access-events-live。
+ */
+function connectAccessEvents() {
+  if (accessEventSocket) return;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  accessEventSocket = createAlertSocket({
+    url: () => `${proto}://${location.host}/api/access/events/ws?key=${encodeURIComponent(key())}`,
+    onMessage: (data) => {
+      const msg = parseWsMessage(data);
+      if (!msg || typeof msg.id !== 'number') return;
+      if (accessEvents.some((e) => e.id === msg.id)) return;
+      accessEvents = [msg, ...accessEvents].slice(0, 200);
+      renderAccessEvents();
+      $('access-events-msg').textContent = t('access.eventsLiveNew', { count: accessEvents.length });
+    },
+    onStatus: ({ online }) => {
+      const el = $('access-events-live');
+      if (el) el.textContent = t(online ? 'access.liveOn' : 'access.liveOff');
+    },
+  });
+  accessEventSocket.connect();
 }
 
 function wire() {
