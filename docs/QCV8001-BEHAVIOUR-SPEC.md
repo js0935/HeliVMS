@@ -8731,3 +8731,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 265.3 驗證
 
 - 無程式碼變更（本節只有執行紀錄與文件更新）；`ARCHITECTURE.md` §21.1 補上本次全量回歸實測與尾端 §264／§265 條。
+
+
+## 266. frmAdvanced 六項表單（A4）與合併查詢 frmInquiry（B9 替代）（2026-12-28）
+
+### 266.1 做了什麼
+
+- **A4 `frmAdvanced` 六項獨立表單**（欄位已在 §238 的 `access_door_params`，本節只加獨立表單與 API 契約）：
+  - Web：門禁頁新增 `#access-advanced-form`（`advanced-keypad-lock` 設定／解除、`advanced-custom-message` 自訂／固定訊息、`advanced-anti-passback-clear`、`advanced-auto-clear-hours` 0–999、`advanced-lcd-show-emp-id`、`advanced-time-signal`、`advanced-msg`）；`loadAdvancedSettings` 讀 `GET /api/access/doors/{id}/params`，`saveAdvancedSettings` 只 PATCH 六欄（其餘欄位保留）；選門時一併載入。
+  - 桌面：設定中心「門禁」頁新增「進階設定（frmAdvanced）」卡片（`AccessAdvanced*` 控制項、`OnAccessAdvancedSaveClicked` 以 `_accessReaderParams.Get` 取現值 `with` 六欄後 `Save`，寫 `access.door.params` 稽核）。
+  - API：`PATCH /api/access/doors/{id}/params` 原本就支援六欄；稽核明細補 `advancedKeypad=… customMsg=… apbClear=… autoClear=… lcdEmp=… advTimeSignal=…`。
+- **B9 替代：合併查詢 `frmInquiry`（本機 DB，不需封包）**：
+  - Storage：新增 `AccessEventInquiryRepository`（`door_events` LEFT JOIN `access_doors`／`access_devices`／`access_employees`（`card_no = card_id`）／`access_departments`）；條件：`DepartmentId`、`Employee`（姓名 LIKE）、`EmpId`、`CardNo`、`FromUtc`／`ToUtc`（左閉右開）、`DeviceId`、`DoorId`、`Granted`、`Direction`（In／Out，大小寫不拘、其餘丟 `ArgumentException`）；`LIKE` 會跳脫 `%`／`_`／反斜線；`Limit` 夾 1–500（預設 100），多抓一列判斷 `Truncated`；排序 `occurred_at_utc DESC, id DESC`。另新增 `AccessInquiryCsv.Render`（欄位：時間(UTC)、卡號、方向、結果、原因、門、控制器、員工編號、姓名、部門；逗號／引號／換行跳脫、CRLF）。
+  - API：`GET /api/access/inquiry`（`departmentId`／`employee`／`empId`／`cardNo`／`from`／`to`／`deviceId`／`doorId`／`granted`／`direction`／`limit`，`from` 省略預設近 7 天；`limit` 超界或方向不合法回 400；唯讀、viewer 可用）與 `GET /api/access/inquiry/csv`（同條件、UTF-8 BOM、預設上限 500、attachment）。
+  - Web：門禁頁新增「合併查詢（frmInquiry）」表單（部門／人員姓名／員工編號／卡號／本地時間起迄／控制器／狀態／方向／上限）＋結果表＋「匯出 CSV」；`queryAccessInquiry`／`exportAccessInquiryCsv`／`fillAccessInquiryDeviceSelect`；部門下拉沿用 `fillEmployeeSelects`。
+  - 桌面：設定中心「門禁」頁新增「合併查詢（frmInquiry）」卡片（同樣條件、`AccessInquiryList` 結果表、查詢與匯出 CSV 至 `資料根/inquiry/access-inquiry-<時間>.csv`）。
+  - i18n：Web 雙語 45 鍵（`advanced.*` 17＋`inquiry.*` 28）；桌面三語 50 鍵（`Settings.AccessAdvanced*` 17＋`Settings.AccessInquiry*` 33）。
+
+### 266.2 補的測試（.NET +18、vitest +3）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessEventInquiryRepositoryTests.cs`（新 9 條） | 沒有事件時查詢回空、查詢帶出事件與門控制器人員部門欄位、對不到人員的事件仍回傳且人員欄位為空、依部門／人員／員工編號／卡號／日期／控制器／狀態／方向過濾、依時間新到舊排序且超上限截斷、上限超過 500 夾到 500、不合法方向丟例外、LIKE 的 `%`／`_` 跳脫、CSV 標題列與逗號／引號跳脫 | 合併查詢 SQL、JOIN、條件、排序、截斷、方向驗證與 CSV |
+| `tests/HeliVMS.Api.Tests/AccessInquiryApiTests.cs`（新 5 條） | 進階設定 PATCH 只改六欄其餘保留並寫稽核、自動清除小時超界 400、合併查詢各條件與截斷、方向與上限不合法 400、CSV 帶 BOM／標題／資料 | A4 與 B9 的 API 契約（每測試獨立 ApiFactory 避免資料累積） |
+| `tests/HeliVMS.App.Tests/AccessAdvancedInquiryContractTests.cs`（新 4 條） | 進階設定六項控制項與事件齊備、進階設定存回讀卡機參數並寫稽核、合併查詢控制項與查詢匯出接線齊備、三語 50 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.accessadvanced.test.js`（新 1 檔 3 條） | frmAdvanced 表單與 JS 接線、合併查詢表單／查詢／CSV 接線、雙語 45 鍵齊備 | Web HTML／app.js／i18n |
+
+### 266.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,940 → **1,949**（+9）；`HeliVMS.Api.Tests`：511 → **516**（+5）；`HeliVMS.App.Tests`：1,229 → **1,233**（+4）；其餘專案未動。.NET 總計 7,146 → **7,164**。vitest 46 檔 586 → **47 檔 589**（+3；全量首跑 `i18n.test.js` 1 條既有逾時偶發，單獨重跑 25 條全過）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessEventInquiryRepository` 的 `truncated = rows.Count > limit` 改成 `false` → Storage `結果依時間新到舊排序且超過上限時截斷` 紅
+  2. `ApiEndpoints` 稽核明細的 `advancedKeypad=` 改字 → Api `進階設定PATCH只改六欄其餘保留並寫稽核` 紅
+  3. `app.js` 的 `keypadLock` 欄位名改掉 → vitest `app.accessadvanced.test.js` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：實機封包（`UploadPin`／`ClearPin`／`Encode*`／`BlockID`／`AutoClass`／`alarmtz`／`VM`／`UploadElevator` 等）與 `DoorInquire` 控制器端封包；本節的合併查詢只查本機 `door_events`。
