@@ -187,7 +187,7 @@ describe('tabs and panels are wired together', () => {
     const ids = elementIds(indexSource);
     const subs = [...indexSource.matchAll(/data-subtab="([^"]+)"[^>]*aria-controls="([^"]+)"/g)];
     expect(subs.map((m) => m[1]).sort()).toEqual([
-      'export', 'general', 'info', 'io', 'accounts', 'audit', 'alertrules', 'maintenance', 'reports', 'ptz', 'snapshot', 'wall', 'player',
+      'export', 'general', 'info', 'io', 'accounts', 'audit', 'alertrules', 'maintenance', 'reports', 'shares', 'ptz', 'snapshot', 'wall', 'player',
     ].sort());
     for (const [, , panel] of subs) {
       expect(ids, panel).toContain(panel);
