@@ -5936,3 +5936,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 備註：新增第 9 個子頁使既有 `AccessSettingsContractTests` 的「八個子頁」計數（8 個按鈕、8 個面板、`page < 8`）變紅；已把該契約同步更新為九個子頁並把新按鈕／面板納入清單（測試名也改為九個子頁）。
 
 測試計數：`HeliVMS.App.Tests` 1,162→**1,165**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,439→**6,442**；vitest 維持 **491**。
+
+## 191. 桌面卡片批次操作（2026-12-27）
+
+### 191.1 事實
+
+- §183 在 Web 端加了卡片批次動作（enable／disable／delete／extend），但桌面設定中心卡號頁仍是單選清單＋單張新增／更新／刪除；名冊一多（現場數十至數百張）在桌面就難操作，且兩邊行為會漂移。
+- 延長到期日的規則是「max(now, 原到期日)+days、沒到期日該筆失敗」；若桌面自己再寫一份，之後改規則就會兩邊不一致。
+
+### 191.2 設計
+
+- **Storage 共用規則（`AccessCardBatchPolicy`，新檔 `AccessCardBatch.cs`）**：`MinExtendDays = 1`、`MaxExtendDays = 3650`、`IsValidExtendDays(days)`、`ExtendTo(currentValidToUtc, nowUtc, days)`——原到期日 null 回 null（呼叫端視為該筆失敗）、否則 `max(now, 原到期日) + days`。
+- **XAML（卡號子頁）**：`AccessCardList` 改 `SelectionMode="Extended"`（Ctrl／Shift 多選）；單張按鈕列下新增批次列：`AccessBatchExtendDaysLabel`＋`AccessBatchExtendDaysBox`（預設 30）＋四顆鈕 `AccessBatchEnableCardsButton`／`AccessBatchDisableCardsButton`／`AccessBatchExtendCardsButton`／`AccessBatchDeleteCardsButton`（各自 `Click` 事件）。
+- **程式（`SettingsWindow.xaml.cs`）**：
+  - 四個 `OnAccessBatch*CardsClicked` 各自呼叫 `RunAccessCardBatch("enable"|"disable"|"extend"|"delete")`。
+  - `RunAccessCardBatch(action)`：取 `AccessCardList.SelectedItems.OfType<AccessCardRow>()`，空＝狀態列顯示「請先選取卡片（可按住 Ctrl 或 Shift 多選）」（`Settings.AccessBatchNeedSelect`）；`extend` 先驗天數（`AccessCardBatchPolicy.IsValidExtendDays`，不合法顯示 `Settings.AccessInvalid`）；逐筆 `_accessCards.Get(row.Id)` → 找不到算失敗；enable／disable 用 `_accessCards.Update(…, action == "enable")`、delete 用 `_accessCards.Delete`、extend 用 `AccessCardBatchPolicy.ExtendTo`（null＝失敗、不偷偷加上限）再 `Update`；每張成功寫一筆 `access.card.batch`（`target_id=卡 id`、`action=…`，extend 另帶 `days`／`to`）；最後寫一筆彙總（`action=… succeeded=… failed=…`），狀態列顯示 `Settings.AccessBatchDone`，重讀卡號頁。單張例外只算失敗，不中斷其他張。
+- **三語**：`I18n.cs` 新增 7 鍵（`Settings.AccessBatchExtendDaysLabel`、`AccessBatchEnable`、`AccessBatchDisable`、`AccessBatchExtend`、`AccessBatchDelete`、`AccessBatchNeedSelect`、`AccessBatchDone`）。
+
+### 191.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 卡號清單 `SelectionMode="Extended"`、批次列控制項與四顆鈕的 Click 接線、四個 handler 呼叫對應 `RunAccessCardBatch(...)` | `AccessDesktopCardBatchContractTests.卡號清單可多選且有批次操作列`（App +1） |
+| `RunAccessCardBatch` 取 SelectedItems、沒選顯示提示、extend 驗天數、用 `AccessCardBatchPolicy.ExtendTo`、enable／disable／delete 走既有倉儲、逐筆與彙總 `access.card.batch` 稽核、狀態列與重讀；`ApplyI18n` 設新字串 | `AccessDesktopCardBatchContractTests.批次動作逐筆處理寫稽核並用共用延長規則`（App +1） |
+| 7 個新字串三語齊備 | `AccessDesktopCardBatchContractTests.批次操作字串三語齊備`（App +1） |
+| `AccessCardBatchPolicy`：天數 1–3650、未過期往後加、已過期從 now 起算、無到期日回 null | `AccessCardBatchPolicyTests`（Storage +2） |
+
+突變驗證（皆已還原）：① `ExtendTo` 基準改成只看原到期日 → Storage 1 條紅；② `SelectionMode` 改回 `"Single"` 且 extend 鈕改呼叫 `RunAccessCardBatch("enable")` → App 契約 1 條紅。
+
+測試計數：`HeliVMS.Storage.Tests` 1,731→**1,733**（+2）、`HeliVMS.App.Tests` 1,165→**1,168**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,442→**6,447**；vitest 維持 **491**。
