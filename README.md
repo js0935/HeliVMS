@@ -77,6 +77,7 @@
 - **序列埠控制器**：控制器連線方式可選 TCP（PC-T100）或序列埠（COM1–COM256），支援 RS-232／RS-422（PCP832-X 開通道 `<06>A0n<CR>`）／RS-485（半雙工方向切換），鮑率 2400–115200（出廠預設 4800）、站號 00–99；API／Web／桌面設定中心皆可設定與驗證（§239；實機 COM／RS-422／RS-485 待硬體驗證）
 - **協定命令封包建構器（C 組）**：12 個命令（`HM`／`PM`×2／`WS`／`WP`／`YS`／`FE`×2／`BC`／`PI`／`ZM`／`ZI`／`VM`）與 PCP832-X 開通道的封包建構器（`PongeeFrame`）及回應解析（`PongeeResponse.TryParseWire`／`IsSuccess`／`IsNoData`／`IsUnknownStatus`），純函式、不下發（§251；實機封包語意待硬體）
 - **控制器管理命令下發**：`POST /api/access/devices/{id}/command` 把 §251 封包建構器接到控制器管理動作（校時 `WS`、假日 `HM`、功能碼 `FE`／Setup、勤務代碼 `FC`、佇列計數 `BC`、查詢 `PI`、時區 `ZM`／`ZI`、樓層 `VM`、`PM`／`PM Over`、廣播 `WP`、日期調整 `YS`），走既有 TCP／序列埠傳輸並以 `PongeeResponse.TryParseWire` 判讀結果；因欄位語意待實機封包確認，**預設關閉**（設定 `access.command_dispatch=1` 才放行），每次下發寫 `access.controller.command` 稽核（§259）
+- **控制器命令面板與下發開關**：Web 門禁頁與桌面設定中心「門禁」頁新增「控制器命令（實驗性）」面板（選控制器／命令／位址／value／first／second，送 `POST /api/access/devices/{id}/command` 並顯示 outcome／raw）；設定頁與 `/api/config` 新增 `accessCommandDispatch`（設定鍵 `access.command_dispatch`，預設關，開啟後才放行下發）（§260）
 - **解析器設定**：`access.record_parser`＝`raw`（預設）／`structured`（實驗），設定中心「門禁」→「控制器」子頁可切換
 - **心跳**：輪詢同時判定控制器與刷卡機存活（成功歸零、連續失敗 3 次判離線、轉換寫 `access.heartbeat.*` 稽核），`GET /api/access/heartbeats` 與 Web／桌面清單的「心跳」欄顯示在線／離線／未知（§154）
 - **心跳事件與通知**：控制器／刷卡機離線與恢復寫入事件中心（`access_device_offline`／`online`、`access_door_offline`／`online`）並走通知中心外送；`alarm_events.channel_id` 可空（schema v67，§155）
@@ -302,7 +303,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
 | 2026-12-26 | Pongee 門禁控制器整合：協定層／TCP 傳輸／設定資料（schema v58）／輪詢／遠端開門／設定中心「門禁」頁／DO 橋接（§81–§93） |
 | 2026-12-26 | 門禁管理：卡號／時段／假日／權限矩陣／連動／判定引擎／統計／`/api/access/*`／Web 門禁主頁／解析器設定與解碼預覽／控制器與門的建立・編輯・刪除／門禁稽核檢視（§94–§121） |
 | 2026-12-26 | 門禁開門時間與錯誤訊息：門的 `open_seconds`（schema v65，§146）、DO 橋接脈衝用開門時間（§147）、開門回應帶 `openSeconds`（§148）、403 權限不足訊息（§149）、Web 剩餘輪詢可讀錯誤（§150）、SQLite 查詢索引（schema v64，§145）、全量回歸 6,227／vitest 465（§151） |
-| 2026-12-27～28 | 門禁第二波（§238–§251）：讀卡機／控制器參數、序列埠（RS-232／RS-422／RS-485）、門密碼、定時切換讀卡模式、人員與部門、告警時區、個人門禁對應、區段卡號、可通行卡查詢、資料庫維護、電梯／樓層、自動班別（schema v74–v83）、協定命令封包建構器；§254–§258 覆蓋率總表與補強（.NET 7,055／vitest 582，合併 94.1% 行／84.7% 分支）；§259 控制器管理命令下發接線（預設關閉、假傳輸＋loopback 測試，.NET 7,138） |
+| 2026-12-27～28 | 門禁第二波（§238–§251）：讀卡機／控制器參數、序列埠（RS-232／RS-422／RS-485）、門密碼、定時切換讀卡模式、人員與部門、告警時區、個人門禁對應、區段卡號、可通行卡查詢、資料庫維護、電梯／樓層、自動班別（schema v74–v83）、協定命令封包建構器；§254–§258 覆蓋率總表與補強（.NET 7,055／vitest 582，合併 94.1% 行／84.7% 分支）；§259 控制器管理命令下發接線（預設關閉、假傳輸＋loopback 測試）；§260 Web／桌面命令面板與 `access.command_dispatch` 開關（.NET 7,143／vitest 586） |
 
 ## 授權
 

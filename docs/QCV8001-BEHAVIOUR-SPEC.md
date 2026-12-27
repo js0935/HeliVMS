@@ -8552,3 +8552,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `AccessCommandDispatchPolicy.IsEnabledValue` 把 `yes` 也算開 → `設定值只有1或true才算開啟("yes")` 紅
 - 建置：`HeliVMS.Devices`、`HeliVMS.Alarms`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：`Win32SerialPort` 真 COM、實機封包語意與接受度、`OnnxRuntimeCpuEngine.Run` 真推理、WMI 成功路徑。本節未重量測覆蓋率（僅記測試計數）。
+
+
+## 260. 控制器命令面板與下發開關：Web／桌面 UI 與 `/api/config`（2026-12-28）
+
+### 260.1 做了什麼
+
+- §259 已把 §251 封包建構器接到 `POST /api/access/devices/{id}/command`，但只有 API 與 DB 設定鍵，沒有可操作的入口。本節補齊 UI 與設定路徑，讓操作員能在 Web 與桌面兩邊選命令、送命令、看 outcome／raw，並明確開關下發（預設關）。
+- **Web**：
+  - `src/HeliVMS.Web/index.html`：門禁頁新增 `#access-command-form`（控制器下拉 `access-command-device`、命令下拉 `access-command-kind` 13 個命令、位址 `access-command-address` 0–99、`access-command-value`、`access-command-first`／`second` 0–255、送出鈕與 `access-command-msg`），下方有實驗性提示；設定頁一般表單新增 `#set-access-command-dispatch` 勾選與說明。
+  - `src/HeliVMS.Web/app.js`：`fillAccessCommandDeviceSelect`（由 `accessDevices` 填下拉）、`sendAccessControllerCommand`（POST 端點，回應有 `outcome` 時顯示「結果：{outcome}（raw：{raw}）」，否則走 `failureText`）、設定載入／儲存加 `accessCommandDispatch`。
+  - `src/HeliVMS.Web/lib.js`：`configCard` 補 `accessCommandDispatch`（預設 false）。
+  - `src/HeliVMS.Web/i18n.js`：雙語補 24 個鍵（設定開關 1＋面板標題／欄位／13 命令／提示／錯誤／結果）。
+- **桌面（WPF）**：
+  - `src/HeliVMS.App/SettingsWindow.xaml`：門禁頁「控制器」子頁新增下發開關（`AccessCommandDispatchCheck`＋套用鈕＋狀態與提示）與「控制器管理命令（實驗性）」卡片（控制器下拉、13 命令下拉、位址／參數／first／second、送出鈕、狀態列；命令下拉以協定 token 標示）。
+  - `SettingsWindow.xaml.cs`：`ReloadAccessCommandDevices`／`ReloadAccessCommandDispatch`／`OnApplyAccessCommandDispatchClicked`／`OnAccessCommandSendClicked`（建 `PongeeControllerCommandService`，依控制器連線方式選 TCP 或序列埠，寫 `access.controller.command` 稽核並顯示結果）。
+  - `src/HeliVMS.Storage/I18n.cs`：三語補 16 個 `Settings.AccessCommand*` 鍵。
+- **API**：`/api/config` 的 `ConfigResponse`／`ConfigRequest` 加 `AccessCommandDispatch`（GET 回 `AccessCommandDispatchPolicy.IsEnabled(settings)`，PUT 寫設定鍵 `access.command_dispatch`）；`AccessCommandDispatchPolicy` 加 `IsEnabled(SettingsRepository)` 多載。
+- 仍是實驗性：預設關閉、UI 提示明寫欄位語意待實機封包確認。
+
+### 260.2 補的測試（+9：App +3、Api +2、vitest +4）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.App.Tests/AccessCommandPanelContractTests.cs`（新 3 條） | 控制器命令面板與下發開關的控制項齊備、送出命令走命令服務並寫稽核且開關讀寫設定鍵、三語都補齊控制器命令的鍵 | XAML 控制項／事件／13 命令 tag、code-behind 的服務呼叫／稽核／設定鍵、三語鍵各 3 份 |
+| `tests/HeliVMS.Api.Tests/AccessCommandConfigApiTests.cs`（新 2 條） | 命令下發開關預設關閉並可透過 config 開啟與關閉、開啟開關後命令端點不再回 409 而是進到命令驗證 | `/api/config` 的 `accessCommandDispatch` 往返與與命令端點的聯動 |
+| `src/HeliVMS.Web/app.accesscommand.test.js`（新 1 檔 4 條） | 面板控制項與 13 命令選項齊備、設定頁開關與 config 載入／儲存／`configCard` 對映、POST 端點與 outcome／raw 顯示、雙語 24 鍵齊備 | Web HTML／app.js／lib.js／i18n 的接線與鍵 |
+| `src/HeliVMS.Web/lib.test.js`（既有測試擴充） | `configCard` 三個 `toEqual` 補 `accessCommandDispatch: false` | 新增欄位的預設值 |
+
+### 260.3 驗證
+
+- `HeliVMS.App.Tests`：1,226 → **1,229**（+3）；`HeliVMS.Api.Tests`：509 → **511**（+2；全量首跑 1 條既有偶發 `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數` 紅，單獨重跑綠）；`HeliVMS.Alarms.Tests` 603、`HeliVMS.Storage.Tests` 1,940 不變。.NET 總計 7,138 → **7,143**。vitest 45 檔 582 → **46 檔 586**（+4）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `app.js` 的 `accessCommandDispatch` 固定寫 `false` → vitest `app.accesscommand.test.js` 紅
+  2. `SettingsWindow.xaml.cs` 的稽核動作字串改掉 → `AccessCommandPanelContractTests` 紅
+  3. `ApiEndpoints.cs` 的 `body.AccessCommandDispatch` 寫入條件改成不成立 → `AccessCommandConfigApiTests` 2 條紅
+- 建置：`HeliVMS.App`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：實機封包語意、真 COM／RS-422／RS-485、`Win32SerialPort`。
