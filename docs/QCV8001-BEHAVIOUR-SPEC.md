@@ -6319,3 +6319,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 突變驗證（皆已還原）：`POST /api/backup/run` 路徑改字＋來源目錄欄拿掉 `esc()` → `app.maintenance.test.js` 1 條紅。
 
 測試計數：vitest 500→**503**（+3）；.NET 維持 **6,462**（本節純 Web）。
+
+## 203. Web 報表：通知紀錄與每日報表（2026-12-27）
+
+### 203.1 事實
+
+- 第二輪對稱盤點（§199.1）列出的下一個缺口：API 已有 `GET /api/notifications?limit=`（最近通知投遞紀錄）與 `GET /api/reports/daily?from=&to=`（錄影摘要、容量趨勢、離線次數、AI 事件統計），桌面有 `NotificationLogWindow`／`ReportsWindow`，Web 主控台沒有入口。
+- 「告警有沒有送出去（哪個通道失敗幾次）」與「昨天錄了多少、離線幾次」是值班每天會看的資料；沿用既有端點、純唯讀，影響大且風險低。
+
+### 203.2 設計
+
+- **HTML（設定頁第 8 個次分頁）**：`subtabbtn-reports`（`data-subtab="reports"`、`aria-controls="subpanel-reports"`、標籤新鍵 `nav.reports`）＋`subpanel-reports`：
+  - 通知紀錄區：上限 `#notif-limit`（1–500，預設 50）、立即更新鈕 `#notif-refresh`、訊息列 `#notif-msg`、表 `#notif-log`（時間／頻道／事件類型／通道／結果／嘗試／明細）。
+  - 每日報表區：表單 `#daily-report-form`（起日 `#daily-from`／迄日 `#daily-to`，`type=date`、查詢鈕、訊息列 `#daily-msg`）、離線次數 `#daily-disconnects`、三張表 `#daily-recording`（頻道／名稱／錄影時數／位元組）、`#daily-capacity`（日期／位元組／錄影時數）、`#daily-events`（事件類型／次數）。
+- **JS（`app.js`）**：
+  - `refreshNotifications()`：`GET /api/notifications?limit=`（非正整數用 50、`Math.min(limit, 500)`）；列以 `esc()` 全部跳脫（時間用 `formatAuditTime`、結果欄 `reports.okYes`／`okNo`、明細空「—」）；訊息「共 N 筆通知紀錄」／「尚無通知紀錄」／失敗 `reports.notifyFailed`。
+  - `loadDailyReport(event)`：起日 `T00:00:00` 本地轉 UTC ISO；迄日加一天（左閉右開）轉 UTC ISO；`GET /api/reports/daily?from=&to=`；離線次數文字 `reports.dailyDisconnects`；三張表列以 `esc()` 跳脫（時數兩位小數）；有資料顯示「報表已更新」、無資料「查無報表資料」、失敗 `reports.dailyFailed`。
+  - 開設定分頁時 `fire(refreshNotifications())`（保留既有單行設定載入）；事件接線在 `wire()`。
+- **i18n**：Web 兩語系新增 34 鍵（`nav.reports`＋`reports.*`）。
+
+### 203.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 設定頁有報表次分頁、通知紀錄控制項與表、每日報表表單（date 起迄）、離線次數與三張表 | `app.reports.test.js`「adds a reports sub-tab with notification log and daily report controls」（vitest +1） |
+| 開設定分頁會 `refreshNotifications()`；`GET /api/notifications?limit=`（夾 500）與 `GET /api/reports/daily?from=&to=`（本地起日轉 UTC、迄日 +1 天）呼叫與事件接線；列渲染全走 `esc()`；三種訊息鍵齊用 | `app.reports.test.js`「loads notifications and daily report through the existing endpoints」（vitest +1） |
+| 34 個新鍵兩語齊備 | `app.reports.test.js`「ships both locales for the report keys」（vitest +1） |
+| 既有契約維持綠：安全（`.innerHTML =` 插值全經 `esc(`／`tx(`）、a11y（次分頁清單加入 `reports`） | `app.security.test.js`、`app.a11y.test.js`（清單同步） |
+
+突變驗證（皆已還原）：`GET /api/reports/daily` 路徑改字＋頻道名稱欄拿掉 `esc()` → `app.reports.test.js` 1 條紅。
+
+測試計數：vitest 503→**506**（+3）；.NET 維持 **6,462**（本節純 Web）。
