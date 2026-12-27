@@ -209,5 +209,100 @@ public class QctekH264AccessUnitTests
         Assert.Empty(au.Block1);
         Assert.Empty(au.Block2);
         Assert.Equal(Idr(), au.Video);
+    }
+
+    /// <summary>
+    /// 還沒看到任何 start code 的位元組要留著等下一包（串流開頭、或 start code 被切成兩包），
+    /// 而第一個 start code 之前的無主資料要丟掉——兩者都不能讓解析器把垃圾當成 NAL（§231）。
+    /// </summary>
+    [Fact]
+    public void 沒有startcode的前導位元組留著等下一包而更早的垃圾丟掉()
+    {
+        var grouper = new QctekH264AccessUnitGrouper();
+
+        // 第一包：沒有任何 start code → 不產生任何 AU，整包留著。
+        Assert.Empty(grouper.Append([0xAA, 0xBB, 0xCC]));
+
+        // 第二包：start code 之前還有垃圾 → 垃圾丟掉，後面的 AU 照常組出來。
+        var units = new List<QctekAccessUnit>();
+        units.AddRange(grouper.Append([.. Sps(), .. Pps(), .. Idr(), .. Slice()]));
+        units.AddRange(grouper.Flush());
+
+        Assert.Equal(2, units.Count);
+        Assert.True(units[0].Keyframe);
+        Assert.Equal(Idr(), units[0].Video);
     }
+
+    /// <summary>
+    /// 連續超過上限（1 MB）都沒有 start code，代表這根本不是 Annex-B 串流：殘留要清掉防呆，
+    /// 不能讓它無限長大，也不能讓它污染之後的正常封包（§231）。
+    /// </summary>
+    [Fact]
+    public void 沒有startcode的殘留超過上限就丟棄()
+    {
+        var grouper = new QctekH264AccessUnitGrouper();
+        var junk = new byte[(1024 * 1024) + 1];
+        Array.Fill(junk, (byte)0xAA);
+
+        Assert.Empty(grouper.Append(junk));
+
+        var units = new List<QctekAccessUnit>();
+        units.AddRange(grouper.Append([.. Idr(), .. Slice()]));
+        units.AddRange(grouper.Flush());
+
+        var first = Assert.Single(units, u => u.Keyframe);
+        Assert.Equal(Idr(), first.Video);
+    }
+
+    /// <summary>兩個相鄰 start code 之間沒有內容（空 NAL）要直接忽略，不能組出一個空片段（§231）。</summary>
+    [Fact]
+    public void 相鄰startcode之間的空NAL被忽略()
+    {
+        var grouper = new QctekH264AccessUnitGrouper();
+
+        var units = new List<QctekAccessUnit>();
+        units.AddRange(grouper.Append([.. Idr(), 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, .. Slice()]));
+        units.AddRange(grouper.Flush());
+
+        Assert.Equal(2, units.Count);
+        Assert.Equal(Idr(), units[0].Video);
+        Assert.Equal(Slice(), units[1].Video);
+    }
+
+    /// <summary>
+    /// SEI／AUD 等非 slice NAL 屬於「下一個」AU：要跟著下一個 AU 走，不能自成一個 AU
+    /// （自成一個會多出一格沒有畫面的時戳）（§231）。
+    /// </summary>
+    [Fact]
+    public void SEI前綴會跟著下一個AU走()
+    {
+        var sei = Sc4(0x06, 0x01, 0x02);
+        var grouper = new QctekH264AccessUnitGrouper();
+
+        var units = new List<QctekAccessUnit>();
+        units.AddRange(grouper.Append([.. sei, .. Sps(), .. Pps(), .. Idr(), .. Slice()]));
+        units.AddRange(grouper.Flush());
+
+        var au = Assert.Single(units, u => u.Keyframe);
+        Assert.Equal([.. sei, .. Idr()], au.Video);
+    }
+
+    /// <summary>
+    /// 資料分割 B／C（type 3／4）不帶 slice header，不能判 AU 邊界，只能併進目前的 AU（§231）。
+    /// </summary>
+    [Fact]
+    public void 資料分割B與C併進目前的AU()
+    {
+        var partitionB = Sc4(0x43, 0x11, 0x22);
+        var grouper = new QctekH264AccessUnitGrouper();
+
+        var units = new List<QctekAccessUnit>();
+        units.AddRange(grouper.Append([.. Idr(), .. partitionB, .. Slice()]));
+        units.AddRange(grouper.Flush());
+
+        Assert.Equal(2, units.Count);
+        Assert.Equal([.. Idr(), .. partitionB], units[0].Video);
+        Assert.Equal(Slice(), units[1].Video);
+    }
+
 }
