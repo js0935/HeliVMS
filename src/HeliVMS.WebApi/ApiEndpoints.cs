@@ -305,6 +305,31 @@ public static class ApiEndpoints
         string? UpdatedUtc);
 
     /// <summary>
+    /// 查詢卡機可通行卡的一列（§246，唯讀）：對應 Pongee <c>frmInquireReader</c>。帶出卡號、人員資料、
+    /// 開門模式與門／控制器。
+    /// </summary>
+    public sealed record AccessReaderInquiryRowBody(
+        string CardNo,
+        string? EmployeeName,
+        string? EmpId,
+        string? DepartmentName,
+        string Mode,
+        long DoorId,
+        string DoorName,
+        int DoorAddress,
+        long DeviceId,
+        string DeviceName);
+
+    /// <summary>查詢卡機可通行卡的回應（§246）。</summary>
+    public sealed record AccessReaderInquiryBody(
+        long? DeviceId,
+        long? TimeGroupId,
+        string? CardNo,
+        int Limit,
+        bool Truncated,
+        IReadOnlyList<AccessReaderInquiryRowBody> Rows);
+
+    /// <summary>
     /// 區段卡號（§245）：Pongee block mode（起卡號／迄卡號／啟用），對應 <c>BlockID</c>／<c>SetBlockCardNo</c>。
     /// <see cref="CardCount"/> 是兩端皆十進位數字時的區段卡數（否則 null）。目前只存與顯示、不下發。
     /// </summary>
@@ -2372,6 +2397,44 @@ public sealed record RecordingCapacityDrive(
 
             audit.Record(ActorOf(context), "access.door.pins.clear", AuditCategories.Access, "access_door", id, "pins=0");
             return Results.Ok(ToDoorPinsBody(id, pins.Get(id) ?? new AccessDoorPins()));
+        });
+
+        // 查詢卡機可通行卡（§246，唯讀）：對應 Pongee frmInquireReader。不寫任何資料、不下發。
+        api.MapGet("/access/reader-inquiry", static (long? deviceId, long? timeGroupId, string? cardNo, int? limit, AccessReaderInquiryRepository inquiry) =>
+        {
+            if (limit is { } requested && (requested < 1 || requested > AccessReaderInquiryRepository.MaxLimit))
+            {
+                return Results.BadRequest(new { error = $"limit 必須在 1–{AccessReaderInquiryRepository.MaxLimit} 之間。" });
+            }
+
+            if (deviceId is { } dev && !inquiry.DeviceExists(dev))
+            {
+                return Results.NotFound(new { error = "找不到控制器" });
+            }
+
+            if (timeGroupId is { } tg && !inquiry.TimeGroupExists(tg))
+            {
+                return Results.NotFound(new { error = "找不到時段群組" });
+            }
+
+            var result = inquiry.Search(deviceId, timeGroupId, cardNo, limit ?? AccessReaderInquiryRepository.DefaultLimit);
+            return Results.Ok(new AccessReaderInquiryBody(
+                deviceId,
+                timeGroupId,
+                string.IsNullOrWhiteSpace(cardNo) ? null : cardNo.Trim(),
+                result.Limit,
+                result.Truncated,
+                result.Rows.Select(static r => new AccessReaderInquiryRowBody(
+                    r.CardNo,
+                    r.EmployeeName,
+                    r.EmpId,
+                    r.DepartmentName,
+                    r.Mode,
+                    r.DoorId,
+                    r.DoorName,
+                    r.DoorAddress,
+                    r.DeviceId,
+                    r.DeviceName)).ToList()));
         });
 
         // 區段卡號（§245）：只存與顯示，不下發。BlockID／SetBlockCardNo 的資料層 CRUD。
