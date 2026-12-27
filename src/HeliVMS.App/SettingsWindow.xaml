@@ -2949,6 +2949,50 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="AccessAutoClassHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="AccessAutoClassHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                        <ListView x:Name="AccessAutoClassList" AutomationProperties.AutomationId="AccessAutoClassList"
+                                  SelectionMode="Single" Height="110" SelectionChanged="OnAccessAutoClassSelectionChanged"
+                                  Style="{StaticResource Set.Table}">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                    <GridViewColumn x:Name="AccessColAutoClassId" Header="" Width="50" DisplayMemberBinding="{Binding Id}"/>
+                                    <GridViewColumn x:Name="AccessColAutoClassCode" Header="" Width="90" DisplayMemberBinding="{Binding Code}"/>
+                                    <GridViewColumn x:Name="AccessColAutoClassStart" Header="" Width="80" DisplayMemberBinding="{Binding Start}"/>
+                                    <GridViewColumn x:Name="AccessColAutoClassEnd" Header="" Width="80" DisplayMemberBinding="{Binding End}"/>
+                                    <GridViewColumn x:Name="AccessColAutoClassWeekday" Header="" Width="170" DisplayMemberBinding="{Binding Weekday}"/>
+                                    <GridViewColumn x:Name="AccessColAutoClassEnabled" Header="" Width="60" DisplayMemberBinding="{Binding Enabled}"/>
+                                    <GridViewColumn x:Name="AccessColAutoClassLine" Header="" Width="220" DisplayMemberBinding="{Binding Line}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <WrapPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="AccessAutoClassCodeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessAutoClassCodeBox" AutomationProperties.AutomationId="AccessAutoClassCodeBox" Width="70" Margin="6,0,8,0"/>
+                            <TextBlock x:Name="AccessAutoClassStartLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessAutoClassStartBox" AutomationProperties.AutomationId="AccessAutoClassStartBox" Width="60" Margin="6,0,8,0"/>
+                            <TextBlock x:Name="AccessAutoClassEndLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AccessAutoClassEndBox" AutomationProperties.AutomationId="AccessAutoClassEndBox" Width="60" Margin="6,0,8,0"/>
+                            <CheckBox x:Name="AccessAutoClassEnabledCheck" AutomationProperties.AutomationId="AccessAutoClassEnabledCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,6,0,0">
+                            <CheckBox x:Name="AccessAutoClassDay0Check" AutomationProperties.AutomationId="AccessAutoClassDay0Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessAutoClassDay1Check" AutomationProperties.AutomationId="AccessAutoClassDay1Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessAutoClassDay2Check" AutomationProperties.AutomationId="AccessAutoClassDay2Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessAutoClassDay3Check" AutomationProperties.AutomationId="AccessAutoClassDay3Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessAutoClassDay4Check" AutomationProperties.AutomationId="AccessAutoClassDay4Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessAutoClassDay5Check" AutomationProperties.AutomationId="AccessAutoClassDay5Check" Content="" Margin="0,0,10,4"/>
+                            <CheckBox x:Name="AccessAutoClassDay6Check" AutomationProperties.AutomationId="AccessAutoClassDay6Check" Content="" Margin="0,0,10,4"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button x:Name="AccessAutoClassSaveButton" AutomationProperties.AutomationId="AccessAutoClassSaveButton" Content="" Click="OnAccessAutoClassSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <Button x:Name="AccessAutoClassDeleteButton" AutomationProperties.AutomationId="AccessAutoClassDeleteButton" Content="" Click="OnAccessAutoClassDeleteClicked" Padding="10,4" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="AccessAutoClassStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessLinkPanel" Visibility="Collapsed">

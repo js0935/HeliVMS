@@ -306,6 +306,7 @@ public partial class SettingsWindow : Window
         _accessReaderInquiry = new AccessReaderInquiryRepository(store);
         _dbMaint = new DatabaseMaintenanceRepository(store);
         _accessElevators = new AccessElevatorRepository(store);
+        _accessAutoClasses = new AccessAutoClassRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -835,6 +836,28 @@ public partial class SettingsWindow : Window
         AccessDoorElevatorDoorLabel.Text = Localizer.T("Settings.ElevatorDoor");
         AccessDoorElevatorElevatorLabel.Text = Localizer.T("Settings.ElevatorElevator");
         AccessDoorElevatorBindButton.Content = Localizer.T("Settings.ElevatorBind");
+        AccessAutoClassHeading.Text = Localizer.T("Settings.AutoClassHeading");
+        AccessAutoClassHint.Text = Localizer.T("Settings.AutoClassHint");
+        AccessAutoClassCodeLabel.Text = Localizer.T("Settings.AutoClassCode");
+        AccessAutoClassStartLabel.Text = Localizer.T("Settings.AutoClassStart");
+        AccessAutoClassEndLabel.Text = Localizer.T("Settings.AutoClassEnd");
+        AccessAutoClassEnabledCheck.Content = Localizer.T("Settings.SwitchCardEnabled");
+        AccessAutoClassSaveButton.Content = Localizer.T("Settings.AutoClassSave");
+        AccessAutoClassDeleteButton.Content = Localizer.T("Settings.AutoClassDelete");
+        AccessColAutoClassId.Header = Localizer.T("Settings.SwitchCardColId");
+        AccessColAutoClassCode.Header = Localizer.T("Settings.AutoClassCode");
+        AccessColAutoClassStart.Header = Localizer.T("Settings.AutoClassStart");
+        AccessColAutoClassEnd.Header = Localizer.T("Settings.AutoClassEnd");
+        AccessColAutoClassWeekday.Header = Localizer.T("Settings.SwitchCardWeekday");
+        AccessColAutoClassEnabled.Header = Localizer.T("Settings.SwitchCardEnabled");
+        AccessColAutoClassLine.Header = Localizer.T("Settings.AutoClassLine");
+        AccessAutoClassDay0Check.Content = Localizer.T("Settings.SwitchCardDay0");
+        AccessAutoClassDay1Check.Content = Localizer.T("Settings.SwitchCardDay1");
+        AccessAutoClassDay2Check.Content = Localizer.T("Settings.SwitchCardDay2");
+        AccessAutoClassDay3Check.Content = Localizer.T("Settings.SwitchCardDay3");
+        AccessAutoClassDay4Check.Content = Localizer.T("Settings.SwitchCardDay4");
+        AccessAutoClassDay5Check.Content = Localizer.T("Settings.SwitchCardDay5");
+        AccessAutoClassDay6Check.Content = Localizer.T("Settings.SwitchCardDay6");
         AccessPersonDoorHeading.Text = Localizer.T("Settings.PersonDoorHeading");
         AccessPersonDoorHint.Text = Localizer.T("Settings.PersonDoorHint");
         AccessPersonDoorCardNoLabel.Text = Localizer.T("Settings.PersonDoorCardNo");
@@ -3149,6 +3172,8 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessElevatorRow(long Id, string ElevatorNo, string Name, string Access, string UploadCode);
 
+    private sealed record AccessAutoClassRow(long Id, string Code, string Start, string End, string Weekday, string Enabled, string Line);
+
     private sealed record AccessReaderInquiryRowModel(string CardNo, string EmployeeName, string EmpId, string Department, string Mode, string Door, string Device);
 
     private sealed record AccessEmployeeRow(long Id, string CardNo, string EmpId, string Name, string Department, string IssueDate, string EnableDate, string DisableDate, string TimeGroup, string PhotoPath, string EsdMode);
@@ -3172,6 +3197,7 @@ public partial class SettingsWindow : Window
     private readonly AccessReaderInquiryRepository _accessReaderInquiry;
     private readonly DatabaseMaintenanceRepository _dbMaint;
     private readonly AccessElevatorRepository _accessElevators;
+    private readonly AccessAutoClassRepository _accessAutoClasses;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -5304,6 +5330,135 @@ public partial class SettingsWindow : Window
         }
     }
 
+
+    /// <summary>自動班別（§249）：載入 AutoClass 清單（只存與顯示，不下發）。</summary>
+    private void ReloadAccessAutoClasses()
+    {
+        var selected = (AccessAutoClassList.SelectedItem as AccessAutoClassRow)?.Id;
+        AccessAutoClassList.ItemsSource = _accessAutoClasses.List()
+            .Select(c => new AccessAutoClassRow(
+                c.Id,
+                c.ClassCode,
+                c.StartTime,
+                c.EndTime,
+                AccessAutoClassRules.WeekdayTextZh(c.WeekdayMask),
+                c.Enabled ? "✓" : "—",
+                AccessAutoClassRules.FormatLine(c.ClassCode, c.StartTime, c.EndTime, c.WeekdayMask, c.Enabled)))
+            .ToList();
+
+        if (selected is { } id)
+        {
+            AccessAutoClassList.SelectedItem = (AccessAutoClassList.ItemsSource as IEnumerable<AccessAutoClassRow>)?
+                .FirstOrDefault(r => r.Id == id);
+        }
+
+        AccessAutoClassStatus.Text = Localizer.T("Settings.AutoClassLoaded");
+    }
+
+    private CheckBox[] AutoClassDayChecks() =>
+    [
+        AccessAutoClassDay0Check, AccessAutoClassDay1Check, AccessAutoClassDay2Check, AccessAutoClassDay3Check,
+        AccessAutoClassDay4Check, AccessAutoClassDay5Check, AccessAutoClassDay6Check,
+    ];
+
+    private int SelectedAutoClassMask()
+    {
+        var mask = 0;
+        var checks = AutoClassDayChecks();
+        for (var i = 0; i < checks.Length; i++)
+        {
+            if (checks[i].IsChecked == true)
+            {
+                mask |= 1 << i;
+            }
+        }
+
+        return mask;
+    }
+
+    private void OnAccessAutoClassSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessAutoClassList.SelectedItem is not AccessAutoClassRow row)
+        {
+            return;
+        }
+
+        var item = _accessAutoClasses.Get(row.Id);
+        if (item is null)
+        {
+            return;
+        }
+
+        AccessAutoClassCodeBox.Text = item.ClassCode;
+        AccessAutoClassStartBox.Text = item.StartTime;
+        AccessAutoClassEndBox.Text = item.EndTime;
+        var checks = AutoClassDayChecks();
+        for (var i = 0; i < checks.Length; i++)
+        {
+            checks[i].IsChecked = (item.WeekdayMask & (1 << i)) != 0;
+        }
+
+        AccessAutoClassEnabledCheck.IsChecked = item.Enabled;
+    }
+
+    /// <summary>新增或更新自動班別（§249）：有選清單列＝更新，沒有＝新增；驗證失敗顯示在狀態列。</summary>
+    private void OnAccessAutoClassSaveClicked(object sender, RoutedEventArgs e)
+    {
+        var mask = SelectedAutoClassMask();
+        var enabled = AccessAutoClassEnabledCheck.IsChecked == true;
+        try
+        {
+            if (AccessAutoClassList.SelectedItem is AccessAutoClassRow row)
+            {
+                if (!_accessAutoClasses.Update(
+                        row.Id,
+                        AccessAutoClassCodeBox.Text,
+                        AccessAutoClassStartBox.Text,
+                        AccessAutoClassEndBox.Text,
+                        mask,
+                        enabled))
+                {
+                    AccessAutoClassStatus.Text = Localizer.T("Settings.AutoClassNeedSelect");
+                    return;
+                }
+
+                ReloadAccessAutoClasses();
+                AccessAutoClassStatus.Text = Localizer.T("Settings.AutoClassUpdated");
+            }
+            else
+            {
+                _accessAutoClasses.Add(
+                    AccessAutoClassCodeBox.Text,
+                    AccessAutoClassStartBox.Text,
+                    AccessAutoClassEndBox.Text,
+                    mask,
+                    enabled);
+                ReloadAccessAutoClasses();
+                AccessAutoClassStatus.Text = Localizer.T("Settings.AutoClassAdded");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            AccessAutoClassStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>刪除選取的自動班別（§249）。</summary>
+    private void OnAccessAutoClassDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessAutoClassList.SelectedItem is not AccessAutoClassRow row)
+        {
+            AccessAutoClassStatus.Text = Localizer.T("Settings.AutoClassNeedSelect");
+            return;
+        }
+
+        if (_accessAutoClasses.Delete(row.Id))
+        {
+            ReloadAccessAutoClasses();
+            AccessAutoClassStatus.Text = Localizer.T("Settings.AutoClassDeleted");
+        }
+    }
+
     private void ReloadAccessTimePage()
     {
         var zones = _accessTime.ListTimezones();
@@ -5327,6 +5482,7 @@ public partial class SettingsWindow : Window
         ReloadAccessSwitchCards();
         ReloadAccessAlarmTimezones();
         ReloadAccessElevators();
+        ReloadAccessAutoClasses();
     }
 
     private void ReloadAccessSegments()
