@@ -434,6 +434,45 @@
         <span id="access-device-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+      <h3 data-i18n="access.commandTitle">控制器命令（實驗性）</h3>
+      <form id="access-command-form" class="row-form">
+        <label class="field"><span data-i18n="access.controller">控制器</span>
+          <select id="access-command-device" aria-label="Controller" data-i18n-attr="aria-label:access.controller"></select>
+        </label>
+        <label class="field"><span data-i18n="access.commandKind">命令</span>
+          <select id="access-command-kind" aria-label="Command" data-i18n-attr="aria-label:access.commandKind">
+            <option value="clock" data-i18n="access.commandClock">校時（WS）</option>
+            <option value="setholiday" data-i18n="access.commandHoliday">假日設定（HM）</option>
+            <option value="functioncode" data-i18n="access.commandFunction">功能碼（FE）</option>
+            <option value="dutycode" data-i18n="access.commandDuty">勤務代碼（FC）</option>
+            <option value="buffercounter" data-i18n="access.commandCounter">佇列計數（BC）</option>
+            <option value="inquiry" data-i18n="access.commandInquiry">查詢（PI）</option>
+            <option value="timezone" data-i18n="access.commandTimezone">時區下發（ZM）</option>
+            <option value="inquirytimezone" data-i18n="access.commandInquiryTimezone">時區查詢（ZI）</option>
+            <option value="floor" data-i18n="access.commandFloor">樓層／電梯（VM）</option>
+            <option value="pmcommand" data-i18n="access.commandPm">個人門禁對應（PM）</option>
+            <option value="pmcommandover" data-i18n="access.commandPmOver">個人門禁對應結束（PM Over）</option>
+            <option value="broadcast" data-i18n="access.commandBroadcast">廣播（WP）</option>
+            <option value="dateadjust" data-i18n="access.commandDateAdjust">日期調整（YS）</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.address">位址</span>
+          <input id="access-command-address" type="number" min="0" max="99" step="1" placeholder="站號" aria-label="Address" data-i18n-attr="aria-label:access.address" />
+        </label>
+        <label class="field"><span data-i18n="access.commandValue">參數（value）</span>
+          <input id="access-command-value" aria-label="Value" data-i18n-attr="aria-label:access.commandValue" />
+        </label>
+        <label class="field"><span data-i18n="access.commandFirst">first</span>
+          <input id="access-command-first" type="number" min="0" max="255" step="1" aria-label="First" data-i18n-attr="aria-label:access.commandFirst" />
+        </label>
+        <label class="field"><span data-i18n="access.commandSecond">second</span>
+          <input id="access-command-second" type="number" min="0" max="255" step="1" aria-label="Second" data-i18n-attr="aria-label:access.commandSecond" />
+        </label>
+        <button type="submit" data-i18n="access.commandSend">送出命令</button>
+        <span id="access-command-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <p class="muted" data-i18n="access.commandHint">實驗性：欄位語意待實機封包確認；需先在設定頁開啟「控制器命令下發」。</p>
+
       <h2 data-i18n="access.doorsTitle">門</h2>
       <form id="access-door-new-form" class="row-form">
         <label class="field"><span data-i18n="access.controller">控制器</span>
@@ -1403,6 +1442,7 @@
             <label><input type="checkbox" id="set-access-timesync-enabled" /> <span data-i18n="setting.accessTimeSyncEnabled">定期自動對時</span></label>
             <label><span data-i18n="setting.accessTimeSyncIntervalHours">自動對時間隔（小時）</span> <input id="set-access-timesync-interval" type="number" min="1" max="168" step="1" aria-label="Time sync interval hours" data-i18n-attr="aria-label:setting.accessTimeSyncIntervalHours" /></label>
             <label><span data-i18n="setting.accessTimeSyncMaxOffsetSeconds">時鐘偏差告警門檻（秒）</span> <input id="set-access-timesync-max-offset" type="number" min="1" max="86400" step="1" aria-label="Clock drift threshold seconds" data-i18n-attr="aria-label:setting.accessTimeSyncMaxOffsetSeconds" /></label>
+            <label><input type="checkbox" id="set-access-command-dispatch" /> <span data-i18n="setting.accessCommandDispatch">控制器命令下發（實驗性）</span></label>
             <button type="submit" data-i18n="setting.save">儲存設定</button>
             <span id="settings-msg" class="muted" aria-live="polite"></span>
           </form>

@@ -1853,6 +1853,7 @@ async function loadSettings() {
     $('set-audit-retention').value = String(card.auditRetentionDays);
     $('set-access-retention').value = String(card.accessRetentionDays);
     $('set-access-heartbeat-missed').value = String(card.accessHeartbeatMissed);
+    $('set-access-command-dispatch').checked = !!card.accessCommandDispatch;
     $('set-access-card-expiry-days').value = String(card.accessCardExpiryDays);
     $('set-access-denied-notify').checked = !!card.accessDeniedNotify;
     $('set-access-timesync-enabled').checked = !!card.accessTimeSyncEnabled;
@@ -3648,6 +3649,7 @@ async function saveSettings(event) {
     auditRetentionDays: Number($('set-audit-retention').value),
     accessRetentionDays: Number($('set-access-retention').value),
     accessHeartbeatMissed: Number($('set-access-heartbeat-missed').value),
+    accessCommandDispatch: $('set-access-command-dispatch').checked,
     accessCardExpiryDays: Number($('set-access-card-expiry-days').value),
     accessDeniedNotify: $('set-access-denied-notify').checked,
     accessTimeSyncEnabled: $('set-access-timesync-enabled').checked,
@@ -3998,6 +4000,7 @@ function wire() {
     if (edit) selectAccessDevice(Number(edit.dataset.accessDeviceEdit));
   });
   $('access-device-edit-form').addEventListener('submit', saveAccessDevice);
+  $('access-command-form').addEventListener('submit', sendAccessControllerCommand);
   $('access-door-new-form').addEventListener('submit', addAccessDoor);
   $('access-doors').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-access-door-del]');
@@ -5043,6 +5046,7 @@ async function refreshAccessDevices() {
   await refreshAccessHeartbeats();
   renderAccessDevices();
   renderAccessDoors();
+  fillAccessCommandDeviceSelect();
   msg.textContent = t('access.devicesLoaded', { count: accessDevices.length });
 }
 
@@ -5515,6 +5519,63 @@ function renderAccessDoors() {
   if (typeof fillReaderInquirySelects === 'function') fillReaderInquirySelects();
   if (typeof fillDoorElevatorSelects === 'function') fillDoorElevatorSelects();
   fillAccessEventDoorSelect();
+}
+
+function fillAccessCommandDeviceSelect() {
+  const select = $('access-command-device');
+  if (!select) {
+    return;
+  }
+  const current = select.value;
+  select.innerHTML = accessDevices
+    .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+    .join('');
+  if (current !== '' && accessDevices.some((d) => String(d.id) === current)) {
+    select.value = current;
+  }
+}
+
+async function sendAccessControllerCommand(event) {
+  event.preventDefault();
+  const msg = $('access-command-msg');
+  const deviceId = Number($('access-command-device').value);
+  if (!deviceId) {
+    msg.textContent = t('access.commandNeedDevice');
+    return;
+  }
+  const command = $('access-command-kind').value;
+  const addressText = $('access-command-address').value.trim();
+  const valueText = $('access-command-value').value.trim();
+  const firstText = $('access-command-first').value.trim();
+  const secondText = $('access-command-second').value.trim();
+  const body = {
+    command,
+    address: addressText === '' ? null : Number(addressText),
+    value: valueText === '' ? null : valueText,
+    first: firstText === '' ? null : Number(firstText),
+    second: secondText === '' ? null : Number(secondText),
+  };
+  const resp = await apiRaw(`/api/access/devices/${deviceId}/command`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const info = await resp.json().catch(() => null);
+  if (info && typeof info.outcome === 'string') {
+    msg.textContent = t('access.commandResult', {
+      outcome: info.outcome,
+      raw: info.rawResponse ?? '—',
+    });
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.commandFailed', { reason: errorLine(info, resp.status, String(resp.status)) });
+    return;
+  }
+  msg.textContent = t('access.commandResult', { outcome: 'Sent', raw: '—' });
 }
 
 function fillAccessDoorNewDeviceSelect() {

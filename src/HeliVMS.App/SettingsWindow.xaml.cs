@@ -580,6 +580,19 @@ public partial class SettingsWindow : Window
         ApplyAccessHeartbeatMissedButton.Content = Localizer.T("Settings.Apply");
         ApplyAccessHeartbeatMissedButton.ToolTip = Localizer.T("Settings.ApplyAccessHeartbeatMissedTip");
         AccessHeartbeatMissedHintText.Text = Localizer.T("Settings.AccessHeartbeatMissedHint");
+        AccessCommandDispatchCheck.Content = Localizer.T("Settings.AccessCommandDispatchLabel");
+        ApplyAccessCommandDispatchButton.Content = Localizer.T("Settings.Apply");
+        ApplyAccessCommandDispatchButton.ToolTip = Localizer.T("Settings.ApplyAccessCommandDispatchTip");
+        AccessCommandDispatchHintText.Text = Localizer.T("Settings.AccessCommandDispatchHint");
+        AccessCommandHeading.Text = Localizer.T("Settings.AccessCommandHeading");
+        AccessCommandHint.Text = Localizer.T("Settings.AccessCommandHint");
+        AccessCommandDeviceLabel.Text = Localizer.T("Settings.AccessCommandDeviceLabel");
+        AccessCommandKindLabel.Text = Localizer.T("Settings.AccessCommandKindLabel");
+        AccessCommandAddressLabel.Text = Localizer.T("Settings.AccessCommandAddressLabel");
+        AccessCommandValueLabel.Text = Localizer.T("Settings.AccessCommandValueLabel");
+        AccessCommandFirstLabel.Text = Localizer.T("Settings.AccessCommandFirstLabel");
+        AccessCommandSecondLabel.Text = Localizer.T("Settings.AccessCommandSecondLabel");
+        AccessCommandSendButton.Content = Localizer.T("Settings.AccessCommandSend");
         AccessDoorHeading.Text = Localizer.T("Settings.AccessDoorHeading");
         AccessColDoorDevice.Header = Localizer.T("Settings.AccessColDoorDevice");
         AccessColDoorAddress.Header = Localizer.T("Settings.AccessColDoorAddress");
@@ -3531,6 +3544,112 @@ public partial class SettingsWindow : Window
             : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.InquiryLoaded"), result.Rows.Count);
     }
 
+    /// <summary>控制器管理命令面板（§260）：填控制器下拉（不自動選，讓操作員明確挑一台）。</summary>
+    private void ReloadAccessCommandDevices()
+    {
+        var current = AccessCommandDeviceCombo.SelectedValue;
+        AccessCommandDeviceCombo.ItemsSource = _accessDevices.List().Select(d => new AccessChoice(d.Id, d.Name)).ToList();
+        AccessCommandDeviceCombo.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessCommandDeviceCombo.SelectedValuePath = nameof(AccessChoice.Id);
+        if (current is long id && _accessDevices.Get(id) is not null)
+        {
+            AccessCommandDeviceCombo.SelectedValue = id;
+        }
+        else if (AccessCommandDeviceCombo.Items.Count > 0)
+        {
+            AccessCommandDeviceCombo.SelectedIndex = 0;
+        }
+    }
+
+    /// <summary>控制器命令下發開關（§260）：由設定鍵 access.command_dispatch 決定，預設關。</summary>
+    private void ReloadAccessCommandDispatch()
+    {
+        AccessCommandDispatchCheck.IsChecked = AccessCommandDispatchPolicy.IsEnabled(_store);
+        AccessCommandDispatchStatusText.Text = string.Empty;
+    }
+
+    private void OnApplyAccessCommandDispatchClicked(object sender, RoutedEventArgs e)
+    {
+        _settings.Set(AccessCommandDispatchPolicy.SettingKey, AccessCommandDispatchCheck.IsChecked == true ? "1" : "0");
+        AccessCommandDispatchStatusText.Text = Localizer.T("Settings.AccessCommandDispatchApplied");
+    }
+
+    private async void OnAccessCommandSendClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessCommandDeviceCombo.SelectedValue is not long deviceId)
+        {
+            AccessCommandStatus.Text = Localizer.T("Settings.AccessCommandNeedDevice");
+            return;
+        }
+
+        if (!HeliVMS.Devices.Pongee.PongeeControllerCommands.TryParse(ComboTag(AccessCommandKindCombo), out var command))
+        {
+            AccessCommandStatus.Text = Localizer.T("Settings.AccessCommandInvalid");
+            return;
+        }
+
+        int? address = int.TryParse(AccessCommandAddressBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var addr)
+            ? addr
+            : null;
+        var value = NullIfBlank(AccessCommandValueBox.Text);
+        var first = byte.TryParse(AccessCommandFirstBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) ? f : (byte)0;
+        var second = byte.TryParse(AccessCommandSecondBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? s : (byte)0;
+        var service = new HeliVMS.Devices.Pongee.PongeeControllerCommandService(
+            id =>
+            {
+                var device = _accessDevices.Get(id);
+                return device is null
+                    ? null
+                    : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(
+                        device.Id,
+                        device.Name,
+                        device.Enabled,
+                        device.Host,
+                        device.Port,
+                        device.TimeoutMs,
+                        device.Transport,
+                        device.SerialPort,
+                        device.BaudRate,
+                        device.DataBits,
+                        device.Parity,
+                        device.StopBits,
+                        device.InterfaceMode,
+                        device.StationAddress);
+            },
+            endpoint => string.Equals(endpoint.Transport, AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+                ? new HeliVMS.Devices.Pongee.PongeeSerialTransport(new HeliVMS.Devices.Pongee.PongeeSerialSettings(
+                    endpoint.SerialPort ?? endpoint.Host,
+                    endpoint.BaudRate,
+                    endpoint.DataBits,
+                    endpoint.Parity,
+                    endpoint.StopBits,
+                    endpoint.InterfaceMode,
+                    endpoint.StationAddress))
+                : new HeliVMS.Devices.Pongee.PongeeTcpTransport(endpoint.Host, endpoint.Port));
+        try
+        {
+            AccessCommandStatus.Text = Localizer.T("Settings.AccessTestBusy");
+            var result = await service.SendAsync(deviceId, command, address, value, first, second);
+            _accessAudit.Record(
+                null,
+                "access.controller.command",
+                AuditCategories.Access,
+                "access_device",
+                deviceId,
+                $"command={command} address={address ?? 0:00} outcome={result.Outcome} raw={result.RawResponse ?? "-"}");
+            AccessCommandStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessCommandResult"),
+                result.Outcome,
+                result.Message,
+                result.RawResponse ?? "-");
+        }
+        catch (Exception ex)
+        {
+            AccessCommandStatus.Text = ex.Message;
+        }
+    }
+
     private void ReloadAccessPage()
     {
         ReloadAccessOverview();
@@ -3538,6 +3657,8 @@ public partial class SettingsWindow : Window
         ReloadAccessPersonDoors();
         ReloadAccessBlockCards();
         ReloadAccessReaderInquirySelects();
+        ReloadAccessCommandDevices();
+        ReloadAccessCommandDispatch();
         var devices = _accessDevices.List();
         AccessDeviceList.ItemsSource = devices
             .Select(d => new AccessDeviceRow(

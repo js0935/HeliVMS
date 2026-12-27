@@ -774,6 +774,7 @@ export function configCard(raw) {
     accessTimeSyncEnabled: Boolean(r.accessTimeSyncEnabled ?? r.AccessTimeSyncEnabled ?? false),
     accessTimeSyncIntervalHours: Number(r.accessTimeSyncIntervalHours ?? r.AccessTimeSyncIntervalHours ?? 24),
     accessTimeSyncMaxOffsetSeconds: Number(r.accessTimeSyncMaxOffsetSeconds ?? r.AccessTimeSyncMaxOffsetSeconds ?? 300),
+    accessCommandDispatch: Boolean(r.accessCommandDispatch ?? r.AccessCommandDispatch ?? false),
   };
 }
 

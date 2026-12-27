@@ -23,6 +23,13 @@ public static class AccessCommandDispatchPolicy
         return IsEnabledValue(new SettingsRepository(store).Get(SettingKey));
     }
 
+    /// <summary>由既有的設定倉儲判斷是否已啟用命令下發（API 的 /api/config 用）。</summary>
+    public static bool IsEnabled(SettingsRepository settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return IsEnabledValue(settings.Get(SettingKey));
+    }
+
     /// <summary>設定值的解析：<c>1</c>／<c>true</c>（不分大小寫、去空白）才是開。</summary>
     public static bool IsEnabledValue(string? raw)
         => raw?.Trim().ToLowerInvariant() is "1" or "true";
