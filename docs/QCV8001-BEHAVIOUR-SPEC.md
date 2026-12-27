@@ -8980,3 +8980,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `app.js` 回滾預覽的 diff 查詢把 `from` 改成快照自己 → vitest `app.rollbackconfirm.test.js` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機 DB／檔案與 UI 流程。
+
+
+## 273. 快照備份管理面板（2026-12-28）
+
+### 273.1 做了什麼
+
+- **資料層（Storage）**：
+  - `AccessConfigSnapshotInfo` 新增 `RowCount`（尾端可選，預設 0；`List()` 仍只讀檔名中繼）。
+  - `AccessConfigSnapshotStore.ListDetailed()`：列出快照並解析每份 JSON 的 `tables` 各表陣列長度加總當列數（壞檔回 0）；`CountRows(json)` 公開靜態；`TotalBytes()` 目錄總量；`Delete(name)` 依檔名白名單刪除單份（不合法或不存在回 `false`）；`MaxTotalBytes = 64 MiB`（容量上限常數）。
+- **API**：
+  - `GET /api/access/config-backup/snapshots` 改回 `ListDetailed()`（每筆多 `rowCount`）。
+  - 新增 `GET /api/access/config-backup/snapshots/usage` → `{ count, totalBytes, maxTotalBytes, overLimit }`。
+  - 新增 `DELETE /api/access/config-backup/snapshots/{name}`：找不到 404；成功刪檔並寫 `access.config.snapshot_delete` 稽核（`snapshot=…;size=…`）；DELETE 屬寫入，經 RBAC 閘門只放行 admin（viewer 工作階段回 403）。
+- **Web**：備份區新增 `#access-backup-usage`（「快照 N 份、共 X／上限 Y」，超過上限顯示提示句）與每份快照一列中繼（`{rows} 列 · {size} · {time}`）＋「回滾」與「刪除」鈕（`data-backup-delete`）；`formatSnapshotBytes`、`loadAccessBackupUsage`、`deleteAccessConfigBackupSnapshot`（`window.confirm` 後 DELETE，成功顯示訊息並重載清單與用量）。
+- **桌面**：備份卡新增 `AccessSnapshotUsageText`、`AccessSnapshotList`（每列 `檔名 · 大小 · UTC 時間 · N 列`）、`AccessSnapshotDeleteButton`；`ReloadAccessSnapshots` 刷新清單與用量（超過上限顯示提示）；`OnAccessSnapshotDeleteClicked` 確認框後刪除並寫 `access.config.snapshot_delete` 稽核、重載下拉與清單；`ReloadAccessBackupDiffChoices` 先刷新快照清單。
+- **i18n**：Web 雙語 7 鍵（`backup.usage`／`usageOver`／`snapshotMeta`／`delete`／`deleteConfirm`／`deleted`／`deleteFailed`）；桌面三語 8 鍵（`Settings.AccessSnapshotUsage`／`UsageOver`／`Row`／`Delete`／`DeleteConfirm`／`DeleteTitle`／`DeleteNone`／`Deleted`）。
+
+### 273.2 補的測試（.NET +11、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessConfigSnapshotManageTests.cs`（新 4 條） | 列出快照會帶列數與大小且總量等於各份大小相加、刪除單份快照只刪指定那份且拒絕不合法檔名、列數計算加總各表且壞 JSON 與空值回零、容量上限為六十四 MiB 且總量可以比較是否超限 | 清單列數、刪除白名單、用量與上限 |
+| `tests/HeliVMS.Api.Tests/AccessSnapshotManageApiTests.cs`（新 4 條） | 快照清單帶列數且用量端點回總量與上限、刪除快照成功會寫稽核且清單少一份、刪除不存在的快照或不合法檔名回 404、唯讀角色不能刪除快照回 403 | §273 API 契約、RBAC 與稽核 |
+| `tests/HeliVMS.App.Tests/AccessSnapshotManageContractTests.cs`（新 3 條） | 快照管理控制項與刪除事件齊備、重新載入快照時會先刷新快照清單、三語 8 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.snapshotmanage.test.js`（新 1 檔 2 條） | 快照中繼與刪除／用量顯示接線、雙語 7 鍵齊備 | Web HTML／app.js／i18n |
+
+### 273.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,975 → **1,979**（+4）；`HeliVMS.Api.Tests`：534 → **538**（+4）；`HeliVMS.App.Tests`：1,249 → **1,252**（+3）；其餘專案未動。.NET 總計 7,234 → **7,245**。vitest 52 檔 600 → **53 檔 602**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `ListDetailed` 的 `RowCount` 固定寫 0 → Storage `列出快照會帶列數與大小且總量等於各份大小相加` 紅
+  2. API 刪除稽核的 action 改壞 → Api `刪除快照成功會寫稽核且清單少一份` 紅
+  3. `app.js` 刪除快照的 URL 拿掉檔名 → vitest `app.snapshotmanage.test.js` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機檔案與 DB／UI 流程。
