@@ -169,4 +169,108 @@ public sealed class AccessAutoOpenMonitorTests : IDisposable
         Assert.Null(_doors.Get(doorId)!.AutoOpenLastSlotUtc);
         Assert.Empty(_audit.List(new AuditLogQuery { Action = AccessAutoOpenPolicy.AuditAction }));
     }
+
+    [Fact]
+    public void 開門委派丟例外時記錯誤稽核與日誌且記下時段不重送()
+    {
+        var doorId = AddDoor(autoOpenGroupId: _groupId);
+        var logs = new List<string>();
+        using var monitor = new AccessAutoOpenMonitor(
+            _store,
+            (_, _) => throw new InvalidOperationException("控制器離線"),
+            clock: () => Monday0830,
+            utcOffset: _ => TimeSpan.Zero,
+            log: l => { lock (logs) { logs.Add(l); } });
+
+        var first = monitor.CheckOnce(Monday0830);
+
+        Assert.Equal(1, first.Due);
+        Assert.Equal(0, first.Triggered);
+        Assert.Equal(0, first.Skipped);
+        Assert.NotNull(_doors.Get(doorId)!.AutoOpenLastSlotUtc);
+        var audit = Assert.Single(_audit.List(new AuditLogQuery { Action = AccessAutoOpenPolicy.AuditAction }));
+        Assert.Contains("outcome=error:控制器離線", audit.Detail);
+        Assert.Contains(logs, l => l.Contains("自動開門例外") && l.Contains("控制器離線"));
+
+        var second = monitor.CheckOnce(Monday0830.AddMinutes(1));
+        Assert.Equal(1, second.Due);
+        Assert.Equal(0, second.Triggered);
+        Assert.Equal(1, second.Skipped);
+    }
+
+    [Fact]
+    public void 啟動後立即檢查且重複啟動停止與釋放後再啟動都安全()
+    {
+        var doorId = AddDoor(autoOpenGroupId: _groupId);
+        var opened = new List<long>();
+        var monitor = new AccessAutoOpenMonitor(
+            _store,
+            (id, _) =>
+            {
+                lock (opened)
+                {
+                    opened.Add(id);
+                }
+
+                return Task.FromResult(true);
+            },
+            clock: () => Monday0830,
+            utcOffset: _ => TimeSpan.Zero,
+            interval: TimeSpan.FromMilliseconds(20));
+
+        monitor.Start();
+        monitor.Start();
+        Assert.True(SpinWait.SpinUntil(() => { lock (opened) { return opened.Count >= 1; } }, TimeSpan.FromSeconds(5)));
+        monitor.Stop();
+        monitor.Stop();
+        monitor.Dispose();
+        monitor.Start();
+
+        int countAfterDispose;
+        lock (opened)
+        {
+            countAfterDispose = opened.Count;
+        }
+
+        Thread.Sleep(150);
+        lock (opened)
+        {
+            Assert.Equal(countAfterDispose, opened.Count);
+        }
+
+        Assert.NotNull(_doors.Get(doorId)!.AutoOpenLastSlotUtc);
+    }
+
+    [Fact]
+    public void 檢查例外時計時器不讓例外外洩且寫日誌()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"helivms-autoopen-broken-{Guid.NewGuid():N}.db");
+        var broken = new SqliteStore(dbPath);
+        broken.Initialize();
+        broken.Dispose();
+        var logs = new List<string>();
+        try
+        {
+            using var monitor = new AccessAutoOpenMonitor(
+                broken,
+                (_, _) => Task.FromResult(true),
+                clock: () => Monday0830,
+                utcOffset: _ => TimeSpan.Zero,
+                interval: TimeSpan.FromMilliseconds(20),
+                log: l => { lock (logs) { logs.Add(l); } });
+
+            monitor.Start();
+
+            Assert.True(SpinWait.SpinUntil(
+                () => { lock (logs) { return logs.Any(l => l.Contains("自動開門檢查例外")); } },
+                TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+            {
+                try { File.Delete(dbPath + suffix); } catch (IOException) { }
+            }
+        }
+    }
 }

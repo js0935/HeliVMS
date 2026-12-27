@@ -141,4 +141,87 @@ public sealed class AccessCardExpiryMonitorTests : IDisposable
         Assert.NotNull(monitor.RunIfDue());
         Assert.Equal(2, sent.Count);
     }
+
+    [Fact]
+    public void 通知外送丟例外時只記日誌且不影響其他卡與稽核()
+    {
+        _cards.Add("00000041", "快到期一", validToUtc: Now.AddDays(2));
+        _cards.Add("00000042", "快到期二", validToUtc: Now.AddDays(3));
+        var logs = new List<string>();
+        var calls = 0;
+        using var monitor = new AccessCardExpiryMonitor(
+            _store,
+            _ =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    throw new InvalidOperationException("通知中心滿了");
+                }
+            },
+            clock: () => Now,
+            log: logs.Add);
+
+        var result = monitor.CheckOnce(Now);
+
+        Assert.Equal(2, result.ExpiringSoon);
+        Assert.Equal(1, result.EventsWritten);
+        Assert.Contains(logs, l => l.Contains("到期事件寫入失敗") && l.Contains("通知中心滿了"));
+        Assert.Single(_audit.List(new AuditLogQuery { Action = "access.card.expiry_check" }));
+    }
+
+    [Fact]
+    public void 啟動後立即檢查一次且重複啟動停止與釋放後再啟動都安全()
+    {
+        _cards.Add("00000051", "快到期", validToUtc: Now.AddDays(2));
+        var sent = new List<AlarmEventRecord>();
+        var monitor = new AccessCardExpiryMonitor(
+            _store,
+            sent.Add,
+            clock: () => Now,
+            interval: TimeSpan.FromMilliseconds(20));
+
+        monitor.Start();
+        monitor.Start();
+        Assert.True(SpinWait.SpinUntil(() => sent.Count >= 1, TimeSpan.FromSeconds(5)));
+        monitor.Stop();
+        monitor.Stop();
+        monitor.Dispose();
+        monitor.Start();
+
+        var countAfterDispose = sent.Count;
+        Thread.Sleep(150);
+        Assert.Equal(countAfterDispose, sent.Count);
+        Assert.Single(_audit.List(new AuditLogQuery { Action = "access.card.expiry_check" }));
+    }
+
+    [Fact]
+    public void 檢查例外時計時器不讓例外外洩且寫日誌()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"helivms-card-expiry-broken-{Guid.NewGuid():N}.db");
+        var broken = new SqliteStore(dbPath);
+        broken.Initialize();
+        broken.Dispose();
+        var logs = new List<string>();
+        try
+        {
+            using var monitor = new AccessCardExpiryMonitor(
+                broken,
+                clock: () => Now,
+                interval: TimeSpan.FromMilliseconds(20),
+                log: l => { lock (logs) { logs.Add(l); } });
+
+            monitor.Start();
+
+            Assert.True(SpinWait.SpinUntil(
+                () => { lock (logs) { return logs.Any(l => l.Contains("卡片到期檢查例外")); } },
+                TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+            {
+                try { File.Delete(dbPath + suffix); } catch (IOException) { }
+            }
+        }
+    }
 }
