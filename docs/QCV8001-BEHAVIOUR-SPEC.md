@@ -6029,3 +6029,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 193.3 守門
 
 - 本節為回歸紀錄，無新增程式碼與測試；`ARCHITECTURE.md` §21.1 計數（.NET 6,450／vitest 491）與本節一致。
+
+## 194. 桌面門禁總覽（2026-12-27）
+
+### 194.1 事實
+
+- §178 的 `/api/access/overview`（控制器／門數與在線、作用中互鎖、作用中緊急全開、自動開門中、卡片即將到期／已過期、今日放行／拒絕）計算寫在 WebApi 端點裡；桌面設定中心門禁頁沒有總覽，操作員要一眼看全貌只能開 Web。
+- 兩邊若各自算一份，規則（心跳在線、互鎖看 `IsOpenAt`、自動開門規則、卡片到期天數讀設定、今日放行拒絕）遲早漂移。
+
+### 194.2 設計
+
+- **Storage 共用彙總（新檔 `AccessOverview.cs`）**：`AccessOverview` record（`Devices`／`DevicesOnline`／`Doors`／`DoorsOnline`／`ActiveInterlocks`／`ActiveEmergencyReleases`／`AutoOpenActive`／`Cards`／`CardsExpiringSoon`／`CardsExpired`／`GrantedToday`／`DeniedToday`）＋`AccessOverviewBuilder.Build(SqliteStore store, DateTime nowUtc)`，內容與 §178 原端點逐行相同（心跳表在線集合、互鎖門組成員門 `GetOpening(…)?.IsOpenAt(now)`、`AccessEmergencyRepository.ListActive().Count`、自動開門一次預載群組／時段／假日、`AccessCardExpiryPolicy` 依 `ReadWarnDays`、`AccessStatsRepository.Query(now.Date, now.Date+1, hourly:false, top:0)`）。
+- **API**：`GET /api/access/overview` 改為注入 `SqliteStore`、呼叫 `AccessOverviewBuilder.Build(store, now)` 再組 `AccessOverviewResponse`——回應欄位與值不變（既有 `ApiTests.Access_OverviewAndInterlockStatus` 維持綠）。
+- **桌面（`SettingsWindow` 門禁頁頂端）**：`AccessDesc` 下新增卡片 `AccessOverviewTitle`＋`AccessOverviewRefreshButton`（`Click="OnAccessOverviewRefreshClicked"`）＋多行文字 `AccessOverviewText`；`ReloadAccessPage` 開頭呼叫 `ReloadAccessOverview()`（切頁即更新），重新整理鈕也呼叫它；`ReloadAccessOverview()` 用 `AccessOverviewBuilder.Build(_store, DateTime.UtcNow)`，七行分別為控制器／門在線數、作用中互鎖、作用中緊急全開、自動開門中、卡片（共／即將到期／已過期）、今日（放行／拒絕），例外只寫在文字裡不丟出。
+- **三語**：`I18n.cs` 新增 8 鍵（`Settings.AccessOverviewTitle`、`AccessOverviewDevices`、`Doors`、`Interlocks`、`Emergency`、`AutoOpen`、`Cards`、`Today`）；重新整理鈕沿用既有 `Settings.AccessRefresh`。
+
+### 194.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| `AccessOverviewBuilder.Build` 各欄位（在線數、作用中互鎖、作用中緊急全開、自動開門中、卡片到期、今日放行／拒絕），且解除緊急全開後重算即歸零（非快取） | `AccessOverviewBuilderTests`（Storage +1） |
+| 門禁頁頂端有總覽標題／文字／重新整理鈕（位置在子頁按鈕之前）、`ReloadAccessPage` 與重新整理鈕都呼叫 `ReloadAccessOverview` | `AccessDesktopOverviewContractTests.門禁頁頂端有總覽區塊與重新整理鈕`（App +1） |
+| `ReloadAccessOverview` 用 `AccessOverviewBuilder.Build(_store, DateTime.UtcNow)`、七個字串鍵與對應欄位、`string.Join(Environment.NewLine, lines)`；`ApplyI18n` 設標題與按鈕文字 | `AccessDesktopOverviewContractTests.總覽用共用彙總並逐行格式化七項數字`（App +1） |
+| 8 個新字串三語齊備 | `AccessDesktopOverviewContractTests.總覽字串三語齊備`（App +1） |
+| API 口徑不變 | `ApiTests.Access_OverviewAndInterlockStatus`（既有，維持綠） |
+
+突變驗證（皆已還原）：① 共用彙總的作用中緊急全開改固定 0 → Storage 1 條紅；② 桌面改傳 `DateTime.MinValue` → App 契約 1 條紅。
+
+備註：Storage 全量第一次跑出現 1 條未捕捉名稱的失敗，重跑 1,734/1,734 綠（既有偶發）。
+
+測試計數：`HeliVMS.Storage.Tests` 1,733→**1,734**（+1）、`HeliVMS.App.Tests` 1,171→**1,174**（+3，不含 `SolutionCoverageTests`）；.NET 合計 6,450→**6,454**；vitest 維持 **491**。
