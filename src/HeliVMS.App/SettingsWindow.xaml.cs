@@ -297,6 +297,7 @@ public partial class SettingsWindow : Window
         _accessDevices = new AccessDeviceRepository(store);
         _accessDoors = new AccessDoorRepository(store);
         _accessReaderParams = new AccessReaderParamsRepository(store);
+        _accessDoorPins = new AccessDoorPinsRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
@@ -731,6 +732,18 @@ public partial class SettingsWindow : Window
         AccessReaderParamsHeading.Text = Localizer.T("Settings.ReaderParamsHeading");
         AccessReaderParamsHint.Text = Localizer.T("Settings.ReaderParamsHint");
         AccessReaderParamsSaveButton.Content = Localizer.T("Settings.ReaderParamsSave");
+        AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
+        AccessDoorPinsHint.Text = Localizer.T("Settings.DoorPinsHint");
+        AccessDoorPinsSaveButton.Content = Localizer.T("Settings.DoorPinsSave");
+        AccessDoorPinsClearButton.Content = Localizer.T("Settings.DoorPinsClear");
+        AccessDoorPin1Label.Text = Localizer.T("Settings.DoorPin.Pin1");
+        AccessDoorPin2Label.Text = Localizer.T("Settings.DoorPin.Pin2");
+        AccessDoorPin3Label.Text = Localizer.T("Settings.DoorPin.Pin3");
+        AccessDoorPin4Label.Text = Localizer.T("Settings.DoorPin.Pin4");
+        AccessDoorPin5Label.Text = Localizer.T("Settings.DoorPin.Pin5");
+        AccessDoorPin6Label.Text = Localizer.T("Settings.DoorPin.Pin6");
+        AccessDoorPin7Label.Text = Localizer.T("Settings.DoorPin.Pin7");
+        AccessDoorPin8Label.Text = Localizer.T("Settings.DoorPin.Pin8");
         AccessReaderParamOpenSecCodeLabel.Text = Localizer.T("Settings.ReaderParam.OpenSecCode");
         AccessReaderParamRepeatCardTimeLabel.Text = Localizer.T("Settings.ReaderParam.RepeatCardTime");
         AccessReaderParamTrialErrorLabel.Text = Localizer.T("Settings.ReaderParam.TrialError");
@@ -2861,6 +2874,7 @@ public partial class SettingsWindow : Window
 
     private sealed record AccessSegmentRow(string Days, string Start, string End, string DaysMaskTip);
     private readonly AccessReaderParamsRepository _accessReaderParams;
+    private readonly AccessDoorPinsRepository _accessDoorPins;
 
     private sealed record AccessHolidayRow(long Id, string Day);
 
@@ -4038,6 +4052,122 @@ public partial class SettingsWindow : Window
     private static string? NullIfBlank(string? text)
         => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
+
+    /// <summary>門密碼（§240）：把門清單填進下拉並載入目前選取那扇門的門密碼（只存與顯示，不下發）。</summary>
+    private void ReloadAccessDoorPins()
+    {
+        var selected = (AccessDoorPinsDoorCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        var doors = _accessDoors.List();
+        AccessDoorPinsDoorCombo.Items.Clear();
+        foreach (var door in doors)
+        {
+            AccessDoorPinsDoorCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{door.Name} (#{door.Id})",
+                Tag = door.Id.ToString(CultureInfo.InvariantCulture),
+            });
+        }
+
+        if (AccessDoorPinsDoorCombo.Items.Count == 0)
+        {
+            AccessDoorPinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+            return;
+        }
+
+        var index = 0;
+        for (var i = 0; i < AccessDoorPinsDoorCombo.Items.Count; i++)
+        {
+            if ((AccessDoorPinsDoorCombo.Items[i] as ComboBoxItem)?.Tag as string == selected)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        AccessDoorPinsDoorCombo.SelectedIndex = index;
+        LoadAccessDoorPins();
+    }
+
+    private long SelectedPinsDoorId()
+        => (AccessDoorPinsDoorCombo.SelectedItem as ComboBoxItem)?.Tag is string tag
+           && long.TryParse(tag, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : 0;
+
+    private void OnAccessDoorPinsDoorChanged(object sender, SelectionChangedEventArgs e) => LoadAccessDoorPins();
+
+    private TextBox[] DoorPinBoxes() =>
+    [
+        AccessDoorPin1Box, AccessDoorPin2Box, AccessDoorPin3Box, AccessDoorPin4Box,
+        AccessDoorPin5Box, AccessDoorPin6Box, AccessDoorPin7Box, AccessDoorPin8Box,
+    ];
+
+    private void LoadAccessDoorPins()
+    {
+        var doorId = SelectedPinsDoorId();
+        if (doorId == 0)
+        {
+            return;
+        }
+
+        var pins = _accessDoorPins.Get(doorId);
+        if (pins is null)
+        {
+            AccessDoorPinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+            return;
+        }
+
+        var boxes = DoorPinBoxes();
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            boxes[i].Text = pins.Pins[i] ?? string.Empty;
+        }
+
+        AccessDoorPinsStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.DoorPinsCount"),
+            pins.Count);
+    }
+
+    /// <summary>儲存門密碼（§240）：驗證失敗時把訊息顯示在狀態列，不讓例外往上冒。</summary>
+    private void OnAccessDoorPinsSaveClicked(object sender, RoutedEventArgs e)
+    {
+        var doorId = SelectedPinsDoorId();
+        if (doorId == 0)
+        {
+            AccessDoorPinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+            return;
+        }
+
+        var boxes = DoorPinBoxes();
+        var next = AccessDoorPins.FromPins(boxes.Select(b => b.Text).ToList());
+        try
+        {
+            _accessDoorPins.Save(doorId, next);
+            AccessDoorPinsStatus.Text = Localizer.T("Settings.DoorPinsSaved");
+            LoadAccessDoorPins();
+        }
+        catch (ArgumentException ex)
+        {
+            AccessDoorPinsStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>全部清除門密碼（§240，對應 Pongee ClearPin）。</summary>
+    private void OnAccessDoorPinsClearClicked(object sender, RoutedEventArgs e)
+    {
+        var doorId = SelectedPinsDoorId();
+        if (doorId == 0)
+        {
+            AccessDoorPinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+            return;
+        }
+
+        _accessDoorPins.Clear(doorId);
+        LoadAccessDoorPins();
+        AccessDoorPinsStatus.Text = Localizer.T("Settings.DoorPinsCleared");
+    }
+
     private void ReloadAccessTimePage()
     {
         var zones = _accessTime.ListTimezones();
@@ -4057,6 +4187,7 @@ public partial class SettingsWindow : Window
 
         ReloadAccessSegments();
         ReloadAccessReaderParams();
+        ReloadAccessDoorPins();
     }
 
     private void ReloadAccessSegments()

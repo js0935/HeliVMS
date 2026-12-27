@@ -2637,6 +2637,28 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="AccessDoorPinsHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <TextBlock x:Name="AccessDoorPinsHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <ComboBox x:Name="AccessDoorPinsDoorCombo" AutomationProperties.AutomationId="AccessDoorPinsDoorCombo" Width="200" Margin="0,0,8,0" SelectionChanged="OnAccessDoorPinsDoorChanged"/>
+                            <Button x:Name="AccessDoorPinsSaveButton" AutomationProperties.AutomationId="AccessDoorPinsSaveButton" Content="" Click="OnAccessDoorPinsSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            <Button x:Name="AccessDoorPinsClearButton" AutomationProperties.AutomationId="AccessDoorPinsClearButton" Content="" Click="OnAccessDoorPinsClearClicked" Padding="10,4" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="AccessDoorPinsStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin1Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin1Box" AutomationProperties.AutomationId="AccessDoorPin1Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin2Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin2Box" AutomationProperties.AutomationId="AccessDoorPin2Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin3Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin3Box" AutomationProperties.AutomationId="AccessDoorPin3Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin4Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin4Box" AutomationProperties.AutomationId="AccessDoorPin4Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin5Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin5Box" AutomationProperties.AutomationId="AccessDoorPin5Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin6Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin6Box" AutomationProperties.AutomationId="AccessDoorPin6Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin7Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin7Box" AutomationProperties.AutomationId="AccessDoorPin7Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin8Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin8Box" AutomationProperties.AutomationId="AccessDoorPin8Box" Width="70" MaxLength="4"/></StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="AccessLinkPanel" Visibility="Collapsed">
