@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 82;
+    private const int CurrentSchemaVersion = 83;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1457,6 +1457,16 @@ public sealed class SqliteStore : IDisposable
                 lcd_show_emp_id       INTEGER NOT NULL DEFAULT 0,
                 advanced_time_signal  INTEGER NOT NULL DEFAULT 0,
                 updated_utc           TEXT
+            );
+            -- 自動班別（§249）：對應 Pongee frmAutoClass（勤務代碼、起迄 HH:mm、星期 1–127、啟用），代碼唯一。
+            CREATE TABLE IF NOT EXISTS access_auto_classes (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                class_code     TEXT    NOT NULL UNIQUE,
+                start_time     TEXT    NOT NULL,
+                end_time       TEXT    NOT NULL,
+                weekday_mask   INTEGER NOT NULL CHECK (weekday_mask BETWEEN 1 AND 127),
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                updated_at_utc TEXT
             );
             -- 電梯／樓層（§248）：對應 Pongee Elevator（樓層群組）與 RelayDefine（樓層名稱 1–96）。
             CREATE TABLE IF NOT EXISTS access_elevators (
