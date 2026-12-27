@@ -64,6 +64,7 @@
   控制器與門（位址 00–99／方向／**開門時間 1–600 秒**／測試開門）、**卡號名冊**（有效期間）、**比對設定**（比對卡號／比對時間區／比對有效日期）、**時段群組**（8 段×7 週）、**假日**、**不管制時段**、**卡號↔門權限矩陣**（allow／deny）、**門連動**（lock／unlock）、**一進一出**（單門／多門）與**重複讀卡間隔**、**模擬判定**與**統計**（日／時分桶＋top 卡號）
 - **Web 門禁頁**：控制器（新增／編輯／刪除）、門（新增／刪除／**開門鈕**（成功顯示「已開門，將於 N 秒後復歸」，§148）／綁定：名稱・方向・啟用・開門時間・比對旗標・時段群組・不管制時段）、時段群組（含時段歸屬）、時區與最多 8 段編輯、假日、卡號、權限矩陣、門連動、模擬判定、統計、解碼預覽（貼原始回應跑 `PongeeRecordParser`）、稽核記錄（`category=access`）
 - **API**：`/api/access/*`（`devices` GET／POST、`devices/{id}` PATCH／DELETE、`doors` GET／POST、`doors/{id}` PATCH／DELETE、`doors/{id}/open`、`cards`、`cards/{id}/doors/{doorId}`、`time-groups`、`time-groups/{id}/zones`、`timezones`＋`PUT …/segments`、`holidays`、`door-links`、`stats`、`evaluate`、`decode-preview`），寫入需 admin 並寫 `access` 類別稽核
+- **人員基本資料與部門（Employee／Department）**：部門名冊與人員資料（卡號、密碼、人員編號、姓名、部門、發卡／啟用／失效日期、時間區群組、相片、ESD 測試方式）；API（`GET／POST／DELETE /api/access/departments`、`GET／POST／PATCH／DELETE /api/access/employees`）、Web 門禁頁與桌面設定中心皆可 CRUD（§242；只存與顯示，下發待實機封包）
 - **定時切換讀卡模式（SwitchCard）**：排程＝切換時間（HH:mm）、刷卡模式（僅讀卡／讀卡加密碼／讀卡或個人密碼／純按密碼）、使用星期別（週一～週日＋國定假日）、啟用；API（`GET／POST／PATCH／DELETE /api/access/switch-cards`）、Web 門禁頁與桌面設定中心皆可 CRUD（§241；只存與顯示，下發待實機封包）
 - **門密碼（DoorKey Pincode1..8）**：每道門最多 8 組 0001–9999 的 4 位門密碼，API（`GET／PATCH／DELETE /api/access/doors/{id}/pins`）、Web 門禁頁與桌面設定中心皆可設定與「全部清除」（§240；只存與顯示，`UploadPin`／`ClearPin` 下發待實機封包）
 - **序列埠控制器**：控制器連線方式可選 TCP（PC-T100）或序列埠（COM1–COM256），支援 RS-232／RS-422（PCP832-X 開通道 `<06>A0n<CR>`）／RS-485（半雙工方向切換），鮑率 2400–115200（出廠預設 4800）、站號 00–99；API／Web／桌面設定中心皆可設定與驗證（§239；實機 COM／RS-422／RS-485 待硬體驗證）

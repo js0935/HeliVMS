@@ -7826,3 +7826,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：遮罩上界放寬（`< 1 or > MaxMask` → `< 0 or > 999`）→ `AccessSwitchCardRepositoryTests` 紅；API PATCH 忽略 `Enabled` → `AccessSwitchCardApiTests` 紅；Web 國定假日位元 `1 << 7` 改 `1 << 6` → `app.switchcard.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：`CardMode` 實機字樣、`F4=3803` 自動切換讀卡模式下發封包。
+
+
+## 242. 門禁（Pongee）人員基本資料與部門：Employee／Department（2026-12-27）
+
+### 242.1 事實與範圍
+
+- SDK §1／§9.2 確認：`Employee` 欄位＝`Name`、`ID`（卡號）、`Password`、`EmpID`、`Department`、`PhotoPath`、`CarNo`、`CarPosition`、`Address`、`Startdate`、`EnableDate`、`DisableDate`、`ClassID`；`Department` 表只有 `Dep`；`frmEmployeeEdit` 控制項＝`lblID` 卡號、`lblPass` 密碼、`lblEid` 人員編號、`lblName` 姓名、`lblDep` 部門、`lblStart` 發卡日期、`lblOpen` 啟用日期、`lblClose` 失效日期、`lblTimeGroup` 時間區群組設定、`lblPhoto` 相片、`lblESDTest` 靜電測試方式。
+- **本節只做「存 DB 與顯示」**：人員資料下發（`EncodeSelect`／`EncodeAll`／`EncodeTG`）與卡機端寫入封包尚未確認，所以這些值還不下發、也不參與門禁判定。
+- 工單表原 B4 是「自動班別（`AutoClass`）」；本項（人員／部門）在工單表沒有編號，記為 B14 以免與 B4 混淆。
+
+### 242.2 設計
+
+- **DB（SqliteStore v77 → v78）**：兩張新表建在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）：
+  - `access_departments`（`id` 主鍵、`name TEXT NOT NULL UNIQUE`）。
+  - `access_employees`（`id` 主鍵、`card_no TEXT NOT NULL UNIQUE`、`password`、`emp_id TEXT NOT NULL DEFAULT ''`、`name TEXT NOT NULL`、`department_id`→`access_departments(id) ON DELETE SET NULL`、`issue_date`／`enable_date`／`disable_date`（`yyyy-MM-dd`）、`time_group_id`→`access_time_groups(id) ON DELETE SET NULL`、`photo_path`、`esd_mode`、`created_at`、`updated_at`）。
+- **Storage**：`AccessDepartment`／`AccessEmployee` record＋`AccessEmployeeRepository`：部門 `ListDepartments`（依名稱再 id）、`AddDepartment`（空白／過長／重複擋下）、`DeleteDepartment`（不存在回 `false`）；人員 `List`／`Get`（LEFT JOIN 帶出部門名與時間區群組名）、`Add`／`Update`／`Delete`；驗證卡號非空且唯一（≤64）、姓名非空（≤200）、密碼≤64、人員編號≤64、相片≤500、ESD≤50、日期順序（發卡 ≤ 啟用 ≤ 失效）、部門與時間區群組必須存在；選填字串空白正規化為 `null`。
+- **API**：`GET／POST／DELETE /api/access/departments`（重複與空白 400、刪除 404、稽核 `access.department.create`／`delete`）；`GET／POST／PATCH／DELETE /api/access/employees`（日期 `yyyy-MM-dd`、格式或順序錯 400、重複卡號 400、部門／群組不存在 400、PATCH 未給沿用原值、字串空字串＝清除、`ClearDepartment`／`ClearTimeGroup` 清掉參照、不存在 404、稽核 `access.employee.create`／`update`／`delete`）。`AccessEmployeeRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增部門區（`#access-department-form`＋`#access-departments`）與人員區（新增 `#access-employee-form`、清單 `#access-employees`、編輯 `#access-employee-edit-form`，11 個 `frmEmployeeEdit` 欄位、部門與時間區群組下拉、日期 `type=date`）；`refreshAccessDepartments()`／`addAccessDepartment()`／`deleteAccessDepartment()`／`refreshAccessEmployees()`／`addAccessEmployee()`／`saveAccessEmployee()`／`deleteAccessEmployee()`／`selectAccessEmployee()`／`fillEmployeeSelects()`；i18n 兩語新增 30 鍵（`employees.*`）。
+- **桌面**：`SettingsWindow` 門禁「卡號」子頁新增「人員基本資料」卡片（部門清單＋新增／刪除、人員清單、卡號／密碼／人員編號／姓名／部門／時間區群組／發卡／啟用／失效日期／相片／ESD、新增／儲存鈕、刪除鈕、狀態列），`ReloadAccessEmployees()`／`OnAccessDepartmentAddClicked()`／`OnAccessDepartmentDeleteClicked()`／`OnAccessEmployeeSelectionChanged()`／`OnAccessEmployeeSaveClicked()`／`OnAccessEmployeeDeleteClicked()`；三語 `I18n` 新增 27 鍵（`Settings.Employee*`／`Settings.Department*`）。
+
+### 242.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 部門空清單／新增／排序／空白過長重複擋下／刪除／刪部門後人員部門變未指定；人員空清單／新增讀回全欄含部門與時間區群組名／必填與選填預設／空白正規化／卡號重複擋下／空白卡號姓名擋下／各欄位長度上限／日期順序（含同一天合法）／部門與群組不存在擋下／更新（含換卡號）／更新成別人卡號擋下／不存在回 false／刪除／刪群組後時間區群組變未指定／清單排序 | `AccessEmployeeRepositoryTests`（Storage，18 條） |
+| Schema v78 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v77→v78） |
+| API：部門新增讀回刪除與重複／空白 400、人員新增讀回全欄、PATCH 只改有給欄位並可清除部門／群組／日期、不合法參數回 400 且不改動資料、DELETE 移除並寫稽核、不存在 404 | `AccessEmployeeApiTests`（Api，5 條） |
+| Web 部門與人員表單 11 欄齊備、走部門與人員 API、清除部門／群組旗標、不下發 | `app.employees.test.js`（3 條） |
+| 桌面控制項齊備、走 `AccessEmployeeRepository` 的部門與人員方法、驗證失敗顯示在狀態列、不呼叫下發、三語鍵各 3 份 | `EmployeeContractTests`（App，3 條） |
+
+### 242.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,806 → **1,824**（+18）；`HeliVMS.Api.Tests`：454 → **459**（+5）；`HeliVMS.App.Tests`：1,201 → **1,204**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,771 → **6,797**。
+- vitest：37 檔 558 → **38 檔 561**（+3）。
+- 突變驗證：重複卡號檢查短路 → `AccessEmployeeRepositoryTests` 紅；API PATCH 忽略 `ClearDepartment` → `AccessEmployeeApiTests` 紅；Web `clearDepartment` 寫死 false → `app.employees.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：人員資料下發（`EncodeSelect`／`EncodeAll`／`EncodeTG`）與 `ESD` 測試方式實機值域。
