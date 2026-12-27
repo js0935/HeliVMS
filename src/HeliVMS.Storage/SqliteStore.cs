@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 73;
+    private const int CurrentSchemaVersion = 74;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1398,6 +1398,46 @@ public sealed class SqliteStore : IDisposable
                 door_id      INTEGER PRIMARY KEY REFERENCES access_doors(id) ON DELETE CASCADE,
                 opened_utc   TEXT    NOT NULL,
                 open_seconds INTEGER NOT NULL
+            );
+            -- 讀卡機／控制器參數（§238）：對應 Pongee Door 表的控制器屬性，一扇門一列。
+            CREATE TABLE IF NOT EXISTS access_door_params (
+                door_id               INTEGER PRIMARY KEY REFERENCES access_doors(id) ON DELETE CASCADE,
+                open_sec_code         INTEGER NOT NULL DEFAULT 10,
+                watch                 INTEGER NOT NULL DEFAULT 0,
+                watch_seconds         INTEGER NOT NULL DEFAULT 0,
+                safety                INTEGER NOT NULL DEFAULT 0,
+                trial_error           INTEGER NOT NULL DEFAULT 0,
+                repeat_card_time      INTEGER NOT NULL DEFAULT 5,
+                polling               INTEGER NOT NULL DEFAULT 0,
+                support24g            INTEGER NOT NULL DEFAULT 0,
+                anti_collision        INTEGER NOT NULL DEFAULT 0,
+                op_card               TEXT    NOT NULL DEFAULT 'card_only',
+                person_mode           INTEGER NOT NULL DEFAULT 0,
+                duress_person         INTEGER NOT NULL DEFAULT 0,
+                duress_door           INTEGER NOT NULL DEFAULT 0,
+                no_auto_clear_8700    INTEGER NOT NULL DEFAULT 0,
+                error_save            INTEGER NOT NULL DEFAULT 0,
+                card_switch_tz        TEXT,
+                auto_time_signal      INTEGER NOT NULL DEFAULT 0,
+                save_push_button      INTEGER NOT NULL DEFAULT 0,
+                show_name             INTEGER NOT NULL DEFAULT 0,
+                multi_controller      INTEGER NOT NULL DEFAULT 0,
+                connect_mode          TEXT    NOT NULL DEFAULT 'online',
+                upload_timeout_ms     INTEGER NOT NULL DEFAULT 0,
+                rev_timeout_ms        INTEGER NOT NULL DEFAULT 0,
+                card_digits           INTEGER NOT NULL DEFAULT 10,
+                reader_type           TEXT,
+                channel               INTEGER NOT NULL DEFAULT 0,
+                ip_phone              TEXT,
+                ip_address            TEXT,
+                card_format           TEXT,
+                keypad_lock           INTEGER NOT NULL DEFAULT 0,
+                custom_message        INTEGER NOT NULL DEFAULT 0,
+                anti_passback_clear   INTEGER NOT NULL DEFAULT 0,
+                auto_clear_hours      INTEGER NOT NULL DEFAULT 0,
+                lcd_show_emp_id       INTEGER NOT NULL DEFAULT 0,
+                advanced_time_signal  INTEGER NOT NULL DEFAULT 0,
+                updated_utc           TEXT
             );
             """);
     }
