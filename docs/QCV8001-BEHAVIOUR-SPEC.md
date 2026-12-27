@@ -8513,3 +8513,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   2. `AccessAutoOpenMonitor.CheckOnceAsync` 的開門委派 `catch` 條件改成不成立 → `開門委派丟例外時記錯誤稽核與日誌且記下時段不重送` 紅
   3. `AccessAutoOpenMonitor.TickAsync` 的日誌字串換掉 → `檢查例外時計時器不讓例外外洩且寫日誌` 紅
 - 硬體／現場仍跳過：`Win32SerialPort`、`OnnxRuntimeCpuEngine.Run` 真推理、WMI 成功路徑。
+
+
+## 259. 控制器管理命令下發接線：把 §251 封包建構器接到 B10（預設關閉）（2026-12-28）
+
+### 259.1 為什麼挑這件
+
+- §251 把 C 組 12 個命令的封包建構器與回應解析做好了，但註解寫明「沒有被任何傳輸路徑呼叫」——那是純函式存貨，不是可用功能。B10（控制器管理動作）與 B3／B4／B5／B6 的下發都卡在這裡。
+- 這一件不需要硬體就能做到「真接線＋真測試」：傳輸面已有 `IPongeeTransport`（TCP／序列埠）與 `PongeeResponse.TryParseWire`，用假傳輸與 loopback 假控制器就能驗組包、判讀、錯誤處理與稽核；唯一不能驗的是實機欄位語意。
+- 因此新增 `PongeeControllerCommandService` 與端點，但**預設關閉**（設定鍵 `access.command_dispatch`，預設未設＝關）：遵守「標需實機封包者在封包確認前不得下發」的既有規則，實機確認後把設定打開即可用，不用再改程式。
+
+### 259.2 設計與檔案
+
+- `src/HeliVMS.Devices/Pongee/PongeeControllerCommandService.cs`（新）：
+  - `PongeeControllerCommand`：`Clock`／`BroadCast`／`DateAdjust`／`SetHoliday`／`FunctionCode`／`DutyCode`／`BufferCounter`／`Inquiry`／`TimeZone`／`InquiryTimeZone`／`Floor`／`PmCommand`／`PmCommandOver`（對應 `WS`／`WP`／`YS`／`HM`／`FE`／`FC`／`BC`／`PI`／`ZM`／`ZI`／`VM`／`PM`／`PM Over`）。
+  - `PongeeControllerCommands.TryParse`：命令名或 token 別名（不分大小寫；`setup` 映到 `FunctionCode`）。
+  - `PongeeControllerCommands.Build`：逐一委派 `PongeeFrame` 的建構器；數值參數以 `int.TryParse`＋範圍檢查（`DutyCode` 0–9、`BufferCounter`／`Inquiry`／`TimeZone` 0–9999），不合法丟 `ArgumentException`。
+  - `PongeeControllerCommandService.SendAsync`：查控制器 → 停用／位址（省略用站號）／參數守門 → 建包 → 走 `IPongeeTransport.ExchangeAsync` → `PongeeResponse.TryParseWire`：`Ack`＝`Sent`、`NoData`＝`NoData`、其他＝`Unknown`；逾時＝`Timeout`、`IOException`／`SocketException`＝`Offline`；只有呼叫端取消往外拋。結果帶 `Request`（實際送出封包）與 `RawResponse` 供診斷。
+- `src/HeliVMS.Alarms/AccessCommandDispatchPolicy.cs`（新）：`SettingKey = "access.command_dispatch"`、`IsEnabled(store)`／`IsEnabledValue(raw)`（只有 `1`／`true` 不分大小寫才是開）。
+- `src/HeliVMS.Alarms/PongeeAccessHost.cs`：新增 `SendControllerCommandAsync(deviceId, command, address?, value?, first, second, ct)`，沿用 `CreateTransportFromEndpoint`（TCP／序列埠），每次寫 `access.controller.command` 稽核（`command=… address=… outcome=… raw=…`）。
+- `src/HeliVMS.WebApi/ApiEndpoints.cs`：新增 `POST /api/access/devices/{id}/command`（body `AccessDeviceCommandRequest(Command, Address, Value, First, Second)`）。未啟用回 409（訊息指向設定鍵）；命令不認識 400；`first`／`second` 超 255 回 400；控制器不存在 404；停用 409；`Invalid` 400；逾時／斷線／`NoData`／`Unknown` 502；`Sent` 200。成功與失敗都寫稽核。
+
+### 259.3 補的測試（+83：Devices +57、Alarms +15、Api +11）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Devices.Tests/PongeeControllerCommandServiceTests.cs`（新 57 條，含 `[Theory]`） | 命令名稱解析（27 組名稱／別名、不分大小寫）、不認識的名稱回 false、每個命令都等於對應 `PongeeFrame` 建構器、SetHoliday 與數值參數不合法丟例外（11 組）、送出成功回 `Sent` 並帶原始回應與封包且傳輸已釋放、位址參數優先於站號、無資料回 `NoData` 不算成功、未知狀態字元與無法解析／空白回應回 `Unknown`、逾時回 `Timeout` 並帶封包、`IOException`／`SocketException` 回 `Offline`、取消往外拋、找不到／停用不建立傳輸、位址與參數不合法不建立傳輸、序列埠端點完整交給工廠 | 組包對照 §251、回應判讀、錯誤分類、守門與工廠參數 |
+| `tests/HeliVMS.Alarms.Tests/AccessCommandDispatchPolicyTests.cs`（新 11 條） | 設定值只有 `1`／`true`（不分大小寫、可帶空白）才開啟（9 組）、資料庫設定預設關閉設定後開啟、null 丟 `ArgumentNullException` | 下發開關的解析與預設關 |
+| `tests/HeliVMS.Alarms.Tests/PongeeAccessHostTests.cs`（+4） | 送出控制器管理命令會走同一組傳輸並寫稽核、命令失敗仍寫稽核且不丟例外、找不到與停用控制器都不建立傳輸、序列埠控制器的管理命令走序列埠工廠 | 宿主接線、稽核與傳輸選擇 |
+| `tests/HeliVMS.Api.Tests/AccessDeviceCommandApiTests.cs`（新 11 條） | 預設未啟用回 409 且不送封包、不認識的命令回 400、控制器不存在 404／停用 409、參數不合法 400（5 組）、位址超界 400 帶 `Invalid`、loopback 假控制器成功路徑回 200 並收到 `\u0007WS007G\r\n`、成功後寫 `access.controller.command` 稽核 | 端點閘門、狀態碼對照與整條傳輸路徑 |
+
+### 259.4 驗證
+
+- `HeliVMS.Devices.Tests`：427 → **484**（+57）；`HeliVMS.Alarms.Tests`：588 → **603**（+15）；`HeliVMS.Api.Tests`：498 → **509**（+11）；其餘專案未動。.NET 總計 7,055 → **7,138**（全綠、0 已知紅；Alarms 全量首跑偶發 1–2 條既有 webhook／通知測試紅，單獨重跑與再次全量皆綠，屬既有 loopback 時序 flake）。vitest 維持 45 檔 582。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `PongeeControllerCommands.Build` 的 `Clock` 改回傳 `BroadCast` → Devices 5 條紅
+  2. `SendAsync` 的 `if (response.IsNoData)` 短路 → `無資料回應回NoData不算成功` 紅
+  3. `AccessCommandDispatchPolicy.IsEnabledValue` 把 `yes` 也算開 → `設定值只有1或true才算開啟("yes")` 紅
+- 建置：`HeliVMS.Devices`、`HeliVMS.Alarms`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：`Win32SerialPort` 真 COM、實機封包語意與接受度、`OnnxRuntimeCpuEngine.Run` 真推理、WMI 成功路徑。本節未重量測覆蓋率（僅記測試計數）。
