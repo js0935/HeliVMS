@@ -60,6 +60,7 @@ public sealed class AccessCommandDispatchPolicyTests : IDisposable
     [Fact]
     public void 傳入null會丟ArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => AccessCommandDispatchPolicy.IsEnabled(null!));
+        Assert.Throws<ArgumentNullException>(() => AccessCommandDispatchPolicy.IsEnabled((SqliteStore)null!));
+        Assert.Throws<ArgumentNullException>(() => AccessCommandDispatchPolicy.IsEnabled((SettingsRepository)null!));
     }
 }
