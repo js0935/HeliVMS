@@ -67,7 +67,7 @@ public sealed class AccessReportBackupContractTests
 
         var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
         Assert.Contains("_accessBackup.Export()", code);
-        Assert.Contains("_accessBackup.Import(json, dryRun)", code);
+        Assert.Contains("_accessBackup.Import(json, dryRun, mode)", code);
         Assert.Contains("\"access.config.import\"", code);
         Assert.Contains("Settings.AccessBackupDryRunOk", code);
         Assert.Contains("Settings.AccessBackupImported", code);
