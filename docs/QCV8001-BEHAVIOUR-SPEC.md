@@ -7897,3 +7897,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變驗證：時區代號上界放寬（`> MaxTzNo` → `> 99`）→ `AccessAlarmTimezoneRepositoryTests` 紅；API PATCH 忽略 `Duration` → `AccessAlarmTimezoneApiTests` 紅；Web 表單 id 改掉 → `app.alarmtz.test.js` 紅；各自還原後全綠。
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
 - **待硬體**：`alarmtz` 上傳命令與卡機端告警時區封包、`tzData1`／`tzdata2` 的實際編碼格式。
+
+
+## 244. 門禁（Pongee）個人門禁對應：Person（2026-12-27）
+
+### 244.1 事實與範圍
+
+- SDK §1／§9.2／§9.3 確認：`Person` 表＝`ID varchar(50)`（卡號）、`DoorNo varchar(50)`（門區）、`Mode varchar(2)`（開門模式）；`frmPerson`（`0x42164c`，14 方法）＝人員↔門（`select * from person where id= and doorno=`、`Delete from Person`、`Frame1` 開門模式→`Mode`、`Frame2` 門區→`DoorNo`、`cmdClear` 清除個人操作模式資料，訊息 1393「Are you sure delete all personal mixed operation data?」／1394「Clear complete!」）；`frmCtr` 有 `DelPAM`（`0x686110`，清除個人門禁資料）；下發走 `EncodeSelect`／`EncodeAll`／`EncodeTG`（都先 `delete from upload_temp`）。
+- **本節只做「存 DB 與顯示」**：`DelPAM` 與 `Encode*` 的實機封包尚未確認，所以「全部清除」只清本機 DB（不送命令），對應資料也不下發、不參與門禁判定。
+
+### 244.2 設計
+
+- **DB（SqliteStore v79 → v80）**：新表 `access_person_doors`（`id` 主鍵、`card_no TEXT NOT NULL`、`door_no TEXT NOT NULL DEFAULT ''`、`mode TEXT NOT NULL DEFAULT '00'`、`updated_at_utc TEXT`、`UNIQUE (card_no, door_no)`），建表在 `EnsureAccessControlTables` 的 `CREATE TABLE IF NOT EXISTS` 區塊（重跑安全）。
+- **Storage**：`AccessPersonDoor`（record）＋`AccessPersonDoorRules`（`MaxDoorNoLength`＝50、`NormalizeMode`：空白→`00`、1–2 位數字→補零成兩位、其餘丟 `ArgumentException`、`Validate`：卡號非空 ≤64、門區 ≤50、模式合法）＋`AccessPersonDoorRepository`（`List` 依卡號、門區、再依 id 排序、`Get`、`Add`、`Update`、`Delete`；同卡同門唯一，重複丟 `ArgumentException`；`ClearAll` 全部清除＝`DelPAM` 的資料層動作，回傳刪掉幾筆）。
+- **API**：`GET／POST／PATCH／DELETE /api/access/person-doors`（單筆）＋`DELETE /api/access/person-doors`（全部清除，回 `{ deleted }`）——PATCH 未給沿用原值、不存在 404、不合法或重複組合 400；稽核 `access.person_door.create`／`update`／`delete`／`clear_all`。`AccessPersonDoorRepository` 已註冊進 DI（`WebApiHost`）。
+- **Web**：門禁頁新增 `#access-person-door-form`（卡號、門區、開門模式 `min=0 max=99`、新增鈕、`#person-door-clear` 全部清除鈕、狀態列）、`#access-person-doors` 表格（編輯／刪除鈕）、`#access-person-door-edit-form`；`refreshAccessPersonDoors()`／`addAccessPersonDoor()`／`saveAccessPersonDoor()`／`deleteAccessPersonDoor()`／`clearAccessPersonDoors()`／`selectAccessPersonDoor()`，切到門禁頁即載入；i18n 兩語新增 16 鍵（`personDoor.*`）。
+- **桌面**：`SettingsWindow` 門禁「卡號」子頁新增「個人門禁對應」卡片（清單 `AccessPersonDoorList`、卡號／門區／模式輸入、新增／儲存鈕、刪除鈕、全部清除鈕、狀態列），`ReloadAccessPersonDoors()`／`OnAccessPersonDoorSelectionChanged()`／`OnAccessPersonDoorSaveClicked()`／`OnAccessPersonDoorDeleteClicked()`／`OnAccessPersonDoorClearAllClicked()`；三語 `I18n` 新增 14 鍵（`Settings.PersonDoor*`）。
+
+### 244.3 守門
+
+| 保證 | 依據 |
+|---|---|
+| 空清單、新增讀回全欄（模式 1 位補零成兩位）、門區與模式留空用預設值（`''`／`00`）、清單依卡號門區再 id 排序、更新（含換卡號門區）／刪除、不存在回 false、同卡同門重複（新增與更新）擋下、同卡不同門可、卡號空白擋下、欄位長度上限、模式非數字／3 位數擋下、模式空白正規化、全部清除回傳筆數（含再清回 0） | `AccessPersonDoorRepositoryTests`（Storage，17 條） |
+| Schema v80 且各既有 schema 斷言同步 | `AuditLogRepositoryTests`／`SmartwallLayoutTests`／`RuleRepositoryTests`／`AlarmEventChannelNullableTests`／`SqliteSchemaMigrationTests`（v79→v80） |
+| API：新增後 GET 讀回與模式正規化、PATCH 只改有給欄位、不合法與重複組合 400 且不改動資料、單筆刪除與全部清除寫稽核、不存在 404 | `AccessPersonDoorApiTests`（Api，4 條） |
+| Web 新增／編輯表單、表格與全部清除鈕齊備、走 GET／POST／PATCH／DELETE、切到門禁頁載入、不下發 | `app.persondoor.test.js`（3 條） |
+| 桌面控制項齊備（清單、卡號／門區／模式、新增／儲存、刪除、全部清除、狀態列）、走 `AccessPersonDoorRepository`（含 `ClearAll`）、驗證失敗顯示在狀態列、不呼叫 `DelPAM`／`Encode*`、三語鍵各 3 份 | `PersonDoorContractTests`（App，3 條） |
+
+### 244.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,841 → **1,858**（+17）；`HeliVMS.Api.Tests`：463 → **467**（+4）；`HeliVMS.App.Tests`：1,207 → **1,210**（+3，已知紅仍 1 條＝`SolutionCoverageTests`）。.NET 總計 6,821 → **6,845**。
+- vitest：39 檔 564 → **40 檔 567**（+3）。
+- 突變驗證：`ClearAll` 回傳寫死 0 → `AccessPersonDoorRepositoryTests` 紅；API PATCH 忽略 `Mode` → `AccessPersonDoorApiTests` 紅；Web 全部清除鈕 id 改掉 → `app.persondoor.test.js` 紅；各自還原後全綠。
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App`（輸出到 `%TEMP%\helivms-app-check\`）皆 0 警告 0 錯誤。
+- **待硬體**：`DelPAM` 清除命令、`EncodeSelect`／`EncodeAll`／`EncodeTG` 人員門禁下發封包、`Mode` 實際代碼表。
