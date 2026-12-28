@@ -4413,6 +4413,7 @@ async function boot() {
     return;
   }
   await enterApp();
+  applyAccessHash();
 
   // 離開頁面時明確停掉重連。沒有這行的話 pagehide 之後重連計時器還在跑，
   // 會在背景不斷嘗試連線直到分頁被回收。
@@ -6904,11 +6905,20 @@ function fillAccessInterlockSelects() {
   }
 }
 
-/** 門禁總覽（§178）：控制器／門線上數、作用中互鎖、緊急全開、自動開門中、卡片到期、今日放行／拒絕。 */
 let accessNavBound = false;
 
-/** 門禁左側導覽（§303）：切換分類頁面，只顯示目前選取的區塊。 */
-function showAccessPage(pageId) {
+/** 從 URL hash 取出門禁頁面 id（#access/doors）；不認識的 id 回 null。 */
+function accessPageFromHash() {
+  const match = /^#access\/([a-z0-9-]+)$/.exec(window.location.hash || '');
+  if (!match) {
+    return null;
+  }
+  const target = match[1];
+  return document.querySelector(`#panel-access [data-access-target="${target}"]`) ? target : null;
+}
+
+/** 門禁左側導覽（§303／§304）：切換分類頁面，只顯示目前選取的區塊，並寫入 URL hash。 */
+function showAccessPage(pageId, options = {}) {
   const panel = $('panel-access');
   if (!panel) {
     return;
@@ -6927,6 +6937,20 @@ function showAccessPage(pageId) {
       btn.removeAttribute('aria-current');
     }
   });
+  if (options.updateHash !== false) {
+    window.history.replaceState(null, '', `#access/${target}`);
+  }
+}
+
+/** 套用 URL hash 的門禁深連結：切到門禁分頁並顯示指定頁面。 */
+function applyAccessHash() {
+  const page = accessPageFromHash();
+  if (!page) {
+    return false;
+  }
+  showTab('access');
+  showAccessPage(page, { updateHash: false });
+  return true;
 }
 
 function bindAccessNav() {
@@ -6945,9 +6969,13 @@ function bindAccessNav() {
     }
     showAccessPage(btn.dataset.accessTarget);
   });
-  showAccessPage('overview');
+  window.addEventListener('hashchange', () => {
+    applyAccessHash();
+  });
+  showAccessPage(accessPageFromHash() ?? 'overview');
 }
 
+/** 門禁總覽（§178）：控制器／門線上數、作用中互鎖、緊急全開、自動開門中、卡片到期、今日放行／拒絕。 */
 async function refreshAccessOverview() {
   const msg = $('access-overview-msg');
   const resp = await apiRaw('/api/access/overview').catch(() => null);
