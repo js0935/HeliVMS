@@ -9812,3 +9812,62 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `FfmpegRemuxer` 的 `ExitCode != 0` 反轉 → `Remux 會寫 concat 清單並帶正確參數且清掉清單檔` 等 3 條紅
 - 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（Recording 隨測試建置無警告）。
 - 硬體／現場仍跳過：本節全部以假行程工廠取代真 ffprobe／ffmpeg，不執行外部程式。
+
+
+## 293. Media 探測／取影行程注入＋補測（2026-12-28）
+
+### 293.1 為什麼挑這個
+
+- §290 覆蓋率表列 Media 最低的是 `FrameTimestamps.cs`（80.0% 行／67.9% 分支）、`SnapshotGrabber.cs`（80.8%／77.3%）、`MediaDurationProbe.cs`（80.8%／80.0%）；未覆蓋的都是真的啟動 ffprobe／ffmpeg 的行程主體。
+- Media 不參考 Recording，所以不能直接用 `HeliVMS.Recording.IProcessFactory`；本節在 Media 內留一條最小行程抽象（同型縫），正式路徑仍是真實 `Process`，測試改注入替身，不跑外部程式、不需硬體。
+
+### 293.2 做了什麼
+
+- 新增 `src/HeliVMS.Media/MediaProcess.cs`：`internal interface IMediaProcess`（`StandardOutput`／`StandardError`／`HasExited`／`ExitCode`／`WaitForExit(int)`／`Kill`／`Dispose`）、`internal interface IMediaProcessFactory`、`DefaultMediaProcessFactory.Instance`（包真實 `Process`，`Kill` 砍整個 process tree 並吞例外，與原 `TryKill` 相同）。`HeliVMS.Media.csproj` 加 `InternalsVisibleTo HeliVMS.Media.Tests`。
+- `MediaDurationProbe`：公開 `ProbeSeconds` 改呼叫 `internal ProbeSecondsCore(filePath, ffprobePath, timeout, IMediaProcessFactory)`；`TryKill` 改收 `IMediaProcess`。
+- `FrameTimestamps`：公開 `Read` 改呼叫 `internal ReadCore(..., IMediaProcessFactory)`；`TryKill` 改收 `IMediaProcess`。
+- `SnapshotGrabber`：公開 `Grab` 改呼叫 `internal GrabCore(..., IMediaProcessFactory)`；`TryKill` 改收 `IMediaProcess`；逾時與取消仍先砍程序再丟例外，錯誤訊息仍先遮蔽帳密。
+
+### 293.3 補的測試（.NET +10）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Media.Tests/MediaProbeInjectionTests.cs`（新 10 條） | 長度探測成功時解析秒數並帶正確參數、非零結束或啟動失敗或空白路徑回 null、逾時會砍掉程序並回 null 即使砍程序失敗；影格時間戳成功時排序並帶正確參數、非零結束或啟動失敗或空白路徑回空清單、逾時會砍掉程序並回空清單；取影成功時建立輸出且只有 RTSP 來源加 rtsp 參數、取消時砍掉程序並丟取消例外、逾時時砍掉程序且訊息不洩漏帳密、非零結束或沒有輸出檔或啟動失敗或空白路徑會丟例外 | 三個類別的成功／失敗／逾時／取消路徑 |
+
+### 293.4 覆蓋率重測（§293 後）
+
+- **11 專案合併覆蓋率**：**94.8% 行（60,624/63,917）／85.5% 分支（19,791/23,142）**（§292 為 94.8%／85.5%，60,590/63,904、19,778/23,144；+34 已覆蓋行／+13 總行、+13 已覆蓋分支）。以 §290 的 7 個未受影響專案報告＋重跑 Media／Recording／Storage／Api 覆蓋率合併。
+
+| 原始碼專案 | 行覆蓋 | 分支覆蓋 |
+|---|---|---|
+| HeliVMS.Alarms | 5,309/5,769（92.0%） | 2,412/2,830（85.2%） |
+| HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） |
+| HeliVMS.Devices | 2,979/3,322（89.7%） | 1,594/1,900（83.9%） |
+| HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） |
+| HeliVMS.Media | 997/1,090（91.5%） | 402/464（86.6%） |
+| HeliVMS.Qctek | 3,224/3,589（89.8%） | 1,899/2,241（84.7%） |
+| HeliVMS.Recording | 3,904/4,295（90.9%） | 1,721/1,998（86.1%） |
+| HeliVMS.Rtc | 962/1,058（90.9%） | 404/486（83.1%） |
+| HeliVMS.Shared | 3,201/3,447（92.9%） | 2,290/2,612（87.7%） |
+| HeliVMS.Storage | 32,195/33,014（97.5%） | 7,003/8,081（86.7%） |
+| HeliVMS.WebApi | 7,352/7,798（94.3%） | 1,881/2,320（81.1%） |
+| （其他） | 14/15（93.3%） | 0/0 |
+| **合計** | **60,624/63,917（94.8%）** | **19,791/23,142（85.5%）** |
+
+- 重點檔案：
+  - `MediaDurationProbe.cs`：80.8%／80.0% → **98.0% 行（50/51）／96.4% 分支（27/28）**
+  - `FrameTimestamps.cs`：80.0%／67.9% → **92.6% 行（50/54）／92.3% 分支（24/26）**
+  - `SnapshotGrabber.cs`：80.8%／77.3% → **100% 行（52/52）／100% 分支（20/20）**
+  - `MediaProcess.cs`（新增）：60.0% 行（9/15）／25.0% 分支（1/4）——預設 `DefaultMediaProcessFactory` 包真實 `Process` 的幾行未在單元測試執行（不跑外部程式）。
+  - `HeliVMS.Media` 組件：89.5%／83.7% → **91.5%／86.6%**
+
+### 293.5 驗證
+
+- `HeliVMS.Media.Tests`：208 → **218**（+10，全綠）；`HeliVMS.Recording.Tests`：626 全綠；`HeliVMS.Storage.Tests`：2,026 全綠（一次既有偶發 `MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages`，單跑 39/39 綠、重跑 Storage 2,026 全綠）；`HeliVMS.Api.Tests`：573 全綠；`HeliVMS.App.Tests`：1,286 全綠；其餘專案未動。.NET 總計 7,422 → **7,432**（乾淨 clone 7,427）；vitest 68 檔 634 不變。
+- 突變驗證（皆已還原，還原後全綠）：
+  1. `MediaDurationProbe` 的逾時判斷反轉（`!WaitForExit` → `WaitForExit`）→ `長度探測成功時解析秒數並帶正確參數` 等 2 條紅
+  2. `FrameTimestamps` 的 `proc.ExitCode == 0` 反轉 → `影格時間戳成功時排序並帶正確參數` 等 2 條紅
+  3. `SnapshotGrabber` 移除 `-rtsp_transport` 參數 → `取影成功時建立輸出且只有 RTSP 來源加 rtsp 參數` 紅
+- 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（`HeliVMS.Media` 建置 0 警告 0 錯誤）。
+- 本節未動 Recording 的 `TemporarySegmentRecovery.cs`（81.6% 行／97.2% 分支）與 `KeyframeProbe.cs`（82.4%／82.6%），留待後續。
+- 硬體／現場仍跳過：本節全部以假行程替身取代真 ffprobe／ffmpeg，不執行外部程式。
