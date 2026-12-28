@@ -10432,3 +10432,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `return csvField(\`# ${parts.join(' · ')}\`);` 去掉 `csvField()` 改成裸字串。
 2. `accessEventsCsv` 的 `if (conditions) {` 改成 `if (false) {`。
 3. `eventsSearchCsv` 的表頭 `['ID', t('col.time'), t('col.source'), t('col.text'), t('col.status')]` 拿掉 `t('col.status')`。
+
+
+## 312. CSV 首行註解可選（2026-12-29）
+
+### 312.1 為什麼要做
+- §309–§311 的首行註解固定輸出，若下游匯入工具不接受註解列就無法關掉；但每次匯出都要能重現同一組條件與連結，因此開關要記住。
+
+### 312.2 變更
+- `app.js`：
+  - `EXPORT_COMMENT_KEY = 'helivms.export.comment'`；`exportCommentEnabled()` 讀 localStorage（非 `'0'` 即開啟，儲存不可用時預設開啟）；`setExportComment(enabled)` 寫入 `'1'`／`'0'` 並同步兩個核取方塊。
+  - `wire()` 對 `#access-events-comment`／`#events-comment` 初始化勾選狀態並綁 `change`。
+  - `accessEventsCsv()`／`eventsSearchCsv()`：`const conditions = exportCommentEnabled() ? csvConditionsLine(...) : '';`，開啟時首行註解仍以 `lines.unshift(conditions)` 放在第一列、內容不變；關閉時不加首行（欄位列回到第一列）。
+- `index.html`：兩個匯出按鈕旁各加 `<label><input type="checkbox" id="…-comment" checked /> <span data-i18n="export.commentHeader">…</span></label>`。
+- `i18n.js`：新增 `export.commentHeader`（繁中／英文）。
+- `app.csvexport.test.js`／`app.csvexportheader.test.js`：首行契約同步為帶 `exportCommentEnabled()` 的條件式。
+
+### 312.3 測試
+- 新增 `src/HeliVMS.Web/app.csvcomment.test.js` 3 條：localStorage 讀寫與同步、開關決定是否加首行且位置在第一列、兩個表單核取方塊與雙語鍵。
+- vitest：79 檔 671 → **80 檔 674**（+1 檔 +3），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 312.4 突變驗證（3 處，皆紅→還原→綠）
+1. `exportCommentEnabled` 的 `!== '0'` 改成 `!== '1'`。
+2. `accessEventsCsv` 的 `exportCommentEnabled()` 改成 `true`。
+3. `wire()` 的 `box.checked = exportCommentEnabled();` 改成 `box.checked = false;`。
