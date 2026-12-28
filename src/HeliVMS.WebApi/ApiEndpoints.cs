@@ -605,6 +605,9 @@ public static class ApiEndpoints
     /// <summary>樓層權限判定回應（§274）。</summary>
     public sealed record AccessCardFloorAllowedBody(string CardNo, bool Allowed, IReadOnlyList<int> AllowedRelays);
 
+    /// <summary>電梯樓層群組 ↔ 繼電器樓層整群組取代請求（§276）：空陣列＝清空該群組對應。</summary>
+    public sealed record AccessElevatorRelayReplaceRequest(IReadOnlyList<int>? RelayIds);
+
     /// <summary>
     /// 告警時區（§243）：對應 Pongee <c>AlarmTZ</c>（<c>TZno</c>／<c>tzData1</c>／<c>tzdata2</c>／<c>Duration</c>）
     /// 與 <c>FrmAlarmTimer</c>（自動報時時區代號 00–15、持續時間）。目前只存與顯示、不下發。
@@ -3575,6 +3578,49 @@ public sealed record RecordingCapacityDrive(
                 "access_person_door",
                 0,
                 $"deleted={deleted}");
+            return Results.Ok(new { deleted });
+        });
+
+        // 電梯樓層群組 ↔ 繼電器樓層對應（§276）：只存與顯示、不下發；樓層權限矩陣可按群組篩選。
+        api.MapGet("/access/elevator-relays", static (string? elevator, AccessElevatorRelayRepository links) =>
+            Results.Ok(string.IsNullOrWhiteSpace(elevator) ? links.List() : links.ListByElevator(elevator)));
+
+        api.MapPut("/access/elevator-relays/{elevatorNo}", static (string elevatorNo, AccessElevatorRelayReplaceRequest body, AccessElevatorRelayRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var count = links.ReplaceForElevator(elevatorNo, body.RelayIds);
+                var relays = links.RelayIdsForElevator(elevatorNo);
+                audit.Record(
+                    ActorOf(context),
+                    "access.elevator_relay.replace",
+                    AuditCategories.Access,
+                    "access_elevator_relay",
+                    null,
+                    $"elevatorNo={elevatorNo.Trim()};count={count};relays={string.Join(",", relays)}");
+                return Results.Ok(new { elevatorNo = elevatorNo.Trim(), count, relayIds = relays });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/elevator-relays/{elevatorNo}", static (string elevatorNo, AccessElevatorRelayRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            var deleted = links.ClearElevator(elevatorNo);
+            if (deleted == 0)
+            {
+                return Results.NotFound(new { error = $"找不到樓層群組對應：{elevatorNo}" });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.elevator_relay.clear",
+                AuditCategories.Access,
+                "access_elevator_relay",
+                null,
+                $"elevatorNo={elevatorNo.Trim()};deleted={deleted}");
             return Results.Ok(new { deleted });
         });
 

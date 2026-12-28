@@ -47,6 +47,9 @@ public static class EventTaxonomy
     /// <summary>門禁設定自動備份連續失敗達門檻（§270；事件沒有頻道，channel_id 為 NULL）。</summary>
     public const string AccessConfigBackupFailed = "access_config_backup_failed";
 
+    /// <summary>刷卡樓層權限不足（§276；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessFloorDenied = "access_floor_denied";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 

@@ -1,4 +1,5 @@
 using HeliVMS.Devices.Pongee;
+using HeliVMS.Shared;
 using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
@@ -19,6 +20,9 @@ public sealed class PongeeAccessHost : IDisposable
     private readonly DoorEventRepository _events;
     private readonly AccessHeartbeatRepository _heartbeats;
     private readonly AccessInterlockRepository _interlock;
+    private readonly AccessCardFloorRepository _cardFloors;
+    private readonly AccessElevatorRelayRepository _elevatorRelays;
+    private readonly AccessElevatorRepository _elevators;
     private readonly AuditLogRepository _audit;
     private readonly AlarmEventRepository _alarmEvents;
     private readonly Action<AlarmEventRecord>? _notify;
@@ -45,6 +49,9 @@ public sealed class PongeeAccessHost : IDisposable
         _events = new DoorEventRepository(store);
         _heartbeats = new AccessHeartbeatRepository(store);
         _interlock = new AccessInterlockRepository(store);
+        _cardFloors = new AccessCardFloorRepository(store);
+        _elevatorRelays = new AccessElevatorRelayRepository(store);
+        _elevators = new AccessElevatorRepository(store);
         _audit = new AuditLogRepository(store);
         _alarmEvents = new AlarmEventRepository(store);
         _notify = notifications is null ? null : notifications.Enqueue;
@@ -107,7 +114,7 @@ public sealed class PongeeAccessHost : IDisposable
                     missedThreshold: missedThreshold,
                     alarmEvents: _alarmEvents,
                     notify: _notify);
-                monitor.EventInserted += (_, doorEvent) => DoorEventInserted?.Invoke(this, doorEvent);
+                monitor.EventInserted += (_, doorEvent) => OnDoorEventInserted(doorEvent);
                 monitor.Start();
                 _monitors[device.Id] = monitor;
             }
@@ -152,6 +159,79 @@ public sealed class PongeeAccessHost : IDisposable
         {
             return _monitors.TryGetValue(deviceId, out var monitor) ? monitor : null;
         }
+    }
+
+    /// <summary>
+    /// 刷卡事件新增後的處理（§157 連動＋§276 樓層權限）：先轉送 <see cref="DoorEventInserted"/>，
+    /// 再檢查門若綁了樓層群組且群組有對應樓層，這張卡在群組樓層裡沒有任何通行權限時，
+    /// 補寫一筆 <c>floor-not-permitted</c> 拒絕事件＋事件中心事件（<c>access_floor_denied</c>）並通知。
+    /// </summary>
+    private void OnDoorEventInserted(DoorEvent doorEvent)
+    {
+        DoorEventInserted?.Invoke(this, doorEvent);
+        try
+        {
+            CheckFloorPermission(doorEvent);
+        }
+        catch (Exception ex)
+        {
+            Log?.Invoke($"樓層權限檢查例外：{ex.Message}");
+        }
+    }
+
+    private void CheckFloorPermission(DoorEvent doorEvent)
+    {
+        // 控制器記錄的放行位尚未確認（PongeeRecordParser 一律回 false），所以只要解析成功（reason=ok）或已放行就檢查。
+        var isSwipe = doorEvent.Granted || string.Equals(doorEvent.Reason, PongeeRecordParser.ReasonOk, StringComparison.OrdinalIgnoreCase);
+        if (!isSwipe || string.IsNullOrWhiteSpace(doorEvent.CardId))
+        {
+            return;
+        }
+
+        var door = _doors.Get(doorEvent.DoorId);
+        if (door is null)
+        {
+            return;
+        }
+
+        var elevatorNo = _elevators.ListDoorElevators()
+            .FirstOrDefault(d => d.DoorId == door.Id)?.ElevatorNo;
+        if (string.IsNullOrWhiteSpace(elevatorNo))
+        {
+            return;
+        }
+
+        var relays = _elevatorRelays.RelayIdsForElevator(elevatorNo);
+        if (relays.Count == 0)
+        {
+            return;
+        }
+
+        if (AccessElevatorRelayPolicy.IsCardAllowedForGroup(relays, _cardFloors.List(), doorEvent.CardId))
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        _events.Insert(
+            (int)door.DeviceId,
+            (int)door.Id,
+            doorEvent.CardId,
+            doorEvent.Direction,
+            granted: false,
+            AccessDecision.CodeFloorNotPermitted,
+            now);
+        var detail = $"kind=floor;doorId={door.Id};name={door.Name};cardNo={doorEvent.CardId};group={elevatorNo}";
+        var id = _alarmEvents.Insert(null, EventTaxonomy.AccessFloorDenied, now, null, detail);
+        _notify?.Invoke(new AlarmEventRecord
+        {
+            Id = id,
+            ChannelId = 0,
+            EventType = EventTaxonomy.AccessFloorDenied,
+            StartUtc = now,
+            Detail = detail,
+        });
+        Log?.Invoke($"樓層權限不足：卡 {doorEvent.CardId} 在門 {door.Name}（群組 {elevatorNo}）");
     }
 
     /// <summary>停掉所有監看（不改設定）。</summary>

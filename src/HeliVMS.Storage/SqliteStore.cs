@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 84;
+    private const int CurrentSchemaVersion = 85;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1482,6 +1482,15 @@ public sealed class SqliteStore : IDisposable
                 name           TEXT    NOT NULL DEFAULT '',
                 updated_at_utc TEXT
             );
+            -- 電梯樓層群組 ↔ 樓層繼電器對應（§276）：同群組同樓層唯一，樓層權限矩陣可按群組篩選。
+            CREATE TABLE IF NOT EXISTS access_elevator_relays (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                elevator_no    TEXT    NOT NULL,
+                relay_id       INTEGER NOT NULL CHECK (relay_id BETWEEN 1 AND 96),
+                updated_at_utc TEXT,
+                UNIQUE (elevator_no, relay_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_access_elevator_relays_relay ON access_elevator_relays(relay_id);
             -- 樓層權限矩陣（§274）：卡號 × 樓層繼電器（1–96），同卡同樓層一列一權限。
             CREATE TABLE IF NOT EXISTS access_card_floors (
                 id             INTEGER PRIMARY KEY AUTOINCREMENT,

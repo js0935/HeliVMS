@@ -66,6 +66,7 @@ public sealed class AccessConfigBackupRepository
         "access_devices",
         "access_elevators",
         "access_floor_relays",
+        "access_elevator_relays",
         "access_doors",
         "access_employees",
         "access_cards",

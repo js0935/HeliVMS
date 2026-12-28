@@ -2808,11 +2808,28 @@
                             <WrapPanel Margin="0,0,0,6">
                                 <TextBlock x:Name="AccessCardFloorCardLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessCardFloorCardCombo" AutomationProperties.AutomationId="AccessCardFloorCardCombo" Width="180" Margin="6,0,10,0" SelectionChanged="OnAccessCardFloorCardChanged"/>
+                                <TextBlock x:Name="AccessCardFloorGroupLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessCardFloorGroupCombo" AutomationProperties.AutomationId="AccessCardFloorGroupCombo" Width="160" Margin="6,0,10,0" SelectionChanged="OnAccessCardFloorGroupChanged"/>
                                 <Button x:Name="AccessCardFloorSaveButton" AutomationProperties.AutomationId="AccessCardFloorSaveButton" Content="" Click="OnAccessCardFloorSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessCardFloorClearButton" AutomationProperties.AutomationId="AccessCardFloorClearButton" Content="" Click="OnAccessCardFloorClearClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
                             <ListBox x:Name="AccessCardFloorRelayList" AutomationProperties.AutomationId="AccessCardFloorRelayList" Height="110" SelectionMode="Multiple" Margin="0,0,0,6"/>
                             <TextBlock x:Name="AccessCardFloorStatus" AutomationProperties.AutomationId="AccessCardFloorStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessElevatorRelayHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessElevatorRelayHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessElevatorRelayGroupLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessElevatorRelayGroupCombo" AutomationProperties.AutomationId="AccessElevatorRelayGroupCombo" Width="180" Margin="6,0,10,0" SelectionChanged="OnAccessElevatorRelayGroupChanged"/>
+                                <TextBlock x:Name="AccessElevatorRelayIdsLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessElevatorRelayIdsBox" AutomationProperties.AutomationId="AccessElevatorRelayIdsBox" Width="140" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessElevatorRelaySaveButton" AutomationProperties.AutomationId="AccessElevatorRelaySaveButton" Content="" Click="OnAccessElevatorRelaySaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessElevatorRelayClearButton" AutomationProperties.AutomationId="AccessElevatorRelayClearButton" Content="" Click="OnAccessElevatorRelayClearClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessElevatorRelayStatus" AutomationProperties.AutomationId="AccessElevatorRelayStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">

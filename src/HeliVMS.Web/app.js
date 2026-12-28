@@ -4117,6 +4117,12 @@ function wire() {
   $('access-elevator-edit-form').addEventListener('submit', saveAccessElevator);
   $('access-floor-relay-form').addEventListener('submit', saveAccessFloorRelay);
   $('access-card-floor-form').addEventListener('submit', saveAccessCardFloors);
+  $('card-floor-group').addEventListener('change', () => renderAccessCardFloorChecks());
+  $('access-elevator-relay-form').addEventListener('submit', saveElevatorRelays);
+  $('access-elevator-relays').addEventListener('click', (e) => {
+    const clear = e.target.closest('[data-elevator-relay-clear]');
+    if (clear) fire(clearElevatorRelays(clear.dataset.elevatorRelayClear));
+  });
   $('card-floor-card').addEventListener('change', () => fire(reloadAccessCardFloorChecks()));
   $('access-card-floors').addEventListener('click', (e) => {
     const clear = e.target.closest('[data-card-floor-clear]');
@@ -8057,6 +8063,136 @@ async function deleteAccessElevator(id) {
 }
 
 let accessCardFloorRelays = [];
+let accessCardFloors = [];
+let accessElevatorRelays = [];
+
+function renderAccessCardFloorGroupSelect() {
+  const select = $('card-floor-group');
+  if (!select) {
+    return;
+  }
+  const previous = select.value;
+  select.textContent = '';
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = t('cardFloor.groupAll');
+  select.appendChild(all);
+  for (const elevator of accessElevators) {
+    const option = document.createElement('option');
+    option.value = elevator.elevatorNo;
+    option.textContent = elevator.name ? `${elevator.elevatorNo} ${elevator.name}` : elevator.elevatorNo;
+    select.appendChild(option);
+  }
+  if (previous && Array.from(select.options).some((o) => o.value === previous)) {
+    select.value = previous;
+  }
+}
+
+function renderElevatorRelayGroupSelect() {
+  const select = $('elevator-relay-group');
+  if (!select) {
+    return;
+  }
+  const previous = select.value;
+  select.textContent = '';
+  for (const elevator of accessElevators) {
+    const option = document.createElement('option');
+    option.value = elevator.elevatorNo;
+    option.textContent = elevator.name ? `${elevator.elevatorNo} ${elevator.name}` : elevator.elevatorNo;
+    select.appendChild(option);
+  }
+  if (previous && Array.from(select.options).some((o) => o.value === previous)) {
+    select.value = previous;
+  }
+}
+
+function renderElevatorRelayTable() {
+  const body = $('access-elevator-relays')?.querySelector('tbody');
+  if (!body) {
+    return;
+  }
+  body.textContent = '';
+  const groups = new Map();
+  for (const link of accessElevatorRelays) {
+    if (!groups.has(link.elevatorNo)) {
+      groups.set(link.elevatorNo, []);
+    }
+    groups.get(link.elevatorNo).push(link.relayId);
+  }
+  if (groups.size === 0) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 3;
+    cell.textContent = t('elevatorRelay.none');
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const [elevatorNo, relays] of groups) {
+    const row = document.createElement('tr');
+    const groupCell = document.createElement('td');
+    groupCell.textContent = elevatorNo;
+    row.appendChild(groupCell);
+    const relayCell = document.createElement('td');
+    relayCell.textContent = relays.slice().sort((a, b) => a - b).join(', ');
+    row.appendChild(relayCell);
+    const actionCell = document.createElement('td');
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'btn-quiet';
+    clear.dataset.elevatorRelayClear = elevatorNo;
+    clear.textContent = t('elevatorRelay.clear');
+    actionCell.appendChild(clear);
+    row.appendChild(actionCell);
+    body.appendChild(row);
+  }
+}
+
+async function saveElevatorRelays(event) {
+  event.preventDefault();
+  const msg = $('elevator-relay-msg');
+  const group = $('elevator-relay-group').value;
+  if (!group) {
+    msg.textContent = t('elevatorRelay.needGroup');
+    return;
+  }
+  const relayIds = $('elevator-relay-ids').value
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .map((part) => Number(part));
+  const resp = await apiRaw(`/api/access/elevator-relays/${encodeURIComponent(group)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ relayIds }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevatorRelay.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = t('elevatorRelay.saved', { group, count: body?.count ?? relayIds.length });
+  await loadAccessCardFloors();
+}
+
+async function clearElevatorRelays(group) {
+  const msg = $('elevator-relay-msg');
+  const resp = await apiRaw(`/api/access/elevator-relays/${encodeURIComponent(group)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('elevatorRelay.failed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('elevatorRelay.cleared', { group });
+  await loadAccessCardFloors();
+}
+
 
 function renderAccessEvalFloorOptions() {
   const select = $('access-eval-floor');
@@ -8099,7 +8235,7 @@ function renderAccessCardFloorCards() {
   }
 }
 
-function renderAccessCardFloorChecks(floors) {
+function renderAccessCardFloorChecks() {
   const host = $('card-floor-checks');
   host.textContent = '';
   if (accessCardFloorRelays.length === 0) {
@@ -8107,8 +8243,15 @@ function renderAccessCardFloorChecks(floors) {
     return;
   }
   const card = $('card-floor-card').value;
-  const enabled = new Set((floors || []).filter((f) => f.enabled && f.cardNo === card).map((f) => f.relayId));
+  const group = $('card-floor-group')?.value ?? '';
+  const groupRelays = group
+    ? new Set(accessElevatorRelays.filter((l) => l.elevatorNo === group).map((l) => l.relayId))
+    : null;
+  const enabled = new Set((accessCardFloors || []).filter((f) => f.enabled && f.cardNo === card).map((f) => f.relayId));
   for (const relay of accessCardFloorRelays) {
+    if (groupRelays && !groupRelays.has(relay.relayId)) {
+      continue;
+    }
     const label = document.createElement('label');
     label.className = 'field';
     const box = document.createElement('input');
@@ -8164,31 +8307,43 @@ function renderAccessCardFloorTable(floors) {
 }
 
 async function loadAccessCardFloors() {
-  const [cardsResp, relaysResp, floorsResp] = await Promise.all([
+  const [cardsResp, relaysResp, floorsResp, elevatorsResp, elevatorRelaysResp] = await Promise.all([
     apiRaw('/api/access/cards').catch(() => null),
     apiRaw('/api/access/floor-relays').catch(() => null),
     apiRaw('/api/access/card-floors').catch(() => null),
+    apiRaw('/api/access/elevators').catch(() => null),
+    apiRaw('/api/access/elevator-relays').catch(() => null),
   ]);
   const cards = cardsResp && cardsResp.ok ? await cardsResp.json().catch(() => []) : [];
   const relays = relaysResp && relaysResp.ok ? await relaysResp.json().catch(() => []) : [];
   const floors = floorsResp && floorsResp.ok ? await floorsResp.json().catch(() => []) : [];
+  const elevators = elevatorsResp && elevatorsResp.ok ? await elevatorsResp.json().catch(() => []) : [];
+  const elevatorRelays = elevatorRelaysResp && elevatorRelaysResp.ok ? await elevatorRelaysResp.json().catch(() => []) : [];
   accessCardFloorCards = Array.isArray(cards) ? cards : [];
   accessCardFloorRelays = Array.isArray(relays) ? relays.slice().sort((a, b) => a.relayId - b.relayId) : [];
+  accessCardFloors = Array.isArray(floors) ? floors : [];
+  accessElevators = Array.isArray(elevators) ? elevators : [];
+  accessElevatorRelays = Array.isArray(elevatorRelays) ? elevatorRelays : [];
+  renderAccessCardFloorGroupSelect();
+  renderElevatorRelayGroupSelect();
+  renderElevatorRelayTable();
   renderAccessCardFloorCards();
   renderAccessEvalFloorOptions();
-  renderAccessCardFloorChecks(Array.isArray(floors) ? floors : []);
-  renderAccessCardFloorTable(Array.isArray(floors) ? floors : []);
+  renderAccessCardFloorChecks();
+  renderAccessCardFloorTable(accessCardFloors);
 }
 
 async function reloadAccessCardFloorChecks() {
   const card = $('card-floor-card').value;
   if (!card) {
-    renderAccessCardFloorChecks([]);
+    accessCardFloors = [];
+    renderAccessCardFloorChecks();
     return;
   }
   const resp = await apiRaw(`/api/access/card-floors?card=${encodeURIComponent(card)}`).catch(() => null);
   const floors = resp && resp.ok ? await resp.json().catch(() => []) : [];
-  renderAccessCardFloorChecks(Array.isArray(floors) ? floors : []);
+  accessCardFloors = Array.isArray(floors) ? floors : [];
+  renderAccessCardFloorChecks();
 }
 
 async function saveAccessCardFloors(event) {

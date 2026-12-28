@@ -189,6 +189,21 @@ public static class EventDetailText
                 configBackup.Groups["e"].Value);
         }
 
+        // 刷卡樓層權限不足（§276）：kind=floor;doorId=N;name=…;cardNo=…;group=…
+        var floorDenied = Regex.Match(
+            detail,
+            @"^kind=floor;doorId=(?<d>\d+);name=(?<n>.*?);cardNo=(?<c>.*?);group=(?<g>.*)$");
+        if (floorDenied.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailAccessFloorDenied",
+                floorDenied.Groups["d"].Value,
+                floorDenied.Groups["n"].Value,
+                floorDenied.Groups["c"].Value,
+                floorDenied.Groups["g"].Value);
+        }
+
         var offlineDur = Regex.Match(detail, @"^offline_duration=(?<d>\d{2}:\d{2}:\d{2})$");
         if (offlineDur.Success)
         {

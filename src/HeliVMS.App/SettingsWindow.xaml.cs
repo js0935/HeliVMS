@@ -166,6 +166,7 @@ public partial class SettingsWindow : Window
     private readonly AccessDoorRepository _accessDoors;
     private readonly AccessCardRepository _accessCards;
     private readonly AccessCardFloorRepository _accessCardFloors;
+    private readonly AccessElevatorRelayRepository _elevatorRelays;
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
@@ -313,6 +314,7 @@ public partial class SettingsWindow : Window
         _accessAutoClasses = new AccessAutoClassRepository(store);
         _accessCards = new AccessCardRepository(store);
         _accessCardFloors = new AccessCardFloorRepository(store);
+        _elevatorRelays = new AccessElevatorRelayRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
@@ -843,6 +845,13 @@ public partial class SettingsWindow : Window
         AccessCardFloorCardLabel.Text = Localizer.T("Settings.CardFloorCard");
         AccessCardFloorSaveButton.Content = Localizer.T("Settings.CardFloorSave");
         AccessCardFloorClearButton.Content = Localizer.T("Settings.CardFloorClear");
+        AccessCardFloorGroupLabel.Text = Localizer.T("Settings.CardFloorGroup");
+        AccessElevatorRelayHeading.Text = Localizer.T("Settings.ElevatorFloorMapHeading");
+        AccessElevatorRelayHint.Text = Localizer.T("Settings.ElevatorFloorMapHint");
+        AccessElevatorRelayGroupLabel.Text = Localizer.T("Settings.ElevatorFloorMapGroup");
+        AccessElevatorRelayIdsLabel.Text = Localizer.T("Settings.ElevatorFloorMapIds");
+        AccessElevatorRelaySaveButton.Content = Localizer.T("Settings.ElevatorFloorMapSave");
+        AccessElevatorRelayClearButton.Content = Localizer.T("Settings.ElevatorFloorMapClear");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -936,7 +945,7 @@ public partial class SettingsWindow : Window
         AccessColElevatorUploadCode.Header = Localizer.T("Settings.ElevatorUploadCode");
         AccessFloorRelayIdLabel.Text = Localizer.T("Settings.ElevatorRelayId");
         AccessFloorRelayNameLabel.Text = Localizer.T("Settings.ElevatorRelayName");
-        AccessFloorRelaySaveButton.Content = Localizer.T("Settings.ElevatorRelaySave");
+        AccessFloorRelaySaveButton.Content = Localizer.T("Settings.ElevatorFloorMapSave");
         AccessDoorElevatorDoorLabel.Text = Localizer.T("Settings.ElevatorDoor");
         AccessDoorElevatorElevatorLabel.Text = Localizer.T("Settings.ElevatorElevator");
         AccessDoorElevatorBindButton.Content = Localizer.T("Settings.ElevatorBind");
@@ -3562,11 +3571,22 @@ public partial class SettingsWindow : Window
         AccessCardFloorCardCombo.DisplayMemberPath = nameof(AccessCardChoice.Label);
         AccessCardFloorCardCombo.SelectedValuePath = nameof(AccessCardChoice.CardNo);
         AccessCardFloorCardCombo.SelectedValue = cards.Any(c => c.CardNo == previous) ? previous : cards.FirstOrDefault()?.CardNo;
+        var groupChoices = new List<AccessCardChoice>
+        {
+            new(string.Empty, Localizer.T("Settings.CardFloorGroupAll")),
+        };
+        groupChoices.AddRange(_accessElevators.ListElevators().Select(e => new AccessCardChoice(e.ElevatorNo, string.IsNullOrWhiteSpace(e.Name) ? e.ElevatorNo : $"{e.ElevatorNo} ({e.Name})")));
+        var groupPrevious = AccessCardFloorGroupCombo.SelectedValue as string;
+        AccessCardFloorGroupCombo.ItemsSource = groupChoices;
+        AccessCardFloorGroupCombo.DisplayMemberPath = nameof(AccessCardChoice.Label);
+        AccessCardFloorGroupCombo.SelectedValuePath = nameof(AccessCardChoice.CardNo);
+        AccessCardFloorGroupCombo.SelectedValue = groupChoices.Any(g => g.CardNo == groupPrevious) ? groupPrevious : string.Empty;
         AccessCardFloorRelayList.ItemsSource = _accessElevators.ListRelays()
             .OrderBy(static r => r.RelayId)
             .Select(r => new AccessFloorRelayChoice(r.RelayId, string.IsNullOrWhiteSpace(r.Name) ? r.RelayId.ToString(CultureInfo.InvariantCulture) : $"{r.RelayId} {r.Name}"))
             .ToList();
         ReloadAccessCardFloorChecks();
+        ReloadAccessElevatorRelays();
         var entries = _accessCardFloors.List();
         if (entries.Count == 0)
         {
@@ -3587,6 +3607,8 @@ public partial class SettingsWindow : Window
     {
         var card = AccessCardFloorCardCombo.SelectedValue as string;
         var allowed = card is null ? [] : AccessCardFloorPolicy.AllowedRelays(_accessCardFloors.List(), card);
+        var group = AccessCardFloorGroupCombo?.SelectedValue as string;
+        var groupRelays = string.IsNullOrEmpty(group) ? null : _elevatorRelays.RelayIdsForElevator(group).ToHashSet();
         AccessCardFloorRelayList.SelectedItems.Clear();
         if (AccessCardFloorRelayList.ItemsSource is not IEnumerable<AccessFloorRelayChoice> choices)
         {
@@ -3595,11 +3617,112 @@ public partial class SettingsWindow : Window
 
         foreach (var choice in choices)
         {
+            if (groupRelays is not null && !groupRelays.Contains(choice.RelayId))
+            {
+                continue;
+            }
+
             if (allowed.Contains(choice.RelayId))
             {
                 AccessCardFloorRelayList.SelectedItems.Add(choice);
             }
         }
+    }
+
+    private void OnAccessCardFloorGroupChanged(object sender, SelectionChangedEventArgs e)
+        => ReloadAccessCardFloorChecks();
+
+    /// <summary>電梯樓層群組 ↔ 繼電器樓層對應（§276）：群組下拉＋樓層清單，只存與顯示、不下發。</summary>
+    private void ReloadAccessElevatorRelays()
+    {
+        var previous = AccessElevatorRelayGroupCombo.SelectedValue as string;
+        var groups = _accessElevators.ListElevators()
+            .Select(e => new AccessCardChoice(e.ElevatorNo, string.IsNullOrWhiteSpace(e.Name) ? e.ElevatorNo : $"{e.ElevatorNo} ({e.Name})"))
+            .ToList();
+        AccessElevatorRelayGroupCombo.ItemsSource = groups;
+        AccessElevatorRelayGroupCombo.DisplayMemberPath = nameof(AccessCardChoice.Label);
+        AccessElevatorRelayGroupCombo.SelectedValuePath = nameof(AccessCardChoice.CardNo);
+        AccessElevatorRelayGroupCombo.SelectedValue = groups.Any(g => g.CardNo == previous) ? previous : groups.FirstOrDefault()?.CardNo;
+        ReloadAccessElevatorRelayIds();
+        var entries = _elevatorRelays.List();
+        if (entries.Count == 0)
+        {
+            AccessElevatorRelayStatus.Text = Localizer.T("Settings.ElevatorFloorMapNone");
+            return;
+        }
+
+        var summary = string.Join(
+            "; ",
+            entries.GroupBy(static e => e.ElevatorNo, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(static g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => $"{g.Key}: {string.Join(",", g.Select(static e => e.RelayId).OrderBy(static id => id))}"));
+        AccessElevatorRelayStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ElevatorFloorMapSummary"), summary);
+    }
+
+    private void ReloadAccessElevatorRelayIds()
+    {
+        var group = AccessElevatorRelayGroupCombo.SelectedValue as string;
+        AccessElevatorRelayIdsBox.Text = group is null
+            ? string.Empty
+            : string.Join(",", _elevatorRelays.RelayIdsForElevator(group));
+    }
+
+    private void OnAccessElevatorRelayGroupChanged(object sender, SelectionChangedEventArgs e)
+        => ReloadAccessElevatorRelayIds();
+
+    private void OnAccessElevatorRelaySaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessElevatorRelayGroupCombo.SelectedValue is not string group)
+        {
+            AccessElevatorRelayStatus.Text = Localizer.T("Settings.ElevatorFloorMapNeedGroup");
+            return;
+        }
+
+        try
+        {
+            var relays = AccessElevatorRelayIdsBox.Text
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part => int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : -1)
+                .ToList();
+            var count = _elevatorRelays.ReplaceForElevator(group, relays);
+            _accessAudit.Record(
+                null,
+                "access.elevator_relay.replace",
+                AuditCategories.Access,
+                "access_elevator_relay",
+                null,
+                $"elevatorNo={group};count={count};relays={string.Join(",", relays.OrderBy(static id => id))}");
+            ReloadAccessElevatorRelays();
+            AccessElevatorRelayStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ElevatorFloorMapSaved"), group, count);
+        }
+        catch (ArgumentException ex)
+        {
+            AccessElevatorRelayStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ElevatorFloorMapFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessElevatorRelayClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessElevatorRelayGroupCombo.SelectedValue is not string group)
+        {
+            AccessElevatorRelayStatus.Text = Localizer.T("Settings.ElevatorFloorMapNeedGroup");
+            return;
+        }
+
+        var deleted = _elevatorRelays.ClearElevator(group);
+        if (deleted > 0)
+        {
+            _accessAudit.Record(
+                null,
+                "access.elevator_relay.clear",
+                AuditCategories.Access,
+                "access_elevator_relay",
+                null,
+                $"elevatorNo={group};deleted={deleted}");
+        }
+
+        ReloadAccessElevatorRelays();
+        AccessElevatorRelayStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ElevatorFloorMapCleared"), group);
     }
 
     private void OnAccessCardFloorCardChanged(object sender, SelectionChangedEventArgs e)
@@ -6385,7 +6508,7 @@ public partial class SettingsWindow : Window
         try
         {
             _accessElevators.SetRelayName(relayId, AccessFloorRelayNameBox.Text);
-            AccessFloorRelayStatus.Text = Localizer.T("Settings.ElevatorRelaySaved");
+            AccessFloorRelayStatus.Text = Localizer.T("Settings.ElevatorFloorMapSaved");
         }
         catch (ArgumentException ex)
         {

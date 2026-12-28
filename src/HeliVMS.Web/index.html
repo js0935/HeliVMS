@@ -1086,12 +1086,32 @@
         <label class="field"><span data-i18n="cardFloor.card">卡號</span>
           <select id="card-floor-card" aria-label="卡號" data-i18n-attr="aria-label:cardFloor.card"></select>
         </label>
+        <label class="field"><span data-i18n="cardFloor.group">樓層群組篩選</span>
+          <select id="card-floor-group" aria-label="樓層群組篩選" data-i18n-attr="aria-label:cardFloor.group"></select>
+        </label>
         <div id="card-floor-checks" class="row-form" aria-live="polite"></div>
         <button type="submit" data-i18n="cardFloor.save">儲存此卡樓層權限</button>
         <span id="card-floor-msg" class="muted" aria-live="polite"></span>
       </form>
       <table id="access-card-floors">
         <thead><tr><th scope="col" data-i18n="cardFloor.card">卡號</th><th scope="col" data-i18n="cardFloor.floors">可通行樓層</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h3 data-i18n="elevatorRelay.title">樓層群組 ↔ 樓層對應（Relay 1–96）</h3>
+      <p class="muted" data-i18n="elevatorRelay.hint">設定每個樓層群組包含哪些樓層；刷卡時若門綁了樓層群組且群組有對應樓層，會檢查卡號樓層權限（無權限寫 floor-not-permitted 事件並通知）。</p>
+      <form id="access-elevator-relay-form" class="row-form">
+        <label class="field"><span data-i18n="elevatorRelay.group">樓層群組</span>
+          <select id="elevator-relay-group" aria-label="樓層群組" data-i18n-attr="aria-label:elevatorRelay.group"></select>
+        </label>
+        <label class="field"><span data-i18n="elevatorRelay.ids">樓層（以逗號分隔，1–96）</span>
+          <input id="elevator-relay-ids" placeholder="1,2,3" aria-label="樓層" data-i18n-attr="aria-label:elevatorRelay.ids" />
+        </label>
+        <button type="submit" data-i18n="elevatorRelay.save">儲存對應</button>
+        <span id="elevator-relay-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-elevator-relays">
+        <thead><tr><th scope="col" data-i18n="elevatorRelay.group">樓層群組</th><th scope="col" data-i18n="cardFloor.floors">可通行樓層</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
 
