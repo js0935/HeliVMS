@@ -10156,3 +10156,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `ShareBaseUrlBox.ToolTip` 的鍵由 `Settings.FormatUrlHint` 改成 `Settings.FormatPathHint`。
 2. `ApplyI18n()` 移除 `ApplyFormatHints();` 呼叫。
 3. `I18n.cs` 繁中 `Settings.FormatHostHint` 鍵改名成 `FormatHostHintX`（三語系少一筆）。
+
+
+## 302. 語言切換 ToolTip 重繪回歸、Web／桌面提示一致與帳號契約（2026-12-29）
+
+### 302.1 為什麼要做
+- §301 把主機／URL／路徑提示加到桌面 ToolTip；需確認切換語言時 `OnLangChanged` 會先 `SetLang` 再 `ApplyI18n`，而 `ApplyI18n` 會重新呼叫 `ApplyFormatHints()`，提示文字才會跟著換。
+- Web 與桌面的 URL／路徑提示文案需一致；桌面帳號管理（建立、重複、角色預設、停用／解鎖／刪除、最後管理員保護）先前沒有契約測試。
+
+### 302.2 變更
+- 對齊 Web 與桌面提示文案：桌面 `Settings.FormatPathHint` 改為與 Web 相同的「請輸入絕對路徑（例如 C:\... 或 /...）」／「请输入绝对路径（例如 C:\... 或 /...）」／「Enter an absolute path (for example C:\... or /...)」；Web `i18n.js` 的路徑提示補上 JS 字串跳脫（顯示為單一 `\`）。
+- 新增 `tests/HeliVMS.App.Tests/SettingsLanguageTooltipContractTests.cs` 2 條：
+  - 檢查 `OnLangChanged` 的 `Localizer.SetLang(_settings, tag)` 在 `ApplyI18n()` 之前、`ApplyI18n` 呼叫 `ApplyFormatHints()`、`ApplyFormatHints` 沒有硬編字串；以 `I18n.Get` 實際驗證三語系路徑／URL／主機提示文字不同且含關鍵字。
+  - 比對 Web 與桌面 URL／路徑提示字串一致，主機提示三語系皆存在。
+- 新增 `tests/HeliVMS.App.Tests/SettingsAccountContractTests.cs` 2 條：
+  - 桌面帳號建立讀取帳密、角色預設 `viewer`、重複帳號例外、成功後才清空輸入並 `ReloadUsers()`。
+  - 停用／刪除前檢查 `WouldRemoveLastEnabledAdmin`，解鎖 `ClearLock`，以及啟用登入驗證前檢查 `HasEnabledAdmin`。
+
+### 302.3 測試與覆蓋率
+- `HeliVMS.App.Tests`：1,294 → **1,298**（+4），全綠。
+- .NET 總數：7,480 → **7,484**（乾淨 clone 7,479）；vitest 71 檔 642 不變。
+- `HeliVMS.App` Release 建置：0 警告 0 錯誤。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**（本輪僅測試與提示文案對齊，未改變可執行行數）。
+
+### 302.4 突變驗證（3 處，皆紅→還原→綠）
+1. `OnLangChanged` 把 `ApplyI18n()` 移到 `Localizer.SetLang` 之前。
+2. Web `central.baseUrlHint` 改成短字串「請輸入網址」，與桌面不一致。
+3. `OnUserAddClicked` 的預設角色由 `viewer` 改成 `admin`。
