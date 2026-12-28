@@ -10458,3 +10458,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `exportCommentEnabled` 的 `!== '0'` 改成 `!== '1'`。
 2. `accessEventsCsv` 的 `exportCommentEnabled()` 改成 `true`。
 3. `wire()` 的 `box.checked = exportCommentEnabled();` 改成 `box.checked = false;`。
+
+
+## 313. 首行註解開關套用全部 CSV 匯出與匯出設定區塊（2026-12-29）
+
+### 313.1 為什麼要做
+- §312 的「匯出首行註解」開關只作用在刷卡記錄與事件中心兩個匯出，其餘 CSV（稽核、卡片、異常偵測、報表、合併查詢、進出報表、資料庫維護、訪客）仍固定輸出伺服器原始內容。
+- 開關只在兩個表單裡看得到，設定中心沒有地方知道目前狀態。
+
+### 313.2 變更
+- `app.js`：
+  - 新增 `withCsvComment(text, params)`：開關開啟時在伺服器 CSV 前加 `csvConditionsLine(...)` 首行（`
+` 分隔），關閉時原樣回傳。
+  - 套用於 `exportAuditCsv`、`exportAccessCardsCsv`（`lines.join('\r\n')`）、`exportAccessAnomaliesCsv`、`exportAccessReportCsv`、`exportAccessReportDaily`（`file.content`）、`exportAccessInquiryCsv`、`exportAccessAttendanceCsv`、`exportDbMaintenanceEvents`、`exportAccessVisitorsCsv`。
+  - `renderExportCommentState()` 更新 `#settings-export-comment-state`（`settings.exportCommentOn`／`Off`）；`setExportComment()` 與 `wire()` 的同步清單加入 `settings-export-comment`。
+- `index.html`：設定中心一般分頁新增 `#settings-export` 區塊（標題、`#settings-export-comment` 核取方塊、`#settings-export-comment-state` 狀態）。
+- `i18n.js`：新增 4 個雙語鍵（`settings.exportTitle`、`settings.exportCommentLabel`、`settings.exportCommentOn`、`settings.exportCommentOff`）。
+- `app.csvcomment.test.js`：同步清單斷言更新為三顆核取方塊。
+
+### 313.3 測試
+- 新增 `src/HeliVMS.Web/app.csvcommentall.test.js` 3 條：九個 CSV 匯出都走 `withCsvComment`、設定中心區塊與狀態文字、三顆核取方塊同步與雙語鍵。
+- vitest：80 檔 674 → **81 檔 677**（+1 檔 +3），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 313.4 突變驗證（3 處，皆紅→還原→綠）
+1. `withCsvComment` 的 `if (!exportCommentEnabled())` 改成 `if (true)`。
+2. `renderExportCommentState` 的 `$('settings-export-comment-state')` 改成不存在的 id。
+3. `wire()` 同步清單裡的 `'settings-export-comment'` 改成 `'settings-export-comment-x'`。
