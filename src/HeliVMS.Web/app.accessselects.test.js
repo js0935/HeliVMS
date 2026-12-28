@@ -53,7 +53,7 @@ describe('access page: 卡機 wording and dropdown selects (§289)', () => {
 
   it('uses 卡機 wording in the Traditional Chinese catalog and ships both locales for new keys', () => {
     expect(i18nSource).toContain("'access.ovDoors': '卡機',");
-    expect(i18nSource).toContain("'access.doorsTitle': '卡機',");
+    expect(i18nSource).toContain("'access.doorsTitle': '卡機管理',");
     expect(i18nSource).toContain("'access.doorName': '卡機名稱',");
     expect(i18nSource).toContain("'access.addDoor': '新增卡機',");
     expect(i18nSource).toContain("'access.doorSettingsTitle': '卡機的綁定設定',");
