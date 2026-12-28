@@ -9608,3 +9608,42 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `AccessVisitorMonitor.RunOnce` 的 manual 旗標反轉 → Alarms `直接呼叫 RunOnce 時沿用傳入設定與非手動旗標且通知為空也能寫入` 紅
 - 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（`HeliVMS.App` 先前建置亦 0 警告 0 錯誤）。
 - 硬體／現場仍跳過：本節皆為本機 DB、事件平面查詢、UI 與測試。
+
+
+## 289. 門禁頁「門」改「卡機」與欄位下拉化（2026-12-28）
+
+### 289.1 為什麼挑這個
+
+- Pongee 控制器上每個「門」其實是一台帶位址的卡機（讀卡機）；門禁頁與桌面門禁設定原本一律叫「門」，且 TCP 埠、序列埠、站號、位址、開門秒數、重複讀卡間隔、命令位址等可枚舉欄位仍是自由輸入（數字框／文字框），容易手打錯值；桌面下拉選項（TCP／Serial／In／Out／命令種類）也還是英文。
+- 這一節把門禁頁（Web 與桌面）的實體名詞統一改成「卡機」、可枚舉欄位改成下拉選單，並把選項與標籤全面繁體中文。
+
+### 289.2 做了什麼
+
+- **名詞（zh-TW／zh-CN／en）**：門禁實體名詞統一改「卡機」（en Door→Reader、zh-CN 门→读卡机）；保留「門禁」「開門」「自動開門」等動作／功能詞。Web 與桌面各 60＋／36 個鍵。
+- **Web（`index.html`／`app.js`／`i18n.js`）**：
+  - 改成 `<select>`：`access-device-port`／`-edit-port`（4001、4002、4003、4004、5000、8000、8080、9000）、`access-device-serial-port`／`-edit-serial-port`（COM1–COM256）、`access-device-station`／`-edit-station`（00–99）、`access-command-address`（自動＋00–99）、`access-command-first`／`-second`（預設 0＋0–255）、`access-door-new-address`（00–99）、`access-door-edit-open-seconds`（1–60 與 90/120/180/300/600）、`access-door-clock-offset`（±3600 常見值）、`access-door-repeat-card`（0–60）、`access-device-edit-poll`（100–5000）、`access-device-edit-timeout`（200–10000）。
+  - `populateAccessSelects()`（`fillAccessSelect`／`ensureAccessSelectValue`）在開啟門禁頁時填選項；編輯既有資料時自動補上清單外的目前值，不丟設定。
+  - 選項繁體中文：資料位元（8 位元／7 位元）、同位檢查（無同位檢查／偶同位／奇同位）、停止位元（1 位元／2 位元）、方向（進／出）、命令第一／第二參數、命令位址（自動（控制器站號）／預設（0））；標籤「埠」→「連接埠」、「IP」→「IP 位址」。
+- **桌面（`SettingsWindow.xaml`／`.xaml.cs`／`I18n.cs`）**：
+  - `AccessDevicePortBox`、`AccessDeviceSerialPortBox`、`AccessDeviceStationBox`、`AccessCommandAddressBox`、`AccessCommandFirstBox`、`AccessCommandSecondBox`、`AccessDoorAddressBox`、`AccessDoorOpenSecondsBox`、`AccessDoorRepeatCardBox` 由 `TextBox` 改為 `IsEditable="True"` 的 `ComboBox`（保留 `x:Name` 與 `.Text` 用法）；`PopulateAccessSelectorChoices()` 在建構子填清單與預設值。
+  - XAML 下拉不再硬寫英文：Transport／方向／連動模式／查詢方向／14 個命令種類的 `ComboBoxItem.Content` 改由 `ApplyAccessComboI18n()` 用 `Localizer.T` 設定；新增 20 個 `Settings.Access*` 鍵三語（`TCP（網路）`／`序列埠（COM）`／`進`／`出`／`解鎖`／`上鎖`／校時（WS）…）。
+  - `Settings.AccessPortLabel`「埠」→「連接埠」、`AccessCommandFirstLabel`／`SecondLabel` →「第一參數」／「第二參數」。
+
+### 289.3 補的測試（.NET +3、vitest +3）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.App.Tests/AccessSelectorsContractTests.cs`（新 3 條） | 門禁可枚舉欄位改成可編輯下拉並由程式填入選項、門禁下拉選項文字不再硬寫英文且走三語 Localizer、門禁標籤改用卡機且新選項鍵三語齊備 | 桌面 XAML／code-behind／三語鍵 |
+| `src/HeliVMS.Web/app.accessselects.test.js`（新 1 檔 3 條） | 可枚舉欄位改 select 且不再有同名 input、app.js 填選項並保留編輯值、繁中目錄改「卡機」與新鍵雙語齊備 | Web HTML／app.js／i18n |
+| 既有測試更新 | `app.access.test.js` repeat-card 改 select 契約、`app.accesscommand.test.js` 命令位址／第一／第二參數改 select 契約、`AccessSettingsContractTests` 方向／連動模式改 Localizer 契約 | 契約跟著 UI 更新 |
+
+### 289.4 驗證
+
+- `HeliVMS.App.Tests`：1,281 → **1,284**（+3，全綠）；`HeliVMS.Storage.Tests`：2,026 不變（全綠）；`HeliVMS.Api.Tests`／其他專案未動。.NET 總計 7,397 → **7,400**（乾淨 clone 7,395）。vitest 66 檔 629 → **67 檔 632**（+1 檔 +3 條，全綠）。
+- 突變驗證（皆已還原，還原後全綠）：
+  1. `app.js` 移除 `populateAccessSelects();` 呼叫 → vitest `populates the selects from app.js and keeps existing values on edit` 紅
+  2. XAML `AccessDoorAddressBox` 改回 `TextBox` → App `門禁可枚舉欄位改成可編輯下拉並由程式填入選項` 紅
+  3. 移除 `ApplyAccessComboI18n();` 呼叫 → App `門禁下拉選項文字不再硬寫英文且走三語 Localizer` 紅
+- 建置：`HeliVMS.App`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤。
+- 仍保留為文字／數字輸入的欄位：名稱、IP、命令 value、讀卡機參數與門密碼等自由數值（非枚舉）。
+- 硬體／現場仍跳過：本節皆為 UI 與本機設定。
