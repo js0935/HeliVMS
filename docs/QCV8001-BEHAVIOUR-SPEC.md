@@ -10540,3 +10540,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `stampedFileName` 的 `const dot = name.lastIndexOf('.');` 改成 `const dot = -1;`。
 2. `exportAccessReportDaily` 的 `stampedFileName(file.fileName)` 改成 `file.fileName`。
 3. `exportAccessConfigBackup` 的 `stampedFileName('access-config-backup.json')` 改成 `'access-config-backup.json'`。
+
+
+## 316. 匯出開關接進後端與桌面 CSV 匯出（2026-12-29）
+
+### 316.1 為什麼要做
+- §312–§315 的兩個匯出開關只存在 Web 的 localStorage，桌面 CSV 匯出（稽核、事件中心、報表）與 Web 各用各的，換機或換瀏覽器就不同步。
+- 需要把開關存進後端 `app_settings`（Web 與桌面共用），並讓桌面三個 CSV 匯出視窗也吃這兩個開關。
+
+### 316.2 變更
+- `src/HeliVMS.Storage/ExportPreferences.cs`（新）：`CommentHeaderKey = "export.comment_header"`、`FilenameTimestampKey = "export.filename_timestamp"`；`CommentHeaderEnabled`／`FilenameTimestampEnabled`（未設定或非 `"0"` 即開啟）；`Save(settings, bool?, bool?)`（null＝不改）；`CommentLine(exportedAtLocal, summary?, link?)`（`# 條件：… · 連結：… · 匯出時間：yyyy-MM-dd HH:mm:ss`，整行用 `AuditLogCsv.Escape` 做 RFC 4180 跳脫）；`WithCommentHeader(...)`；`StampedName(settings, baseName, utcNow, extension)`（開啟 `base-yyyyMMddHHmmss.csv`，關閉 `base.csv`）。
+- `src/HeliVMS.WebApi/ApiEndpoints.cs`：`ConfigResponse` 加 `ExportCommentHeader = true`／`ExportFilenameTimestamp = true`；`ConfigRequest` 加 `ExportCommentHeader = null`／`ExportFilenameTimestamp = null`；`GET /api/config` 回傳兩個開關目前值；`PUT /api/config` 以 `ExportPreferences.Save(...)` 寫入並回傳新值（其餘欄位維持 null＝不改）。
+- `src/HeliVMS.App/AuditLogWindow.xaml.cs`：加 `SettingsRepository _settings`；匯出檔名改 `ExportPreferences.StampedName(_settings, "audit", DateTime.UtcNow)`，內容改 `ExportPreferences.WithCommentHeader(_settings, AuditLogCsv.Render(rows))`（仍 UTF-8 BOM）。
+- `src/HeliVMS.App/EventCenterWindow.xaml.cs`：加 `_settings`；匯出對話框預設檔名依 `FilenameTimestampEnabled`（開啟 `events-yyyyMMdd-HHmmss.csv`、關閉 `events.csv`）；`WriteCsv(..., bool commentHeader = false)` 在表頭前加 `ExportPreferences.CommentLine(DateTime.Now)`；UI 匯出傳入 `CommentHeaderEnabled(_settings)`。
+- `src/HeliVMS.App/ReportsWindow.xaml.cs`：`WriteReportCsv()` 內容套 `WithCommentHeader`、檔名依 `FilenameTimestampEnabled`（`report-<period>-<ts>.csv`／`report-<period>.csv`）。
+- `src/HeliVMS.App/MainWindow.xaml.cs`：`--events-export` CLI 也傳 `ExportPreferences.CommentHeaderEnabled(new SettingsRepository(_store!))`。
+- `src/HeliVMS.Web/lib.js`：`configCard` 加 `exportCommentHeader`／`exportFilenameTimestamp`（預設 true）。
+- `src/HeliVMS.Web/app.js`：`applyExportPreferences(comment, stamp)` 把後端值寫回 localStorage 與三個核取方塊＋狀態文字（不反向打 API）；`persistExportPreferences()` 以 `PUT /api/config` 送 `exportCommentHeader`／`exportFilenameTimestamp`；`setExportComment`／`setExportStamp` 改完即 `fire(persistExportPreferences())`；`loadSettings()` 套用後端值；`saveSettings()` 的 body 也帶兩個開關。
+- Schema／備份：`app_settings` 是鍵值表，新增兩個鍵**不需要 DDL**，schema 維持 **v88**（`SchemaVersion_IsV88` 等既有測試不變）；`SettingsBackupService.ExportTables` 本來就含 `app_settings`，兩個新鍵會隨設定備份匯出／匯入（測試釘住）；`AccessConfigBackup.Tables` 是門禁設定表，不變。
+
+### 316.3 測試
+- `tests/HeliVMS.Storage.Tests/ExportPreferencesTests.cs` 6 條：預設開啟、可關閉與部分更新、註解格式與 RFC 4180 跳脫、`WithCommentHeader` 開關、`StampedName` 開關、設定備份含 `app_settings` 與兩個新鍵。
+- `tests/HeliVMS.Api.Tests/ExportConfigApiTests.cs` 2 條：`/api/config` 預設與部分 PUT 切換、設定鍵寫入 `app_settings`。
+- `tests/HeliVMS.App.Tests/ExportPreferencesContractTests.cs` 3 條：稽核／事件中心／報表視窗原始碼契約。
+- `src/HeliVMS.Web/app.exportbackend.test.js` 3 條：`configCard` 預設與大小寫、`loadSettings` 套用後端值、兩個 setter 與 `saveSettings` 寫回後端。
+- 受影響專案：Storage **2,032**（+6）、Api **595**（+2；含本機未追蹤 `QctekBackupSystemApiTests.cs` 5 條）、App **1,301**（+3）；.NET 合計 **7,495**（乾淨 clone 7,490）。
+- vitest：83 檔 683 → **84 檔 686**（+1 檔 +3），全綠。
+- 合併覆蓋率本輪未重測（僅跑受影響三專案），沿用上次量測 **95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 316.4 突變驗證（3 處，皆紅→還原→綠）
+1. `ExportPreferences.CommentHeaderEnabled` 的 `!= "0"` 改成 `== "0"`（Storage 測試紅）。
+2. `ApiEndpoints` PUT 的 `ExportPreferences.Save(settings, body.ExportCommentHeader, body.ExportFilenameTimestamp);` 改成 `Save(settings, null, null);`（Api 測試紅）。
+3. Web `configCard` 的 `?? true` 改成 `?? false`（vitest 紅）。
