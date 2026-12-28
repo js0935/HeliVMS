@@ -10572,3 +10572,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `ExportPreferences.CommentHeaderEnabled` 的 `!= "0"` 改成 `== "0"`（Storage 測試紅）。
 2. `ApiEndpoints` PUT 的 `ExportPreferences.Save(settings, body.ExportCommentHeader, body.ExportFilenameTimestamp);` 改成 `Save(settings, null, null);`（Api 測試紅）。
 3. Web `configCard` 的 `?? true` 改成 `?? false`（vitest 紅）。
+
+
+## 317. 時間炸彈測試修正與 11 專案合併覆蓋率重測（2026-12-29）
+
+### 317.1 為什麼要做
+- §316 的 Api 全量回歸出現 1 條既有失敗：`AccessVisitorApiTests.簽發可同時建立臨時卡並可查詢與匯出CSV` 在 `Assert.Equal("issued", row.Status)` 拿到 `expired`——測試把基準時刻硬編成 `2026-12-28 09:00 UTC`、有效迄＝＋8 小時，實際時間一過 17:00 UTC 就被判過期（時間炸彈）。
+- 同一天再跑 Alarms 全量又撞到另一顆同類炸彈：`AccessConfigAutoBackupMonitorTests.保留份數自訂超過上限會刪最舊` 用 Monitor 的固定時鐘（`Now = 2026-12-28 09:00 UTC`）跑排程，但手動快照用真實 `DateTime.UtcNow` 存檔，真實時間晚於 `Now` 時新快照反而最舊、被修剪刪掉。
+- §316 只跑了受影響三專案，合併覆蓋率沿用 §301 舊值，需要重測 11 專案。
+
+### 317.2 變更（只動測試碼，無 production 變更）
+- `tests/HeliVMS.Api.Tests/AccessVisitorApiTests.cs`：`Now` 改 `TruncateToSecond(DateTime.UtcNow).AddMinutes(-5)`（整秒是讓 ISO 毫秒往返後仍與基準完全相等）。
+- `tests/HeliVMS.Api.Tests/AccessVisitorReservationApiTests.cs`：同上（避免同一顆炸彈）。
+- `tests/HeliVMS.Alarms.Tests/AccessConfigAutoBackupMonitorTests.cs`：手動快照改用 Monitor 的固定時鐘 `nowUtc: Now.AddMinutes(-3)`／`Now.AddMinutes(-2)`，與 `RunIfDue()` 的 `Now` 同軸。
+- `tests/HeliVMS.Storage.Tests/AccessConfigBackupRepositoryTests.cs`：卡片到期改 `DateTime.UtcNow.AddYears(1)`（避免 2027-01-01 之後變過期卡）。
+- `tests/HeliVMS.Api.Tests/AccessApiRemainingBranchTests.cs`：卡片起迄改相對日期（`UtcNow.AddDays(-1)`／`AddDays(30)`，InvariantCulture）。
+- 掃過其餘硬編 2026／2027 日期：`HmacLicenseKeyTests`、`QctekPlayback*Tests`、`AccessTimeRepositoryTests`、`AccessCardExpiry*Tests`、`AccessVisitorCardTests` 等皆為注入時鐘／明確範圍的確定性測試，不動。
+
+### 317.3 11 專案全量回歸與合併覆蓋率（實測）
+- 測試數：Alarms 654、Api 595、App 1,301、Devices 499、Licensing 82、Media 218、Qctek 513、Recording 634、Rtc 173、Shared 794、Storage 2,032 → .NET 合計 **7,495**（乾淨 clone 7,490），**11 專案全綠**（Alarms 修好後重跑覆蓋率亦全過）；vitest 84 檔 686 不變。
+- 合併覆蓋率（`--collect:"XPlat Code Coverage"` 11 專案，Alarms 修正後重跑共 12 份報告）：**95.3% 行（60,916/63,952）／86.3% 分支（19,984/23,158）**（§301 為 95.2%／86.3%，60,891/63,934、19,972/23,152）。
+- 分專案：Alarms 5,308/5,769（92.0%）／2,410/2,830（85.2%）；Core 98/108（90.7%）／13/18（72.2%）；Devices 3,057/3,322（92.0%）／1,644/1,900（86.5%）；Licensing 389/412（94.4%）／172/192（89.6%）；Media 999/1,090（91.7%）／404/464（87.1%）；Qctek 3,224/3,589（89.8%）／1,899/2,241（84.7%）；Recording 3,919/4,294（91.3%）／1,727/1,996（86.5%）；Rtc 960/1,058（90.7%）／404/486（83.1%）；Shared 3,201/3,447（92.9%）／2,290/2,612（87.7%）；Storage 32,229/33,044（97.5%）／7,026/8,099（86.8%）；WebApi 7,518/7,804（96.3%）／1,995/2,320（86.0%）。
+- 熱點檔：`I18n.cs` 12,389/12,390、`ApiEndpoints.cs` 5,898/5,984、`SqliteStore.cs` 1,801/1,821、`OnvifDeviceService.cs` 951/974。
+
+### 317.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessVisitorApiTests.Now` 的 `AddMinutes(-5)` 改成 `AddHours(-12)`（有效迄變過去）→ `簽發可同時建立臨時卡並可查詢與匯出CSV` 紅。
+2. `AccessVisitorCardRules.EffectiveStatus` 的 `nowUtc > card.ValidToUtc` 改成 `nowUtc < card.ValidToUtc` → `AccessVisitorApiTests.簽到簽離撤銷與刪除流程並寫稽核` 紅。
+3. `AccessApiRemainingBranchTests` 的相對起迄日互換（from > to）→ `卡片CSV長度與批次動作及編輯分支` 紅。
+
+### 317.5 環境備註
+- D 槽一度寫滿（vitest／dotnet 建置失敗），清空資源回收桶（`D:\$RECYCLE.BIN`）後可用空間回到 63 GB；覆蓋率輸出放在 C 槽暫存（`%TEMP%\opencode\cov317`），暫存腳本已刪除。
