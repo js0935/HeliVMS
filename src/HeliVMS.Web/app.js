@@ -5350,7 +5350,7 @@ async function exportAccessReportDaily() {
     accessReportDailyUrls.push(url);
     const link = document.createElement('a');
     link.href = url;
-    link.download = file.fileName;
+    link.download = stampedFileName(file.fileName);
     link.textContent = `${file.fileName} (${file.date})`;
     link.className = 'muted';
     host.appendChild(link);
@@ -5375,7 +5375,7 @@ async function exportAccessConfigBackup() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'access-config-backup.json';
+  link.download = stampedFileName('access-config-backup.json');
   link.click();
   URL.revokeObjectURL(url);
   msg.textContent = t('backup.exported', { size: text.length });
@@ -7900,6 +7900,17 @@ function exportFileName(base, params, stamp = '') {
 /** 其他 CSV 檔名（§314）：時間戳開關開啟時在檔名後加 YYYYMMDD-HHMMSS。 */
 function stampedCsvName(base) {
   return exportStampEnabled() ? `${base}-${exportTimestamp()}.csv` : `${base}.csv`;
+}
+
+/** 伺服器提供檔名（§315）：時間戳開關開啟時在副檔名前插入 YYYYMMDD-HHMMSS。 */
+function stampedFileName(name) {
+  if (!exportStampEnabled()) {
+    return name;
+  }
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  return `${base}-${exportTimestamp()}${ext}`;
 }
 
 const EXPORT_COMMENT_KEY = 'helivms.export.comment';
