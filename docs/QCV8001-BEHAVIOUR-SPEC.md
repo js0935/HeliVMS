@@ -9319,3 +9319,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 訪客清單的 `status` 篩選驗證改壞 → Api `驗證與狀態錯誤回400與404與409` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機 DB、API 與 UI。
+
+
+## 282. 訪客到期巡檢與簽到／簽離事件（2026-12-28）
+
+### 282.1 為什麼挑這個
+
+- §281 的訪客卡雖然「到期失效」會由讀取時順手處理，但沒有任何主動通知與事件留痕；簽到／簽離也不留事件中心記錄。這一節把「到期前提醒＋自動失效＋簽到簽離留痕」補成完整閉環：不需硬體、不動新表（沿用 `access_visitor_cards`），是 §281 之後價值最高的一步。
+
+### 282.2 做了什麼
+
+- **設定與規則（Storage）**：`AccessVisitorScheduleSettings(bool Enabled, int WarnHours)` 與 `AccessVisitorSchedulePolicy`——`access.visitor.auto_enabled`（預設 0）、`access.visitor.warn_hours`（1–24，預設 2，壞值夾回邊界）。
+- **倉儲（`AccessVisitorCardRepository`）**：`ListExpiringWithin(now, warnHours)`（issued／checked-in 且有效迄在提醒窗內）、`ListDueForExpiry(now)`（已過有效迄但仍是 issued／checked-in）、`RecordVisitorEvent(type, card, state, at)`（回事件 id）；`CheckIn`／`CheckOut` 成功時各寫一筆事件中心事件（`kind=visitor;id=N;name=…;cardNo=…;state=checkin|checkout`，`channel_id` NULL）。
+- **事件**：`EventTaxonomy.AccessVisitorExpiring`／`AccessVisitorExpired`／`AccessVisitorCheckIn`／`AccessVisitorCheckOut`；`EventDetailText` 詳情格式；`EventTypeText` 標籤與 `KnownTypes`；三語 `EventCenter.Type/DetailVisitor*`；Web `eventType.access_visitor_*`。
+- **監看（Alarms `AccessVisitorMonitor`）**：每日（UTC 日）一次——即將到期的卡寫 `access_visitor_expiring`＋通知（同一筆同一天只提醒一次）；已過有效迄的卡先 `ExpireDue` 標成 expired 再各寫 `access_visitor_expired`＋通知；最後寫 `access.visitor.sweep` 稽核（`expiring=…;expired=…;events=…;manual=…`）；`RunNow()` 手動巡檢。例外只記日誌。
+- **API**：`GET /api/access/visitors/schedule`、`PUT /api/access/visitors/schedule`（欄位省略＝不改；`warnHours` 1–24 否則 400）、`POST /api/access/visitors/schedule/run`（立即巡檢，回 `ran`／`expiring`／`expired`／`eventsWritten`）。
+- **Web**：訪客區加排程表單（`#visitor-auto-enabled`／`#visitor-warn-hours`／儲存／`#visitor-auto-run`／`#visitor-auto-msg`），進入門禁頁載入狀態。
+- **桌面**：訪客卡加 `AccessVisitorAutoCheck`／`WarnHoursBox`／`AutoSaveButton`／`AutoRunButton`；`MainWindow` 啟動時建 `AccessVisitorMonitor(_store, _notify.Enqueue, …)` 並在關窗時 `RunShutdownStep("關閉訪客巡檢", …)`。
+- **i18n**：Web 雙語 9 鍵＋4 個 `eventType.access_visitor_*`；桌面三語 8 鍵＋事件類型／詳情各 3 份。
+
+### 282.3 補的測試（.NET +14、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessVisitorScheduleStorageTests.cs`（新 4 條） | 排程設定預設停用且提醒小時夾回邊界、到期前提醒與待失效名單只挑對的卡、簽到與簽離會寫事件中心事件、訪客事件寫入可指定類型與狀態 | 設定、名單挑選、簽到簽離事件 |
+| `tests/HeliVMS.Alarms.Tests/AccessVisitorMonitorTests.cs`（新 4 條） | 未啟用時不跑不寫事件也不寫稽核、到期跑一次寫提醒與失效事件並通知且同一天不重跑（直接查 DB 狀態）、同一筆到期提醒同一天只寫一次且手動巡檢不重複、重複 Start 與 Stop 與重複 Dispose 都安全 | 每日一次、提醒去重、自動失效、通知與稽核 |
+| `tests/HeliVMS.Api.Tests/AccessVisitorScheduleApiTests.cs`（新 3 條） | 排程狀態預設停用且儲存回讀與不合法值回 400、立即巡檢會寫到期提醒與失效事件並更新狀態、簽到與簽離會寫訪客事件 | §282 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessVisitorScheduleContractTests.cs`（新 3 條） | 訪客巡檢排程控制項與事件齊備、主視窗啟動訪客巡檢並在關窗時釋放、三語 16 鍵各 3 份（含事件類型／詳情） | 桌面 XAML／code-behind／MainWindow 接線／三語字串 |
+| `src/HeliVMS.Web/app.visitorschedule.test.js`（新 1 檔 2 條） | 排程表單與 JS 接線、雙語 13 鍵齊備 | Web HTML／app.js／i18n |
+
+### 282.4 驗證
+
+- `HeliVMS.Storage.Tests`：2,010 → **2,014**（+4）；`HeliVMS.Alarms.Tests`：632 → **636**（+4）；`HeliVMS.Api.Tests`：562 → **565**（+3）；`HeliVMS.App.Tests`：1,270 → **1,273**（+3）；其餘專案未動。.NET 總計 7,337 → **7,351**。vitest 61 檔 618 → **62 檔 620**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. 監看器的「同一筆同日只提醒一次」判斷改壞 → Alarms `同一筆到期提醒同一天只寫一次且手動巡檢不重複` 紅
+  2. 監看器跳過 `ExpireDue` → Alarms `到期跑一次寫提醒與失效事件並通知且同一天不重跑` 紅（測試已強化為直接查 DB 狀態，避免 `List` 內建 ExpireDue 掩蓋）
+  3. `CheckIn` 事件類型寫成 check-out → Storage `簽到與簽離會寫事件中心事件` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機排程器、事件／通知路徑與 UI。
