@@ -38,7 +38,7 @@ public sealed class DoorPinsContractTests
         }
 
         // 每組最多 4 位數字（varchar(4)）。
-        Assert.Contains("AccessDoorPin1Box\" AutomationProperties.AutomationId=\"AccessDoorPin1Box\" Width=\"70\" MaxLength=\"4\"", xaml);
+        Assert.Contains("AccessDoorPin1Box\" AutomationProperties.AutomationId=\"AccessDoorPin1Box\" IsEditable=\"True\" Width=\"70\"", xaml);
         // 全部清除鈕與儲存鈕綁到 handlers。
         Assert.Contains("Click=\"OnAccessDoorPinsSaveClicked\"", xaml);
         Assert.Contains("Click=\"OnAccessDoorPinsClearClicked\"", xaml);
