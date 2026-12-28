@@ -10127,3 +10127,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `saveCentralNode` 的 `if (!isHttpUrl(baseUrl))` 反向成 `if (isHttpUrl(baseUrl))`。
 2. `createShare` 把 `$('share-path').value = '';` 移到失敗判斷之前。
 3. `index.html` 的 `maintenance.pathHint` 綁定改錯成 `maintenance.pathHintX`。
+
+
+## 301. 桌面設定中心自由欄位格式提示同步（2026-12-29）
+
+### 301.1 為什麼要做
+- §300 已在 Web 設定中心為 URL／路徑加上格式提示與前端驗證；桌面 `SettingsWindow` 對應的主機／URL／路徑欄位仍沒有格式 ToolTip，操作員容易輸入相對路徑或含 `http://` 的主機值。
+- 需以契約測試把提示鍵與控制項配對固定，並確認繁中／簡中／英文三語系都有字串。
+
+### 301.2 變更
+- `src/HeliVMS.App/SettingsWindow.xaml.cs` 新增 `ApplyFormatHints()`，在 `ApplyI18n()` 內呼叫：
+  - URL 欄位（`RemotePlaybackBaseUrlBox`、`ShareBaseUrlBox`、`NotifyWebhookUrlBox`、`NotifyPushEndpointBox`、`NotifyTeamPlusApiUrlBox`）綁 `Settings.FormatUrlHint`。
+  - 主機欄位（`NotifySmtpHostBox`、`NotifyMqttHostBox`、`NotifySnmpHostBox`、`AccessDeviceHostBox`、`NtpServerBox`）綁 `Settings.FormatHostHint`；`IoHostBox` 維持既有 `Settings.IoHostTip`。
+  - 路徑欄位（`BackupTargetBox`、`OffsiteSourceBox`、`OffsiteDestBox`、`DbMaintLegacyPathBox`、`WallWallpaperBox`、`IoRuleSoundBox`、`AccessEmployeePhotoBox`）綁 `Settings.FormatPathHint`。
+- `src/HeliVMS.Storage/I18n.cs` 新增 `Settings.FormatUrlHint`／`FormatHostHint`／`FormatPathHint` 三鍵的繁中、簡中、英文三語系字串。
+- 新增 `tests/HeliVMS.App.Tests/SettingsFormatHintContractTests.cs` 2 條：17 個控制項與提示鍵逐條配對、`ApplyI18n` 呼叫 `ApplyFormatHints()`、`IoHostBox` 保留 `IoHostTip`、三語系鍵各出現 3 次。
+
+### 301.3 測試與覆蓋率
+- `HeliVMS.App.Tests`：1,292 → **1,294**（+2），全綠。
+- .NET 總數：7,478 → **7,480**（乾淨 clone 7,475）；vitest 71 檔 642 不變。
+- `python scripts/test-each.py HeliVMS.App.Tests`：App Release build 0 警告 0 錯誤、1,294 全綠。
+- 重測 Storage 覆蓋率後，11 專案合併 **95.2% 行／86.3% 分支**（60,891/63,934、19,972/23,152；§296 為 60,877/63,916、19,966/23,140）。
+  - Storage：32,211/33,032（97.5%）／7,015/8,093（86.7%）
+  - `I18n.cs`：12,394/12,399
+  - 其餘專案與 §296 相同（Alarms 92.0/85.2、Devices 92.0/86.5、WebApi 96.3/86.0 等）。
+
+### 301.4 突變驗證（3 處，皆紅→還原→綠）
+1. `ShareBaseUrlBox.ToolTip` 的鍵由 `Settings.FormatUrlHint` 改成 `Settings.FormatPathHint`。
+2. `ApplyI18n()` 移除 `ApplyFormatHints();` 呼叫。
+3. `I18n.cs` 繁中 `Settings.FormatHostHint` 鍵改名成 `FormatHostHintX`（三語系少一筆）。
