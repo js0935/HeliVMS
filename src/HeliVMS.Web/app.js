@@ -1751,6 +1751,7 @@ function jumpEventToAccess(button) {
   if (card) {
     params.set('card', card);
   }
+  params.set('source', 'access');
   const query = params.toString();
   window.location.hash = `#access/events${query ? `?${query}` : ''}`;
 }
@@ -4018,6 +4019,15 @@ function wire() {
   $('access-cards-refresh').addEventListener('click', () => {
     fire(refreshAccessCards());
   });
+  $('access-cards-search').addEventListener('input', () => {
+    renderAccessCards();
+    syncAccessCardsHash();
+  });
+  $('access-cards-search-clear').addEventListener('click', () => {
+    $('access-cards-search').value = '';
+    renderAccessCards();
+    syncAccessCardsHash();
+  });
   // 每一列都是動態產生的，用事件委派才不會在重繪後漏掉監聽。
   $('access-cards').addEventListener('click', (e) => {
     const del = e.target.closest('[data-access-card-del]');
@@ -4146,9 +4156,11 @@ function wire() {
   $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
   $('access-events-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    syncAccessEventsHash();
     fire(refreshAccessEvents());
   });
   $('access-events-export').addEventListener('click', exportAccessEventsCsv);
+  $('access-events-deeplink-clear').addEventListener('click', clearAccessEventsDeepLink);
   $('access-emergency-form').addEventListener('submit', triggerAccessEmergency);
   $('access-emergency-refresh').addEventListener('click', () => {
     fire(refreshAccessEmergencyActive());
@@ -4480,6 +4492,20 @@ function accessExpiryLabel(card) {
   return '—';
 }
 
+/** 依卡片搜尋字串重繪卡片表（§306）：卡號或姓名包含關鍵字才顯示。 */
+function renderAccessCards() {
+  const q = ($('access-cards-search')?.value ?? '').trim().toLowerCase();
+  const cards = q
+    ? accessCards.filter((c) => `${c.cardNo ?? ''} ${c.name ?? ''}`.toLowerCase().includes(q))
+    : accessCards;
+  $('access-cards').querySelector('tbody').innerHTML = cards
+    .map((c) => `<tr><td><input type="checkbox" data-access-card-check="${esc(c.id)}" aria-label="${esc(t('access.selectCard'))}" /></td><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td>${esc(accessExpiryLabel(c))}</td><td><button type="button" data-access-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
+    .join('');
+  $('access-msg').textContent = q
+    ? t('access.cardsFiltered', { shown: cards.length, total: accessCards.length })
+    : t('access.cardsLoaded', { count: accessCards.length });
+}
+
 async function refreshAccessCards() {
   const msg = $('access-msg');
   const resp = await apiRaw('/api/access/cards').catch(() => null);
@@ -4491,12 +4517,8 @@ async function refreshAccessCards() {
     msg.textContent = t('access.loadFailed', { reason: await failureText(resp) });
     return;
   }
-  const cards = await resp.json();
-  accessCards = cards;
-  $('access-cards').querySelector('tbody').innerHTML = cards
-    .map((c) => `<tr><td><input type="checkbox" data-access-card-check="${esc(c.id)}" aria-label="${esc(t('access.selectCard'))}" /></td><td>${esc(c.id)}</td><td>${esc(c.cardNo)}</td><td>${esc(c.name || '—')}</td><td>${esc(c.validFromUtc || '—')}</td><td>${esc(c.validToUtc || '—')}</td><td>${esc(accessExpiryLabel(c))}</td><td><button type="button" data-access-card-edit="${esc(c.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-card-del="${esc(c.id)}">${tx('access.delete')}</button></td></tr>`)
-    .join('');
-  msg.textContent = t('access.cardsLoaded', { count: cards.length });
+  accessCards = await resp.json();
+  renderAccessCards();
 }
 
 /** 選取一張卡號帶入編輯表單（§164）：日期只取 yyyy-MM-dd 給 date 欄位。 */
@@ -4964,6 +4986,7 @@ async function runAccessAnomalySchedule() {
 async function queryAccessAnomalies(event) {
   if (event) {
     event.preventDefault();
+    syncAccessAnomalyHash();
   }
   const msg = $('access-anomaly-msg');
   const body = $('access-anomalies').querySelector('tbody');
@@ -6938,6 +6961,7 @@ function fillAccessInterlockSelects() {
 }
 
 let accessNavBound = false;
+let currentAccessPageId = 'overview';
 
 /** 解析門禁 URL hash（#access/doors 或 #access/events?from=...&card=...）。 */
 function accessHashState() {
@@ -6955,6 +6979,12 @@ function accessHashState() {
 /** 從 URL hash 取出門禁頁面 id（#access/doors）；不認識的 id 回 null。 */
 function accessPageFromHash() {
   return accessHashState()?.page ?? null;
+}
+
+/** 把門禁頁面的篩選條件寫回 URL hash（§306）：replaceState，不新增歷史紀錄。 */
+function writeAccessHash(page, params) {
+  const query = params.toString();
+  window.history.replaceState(null, '', `#access/${page}${query ? `?${query}` : ''}`);
 }
 
 /** 把 ISO 時刻轉成 datetime-local 欄位可接受的本地時間字串。 */
@@ -6994,16 +7024,177 @@ function applyAccessEventsDeepLink(params) {
       pendingAccessEventDoor = doorId;
     }
   }
+  accessEventsDeepSource = params.get('source') || '';
+  renderAccessEventsDeepLink(params);
   fire(refreshAccessEvents());
 }
 
-/** 門禁左側導覽（§303／§304／§305）：切換分類頁面，只顯示目前選取的區塊，並寫入 URL hash。 */
+let accessEventsDeepSource = '';
+
+/** 依刷卡記錄表單目前值組出深連結查詢（§306）：供 hash 與條件列共用。 */
+function accessEventsFormParams() {
+  const params = new URLSearchParams();
+  if (accessEventsDeepSource) {
+    params.set('source', accessEventsDeepSource);
+  }
+  const from = $('access-events-from')?.value;
+  if (from) {
+    params.set('from', new Date(from).toISOString());
+  }
+  const to = $('access-events-to')?.value;
+  if (to) {
+    params.set('to', new Date(to).toISOString());
+  }
+  const doorId = $('access-events-door')?.value;
+  if (doorId) {
+    params.set('doorId', doorId);
+  }
+  const card = $('access-events-card')?.value.trim();
+  if (card) {
+    params.set('card', card);
+  }
+  const granted = $('access-events-granted')?.value;
+  if (granted) {
+    params.set('granted', granted);
+  }
+  const limit = $('access-events-limit')?.value;
+  if (limit && limit !== '100') {
+    params.set('limit', limit);
+  }
+  return params;
+}
+
+/** 在刷卡記錄頁顯示目前的深連結條件（§306）；沒有條件時隱藏整列。 */
+function renderAccessEventsDeepLink(params) {
+  const box = $('access-events-deeplink');
+  const text = $('access-events-deeplink-text');
+  if (!box || !text) {
+    return;
+  }
+  const parts = [];
+  const source = params.get('source');
+  if (source) {
+    parts.push(t('access.deepSource', { value: source === 'access' ? t('access.deepSourceAccess') : source }));
+  }
+  const fromText = params.get('from') ? localDateTimeValue(params.get('from')).replace('T', ' ') : '';
+  if (fromText) {
+    parts.push(t('access.deepFrom', { value: fromText }));
+  }
+  const toText = params.get('to') ? localDateTimeValue(params.get('to')).replace('T', ' ') : '';
+  if (toText) {
+    parts.push(t('access.deepTo', { value: toText }));
+  }
+  const doorId = params.get('doorId');
+  if (doorId) {
+    const id = Number(doorId);
+    parts.push(t('access.deepDoor', { value: accessDoorName(Number.isFinite(id) ? id : doorId) }));
+  }
+  const card = params.get('card');
+  if (card) {
+    parts.push(t('access.deepCard', { value: card }));
+  }
+  const granted = params.get('granted');
+  if (granted) {
+    parts.push(t('access.deepGranted', {
+      value: granted === 'true' ? t('access.eventsGrantedYes') : t('access.eventsGrantedNo'),
+    }));
+  }
+  const limit = params.get('limit');
+  if (limit && limit !== '100') {
+    parts.push(t('access.deepLimit', { value: limit }));
+  }
+  if (parts.length === 0) {
+    box.hidden = true;
+    text.textContent = '';
+    return;
+  }
+  text.textContent = t('access.deepConditions', { list: parts.join(' · ') });
+  box.hidden = false;
+}
+
+/** 把刷卡記錄表單條件寫回 hash 並更新條件列（§306）。 */
+function syncAccessEventsHash() {
+  const params = accessEventsFormParams();
+  if (currentAccessPageId === 'events') {
+    writeAccessHash('events', params);
+  }
+  renderAccessEventsDeepLink(params);
+}
+
+/** 一鍵清除刷卡記錄深連結條件（§306）：欄位回預設、hash 去掉查詢、重新查詢。 */
+function clearAccessEventsDeepLink() {
+  accessEventsDeepSource = '';
+  pendingAccessEventDoor = '';
+  for (const id of ['access-events-from', 'access-events-to', 'access-events-card', 'access-events-door']) {
+    const el = $(id);
+    if (el) {
+      el.value = '';
+    }
+  }
+  if ($('access-events-granted')) {
+    $('access-events-granted').value = '';
+  }
+  if ($('access-events-limit')) {
+    $('access-events-limit').value = '100';
+  }
+  renderAccessEventsDeepLink(new URLSearchParams());
+  if (currentAccessPageId === 'events') {
+    writeAccessHash('events', new URLSearchParams());
+  }
+  fire(refreshAccessEvents());
+}
+
+/** 套用卡片頁深連結的搜尋字串（§306）：#access/cards?q=...。 */
+function applyAccessCardsDeepLink(params) {
+  const input = $('access-cards-search');
+  if (input) {
+    input.value = params.get('q') ?? '';
+  }
+  renderAccessCards();
+}
+
+/** 把卡片搜尋字串寫回 hash（§306）：只在卡片頁改寫，避免蓋掉其他頁的查詢。 */
+function syncAccessCardsHash() {
+  const q = ($('access-cards-search')?.value ?? '').trim();
+  const params = new URLSearchParams();
+  if (q) {
+    params.set('q', q);
+  }
+  if (currentAccessPageId === 'cards') {
+    writeAccessHash('cards', params);
+  }
+}
+
+/** 套用異常偵測頁深連結的天數（§306）：#access/anomaly?days=N。 */
+function applyAccessAnomalyDeepLink(params) {
+  const days = params.get('days');
+  const input = $('access-anomaly-days');
+  if (days && input && /^\d+$/.test(days)) {
+    input.value = days;
+  }
+  fire(queryAccessAnomalies());
+}
+
+/** 把異常偵測天數寫回 hash（§306）：只在異常偵測頁改寫。 */
+function syncAccessAnomalyHash() {
+  const days = $('access-anomaly-days')?.value;
+  const params = new URLSearchParams();
+  if (days) {
+    params.set('days', days);
+  }
+  if (currentAccessPageId === 'anomaly') {
+    writeAccessHash('anomaly', params);
+  }
+}
+
+/** 門禁左側導覽（§303／§304／§305／§306）：切換分類頁面，只顯示目前選取的區塊，並寫入 URL hash。 */
 function showAccessPage(pageId, options = {}) {
   const panel = $('panel-access');
   if (!panel) {
     return;
   }
   const target = pageId || 'overview';
+  currentAccessPageId = target;
   panel.querySelectorAll('[data-access-page]').forEach((block) => {
     block.hidden = block.dataset.accessPage !== target;
   });
@@ -7018,11 +7209,20 @@ function showAccessPage(pageId, options = {}) {
     }
   });
   if (options.updateHash !== false) {
-    const hash = `#access/${target}`;
+    const existing = accessHashState();
+    const keepQuery = !options.push && existing && existing.page === target ? existing.params.toString() : '';
+    const hash = `#access/${target}${keepQuery ? `?${keepQuery}` : ''}`;
     if (options.push) {
       window.history.pushState(null, '', hash);
     } else {
       window.history.replaceState(null, '', hash);
+    }
+  }
+  if (options.push) {
+    if (target === 'events') {
+      syncAccessEventsHash();
+    } else if (target === 'cards') {
+      syncAccessCardsHash();
     }
   }
 }
@@ -7037,6 +7237,10 @@ function applyAccessHash() {
   showAccessPage(state.page, { updateHash: false });
   if (state.page === 'events') {
     applyAccessEventsDeepLink(state.params);
+  } else if (state.page === 'cards') {
+    applyAccessCardsDeepLink(state.params);
+  } else if (state.page === 'anomaly') {
+    applyAccessAnomalyDeepLink(state.params);
   }
   return true;
 }

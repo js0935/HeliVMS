@@ -306,6 +306,13 @@
         <button type="button" id="access-cards-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
         <span id="access-msg" class="muted" aria-live="polite"></span>
       </form>
+      <div id="access-cards-filter" class="row-form">
+        <label class="field"><span data-i18n="access.cardsSearch">卡片搜尋</span>
+          <input id="access-cards-search" aria-label="Search cards" data-i18n-attr="aria-label:access.cardsSearch" />
+        </label>
+        <button type="button" id="access-cards-search-clear" class="btn-quiet" data-i18n="access.deepLinkClear">清除條件</button>
+        <span id="access-cards-search-msg" class="muted" aria-live="polite"></span>
+      </div>
       <table id="access-cards">
         <thead><tr><th scope="col"><input type="checkbox" id="access-cards-select-all" aria-label="Select all" data-i18n-attr="aria-label:access.selectAll" /></th><th scope="col">ID</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.cardName">姓名</th><th scope="col" data-i18n="access.validFrom">有效起</th><th scope="col" data-i18n="access.validTo">有效迄</th><th scope="col" data-i18n="access.expiryState">到期狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
@@ -1760,6 +1767,10 @@
         <span id="access-events-live" class="muted" aria-live="polite"></span>
         <span id="access-events-msg" class="muted" aria-live="polite"></span>
       </form>
+      <div id="access-events-deeplink" class="row-form access-deeplink" hidden>
+        <span id="access-events-deeplink-text" class="muted" aria-live="polite"></span>
+        <button type="button" id="access-events-deeplink-clear" class="btn-quiet" data-i18n="access.deepLinkClear">清除條件</button>
+      </div>
       <table id="access-events">
         <thead><tr><th scope="col" data-i18n="access.eventsTime">時間</th><th scope="col" data-i18n="access.eventsDoor">門</th><th scope="col" data-i18n="access.cardNo">卡號</th><th scope="col" data-i18n="access.eventsDirection">方向</th><th scope="col" data-i18n="access.eventsGranted">放行</th><th scope="col" data-i18n="access.eventsReason">理由</th><th scope="col" data-i18n="access.eventsRaw">原始 hex</th></tr></thead>
         <tbody></tbody>

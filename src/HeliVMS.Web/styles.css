@@ -821,6 +821,16 @@ tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.14); }
 .access-block[hidden] {
   display: none;
 }
+/* §306 門禁深連結條件列 */
+.access-deeplink {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.access-deeplink[hidden] {
+  display: none;
+}
 @media (max-width: 860px) {
   .access-layout {
     grid-template-columns: 1fr;
