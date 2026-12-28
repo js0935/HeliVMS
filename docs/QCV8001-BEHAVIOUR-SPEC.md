@@ -10629,3 +10629,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `SettingsWindow.xaml.cs` 的 `ExportCommentHeaderCheck.IsChecked == true` 改成 `true` → 桌面契約測試紅。
 2. `QctekLiveSession.RunSync` 的 ArgumentException 訊息拿掉「NetworkStream」→ 新測試紅。
 3. `QctekPlaybackSession` 未知命令日誌「未知命令」改成「未知指令」→ 新測試紅。
+
+
+## 319. QctekPlaybackSession／QctekLiveSession 錯誤路徑補測（2026-12-29）
+
+### 319.1 為什麼要做
+- §318 之後 `QctekPlaybackSession.cs` 仍有 21 行未覆蓋（`FrameReader` 的背景預讀例外、續讀錨點、時戳外推、`GrownBytes` 檔長量不到、`DisposeQuietly` 例外），`QctekLiveSession.cs` 的 `LiveFrameQueue`／`PendingKeepAlives` 也有少量缺口。
+- 這些都是不需硬體的邏輯／錯誤路徑，漏測時症狀是回放或即時通道「卡住／多等一輪」而日誌乾淨。
+
+### 319.2 變更
+- `src/HeliVMS.Qctek/Live/QctekPlaybackSession.cs`：`private sealed class FrameReader` → `internal sealed class FrameReader`（不改行為，只讓測試直接打 `TryCreate`／`TryCreateContinuation`／`TryNext`）。
+- `src/HeliVMS.Qctek/HeliVMS.Qctek.csproj`：加 `<InternalsVisibleTo Include="HeliVMS.Qctek.Tests" />`。
+- `tests/HeliVMS.Qctek.Tests/QctekPlaybackSessionTests.cs`（+8）：
+  1. `回放通道會先處理交棒時帶進來的殘餘命令`（`initial` 殘餘 READFILE 觸發第一格）
+  2. `續讀時沒有錨點或來源建不起來會回null`（無 FrameTimes → 錨點 null；來源工廠回 null → 記「續讀來源建立失敗」）
+  3. `檔案不存在時GrownBytes回0`
+  4. `時間戳清單比影格短時從最後已知時刻往後推33毫秒`
+  5. `背景預讀來源丟例外時視為讀完而不是卡住`
+  6. `來源收尾丟例外時不會讓回放通道崩潰`（`DisposeQuietly` 吞例外）
+  7. `tmp段長大但新內容還不成形時掛著等而不是重開來源`（`TryResumeTemporary` 續讀回 null → Waiting）
+  8. `來源只有參數集沒有影格時對齊讀到段尾而不是卡住`（`AlignToKeyframe` 讀到段尾）
+- `tests/HeliVMS.Qctek.Tests/QctekLiveSessionTests.cs`（+2）：`佇列滿時舊影格被丟棄且關鍵影格計數正確`（`LiveFrameQueue.EvictOldest`／`EvictAll`）、`TakeBroken會取出並清空解析失敗的緩衝`。
+
+### 319.3 測試與覆蓋率（11 專案實測）
+- Qctek 518 → **528**（+10）；11 專案全量回歸全綠（Alarms 654、Api 595、App 1,305、Devices 499、Licensing 82、Media 218、Qctek 528、Recording 634、Rtc 173、Shared 794、Storage 2,032）→ .NET **7,514**（乾淨 clone 7,509）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.3% 行（60,977/63,970）／86.4% 分支（20,011/23,158）**（§318 為 60,950/63,970、19,990/23,158）。
+- Qctek 組件：3,266/3,589（91.0%）／1,924/2,241（85.9%）（§318 為 90.2%／85.1%）；`QctekLiveSession.cs` 490/693 → **500/693**、`QctekPlaybackSession.cs` 409/430 → **428/430**（僅剩 `FileLength` catch 2 行）；`LiveFrameQueue`／`PendingKeepAlives` 行覆蓋 100%。
+
+### 319.4 突變驗證（3 處，皆紅→還原→綠）
+1. `if (initial is { Length: > 0 })` 改成 `> 999999` → 交棒殘餘命令測試紅。
+2. `FrameInstant` 外推 `.AddMilliseconds(... * 33)` 改成 `* 34` → 時戳外推測試紅。
+3. `LiveFrameQueue.EvictAll` 的 `DroppedKeyframes++` 改成 `Dropped += 0` → 溢位計數測試紅。
