@@ -1098,6 +1098,23 @@
         <tbody></tbody>
       </table>
 
+      <h3 data-i18n="duress.title">反脅迫（脅迫碼）</h3>
+      <p class="muted" data-i18n="duress.hint">每張卡最多一組脅迫碼（4–8 位數字）；刷卡帶入脅迫碼時照常放行但靜默寫 access_coercion 事件。只存本機 DB、不下發。</p>
+      <form id="access-duress-form" class="row-form">
+        <label class="field"><span data-i18n="duress.card">卡號</span>
+          <input id="access-duress-card" aria-label="卡號" data-i18n-attr="aria-label:duress.card" required />
+        </label>
+        <label class="field"><span data-i18n="duress.code">脅迫碼（4–8 位數字）</span>
+          <input id="access-duress-code" inputmode="numeric" aria-label="脅迫碼" data-i18n-attr="aria-label:duress.code" required />
+        </label>
+        <button type="submit" data-i18n="duress.save">儲存脅迫碼</button>
+        <span id="access-duress-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-duress-codes">
+        <thead><tr><th scope="col" data-i18n="duress.card">卡號</th><th scope="col" data-i18n="duress.code">脅迫碼</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h3 data-i18n="elevatorRelay.title">樓層群組 ↔ 樓層對應（Relay 1–96）</h3>
       <p class="muted" data-i18n="elevatorRelay.hint">設定每個樓層群組包含哪些樓層；刷卡時若門綁了樓層群組且群組有對應樓層，會檢查卡號樓層權限（無權限寫 floor-not-permitted 事件並通知）。</p>
       <form id="access-elevator-relay-form" class="row-form">

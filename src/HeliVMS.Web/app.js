@@ -207,6 +207,7 @@ function showTab(name) {
     fire(loadAccessBackupSnapshots());
     fire(loadAccessAutoBackup());
     fire(loadAccessCardFloors());
+    fire(loadAccessDuressCodes());
     fire(queryAccessAnomalies());
     fire(loadAccessAnomalySchedule());
   }
@@ -4123,6 +4124,11 @@ function wire() {
   $('access-elevator-edit-form').addEventListener('submit', saveAccessElevator);
   $('access-floor-relay-form').addEventListener('submit', saveAccessFloorRelay);
   $('access-card-floor-form').addEventListener('submit', saveAccessCardFloors);
+  $('access-duress-form').addEventListener('submit', saveAccessDuressCode);
+  $('access-duress-codes').addEventListener('click', (e) => {
+    const clear = e.target.closest('[data-duress-clear]');
+    if (clear) fire(deleteAccessDuressCode(clear.dataset.duressClear));
+  });
   $('card-floor-group').addEventListener('change', () => renderAccessCardFloorChecks());
   $('access-elevator-relay-form').addEventListener('submit', saveElevatorRelays);
   $('access-elevator-relays').addEventListener('click', (e) => {
@@ -8435,6 +8441,78 @@ function renderAccessCardFloorTable(floors) {
     row.appendChild(actionCell);
     body.appendChild(row);
   }
+}
+
+async function loadAccessDuressCodes() {
+  const body = $('access-duress-codes')?.querySelector('tbody');
+  if (!body) {
+    return;
+  }
+  const resp = await apiRaw('/api/access/duress-codes').catch(() => null);
+  body.textContent = '';
+  const rows = resp && resp.ok ? await resp.json().catch(() => []) : [];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 3;
+    cell.textContent = t('duress.none');
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const entry of rows) {
+    const row = document.createElement('tr');
+    for (const value of [entry.cardNo, entry.enabled ? entry.duressCode : `${entry.duressCode} (${t('duress.disabled')})`]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(value ?? '');
+      row.appendChild(cell);
+    }
+    const actionCell = document.createElement('td');
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'btn-quiet';
+    clear.dataset.duressClear = entry.cardNo;
+    clear.textContent = t('duress.delete');
+    actionCell.appendChild(clear);
+    row.appendChild(actionCell);
+    body.appendChild(row);
+  }
+}
+
+async function saveAccessDuressCode(event) {
+  event.preventDefault();
+  const msg = $('access-duress-msg');
+  const card = $('access-duress-card').value.trim();
+  const code = $('access-duress-code').value.trim();
+  const resp = await apiRaw(`/api/access/duress-codes/${encodeURIComponent(card)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ code, enabled: true }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('duress.failed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('duress.saved', { card });
+  await loadAccessDuressCodes();
+}
+
+async function deleteAccessDuressCode(card) {
+  const msg = $('access-duress-msg');
+  const resp = await apiRaw(`/api/access/duress-codes/${encodeURIComponent(card)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('duress.failed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('duress.cleared', { card });
+  await loadAccessDuressCodes();
 }
 
 async function loadAccessCardFloors() {

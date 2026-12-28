@@ -189,6 +189,20 @@ public static class EventDetailText
                 configBackup.Groups["e"].Value);
         }
 
+        // 反脅迫（§280）：kind=coercion;doorId=N;name=…;cardNo=…
+        var coercion = Regex.Match(
+            detail,
+            @"^kind=coercion;doorId=(?<d>\d+);name=(?<n>.*?);cardNo=(?<c>.*)$");
+        if (coercion.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailAccessCoercion",
+                coercion.Groups["d"].Value,
+                coercion.Groups["n"].Value,
+                coercion.Groups["c"].Value);
+        }
+
         // 門禁異常偵測（§278）：kind=anomaly;type=…;count=N;threshold=M;days=D
         var anomaly = Regex.Match(
             detail,

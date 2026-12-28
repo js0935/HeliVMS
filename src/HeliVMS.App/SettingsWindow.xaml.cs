@@ -168,6 +168,7 @@ public partial class SettingsWindow : Window
     private readonly AccessCardFloorRepository _accessCardFloors;
     private readonly AccessElevatorRelayRepository _elevatorRelays;
     private readonly AccessAnomalyRepository _accessAnomalies;
+    private readonly AccessDuressCodeRepository _duressCodes;
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
@@ -317,6 +318,7 @@ public partial class SettingsWindow : Window
         _accessCardFloors = new AccessCardFloorRepository(store);
         _elevatorRelays = new AccessElevatorRelayRepository(store);
         _accessAnomalies = new AccessAnomalyRepository(store);
+        _duressCodes = new AccessDuressCodeRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
@@ -864,6 +866,12 @@ public partial class SettingsWindow : Window
         AccessAnomalyAutoThresholdLabel.Text = Localizer.T("Settings.AnomalyAutoThreshold");
         AccessAnomalyAutoSaveButton.Content = Localizer.T("Settings.AnomalyAutoSave");
         AccessAnomalyAutoRunButton.Content = Localizer.T("Settings.AnomalyAutoRun");
+        AccessDuressHeading.Text = Localizer.T("Settings.DuressHeading");
+        AccessDuressHint.Text = Localizer.T("Settings.DuressHint");
+        AccessDuressCardLabel.Text = Localizer.T("Settings.DuressCard");
+        AccessDuressCodeLabel.Text = Localizer.T("Settings.DuressCode");
+        AccessDuressSaveButton.Content = Localizer.T("Settings.DuressSave");
+        AccessDuressClearButton.Content = Localizer.T("Settings.DuressClear");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3863,6 +3871,81 @@ public partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>反脅迫脅迫碼（§280）：卡號下拉＋脅迫碼（4–8 位數字），只存本機 DB、不下發。</summary>
+    private void ReloadAccessDuressCodes()
+    {
+        var previous = AccessDuressCardCombo.SelectedValue as string;
+        var cards = _accessCards.List()
+            .Select(c => new AccessCardChoice(c.CardNo, string.IsNullOrWhiteSpace(c.Name) ? c.CardNo : $"{c.CardNo} ({c.Name})"))
+            .ToList();
+        AccessDuressCardCombo.ItemsSource = cards;
+        AccessDuressCardCombo.DisplayMemberPath = nameof(AccessCardChoice.Label);
+        AccessDuressCardCombo.SelectedValuePath = nameof(AccessCardChoice.CardNo);
+        AccessDuressCardCombo.SelectedValue = cards.Any(c => c.CardNo == previous) ? previous : cards.FirstOrDefault()?.CardNo;
+        var entries = _duressCodes.List();
+        if (entries.Count == 0)
+        {
+            AccessDuressStatus.Text = Localizer.T("Settings.DuressNone");
+            return;
+        }
+
+        var summary = string.Join(
+            "; ",
+            entries.OrderBy(static e => e.CardNo, StringComparer.OrdinalIgnoreCase)
+                .Select(e => $"{e.CardNo}={(e.Enabled ? e.DuressCode : "****")}"));
+        AccessDuressStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DuressSummary"), summary);
+    }
+
+    private void OnAccessDuressSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDuressCardCombo.SelectedValue is not string card)
+        {
+            AccessDuressStatus.Text = Localizer.T("Settings.DuressNeedCard");
+            return;
+        }
+
+        try
+        {
+            _duressCodes.Set(card, AccessDuressCodeBox.Text.Trim(), enabled: true);
+            _accessAudit.Record(
+                null,
+                "access.duress_code.set",
+                AuditCategories.Access,
+                "access_duress_code",
+                null,
+                $"cardNo={card};enabled=1;code=****");
+            ReloadAccessDuressCodes();
+            AccessDuressStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DuressSaved"), card);
+        }
+        catch (ArgumentException ex)
+        {
+            AccessDuressStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DuressInvalid"), ex.Message);
+        }
+    }
+
+    private void OnAccessDuressClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDuressCardCombo.SelectedValue is not string card)
+        {
+            AccessDuressStatus.Text = Localizer.T("Settings.DuressNeedCard");
+            return;
+        }
+
+        if (_duressCodes.Delete(card))
+        {
+            _accessAudit.Record(
+                null,
+                "access.duress_code.delete",
+                AuditCategories.Access,
+                "access_duress_code",
+                null,
+                $"cardNo={card}");
+        }
+
+        ReloadAccessDuressCodes();
+        AccessDuressStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DuressCleared"), card);
+    }
+
     private void OnAccessCardFloorCardChanged(object sender, SelectionChangedEventArgs e)
         => ReloadAccessCardFloorChecks();
 
@@ -4877,6 +4960,7 @@ public partial class SettingsWindow : Window
         ReloadAccessBlockCards();
         ReloadAccessCardFloors();
         ReloadAccessAnomalies();
+        ReloadAccessDuressCodes();
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();

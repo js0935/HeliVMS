@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 85;
+    private const int CurrentSchemaVersion = 86;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1491,6 +1491,14 @@ public sealed class SqliteStore : IDisposable
                 UNIQUE (elevator_no, relay_id)
             );
             CREATE INDEX IF NOT EXISTS idx_access_elevator_relays_relay ON access_elevator_relays(relay_id);
+            -- 反脅迫（脅迫碼，§280）：每張卡最多一組脅迫碼（4–8 位數字），開門照常但靜默寫 access_coercion 事件。
+            CREATE TABLE IF NOT EXISTS access_duress_codes (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                card_no        TEXT    NOT NULL UNIQUE,
+                duress_code    TEXT    NOT NULL,
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                updated_at_utc TEXT
+            );
             -- 樓層權限矩陣（§274）：卡號 × 樓層繼電器（1–96），同卡同樓層一列一權限。
             CREATE TABLE IF NOT EXISTS access_card_floors (
                 id             INTEGER PRIMARY KEY AUTOINCREMENT,

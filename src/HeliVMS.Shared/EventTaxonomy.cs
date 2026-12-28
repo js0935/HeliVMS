@@ -53,6 +53,9 @@ public static class EventTaxonomy
     /// <summary>門禁異常偵測發現異常（§278；事件沒有頻道，channel_id 為 NULL）。</summary>
     public const string AccessAnomalyDetected = "access_anomaly_detected";
 
+    /// <summary>反脅迫：刷卡帶入脅迫碼（§280；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessCoercion = "access_coercion";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 

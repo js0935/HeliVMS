@@ -2826,6 +2826,21 @@
                     </Border>
                     <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
                         <StackPanel>
+                            <TextBlock x:Name="AccessDuressHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessDuressHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessDuressCardLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AccessDuressCardCombo" AutomationProperties.AutomationId="AccessDuressCardCombo" Width="180" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessDuressCodeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessDuressCodeBox" AutomationProperties.AutomationId="AccessDuressCodeBox" Width="100" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessDuressSaveButton" AutomationProperties.AutomationId="AccessDuressSaveButton" Content="" Click="OnAccessDuressSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessDuressClearButton" AutomationProperties.AutomationId="AccessDuressClearButton" Content="" Click="OnAccessDuressClearClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="AccessDuressStatus" AutomationProperties.AutomationId="AccessDuressStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
                             <TextBlock x:Name="AccessCardFloorHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
                             <TextBlock x:Name="AccessCardFloorHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
                             <WrapPanel Margin="0,0,0,6">

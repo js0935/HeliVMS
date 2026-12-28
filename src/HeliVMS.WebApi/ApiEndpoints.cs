@@ -608,6 +608,9 @@ public static class ApiEndpoints
     /// <summary>電梯樓層群組 ↔ 繼電器樓層整群組取代請求（§276）：空陣列＝清空該群組對應。</summary>
     public sealed record AccessElevatorRelayReplaceRequest(IReadOnlyList<int>? RelayIds);
 
+    /// <summary>脅迫碼設定請求（§280）：4–8 位數字、同卡唯一。</summary>
+    public sealed record AccessDuressCodeRequest(string? Code, bool Enabled = true);
+
     /// <summary>異常刷卡偵測的一筆發現（§277）。</summary>
     public sealed record AccessAnomalyFindingBody(
         string Kind,
@@ -925,7 +928,8 @@ public static class ApiEndpoints
         int? UtcOffsetMinutes = null,
         string? Direction = null,
         bool Record = false,
-        int? RelayId = null);
+        int? RelayId = null,
+        string? Pin = null);
 
     /// <summary>模擬判定結果（§99）。</summary>
     public sealed record AccessEvaluateResponse(bool Granted, string Reason, string ReasonCode, bool Recorded = false, bool? FloorAllowed = null);
@@ -3745,6 +3749,46 @@ public sealed record RecordingCapacityDrive(
                 0,
                 $"deleted={deleted}");
             return Results.Ok(new { deleted });
+        });
+
+        // 反脅迫／脅迫碼（§280）：只存本機 DB、不下發；刷卡帶入脅迫碼時照常放行但靜默寫 access_coercion 事件。
+        api.MapGet("/access/duress-codes", static (AccessDuressCodeRepository codes) => Results.Ok(codes.List()));
+
+        api.MapPut("/access/duress-codes/{cardNo}", static (string cardNo, AccessDuressCodeRequest body, AccessDuressCodeRepository codes, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = codes.Set(cardNo, body.Code, body.Enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.duress_code.set",
+                    AuditCategories.Access,
+                    "access_duress_code",
+                    id,
+                    $"cardNo={cardNo.Trim()};enabled={(body.Enabled ? 1 : 0)};code=****");
+                return Results.Ok(new { id, cardNo = cardNo.Trim(), enabled = body.Enabled });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/duress-codes/{cardNo}", static (string cardNo, AccessDuressCodeRepository codes, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!codes.Delete(cardNo))
+            {
+                return Results.NotFound(new { error = $"找不到脅迫碼：{cardNo}" });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.duress_code.delete",
+                AuditCategories.Access,
+                "access_duress_code",
+                null,
+                $"cardNo={cardNo.Trim()}");
+            return Results.Ok();
         });
 
         // 電梯樓層群組 ↔ 繼電器樓層對應（§276）：只存與顯示、不下發；樓層權限矩陣可按群組篩選。
@@ -6724,7 +6768,10 @@ public sealed record RecordingCapacityDrive(
         AccessTimeRepository time,
         AccessPermissionRepository permissions,
         AccessCardTrailRepository trails,
-        AccessCardFloorRepository cardFloors)
+        AccessCardFloorRepository cardFloors,
+        AccessDuressCodeRepository duressCodes,
+        AlarmEventRepository alarmEvents,
+        AuditLogRepository audit)
     {
         var door = doors.Get(body.DoorId);
         if (door is null)
@@ -6764,6 +6811,26 @@ public sealed record RecordingCapacityDrive(
         }
 
         var result = AccessDecision.Evaluate(card, door, atUtc, windows, holidays, offset, allowed, freeWindows, floorAllowed);
+
+        // §280：帶入的密碼等於該卡啟用中的脅迫碼 → 判定結果不變（照常放行、不顯示錯誤），靜默寫事件中心事件與稽核。
+        if (card is not null
+            && !string.IsNullOrWhiteSpace(body.Pin)
+            && AccessCoercionRules.IsDuressCode(duressCodes.List(), card.CardNo, body.Pin))
+        {
+            alarmEvents.Insert(
+                null,
+                EventTaxonomy.AccessCoercion,
+                atUtc,
+                null,
+                $"kind=coercion;doorId={door.Id};name={door.Name};cardNo={card.CardNo}");
+            audit.Record(
+                ActorOf(context),
+                "access.coercion",
+                AuditCategories.Access,
+                "access_door",
+                door.Id,
+                $"cardNo={card.CardNo};doorId={door.Id}");
+        }
 
         // §174：方向有給時再套「重複讀卡間隔」與「一進一出」（狀態來自 access_card_trails）。
         var recorded = false;
