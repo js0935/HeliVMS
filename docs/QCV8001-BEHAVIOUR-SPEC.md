@@ -10074,3 +10074,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. 桌面 `AccessAutoBackupDailyBox` `IsEditable="True"`→`False`
 - 合併覆蓋率維持 **95.2% 行／86.3% 分支**（本輪僅 App XAML／C# 與 Web JS，App 不計入合併、Web JS 不在 .NET 覆蓋口徑）。
 - 硬體／現場項目仍跳過。
+
+
+## 299. 設定中心其餘持久化表單 round-trip 與 App Release 建置檢查（2026-12-29）
+
+### 299.1 為什麼要做
+- §298 只驗證了 `/api/config` 一般表單與桌面 19 個持久化控制項；設定中心其餘表單（通知／規則、巡檢、分享、備份、異地、儲存、認證、中繼資料）仍需要確認「存檔後重新載入」讀寫同一控制項與設定鍵。
+- §297 的 `TextBox`→`ComboBox` 轉換曾造成 `HeliVMS.App` 編譯錯誤，但 `HeliVMS.App.Tests` 不引用 App 專案而漏檢；需把 App Release 建置納入本地批次檢查。
+
+### 299.2 變更
+- `scripts/test-each.py`：預設先執行 `dotnet build src/HeliVMS.App/HeliVMS.App.csproj -c Release`，結果納入 SUMMARY（`--no-build` 可略過）；失敗會讓整批回傳非 0。
+- 新增 `tests/HeliVMS.App.Tests/SettingsRoundTripContractTests.cs` 2 條：
+  - 通知（`ReloadNotify`／`OnApplyNotifyClicked`）、規則（`OnAddRuleClicked`／`ReloadRules`）、分享（`ReloadShare`／`OnApplyShareClicked`）、備份（`ReloadBackup`／`SaveBackupSettings`）、異地（`ReloadOffsite`／`SaveOffsiteSettings`）。
+  - 儲存（保留空間／頻寬上限／分段秒數／快照天數）、中繼資料保留天數、認證鎖定門檻／分鐘（`Reload*` 與 `OnApply*` 成對）。
+- `TestEachScriptListContractTests` 新增 1 條：確認 `scripts/test-each.py` 含 `HeliVMS.App` 的 `dotnet build`、`-c Release` 與 Release build check 標記。
+- 新增 `src/HeliVMS.Web/app.settingsroundtrip.test.js` 2 條：驗證 9 個設定中心子分頁表單（告警規則、巡邏、分享、備份、認證提供者、法務保留、錄影排程、遮蔽、中央節點）儲存時讀取同一欄位、成功後呼叫對應 refresh，且 refresh 打同一 API 端點。
+
+### 299.3 測試
+- `HeliVMS.App.Tests`：1,289 → **1,292**（+3），全綠。
+- vitest：69 檔 637 → **70 檔 639**（+1 檔 +2），全綠。
+- .NET 總數：7,475 → **7,478**（乾淨 clone 7,473）。
+- `python scripts/test-each.py HeliVMS.App.Tests`：App Release build 0 警告 0 錯誤、App.Tests 1,292 全綠。
+- 合併覆蓋率維持 **95.2% 行／86.3% 分支**（本輪僅 App／Web／script 與契約測試，不影響合併口徑）。
+
+### 299.4 突變驗證（3 處，皆紅→還原→綠）
+1. Web `savePatrol` 的 `backup-source` 欄位 id 改錯（表單讀值欄位名不一致）。
+2. 桌面 `OnApplyShareClicked` 的 `ShareHost.PortKey` 寫入值改成 `"0"`。
+3. `scripts/test-each.py` 的 `HeliVMS.App (Release build check)` 標記改掉（建置檢查契約失效）。
