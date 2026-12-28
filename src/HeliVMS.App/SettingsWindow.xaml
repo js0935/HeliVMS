@@ -397,7 +397,7 @@
 
                             <TextBlock Grid.Row="0" Grid.Column="0" x:Name="SharePortLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="SharePortBox"
+                            <ComboBox Grid.Row="0" Grid.Column="1" x:Name="SharePortBox" IsEditable="True"
                                      AutomationProperties.AutomationId="SharePortBox"
                                      Width="100" HorizontalAlignment="Left" Margin="0,0,0,14"
                                      VerticalContentAlignment="Center"/>
@@ -511,7 +511,7 @@
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,16">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="BandwidthBudgetTextBox" AutomationProperties.AutomationId="BandwidthBudgetTextBox"
+                                    <ComboBox x:Name="BandwidthBudgetTextBox" IsEditable="True" AutomationProperties.AutomationId="BandwidthBudgetTextBox"
                                              Width="120"/>
                                     <Button x:Name="ApplyBandwidthBudgetButton" Content="" Click="OnApplyBandwidthBudgetClicked" ToolTip=""
                                             Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
@@ -526,7 +526,7 @@
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,16">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="SegmentSecondsTextBox" AutomationProperties.AutomationId="SegmentSecondsTextBox"
+                                    <ComboBox x:Name="SegmentSecondsTextBox" IsEditable="True" AutomationProperties.AutomationId="SegmentSecondsTextBox"
                                              Width="120"/>
                                     <Button x:Name="ApplySegmentSecondsButton" Content="" Click="OnApplySegmentSecondsClicked" ToolTip=""
                                             Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
@@ -541,7 +541,7 @@
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,16">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="ReserveTextBox" AutomationProperties.AutomationId="ReserveTextBox"
+                                    <ComboBox x:Name="ReserveTextBox" IsEditable="True" AutomationProperties.AutomationId="ReserveTextBox"
                                              Width="120"/>
                                     <Button x:Name="ApplyReserveButton" Content="" Click="OnApplyReserveClicked" ToolTip=""
                                             Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
@@ -582,7 +582,7 @@
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,16">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="SnapshotDaysTextBox" AutomationProperties.AutomationId="SnapshotDaysTextBox"
+                                    <ComboBox x:Name="SnapshotDaysTextBox" IsEditable="True" AutomationProperties.AutomationId="SnapshotDaysTextBox"
                                              Width="120"/>
                                     <Button x:Name="ApplySnapshotDaysButton" Content="" Click="OnApplySnapshotDaysClicked" ToolTip=""
                                             Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
@@ -594,7 +594,7 @@
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,16">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="AlarmRetentionDaysTextBox" AutomationProperties.AutomationId="AlarmRetentionDaysTextBox"
+                                    <ComboBox x:Name="AlarmRetentionDaysTextBox" IsEditable="True" AutomationProperties.AutomationId="AlarmRetentionDaysTextBox"
                                              Width="120"/>
                                     <Button x:Name="ApplyAlarmRetentionDaysButton" Content="" Click="OnApplyAlarmRetentionDaysClicked" ToolTip=""
                                             Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
@@ -609,7 +609,7 @@
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,16">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="AuditRetentionDaysTextBox" AutomationProperties.AutomationId="AuditRetentionDaysTextBox"
+                                    <ComboBox x:Name="AuditRetentionDaysTextBox" IsEditable="True" AutomationProperties.AutomationId="AuditRetentionDaysTextBox"
                                              Width="120"/>
                                     <Button x:Name="ApplyAuditRetentionDaysButton" Content="" Click="OnApplyAuditRetentionDaysClicked" ToolTip=""
                                             Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
@@ -624,7 +624,7 @@
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,0,0,16">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="AccessRetentionDaysTextBox" AutomationProperties.AutomationId="AccessRetentionDaysTextBox"
+                                    <ComboBox x:Name="AccessRetentionDaysTextBox" IsEditable="True" AutomationProperties.AutomationId="AccessRetentionDaysTextBox"
                                              Width="120"/>
                                     <Button x:Name="ApplyAccessRetentionDaysButton" Content="" Click="OnApplyAccessRetentionDaysClicked" ToolTip=""
                                             Style="{StaticResource Set.PrimaryButton}" Margin="10,0,0,0"
@@ -712,31 +712,31 @@
 
                             <TextBlock Grid.Row="0" Grid.Column="0" x:Name="PlanChannelsLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="PlanChannelsBox" Width="120"
+                            <ComboBox Grid.Row="0" Grid.Column="1" x:Name="PlanChannelsBox" IsEditable="True" Width="120"
                                      HorizontalAlignment="Left" Margin="0,0,0,12"
                                      AutomationProperties.AutomationId="PlanChannelsBox"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" x:Name="PlanMbpsLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="PlanMbpsBox" Width="120"
+                            <ComboBox Grid.Row="1" Grid.Column="1" x:Name="PlanMbpsBox" IsEditable="True" Width="120"
                                      HorizontalAlignment="Left" Margin="0,0,0,12"
                                      AutomationProperties.AutomationId="PlanMbpsBox"/>
 
                             <TextBlock Grid.Row="2" Grid.Column="0" x:Name="PlanDaysLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="PlanDaysBox" Width="120"
+                            <ComboBox Grid.Row="2" Grid.Column="1" x:Name="PlanDaysBox" IsEditable="True" Width="120"
                                      HorizontalAlignment="Left" Margin="0,0,0,12"
                                      AutomationProperties.AutomationId="PlanDaysBox"/>
 
                             <TextBlock Grid.Row="3" Grid.Column="0" x:Name="PlanDiskSizeLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="3" Grid.Column="1" x:Name="PlanDiskSizeBox" Width="120"
+                            <ComboBox Grid.Row="3" Grid.Column="1" x:Name="PlanDiskSizeBox" IsEditable="True" Width="120"
                                      HorizontalAlignment="Left" Margin="0,0,0,12"
                                      AutomationProperties.AutomationId="PlanDiskSizeBox"/>
 
                             <TextBlock Grid.Row="4" Grid.Column="0" x:Name="PlanExistingDisksLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="4" Grid.Column="1" x:Name="PlanExistingDisksBox" Margin="0,0,0,12"
+                            <ComboBox Grid.Row="4" Grid.Column="1" x:Name="PlanExistingDisksBox" IsEditable="True" Margin="0,0,0,12"
                                      AutomationProperties.AutomationId="PlanExistingDisksBox"/>
 
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="" Style="{StaticResource Set.RowLabel}"
@@ -1193,7 +1193,7 @@
                             </StackPanel>
                             <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,14">
                                 <TextBlock x:Name="NotifySmtpPortLabel" Text="" Style="{StaticResource Set.Label}"/>
-                                <TextBox x:Name="NotifySmtpPortBox" AutomationProperties.AutomationId="NotifySmtpPortBox" Text="587"/>
+                                <ComboBox x:Name="NotifySmtpPortBox" IsEditable="True" AutomationProperties.AutomationId="NotifySmtpPortBox" Text="587"/>
                             </StackPanel>
 
                             <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,14">
@@ -1225,11 +1225,11 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                             <TextBlock x:Name="NotifyQuietStartLabel" Text="" Style="{StaticResource Set.Label}"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox x:Name="NotifyQuietStartBox" AutomationProperties.AutomationId="NotifyQuietStartBox"
+                            <ComboBox x:Name="NotifyQuietStartBox" IsEditable="True" AutomationProperties.AutomationId="NotifyQuietStartBox"
                                      Width="90" Margin="0,0,20,0"/>
                             <TextBlock x:Name="NotifyQuietEndLabel" Text="" Style="{StaticResource Set.Label}"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox x:Name="NotifyQuietEndBox" AutomationProperties.AutomationId="NotifyQuietEndBox"
+                            <ComboBox x:Name="NotifyQuietEndBox" IsEditable="True" AutomationProperties.AutomationId="NotifyQuietEndBox"
                                      Width="90"/>
                         </StackPanel>
                         <CheckBox x:Name="NotifyQuietRetransmitBox"
@@ -1260,7 +1260,7 @@
                             </StackPanel>
                             <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,14">
                                 <TextBlock x:Name="NotifyMqttPortLabel" Text="" Style="{StaticResource Set.Label}"/>
-                                <TextBox x:Name="NotifyMqttPortBox" AutomationProperties.AutomationId="NotifyMqttPortBox"/>
+                                <ComboBox x:Name="NotifyMqttPortBox" IsEditable="True" AutomationProperties.AutomationId="NotifyMqttPortBox"/>
                             </StackPanel>
 
                             <StackPanel Grid.Row="1" Grid.Column="0">
@@ -1323,7 +1323,7 @@
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock x:Name="NotifySnmpPortLabel" Text="" Style="{StaticResource Set.Label}"/>
-                                <TextBox x:Name="NotifySnmpPortBox" AutomationProperties.AutomationId="NotifySnmpPortBox" Text="162"/>
+                                <ComboBox x:Name="NotifySnmpPortBox" IsEditable="True" AutomationProperties.AutomationId="NotifySnmpPortBox" Text="162"/>
                             </StackPanel>
                             <StackPanel Grid.Column="4">
                                 <TextBlock Text="Community" Style="{StaticResource Set.Label}"/>
@@ -1415,7 +1415,7 @@
 
                             <TextBlock Grid.Row="1" Grid.Column="0" x:Name="RuleEventTypeLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="RuleEventTypeBox"
+                            <ComboBox Grid.Row="1" Grid.Column="1" x:Name="RuleEventTypeBox" IsEditable="True"
                                      AutomationProperties.AutomationId="RuleEventTypeBox" Width="320"
                                      HorizontalAlignment="Left" Margin="0,0,0,12" ToolTip=""/>
 
@@ -1440,13 +1440,13 @@
                             <TextBlock Grid.Row="5" Grid.Column="0" x:Name="RuleFrameMinutesLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,14">
-                                <TextBox x:Name="RuleFrameMinutesBox" AutomationProperties.AutomationId="RuleFrameMinutesBox"
+                                <ComboBox x:Name="RuleFrameMinutesBox" IsEditable="True" AutomationProperties.AutomationId="RuleFrameMinutesBox"
                                          Width="80" ToolTip="" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="RuleMinutesSuffix" Text="" Style="{StaticResource Set.Hint}"
                                            Margin="8,0,18,0" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="RuleMinEventsLabel" Text="" Style="{StaticResource Set.RowLabel}"
                                            Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <TextBox x:Name="RuleMinEventsBox" AutomationProperties.AutomationId="RuleMinEventsBox"
+                                <ComboBox x:Name="RuleMinEventsBox" IsEditable="True" AutomationProperties.AutomationId="RuleMinEventsBox"
                                          Width="80" ToolTip="" VerticalAlignment="Center"/>
                             </StackPanel>
 
@@ -1619,7 +1619,7 @@
 
                             <TextBlock Grid.Row="0" Grid.Column="2" x:Name="IoChannelDebounceLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="0" Grid.Column="3" x:Name="IoDebounceBox"
+                            <ComboBox Grid.Row="0" Grid.Column="3" x:Name="IoDebounceBox" IsEditable="True"
                                      AutomationProperties.AutomationId="IoDebounceBox"
                                      Text="200" Width="90" HorizontalAlignment="Left" ToolTip=""
                                      Padding="8,4" Margin="0,0,0,10"/>
@@ -1720,7 +1720,7 @@
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" x:Name="IoAddDebounceLabel" Text=""
                                            Style="{StaticResource Set.RowLabel}"/>
-                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="IoAddDebounceBox"
+                                <ComboBox Grid.Row="2" Grid.Column="1" x:Name="IoAddDebounceBox" IsEditable="True"
                                          AutomationProperties.AutomationId="IoAddDebounceBox"
                                          Text="200" Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
                                 <CheckBox Grid.Row="2" Grid.Column="3" x:Name="IoAddNcBox"
@@ -1791,7 +1791,7 @@
                                          Width="200" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
                                 <TextBlock Grid.Row="1" Grid.Column="2" x:Name="IoPortLabel" Text=""
                                            Style="{StaticResource Set.RowLabel}"/>
-                                <TextBox Grid.Row="1" Grid.Column="3" x:Name="IoPortBox"
+                                <ComboBox Grid.Row="1" Grid.Column="3" x:Name="IoPortBox" IsEditable="True"
                                          AutomationProperties.AutomationId="IoPortBox"
                                          Text="502" Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
 
@@ -1802,18 +1802,18 @@
                                          Text="1" Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
                                 <TextBlock Grid.Row="2" Grid.Column="2" x:Name="IoPollLabel" Text=""
                                            Style="{StaticResource Set.RowLabel}"/>
-                                <TextBox Grid.Row="2" Grid.Column="3" x:Name="IoPollBox"
+                                <ComboBox Grid.Row="2" Grid.Column="3" x:Name="IoPollBox" IsEditable="True"
                                          AutomationProperties.AutomationId="IoPollBox"
                                          Text="500" Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" x:Name="IoDiCountLabel" Text=""
                                            Style="{StaticResource Set.RowLabel}"/>
-                                <TextBox Grid.Row="3" Grid.Column="1" x:Name="IoDiCountBox"
+                                <ComboBox Grid.Row="3" Grid.Column="1" x:Name="IoDiCountBox" IsEditable="True"
                                          AutomationProperties.AutomationId="IoDiCountBox"
                                          Text="8" Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
                                 <TextBlock Grid.Row="3" Grid.Column="2" x:Name="IoDoCountLabel" Text=""
                                            Style="{StaticResource Set.RowLabel}"/>
-                                <TextBox Grid.Row="3" Grid.Column="3" x:Name="IoDoCountBox"
+                                <ComboBox Grid.Row="3" Grid.Column="3" x:Name="IoDoCountBox" IsEditable="True"
                                          AutomationProperties.AutomationId="IoDoCountBox"
                                          Text="8" Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
 
@@ -1950,18 +1950,18 @@
                                             <TextBlock x:Name="IoRuleTargetLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleOutputCombo" AutomationProperties.AutomationId="IoRuleOutputCombo"
                                                       Width="200" Margin="8,0,0,0" Visibility="Collapsed"/>
-                                            <TextBox x:Name="IoRuleEventTypeBox" AutomationProperties.AutomationId="IoRuleEventTypeBox"
+                                            <ComboBox x:Name="IoRuleEventTypeBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleEventTypeBox"
                                                      Width="140" Margin="8,0,0,0" Visibility="Visible" Foreground="Black"/>
                                             <TextBlock x:Name="IoRuleRetriggerLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                                            <TextBox x:Name="IoRuleRetriggerBox" AutomationProperties.AutomationId="IoRuleRetriggerBox"
+                                            <ComboBox x:Name="IoRuleRetriggerBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleRetriggerBox"
                                                      Width="46" Margin="6,0,0,0" Text="30" Foreground="Black" ToolTip=""/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <TextBlock x:Name="IoRuleDelayLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                                            <TextBox x:Name="IoRuleDelayBox" AutomationProperties.AutomationId="IoRuleDelayBox"
+                                            <ComboBox x:Name="IoRuleDelayBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleDelayBox"
                                                      Width="60" Margin="8,0,0,0" Text="0" Foreground="Black" ToolTip=""/>
                                             <TextBlock x:Name="IoRuleParamLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                                            <TextBox x:Name="IoRuleParamBox" AutomationProperties.AutomationId="IoRuleParamBox"
+                                            <ComboBox x:Name="IoRuleParamBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleParamBox"
                                                      Width="180" Margin="8,0,0,0" Foreground="Black"/>
                                             <TextBlock x:Name="IoRuleSopLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleSopCombo" AutomationProperties.AutomationId="IoRuleSopCombo"
@@ -1973,10 +1973,10 @@
                                                    Foreground="{StaticResource Brand.TextDim}" Margin="0,12,0,0"/>
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <TextBlock x:Name="IoRuleOutputSecLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                                            <TextBox x:Name="IoRuleOutputSecBox" AutomationProperties.AutomationId="IoRuleOutputSecBox"
+                                            <ComboBox x:Name="IoRuleOutputSecBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleOutputSecBox"
                                                      Width="46" Margin="6,0,0,0" Text="0" Foreground="Black" ToolTip=""/>
                                             <TextBlock x:Name="IoRuleResetLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
-                                            <TextBox x:Name="IoRuleResetBox" AutomationProperties.AutomationId="IoRuleResetBox"
+                                            <ComboBox x:Name="IoRuleResetBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleResetBox"
                                                      Width="46" Margin="6,0,0,0" Text="0" Foreground="Black" ToolTip=""/>
                                         </StackPanel>
 
@@ -2299,7 +2299,7 @@
                             </WrapPanel>
                             <WrapPanel Margin="0,10,0,0">
                                 <TextBlock x:Name="AccessHeartbeatMissedLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessHeartbeatMissedBox" AutomationProperties.AutomationId="AccessHeartbeatMissedBox" Width="60" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessHeartbeatMissedBox" IsEditable="True" AutomationProperties.AutomationId="AccessHeartbeatMissedBox" Width="60" Margin="6,0,10,0"/>
                                 <Button x:Name="ApplyAccessHeartbeatMissedButton" AutomationProperties.AutomationId="ApplyAccessHeartbeatMissedButton"
                                         Content="" Click="OnApplyAccessHeartbeatMissedClicked" Width="110" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
@@ -2633,7 +2633,7 @@
                             </StackPanel>
                             <WrapPanel Margin="0,10,0,0">
                                 <TextBlock x:Name="AccessBatchExtendDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessBatchExtendDaysBox" AutomationProperties.AutomationId="AccessBatchExtendDaysBox" Width="56" Margin="6,0,10,0" Text="30"/>
+                                <ComboBox x:Name="AccessBatchExtendDaysBox" IsEditable="True" AutomationProperties.AutomationId="AccessBatchExtendDaysBox" Width="56" Margin="6,0,10,0" Text="30"/>
                                 <Button x:Name="AccessBatchEnableCardsButton" AutomationProperties.AutomationId="AccessBatchEnableCardsButton"
                                         Content="" Click="OnAccessBatchEnableCardsClicked" Width="120" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
@@ -3031,7 +3031,7 @@
                             </ListView>
                             <WrapPanel Margin="0,10,0,0">
                                 <TextBlock x:Name="AccessSegmentDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessSegmentDaysBox" AutomationProperties.AutomationId="AccessSegmentDaysBox" Width="56" Margin="6,0,10,0" Text="31"/>
+                                <ComboBox x:Name="AccessSegmentDaysBox" IsEditable="True" AutomationProperties.AutomationId="AccessSegmentDaysBox" Width="56" Margin="6,0,10,0" Text="31"/>
                                 <TextBlock x:Name="AccessSegmentStartLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessSegmentStartBox" AutomationProperties.AutomationId="AccessSegmentStartBox" Width="70" Margin="6,0,10,0" Text="08:00"/>
                                 <TextBlock x:Name="AccessSegmentEndLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
@@ -3173,7 +3173,7 @@
                         </ListView>
                         <WrapPanel Margin="0,10,0,0">
                             <TextBlock x:Name="AccessSwitchCardTimeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AccessSwitchCardTimeBox" AutomationProperties.AutomationId="AccessSwitchCardTimeBox" Width="60" Margin="6,0,10,0"/>
+                            <ComboBox x:Name="AccessSwitchCardTimeBox" IsEditable="True" AutomationProperties.AutomationId="AccessSwitchCardTimeBox" Width="60" Margin="6,0,10,0"/>
                             <TextBlock x:Name="AccessSwitchCardModeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                             <ComboBox x:Name="AccessSwitchCardModeCombo" AutomationProperties.AutomationId="AccessSwitchCardModeCombo" Width="130" Margin="6,0,10,0">
                                     <ComboBoxItem Content="" Tag="card_only"/>
@@ -3305,9 +3305,9 @@
                             <TextBlock x:Name="AccessAutoClassCodeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                             <TextBox x:Name="AccessAutoClassCodeBox" AutomationProperties.AutomationId="AccessAutoClassCodeBox" Width="70" Margin="6,0,8,0"/>
                             <TextBlock x:Name="AccessAutoClassStartLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AccessAutoClassStartBox" AutomationProperties.AutomationId="AccessAutoClassStartBox" Width="60" Margin="6,0,8,0"/>
+                            <ComboBox x:Name="AccessAutoClassStartBox" IsEditable="True" AutomationProperties.AutomationId="AccessAutoClassStartBox" Width="60" Margin="6,0,8,0"/>
                             <TextBlock x:Name="AccessAutoClassEndLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AccessAutoClassEndBox" AutomationProperties.AutomationId="AccessAutoClassEndBox" Width="60" Margin="6,0,8,0"/>
+                            <ComboBox x:Name="AccessAutoClassEndBox" IsEditable="True" AutomationProperties.AutomationId="AccessAutoClassEndBox" Width="60" Margin="6,0,8,0"/>
                             <CheckBox x:Name="AccessAutoClassEnabledCheck" AutomationProperties.AutomationId="AccessAutoClassEnabledCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         </WrapPanel>
                         <WrapPanel Margin="0,6,0,0">
@@ -3614,11 +3614,11 @@
                             <TextBlock Grid.Column="0" x:Name="AuthThresholdLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <TextBox x:Name="AuthThresholdBox" AutomationProperties.AutomationId="AuthThresholdBox"
+                                <ComboBox x:Name="AuthThresholdBox" IsEditable="True" AutomationProperties.AutomationId="AuthThresholdBox"
                                          Width="60"/>
                                 <TextBlock x:Name="AuthLockLabel" Text="" Style="{StaticResource Set.RowValue}"
                                            Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AuthMinutesBox" AutomationProperties.AutomationId="AuthMinutesBox"
+                                <ComboBox x:Name="AuthMinutesBox" IsEditable="True" AutomationProperties.AutomationId="AuthMinutesBox"
                                          Width="60" Margin="10,0,0,0"/>
                                 <TextBlock x:Name="AuthMinutesLabel" Text="" Style="{StaticResource Set.RowValue}"
                                            Margin="10,0,0,0" VerticalAlignment="Center"/>
@@ -3831,7 +3831,7 @@
                             <TextBlock Grid.Row="1" Grid.Column="0" x:Name="BackupIntervalRowLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,14">
-                                <TextBox x:Name="BackupIntervalBox" AutomationProperties.AutomationId="BackupIntervalBox"
+                                <ComboBox x:Name="BackupIntervalBox" IsEditable="True" AutomationProperties.AutomationId="BackupIntervalBox"
                                          Width="120" Text="24"/>
                                 <TextBlock x:Name="BackupIntervalLabel" Text=""
                                            Style="{StaticResource Set.Hint}" Margin="12,0,0,0"
@@ -3895,7 +3895,7 @@
 
                             <TextBlock Grid.Row="2" Grid.Column="0" x:Name="OffsiteIntervalLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="OffsiteIntervalBox"
+                            <ComboBox Grid.Row="2" Grid.Column="1" x:Name="OffsiteIntervalBox" IsEditable="True"
                                      AutomationProperties.AutomationId="OffsiteIntervalBox"
                                      Width="120" HorizontalAlignment="Left" Text="1440"/>
 
@@ -4020,7 +4020,7 @@
                             <TextBlock Grid.Row="0" Grid.Column="0" x:Name="WebPortLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
                             <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
-                                <TextBox x:Name="WebPortBox" AutomationProperties.AutomationId="WebPortBox"
+                                <ComboBox x:Name="WebPortBox" IsEditable="True" AutomationProperties.AutomationId="WebPortBox"
                                          Width="110" Text="8080"/>
                                 <CheckBox x:Name="WebAllowNoKeyBox" AutomationProperties.AutomationId="WebAllowNoKeyBox"
                                           Content="" Foreground="White" Margin="18,0,0,0" VerticalAlignment="Center"/>
@@ -4063,7 +4063,7 @@
 
                             <TextBlock Grid.Row="0" Grid.Column="0" x:Name="QctekPortLabel" Text=""
                                        Style="{StaticResource Set.RowLabel}"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="QctekPortBox"
+                            <ComboBox Grid.Row="0" Grid.Column="1" x:Name="QctekPortBox" IsEditable="True"
                                      AutomationProperties.AutomationId="QctekPortBox" Width="110"
                                      HorizontalAlignment="Left" Text="5170"/>
 

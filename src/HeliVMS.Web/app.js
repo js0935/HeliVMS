@@ -695,7 +695,7 @@ async function refreshLocalChannels() {
   // 下一次按版面就會用到新的清單，不必保留任何選取狀態。
 
   // 截圖／PTZ／IO 仍是單一數字欄位，用 datalist 提供建議。
-  for (const id of ['snap-channel-options', 'ptz-channel-options', 'io-channel-options']) {
+  for (const id of ['snap-channel-options', 'ptz-channel-options', 'io-channel-options', 'settings-channel-list']) {
     const options = $(id);
     if (!options) continue;
     options.innerHTML = localChannels
@@ -1858,7 +1858,10 @@ async function jumpEventToReplay(button) {
 
 /** 設定頁：GET /api/config 讀回目前值；configCard 正規化欄位大小寫與預設值。 */
 async function loadSettings() {
+  populateSettingsDatalists();
   const msg = $('settings-msg');
+  const devices = await api('/api/devices').catch(() => []);
+  fillAccessDatalist('settings-device-list', (Array.isArray(devices) ? devices : []).map((d) => ({ value: d.id, label: d.name || `#${d.id}` })));
   try {
     const card = configCard(await api('/api/config'));
     $('set-auth-enabled').checked = card.authEnabled;
@@ -5825,6 +5828,46 @@ function populateAccessDatalists() {
   fillAccessDatalist('access-anomaly-auto-threshold-list', [1, 2, 3, 5, 10, 20, 50, 100]);
   fillAccessDatalist('access-auto-backup-keep-list', [1, 2, 3, 5, 10, 20, 50, 100]);
   fillAccessDatalist('access-auto-backup-keepdays-list', [0, 7, 14, 30, 60, 90, 180, 365, 3650]);
+}
+
+
+let settingsDatalistsReady = false;
+
+/** 設定中心全部子分頁的可枚舉欄位下拉建議（§297）：list+datalist 保留自訂輸入。 */
+function populateSettingsDatalists() {
+  if (settingsDatalistsReady) {
+    return;
+  }
+  settingsDatalistsReady = true;
+  fillAccessDatalist('set-lock-threshold-list', [1, 3, 5, 10, 20, 50, 99]);
+  fillAccessDatalist('set-lock-minutes-list', [1, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440]);
+  fillAccessDatalist('set-retention-days-list', [1, 7, 14, 30, 60, 90, 180, 365, 730, 1825, 3650]);
+  fillAccessDatalist('set-watermark-gb-list', [0, 10, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 99999]);
+  fillAccessDatalist('set-alarm-retention-list', [1, 7, 30, 90, 180, 365, 730, 1825, 3650, 36500]);
+  fillAccessDatalist('set-audit-retention-list', [0, 7, 30, 90, 180, 365, 730, 1825, 3650, 36500]);
+  fillAccessDatalist('set-access-retention-list', [0, 7, 30, 90, 180, 365, 730, 1825, 3650, 36500]);
+  fillAccessDatalist('set-access-heartbeat-missed-list', [1, 2, 3, 5, 10, 20]);
+  fillAccessDatalist('set-access-card-expiry-days-list', [1, 3, 7, 14, 30, 60, 90, 180, 365]);
+  fillAccessDatalist('set-access-timesync-interval-list', [1, 2, 4, 6, 8, 12, 24, 48, 72, 168]);
+  fillAccessDatalist('set-access-timesync-max-offset-list', [30, 60, 120, 300, 600, 1800, 3600, 43200, 86400]);
+  fillAccessDatalist('audit-category-list', ['auth', 'config', 'export', 'evidence', 'share', 'retention', 'legal_hold', 'license', 'recording', 'access', 'alarm']);
+  fillAccessDatalist('audit-limit-list', [10, 20, 50, 100, 200, 500]);
+  fillAccessDatalist('alert-rule-event-type-list', ['motion', 'sensor', 'tripwire', 'perimeter', 'smart_motion', 'shelter', 'offline', 'online', 'manual', 'schedule', 'system', 'access_denied', 'access_coercion', 'access_clock_drift', 'access_config_backup_failed', 'access_floor_denied', 'access_anomaly_detected']);
+  fillAccessDatalist('alert-rule-frame-minutes-list', [0, 1, 5, 10, 30, 60, 360, 1440]);
+  fillAccessDatalist('alert-rule-min-events-list', [1, 2, 3, 5, 10, 20, 50, 100]);
+  fillAccessDatalist('notif-limit-list', [10, 20, 50, 100, 200, 500]);
+  fillAccessDatalist('share-max-uses-list', [0, 1, 3, 5, 10, 20, 50, 100, 500]);
+  fillAccessDatalist('pos-limit-list', [10, 50, 100, 200, 500, 1000]);
+  fillAccessDatalist('detection-min-confidence-list', [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]);
+  fillAccessDatalist('detection-limit-list', [10, 50, 100, 200, 500]);
+  fillAccessDatalist('redaction-filter-limit-list', [10, 50, 100, 200, 500]);
+  const times = [];
+  for (let h = 0; h < 24; h++) {
+    for (const m of ['00', '30']) {
+      times.push(`${String(h).padStart(2, '0')}:${m}`);
+    }
+  }
+  fillAccessDatalist('settings-time-list', times);
 }
 
 function selectAccessDevice(id) {

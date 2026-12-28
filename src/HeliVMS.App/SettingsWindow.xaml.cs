@@ -360,6 +360,7 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
         PopulateAccessSelectorChoices();
+        PopulateSettingsSuggestionCombos();
         Title = Localizer.T("Settings.Title");
         _ioStateTimer.Interval = TimeSpan.FromSeconds(1);
         _ioStateTimer.Tick += OnIoStateTimerTick;
@@ -630,12 +631,78 @@ public partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>設定中心一般／通知／規則／IO／維運欄位的可枚舉建議（§297）。</summary>
+    private void PopulateSettingsSuggestionCombos()
+    {
+        var times = Enumerable.Range(0, 48)
+            .Select(static i => $"{i / 2:00}:{(i % 2 == 0 ? "00" : "30")}")
+            .ToArray();
+        var eventTypes = new[]
+        {
+            "motion", "sensor", "tripwire", "perimeter", "smart_motion", "shelter",
+            "offline", "online", "manual", "schedule", "system", "access_denied",
+            "access_coercion", "access_clock_drift", "access_config_backup_failed",
+            "access_floor_denied", "access_anomaly_detected",
+        };
+
+        FillAccessCombo(BandwidthBudgetTextBox, ["0", "10", "20", "50", "100", "200", "500", "1000"]);
+        FillAccessCombo(SegmentSecondsTextBox, ["30", "60", "120", "300", "600", "900", "1800", "3600"]);
+        FillAccessCombo(ReserveTextBox, ["0", "1", "2", "5", "10", "20", "50", "100", "200", "500"]);
+        FillAccessCombo(SnapshotDaysTextBox, ["1", "7", "14", "30", "60", "90", "180", "365", "3650"]);
+        FillAccessCombo(AlarmRetentionDaysTextBox, ["1", "7", "30", "90", "180", "365", "730", "1825", "3650", "36500"]);
+        FillAccessCombo(AuditRetentionDaysTextBox, ["0", "7", "30", "90", "180", "365", "730", "1825", "3650", "36500"]);
+        FillAccessCombo(AccessRetentionDaysTextBox, ["0", "7", "30", "90", "180", "365", "730", "1825", "3650", "36500"]);
+        FillAccessCombo(PlanChannelsBox, ["1", "4", "8", "16", "32", "64"]);
+        FillAccessCombo(PlanMbpsBox, ["1", "2", "4", "8", "12", "16", "24", "32"]);
+        FillAccessCombo(PlanDaysBox, ["1", "7", "14", "30", "60", "90", "180", "365"]);
+        FillAccessCombo(PlanDiskSizeBox, ["1", "2", "4", "8", "12", "16", "24"]);
+        FillAccessCombo(PlanExistingDisksBox, ["0", "1", "2", "4", "8", "16"]);
+        FillAccessCombo(SharePortBox, ["80", "443", "8080", "8443", "9000"]);
+        FillAccessCombo(NotifySmtpPortBox, ["25", "465", "587", "2525"]);
+        FillAccessCombo(NotifyMqttPortBox, ["1883", "8883"]);
+        FillAccessCombo(NotifySnmpPortBox, ["161", "162"]);
+        FillAccessCombo(NotifyQuietStartBox, times);
+        FillAccessCombo(NotifyQuietEndBox, times);
+        FillAccessCombo(RuleEventTypeBox, eventTypes);
+        FillAccessCombo(RuleFrameMinutesBox, ["0", "1", "5", "10", "30", "60", "360", "1440"]);
+        FillAccessCombo(RuleMinEventsBox, ["1", "2", "3", "5", "10", "20", "50", "100"]);
+        FillAccessCombo(IoDebounceBox, ["0", "50", "100", "200", "500", "1000", "2000"]);
+        FillAccessCombo(IoAddDebounceBox, ["0", "50", "100", "200", "500", "1000", "2000"]);
+        FillAccessCombo(IoPortBox, ["502", "503", "1502", "8502"]);
+        FillAccessCombo(IoPollBox, ["100", "250", "500", "1000", "2000", "5000"]);
+        FillAccessCombo(IoDiCountBox, ["1", "2", "4", "8", "16", "32"]);
+        FillAccessCombo(IoDoCountBox, ["1", "2", "4", "8", "16", "32"]);
+        FillAccessCombo(IoRuleEventTypeBox, eventTypes);
+        FillAccessCombo(IoRuleRetriggerBox, ["0", "5", "10", "30", "60", "300"]);
+        FillAccessCombo(IoRuleDelayBox, ["0", "1", "5", "10", "30", "60"]);
+        FillAccessCombo(IoRuleParamBox, ["0", "1", "2", "3", "4", "5", "10", "20", "50", "100"]);
+        FillAccessCombo(IoRuleOutputSecBox, ["0", "1", "2", "5", "10", "30", "60", "300"]);
+        FillAccessCombo(IoRuleResetBox, ["0", "1", "2", "5", "10", "30", "60", "300"]);
+        FillAccessCombo(AccessHeartbeatMissedBox, ["1", "2", "3", "5", "10", "20"]);
+        FillAccessCombo(AccessBatchExtendDaysBox, ["1", "7", "14", "30", "60", "90", "180", "365", "730", "3650"]);
+        FillAccessCombo(AccessSegmentDaysBox, ["1", "7", "14", "30", "31", "60", "90", "180", "365"]);
+        FillAccessCombo(AccessSwitchCardTimeBox, times);
+        FillAccessCombo(AccessAutoClassStartBox, times);
+        FillAccessCombo(AccessAutoClassEndBox, times);
+        FillAccessCombo(AuthThresholdBox, ["1", "3", "5", "10", "20", "50", "99"]);
+        FillAccessCombo(AuthMinutesBox, ["1", "5", "10", "15", "30", "60", "120", "240", "480", "720", "1440"]);
+        FillAccessCombo(BackupIntervalBox, ["1", "6", "12", "24", "48", "72", "168"]);
+        FillAccessCombo(OffsiteIntervalBox, ["15", "30", "60", "240", "720", "1440", "2880", "10080"]);
+        FillAccessCombo(WebPortBox, ["80", "443", "8080", "8443", "9000"]);
+        FillAccessCombo(QctekPortBox, ["80", "443", "5170", "8000", "8080", "8443"]);
+    }
+
     private static void FillAccessCombo(ComboBox combo, IEnumerable<string> items)
     {
+        var current = combo.Text;
         combo.Items.Clear();
         foreach (var item in items)
         {
             combo.Items.Add(item);
+        }
+        if (!string.IsNullOrEmpty(current))
+        {
+            combo.Text = current;
         }
     }
 
@@ -10499,11 +10566,11 @@ public partial class SettingsWindow : Window
 
         RuleReportText.Text = string.Format(Localizer.T("Settings.RuleAdded"), name, frameMinutes > 0 ? string.Format(Localizer.T("Settings.RuleAggFrame"), frameMinutes, minEvents) : Localizer.T("Settings.RulePerItem"));
         RuleNameBox.Clear();
-        RuleEventTypeBox.Clear();
+        RuleEventTypeBox.Text = string.Empty;
         RuleKeywordBox.Clear();
         RuleMatchTypesBox.Clear();
-        RuleFrameMinutesBox.Clear();
-        RuleMinEventsBox.Clear();
+        RuleFrameMinutesBox.Text = string.Empty;
+        RuleMinEventsBox.Text = string.Empty;
         RuleChannelCombo.SelectedIndex = 0;
         RuleChannelWebhookBox.IsChecked = false;
         RuleChannelSmtpBox.IsChecked = false;

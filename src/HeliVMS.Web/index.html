@@ -1788,19 +1788,19 @@
         <div id="subpanel-general" class="subpanel" data-subpanel="general" role="tabpanel" aria-labelledby="subtabbtn-general">
           <form id="settings-form" class="row-form">
             <label><input id="set-auth-enabled" type="checkbox" /> <span data-i18n="setting.enableAuth">啟用帳號登入</span></label>
-            <label><span data-i18n="setting.lockThreshold">鎖定次數</span> <input id="set-lock-threshold" type="number" min="1" max="99" step="1" aria-label="Lockout attempts" data-i18n-attr="aria-label:setting.lockThreshold" /></label>
-            <label><span data-i18n="setting.lockMinutes">鎖定分鐘</span> <input id="set-lock-minutes" type="number" min="1" max="1440" step="1" aria-label="Lockout minutes" data-i18n-attr="aria-label:setting.lockMinutes" /></label>
-            <label><span data-i18n="setting.retentionDays">保留天數</span> <input id="set-retention-days" type="number" min="1" max="3650" step="1" aria-label="Retention days" data-i18n-attr="aria-label:setting.retentionDays" /></label>
-            <label><span data-i18n="setting.watermarkGb">浮水印GB</span> <input id="set-watermark-gb" type="number" min="0" max="99999" step="0.1" aria-label="Watermark GB" data-i18n-attr="aria-label:setting.watermarkGb" /></label>
-            <label><span data-i18n="setting.alarmRetention">警報保留</span> <input id="set-alarm-retention" type="number" min="1" max="36500" step="1" aria-label="Alarm retention" data-i18n-attr="aria-label:setting.alarmRetention" /></label>
-            <label><span data-i18n="setting.auditRetention">稽核保留</span> <input id="set-audit-retention" type="number" min="0" max="36500" step="1" aria-label="Audit retention" data-i18n-attr="aria-label:setting.auditRetention" /></label>
-            <label><span data-i18n="setting.accessRetention">門禁保留</span> <input id="set-access-retention" type="number" min="0" max="36500" step="1" aria-label="Access retention" data-i18n-attr="aria-label:setting.accessRetention" /></label>
-            <label><span data-i18n="setting.accessHeartbeatMissed">心跳門檻</span> <input id="set-access-heartbeat-missed" type="number" min="1" max="20" step="1" aria-label="Heartbeat missed threshold" data-i18n-attr="aria-label:setting.accessHeartbeatMissed" /></label>
-            <label><span data-i18n="setting.accessCardExpiryDays">卡片到期提醒天數</span> <input id="set-access-card-expiry-days" type="number" min="1" max="365" step="1" aria-label="Card expiry warning days" data-i18n-attr="aria-label:setting.accessCardExpiryDays" /></label>
+            <label><span data-i18n="setting.lockThreshold">鎖定次數</span> <input id="set-lock-threshold" list="set-lock-threshold-list" type="number" min="1" max="99" step="1" aria-label="Lockout attempts" data-i18n-attr="aria-label:setting.lockThreshold" /></label>
+            <label><span data-i18n="setting.lockMinutes">鎖定分鐘</span> <input id="set-lock-minutes" list="set-lock-minutes-list" type="number" min="1" max="1440" step="1" aria-label="Lockout minutes" data-i18n-attr="aria-label:setting.lockMinutes" /></label>
+            <label><span data-i18n="setting.retentionDays">保留天數</span> <input id="set-retention-days" list="set-retention-days-list" type="number" min="1" max="3650" step="1" aria-label="Retention days" data-i18n-attr="aria-label:setting.retentionDays" /></label>
+            <label><span data-i18n="setting.watermarkGb">浮水印GB</span> <input id="set-watermark-gb" list="set-watermark-gb-list" type="number" min="0" max="99999" step="0.1" aria-label="Watermark GB" data-i18n-attr="aria-label:setting.watermarkGb" /></label>
+            <label><span data-i18n="setting.alarmRetention">警報保留</span> <input id="set-alarm-retention" list="set-alarm-retention-list" type="number" min="1" max="36500" step="1" aria-label="Alarm retention" data-i18n-attr="aria-label:setting.alarmRetention" /></label>
+            <label><span data-i18n="setting.auditRetention">稽核保留</span> <input id="set-audit-retention" list="set-audit-retention-list" type="number" min="0" max="36500" step="1" aria-label="Audit retention" data-i18n-attr="aria-label:setting.auditRetention" /></label>
+            <label><span data-i18n="setting.accessRetention">門禁保留</span> <input id="set-access-retention" list="set-access-retention-list" type="number" min="0" max="36500" step="1" aria-label="Access retention" data-i18n-attr="aria-label:setting.accessRetention" /></label>
+            <label><span data-i18n="setting.accessHeartbeatMissed">心跳門檻</span> <input id="set-access-heartbeat-missed" list="set-access-heartbeat-missed-list" type="number" min="1" max="20" step="1" aria-label="Heartbeat missed threshold" data-i18n-attr="aria-label:setting.accessHeartbeatMissed" /></label>
+            <label><span data-i18n="setting.accessCardExpiryDays">卡片到期提醒天數</span> <input id="set-access-card-expiry-days" list="set-access-card-expiry-days-list" type="number" min="1" max="365" step="1" aria-label="Card expiry warning days" data-i18n-attr="aria-label:setting.accessCardExpiryDays" /></label>
             <label><input type="checkbox" id="set-access-denied-notify" /> <span data-i18n="setting.accessDeniedNotify">刷卡被拒通知</span></label>
             <label><input type="checkbox" id="set-access-timesync-enabled" /> <span data-i18n="setting.accessTimeSyncEnabled">定期自動對時</span></label>
-            <label><span data-i18n="setting.accessTimeSyncIntervalHours">自動對時間隔（小時）</span> <input id="set-access-timesync-interval" type="number" min="1" max="168" step="1" aria-label="Time sync interval hours" data-i18n-attr="aria-label:setting.accessTimeSyncIntervalHours" /></label>
-            <label><span data-i18n="setting.accessTimeSyncMaxOffsetSeconds">時鐘偏差告警門檻（秒）</span> <input id="set-access-timesync-max-offset" type="number" min="1" max="86400" step="1" aria-label="Clock drift threshold seconds" data-i18n-attr="aria-label:setting.accessTimeSyncMaxOffsetSeconds" /></label>
+            <label><span data-i18n="setting.accessTimeSyncIntervalHours">自動對時間隔（小時）</span> <input id="set-access-timesync-interval" list="set-access-timesync-interval-list" type="number" min="1" max="168" step="1" aria-label="Time sync interval hours" data-i18n-attr="aria-label:setting.accessTimeSyncIntervalHours" /></label>
+            <label><span data-i18n="setting.accessTimeSyncMaxOffsetSeconds">時鐘偏差告警門檻（秒）</span> <input id="set-access-timesync-max-offset" list="set-access-timesync-max-offset-list" type="number" min="1" max="86400" step="1" aria-label="Clock drift threshold seconds" data-i18n-attr="aria-label:setting.accessTimeSyncMaxOffsetSeconds" /></label>
             <label><input type="checkbox" id="set-access-command-dispatch" /> <span data-i18n="setting.accessCommandDispatch">控制器命令下發（實驗性）</span></label>
             <button type="submit" data-i18n="setting.save">儲存設定</button>
             <span id="settings-msg" class="muted" aria-live="polite"></span>
@@ -1894,7 +1894,7 @@
           <h3 data-i18n="audit.title">稽核日誌</h3>
           <form id="audit-form" class="row-form">
             <label class="field"><span data-i18n="audit.category">類別</span>
-              <input id="audit-category" aria-label="Category" data-i18n-attr="aria-label:audit.category" />
+              <input id="audit-category" list="audit-category-list" aria-label="Category" data-i18n-attr="aria-label:audit.category" />
             </label>
             <label class="field"><span data-i18n="audit.actor">操作者</span>
               <input id="audit-actor" aria-label="Actor" data-i18n-attr="aria-label:audit.actor" />
@@ -1909,7 +1909,7 @@
               <input id="audit-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:audit.to" />
             </label>
             <label class="field"><span data-i18n="audit.limit">筆數上限</span>
-              <input id="audit-limit" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:audit.limit" />
+              <input id="audit-limit" list="audit-limit-list" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:audit.limit" />
             </label>
             <button type="submit" data-i18n="audit.query">查詢稽核</button>
             <button type="button" id="audit-export" class="btn-quiet" data-i18n="audit.export">匯出 CSV</button>
@@ -1931,10 +1931,10 @@
               <input id="alert-rule-name" aria-label="Rule name" data-i18n-attr="aria-label:alertRules.name" required />
             </label>
             <label class="field"><span data-i18n="alertRules.eventType">事件類型</span>
-              <input id="alert-rule-event-type" aria-label="Event type" data-i18n-attr="aria-label:alertRules.eventType" />
+              <input id="alert-rule-event-type" list="alert-rule-event-type-list" aria-label="Event type" data-i18n-attr="aria-label:alertRules.eventType" />
             </label>
             <label class="field"><span data-i18n="alertRules.channelId">頻道</span>
-              <input id="alert-rule-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:alertRules.channelId" />
+              <input id="alert-rule-channel" list="settings-channel-list" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:alertRules.channelId" />
             </label>
             <label class="field"><span data-i18n="alertRules.keyword">關鍵字</span>
               <input id="alert-rule-keyword" aria-label="Keyword" data-i18n-attr="aria-label:alertRules.keyword" />
@@ -1946,10 +1946,10 @@
               <input id="alert-rule-match-types" aria-label="Match event types" data-i18n-attr="aria-label:alertRules.matchTypes" />
             </label>
             <label class="field"><span data-i18n="alertRules.frameMinutes">彙整分鐘</span>
-              <input id="alert-rule-frame-minutes" type="number" min="0" step="1" value="0" aria-label="Frame minutes" data-i18n-attr="aria-label:alertRules.frameMinutes" />
+              <input id="alert-rule-frame-minutes" list="alert-rule-frame-minutes-list" type="number" min="0" step="1" value="0" aria-label="Frame minutes" data-i18n-attr="aria-label:alertRules.frameMinutes" />
             </label>
             <label class="field"><span data-i18n="alertRules.minEvents">最少事件數</span>
-              <input id="alert-rule-min-events" type="number" min="1" step="1" value="1" aria-label="Min events" data-i18n-attr="aria-label:alertRules.minEvents" />
+              <input id="alert-rule-min-events" list="alert-rule-min-events-list" type="number" min="1" step="1" value="1" aria-label="Min events" data-i18n-attr="aria-label:alertRules.minEvents" />
             </label>
             <button type="submit" data-i18n="alertRules.save">儲存規則</button>
             <button type="button" id="alert-rules-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
@@ -2022,7 +2022,7 @@
           <h4 data-i18n="reports.notifyTitle">通知紀錄</h4>
           <div class="row-form">
             <label class="field"><span data-i18n="reports.notifyLimit">筆數上限（1–500）</span>
-              <input id="notif-limit" type="number" min="1" max="500" step="1" value="50" aria-label="Notification limit" data-i18n-attr="aria-label:reports.notifyLimit" />
+              <input id="notif-limit" list="notif-limit-list" type="number" min="1" max="500" step="1" value="50" aria-label="Notification limit" data-i18n-attr="aria-label:reports.notifyLimit" />
             </label>
             <button type="button" id="notif-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
             <span id="notif-msg" class="muted" aria-live="polite"></span>
@@ -2080,7 +2080,7 @@
               <input id="share-expires" type="datetime-local" aria-label="Expires at" data-i18n-attr="aria-label:shares.expires" />
             </label>
             <label class="field"><span data-i18n="shares.maxUses">使用上限（0＝不限）</span>
-              <input id="share-max-uses" type="number" min="0" step="1" value="0" aria-label="Max uses" data-i18n-attr="aria-label:shares.maxUses" />
+              <input id="share-max-uses" list="share-max-uses-list" type="number" min="0" step="1" value="0" aria-label="Max uses" data-i18n-attr="aria-label:shares.maxUses" />
             </label>
             <button type="submit" data-i18n="shares.create">建立分享</button>
             <button type="button" id="shares-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
@@ -2095,7 +2095,7 @@
           </table>
           <form id="legal-hold-form" class="row-form">
             <label class="field"><span data-i18n="legalHolds.channel">頻道</span>
-              <input id="legal-hold-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:legalHolds.channel" required />
+              <input id="legal-hold-channel" list="settings-channel-list" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:legalHolds.channel" required />
             </label>
             <label class="field"><span data-i18n="legalHolds.from">起</span>
               <input id="legal-hold-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:legalHolds.from" required />
@@ -2125,13 +2125,13 @@
               <input id="patrol-name" aria-label="Patrol name" data-i18n-attr="aria-label:patrols.name" required />
             </label>
             <label class="field"><span data-i18n="patrols.channel">頻道</span>
-              <input id="patrol-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:patrols.channel" required />
+              <input id="patrol-channel" list="settings-channel-list" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:patrols.channel" required />
             </label>
             <label class="field"><span data-i18n="patrols.windowStart">時窗起（HH:mm）</span>
-              <input id="patrol-window-start" aria-label="Window start" data-i18n-attr="aria-label:patrols.windowStart" value="00:00" />
+              <input id="patrol-window-start" list="settings-time-list" aria-label="Window start" data-i18n-attr="aria-label:patrols.windowStart" value="00:00" />
             </label>
             <label class="field"><span data-i18n="patrols.windowEnd">時窗迄（HH:mm）</span>
-              <input id="patrol-window-end" aria-label="Window end" data-i18n-attr="aria-label:patrols.windowEnd" value="23:59" />
+              <input id="patrol-window-end" list="settings-time-list" aria-label="Window end" data-i18n-attr="aria-label:patrols.windowEnd" value="23:59" />
             </label>
             <label><input type="checkbox" id="patrol-enabled" checked /> <span data-i18n="patrols.enabled">啟用</span></label>
             <label class="field"><span data-i18n="patrols.steps">步驟（每行 preset,dwell秒）</span>
@@ -2219,7 +2219,7 @@
           <h3 data-i18n="pos.title">POS 對帳</h3>
           <form id="pos-form" class="row-form">
             <label class="field"><span data-i18n="pos.device">裝置</span>
-              <input id="pos-device" type="number" min="1" step="1" aria-label="Device id" data-i18n-attr="aria-label:pos.device" />
+              <input id="pos-device" list="settings-device-list" type="number" min="1" step="1" aria-label="Device id" data-i18n-attr="aria-label:pos.device" />
             </label>
             <label class="field"><span data-i18n="pos.register">收銀機</span>
               <input id="pos-register" aria-label="Register id" data-i18n-attr="aria-label:pos.register" />
@@ -2231,7 +2231,7 @@
               <input id="pos-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:pos.to" />
             </label>
             <label class="field"><span data-i18n="pos.limit">筆數上限（1–1000）</span>
-              <input id="pos-limit" type="number" min="1" max="1000" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:pos.limit" />
+              <input id="pos-limit" list="pos-limit-list" type="number" min="1" max="1000" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:pos.limit" />
             </label>
             <button type="submit" data-i18n="pos.query">查詢交易</button>
             <span id="pos-msg" class="muted" aria-live="polite"></span>
@@ -2262,7 +2262,7 @@
           <h3 data-i18n="detections.title">偵測紀錄</h3>
           <form id="detection-form" class="row-form">
             <label class="field"><span data-i18n="detections.channel">頻道</span>
-              <input id="detection-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:detections.channel" />
+              <input id="detection-channel" list="settings-channel-list" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:detections.channel" />
             </label>
             <label class="field"><span data-i18n="detections.class">類別</span>
               <select id="detection-class" aria-label="Class" data-i18n-attr="aria-label:detections.class">
@@ -2278,7 +2278,7 @@
               </select>
             </label>
             <label class="field"><span data-i18n="detections.minConfidence">最低信心度（0–1）</span>
-              <input id="detection-min-confidence" type="number" min="0" max="1" step="0.05" aria-label="Min confidence" data-i18n-attr="aria-label:detections.minConfidence" />
+              <input id="detection-min-confidence" list="detection-min-confidence-list" type="number" min="0" max="1" step="0.05" aria-label="Min confidence" data-i18n-attr="aria-label:detections.minConfidence" />
             </label>
             <label class="field"><span data-i18n="detections.from">起</span>
               <input id="detection-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:detections.from" />
@@ -2287,7 +2287,7 @@
               <input id="detection-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:detections.to" />
             </label>
             <label class="field"><span data-i18n="detections.limit">筆數上限（1–500）</span>
-              <input id="detection-limit" type="number" min="1" max="500" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:detections.limit" />
+              <input id="detection-limit" list="detection-limit-list" type="number" min="1" max="500" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:detections.limit" />
             </label>
             <button type="submit" data-i18n="detections.query">查詢偵測</button>
             <span id="detection-msg" class="muted" aria-live="polite"></span>
@@ -2311,7 +2311,7 @@
           </table>
           <form id="schedule-form" class="row-form">
             <label class="field"><span data-i18n="schedules.channel">頻道</span>
-              <input id="schedule-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:schedules.channel" required />
+              <input id="schedule-channel" list="settings-channel-list" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:schedules.channel" required />
             </label>
             <fieldset class="row-form">
               <legend data-i18n="schedules.days">星期</legend>
@@ -2330,10 +2330,10 @@
               </span>
             </fieldset>
             <label class="field"><span data-i18n="schedules.start">開始（HH:mm）</span>
-              <input id="schedule-start" aria-label="Start" data-i18n-attr="aria-label:schedules.start" value="00:00" />
+              <input id="schedule-start" list="settings-time-list" aria-label="Start" data-i18n-attr="aria-label:schedules.start" value="00:00" />
             </label>
             <label class="field"><span data-i18n="schedules.end">結束（HH:mm）</span>
-              <input id="schedule-end" aria-label="End" data-i18n-attr="aria-label:schedules.end" value="23:59" />
+              <input id="schedule-end" list="settings-time-list" aria-label="End" data-i18n-attr="aria-label:schedules.end" value="23:59" />
             </label>
             <label><input type="checkbox" id="schedule-enabled" checked /> <span data-i18n="schedules.enabled">啟用</span></label>
             <button type="submit" data-i18n="schedules.create">新增排程</button>
@@ -2355,7 +2355,7 @@
               <input id="redaction-filter-ref" type="number" min="1" step="1" aria-label="Ref id" data-i18n-attr="aria-label:redactions.refId" />
             </label>
             <label class="field"><span data-i18n="redactions.channel">頻道</span>
-              <input id="redaction-filter-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:redactions.channel" />
+              <input id="redaction-filter-channel" list="settings-channel-list" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:redactions.channel" />
             </label>
             <label class="field"><span data-i18n="redactions.from">起</span>
               <input id="redaction-filter-from" type="datetime-local" aria-label="From" data-i18n-attr="aria-label:redactions.from" />
@@ -2364,7 +2364,7 @@
               <input id="redaction-filter-to" type="datetime-local" aria-label="To" data-i18n-attr="aria-label:redactions.to" />
             </label>
             <label class="field"><span data-i18n="redactions.limit">筆數上限（1–500）</span>
-              <input id="redaction-filter-limit" type="number" min="1" max="500" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:redactions.limit" />
+              <input id="redaction-filter-limit" list="redaction-filter-limit-list" type="number" min="1" max="500" step="1" value="200" aria-label="Limit" data-i18n-attr="aria-label:redactions.limit" />
             </label>
             <button type="submit" data-i18n="redactions.query">查詢遮蔽</button>
             <button type="button" id="redactions-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
@@ -2386,7 +2386,7 @@
               <input id="redaction-ref" type="number" min="1" step="1" aria-label="Ref id" data-i18n-attr="aria-label:redactions.refId" required />
             </label>
             <label class="field"><span data-i18n="redactions.channel">頻道</span>
-              <input id="redaction-channel" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:redactions.channel" required />
+              <input id="redaction-channel" list="settings-channel-list" type="number" min="1" step="1" aria-label="Channel id" data-i18n-attr="aria-label:redactions.channel" required />
             </label>
             <label class="field"><span data-i18n="redactions.occurredAt">影像時間</span>
               <input id="redaction-occurred" type="datetime-local" aria-label="Occurred at" data-i18n-attr="aria-label:redactions.occurredAt" required />
@@ -2467,6 +2467,31 @@
           </table>
         </div>
       </div>
+    <datalist id="alert-rule-event-type-list"></datalist>
+    <datalist id="alert-rule-frame-minutes-list"></datalist>
+    <datalist id="alert-rule-min-events-list"></datalist>
+    <datalist id="audit-category-list"></datalist>
+    <datalist id="audit-limit-list"></datalist>
+    <datalist id="detection-limit-list"></datalist>
+    <datalist id="detection-min-confidence-list"></datalist>
+    <datalist id="notif-limit-list"></datalist>
+    <datalist id="pos-limit-list"></datalist>
+    <datalist id="redaction-filter-limit-list"></datalist>
+    <datalist id="set-access-card-expiry-days-list"></datalist>
+    <datalist id="set-access-heartbeat-missed-list"></datalist>
+    <datalist id="set-access-retention-list"></datalist>
+    <datalist id="set-access-timesync-interval-list"></datalist>
+    <datalist id="set-access-timesync-max-offset-list"></datalist>
+    <datalist id="set-alarm-retention-list"></datalist>
+    <datalist id="set-audit-retention-list"></datalist>
+    <datalist id="set-lock-minutes-list"></datalist>
+    <datalist id="set-lock-threshold-list"></datalist>
+    <datalist id="set-retention-days-list"></datalist>
+    <datalist id="set-watermark-gb-list"></datalist>
+    <datalist id="settings-channel-list"></datalist>
+    <datalist id="settings-device-list"></datalist>
+    <datalist id="settings-time-list"></datalist>
+    <datalist id="share-max-uses-list"></datalist>
     </section>
   </main>
   </div>
