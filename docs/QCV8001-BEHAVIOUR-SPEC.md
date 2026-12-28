@@ -10355,3 +10355,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `exportFileName` 的 `return summary ? ... : ...` 改成一律回 `${base}.csv`。
 2. `searchEvents` 的 `eventSearchRows = rows;` 改成 `eventSearchRows = [];`。
 3. `copyAccessEventsDeepLink` 的 `copyDeepLink('access-events-deeplink-msg')` 改成 `'events-deeplink-msg'`。
+
+
+## 309. CSV 首行條件註解與帶時間戳的匯出（2026-12-29）
+
+### 309.1 為什麼要做
+- §308 只在檔名帶深連結條件摘要，CSV 內容本身看不出這份檔案是哪組條件匯出的；同一分鐘連續匯出也會同名覆蓋。
+- 匯出後沒有把對應的深連結一起交給操作員，事後要重現同一份報表得再拼一次條件。
+
+### 309.2 變更
+- `app.js`：
+  - `csvConditionsLine(params)`：有深連結條件時回 `# ${t('export.conditionsLine', { summary })}`，沒有回空字串。
+  - `accessEventsCsv()`／`eventsSearchCsv()` 首行以 `lines.unshift(conditions)` 加上條件註解（無條件時維持原輸出）。
+  - `exportTimestamp(now = new Date())`：`YYYYMMDD-HHMMSS`（本地時間）。
+  - `exportFileName(base, params, stamp = '')`：檔名依序接上條件摘要與時間戳，回 `${parts.join('-')}.csv`。
+  - `exportAccessEventsCsv()`／`exportEventsSearchCsv()`：檔名帶 `exportTimestamp()`；匯出後呼叫 `copyDeepLink()`，成功時訊息列顯示「已匯出 N 筆 · 已複製深連結」。
+  - `copyDeepLink(messageId)` 改為 `async`，回傳是否成功；`messageId` 省略時不寫訊息（供匯出使用）。
+- `i18n.js`：新增 2 個雙語鍵（`export.conditionsLine`、`export.linkCopied`）。
+- `app.access.test.js`／`app.deeplinkexport.test.js`：匯出檔名契約同步更新為帶 `exportTimestamp()` 與新版 `exportFileName`。
+
+### 309.3 測試
+- 新增 `src/HeliVMS.Web/app.csvexport.test.js` 4 條：CSV 首行條件註解、檔名摘要＋時間戳組合、兩個匯出加時間戳並複製深連結、`copyDeepLink` 回傳值與訊息行為。
+- vitest：76 檔 661 → **77 檔 665**（+1 檔 +4），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 309.4 突變驗證（3 處，皆紅→還原→綠）
+1. `accessEventsCsv` 的 `lines.unshift(conditions)` 改成 `lines.push(conditions)`。
+2. `exportAccessEventsCsv` 的 `exportFileName('access-events', accessEventsFormParams(), exportTimestamp())` 去掉 `exportTimestamp()`。
+3. `copyDeepLink` 成功分支的 `return true;` 改成 `return false;`（測試改以函式主體正則守門才抓到）。
