@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- §293：探測／取影的行程抽象（IMediaProcessFactory）供測試注入替身，不跑真 ffprobe／ffmpeg。 -->
     <InternalsVisibleTo Include="HeliVMS.Media.Tests" />
+    <InternalsVisibleTo Include="HeliVMS.Recording" />
+    <InternalsVisibleTo Include="HeliVMS.Recording.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

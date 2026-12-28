@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using HeliVMS.Media;
 using HeliVMS.Shared;
 using HeliVMS.Storage;
 
@@ -37,6 +38,14 @@ public static class KeyframeProbe
         string filePath,
         string? ffprobePath = null,
         TimeSpan? timeout = null)
+        => ProbeCore(filePath, ffprobePath, timeout, DefaultMediaProcessFactory.Instance);
+
+    /// <summary>探測主體（§294 抽出可注入行程工廠，正式路徑傳 <see cref="DefaultMediaProcessFactory"/>）。</summary>
+    internal static IReadOnlyList<SegmentKeyframe> ProbeCore(
+        string filePath,
+        string? ffprobePath,
+        TimeSpan? timeout,
+        IMediaProcessFactory processFactory)
     {
         if (!File.Exists(filePath))
         {
@@ -66,11 +75,7 @@ public static class KeyframeProbe
 
         try
         {
-            using var proc = Process.Start(psi);
-            if (proc is null)
-            {
-                return [];
-            }
+            using var proc = processFactory.Start(psi);
 
             // 同時抽乾 stdout/stderr，避免任一管線填滿而使進程阻塞（同 StreamProbe）。
             var stdout = proc.StandardOutput.ReadToEndAsync();
@@ -191,13 +196,13 @@ public static class KeyframeProbe
         return false;
     }
 
-    private static void TryKill(Process proc)
+    private static void TryKill(IMediaProcess proc)
     {
         try
         {
             if (!proc.HasExited)
             {
-                proc.Kill(entireProcessTree: true);
+                proc.Kill();
             }
         }
         catch (Exception)
