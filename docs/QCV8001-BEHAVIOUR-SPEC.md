@@ -9247,3 +9247,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `test-each.py`（含覆蓋率收集）`total=11 failed=0`；11 專案測試數如上表，合計 **7,306**；vitest **59 檔 614** 全過。
 - 本次無 .NET 程式變更（僅 Web `i18n.js` 補 4 個雙語鍵與 1 支 vitest 測試檔）。
 - 硬體／現場仍跳過。
+
+
+## 280. 監看器邊界路徑補測與反脅迫脅迫碼（2026-12-28，schema v86）
+
+### 280.1 做了什麼
+
+- **監看器覆蓋補強（Alarms +8）**：
+  - `AccessConfigAutoBackupMonitor`：通知外送拋例外（仍計數、`FailNotified` 已設、只記日誌）、重複 Start／Stop／Dispose（含 Dispose 後 Start 不再起計時器）、計時器例外（關閉 DB 觸發 Tick 的 catch 並記日誌）、成功後重設失敗次數與已通知旗標（再成功一次也不出錯）。
+  - `AccessAnomalyMonitor`：沒有異常時仍更新狀態並寫稽核（`findings=0;kinds=0;notified=0;manual=1`）、通知外送拋例外（不往外拋、事件仍已寫、當天不重試）、重複 Start／Stop／Dispose、計時器例外。
+- **反脅迫（脅迫碼）**：
+  - Schema v86：新表 `access_duress_codes`（`card_no` UNIQUE、`duress_code`、`enabled`、`updated_at_utc`）；納入 §267 備份白名單（27 表）；五處版號斷言改 86。
+  - Storage `AccessCoercion.cs`：`AccessCoercionRules`（`NormalizeCode` 4–8 位數字、`NormalizeCardNo`、`IsDuressCode` 純函式只認啟用中且密碼相符的卡）與 `AccessDuressCodeRepository`（`List`／`GetByCard`／`Set` 同卡 upsert／`Delete`）。
+  - 事件：`EventTaxonomy.AccessCoercion = "access_coercion"`、`EventDetailText` 詳情 `kind=coercion;doorId=…;name=…;cardNo=…`、`EventTypeText` 標籤與 `KnownTypes`、三語 `EventCenter.TypeAccessCoercion`／`EventCenter.DetailAccessCoercion`、Web `eventType.access_coercion`。
+  - API：`GET /api/access/duress-codes`、`PUT /api/access/duress-codes/{cardNo}`（`{ code, enabled }`，格式不合法 400，稽核 `access.duress_code.set` 且明細只記 `code=****` 不記密碼本身）、`DELETE /api/access/duress-codes/{cardNo}`（找不到 404，稽核 `access.duress_code.delete`）；`POST /api/access/evaluate` 新增可選 `pin`——等於該卡啟用中的脅迫碼時**回應完全不變**（照常 `granted`／`ok`，不顯示錯誤），後端靜默寫事件中心事件 `access_coercion` 與 `access.coercion` 稽核。
+  - Web：門禁頁「反脅迫（脅迫碼）」表單（卡號＋脅迫碼＋儲存）與表格（每卡一列＋刪除）；桌面設定中心同卡片（卡號下拉＋脅迫碼＋儲存／刪除＋摘要）。
+  - i18n：Web 雙語 12 鍵（`duress.*` 11＋`eventType.access_coercion`）；桌面三語 12 鍵（`Settings.Duress*`）＋事件類型／詳情各 3 份。
+  - 範圍：只存本機 DB、不下發；脅迫碼只在模擬判定（`/api/access/evaluate`）生效，實機刷卡流程待控制器 PIN 欄位解析（D1–D4）確認後再接。
+
+### 280.2 補的測試（.NET +18、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Alarms.Tests/AccessConfigAutoBackupMonitorEdgeTests.cs`（新 4 條） | 通知外送拋例外時仍計數並只記日誌、重複 Start 與 Stop 與重複 Dispose 都安全、計時器例外只記日誌不外拋、成功後會重設失敗次數與已通知旗標 | 備份監看器邊界路徑 |
+| `tests/HeliVMS.Alarms.Tests/AccessAnomalyMonitorEdgeTests.cs`（新 4 條） | 沒有異常時仍更新狀態與寫稽核、通知外送拋例外時不往外拋且當天不再重試、重複 Start 與 Stop 與重複 Dispose 都安全、計時器例外只記日誌不外拋 | 異常監看器邊界路徑 |
+| `tests/HeliVMS.Storage.Tests/AccessCoercionTests.cs`（新 4 條） | 脅迫碼格式必須是四位到八位數字、判定純函式只認啟用中且密碼相符的卡、同卡設定會覆蓋舊碼且刪除不存在回 false、脅迫碼會隨備份匯出匯入 | 脅迫碼規則、倉儲、備份涵蓋 |
+| `tests/HeliVMS.Api.Tests/AccessCoercionApiTests.cs`（新 3 條） | 脅迫碼 CRUD 與驗證與稽核（稽核不記密碼）、模擬判定帶脅迫碼時照常放行但靜默寫事件、密碼不符或未帶密碼時不寫脅迫事件 | §280 API 契約與靜默警報 |
+| `tests/HeliVMS.App.Tests/AccessCoercionContractTests.cs`（新 3 條） | 脅迫碼控制項與事件齊備、重新載入門禁頁會刷新脅迫碼清單、三語 14 鍵各 3 份（含事件類型／詳情） | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.coercion.test.js`（新 1 檔 2 條） | 脅迫碼表單與 JS 接線、雙語 12 鍵齊備 | Web HTML／app.js／i18n |
+
+### 280.3 驗證
+
+- `HeliVMS.Alarms.Tests`：624 → **632**（+8）；`HeliVMS.Storage.Tests`：2,000 → **2,004**（+4）；`HeliVMS.Api.Tests`：555 → **558**（+3）；`HeliVMS.App.Tests`：1,264 → **1,267**（+3）；其餘專案未動。.NET 總計 7,306 → **7,324**。vitest 59 檔 614 → **60 檔 616**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessCoercionRules.IsDuressCode` 拿掉 `e.Enabled` 條件 → Storage `判定純函式只認啟用中且密碼相符的卡` 紅
+  2. `/api/access/evaluate` 的脅迫判定改壞 → Api `模擬判定帶脅迫碼時照常放行但靜默寫事件` 紅
+  3. 脅迫碼設定稽核改記密碼本身 → Api `脅迫碼CRUD與驗證與稽核` 紅（洩漏密碼）
+- 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：脅迫碼下發與實機 PIN 欄位解析未做。
