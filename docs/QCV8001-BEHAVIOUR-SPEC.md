@@ -9647,3 +9647,82 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 建置：`HeliVMS.App`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤。
 - 仍保留為文字／數字輸入的欄位：名稱、IP、命令 value、讀卡機參數與門密碼等自由數值（非枚舉）。
 - 硬體／現場仍跳過：本節皆為 UI 與本機設定。
+
+
+## 290. 門禁設定頁數字／密碼／進階欄位下拉化＋全量回歸與覆蓋率重測（2026-12-28）
+
+### 290.1 為什麼挑這個
+
+- §289 把主要控制器／卡機表單的欄位改成下拉；門禁設定頁還有一批數字、密碼與進階欄位（讀卡機參數、進階自動清除、門密碼 1–8、告警時區、個人對應模式、樓層繼電器、訪客時數／保留、查詢與事件上限、異常偵測、自動備份等）仍是自由輸入。依 SDK 合理範圍提供下拉建議、同時保留自訂輸入，可避免手打錯值又不鎖死非典型設定。
+- 完成後做一次 §289–§290 後的全量回歸＋覆蓋率重測，更新 §21.1 計數。
+
+### 290.2 做了什麼
+
+- **Web（`index.html`／`app.js`）**：39 個 `<input>` 加上 `list="…-list"`，由 `populateAccessDatalists()`（`fillAccessDatalist`）在開啟門禁頁時建立 `datalist`（仍是可自訂輸入的 input，原本 `type="number"`／`min`／`max`／`maxlength` 不動）：
+  - 讀卡機參數：開門秒數碼 0–99、重複卡號比對秒數 0–99、嘗試錯誤次數 0–99、防碰撞卡片數 0–80、開門監視時間（0–9999 常見值）、卡號位碼 1–16、頻道 0–255、傳輸／接收逾時（0–60000 常見值）、自動清除小時（0–999 常見值）。
+  - 進階設定：N 小時自動清除（0–999 常見值）。
+  - 門密碼 1–8 與脅迫碼：共用 `door-pin-list`（0001–9999，四位補零）。
+  - 告警時區：時區代號 0–15、持續時間（0–65535 常見值）。
+  - 個人對應開門模式 00–99、樓層繼電器 1–96。
+  - 訪客有效時數（1–2160 常見值）／提醒時數 1–24／保留天數；批次延長天數；查詢與事件上限；異常偵測天數／間隔／門檻；自動備份間隔／保留份數／通知門檻／保留天數。
+- **桌面（`SettingsWindow.xaml`／`.xaml.cs`）**：同批 36 個控制項由 `TextBox` 改為 `IsEditable="True"` 的 `ComboBox`（保留 `x:Name` 與 `.Text` 用法）；`PopulateAccessSelectorChoices()` 依 SDK 範圍填清單，門密碼 1–8 與脅迫碼共用一份 9999 筆 `ItemsSource`；`DoorPinBoxes()` 改回傳 `ComboBox[]`、`IntText` 改收 `ComboBox`；原本 XAML 的預設值（查詢上限 100、事件上限 100、異常天數 7、訪客時數 8）改由程式設定。
+
+### 290.3 補的測試（.NET +2、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.App.Tests/AccessNumericDropdownContractTests.cs`（新 2 條） | 門禁數字與密碼欄位改成可編輯下拉且保留自訂輸入、選項清單由程式依 SDK 範圍填入且 PIN 共用一份清單 | 桌面控制項型別、選項來源、共用 PIN 清單 |
+| `src/HeliVMS.Web/app.accessdatalists.test.js`（新 1 檔 2 條） | 其餘數字與密碼輸入加上 datalist 建議且仍可自訂輸入、app.js 依 SDK 範圍填 datalist | Web HTML／app.js |
+| `tests/HeliVMS.App.Tests/DoorPinsContractTests.cs`（更新） | 門密碼表單的控制項齊備 | PIN 欄位改可編輯下拉（4 位驗證仍在資料層） |
+
+### 290.4 全量回歸與覆蓋率重測（§289–§290 後）
+
+**測試（11 個 .NET 測試專案 ＋ vitest，0 紅）**
+
+| 測試專案 | 測試數 |
+|---|---|
+| HeliVMS.Alarms.Tests | 654 |
+| HeliVMS.Api.Tests | 573（含本機未追蹤 `QctekBackupSystemApiTests.cs` 5 條；乾淨 clone 568） |
+| HeliVMS.App.Tests | 1,286 |
+| HeliVMS.Devices.Tests | 487 |
+| HeliVMS.Licensing.Tests | 82 |
+| HeliVMS.Media.Tests | 208 |
+| HeliVMS.Qctek.Tests | 513 |
+| HeliVMS.Recording.Tests | 606 |
+| HeliVMS.Rtc.Tests | 173 |
+| HeliVMS.Shared.Tests | 794 |
+| HeliVMS.Storage.Tests | 2,026 |
+| **.NET 合計** | **7,402**（乾淨 clone 7,397） |
+| vitest | 68 檔 634 條 |
+
+**合併覆蓋率（依原始碼專案，11 專案測試聯集）**
+
+| 原始碼專案 | 行覆蓋 | 分支覆蓋 |
+|---|---|---|
+| HeliVMS.Alarms | 5,309/5,769（92.0%） | 2,412/2,830（85.2%） |
+| HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） |
+| HeliVMS.Devices | 2,979/3,322（89.7%） | 1,594/1,900（83.9%） |
+| HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） |
+| HeliVMS.Media | 964/1,077（89.5%） | 390/466（83.7%） |
+| HeliVMS.Qctek | 3,224/3,589（89.8%） | 1,899/2,241（84.7%） |
+| HeliVMS.Recording | 3,676/4,279（85.9%） | 1,652/1,996（82.8%） |
+| HeliVMS.Rtc | 962/1,058（90.9%） | 404/486（83.1%） |
+| HeliVMS.Shared | 3,201/3,447（92.9%） | 2,290/2,612（87.7%） |
+| HeliVMS.Storage | 32,197/33,014（97.5%） | 7,003/8,081（86.7%） |
+| HeliVMS.WebApi | 7,351/7,798（94.3%） | 1,880/2,320（81.0%） |
+| （其他） | 14/15（93.3%） | 0/0 |
+| **合計** | **60,364/63,888（94.5%）** | **19,709/23,142（85.2%）** |
+
+- 對照 §285：行 94.3%（59,813/63,397）→ **94.5%**（+551 已覆蓋／+491）；分支 85.1%（19,610/23,046）→ **85.2%**（+99／+96）。
+- `I18n.cs`：12,380/12,381（99.99%）。
+
+### 290.5 驗證
+
+- `HeliVMS.App.Tests`：1,284 → **1,286**（+2，全綠）；`HeliVMS.Api.Tests`：573 不變；其餘專案不變。.NET 總計 7,400 → **7,402**（乾淨 clone 7,397）。vitest 67 檔 632 → **68 檔 634**（+1 檔 +2 條，全綠）。
+- 突變驗證（皆已還原，還原後全綠）：
+  1. 移除 `reader-open-sec-code` 的 `list` 屬性 → vitest `adds datalist suggestions to the remaining numeric and PIN inputs while keeping custom input` 紅
+  2. XAML `AccessReaderParamOpenSecCodeBox` 改回 `TextBox` → App `門禁數字與密碼欄位改成可編輯下拉且保留自訂輸入` 紅
+  3. 移除 `FillAccessCombo(AccessReaderParamOpenSecCodeBox, seconds);` → App `選項清單由程式依 SDK 範圍填入且 PIN 共用一份清單` 紅
+- 全量回歸（`s290_cov.py` 同輪收覆蓋率、各專案關平行）：`total=11 failed=0`，11 專案測試數如上表；`npx vitest run` 68 檔 634 全綠。
+- 建置：`HeliVMS.App` 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為 UI、選項清單與本機設定。
