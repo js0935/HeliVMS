@@ -9150,3 +9150,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 的 `days` 範圍檢查改壞 → Api `不合法天數與時區偏移回 400` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節純唯讀報表與 UI。
+
+
+## 278. 異常偵測排程（2026-12-28）
+
+### 278.1 做了什麼
+
+- **設定與規則（Storage `AccessAnomaly.cs`）**：`AccessAnomalyScheduleSettings(bool Enabled, int IntervalHours, int Days, int NotifyThreshold)` 與 `AccessAnomalySchedulePolicy`——設定鍵 `access.anomaly.auto_enabled`（預設 0）、`interval_hours`（1–168，預設 24）、`days`（1–31，預設 7）、`notify_threshold`（1–100，預設 1）；狀態鍵（`SetWithoutAudit`）`last_run_utc`／`last_count` 與各類 `access.anomaly.notified.<kind>`（上次通知日，UTC）；`IsDue`（停用回 false，從未跑過或距上次達間隔小時）、`WasNotifiedOn`／`MarkNotified`。
+- **背景監看（Alarms `AccessAnomalyMonitor`）**：每 15 分鐘 `RunIfDue()`；到期跑 `AccessAnomalyRepository.Query`（掃描設定的天數），依類型分組——某類發現數達門檻且今天（UTC 日）尚未通知過，就寫事件中心事件 `access_anomaly_detected`（`channel_id` NULL，明細 `kind=anomaly;type=<kind>;count=N;threshold=M;days=D`）＋外送通知並標記今天已通知（同類同一天只通知一次）；最後更新狀態鍵並寫 `access.anomaly.auto` 稽核（`days=…;findings=…;kinds=…;notified=…;manual=…`）；`RunNow()` 手動立即執行（不受開關與到期限制）。
+- **事件顯示**：`EventTaxonomy.AccessAnomalyDetected = "access_anomaly_detected"`、`EventDetailText` 詳情格式、`EventTypeText` 標籤與 `KnownTypes`、三語 `EventCenter.TypeAccessAnomalyDetected`／`EventCenter.DetailAccessAnomalyDetected`。
+- **API**：`GET /api/access/anomalies/schedule`（`enabled`／`intervalHours`／`days`／`notifyThreshold`／`lastRunUtc`／`lastCount`）、`PUT /api/access/anomalies/schedule`（欄位省略＝不改；不合法 400 且整筆不寫）、`POST /api/access/anomalies/schedule/run`（立即執行，回 `ran`／`findings`／`notifiedKinds`／`lastRunUtc`）。
+- **Web**：異常刷卡偵測區新增排程表單（`#access-anomaly-auto-enabled`／`-interval`／`-threshold`、儲存、`#access-anomaly-auto-run` 立即偵測、`#access-anomaly-auto-msg` 狀態），進入門禁頁載入狀態。
+- **桌面**：異常偵測卡新增 `AccessAnomalyAutoCheck`／`IntervalBox`／`ThresholdBox`／`SaveButton`／`RunButton`（儲存寫設定鍵、立即偵測走 `AccessAnomalyMonitor.RunNow`）；`MainWindow` 啟動時建 `AccessAnomalyMonitor(_store, _notify.Enqueue, …)` 並在關窗時 `RunShutdownStep("關閉異常偵測", …)`。
+- **i18n**：Web 雙語 10 鍵（`anomaly.auto*`）；桌面三語 10 鍵（`Settings.AnomalyAuto*`）＋事件類型／詳情各 3 份。
+
+### 278.2 補的測試（.NET +14、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessAnomalySchedulePolicyTests.cs`（新 4 條） | 預設設定為停用且壞值夾回邊界、範圍驗證、到期判斷看啟用與間隔、同類異常同一天只標記一次隔天重新可通知 | 排程設定鍵、夾回邊界、到期與通知日 |
+| `tests/HeliVMS.Alarms.Tests/AccessAnomalyMonitorTests.cs`（新 4 條） | 未啟用時不跑不寫稽核也不寫事件、到期跑並依類型寫事件與通知且更新狀態、同類異常同一天只通知一次、門檻未達不通知且隔天重新可通知 | 到期判斷、類型分組、門檻、同日去重、稽核 |
+| `tests/HeliVMS.Api.Tests/AccessAnomalyScheduleApiTests.cs`（新 3 條） | 預設狀態為停用且各欄位為預設值、儲存設定後回讀且不合法值回 400、立即執行回結果並寫稽核與更新狀態 | §278 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessAnomalyScheduleContractTests.cs`（新 3 條） | 異常偵測排程控制項與事件齊備、主視窗啟動異常偵測監看並在關窗時釋放、三語 12 鍵各 3 份（含事件類型／詳情） | 桌面 XAML／code-behind／MainWindow 接線／三語字串 |
+| `src/HeliVMS.Web/app.anomalyschedule.test.js`（新 1 檔 2 條） | 排程表單與 JS 接線、雙語 10 鍵齊備 | Web HTML／app.js／i18n |
+
+### 278.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,996 → **2,000**（+4）；`HeliVMS.Alarms.Tests`：620 → **624**（+4）；`HeliVMS.Api.Tests`：552 → **555**（+3）；`HeliVMS.App.Tests`：1,261 → **1,264**（+3）；其餘專案未動。.NET 總計 7,289 → **7,303**。vitest 57 檔 610 → **58 檔 612**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessAnomalyMonitor.RunOnce` 的「今天已通知」檢查改壞 → Alarms `同類異常同一天只通知一次` 等 2 條紅
+  2. `AccessAnomalySchedulePolicy.IsDue` 的間隔比較改壞 → Storage `到期判斷看啟用與間隔` 紅
+  3. API `PUT /schedule` 的 `days` 範圍檢查改壞 → Api `儲存設定後回讀且不合法值回400` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機排程器、事件／通知路徑與 UI。
