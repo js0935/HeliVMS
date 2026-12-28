@@ -1733,6 +1733,7 @@ const FORENSIC_SOURCE_FILTERS = { all: 0, alarm: 1, access: 2, pos: 4, edge: 8 }
 const FORENSIC_SOURCE_ALARM = 1;
 const FORENSIC_SOURCE_DOOR = 2;
 const EVENT_REPLAY_WINDOW_MS = 30_000;
+let eventSearchRows = [];
 
 /** 事件中心刷卡紀錄 → 門禁刷卡記錄深連結（帶事件時刻與卡號）。 */
 function jumpEventToAccess(button) {
@@ -1891,6 +1892,7 @@ function clearEventsDeepLink() {
   if ($('events')) {
     $('events').querySelector('tbody').innerHTML = '';
   }
+  eventSearchRows = [];
   if ($('events-msg')) {
     $('events-msg').textContent = '';
   }
@@ -1898,10 +1900,10 @@ function clearEventsDeepLink() {
   window.history.replaceState(null, '', '#events');
 }
 
-/** 複製目前的事件中心深連結（§307）：複製整條網址，含目前查詢。 */
-function copyEventsDeepLink() {
+/** 複製目前深連結（§307／§308）：複製整條網址，含目前查詢；訊息寫進指定元素。 */
+function copyDeepLink(messageId) {
   const link = window.location.href;
-  const msg = $('events-deeplink-msg');
+  const msg = $(messageId);
   if (!navigator.clipboard?.writeText) {
     if (msg) {
       msg.textContent = t('access.deepLinkCopyFailed');
@@ -1920,6 +1922,16 @@ function copyEventsDeepLink() {
       }
     },
   );
+}
+
+/** 複製目前的事件中心深連結（§307）。 */
+function copyEventsDeepLink() {
+  copyDeepLink('events-deeplink-msg');
+}
+
+/** 複製目前的刷卡記錄深連結（§308）：沿用事件中心那套。 */
+function copyAccessEventsDeepLink() {
+  copyDeepLink('access-events-deeplink-msg');
 }
 
 /** 把事件頁的可見時間範圍轉成後端要的 UTC；空值沿用原本「最近 24 小時」的行為。 */
@@ -1972,6 +1984,7 @@ async function searchEvents(raw) {
         : visitorOnly
           ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_visitor_')
           : !sourceFilter || (row.source & sourceFilter) !== 0));
+  eventSearchRows = rows;
   $('events').querySelector('tbody').innerHTML = rows
     .map(({ hit, row }) => {
       const { id, at, time, source, text, status } = row;
@@ -4327,6 +4340,7 @@ function wire() {
   });
   $('access-events-export').addEventListener('click', exportAccessEventsCsv);
   $('access-events-deeplink-clear').addEventListener('click', clearAccessEventsDeepLink);
+  $('access-events-deeplink-copy').addEventListener('click', copyAccessEventsDeepLink);
   $('access-emergency-form').addEventListener('submit', triggerAccessEmergency);
   $('access-emergency-refresh').addEventListener('click', () => {
     fire(refreshAccessEmergencyActive());
@@ -4545,6 +4559,7 @@ function wire() {
   });
   $('events-deeplink-copy').addEventListener('click', copyEventsDeepLink);
   $('events-deeplink-clear').addEventListener('click', clearEventsDeepLink);
+  $('events-export').addEventListener('click', exportEventsSearchCsv);
   window.addEventListener('hashchange', () => {
     applyEventsHash();
   });
@@ -7788,6 +7803,36 @@ function csvField(value) {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/** 深連結條件摘要（§308）：把 params 排成檔名可用的短字串；無條件回空字串。 */
+function deepLinkFileSummary(params) {
+  const parts = [];
+  const push = (label, value) => {
+    if (value !== null && value !== undefined && value !== '') {
+      parts.push(`${label}-${value}`);
+    }
+  };
+  push('src', params.get('source'));
+  push('q', params.get('q'));
+  push('card', params.get('card'));
+  push('door', params.get('doorId'));
+  push('granted', params.get('granted'));
+  const from = params.get('from');
+  if (from) {
+    push('from', String(from).slice(0, 16).replace(/[:T]/g, ''));
+  }
+  const to = params.get('to');
+  if (to) {
+    push('to', String(to).slice(0, 16).replace(/[:T]/g, ''));
+  }
+  return parts.join('_').replace(/[^A-Za-z0-9_-]+/g, '-');
+}
+
+/** 匯出檔名（§308）：有深連結條件時附在檔名後，沒有條件維持原檔名。 */
+function exportFileName(base, params) {
+  const summary = deepLinkFileSummary(params);
+  return summary ? `${base}-${summary}.csv` : `${base}.csv`;
+}
+
 /** 刷卡記錄 CSV（§163）：欄位順序與表格一致，原始回應輸出 hex。 */
 function accessEventsCsv() {
   const header = [
@@ -7824,10 +7869,43 @@ function exportAccessEventsCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'access-events.csv';
+  link.download = exportFileName('access-events', accessEventsFormParams());
   link.click();
   URL.revokeObjectURL(url);
   msg.textContent = t('access.eventsExported', { count: accessEvents.length });
+}
+
+/** 事件搜尋結果 CSV（§308）：欄位與事件表一致（ID／時間／來源／內容／狀態）。 */
+function eventsSearchCsv() {
+  const header = ['ID', t('col.time'), t('col.source'), t('col.text'), t('col.status')];
+  const lines = [header.map(csvField).join(',')];
+  for (const { hit, row } of eventSearchRows) {
+    lines.push([
+      row.id ? `#${row.id}` : '',
+      row.time,
+      FORENSIC_SOURCE_NAMES[row.source]?.() ?? '',
+      eventSearchText(hit, row.text),
+      row.status ?? '',
+    ].map(csvField).join(','));
+  }
+  return lines.join('\r\n');
+}
+
+/** 匯出事件搜尋結果（§308）：檔名帶目前深連結條件摘要。 */
+function exportEventsSearchCsv() {
+  const msg = $('events-msg');
+  if (eventSearchRows.length === 0) {
+    msg.textContent = t('state.noResults');
+    return;
+  }
+  const blob = new Blob([`\uFEFF${eventsSearchCsv()}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = exportFileName('events', eventsFormParams());
+  link.click();
+  URL.revokeObjectURL(url);
+  msg.textContent = t('events.exported', { count: eventSearchRows.length });
 }
 
 let accessAuditRows = [];
