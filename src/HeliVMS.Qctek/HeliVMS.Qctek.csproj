@@ -10,4 +10,9 @@
     <ProjectReference Include="..\HeliVMS.Shared\HeliVMS.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- §319：FrameReader 的錯誤路徑（續讀錨點、背景預讀例外、時戳外推）直接測，不經整條回放連線。 -->
+    <InternalsVisibleTo Include="HeliVMS.Qctek.Tests" />
+  </ItemGroup>
+
 </Project>

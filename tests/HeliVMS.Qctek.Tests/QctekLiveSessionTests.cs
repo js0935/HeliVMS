@@ -1669,4 +1669,40 @@ public class QctekLiveSessionTests
 
         await WaitForLogAsync(logs, "對端關閉連線", timeout.Token);
     }
+
+    // ── 佇列與緩衝邊界（§319）──────────────────────────────────────────────
+
+    [Fact]
+    public void 佇列滿時舊影格被丟棄且關鍵影格計數正確()
+    {
+        // 非關鍵影格進來而佇列已滿：丟最舊；最舊是關鍵影格時 DroppedKeyframes 也要計。
+        var oldest = new LiveFrameQueue(2);
+        oldest.Push(KeyUnit(IdrSc()));
+        oldest.Push(SliceUnit());
+        Assert.Equal(1, oldest.Push(SliceUnit()));
+        Assert.Equal(1, oldest.Dropped);
+        Assert.Equal(1, oldest.DroppedKeyframes);
+        Assert.Equal(2, oldest.Count);
+
+        // 關鍵影格進來而佇列已滿：整段舊積壓作廢，其中的關鍵影格一併計入。
+        var evictAll = new LiveFrameQueue(2);
+        evictAll.Push(KeyUnit(IdrSc()));
+        evictAll.Push(SliceUnit());
+        Assert.Equal(2, evictAll.Push(KeyUnit(IdrSc())));
+        Assert.Equal(2, evictAll.Dropped);
+        Assert.Equal(1, evictAll.DroppedKeyframes);
+        Assert.Equal(1, evictAll.Count);
+    }
+
+    [Fact]
+    public void TakeBroken會取出並清空解析失敗的緩衝()
+    {
+        var pending = new PendingKeepAlives([]);
+        pending.Append("QCTEK_RM"u8.ToArray());
+        Assert.False(pending.HasComplete);
+
+        var broken = pending.TakeBroken();
+        Assert.Equal("QCTEK_RM"u8.ToArray(), broken);
+        Assert.Equal(0, pending.Peek.Length);
+    }
 }

@@ -670,7 +670,7 @@ public static class QctekPlaybackSession
     /// 只交出一格；組不出新 AU 時才阻塞讀本機 ffmpeg 的輸出（QCC 那邊的 READFILE 節奏
     /// 決定何時來要下一格，回放的 1× 節奏由 <see cref="QctekPlaybackPacer"/> 在命令迴圈放行）。
     /// </summary>
-    private sealed class FrameReader : IDisposable
+    internal sealed class FrameReader : IDisposable
     {
         private readonly IQctekLiveSource _source;
         private readonly QctekH264AccessUnitGrouper _grouper = new();

@@ -2342,4 +2342,251 @@ public sealed class QctekPlaybackSessionTests
         Assert.Contains(logs, line => line.Contains("未知命令", StringComparison.Ordinal));
         Assert.Contains(logs, line => line.Contains("讀不懂的 SEEKFILE", StringComparison.Ordinal));
     }
+
+    // ── 錯誤路徑與邊界（§319）─────────────────────────────────────────────
+
+    [Fact]
+    public async Task 回放通道會先處理交棒時帶進來的殘餘命令()
+    {
+        // QCC 會把 OPENSECOND 與下一道命令（READFILE／CLOSEFILE）寫在同一個封包裡；
+        // 交棒殘餘沒接回命令緩衝，那道命令就永遠不會被處理。
+        var times = new[] { 0.0, 0.1 };
+        var segment = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: times);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: times.Length, keyframeInterval: 1)),
+        };
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var client = new TcpClient();
+            var connecting = client.ConnectAsync(
+                IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, timeout.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(timeout.Token);
+            await connecting;
+
+            var run = Task.Run(() =>
+                QctekPlaybackSession.RunSync(
+                    accepted.GetStream(), context.Segments[0], context, null,
+                    initial: "READFILE\0"u8.ToArray(),
+                    pacing: NoWaitPlaybackPacing.Create()));
+
+            var wire = client.GetStream();
+            // 不送 READFILE：殘餘命令本身就要觸發第一格。
+            var first = await ReadFrameAsync(wire, timeout.Token);
+            AssertFrameInstant(first, Start, auIndex: 0, times);
+
+            await SendCloseFileAsync(wire, timeout.Token);
+            await run.WaitAsync(TimeSpan.FromSeconds(10), timeout.Token);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public void 續讀時沒有錨點或來源建不起來會回null()
+    {
+        // 沒有 FrameTimes：錨點解析不出來（沒有可對齊的影格時刻）。
+        var noTimes = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60);
+        var context = new PlaybackContext { Segments = [noTimes] };
+        Assert.Null(QctekPlaybackSession.FrameReader.TryCreateContinuation(
+            context, noTimes, lastSentUtc: null, log: null, tag: "#t"));
+
+        // 錨點有（尚未送出＝從檔頭續讀），但來源建立失敗：只記一行日誌、回 null 讓呼叫端掛著等。
+        var withTimes = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0, 0.1]);
+        var logs = new ConcurrentQueue<string>();
+        var noSource = new PlaybackContext { Segments = [withTimes], SourceFactory = (_, _) => null };
+        Assert.Null(QctekPlaybackSession.FrameReader.TryCreateContinuation(
+            noSource, withTimes, lastSentUtc: null, logs.Enqueue, "#t"));
+        Assert.Contains(logs, line => line.Contains("續讀來源建立失敗", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void 檔案不存在時GrownBytes回0()
+    {
+        // 開檔前量不到長度（-1）＝沒有證據說檔案長大，不續讀。
+        var missing = Path.Combine(Path.GetTempPath(), $"helivms-pb-missing-{Guid.NewGuid():N}.mp4");
+        var segment = new QctekPlaybackSegment(0, Start, missing, DurationSeconds: 60, FrameTimes: [0.0]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 1, keyframeInterval: 1)),
+        };
+
+        using var reader = QctekPlaybackSession.FrameReader.TryCreate(context, segment, Start, null, "#t", out _);
+        Assert.NotNull(reader);
+        Assert.Equal(0, reader!.GrownBytes());
+    }
+
+    [Fact]
+    public void 時間戳清單比影格短時從最後已知時刻往後推33毫秒()
+    {
+        // 探測被截斷或分組多出一格：維持單調（+33ms/格），回頭或跳躍會讓 QCC 進度條抖動。
+        var segment = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0, 0.1]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 4, keyframeInterval: 1)),
+        };
+
+        using var reader = QctekPlaybackSession.FrameReader.TryCreate(context, segment, Start, null, "#t", out _);
+        Assert.NotNull(reader);
+        var instants = new List<DateTime>();
+        while (reader!.TryNext(out _, out var frameUtc))
+        {
+            instants.Add(frameUtc);
+        }
+
+        Assert.True(instants.Count >= 4, $"應讀到 4 格，實際 {instants.Count}");
+        Assert.Equal(Start, instants[0]);
+        Assert.Equal(Start.AddSeconds(0.1), instants[1]);
+        Assert.Equal(Start.AddSeconds(0.1).AddMilliseconds(33), instants[2]);
+        Assert.Equal(Start.AddSeconds(0.1).AddMilliseconds(66), instants[3]);
+    }
+
+    [Fact]
+    public void 背景預讀來源丟例外時視為讀完而不是卡住()
+    {
+        // 來源被收掉或管線斷了：預讀執行緒收尾並讓 TryNext 回 false，不能讓 READFILE 永遠等下去。
+        var segment = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new ThrowingReadSource(),
+        };
+
+        using var reader = QctekPlaybackSession.FrameReader.TryCreate(context, segment, Start, null, "#t", out _);
+        Assert.NotNull(reader);
+        Assert.False(reader!.TryNext(out _, out _));
+    }
+
+    [Fact]
+    public void 來源收尾丟例外時不會讓回放通道崩潰()
+    {
+        // DisposeQuietly 吞掉 DisposeAsync 的例外：收尾失敗不該讓整個回放通道失敗。
+        var segment = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new ThrowingDisposeSource(),
+        };
+
+        var reader = QctekPlaybackSession.FrameReader.TryCreate(context, segment, Start, null, "#t", out _);
+        Assert.NotNull(reader);
+        reader!.Dispose();
+    }
+
+    private sealed class ThrowingReadSource : IQctekLiveSource
+    {
+        public Stream Output { get; } = new ThrowingReadStream();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        private sealed class ThrowingReadStream : Stream
+        {
+            public override bool CanRead => true;
+
+            public override bool CanSeek => false;
+
+            public override bool CanWrite => false;
+
+            public override long Length => throw new IOException("pipe broken");
+
+            public override long Position
+            {
+                get => 0;
+                set => throw new NotSupportedException();
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new IOException("pipe broken");
+
+            public override void Flush()
+            {
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+    }
+
+    private sealed class ThrowingDisposeSource : IQctekLiveSource
+    {
+        public Stream Output { get; } = new MemoryStream(AnnexB(frames: 1, keyframeInterval: 1));
+
+        public ValueTask DisposeAsync() => ValueTask.FromException(new IOException("dispose failed"));
+    }
+
+    [Fact]
+    public async Task tmp段長大但新內容還不成形時掛著等而不是重開來源()
+    {
+        // 檔案長大了（GrownBytes > 0）但重新探測的段沒有任何晚於已送出時刻的影格：
+        // 續讀錨點解析不出來（TryCreateContinuation 回 null）→ 掛著等下一輪，而不是重開來源空轉。
+        var tmpPath = NewTemporarySegmentPath();
+        File.WriteAllBytes(tmpPath, new byte[128]);
+
+        try
+        {
+            var times = new[] { 0.0, 0.1, 0.2, 0.3 };
+            var keyframes = new[] { 0.0, 0.2 };
+            var opened = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60, FrameTimes: times, KeyframeTimes: keyframes);
+            // 重新探測到的段：時刻表與開啟時相同（新位元組還沒形成可讀的影格）。
+            var refreshed = new QctekPlaybackSegment(
+                0, Start, tmpPath, DurationSeconds: 60, FrameTimes: times, KeyframeTimes: keyframes);
+
+            var sourceCalls = 0;
+            var context = new PlaybackContext
+            {
+                Segments = [opened],
+                CoverLookup = (_, from) => from > Start ? refreshed : null,
+                SourceFactory = (_, _) =>
+                {
+                    if (Interlocked.Increment(ref sourceCalls) == 1)
+                    {
+                        // ffmpeg 還在寫：開啟來源之後檔案又長大了（GrownBytes 的判準）。
+                        Grow(tmpPath, 64);
+                    }
+
+                    return new FakeSource(AnnexB(frames: 4, keyframeInterval: 2));
+                },
+            };
+
+            var started = DateTime.UtcNow;
+            var frames = await PlayToEndAsync(context, liveEdgeHoldMs: 300);
+            var waitedMs = (DateTime.UtcNow - started).TotalMilliseconds;
+
+            Assert.Equal(4, frames.Count);
+            Assert.Equal(1, sourceCalls);
+            Assert.True(waitedMs >= 200, $"沒有等內容就收斂（{waitedMs:F0}ms）。");
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(tmpPath)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task 來源只有參數集沒有影格時對齊讀到段尾而不是卡住()
+    {
+        // 來源只吐 SPS/PPS、沒有任何可送出的 AU：AlignToKeyframe 讀到段尾就結束，
+        // 上層走「段讀完」路徑，不會讓 READFILE 永遠等不到回應。
+        var segment = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource([.. SpSc(), .. PpSc()]),
+        };
+
+        var frames = await PlayToEndAsync(context, liveEdgeHoldMs: 300);
+        Assert.Empty(frames);
+    }
 }
