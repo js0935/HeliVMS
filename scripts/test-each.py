@@ -38,6 +38,17 @@ def main(argv: list[str]) -> int:
     projects = args or DEFAULT_PROJECTS
     env = dict(os.environ, DOTNET_CLI_UI_LANGUAGE="en")
     results = []
+    if "--no-build" not in flags:
+        app_csproj = ROOT / "src" / "HeliVMS.App" / "HeliVMS.App.csproj"
+        print("\n===== HeliVMS.App (Release build check) =====", flush=True)
+        proc = subprocess.run(
+            ["dotnet", "build", str(app_csproj), "-c", "Release", "--nologo", "-v", "q"],
+            cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        tail = (proc.stdout + proc.stderr).strip().splitlines()[-6:]
+        for line in tail:
+            print("   " + line, flush=True)
+        results.append(("HeliVMS.App (Release build)", proc.returncode))
     for name in projects:
         csproj = ROOT / "tests" / name / f"{name}.csproj"
         if not csproj.exists():

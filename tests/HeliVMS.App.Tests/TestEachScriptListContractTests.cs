@@ -48,4 +48,14 @@ public sealed class TestEachScriptListContractTests
             absent.Count == 0,
             $"scripts/test-each.py 列出的測試專案在磁碟上沒有 csproj：[{string.Join("、", absent)}]。");
     }
+
+    [Fact]
+    public void 批次測試腳本納入HeliVMS_App_Release建置檢查()
+    {
+        var script = SourceContract.Read("scripts/test-each.py");
+        Assert.Contains("HeliVMS.App", script);
+        Assert.Contains("\"dotnet\", \"build\"", script);
+        Assert.Contains("\"-c\", \"Release\"", script);
+        Assert.Contains("HeliVMS.App (Release build check)", script);
+    }
 }
