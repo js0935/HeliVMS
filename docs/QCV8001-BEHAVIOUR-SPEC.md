@@ -9112,3 +9112,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 樓層群組取代稽核 action 改壞 → Api `樓層群組對應操作會寫稽核` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：樓層權限與群組對應下發、控制器放行位解析（D1–D4）未做；本節皆為本機 DB／事件流程。
+
+
+## 277. 異常刷卡偵測報表（2026-12-28）
+
+### 277.1 為什麼挑這個
+
+- 不需硬體、不動 schema（唯讀掃 `door_events`），卻直接補上維運最缺的「事後稽核」視角：§274–§276 新增了樓層權限與拒絕原因，正好一併納入偵測；比「反脅迫／訪客卡」這種要新表＋多段流程的題目更容易在單節內做到完整且可測。
+
+### 277.2 做了什麼
+
+- **規則與純函式（Storage `AccessAnomaly.cs`）**：
+  - `AccessAnomalyOptions`（天數預設 7、連續被拒門檻 3／窗 5 分、多門秒數 60、深夜 00–05 本地）與 `AccessAnomalyRules`（範圍驗證與類型中文標籤：連續被拒／短時間多門／深夜刷卡／樓層權限不足）。
+  - `AccessAnomalyDetector.Detect(events, doorNames, utcOffset, options)`：四類偵測——同卡時間窗內連續被拒達門檻、同卡秒數內於不同門放行、本地時間落在深夜時段的放行、原因為 `floor-not-permitted` 的拒絕；輸出依首次時間新到舊。
+  - `AccessAnomalyCsv.Render`（標題列「類型,卡號,門,首次時間(UTC),最後時間(UTC),次數,明細」，逗號／引號跳脫）。
+  - `AccessAnomalyRepository.Query`：唯讀讀取區間內 `door_events`（上限 5000 筆）與門名後呼叫偵測。
+- **API**：`GET /api/access/anomalies?days=&utcOffsetMinutes=`（`days` 1–31、偏移 -720–840，不合法 400；回 `fromUtc`／`toUtc`／`days`／`count`／`findings[{ kind, kindLabel, cardId, doorId, doorName, firstAtUtc, lastAtUtc, count, detail }]`）；`GET /api/access/anomalies/csv`（UTF-8 BOM、attachment）。
+- **Web**：門禁頁「異常刷卡偵測」表單（天數＋偵測＋匯出 CSV）與表格（類型／卡號／門／首次時間／次數／明細），進入門禁頁自動查一次。
+- **桌面**：設定中心門禁頁「異常刷卡偵測」卡片（天數＋偵測＋匯出 CSV 到 `資料根/reports/access-anomalies-<時間>.csv`、UTF-8 BOM）；`ReloadAccessPage` 會刷新。
+- **i18n**：Web 雙語 14 鍵（`anomaly.*`）；桌面三語 11 鍵（`Settings.Anomaly*`）。
+
+### 277.3 補的測試（.NET +12、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessAnomalyTests.cs`（新 6 條） | 連續被拒達門檻會產生發現且未達門檻不算、短時間內不同門放行會產生發現而同門不算、深夜時段放行會產生發現並套用時區偏移、樓層權限不足的拒絕會產生發現、CSV 輸出含標題與中文類型且跳脫逗號、查詢倉儲會讀取事件並帶門名與區間 | 四類偵測、時區偏移、CSV、倉儲查詢 |
+| `tests/HeliVMS.Api.Tests/AccessAnomalyApiTests.cs`（新 3 條） | 異常偵測端點回發現清單與合計且 CSV 可匯出、不合法天數與時區偏移回 400、沒有事件時回空清單與零筆 | §277 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessAnomalyContractTests.cs`（新 3 條） | 異常偵測控制項與事件齊備、重新載入門禁頁會刷新異常偵測且匯出寫到報表資料夾、三語 11 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.anomaly.test.js`（新 1 檔 2 條） | 異常表單與 CSV 匯出接線、雙語 14 鍵齊備 | Web HTML／app.js／i18n |
+
+### 277.4 驗證
+
+- `HeliVMS.Storage.Tests`：1,990 → **1,996**（+6）；`HeliVMS.Api.Tests`：549 → **552**（+3）；`HeliVMS.App.Tests`：1,258 → **1,261**（+3）；其餘專案未動。.NET 總計 7,277 → **7,289**。vitest 56 檔 608 → **57 檔 610**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. 連續被拒門檻判斷改成 999 → Storage `連續被拒達門檻會產生發現且未達門檻不算` 等 2 條紅
+  2. 深夜判定忽略時區偏移 → Storage `深夜時段放行會產生發現並套用時區偏移` 紅
+  3. API 的 `days` 範圍檢查改壞 → Api `不合法天數與時區偏移回 400` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節純唯讀報表與 UI。
