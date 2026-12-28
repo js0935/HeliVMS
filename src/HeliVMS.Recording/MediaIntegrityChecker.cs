@@ -58,6 +58,7 @@ public sealed class MediaIntegrityChecker
     private readonly SegmentRepository _repo;
     private readonly Func<string, bool?> _isPlayable;
     private readonly AuditLogRepository? _audit;
+    private readonly IProcessFactory _processFactory;
 
     /// <param name="repo">區段索引。</param>
     /// <param name="isPlayable">
@@ -65,13 +66,16 @@ public sealed class MediaIntegrityChecker
     /// 預設用真實 ffprobe；測試注入替身以脫離外部進程。
     /// </param>
     /// <param name="audit">稽核日誌；<c>null</c> 時不寫稽核（供不掛稽核的呼叫端）。</param>
+    /// <param name="processFactory">預設 ffprobe 的行程工廠；<c>null</c> 用 <see cref="DefaultProcessFactory"/>（測試注入替身）。</param>
     public MediaIntegrityChecker(
         SegmentRepository repo,
         Func<string, bool?>? isPlayable = null,
-        AuditLogRepository? audit = null)
+        AuditLogRepository? audit = null,
+        IProcessFactory? processFactory = null)
     {
         _repo = repo;
-        _isPlayable = isPlayable ?? DefaultIsPlayable;
+        _processFactory = processFactory ?? new DefaultProcessFactory();
+        _isPlayable = isPlayable ?? (path => DefaultIsPlayable(path, _processFactory));
         _audit = audit;
     }
 
@@ -145,9 +149,15 @@ public sealed class MediaIntegrityChecker
     /// 與 <see cref="HeliVMS.Media.StreamProbe"/> 不同，這裡不帶 <c>-rtsp_transport</c>——
     /// 對象是本地 mp4 檔，帶上 RTSP 參數會讓部分 ffmpeg 版本直接報錯。
     /// </summary>
-    private static bool? DefaultIsPlayable(string filePath)
+    /// <summary>探測器可注入行程工廠與逾時（測試用；正式路徑用 <see cref="ProbeTimeout"/>）。</summary>
+    internal static bool? DefaultIsPlayable(
+        string filePath,
+        IProcessFactory? processFactory = null,
+        TimeSpan? timeout = null)
     {
-        Process? proc = null;
+        var factory = processFactory ?? new DefaultProcessFactory();
+        var probeTimeout = timeout ?? ProbeTimeout;
+        IProcess? proc = null;
         try
         {
             var psi = new ProcessStartInfo
@@ -172,20 +182,23 @@ public sealed class MediaIntegrityChecker
                 psi.ArgumentList.Add(arg);
             }
 
-            proc = Process.Start(psi);
-            if (proc is null)
-            {
-                return null;
-            }
+            proc = factory.Start(psi);
 
             // 同時抽乾 stdout/stderr，避免任一管線填滿使進程阻塞。
             var stdout = proc.StandardOutput.ReadToEndAsync();
             _ = proc.StandardError.ReadToEndAsync();
 
-            if (!proc.WaitForExit((int)ProbeTimeout.TotalMilliseconds))
+            using (var cts = new CancellationTokenSource(probeTimeout))
             {
-                TryKill(proc);
-                return null;
+                try
+                {
+                    proc.WaitForExitAsync(cts.Token).GetAwaiter().GetResult();
+                }
+                catch (OperationCanceledException)
+                {
+                    TryKill(proc);
+                    return null;
+                }
             }
 
             var output = stdout.GetAwaiter().GetResult();
@@ -211,13 +224,13 @@ public sealed class MediaIntegrityChecker
         }
     }
 
-    private static void TryKill(Process proc)
+    private static void TryKill(IProcess proc)
     {
         try
         {
             if (!proc.HasExited)
             {
-                proc.Kill(entireProcessTree: true);
+                proc.Kill();
             }
         }
         catch (Exception)

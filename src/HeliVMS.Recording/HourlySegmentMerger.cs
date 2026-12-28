@@ -650,8 +650,22 @@ public sealed class HourlySegmentMerger
         => $"merged-{startUtc:HHmmssfff}.mp4";
 
     /// <summary>ffmpeg 實作：concat demuxer + <c>-c copy</c>，只搬封包不重編碼。</summary>
-    private sealed class FfmpegRemuxer : IRemuxer
+    internal sealed class FfmpegRemuxer : IRemuxer
     {
+        private readonly IProcessFactory _processFactory;
+        private readonly Func<string, double?> _probe;
+        private readonly TimeSpan _timeout;
+
+        public FfmpegRemuxer(
+            IProcessFactory? processFactory = null,
+            Func<string, double?>? probe = null,
+            TimeSpan? timeout = null)
+        {
+            _processFactory = processFactory ?? new DefaultProcessFactory();
+            _probe = probe ?? (static file => MediaDurationProbe.ProbeSeconds(file));
+            _timeout = timeout ?? TimeSpan.FromMinutes(10);
+        }
+
         public void Remux(IReadOnlyList<string> inputs, string outputTmp)
         {
             if (inputs.Count == 0)
@@ -695,17 +709,23 @@ public sealed class HourlySegmentMerger
                 psi.ArgumentList.Add("mp4");
                 psi.ArgumentList.Add(outputTmp);
 
-                using var process = Process.Start(psi)
-                    ?? throw new InvalidOperationException("ffmpeg could not be started");
+                using var process = _processFactory.Start(psi);
 
                 // 同時抽乾 stdout／stderr，避免任一管線填滿使進程阻塞（同 MediaIntegrityChecker）。
                 var stderrTask = process.StandardError.ReadToEndAsync();
                 _ = process.StandardOutput.ReadToEndAsync();
 
-                if (!process.WaitForExit(600_000))
+                using (var cts = new CancellationTokenSource(_timeout))
                 {
-                    try { process.Kill(true); } catch { /* 早已結束 */ }
-                    throw new InvalidOperationException("ffmpeg merge timed out");
+                    try
+                    {
+                        process.WaitForExitAsync(cts.Token).GetAwaiter().GetResult();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        try { process.Kill(); } catch { /* 早已結束 */ }
+                        throw new InvalidOperationException("ffmpeg merge timed out");
+                    }
                 }
 
                 var stderr = stderrTask.GetAwaiter().GetResult();
@@ -723,7 +743,7 @@ public sealed class HourlySegmentMerger
             }
         }
 
-        public double? ProbeDurationSeconds(string file) => MediaDurationProbe.ProbeSeconds(file);
+        public double? ProbeDurationSeconds(string file) => _probe(file);
 
         /// <summary>最近一次 remux 的第一行錯誤（沒有就 <c>null</c>）。</summary>
         public string? LastDiagnostics { get; private set; }
