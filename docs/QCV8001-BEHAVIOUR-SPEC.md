@@ -9078,3 +9078,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `app.js` 送出 body 拿掉 `relayId` → vitest `app.evalfloor.test.js` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤（桌面未動）。
 - 硬體／現場仍跳過：樓層權限下發與實機封包未做；本節皆為判定純函式與模擬判定 API。
+
+
+## 276. 樓層群組 ↔ 繼電器樓層對應與刷卡樓層檢查（2026-12-28，schema v85）
+
+### 276.1 做了什麼
+
+- **Schema v85**：新表 `access_elevator_relays`（`elevator_no`、`relay_id` CHECK 1–96、`updated_at_utc`，`UNIQUE(elevator_no, relay_id)`、relay 索引）；`CurrentSchemaVersion` 84 → 85，五處版號斷言同步改 85（AuditLog／Rule／Smartwall 的 `SchemaVersion_IsV85`、`AlarmEventChannelNullableTests`、`SqliteSchemaMigrationTests.CurrentVersion`）；表加入 §267 備份白名單（26 張表）。
+- **Storage（`AccessElevatorRelay.cs`）**：`AccessElevatorRelayPolicy`（`NormalizeElevatorNo`、`ValidateRelayId`、`IsCardAllowedForGroup(groupRelays, floors, cardNo)` 純函式：群組沒對應樓層＝不套用回 true，否則卡號在群組樓層中至少一層有啟用權限）；`AccessElevatorRelayRepository`（`List`／`ListByElevator`／`RelayIdsForElevator`／`Set` upsert／`Delete`／`ClearElevator`／`ReplaceForElevator` 單一交易整群組取代去重）。
+- **Alarms（`PongeeAccessHost`）**：刷卡事件新增後（`Granted` 或 `reason=ok`——控制器放行位尚未確認，`PongeeRecordParser` 一律回 false）檢查門的樓層群組（`access_doors.elevator_no`）與群組對應樓層（`access_elevator_relays`）；群組有對應樓層且卡號在群組樓層中沒有任何啟用權限時，補寫一筆 `floor-not-permitted` 拒絕事件（`door_events`）、寫事件中心事件 `access_floor_denied`（`channel_id` NULL，明細 `kind=floor;doorId=N;name=…;cardNo=…;group=…`）並外送通知；例外只記日誌不影響輪詢。
+- **事件顯示**：`EventTaxonomy.AccessFloorDenied = "access_floor_denied"`、`EventDetailText` 詳情格式、`EventTypeText` 標籤與 `KnownTypes`、三語 `EventCenter.TypeAccessFloorDenied`／`EventCenter.DetailAccessFloorDenied`。
+- **API**：`GET /api/access/elevator-relays[?elevator=]`、`PUT /api/access/elevator-relays/{elevatorNo}`（`{ relayIds }` 整群組取代，不合法 400，稽核 `access.elevator_relay.replace`）、`DELETE /api/access/elevator-relays/{elevatorNo}`（找不到 404，稽核 `access.elevator_relay.clear`）。
+- **Web**：門禁頁新增「樓層群組 ↔ 樓層對應」表單（群組下拉＋樓層逗號清單＋儲存）與表格（每群組一列＋清除鈕）；樓層權限矩陣新增「樓層群組篩選」下拉（`#card-floor-group`），選群組時核取方塊只顯示該群組樓層。
+- **桌面**：設定中心門禁頁新增「樓層群組 ↔ 樓層對應」卡片（`AccessElevatorRelayGroupCombo`／`IdsBox`／`Save`／`Clear`／`Status`）；樓層權限卡新增 `AccessCardFloorGroupCombo` 篩選樓層清單；寫同一批稽核。
+- **i18n**：Web 雙語 13 鍵（`cardFloor.group`／`groupAll`＋`elevatorRelay.*`）；桌面三語 14 鍵（新鍵以 `Settings.ElevatorFloorMap*` 命名，避開 §248 既有 `Settings.ElevatorRelaySave/Saved`）＋事件類型／詳情各 3 份。
+
+### 276.2 補的測試（.NET +14、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessElevatorRelayTests.cs`（新 5 條） | 整群組取代與查詢且不影響其他群組、設定更新不重複刪除單筆與清除群組、不合法群組編號與樓層被擋下、刷卡樓層判定純函式群組沒有樓層時不套用、樓層群組對應會隨備份匯出匯入 | 對應倉儲、純函式判定、備份涵蓋 |
+| `tests/HeliVMS.Alarms.Tests/PongeeAccessHostFloorTests.cs`（新 3 條） | 無群組樓層權限時補寫拒絕事件與事件中心並通知、卡有群組內任一樓層權限時不寫拒絕事件、門沒綁樓層群組或群組沒對應樓層時不檢查樓層 | 刷卡流程樓層檢查與通知 |
+| `tests/HeliVMS.Api.Tests/AccessElevatorRelayApiTests.cs`（新 3 條） | 整群組取代查詢與清除、不合法樓層與空白群組回 400、樓層群組對應操作會寫稽核 | §276 API 契約與稽核 |
+| `tests/HeliVMS.App.Tests/AccessElevatorRelayContractTests.cs`（新 3 條） | 樓層群組對應控制項與事件齊備、樓層群組篩選會限制樓層清單且重新載入會刷新對應、三語 16 鍵各 3 份（含事件類型／詳情） | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.elevatorrelay.test.js`（新 1 檔 2 條） | 對應表單與樓層群組篩選接線、雙語 13 鍵齊備 | Web HTML／app.js／i18n |
+
+### 276.3 驗證
+
+- `HeliVMS.Storage.Tests`：1,985 → **1,990**（+5）；`HeliVMS.Alarms.Tests`：617 → **620**（+3）；`HeliVMS.Api.Tests`：546 → **549**（+3）；`HeliVMS.App.Tests`：1,255 → **1,258**（+3）；其餘專案未動。.NET 總計 7,266 → **7,277**。vitest 55 檔 606 → **56 檔 608**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `PongeeAccessHost.CheckFloorPermission` 的允許判斷改成「群組有樓層就放過」→ Alarms `無群組樓層權限時補寫拒絕事件與事件中心並通知` 紅
+  2. `AccessElevatorRelayRepository.ReplaceForElevator` 的舊列刪除改成刪不到任何列 → Storage `整群組取代與查詢且不影響其他群組` 紅
+  3. API 樓層群組取代稽核 action 改壞 → Api `樓層群組對應操作會寫稽核` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：樓層權限與群組對應下發、控制器放行位解析（D1–D4）未做；本節皆為本機 DB／事件流程。
