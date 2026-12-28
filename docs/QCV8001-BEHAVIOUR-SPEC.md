@@ -9566,3 +9566,45 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `PurgeOld` 的 cutoff 方向反轉 → Storage `清理舊預約只刪已轉簽發或已取消且超過天數的` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤（桌面未動）。
 - 硬體／現場仍跳過：本節皆為本機 DB、排程器、事件／通知與 UI。
+
+
+## 288. 事件中心「訪客預約」篩選與監看器／主機錯誤路徑測試（2026-12-28）
+
+### 288.1 為什麼挑這個
+
+- §287 已開始寫 `access_visitor_reservation_expired` 事件，但事件中心只能靠「訪客」（`access_visitor_` 前綴）整群撈，或逐一選精確 event_type；桌面的類型下拉更是只有精確 event_type。把「訪客預約」做成獨立篩選（Web 事件頁與桌面事件中心都吃 `access_visitor_reservation_` 前綴、三語標籤）讓這類事件一眼可查。
+- 同時 §285 覆蓋率表列出的最低兩支（`PongeeAccessHost.cs` 81.6% 行、`AccessVisitorMonitor.cs` 88.2% 行）在 §286–§287 又各加了功能，順手把錯誤路徑、空資料與例外補測。
+
+### 288.2 做了什麼
+
+- **前綴常數（`EventTaxonomy`）**：`AccessVisitorReservationPrefix = "access_visitor_reservation_"`。
+- **事件平面（`EventLogQuery`／`EventLogRepository`）**：新增 `EventTypePrefix`（只比對開頭）；指定時只查警報列（`alarmOnly`），SQL 用 `substr(a.event_type, 1, length($evtpfx)) = $evtpfx`，可與分類／頻道／狀態／關鍵字／命中 id 並用。
+- **桌面事件中心（`EventCenterWindow`）**：`RefreshTypes` 在「全部類型」後加「訪客預約」選項（Tag 為前綴）；新增 `SelectedTypeFilter()` 把選取值拆成「精確 event_type」或「前綴」，`BuildQuery` 與 `DoRefresh` 都改走它；三語字串 `EventCenter.TypeVisitorReservation`（訪客預約／访客预约／Visitor reservations）。
+- **Web 事件頁**：`#event-type` 新增 `reservation` 選項（`events.sourceReservation`，繁中／英文），`searchEvents` 加 `reservationOnly` 分支用 `access_visitor_reservation_` 前綴過濾。
+- **測試穩定化**：`i18n.test.js` 兩個掃描 `index.html` 的慢測試（本機實測約 6.5 秒）加上 20 秒逾時，避免預設 5 秒在並行下偶發逾時。
+
+### 288.3 補的測試（.NET +18、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/EventLogRepositoryTests.cs`（+1） | 事件類型前綴只比對開頭且不會帶出稽核列 | `EventTypePrefix` 語意、排除稽核列、與關鍵字並用 |
+| `tests/HeliVMS.Alarms.Tests/PongeeAccessHostTests.cs`（+7） | 緊急開門會略過互鎖且不存在的門回 DoorNotFound、開啟不存在停用或缺少控制器的門回對應結果、互鎖阻擋門已不存在時訊息用井號編號顯示、查不到監視器時回 null 且未啟動時計數為零、序列埠控制器啟動監視器時用裝置的序列埠設定、Dispose 後再啟動或送命令會丟 ObjectDisposedException、送出命令可指定站號且裝置不存在時站號為 00 | 緊急開門、門／控制器錯誤路徑、互鎖 fallback、序列埠監視器、Dispose 防護、命令站號 |
+| `tests/HeliVMS.Alarms.Tests/PongeeAccessHostFloorTests.cs`（+4） | 樓層群組沒設繼電器時刷卡不擋樓層、刷卡事件的門已被刪除時不擋樓層、樓層權限不足時會寫日誌且樓層檢查例外只記日誌不影響事件、非刷卡或無卡號事件不檢查樓層 | 樓層檢查的提前返回、日誌與例外吞掉路徑 |
+| `tests/HeliVMS.Alarms.Tests/AccessVisitorMonitorTests.cs`（+4） | 直接呼叫 RunOnce 時沿用傳入設定與非手動旗標且通知為空也能寫入、通知為空時到期與逾時預約仍寫事件與稽核、排程計時器發生例外時會寫日誌而不是讓程序結束、事件表寫入失敗時三種事件各自記日誌且稽核仍寫入 | 直接 RunOnce、通知回呼為空、計時器例外、三種事件寫入失敗的 catch |
+| `tests/HeliVMS.App.Tests/EventCenterReservationFilterContractTests.cs`（新 2 條） | 事件中心類型下拉有訪客預約選項且走前綴查詢、訪客預約篩選標籤三語齊備 | 桌面 XAML／code-behind 接線、SQL、三語鍵 |
+| `src/HeliVMS.Web/app.reservationfilter.test.js`（新 1 檔 2 條） | 新增 reservation 選項與前綴過濾、雙語鍵齊備 | Web HTML／app.js／i18n |
+
+### 288.4 覆蓋率（單獨收 Alarms 過濾測試）
+
+- `PongeeAccessHost.cs`：**100.0% 行（500/500）／91.4% 分支（106/116）**（§285 為 81.6% 行／74.1% 分支）。
+- `AccessVisitorMonitor.cs`：**99.2% 行（262/264）／91.3% 分支（84/92）**（§285 為 88.2% 行／76.3% 分支）。
+
+### 288.5 驗證
+
+- `HeliVMS.Storage.Tests`：2,025 → **2,026**（+1，全綠）；`HeliVMS.Alarms.Tests`：639 → **654**（+15，全綠）；`HeliVMS.App.Tests`：1,279 → **1,281**（+2，全綠）；`HeliVMS.Api.Tests`：573 不變（含本機未追蹤 `QctekBackupSystemApiTests.cs` 5 條，乾淨 clone 為 568；本次全量 572/573，唯一紅是既有偶發 `RecordingCapacityApiTests`，單跑 2/2 綠）；其餘專案未動。.NET 總計 7,379 → **7,397**（乾淨 clone 7,392）。vitest 65 檔 627 → **66 檔 629**（+1 檔 +2 條，全綠）。
+- 突變驗證（皆已還原，還原後全綠）：
+  1. `EventLogRepository` 前綴 SQL 改成精確等於 → Storage `事件類型前綴只比對開頭且不會帶出稽核列` 紅
+  2. `PongeeAccessHost.CheckFloorPermission` 的「非刷卡／無卡號」提前返回改壞 → Alarms `非刷卡或無卡號事件不檢查樓層` 紅（另註：`relays.Count == 0` 提前返回改壞不會紅，因為 `IsCardAllowedForGroup` 對空繼電器清單回允許，該分支屬行為等價的覆蓋補強）
+  3. `AccessVisitorMonitor.RunOnce` 的 manual 旗標反轉 → Alarms `直接呼叫 RunOnce 時沿用傳入設定與非手動旗標且通知為空也能寫入` 紅
+- 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（`HeliVMS.App` 先前建置亦 0 警告 0 錯誤）。
+- 硬體／現場仍跳過：本節皆為本機 DB、事件平面查詢、UI 與測試。
