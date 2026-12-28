@@ -4341,6 +4341,12 @@ function wire() {
   $('access-events-export').addEventListener('click', exportAccessEventsCsv);
   $('access-events-deeplink-clear').addEventListener('click', clearAccessEventsDeepLink);
   $('access-events-deeplink-copy').addEventListener('click', copyAccessEventsDeepLink);
+  for (const id of ['access-events-comment', 'events-comment']) {
+    const box = $(id);
+    if (!box) continue;
+    box.checked = exportCommentEnabled();
+    box.addEventListener('change', () => setExportComment(box.checked));
+  }
   $('access-emergency-form').addEventListener('submit', triggerAccessEmergency);
   $('access-emergency-refresh').addEventListener('click', () => {
     fire(refreshAccessEmergencyActive());
@@ -7846,7 +7852,33 @@ function exportFileName(base, params, stamp = '') {
   return `${parts.join('-')}.csv`;
 }
 
-/** CSV 首行註解（§309／§310／§311）：整行套 csvField() 做 RFC 4180 跳脫（逗號／引號／換行），無條件時仍輸出連結與匯出時間。 */
+const EXPORT_COMMENT_KEY = 'helivms.export.comment';
+
+/** 匯出 CSV 首行註解開關（§312）：預設開；狀態記在 localStorage。 */
+function exportCommentEnabled() {
+  try {
+    return window.localStorage.getItem(EXPORT_COMMENT_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+/** 切換匯出首行註解（§312）：寫入 localStorage 並同步兩個核取方塊。 */
+function setExportComment(enabled) {
+  try {
+    window.localStorage.setItem(EXPORT_COMMENT_KEY, enabled ? '1' : '0');
+  } catch {
+    /* 儲存不可用時忽略：本次仍生效 */
+  }
+  for (const id of ['access-events-comment', 'events-comment']) {
+    const box = $(id);
+    if (box) {
+      box.checked = Boolean(enabled);
+    }
+  }
+}
+
+/** CSV 首行註解（§309／§310／§311／§312）：整行套 csvField() 做 RFC 4180 跳脫（逗號／引號／換行），無條件時仍輸出連結與匯出時間。 */
 function csvConditionsLine(params, exportedAt) {
   const summary = deepLinkFileSummary(params);
   const link = window.location.href;
@@ -7884,7 +7916,9 @@ function accessEventsCsv() {
       rawHex(e.raw),
     ].map(csvField).join(','));
   }
-  const conditions = csvConditionsLine(accessEventsFormParams(), formatAuditTime(new Date().toISOString()));
+  const conditions = exportCommentEnabled()
+    ? csvConditionsLine(accessEventsFormParams(), formatAuditTime(new Date().toISOString()))
+    : '';
   if (conditions) {
     lines.unshift(conditions);
   }
@@ -7926,7 +7960,9 @@ function eventsSearchCsv() {
       row.status ?? '',
     ].map(csvField).join(','));
   }
-  const conditions = csvConditionsLine(eventsFormParams(), formatAuditTime(new Date().toISOString()));
+  const conditions = exportCommentEnabled()
+    ? csvConditionsLine(eventsFormParams(), formatAuditTime(new Date().toISOString()))
+    : '';
   if (conditions) {
     lines.unshift(conditions);
   }

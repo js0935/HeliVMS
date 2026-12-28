@@ -233,6 +233,7 @@
         </label>
         <button type="submit" data-i18n="action.search">搜尋</button>
         <button type="button" id="events-export" class="btn-quiet" data-i18n="events.exportCsv">匯出 CSV</button>
+        <label><input type="checkbox" id="events-comment" checked /> <span data-i18n="export.commentHeader">匯出首行註解</span></label>
         <span id="events-msg" class="muted" aria-live="polite"></span>
       </form>
       <div id="events-deeplink" class="row-form access-deeplink" hidden>
@@ -1771,6 +1772,7 @@
         </label>
         <button type="submit" data-i18n="access.eventsLoad">查詢記錄</button>
         <button type="button" id="access-events-export" class="btn-quiet" data-i18n="access.eventsExport">匯出 CSV</button>
+        <label><input type="checkbox" id="access-events-comment" checked /> <span data-i18n="export.commentHeader">匯出首行註解</span></label>
         <span id="access-events-live" class="muted" aria-live="polite"></span>
         <span id="access-events-msg" class="muted" aria-live="polite"></span>
       </form>

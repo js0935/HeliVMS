@@ -11,8 +11,8 @@ describe('CSV condition first line and timestamped exports with copied link (§3
   it('writes the deep-link condition summary into the first CSV line', () => {
     expect(appSource).toContain('function csvConditionsLine(params, exportedAt)');
     expect(appSource).toContain("return csvField(`# ${parts.join(' · ')}`);");
-    expect(appSource).toMatch(/csvConditionsLine\(accessEventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\);\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
-    expect(appSource).toMatch(/csvConditionsLine\(eventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\);\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
+    expect(appSource).toMatch(/exportCommentEnabled\(\)\s*\? csvConditionsLine\(accessEventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\)\s*: '';\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
+    expect(appSource).toMatch(/exportCommentEnabled\(\)\s*\? csvConditionsLine\(eventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\)\s*: '';\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
     expect(i18nSource.split("'export.conditionsLine':").length - 1).toBe(2);
   });
 

@@ -19,14 +19,14 @@ describe('CSV header comment with deep-link URL and export time (§310)', () => 
 
   it('adds the export time field to the CSV header for both exports', () => {
     expect(appSource).toMatch(/if \(exportedAt\) \{\s*parts\.push\(t\('export\.exportedAtLine', \{ time: exportedAt \}\)\);/);
-    expect(appSource).toMatch(/csvConditionsLine\(accessEventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\);/);
-    expect(appSource).toMatch(/csvConditionsLine\(eventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\);/);
+    expect(appSource).toMatch(/\? csvConditionsLine\(accessEventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\)\s*: '';/);
+    expect(appSource).toMatch(/\? csvConditionsLine\(eventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\)\s*: '';/);
     expect(i18nSource.split("'export.exportedAtLine':").length - 1).toBe(2);
   });
 
   it('always puts the header comment before the column row', () => {
     expect(appSource.split('lines.unshift(conditions);').length - 1).toBe(2);
-    expect(appSource).toMatch(/const conditions = csvConditionsLine\(accessEventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\);\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
-    expect(appSource).toMatch(/const conditions = csvConditionsLine\(eventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\);\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
+    expect(appSource).toMatch(/const conditions = exportCommentEnabled\(\)\s*\? csvConditionsLine\(accessEventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\)\s*: '';\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
+    expect(appSource).toMatch(/const conditions = exportCommentEnabled\(\)\s*\? csvConditionsLine\(eventsFormParams\(\), formatAuditTime\(new Date\(\)\.toISOString\(\)\)\)\s*: '';\s*if \(conditions\) \{\s*lines\.unshift\(conditions\);/);
   });
 });
