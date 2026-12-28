@@ -2300,4 +2300,46 @@ public sealed class QctekPlaybackSessionTests
         // 自己的第一格重新錨定（不等），4 秒處才等 1 秒；若共用前一條的錨點會多等 5 秒上限。
         Assert.Equal(1000, secondPacing.SleptMs);
     }
+
+    // ── 通道邊界（§318）────────────────────────────────────────────────────
+
+    [Fact]
+    public void 回放通道收到非NetworkStream時回ArgumentException()
+    {
+        var segment = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60);
+        var context = new PlaybackContext { Segments = [segment] };
+        using var memory = new MemoryStream();
+
+        var ex = Assert.Throws<ArgumentException>(() => QctekPlaybackSession.RunSync(memory, segment, context, null));
+        Assert.Contains("NetworkStream", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => QctekPlaybackSession.RunSync(null!, segment, context, null));
+        Assert.Throws<ArgumentNullException>(() => QctekPlaybackSession.RunSync(memory, null!, context, null));
+        Assert.Throws<ArgumentNullException>(() => QctekPlaybackSession.RunSync(memory, segment, null!, null));
+    }
+
+    [Fact]
+    public async Task 未知命令與讀不懂的SEEKFILE會被忽略而通道仍可續用()
+    {
+        // 真機同一條線會混進別的命令：讀不懂的 SEEKFILE 與未知命令都只記一行日誌後忽略，
+        // 不能把整條回放連線收掉。
+        var segment = new QctekPlaybackSegment(0, Start, @"C:\rec\a.mp4", DurationSeconds: 60, FrameTimes: [0.0, 0.1]);
+        var context = new PlaybackContext
+        {
+            Segments = [segment],
+            SourceFactory = (_, _) => new FakeSource(AnnexB(frames: 2, keyframeInterval: 1)),
+        };
+        var logs = new ConcurrentQueue<string>();
+
+        await WithPlaybackSessionAsync(context, seekBaseUtc: null, async (wire, ct) =>
+        {
+            await wire.WriteAsync("WHAT\0"u8.ToArray(), ct);
+            await wire.WriteAsync("SEEKFILE nope\0"u8.ToArray(), ct);
+            await SendReadFileAsync(wire, ct);
+            var frame = await ReadFrameAsync(wire, ct);
+            Assert.NotEqual(0xFFFF, frame.Status);
+        }, log: logs.Enqueue);
+
+        Assert.Contains(logs, line => line.Contains("未知命令", StringComparison.Ordinal));
+        Assert.Contains(logs, line => line.Contains("讀不懂的 SEEKFILE", StringComparison.Ordinal));
+    }
 }

@@ -1599,4 +1599,74 @@ public class QctekLiveSessionTests
             }
         }
     }
+
+    // ── 通道邊界（§318）────────────────────────────────────────────────────
+
+    [Fact]
+    public void 即時影像通道收到非NetworkStream時回ArgumentException()
+    {
+        using var memory = new MemoryStream();
+        var connection = new NemoConnection(memory, [], "test", null);
+        var context = new LiveContext();
+
+        var ex = Assert.Throws<ArgumentException>(() => QctekLiveSession.RunSync(connection, context));
+        Assert.Contains("NetworkStream", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => QctekLiveSession.RunSync(null!, context));
+        Assert.Throws<ArgumentNullException>(() => QctekLiveSession.RunSync(connection, null!));
+    }
+
+    [Fact]
+    public async Task 收到非keepalive資料時重新同步而不是斷線()
+    {
+        // 真機把 ALARM_HELLO（警報心跳）發到與預覽共用的連線上：非 keepalive 位元組
+        // 要重新同步後繼續推流，斷線會讓 QCC 陷入「交棒→斷線→重連」。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var context = new LiveContext { Factory = (_, _) => new FakeLiveSource(AnnexBStream()) };
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        // 雜訊要 >= 一個 keepalive 長度（0x90）才會進入解析：真機的 ALARM_HELLO 也是
+        // 整段 NEMO 框送進來，不會只有幾個位元組。
+        var garbage = System.Text.Encoding.ASCII.GetBytes("ALARM_HELLO\0" + new string('X', 200));
+        await stream.WriteAsync(garbage, timeout.Token);
+        await WaitForLogAsync(logs, "非 keepalive 資料", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        var gotVideo = false;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!gotVideo && DateTime.UtcNow < deadline)
+        {
+            var packet = await ReadFramAsync(stream, timeout.Token);
+            gotVideo = packet.Status == 0 && packet.Type == 1 && packet.Channel == 0;
+        }
+
+        Assert.True(gotVideo, "重新同步後仍應正常輸出影像幀");
+    }
+
+    [Fact]
+    public async Task 對端關閉連線時通道記錄收尾()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var context = new LiveContext { Factory = (_, _) => new FakeLiveSource(AnnexBStream()) };
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+            var stream = client.GetStream();
+            await LoginAsync(stream, timeout.Token);
+            await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+            await WaitForLogAsync(logs, "keepalive 位圖有變", timeout.Token);
+        }
+
+        await WaitForLogAsync(logs, "對端關閉連線", timeout.Token);
+    }
 }

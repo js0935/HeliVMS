@@ -424,6 +424,22 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+
+                <Border Style="{StaticResource Set.Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="GeneralExportSectionTitle" Text="" Style="{StaticResource Set.CardTitle}"/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <CheckBox x:Name="ExportCommentHeaderCheck" AutomationProperties.AutomationId="ExportCommentHeaderCheck" Content="" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="ExportFilenameTimestampCheck" AutomationProperties.AutomationId="ExportFilenameTimestampCheck" Content="" VerticalAlignment="Center" Margin="18,0,0,0"/>
+                            <Button x:Name="ApplyExportPreferencesButton" AutomationProperties.AutomationId="ApplyExportPreferencesButton"
+                                    Content="" Click="OnApplyExportPreferencesClicked" Width="110" Padding="0,6" Margin="18,0,0,0"
+                                    Style="{StaticResource Set.PrimaryButton}"/>
+                            <TextBlock x:Name="ExportPreferencesStatusText" AutomationProperties.AutomationId="ExportPreferencesStatusText"
+                                       Text="" Style="{StaticResource Set.Hint}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="ExportPreferencesHintText" Text="" Style="{StaticResource Set.Hint}"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- Storage -->

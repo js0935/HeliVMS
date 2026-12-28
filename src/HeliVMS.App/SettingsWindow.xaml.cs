@@ -1357,6 +1357,12 @@ public partial class SettingsWindow : Window
         GeneralInfoSectionTitle.Text = Localizer.T("Settings.GeneralInfoSection");
         GeneralLocaleSectionTitle.Text = Localizer.T("Settings.GeneralLocaleSection");
         GeneralDecodeSectionTitle.Text = Localizer.T("Settings.GeneralDecodeSection");
+        GeneralExportSectionTitle.Text = Localizer.T("Settings.ExportPreferencesSection");
+        ExportCommentHeaderCheck.Content = Localizer.T("Settings.ExportCommentHeaderLabel");
+        ExportFilenameTimestampCheck.Content = Localizer.T("Settings.ExportFilenameTimestampLabel");
+        ApplyExportPreferencesButton.Content = Localizer.T("Settings.Apply");
+        ApplyExportPreferencesButton.ToolTip = Localizer.T("Settings.ApplyExportPreferencesTip");
+        ExportPreferencesHintText.Text = Localizer.T("Settings.ExportPreferencesHint");
         GeneralShareSectionTitle.Text = Localizer.T("Settings.GeneralShareSection");
         OskRowLabel.Text = Localizer.T("Settings.OskRowLabel");
         VersionLabel.Text = Localizer.T("Settings.VersionLabel");
@@ -2481,6 +2487,11 @@ public partial class SettingsWindow : Window
         PageUsers.Visibility = visible == Localizer.T("Settings.NavUsers") ? Visibility.Visible : Visibility.Collapsed;
         PageBackup.Visibility = visible == Localizer.T("Settings.NavBackup") ? Visibility.Visible : Visibility.Collapsed;
         PageSystem.Visibility = visible == Localizer.T("Settings.SystemTitle") ? Visibility.Visible : Visibility.Collapsed;
+
+        if (PageGeneral.Visibility == Visibility.Visible)
+        {
+            ReloadExportPreferences();
+        }
 
         // 裝置規模在切到該頁時重算：操作員剛在管理視窗加完攝影機、切回來看的就是現在的數字。
         if (PageDevices.Visibility == Visibility.Visible)
@@ -4768,6 +4779,26 @@ public partial class SettingsWindow : Window
     {
         _settings.Set(AccessCommandDispatchPolicy.SettingKey, AccessCommandDispatchCheck.IsChecked == true ? "1" : "0");
         AccessCommandDispatchStatusText.Text = Localizer.T("Settings.AccessCommandDispatchApplied");
+    }
+
+    /// <summary>
+    /// 匯出偏好（§318）：首行註解與檔名時間戳兩個開關，與 Web 設定中心共用
+    /// <c>export.comment_header</c>／<c>export.filename_timestamp</c> 設定鍵（<see cref="ExportPreferences"/>）。
+    /// </summary>
+    private void ReloadExportPreferences()
+    {
+        ExportCommentHeaderCheck.IsChecked = ExportPreferences.CommentHeaderEnabled(_settings);
+        ExportFilenameTimestampCheck.IsChecked = ExportPreferences.FilenameTimestampEnabled(_settings);
+        ExportPreferencesStatusText.Text = string.Empty;
+    }
+
+    private void OnApplyExportPreferencesClicked(object sender, RoutedEventArgs e)
+    {
+        ExportPreferences.Save(
+            _settings,
+            ExportCommentHeaderCheck.IsChecked == true,
+            ExportFilenameTimestampCheck.IsChecked == true);
+        ExportPreferencesStatusText.Text = Localizer.T("Settings.ExportPreferencesApplied");
     }
 
     private async void OnAccessCommandSendClicked(object sender, RoutedEventArgs e)
