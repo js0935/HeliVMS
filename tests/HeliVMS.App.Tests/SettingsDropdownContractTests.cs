@@ -24,6 +24,7 @@ public sealed class SettingsDropdownContractTests
         "AccessHeartbeatMissedBox", "AccessBatchExtendDaysBox", "AccessSegmentDaysBox", "AccessSwitchCardTimeBox",
         "AccessAutoClassStartBox", "AccessAutoClassEndBox",
         "AuthThresholdBox", "AuthMinutesBox", "BackupIntervalBox", "OffsiteIntervalBox", "WebPortBox", "QctekPortBox",
+        "AccessAutoBackupDailyBox", "AccessSegmentStartBox", "AccessSegmentEndBox", "IoAddIndexBox", "AccessAutoClassCodeBox",
     ];
 
     [Fact]
@@ -58,5 +59,41 @@ public sealed class SettingsDropdownContractTests
         Assert.Contains("var current = combo.Text;", code);
         Assert.DoesNotContain("RuleEventTypeBox.Clear();", code);
         Assert.Contains("RuleEventTypeBox.Text = string.Empty;", code);
+    }
+
+    [Fact]
+    public void 設定中心下拉選值存檔與重開後由同一Text值還原()
+    {
+        var code = SourceContract.Read(Code);
+        var pairs = new (string Load, string Save)[]
+        {
+            ("SharePortBox.Text = _settings.Get(ShareHost.PortKey)", "int.TryParse(SharePortBox.Text, out var port)"),
+            ("WebPortBox.Text = _settings.Get(WebHost.PortKey)", "int.TryParse(WebPortBox.Text, out var port)"),
+            ("QctekPortBox.Text = _settings.Get(QctekCompatHost.PortKey)", "int.TryParse(QctekPortBox.Text, out var port)"),
+            ("NotifySmtpPortBox.Text = cfg.SmtpPort.ToString(CultureInfo.InvariantCulture);", "int.TryParse(NotifySmtpPortBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port)"),
+            ("NotifyQuietStartBox.Text = cfg.QuietStart ?? string.Empty;", "_settings.Set(NotificationSettings.QuietStartKey, NotifyQuietStartBox.Text.Trim());"),
+            ("AuthThresholdBox.Text = auth.LockoutThreshold.ToString(CultureInfo.InvariantCulture);", "int.TryParse(AuthThresholdBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var threshold)"),
+            ("AuthMinutesBox.Text = auth.LockoutMinutes.ToString(CultureInfo.InvariantCulture);", "int.TryParse(AuthMinutesBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes)"),
+            ("BackupIntervalBox.Text = interval > 0 ? interval.ToString(CultureInfo.InvariantCulture) : \"24\";", "double.TryParse(BackupIntervalBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var interval)"),
+            ("OffsiteIntervalBox.Text = interval > 0 ? interval.ToString(CultureInfo.InvariantCulture) : DefaultOffsiteIntervalMinutes.ToString(CultureInfo.InvariantCulture);", "int.TryParse(OffsiteIntervalBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var interval)"),
+            ("AccessHeartbeatMissedBox.Text = AccessHeartbeatPolicy.ReadMissedThreshold(_store)", "int.TryParse(AccessHeartbeatMissedBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var missed)"),
+            ("AccessAutoBackupDailyBox.Text = auto.DailyTime;", "AccessAutoBackupDailyBox.Text.Trim()"),
+            ("AccessAutoClassCodeBox.Text = item.ClassCode;", "AccessAutoClassCodeBox.Text,"),
+            ("IoDebounceBox.Text = row.DebounceMs.ToString(CultureInfo.InvariantCulture);", "int.TryParse(IoDebounceBox.Text, out var debounce)"),
+            ("IoPortBox.Text = profile.DefaultPort.ToString(CultureInfo.InvariantCulture);", "int.TryParse(IoPortBox.Text, out var port)"),
+            ("IoRuleRetriggerBox.Text = rule.RetriggerSec.ToString(culture);", "int.TryParse(IoRuleRetriggerBox.Text.Trim(), out var retrigger)"),
+            ("SnapshotDaysTextBox.Text = SnapDaysFromStore().ToString(CultureInfo.InvariantCulture);", "int.TryParse(SnapshotDaysTextBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)"),
+            ("BandwidthBudgetTextBox.Text = (bps / 1_000_000d).ToString(\"0.#\", CultureInfo.InvariantCulture);", "double.TryParse(BandwidthBudgetTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var mbps)"),
+            ("SegmentSecondsTextBox.Text = RecordingSegmentPolicy.Read(_store)", "RecordingSegmentPolicy.TryParse(SegmentSecondsTextBox.Text, out var seconds)"),
+            ("ReserveTextBox.Text = reserveGb.ToString(\"0.#\", CultureInfo.InvariantCulture);", "double.TryParse(ReserveTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var gb)"),
+        };
+        foreach (var (load, save) in pairs)
+        {
+            Assert.Contains(load, code);
+            Assert.Contains(save, code);
+        }
+        Assert.Contains("private void ApplyMetadataRetentionDays(ComboBox box", code);
+        Assert.Contains("AlarmRetentionDaysTextBox.Text = MetadataRetentionDaysFromStore(AlarmRetentionDaysKey)", code);
+        Assert.Contains("ApplyMetadataRetentionDays(AlarmRetentionDaysTextBox, AlarmRetentionDaysKey", code);
     }
 }

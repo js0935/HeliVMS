@@ -690,6 +690,11 @@ public partial class SettingsWindow : Window
         FillAccessCombo(OffsiteIntervalBox, ["15", "30", "60", "240", "720", "1440", "2880", "10080"]);
         FillAccessCombo(WebPortBox, ["80", "443", "8080", "8443", "9000"]);
         FillAccessCombo(QctekPortBox, ["80", "443", "5170", "8000", "8080", "8443"]);
+        FillAccessCombo(AccessAutoBackupDailyBox, times);
+        FillAccessCombo(AccessSegmentStartBox, times);
+        FillAccessCombo(AccessSegmentEndBox, times);
+        FillAccessCombo(IoAddIndexBox, Enumerable.Range(0, 64).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessAutoClassCodeBox, Enumerable.Range(0, 100).Select(static n => n.ToString("00", CultureInfo.InvariantCulture)));
     }
 
     private static void FillAccessCombo(ComboBox combo, IEnumerable<string> items)
@@ -9998,7 +10003,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        IoAddIndexBox.Clear();
+        IoAddIndexBox.Text = string.Empty;
         IoAddNameBox.Clear();
         IoAddNcBox.IsChecked = false;
         IoAddCommentBox.Clear();
@@ -10876,7 +10881,7 @@ public partial class SettingsWindow : Window
     /// <summary>
     /// 套用中繼資料保管天數。0 合法（永久保留），故範圍是 0..36500，與 WebApi PUT /config 的驗證一致。
     /// </summary>
-    private void ApplyMetadataRetentionDays(TextBox box, string key, TextBlock status, string appliedKey)
+    private void ApplyMetadataRetentionDays(ComboBox box, string key, TextBlock status, string appliedKey)
     {
         if (!int.TryParse(box.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) ||
             days < 0 || days > MaxMetadataRetentionDays)

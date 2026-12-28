@@ -1709,7 +1709,7 @@
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" x:Name="IoAddIndexLabel" Text=""
                                            Style="{StaticResource Set.RowLabel}"/>
-                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="IoAddIndexBox"
+                                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="IoAddIndexBox" IsEditable="True"
                                          AutomationProperties.AutomationId="IoAddIndexBox"
                                          Width="90" HorizontalAlignment="Left" ToolTip="" Margin="0,0,0,12"/>
                                 <TextBlock Grid.Row="1" Grid.Column="2" x:Name="IoAddNameLabel" Text=""
@@ -2558,7 +2558,7 @@
                                 <TextBlock x:Name="AccessAutoBackupIntervalLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessAutoBackupIntervalBox" AutomationProperties.AutomationId="AccessAutoBackupIntervalBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupDailyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAutoBackupDailyBox" AutomationProperties.AutomationId="AccessAutoBackupDailyBox" Width="80" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessAutoBackupDailyBox" IsEditable="True" AutomationProperties.AutomationId="AccessAutoBackupDailyBox" Width="80" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupKeepLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessAutoBackupKeepBox" AutomationProperties.AutomationId="AccessAutoBackupKeepBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupNotifyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
@@ -3033,9 +3033,9 @@
                                 <TextBlock x:Name="AccessSegmentDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessSegmentDaysBox" IsEditable="True" AutomationProperties.AutomationId="AccessSegmentDaysBox" Width="56" Margin="6,0,10,0" Text="31"/>
                                 <TextBlock x:Name="AccessSegmentStartLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessSegmentStartBox" AutomationProperties.AutomationId="AccessSegmentStartBox" Width="70" Margin="6,0,10,0" Text="08:00"/>
+                                <ComboBox x:Name="AccessSegmentStartBox" IsEditable="True" AutomationProperties.AutomationId="AccessSegmentStartBox" Width="70" Margin="6,0,10,0" Text="08:00"/>
                                 <TextBlock x:Name="AccessSegmentEndLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessSegmentEndBox" AutomationProperties.AutomationId="AccessSegmentEndBox" Width="70" Margin="6,0,10,0" Text="18:00"/>
+                                <ComboBox x:Name="AccessSegmentEndBox" IsEditable="True" AutomationProperties.AutomationId="AccessSegmentEndBox" Width="70" Margin="6,0,10,0" Text="18:00"/>
                                 <Button x:Name="AccessAddSegmentButton" AutomationProperties.AutomationId="AccessAddSegmentButton"
                                         Content="" Click="OnAccessAddSegmentClicked" Width="130" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
@@ -3303,7 +3303,7 @@
                         </ListView>
                         <WrapPanel Margin="0,8,0,0">
                             <TextBlock x:Name="AccessAutoClassCodeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AccessAutoClassCodeBox" AutomationProperties.AutomationId="AccessAutoClassCodeBox" Width="70" Margin="6,0,8,0"/>
+                            <ComboBox x:Name="AccessAutoClassCodeBox" IsEditable="True" AutomationProperties.AutomationId="AccessAutoClassCodeBox" Width="70" Margin="6,0,8,0"/>
                             <TextBlock x:Name="AccessAutoClassStartLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                             <ComboBox x:Name="AccessAutoClassStartBox" IsEditable="True" AutomationProperties.AutomationId="AccessAutoClassStartBox" Width="60" Margin="6,0,8,0"/>
                             <TextBlock x:Name="AccessAutoClassEndLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>

@@ -69,4 +69,27 @@ describe('settings center all subpages: enumerable fields use dropdown suggestio
     expect(indexSource).not.toContain('<select id="set-lock-threshold"');
     expect(indexSource).not.toContain('<select id="alert-rule-event-type"');
   });
+
+  it('keeps selected settings values through PUT then reload (round-trip)', () => {
+    const pairs = [
+      ['set-lock-threshold', 'lockoutThreshold'],
+      ['set-lock-minutes', 'lockoutMinutes'],
+      ['set-retention-days', 'recordingRetentionDays'],
+      ['set-watermark-gb', 'recordingWatermarkGb'],
+      ['set-alarm-retention', 'alarmRetentionDays'],
+      ['set-audit-retention', 'auditRetentionDays'],
+      ['set-access-retention', 'accessRetentionDays'],
+      ['set-access-heartbeat-missed', 'accessHeartbeatMissed'],
+      ['set-access-card-expiry-days', 'accessCardExpiryDays'],
+      ['set-access-timesync-interval', 'accessTimeSyncIntervalHours'],
+      ['set-access-timesync-max-offset', 'accessTimeSyncMaxOffsetSeconds'],
+    ];
+    for (const [id, prop] of pairs) {
+      expect(appSource).toContain(`$('${id}').value = String(card.${prop});`);
+      expect(appSource).toContain(`${prop}: Number($('${id}').value),`);
+    }
+    expect(appSource).toContain("apiRaw('/api/config', {");
+    expect(appSource).toContain("method: 'PUT'");
+    expect(appSource).toContain('await loadSettings();');
+  });
 });
