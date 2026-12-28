@@ -182,6 +182,7 @@ function showTab(name) {
   if (name === 'access') {
     connectAccessEvents();
     populateAccessSelects();
+    populateAccessDatalists();
     fire(refreshAccessOverview());
     fire(refreshAccessInterlockStatus());
     fire(refreshAccessCards());
@@ -5758,6 +5759,72 @@ function populateAccessSelects() {
       select.value = fallback;
     }
   }
+}
+
+function fillAccessDatalist(id, values) {
+  let list = $(id);
+  if (!list) {
+    list = document.createElement('datalist');
+    list.id = id;
+    document.body.appendChild(list);
+  }
+  list.textContent = '';
+  for (const item of values) {
+    const opt = document.createElement('option');
+    if (typeof item === 'object') {
+      opt.value = String(item.value);
+      if (item.label) {
+        opt.label = String(item.label);
+      }
+    } else {
+      opt.value = String(item);
+    }
+    list.appendChild(opt);
+  }
+}
+
+let accessDatalistsReady = false;
+
+/** 門禁數字／密碼欄位的下拉建議（§290）：用 datalist，選單可挑也可自訂輸入。 */
+function populateAccessDatalists() {
+  if (accessDatalistsReady) {
+    return;
+  }
+  accessDatalistsReady = true;
+  const seconds = rangeValues(0, 99);
+  fillAccessDatalist('reader-open-sec-code-list', seconds);
+  fillAccessDatalist('reader-repeat-card-list', seconds);
+  fillAccessDatalist('reader-trial-error-list', seconds);
+  fillAccessDatalist('reader-anti-collision-list', rangeValues(0, 80));
+  fillAccessDatalist('reader-watch-seconds-list',
+    [0, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800, 3600, 7200, 9999]);
+  fillAccessDatalist('reader-card-digits-list', rangeValues(1, 16));
+  fillAccessDatalist('reader-channel-list', rangeValues(0, 255));
+  const timeouts = [0, 100, 200, 500, 1000, 2000, 3000, 5000, 10000, 15000, 30000, 60000];
+  fillAccessDatalist('reader-upload-timeout-list', timeouts);
+  fillAccessDatalist('reader-rev-timeout-list', timeouts);
+  const clearHours = [0, 1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168, 720, 999];
+  fillAccessDatalist('reader-auto-clear-hours-list', clearHours);
+  fillAccessDatalist('advanced-auto-clear-hours-list', clearHours);
+  fillAccessDatalist('door-pin-list', rangeValues(1, 9999).map((n) => ({ value: String(n).padStart(4, '0') })));
+  fillAccessDatalist('alarm-tz-no-list', rangeValues(0, 15));
+  fillAccessDatalist('alarm-tz-duration-list', [0, 1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 65535]);
+  fillAccessDatalist('person-door-mode-list', rangeValues(0, 99));
+  fillAccessDatalist('floor-relay-id-list', rangeValues(1, 96));
+  fillAccessDatalist('visitor-hours-list', [1, 2, 4, 8, 12, 24, 48, 72, 168, 720, 2160]);
+  fillAccessDatalist('visitor-warn-hours-list', rangeValues(1, 24));
+  fillAccessDatalist('visitor-retain-days-list', [7, 14, 30, 60, 90, 180, 365, 3650]);
+  fillAccessDatalist('access-cards-batch-days-list', [1, 7, 14, 30, 60, 90, 180, 365, 730, 3650]);
+  const limits = [10, 20, 50, 100, 200, 500];
+  fillAccessDatalist('access-inquiry-limit-list', limits);
+  fillAccessDatalist('access-events-limit-list', limits);
+  fillAccessDatalist('access-anomaly-days-list', [1, 3, 7, 14, 30, 31]);
+  const intervals = [1, 2, 4, 6, 8, 12, 24, 48, 72, 168];
+  fillAccessDatalist('access-anomaly-auto-interval-list', intervals);
+  fillAccessDatalist('access-auto-backup-interval-list', intervals);
+  fillAccessDatalist('access-anomaly-auto-threshold-list', [1, 2, 3, 5, 10, 20, 50, 100]);
+  fillAccessDatalist('access-auto-backup-keep-list', [1, 2, 3, 5, 10, 20, 50, 100]);
+  fillAccessDatalist('access-auto-backup-keepdays-list', [0, 7, 14, 30, 60, 90, 180, 365, 3650]);
 }
 
 function selectAccessDevice(id) {

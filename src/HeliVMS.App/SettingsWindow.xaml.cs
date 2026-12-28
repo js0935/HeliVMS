@@ -567,6 +567,54 @@ public partial class SettingsWindow : Window
         FillAccessCombo(AccessCommandAddressBox, [string.Empty, .. Enumerable.Range(0, 100).Select(static n => n.ToString("00", CultureInfo.InvariantCulture))]);
         FillAccessCombo(AccessCommandFirstBox, [string.Empty, .. Enumerable.Range(0, 256).Select(static n => n.ToString(CultureInfo.InvariantCulture))]);
         FillAccessCombo(AccessCommandSecondBox, [string.Empty, .. Enumerable.Range(0, 256).Select(static n => n.ToString(CultureInfo.InvariantCulture))]);
+        var seconds = Enumerable.Range(0, 100).Select(static n => n.ToString(CultureInfo.InvariantCulture)).ToArray();
+        FillAccessCombo(AccessReaderParamOpenSecCodeBox, seconds);
+        FillAccessCombo(AccessReaderParamRepeatCardTimeBox, seconds);
+        FillAccessCombo(AccessReaderParamTrialErrorBox, seconds);
+        FillAccessCombo(AccessReaderParamAntiCollisionBox, Enumerable.Range(0, 81).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        FillAccessCombo(
+            AccessReaderParamWatchSecondsBox,
+            ["0", "1", "2", "3", "5", "10", "15", "20", "30", "45", "60", "90", "120", "180", "300", "600", "900", "1200", "1800", "3600", "7200", "9999"]);
+        FillAccessCombo(AccessReaderParamCardDigitsBox, Enumerable.Range(1, 16).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessReaderParamChannelBox, Enumerable.Range(0, 256).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        var timeouts = new[] { "0", "100", "200", "500", "1000", "2000", "3000", "5000", "10000", "15000", "30000", "60000" };
+        FillAccessCombo(AccessReaderParamUploadTimeoutMsBox, timeouts);
+        FillAccessCombo(AccessReaderParamRevTimeoutMsBox, timeouts);
+        var clearHours = new[] { "0", "1", "2", "3", "4", "6", "8", "12", "24", "48", "72", "168", "720", "999" };
+        FillAccessCombo(AccessReaderParamAutoClearHoursBox, clearHours);
+        FillAccessCombo(AccessAdvancedAutoClearHoursBox, clearHours);
+        FillAccessCombo(AccessAlarmTzNoBox, Enumerable.Range(0, 16).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessAlarmTzDurationBox, ["0", "1", "5", "10", "30", "60", "120", "300", "600", "1800", "3600", "7200", "65535"]);
+        FillAccessCombo(AccessPersonDoorModeBox, Enumerable.Range(0, 100).Select(static n => n.ToString("00", CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessFloorRelayIdBox, Enumerable.Range(1, 96).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessVisitorHoursBox, ["1", "2", "4", "8", "12", "24", "48", "72", "168", "720", "2160"]);
+        FillAccessCombo(AccessVisitorWarnHoursBox, Enumerable.Range(1, 24).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessVisitorRetainDaysBox, ["7", "14", "30", "60", "90", "180", "365", "3650"]);
+        var limits = new[] { "10", "20", "50", "100", "200", "500" };
+        FillAccessCombo(AccessInquiryLimitBox, limits);
+        FillAccessCombo(AccessEventsLimitBox, limits);
+        FillAccessCombo(AccessAnomalyDaysBox, ["1", "3", "7", "14", "30", "31"]);
+        var intervals = new[] { "1", "2", "4", "6", "8", "12", "24", "48", "72", "168" };
+        FillAccessCombo(AccessAnomalyAutoIntervalBox, intervals);
+        FillAccessCombo(AccessAutoBackupIntervalBox, intervals);
+        FillAccessCombo(AccessAnomalyAutoThresholdBox, ["1", "2", "3", "5", "10", "20", "50", "100"]);
+        FillAccessCombo(AccessAutoBackupKeepBox, ["1", "2", "3", "5", "10", "20", "50", "100"]);
+        FillAccessCombo(AccessAutoBackupNotifyBox, ["1", "2", "3", "5", "10"]);
+        FillAccessCombo(AccessAutoBackupKeepDaysBox, ["0", "7", "14", "30", "60", "90", "180", "365", "3650"]);
+        var pins = Enumerable.Range(1, 9999).Select(static n => n.ToString("0000", CultureInfo.InvariantCulture)).ToArray();
+        foreach (var pinBox in new[]
+                 {
+                     AccessDoorPin1Box, AccessDoorPin2Box, AccessDoorPin3Box, AccessDoorPin4Box,
+                     AccessDoorPin5Box, AccessDoorPin6Box, AccessDoorPin7Box, AccessDoorPin8Box,
+                     AccessDuressCodeBox,
+                 })
+        {
+            pinBox.ItemsSource = pins;
+        }
+        SetAccessComboDefault(AccessInquiryLimitBox, "100");
+        SetAccessComboDefault(AccessEventsLimitBox, "100");
+        SetAccessComboDefault(AccessAnomalyDaysBox, "7");
+        SetAccessComboDefault(AccessVisitorHoursBox, "8");
         SetAccessComboDefault(AccessDevicePortBox, "4001");
         SetAccessComboDefault(AccessDeviceSerialPortBox, "COM1");
         SetAccessComboDefault(AccessDeviceStationBox, "00");
@@ -6486,7 +6534,7 @@ public partial class SettingsWindow : Window
                 ? Localizer.T("Settings.ReaderParamsOpenSecContinuous")
                 : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ReaderParamsOpenSecSeconds"), code / 2.0);
 
-    private static int IntText(TextBox box, int fallback)
+    private static int IntText(ComboBox box, int fallback)
         => int.TryParse(box.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : fallback;
 
     /// <summary>儲存讀卡機參數（§238）：驗證失敗時把訊息顯示在狀態列，不讓例外往上冒。</summary>
@@ -6598,7 +6646,7 @@ public partial class SettingsWindow : Window
 
     private void OnAccessDoorPinsDoorChanged(object sender, SelectionChangedEventArgs e) => LoadAccessDoorPins();
 
-    private TextBox[] DoorPinBoxes() =>
+    private ComboBox[] DoorPinBoxes() =>
     [
         AccessDoorPin1Box, AccessDoorPin2Box, AccessDoorPin3Box, AccessDoorPin4Box,
         AccessDoorPin5Box, AccessDoorPin6Box, AccessDoorPin7Box, AccessDoorPin8Box,

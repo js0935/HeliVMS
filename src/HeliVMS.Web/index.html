@@ -306,7 +306,7 @@
       </div>
       <div id="access-cards-batch" class="row-form">
         <label class="field"><span data-i18n="access.batchExtendDays">延長天數</span>
-          <input id="access-cards-batch-days" type="number" min="1" max="3650" step="1" value="30" aria-label="Extend days" data-i18n-attr="aria-label:access.batchExtendDays" />
+          <input id="access-cards-batch-days" list="access-cards-batch-days-list" type="number" min="1" max="3650" step="1" value="30" aria-label="Extend days" data-i18n-attr="aria-label:access.batchExtendDays" />
         </label>
         <button type="button" id="access-cards-batch-enable" data-i18n="access.batchEnable">批次啟用</button>
         <button type="button" id="access-cards-batch-disable" data-i18n="access.batchDisable">批次停用</button>
@@ -598,34 +598,34 @@
       <p class="muted" data-i18n="readerParams.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-reader-params-form" class="row-form">
         <label class="field"><span data-i18n="readerParams.openSecCode">開門秒數碼（0＝關閉、1–98＝半秒、99＝持續）</span>
-          <input id="reader-open-sec-code" type="number" min="0" max="99" step="1" aria-label="開門秒數碼（0＝關閉、1–98＝半秒、99＝持續）" data-i18n-attr="aria-label:readerParams.openSecCode" />
+          <input id="reader-open-sec-code" list="reader-open-sec-code-list" type="number" min="0" max="99" step="1" aria-label="開門秒數碼（0＝關閉、1–98＝半秒、99＝持續）" data-i18n-attr="aria-label:readerParams.openSecCode" />
         </label>
         <label class="field"><span data-i18n="readerParams.repeatCard">重複卡號比對秒數（0–99）</span>
-          <input id="reader-repeat-card" type="number" min="0" max="99" step="1" aria-label="重複卡號比對秒數（0–99）" data-i18n-attr="aria-label:readerParams.repeatCard" />
+          <input id="reader-repeat-card" list="reader-repeat-card-list" type="number" min="0" max="99" step="1" aria-label="重複卡號比對秒數（0–99）" data-i18n-attr="aria-label:readerParams.repeatCard" />
         </label>
         <label class="field"><span data-i18n="readerParams.trialError">嘗試錯誤次數（0–99）</span>
-          <input id="reader-trial-error" type="number" min="0" max="99" step="1" aria-label="嘗試錯誤次數（0–99）" data-i18n-attr="aria-label:readerParams.trialError" />
+          <input id="reader-trial-error" list="reader-trial-error-list" type="number" min="0" max="99" step="1" aria-label="嘗試錯誤次數（0–99）" data-i18n-attr="aria-label:readerParams.trialError" />
         </label>
         <label class="field"><span data-i18n="readerParams.antiCollision">防碰撞卡片數（≤80）</span>
-          <input id="reader-anti-collision" type="number" min="0" max="80" step="1" aria-label="防碰撞卡片數（≤80）" data-i18n-attr="aria-label:readerParams.antiCollision" />
+          <input id="reader-anti-collision" list="reader-anti-collision-list" type="number" min="0" max="80" step="1" aria-label="防碰撞卡片數（≤80）" data-i18n-attr="aria-label:readerParams.antiCollision" />
         </label>
         <label class="field"><span data-i18n="readerParams.watchSeconds">開門監視時間（秒）</span>
-          <input id="reader-watch-seconds" type="number" min="0" max="9999" step="1" aria-label="開門監視時間（秒）" data-i18n-attr="aria-label:readerParams.watchSeconds" />
+          <input id="reader-watch-seconds" list="reader-watch-seconds-list" type="number" min="0" max="9999" step="1" aria-label="開門監視時間（秒）" data-i18n-attr="aria-label:readerParams.watchSeconds" />
         </label>
         <label class="field"><span data-i18n="readerParams.cardDigits">卡號位碼（1–16）</span>
-          <input id="reader-card-digits" type="number" min="1" max="16" step="1" aria-label="卡號位碼（1–16）" data-i18n-attr="aria-label:readerParams.cardDigits" />
+          <input id="reader-card-digits" list="reader-card-digits-list" type="number" min="1" max="16" step="1" aria-label="卡號位碼（1–16）" data-i18n-attr="aria-label:readerParams.cardDigits" />
         </label>
         <label class="field"><span data-i18n="readerParams.channel">頻道（0–255）</span>
-          <input id="reader-channel" type="number" min="0" max="255" step="1" aria-label="頻道（0–255）" data-i18n-attr="aria-label:readerParams.channel" />
+          <input id="reader-channel" list="reader-channel-list" type="number" min="0" max="255" step="1" aria-label="頻道（0–255）" data-i18n-attr="aria-label:readerParams.channel" />
         </label>
         <label class="field"><span data-i18n="readerParams.uploadTimeout">傳輸時間（毫秒）</span>
-          <input id="reader-upload-timeout" type="number" min="0" max="60000" step="1" aria-label="傳輸時間（毫秒）" data-i18n-attr="aria-label:readerParams.uploadTimeout" />
+          <input id="reader-upload-timeout" list="reader-upload-timeout-list" type="number" min="0" max="60000" step="1" aria-label="傳輸時間（毫秒）" data-i18n-attr="aria-label:readerParams.uploadTimeout" />
         </label>
         <label class="field"><span data-i18n="readerParams.revTimeout">接收傳輸時間（毫秒）</span>
-          <input id="reader-rev-timeout" type="number" min="0" max="60000" step="1" aria-label="接收傳輸時間（毫秒）" data-i18n-attr="aria-label:readerParams.revTimeout" />
+          <input id="reader-rev-timeout" list="reader-rev-timeout-list" type="number" min="0" max="60000" step="1" aria-label="接收傳輸時間（毫秒）" data-i18n-attr="aria-label:readerParams.revTimeout" />
         </label>
         <label class="field"><span data-i18n="readerParams.autoClearHours">自動清除（小時）</span>
-          <input id="reader-auto-clear-hours" type="number" min="0" max="999" step="1" aria-label="自動清除（小時）" data-i18n-attr="aria-label:readerParams.autoClearHours" />
+          <input id="reader-auto-clear-hours" list="reader-auto-clear-hours-list" type="number" min="0" max="999" step="1" aria-label="自動清除（小時）" data-i18n-attr="aria-label:readerParams.autoClearHours" />
         </label>
         <label class="field"><span data-i18n="readerParams.cardFormat">卡號格式</span>
           <input id="reader-card-format" aria-label="卡號格式" data-i18n-attr="aria-label:readerParams.cardFormat" />
@@ -715,7 +715,7 @@
         </label>
         <label><input type="checkbox" id="advanced-anti-passback-clear" /> <span data-i18n="advanced.antiPassbackClear">反折返清除</span></label>
         <label class="field"><span data-i18n="advanced.autoClearHours">N 小時後自動清除（0＝停用）</span>
-          <input id="advanced-auto-clear-hours" type="number" min="0" max="999" step="1" aria-label="Auto clear hours" data-i18n-attr="aria-label:advanced.autoClearHours" />
+          <input id="advanced-auto-clear-hours" list="advanced-auto-clear-hours-list" type="number" min="0" max="999" step="1" aria-label="Auto clear hours" data-i18n-attr="aria-label:advanced.autoClearHours" />
         </label>
         <label><input type="checkbox" id="advanced-lcd-show-emp-id" /> <span data-i18n="advanced.lcdShowEmpId">LCD 顯示員工代號</span></label>
         <label><input type="checkbox" id="advanced-time-signal" /> <span data-i18n="advanced.timeSignal">啟動報時</span></label>
@@ -727,28 +727,28 @@
       <p class="muted" data-i18n="doorPins.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-door-pins-form" class="row-form">
         <label class="field"><span data-i18n="doorPins.pin1">門密碼 1（0001–9999）</span>
-          <input id="door-pin-1" inputmode="numeric" maxlength="4" aria-label="門密碼 1（0001–9999）" data-i18n-attr="aria-label:doorPins.pin1" />
+          <input id="door-pin-1" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 1（0001–9999）" data-i18n-attr="aria-label:doorPins.pin1" />
         </label>
         <label class="field"><span data-i18n="doorPins.pin2">門密碼 2（0001–9999）</span>
-          <input id="door-pin-2" inputmode="numeric" maxlength="4" aria-label="門密碼 2（0001–9999）" data-i18n-attr="aria-label:doorPins.pin2" />
+          <input id="door-pin-2" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 2（0001–9999）" data-i18n-attr="aria-label:doorPins.pin2" />
         </label>
         <label class="field"><span data-i18n="doorPins.pin3">門密碼 3（0001–9999）</span>
-          <input id="door-pin-3" inputmode="numeric" maxlength="4" aria-label="門密碼 3（0001–9999）" data-i18n-attr="aria-label:doorPins.pin3" />
+          <input id="door-pin-3" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 3（0001–9999）" data-i18n-attr="aria-label:doorPins.pin3" />
         </label>
         <label class="field"><span data-i18n="doorPins.pin4">門密碼 4（0001–9999）</span>
-          <input id="door-pin-4" inputmode="numeric" maxlength="4" aria-label="門密碼 4（0001–9999）" data-i18n-attr="aria-label:doorPins.pin4" />
+          <input id="door-pin-4" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 4（0001–9999）" data-i18n-attr="aria-label:doorPins.pin4" />
         </label>
         <label class="field"><span data-i18n="doorPins.pin5">門密碼 5（0001–9999）</span>
-          <input id="door-pin-5" inputmode="numeric" maxlength="4" aria-label="門密碼 5（0001–9999）" data-i18n-attr="aria-label:doorPins.pin5" />
+          <input id="door-pin-5" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 5（0001–9999）" data-i18n-attr="aria-label:doorPins.pin5" />
         </label>
         <label class="field"><span data-i18n="doorPins.pin6">門密碼 6（0001–9999）</span>
-          <input id="door-pin-6" inputmode="numeric" maxlength="4" aria-label="門密碼 6（0001–9999）" data-i18n-attr="aria-label:doorPins.pin6" />
+          <input id="door-pin-6" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 6（0001–9999）" data-i18n-attr="aria-label:doorPins.pin6" />
         </label>
         <label class="field"><span data-i18n="doorPins.pin7">門密碼 7（0001–9999）</span>
-          <input id="door-pin-7" inputmode="numeric" maxlength="4" aria-label="門密碼 7（0001–9999）" data-i18n-attr="aria-label:doorPins.pin7" />
+          <input id="door-pin-7" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 7（0001–9999）" data-i18n-attr="aria-label:doorPins.pin7" />
         </label>
         <label class="field"><span data-i18n="doorPins.pin8">門密碼 8（0001–9999）</span>
-          <input id="door-pin-8" inputmode="numeric" maxlength="4" aria-label="門密碼 8（0001–9999）" data-i18n-attr="aria-label:doorPins.pin8" />
+          <input id="door-pin-8" list="door-pin-list" inputmode="numeric" maxlength="4" aria-label="門密碼 8（0001–9999）" data-i18n-attr="aria-label:doorPins.pin8" />
         </label>
         <button type="submit" data-i18n="doorPins.save">儲存門密碼</button>
         <button type="button" id="door-pins-clear" data-i18n="doorPins.clear">全部清除</button>
@@ -917,7 +917,7 @@
       <p class="muted" data-i18n="alarmTz.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-alarm-tz-form" class="row-form">
         <label class="field"><span data-i18n="alarmTz.tzNo">時區代號（00–15）</span>
-          <input id="alarm-tz-no" type="number" min="0" max="15" step="1" aria-label="時區代號（00–15）" data-i18n-attr="aria-label:alarmTz.tzNo" />
+          <input id="alarm-tz-no" list="alarm-tz-no-list" type="number" min="0" max="15" step="1" aria-label="時區代號（00–15）" data-i18n-attr="aria-label:alarmTz.tzNo" />
         </label>
         <label class="field"><span data-i18n="alarmTz.data1">告警時段 1（tzData1）</span>
           <input id="alarm-tz-data1" aria-label="告警時段 1（tzData1）" data-i18n-attr="aria-label:alarmTz.data1" />
@@ -926,7 +926,7 @@
           <input id="alarm-tz-data2" aria-label="告警時段 2（tzdata2）" data-i18n-attr="aria-label:alarmTz.data2" />
         </label>
         <label class="field"><span data-i18n="alarmTz.duration">持續時間（秒）</span>
-          <input id="alarm-tz-duration" type="number" min="0" max="65535" step="1" aria-label="持續時間（秒）" data-i18n-attr="aria-label:alarmTz.duration" />
+          <input id="alarm-tz-duration" list="alarm-tz-duration-list" type="number" min="0" max="65535" step="1" aria-label="持續時間（秒）" data-i18n-attr="aria-label:alarmTz.duration" />
         </label>
         <button type="submit" data-i18n="alarmTz.add">新增告警時區</button>
         <span id="alarm-tz-msg" class="muted" aria-live="polite"></span>
@@ -940,7 +940,7 @@
       <form id="access-alarm-tz-edit-form" class="row-form">
         <span id="alarm-tz-current" class="muted"></span>
         <label class="field"><span data-i18n="alarmTz.tzNo">時區代號（00–15）</span>
-          <input id="alarm-tz-edit-no" type="number" min="0" max="15" step="1" aria-label="時區代號（00–15）" data-i18n-attr="aria-label:alarmTz.tzNo" />
+          <input id="alarm-tz-edit-no" list="alarm-tz-no-list" type="number" min="0" max="15" step="1" aria-label="時區代號（00–15）" data-i18n-attr="aria-label:alarmTz.tzNo" />
         </label>
         <label class="field"><span data-i18n="alarmTz.data1">告警時段 1（tzData1）</span>
           <input id="alarm-tz-edit-data1" aria-label="告警時段 1（tzData1）" data-i18n-attr="aria-label:alarmTz.data1" />
@@ -949,7 +949,7 @@
           <input id="alarm-tz-edit-data2" aria-label="告警時段 2（tzdata2）" data-i18n-attr="aria-label:alarmTz.data2" />
         </label>
         <label class="field"><span data-i18n="alarmTz.duration">持續時間（秒）</span>
-          <input id="alarm-tz-edit-duration" type="number" min="0" max="65535" step="1" aria-label="持續時間（秒）" data-i18n-attr="aria-label:alarmTz.duration" />
+          <input id="alarm-tz-edit-duration" list="alarm-tz-duration-list" type="number" min="0" max="65535" step="1" aria-label="持續時間（秒）" data-i18n-attr="aria-label:alarmTz.duration" />
         </label>
         <button type="submit" data-i18n="alarmTz.save">儲存告警時區</button>
         <span id="alarm-tz-edit-msg" class="muted" aria-live="polite"></span>
@@ -966,7 +966,7 @@
           <input id="person-door-door-no" aria-label="門區（DoorNo）" data-i18n-attr="aria-label:personDoor.doorNo" />
         </label>
         <label class="field"><span data-i18n="personDoor.mode">開門模式（Mode 00–99）</span>
-          <input id="person-door-mode" type="number" min="0" max="99" step="1" aria-label="開門模式（Mode 00–99）" data-i18n-attr="aria-label:personDoor.mode" />
+          <input id="person-door-mode" list="person-door-mode-list" type="number" min="0" max="99" step="1" aria-label="開門模式（Mode 00–99）" data-i18n-attr="aria-label:personDoor.mode" />
         </label>
         <button type="submit" data-i18n="personDoor.add">新增對應</button>
         <button type="button" id="person-door-clear" data-i18n="personDoor.clearAll">全部清除（DelPAM）</button>
@@ -987,7 +987,7 @@
           <input id="person-door-edit-door-no" aria-label="門區（DoorNo）" data-i18n-attr="aria-label:personDoor.doorNo" />
         </label>
         <label class="field"><span data-i18n="personDoor.mode">開門模式（Mode 00–99）</span>
-          <input id="person-door-edit-mode" type="number" min="0" max="99" step="1" aria-label="開門模式（Mode 00–99）" data-i18n-attr="aria-label:personDoor.mode" />
+          <input id="person-door-edit-mode" list="person-door-mode-list" type="number" min="0" max="99" step="1" aria-label="開門模式（Mode 00–99）" data-i18n-attr="aria-label:personDoor.mode" />
         </label>
         <button type="submit" data-i18n="personDoor.save">儲存對應</button>
         <span id="person-door-edit-msg" class="muted" aria-live="polite"></span>
@@ -1093,7 +1093,7 @@
       <h3 data-i18n="elevator.relayTitle">樓層名稱（Pongee RelayDefine 1–96）</h3>
       <form id="access-floor-relay-form" class="row-form">
         <label class="field"><span data-i18n="elevator.relayId">繼電器編號（1–96）</span>
-          <input id="floor-relay-id" type="number" min="1" max="96" step="1" aria-label="繼電器編號（1–96）" data-i18n-attr="aria-label:elevator.relayId" />
+          <input id="floor-relay-id" list="floor-relay-id-list" type="number" min="1" max="96" step="1" aria-label="繼電器編號（1–96）" data-i18n-attr="aria-label:elevator.relayId" />
         </label>
         <label class="field"><span data-i18n="elevator.relayName">樓層名稱</span>
           <input id="floor-relay-name" aria-label="樓層名稱" data-i18n-attr="aria-label:elevator.relayName" />
@@ -1147,7 +1147,7 @@
           <input id="access-duress-card" aria-label="卡號" data-i18n-attr="aria-label:duress.card" required />
         </label>
         <label class="field"><span data-i18n="duress.code">脅迫碼（4–8 位數字）</span>
-          <input id="access-duress-code" inputmode="numeric" aria-label="脅迫碼" data-i18n-attr="aria-label:duress.code" required />
+          <input id="access-duress-code" list="door-pin-list" inputmode="numeric" aria-label="脅迫碼" data-i18n-attr="aria-label:duress.code" required />
         </label>
         <button type="submit" data-i18n="duress.save">儲存脅迫碼</button>
         <span id="access-duress-msg" class="muted" aria-live="polite"></span>
@@ -1179,7 +1179,7 @@
           <input id="visitor-card" aria-label="臨時卡號" data-i18n-attr="aria-label:visitor.cardNo" />
         </label>
         <label class="field"><span data-i18n="visitor.hours">有效時數</span>
-          <input id="visitor-hours" type="number" min="1" max="2160" step="1" value="8" aria-label="有效時數" data-i18n-attr="aria-label:visitor.hours" />
+          <input id="visitor-hours" list="visitor-hours-list" type="number" min="1" max="2160" step="1" value="8" aria-label="有效時數" data-i18n-attr="aria-label:visitor.hours" />
         </label>
         <label class="field"><span data-i18n="visitor.doors">可通行門（可多選）</span>
           <select id="visitor-doors" multiple size="3" aria-label="可通行門" data-i18n-attr="aria-label:visitor.doors"></select>
@@ -1196,10 +1196,10 @@
       <form id="access-visitor-schedule-form" class="row-form">
         <label><input type="checkbox" id="visitor-auto-enabled" /> <span data-i18n="visitor.autoEnabled">每日自動巡檢（到期提醒＋失效）</span></label>
         <label class="field"><span data-i18n="visitor.warnHours">到期前提醒（小時）</span>
-          <input id="visitor-warn-hours" type="number" min="1" max="24" step="1" aria-label="Warn hours" data-i18n-attr="aria-label:visitor.warnHours" />
+          <input id="visitor-warn-hours" list="visitor-warn-hours-list" type="number" min="1" max="24" step="1" aria-label="Warn hours" data-i18n-attr="aria-label:visitor.warnHours" />
         </label>
         <label class="field"><span data-i18n="visitor.retainDays">過期記錄保留天數</span>
-          <input id="visitor-retain-days" type="number" min="1" max="3650" step="1" aria-label="Retain days" data-i18n-attr="aria-label:visitor.retainDays" />
+          <input id="visitor-retain-days" list="visitor-retain-days-list" type="number" min="1" max="3650" step="1" aria-label="Retain days" data-i18n-attr="aria-label:visitor.retainDays" />
         </label>
         <button type="submit" data-i18n="visitor.autoSave">儲存排程</button>
         <button type="button" id="visitor-auto-run" class="btn-quiet" data-i18n="visitor.autoRun">立即巡檢</button>
@@ -1463,7 +1463,7 @@
           </select>
         </label>
         <label class="field"><span data-i18n="inquiry.limit">上限</span>
-          <input id="access-inquiry-limit" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:inquiry.limit" />
+          <input id="access-inquiry-limit" list="access-inquiry-limit-list" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:inquiry.limit" />
         </label>
         <button type="submit" data-i18n="inquiry.query">查詢</button>
         <button type="button" id="access-inquiry-csv" class="btn-quiet" data-i18n="inquiry.exportCsv">匯出 CSV</button>
@@ -1502,7 +1502,7 @@
       <p class="muted" data-i18n="anomaly.hint">唯讀掃描最近 N 天的刷卡記錄：連續被拒、短時間多門放行、深夜刷卡、樓層權限不足；可匯出 CSV。</p>
       <form id="access-anomaly-form" class="row-form">
         <label class="field"><span data-i18n="anomaly.days">天數（1–31）</span>
-          <input id="access-anomaly-days" type="number" min="1" max="31" step="1" value="7" aria-label="Days" data-i18n-attr="aria-label:anomaly.days" />
+          <input id="access-anomaly-days" list="access-anomaly-days-list" type="number" min="1" max="31" step="1" value="7" aria-label="Days" data-i18n-attr="aria-label:anomaly.days" />
         </label>
         <button type="submit" data-i18n="anomaly.query">偵測</button>
         <button type="button" id="access-anomaly-csv" class="btn-quiet" data-i18n="anomaly.exportCsv">匯出 CSV</button>
@@ -1515,10 +1515,10 @@
       <form id="access-anomaly-schedule-form" class="row-form">
         <label><input type="checkbox" id="access-anomaly-auto-enabled" /> <span data-i18n="anomaly.autoEnabled">啟用自動偵測</span></label>
         <label class="field"><span data-i18n="anomaly.autoInterval">間隔（小時）</span>
-          <input id="access-anomaly-auto-interval" type="number" min="1" max="168" step="1" aria-label="Interval hours" data-i18n-attr="aria-label:anomaly.autoInterval" />
+          <input id="access-anomaly-auto-interval" list="access-anomaly-auto-interval-list" type="number" min="1" max="168" step="1" aria-label="Interval hours" data-i18n-attr="aria-label:anomaly.autoInterval" />
         </label>
         <label class="field"><span data-i18n="anomaly.autoThreshold">通知門檻（筆）</span>
-          <input id="access-anomaly-auto-threshold" type="number" min="1" max="100" step="1" aria-label="Notify threshold" data-i18n-attr="aria-label:anomaly.autoThreshold" />
+          <input id="access-anomaly-auto-threshold" list="access-anomaly-auto-threshold-list" type="number" min="1" max="100" step="1" aria-label="Notify threshold" data-i18n-attr="aria-label:anomaly.autoThreshold" />
         </label>
         <button type="submit" data-i18n="anomaly.autoSave">儲存排程</button>
         <button type="button" id="access-anomaly-auto-run" class="btn-quiet" data-i18n="anomaly.autoRun">立即偵測</button>
@@ -1552,16 +1552,16 @@
       <form id="access-auto-backup-form" class="row-form">
         <label><input type="checkbox" id="access-auto-backup-enabled" /> <span data-i18n="autoBackup.enabled">啟用自動備份</span></label>
         <label class="field"><span data-i18n="autoBackup.interval">間隔（小時）</span>
-          <input id="access-auto-backup-interval" type="number" min="1" max="168" step="1" aria-label="Auto backup interval hours" data-i18n-attr="aria-label:autoBackup.interval" />
+          <input id="access-auto-backup-interval" list="access-auto-backup-interval-list" type="number" min="1" max="168" step="1" aria-label="Auto backup interval hours" data-i18n-attr="aria-label:autoBackup.interval" />
         </label>
         <label class="field"><span data-i18n="autoBackup.dailyTime">每日時間（UTC，HH:mm，留空＝用間隔）</span>
           <input id="access-auto-backup-daily" type="text" placeholder="HH:mm" aria-label="Auto backup daily time" data-i18n-attr="aria-label:autoBackup.dailyTime" />
         </label>
         <label class="field"><span data-i18n="autoBackup.keep">保留份數</span>
-          <input id="access-auto-backup-keep" type="number" min="1" max="100" step="1" aria-label="Auto backup keep count" data-i18n-attr="aria-label:autoBackup.keep" />
+          <input id="access-auto-backup-keep" list="access-auto-backup-keep-list" type="number" min="1" max="100" step="1" aria-label="Auto backup keep count" data-i18n-attr="aria-label:autoBackup.keep" />
         </label>
         <label class="field"><span data-i18n="autoBackup.keepDays">保留天數（0＝不限）</span>
-          <input id="access-auto-backup-keepdays" type="number" min="0" max="3650" step="1" aria-label="Auto backup keep days" data-i18n-attr="aria-label:autoBackup.keepDays" />
+          <input id="access-auto-backup-keepdays" list="access-auto-backup-keepdays-list" type="number" min="0" max="3650" step="1" aria-label="Auto backup keep days" data-i18n-attr="aria-label:autoBackup.keepDays" />
         </label>
         <button type="submit" data-i18n="autoBackup.save">儲存排程</button>
         <button type="button" id="access-auto-backup-run" class="btn-quiet" data-i18n="autoBackup.runNow">立即備份</button>
@@ -1626,7 +1626,7 @@
           </select>
         </label>
         <label class="field"><span data-i18n="access.eventsLimit">筆數上限</span>
-          <input id="access-events-limit" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:access.eventsLimit" />
+          <input id="access-events-limit" list="access-events-limit-list" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:access.eventsLimit" />
         </label>
         <button type="submit" data-i18n="access.eventsLoad">查詢記錄</button>
         <button type="button" id="access-events-export" class="btn-quiet" data-i18n="access.eventsExport">匯出 CSV</button>

@@ -2433,7 +2433,7 @@
                             <WrapPanel>
                                 <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessAdvancedKeypadLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessAdvancedKeypadCombo" AutomationProperties.AutomationId="AccessAdvancedKeypadCombo" Width="130" SelectedIndex="0"><ComboBoxItem x:Name="AccessAdvancedKeypadOffItem" Content="" Tag="0"/><ComboBoxItem x:Name="AccessAdvancedKeypadOnItem" Content="" Tag="1"/></ComboBox></StackPanel>
                                 <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessAdvancedCustomMessageLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessAdvancedCustomMessageCombo" AutomationProperties.AutomationId="AccessAdvancedCustomMessageCombo" Width="130" SelectedIndex="0"><ComboBoxItem x:Name="AccessAdvancedMessageOriginalItem" Content="" Tag="0"/><ComboBoxItem x:Name="AccessAdvancedMessageCustomItem" Content="" Tag="1"/></ComboBox></StackPanel>
-                                <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessAdvancedAutoClearHoursLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessAdvancedAutoClearHoursBox" AutomationProperties.AutomationId="AccessAdvancedAutoClearHoursBox" Width="70"/></StackPanel>
+                                <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessAdvancedAutoClearHoursLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessAdvancedAutoClearHoursBox" AutomationProperties.AutomationId="AccessAdvancedAutoClearHoursBox" IsEditable="True" Width="70"/></StackPanel>
                                 <CheckBox x:Name="AccessAdvancedAntiPassbackClearCheck" AutomationProperties.AutomationId="AccessAdvancedAntiPassbackClearCheck" Content="" VerticalAlignment="Bottom" Margin="0,0,10,6"/>
                                 <CheckBox x:Name="AccessAdvancedLcdShowEmpIdCheck" AutomationProperties.AutomationId="AccessAdvancedLcdShowEmpIdCheck" Content="" VerticalAlignment="Bottom" Margin="0,0,10,6"/>
                                 <CheckBox x:Name="AccessAdvancedTimeSignalCheck" AutomationProperties.AutomationId="AccessAdvancedTimeSignalCheck" Content="" VerticalAlignment="Bottom" Margin="0,0,10,6"/>
@@ -2467,7 +2467,7 @@
                                 <TextBlock x:Name="AccessInquiryDirectionLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessInquiryDirectionCombo" AutomationProperties.AutomationId="AccessInquiryDirectionCombo" Width="80" Margin="6,0,8,0" SelectedIndex="0"><ComboBoxItem x:Name="AccessInquiryDirectionAllItem" Content="" Tag=""/><ComboBoxItem Content="" Tag="In"/><ComboBoxItem Content="" Tag="Out"/></ComboBox>
                                 <TextBlock x:Name="AccessInquiryLimitLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessInquiryLimitBox" AutomationProperties.AutomationId="AccessInquiryLimitBox" Width="50" Margin="6,0,8,0" Text="100"/>
+                                <ComboBox x:Name="AccessInquiryLimitBox" AutomationProperties.AutomationId="AccessInquiryLimitBox" IsEditable="True" Width="70" Margin="6,0,8,0"/>
                                 <Button x:Name="AccessInquiryQueryButton" AutomationProperties.AutomationId="AccessInquiryQueryButton" Content="" Click="OnAccessInquiryQueryClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessInquiryExportButton" AutomationProperties.AutomationId="AccessInquiryExportButton" Content="" Click="OnAccessInquiryExportClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
@@ -2556,15 +2556,15 @@
                             <WrapPanel Margin="0,0,0,6">
                                 <CheckBox x:Name="AccessAutoBackupEnabledCheck" AutomationProperties.AutomationId="AccessAutoBackupEnabledCheck" Content="" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupIntervalLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAutoBackupIntervalBox" AutomationProperties.AutomationId="AccessAutoBackupIntervalBox" Width="70" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessAutoBackupIntervalBox" AutomationProperties.AutomationId="AccessAutoBackupIntervalBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupDailyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessAutoBackupDailyBox" AutomationProperties.AutomationId="AccessAutoBackupDailyBox" Width="80" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupKeepLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAutoBackupKeepBox" AutomationProperties.AutomationId="AccessAutoBackupKeepBox" Width="70" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessAutoBackupKeepBox" AutomationProperties.AutomationId="AccessAutoBackupKeepBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupNotifyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAutoBackupNotifyBox" AutomationProperties.AutomationId="AccessAutoBackupNotifyBox" Width="60" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessAutoBackupNotifyBox" AutomationProperties.AutomationId="AccessAutoBackupNotifyBox" IsEditable="True" Width="60" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAutoBackupKeepDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAutoBackupKeepDaysBox" AutomationProperties.AutomationId="AccessAutoBackupKeepDaysBox" Width="60" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessAutoBackupKeepDaysBox" AutomationProperties.AutomationId="AccessAutoBackupKeepDaysBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessAutoBackupSaveButton" AutomationProperties.AutomationId="AccessAutoBackupSaveButton" Content="" Click="OnAccessAutoBackupSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessAutoBackupRunButton" AutomationProperties.AutomationId="AccessAutoBackupRunButton" Content="" Click="OnAccessAutoBackupRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
@@ -2762,7 +2762,7 @@
                                 <TextBlock x:Name="AccessPersonDoorDoorNoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessPersonDoorDoorNoBox" AutomationProperties.AutomationId="AccessPersonDoorDoorNoBox" Width="120" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessPersonDoorModeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessPersonDoorModeBox" AutomationProperties.AutomationId="AccessPersonDoorModeBox" Width="60" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessPersonDoorModeBox" AutomationProperties.AutomationId="AccessPersonDoorModeBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                             </WrapPanel>
                             <WrapPanel Margin="0,8,0,0">
                                 <Button x:Name="AccessPersonDoorSaveButton" AutomationProperties.AutomationId="AccessPersonDoorSaveButton" Content="" Click="OnAccessPersonDoorSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
@@ -2807,16 +2807,16 @@
                             <TextBlock x:Name="AccessAnomalyHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
                             <WrapPanel Margin="0,0,0,6">
                                 <TextBlock x:Name="AccessAnomalyDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAnomalyDaysBox" AutomationProperties.AutomationId="AccessAnomalyDaysBox" Width="60" Margin="6,0,10,0" Text="7"/>
+                                <ComboBox x:Name="AccessAnomalyDaysBox" AutomationProperties.AutomationId="AccessAnomalyDaysBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessAnomalyQueryButton" AutomationProperties.AutomationId="AccessAnomalyQueryButton" Content="" Click="OnAccessAnomalyQueryClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessAnomalyExportButton" AutomationProperties.AutomationId="AccessAnomalyExportButton" Content="" Click="OnAccessAnomalyExportClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
                             <WrapPanel Margin="0,0,0,6">
                                 <CheckBox x:Name="AccessAnomalyAutoCheck" AutomationProperties.AutomationId="AccessAnomalyAutoCheck" Content="" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock x:Name="AccessAnomalyAutoIntervalLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAnomalyAutoIntervalBox" AutomationProperties.AutomationId="AccessAnomalyAutoIntervalBox" Width="60" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessAnomalyAutoIntervalBox" AutomationProperties.AutomationId="AccessAnomalyAutoIntervalBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessAnomalyAutoThresholdLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessAnomalyAutoThresholdBox" AutomationProperties.AutomationId="AccessAnomalyAutoThresholdBox" Width="60" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessAnomalyAutoThresholdBox" AutomationProperties.AutomationId="AccessAnomalyAutoThresholdBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessAnomalyAutoSaveButton" AutomationProperties.AutomationId="AccessAnomalyAutoSaveButton" Content="" Click="OnAccessAnomalyAutoSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessAnomalyAutoRunButton" AutomationProperties.AutomationId="AccessAnomalyAutoRunButton" Content="" Click="OnAccessAnomalyAutoRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
@@ -2838,7 +2838,7 @@
                                 <TextBlock x:Name="AccessVisitorCardLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessVisitorCardBox" AutomationProperties.AutomationId="AccessVisitorCardBox" Width="100" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessVisitorHoursLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessVisitorHoursBox" AutomationProperties.AutomationId="AccessVisitorHoursBox" Width="50" Margin="6,0,10,0" Text="8"/>
+                                <ComboBox x:Name="AccessVisitorHoursBox" AutomationProperties.AutomationId="AccessVisitorHoursBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <CheckBox x:Name="AccessVisitorCreateCardCheck" AutomationProperties.AutomationId="AccessVisitorCreateCardCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <Button x:Name="AccessVisitorIssueButton" AutomationProperties.AutomationId="AccessVisitorIssueButton" Content="" Click="OnAccessVisitorIssueClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                             </WrapPanel>
@@ -2852,9 +2852,9 @@
                             <WrapPanel Margin="0,0,0,6">
                                 <CheckBox x:Name="AccessVisitorAutoCheck" AutomationProperties.AutomationId="AccessVisitorAutoCheck" Content="" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock x:Name="AccessVisitorWarnHoursLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessVisitorWarnHoursBox" AutomationProperties.AutomationId="AccessVisitorWarnHoursBox" Width="50" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessVisitorWarnHoursBox" AutomationProperties.AutomationId="AccessVisitorWarnHoursBox" IsEditable="True" Width="60" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessVisitorRetainDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessVisitorRetainDaysBox" AutomationProperties.AutomationId="AccessVisitorRetainDaysBox" Width="50" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessVisitorRetainDaysBox" AutomationProperties.AutomationId="AccessVisitorRetainDaysBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessVisitorAutoSaveButton" AutomationProperties.AutomationId="AccessVisitorAutoSaveButton" Content="" Click="OnAccessVisitorAutoSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessVisitorAutoRunButton" AutomationProperties.AutomationId="AccessVisitorAutoRunButton" Content="" Click="OnAccessVisitorAutoRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
@@ -2899,7 +2899,7 @@
                                 <TextBlock x:Name="AccessDuressCardLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessDuressCardCombo" AutomationProperties.AutomationId="AccessDuressCardCombo" Width="180" Margin="6,0,10,0"/>
                                 <TextBlock x:Name="AccessDuressCodeLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessDuressCodeBox" AutomationProperties.AutomationId="AccessDuressCodeBox" Width="100" Margin="6,0,10,0"/>
+                                <ComboBox x:Name="AccessDuressCodeBox" AutomationProperties.AutomationId="AccessDuressCodeBox" IsEditable="True" Width="100" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessDuressSaveButton" AutomationProperties.AutomationId="AccessDuressSaveButton" Content="" Click="OnAccessDuressSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessDuressClearButton" AutomationProperties.AutomationId="AccessDuressClearButton" Content="" Click="OnAccessDuressClearClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
@@ -3067,16 +3067,16 @@
                             <TextBlock x:Name="AccessReaderParamsStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                         </WrapPanel>
                         <WrapPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamOpenSecCodeLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamOpenSecCodeBox" AutomationProperties.AutomationId="AccessReaderParamOpenSecCodeBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamRepeatCardTimeLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamRepeatCardTimeBox" AutomationProperties.AutomationId="AccessReaderParamRepeatCardTimeBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamTrialErrorLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamTrialErrorBox" AutomationProperties.AutomationId="AccessReaderParamTrialErrorBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamAntiCollisionLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamAntiCollisionBox" AutomationProperties.AutomationId="AccessReaderParamAntiCollisionBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamWatchSecondsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamWatchSecondsBox" AutomationProperties.AutomationId="AccessReaderParamWatchSecondsBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamCardDigitsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamCardDigitsBox" AutomationProperties.AutomationId="AccessReaderParamCardDigitsBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamChannelLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamChannelBox" AutomationProperties.AutomationId="AccessReaderParamChannelBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamUploadTimeoutMsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamUploadTimeoutMsBox" AutomationProperties.AutomationId="AccessReaderParamUploadTimeoutMsBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamRevTimeoutMsLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamRevTimeoutMsBox" AutomationProperties.AutomationId="AccessReaderParamRevTimeoutMsBox" Width="70"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamAutoClearHoursLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamAutoClearHoursBox" AutomationProperties.AutomationId="AccessReaderParamAutoClearHoursBox" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamOpenSecCodeLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamOpenSecCodeBox" AutomationProperties.AutomationId="AccessReaderParamOpenSecCodeBox" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamRepeatCardTimeLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamRepeatCardTimeBox" AutomationProperties.AutomationId="AccessReaderParamRepeatCardTimeBox" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamTrialErrorLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamTrialErrorBox" AutomationProperties.AutomationId="AccessReaderParamTrialErrorBox" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamAntiCollisionLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamAntiCollisionBox" AutomationProperties.AutomationId="AccessReaderParamAntiCollisionBox" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamWatchSecondsLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamWatchSecondsBox" AutomationProperties.AutomationId="AccessReaderParamWatchSecondsBox" IsEditable="True" Width="80"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamCardDigitsLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamCardDigitsBox" AutomationProperties.AutomationId="AccessReaderParamCardDigitsBox" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamChannelLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamChannelBox" AutomationProperties.AutomationId="AccessReaderParamChannelBox" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamUploadTimeoutMsLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamUploadTimeoutMsBox" AutomationProperties.AutomationId="AccessReaderParamUploadTimeoutMsBox" IsEditable="True" Width="90"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamRevTimeoutMsLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamRevTimeoutMsBox" AutomationProperties.AutomationId="AccessReaderParamRevTimeoutMsBox" IsEditable="True" Width="90"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamAutoClearHoursLabel" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessReaderParamAutoClearHoursBox" AutomationProperties.AutomationId="AccessReaderParamAutoClearHoursBox" IsEditable="True" Width="80"/></StackPanel>
                             <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamCardFormatLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamCardFormatBox" AutomationProperties.AutomationId="AccessReaderParamCardFormatBox" Width="120"/></StackPanel>
                             <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamCardSwitchTimezoneLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamCardSwitchTimezoneBox" AutomationProperties.AutomationId="AccessReaderParamCardSwitchTimezoneBox" Width="120"/></StackPanel>
                             <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessReaderParamIpPhoneLabel" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessReaderParamIpPhoneBox" AutomationProperties.AutomationId="AccessReaderParamIpPhoneBox" Width="120"/></StackPanel>
@@ -3144,14 +3144,14 @@
                             <TextBlock x:Name="AccessDoorPinsStatus" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                         </WrapPanel>
                         <WrapPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin1Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin1Box" AutomationProperties.AutomationId="AccessDoorPin1Box" Width="70" MaxLength="4"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin2Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin2Box" AutomationProperties.AutomationId="AccessDoorPin2Box" Width="70" MaxLength="4"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin3Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin3Box" AutomationProperties.AutomationId="AccessDoorPin3Box" Width="70" MaxLength="4"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin4Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin4Box" AutomationProperties.AutomationId="AccessDoorPin4Box" Width="70" MaxLength="4"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin5Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin5Box" AutomationProperties.AutomationId="AccessDoorPin5Box" Width="70" MaxLength="4"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin6Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin6Box" AutomationProperties.AutomationId="AccessDoorPin6Box" Width="70" MaxLength="4"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin7Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin7Box" AutomationProperties.AutomationId="AccessDoorPin7Box" Width="70" MaxLength="4"/></StackPanel>
-                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin8Label" Text="" Style="{StaticResource Set.Label}"/><TextBox x:Name="AccessDoorPin8Box" AutomationProperties.AutomationId="AccessDoorPin8Box" Width="70" MaxLength="4"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin1Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin1Box" AutomationProperties.AutomationId="AccessDoorPin1Box" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin2Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin2Box" AutomationProperties.AutomationId="AccessDoorPin2Box" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin3Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin3Box" AutomationProperties.AutomationId="AccessDoorPin3Box" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin4Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin4Box" AutomationProperties.AutomationId="AccessDoorPin4Box" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin5Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin5Box" AutomationProperties.AutomationId="AccessDoorPin5Box" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin6Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin6Box" AutomationProperties.AutomationId="AccessDoorPin6Box" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin7Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin7Box" AutomationProperties.AutomationId="AccessDoorPin7Box" IsEditable="True" Width="70"/></StackPanel>
+                            <StackPanel Margin="0,0,8,6"><TextBlock x:Name="AccessDoorPin8Label" Text="" Style="{StaticResource Set.Label}"/><ComboBox x:Name="AccessDoorPin8Box" AutomationProperties.AutomationId="AccessDoorPin8Box" IsEditable="True" Width="70"/></StackPanel>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
@@ -3217,13 +3217,13 @@
                         </ListView>
                         <WrapPanel Margin="0,10,0,0">
                             <TextBlock x:Name="AccessAlarmTzNoLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AccessAlarmTzNoBox" AutomationProperties.AutomationId="AccessAlarmTzNoBox" Width="50" Margin="6,0,10,0"/>
+                            <ComboBox x:Name="AccessAlarmTzNoBox" AutomationProperties.AutomationId="AccessAlarmTzNoBox" IsEditable="True" Width="60" Margin="6,0,10,0"/>
                             <TextBlock x:Name="AccessAlarmTzData1Label" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                             <TextBox x:Name="AccessAlarmTzData1Box" AutomationProperties.AutomationId="AccessAlarmTzData1Box" Width="140" Margin="6,0,10,0"/>
                             <TextBlock x:Name="AccessAlarmTzData2Label" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                             <TextBox x:Name="AccessAlarmTzData2Box" AutomationProperties.AutomationId="AccessAlarmTzData2Box" Width="140" Margin="6,0,10,0"/>
                             <TextBlock x:Name="AccessAlarmTzDurationLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AccessAlarmTzDurationBox" AutomationProperties.AutomationId="AccessAlarmTzDurationBox" Width="70" Margin="6,0,10,0"/>
+                            <ComboBox x:Name="AccessAlarmTzDurationBox" AutomationProperties.AutomationId="AccessAlarmTzDurationBox" IsEditable="True" Width="90" Margin="6,0,10,0"/>
                         </WrapPanel>
                         <WrapPanel Margin="0,8,0,0">
                             <Button x:Name="AccessAlarmTzSaveButton" AutomationProperties.AutomationId="AccessAlarmTzSaveButton" Content="" Click="OnAccessAlarmTzSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
@@ -3266,7 +3266,7 @@
                         </WrapPanel>
                         <WrapPanel Margin="0,8,0,0">
                             <TextBlock x:Name="AccessFloorRelayIdLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                            <TextBox x:Name="AccessFloorRelayIdBox" AutomationProperties.AutomationId="AccessFloorRelayIdBox" Width="50" Margin="6,0,8,0"/>
+                            <ComboBox x:Name="AccessFloorRelayIdBox" AutomationProperties.AutomationId="AccessFloorRelayIdBox" IsEditable="True" Width="60" Margin="6,0,8,0"/>
                             <TextBlock x:Name="AccessFloorRelayNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                             <TextBox x:Name="AccessFloorRelayNameBox" AutomationProperties.AutomationId="AccessFloorRelayNameBox" Width="140" Margin="6,0,8,0"/>
                             <Button x:Name="AccessFloorRelaySaveButton" AutomationProperties.AutomationId="AccessFloorRelaySaveButton" Content="" Click="OnAccessFloorRelaySaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
@@ -3450,7 +3450,7 @@
                                 <TextBlock x:Name="AccessEventsGrantedLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessEventsGrantedCombo" AutomationProperties.AutomationId="AccessEventsGrantedCombo" Width="90" Margin="6,0,10,0" SelectedIndex="0"/>
                                 <TextBlock x:Name="AccessEventsLimitLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
-                                <TextBox x:Name="AccessEventsLimitBox" AutomationProperties.AutomationId="AccessEventsLimitBox" Width="56" Margin="6,0,10,0" Text="100"/>
+                                <ComboBox x:Name="AccessEventsLimitBox" AutomationProperties.AutomationId="AccessEventsLimitBox" IsEditable="True" Width="70" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessEventsQueryButton" AutomationProperties.AutomationId="AccessEventsQueryButton"
                                         Content="" Click="OnAccessQueryEventsClicked" Width="110" Padding="0,6"
                                         Style="{StaticResource Set.PrimaryButton}"/>
