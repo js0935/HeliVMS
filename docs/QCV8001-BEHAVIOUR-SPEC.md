@@ -9393,3 +9393,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 簽發稽核的 `doors=` 寫成 0 → Api `簽發帶可通行門會綁定門權限並寫稽核` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機 DB、API 與 UI。
+
+
+## 284. 訪客清單狀態顯示、事件中心「訪客」篩選與過期記錄保留清理（2026-12-28）
+
+### 284.1 做了什麼
+
+- **過期記錄保留天數（Storage／Alarms）**：
+  - `AccessVisitorScheduleSettings` 新增 `RetainDays`（尾端可選，預設 30）；設定鍵 `access.visitor.retain_days`（1–3650，壞值夾回邊界）；`AccessVisitorSchedulePolicy.IsValidRetainDays`。
+  - `AccessVisitorCardRepository.PurgeExpired(nowUtc, retainDays)`：刪除狀態為 expired／checked-out／revoked 且有效迄早於 `now - retainDays` 的訪客記錄，回傳刪除筆數（`retainDays < 1` 不做）。
+  - `AccessVisitorMonitor` 每日巡檢末尾跑清理，稽核明細加 `purged=`、結果加 `Purged`。
+- **API**：`GET`／`PUT /api/access/visitors/schedule` 加 `retainDays`（1–3650，不合法 400）；`POST /api/access/visitors/schedule/run` 回應加 `purged`。
+- **Web**：訪客清單狀態改顯示在地化文字（`visitor.status.issued`／`checked-in`／`checked-out`／`revoked`／`expired`，含「已到期」）；訪客排程表單加「過期記錄保留天數」`#visitor-retain-days`（載入／儲存帶 `retainDays`，巡檢訊息帶清理數）；事件頁類型下拉新增「訪客」（`value=visitor`，以 `access_visitor_` 前綴過濾 `eventType`）。
+- **桌面**：訪客列狀態改在地化（`Settings.VisitorStatus*` 五鍵）；訪客排程列加 `AccessVisitorRetainDaysBox`（驗證 1–3650、寫設定鍵）；`VisitorAutoRan` 訊息加清理數。
+- **i18n**：Web 雙語 7 鍵（`visitor.retainDays`、`visitor.status.*` 五鍵、`events.sourceVisitor`）＋更新 `visitor.autoRan`；桌面三語 6 鍵（`Settings.VisitorRetainDays`、`Settings.VisitorStatus*` 五鍵）＋更新 `Settings.VisitorAutoRan`。
+- **契約測試**：桌面訪客清單狀態與簽發流程（在地化狀態、`doorIds`、稽核、重載）與保留天數控制項契約測試。
+
+### 284.2 補的測試（.NET +7、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessVisitorScheduleStorageTests.cs`（+2 條） | 保留天數清理只刪過期且超過天數的記錄、保留天數設定預設三十並夾回邊界 | 清理條件與設定夾回邊界 |
+| `tests/HeliVMS.Alarms.Tests/AccessVisitorMonitorTests.cs`（+1 條） | 巡檢會清理超過保留天數的過期記錄並寫稽核 | 巡檢整合清理與稽核 `purged=` |
+| `tests/HeliVMS.Api.Tests/AccessVisitorScheduleApiTests.cs`（+2 條） | 排程可設保留天數且不合法值回 400、立即巡檢會清理超過保留天數的過期訪客記錄 | §284 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessVisitorUiContractTests.cs`（新 2 條） | 訪客清單狀態改顯示在地化文字且簽發流程不變、保留天數控制項與稽核清理數齊備且三語鍵完整 | 桌面清單顯示與簽發流程契約 |
+| `src/HeliVMS.Web/app.visitorui.test.js`（新 1 檔 2 條） | 訪客事件篩選與狀態在地化與保留天數欄位接線、雙語 7 鍵齊備 | Web HTML／app.js／i18n |
+
+### 284.3 驗證
+
+- `HeliVMS.Storage.Tests`：2,017 → **2,019**（+2）；`HeliVMS.Alarms.Tests`：636 → **637**（+1）；`HeliVMS.Api.Tests`：567 → **569**（+2）；`HeliVMS.App.Tests`：1,273 → **1,275**（+2）；其餘專案未動。.NET 總計 7,356 → **7,363**。vitest 63 檔 622 → **64 檔 624**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `PurgeExpired` 的 cutoff 方向反轉 → Storage `保留天數清理只刪過期且超過天數的記錄` 紅
+  2. 巡檢跳過清理 → Alarms `巡檢會清理超過保留天數的過期記錄並寫稽核` 紅
+  3. Web 訪客篩選前綴改回 `access_` → vitest `app.visitorui.test.js` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機 DB、排程器、API 與 UI。
