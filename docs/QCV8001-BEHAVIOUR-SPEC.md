@@ -9285,3 +9285,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. 脅迫碼設定稽核改記密碼本身 → Api `脅迫碼CRUD與驗證與稽核` 紅（洩漏密碼）
 - 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：脅迫碼下發與實機 PIN 欄位解析未做。
+
+
+## 281. 訪客／臨時卡管理（2026-12-28，schema v87）
+
+### 281.1 做了什麼
+
+- **Schema v87**：新表 `access_visitor_cards`（`visitor_name`、`company`、`host_name`、`id_number`、`escort`、`note`、`card_no`、`valid_from_utc`、`valid_to_utc`、`status` CHECK issued／checked-in／checked-out／revoked／expired、`checked_in_utc`、`checked_out_utc`、`created_utc`、`updated_utc`，status 索引）；納入 §267 備份白名單（28 表）；五處版號斷言改 87。
+- **Storage（`AccessVisitorCard.cs`）**：
+  - `AccessVisitorCardRules`：欄位驗證（訪客姓名必填 ≤100、其餘長度上限、備註 ≤500）、有效區間（迄 > 起、最長 90 天）、`TryNormalizeStatus`、`EffectiveStatus`（issued／checked-in 且已過有效迄 → expired）、`IsActive`。
+  - `AccessVisitorCardRepository`：`Issue`（簽發；`createCard` 時建立或更新 `access_cards` 並套有效期，卡號留空自動 `V<yyMMddHHmmss>`、撞號加序號）、`Update`、`CheckIn`／`CheckOut`（狀態機：issued→checked-in→checked-out）、`Revoke`（同步停用對應卡）、`Delete`、`ExpireDue`（issued／checked-in 且過期 → expired；`List`／`Get` 先跑）、`List`／`Get`。
+  - `AccessVisitorCardCsv`：12 欄 CSV（含狀態、簽到／簽離 UTC、備註，逗號／引號跳脫）。
+- **API**：`GET /api/access/visitors[?status=]`（不合法 status 400）、`GET /api/access/visitors/csv`（UTF-8 BOM attachment）、`POST /api/access/visitors`（201 回 `{ id, cardNo }`，稽核 `access.visitor.issue`）、`PATCH /api/access/visitors/{id}`（需 validFromUtc／validToUtc，404／400，稽核 `access.visitor.update`）、`POST .../check-in`／`check-out`／`revoke`（狀態不符 409、找不到 404、稽核 `access.visitor.checkin`／`checkout`／`revoke`）、`DELETE .../{id}`（404、稽核 `access.visitor.delete`）。
+- **Web**：門禁頁「訪客／臨時卡」表單（訪客姓名／公司／被訪人／證件號／陪同人／臨時卡號／有效時數／同時發臨時卡／簽發／匯出 CSV）與表格（簽到／簽離／撤銷／刪除按鈕依狀態啟用）。
+- **桌面**：設定中心門禁頁「訪客／臨時卡」卡片（`AccessVisitorNameBox`／`CompanyBox`／`HostBox`／`CardBox`／`HoursBox`／`CreateCardCheck`／`IssueButton`／`CheckInButton`／`CheckOutButton`／`RevokeButton`／`DeleteButton`／`ExportButton`／`List`／`Status`；匯出寫 `資料根/reports/access-visitors-<時間>.csv`）。
+- **i18n**：Web 雙語 25 鍵（`visitor.*`）；桌面三語 22 鍵（`Settings.Visitor*`）。
+
+### 281.2 補的測試（.NET +13、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessVisitorCardTests.cs`（新 6 條） | 簽發不建卡只寫訪客記錄、簽發同時建臨時卡會套有效期且卡號可自動產生、簽到簽離與撤銷狀態機、到期自動失效且失效後不能簽到、欄位驗證與更新、CSV 輸出含標題與狀態且跳脫逗號 | 簽發／建卡、狀態機、到期、驗證、CSV |
+| `tests/HeliVMS.Api.Tests/AccessVisitorApiTests.cs`（新 4 條） | 簽發可同時建立臨時卡並可查詢與匯出 CSV、簽到簽離撤銷與刪除流程並寫稽核、驗證與狀態錯誤回 400 與 404 與 409、更新訪客資料與查無資料回 404 | §281 API 契約與稽核 |
+| `tests/HeliVMS.App.Tests/AccessVisitorContractTests.cs`（新 3 條） | 訪客控制項與事件齊備、重新載入門禁頁會刷新訪客清單且匯出寫到報表資料夾、三語 22 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.visitor.test.js`（新 1 檔 2 條） | 訪客表單與 JS 接線、雙語 25 鍵齊備 | Web HTML／app.js／i18n |
+
+### 281.3 驗證
+
+- `HeliVMS.Storage.Tests`：2,004 → **2,010**（+6）；`HeliVMS.Api.Tests`：558 → **562**（+4）；`HeliVMS.App.Tests`：1,267 → **1,270**（+3）；其餘專案未動。.NET 總計 7,324 → **7,337**。vitest 60 檔 616 → **61 檔 618**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `AccessVisitorCardRules.EffectiveStatus` 的到期比較反向 → Storage `到期自動失效且失效後不能簽到` 等 4 條紅
+  2. `Revoke` 不停用對應卡 → Storage `簽到簽離與撤銷狀態機` 紅
+  3. API 訪客清單的 `status` 篩選驗證改壞 → Api `驗證與狀態錯誤回400與404與409` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機 DB、API 與 UI。
