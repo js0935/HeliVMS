@@ -28,6 +28,7 @@ public static class EventTypeText
         "access_clock_drift", "access_config_backup_failed", "access_floor_denied",
         "access_anomaly_detected", "access_coercion",
         "access_visitor_expiring", "access_visitor_expired", "access_visitor_checkin", "access_visitor_checkout",
+        "access_visitor_reservation_expired",
     ];
 
     public static string Label(string eventType) => eventType switch
@@ -64,6 +65,7 @@ public static class EventTypeText
         "access_visitor_expired" => Localizer.T("EventCenter.TypeAccessVisitorExpired"),
         "access_visitor_checkin" => Localizer.T("EventCenter.TypeAccessVisitorCheckIn"),
         "access_visitor_checkout" => Localizer.T("EventCenter.TypeAccessVisitorCheckOut"),
+        "access_visitor_reservation_expired" => Localizer.T("EventCenter.TypeAccessVisitorReservationExpired"),
         _ => eventType,
     };
 }

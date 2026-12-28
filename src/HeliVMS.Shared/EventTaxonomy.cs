@@ -68,6 +68,9 @@ public static class EventTaxonomy
     /// <summary>訪客簽離（§282）。</summary>
     public const string AccessVisitorCheckOut = "access_visitor_checkout";
 
+    /// <summary>訪客預約逾時未到自動取消（§287）。</summary>
+    public const string AccessVisitorReservationExpired = "access_visitor_reservation_expired";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 

@@ -8527,7 +8527,11 @@ async function runAccessVisitorSchedule() {
     expired: body?.expired ?? 0,
     events: body?.eventsWritten ?? 0,
     purged: body?.purged ?? 0,
+    overdue: body?.overdueReservationsCancelled ?? 0,
   });
+  if ((body?.overdueReservationsCancelled ?? 0) > 0) {
+    await loadAccessReservations();
+  }
 }
 
 function reservationStatusLabel(status) {

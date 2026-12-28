@@ -223,6 +223,90 @@ public sealed class AccessVisitorReservationRepository
         return true;
     }
 
+    /// <summary>已過預定迄但仍未轉簽發（狀態 reserved）的預約（§287 逾時自動取消前先取出來寫事件）。</summary>
+    public IReadOnlyList<AccessVisitorReservation> ListOverdueReservations(DateTime nowUtc)
+    {
+        var now = SqliteStore.Iso(nowUtc);
+        return _store.Query(
+            """
+            SELECT id, visitor_name, company, host_name, id_number, note,
+                   scheduled_from_utc, scheduled_to_utc, status, converted_visitor_id, created_utc, updated_utc
+            FROM access_visitor_reservations
+            WHERE status = 'reserved' AND scheduled_to_utc < $now
+            ORDER BY scheduled_to_utc, id;
+            """,
+            static r =>
+            {
+                var list = new List<AccessVisitorReservation>();
+                while (r.Read())
+                {
+                    list.Add(Read(r));
+                }
+
+                return list;
+            },
+            cmd => cmd.Parameters.AddWithValue("$now", now));
+    }
+
+    /// <summary>
+    /// 逾時自動取消（§287）：把狀態 reserved 且預定迄早於 <paramref name="nowUtc"/> 的預約標成 cancelled，
+    /// 回傳更新筆數。
+    /// </summary>
+    public int CancelOverdue(DateTime nowUtc)
+    {
+        var now = SqliteStore.Iso(nowUtc);
+        var before = _store.Query(
+            "SELECT COUNT(*) FROM access_visitor_reservations WHERE status = 'reserved' AND scheduled_to_utc < $now;",
+            static r => r.Read() ? r.GetInt64(0) : 0,
+            cmd => cmd.Parameters.AddWithValue("$now", now));
+        if (before == 0)
+        {
+            return 0;
+        }
+
+        _store.Execute(
+            """
+            UPDATE access_visitor_reservations
+            SET status = 'cancelled', updated_utc = $now
+            WHERE status = 'reserved' AND scheduled_to_utc < $now;
+            """,
+            cmd => cmd.Parameters.AddWithValue("$now", now));
+        return (int)before;
+    }
+
+    /// <summary>
+    /// 清理舊預約（§287）：狀態 converted／cancelled 且預定迄早於 <paramref name="nowUtc"/> 減
+    /// <paramref name="retainDays"/> 天者刪除，回傳刪除筆數（保留天數 &lt; 1 不做）。
+    /// </summary>
+    public int PurgeOld(DateTime nowUtc, int retainDays)
+    {
+        if (retainDays < AccessVisitorSchedulePolicy.MinRetainDays)
+        {
+            return 0;
+        }
+
+        var cutoff = SqliteStore.Iso(nowUtc.AddDays(-Math.Min(retainDays, AccessVisitorSchedulePolicy.MaxRetainDays)));
+        var before = _store.Query(
+            """
+            SELECT COUNT(*) FROM access_visitor_reservations
+            WHERE status IN ('converted','cancelled') AND scheduled_to_utc < $cutoff;
+            """,
+            static r => r.Read() ? r.GetInt64(0) : 0,
+            cmd => cmd.Parameters.AddWithValue("$cutoff", cutoff));
+        if (before == 0)
+        {
+            return 0;
+        }
+
+        _store.Execute(
+            """
+            DELETE FROM access_visitor_reservations
+            WHERE status IN ('converted','cancelled') AND scheduled_to_utc < $cutoff;
+            """,
+            cmd => cmd.Parameters.AddWithValue("$cutoff", cutoff));
+        return (int)before;
+    }
+
     /// <summary>刪除一筆預約；不存在回 <c>false</c>。</summary>
     public bool Delete(long id)
     {

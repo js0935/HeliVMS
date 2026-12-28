@@ -634,7 +634,13 @@ public static class ApiEndpoints
     public sealed record AccessVisitorScheduleStatusBody(bool Enabled, int WarnHours, int RetainDays = 30);
 
     /// <summary>立即執行訪客巡檢的回應（§282；§284 加 <c>Purged</c>）。</summary>
-    public sealed record AccessVisitorScheduleRunBody(bool Ran, int Expiring, int Expired, int EventsWritten, int Purged = 0);
+    public sealed record AccessVisitorScheduleRunBody(
+        bool Ran,
+        int Expiring,
+        int Expired,
+        int EventsWritten,
+        int Purged = 0,
+        int OverdueReservationsCancelled = 0);
 
     /// <summary>訪客／臨時卡簽發請求（§281）：<c>CreateCard</c>＝同時建立（或更新）同名臨時卡並套有效期。</summary>
     public sealed record AccessVisitorIssueRequest(
@@ -3891,7 +3897,8 @@ public sealed record RecordingCapacityDrive(
                 result.Expiring,
                 result.Expired,
                 result.EventsWritten,
-                result.Purged));
+                result.Purged,
+                result.OverdueReservationsCancelled));
         });
 
         api.MapPost("/access/visitors", static (AccessVisitorIssueRequest body, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>

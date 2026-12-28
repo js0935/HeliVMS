@@ -189,6 +189,15 @@ public static class EventDetailText
                 configBackup.Groups["e"].Value);
         }
 
+        // 訪客預約逾時（§287）：kind=reservation;id=N;name=…;scheduledTo=…
+        var reservation = Regex.Match(
+            detail,
+            @"^kind=reservation;id=(?<id>\d+);name=(?<n>.*?);scheduledTo=(?<t>.*)$");
+        if (reservation.Success)
+        {
+            return Build(lang, "EventCenter.DetailVisitorReservationExpired", reservation.Groups["n"].Value, reservation.Groups["t"].Value);
+        }
+
         // 訪客卡（§282）：kind=visitor;id=N;name=…;cardNo=…;state=expiring|expired|checkin|checkout
         var visitor = Regex.Match(
             detail,
