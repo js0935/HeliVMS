@@ -7846,10 +7846,19 @@ function exportFileName(base, params, stamp = '') {
   return `${parts.join('-')}.csv`;
 }
 
-/** CSV 首行條件註解（§309）：有深連結條件時加一行「# 條件：…」，沒有回空字串。 */
-function csvConditionsLine(params) {
+/** CSV 首行註解（§309／§310）：條件摘要、深連結 URL 與匯出時間，固定寫在檔頭。 */
+function csvConditionsLine(params, exportedAt) {
   const summary = deepLinkFileSummary(params);
-  return summary ? `# ${t('export.conditionsLine', { summary })}` : '';
+  const link = window.location.href;
+  const parts = [];
+  if (summary) {
+    parts.push(t('export.conditionsLine', { summary }));
+  }
+  parts.push(t('export.deepLinkLine', { url: link }));
+  if (exportedAt) {
+    parts.push(t('export.exportedAtLine', { time: exportedAt }));
+  }
+  return `# ${parts.join(' · ')}`;
 }
 
 /** 刷卡記錄 CSV（§163）：欄位順序與表格一致，原始回應輸出 hex。 */
@@ -7875,7 +7884,7 @@ function accessEventsCsv() {
       rawHex(e.raw),
     ].map(csvField).join(','));
   }
-  const conditions = csvConditionsLine(accessEventsFormParams());
+  const conditions = csvConditionsLine(accessEventsFormParams(), formatAuditTime(new Date().toISOString()));
   if (conditions) {
     lines.unshift(conditions);
   }
@@ -7917,7 +7926,7 @@ function eventsSearchCsv() {
       row.status ?? '',
     ].map(csvField).join(','));
   }
-  const conditions = csvConditionsLine(eventsFormParams());
+  const conditions = csvConditionsLine(eventsFormParams(), formatAuditTime(new Date().toISOString()));
   if (conditions) {
     lines.unshift(conditions);
   }
