@@ -10209,3 +10209,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `index.html` 的 `data-access-target="doors"` 改成 `doors-x`（導覽目標找不到對應區塊）。
 2. `app.js` 的 `block.hidden = block.dataset.accessPage !== target;` 改成 `block.hidden = true;`。
 3. `i18n.js` 的 `access.groupReadersRules` 鍵改名（少一個雙語鍵）。
+
+
+## 304. 門禁左側導覽 URL hash 深連結（2026-12-29）
+
+### 304.1 為什麼要做
+- §303 的門禁左側導覽原本只切換畫面，重新整理或從事件跳轉時會回到總覽，無法直接指定「卡機管理」、「刷卡記錄」等頁面。
+- 需把目前頁面 id 寫進 URL hash（例如 `#access/doors`），重新載入或 `hashchange` 時自動切到對應分頁與區塊。
+
+### 304.2 變更
+- `src/HeliVMS.Web/app.js`：
+  - 新增 `accessPageFromHash()`：解析 `#access/<page>`，只接受 `#panel-access [data-access-target]` 存在的頁面，不認識的 id 回 `null`。
+  - `showAccessPage(pageId, options)` 切換頁面後以 `window.history.replaceState(null, '', \`#access/${target}\`)` 更新 URL hash（可由 `updateHash:false` 略過）。
+  - 新增 `applyAccessHash()`：有合法 hash 時先 `showTab('access')`，再顯示指定頁面。
+  - `bindAccessNav()` 首次綁定時讀取 hash（沒有則總覽），並監聽 `hashchange` 重新套用深連結。
+  - `boot()` 在 `enterApp()` 後呼叫 `applyAccessHash()`，讓重新載入深連結立即生效。
+- `src/HeliVMS.Web/app.accessnav.test.js` 新增第 3 條契約測試：驗證 hash 格式、寫入 hash、`hashchange`、`applyAccessHash` 與 `boot` 呼叫。
+
+### 304.3 測試與覆蓋率
+- vitest：72 檔 644 → **72 檔 645**（+1 條），全綠。
+- .NET 總數維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 304.4 突變驗證（3 處，皆紅→還原→綠）
+1. `window.history.replaceState` 的 hash 固定成 `#access/overview`。
+2. `accessPageFromHash` 的 regex 改成只接受 `#access`。
+3. `applyAccessHash` 的 `showAccessPage(page, { updateHash: false })` 改成 `showAccessPage(page)`。
