@@ -10516,3 +10516,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `exportStampEnabled` 的 `!== '0'` 改成 `!== '1'`。
 2. `exportFileName` 的 `if (stamp && exportStampEnabled())` 改成 `if (stamp)`。
 3. `wire()` 的 `stampBox.checked = exportStampEnabled();` 改成 `stampBox.checked = false;`。
+
+
+## 315. 匯出開關套到剩餘匯出與範圍說明（2026-12-29）
+
+### 315.1 為什麼要做
+- §313／§314 已把兩個開關套到稽核、卡片、異常、報表、合併查詢、進出、維護、訪客 CSV 與刷卡記錄／事件中心，但每日報表檔名（伺服器提供）與設定備份 JSON 檔名仍不受時間戳開關控制。
+- 需要明確界定桌面端與後端設定：桌面端有自有 CSV 匯出視窗，後端沒有匯出偏好設定鍵。
+
+### 315.2 變更（只做 Web）
+- `app.js`：新增 `stampedFileName(name)`——時間戳開關開啟時在副檔名前插入 `YYYYMMDD-HHMMSS`，關閉時原樣回傳；套用於 `exportAccessReportDaily`（`file.fileName`）與 `exportAccessConfigBackup`（`access-config-backup.json`）。JSON 備份內容不套 CSV 首行註解（維持純 JSON Blob）。
+- 覆蓋範圍總表（Web）：稽核、卡片、異常偵測、報表、每日報表、合併查詢、進出報表（日明細／依卡彙總）、資料庫維護進出記錄、訪客、刷卡記錄、事件中心。
+- 桌面端：`AuditLogWindow`／`EventCenterWindow`／`ReportsWindow`／`SettingsWindow`／`AuditLogCsv` 的 CSV 匯出為桌面自有實作（`SaveFileDialog` 與自寫 CSV），不連 Web 的 localStorage 開關；本輪只做 Web，桌面維持原狀。
+- 後端設定：檢查後端設定鍵只有 `audit.retention.days`、`report.mail.*` 等，沒有匯出偏好鍵；兩個開關僅記在 localStorage（`helivms.export.comment`、`helivms.export.timestamp`），不新增後端鍵。
+
+### 315.3 測試
+- 新增 `src/HeliVMS.Web/app.exportstampall.test.js` 3 條：`stampedFileName` 副檔名插入時間戳、每日報表與設定備份套用開關且 JSON 內容不變、兩個開關只存 localStorage（setter 不呼叫 API）且設定中心區塊有對應核取方塊與狀態。
+- vitest：82 檔 680 → **83 檔 683**（+1 檔 +3），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 315.4 突變驗證（3 處，皆紅→還原→綠）
+1. `stampedFileName` 的 `const dot = name.lastIndexOf('.');` 改成 `const dot = -1;`。
+2. `exportAccessReportDaily` 的 `stampedFileName(file.fileName)` 改成 `file.fileName`。
+3. `exportAccessConfigBackup` 的 `stampedFileName('access-config-backup.json')` 改成 `'access-config-backup.json'`。
