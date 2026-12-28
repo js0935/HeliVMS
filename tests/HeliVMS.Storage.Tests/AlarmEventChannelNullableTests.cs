@@ -78,7 +78,7 @@ public sealed class AlarmEventChannelNullableTests : IDisposable
 
             Assert.Equal(0, ColumnNotNull(reopened, "alarm_events", "channel_id"));
             var version = reopened.Query("PRAGMA user_version;", static r => r.Read() ? r.GetInt32(0) : -1);
-            Assert.Equal(84, version);
+            Assert.Equal(85, version);
 
             var repo = new AlarmEventRepository(reopened);
             var row = Assert.Single(repo.ListByRange(null, T0.AddMinutes(-1), T0.AddMinutes(1)));
