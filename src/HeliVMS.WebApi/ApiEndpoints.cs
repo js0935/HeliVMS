@@ -612,13 +612,13 @@ public static class ApiEndpoints
     public sealed record AccessDuressCodeRequest(string? Code, bool Enabled = true);
 
     /// <summary>訪客到期巡檢排程設定請求（§282）：欄位省略＝不改。</summary>
-    public sealed record AccessVisitorScheduleRequest(bool? Enabled = null, int? WarnHours = null);
+    public sealed record AccessVisitorScheduleRequest(bool? Enabled = null, int? WarnHours = null, int? RetainDays = null);
 
-    /// <summary>訪客到期巡檢排程狀態（§282）。</summary>
-    public sealed record AccessVisitorScheduleStatusBody(bool Enabled, int WarnHours);
+    /// <summary>訪客到期巡檢排程狀態（§282；§284 加 <c>RetainDays</c> 保留天數）。</summary>
+    public sealed record AccessVisitorScheduleStatusBody(bool Enabled, int WarnHours, int RetainDays = 30);
 
-    /// <summary>立即執行訪客巡檢的回應（§282）。</summary>
-    public sealed record AccessVisitorScheduleRunBody(bool Ran, int Expiring, int Expired, int EventsWritten);
+    /// <summary>立即執行訪客巡檢的回應（§282；§284 加 <c>Purged</c>）。</summary>
+    public sealed record AccessVisitorScheduleRunBody(bool Ran, int Expiring, int Expired, int EventsWritten, int Purged = 0);
 
     /// <summary>訪客／臨時卡簽發請求（§281）：<c>CreateCard</c>＝同時建立（或更新）同名臨時卡並套有效期。</summary>
     public sealed record AccessVisitorIssueRequest(
@@ -3826,7 +3826,7 @@ public sealed record RecordingCapacityDrive(
         api.MapGet("/access/visitors/schedule", static (SettingsRepository settings) =>
         {
             var schedule = AccessVisitorSchedulePolicy.ReadSettings(settings);
-            return Results.Ok(new AccessVisitorScheduleStatusBody(schedule.Enabled, schedule.WarnHours));
+            return Results.Ok(new AccessVisitorScheduleStatusBody(schedule.Enabled, schedule.WarnHours, schedule.RetainDays));
         });
 
         api.MapPut("/access/visitors/schedule", static (AccessVisitorScheduleRequest body, SettingsRepository settings) =>
@@ -3839,9 +3839,22 @@ public sealed record RecordingCapacityDrive(
                 });
             }
 
+            if (body.RetainDays is int retain && !AccessVisitorSchedulePolicy.IsValidRetainDays(retain))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"過期記錄保留天數須為 {AccessVisitorSchedulePolicy.MinRetainDays}..{AccessVisitorSchedulePolicy.MaxRetainDays}",
+                });
+            }
+
             if (body.WarnHours is int warnHours)
             {
                 settings.Set(AccessVisitorSchedulePolicy.WarnHoursSettingKey, warnHours.ToString());
+            }
+
+            if (body.RetainDays is int retainDays)
+            {
+                settings.Set(AccessVisitorSchedulePolicy.RetainDaysSettingKey, retainDays.ToString());
             }
 
             if (body.Enabled is bool enabled)
@@ -3850,7 +3863,7 @@ public sealed record RecordingCapacityDrive(
             }
 
             var schedule = AccessVisitorSchedulePolicy.ReadSettings(settings);
-            return Results.Ok(new AccessVisitorScheduleStatusBody(schedule.Enabled, schedule.WarnHours));
+            return Results.Ok(new AccessVisitorScheduleStatusBody(schedule.Enabled, schedule.WarnHours, schedule.RetainDays));
         });
 
         api.MapPost("/access/visitors/schedule/run", static (SqliteStore store) =>
@@ -3861,7 +3874,8 @@ public sealed record RecordingCapacityDrive(
                 result.Ran,
                 result.Expiring,
                 result.Expired,
-                result.EventsWritten));
+                result.EventsWritten,
+                result.Purged));
         });
 
         api.MapPost("/access/visitors", static (AccessVisitorIssueRequest body, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>

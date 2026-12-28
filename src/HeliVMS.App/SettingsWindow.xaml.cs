@@ -893,6 +893,7 @@ public partial class SettingsWindow : Window
         AccessVisitorAutoSaveButton.Content = Localizer.T("Settings.VisitorAutoSave");
         AccessVisitorAutoRunButton.Content = Localizer.T("Settings.VisitorAutoRun");
         AccessVisitorDoorsLabel.Text = Localizer.T("Settings.VisitorDoors");
+        AccessVisitorRetainDaysLabel.Text = Localizer.T("Settings.VisitorRetainDays");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3972,6 +3973,20 @@ public partial class SettingsWindow : Window
         public override string ToString() => Display;
     }
 
+    private static string VisitorStatusLabel(string status)
+    {
+        var key = status switch
+        {
+            AccessVisitorCardRules.StatusIssued => "Settings.VisitorStatusIssued",
+            AccessVisitorCardRules.StatusCheckedIn => "Settings.VisitorStatusCheckedIn",
+            AccessVisitorCardRules.StatusCheckedOut => "Settings.VisitorStatusCheckedOut",
+            AccessVisitorCardRules.StatusRevoked => "Settings.VisitorStatusRevoked",
+            AccessVisitorCardRules.StatusExpired => "Settings.VisitorStatusExpired",
+            _ => null,
+        };
+        return key is null ? status : Localizer.T(key);
+    }
+
     private long? SelectedVisitorId()
         => (AccessVisitorList.SelectedItem as AccessVisitorRow)?.Id;
 
@@ -3996,7 +4011,7 @@ public partial class SettingsWindow : Window
                     v.VisitorName,
                     string.IsNullOrWhiteSpace(v.Company) ? "—" : v.Company,
                     string.IsNullOrWhiteSpace(v.CardNo) ? "—" : v.CardNo,
-                    v.Status,
+                    VisitorStatusLabel(v.Status),
                     SqliteStore.Iso(v.ValidToUtc))))
             .ToList();
         if (rows.Count == 0)
@@ -4013,12 +4028,15 @@ public partial class SettingsWindow : Window
         var schedule = AccessVisitorSchedulePolicy.ReadSettings(_settings);
         AccessVisitorAutoCheck.IsChecked = schedule.Enabled;
         AccessVisitorWarnHoursBox.Text = schedule.WarnHours.ToString(CultureInfo.InvariantCulture);
+        AccessVisitorRetainDaysBox.Text = schedule.RetainDays.ToString(CultureInfo.InvariantCulture);
     }
 
     private void OnAccessVisitorAutoSaveClicked(object sender, RoutedEventArgs e)
     {
         if (!int.TryParse(AccessVisitorWarnHoursBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
-            || !AccessVisitorSchedulePolicy.IsValidWarnHours(hours))
+            || !AccessVisitorSchedulePolicy.IsValidWarnHours(hours)
+            || !int.TryParse(AccessVisitorRetainDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var retainDays)
+            || !AccessVisitorSchedulePolicy.IsValidRetainDays(retainDays))
         {
             AccessVisitorStatus.Text = Localizer.T("Settings.VisitorAutoInvalid");
             return;
@@ -4026,6 +4044,7 @@ public partial class SettingsWindow : Window
 
         _settings.Set(AccessVisitorSchedulePolicy.EnabledSettingKey, AccessVisitorAutoCheck.IsChecked == true ? "1" : "0");
         _settings.Set(AccessVisitorSchedulePolicy.WarnHoursSettingKey, hours.ToString(CultureInfo.InvariantCulture));
+        _settings.Set(AccessVisitorSchedulePolicy.RetainDaysSettingKey, retainDays.ToString(CultureInfo.InvariantCulture));
         ReloadAccessVisitorSchedule();
         AccessVisitorStatus.Text = Localizer.T("Settings.VisitorAutoSaved");
     }
@@ -4043,7 +4062,8 @@ public partial class SettingsWindow : Window
                 Localizer.T("Settings.VisitorAutoRan"),
                 result.Expiring,
                 result.Expired,
-                result.EventsWritten);
+                result.EventsWritten,
+                result.Purged);
         }
         catch (Exception ex)
         {

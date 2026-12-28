@@ -2853,6 +2853,8 @@
                                 <CheckBox x:Name="AccessVisitorAutoCheck" AutomationProperties.AutomationId="AccessVisitorAutoCheck" Content="" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock x:Name="AccessVisitorWarnHoursLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <TextBox x:Name="AccessVisitorWarnHoursBox" AutomationProperties.AutomationId="AccessVisitorWarnHoursBox" Width="50" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessVisitorRetainDaysLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessVisitorRetainDaysBox" AutomationProperties.AutomationId="AccessVisitorRetainDaysBox" Width="50" Margin="6,0,10,0"/>
                                 <Button x:Name="AccessVisitorAutoSaveButton" AutomationProperties.AutomationId="AccessVisitorAutoSaveButton" Content="" Click="OnAccessVisitorAutoSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessVisitorAutoRunButton" AutomationProperties.AutomationId="AccessVisitorAutoRunButton" Content="" Click="OnAccessVisitorAutoRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>

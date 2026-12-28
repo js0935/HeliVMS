@@ -10,7 +10,8 @@ public sealed record AccessVisitorMonitorResult(
     bool Ran,
     int Expiring,
     int Expired,
-    int EventsWritten);
+    int EventsWritten,
+    int Purged = 0);
 
 /// <summary>
 /// 訪客／臨時卡到期巡檢監看（§282）：每日（UTC 日）一次——把即將到期的訪客卡（有效迄在
@@ -182,14 +183,16 @@ public sealed class AccessVisitorMonitor : IDisposable
             }
         }
 
+        // §284：清掉超過保留天數的過期／已簽離／已撤銷訪客記錄。
+        var purged = _visitors.PurgeExpired(now, settings.RetainDays);
         _audit.Record(
             "system",
             "access.visitor.sweep",
             AuditCategories.Access,
             "access_visitor_card",
             null,
-            $"expiring={expiring.Count};expired={due.Count};events={written};manual={(manual ? 1 : 0)}");
-        return new AccessVisitorMonitorResult(settings.Enabled, true, expiring.Count, due.Count, written);
+            $"expiring={expiring.Count};expired={due.Count};events={written};purged={purged};manual={(manual ? 1 : 0)}");
+        return new AccessVisitorMonitorResult(settings.Enabled, true, expiring.Count, due.Count, written, purged);
     }
 
     public void Dispose()

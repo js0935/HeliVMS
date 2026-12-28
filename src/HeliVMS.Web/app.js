@@ -1760,7 +1760,8 @@ async function searchEvents(raw) {
   const limit = 50;
   const sourceValue = $('event-type')?.value;
   const accessAlarmOnly = sourceValue === 'access-alarm';
-  const sourceFilter = accessAlarmOnly ? 0 : (FORENSIC_SOURCE_FILTERS[sourceValue] ?? 0);
+  const visitorOnly = sourceValue === 'visitor';
+  const sourceFilter = accessAlarmOnly || visitorOnly ? 0 : (FORENSIC_SOURCE_FILTERS[sourceValue] ?? 0);
   const params = new URLSearchParams({ q, from: range.from, to: range.to, limit: String(limit) });
   const page = await api(`/api/events/search?${params}`).catch(() => null);
   if (!page) {
@@ -1771,7 +1772,9 @@ async function searchEvents(raw) {
     .map((hit) => ({ hit, row: eventRow(hit) }))
     .filter(({ hit, row }) => (accessAlarmOnly
       ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_')
-      : !sourceFilter || (row.source & sourceFilter) !== 0));
+      : visitorOnly
+        ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_visitor_')
+        : !sourceFilter || (row.source & sourceFilter) !== 0));
   $('events').querySelector('tbody').innerHTML = rows
     .map(({ row }) => {
       const { id, at, time, source, text, status } = row;
@@ -8471,6 +8474,7 @@ async function loadAccessVisitorSchedule() {
   }
   $('visitor-auto-enabled').checked = !!s.enabled;
   $('visitor-warn-hours').value = String(s.warnHours);
+  $('visitor-retain-days').value = String(s.retainDays ?? 30);
   msg.textContent = s.enabled ? t('visitor.autoOn') : t('visitor.autoOff');
 }
 
@@ -8482,6 +8486,7 @@ async function saveAccessVisitorSchedule(event) {
     body: JSON.stringify({
       enabled: $('visitor-auto-enabled').checked,
       warnHours: Number($('visitor-warn-hours').value),
+      retainDays: Number($('visitor-retain-days').value),
     }),
   }).catch(() => null);
   if (!resp) {
@@ -8513,6 +8518,7 @@ async function runAccessVisitorSchedule() {
     expiring: body?.expiring ?? 0,
     expired: body?.expired ?? 0,
     events: body?.eventsWritten ?? 0,
+    purged: body?.purged ?? 0,
   });
 }
 
@@ -8535,6 +8541,12 @@ async function loadAccessVisitorDoors() {
   }
 }
 
+function visitorStatusLabel(status) {
+  const key = `visitor.status.${status}`;
+  const label = t(key);
+  return label === key ? status : label;
+}
+
 async function loadAccessVisitors() {
   const body = $('access-visitors')?.querySelector('tbody');
   if (!body) {
@@ -8555,7 +8567,7 @@ async function loadAccessVisitors() {
   }
   for (const v of rows) {
     const row = document.createElement('tr');
-    for (const value of [v.visitorName, v.company || '—', v.hostName || '—', v.cardNo || '—', v.validToUtc, v.status]) {
+    for (const value of [v.visitorName, v.company || '—', v.hostName || '—', v.cardNo || '—', v.validToUtc, visitorStatusLabel(v.status)]) {
       const cell = document.createElement('td');
       cell.textContent = String(value ?? '');
       row.appendChild(cell);

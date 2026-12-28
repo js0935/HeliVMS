@@ -113,8 +113,11 @@ public static class AccessVisitorCardRules
     }
 }
 
-/// <summary>訪客到期提醒與自動失效排程設定（§282）：啟用（預設關）與到期前提醒小時（1–24，預設 2）。</summary>
-public sealed record AccessVisitorScheduleSettings(bool Enabled, int WarnHours);
+/// <summary>
+/// 訪客到期提醒與自動失效排程設定（§282）：啟用（預設關）、到期前提醒小時（1–24，預設 2）與
+/// 過期記錄保留天數（§284，1–3650，預設 30）。
+/// </summary>
+public sealed record AccessVisitorScheduleSettings(bool Enabled, int WarnHours, int RetainDays = AccessVisitorSchedulePolicy.DefaultRetainDays);
 
 /// <summary>訪客到期排程的設定鍵與到期判斷（§282）。</summary>
 public static class AccessVisitorSchedulePolicy
@@ -125,11 +128,20 @@ public static class AccessVisitorSchedulePolicy
     /// <summary>到期前幾小時提醒（1–24，預設 2）。</summary>
     public const string WarnHoursSettingKey = "access.visitor.warn_hours";
 
+    /// <summary>過期訪客記錄保留天數（1–3650，預設 30；§284 清理用）。</summary>
+    public const string RetainDaysSettingKey = "access.visitor.retain_days";
+
     public const int DefaultWarnHours = 2;
     public const int MinWarnHours = 1;
     public const int MaxWarnHours = 24;
 
+    public const int DefaultRetainDays = 30;
+    public const int MinRetainDays = 1;
+    public const int MaxRetainDays = 3650;
+
     public static bool IsValidWarnHours(int value) => value >= MinWarnHours && value <= MaxWarnHours;
+
+    public static bool IsValidRetainDays(int value) => value >= MinRetainDays && value <= MaxRetainDays;
 
     /// <summary>讀設定；缺值或壞值用預設，超出範圍夾回邊界。</summary>
     public static AccessVisitorScheduleSettings ReadSettings(SettingsRepository settings)
@@ -139,7 +151,11 @@ public static class AccessVisitorSchedulePolicy
         var hours = int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             ? Math.Clamp(value, MinWarnHours, MaxWarnHours)
             : DefaultWarnHours;
-        return new(settings.GetOrDefault(EnabledSettingKey, "0") == "1", hours);
+        var retainRaw = settings.Get(RetainDaysSettingKey);
+        var retainDays = int.TryParse(retainRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var retain)
+            ? Math.Clamp(retain, MinRetainDays, MaxRetainDays)
+            : DefaultRetainDays;
+        return new(settings.GetOrDefault(EnabledSettingKey, "0") == "1", hours, retainDays);
     }
 }
 
@@ -282,6 +298,39 @@ public sealed class AccessVisitorCardRepository
                 cmd.Parameters.AddWithValue("$now", now);
                 cmd.Parameters.AddWithValue("$until", until);
             });
+    }
+
+    /// <summary>
+    /// 清理過期訪客記錄（§284）：狀態是 expired／checked-out／revoked 且有效迄早於
+    /// <paramref name="nowUtc"/> 減 <paramref name="retainDays"/> 天者刪除，回傳刪除筆數。
+    /// </summary>
+    public int PurgeExpired(DateTime nowUtc, int retainDays)
+    {
+        if (retainDays < AccessVisitorSchedulePolicy.MinRetainDays)
+        {
+            return 0;
+        }
+
+        var cutoff = SqliteStore.Iso(nowUtc.AddDays(-Math.Min(retainDays, AccessVisitorSchedulePolicy.MaxRetainDays)));
+        var before = _store.Query(
+            """
+            SELECT COUNT(*) FROM access_visitor_cards
+            WHERE status IN ('expired','checked-out','revoked') AND valid_to_utc < $cutoff;
+            """,
+            static r => r.Read() ? r.GetInt64(0) : 0,
+            cmd => cmd.Parameters.AddWithValue("$cutoff", cutoff));
+        if (before == 0)
+        {
+            return 0;
+        }
+
+        _store.Execute(
+            """
+            DELETE FROM access_visitor_cards
+            WHERE status IN ('expired','checked-out','revoked') AND valid_to_utc < $cutoff;
+            """,
+            cmd => cmd.Parameters.AddWithValue("$cutoff", cutoff));
+        return (int)before;
     }
 
     /// <summary>已過有效迄但狀態仍是 issued／checked-in 的訪客卡（§282 自動失效前先取出來寫事件）。</summary>
