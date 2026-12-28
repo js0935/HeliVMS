@@ -5,6 +5,11 @@
     <ProjectReference Include="..\HeliVMS.Shared\HeliVMS.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- §293：探測／取影的行程抽象（IMediaProcessFactory）供測試注入替身，不跑真 ffprobe／ffmpeg。 -->
+    <InternalsVisibleTo Include="HeliVMS.Media.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

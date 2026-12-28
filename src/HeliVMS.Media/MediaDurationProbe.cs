@@ -51,6 +51,14 @@ public static class MediaDurationProbe
         string filePath,
         string? ffprobePath = null,
         TimeSpan? timeout = null)
+        => ProbeSecondsCore(filePath, ffprobePath, timeout, DefaultMediaProcessFactory.Instance);
+
+    /// <summary>探測主體（§293 抽出可注入行程工廠，正式路徑傳 <see cref="DefaultMediaProcessFactory"/>）。</summary>
+    internal static double? ProbeSecondsCore(
+        string filePath,
+        string? ffprobePath,
+        TimeSpan? timeout,
+        IMediaProcessFactory processFactory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
@@ -72,11 +80,7 @@ public static class MediaDurationProbe
 
         try
         {
-            using var proc = Process.Start(psi);
-            if (proc is null)
-            {
-                return null;
-            }
+            using var proc = processFactory.Start(psi);
 
             var stdout = proc.StandardOutput.ReadToEndAsync();
             _ = proc.StandardError.ReadToEndAsync();
@@ -132,13 +136,13 @@ public static class MediaDurationProbe
         return seconds;
     }
 
-    private static void TryKill(Process proc)
+    private static void TryKill(IMediaProcess proc)
     {
         try
         {
             if (!proc.HasExited)
             {
-                proc.Kill(entireProcessTree: true);
+                proc.Kill();
             }
         }
         catch (Exception)

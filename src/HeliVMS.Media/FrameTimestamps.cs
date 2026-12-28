@@ -38,6 +38,14 @@ public static class FrameTimestamps
         string filePath,
         string? ffprobePath = null,
         TimeSpan? timeout = null)
+        => ReadCore(filePath, ffprobePath, timeout, DefaultMediaProcessFactory.Instance);
+
+    /// <summary>讀取主體（§293 抽出可注入行程工廠，正式路徑傳 <see cref="DefaultMediaProcessFactory"/>）。</summary>
+    internal static IReadOnlyList<double> ReadCore(
+        string filePath,
+        string? ffprobePath,
+        TimeSpan? timeout,
+        IMediaProcessFactory processFactory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
@@ -61,11 +69,7 @@ public static class FrameTimestamps
 
         try
         {
-            using var proc = Process.Start(psi);
-            if (proc is null)
-            {
-                return [];
-            }
+            using var proc = processFactory.Start(psi);
 
             var stdout = proc.StandardOutput.ReadToEndAsync();
             var stderr = proc.StandardError.ReadToEndAsync();
@@ -132,13 +136,13 @@ public static class FrameTimestamps
         return times;
     }
 
-    private static void TryKill(Process proc)
+    private static void TryKill(IMediaProcess proc)
     {
         try
         {
             if (!proc.HasExited)
             {
-                proc.Kill(entireProcessTree: true);
+                proc.Kill();
             }
         }
         catch (Exception)

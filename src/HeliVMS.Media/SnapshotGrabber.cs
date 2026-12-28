@@ -30,6 +30,16 @@ public static class SnapshotGrabber
         string? ffmpegPath = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
+        => GrabCore(inputUri, outputPath, ffmpegPath, timeout, cancellationToken, DefaultMediaProcessFactory.Instance);
+
+    /// <summary>取影主體（§293 抽出可注入行程工廠，正式路徑傳 <see cref="DefaultMediaProcessFactory"/>）。</summary>
+    internal static void GrabCore(
+        string inputUri,
+        string outputPath,
+        string? ffmpegPath,
+        TimeSpan? timeout,
+        CancellationToken cancellationToken,
+        IMediaProcessFactory processFactory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputUri);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
@@ -67,8 +77,7 @@ public static class SnapshotGrabber
         psi.ArgumentList.Add("2");
         psi.ArgumentList.Add(outputPath);
 
-        using var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException("無法啟動 ffmpeg");
+        using var proc = processFactory.Start(psi);
 
         var stdout = proc.StandardOutput.ReadToEndAsync();
         var stderr = proc.StandardError.ReadToEndAsync();
@@ -101,13 +110,13 @@ public static class SnapshotGrabber
         }
     }
 
-    private static void TryKill(Process proc)
+    private static void TryKill(IMediaProcess proc)
     {
         try
         {
             if (!proc.HasExited)
             {
-                proc.Kill(entireProcessTree: true);
+                proc.Kill();
             }
         }
         catch (Exception)
