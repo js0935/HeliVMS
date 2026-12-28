@@ -59,14 +59,16 @@ describe('access panel left navigation groups (§303)', () => {
   });
 
   it('persists access page in URL hash and applies deep links on reload or hash change', () => {
+    expect(appSource).toContain('function accessHashState()');
     expect(appSource).toContain('function accessPageFromHash()');
-    expect(appSource).toContain('/^#access\\/([a-z0-9-]+)$/');
-    expect(appSource).toContain("window.history.replaceState(null, '', `#access/${target}`)");
+    expect(appSource).toContain("window.history.replaceState(null, '', hash)");
+    expect(appSource).toContain("window.history.pushState(null, '', hash)");
     expect(appSource).toContain("window.addEventListener('hashchange'");
+    expect(appSource).toContain("window.addEventListener('popstate'");
     expect(appSource).toContain("showAccessPage(accessPageFromHash() ?? 'overview');");
     expect(appSource).toContain('function applyAccessHash()');
     expect(appSource).toContain("showTab('access');");
-    expect(appSource).toContain('showAccessPage(page, { updateHash: false });');
+    expect(appSource).toContain('showAccessPage(state.page, { updateHash: false });');
     expect(appSource).toContain('applyAccessHash();');
   });
 });

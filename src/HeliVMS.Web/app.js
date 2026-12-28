@@ -1730,7 +1730,30 @@ const FORENSIC_SOURCE_NAMES = { 1: () => t('replay.sourceAlarm'), 2: () => t('re
 const FORENSIC_SOURCE_FILTERS = { all: 0, alarm: 1, access: 2, pos: 4, edge: 8 };
 // 只有警報事件有對應的攝影機錄影；門禁／POS／邊緣 AI 命中沒有 channel，不能假造一個。
 const FORENSIC_SOURCE_ALARM = 1;
+const FORENSIC_SOURCE_DOOR = 2;
 const EVENT_REPLAY_WINDOW_MS = 30_000;
+
+/** 事件中心刷卡紀錄 → 門禁刷卡記錄深連結（帶事件時刻與卡號）。 */
+function jumpEventToAccess(button) {
+  const at = button.dataset.eventAt || '';
+  const card = button.dataset.eventCard || '';
+  const params = new URLSearchParams();
+  if (at) {
+    const d = new Date(at);
+    if (!Number.isNaN(d.getTime())) {
+      const start = new Date(d);
+      start.setSeconds(0, 0);
+      const end = new Date(start.getTime() + 60000);
+      params.set('from', start.toISOString());
+      params.set('to', end.toISOString());
+    }
+  }
+  if (card) {
+    params.set('card', card);
+  }
+  const query = params.toString();
+  window.location.hash = `#access/events${query ? `?${query}` : ''}`;
+}
 
 /** 把事件頁的可見時間範圍轉成後端要的 UTC；空值沿用原本「最近 24 小時」的行為。 */
 function eventQueryWindow() {
@@ -1783,15 +1806,19 @@ async function searchEvents(raw) {
           ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_visitor_')
           : !sourceFilter || (row.source & sourceFilter) !== 0));
   $('events').querySelector('tbody').innerHTML = rows
-    .map(({ row }) => {
+    .map(({ hit, row }) => {
       const { id, at, time, source, text, status } = row;
       // 只有警報事件能回到攝影機錄影；門禁／POS／AI 命中沒有 channel，
       // 硬帶一個號碼只會播到別台，所以那些列的按鈕直接隱藏。
       // 用 esc() 包住 hidden 的取值（只會是 '' 或 ' hidden'），讓每一個插值都在
       // innerHTML 安全守護的掃描範圍內，而不是把整顆按鈕藏到區塊外的變數裡。
       const canReplay = source === FORENSIC_SOURCE_ALARM && Boolean(at);
+      const canAccessEvents = source === FORENSIC_SOURCE_DOOR && Boolean(at);
+      const accessCard = source === FORENSIC_SOURCE_DOOR
+        ? (String(hit.text ?? hit.Text ?? '').trim().split(/\s+/)[0] || '')
+        : '';
       const displayText = eventSearchText(hit, text);
-      return `<tr><td>${esc(id ? '#' + id : '')}</td><td>${esc(time)}</td><td>${esc(FORENSIC_SOURCE_NAMES[source]?.() ?? '—')}</td><td>${esc(displayText)}</td><td>${esc(status || '—')}</td><td><button type="button" class="btn-quiet event-replay"${esc(canReplay ? '' : ' hidden')} data-event-id="${esc(id)}" data-event-at="${esc(at)}" title="${tx('event.toReplay')}">${tx('event.toReplay')}</button></td></tr>`;
+      return `<tr><td>${esc(id ? '#' + id : '')}</td><td>${esc(time)}</td><td>${esc(FORENSIC_SOURCE_NAMES[source]?.() ?? '—')}</td><td>${esc(displayText)}</td><td>${esc(status || '—')}</td><td><button type="button" class="btn-quiet event-replay"${esc(canReplay ? '' : ' hidden')} data-event-id="${esc(id)}" data-event-at="${esc(at)}" title="${tx('event.toReplay')}">${tx('event.toReplay')}</button> <button type="button" class="btn-quiet event-access"${esc(canAccessEvents ? '' : ' hidden')} data-event-at="${esc(at)}" data-event-card="${esc(accessCard)}" title="${tx('event.toAccessEvents')}">${tx('event.toAccessEvents')}</button></td></tr>`;
     })
     .join('');
   if (rows.length === 0) {
@@ -4339,6 +4366,11 @@ function wire() {
   });
   // 事件列是搜尋後才產生的：用事件委派，不必每次 innerHTML 重繪就重綁每一顆按鈕。
   $('events').querySelector('tbody').addEventListener('click', (ev) => {
+    const accessButton = ev.target.closest?.('.event-access');
+    if (accessButton) {
+      jumpEventToAccess(accessButton);
+      return;
+    }
     const button = ev.target.closest?.('.event-replay');
     if (button) fire(jumpEventToReplay(button).catch(console.error));
   });
@@ -6907,17 +6939,65 @@ function fillAccessInterlockSelects() {
 
 let accessNavBound = false;
 
-/** 從 URL hash 取出門禁頁面 id（#access/doors）；不認識的 id 回 null。 */
-function accessPageFromHash() {
-  const match = /^#access\/([a-z0-9-]+)$/.exec(window.location.hash || '');
+/** 解析門禁 URL hash（#access/doors 或 #access/events?from=...&card=...）。 */
+function accessHashState() {
+  const match = /^#access\/([a-z0-9-]+)(?:\?(.*))?$/.exec(window.location.hash || '');
   if (!match) {
     return null;
   }
   const target = match[1];
-  return document.querySelector(`#panel-access [data-access-target="${target}"]`) ? target : null;
+  if (!document.querySelector(`#panel-access [data-access-target="${target}"]`)) {
+    return null;
+  }
+  return { page: target, params: new URLSearchParams(match[2] || '') };
 }
 
-/** 門禁左側導覽（§303／§304）：切換分類頁面，只顯示目前選取的區塊，並寫入 URL hash。 */
+/** 從 URL hash 取出門禁頁面 id（#access/doors）；不認識的 id 回 null。 */
+function accessPageFromHash() {
+  return accessHashState()?.page ?? null;
+}
+
+/** 把 ISO 時刻轉成 datetime-local 欄位可接受的本地時間字串。 */
+function localDateTimeValue(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return '';
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 套用刷卡記錄深連結的篩選條件（from／to／card／doorId／granted／limit）。 */
+function applyAccessEventsDeepLink(params) {
+  const setValue = (id, value) => {
+    const el = $(id);
+    if (el && value !== null && value !== undefined) {
+      el.value = String(value);
+    }
+  };
+  const from = params.get('from');
+  if (from) setValue('access-events-from', localDateTimeValue(from));
+  const to = params.get('to');
+  if (to) setValue('access-events-to', localDateTimeValue(to));
+  const card = params.get('card');
+  if (card !== null) setValue('access-events-card', card);
+  const granted = params.get('granted');
+  if (granted !== null) setValue('access-events-granted', granted);
+  const limit = params.get('limit');
+  if (limit !== null) setValue('access-events-limit', limit);
+  const doorId = params.get('doorId');
+  if (doorId !== null && doorId !== '') {
+    const select = $('access-events-door');
+    if (select && [...select.options].some((option) => option.value === doorId)) {
+      select.value = doorId;
+    } else {
+      pendingAccessEventDoor = doorId;
+    }
+  }
+  fire(refreshAccessEvents());
+}
+
+/** 門禁左側導覽（§303／§304／§305）：切換分類頁面，只顯示目前選取的區塊，並寫入 URL hash。 */
 function showAccessPage(pageId, options = {}) {
   const panel = $('panel-access');
   if (!panel) {
@@ -6938,18 +7018,26 @@ function showAccessPage(pageId, options = {}) {
     }
   });
   if (options.updateHash !== false) {
-    window.history.replaceState(null, '', `#access/${target}`);
+    const hash = `#access/${target}`;
+    if (options.push) {
+      window.history.pushState(null, '', hash);
+    } else {
+      window.history.replaceState(null, '', hash);
+    }
   }
 }
 
-/** 套用 URL hash 的門禁深連結：切到門禁分頁並顯示指定頁面。 */
+/** 套用 URL hash 的門禁深連結：切到門禁分頁並顯示指定頁面與篩選條件。 */
 function applyAccessHash() {
-  const page = accessPageFromHash();
-  if (!page) {
+  const state = accessHashState();
+  if (!state) {
     return false;
   }
   showTab('access');
-  showAccessPage(page, { updateHash: false });
+  showAccessPage(state.page, { updateHash: false });
+  if (state.page === 'events') {
+    applyAccessEventsDeepLink(state.params);
+  }
   return true;
 }
 
@@ -6967,9 +7055,12 @@ function bindAccessNav() {
     if (!btn) {
       return;
     }
-    showAccessPage(btn.dataset.accessTarget);
+    showAccessPage(btn.dataset.accessTarget, { push: true });
   });
   window.addEventListener('hashchange', () => {
+    applyAccessHash();
+  });
+  window.addEventListener('popstate', () => {
     applyAccessHash();
   });
   showAccessPage(accessPageFromHash() ?? 'overview');
@@ -7234,6 +7325,8 @@ async function removeAccessInterlockDoor(groupId, doorId) {
   msg.textContent = t('access.interlockDoorRemoved');
 }
 
+let pendingAccessEventDoor = '';
+
 function fillAccessEventDoorSelect() {
   const select = $('access-events-door');
   if (!select) {
@@ -7245,6 +7338,14 @@ function fillAccessEventDoorSelect() {
     .join('');
   if (current !== '') {
     select.value = current;
+  }
+  if (pendingAccessEventDoor) {
+    const wanted = pendingAccessEventDoor;
+    pendingAccessEventDoor = '';
+    if ([...select.options].some((option) => option.value === wanted)) {
+      select.value = wanted;
+      fire(refreshAccessEvents());
+    }
   }
 }
 
