@@ -10602,3 +10602,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 317.5 環境備註
 - D 槽一度寫滿（vitest／dotnet 建置失敗），清空資源回收桶（`D:\$RECYCLE.BIN`）後可用空間回到 63 GB；覆蓋率輸出放在 C 槽暫存（`%TEMP%\opencode\cov317`），暫存腳本已刪除。
+
+
+## 318. 桌面設定中心匯出開關與 Qctek 通道測試（2026-12-29）
+
+### 318.1 為什麼要做
+- §316 把兩個匯出開關接進後端並套到桌面三個 CSV 匯出視窗，但桌面設定中心沒有地方看／改這兩個值（只有 Web 設定中心有）。
+- §317 覆蓋率顯示 `QctekLiveSession.cs`（482/693）與 `QctekPlaybackSession.cs`（404/430）是 Qctek 組件最低的兩支；其中多條不需要硬體的錯誤路徑（非 NetworkStream、非 keepalive 重新同步、未知命令、讀不懂的 SEEKFILE）沒有測試。
+
+### 318.2 變更
+- `src/HeliVMS.App/SettingsWindow.xaml`：一般頁新增「匯出設定」卡片（`GeneralExportSectionTitle`、`ExportCommentHeaderCheck`、`ExportFilenameTimestampCheck`、`ApplyExportPreferencesButton`、`ExportPreferencesStatusText`、`ExportPreferencesHintText`）。
+- `src/HeliVMS.App/SettingsWindow.xaml.cs`：`ApplyI18n` 套 6 個新字串；`ReloadExportPreferences()` 以 `ExportPreferences.CommentHeaderEnabled／FilenameTimestampEnabled` 回填兩個核取方塊；`OnApplyExportPreferencesClicked` 以 `ExportPreferences.Save(_settings, 兩個核取方塊)` 寫入；切到一般頁時呼叫 `ReloadExportPreferences()`。
+- `src/HeliVMS.Storage/I18n.cs`：三語系各加 6 個鍵（`Settings.ExportPreferencesSection`、`ExportCommentHeaderLabel`、`ExportFilenameTimestampLabel`、`ApplyExportPreferencesTip`、`ExportPreferencesHint`、`ExportPreferencesApplied`）。
+- `tests/HeliVMS.App.Tests/SettingsExportPreferencesContractTests.cs`（新）4 條：XAML 控制項與 Click 接線、`ReloadExportPreferences`／`OnApplyExportPreferencesClicked` 走 `ExportPreferences`、三語系字串與 `ApplyI18n`、鍵名與桌面匯出讀同一組設定。
+- `tests/HeliVMS.Qctek.Tests/QctekLiveSessionTests.cs`（+3）：非 NetworkStream 丟 `ArgumentException`（含 null 參數 `ArgumentNullException`）、收到 >=0x90 bytes 非 keepalive 資料時重新同步後仍正常推流、對端關閉連線時記錄「對端關閉連線」。
+- `tests/HeliVMS.Qctek.Tests/QctekPlaybackSessionTests.cs`（+2）：非 NetworkStream 丟 `ArgumentException`（含 null 參數）、未知命令與讀不懂的 SEEKFILE 只記日誌後忽略且通道仍可續用。
+
+### 318.3 測試與覆蓋率（11 專案實測）
+- 受影響專案：App 1,301 → **1,305**（+4）、Qctek 513 → **518**（+5）；Storage I18nTests 9 條全過。
+- 11 專案全量回歸全綠：Alarms 654、Api 595、App 1,305、Devices 499、Licensing 82、Media 218、Qctek 518、Recording 634、Rtc 173、Shared 794、Storage 2,032 → .NET 合計 **7,504**（乾淨 clone 7,499）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.3% 行（60,950/63,970）／86.3% 分支（19,990/23,158）**（§317 為 60,916/63,952、19,984/23,158）。
+- Qctek 組件：3,237/3,589（90.2%）／1,906/2,241（85.1%）（§317 為 89.8%／84.7%）；`QctekLiveSession.cs` 482/693 → **490/693**、`QctekPlaybackSession.cs` 404/430 → **409/430**。
+- Storage：32,247/33,062（97.5%）／7,026/8,099（86.8%）；`I18n.cs` 12,407/12,408。
+
+### 318.4 突變驗證（3 處，皆紅→還原→綠）
+1. `SettingsWindow.xaml.cs` 的 `ExportCommentHeaderCheck.IsChecked == true` 改成 `true` → 桌面契約測試紅。
+2. `QctekLiveSession.RunSync` 的 ArgumentException 訊息拿掉「NetworkStream」→ 新測試紅。
+3. `QctekPlaybackSession` 未知命令日誌「未知命令」改成「未知指令」→ 新測試紅。
