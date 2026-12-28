@@ -10045,3 +10045,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 突變 3 處（皆紅→還原→綠）：Web `alert-rule-channel` 移除 `list`；桌面 `RuleEventTypeBox` `IsEditable="True"`→`False`；桌面移除 `FillAccessCombo(NotifyQuietStartBox, times);`。
 - 合併覆蓋率不變（**95.2% 行／86.3% 分支**）：本輪僅改 App XAML／C# 與 Web JS，App 不計入合併、Web JS 不在 .NET 覆蓋口徑。
 - 硬體／現場項目仍跳過。
+
+
+## 298. 設定中心下拉 round-trip 回歸與剩餘自動欄位盤點（2026-12-29）
+
+### 298.1 為什麼要做
+- §297 把可枚舉欄位改成下拉後，需確認「選值→儲存→重載」仍保留同一值，避免下拉只改外觀、實際存讀走不同欄位或型別。
+- 另盤點設定中心剩餘自動數字／時間欄位：桌面尚有 5 個可枚舉輸入未改（自動備份每日時間、時段起訖、IO 新增索引、自動班別代號）。
+
+### 298.2 變更
+- Web：`app.settingsselects.test.js` 新增 round-trip 契約，對 `/api/config` 表單 11 個欄位逐一確認 `loadSettings()` 以 `String(card.<prop>)` 回填、`saveSettings()` 以 `Number($('id').value)` 送出，且成功 PUT 後 `await loadSettings()` 重載；datalist 保留自訂輸入。
+- 桌面：`SettingsWindow.xaml` 再將 `AccessAutoBackupDailyBox`、`AccessSegmentStartBox`、`AccessSegmentEndBox`、`IoAddIndexBox`、`AccessAutoClassCodeBox` 改為可編輯 `ComboBox`；`PopulateSettingsSuggestionCombos()` 補入時間清單、0–63、00–99 建議；`IoAddIndexBox.Clear()` 改 `.Text = string.Empty`。
+- 修正 §297 遺留的編譯問題：`ApplyMetadataRetentionDays` 參數由 `TextBox` 改 `ComboBox`（保留 `.Text` 讀取），`HeliVMS.App` Release 建置 0 警告 0 錯誤。
+- `SettingsDropdownContractTests` 新增 round-trip 契約：抽查 19 個持久化控制項的載入 `.Text = ...` 與存檔讀取 `.Text` 成對存在，並驗證中繼資料保留天數走 `ComboBox` 參數。
+
+### 298.3 測試（.NET +1、vitest +1）
+- `tests/HeliVMS.App.Tests/SettingsDropdownContractTests.cs`：2 → **3** 條；控制項清單 44 → **49**。
+- `src/HeliVMS.Web/app.settingsselects.test.js`：2 → **3** 條（69 檔不變）。
+- `HeliVMS.App.Tests`：1,288 → **1,289**，全綠。
+- vitest：**69 檔 637**（+1 條），全綠。
+- .NET 總數：7,474 → **7,475**（乾淨 clone 7,470）。
+- `HeliVMS.App` Release 建置：0 警告 0 錯誤。
+
+### 298.4 驗證
+- 突變 3 處（皆紅→還原→綠）：
+  1. Web `saveSettings` 移除 `await loadSettings();`
+  2. 桌面 `SharePortBox.Text = _settings.Get(ShareHost.PortKey) ...` 改 `SharePortBox.Text = string.Empty;`
+  3. 桌面 `AccessAutoBackupDailyBox` `IsEditable="True"`→`False`
+- 合併覆蓋率維持 **95.2% 行／86.3% 分支**（本輪僅 App XAML／C# 與 Web JS，App 不計入合併、Web JS 不在 .NET 覆蓋口徑）。
+- 硬體／現場項目仍跳過。
