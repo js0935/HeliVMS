@@ -7846,7 +7846,7 @@ function exportFileName(base, params, stamp = '') {
   return `${parts.join('-')}.csv`;
 }
 
-/** CSV 首行註解（§309／§310）：條件摘要、深連結 URL 與匯出時間，固定寫在檔頭。 */
+/** CSV 首行註解（§309／§310／§311）：整行套 csvField() 做 RFC 4180 跳脫（逗號／引號／換行），無條件時仍輸出連結與匯出時間。 */
 function csvConditionsLine(params, exportedAt) {
   const summary = deepLinkFileSummary(params);
   const link = window.location.href;
@@ -7858,7 +7858,7 @@ function csvConditionsLine(params, exportedAt) {
   if (exportedAt) {
     parts.push(t('export.exportedAtLine', { time: exportedAt }));
   }
-  return `# ${parts.join(' · ')}`;
+  return csvField(`# ${parts.join(' · ')}`);
 }
 
 /** 刷卡記錄 CSV（§163）：欄位順序與表格一致，原始回應輸出 hex。 */

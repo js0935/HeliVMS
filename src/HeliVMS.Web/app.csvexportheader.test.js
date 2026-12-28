@@ -13,7 +13,7 @@ describe('CSV header comment with deep-link URL and export time (§310)', () => 
     expect(appSource).toContain('const link = window.location.href;');
     expect(appSource).toMatch(/if \(summary\) \{\s*parts\.push\(t\('export\.conditionsLine', \{ summary \}\)\);/);
     expect(appSource).toContain("parts.push(t('export.deepLinkLine', { url: link }));");
-    expect(appSource).toContain("return `# ${parts.join(' · ')}`;");
+    expect(appSource).toContain("return csvField(`# ${parts.join(' · ')}`);");
     expect(i18nSource.split("'export.deepLinkLine':").length - 1).toBe(2);
   });
 
