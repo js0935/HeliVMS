@@ -10020,3 +10020,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - .NET 測試總數 7,452 → **7,472**（乾淨 clone 7,467）；vitest 68 檔 634 不變。
 - 突變驗證 3 處（皆改壞→過濾測試紅→還原→綠）：`ApiEndpoints.cs` `cardId <= 0`→`< 0`、`OnvifDeviceService.cs` `node is not null`→`node is null`、`ApiEndpoints.cs` 開門原因空白判斷 `Length: 0`→`> 0`。
 - 硬體／現場項目（實機封包、序列埠實機、`Win32SerialPort`、WMI 成功路徑、控制器放行位解析）仍跳過。
+
+
+## 297. 設定中心全面下拉化（2026-12-29）
+
+### 297.1 為什麼要做
+- 設定中心（Web 全部子分頁與桌面 `SettingsWindow`）仍有大量可枚舉欄位是自由輸入：數字範圍、事件類型、通道／裝置、時間、埠號、保留天數等，操作員得自己記格式與合法值。
+- 本輪把可枚舉者改為下拉建議，但保留自訂輸入：Web 用 `list`＋`datalist`（既有 `select` 不動），桌面用 `ComboBox IsEditable="True"`，且 `x:Name`／`.Text` 取值方式維持相容。
+
+### 297.2 變更
+- Web `src/HeliVMS.Web/index.html`：設定中心 34 個可枚舉欄位加上 `list` 與對應 `<datalist>`（一般設定數字、稽核分類／筆數、警報規則事件類型／頻道／分鐘／門檻、通知筆數、分享次數、法務保留頻道、巡邏頻道與時間、POS 裝置／筆數、偵測頻道／信心度／筆數、錄影排程頻道／時間、遮蔽頻道／筆數）。
+- Web `src/HeliVMS.Web/app.js`：新增 `populateSettingsDatalists()`，填入所有設定 datalist；`refreshLocalChannels()` 同步填 `settings-channel-list`；`loadSettings()` 填 `settings-device-list` 並呼叫 `populateSettingsDatalists()`。
+- 桌面 `src/HeliVMS.App/SettingsWindow.xaml`：44 個可枚舉 TextBox 改為 `<ComboBox IsEditable="True">`（一般設定、通知埠／安靜時段、規則事件類型／分鐘／門檻、IO 參數、門禁心跳／批次／時段、認證門檻／分鐘、備份間隔、Web／QCTek 埠號等）。
+- 桌面 `SettingsWindow.xaml.cs`：新增 `PopulateSettingsSuggestionCombos()` 填入建議清單，`FillAccessCombo` 保留既有 `Text`；`RuleEventTypeBox`／`RuleFrameMinutesBox`／`RuleMinEventsBox` 的 `.Clear()` 改 `.Text = string.Empty` 以相容 ComboBox。
+
+### 297.3 契約測試（.NET +2、vitest +1 檔 +2）
+- `tests/HeliVMS.App.Tests/SettingsDropdownContractTests.cs`：2 條，驗證 44 個控制項皆為 `ComboBox IsEditable="True"`、不再有對應 TextBox、`PopulateSettingsSuggestionCombos()` 有填入清單且相容 `.Text`。
+- `src/HeliVMS.Web/app.settingsselects.test.js`：2 條，驗證 34 個設定欄位都有 `list` 與 `<datalist>`、`populateSettingsDatalists()`／通道／裝置清單有填入，且沒有把可自訂欄位鎖成 `<select>`。
+
+### 297.4 驗證
+- `HeliVMS.App.Tests`：1,286 → **1,288**（+2），全綠。
+- vitest：68 檔 634 → **69 檔 636**（+1 檔 +2），全綠。
+- .NET 總數：7,472 → **7,474**（乾淨 clone 7,469）。
+- 突變 3 處（皆紅→還原→綠）：Web `alert-rule-channel` 移除 `list`；桌面 `RuleEventTypeBox` `IsEditable="True"`→`False`；桌面移除 `FillAccessCombo(NotifyQuietStartBox, times);`。
+- 合併覆蓋率不變（**95.2% 行／86.3% 分支**）：本輪僅改 App XAML／C# 與 Web JS，App 不計入合併、Web JS 不在 .NET 覆蓋口徑。
+- 硬體／現場項目仍跳過。
