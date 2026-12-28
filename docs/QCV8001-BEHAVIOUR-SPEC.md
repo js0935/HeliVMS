@@ -10486,3 +10486,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `withCsvComment` 的 `if (!exportCommentEnabled())` 改成 `if (true)`。
 2. `renderExportCommentState` 的 `$('settings-export-comment-state')` 改成不存在的 id。
 3. `wire()` 同步清單裡的 `'settings-export-comment'` 改成 `'settings-export-comment-x'`。
+
+
+
+## 314. 匯出檔名時間戳開關（2026-12-29）
+
+### 314.1 為什麼要做
+- §309 起匯出檔名固定帶時間戳，但 §314 前無法關閉；下游若已用條件摘要區分檔案，時間戳反而是雜訊。
+- 首行註解已有 localStorage 開關，時間戳應沿用同一套機制並在設定中心即時顯示狀態。
+
+### 314.2 變更
+- `app.js`：
+  - `EXPORT_STAMP_KEY = 'helivms.export.timestamp'`；`exportStampEnabled()`（非 `'0'` 即開啟，儲存不可用時預設開啟）；`setExportStamp(enabled)` 寫入 `'1'`／`'0'`、同步 `#settings-export-stamp` 並呼叫 `renderExportStampState()`。
+  - `renderExportStampState()` 更新 `#settings-export-stamp-state`（`settings.exportStampOn`／`Off`）；`applyLocale()` 在 `applyDom(document)` 後同時重繪註解與時間戳兩個狀態。
+  - `exportFileName(base, params, stamp)` 只在 `exportStampEnabled()` 時附上 `stamp`；新增 `stampedCsvName(base)`（開關開啟回 `${base}-${exportTimestamp()}.csv`，否則 `${base}.csv`）。
+  - `exportAuditCsv`／`exportAccessCardsCsv`／`exportAccessAnomaliesCsv`／`exportAccessReportCsv`／`exportAccessInquiryCsv`／`exportAccessAttendanceCsv`／`exportDbMaintenanceEvents`／`exportAccessVisitorsCsv` 的 `link.download` 改用 `stampedCsvName(...)`；每日報表檔名仍由伺服器提供。
+  - `wire()` 初始化並綁定 `#settings-export-stamp`。
+- `index.html`：`#settings-export` 區塊加 `#settings-export-stamp` 核取方塊與 `#settings-export-stamp-state` 狀態。
+- `i18n.js`：新增 3 個雙語鍵（`settings.exportStampLabel`、`settings.exportStampOn`、`settings.exportStampOff`）。
+- `app.csvexport.test.js`／`app.access.test.js`／`app.audit.test.js`／`app.csvcommentall.test.js`／`app.csvcomment.test.js`：檔名與重繪次數契約同步更新。
+
+### 314.3 測試
+- 新增 `src/HeliVMS.Web/app.exportstamp.test.js` 3 條：localStorage 讀寫與同步、`exportFileName` 與 8 個 CSV 檔名受開關控制、設定中心狀態與切換語言重繪。
+- vitest：81 檔 677 → **82 檔 680**（+1 檔 +3），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 314.4 突變驗證（3 處，皆紅→還原→綠）
+1. `exportStampEnabled` 的 `!== '0'` 改成 `!== '1'`。
+2. `exportFileName` 的 `if (stamp && exportStampEnabled())` 改成 `if (stamp)`。
+3. `wire()` 的 `stampBox.checked = exportStampEnabled();` 改成 `stampBox.checked = false;`。
