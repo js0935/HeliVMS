@@ -9494,3 +9494,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   1. 若這個端點測試是想要的（它對應 `/QCBackupSystem.bin` 相容性），用獨立 commit 正式加入版控（之後 Api 固定 569、.NET 7,363），並確認它不會與同專案其他 `IClassFixture<ApiFactory>` 類別互相影響。
   2. 若只是本機實驗，刪除或移到版控外（或加進 `.gitignore` 的本機殘留清單），並把文件計數改回 Api 564／.NET 7,358。
   3. 不建議無聲地讓它繼續以未追蹤狀態存在——文件上的 Api 計數（569）會與 CI（564）差 5。
+
+
+## 286. 訪客預約（事前登記 → 一鍵轉簽發）（2026-12-28，schema v88）
+
+### 286.1 為什麼挑這個
+
+- §281–§284 的訪客流程是「到場才填資料發卡」；實務上訪客多為事前預約、到場只要核對身分就能發卡。補上「預約清單 → 到場一鍵轉簽發（建臨時卡＋訪客記錄，可帶可通行門）」把 §281–§283 串成完整前台流程，不需硬體、不動既有表（只新增一張預約表）。
+
+### 286.2 做了什麼
+
+- **Schema v88**：新表 `access_visitor_reservations`（`visitor_name`、`company`、`host_name`、`id_number`、`note`、`scheduled_from_utc`、`scheduled_to_utc`、`status` CHECK reserved／converted／cancelled、`converted_visitor_id`、`created_utc`、`updated_utc`，status 索引）；納入 §267 備份白名單（29 表）；五處版號斷言改 88。
+- **Storage（`AccessVisitorReservation.cs`）**：
+  - `AccessVisitorReservationRules`：欄位驗證（姓名必填、長度上限、備註 ≤500）、預定區間（迄 > 起、最長 90 天）、`TryNormalizeStatus`。
+  - `AccessVisitorReservationRepository`：`List`／`Get`／`Add`（狀態 reserved）／`Convert`（只有 reserved 可轉：以預定起迄呼叫 `AccessVisitorCardRepository.Issue`（可建卡、可帶 `doorIds`），成功後標 converted 並記 `converted_visitor_id`；非 reserved 丟 `InvalidOperationException`，不存在回 `null`）／`Cancel`（只有 reserved）／`Delete`。
+- **API**：`GET /api/access/visitor-reservations[?status=]`（不合法 status 400）、`POST /api/access/visitor-reservations`（需 scheduledFromUtc／scheduledToUtc，201，稽核 `access.visitor_reservation.create`）、`POST /api/access/visitor-reservations/{id}/convert`（`{ cardNo?, createCard?, doorIds? }`，200 `{ visitorId, cardNo }`；404／409／400；稽核 `access.visitor_reservation.convert`）、`POST /{id}/cancel`（404／409；稽核 `…cancel`）、`DELETE /{id}`（404；稽核 `…delete`）。
+- **Web**：門禁頁「訪客預約（事前登記）」表單（訪客姓名／公司／被訪人／預定起迄（本地時間）／備註／新增預約）與表格（狀態在地化；「轉簽發」帶入上方訪客表單選取的可通行門、「取消」依狀態啟用）。
+- **桌面**：設定中心門禁頁「訪客預約」卡片（`AccessReservationNameBox`／`CompanyBox`／`HostBox`／`FromBox`／`ToBox`／`AddButton`／`ConvertButton`／`CancelButton`／`List`／`Status`；UTC 時間字串解析、轉簽發後同步重載訪客清單）。
+- **i18n**：Web 雙語 16 鍵（`reservation.*`）；桌面三語 18 鍵（`Settings.Reservation*`）。
+
+### 286.3 補的測試（.NET +10、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessVisitorReservationTests.cs`（新 4 條） | 新增預約與欄位驗證、轉簽發會建立訪客記錄與臨時卡並套預定起迄與門權限、已轉簽發或已取消的預約不能再轉簽發也不能再取消、刪除預約與備份匯出匯入 | 預約 CRUD、轉簽發、狀態機、備份 |
+| `tests/HeliVMS.Api.Tests/AccessVisitorReservationApiTests.cs`（新 3 條） | 新增查詢轉簽發取消與刪除流程並寫稽核、驗證錯誤回 400 與 404 與 409、轉簽發可帶可通行門與指定卡號 | §286 API 契約與稽核 |
+| `tests/HeliVMS.App.Tests/AccessReservationContractTests.cs`（新 3 條） | 訪客預約控制項與事件齊備、重新載入門禁頁會刷新預約清單且轉簽發帶可通行門、三語 18 鍵各 3 份 | 桌面 XAML／code-behind／三語字串 |
+| `src/HeliVMS.Web/app.reservation.test.js`（新 1 檔 2 條） | 預約表單與 JS 接線、雙語 16 鍵齊備 | Web HTML／app.js／i18n |
+
+### 286.4 驗證
+
+- `HeliVMS.Storage.Tests`：2,019 → **2,023**（+4）；`HeliVMS.Api.Tests`：569 → **572**（+3；含本機未追蹤 `QctekBackupSystemApiTests.cs` 的 5 條，乾淨 clone 為 567）；`HeliVMS.App.Tests`：1,275 → **1,278**（+3）；其餘專案未動。.NET 總計 7,363 → **7,373**（乾淨 clone 7,368）。vitest 64 檔 624 → **65 檔 626**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `Convert` 的狀態檢查改壞 → Storage `已轉簽發或已取消的預約不能再轉簽發也不能再取消` 紅
+  2. `Convert` 把預定迄傳成預定起 → Storage `轉簽發會建立訪客記錄與臨時卡並套預定起迄與門權限` 等 2 條紅
+  3. API 轉簽發稽核 action 改壞 → Api `新增查詢轉簽發取消與刪除流程並寫稽核` 等 2 條紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機 DB、API 與 UI。
