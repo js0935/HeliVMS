@@ -83,6 +83,7 @@ public sealed class AccessConfigBackupRepository
         "access_person_doors",
         "access_duress_codes",
         "access_visitor_cards",
+        "access_visitor_reservations",
         "access_card_floors",
         "access_block_cards",
     ];

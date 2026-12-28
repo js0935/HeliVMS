@@ -611,6 +611,22 @@ public static class ApiEndpoints
     /// <summary>脅迫碼設定請求（§280）：4–8 位數字、同卡唯一。</summary>
     public sealed record AccessDuressCodeRequest(string? Code, bool Enabled = true);
 
+    /// <summary>訪客預約建立請求（§286）。</summary>
+    public sealed record AccessVisitorReservationRequest(
+        string? VisitorName,
+        string? Company = null,
+        string? HostName = null,
+        string? IdNumber = null,
+        string? Note = null,
+        DateTime? ScheduledFromUtc = null,
+        DateTime? ScheduledToUtc = null);
+
+    /// <summary>訪客預約轉簽發請求（§286）：省略欄位＝建臨時卡、卡號自動產生。</summary>
+    public sealed record AccessVisitorReservationConvertRequest(
+        string? CardNo = null,
+        bool CreateCard = true,
+        IReadOnlyList<long>? DoorIds = null);
+
     /// <summary>訪客到期巡檢排程設定請求（§282）：欄位省略＝不改。</summary>
     public sealed record AccessVisitorScheduleRequest(bool? Enabled = null, int? WarnHours = null, int? RetainDays = null);
 
@@ -4003,6 +4019,108 @@ public sealed record RecordingCapacityDrive(
             }
 
             audit.Record(ActorOf(context), "access.visitor.delete", AuditCategories.Access, "access_visitor_card", id);
+            return Results.Ok();
+        });
+
+        // 訪客預約（§286）：事前登記，到場一鍵轉簽發（建臨時卡＋訪客記錄，可帶可通行門）。
+        api.MapGet("/access/visitor-reservations", static (string? status, AccessVisitorReservationRepository reservations) =>
+        {
+            var rows = reservations.List();
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                var normalized = AccessVisitorReservationRules.TryNormalizeStatus(status);
+                if (normalized is null)
+                {
+                    return Results.BadRequest(new
+                    {
+                        error = $"status 必須是 {string.Join("、", AccessVisitorReservationRules.Statuses)} 之一。",
+                    });
+                }
+
+                rows = rows.Where(v => v.Status == normalized).ToList();
+            }
+
+            return Results.Ok(rows);
+        });
+
+        api.MapPost("/access/visitor-reservations", static (AccessVisitorReservationRequest body, AccessVisitorReservationRepository reservations, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (body.ScheduledFromUtc is not { } from || body.ScheduledToUtc is not { } to)
+            {
+                return Results.BadRequest(new { error = "必須提供 scheduledFromUtc 與 scheduledToUtc。" });
+            }
+
+            try
+            {
+                var id = reservations.Add(body.VisitorName, body.Company, body.HostName, body.IdNumber, body.Note, from, to);
+                audit.Record(
+                    ActorOf(context),
+                    "access.visitor_reservation.create",
+                    AuditCategories.Access,
+                    "access_visitor_reservation",
+                    id,
+                    $"name={body.VisitorName?.Trim()};from={SqliteStore.Iso(from)};to={SqliteStore.Iso(to)}");
+                return Results.Created($"/api/access/visitor-reservations/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/visitor-reservations/{id:long}/convert", static (long id, AccessVisitorReservationConvertRequest body, AccessVisitorReservationRepository reservations, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var result = reservations.Convert(id, body.CardNo, body.CreateCard, body.DoorIds);
+                if (result is not { } converted)
+                {
+                    return Results.NotFound(new { error = $"找不到訪客預約 {id}。" });
+                }
+
+                audit.Record(
+                    ActorOf(context),
+                    "access.visitor_reservation.convert",
+                    AuditCategories.Access,
+                    "access_visitor_reservation",
+                    id,
+                    $"reservation={id};visitorId={converted.VisitorId};cardNo={converted.CardNo};createCard={(body.CreateCard ? 1 : 0)};doors={(body.DoorIds is null ? 0 : body.DoorIds.Distinct().Count())}");
+                return Results.Ok(new { visitorId = converted.VisitorId, cardNo = converted.CardNo });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/visitor-reservations/{id:long}/cancel", static (long id, AccessVisitorReservationRepository reservations, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (reservations.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到訪客預約 {id}。" });
+            }
+
+            if (!reservations.Cancel(id))
+            {
+                return Results.Conflict(new { error = "只有尚未轉簽發的預約可以取消。" });
+            }
+
+            audit.Record(ActorOf(context), "access.visitor_reservation.cancel", AuditCategories.Access, "access_visitor_reservation", id);
+            return Results.Ok(reservations.Get(id));
+        });
+
+        api.MapDelete("/access/visitor-reservations/{id:long}", static (long id, AccessVisitorReservationRepository reservations, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!reservations.Delete(id))
+            {
+                return Results.NotFound(new { error = $"找不到訪客預約 {id}。" });
+            }
+
+            audit.Record(ActorOf(context), "access.visitor_reservation.delete", AuditCategories.Access, "access_visitor_reservation", id);
             return Results.Ok();
         });
 

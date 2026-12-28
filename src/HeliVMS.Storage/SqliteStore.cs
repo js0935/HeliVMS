@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 87;
+    private const int CurrentSchemaVersion = 88;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1491,6 +1491,22 @@ public sealed class SqliteStore : IDisposable
                 UNIQUE (elevator_no, relay_id)
             );
             CREATE INDEX IF NOT EXISTS idx_access_elevator_relays_relay ON access_elevator_relays(relay_id);
+            -- 訪客預約（§286）：事前登記（訪客姓名／公司／被訪人／證件號／備註／預定起迄／狀態），到場可一鍵轉簽發。
+            CREATE TABLE IF NOT EXISTS access_visitor_reservations (
+                id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+                visitor_name         TEXT    NOT NULL,
+                company              TEXT    NOT NULL DEFAULT '',
+                host_name            TEXT    NOT NULL DEFAULT '',
+                id_number            TEXT    NOT NULL DEFAULT '',
+                note                 TEXT    NOT NULL DEFAULT '',
+                scheduled_from_utc   TEXT    NOT NULL,
+                scheduled_to_utc     TEXT    NOT NULL,
+                status               TEXT    NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved','converted','cancelled')),
+                converted_visitor_id INTEGER,
+                created_utc          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_utc          TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_access_visitor_reservations_status ON access_visitor_reservations(status);
             -- 訪客／臨時卡（§281）：訪客資料、有效起迄、狀態（issued／checked-in／checked-out／revoked／expired）與簽到簽離時刻。
             CREATE TABLE IF NOT EXISTS access_visitor_cards (
                 id              INTEGER PRIMARY KEY AUTOINCREMENT,

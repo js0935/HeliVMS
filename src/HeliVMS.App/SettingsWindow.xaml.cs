@@ -170,6 +170,7 @@ public partial class SettingsWindow : Window
     private readonly AccessAnomalyRepository _accessAnomalies;
     private readonly AccessDuressCodeRepository _duressCodes;
     private readonly AccessVisitorCardRepository _visitors;
+    private readonly AccessVisitorReservationRepository _reservations;
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
@@ -321,6 +322,7 @@ public partial class SettingsWindow : Window
         _accessAnomalies = new AccessAnomalyRepository(store);
         _duressCodes = new AccessDuressCodeRepository(store);
         _visitors = new AccessVisitorCardRepository(store);
+        _reservations = new AccessVisitorReservationRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
@@ -894,6 +896,16 @@ public partial class SettingsWindow : Window
         AccessVisitorAutoRunButton.Content = Localizer.T("Settings.VisitorAutoRun");
         AccessVisitorDoorsLabel.Text = Localizer.T("Settings.VisitorDoors");
         AccessVisitorRetainDaysLabel.Text = Localizer.T("Settings.VisitorRetainDays");
+        AccessReservationHeading.Text = Localizer.T("Settings.ReservationHeading");
+        AccessReservationHint.Text = Localizer.T("Settings.ReservationHint");
+        AccessReservationNameLabel.Text = Localizer.T("Settings.VisitorName");
+        AccessReservationCompanyLabel.Text = Localizer.T("Settings.VisitorCompany");
+        AccessReservationHostLabel.Text = Localizer.T("Settings.VisitorHost");
+        AccessReservationFromLabel.Text = Localizer.T("Settings.ReservationFrom");
+        AccessReservationToLabel.Text = Localizer.T("Settings.ReservationTo");
+        AccessReservationAddButton.Content = Localizer.T("Settings.ReservationAdd");
+        AccessReservationConvertButton.Content = Localizer.T("Settings.ReservationConvert");
+        AccessReservationCancelButton.Content = Localizer.T("Settings.ReservationCancel");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -4071,6 +4083,176 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private sealed record AccessReservationRow(long Id, string Display)
+    {
+        public override string ToString() => Display;
+    }
+
+    private static string ReservationStatusLabel(string status)
+    {
+        var key = status switch
+        {
+            AccessVisitorReservationRules.StatusReserved => "Settings.ReservationStatusReserved",
+            AccessVisitorReservationRules.StatusConverted => "Settings.ReservationStatusConverted",
+            AccessVisitorReservationRules.StatusCancelled => "Settings.ReservationStatusCancelled",
+            _ => null,
+        };
+        return key is null ? status : Localizer.T(key);
+    }
+
+    /// <summary>訪客預約（§286）：列出預約（依預定起排序）與新增／轉簽發／取消。</summary>
+    private void ReloadAccessReservations()
+    {
+        var rows = _reservations.List();
+        AccessReservationList.ItemsSource = rows
+            .Select(r => new AccessReservationRow(
+                r.Id,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Settings.ReservationRow"),
+                    r.VisitorName,
+                    string.IsNullOrWhiteSpace(r.Company) ? "—" : r.Company,
+                    SqliteStore.Iso(r.ScheduledFromUtc),
+                    SqliteStore.Iso(r.ScheduledToUtc),
+                    ReservationStatusLabel(r.Status))))
+            .ToList();
+        if (rows.Count == 0)
+        {
+            AccessReservationStatus.Text = Localizer.T("Settings.ReservationNone");
+        }
+    }
+
+    private static bool TryParseUtc(string text, out DateTime utc)
+    {
+        if (DateTime.TryParse(
+                text.Trim(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var parsed))
+        {
+            utc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            return true;
+        }
+
+        utc = default;
+        return false;
+    }
+
+    private void OnAccessReservationAddClicked(object sender, RoutedEventArgs e)
+    {
+        var from = DateTime.UtcNow;
+        if (!string.IsNullOrWhiteSpace(AccessReservationFromBox.Text) && !TryParseUtc(AccessReservationFromBox.Text, out from))
+        {
+            AccessReservationStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.ReservationInvalid"),
+                Localizer.T("Settings.ReservationFrom"));
+            return;
+        }
+
+        var to = from.AddHours(8);
+        if (!string.IsNullOrWhiteSpace(AccessReservationToBox.Text) && !TryParseUtc(AccessReservationToBox.Text, out to))
+        {
+            AccessReservationStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.ReservationInvalid"),
+                Localizer.T("Settings.ReservationTo"));
+            return;
+        }
+
+        try
+        {
+            var id = _reservations.Add(
+                AccessReservationNameBox.Text,
+                AccessReservationCompanyBox.Text,
+                AccessReservationHostBox.Text,
+                idNumber: string.Empty,
+                note: string.Empty,
+                from,
+                to);
+            _accessAudit.Record(
+                null,
+                "access.visitor_reservation.create",
+                AuditCategories.Access,
+                "access_visitor_reservation",
+                id,
+                $"name={AccessReservationNameBox.Text.Trim()};from={SqliteStore.Iso(from)};to={SqliteStore.Iso(to)}");
+            ReloadAccessReservations();
+            AccessReservationStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.ReservationAdded"),
+                AccessReservationNameBox.Text.Trim());
+        }
+        catch (ArgumentException ex)
+        {
+            AccessReservationStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ReservationInvalid"), ex.Message);
+        }
+    }
+
+    private void OnAccessReservationConvertClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessReservationList.SelectedItem is not AccessReservationRow row)
+        {
+            AccessReservationStatus.Text = Localizer.T("Settings.ReservationNeedSelect");
+            return;
+        }
+
+        try
+        {
+            var doorIds = AccessVisitorDoorsList.SelectedItems.OfType<AccessChoice>().Select(static c => c.Id).ToList();
+            var converted = _reservations.Convert(row.Id, cardNo: null, createCard: true, doorIds: doorIds);
+            if (converted is not { } result)
+            {
+                AccessReservationStatus.Text = Localizer.T("Settings.ReservationNeedSelect");
+                return;
+            }
+
+            _accessAudit.Record(
+                null,
+                "access.visitor_reservation.convert",
+                AuditCategories.Access,
+                "access_visitor_reservation",
+                row.Id,
+                $"reservation={row.Id};visitorId={result.VisitorId};cardNo={result.CardNo};createCard=1;doors={doorIds.Count}");
+            ReloadAccessReservations();
+            ReloadAccessVisitors();
+            AccessReservationStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.ReservationConverted"),
+                result.CardNo);
+        }
+        catch (InvalidOperationException ex)
+        {
+            AccessReservationStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ReservationFailed"), ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            AccessReservationStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ReservationFailed"), ex.Message);
+        }
+    }
+
+    private void OnAccessReservationCancelClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessReservationList.SelectedItem is not AccessReservationRow row)
+        {
+            AccessReservationStatus.Text = Localizer.T("Settings.ReservationNeedSelect");
+            return;
+        }
+
+        if (!_reservations.Cancel(row.Id))
+        {
+            AccessReservationStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.ReservationFailed"),
+                Localizer.T("Settings.ReservationStatusCancelled"));
+            return;
+        }
+
+        _accessAudit.Record(null, "access.visitor_reservation.cancel", AuditCategories.Access, "access_visitor_reservation", row.Id);
+        ReloadAccessReservations();
+        AccessReservationStatus.Text = Localizer.T("Settings.ReservationCancelled");
+    }
+
     private void OnAccessVisitorIssueClicked(object sender, RoutedEventArgs e)
     {
         if (!int.TryParse(AccessVisitorHoursBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
@@ -5186,6 +5368,7 @@ public partial class SettingsWindow : Window
         ReloadAccessAnomalies();
         ReloadAccessDuressCodes();
         ReloadAccessVisitors();
+        ReloadAccessReservations();
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();

@@ -2868,6 +2868,31 @@
                     </Border>
                     <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
                         <StackPanel>
+                            <TextBlock x:Name="AccessReservationHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessReservationHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessReservationNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessReservationNameBox" AutomationProperties.AutomationId="AccessReservationNameBox" Width="110" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessReservationCompanyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessReservationCompanyBox" AutomationProperties.AutomationId="AccessReservationCompanyBox" Width="110" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessReservationHostLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessReservationHostBox" AutomationProperties.AutomationId="AccessReservationHostBox" Width="100" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessReservationFromLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessReservationFromBox" AutomationProperties.AutomationId="AccessReservationFromBox" Width="120" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessReservationToLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessReservationToBox" AutomationProperties.AutomationId="AccessReservationToBox" Width="120" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessReservationAddButton" AutomationProperties.AutomationId="AccessReservationAddButton" Content="" Click="OnAccessReservationAddClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button x:Name="AccessReservationConvertButton" AutomationProperties.AutomationId="AccessReservationConvertButton" Content="" Click="OnAccessReservationConvertClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessReservationCancelButton" AutomationProperties.AutomationId="AccessReservationCancelButton" Content="" Click="OnAccessReservationCancelClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <ListBox x:Name="AccessReservationList" AutomationProperties.AutomationId="AccessReservationList" Height="100" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="AccessReservationStatus" AutomationProperties.AutomationId="AccessReservationStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
                             <TextBlock x:Name="AccessDuressHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
                             <TextBlock x:Name="AccessDuressHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
                             <WrapPanel Margin="0,0,0,6">

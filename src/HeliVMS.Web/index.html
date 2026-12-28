@@ -1165,6 +1165,35 @@
         <span id="visitor-auto-msg" class="muted" aria-live="polite"></span>
       </form>
 
+      <h3 data-i18n="reservation.title">訪客預約（事前登記）</h3>
+      <p class="muted" data-i18n="reservation.hint">事前登記訪客與預定起迄；到場按「轉簽發」即可建立臨時卡與訪客記錄（會帶入上方選取的可通行門）。</p>
+      <form id="visitor-reservation-form" class="row-form">
+        <label class="field"><span data-i18n="visitor.name">訪客姓名</span>
+          <input id="reservation-name" aria-label="訪客姓名" data-i18n-attr="aria-label:visitor.name" required />
+        </label>
+        <label class="field"><span data-i18n="visitor.company">公司</span>
+          <input id="reservation-company" aria-label="公司" data-i18n-attr="aria-label:visitor.company" />
+        </label>
+        <label class="field"><span data-i18n="visitor.host">被訪人</span>
+          <input id="reservation-host" aria-label="被訪人" data-i18n-attr="aria-label:visitor.host" />
+        </label>
+        <label class="field"><span data-i18n="reservation.from">預定起（本地時間）</span>
+          <input id="reservation-from" type="datetime-local" aria-label="預定起" data-i18n-attr="aria-label:reservation.from" />
+        </label>
+        <label class="field"><span data-i18n="reservation.to">預定迄（本地時間）</span>
+          <input id="reservation-to" type="datetime-local" aria-label="預定迄" data-i18n-attr="aria-label:reservation.to" />
+        </label>
+        <label class="field"><span data-i18n="reservation.note">備註</span>
+          <input id="reservation-note" aria-label="備註" data-i18n-attr="aria-label:reservation.note" />
+        </label>
+        <button type="submit" data-i18n="reservation.add">新增預約</button>
+        <span id="reservation-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="visitor-reservations">
+        <thead><tr><th scope="col" data-i18n="visitor.name">訪客姓名</th><th scope="col" data-i18n="visitor.company">公司</th><th scope="col" data-i18n="visitor.host">被訪人</th><th scope="col" data-i18n="reservation.from">預定起（本地時間）</th><th scope="col" data-i18n="reservation.to">預定迄（本地時間）</th><th scope="col" data-i18n="visitor.status">狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h3 data-i18n="elevatorRelay.title">樓層群組 ↔ 樓層對應（Relay 1–96）</h3>
       <p class="muted" data-i18n="elevatorRelay.hint">設定每個樓層群組包含哪些樓層；刷卡時若門綁了樓層群組且群組有對應樓層，會檢查卡號樓層權限（無權限寫 floor-not-permitted 事件並通知）。</p>
       <form id="access-elevator-relay-form" class="row-form">

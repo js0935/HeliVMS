@@ -210,6 +210,7 @@ function showTab(name) {
     fire(loadAccessDuressCodes());
     fire(loadAccessVisitors());
     fire(loadAccessVisitorSchedule());
+    fire(loadAccessReservations());
     fire(queryAccessAnomalies());
     fire(loadAccessAnomalySchedule());
   }
@@ -4133,6 +4134,13 @@ function wire() {
   $('access-visitor-form').addEventListener('submit', issueAccessVisitor);
   $('access-visitor-schedule-form').addEventListener('submit', saveAccessVisitorSchedule);
   $('visitor-auto-run').addEventListener('click', () => fire(runAccessVisitorSchedule()));
+  $('visitor-reservation-form').addEventListener('submit', addAccessReservation);
+  $('visitor-reservations').addEventListener('click', (e) => {
+    const convert = e.target.closest('[data-reservation-convert]');
+    if (convert) fire(convertAccessReservation(convert.dataset.reservationConvert));
+    const cancel = e.target.closest('[data-reservation-cancel]');
+    if (cancel) fire(cancelAccessReservation(cancel.dataset.reservationCancel));
+  });
   $('visitor-csv').addEventListener('click', () => fire(exportAccessVisitorsCsv()));
   $('access-visitors').addEventListener('click', (e) => {
     const checkin = e.target.closest('[data-visitor-checkin]');
@@ -8520,6 +8528,126 @@ async function runAccessVisitorSchedule() {
     events: body?.eventsWritten ?? 0,
     purged: body?.purged ?? 0,
   });
+}
+
+function reservationStatusLabel(status) {
+  const key = `reservation.status.${status}`;
+  const label = t(key);
+  return label === key ? status : label;
+}
+
+async function loadAccessReservations() {
+  const body = $('visitor-reservations')?.querySelector('tbody');
+  if (!body) {
+    return;
+  }
+  const resp = await apiRaw('/api/access/visitor-reservations').catch(() => null);
+  body.textContent = '';
+  const rows = resp && resp.ok ? await resp.json().catch(() => []) : [];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 7;
+    cell.textContent = t('reservation.none');
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const r of rows) {
+    const row = document.createElement('tr');
+    for (const value of [r.visitorName, r.company || '—', r.hostName || '—', r.scheduledFromUtc, r.scheduledToUtc, reservationStatusLabel(r.status)]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(value ?? '');
+      row.appendChild(cell);
+    }
+    const actionCell = document.createElement('td');
+    const addAction = (label, attr, id, disabled) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-quiet';
+      button.textContent = label;
+      button.dataset[attr] = String(id);
+      button.disabled = disabled;
+      actionCell.appendChild(button);
+      actionCell.appendChild(document.createTextNode(' '));
+    };
+    addAction(t('reservation.convert'), 'reservationConvert', r.id, r.status !== 'reserved');
+    addAction(t('reservation.cancel'), 'reservationCancel', r.id, r.status !== 'reserved');
+    row.appendChild(actionCell);
+    body.appendChild(row);
+  }
+}
+
+async function addAccessReservation(event) {
+  event.preventDefault();
+  const msg = $('reservation-msg');
+  const name = $('reservation-name').value.trim();
+  if (!name) {
+    msg.textContent = t('visitor.needName');
+    return;
+  }
+  const fromRaw = $('reservation-from').value;
+  const toRaw = $('reservation-to').value;
+  const from = fromRaw ? new Date(fromRaw) : new Date();
+  const to = toRaw ? new Date(toRaw) : new Date(from.getTime() + 8 * 3600 * 1000);
+  const resp = await apiRaw('/api/access/visitor-reservations', {
+    method: 'POST',
+    body: JSON.stringify({
+      visitorName: name,
+      company: $('reservation-company').value.trim(),
+      hostName: $('reservation-host').value.trim(),
+      note: $('reservation-note').value.trim(),
+      scheduledFromUtc: from.toISOString(),
+      scheduledToUtc: to.toISOString(),
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  if (!resp.ok || !body) {
+    msg.textContent = t('reservation.failed', { reason: body?.error ?? String(resp.status) });
+    return;
+  }
+  msg.textContent = t('reservation.added', { name });
+  await loadAccessReservations();
+}
+
+async function convertAccessReservation(id) {
+  const msg = $('reservation-msg');
+  const doorIds = Array.from($('visitor-doors')?.selectedOptions ?? []).map((o) => Number(o.value));
+  const resp = await apiRaw(`/api/access/visitor-reservations/${encodeURIComponent(id)}/convert`, {
+    method: 'POST',
+    body: JSON.stringify({ createCard: true, doorIds }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  if (!resp.ok || !body) {
+    msg.textContent = t('reservation.failed', { reason: body?.error ?? String(resp.status) });
+    return;
+  }
+  msg.textContent = t('reservation.converted', { cardNo: body.cardNo || '—' });
+  await loadAccessReservations();
+  await loadAccessVisitors();
+}
+
+async function cancelAccessReservation(id) {
+  const msg = $('reservation-msg');
+  const resp = await apiRaw(`/api/access/visitor-reservations/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('reservation.failed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('reservation.cancelled');
+  await loadAccessReservations();
 }
 
 async function loadAccessVisitorDoors() {
