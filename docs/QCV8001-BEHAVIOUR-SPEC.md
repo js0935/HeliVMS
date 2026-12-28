@@ -9871,3 +9871,58 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（`HeliVMS.Media` 建置 0 警告 0 錯誤）。
 - 本節未動 Recording 的 `TemporarySegmentRecovery.cs`（81.6% 行／97.2% 分支）與 `KeyframeProbe.cs`（82.4%／82.6%），留待後續。
 - 硬體／現場仍跳過：本節全部以假行程替身取代真 ffprobe／ffmpeg，不執行外部程式。
+
+
+## 294. KeyframeProbe 行程注入＋TemporarySegmentRecovery 補測（2026-12-28）
+
+### 294.1 為什麼挑這個
+
+- §293 之後 Recording 剩餘低覆蓋檔：`TemporarySegmentRecovery.cs`（81.6% 行／97.2% 分支）與 `KeyframeProbe.cs`（82.4%／82.6%）。`KeyframeProbe.Probe` 直接 `Process.Start` 真 ffprobe，單元測試碰不到；`TemporarySegmentRecovery` 則有 corrupt 列無檔、丟棄時刪不掉（占用／唯讀）、mtime 早於起點等分支沒測到。
+- Media 已有 §293 的 `IMediaProcessFactory` 縫；把 Media 的 internals 開給 Recording 與 Recording.Tests，就能比照 §292 注入替身、不跑外部程式。
+
+### 294.2 做了什麼
+
+- `HeliVMS.Media.csproj`：`InternalsVisibleTo` 增加 `HeliVMS.Recording`、`HeliVMS.Recording.Tests`。
+- `KeyframeProbe`：公開 `Probe` 改呼叫 `internal ProbeCore(filePath, ffprobePath, timeout, IMediaProcessFactory)`；`ProbeCore` 用 `processFactory.Start(psi)`，`TryKill` 改收 `IMediaProcess`；正式路徑仍傳 `DefaultMediaProcessFactory.Instance`。
+- `TemporarySegmentRecovery` 不改程式，只補測試。
+
+### 294.3 補的測試（.NET +8）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Recording.Tests/KeyframeProbeInjectionTests.cs`（新 4 條） | 關鍵幀探測成功時解析並帶正確參數、非零結束或檔案不存在或啟動失敗回空清單、逾時會砍掉程序並回空清單即使砍程序失敗、封包欄序無法辨識時回 false 且位移與旗標歸零 | `ProbeCore` 成功／失敗／逾時／欄序邊界 |
+| `tests/HeliVMS.Recording.Tests/TemporarySegmentRecoveryTests.cs`（+4 條） | corrupt 列沒有檔案且已超過門檻時本輪跳過、丟棄非 MP4 暫存檔時刪不掉仍計入丟棄且檔案留著、丟棄非 MP4 暫存檔時唯讀屬性刪不掉仍計入丟棄、檔案時間早於起點時結束時間退回起點且長度為零 | 無檔 corrupt 列、`TryDelete` IOException／UnauthorizedAccessException、mtime 早於 start |
+
+### 294.4 覆蓋率重測（§294 後）
+
+- **11 專案合併覆蓋率**：**94.9% 行（60,636/63,916）／85.5% 分支（19,795/23,140）**（§293 為 94.8%／85.5%，60,624/63,917、19,791/23,142；+12 已覆蓋行、+4 已覆蓋分支）。以 §293 的 10 個未受影響專案報告＋重跑 Recording 覆蓋率合併（Api／Storage 報告中對這兩個檔的 0 命中條目已排除）。
+
+| 原始碼專案 | 行覆蓋 | 分支覆蓋 |
+|---|---|---|
+| HeliVMS.Alarms | 5,309/5,769（92.0%） | 2,412/2,830（85.2%） |
+| HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） |
+| HeliVMS.Devices | 2,979/3,322（89.7%） | 1,594/1,900（83.9%） |
+| HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） |
+| HeliVMS.Media | 997/1,090（91.5%） | 402/464（86.6%） |
+| HeliVMS.Qctek | 3,224/3,589（89.8%） | 1,899/2,241（84.7%） |
+| HeliVMS.Recording | 3,916/4,294（91.2%） | 1,725/1,996（86.4%） |
+| HeliVMS.Rtc | 962/1,058（90.9%） | 404/486（83.1%） |
+| HeliVMS.Shared | 3,201/3,447（92.9%） | 2,290/2,612（87.7%） |
+| HeliVMS.Storage | 32,195/33,014（97.5%） | 7,003/8,081（86.7%） |
+| HeliVMS.WebApi | 7,352/7,798（94.3%） | 1,881/2,320（81.1%） |
+| （其他） | 14/15（93.3%） | 0/0 |
+| **合計** | **60,636/63,916（94.9%）** | **19,795/23,140（85.5%）** |
+
+- 重點檔案：
+  - `KeyframeProbe.cs`：82.4%／82.6% → **100% 行（73/73）／100% 分支（44/44）**
+  - `TemporarySegmentRecovery.cs`：81.6%／97.2% → **87.8% 行（86/98）／100% 分支（36/36）**（未覆蓋 12 行為 `GetLastWriteTimeUtc` 的 IOException／UnauthorizedAccessException 與 `CompleteSegment` 的 IOException／UnauthorizedAccessException catch）
+  - `HeliVMS.Recording` 組件：90.9%／86.1% → **91.2%／86.4%**
+
+### 294.5 驗證
+
+- `HeliVMS.Recording.Tests`：626 → **634**（+8，全綠）；`HeliVMS.App.Tests`：1,286 全綠；`HeliVMS.WebApi` 建置 0 警告 0 錯誤；Storage／Api／Media 未動。.NET 總計 7,432 → **7,440**（乾淨 clone 7,435）；vitest 68 檔 634 不變。
+- 突變驗證（皆已還原，還原後全綠）：
+  1. `KeyframeProbe` 的逾時判斷反轉（`!WaitForExit` → `WaitForExit`）→ `關鍵幀探測逾時會砍掉程序並回空清單即使砍程序失敗` 等 2 條紅
+  2. `TryReadPacketColumns` 的 `secondIsPos && !thirdIsPos` 改成 `secondIsPos` → `封包欄序無法辨識時回 false 且位移與旗標歸零` 紅
+  3. `TemporarySegmentRecovery` 的 `row.Status != Temporary` 反轉 → `corrupt 列沒有檔案且已超過門檻時本輪跳過` 紅
+- 硬體／現場仍跳過：本節以假行程工廠取代真 ffprobe，不執行外部程式。
