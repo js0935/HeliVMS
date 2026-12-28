@@ -10296,3 +10296,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `jumpEventToAccess` 的 `params.set('source', 'access')` 改成 `'door'`。
 2. `syncAccessCardsHash` 的 `writeAccessHash('cards', params)` 改成 `'card'`。
 3. `renderAccessEventsDeepLink` 的 `box.hidden = false` 改成 `true`。
+
+
+## 307. 事件中心搜尋表單深連結與可複製條件（2026-12-29）
+
+### 307.1 為什麼要做
+- §305／§306 的深連結只涵蓋門禁面板；事件中心（事件搜尋）的關鍵字／來源／時間範圍仍不能用連結重現，重新載入就回到預設值。
+- 從「查看刷卡記錄」跳到門禁後，事件中心頁看不到那組條件，也不能把目前查詢複製給同事。
+
+### 307.2 變更
+- `app.js`：
+  - `eventsHashState()` 解析 `#events?source=…&q=…&from=…&to=…`；`currentEventDeepLinkParams()` 取目前 hash 的條件（`#events?...` 或 `#access/events?...`）。
+  - `eventsFormParams()`／`syncEventsHash()`：事件搜尋表單送出時把 q／source（非 all）／from／to 寫回 `#events?...`（`replaceState`），並更新條件列。
+  - `renderEventsDeepLink(params)`：在 `#events-deeplink` 顯示「深連結條件：來源：… · 關鍵字：… · 起：… · 迄：… · 卡號：…」；無條件時隱藏。
+  - `applyEventsHash()`：有 `#events?...` 時 `showTab('events')`、帶入 `#q`／`#event-type`（只接受既有選項）／`#event-from`／`#event-to`、更新條件列，q 非空時自動 `searchEvents(q)`；`boot()` 在 `applyAccessHash()` 後呼叫，`wire()` 綁 `hashchange`／`popstate`。
+  - `clearEventsDeepLink()`：清空 q／來源回 all／時間欄位、清空結果與訊息、條件列隱藏、hash 回 `#events`。
+  - `copyEventsDeepLink()`：以 `navigator.clipboard.writeText(window.location.href)` 複製整條深連結，成功／失敗訊息寫在 `#events-deeplink-msg`。
+  - `showTab('events')` 時以 `currentEventDeepLinkParams()` 重繪條件列，所以從「查看刷卡記錄」帶過來的 `#access/events?...` 條件在事件中心頁也看得到。
+- `index.html`：`#search-form` 後加 `#events-deeplink` 條件列（文字、複製連結、清除條件、訊息），沿用 `.access-deeplink` 樣式。
+- `i18n.js`：新增 4 個雙語鍵（`access.deepLinkCopy`、`access.deepLinkCopied`、`access.deepLinkCopyFailed`、`events.deepKeyword`）。
+
+### 307.3 測試
+- 新增 `src/HeliVMS.Web/app.eventsdeep.test.js` 4 條：`#events` 解析與開頁帶入／查詢、表單寫回與清除、事件中心條件列與複製連結、雙語鍵。
+- vitest：74 檔 653 → **75 檔 657**（+1 檔 +4），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 307.4 突變驗證（3 處，皆紅→還原→綠）
+1. `applyEventsHash` 的 `showTab('events')` 改成 `showTab('live')`。
+2. `syncEventsHash` 寫入的 `#events` 改成 `#event`。
+3. `copyEventsDeepLink` 的 `navigator.clipboard.writeText(link)` 改成 `writeText('')`。
