@@ -42,12 +42,14 @@ public sealed class ExportService
     private readonly SegmentRepository _segRepo;
     private readonly RedactionRepository _redactions;
     private readonly ExportReceiptService _receipts;
+    private readonly IProcessFactory _processFactory;
 
-    public ExportService(SqliteStore store)
+    public ExportService(SqliteStore store, IProcessFactory? processFactory = null)
     {
         _segRepo = new SegmentRepository(store);
         _redactions = new RedactionRepository(store);
         _receipts = new ExportReceiptService(store);
+        _processFactory = processFactory ?? new DefaultProcessFactory();
     }
 
     /// <summary>取回該頻道/時間範圍已登錄的遮蔽區域（M101 倉儲）並轉為 filter 用 ROI。</summary>
@@ -185,8 +187,7 @@ public sealed class ExportService
             psi.ArgumentList.Add("-y");
             psi.ArgumentList.Add(request.OutputPath);
 
-            using var proc = Process.Start(psi)
-                ?? throw new InvalidOperationException("無法啟動 ffmpeg 匯出進程");
+            using var proc = _processFactory.Start(psi);
 
             var stderrTask = proc.StandardError.ReadToEndAsync(ct);
 
@@ -195,7 +196,7 @@ public sealed class ExportService
             {
                 if (ct.IsCancellationRequested)
                 {
-                    try { proc.Kill(entireProcessTree: true); }
+                    try { proc.Kill(); }
                     catch { }
                     ct.ThrowIfCancellationRequested();
                 }
