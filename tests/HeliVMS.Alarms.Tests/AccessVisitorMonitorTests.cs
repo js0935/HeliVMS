@@ -94,7 +94,7 @@ public sealed class AccessVisitorMonitorTests : IDisposable
         Assert.Equal(AccessVisitorCardRules.StatusExpired, rawStatus);
         var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
         var entry = Assert.Single(audit);
-        Assert.Contains("expiring=1;expired=1;events=2;manual=0", entry.Detail);
+        Assert.Contains("expiring=1;expired=1;events=2;purged=0;manual=0", entry.Detail);
 
         // 同一天不再重跑。
         Assert.Null(monitor.RunIfDue());
@@ -144,5 +144,26 @@ public sealed class AccessVisitorMonitorTests : IDisposable
         monitor.Start();
         Thread.Sleep(120);
         Assert.Empty(_audit.List(new AuditLogQuery { Action = "access.visitor.sweep" }));
+    }
+
+
+    [Fact]
+    public void 巡檢會清理超過保留天數的過期記錄並寫稽核()
+    {
+        _settings.Set(AccessVisitorSchedulePolicy.EnabledSettingKey, "1");
+        var (oldId, _) = _visitors.Issue("久過期", validFromUtc: Now.AddDays(-41), validToUtc: Now.AddDays(-40), nowUtc: Now.AddDays(-41));
+        var (recentId, _) = _visitors.Issue("剛過期", validFromUtc: Now.AddDays(-2), validToUtc: Now.AddDays(-1), nowUtc: Now.AddDays(-2));
+        var sent = new List<AlarmEventRecord>();
+        using var monitor = Monitor(sent);
+
+        var result = monitor.RunNow();
+
+        Assert.Equal(1, result.Purged);
+        var remaining = _visitors.List(Now).Select(static v => v.Id).ToHashSet();
+        Assert.DoesNotContain(oldId, remaining);
+        Assert.Contains(recentId, remaining);
+        var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
+        var entry = Assert.Single(audit);
+        Assert.Contains("purged=1", entry.Detail);
     }
 }

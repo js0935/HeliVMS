@@ -28,9 +28,9 @@ public sealed class AccessVisitorScheduleApiTests
         return store;
     }
 
-    private sealed record Status(bool Enabled, int WarnHours);
+    private sealed record Status(bool Enabled, int WarnHours, int RetainDays);
 
-    private sealed record RunBody(bool Ran, int Expiring, int Expired, int EventsWritten);
+    private sealed record RunBody(bool Ran, int Expiring, int Expired, int EventsWritten, int Purged);
 
     private sealed record IssueBody(long Id, string CardNo);
 
@@ -111,5 +111,52 @@ public sealed class AccessVisitorScheduleApiTests
         var events = new AlarmEventRepository(verify).ListByRange(null, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(5));
         Assert.Contains(events, e => e.EventType == EventTaxonomy.AccessVisitorCheckIn && e.Detail!.Contains("cardNo=VIS502;state=checkin"));
         Assert.Contains(events, e => e.EventType == EventTaxonomy.AccessVisitorCheckOut && e.Detail!.Contains("state=checkout"));
+    }
+
+
+    [Fact]
+    public async Task 排程可設保留天數且不合法值回400()
+    {
+        using var factory = new ApiFactory();
+        using var client = Client(factory);
+
+        var initial = await client.GetFromJsonAsync<Status>("/api/access/visitors/schedule");
+        Assert.Equal(30, initial!.RetainDays);
+
+        foreach (var bad in new object[] { new { retainDays = 0 }, new { retainDays = 3651 } })
+        {
+            var response = await client.PutAsJsonAsync("/api/access/visitors/schedule", bad);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        var ok = await client.PutAsJsonAsync("/api/access/visitors/schedule", new { retainDays = 7 });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.Equal(7, (await ok.Content.ReadFromJsonAsync<Status>())!.RetainDays);
+    }
+
+    [Fact]
+    public async Task 立即巡檢會清理超過保留天數的過期訪客記錄()
+    {
+        using var factory = new ApiFactory();
+        using var client = Client(factory);
+        long oldId;
+        long recentId;
+        using (var store = Store(factory))
+        {
+            var visitors = new AccessVisitorCardRepository(store);
+            var now = DateTime.UtcNow;
+            (oldId, _) = visitors.Issue("久過期", validFromUtc: now.AddDays(-41), validToUtc: now.AddDays(-40), nowUtc: now.AddDays(-41));
+            (recentId, _) = visitors.Issue("剛過期", validFromUtc: now.AddDays(-2), validToUtc: now.AddDays(-1), nowUtc: now.AddDays(-2));
+        }
+
+        var run = await client.PostAsync("/api/access/visitors/schedule/run", null);
+
+        Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+        var body = await run.Content.ReadFromJsonAsync<RunBody>();
+        Assert.Equal(1, body!.Purged);
+        using var verify = Store(factory);
+        var remaining = new AccessVisitorCardRepository(verify).List().Select(static v => v.Id).ToHashSet();
+        Assert.DoesNotContain(oldId, remaining);
+        Assert.Contains(recentId, remaining);
     }
 }

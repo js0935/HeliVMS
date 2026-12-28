@@ -100,4 +100,41 @@ public sealed class AccessVisitorScheduleStorageTests : IDisposable
         Assert.Equal(eventId, stored.Id);
         Assert.Contains("state=expiring", stored.Detail);
     }
+
+
+    [Fact]
+    public void 保留天數清理只刪過期且超過天數的記錄()
+    {
+        var (oldExpired, _) = _visitors.Issue("久過期", validFromUtc: Now.AddDays(-41), validToUtc: Now.AddDays(-40), nowUtc: Now.AddDays(-41));
+        var (recentExpired, _) = _visitors.Issue("剛過期", validFromUtc: Now.AddDays(-2), validToUtc: Now.AddDays(-1), nowUtc: Now.AddDays(-2));
+        var (active, _) = _visitors.Issue("還有效", validFromUtc: Now.AddHours(-1), validToUtc: Now.AddHours(4), nowUtc: Now);
+        var (oldCheckedOut, _) = _visitors.Issue("已簽離很久", validFromUtc: Now.AddDays(-41), validToUtc: Now.AddDays(-40), nowUtc: Now.AddDays(-41));
+        _visitors.CheckIn(oldCheckedOut, Now.AddDays(-41));
+        _visitors.CheckOut(oldCheckedOut, Now.AddDays(-40));
+        _visitors.ExpireDue(Now);
+
+        Assert.Equal(0, _visitors.PurgeExpired(Now, 0));
+        var purged = _visitors.PurgeExpired(Now, 30);
+
+        Assert.Equal(2, purged);
+        var remaining = _visitors.List(Now).Select(static v => v.Id).ToHashSet();
+        Assert.Contains(recentExpired, remaining);
+        Assert.Contains(active, remaining);
+        Assert.DoesNotContain(oldExpired, remaining);
+        Assert.DoesNotContain(oldCheckedOut, remaining);
+    }
+
+    [Fact]
+    public void 保留天數設定預設三十並夾回邊界()
+    {
+        Assert.Equal(30, AccessVisitorSchedulePolicy.ReadSettings(_settings).RetainDays);
+        _settings.Set(AccessVisitorSchedulePolicy.RetainDaysSettingKey, "9999");
+        Assert.Equal(3650, AccessVisitorSchedulePolicy.ReadSettings(_settings).RetainDays);
+        _settings.Set(AccessVisitorSchedulePolicy.RetainDaysSettingKey, "0");
+        Assert.Equal(1, AccessVisitorSchedulePolicy.ReadSettings(_settings).RetainDays);
+        Assert.True(AccessVisitorSchedulePolicy.IsValidRetainDays(1));
+        Assert.True(AccessVisitorSchedulePolicy.IsValidRetainDays(3650));
+        Assert.False(AccessVisitorSchedulePolicy.IsValidRetainDays(0));
+        Assert.False(AccessVisitorSchedulePolicy.IsValidRetainDays(3651));
+    }
 }
