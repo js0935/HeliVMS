@@ -10384,3 +10384,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `accessEventsCsv` 的 `lines.unshift(conditions)` 改成 `lines.push(conditions)`。
 2. `exportAccessEventsCsv` 的 `exportFileName('access-events', accessEventsFormParams(), exportTimestamp())` 去掉 `exportTimestamp()`。
 3. `copyDeepLink` 成功分支的 `return true;` 改成 `return false;`（測試改以函式主體正則守門才抓到）。
+
+
+## 310. CSV 首行深連結 URL 與匯出時間（2026-12-29）
+
+### 310.1 為什麼要做
+- §309 的首行註解只有條件摘要，沒有可直接重現的深連結，也沒有匯出時刻；同一天多份匯出仍分不出先後。
+- 條件為空時（例如直接匯出全部刷卡記錄）首行註解整行消失，CSV 連「這份是何時、從哪個網址匯出」都看不出來。
+
+### 310.2 變更
+- `app.js`：
+  - `csvConditionsLine(params, exportedAt)` 改為固定輸出 `# ${parts.join(' · ')}`，內容依序為條件摘要（有條件才加）、`export.deepLinkLine`（`window.location.href`）、`export.exportedAtLine`（傳入的匯出時間）。
+  - `accessEventsCsv()`／`eventsSearchCsv()` 呼叫時傳入 `formatAuditTime(new Date().toISOString())`，仍以 `lines.unshift(conditions)` 放在欄位列之前。
+- `i18n.js`：新增 2 個雙語鍵（`export.deepLinkLine`、`export.exportedAtLine`）。
+- `app.csvexport.test.js`：§309 的首行契約同步更新為新簽名與固定首行。
+
+### 310.3 測試
+- 新增 `src/HeliVMS.Web/app.csvexportheader.test.js` 3 條：首行含深連結 URL、兩支匯出都帶匯出時間、首行固定在欄位列之前。
+- vitest：77 檔 665 → **78 檔 668**（+1 檔 +3），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 310.4 突變驗證（3 處，皆紅→還原→綠）
+1. `export.deepLinkLine` 的 `{ url: link }` 改成 `{ url: '' }`。
+2. `export.exportedAtLine` 的 `{ time: exportedAt }` 改成 `{ time: '' }`。
+3. `eventsSearchCsv` 的 `lines.unshift(conditions)` 改成 `lines.push(conditions)`。
