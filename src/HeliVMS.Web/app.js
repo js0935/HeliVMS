@@ -1900,28 +1900,28 @@ function clearEventsDeepLink() {
   window.history.replaceState(null, '', '#events');
 }
 
-/** 複製目前深連結（§307／§308）：複製整條網址，含目前查詢；訊息寫進指定元素。 */
-function copyDeepLink(messageId) {
+/** 複製目前深連結（§307／§308／§309）：回傳是否成功；有 messageId 時順便寫訊息。 */
+async function copyDeepLink(messageId) {
   const link = window.location.href;
-  const msg = $(messageId);
+  const msg = messageId ? $(messageId) : null;
   if (!navigator.clipboard?.writeText) {
     if (msg) {
       msg.textContent = t('access.deepLinkCopyFailed');
     }
-    return;
+    return false;
   }
-  navigator.clipboard.writeText(link).then(
-    () => {
-      if (msg) {
-        msg.textContent = t('access.deepLinkCopied');
-      }
-    },
-    () => {
-      if (msg) {
-        msg.textContent = t('access.deepLinkCopyFailed');
-      }
-    },
-  );
+  try {
+    await navigator.clipboard.writeText(link);
+    if (msg) {
+      msg.textContent = t('access.deepLinkCopied');
+    }
+    return true;
+  } catch {
+    if (msg) {
+      msg.textContent = t('access.deepLinkCopyFailed');
+    }
+    return false;
+  }
 }
 
 /** 複製目前的事件中心深連結（§307）。 */
@@ -7827,10 +7827,29 @@ function deepLinkFileSummary(params) {
   return parts.join('_').replace(/[^A-Za-z0-9_-]+/g, '-');
 }
 
-/** 匯出檔名（§308）：有深連結條件時附在檔名後，沒有條件維持原檔名。 */
-function exportFileName(base, params) {
+/** 匯出時間戳（§309）：檔名用 YYYYMMDD-HHMMSS（本地時間），避免同名覆蓋。 */
+function exportTimestamp(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+
+/** 匯出檔名（§308／§309）：檔名帶深連結條件摘要與時間戳；沒有條件時只加時間戳。 */
+function exportFileName(base, params, stamp = '') {
   const summary = deepLinkFileSummary(params);
-  return summary ? `${base}-${summary}.csv` : `${base}.csv`;
+  const parts = [base];
+  if (summary) {
+    parts.push(summary);
+  }
+  if (stamp) {
+    parts.push(stamp);
+  }
+  return `${parts.join('-')}.csv`;
+}
+
+/** CSV 首行條件註解（§309）：有深連結條件時加一行「# 條件：…」，沒有回空字串。 */
+function csvConditionsLine(params) {
+  const summary = deepLinkFileSummary(params);
+  return summary ? `# ${t('export.conditionsLine', { summary })}` : '';
 }
 
 /** 刷卡記錄 CSV（§163）：欄位順序與表格一致，原始回應輸出 hex。 */
@@ -7856,6 +7875,10 @@ function accessEventsCsv() {
       rawHex(e.raw),
     ].map(csvField).join(','));
   }
+  const conditions = csvConditionsLine(accessEventsFormParams());
+  if (conditions) {
+    lines.unshift(conditions);
+  }
   return lines.join('\r\n');
 }
 
@@ -7869,10 +7892,16 @@ function exportAccessEventsCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = exportFileName('access-events', accessEventsFormParams());
+  link.download = exportFileName('access-events', accessEventsFormParams(), exportTimestamp());
   link.click();
   URL.revokeObjectURL(url);
-  msg.textContent = t('access.eventsExported', { count: accessEvents.length });
+  const exported = t('access.eventsExported', { count: accessEvents.length });
+  msg.textContent = exported;
+  copyDeepLink().then((copied) => {
+    if (copied) {
+      msg.textContent = `${exported} · ${t('export.linkCopied')}`;
+    }
+  });
 }
 
 /** 事件搜尋結果 CSV（§308）：欄位與事件表一致（ID／時間／來源／內容／狀態）。 */
@@ -7888,10 +7917,14 @@ function eventsSearchCsv() {
       row.status ?? '',
     ].map(csvField).join(','));
   }
+  const conditions = csvConditionsLine(eventsFormParams());
+  if (conditions) {
+    lines.unshift(conditions);
+  }
   return lines.join('\r\n');
 }
 
-/** 匯出事件搜尋結果（§308）：檔名帶目前深連結條件摘要。 */
+/** 匯出事件搜尋結果（§308／§309）：檔名帶目前深連結條件摘要與時間戳，並複製深連結。 */
 function exportEventsSearchCsv() {
   const msg = $('events-msg');
   if (eventSearchRows.length === 0) {
@@ -7902,10 +7935,16 @@ function exportEventsSearchCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = exportFileName('events', eventsFormParams());
+  link.download = exportFileName('events', eventsFormParams(), exportTimestamp());
   link.click();
   URL.revokeObjectURL(url);
-  msg.textContent = t('events.exported', { count: eventSearchRows.length });
+  const exported = t('events.exported', { count: eventSearchRows.length });
+  msg.textContent = exported;
+  copyDeepLink().then((copied) => {
+    if (copied) {
+      msg.textContent = `${exported} · ${t('export.linkCopied')}`;
+    }
+  });
 }
 
 let accessAuditRows = [];

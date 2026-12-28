@@ -508,7 +508,7 @@ describe('access control panel (§104)', () => {
     expect(appSource).toMatch(/params\.set\('granted', granted\)/);
     expect(appSource).toMatch(/function rawHex\(raw\)/);
     expect(appSource).toMatch(/function accessEventsCsv\(\)/);
-    expect(appSource).toContain("link.download = exportFileName('access-events', accessEventsFormParams());");
+    expect(appSource).toContain("link.download = exportFileName('access-events', accessEventsFormParams(), exportTimestamp());");
     expect(appSource).toMatch(/fire\(refreshAccessEvents\(\)\);/);
     expect(appSource).toMatch(/\$\('access-events-export'\)\.addEventListener\('click', exportAccessEventsCsv\)/);
     for (const key of [
