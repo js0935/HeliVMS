@@ -9726,3 +9726,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 全量回歸（`s290_cov.py` 同輪收覆蓋率、各專案關平行）：`total=11 failed=0`，11 專案測試數如上表；`npx vitest run` 68 檔 634 全綠。
 - 建置：`HeliVMS.App` 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為 UI、選項清單與本機設定。
+
+
+## 291. 匯出主流程可注入行程工廠與錯誤路徑補測（2026-12-28）
+
+### 291.1 為什麼挑這個
+
+- §290 覆蓋率表列最低的是 `HeliVMS.Recording`（85.9% 行／82.8% 分支）；其中 `ExportService.cs` 只有 34.7% 行／40.0% 分支，因為 `ExportAsync` 直接 `Process.Start` 真的 ffmpeg，單元測試碰不到整段主流程（略過缺檔、進度、參數組合、雜湊／收據、失敗與取消）。
+- 同專案的 `RedactionService` 早已用 `IProcessFactory? processFactory = null` 這條縫（尾端可選參數）；把 `ExportService` 比照辦理，不改正式行為（預設仍是 `DefaultProcessFactory`），就能在不碰硬體／不跑真 ffmpeg 下把主流程測完。
+
+### 291.2 做了什麼
+
+- `ExportService`：新增欄位 `_processFactory` 與建構子尾端可選參數 `IProcessFactory? processFactory = null`（預設 `new DefaultProcessFactory()`）；`ExportAsync` 由 `Process.Start(psi)` 改為 `_processFactory.Start(psi)`；取消路徑的 `proc.Kill(entireProcessTree: true)` 改走抽象 `proc.Kill()`（`DefaultProcessFactory` 內部仍砍整個 process tree）。既有 `new ExportService(_store)` 呼叫端不需修改。
+
+### 291.3 補的測試（.NET +5）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Recording.Tests/ExportServiceAsyncTests.cs`（新 5 條） | 匯出成功時會略過缺檔建立輸出與 SHA256 與收據並回報進度、匯出依浮水印與遮蔽選項組合 ffmpeg 參數、ffmpeg 失敗時例外帶出結束碼與去識別化 stderr、取消時會砍掉匯出程序並丟出取消例外、所有錄影檔都不在磁碟時丟例外且不啟動 ffmpeg | 匯出主流程、參數與進度、雜湊與收據、錯誤與取消 |
+
+### 291.4 驗證
+
+- `HeliVMS.Recording.Tests`：606 → **611**（+5，全綠）；`HeliVMS.App.Tests`：1,286 全綠；`HeliVMS.Storage.Tests` 的 `ExportServiceTests`：7/7 全綠（其餘專案未動）。.NET 總計 7,402 → **7,407**（乾淨 clone 7,402）；vitest 68 檔 634 不變。
+- 覆蓋率（`dotnet test HeliVMS.Recording.Tests --collect:"XPlat Code Coverage"` 後按行號聯集）：`ExportService.cs` **94.6% 行（158/167）／82.9% 分支（58/70）**（§290 為 34.7%／40.0%）。
+- 突變驗證（皆已還原，還原後全綠）：
+  1. 略過缺檔的 `RemoveAll` 改壞（不過濾）→ `所有錄影檔都不在磁碟時丟例外且不啟動 ffmpeg`／成功流程紅
+  2. `if (request.GenerateHash)` 反轉 → `匯出依浮水印與遮蔽選項組合 ffmpeg 參數` 等紅
+  3. `if (hasRedaction)` 反轉 → `ffmpeg 失敗時例外帶出結束碼與去識別化 stderr` 等 4 條紅
+- 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（`HeliVMS.Recording`／`HeliVMS.App` 隨測試建置無警告）。
+- 硬體／現場仍跳過：本節以假行程工廠取代真 ffmpeg，不執行任何硬體或外部程式。
