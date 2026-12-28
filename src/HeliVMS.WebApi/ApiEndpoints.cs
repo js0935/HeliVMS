@@ -608,6 +608,26 @@ public static class ApiEndpoints
     /// <summary>電梯樓層群組 ↔ 繼電器樓層整群組取代請求（§276）：空陣列＝清空該群組對應。</summary>
     public sealed record AccessElevatorRelayReplaceRequest(IReadOnlyList<int>? RelayIds);
 
+    /// <summary>異常刷卡偵測的一筆發現（§277）。</summary>
+    public sealed record AccessAnomalyFindingBody(
+        string Kind,
+        string KindLabel,
+        string CardId,
+        int DoorId,
+        string? DoorName,
+        string FirstAtUtc,
+        string LastAtUtc,
+        int Count,
+        string Detail);
+
+    /// <summary>異常刷卡偵測報告（§277）。</summary>
+    public sealed record AccessAnomalyReportBody(
+        string FromUtc,
+        string ToUtc,
+        int Days,
+        int Count,
+        IReadOnlyList<AccessAnomalyFindingBody> Findings);
+
     /// <summary>
     /// 告警時區（§243）：對應 Pongee <c>AlarmTZ</c>（<c>TZno</c>／<c>tzData1</c>／<c>tzdata2</c>／<c>Duration</c>）
     /// 與 <c>FrmAlarmTimer</c>（自動報時時區代號 00–15、持續時間）。目前只存與顯示、不下發。
@@ -3130,6 +3150,65 @@ public sealed record RecordingCapacityDrive(
 
         // 合併查詢 CSV 匯出（§266）：同一組條件、UTF-8 BOM、上限 500 筆。
         api.MapGet("/access/inquiry/csv", HandleAccessInquiryCsv);
+
+        // 異常刷卡偵測（§277，唯讀）：連續被拒、短時間多門、深夜刷卡、樓層權限不足；可輸出 CSV。
+        api.MapGet("/access/anomalies", static (
+            int? days,
+            int? utcOffsetMinutes,
+            AccessAnomalyRepository anomalies) =>
+        {
+            var requestedDays = days ?? 7;
+            if (!AccessAnomalyRules.IsValidDays(requestedDays))
+            {
+                return Results.BadRequest(new { error = $"days 必須在 {AccessAnomalyRules.MinDays}–{AccessAnomalyRules.MaxDays} 之間。" });
+            }
+
+            if (utcOffsetMinutes is int offset && !AccessAnomalyRules.IsValidUtcOffset(offset))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"utcOffsetMinutes 必須在 {AccessAnomalyRules.MinUtcOffsetMinutes}–{AccessAnomalyRules.MaxUtcOffsetMinutes} 之間。",
+                });
+            }
+
+            var report = anomalies.Query(
+                new AccessAnomalyOptions(Days: requestedDays),
+                TimeSpan.FromMinutes(utcOffsetMinutes ?? 0));
+            return Results.Ok(ToAnomalyReportBody(report));
+        });
+
+        api.MapGet("/access/anomalies/csv", static async (
+            HttpContext context,
+            int? days,
+            int? utcOffsetMinutes,
+            AccessAnomalyRepository anomalies) =>
+        {
+            var requestedDays = days ?? 7;
+            if (!AccessAnomalyRules.IsValidDays(requestedDays))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = $"days 必須在 {AccessAnomalyRules.MinDays}–{AccessAnomalyRules.MaxDays} 之間。" });
+                return;
+            }
+
+            if (utcOffsetMinutes is int offset && !AccessAnomalyRules.IsValidUtcOffset(offset))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    error = $"utcOffsetMinutes 必須在 {AccessAnomalyRules.MinUtcOffsetMinutes}–{AccessAnomalyRules.MaxUtcOffsetMinutes} 之間。",
+                });
+                return;
+            }
+
+            var report = anomalies.Query(
+                new AccessAnomalyOptions(Days: requestedDays),
+                TimeSpan.FromMinutes(utcOffsetMinutes ?? 0));
+            context.Response.ContentType = "text/csv; charset=utf-8";
+            context.Response.Headers.ContentDisposition = $"attachment; filename=access-anomalies-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
+            await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
+            await context.Response.WriteAsync(AccessAnomalyCsv.Render(report.Findings));
+        });
 
         // 門禁設定整組匯出／匯入（§267）：JSON 備份（版本、白名單資料表／欄位、列數上限、乾跑）。
         api.MapGet("/access/config-backup", static (HttpContext context, AccessConfigBackupRepository backup) =>
@@ -5741,6 +5820,23 @@ public sealed record RecordingCapacityDrive(
         => Path.Combine(
             Path.GetDirectoryName(store.DatabasePath) ?? Path.GetTempPath(),
             Path.GetFileNameWithoutExtension(store.DatabasePath) + "-snapshots");
+
+    private static AccessAnomalyReportBody ToAnomalyReportBody(AccessAnomalyReport report)
+        => new(
+            SqliteStore.Iso(report.FromUtc),
+            SqliteStore.Iso(report.ToUtc),
+            report.Options.Days,
+            report.Findings.Count,
+            report.Findings.Select(static f => new AccessAnomalyFindingBody(
+                f.Kind,
+                AccessAnomalyRules.KindLabel(f.Kind),
+                f.CardId,
+                f.DoorId,
+                f.DoorName,
+                SqliteStore.Iso(f.FirstAtUtc),
+                SqliteStore.Iso(f.LastAtUtc),
+                f.Count,
+                f.Detail)).ToList());
 
     private static AccessConfigAutoBackupStatusBody AutoBackupStatusOf(SqliteStore store, SettingsRepository settings)
     {

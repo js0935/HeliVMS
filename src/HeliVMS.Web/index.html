@@ -1361,6 +1361,21 @@
       </form>
       <div id="access-report-daily-files" class="muted"></div>
 
+      <h2 data-i18n="anomaly.title">異常刷卡偵測</h2>
+      <p class="muted" data-i18n="anomaly.hint">唯讀掃描最近 N 天的刷卡記錄：連續被拒、短時間多門放行、深夜刷卡、樓層權限不足；可匯出 CSV。</p>
+      <form id="access-anomaly-form" class="row-form">
+        <label class="field"><span data-i18n="anomaly.days">天數（1–31）</span>
+          <input id="access-anomaly-days" type="number" min="1" max="31" step="1" value="7" aria-label="Days" data-i18n-attr="aria-label:anomaly.days" />
+        </label>
+        <button type="submit" data-i18n="anomaly.query">偵測</button>
+        <button type="button" id="access-anomaly-csv" class="btn-quiet" data-i18n="anomaly.exportCsv">匯出 CSV</button>
+        <span id="access-anomaly-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-anomalies">
+        <thead><tr><th scope="col" data-i18n="anomaly.kind">類型</th><th scope="col" data-i18n="cardFloor.card">卡號</th><th scope="col" data-i18n="anomaly.door">門</th><th scope="col" data-i18n="anomaly.first">首次時間(UTC)</th><th scope="col" data-i18n="anomaly.count">次數</th><th scope="col" data-i18n="anomaly.detail">明細</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h2 data-i18n="backup.title">門禁設定備份（JSON）</h2>
       <p class="muted" data-i18n="backup.hint">整組匯出／匯入控制器、門、卡號、時段、群組、假日、權限、互鎖、緊急全開、樓層、門密碼、切換卡、自動班別、告警時區、個人對應、區段卡號、人員、部門、讀卡機參數（含版本與列數上限；匯入可先乾跑）。</p>
       <form id="access-backup-form" class="row-form">

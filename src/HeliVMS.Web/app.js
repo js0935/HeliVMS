@@ -207,6 +207,7 @@ function showTab(name) {
     fire(loadAccessBackupSnapshots());
     fire(loadAccessAutoBackup());
     fire(loadAccessCardFloors());
+    fire(queryAccessAnomalies());
   }
 }
 
@@ -3998,6 +3999,8 @@ function wire() {
   $('access-inquiry-csv').addEventListener('click', () => fire(exportAccessInquiryCsv()));
   $('access-report-form').addEventListener('submit', exportAccessReportCsv);
   $('access-report-daily').addEventListener('click', () => fire(exportAccessReportDaily()));
+  $('access-anomaly-form').addEventListener('submit', queryAccessAnomalies);
+  $('access-anomaly-csv').addEventListener('click', () => fire(exportAccessAnomaliesCsv()));
   $('access-backup-export').addEventListener('click', () => fire(exportAccessConfigBackup()));
   $('access-backup-form').addEventListener('submit', importAccessConfigBackup);
   $('access-auto-backup-form').addEventListener('submit', saveAccessAutoBackup);
@@ -4785,6 +4788,73 @@ function inquiryQueryParams() {
   add('direction', $('access-inquiry-direction').value);
   add('limit', $('access-inquiry-limit').value);
   return params;
+}
+
+async function queryAccessAnomalies(event) {
+  if (event) {
+    event.preventDefault();
+  }
+  const msg = $('access-anomaly-msg');
+  const body = $('access-anomalies').querySelector('tbody');
+  const days = Number($('access-anomaly-days').value);
+  const offset = -new Date().getTimezoneOffset();
+  const resp = await apiRaw(`/api/access/anomalies?days=${encodeURIComponent(days)}&utcOffsetMinutes=${encodeURIComponent(offset)}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const report = await resp.json().catch(() => null);
+  if (!resp.ok || !report) {
+    msg.textContent = t('anomaly.failed', { reason: report?.error ?? String(resp.status) });
+    return;
+  }
+  body.textContent = '';
+  const findings = report.findings ?? [];
+  if (findings.length === 0) {
+    msg.textContent = t('anomaly.none');
+    return;
+  }
+  msg.textContent = t('anomaly.loaded', { count: report.count ?? findings.length, days: report.days ?? days });
+  for (const finding of findings) {
+    const row = document.createElement('tr');
+    for (const value of [
+      finding.kindLabel ?? finding.kind,
+      finding.cardId,
+      finding.doorName ?? finding.doorId,
+      finding.firstAtUtc,
+      finding.count,
+      finding.detail,
+    ]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(value ?? '');
+      row.appendChild(cell);
+    }
+    body.appendChild(row);
+  }
+}
+
+async function exportAccessAnomaliesCsv() {
+  const msg = $('access-anomaly-msg');
+  const days = Number($('access-anomaly-days').value);
+  const offset = -new Date().getTimezoneOffset();
+  const resp = await apiRaw(`/api/access/anomalies/csv?days=${encodeURIComponent(days)}&utcOffsetMinutes=${encodeURIComponent(offset)}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('anomaly.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'access-anomalies.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  msg.textContent = t('anomaly.exported', { size: text.length });
 }
 
 async function queryAccessInquiry(event) {

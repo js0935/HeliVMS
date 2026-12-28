@@ -167,6 +167,7 @@ public partial class SettingsWindow : Window
     private readonly AccessCardRepository _accessCards;
     private readonly AccessCardFloorRepository _accessCardFloors;
     private readonly AccessElevatorRelayRepository _elevatorRelays;
+    private readonly AccessAnomalyRepository _accessAnomalies;
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
@@ -315,6 +316,7 @@ public partial class SettingsWindow : Window
         _accessCards = new AccessCardRepository(store);
         _accessCardFloors = new AccessCardFloorRepository(store);
         _elevatorRelays = new AccessElevatorRelayRepository(store);
+        _accessAnomalies = new AccessAnomalyRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
@@ -852,6 +854,11 @@ public partial class SettingsWindow : Window
         AccessElevatorRelayIdsLabel.Text = Localizer.T("Settings.ElevatorFloorMapIds");
         AccessElevatorRelaySaveButton.Content = Localizer.T("Settings.ElevatorFloorMapSave");
         AccessElevatorRelayClearButton.Content = Localizer.T("Settings.ElevatorFloorMapClear");
+        AccessAnomalyHeading.Text = Localizer.T("Settings.AnomalyHeading");
+        AccessAnomalyHint.Text = Localizer.T("Settings.AnomalyHint");
+        AccessAnomalyDaysLabel.Text = Localizer.T("Settings.AnomalyDays");
+        AccessAnomalyQueryButton.Content = Localizer.T("Settings.AnomalyQuery");
+        AccessAnomalyExportButton.Content = Localizer.T("Settings.AnomalyExport");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3725,6 +3732,74 @@ public partial class SettingsWindow : Window
         AccessElevatorRelayStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.ElevatorFloorMapCleared"), group);
     }
 
+    private sealed record AccessAnomalyRow(string Display)
+    {
+        public override string ToString() => Display;
+    }
+
+    private AccessAnomalyOptions? ReadAccessAnomalyOptions()
+    {
+        if (!int.TryParse(AccessAnomalyDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
+            || !AccessAnomalyRules.IsValidDays(days))
+        {
+            AccessAnomalyStatus.Text = Localizer.T("Settings.AnomalyInvalid");
+            return null;
+        }
+
+        return new AccessAnomalyOptions(Days: days);
+    }
+
+    /// <summary>異常刷卡偵測（§277）：唯讀掃描最近 N 天，列出發現清單。</summary>
+    private void ReloadAccessAnomalies()
+    {
+        var options = ReadAccessAnomalyOptions();
+        if (options is null)
+        {
+            return;
+        }
+
+        var report = _accessAnomalies.Query(options, TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow));
+        AccessAnomalyList.ItemsSource = report.Findings
+            .Select(f => new AccessAnomalyRow(string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AnomalyRow"),
+                AccessAnomalyRules.KindLabel(f.Kind),
+                f.CardId,
+                f.DoorName ?? f.DoorId.ToString(CultureInfo.InvariantCulture),
+                f.Count,
+                SqliteStore.Iso(f.FirstAtUtc))))
+            .ToList();
+        AccessAnomalyStatus.Text = report.Findings.Count == 0
+            ? Localizer.T("Settings.AnomalyNone")
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AnomalyLoaded"), report.Findings.Count, options.Days);
+    }
+
+    private void OnAccessAnomalyQueryClicked(object sender, RoutedEventArgs e)
+        => ReloadAccessAnomalies();
+
+    private void OnAccessAnomalyExportClicked(object sender, RoutedEventArgs e)
+    {
+        var options = ReadAccessAnomalyOptions();
+        if (options is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var report = _accessAnomalies.Query(options, TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow));
+            var dir = Path.Combine(_dataRoot, "reports");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"access-anomalies-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+            File.WriteAllText(path, AccessAnomalyCsv.Render(report.Findings), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            AccessAnomalyStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AnomalyExported"), path);
+        }
+        catch (Exception ex)
+        {
+            AccessAnomalyStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AnomalyFailed"), ex.Message);
+        }
+    }
+
     private void OnAccessCardFloorCardChanged(object sender, SelectionChangedEventArgs e)
         => ReloadAccessCardFloorChecks();
 
@@ -4738,6 +4813,7 @@ public partial class SettingsWindow : Window
         ReloadAccessPersonDoors();
         ReloadAccessBlockCards();
         ReloadAccessCardFloors();
+        ReloadAccessAnomalies();
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();
