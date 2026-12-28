@@ -313,14 +313,14 @@ public sealed class AccessSettingsContractTests
         var xaml = SourceContract.Read(Xaml);
         var code = SourceContract.Read(Code);
 
-        // 方向只有 In／Out，程式用 SelectedIndex==1 對應 Out。
-        Assert.Contains("<ComboBoxItem Content=\"In\"/>", xaml);
-        Assert.Contains("<ComboBoxItem Content=\"Out\"/>", xaml);
+        // 方向只有 In／Out，程式用 SelectedIndex==1 對應 Out；文字走 Localizer（§289）。
+        Assert.Contains("SetAccessComboItemContent(AccessDoorDirectionCombo, 0, \"Settings.AccessDirectionIn\")", code);
+        Assert.Contains("SetAccessComboItemContent(AccessDoorDirectionCombo, 1, \"Settings.AccessDirectionOut\")", code);
         Assert.Contains("AccessDoorDirectionCombo.SelectedIndex == 1 ? \"Out\" : \"In\"", code);
 
-        // 連動模式只有 unlock／lock，程式用 SelectedIndex==1 對應 lock。
-        Assert.Contains("<ComboBoxItem Content=\"unlock\"/>", xaml);
-        Assert.Contains("<ComboBoxItem Content=\"lock\"/>", xaml);
+        // 連動模式只有 unlock／lock，程式用 SelectedIndex==1 對應 lock；文字走 Localizer（§289）。
+        Assert.Contains("SetAccessComboItemContent(AccessLinkModeCombo, 0, \"Settings.AccessLinkModeUnlock\")", code);
+        Assert.Contains("SetAccessComboItemContent(AccessLinkModeCombo, 1, \"Settings.AccessLinkModeLock\")", code);
         Assert.Contains("AccessLinkModeCombo.SelectedIndex == 1 ? \"lock\" : \"unlock\"", code);
 
         // 不管制時段第一項是「不綁定」（Id 0），其餘為時段群組。

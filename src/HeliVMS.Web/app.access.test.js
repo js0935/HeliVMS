@@ -704,7 +704,8 @@ describe('access control panel (§104)', () => {
 
   it('wires anti-passback and repeat-card settings into door settings and evaluation', () => {
     expect(indexSource).toMatch(/id="access-door-anti-passback"/);
-    expect(indexSource).toMatch(/id="access-door-repeat-card"[^>]*min="0"[^>]*max="600"/);
+    expect(indexSource).toMatch(/id="access-door-repeat-card"[^>]*aria-label="Repeat card seconds"/);
+    expect(appSource).toContain("fillAccessSelect($('access-door-repeat-card'), rangeValues(0, 60));");
     expect(indexSource).toMatch(/id="access-eval-direction"/);
     expect(indexSource).toMatch(/id="access-eval-record"/);
     expect(appSource).toMatch(/antiPassbackMode,\s*repeatCardSeconds,/);

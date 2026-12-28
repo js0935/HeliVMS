@@ -38,9 +38,11 @@ describe('controller command panel and dispatch switch (§260)', () => {
     ]) {
       expect(indexSource).toContain(`<option value="${kind}"`);
     }
-    expect(indexSource).toMatch(/id="access-command-address"[^>]*type="number"[^>]*min="0"[^>]*max="99"/);
-    expect(indexSource).toMatch(/id="access-command-first"[^>]*max="255"/);
-    expect(indexSource).toMatch(/id="access-command-second"[^>]*max="255"/);
+    expect(indexSource).toMatch(/id="access-command-address"[^>]*aria-label="Address"/);
+    expect(indexSource).toMatch(/id="access-command-first"[^>]*aria-label="First"/);
+    expect(indexSource).toMatch(/id="access-command-second"[^>]*aria-label="Second"/);
+    expect(appSource).toContain("for (const id of ['access-command-first', 'access-command-second']) {");
+    expect(appSource).toContain("fillAccessSelect($(id), rangeValues(0, 255), { keepFirst: true });");
     expect(indexSource).toContain('data-i18n="access.commandHint"');
   });
 
