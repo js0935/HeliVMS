@@ -50,6 +50,9 @@ public static class EventTaxonomy
     /// <summary>刷卡樓層權限不足（§276；事件沒有頻道，channel_id 為 NULL）。</summary>
     public const string AccessFloorDenied = "access_floor_denied";
 
+    /// <summary>門禁異常偵測發現異常（§278；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessAnomalyDetected = "access_anomaly_detected";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 

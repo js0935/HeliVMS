@@ -2811,6 +2811,15 @@
                                 <Button x:Name="AccessAnomalyQueryButton" AutomationProperties.AutomationId="AccessAnomalyQueryButton" Content="" Click="OnAccessAnomalyQueryClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessAnomalyExportButton" AutomationProperties.AutomationId="AccessAnomalyExportButton" Content="" Click="OnAccessAnomalyExportClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
+                            <WrapPanel Margin="0,0,0,6">
+                                <CheckBox x:Name="AccessAnomalyAutoCheck" AutomationProperties.AutomationId="AccessAnomalyAutoCheck" Content="" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="AccessAnomalyAutoIntervalLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAnomalyAutoIntervalBox" AutomationProperties.AutomationId="AccessAnomalyAutoIntervalBox" Width="60" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessAnomalyAutoThresholdLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessAnomalyAutoThresholdBox" AutomationProperties.AutomationId="AccessAnomalyAutoThresholdBox" Width="60" Margin="6,0,10,0"/>
+                                <Button x:Name="AccessAnomalyAutoSaveButton" AutomationProperties.AutomationId="AccessAnomalyAutoSaveButton" Content="" Click="OnAccessAnomalyAutoSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                                <Button x:Name="AccessAnomalyAutoRunButton" AutomationProperties.AutomationId="AccessAnomalyAutoRunButton" Content="" Click="OnAccessAnomalyAutoRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
                             <ListBox x:Name="AccessAnomalyList" AutomationProperties.AutomationId="AccessAnomalyList" Height="120" Margin="0,0,0,6"/>
                             <TextBlock x:Name="AccessAnomalyStatus" AutomationProperties.AutomationId="AccessAnomalyStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
                         </StackPanel>

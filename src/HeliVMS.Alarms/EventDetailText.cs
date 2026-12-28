@@ -189,6 +189,21 @@ public static class EventDetailText
                 configBackup.Groups["e"].Value);
         }
 
+        // 門禁異常偵測（§278）：kind=anomaly;type=…;count=N;threshold=M;days=D
+        var anomaly = Regex.Match(
+            detail,
+            @"^kind=anomaly;type=(?<t>.*?);count=(?<c>\d+);threshold=(?<th>\d+);days=(?<d>\d+)$");
+        if (anomaly.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailAccessAnomalyDetected",
+                anomaly.Groups["t"].Value,
+                anomaly.Groups["c"].Value,
+                anomaly.Groups["th"].Value,
+                anomaly.Groups["d"].Value);
+        }
+
         // 刷卡樓層權限不足（§276）：kind=floor;doorId=N;name=…;cardNo=…;group=…
         var floorDenied = Regex.Match(
             detail,

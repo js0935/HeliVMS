@@ -628,6 +628,29 @@ public static class ApiEndpoints
         int Count,
         IReadOnlyList<AccessAnomalyFindingBody> Findings);
 
+    /// <summary>異常偵測排程設定請求（§278）：欄位省略＝不改。</summary>
+    public sealed record AccessAnomalyScheduleRequest(
+        bool? Enabled = null,
+        int? IntervalHours = null,
+        int? Days = null,
+        int? NotifyThreshold = null);
+
+    /// <summary>異常偵測排程狀態（§278）。</summary>
+    public sealed record AccessAnomalyScheduleStatusBody(
+        bool Enabled,
+        int IntervalHours,
+        int Days,
+        int NotifyThreshold,
+        string? LastRunUtc,
+        int LastCount);
+
+    /// <summary>立即執行異常偵測的回應（§278）。</summary>
+    public sealed record AccessAnomalyScheduleRunBody(
+        bool Ran,
+        int Findings,
+        int NotifiedKinds,
+        string? LastRunUtc);
+
     /// <summary>
     /// 告警時區（§243）：對應 Pongee <c>AlarmTZ</c>（<c>TZno</c>／<c>tzData1</c>／<c>tzdata2</c>／<c>Duration</c>）
     /// 與 <c>FrmAlarmTimer</c>（自動報時時區代號 00–15、持續時間）。目前只存與顯示、不下發。
@@ -3208,6 +3231,70 @@ public sealed record RecordingCapacityDrive(
             context.Response.Headers.ContentDisposition = $"attachment; filename=access-anomalies-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
             await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
             await context.Response.WriteAsync(AccessAnomalyCsv.Render(report.Findings));
+        });
+
+        // 異常偵測排程（§278）：狀態、設定、立即執行。
+        api.MapGet("/access/anomalies/schedule", static (SettingsRepository settings) =>
+            Results.Ok(AnomalyScheduleStatusOf(settings)));
+
+        api.MapPut("/access/anomalies/schedule", static (AccessAnomalyScheduleRequest body, SettingsRepository settings) =>
+        {
+            if (body.IntervalHours is int hours && !AccessAnomalySchedulePolicy.IsValidIntervalHours(hours))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"異常偵測間隔須為 {AccessAnomalySchedulePolicy.MinIntervalHours}..{AccessAnomalySchedulePolicy.MaxIntervalHours} 小時",
+                });
+            }
+
+            if (body.Days is int days && !AccessAnomalySchedulePolicy.IsValidDays(days))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"掃描天數須為 {AccessAnomalyRules.MinDays}..{AccessAnomalyRules.MaxDays}",
+                });
+            }
+
+            if (body.NotifyThreshold is int threshold && !AccessAnomalySchedulePolicy.IsValidNotifyThreshold(threshold))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"通知門檻須為 {AccessAnomalySchedulePolicy.MinNotifyThreshold}..{AccessAnomalySchedulePolicy.MaxNotifyThreshold}",
+                });
+            }
+
+            if (body.IntervalHours is int interval)
+            {
+                settings.Set(AccessAnomalySchedulePolicy.IntervalHoursSettingKey, interval.ToString());
+            }
+
+            if (body.Days is int scanDays)
+            {
+                settings.Set(AccessAnomalySchedulePolicy.DaysSettingKey, scanDays.ToString());
+            }
+
+            if (body.NotifyThreshold is int notifyThreshold)
+            {
+                settings.Set(AccessAnomalySchedulePolicy.NotifyThresholdSettingKey, notifyThreshold.ToString());
+            }
+
+            if (body.Enabled is bool enabled)
+            {
+                settings.Set(AccessAnomalySchedulePolicy.EnabledSettingKey, enabled ? "1" : "0");
+            }
+
+            return Results.Ok(AnomalyScheduleStatusOf(settings));
+        });
+
+        api.MapPost("/access/anomalies/schedule/run", static (SqliteStore store) =>
+        {
+            using var monitor = new HeliVMS.Alarms.AccessAnomalyMonitor(store);
+            var result = monitor.RunNow();
+            return Results.Ok(new AccessAnomalyScheduleRunBody(
+                result.Ran,
+                result.Findings,
+                result.NotifiedKinds,
+                result.LastRunUtc is { } last ? SqliteStore.Iso(last) : null));
         });
 
         // 門禁設定整組匯出／匯入（§267）：JSON 備份（版本、白名單資料表／欄位、列數上限、乾跑）。
@@ -5820,6 +5907,18 @@ public sealed record RecordingCapacityDrive(
         => Path.Combine(
             Path.GetDirectoryName(store.DatabasePath) ?? Path.GetTempPath(),
             Path.GetFileNameWithoutExtension(store.DatabasePath) + "-snapshots");
+
+    private static AccessAnomalyScheduleStatusBody AnomalyScheduleStatusOf(SettingsRepository settings)
+    {
+        var schedule = AccessAnomalySchedulePolicy.ReadSettings(settings);
+        return new AccessAnomalyScheduleStatusBody(
+            schedule.Enabled,
+            schedule.IntervalHours,
+            schedule.Days,
+            schedule.NotifyThreshold,
+            AccessAnomalySchedulePolicy.ReadLastRunUtc(settings) is { } last ? SqliteStore.Iso(last) : null,
+            AccessAnomalySchedulePolicy.ReadLastCount(settings));
+    }
 
     private static AccessAnomalyReportBody ToAnomalyReportBody(AccessAnomalyReport report)
         => new(

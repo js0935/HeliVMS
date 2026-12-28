@@ -49,6 +49,123 @@ public static class AccessAnomalyRules
     };
 }
 
+/// <summary>
+/// 異常偵測排程設定（§278）：啟用、間隔小時（1–168，預設 24）、掃描天數（1–31，預設 7）、
+/// 通知門檻（發現數達幾筆才寫事件＋通知，1–100，預設 1）。
+/// </summary>
+public sealed record AccessAnomalyScheduleSettings(bool Enabled, int IntervalHours, int Days, int NotifyThreshold);
+
+/// <summary>異常偵測排程的設定鍵、狀態鍵與到期判斷（§278）。</summary>
+public static class AccessAnomalySchedulePolicy
+{
+    /// <summary>自動偵測開關（<c>0</c>／<c>1</c>，預設 0＝關）。</summary>
+    public const string EnabledSettingKey = "access.anomaly.auto_enabled";
+
+    /// <summary>自動偵測間隔小時（1–168，預設 24）。</summary>
+    public const string IntervalHoursSettingKey = "access.anomaly.interval_hours";
+
+    /// <summary>自動偵測掃描天數（1–31，預設 7）。</summary>
+    public const string DaysSettingKey = "access.anomaly.days";
+
+    /// <summary>通知門檻（發現數達幾筆才寫事件＋通知，1–100，預設 1）。</summary>
+    public const string NotifyThresholdSettingKey = "access.anomaly.notify_threshold";
+
+    /// <summary>上次執行時刻（UTC ISO；純狀態）。</summary>
+    public const string LastRunSettingKey = "access.anomaly.last_run_utc";
+
+    /// <summary>上次發現筆數（純狀態）。</summary>
+    public const string LastCountSettingKey = "access.anomaly.last_count";
+
+    public const int DefaultIntervalHours = 24;
+    public const int MinIntervalHours = 1;
+    public const int MaxIntervalHours = 168;
+    public const int DefaultDays = 7;
+    public const int DefaultNotifyThreshold = 1;
+    public const int MinNotifyThreshold = 1;
+    public const int MaxNotifyThreshold = 100;
+
+    public static bool IsValidIntervalHours(int value) => value >= MinIntervalHours && value <= MaxIntervalHours;
+
+    public static bool IsValidDays(int value) => AccessAnomalyRules.IsValidDays(value);
+
+    public static bool IsValidNotifyThreshold(int value) => value >= MinNotifyThreshold && value <= MaxNotifyThreshold;
+
+    /// <summary>某類異常「上次通知日」的狀態鍵（純狀態；同日同類只通知一次）。</summary>
+    public static string NotifiedKey(string kind) => "access.anomaly.notified." + kind;
+
+    /// <summary>讀設定；缺值或壞值用預設，超出範圍夾回邊界。</summary>
+    public static AccessAnomalyScheduleSettings ReadSettings(SettingsRepository settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return new(
+            settings.GetOrDefault(EnabledSettingKey, "0") == "1",
+            ParseClamped(settings.Get(IntervalHoursSettingKey), DefaultIntervalHours, MinIntervalHours, MaxIntervalHours),
+            ParseClamped(settings.Get(DaysSettingKey), DefaultDays, AccessAnomalyRules.MinDays, AccessAnomalyRules.MaxDays),
+            ParseClamped(settings.Get(NotifyThresholdSettingKey), DefaultNotifyThreshold, MinNotifyThreshold, MaxNotifyThreshold));
+    }
+
+    /// <summary>讀上次執行時刻；沒跑過或解析失敗回 <c>null</c>。</summary>
+    public static DateTime? ReadLastRunUtc(SettingsRepository settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var raw = settings.Get(LastRunSettingKey);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        try
+        {
+            return SqliteStore.FromIso(raw);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>讀上次發現筆數（沒設或壞值回 0）。</summary>
+    public static int ReadLastCount(SettingsRepository settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ParseClamped(settings.Get(LastCountSettingKey), 0, 0, int.MaxValue);
+    }
+
+    /// <summary>這一類異常今天（UTC 日）是否已通知過。</summary>
+    public static bool WasNotifiedOn(SettingsRepository settings, string kind, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return string.Equals(
+            settings.Get(NotifiedKey(kind)),
+            nowUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>標記這一類異常今天已通知。</summary>
+    public static void MarkNotified(SettingsRepository settings, string kind, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.SetWithoutAudit(NotifiedKey(kind), nowUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>現在該不該跑：未啟用回 false；從未跑過或距上次已達間隔小時。</summary>
+    public static bool IsDue(AccessAnomalyScheduleSettings settings, DateTime nowUtc, DateTime? lastRunUtc)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!settings.Enabled)
+        {
+            return false;
+        }
+
+        return lastRunUtc is not { } last || (nowUtc - last).TotalHours >= settings.IntervalHours;
+    }
+
+    private static int ParseClamped(string? raw, int fallback, int min, int max) =>
+        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, min, max)
+            : fallback;
+}
+
 /// <summary>一筆異常刷卡發現（§277）：類型代碼、卡號、門、首次／最後時間（UTC）、次數與明細。</summary>
 public sealed record AccessAnomalyFinding(
     string Kind,

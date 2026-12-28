@@ -208,6 +208,7 @@ function showTab(name) {
     fire(loadAccessAutoBackup());
     fire(loadAccessCardFloors());
     fire(queryAccessAnomalies());
+    fire(loadAccessAnomalySchedule());
   }
 }
 
@@ -4001,6 +4002,8 @@ function wire() {
   $('access-report-daily').addEventListener('click', () => fire(exportAccessReportDaily()));
   $('access-anomaly-form').addEventListener('submit', queryAccessAnomalies);
   $('access-anomaly-csv').addEventListener('click', () => fire(exportAccessAnomaliesCsv()));
+  $('access-anomaly-schedule-form').addEventListener('submit', saveAccessAnomalySchedule);
+  $('access-anomaly-auto-run').addEventListener('click', () => fire(runAccessAnomalySchedule()));
   $('access-backup-export').addEventListener('click', () => fire(exportAccessConfigBackup()));
   $('access-backup-form').addEventListener('submit', importAccessConfigBackup);
   $('access-auto-backup-form').addEventListener('submit', saveAccessAutoBackup);
@@ -4788,6 +4791,64 @@ function inquiryQueryParams() {
   add('direction', $('access-inquiry-direction').value);
   add('limit', $('access-inquiry-limit').value);
   return params;
+}
+
+async function loadAccessAnomalySchedule() {
+  const msg = $('access-anomaly-auto-msg');
+  const resp = await apiRaw('/api/access/anomalies/schedule').catch(() => null);
+  if (!resp || !resp.ok) {
+    return;
+  }
+  const s = await resp.json().catch(() => null);
+  if (!s) {
+    return;
+  }
+  $('access-anomaly-auto-enabled').checked = !!s.enabled;
+  $('access-anomaly-auto-interval').value = String(s.intervalHours);
+  $('access-anomaly-auto-threshold').value = String(s.notifyThreshold);
+  msg.textContent = s.lastRunUtc
+    ? t('anomaly.autoLastRun', { time: s.lastRunUtc, count: s.lastCount ?? 0 })
+    : t('anomaly.autoNever');
+}
+
+async function saveAccessAnomalySchedule(event) {
+  event.preventDefault();
+  const msg = $('access-anomaly-auto-msg');
+  const resp = await apiRaw('/api/access/anomalies/schedule', {
+    method: 'PUT',
+    body: JSON.stringify({
+      enabled: $('access-anomaly-auto-enabled').checked,
+      intervalHours: Number($('access-anomaly-auto-interval').value),
+      days: Number($('access-anomaly-days').value),
+      notifyThreshold: Number($('access-anomaly-auto-threshold').value),
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('anomaly.autoFailed', { reason: await failureText(resp) });
+    return;
+  }
+  await loadAccessAnomalySchedule();
+  msg.textContent = t('anomaly.autoSaved');
+}
+
+async function runAccessAnomalySchedule() {
+  const msg = $('access-anomaly-auto-msg');
+  const resp = await apiRaw('/api/access/anomalies/schedule/run', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('anomaly.autoFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  await loadAccessAnomalySchedule();
+  msg.textContent = t('anomaly.autoRan', { findings: body?.findings ?? 0, notified: body?.notifiedKinds ?? 0 });
 }
 
 async function queryAccessAnomalies(event) {

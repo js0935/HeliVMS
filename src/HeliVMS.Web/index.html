@@ -1375,6 +1375,18 @@
         <thead><tr><th scope="col" data-i18n="anomaly.kind">類型</th><th scope="col" data-i18n="cardFloor.card">卡號</th><th scope="col" data-i18n="anomaly.door">門</th><th scope="col" data-i18n="anomaly.first">首次時間(UTC)</th><th scope="col" data-i18n="anomaly.count">次數</th><th scope="col" data-i18n="anomaly.detail">明細</th></tr></thead>
         <tbody></tbody>
       </table>
+      <form id="access-anomaly-schedule-form" class="row-form">
+        <label><input type="checkbox" id="access-anomaly-auto-enabled" /> <span data-i18n="anomaly.autoEnabled">啟用自動偵測</span></label>
+        <label class="field"><span data-i18n="anomaly.autoInterval">間隔（小時）</span>
+          <input id="access-anomaly-auto-interval" type="number" min="1" max="168" step="1" aria-label="Interval hours" data-i18n-attr="aria-label:anomaly.autoInterval" />
+        </label>
+        <label class="field"><span data-i18n="anomaly.autoThreshold">通知門檻（筆）</span>
+          <input id="access-anomaly-auto-threshold" type="number" min="1" max="100" step="1" aria-label="Notify threshold" data-i18n-attr="aria-label:anomaly.autoThreshold" />
+        </label>
+        <button type="submit" data-i18n="anomaly.autoSave">儲存排程</button>
+        <button type="button" id="access-anomaly-auto-run" class="btn-quiet" data-i18n="anomaly.autoRun">立即偵測</button>
+        <span id="access-anomaly-auto-msg" class="muted" aria-live="polite"></span>
+      </form>
 
       <h2 data-i18n="backup.title">門禁設定備份（JSON）</h2>
       <p class="muted" data-i18n="backup.hint">整組匯出／匯入控制器、門、卡號、時段、群組、假日、權限、互鎖、緊急全開、樓層、門密碼、切換卡、自動班別、告警時區、個人對應、區段卡號、人員、部門、讀卡機參數（含版本與列數上限；匯入可先乾跑）。</p>

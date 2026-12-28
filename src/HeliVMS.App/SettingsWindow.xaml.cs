@@ -859,6 +859,11 @@ public partial class SettingsWindow : Window
         AccessAnomalyDaysLabel.Text = Localizer.T("Settings.AnomalyDays");
         AccessAnomalyQueryButton.Content = Localizer.T("Settings.AnomalyQuery");
         AccessAnomalyExportButton.Content = Localizer.T("Settings.AnomalyExport");
+        AccessAnomalyAutoCheck.Content = Localizer.T("Settings.AnomalyAutoEnabled");
+        AccessAnomalyAutoIntervalLabel.Text = Localizer.T("Settings.AnomalyAutoInterval");
+        AccessAnomalyAutoThresholdLabel.Text = Localizer.T("Settings.AnomalyAutoThreshold");
+        AccessAnomalyAutoSaveButton.Content = Localizer.T("Settings.AnomalyAutoSave");
+        AccessAnomalyAutoRunButton.Content = Localizer.T("Settings.AnomalyAutoRun");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3772,6 +3777,64 @@ public partial class SettingsWindow : Window
         AccessAnomalyStatus.Text = report.Findings.Count == 0
             ? Localizer.T("Settings.AnomalyNone")
             : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AnomalyLoaded"), report.Findings.Count, options.Days);
+        ReloadAccessAnomalySchedule();
+    }
+
+    /// <summary>異常偵測排程（§278）：讀設定鍵回填控制項並顯示上次執行狀態。</summary>
+    private void ReloadAccessAnomalySchedule()
+    {
+        var schedule = AccessAnomalySchedulePolicy.ReadSettings(_settings);
+        AccessAnomalyAutoCheck.IsChecked = schedule.Enabled;
+        AccessAnomalyAutoIntervalBox.Text = schedule.IntervalHours.ToString(CultureInfo.InvariantCulture);
+        AccessAnomalyAutoThresholdBox.Text = schedule.NotifyThreshold.ToString(CultureInfo.InvariantCulture);
+        AccessAnomalyStatus.Text = AccessAnomalySchedulePolicy.ReadLastRunUtc(_settings) is { } at
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AnomalyAutoLastRun"),
+                SqliteStore.Iso(at),
+                AccessAnomalySchedulePolicy.ReadLastCount(_settings))
+            : Localizer.T("Settings.AnomalyAutoNever");
+    }
+
+    private void OnAccessAnomalyAutoSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessAnomalyAutoIntervalBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            || !AccessAnomalySchedulePolicy.IsValidIntervalHours(hours)
+            || !int.TryParse(AccessAnomalyAutoThresholdBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var threshold)
+            || !AccessAnomalySchedulePolicy.IsValidNotifyThreshold(threshold)
+            || !int.TryParse(AccessAnomalyDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
+            || !AccessAnomalySchedulePolicy.IsValidDays(days))
+        {
+            AccessAnomalyStatus.Text = Localizer.T("Settings.AnomalyAutoInvalid");
+            return;
+        }
+
+        _settings.Set(AccessAnomalySchedulePolicy.EnabledSettingKey, AccessAnomalyAutoCheck.IsChecked == true ? "1" : "0");
+        _settings.Set(AccessAnomalySchedulePolicy.IntervalHoursSettingKey, hours.ToString(CultureInfo.InvariantCulture));
+        _settings.Set(AccessAnomalySchedulePolicy.NotifyThresholdSettingKey, threshold.ToString(CultureInfo.InvariantCulture));
+        _settings.Set(AccessAnomalySchedulePolicy.DaysSettingKey, days.ToString(CultureInfo.InvariantCulture));
+        ReloadAccessAnomalySchedule();
+        AccessAnomalyStatus.Text = Localizer.T("Settings.AnomalyAutoSaved");
+    }
+
+    private void OnAccessAnomalyAutoRunClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var monitor = new HeliVMS.Alarms.AccessAnomalyMonitor(_store);
+            var result = monitor.RunNow();
+            ReloadAccessAnomalies();
+            ReloadAccessAnomalySchedule();
+            AccessAnomalyStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AnomalyAutoRan"),
+                result.Findings,
+                result.NotifiedKinds);
+        }
+        catch (Exception ex)
+        {
+            AccessAnomalyStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AnomalyFailed"), ex.Message);
+        }
     }
 
     private void OnAccessAnomalyQueryClicked(object sender, RoutedEventArgs e)
