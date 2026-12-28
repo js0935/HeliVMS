@@ -10409,3 +10409,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `export.deepLinkLine` 的 `{ url: link }` 改成 `{ url: '' }`。
 2. `export.exportedAtLine` 的 `{ time: exportedAt }` 改成 `{ time: '' }`。
 3. `eventsSearchCsv` 的 `lines.unshift(conditions)` 改成 `lines.push(conditions)`。
+
+
+## 311. CSV 首行註解 RFC 4180 跳脫與無條件輸出（2026-12-29）
+
+### 311.1 為什麼要做
+- §310 的首行註解是直接字串串接：深連結或條件摘要含逗號、雙引號或換行時會破壞 CSV 欄位結構（該行會多出欄位或跨行）。
+- 需要明確守住「沒有深連結條件時仍輸出首行註解（連結與匯出時間）」與「表頭欄位不變」兩條行為，避免日後重構把首行改回只在有條件時才寫。
+
+### 311.2 變更
+- `app.js`：`csvConditionsLine(params, exportedAt)` 的回傳改為 `csvField(\`# ${parts.join(' · ')}\`)`，整行套用既有的 RFC 4180 跳脫（含 `"`、`,`、CR/LF 時包雙引號並把 `"` 雙寫）；條件摘要仍只在有條件時加入，連結與匯出時間無條件輸出。
+- `app.js`：`accessEventsCsv()`／`eventsSearchCsv()` 維持 `if (conditions) { lines.unshift(conditions); }` 與既有欄位列（`header.map(csvField).join(',')`）不變。
+- `app.csvexport.test.js`／`app.csvexportheader.test.js`：首行回傳契約同步更新為 `return csvField(\`# ${parts.join(' · ')}\`);`。
+
+### 311.3 測試
+- 新增 `src/HeliVMS.Web/app.csvrfc.test.js` 3 條：首行整行套 `csvField()`、無條件時仍輸出首行（`if (summary)` 只包條件段、`if (conditions)` 與 `lines.unshift(conditions)` 各兩處）、CSV 欄位表頭不變。
+- vitest：78 檔 668 → **79 檔 671**（+1 檔 +3），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 311.4 突變驗證（3 處，皆紅→還原→綠）
+1. `return csvField(\`# ${parts.join(' · ')}\`);` 去掉 `csvField()` 改成裸字串。
+2. `accessEventsCsv` 的 `if (conditions) {` 改成 `if (false) {`。
+3. `eventsSearchCsv` 的表頭 `['ID', t('col.time'), t('col.source'), t('col.text'), t('col.status')]` 拿掉 `t('col.status')`。
