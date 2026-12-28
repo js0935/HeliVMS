@@ -181,6 +181,7 @@ function showTab(name) {
   if (name === 'settings') fire(refreshCentral());
   if (name === 'access') {
     connectAccessEvents();
+    populateAccessSelects();
     fire(refreshAccessOverview());
     fire(refreshAccessInterlockStatus());
     fire(refreshAccessCards());
@@ -5676,6 +5677,89 @@ function renderAccessDevices() {
   fillAccessDoorNewDeviceSelect();
 }
 
+function fillAccessSelect(select, values, options = {}) {
+  if (!select) {
+    return;
+  }
+  const current = select.value;
+  const keepFirst = options.keepFirst ? select.options[0]?.cloneNode(true) : null;
+  select.textContent = '';
+  if (keepFirst) {
+    select.appendChild(keepFirst);
+  }
+  for (const item of values) {
+    const value = typeof item === 'object' ? item.value : item;
+    const label = typeof item === 'object' ? item.label : (options.pad ? String(item).padStart(options.pad, '0') : String(item));
+    const opt = document.createElement('option');
+    opt.value = String(value);
+    opt.textContent = label;
+    select.appendChild(opt);
+  }
+  if (current !== '' && !Array.from(select.options).some((o) => o.value === current)) {
+    const opt = document.createElement('option');
+    opt.value = current;
+    opt.textContent = current;
+    select.appendChild(opt);
+  }
+  if (current !== '') {
+    select.value = current;
+  }
+}
+
+/** 下拉選單若沒有目前值就補一個選項（編輯既有資料時保留非預設值）。 */
+function ensureAccessSelectValue(select, value, label) {
+  if (!select) {
+    return;
+  }
+  const text = value === null || value === undefined ? '' : String(value);
+  if (text === '') {
+    return;
+  }
+  if (!Array.from(select.options).some((o) => o.value === text)) {
+    const opt = document.createElement('option');
+    opt.value = text;
+    opt.textContent = label ?? text;
+    select.appendChild(opt);
+  }
+}
+
+function rangeValues(min, max) {
+  const out = [];
+  for (let i = min; i <= max; i += 1) {
+    out.push(i);
+  }
+  return out;
+}
+
+/** 門禁表單的選項清單（§289）：可枚舉的欄位一律用下拉選單，避免手打錯值。 */
+function populateAccessSelects() {
+  const serialPorts = rangeValues(1, 256).map((n) => ({ value: `COM${n}`, label: `COM${n}` }));
+  for (const id of ['access-device-serial-port', 'access-device-edit-serial-port']) {
+    fillAccessSelect($(id), serialPorts);
+  }
+  const stationValues = rangeValues(0, 99);
+  for (const id of ['access-device-station', 'access-device-edit-station', 'access-door-new-address', 'access-command-address']) {
+    fillAccessSelect($(id), stationValues, { pad: 2, keepFirst: id === 'access-command-address' });
+  }
+  fillAccessSelect($('access-door-edit-open-seconds'), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600]);
+  fillAccessSelect($('access-door-clock-offset'),
+    [-3600, -1800, -900, -600, -300, -60, -30, 0, 30, 60, 300, 600, 900, 1800, 3600]);
+  fillAccessSelect($('access-door-repeat-card'), rangeValues(0, 60));
+  for (const id of ['access-command-first', 'access-command-second']) {
+    fillAccessSelect($(id), rangeValues(0, 255), { keepFirst: true });
+  }
+  for (const [id, fallback] of [
+    ['access-device-serial-port', 'COM1'],
+    ['access-device-station', '0'],
+    ['access-door-new-address', '0'],
+  ]) {
+    const select = $(id);
+    if (select && !select.value) {
+      select.value = fallback;
+    }
+  }
+}
+
 function selectAccessDevice(id) {
   const device = accessDevices.find((d) => d.id === id);
   if (!device) {
@@ -5684,17 +5768,22 @@ function selectAccessDevice(id) {
   accessDeviceId = id;
   $('access-device-edit-name').value = device.name ?? '';
   $('access-device-edit-host').value = device.host ?? '';
+  ensureAccessSelectValue($('access-device-edit-port'), device.port ?? 4001);
   $('access-device-edit-port').value = String(device.port ?? 4001);
+  ensureAccessSelectValue($('access-device-edit-poll'), device.pollMs ?? 500);
   $('access-device-edit-poll').value = String(device.pollMs ?? 500);
+  ensureAccessSelectValue($('access-device-edit-timeout'), device.timeoutMs ?? 2000);
   $('access-device-edit-timeout').value = String(device.timeoutMs ?? 2000);
   $('access-device-edit-enabled').checked = !!device.enabled;
   $('access-device-edit-transport').value = device.transport === 'serial' ? 'serial' : 'tcp';
+  ensureAccessSelectValue($('access-device-edit-serial-port'), device.serialPort ?? '');
   $('access-device-edit-serial-port').value = device.serialPort ?? '';
   $('access-device-edit-baud').value = String(device.baudRate ?? 4800);
   $('access-device-edit-databits').value = String(device.dataBits ?? 8);
   $('access-device-edit-parity').value = device.parity ?? 'N';
   $('access-device-edit-stopbits').value = String(device.stopBits ?? 1);
   $('access-device-edit-interface').value = device.interfaceMode ?? 'rs232';
+  ensureAccessSelectValue($('access-device-edit-station'), device.stationAddress ?? 0);
   $('access-device-edit-station').value = String(device.stationAddress ?? 0);
   $('access-device-current').textContent = `${device.name} (#${device.id})`;
   $('access-device-edit-msg').textContent = device.name;
@@ -5805,7 +5894,7 @@ async function addAccessDevice(event) {
   }
   $('access-device-name').value = '';
   $('access-device-host').value = '';
-  $('access-device-serial-port').value = '';
+  $('access-device-serial-port').value = 'COM1';
   await refreshAccessDevices();
   msg.textContent = t('access.deviceAdded');
 }
@@ -6259,6 +6348,7 @@ function fillAccessDoorSelects() {
   }
   const repeatCard = $('access-door-repeat-card');
   if (repeatCard) {
+    ensureAccessSelectValue(repeatCard, door?.repeatCardSeconds ?? 0);
     repeatCard.value = String(door?.repeatCardSeconds ?? 0);
   }
 
@@ -6395,7 +6485,9 @@ function selectAccessDoor(id) {
   $('access-door-edit-name').value = door.name ?? '';
   $('access-door-edit-direction').value = door.defaultDirection === 'Out' ? 'Out' : 'In';
   $('access-door-edit-enabled').checked = !!door.enabled;
+  ensureAccessSelectValue($('access-door-edit-open-seconds'), door.openSeconds ?? 5);
   $('access-door-edit-open-seconds').value = String(door.openSeconds ?? 5);
+  ensureAccessSelectValue($('access-door-clock-offset'), door.clockOffsetSeconds ?? 0);
   $('access-door-clock-offset').value = String(door.clockOffsetSeconds ?? 0);
   $('access-door-compare-card').checked = !!door.compareCard;
   $('access-door-compare-timezone').checked = !!door.compareTimezone;

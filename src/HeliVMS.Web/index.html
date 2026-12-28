@@ -320,11 +320,20 @@
         <label class="field"><span data-i18n="access.deviceName">控制器名稱</span>
           <input id="access-device-name" aria-label="Controller name" data-i18n-attr="aria-label:access.deviceName" required />
         </label>
-        <label class="field"><span data-i18n="access.deviceHost">IP</span>
+        <label class="field"><span data-i18n="access.deviceHost">IP 位址</span>
           <input id="access-device-host" placeholder="192.168.1.50" aria-label="Host" data-i18n-attr="aria-label:access.deviceHost" required />
         </label>
-        <label class="field"><span data-i18n="access.devicePort">埠</span>
-          <input id="access-device-port" type="number" min="1" max="65535" step="1" value="4001" aria-label="Port" data-i18n-attr="aria-label:access.devicePort" />
+        <label class="field"><span data-i18n="access.devicePort">連接埠</span>
+          <select id="access-device-port" aria-label="Port" data-i18n-attr="aria-label:access.devicePort">
+            <option value="4001" selected>4001</option>
+            <option value="4002">4002</option>
+            <option value="4003">4003</option>
+            <option value="4004">4004</option>
+            <option value="5000">5000</option>
+            <option value="8000">8000</option>
+            <option value="8080">8080</option>
+            <option value="9000">9000</option>
+          </select>
         </label>
         <label class="field"><span data-i18n="access.transport">連線方式</span>
           <select id="access-device-transport" aria-label="Transport" data-i18n-attr="aria-label:access.transport">
@@ -333,7 +342,7 @@
           </select>
         </label>
         <label class="field"><span data-i18n="access.serialPort">序列埠（COM1–COM256）</span>
-          <input id="access-device-serial-port" placeholder="COM3" aria-label="Serial port" data-i18n-attr="aria-label:access.serialPort" />
+          <select id="access-device-serial-port" aria-label="Serial port" data-i18n-attr="aria-label:access.serialPort"></select>
         </label>
         <label class="field"><span data-i18n="access.baudRate">鮑率</span>
           <select id="access-device-baud" aria-label="Baud rate" data-i18n-attr="aria-label:access.baudRate">
@@ -354,13 +363,13 @@
           </select>
         </label>
         <label class="field"><span data-i18n="access.stationAddress">站號（00–99）</span>
-          <input id="access-device-station" type="number" min="0" max="99" step="1" value="0" aria-label="Station address" data-i18n-attr="aria-label:access.stationAddress" />
+          <select id="access-device-station" aria-label="Station address" data-i18n-attr="aria-label:access.stationAddress"></select>
         </label>
         <button type="submit" data-i18n="access.addDevice">新增控制器</button>
         <span id="access-device-msg" class="muted" aria-live="polite"></span>
       </form>
       <table id="access-devices">
-        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.deviceName">控制器名稱</th><th scope="col" data-i18n="access.deviceHost">IP</th><th scope="col" data-i18n="access.devicePort">埠</th><th scope="col" data-i18n="access.heartbeat">心跳</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.deviceName">控制器名稱</th><th scope="col" data-i18n="access.deviceHost">IP 位址</th><th scope="col" data-i18n="access.devicePort">埠</th><th scope="col" data-i18n="access.heartbeat">心跳</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
 
@@ -370,17 +379,42 @@
         <label class="field"><span data-i18n="access.deviceName">控制器名稱</span>
           <input id="access-device-edit-name" aria-label="Controller name" data-i18n-attr="aria-label:access.deviceName" />
         </label>
-        <label class="field"><span data-i18n="access.deviceHost">IP</span>
+        <label class="field"><span data-i18n="access.deviceHost">IP 位址</span>
           <input id="access-device-edit-host" aria-label="Host" data-i18n-attr="aria-label:access.deviceHost" />
         </label>
-        <label class="field"><span data-i18n="access.devicePort">埠</span>
-          <input id="access-device-edit-port" type="number" min="1" max="65535" step="1" aria-label="Port" data-i18n-attr="aria-label:access.devicePort" />
+        <label class="field"><span data-i18n="access.devicePort">連接埠</span>
+          <select id="access-device-edit-port" aria-label="Port" data-i18n-attr="aria-label:access.devicePort">
+            <option value="4001" selected>4001</option>
+            <option value="4002">4002</option>
+            <option value="4003">4003</option>
+            <option value="4004">4004</option>
+            <option value="5000">5000</option>
+            <option value="8000">8000</option>
+            <option value="8080">8080</option>
+            <option value="9000">9000</option>
+          </select>
         </label>
         <label class="field"><span data-i18n="access.devicePoll">輪詢 (ms)</span>
-          <input id="access-device-edit-poll" type="number" min="1" step="1" aria-label="Poll ms" data-i18n-attr="aria-label:access.devicePoll" />
+          <select id="access-device-edit-poll" aria-label="Poll ms" data-i18n-attr="aria-label:access.devicePoll">
+            <option value="100">100</option>
+            <option value="200">200</option>
+            <option value="250">250</option>
+            <option value="500" selected>500</option>
+            <option value="1000">1000</option>
+            <option value="2000">2000</option>
+            <option value="5000">5000</option>
+          </select>
         </label>
         <label class="field"><span data-i18n="access.deviceTimeout">逾時 (ms)</span>
-          <input id="access-device-edit-timeout" type="number" min="1" step="1" aria-label="Timeout ms" data-i18n-attr="aria-label:access.deviceTimeout" />
+          <select id="access-device-edit-timeout" aria-label="Timeout ms" data-i18n-attr="aria-label:access.deviceTimeout">
+            <option value="200">200</option>
+            <option value="500">500</option>
+            <option value="1000">1000</option>
+            <option value="2000" selected>2000</option>
+            <option value="3000">3000</option>
+            <option value="5000">5000</option>
+            <option value="10000">10000</option>
+          </select>
         </label>
         <label><input type="checkbox" id="access-device-edit-enabled" /> <span data-i18n="access.deviceEnabled">啟用</span></label>
         <label class="field"><span data-i18n="access.transport">連線方式</span>
@@ -390,7 +424,7 @@
           </select>
         </label>
         <label class="field"><span data-i18n="access.serialPort">序列埠（COM1–COM256）</span>
-          <input id="access-device-edit-serial-port" placeholder="COM3" aria-label="Serial port" data-i18n-attr="aria-label:access.serialPort" />
+          <select id="access-device-edit-serial-port" aria-label="Serial port" data-i18n-attr="aria-label:access.serialPort"></select>
         </label>
         <label class="field"><span data-i18n="access.baudRate">鮑率</span>
           <select id="access-device-edit-baud" aria-label="Baud rate" data-i18n-attr="aria-label:access.baudRate">
@@ -405,21 +439,21 @@
         </label>
         <label class="field"><span data-i18n="access.dataBits">資料位元</span>
           <select id="access-device-edit-databits" aria-label="Data bits" data-i18n-attr="aria-label:access.dataBits">
-            <option value="8" selected>8</option>
-            <option value="7">7</option>
+            <option value="8" selected data-i18n="access.dataBits8">8 位元</option>
+            <option value="7" data-i18n="access.dataBits7">7 位元</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.parity">同位檢查</span>
           <select id="access-device-edit-parity" aria-label="Parity" data-i18n-attr="aria-label:access.parity">
-            <option value="N" selected>N</option>
-            <option value="E">E</option>
-            <option value="O">O</option>
+            <option value="N" selected data-i18n="access.parityNone">無同位檢查</option>
+            <option value="E" data-i18n="access.parityEven">偶同位</option>
+            <option value="O" data-i18n="access.parityOdd">奇同位</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.stopBits">停止位元</span>
           <select id="access-device-edit-stopbits" aria-label="Stop bits" data-i18n-attr="aria-label:access.stopBits">
-            <option value="1" selected>1</option>
-            <option value="2">2</option>
+            <option value="1" selected data-i18n="access.stopBits1">1 位元</option>
+            <option value="2" data-i18n="access.stopBits2">2 位元</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.interfaceMode">介面</span>
@@ -430,7 +464,7 @@
           </select>
         </label>
         <label class="field"><span data-i18n="access.stationAddress">站號（00–99）</span>
-          <input id="access-device-edit-station" type="number" min="0" max="99" step="1" aria-label="Station address" data-i18n-attr="aria-label:access.stationAddress" />
+          <select id="access-device-edit-station" aria-label="Station address" data-i18n-attr="aria-label:access.stationAddress"></select>
         </label>
         <button type="submit" data-i18n="access.saveDevice">儲存控制器</button>
         <span id="access-device-edit-msg" class="muted" aria-live="polite"></span>
@@ -460,16 +494,22 @@
           </select>
         </label>
         <label class="field"><span data-i18n="access.address">位址</span>
-          <input id="access-command-address" type="number" min="0" max="99" step="1" placeholder="站號" aria-label="Address" data-i18n-attr="aria-label:access.address" />
+          <select id="access-command-address" aria-label="Address" data-i18n-attr="aria-label:access.address">
+            <option value="" data-i18n="access.commandAddressAuto">自動（控制器站號）</option>
+          </select>
         </label>
         <label class="field"><span data-i18n="access.commandValue">參數（value）</span>
           <input id="access-command-value" aria-label="Value" data-i18n-attr="aria-label:access.commandValue" />
         </label>
-        <label class="field"><span data-i18n="access.commandFirst">first</span>
-          <input id="access-command-first" type="number" min="0" max="255" step="1" aria-label="First" data-i18n-attr="aria-label:access.commandFirst" />
+        <label class="field"><span data-i18n="access.commandFirst">第一參數</span>
+          <select id="access-command-first" aria-label="First" data-i18n-attr="aria-label:access.commandFirst">
+            <option value="" data-i18n="access.commandByteDefault">預設（0）</option>
+          </select>
         </label>
-        <label class="field"><span data-i18n="access.commandSecond">second</span>
-          <input id="access-command-second" type="number" min="0" max="255" step="1" aria-label="Second" data-i18n-attr="aria-label:access.commandSecond" />
+        <label class="field"><span data-i18n="access.commandSecond">第二參數</span>
+          <select id="access-command-second" aria-label="Second" data-i18n-attr="aria-label:access.commandSecond">
+            <option value="" data-i18n="access.commandByteDefault">預設（0）</option>
+          </select>
         </label>
         <button type="submit" data-i18n="access.commandSend">送出命令</button>
         <span id="access-command-msg" class="muted" aria-live="polite"></span>
@@ -482,7 +522,7 @@
           <select id="access-door-new-device" aria-label="Controller" data-i18n-attr="aria-label:access.controller"></select>
         </label>
         <label class="field"><span data-i18n="access.address">位址</span>
-          <input id="access-door-new-address" type="number" min="0" max="99" step="1" aria-label="Address" data-i18n-attr="aria-label:access.address" required />
+          <select id="access-door-new-address" aria-label="Address" data-i18n-attr="aria-label:access.address" required></select>
         </label>
         <label class="field"><span data-i18n="access.doorName">門名稱</span>
           <input id="access-door-new-name" aria-label="Door name" data-i18n-attr="aria-label:access.doorName" required />
@@ -521,7 +561,7 @@
         </label>
         <label><input type="checkbox" id="access-door-edit-enabled" /> <span data-i18n="access.deviceEnabled">啟用</span></label>
         <label class="field"><span data-i18n="access.openSeconds">開門時間（秒）</span>
-          <input id="access-door-edit-open-seconds" type="number" min="1" max="600" step="1" aria-label="Open seconds" data-i18n-attr="aria-label:access.openSeconds" />
+          <select id="access-door-edit-open-seconds" aria-label="Open seconds" data-i18n-attr="aria-label:access.openSeconds"></select>
         </label>
         <label><input type="checkbox" id="access-door-compare-card" /> <span data-i18n="access.compareCard">比對卡號</span></label>
         <label><input type="checkbox" id="access-door-compare-timezone" /> <span data-i18n="access.compareTimezone">比對時段</span></label>
@@ -539,7 +579,7 @@
           <select id="access-door-camera" aria-label="Camera" data-i18n-attr="aria-label:access.camera"></select>
         </label>
         <label class="field"><span data-i18n="access.clockOffset">時鐘偏移（秒）</span>
-          <input id="access-door-clock-offset" type="number" min="-86400" max="86400" step="1" aria-label="Clock offset seconds" data-i18n-attr="aria-label:access.clockOffset" />
+          <select id="access-door-clock-offset" aria-label="Clock offset seconds" data-i18n-attr="aria-label:access.clockOffset"></select>
         </label>
         <label class="field"><span data-i18n="access.antiPassback">一進一出</span>
           <select id="access-door-anti-passback" aria-label="Anti-passback mode" data-i18n-attr="aria-label:access.antiPassback">
@@ -549,7 +589,7 @@
           </select>
         </label>
         <label class="field"><span data-i18n="access.repeatCard">重複讀卡間隔（秒）</span>
-          <input id="access-door-repeat-card" type="number" min="0" max="600" step="1" aria-label="Repeat card seconds" data-i18n-attr="aria-label:access.repeatCard" />
+          <select id="access-door-repeat-card" aria-label="Repeat card seconds" data-i18n-attr="aria-label:access.repeatCard"></select>
         </label>
         <button type="submit" data-i18n="access.saveDoorSettings">儲存設定</button>
       </form>

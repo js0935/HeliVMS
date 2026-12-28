@@ -359,6 +359,7 @@ public partial class SettingsWindow : Window
         _offsite = new OffsiteReplicationRepository(store);
 
         InitializeComponent();
+        PopulateAccessSelectorChoices();
         Title = Localizer.T("Settings.Title");
         _ioStateTimer.Interval = TimeSpan.FromSeconds(1);
         _ioStateTimer.Tick += OnIoStateTimerTick;
@@ -549,6 +550,97 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>依現況語言套用設定視窗的全部靜態文字（M57）。</summary>
+    /// <summary>
+    /// 門禁表單下拉選單的固定選項（§289）：可枚舉的欄位一律改成下拉（埠、序列埠、站號、位址、開門秒數、
+    /// 重複讀卡間隔、命令位址／first／second），避免手打錯值；IsEditable 仍允許輸入清單外的值。
+    /// </summary>
+    private void PopulateAccessSelectorChoices()
+    {
+        FillAccessCombo(AccessDevicePortBox, ["4001", "4002", "4003", "4004", "5000", "8000", "8080", "9000"]);
+        FillAccessCombo(AccessDeviceSerialPortBox, Enumerable.Range(1, 64).Select(static n => $"COM{n}"));
+        FillAccessCombo(AccessDeviceStationBox, Enumerable.Range(0, 100).Select(static n => n.ToString("00", CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessDoorAddressBox, Enumerable.Range(0, 100).Select(static n => n.ToString("00", CultureInfo.InvariantCulture)));
+        FillAccessCombo(
+            AccessDoorOpenSecondsBox,
+            [.. Enumerable.Range(1, 60).Select(static n => n.ToString(CultureInfo.InvariantCulture)), "90", "120", "180", "300", "600"]);
+        FillAccessCombo(AccessDoorRepeatCardBox, Enumerable.Range(0, 61).Select(static n => n.ToString(CultureInfo.InvariantCulture)));
+        FillAccessCombo(AccessCommandAddressBox, [string.Empty, .. Enumerable.Range(0, 100).Select(static n => n.ToString("00", CultureInfo.InvariantCulture))]);
+        FillAccessCombo(AccessCommandFirstBox, [string.Empty, .. Enumerable.Range(0, 256).Select(static n => n.ToString(CultureInfo.InvariantCulture))]);
+        FillAccessCombo(AccessCommandSecondBox, [string.Empty, .. Enumerable.Range(0, 256).Select(static n => n.ToString(CultureInfo.InvariantCulture))]);
+        SetAccessComboDefault(AccessDevicePortBox, "4001");
+        SetAccessComboDefault(AccessDeviceSerialPortBox, "COM1");
+        SetAccessComboDefault(AccessDeviceStationBox, "00");
+        SetAccessComboDefault(AccessDoorAddressBox, "00");
+        SetAccessComboDefault(AccessDoorOpenSecondsBox, "5");
+        SetAccessComboDefault(AccessDoorRepeatCardBox, "0");
+        AccessCommandAddressBox.Text = string.Empty;
+        AccessCommandFirstBox.Text = string.Empty;
+        AccessCommandSecondBox.Text = string.Empty;
+        if (AccessDeviceTransportCombo.SelectedIndex < 0)
+        {
+            AccessDeviceTransportCombo.SelectedIndex = 0;
+        }
+    }
+
+    private static void FillAccessCombo(ComboBox combo, IEnumerable<string> items)
+    {
+        combo.Items.Clear();
+        foreach (var item in items)
+        {
+            combo.Items.Add(item);
+        }
+    }
+
+    private static void SetAccessComboDefault(ComboBox combo, string value)
+    {
+        if (string.IsNullOrEmpty(combo.Text))
+        {
+            combo.Text = value;
+        }
+    }
+
+    /// <summary>門禁下拉選單的選項文字依目前語系改寫（§289）：XAML 內只留 Tag／空 Content，文字走 Localizer。</summary>
+    private void ApplyAccessComboI18n()
+    {
+        SetAccessComboItemContent(AccessDeviceTransportCombo, 0, "Settings.AccessTransportTcp");
+        SetAccessComboItemContent(AccessDeviceTransportCombo, 1, "Settings.AccessTransportSerial");
+        SetAccessComboItemContent(AccessDoorDirectionCombo, 0, "Settings.AccessDirectionIn");
+        SetAccessComboItemContent(AccessDoorDirectionCombo, 1, "Settings.AccessDirectionOut");
+        SetAccessComboItemContent(AccessLinkModeCombo, 0, "Settings.AccessLinkModeUnlock");
+        SetAccessComboItemContent(AccessLinkModeCombo, 1, "Settings.AccessLinkModeLock");
+        SetAccessComboItemContent(AccessInquiryDirectionCombo, 1, "Settings.AccessDirectionIn");
+        SetAccessComboItemContent(AccessInquiryDirectionCombo, 2, "Settings.AccessDirectionOut");
+        var kindKeys = new[]
+        {
+            "Settings.AccessCommandKindClock",
+            "Settings.AccessCommandKindHoliday",
+            "Settings.AccessCommandKindHolidayAll",
+            "Settings.AccessCommandKindFunction",
+            "Settings.AccessCommandKindDuty",
+            "Settings.AccessCommandKindCounter",
+            "Settings.AccessCommandKindInquiry",
+            "Settings.AccessCommandKindTimezone",
+            "Settings.AccessCommandKindInquiryTimezone",
+            "Settings.AccessCommandKindFloor",
+            "Settings.AccessCommandKindPm",
+            "Settings.AccessCommandKindPmOver",
+            "Settings.AccessCommandKindBroadcast",
+            "Settings.AccessCommandKindDateAdjust",
+        };
+        for (var i = 0; i < kindKeys.Length && i < AccessCommandKindCombo.Items.Count; i++)
+        {
+            SetAccessComboItemContent(AccessCommandKindCombo, i, kindKeys[i]);
+        }
+    }
+
+    private static void SetAccessComboItemContent(ComboBox combo, int index, string key)
+    {
+        if (index < combo.Items.Count && combo.Items[index] is ComboBoxItem item)
+        {
+            item.Content = Localizer.T(key);
+        }
+    }
+
     private void ApplyI18n()
     {
         Title = Localizer.T("Settings.Title");
@@ -684,6 +776,7 @@ public partial class SettingsWindow : Window
         AccessDoorAntiPassbackCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessDoorAntiPassbackSingle") });
         AccessDoorAntiPassbackCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Settings.AccessDoorAntiPassbackMulti") });
         AccessDoorAntiPassbackCombo.SelectedIndex = 0;
+        ApplyAccessComboI18n();
         AccessTestReasonLabel.Text = Localizer.T("Settings.AccessTestReasonLabel");
         AccessSubEventsButton.Content = Localizer.T("Settings.AccessSubEvents");
         AccessEventsHeading.Text = Localizer.T("Settings.AccessEventsHeading");
