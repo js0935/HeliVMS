@@ -10235,3 +10235,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `window.history.replaceState` 的 hash 固定成 `#access/overview`。
 2. `accessPageFromHash` 的 regex 改成只接受 `#access`。
 3. `applyAccessHash` 的 `showAccessPage(page, { updateHash: false })` 改成 `showAccessPage(page)`。
+
+
+## 305. 事件中心跳門禁深連結與瀏覽器前進／後退（2026-12-29）
+
+### 305.1 為什麼要做
+- 事件中心搜尋到刷卡（door）事件時，原本只能看文字，不能直接跳到門禁「刷卡記錄」並帶入該事件時刻／卡號。
+- §304 的 hash 深連結只支援 `#access/<page>`，不支援查詢參數；且導覽按鈕使用 `replaceState`，瀏覽器前進／後退鍵不會回到上一頁。
+
+### 305.2 變更
+- `app.js`：
+  - `accessHashState()` 解析 `#access/<page>?<query>`（不認識的頁面回 null），並保留查詢參數。
+  - `showAccessPage(pageId, { push })`：導覽點擊使用 `history.pushState`，初始／深連結套用使用 `replaceState`。
+  - `bindAccessNav()` 同時監聽 `hashchange` 與 `popstate`，套用 `applyAccessHash()`。
+  - 新增 `localDateTimeValue()` 與 `applyAccessEventsDeepLink(params)`：把 `from`／`to`（ISO）轉成本地 `datetime-local`、帶入 `card`／`granted`／`limit`／`doorId`，並呼叫 `refreshAccessEvents()`；`doorId` 若選項尚未載入則暫存 `pendingAccessEventDoor`，在 `fillAccessEventDoorSelect()` 後補套用並重查。
+  - 事件搜尋列對 `FORENSIC_SOURCE_DOOR`（source=2）加「查看刷卡記錄」按鈕（`.event-access`，帶 `data-event-at`／`data-event-card`）；`jumpEventToAccess()` 以事件分鐘區間與卡號產生 `#access/events?from=...&to=...&card=...`。
+  - 事件列渲染保留 `hit` 取卡號（door hit text 第一段）。
+- `i18n.js`：新增 `event.toAccessEvents`（繁中／英文）。
+
+### 305.3 測試
+- 新增 `src/HeliVMS.Web/app.accessdeep.test.js` 3 條：hash 查詢參數與 pushState／popstate／hashchange、事件中心 `.event-access` 按鈕與 `#access/events` 組裝、刷卡記錄表單套用深連結與 pending door。
+- `app.accessnav.test.js` 更新 hash 契約以符合 `accessHashState()`／pushState。
+- vitest：72 檔 645 → **73 檔 648**（+1 檔 +3），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 305.4 突變驗證（3 處，皆紅→還原→綠）
+1. `showAccessPage` 的 `history.pushState` 改成 `replaceState`。
+2. `jumpEventToAccess` 的 `params.set('card', card)` 改成 `cardNo`。
+3. `applyAccessEventsDeepLink` 的 `access-events-card` 欄位 id 改錯。
