@@ -9531,3 +9531,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API 轉簽發稽核 action 改壞 → Api `新增查詢轉簽發取消與刪除流程並寫稽核` 等 2 條紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機 DB、API 與 UI。
+
+
+## 287. 訪客預約逾時自動取消與舊預約清理（2026-12-28）
+
+### 287.1 為什麼挑這個
+
+- §286 的預約若訪客沒來會一直停在「已預約」，清單會累積殭屍資料；把「逾時未到自動取消＋寫事件通知＋依保留天數清舊預約」接進 §282 已有的每日訪客巡檢，不需硬體、不動 schema，就讓訪客預約與臨時卡共用同一套巡檢與通知管道。
+
+### 287.2 做了什麼
+
+- **Storage（`AccessVisitorReservationRepository`）**：`ListOverdueReservations(now)`（status reserved 且預定迄 < now）、`CancelOverdue(now)`（標成 cancelled、回更新筆數）、`PurgeOld(now, retainDays)`（刪除 converted／cancelled 且預定迄早於 `now - retainDays` 的預約，回刪除數）。
+- **事件**：`EventTaxonomy.AccessVisitorReservationExpired = "access_visitor_reservation_expired"`；`EventDetailText` 詳情 `kind=reservation;id=N;name=…;scheduledTo=…`；`EventTypeText` 標籤與 `KnownTypes`；三語 `EventCenter.Type/DetailVisitorReservationExpired`；Web `eventType.access_visitor_reservation_expired`。
+- **監看（`AccessVisitorMonitor`）**：每日巡檢加——逾時未到預約自動取消並各寫事件中心事件＋通知；依 `RetainDays` 清舊預約；結果加 `OverdueReservationsCancelled`；稽核明細加 `overdue=`／`resPurged=`。
+- **API**：`POST /api/access/visitors/schedule/run` 回應加 `overdueReservationsCancelled`。
+- **Web**：巡檢訊息加「取消 N 筆逾時預約」，有待取消時重載預約清單；i18n 加 `eventType.access_visitor_reservation_expired` 與更新 `visitor.autoRan`。
+
+### 287.3 補的測試（.NET +6、vitest +1）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessVisitorReservationTests.cs`（+2 條） | 逾時預約會列出並自動取消、清理舊預約只刪已轉簽發或已取消且超過天數的 | 逾時名單、取消、舊預約清理 |
+| `tests/HeliVMS.Alarms.Tests/AccessVisitorMonitorTests.cs`（+2 條） | 逾時未到預約會自動取消並寫事件與通知、巡檢會清理超過保留天數的舊預約 | 巡檢整合逾時取消與清理（含事件、通知、稽核） |
+| `tests/HeliVMS.Api.Tests/AccessVisitorScheduleApiTests.cs`（+1 條） | 立即巡檢會自動取消逾時未到的訪客預約 | §287 API 契約 |
+| `tests/HeliVMS.App.Tests/AccessReservationExpiryContractTests.cs`（新 1 條） | 預約逾時事件標籤與詳情格式與三語鍵齊備 | 事件標籤／詳情／三語字串 |
+| `src/HeliVMS.Web/app.reservation.test.js`（+1 條） | 巡檢結果的逾時取消欄位與 `eventType.access_visitor_reservation_expired` 雙語鍵 | Web app.js／i18n |
+
+### 287.4 驗證
+
+- `HeliVMS.Storage.Tests`：2,023 → **2,025**（+2）；`HeliVMS.Alarms.Tests`：637 → **639**（+2）；`HeliVMS.Api.Tests`：572 → **573**（+1；含本機未追蹤 `QctekBackupSystemApiTests.cs` 5 條，乾淨 clone 為 568）；`HeliVMS.App.Tests`：1,278 → **1,279**（+1）；其餘專案未動。.NET 總計 7,373 → **7,379**（乾淨 clone 7,374）。vitest 65 檔 626 → **65 檔 627**（+1）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `CancelOverdue` 的早退條件改壞（不更新）→ Storage `逾時預約會列出並自動取消` 紅
+  2. 監看器不寫逾時事件（迴圈空跑）→ Alarms `逾時未到預約會自動取消並寫事件與通知` 紅
+  3. `PurgeOld` 的 cutoff 方向反轉 → Storage `清理舊預約只刪已轉簽發或已取消且超過天數的` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi` 皆 0 警告 0 錯誤（桌面未動）。
+- 硬體／現場仍跳過：本節皆為本機 DB、排程器、事件／通知與 UI。
