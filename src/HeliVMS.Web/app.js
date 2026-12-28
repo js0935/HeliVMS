@@ -217,6 +217,7 @@ function showTab(name) {
     fire(queryAccessAnomalies());
     fire(loadAccessAnomalySchedule());
   }
+  if (name === 'events') renderEventsDeepLink(currentEventDeepLinkParams());
 }
 
 function bindTabs() {
@@ -1754,6 +1755,171 @@ function jumpEventToAccess(button) {
   params.set('source', 'access');
   const query = params.toString();
   window.location.hash = `#access/events${query ? `?${query}` : ''}`;
+}
+
+/** 解析事件中心 URL hash（#events?source=access&q=...）；不是事件深連結回 null。 */
+function eventsHashState() {
+  const match = /^#events(?:\?(.*))?$/.exec(window.location.hash || '');
+  if (!match) {
+    return null;
+  }
+  return { params: new URLSearchParams(match[1] || '') };
+}
+
+/** 目前 hash 上與事件中心有關的條件（#events?... 或 #access/events?...）。 */
+function currentEventDeepLinkParams() {
+  const events = eventsHashState();
+  if (events) {
+    return events.params;
+  }
+  const access = accessHashState();
+  return access && access.page === 'events' ? access.params : new URLSearchParams();
+}
+
+/** 依事件中心表單目前值組出深連結查詢（§307）：q／source／from／to。 */
+function eventsFormParams() {
+  const params = new URLSearchParams();
+  const q = $('q')?.value.trim();
+  if (q) {
+    params.set('q', q);
+  }
+  const source = $('event-type')?.value;
+  if (source && source !== 'all') {
+    params.set('source', source);
+  }
+  const from = $('event-from')?.value;
+  if (from) {
+    params.set('from', new Date(from).toISOString());
+  }
+  const to = $('event-to')?.value;
+  if (to) {
+    params.set('to', new Date(to).toISOString());
+  }
+  return params;
+}
+
+/** 在事件中心顯示目前的深連結條件（§307）；沒有條件時隱藏整列。 */
+function renderEventsDeepLink(params) {
+  const box = $('events-deeplink');
+  const text = $('events-deeplink-text');
+  if (!box || !text) {
+    return;
+  }
+  const parts = [];
+  const source = params.get('source');
+  if (source) {
+    parts.push(t('access.deepSource', { value: source === 'access' ? t('access.deepSourceAccess') : source }));
+  }
+  const q = params.get('q');
+  if (q) {
+    parts.push(t('events.deepKeyword', { value: q }));
+  }
+  const fromText = params.get('from') ? localDateTimeValue(params.get('from')).replace('T', ' ') : '';
+  if (fromText) {
+    parts.push(t('access.deepFrom', { value: fromText }));
+  }
+  const toText = params.get('to') ? localDateTimeValue(params.get('to')).replace('T', ' ') : '';
+  if (toText) {
+    parts.push(t('access.deepTo', { value: toText }));
+  }
+  const card = params.get('card');
+  if (card) {
+    parts.push(t('access.deepCard', { value: card }));
+  }
+  if (parts.length === 0) {
+    box.hidden = true;
+    text.textContent = '';
+    return;
+  }
+  text.textContent = t('access.deepConditions', { list: parts.join(' · ') });
+  box.hidden = false;
+}
+
+/** 把事件中心表單條件寫回 #events?… 並更新條件列（§307）。 */
+function syncEventsHash() {
+  const params = eventsFormParams();
+  const query = params.toString();
+  window.history.replaceState(null, '', `#events${query ? `?${query}` : ''}`);
+  renderEventsDeepLink(params);
+}
+
+/** 套用事件中心深連結（#events?source=access&q=...&from=...&to=...）：切到事件分頁、帶入表單並查詢。 */
+function applyEventsHash() {
+  const state = eventsHashState();
+  if (!state) {
+    return false;
+  }
+  showTab('events');
+  const params = state.params;
+  const q = params.get('q') ?? '';
+  if ($('q')) {
+    $('q').value = q;
+  }
+  const source = params.get('source');
+  if (source && $('event-type') && [...$('event-type').options].some((option) => option.value === source)) {
+    $('event-type').value = source;
+  }
+  const from = params.get('from');
+  if (from && $('event-from')) {
+    $('event-from').value = localDateTimeValue(from);
+  }
+  const to = params.get('to');
+  if (to && $('event-to')) {
+    $('event-to').value = localDateTimeValue(to);
+  }
+  renderEventsDeepLink(params);
+  if (q.trim()) {
+    fire(searchEvents(q));
+  }
+  return true;
+}
+
+/** 一鍵清除事件中心深連結條件（§307）：欄位回預設、hash 回到 #events、清空結果。 */
+function clearEventsDeepLink() {
+  if ($('q')) {
+    $('q').value = '';
+  }
+  if ($('event-type')) {
+    $('event-type').value = 'all';
+  }
+  if ($('event-from')) {
+    $('event-from').value = '';
+  }
+  if ($('event-to')) {
+    $('event-to').value = '';
+  }
+  if ($('events')) {
+    $('events').querySelector('tbody').innerHTML = '';
+  }
+  if ($('events-msg')) {
+    $('events-msg').textContent = '';
+  }
+  renderEventsDeepLink(new URLSearchParams());
+  window.history.replaceState(null, '', '#events');
+}
+
+/** 複製目前的事件中心深連結（§307）：複製整條網址，含目前查詢。 */
+function copyEventsDeepLink() {
+  const link = window.location.href;
+  const msg = $('events-deeplink-msg');
+  if (!navigator.clipboard?.writeText) {
+    if (msg) {
+      msg.textContent = t('access.deepLinkCopyFailed');
+    }
+    return;
+  }
+  navigator.clipboard.writeText(link).then(
+    () => {
+      if (msg) {
+        msg.textContent = t('access.deepLinkCopied');
+      }
+    },
+    () => {
+      if (msg) {
+        msg.textContent = t('access.deepLinkCopyFailed');
+      }
+    },
+  );
 }
 
 /** 把事件頁的可見時間範圍轉成後端要的 UTC；空值沿用原本「最近 24 小時」的行為。 */
@@ -4374,7 +4540,16 @@ function wire() {
 
   $('search-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    syncEventsHash();
     searchEvents($('q').value).catch(console.error);
+  });
+  $('events-deeplink-copy').addEventListener('click', copyEventsDeepLink);
+  $('events-deeplink-clear').addEventListener('click', clearEventsDeepLink);
+  window.addEventListener('hashchange', () => {
+    applyEventsHash();
+  });
+  window.addEventListener('popstate', () => {
+    applyEventsHash();
   });
   // 事件列是搜尋後才產生的：用事件委派，不必每次 innerHTML 重繪就重綁每一顆按鈕。
   $('events').querySelector('tbody').addEventListener('click', (ev) => {
@@ -4458,6 +4633,7 @@ async function boot() {
   }
   await enterApp();
   applyAccessHash();
+  applyEventsHash();
 
   // 離開頁面時明確停掉重連。沒有這行的話 pagehide 之後重連計時器還在跑，
   // 會在背景不斷嘗試連線直到分頁被回收。

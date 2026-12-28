@@ -234,6 +234,12 @@
         <button type="submit" data-i18n="action.search">搜尋</button>
         <span id="events-msg" class="muted" aria-live="polite"></span>
       </form>
+      <div id="events-deeplink" class="row-form access-deeplink" hidden>
+        <span id="events-deeplink-text" class="muted" aria-live="polite"></span>
+        <button type="button" id="events-deeplink-copy" class="btn-quiet" data-i18n="access.deepLinkCopy">複製連結</button>
+        <button type="button" id="events-deeplink-clear" class="btn-quiet" data-i18n="access.deepLinkClear">清除條件</button>
+        <span id="events-deeplink-msg" class="muted" aria-live="polite"></span>
+      </div>
       <table id="events">
         <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="col.time">時間</th><th scope="col" data-i18n="col.source">來源</th><th scope="col" data-i18n="col.text">內容</th><th scope="col" data-i18n="col.status">狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
