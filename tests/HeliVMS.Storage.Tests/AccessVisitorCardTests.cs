@@ -143,4 +143,52 @@ public sealed class AccessVisitorCardTests : IDisposable
         Assert.Contains(",issued,", lines[1]);
         Assert.Contains("2026-12-28T09:00:00.000Z", lines[1]);
     }
+
+
+    [Fact]
+    public void 簽發帶可通行門會綁門權限且換發整批取代()
+    {
+        var deviceId = new AccessDeviceRepository(_store).Add("控制器", "192.168.1.50");
+        var doorA = new AccessDoorRepository(_store).Add(deviceId, 1, "前門");
+        var doorB = new AccessDoorRepository(_store).Add(deviceId, 2, "後門");
+        var permissions = new AccessPermissionRepository(_store);
+
+        var (_, cardNo) = _visitors.Issue("甲訪客", validFromUtc: Now, validToUtc: Now.AddHours(8), createCard: true, doorIds: [doorA, doorB], nowUtc: Now);
+        var card = _cards.FindByCardNo(cardNo)!;
+        Assert.Equal(new HashSet<long> { doorA, doorB }, permissions.AllowedDoorIds(card.Id).ToHashSet());
+
+        _visitors.Issue("甲訪客", cardNo: cardNo, validFromUtc: Now, validToUtc: Now.AddHours(8), createCard: true, doorIds: [doorB], nowUtc: Now);
+        Assert.Equal([doorB], permissions.AllowedDoorIds(card.Id).OrderBy(static id => id).ToList());
+
+        _visitors.Issue("甲訪客", cardNo: cardNo, validFromUtc: Now, validToUtc: Now.AddHours(8), createCard: true, doorIds: [], nowUtc: Now);
+        Assert.Empty(permissions.AllowedDoorIds(card.Id));
+    }
+
+    [Fact]
+    public void 沒建卡但卡號已存在時仍綁門權限()
+    {
+        var deviceId = new AccessDeviceRepository(_store).Add("控制器", "192.168.1.50");
+        var doorId = new AccessDoorRepository(_store).Add(deviceId, 1, "前門");
+        _cards.Add("VIS900", "既有卡");
+        var card = _cards.FindByCardNo("VIS900")!;
+
+        _visitors.Issue("乙訪客", cardNo: "VIS900", validFromUtc: Now, validToUtc: Now.AddHours(4), createCard: false, doorIds: [doorId], nowUtc: Now);
+
+        Assert.Equal([doorId], new AccessPermissionRepository(_store).AllowedDoorIds(card.Id).OrderBy(static id => id).ToList());
+    }
+
+    [Fact]
+    public void 不存在的門會丟例外且不留下卡片或訪客記錄()
+    {
+        Assert.Throws<ArgumentException>(() => _visitors.Issue(
+            "丙訪客",
+            validFromUtc: Now,
+            validToUtc: Now.AddHours(4),
+            createCard: true,
+            doorIds: [999999],
+            nowUtc: Now));
+
+        Assert.Empty(_cards.List());
+        Assert.Empty(_visitors.List(Now));
+    }
 }

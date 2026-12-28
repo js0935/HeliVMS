@@ -192,4 +192,60 @@ public sealed class AccessVisitorApiTests
         var noRange = await client.PatchAsJsonAsync($"/api/access/visitors/{id}", new { visitorName = "x" });
         Assert.Equal(HttpStatusCode.BadRequest, noRange.StatusCode);
     }
+
+
+    [Fact]
+    public async Task 簽發帶可通行門會綁定門權限並寫稽核()
+    {
+        using var factory = new ApiFactory();
+        using var client = Client(factory);
+        long doorA;
+        long doorB;
+        using (var store = Store(factory))
+        {
+            var deviceId = new AccessDeviceRepository(store).Add("控制器", "192.168.1.50");
+            doorA = new AccessDoorRepository(store).Add(deviceId, 1, "前門");
+            doorB = new AccessDoorRepository(store).Add(deviceId, 2, "後門");
+        }
+
+        var issue = await client.PostAsJsonAsync("/api/access/visitors", new
+        {
+            visitorName = "王訪客",
+            validFromUtc = DateTime.UtcNow.AddMinutes(-1),
+            validToUtc = DateTime.UtcNow.AddHours(4),
+            createCard = true,
+            doorIds = new[] { doorA, doorB },
+        });
+
+        Assert.Equal(HttpStatusCode.Created, issue.StatusCode);
+        var body = await issue.Content.ReadFromJsonAsync<IssueBody>();
+        using var verify = Store(factory);
+        var card = new AccessCardRepository(verify).FindByCardNo(body!.CardNo)!;
+        var allowed = new AccessPermissionRepository(verify).AllowedDoorIds(card.Id).OrderBy(static id => id).ToList();
+        Assert.Equal([doorA, doorB], allowed);
+        var audit = new AuditLogRepository(verify).List(new AuditLogQuery { Action = "access.visitor.issue" });
+        var entry = Assert.Single(audit);
+        Assert.Contains("doors=2", entry.Detail);
+    }
+
+    [Fact]
+    public async Task 簽發帶不存在的門回400且不留下記錄()
+    {
+        using var factory = new ApiFactory();
+        using var client = Client(factory);
+
+        var issue = await client.PostAsJsonAsync("/api/access/visitors", new
+        {
+            visitorName = "甲訪客",
+            validFromUtc = DateTime.UtcNow,
+            validToUtc = DateTime.UtcNow.AddHours(2),
+            createCard = true,
+            doorIds = new[] { 999999L },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, issue.StatusCode);
+        using var verify = Store(factory);
+        Assert.Empty(new AccessVisitorCardRepository(verify).List());
+        Assert.Empty(new AccessCardRepository(verify).List());
+    }
 }

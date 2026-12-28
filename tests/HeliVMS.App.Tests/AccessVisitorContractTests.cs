@@ -23,6 +23,7 @@ public sealed class AccessVisitorContractTests
                      "AccessVisitorCardLabel", "AccessVisitorCardBox",
                      "AccessVisitorHoursLabel", "AccessVisitorHoursBox",
                      "AccessVisitorCreateCardCheck", "AccessVisitorIssueButton",
+                     "AccessVisitorDoorsLabel", "AccessVisitorDoorsList",
                      "AccessVisitorCheckInButton", "AccessVisitorCheckOutButton",
                      "AccessVisitorRevokeButton", "AccessVisitorDeleteButton",
                      "AccessVisitorExportButton", "AccessVisitorList", "AccessVisitorStatus",
@@ -54,6 +55,9 @@ public sealed class AccessVisitorContractTests
         Assert.Contains("\"access.visitor.checkin\"", code);
         Assert.Contains("Settings.VisitorIssued", code);
         Assert.Contains("Settings.VisitorNeedSelect", code);
+        Assert.Contains("AccessVisitorDoorsList.SelectedItems.OfType<AccessChoice>()", code);
+        Assert.Contains("doorIds: doorIds)", code);
+        Assert.Contains("Settings.VisitorDoors", code);
     }
 
     [Fact]
@@ -101,6 +105,7 @@ public sealed class AccessVisitorContractTests
                      "Settings.VisitorInvalid",
                      "Settings.VisitorFailed",
                      "Settings.VisitorExported",
+                     "Settings.VisitorDoors",
                  })
         {
             Assert.Equal(3, Regex.Matches(i18n, $"\\[\"{Regex.Escape(key)}\"\\]").Count);
