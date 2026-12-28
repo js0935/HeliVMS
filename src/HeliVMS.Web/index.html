@@ -1139,6 +1139,9 @@
         <label class="field"><span data-i18n="visitor.hours">有效時數</span>
           <input id="visitor-hours" type="number" min="1" max="2160" step="1" value="8" aria-label="有效時數" data-i18n-attr="aria-label:visitor.hours" />
         </label>
+        <label class="field"><span data-i18n="visitor.doors">可通行門（可多選）</span>
+          <select id="visitor-doors" multiple size="3" aria-label="可通行門" data-i18n-attr="aria-label:visitor.doors"></select>
+        </label>
         <label><input type="checkbox" id="visitor-create-card" checked /> <span data-i18n="visitor.createCard">同時發臨時卡</span></label>
         <button type="submit" data-i18n="visitor.issue">簽發</button>
         <button type="button" id="visitor-csv" class="btn-quiet" data-i18n="visitor.exportCsv">匯出 CSV</button>

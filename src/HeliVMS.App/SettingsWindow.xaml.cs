@@ -892,6 +892,7 @@ public partial class SettingsWindow : Window
         AccessVisitorWarnHoursLabel.Text = Localizer.T("Settings.VisitorWarnHours");
         AccessVisitorAutoSaveButton.Content = Localizer.T("Settings.VisitorAutoSave");
         AccessVisitorAutoRunButton.Content = Localizer.T("Settings.VisitorAutoRun");
+        AccessVisitorDoorsLabel.Text = Localizer.T("Settings.VisitorDoors");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3977,6 +3978,14 @@ public partial class SettingsWindow : Window
     /// <summary>訪客／臨時卡（§281）：列出訪客記錄（到期者已標 expired）與簽發／簽到／簽離／撤銷／匯出。</summary>
     private void ReloadAccessVisitors()
     {
+        var deviceNames = _accessDevices.List().ToDictionary(static d => d.Id, static d => d.Name);
+        AccessVisitorDoorsList.ItemsSource = _accessDoors.List()
+            .Select(d => new AccessChoice(
+                d.Id,
+                $"{(deviceNames.TryGetValue(d.DeviceId, out var dev) ? dev : d.DeviceId.ToString(CultureInfo.InvariantCulture))} / {d.Address:00} {d.Name}"))
+            .ToList();
+        AccessVisitorDoorsList.DisplayMemberPath = nameof(AccessChoice.Label);
+        AccessVisitorDoorsList.SelectedValuePath = nameof(AccessChoice.Id);
         var rows = _visitors.List();
         AccessVisitorList.ItemsSource = rows
             .Select(v => new AccessVisitorRow(
@@ -4057,6 +4066,7 @@ public partial class SettingsWindow : Window
         try
         {
             var from = DateTime.UtcNow;
+            var doorIds = AccessVisitorDoorsList.SelectedItems.OfType<AccessChoice>().Select(static c => c.Id).ToList();
             var (id, cardNo) = _visitors.Issue(
                 AccessVisitorNameBox.Text,
                 AccessVisitorCompanyBox.Text,
@@ -4067,14 +4077,15 @@ public partial class SettingsWindow : Window
                 AccessVisitorCardBox.Text,
                 from,
                 from.AddHours(hours),
-                createCard: AccessVisitorCreateCardCheck.IsChecked == true);
+                createCard: AccessVisitorCreateCardCheck.IsChecked == true,
+                doorIds: doorIds);
             _accessAudit.Record(
                 null,
                 "access.visitor.issue",
                 AuditCategories.Access,
                 "access_visitor_card",
                 id,
-                $"name={AccessVisitorNameBox.Text.Trim()};cardNo={cardNo};createCard={(AccessVisitorCreateCardCheck.IsChecked == true ? 1 : 0)}");
+                $"name={AccessVisitorNameBox.Text.Trim()};cardNo={cardNo};createCard={(AccessVisitorCreateCardCheck.IsChecked == true ? 1 : 0)};doors={doorIds.Count}");
             ReloadAccessVisitors();
             AccessVisitorStatus.Text = string.Format(
                 CultureInfo.InvariantCulture,

@@ -2856,6 +2856,10 @@
                                 <Button x:Name="AccessVisitorAutoSaveButton" AutomationProperties.AutomationId="AccessVisitorAutoSaveButton" Content="" Click="OnAccessVisitorAutoSaveClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
                                 <Button x:Name="AccessVisitorAutoRunButton" AutomationProperties.AutomationId="AccessVisitorAutoRunButton" Content="" Click="OnAccessVisitorAutoRunClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
                             </WrapPanel>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessVisitorDoorsLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Top" Margin="0,4,6,0"/>
+                                <ListBox x:Name="AccessVisitorDoorsList" AutomationProperties.AutomationId="AccessVisitorDoorsList" Width="420" Height="70" SelectionMode="Multiple"/>
+                            </WrapPanel>
                             <ListBox x:Name="AccessVisitorList" AutomationProperties.AutomationId="AccessVisitorList" Height="110" Margin="0,0,0,6"/>
                             <TextBlock x:Name="AccessVisitorStatus" AutomationProperties.AutomationId="AccessVisitorStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
                         </StackPanel>

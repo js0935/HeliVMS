@@ -631,7 +631,8 @@ public static class ApiEndpoints
         string? CardNo = null,
         DateTime? ValidFromUtc = null,
         DateTime? ValidToUtc = null,
-        bool CreateCard = false);
+        bool CreateCard = false,
+        IReadOnlyList<long>? DoorIds = null);
 
     /// <summary>異常刷卡偵測的一筆發現（§277）。</summary>
     public sealed record AccessAnomalyFindingBody(
@@ -3879,15 +3880,17 @@ public sealed record RecordingCapacityDrive(
                     body.CardNo,
                     from,
                     to,
-                    body.CreateCard);
+                    body.CreateCard,
+                    body.DoorIds);
+                var doorCount = body.DoorIds is null ? 0 : body.DoorIds.Distinct().Count();
                 audit.Record(
                     ActorOf(context),
                     "access.visitor.issue",
                     AuditCategories.Access,
                     "access_visitor_card",
                     id,
-                    $"name={body.VisitorName?.Trim()};cardNo={cardNo};createCard={(body.CreateCard ? 1 : 0)}");
-                return Results.Created($"/api/access/visitors/{id}", new { id, cardNo });
+                    $"name={body.VisitorName?.Trim()};cardNo={cardNo};createCard={(body.CreateCard ? 1 : 0)};doors={doorCount}");
+                return Results.Created($"/api/access/visitors/{id}", new { id, cardNo, doors = doorCount });
             }
             catch (ArgumentException ex)
             {
@@ -3909,13 +3912,19 @@ public sealed record RecordingCapacityDrive(
                     return Results.NotFound(new { error = $"找不到訪客記錄 {id}。" });
                 }
 
+                var doorCount = 0;
+                if (body.DoorIds is not null)
+                {
+                    doorCount = visitors.SetDoorPermissions(body.CardNo, body.DoorIds);
+                }
+
                 audit.Record(
                     ActorOf(context),
                     "access.visitor.update",
                     AuditCategories.Access,
                     "access_visitor_card",
                     id,
-                    $"name={body.VisitorName?.Trim()};cardNo={body.CardNo?.Trim()}");
+                    $"name={body.VisitorName?.Trim()};cardNo={body.CardNo?.Trim()};doors={doorCount}");
                 return Results.Ok(visitors.Get(id));
             }
             catch (ArgumentException ex)

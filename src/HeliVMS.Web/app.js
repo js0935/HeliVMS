@@ -8516,6 +8516,25 @@ async function runAccessVisitorSchedule() {
   });
 }
 
+async function loadAccessVisitorDoors() {
+  const select = $('visitor-doors');
+  if (!select) {
+    return;
+  }
+  const resp = await apiRaw('/api/access/doors').catch(() => null);
+  const doors = resp && resp.ok ? await resp.json().catch(() => []) : [];
+  select.textContent = '';
+  if (!Array.isArray(doors)) {
+    return;
+  }
+  for (const door of doors) {
+    const option = document.createElement('option');
+    option.value = String(door.id);
+    option.textContent = `${door.name} (#${door.id})`;
+    select.appendChild(option);
+  }
+}
+
 async function loadAccessVisitors() {
   const body = $('access-visitors')?.querySelector('tbody');
   if (!body) {
@@ -8524,6 +8543,7 @@ async function loadAccessVisitors() {
   const resp = await apiRaw('/api/access/visitors').catch(() => null);
   body.textContent = '';
   const rows = resp && resp.ok ? await resp.json().catch(() => []) : [];
+  await loadAccessVisitorDoors();
   if (!Array.isArray(rows) || rows.length === 0) {
     const row = document.createElement('tr');
     const cell = document.createElement('td');
@@ -8583,6 +8603,7 @@ async function issueAccessVisitor(event) {
       validFromUtc: from.toISOString(),
       validToUtc: to.toISOString(),
       createCard: $('visitor-create-card').checked,
+      doorIds: Array.from($('visitor-doors').selectedOptions).map((o) => Number(o.value)),
     }),
   }).catch(() => null);
   if (!resp) {

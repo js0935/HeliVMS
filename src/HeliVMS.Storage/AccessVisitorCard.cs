@@ -202,12 +202,53 @@ public sealed class AccessVisitorCardRepository
     private readonly SqliteStore _store;
     private readonly AccessCardRepository _cards;
     private readonly AlarmEventRepository _events;
+    private readonly AccessPermissionRepository _permissions;
+    private readonly AccessDoorRepository _doors;
 
     public AccessVisitorCardRepository(SqliteStore store)
     {
         _store = store;
         _cards = new AccessCardRepository(store);
         _events = new AlarmEventRepository(store);
+        _permissions = new AccessPermissionRepository(store);
+        _doors = new AccessDoorRepository(store);
+    }
+
+    /// <summary>
+    /// 整批設定某張卡的「可通行門」權限（§283）：先移除該卡既有的門權限，再對每個門設 allow（去重）；
+    /// 空集合＝清空該卡的門權限。卡號不存在回 0（不建卡）；門不存在丟 <see cref="ArgumentException"/>。
+    /// 回傳實際設定的門數。
+    /// </summary>
+    public int SetDoorPermissions(string? cardNo, IEnumerable<long>? doorIds)
+    {
+        var card = _cards.FindByCardNo((cardNo ?? string.Empty).Trim());
+        if (card is null)
+        {
+            return 0;
+        }
+
+        var doors = (doorIds ?? []).Distinct().ToList();
+        foreach (var doorId in doors)
+        {
+            if (_doors.Get(doorId) is null)
+            {
+                throw new ArgumentException($"找不到門（id={doorId}）。", nameof(doorIds));
+            }
+        }
+
+        _store.InTransaction(() =>
+        {
+            foreach (var existing in _permissions.ListByCard(card.Id))
+            {
+                _permissions.Revoke(card.Id, existing.DoorId);
+            }
+
+            foreach (var doorId in doors)
+            {
+                _permissions.Set(card.Id, doorId, allowed: true);
+            }
+        });
+        return doors.Count;
     }
 
     /// <summary>
@@ -347,11 +388,23 @@ public sealed class AccessVisitorCardRepository
         DateTime validFromUtc = default,
         DateTime validToUtc = default,
         bool createCard = false,
+        IReadOnlyList<long>? doorIds = null,
         DateTime? nowUtc = null)
     {
         AccessVisitorCardRules.Validate(visitorName, company, hostName, idNumber, escort, note, cardNo, validFromUtc, validToUtc);
         var now = nowUtc ?? DateTime.UtcNow;
         var card = (cardNo ?? string.Empty).Trim();
+        if (doorIds is not null)
+        {
+            foreach (var doorId in doorIds.Distinct())
+            {
+                if (_doors.Get(doorId) is null)
+                {
+                    throw new ArgumentException($"找不到門（id={doorId}）。", nameof(doorIds));
+                }
+            }
+        }
+
         if (createCard)
         {
             if (card.Length == 0)
@@ -368,6 +421,12 @@ public sealed class AccessVisitorCardRepository
             {
                 _cards.Update(existing.Id, card, existing.Name, validFromUtc, validToUtc, enabled: true);
             }
+        }
+
+        // §283：發卡時可一併把「可通行門」寫進 access_card_doors（門不存在會在寫訪客記錄前先丟例外）。
+        if (doorIds is not null && card.Length > 0)
+        {
+            SetDoorPermissions(card, doorIds);
         }
 
         _store.Execute(
