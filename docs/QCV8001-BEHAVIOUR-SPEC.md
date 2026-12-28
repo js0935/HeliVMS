@@ -10326,3 +10326,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `applyEventsHash` 的 `showTab('events')` 改成 `showTab('live')`。
 2. `syncEventsHash` 寫入的 `#events` 改成 `#event`。
 3. `copyEventsDeepLink` 的 `navigator.clipboard.writeText(link)` 改成 `writeText('')`。
+
+
+## 308. 深連結條件摘要匯出與門禁條件列複製連結（2026-12-29）
+
+### 308.1 為什麼要做
+- §306／§307 的深連結條件只用來帶入表單，匯出的 CSV 檔名固定（`access-events.csv`），事後分不出哪一份是哪組條件。
+- 事件中心搜尋結果沒有 CSV 匯出；門禁刷卡記錄條件列也還沒有事件中心那顆「複製連結」。
+
+### 308.2 變更
+- `app.js`：
+  - `deepLinkFileSummary(params)`：把 source／q／card／doorId／granted／from／to 排成檔名安全摘要（非 `[A-Za-z0-9_-]` 轉 `-`）。
+  - `exportFileName(base, params)`：有摘要回 `${base}-${summary}.csv`，沒有回 `${base}.csv`。
+  - `exportAccessEventsCsv()` 改用 `exportFileName('access-events', accessEventsFormParams())`。
+  - 事件中心：`eventSearchRows` 保存最近一次搜尋結果（`searchEvents` 寫入、`clearEventsDeepLink` 清空）；新增 `eventsSearchCsv()`／`exportEventsSearchCsv()`，檔名 `exportFileName('events', eventsFormParams())`，訊息 `events.exported`。
+  - `copyDeepLink(messageId)` 共用複製邏輯；`copyEventsDeepLink()`／`copyAccessEventsDeepLink()` 各自帶訊息元素 id。
+- `index.html`：事件中心搜尋列加 `#events-export`；門禁條件列加 `#access-events-deeplink-copy` 與 `#access-events-deeplink-msg`。
+- `i18n.js`：新增 2 個雙語鍵（`events.exportCsv`、`events.exported`）。
+- `app.access.test.js`：刷卡記錄匯出檔名契約改為 `exportFileName('access-events', accessEventsFormParams())`。
+
+### 308.3 測試
+- 新增 `src/HeliVMS.Web/app.deeplinkexport.test.js` 4 條：檔名摘要、事件中心 CSV 匯出、`copyDeepLink` 共用與門禁條件列複製按鈕、清除深連結時清空事件搜尋列。
+- vitest：75 檔 657 → **76 檔 661**（+1 檔 +4），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 308.4 突變驗證（3 處，皆紅→還原→綠）
+1. `exportFileName` 的 `return summary ? ... : ...` 改成一律回 `${base}.csv`。
+2. `searchEvents` 的 `eventSearchRows = rows;` 改成 `eventSearchRows = [];`。
+3. `copyAccessEventsDeepLink` 的 `copyDeepLink('access-events-deeplink-msg')` 改成 `'events-deeplink-msg'`。
