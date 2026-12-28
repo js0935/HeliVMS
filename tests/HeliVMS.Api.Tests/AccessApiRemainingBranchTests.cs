@@ -644,8 +644,8 @@ public sealed class AccessApiRemainingBranchTests
         {
             cardNo = "BR-001",
             name = "一號改",
-            validFromUtc = "2026-01-01",
-            validToUtc = "2026-12-31",
+            validFromUtc = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            validToUtc = DateTime.UtcNow.AddDays(30).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             enabled = true,
         });
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);

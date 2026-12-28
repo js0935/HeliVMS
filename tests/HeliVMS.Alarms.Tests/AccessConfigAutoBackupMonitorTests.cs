@@ -126,8 +126,10 @@ public sealed class AccessConfigAutoBackupMonitorTests : IDisposable
         _settings.Set(AccessConfigAutoBackupPolicy.EnabledSettingKey, "1");
         _settings.Set(AccessConfigAutoBackupPolicy.KeepCountSettingKey, "2");
         var snapshots = new AccessConfigSnapshotStore(_snapshotDir);
-        var first = snapshots.Save("{\"n\":0}", 2);
-        var second = snapshots.Save("{\"n\":1}", 2);
+        // §317：手動快照改用與 Monitor 相同的固定時鐘（Now）；原本用真實 UtcNow 會比 Monitor 的新快照還新，
+        // 修剪時反而刪掉新快照（時間炸彈：只有真實時間早於 Now 才會過）。
+        var first = snapshots.Save("{\"n\":0}", 2, nowUtc: Now.AddMinutes(-3));
+        var second = snapshots.Save("{\"n\":1}", 2, nowUtc: Now.AddMinutes(-2));
 
         using var monitor = Monitor();
         var result = monitor.RunIfDue();

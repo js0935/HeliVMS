@@ -46,7 +46,7 @@ public sealed class AccessConfigBackupRepositoryTests : IDisposable
         var doorId = doors.Add(deviceId, 1, "前門", timeGroupId: groupId);
         var dept = employees.AddDepartment("資訊部");
         employees.Add("1001", "王小明", empId: "E001", departmentId: dept);
-        cards.Add("1001", "王小明", validToUtc: new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        cards.Add("1001", "王小明", validToUtc: DateTime.UtcNow.AddYears(1)); // §317：相對時間，避免 2027-01-01 之後變成過期卡
         new AccessReaderParamsRepository(_store).Save(doorId, new AccessReaderParams { OpenSecCode = 12, KeypadLock = 1 });
         new AccessDoorPinsRepository(_store).Save(doorId, new AccessDoorPins { Pin1 = "1234" });
         new AccessSwitchCardRepository(_store).Add("08:00", "card_only", 31, enabled: true);

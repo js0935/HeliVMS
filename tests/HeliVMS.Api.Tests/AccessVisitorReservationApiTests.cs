@@ -12,7 +12,11 @@ namespace HeliVMS.Api.Tests;
 public sealed class AccessVisitorReservationApiTests
 {
     private const string Key = "helivms-dev-key";
-    private static readonly DateTime Now = new(2026, 12, 28, 9, 0, 0, DateTimeKind.Utc);
+    /// <summary>測試基準時刻（§317）：相對現在的整秒時刻往前 5 分鐘，避免硬編日期過期（時間炸彈）。</summary>
+    private static readonly DateTime Now = TruncateToSecond(DateTime.UtcNow).AddMinutes(-5);
+
+    private static DateTime TruncateToSecond(DateTime value) =>
+        new(value.Ticks - value.Ticks % TimeSpan.TicksPerSecond, value.Kind);
 
     private static HttpClient Client(ApiFactory factory)
     {

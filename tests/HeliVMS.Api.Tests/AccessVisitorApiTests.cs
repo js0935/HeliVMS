@@ -12,7 +12,15 @@ namespace HeliVMS.Api.Tests;
 public sealed class AccessVisitorApiTests
 {
     private const string Key = "helivms-dev-key";
-    private static readonly DateTime Now = new(2026, 12, 28, 9, 0, 0, DateTimeKind.Utc);
+    /// <summary>
+    /// 測試基準時刻（§317）：原本硬編 2026-12-28 09:00 UTC，有效迄＝基準＋8 小時，
+    /// 真實時間一過 17:00 UTC 狀態就被判 expired（時間炸彈）。改成相對現在的整秒時刻往前 5 分鐘，
+    /// 任何時候跑都落在有效期間內；截到整秒是為了讓 ISO（毫秒）往返後仍與基準時刻完全相等。
+    /// </summary>
+    private static readonly DateTime Now = TruncateToSecond(DateTime.UtcNow).AddMinutes(-5);
+
+    private static DateTime TruncateToSecond(DateTime value) =>
+        new(value.Ticks - value.Ticks % TimeSpan.TicksPerSecond, value.Kind);
 
     private static HttpClient Client(ApiFactory factory)
     {
