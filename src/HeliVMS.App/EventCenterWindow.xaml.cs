@@ -342,6 +342,12 @@ public partial class EventCenterWindow : Window
     {
         TypeCombo.Items.Clear();
         TypeCombo.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = Localizer.T("EventCenter.AllTypes"), Tag = null });
+        // §288：訪客預約走前綴篩選（access_visitor_reservation_*），其餘類型仍是精確 event_type。
+        TypeCombo.Items.Add(new System.Windows.Controls.ComboBoxItem
+        {
+            Content = Localizer.T("EventCenter.TypeVisitorReservation"),
+            Tag = EventTaxonomy.AccessVisitorReservationPrefix,
+        });
         foreach (var t in _eventLog.ListAlarmTypes())
         {
             TypeCombo.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = t, Tag = t });
@@ -448,11 +454,13 @@ public partial class EventCenterWindow : Window
     private EventLogQuery BuildQuery()
     {
         var (from, to) = RangeWindow();
+        var (eventType, eventTypePrefix) = SelectedTypeFilter();
         return new EventLogQuery
         {
             Bucket = SelectedCategory(),
             ChannelId = SelectedChannelId(),
-            EventType = SelectedEventType(),
+            EventType = eventType,
+            EventTypePrefix = eventTypePrefix,
             Status = PendingOnlyCheck.IsChecked == true ? AlarmEventStatus.Pending : null,
             Keyword = KeywordBox.Text.Trim(),
             EventIds = _visualHits is { Count: > 0 } hits ? hits.ToList() : null,
@@ -470,6 +478,13 @@ public partial class EventCenterWindow : Window
     /// <summary>目前選取的警報事件類型（只影響警報列；指定時稽核列整批排除）。</summary>
     private string? SelectedEventType()
         => TypeCombo.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: string t } ? t : null;
+
+    /// <summary>目前選取的類型篩選（§288）：訪客預約選項走前綴，其餘走精確 <c>event_type</c>。</summary>
+    private (string? EventType, string? EventTypePrefix) SelectedTypeFilter()
+    {
+        var tag = SelectedEventType();
+        return tag == EventTaxonomy.AccessVisitorReservationPrefix ? (null, tag) : (tag, null);
+    }
 
     /// <summary>目前選取的分類（<see cref="EventTaxonomy.Buckets"/> 之一；null＝全部分類）。</summary>
     private string? SelectedCategory()
@@ -660,11 +675,13 @@ public partial class EventCenterWindow : Window
     private void DoRefresh()
     {
         var (from, to) = RangeWindow();
+        var (eventType, eventTypePrefix) = SelectedTypeFilter();
         var q = new EventLogQuery
         {
             Bucket = SelectedCategory(),
             ChannelId = SelectedChannelId(),
-            EventType = SelectedEventType(),
+            EventType = eventType,
+            EventTypePrefix = eventTypePrefix,
             // 「僅未確認」必須進查詢，否則清單照樣列出已確認事件，徽章指涉的未確認事件反而找不到、
             // 也因為分頁被推到後面而「全選」不到（實際症狀：徽章卡住、清不掉）。與 BuildQuery 一致。
             // 稽核列沒有處置狀態，指定這個條件時 EventLogQuery 會整批排除它們。

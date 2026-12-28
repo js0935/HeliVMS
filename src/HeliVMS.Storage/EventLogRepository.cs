@@ -65,6 +65,9 @@ public sealed class EventLogQuery
     /// <summary>警報事件的 <c>event_type</c>（指定時只查警報）。</summary>
     public string? EventType { get; init; }
 
+    /// <summary>警報事件代碼前綴（§288）：只比對開頭（例如 <c>access_visitor_reservation_</c>），指定時只查警報。</summary>
+    public string? EventTypePrefix { get; init; }
+
     /// <summary>處置狀態（指定時只查警報）。</summary>
     public string? Status { get; init; }
 
@@ -224,6 +227,7 @@ public sealed class EventLogRepository
         // 狀態／事件類型／命中 id 都只屬於警報事件；指定了就不能讓稽核列出現。
         var alarmOnly = !string.IsNullOrWhiteSpace(q.Status)
             || !string.IsNullOrWhiteSpace(q.EventType)
+            || !string.IsNullOrWhiteSpace(q.EventTypePrefix)
             || q.EventIds is { Count: > 0 };
 
         var hasBucket = !string.IsNullOrWhiteSpace(q.Bucket);
@@ -254,6 +258,11 @@ public sealed class EventLogRepository
             if (!string.IsNullOrWhiteSpace(q.EventType))
             {
                 where.Add("a.event_type = $evt");
+            }
+
+            if (!string.IsNullOrWhiteSpace(q.EventTypePrefix))
+            {
+                where.Add("substr(a.event_type, 1, length($evtpfx)) = $evtpfx");
             }
 
             if (!string.IsNullOrWhiteSpace(q.Status))
@@ -341,6 +350,11 @@ public sealed class EventLogRepository
         if (!string.IsNullOrWhiteSpace(q.EventType))
         {
             cmd.Parameters.AddWithValue("$evt", q.EventType);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q.EventTypePrefix))
+        {
+            cmd.Parameters.AddWithValue("$evtpfx", q.EventTypePrefix);
         }
 
         if (!string.IsNullOrWhiteSpace(q.Status))

@@ -1762,7 +1762,8 @@ async function searchEvents(raw) {
   const sourceValue = $('event-type')?.value;
   const accessAlarmOnly = sourceValue === 'access-alarm';
   const visitorOnly = sourceValue === 'visitor';
-  const sourceFilter = accessAlarmOnly || visitorOnly ? 0 : (FORENSIC_SOURCE_FILTERS[sourceValue] ?? 0);
+  const reservationOnly = sourceValue === 'reservation';
+  const sourceFilter = accessAlarmOnly || visitorOnly || reservationOnly ? 0 : (FORENSIC_SOURCE_FILTERS[sourceValue] ?? 0);
   const params = new URLSearchParams({ q, from: range.from, to: range.to, limit: String(limit) });
   const page = await api(`/api/events/search?${params}`).catch(() => null);
   if (!page) {
@@ -1773,9 +1774,11 @@ async function searchEvents(raw) {
     .map((hit) => ({ hit, row: eventRow(hit) }))
     .filter(({ hit, row }) => (accessAlarmOnly
       ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_')
-      : visitorOnly
-        ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_visitor_')
-        : !sourceFilter || (row.source & sourceFilter) !== 0));
+      : reservationOnly
+        ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_visitor_reservation_')
+        : visitorOnly
+          ? String(hit.eventType ?? hit.EventType ?? '').startsWith('access_visitor_')
+          : !sourceFilter || (row.source & sourceFilter) !== 0));
   $('events').querySelector('tbody').innerHTML = rows
     .map(({ row }) => {
       const { id, at, time, source, text, status } = row;

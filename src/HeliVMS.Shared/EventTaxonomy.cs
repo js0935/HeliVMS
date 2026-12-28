@@ -71,6 +71,9 @@ public static class EventTaxonomy
     /// <summary>訪客預約逾時未到自動取消（§287）。</summary>
     public const string AccessVisitorReservationExpired = "access_visitor_reservation_expired";
 
+    /// <summary>訪客預約相關事件的代碼前綴（§288）：事件中心「訪客預約」篩選用。</summary>
+    public const string AccessVisitorReservationPrefix = "access_visitor_reservation_";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 
