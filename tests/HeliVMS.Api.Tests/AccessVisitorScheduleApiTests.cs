@@ -30,7 +30,7 @@ public sealed class AccessVisitorScheduleApiTests
 
     private sealed record Status(bool Enabled, int WarnHours, int RetainDays);
 
-    private sealed record RunBody(bool Ran, int Expiring, int Expired, int EventsWritten, int Purged);
+    private sealed record RunBody(bool Ran, int Expiring, int Expired, int EventsWritten, int Purged, int OverdueReservationsCancelled);
 
     private sealed record IssueBody(long Id, string CardNo);
 
@@ -158,5 +158,35 @@ public sealed class AccessVisitorScheduleApiTests
         var remaining = new AccessVisitorCardRepository(verify).List().Select(static v => v.Id).ToHashSet();
         Assert.DoesNotContain(oldId, remaining);
         Assert.Contains(recentId, remaining);
+    }
+
+
+    [Fact]
+    public async Task 立即巡檢會自動取消逾時未到的訪客預約()
+    {
+        using var factory = new ApiFactory();
+        using var client = Client(factory);
+        long overdueId;
+        using (var store = Store(factory))
+        {
+            var now = DateTime.UtcNow;
+            overdueId = new AccessVisitorReservationRepository(store).Add(
+                "逾時訪客",
+                scheduledFromUtc: now.AddHours(-4),
+                scheduledToUtc: now.AddHours(-1),
+                nowUtc: now.AddHours(-4));
+        }
+
+        var run = await client.PostAsync("/api/access/visitors/schedule/run", null);
+
+        Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+        var body = await run.Content.ReadFromJsonAsync<RunBody>();
+        Assert.Equal(1, body!.OverdueReservationsCancelled);
+        using var verify = Store(factory);
+        Assert.Equal(
+            AccessVisitorReservationRules.StatusCancelled,
+            new AccessVisitorReservationRepository(verify).Get(overdueId)!.Status);
+        var events = new AlarmEventRepository(verify).ListByRange(null, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(5));
+        Assert.Contains(events, e => e.EventType == EventTaxonomy.AccessVisitorReservationExpired && e.Detail!.Contains("name=逾時訪客"));
     }
 }

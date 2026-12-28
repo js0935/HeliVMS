@@ -116,4 +116,45 @@ public sealed class AccessVisitorReservationTests : IDisposable
         Assert.True(report.Ok);
         Assert.Equal("戊訪客", Assert.Single(_reservations.List()).VisitorName);
     }
+
+
+    [Fact]
+    public void 逾時預約會列出並自動取消()
+    {
+        var overdue = _reservations.Add("逾時訪客", scheduledFromUtc: Now.AddHours(-4), scheduledToUtc: Now.AddHours(-1), nowUtc: Now.AddHours(-4));
+        var future = _reservations.Add("未來訪客", scheduledFromUtc: Now.AddHours(1), scheduledToUtc: Now.AddHours(3), nowUtc: Now);
+        var converted = _reservations.Add("已轉訪客", scheduledFromUtc: Now.AddHours(-4), scheduledToUtc: Now.AddHours(-1), nowUtc: Now.AddHours(-4));
+        _reservations.Convert(converted, cardNo: "VIS950", createCard: true, nowUtc: Now.AddHours(-4));
+
+        var list = _reservations.ListOverdueReservations(Now);
+        Assert.Equal([overdue], list.Select(static r => r.Id).ToList());
+
+        Assert.Equal(1, _reservations.CancelOverdue(Now));
+        Assert.Equal(0, _reservations.CancelOverdue(Now));
+        Assert.Equal(AccessVisitorReservationRules.StatusCancelled, _reservations.Get(overdue)!.Status);
+        Assert.Equal(AccessVisitorReservationRules.StatusReserved, _reservations.Get(future)!.Status);
+        Assert.Equal(AccessVisitorReservationRules.StatusConverted, _reservations.Get(converted)!.Status);
+    }
+
+    [Fact]
+    public void 清理舊預約只刪已轉簽發或已取消且超過天數的()
+    {
+        var oldConverted = _reservations.Add("久轉", scheduledFromUtc: Now.AddDays(-41), scheduledToUtc: Now.AddDays(-40), nowUtc: Now.AddDays(-41));
+        _reservations.Convert(oldConverted, cardNo: "VIS951", createCard: true, nowUtc: Now.AddDays(-41));
+        var oldCancelled = _reservations.Add("久取消", scheduledFromUtc: Now.AddDays(-41), scheduledToUtc: Now.AddDays(-40), nowUtc: Now.AddDays(-41));
+        _reservations.Cancel(oldCancelled, Now.AddDays(-41));
+        var recentCancelled = _reservations.Add("剛取消", scheduledFromUtc: Now.AddDays(-2), scheduledToUtc: Now.AddDays(-1), nowUtc: Now.AddDays(-2));
+        _reservations.Cancel(recentCancelled, Now.AddDays(-2));
+        var oldReserved = _reservations.Add("久未到", scheduledFromUtc: Now.AddDays(-41), scheduledToUtc: Now.AddDays(-40), nowUtc: Now.AddDays(-41));
+
+        Assert.Equal(0, _reservations.PurgeOld(Now, 0));
+        var purged = _reservations.PurgeOld(Now, 30);
+
+        Assert.Equal(2, purged);
+        var remaining = _reservations.List().Select(static r => r.Id).ToHashSet();
+        Assert.Contains(recentCancelled, remaining);
+        Assert.Contains(oldReserved, remaining);
+        Assert.DoesNotContain(oldConverted, remaining);
+        Assert.DoesNotContain(oldCancelled, remaining);
+    }
 }

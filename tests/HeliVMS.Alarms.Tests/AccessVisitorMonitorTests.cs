@@ -94,7 +94,7 @@ public sealed class AccessVisitorMonitorTests : IDisposable
         Assert.Equal(AccessVisitorCardRules.StatusExpired, rawStatus);
         var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
         var entry = Assert.Single(audit);
-        Assert.Contains("expiring=1;expired=1;events=2;purged=0;manual=0", entry.Detail);
+        Assert.Contains("expiring=1;expired=1;events=2;purged=0;overdue=0;resPurged=0;manual=0", entry.Detail);
 
         // 同一天不再重跑。
         Assert.Null(monitor.RunIfDue());
@@ -165,5 +165,48 @@ public sealed class AccessVisitorMonitorTests : IDisposable
         var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
         var entry = Assert.Single(audit);
         Assert.Contains("purged=1", entry.Detail);
+    }
+
+
+    [Fact]
+    public void 逾時未到預約會自動取消並寫事件與通知()
+    {
+        _settings.Set(AccessVisitorSchedulePolicy.EnabledSettingKey, "1");
+        var overdueId = new AccessVisitorReservationRepository(_store).Add(
+            "逾時訪客",
+            scheduledFromUtc: Now.AddHours(-4),
+            scheduledToUtc: Now.AddHours(-1),
+            nowUtc: Now.AddHours(-4));
+        var sent = new List<AlarmEventRecord>();
+        using var monitor = Monitor(sent);
+
+        var result = monitor.RunNow();
+
+        Assert.Equal(1, result.OverdueReservationsCancelled);
+        var reservation = new AccessVisitorReservationRepository(_store).Get(overdueId)!;
+        Assert.Equal(AccessVisitorReservationRules.StatusCancelled, reservation.Status);
+        var evt = Assert.Single(sent, e => e.EventType == EventTaxonomy.AccessVisitorReservationExpired);
+        Assert.Equal(0, evt.ChannelId);
+        Assert.Contains($"kind=reservation;id={overdueId};name=逾時訪客;scheduledTo=2026-12-28T08:00:00.000Z", evt.Detail);
+        Assert.Single(EventsInWindow(), e => e.EventType == EventTaxonomy.AccessVisitorReservationExpired);
+        var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
+        Assert.Contains("overdue=1", Assert.Single(audit).Detail);
+    }
+
+    [Fact]
+    public void 巡檢會清理超過保留天數的舊預約()
+    {
+        _settings.Set(AccessVisitorSchedulePolicy.EnabledSettingKey, "1");
+        var reservations = new AccessVisitorReservationRepository(_store);
+        var old = reservations.Add("久取消", scheduledFromUtc: Now.AddDays(-41), scheduledToUtc: Now.AddDays(-40), nowUtc: Now.AddDays(-41));
+        reservations.Cancel(old, Now.AddDays(-41));
+        var sent = new List<AlarmEventRecord>();
+        using var monitor = Monitor(sent);
+
+        var result = monitor.RunNow();
+
+        Assert.DoesNotContain(reservations.List(), r => r.Id == old);
+        var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
+        Assert.Contains("resPurged=1", Assert.Single(audit).Detail);
     }
 }

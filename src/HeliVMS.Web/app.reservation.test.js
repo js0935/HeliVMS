@@ -29,6 +29,13 @@ describe('visitor reservations (§286)', () => {
     expect(appSource).toContain('fire(loadAccessReservations())');
   });
 
+  it('wires the overdue reservation sweep result and label (§287)', () => {
+    expect(appSource).toContain('overdue: body?.overdueReservationsCancelled ?? 0,');
+    expect(appSource).toContain('if ((body?.overdueReservationsCancelled ?? 0) > 0) {');
+    expect(i18nSource.split("'eventType.access_visitor_reservation_expired':").length - 1).toBe(2);
+    expect(i18nSource.split('{overdue}').length - 1).toBe(2);
+  });
+
   it('ships both locales for the reservation keys', () => {
     for (const key of [
       'reservation.title',
