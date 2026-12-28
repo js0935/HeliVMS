@@ -771,3 +771,61 @@ tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.14); }
 .stats-bar-granted { background: #3cc878; flex-basis: 0; }
 .stats-bar-denied { background: #e65050; flex-basis: 0; }
 .stats-bar-label { font-size: 10px; color: #9fe8f5; margin-top: 2px; white-space: nowrap; }
+
+/* §303 門禁左側導覽 */
+.access-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.access-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--border, #2a3340);
+  border-radius: 8px;
+  background: var(--panel-alt, rgba(255, 255, 255, 0.03));
+  position: sticky;
+  top: 8px;
+}
+.access-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.access-nav-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted, #9aa7b4);
+  padding: 4px 6px;
+}
+.access-nav-btn {
+  text-align: left;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.access-nav-btn:hover {
+  background: var(--hover, rgba(255, 255, 255, 0.08));
+}
+.access-nav-btn.active {
+  background: var(--accent-soft, rgba(56, 132, 255, 0.18));
+  border-color: var(--accent, #3884ff);
+  font-weight: 700;
+}
+.access-block[hidden] {
+  display: none;
+}
+@media (max-width: 860px) {
+  .access-layout {
+    grid-template-columns: 1fr;
+  }
+  .access-nav {
+    position: static;
+  }
+}

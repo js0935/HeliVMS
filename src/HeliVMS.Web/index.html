@@ -245,6 +245,39 @@
     <section class="panel wide" id="panel-access" data-panel="access" role="tabpanel" aria-labelledby="tabbtn-access" hidden>
       <h2 data-i18n="access.title">門禁管理</h2>
 
+    <div class="access-layout">
+      <nav id="access-nav" class="access-nav" role="tablist" aria-label="門禁功能分組" data-i18n-attr="aria-label:access.navLabel">
+        <div class="access-nav-group">
+          <div class="access-nav-title" data-i18n="access.groupOverviewPeople">總覽與人員</div>
+          <button type="button" class="access-nav-btn active" data-access-target="overview" aria-pressed="true" data-i18n="access.overviewTitle">門禁總覽</button>
+          <button type="button" class="access-nav-btn" data-access-target="emergency" aria-pressed="false" data-i18n="access.emergencyTitle">緊急全開</button>
+          <button type="button" class="access-nav-btn" data-access-target="cards" aria-pressed="false" data-i18n="access.cardsTitle">卡片與權限</button>
+          <button type="button" class="access-nav-btn" data-access-target="visitors" aria-pressed="false" data-i18n="visitor.title">訪客／臨時卡</button>
+          <button type="button" class="access-nav-btn" data-access-target="employees" aria-pressed="false" data-i18n="employees.title">人員基本資料</button>
+          <button type="button" class="access-nav-btn" data-access-target="people-advanced" aria-pressed="false" data-i18n="access.peopleAdvanced">反脅迫／區段／個人對應</button>
+        </div>
+        <div class="access-nav-group">
+          <div class="access-nav-title" data-i18n="access.groupReadersRules">卡機與規則</div>
+          <button type="button" class="access-nav-btn" data-access-target="devices" aria-pressed="false" data-i18n="access.devicesTitle">控制器</button>
+          <button type="button" class="access-nav-btn" data-access-target="doors" aria-pressed="false" data-i18n="access.doorsTitle">卡機管理</button>
+          <button type="button" class="access-nav-btn" data-access-target="reader" aria-pressed="false" data-i18n="access.readerNav">讀卡機設定</button>
+          <button type="button" class="access-nav-btn" data-access-target="switchcard" aria-pressed="false" data-i18n="switchCard.title">定時切換讀卡模式</button>
+          <button type="button" class="access-nav-btn" data-access-target="time" aria-pressed="false" data-i18n="access.timeNav">時段與假日</button>
+          <button type="button" class="access-nav-btn" data-access-target="rules" aria-pressed="false" data-i18n="access.rulesNav">連動與互鎖</button>
+          <button type="button" class="access-nav-btn" data-access-target="elevator" aria-pressed="false" data-i18n="elevator.title">電梯／樓層控制</button>
+          <button type="button" class="access-nav-btn" data-access-target="auto" aria-pressed="false" data-i18n="access.autoAlarmNav">自動班別與告警時區</button>
+        </div>
+        <div class="access-nav-group">
+          <div class="access-nav-title" data-i18n="access.groupEventsMaintenance">事件與維護</div>
+          <button type="button" class="access-nav-btn" data-access-target="events" aria-pressed="false" data-i18n="access.eventsTitle">刷卡記錄</button>
+          <button type="button" class="access-nav-btn" data-access-target="anomaly" aria-pressed="false" data-i18n="anomaly.title">異常刷卡偵測</button>
+          <button type="button" class="access-nav-btn" data-access-target="reports" aria-pressed="false" data-i18n="access.reportsNav">報表與統計</button>
+          <button type="button" class="access-nav-btn" data-access-target="tools" aria-pressed="false" data-i18n="access.toolsNav">模擬判定與解碼</button>
+          <button type="button" class="access-nav-btn" data-access-target="maintenance" aria-pressed="false" data-i18n="backup.title">設定備份與維護</button>
+        </div>
+      </nav>
+      <div class="access-content">
+        <section class="access-block" data-access-page="overview">
       <h2 data-i18n="access.overviewTitle">門禁總覽</h2>
       <div id="access-overview" class="row-form" role="group" aria-label="Access overview" data-i18n-attr="aria-label:access.overviewTitle">
         <span class="muted"><span data-i18n="access.ovDevices">控制器</span>：<strong id="access-ov-devices">—</strong></span>
@@ -257,6 +290,10 @@
         <button type="button" id="access-overview-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
         <span id="access-overview-msg" class="muted" aria-live="polite"></span>
       </div>
+
+        </section>
+        <section class="access-block" data-access-page="cards" hidden>
+      <h2 data-i18n="access.cardsTitle">卡片與權限</h2>
 
       <form id="access-card-form" class="row-form">
         <label class="field"><span data-i18n="access.cardNo">卡號</span>
@@ -315,6 +352,8 @@
         <span id="access-cards-batch-msg" class="muted" aria-live="polite"></span>
       </div>
 
+        </section>
+        <section class="access-block" data-access-page="devices" hidden>
       <h2 data-i18n="access.devicesTitle">控制器</h2>
       <form id="access-device-form" class="row-form">
         <label class="field"><span data-i18n="access.deviceName">控制器名稱</span>
@@ -373,6 +412,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="devices" hidden>
       <h3 data-i18n="access.deviceEditTitle">編輯控制器</h3>
       <form id="access-device-edit-form" class="row-form">
         <span id="access-device-current" class="muted"></span>
@@ -470,6 +511,8 @@
         <span id="access-device-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="maintenance" hidden>
       <h3 data-i18n="access.commandTitle">控制器命令（實驗性）</h3>
       <form id="access-command-form" class="row-form">
         <label class="field"><span data-i18n="access.controller">控制器</span>
@@ -516,6 +559,8 @@
       </form>
       <p class="muted" data-i18n="access.commandHint">實驗性：欄位語意待實機封包確認；需先在設定頁開啟「控制器命令下發」。</p>
 
+        </section>
+        <section class="access-block" data-access-page="doors" hidden>
       <h2 data-i18n="access.doorsTitle">卡機管理</h2>
       <form id="access-door-new-form" class="row-form">
         <label class="field"><span data-i18n="access.controller">控制器</span>
@@ -547,6 +592,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="doors" hidden>
       <h3 data-i18n="access.doorSettingsTitle">門的綁定設定</h3>
       <form id="access-door-form" class="row-form">
         <span id="access-door-current" class="muted"></span>
@@ -594,6 +641,8 @@
         <button type="submit" data-i18n="access.saveDoorSettings">儲存設定</button>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="reader" hidden>
       <h3 data-i18n="readerParams.title">讀卡機參數（Pongee Door 控制器屬性）</h3>
       <p class="muted" data-i18n="readerParams.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-reader-params-form" class="row-form">
@@ -698,6 +747,8 @@
         <span id="reader-params-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="reader" hidden>
       <h3 data-i18n="advanced.title">進階設定（frmAdvanced）</h3>
       <p class="muted" data-i18n="advanced.hint">只存與顯示、不下發；對應 Pongee frmAdvanced 六項（鍵盤鎖定／自訂訊息／反折返清除／N 小時自動清除／LCD 顯示員工代號／報時）。</p>
       <form id="access-advanced-form" class="row-form">
@@ -723,6 +774,8 @@
         <span id="advanced-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="reader" hidden>
       <h3 data-i18n="doorPins.title">門密碼（Pongee DoorKey Pincode1..8）</h3>
       <p class="muted" data-i18n="doorPins.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-door-pins-form" class="row-form">
@@ -756,6 +809,8 @@
       </form>
 
 
+        </section>
+        <section class="access-block" data-access-page="switchcard" hidden>
       <h3 data-i18n="switchCard.title">定時切換讀卡模式（Pongee SwitchCard）</h3>
       <p class="muted" data-i18n="switchCard.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-switch-card-form" class="row-form">
@@ -787,6 +842,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="switchcard" hidden>
       <h3 data-i18n="switchCard.editTitle">編輯定時切換讀卡模式排程</h3>
       <form id="access-switch-card-edit-form" class="row-form">
         <span id="switch-card-current" class="muted"></span>
@@ -815,6 +872,8 @@
       </form>
 
 
+        </section>
+        <section class="access-block" data-access-page="employees" hidden>
       <h3 data-i18n="employees.deptTitle">部門（Pongee Department）</h3>
       <form id="access-department-form" class="row-form">
         <label class="field"><span data-i18n="employees.deptName">部門名稱</span>
@@ -828,6 +887,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="employees" hidden>
       <h3 data-i18n="employees.title">人員基本資料（Pongee Employee）</h3>
       <p class="muted" data-i18n="employees.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-employee-form" class="row-form">
@@ -872,6 +933,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="employees" hidden>
       <h3 data-i18n="employees.editTitle">編輯人員基本資料</h3>
       <form id="access-employee-edit-form" class="row-form">
         <span id="employee-current" class="muted"></span>
@@ -913,6 +976,8 @@
       </form>
 
 
+        </section>
+        <section class="access-block" data-access-page="rules" hidden>
       <h3 data-i18n="alarmTz.title">告警時區（Pongee AlarmTZ／FrmAlarmTimer）</h3>
       <p class="muted" data-i18n="alarmTz.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-alarm-tz-form" class="row-form">
@@ -936,6 +1001,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="rules" hidden>
       <h3 data-i18n="alarmTz.editTitle">編輯告警時區</h3>
       <form id="access-alarm-tz-edit-form" class="row-form">
         <span id="alarm-tz-current" class="muted"></span>
@@ -956,6 +1023,8 @@
       </form>
 
 
+        </section>
+        <section class="access-block" data-access-page="people-advanced" hidden>
       <h3 data-i18n="personDoor.title">個人門禁對應（Pongee Person）</h3>
       <p class="muted" data-i18n="personDoor.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-person-door-form" class="row-form">
@@ -977,6 +1046,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="people-advanced" hidden>
       <h3 data-i18n="personDoor.editTitle">編輯個人門禁對應</h3>
       <form id="access-person-door-edit-form" class="row-form">
         <span id="person-door-current" class="muted"></span>
@@ -994,6 +1065,8 @@
       </form>
 
 
+        </section>
+        <section class="access-block" data-access-page="people-advanced" hidden>
       <h3 data-i18n="blockCard.title">區段卡號（Pongee BlockID／SetBlockCardNo）</h3>
       <p class="muted" data-i18n="blockCard.hint">目前只儲存與顯示，尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-block-card-form" class="row-form">
@@ -1012,6 +1085,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="people-advanced" hidden>
       <h3 data-i18n="blockCard.editTitle">編輯區段卡號</h3>
       <form id="access-block-card-edit-form" class="row-form">
         <span id="block-card-current" class="muted"></span>
@@ -1027,6 +1102,8 @@
       </form>
 
 
+        </section>
+        <section class="access-block" data-access-page="tools" hidden>
       <h3 data-i18n="readerInquiry.title">查詢卡機可通行卡（Pongee frmInquireReader）</h3>
       <p class="muted" data-i18n="readerInquiry.hint">依控制器與時間區群組反查目前可通行的人員／卡號（唯讀查詢，不下發）。</p>
       <form id="access-reader-inquiry-form" class="row-form">
@@ -1048,6 +1125,8 @@
       </table>
 
 
+        </section>
+        <section class="access-block" data-access-page="elevator" hidden>
       <h3 data-i18n="elevator.title">電梯／樓層控制（Pongee Elevator／RelayDefine／Door.EID）</h3>
       <p class="muted" data-i18n="elevator.hint">目前只儲存與顯示，尚未下發到樓層控制主機（等 UploadElevator／VM 實機封包確認後再接）。</p>
       <form id="access-elevator-form" class="row-form">
@@ -1071,6 +1150,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="elevator" hidden>
       <h3 data-i18n="elevator.editTitle">編輯樓層群組</h3>
       <form id="access-elevator-edit-form" class="row-form">
         <span id="elevator-current" class="muted"></span>
@@ -1090,6 +1171,8 @@
         <span id="elevator-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="elevator" hidden>
       <h3 data-i18n="elevator.relayTitle">樓層名稱（Pongee RelayDefine 1–96）</h3>
       <form id="access-floor-relay-form" class="row-form">
         <label class="field"><span data-i18n="elevator.relayId">繼電器編號（1–96）</span>
@@ -1106,6 +1189,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="elevator" hidden>
       <h3 data-i18n="elevator.doorTitle">門 ↔ 樓層群組（Door.EID）</h3>
       <form id="access-door-elevator-form" class="row-form">
         <label class="field"><span data-i18n="elevator.door">門</span>
@@ -1122,6 +1207,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="elevator" hidden>
       <h3 data-i18n="cardFloor.title">樓層權限矩陣（卡號 × 樓層繼電器）</h3>
       <p class="muted" data-i18n="cardFloor.hint">選一張卡再勾選可通行的樓層（1–96），儲存即整張卡取代；本表只存與顯示，尚未下發（等實機封包確認）。</p>
       <form id="access-card-floor-form" class="row-form">
@@ -1140,6 +1227,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="people-advanced" hidden>
       <h3 data-i18n="duress.title">反脅迫（脅迫碼）</h3>
       <p class="muted" data-i18n="duress.hint">每張卡最多一組脅迫碼（4–8 位數字）；刷卡帶入脅迫碼時照常放行但靜默寫 access_coercion 事件。只存本機 DB、不下發。</p>
       <form id="access-duress-form" class="row-form">
@@ -1157,6 +1246,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="visitors" hidden>
       <h3 data-i18n="visitor.title">訪客／臨時卡</h3>
       <p class="muted" data-i18n="visitor.hint">填訪客資料與有效時數；勾「同時發臨時卡」會自動建立或更新 access_cards 並套有效期。到期自動失效，可簽到／簽離／撤銷。</p>
       <form id="access-visitor-form" class="row-form">
@@ -1206,6 +1297,8 @@
         <span id="visitor-auto-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="visitors" hidden>
       <h3 data-i18n="reservation.title">訪客預約（事前登記）</h3>
       <p class="muted" data-i18n="reservation.hint">事前登記訪客與預定起迄；到場按「轉簽發」即可建立臨時卡與訪客記錄（會帶入上方選取的可通行門）。</p>
       <form id="visitor-reservation-form" class="row-form">
@@ -1235,6 +1328,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="elevator" hidden>
       <h3 data-i18n="elevatorRelay.title">樓層群組 ↔ 樓層對應（Relay 1–96）</h3>
       <p class="muted" data-i18n="elevatorRelay.hint">設定每個樓層群組包含哪些樓層；刷卡時若門綁了樓層群組且群組有對應樓層，會檢查卡號樓層權限（無權限寫 floor-not-permitted 事件並通知）。</p>
       <form id="access-elevator-relay-form" class="row-form">
@@ -1253,6 +1348,8 @@
       </table>
 
 
+        </section>
+        <section class="access-block" data-access-page="auto" hidden>
       <h3 data-i18n="autoClass.title">自動班別（Pongee AutoClass）</h3>
       <p class="muted" data-i18n="autoClass.hint">目前只儲存與顯示（AutoClass.txt 行僅供檢視），尚未下發到卡機（等實機封包確認後再接）。</p>
       <form id="access-auto-class-form" class="row-form">
@@ -1281,6 +1378,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="auto" hidden>
       <h3 data-i18n="autoClass.editTitle">編輯自動班別</h3>
       <form id="access-auto-class-edit-form" class="row-form">
         <span id="auto-class-current" class="muted"></span>
@@ -1305,9 +1404,13 @@
         <span id="auto-class-edit-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="time" hidden>
       <h3 data-i18n="access.scheduleTitle">一週時段</h3>
       <div id="access-door-schedule" class="muted schedule-lines" aria-live="polite"></div>
 
+        </section>
+        <section class="access-block" data-access-page="rules" hidden>
       <h2 data-i18n="access.linksTitle">門連動</h2>
       <form id="access-link-form" class="row-form">
         <label class="field"><span data-i18n="access.linkSource">來源門</span>
@@ -1331,6 +1434,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="rules" hidden>
       <h2 data-i18n="access.interlockTitle">互鎖門組</h2>
       <form id="access-interlock-form" class="row-form">
         <label class="field"><span data-i18n="access.interlockName">門組名稱</span>
@@ -1356,6 +1461,8 @@
         <span id="access-interlock-door-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="emergency" hidden>
       <h2 data-i18n="access.emergencyTitle">緊急全開</h2>
       <form id="access-emergency-form" class="row-form">
         <label class="field"><span data-i18n="access.emergencyScope">範圍</span>
@@ -1377,6 +1484,8 @@
       </table>
       <button type="button" id="access-emergency-release-all" class="btn-quiet" data-i18n="access.emergencyReleaseAll">全部解除</button>
 
+        </section>
+        <section class="access-block" data-access-page="tools" hidden>
       <h2 data-i18n="access.evaluateTitle">模擬判定</h2>
       <form id="access-eval-form" class="row-form">
         <label class="field"><span data-i18n="access.doorId">門 ID</span>
@@ -1400,6 +1509,8 @@
         <span id="access-eval-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="reports" hidden>
       <h2 data-i18n="access.statsTitle">門禁統計</h2>
       <form id="access-stats-form" class="row-form">
         <label class="field"><span data-i18n="access.statsBucket">分桶</span>
@@ -1424,6 +1535,8 @@
         <div id="access-stats-bars" class="stats-bars"></div>
       </div>
 
+        </section>
+        <section class="access-block" data-access-page="reports" hidden>
       <h2 data-i18n="inquiry.title">合併查詢（frmInquiry）</h2>
       <p class="muted" data-i18n="inquiry.hint">依部門／人員姓名／員工編號／卡號／日期範圍／控制器／狀態／方向查詢進出記錄（唯讀，上限 500 筆）。</p>
       <form id="access-inquiry-form" class="row-form">
@@ -1474,6 +1587,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="reports" hidden>
       <h2 data-i18n="report.title">報表自訂（frmSetReport／frmSaveAs）</h2>
       <p class="muted" data-i18n="report.hint">勾選要輸出的欄位，匯出 CSV 或依本地日期分檔的每日日期檔（唯讀，上限 5000 筆）。</p>
       <form id="access-report-form" class="row-form">
@@ -1498,6 +1613,8 @@
       </form>
       <div id="access-report-daily-files" class="muted"></div>
 
+        </section>
+        <section class="access-block" data-access-page="anomaly" hidden>
       <h2 data-i18n="anomaly.title">異常刷卡偵測</h2>
       <p class="muted" data-i18n="anomaly.hint">唯讀掃描最近 N 天的刷卡記錄：連續被拒、短時間多門放行、深夜刷卡、樓層權限不足；可匯出 CSV。</p>
       <form id="access-anomaly-form" class="row-form">
@@ -1525,6 +1642,8 @@
         <span id="access-anomaly-auto-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="maintenance" hidden>
       <h2 data-i18n="backup.title">門禁設定備份（JSON）</h2>
       <p class="muted" data-i18n="backup.hint">整組匯出／匯入控制器、門、卡號、時段、群組、假日、權限、互鎖、緊急全開、樓層、門密碼、切換卡、自動班別、告警時區、個人對應、區段卡號、人員、部門、讀卡機參數（含版本與列數上限；匯入可先乾跑）。</p>
       <form id="access-backup-form" class="row-form">
@@ -1547,6 +1666,8 @@
       <div id="access-backup-snapshots" class="row-form" aria-live="polite"></div>
       <div id="access-backup-rollback-confirm" class="row-form" aria-live="polite"></div>
 
+        </section>
+        <section class="access-block" data-access-page="maintenance" hidden>
       <h2 data-i18n="autoBackup.title">自動備份排程</h2>
       <p class="muted" data-i18n="autoBackup.hint">定期把目前門禁設定匯出成快照檔（與手動快照同一個資料夾，超過保留份數自動刪最舊）。</p>
       <form id="access-auto-backup-form" class="row-form">
@@ -1568,6 +1689,8 @@
         <span id="access-auto-backup-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="maintenance" hidden>
       <h2 data-i18n="diff.title">快照差異比對</h2>
       <p class="muted" data-i18n="diff.hint">選兩份快照（或「目前設定」）比對差異，列出會被新增／修改／刪除的表與列，供回滾前確認。</p>
       <form id="access-diff-form" class="row-form">
@@ -1582,6 +1705,8 @@
       </form>
       <div id="access-diff-result" class="muted" aria-live="polite"></div>
 
+        </section>
+        <section class="access-block" data-access-page="reports" hidden>
       <h2 data-i18n="access.attendanceTitle">進出報表（考勤）</h2>
       <form id="access-attendance-form" class="row-form">
         <label class="field"><span data-i18n="access.attendanceFrom">起日</span>
@@ -1604,6 +1729,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="events" hidden>
       <h2 data-i18n="access.eventsTitle">刷卡記錄</h2>
       <form id="access-events-form" class="row-form">
         <label class="field"><span data-i18n="access.eventsFrom">起</span>
@@ -1638,6 +1765,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="time" hidden>
       <h2 data-i18n="access.timeTitle">時段群組</h2>
       <form id="access-group-form" class="row-form">
         <label class="field"><span data-i18n="access.groupName">群組名稱</span>
@@ -1652,6 +1781,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="time" hidden>
       <h3 data-i18n="access.groupZonesTitle">群組包含的時段</h3>
       <form id="access-group-zone-form" class="row-form">
         <label class="field"><span data-i18n="access.zoneName">時區名稱</span>
@@ -1665,6 +1796,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="time" hidden>
       <h2 data-i18n="access.zoneTitle">時段（時區）</h2>
       <form id="access-zone-form" class="row-form">
         <label class="field"><span data-i18n="access.zoneName">時區名稱</span>
@@ -1679,6 +1812,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="time" hidden>
       <h3 data-i18n="access.segmentsTitle">時段段落（最多 8 段）</h3>
       <form id="access-segment-form" class="row-form">
         <div id="access-segment-days" class="row-form" role="group" aria-label="Days" data-i18n-attr="aria-label:access.segmentDays">
@@ -1711,6 +1846,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="time" hidden>
       <h2 data-i18n="access.holidayTitle">假日</h2>
       <form id="access-holiday-form" class="row-form">
         <label class="field"><span data-i18n="access.holidayDay">日期</span>
@@ -1724,6 +1861,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="cards" hidden>
       <h2 data-i18n="access.permTitle">卡號↔門權限</h2>
       <form id="access-perm-form" class="row-form">
         <label class="field"><span data-i18n="access.cardId">卡號 ID</span>
@@ -1737,6 +1876,8 @@
         <span id="access-perm-msg" class="muted" aria-live="polite"></span>
       </form>
 
+        </section>
+        <section class="access-block" data-access-page="tools" hidden>
       <h2 data-i18n="access.decodeTitle">解碼預覽</h2>
       <p class="muted" data-i18n="access.decodeHint">每行一筆原始回應（貼上 Wireshark／序列埠抓到的字串）</p>
       <form id="access-decode-form" class="row-form">
@@ -1749,6 +1890,8 @@
         <tbody></tbody>
       </table>
 
+        </section>
+        <section class="access-block" data-access-page="events" hidden>
       <h2 data-i18n="access.auditTitle">稽核記錄</h2>
       <button type="button" id="access-audit-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
       <span id="access-audit-msg" class="muted" aria-live="polite"></span>
@@ -1756,6 +1899,9 @@
         <thead><tr><th scope="col" data-i18n="access.auditTime">時間</th><th scope="col" data-i18n="access.auditAction">動作</th><th scope="col" data-i18n="access.auditTarget">對象</th><th scope="col" data-i18n="access.auditDetail">詳情</th></tr></thead>
         <tbody></tbody>
       </table>
+        </section>
+      </div>
+    </div>
     </section>
 
     <section class="panel wide" id="panel-settings" data-panel="settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>

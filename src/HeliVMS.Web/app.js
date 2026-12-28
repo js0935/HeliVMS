@@ -183,6 +183,7 @@ function showTab(name) {
     connectAccessEvents();
     populateAccessSelects();
     populateAccessDatalists();
+    bindAccessNav();
     fire(refreshAccessOverview());
     fire(refreshAccessInterlockStatus());
     fire(refreshAccessCards());
@@ -6904,6 +6905,49 @@ function fillAccessInterlockSelects() {
 }
 
 /** 門禁總覽（§178）：控制器／門線上數、作用中互鎖、緊急全開、自動開門中、卡片到期、今日放行／拒絕。 */
+let accessNavBound = false;
+
+/** 門禁左側導覽（§303）：切換分類頁面，只顯示目前選取的區塊。 */
+function showAccessPage(pageId) {
+  const panel = $('panel-access');
+  if (!panel) {
+    return;
+  }
+  const target = pageId || 'overview';
+  panel.querySelectorAll('[data-access-page]').forEach((block) => {
+    block.hidden = block.dataset.accessPage !== target;
+  });
+  panel.querySelectorAll('[data-access-target]').forEach((btn) => {
+    const active = btn.dataset.accessTarget === target;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (active) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
+  });
+}
+
+function bindAccessNav() {
+  if (accessNavBound) {
+    return;
+  }
+  const nav = $('access-nav');
+  if (!nav) {
+    return;
+  }
+  accessNavBound = true;
+  nav.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-access-target]');
+    if (!btn) {
+      return;
+    }
+    showAccessPage(btn.dataset.accessTarget);
+  });
+  showAccessPage('overview');
+}
+
 async function refreshAccessOverview() {
   const msg = $('access-overview-msg');
   const resp = await apiRaw('/api/access/overview').catch(() => null);
