@@ -611,6 +611,15 @@ public static class ApiEndpoints
     /// <summary>脅迫碼設定請求（§280）：4–8 位數字、同卡唯一。</summary>
     public sealed record AccessDuressCodeRequest(string? Code, bool Enabled = true);
 
+    /// <summary>訪客到期巡檢排程設定請求（§282）：欄位省略＝不改。</summary>
+    public sealed record AccessVisitorScheduleRequest(bool? Enabled = null, int? WarnHours = null);
+
+    /// <summary>訪客到期巡檢排程狀態（§282）。</summary>
+    public sealed record AccessVisitorScheduleStatusBody(bool Enabled, int WarnHours);
+
+    /// <summary>立即執行訪客巡檢的回應（§282）。</summary>
+    public sealed record AccessVisitorScheduleRunBody(bool Ran, int Expiring, int Expired, int EventsWritten);
+
     /// <summary>訪客／臨時卡簽發請求（§281）：<c>CreateCard</c>＝同時建立（或更新）同名臨時卡並套有效期。</summary>
     public sealed record AccessVisitorIssueRequest(
         string? VisitorName,
@@ -3810,6 +3819,48 @@ public sealed record RecordingCapacityDrive(
             context.Response.Headers.ContentDisposition = $"attachment; filename=access-visitors-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
             await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
             await context.Response.WriteAsync(AccessVisitorCardCsv.Render(rows));
+        });
+
+        // 訪客到期巡檢排程（§282）：狀態、設定、立即執行。
+        api.MapGet("/access/visitors/schedule", static (SettingsRepository settings) =>
+        {
+            var schedule = AccessVisitorSchedulePolicy.ReadSettings(settings);
+            return Results.Ok(new AccessVisitorScheduleStatusBody(schedule.Enabled, schedule.WarnHours));
+        });
+
+        api.MapPut("/access/visitors/schedule", static (AccessVisitorScheduleRequest body, SettingsRepository settings) =>
+        {
+            if (body.WarnHours is int hours && !AccessVisitorSchedulePolicy.IsValidWarnHours(hours))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"到期前提醒小時須為 {AccessVisitorSchedulePolicy.MinWarnHours}..{AccessVisitorSchedulePolicy.MaxWarnHours}",
+                });
+            }
+
+            if (body.WarnHours is int warnHours)
+            {
+                settings.Set(AccessVisitorSchedulePolicy.WarnHoursSettingKey, warnHours.ToString());
+            }
+
+            if (body.Enabled is bool enabled)
+            {
+                settings.Set(AccessVisitorSchedulePolicy.EnabledSettingKey, enabled ? "1" : "0");
+            }
+
+            var schedule = AccessVisitorSchedulePolicy.ReadSettings(settings);
+            return Results.Ok(new AccessVisitorScheduleStatusBody(schedule.Enabled, schedule.WarnHours));
+        });
+
+        api.MapPost("/access/visitors/schedule/run", static (SqliteStore store) =>
+        {
+            using var monitor = new HeliVMS.Alarms.AccessVisitorMonitor(store);
+            var result = monitor.RunNow();
+            return Results.Ok(new AccessVisitorScheduleRunBody(
+                result.Ran,
+                result.Expiring,
+                result.Expired,
+                result.EventsWritten));
         });
 
         api.MapPost("/access/visitors", static (AccessVisitorIssueRequest body, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>

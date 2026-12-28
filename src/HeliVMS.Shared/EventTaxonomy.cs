@@ -56,6 +56,18 @@ public static class EventTaxonomy
     /// <summary>反脅迫：刷卡帶入脅迫碼（§280；事件沒有頻道，channel_id 為 NULL）。</summary>
     public const string AccessCoercion = "access_coercion";
 
+    /// <summary>訪客臨時卡即將到期（§282；事件沒有頻道，channel_id 為 NULL）。</summary>
+    public const string AccessVisitorExpiring = "access_visitor_expiring";
+
+    /// <summary>訪客臨時卡已到期失效（§282）。</summary>
+    public const string AccessVisitorExpired = "access_visitor_expired";
+
+    /// <summary>訪客簽到（§282）。</summary>
+    public const string AccessVisitorCheckIn = "access_visitor_checkin";
+
+    /// <summary>訪客簽離（§282）。</summary>
+    public const string AccessVisitorCheckOut = "access_visitor_checkout";
+
     public static readonly IReadOnlyList<string> All =
         [Motion, Sensor, Tripwire, Perimeter, SmartMotion, Shelter, Offline, Online, Manual, Schedule, System];
 

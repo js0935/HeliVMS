@@ -1148,6 +1148,15 @@
         <thead><tr><th scope="col" data-i18n="visitor.name">訪客姓名</th><th scope="col" data-i18n="visitor.company">公司</th><th scope="col" data-i18n="visitor.host">被訪人</th><th scope="col" data-i18n="visitor.cardNoShort">卡號</th><th scope="col" data-i18n="visitor.validTo">有效迄(UTC)</th><th scope="col" data-i18n="visitor.status">狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
+      <form id="access-visitor-schedule-form" class="row-form">
+        <label><input type="checkbox" id="visitor-auto-enabled" /> <span data-i18n="visitor.autoEnabled">每日自動巡檢（到期提醒＋失效）</span></label>
+        <label class="field"><span data-i18n="visitor.warnHours">到期前提醒（小時）</span>
+          <input id="visitor-warn-hours" type="number" min="1" max="24" step="1" aria-label="Warn hours" data-i18n-attr="aria-label:visitor.warnHours" />
+        </label>
+        <button type="submit" data-i18n="visitor.autoSave">儲存排程</button>
+        <button type="button" id="visitor-auto-run" class="btn-quiet" data-i18n="visitor.autoRun">立即巡檢</button>
+        <span id="visitor-auto-msg" class="muted" aria-live="polite"></span>
+      </form>
 
       <h3 data-i18n="elevatorRelay.title">樓層群組 ↔ 樓層對應（Relay 1–96）</h3>
       <p class="muted" data-i18n="elevatorRelay.hint">設定每個樓層群組包含哪些樓層；刷卡時若門綁了樓層群組且群組有對應樓層，會檢查卡號樓層權限（無權限寫 floor-not-permitted 事件並通知）。</p>

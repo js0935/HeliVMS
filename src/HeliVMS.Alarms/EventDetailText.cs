@@ -189,6 +189,22 @@ public static class EventDetailText
                 configBackup.Groups["e"].Value);
         }
 
+        // 訪客卡（§282）：kind=visitor;id=N;name=…;cardNo=…;state=expiring|expired|checkin|checkout
+        var visitor = Regex.Match(
+            detail,
+            @"^kind=visitor;id=(?<id>\d+);name=(?<n>.*?);cardNo=(?<c>.*?);state=(?<s>expiring|expired|checkin|checkout)$");
+        if (visitor.Success)
+        {
+            var key = visitor.Groups["s"].Value switch
+            {
+                "expiring" => "EventCenter.DetailVisitorExpiring",
+                "expired" => "EventCenter.DetailVisitorExpired",
+                "checkin" => "EventCenter.DetailVisitorCheckIn",
+                _ => "EventCenter.DetailVisitorCheckOut",
+            };
+            return Build(lang, key, visitor.Groups["n"].Value, visitor.Groups["c"].Value);
+        }
+
         // 反脅迫（§280）：kind=coercion;doorId=N;name=…;cardNo=…
         var coercion = Regex.Match(
             detail,

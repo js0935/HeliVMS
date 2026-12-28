@@ -209,6 +209,7 @@ function showTab(name) {
     fire(loadAccessCardFloors());
     fire(loadAccessDuressCodes());
     fire(loadAccessVisitors());
+    fire(loadAccessVisitorSchedule());
     fire(queryAccessAnomalies());
     fire(loadAccessAnomalySchedule());
   }
@@ -4127,6 +4128,8 @@ function wire() {
   $('access-card-floor-form').addEventListener('submit', saveAccessCardFloors);
   $('access-duress-form').addEventListener('submit', saveAccessDuressCode);
   $('access-visitor-form').addEventListener('submit', issueAccessVisitor);
+  $('access-visitor-schedule-form').addEventListener('submit', saveAccessVisitorSchedule);
+  $('visitor-auto-run').addEventListener('click', () => fire(runAccessVisitorSchedule()));
   $('visitor-csv').addEventListener('click', () => fire(exportAccessVisitorsCsv()));
   $('access-visitors').addEventListener('click', (e) => {
     const checkin = e.target.closest('[data-visitor-checkin]');
@@ -8454,6 +8457,63 @@ function renderAccessCardFloorTable(floors) {
     row.appendChild(actionCell);
     body.appendChild(row);
   }
+}
+
+async function loadAccessVisitorSchedule() {
+  const msg = $('visitor-auto-msg');
+  const resp = await apiRaw('/api/access/visitors/schedule').catch(() => null);
+  if (!resp || !resp.ok) {
+    return;
+  }
+  const s = await resp.json().catch(() => null);
+  if (!s) {
+    return;
+  }
+  $('visitor-auto-enabled').checked = !!s.enabled;
+  $('visitor-warn-hours').value = String(s.warnHours);
+  msg.textContent = s.enabled ? t('visitor.autoOn') : t('visitor.autoOff');
+}
+
+async function saveAccessVisitorSchedule(event) {
+  event.preventDefault();
+  const msg = $('visitor-auto-msg');
+  const resp = await apiRaw('/api/access/visitors/schedule', {
+    method: 'PUT',
+    body: JSON.stringify({
+      enabled: $('visitor-auto-enabled').checked,
+      warnHours: Number($('visitor-warn-hours').value),
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('visitor.autoFailed', { reason: await failureText(resp) });
+    return;
+  }
+  await loadAccessVisitorSchedule();
+  msg.textContent = t('visitor.autoSaved');
+}
+
+async function runAccessVisitorSchedule() {
+  const msg = $('visitor-auto-msg');
+  const resp = await apiRaw('/api/access/visitors/schedule/run', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('visitor.autoFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  await loadAccessVisitors();
+  msg.textContent = t('visitor.autoRan', {
+    expiring: body?.expiring ?? 0,
+    expired: body?.expired ?? 0,
+    events: body?.eventsWritten ?? 0,
+  });
 }
 
 async function loadAccessVisitors() {

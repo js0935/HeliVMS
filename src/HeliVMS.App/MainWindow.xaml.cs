@@ -399,6 +399,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private AccessTimeSyncMonitor? _accessTimeSync;
     private AccessConfigAutoBackupMonitor? _accessConfigAutoBackup;
     private AccessAnomalyMonitor? _accessAnomalyMonitor;
+    private AccessVisitorMonitor? _accessVisitorMonitor;
     private AccessEmergencyService? _accessEmergency;
     private AccessDeniedNotifier? _accessDeniedNotifier;
     private CameraDiHost? _cameraDiHost;
@@ -1341,6 +1342,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
         // 異常刷卡偵測排程（§278）：開關預設關；啟用時定期跑偵測，達門檻且當天未通知就寫事件中心＋通知。
         _accessAnomalyMonitor = new AccessAnomalyMonitor(_store, _notify.Enqueue, log: OnIoRuleActionLog);
         _accessAnomalyMonitor.Start();
+
+        // 訪客卡到期巡檢（§282）：每日一次——到期前提醒＋已到期自動失效並寫事件中心＋通知。
+        _accessVisitorMonitor = new AccessVisitorMonitor(_store, _notify.Enqueue, log: OnIoRuleActionLog);
+        _accessVisitorMonitor.Start();
         TraceStartup("access-hosts");
 
         // 消防／緊急全開（§167）：由 IO 規則（DI 乾接點）或 Web API 觸發；開門走 EmergencyOpenDoorAsync（跳過互鎖）。
@@ -8128,6 +8133,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         var timeSync = _accessTimeSync;
         var configAutoBackup = _accessConfigAutoBackup;
         var anomalyMonitor = _accessAnomalyMonitor;
+        var visitorMonitor = _accessVisitorMonitor;
         var shareHost = _shareHost;
         var notify = _notify;
         var detWriter = _detWriter;
@@ -8151,6 +8157,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _accessTimeSync = null;
         _accessConfigAutoBackup = null;
         _accessAnomalyMonitor = null;
+        _accessVisitorMonitor = null;
         _accessDeniedNotifier = null;
         _shareHost = null;
         _notify = null;
@@ -8199,6 +8206,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
         RunShutdownStep("關閉自動對時", () => DisposeSync(timeSync), QuickStepTimeout);
         RunShutdownStep("關閉自動備份門禁設定", () => DisposeSync(configAutoBackup), QuickStepTimeout);
         RunShutdownStep("關閉異常偵測", () => DisposeSync(anomalyMonitor), QuickStepTimeout);
+        RunShutdownStep("關閉訪客巡檢", () => DisposeSync(visitorMonitor), QuickStepTimeout);
         RunShutdownStep("關閉分享主機", () => DisposeSync(shareHost), QuickStepTimeout);
         RunShutdownStep("關閉網頁主機", () => DisposeSync(webHost), QuickStepTimeout);
         RunShutdownStep("關閉 QCTek 相容服務", () => DisposeSync(qctekHost), QuickStepTimeout);

@@ -888,6 +888,10 @@ public partial class SettingsWindow : Window
         AccessVisitorRevokeButton.Content = Localizer.T("Settings.VisitorRevoke");
         AccessVisitorDeleteButton.Content = Localizer.T("Settings.VisitorDelete");
         AccessVisitorExportButton.Content = Localizer.T("Settings.VisitorExport");
+        AccessVisitorAutoCheck.Content = Localizer.T("Settings.VisitorAutoEnabled");
+        AccessVisitorWarnHoursLabel.Text = Localizer.T("Settings.VisitorWarnHours");
+        AccessVisitorAutoSaveButton.Content = Localizer.T("Settings.VisitorAutoSave");
+        AccessVisitorAutoRunButton.Content = Localizer.T("Settings.VisitorAutoRun");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3989,6 +3993,52 @@ public partial class SettingsWindow : Window
         if (rows.Count == 0)
         {
             AccessVisitorStatus.Text = Localizer.T("Settings.VisitorNone");
+        }
+
+        ReloadAccessVisitorSchedule();
+    }
+
+    /// <summary>訪客到期巡檢排程（§282）：每日一次，到期前提醒（同筆同日一次）＋已到期自動失效。</summary>
+    private void ReloadAccessVisitorSchedule()
+    {
+        var schedule = AccessVisitorSchedulePolicy.ReadSettings(_settings);
+        AccessVisitorAutoCheck.IsChecked = schedule.Enabled;
+        AccessVisitorWarnHoursBox.Text = schedule.WarnHours.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void OnAccessVisitorAutoSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessVisitorWarnHoursBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            || !AccessVisitorSchedulePolicy.IsValidWarnHours(hours))
+        {
+            AccessVisitorStatus.Text = Localizer.T("Settings.VisitorAutoInvalid");
+            return;
+        }
+
+        _settings.Set(AccessVisitorSchedulePolicy.EnabledSettingKey, AccessVisitorAutoCheck.IsChecked == true ? "1" : "0");
+        _settings.Set(AccessVisitorSchedulePolicy.WarnHoursSettingKey, hours.ToString(CultureInfo.InvariantCulture));
+        ReloadAccessVisitorSchedule();
+        AccessVisitorStatus.Text = Localizer.T("Settings.VisitorAutoSaved");
+    }
+
+    private void OnAccessVisitorAutoRunClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var monitor = new HeliVMS.Alarms.AccessVisitorMonitor(_store);
+            var result = monitor.RunNow();
+            ReloadAccessVisitors();
+            ReloadAccessVisitorSchedule();
+            AccessVisitorStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.VisitorAutoRan"),
+                result.Expiring,
+                result.Expired,
+                result.EventsWritten);
+        }
+        catch (Exception ex)
+        {
+            AccessVisitorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.VisitorAutoFailed"), ex.Message);
         }
     }
 

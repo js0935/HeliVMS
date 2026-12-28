@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using HeliVMS.Shared;
 using Microsoft.Data.Sqlite;
 
 namespace HeliVMS.Storage;
@@ -112,6 +113,36 @@ public static class AccessVisitorCardRules
     }
 }
 
+/// <summary>訪客到期提醒與自動失效排程設定（§282）：啟用（預設關）與到期前提醒小時（1–24，預設 2）。</summary>
+public sealed record AccessVisitorScheduleSettings(bool Enabled, int WarnHours);
+
+/// <summary>訪客到期排程的設定鍵與到期判斷（§282）。</summary>
+public static class AccessVisitorSchedulePolicy
+{
+    /// <summary>自動巡檢開關（<c>0</c>／<c>1</c>，預設 0＝關）。</summary>
+    public const string EnabledSettingKey = "access.visitor.auto_enabled";
+
+    /// <summary>到期前幾小時提醒（1–24，預設 2）。</summary>
+    public const string WarnHoursSettingKey = "access.visitor.warn_hours";
+
+    public const int DefaultWarnHours = 2;
+    public const int MinWarnHours = 1;
+    public const int MaxWarnHours = 24;
+
+    public static bool IsValidWarnHours(int value) => value >= MinWarnHours && value <= MaxWarnHours;
+
+    /// <summary>讀設定；缺值或壞值用預設，超出範圍夾回邊界。</summary>
+    public static AccessVisitorScheduleSettings ReadSettings(SettingsRepository settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var raw = settings.Get(WarnHoursSettingKey);
+        var hours = int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, MinWarnHours, MaxWarnHours)
+            : DefaultWarnHours;
+        return new(settings.GetOrDefault(EnabledSettingKey, "0") == "1", hours);
+    }
+}
+
 /// <summary>訪客／臨時卡 CSV 輸出（§281）：含標題列、不含 BOM。</summary>
 public static class AccessVisitorCardCsv
 {
@@ -170,11 +201,71 @@ public sealed class AccessVisitorCardRepository
 {
     private readonly SqliteStore _store;
     private readonly AccessCardRepository _cards;
+    private readonly AlarmEventRepository _events;
 
     public AccessVisitorCardRepository(SqliteStore store)
     {
         _store = store;
         _cards = new AccessCardRepository(store);
+        _events = new AlarmEventRepository(store);
+    }
+
+    /// <summary>
+    /// 到期前提醒名單（§282）：狀態 issued／checked-in、有效迄在 <paramref name="nowUtc"/> 之後且
+    /// 不超過 <paramref name="warnHours"/> 小時內者。
+    /// </summary>
+    public IReadOnlyList<AccessVisitorCard> ListExpiringWithin(DateTime nowUtc, int warnHours)
+    {
+        var until = SqliteStore.Iso(nowUtc.AddHours(Math.Max(1, warnHours)));
+        var now = SqliteStore.Iso(nowUtc);
+        return _store.Query(
+            """
+            SELECT id, visitor_name, company, host_name, id_number, escort, note, card_no,
+                   valid_from_utc, valid_to_utc, status, checked_in_utc, checked_out_utc, created_utc, updated_utc
+            FROM access_visitor_cards
+            WHERE status IN ('issued','checked-in') AND valid_to_utc >= $now AND valid_to_utc <= $until
+            ORDER BY valid_to_utc, id;
+            """,
+            static r =>
+            {
+                var list = new List<AccessVisitorCard>();
+                while (r.Read())
+                {
+                    list.Add(Read(r));
+                }
+
+                return list;
+            },
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$now", now);
+                cmd.Parameters.AddWithValue("$until", until);
+            });
+    }
+
+    /// <summary>已過有效迄但狀態仍是 issued／checked-in 的訪客卡（§282 自動失效前先取出來寫事件）。</summary>
+    public IReadOnlyList<AccessVisitorCard> ListDueForExpiry(DateTime nowUtc)
+    {
+        var now = SqliteStore.Iso(nowUtc);
+        return _store.Query(
+            """
+            SELECT id, visitor_name, company, host_name, id_number, escort, note, card_no,
+                   valid_from_utc, valid_to_utc, status, checked_in_utc, checked_out_utc, created_utc, updated_utc
+            FROM access_visitor_cards
+            WHERE status IN ('issued','checked-in') AND valid_to_utc < $now
+            ORDER BY valid_to_utc, id;
+            """,
+            static r =>
+            {
+                var list = new List<AccessVisitorCard>();
+                while (r.Read())
+                {
+                    list.Add(Read(r));
+                }
+
+                return list;
+            },
+            cmd => cmd.Parameters.AddWithValue("$now", now));
     }
 
     /// <summary>先把到期的 issued／checked-in 訪客卡標成 expired，回傳更新筆數。</summary>
@@ -368,6 +459,7 @@ public sealed class AccessVisitorCardRepository
                 cmd.Parameters.AddWithValue("$now", SqliteStore.Iso(now));
                 cmd.Parameters.AddWithValue("$id", id);
             });
+        RecordVisitorEvent(EventTaxonomy.AccessVisitorCheckIn, card, "checkin", now);
         return true;
     }
 
@@ -392,6 +484,7 @@ public sealed class AccessVisitorCardRepository
                 cmd.Parameters.AddWithValue("$now", SqliteStore.Iso(now));
                 cmd.Parameters.AddWithValue("$id", id);
             });
+        RecordVisitorEvent(EventTaxonomy.AccessVisitorCheckOut, card, "checkout", now);
         return true;
     }
 
@@ -438,6 +531,14 @@ public sealed class AccessVisitorCardRepository
             "DELETE FROM access_visitor_cards WHERE id = $id;",
             cmd => cmd.Parameters.AddWithValue("$id", id));
         return true;
+    }
+
+    /// <summary>寫一筆訪客事件中心事件（§282）：<c>kind=visitor;id=N;name=…;cardNo=…;state=…</c>，channel_id NULL。</summary>
+    public long RecordVisitorEvent(string eventType, AccessVisitorCard card, string state, DateTime atUtc)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        var detail = $"kind=visitor;id={card.Id};name={card.VisitorName};cardNo={card.CardNo};state={state}";
+        return _events.Insert(null, eventType, atUtc, null, detail);
     }
 
     private string GenerateCardNo(DateTime now)
