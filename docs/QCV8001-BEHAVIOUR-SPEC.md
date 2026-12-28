@@ -9428,3 +9428,69 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. Web 訪客篩選前綴改回 `access_` → vitest `app.visitorui.test.js` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機 DB、排程器、API 與 UI。
+
+
+## 285. §280–§284 後全量回歸、覆蓋率重測與本機殘留檔說明（2026-12-28）
+
+### 285.1 做了什麼
+
+- 無程式變更：`test-each.py` 同輪加 `--collect:"XPlat Code Coverage"`（各專案關平行）跑全量回歸 → `total=11 failed=0`；`npx vitest run` 全過；合併 11 專案覆蓋率並更新 ARCHITECTURE §21.1。
+- 清查未追蹤的本機殘留檔 `tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs`（不刪除），把現況與建議寫進 §285.4。
+
+### 285.2 實測數字
+
+**測試（11 個 .NET 測試專案 ＋ vitest，0 紅）**
+
+| 測試專案 | 測試數 |
+|---|---|
+| HeliVMS.Alarms.Tests | 637 |
+| HeliVMS.Api.Tests | 569（含本機未追蹤的 `QctekBackupSystemApiTests.cs` 5 條；乾淨 clone 為 564） |
+| HeliVMS.App.Tests | 1,275 |
+| HeliVMS.Devices.Tests | 487 |
+| HeliVMS.Licensing.Tests | 82 |
+| HeliVMS.Media.Tests | 208 |
+| HeliVMS.Qctek.Tests | 513 |
+| HeliVMS.Recording.Tests | 606 |
+| HeliVMS.Rtc.Tests | 173 |
+| HeliVMS.Shared.Tests | 794 |
+| HeliVMS.Storage.Tests | 2,019 |
+| **.NET 合計** | **7,363**（乾淨 clone 7,358） |
+| vitest | 64 檔 624 條 |
+
+**合併覆蓋率（依原始碼專案，11 專案測試聯集）**
+
+| 原始碼專案 | 行覆蓋 | 分支覆蓋 |
+|---|---|---|
+| HeliVMS.Alarms | 5,216/5,734（91.0%） | 2,388/2,820（84.7%） |
+| HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） |
+| HeliVMS.Devices | 2,979/3,322（89.7%） | 1,594/1,900（83.9%） |
+| HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） |
+| HeliVMS.Media | 966/1,077（89.7%） | 392/466（84.1%） |
+| HeliVMS.Qctek | 3,224/3,589（89.8%） | 1,898/2,241（84.7%） |
+| HeliVMS.Recording | 3,673/4,279（85.8%） | 1,651/1,996（82.7%） |
+| HeliVMS.Rtc | 960/1,058（90.7%） | 405/486（83.3%） |
+| HeliVMS.Shared | 3,201/3,447（92.9%） | 2,290/2,612（87.7%） |
+| HeliVMS.Storage | 31,856/32,674（97.5%） | 6,946/8,015（86.7%） |
+| HeliVMS.WebApi | 7,237/7,682（94.2%） | 1,861/2,300（80.9%） |
+| （其他） | 14/15（93.3%） | 0/0 |
+| **合計** | **59,813/63,397（94.3%）** | **19,610/23,046（85.1%）** |
+
+- 對照 §279：行 94.3%（58,730/62,305）→ **94.3%**（+1,083 已覆蓋／+1,092）；分支 85.0%（19,309/22,710）→ **85.1%**（+301／+336）。
+- §280 補測效果：`AccessConfigAutoBackupMonitor.cs` 82.8%／57.9% → **98.5%／92.1%**；`AccessAnomalyMonitor.cs` 78.3%／53.1% → **98.1%／87.5%**。
+- §280–§284 新檔：`AccessVisitorCard.cs` 98.9%／86.4%、`AccessCoercion.cs` 97.9%／80.0%、`AccessVisitorMonitor.cs` 88.2%／76.3%；`PongeeAccessHost.cs` 81.6%／74.1%（與 §279 相同，未動）。
+
+### 285.3 驗證
+
+- `test-each.py`（含覆蓋率收集）`total=11 failed=0`；11 專案測試數如上表，合計 **7,363**；vitest **64 檔 624** 全過。
+- 本次無程式變更（純回歸＋覆蓋率＋文件）。
+
+### 285.4 本機未追蹤殘留檔：`tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs`
+
+- **現況**：未追蹤（`git status` 顯示 `??`），檔案日期 2026-11-24、4,907 bytes、5 個 `[Fact]`（`/QCBackupSystem.bin` 相容性：401／viewer 401／admin Basic 可下載 NIBS 且不含敏感資料／hBase64 憑證可用／狀態與清單端點不要求認證）。
+- **是否被編譯**：**是**。`HeliVMS.Api.Tests.csproj` 是 SDK 專案、沒有 `<Compile Remove>`，SDK 預設 glob 會把資料夾內所有 `.cs` 編進來；`dotnet test --list-tests` 可看到這 5 條測試。
+- **是否影響測試數**：**是**。目前 `HeliVMS.Api.Tests` 569 條含這 5 條；乾淨 clone（沒有這個檔）會是 **564 條**、.NET 合計 7,358。這 5 條目前全過；它的建構子用 `IClassFixture<ApiFactory>`（每個測試類別各自一份 fixture，與其他測試類別隔離），會把該 fixture 的 DB 使用者清空並設 `auth.enabled=1`。
+- **本節處理**：依指示**沒有刪除**，也未加入 commit；`HeliVMS.Api.Tests` 全量 569 條綠。
+- **建議**：
+  1. 若這個端點測試是想要的（它對應 `/QCBackupSystem.bin` 相容性），用獨立 commit 正式加入版控（之後 Api 固定 569、.NET 7,363），並確認它不會與同專案其他 `IClassFixture<ApiFactory>` 類別互相影響。
+  2. 若只是本機實驗，刪除或移到版控外（或加進 `.gitignore` 的本機殘留清單），並把文件計數改回 Api 564／.NET 7,358。
+  3. 不建議無聲地讓它繼續以未追蹤狀態存在——文件上的 Api 計數（569）會與 CI（564）差 5。
