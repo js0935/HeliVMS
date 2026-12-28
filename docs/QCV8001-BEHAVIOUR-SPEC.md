@@ -10183,3 +10183,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `OnLangChanged` 把 `ApplyI18n()` 移到 `Localizer.SetLang` 之前。
 2. Web `central.baseUrlHint` 改成短字串「請輸入網址」，與桌面不一致。
 3. `OnUserAddClicked` 的預設角色由 `viewer` 改成 `admin`。
+
+
+## 303. 門禁面板左側導覽分組（2026-12-29）
+
+### 303.1 為什麼要做
+- Web 門禁面板原本是一條很長的捲動頁，從總覽、卡片、控制器、卡機、讀卡機參數一路排到備份與稽核，功能多時不容易找到目標區塊。
+- 依討論改成左側導覽＋右側只顯示目前頁面的區塊；分 3 類：總覽與人員、卡機與規則、事件與維護。
+
+### 303.2 變更
+- `src/HeliVMS.Web/index.html`：
+  - 在 `panel-access` 加入 `#access-nav` 左側導覽，3 個分組共 19 個頁面按鈕（總覽、緊急全開、卡片與權限、訪客／臨時卡、人員基本資料、反脅迫／區段／個人對應、控制器、卡機管理、讀卡機設定、定時切換讀卡模式、時段與假日、連動與互鎖、電梯／樓層控制、自動班別與告警時區、刷卡記錄、異常刷卡偵測、報表與統計、模擬判定與解碼、設定備份與維護）。
+  - 將既有 55 個 h2/h3 區段包成 `section.access-block[data-access-page]`，除總覽外預設 `hidden`；另補「卡片與權限」標題把原本夾在總覽後的卡片表單獨立成頁。
+- `src/HeliVMS.Web/app.js`：新增 `showAccessPage(pageId)` 與 `bindAccessNav()`；點擊導覽按鈕切換 `hidden`、`active`、`aria-pressed`／`aria-current`，進入門禁頁時預設顯示總覽。
+- `src/HeliVMS.Web/styles.css`：新增 `.access-layout`／`.access-nav`／`.access-block` 樣式，窄螢幕改為上下堆疊。
+- `src/HeliVMS.Web/i18n.js`：補 12 個導覽字串（`access.navLabel`、3 個分組標題、卡片標題、各頁面標題）繁中／英文兩語系；既有「卡機管理」標題維持。
+
+### 303.3 測試
+- 新增 `src/HeliVMS.Web/app.accessnav.test.js` 2 條：驗證 3 分組／19 個目標都有對應區塊、非總覽預設隱藏、既有子頁標題仍在、`showAccessPage`／`bindAccessNav` 與雙語鍵齊全。
+- vitest：71 檔 642 → **72 檔 644**（+1 檔 +2），全綠。
+- .NET 總數維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 303.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `data-access-target="doors"` 改成 `doors-x`（導覽目標找不到對應區塊）。
+2. `app.js` 的 `block.hidden = block.dataset.accessPage !== target;` 改成 `block.hidden = true;`。
+3. `i18n.js` 的 `access.groupReadersRules` 鍵改名（少一個雙語鍵）。
