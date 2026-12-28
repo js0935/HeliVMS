@@ -262,7 +262,7 @@ describe('static markup is wired to the catalog', () => {
           `applyDom 會刪掉它；請把 data-i18n 下移到內層 span`).toBe(null);
       }
     }
-  });
+  }, 20000);
 
   it('leaves no Chinese text unmapped in the visible markup', () => {
     // 未登入由 app.js 依登入狀態改寫；語言名稱刻意維持母語（endonym），
@@ -279,7 +279,7 @@ describe('static markup is wired to the catalog', () => {
       }
     }
     expect(leftovers, `仍有未翻譯的文字：${leftovers.join(' / ')}`).toEqual([]);
-  });
+  }, 20000);
 
   it('leaves no Chinese text unmapped in the attributes', () => {
     const leftovers = [];

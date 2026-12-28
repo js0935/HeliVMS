@@ -10,6 +10,11 @@ namespace HeliVMS.Alarms.Tests;
 /// </summary>
 public sealed class PongeeAccessHostFloorTests : IDisposable
 {
+    private sealed class FixedParser(PongeeRecord record) : IPongeeRecordParser
+    {
+        public PongeeRecord Parse(string raw) => record;
+    }
+
     private sealed class SequenceTransport(params string[] lines) : IPongeeTransport
     {
         private readonly Queue<string> _lines = new(lines);
@@ -154,6 +159,129 @@ public sealed class PongeeAccessHostFloorTests : IDisposable
         }
 
         Assert.Single(_events.Query(new DoorEventQuery(DoorId: (int)secondDoor)));
+        var events = new AlarmEventRepository(_store).ListByRange(
+            null,
+            DateTime.UtcNow.AddMinutes(-5),
+            DateTime.UtcNow.AddMinutes(5));
+        Assert.DoesNotContain(events, e => e.EventType == EventTaxonomy.AccessFloorDenied);
+    }
+
+    [Fact]
+    public async Task 樓層群組沒設繼電器時刷卡不擋樓層()
+    {
+        var doorId = SeedDoor("E3", []);
+        using var host = new PongeeAccessHost(
+            _store,
+            (_, _) => new SequenceTransport("ABCDEFG695L", "T\u000400"),
+            recordParser: new PongeeRecordParser());
+        host.RefreshAndStart();
+
+        await host.GetMonitor(1)!.PollOnceAsync();
+
+        Assert.DoesNotContain(
+            _events.Query(new DoorEventQuery(DoorId: (int)doorId)),
+            r => r.Reason == AccessDecision.CodeFloorNotPermitted);
+    }
+
+    [Fact]
+    public async Task 刷卡事件的門已被刪除時不擋樓層()
+    {
+        var doorId = SeedDoor("E1", [3, 5]);
+        using var host = new PongeeAccessHost(
+            _store,
+            (_, _) => new SequenceTransport("ABCDEFG695L", "T\u000400"),
+            recordParser: new PongeeRecordParser());
+        host.RefreshAndStart();
+        _store.Execute("PRAGMA foreign_keys=OFF;");
+        try
+        {
+            _doors.Delete(doorId);
+        }
+        finally
+        {
+            _store.Execute("PRAGMA foreign_keys=ON;");
+        }
+
+        await host.GetMonitor(1)!.PollOnceAsync();
+
+        var events = new AlarmEventRepository(_store).ListByRange(
+            null,
+            DateTime.UtcNow.AddMinutes(-5),
+            DateTime.UtcNow.AddMinutes(5));
+        Assert.DoesNotContain(events, e => e.EventType == EventTaxonomy.AccessFloorDenied);
+    }
+
+    [Fact]
+    public async Task 樓層權限不足時會寫日誌且樓層檢查例外只記日誌不影響事件()
+    {
+        var doorId = SeedDoor("E1", [3, 5]);
+        var logs = new List<string>();
+        using (var host = new PongeeAccessHost(
+                   _store,
+                   (_, _) => new SequenceTransport("ABCDEFG695L", "T\u000400"),
+                   recordParser: new PongeeRecordParser())
+               {
+                   Log = logs.Add,
+               })
+        {
+            host.RefreshAndStart();
+            await host.GetMonitor(1)!.PollOnceAsync();
+        }
+
+        Assert.Contains(logs, l => l.Contains("樓層權限不足"));
+        Assert.Contains(
+            _events.Query(new DoorEventQuery(DoorId: (int)doorId)),
+            r => r.Reason == AccessDecision.CodeFloorNotPermitted);
+
+        // 事件表被移除時樓層檢查會丟例外：只記日誌，前面的事件仍已寫入。
+        _store.Execute("DROP TABLE alarm_events;");
+        var failedLogs = new List<string>();
+        using (var host = new PongeeAccessHost(
+                   _store,
+                   (_, _) => new SequenceTransport("HIJKLMN695M", "T\u000400"),
+                   recordParser: new PongeeRecordParser())
+               {
+                   Log = failedLogs.Add,
+               })
+        {
+            host.RefreshAndStart();
+            await host.GetMonitor(1)!.PollOnceAsync();
+        }
+
+        Assert.Contains(failedLogs, l => l.Contains("樓層權限檢查例外"));
+        Assert.Contains(
+            _events.Query(new DoorEventQuery(DoorId: (int)doorId)),
+            r => r.Reason == AccessDecision.CodeFloorNotPermitted);
+    }
+
+    [Fact]
+    public async Task 非刷卡或無卡號事件不檢查樓層()
+    {
+        var doorId = SeedDoor("E1", [3, 5]);
+        var deviceId = _doors.Get(doorId)!.DeviceId;
+        using (var host = new PongeeAccessHost(
+                   _store,
+                   (_, _) => new SequenceTransport("ANY", "T\u000400"),
+                   recordParser: new FixedParser(new PongeeRecord(
+                       "ANY", "ABCDEFG695L", string.Empty, false, "denied", true))))
+        {
+            host.RefreshAndStart();
+            await host.GetMonitor(deviceId)!.PollOnceAsync();
+        }
+
+        using (var host = new PongeeAccessHost(
+                   _store,
+                   (_, _) => new SequenceTransport("ANY", "T\u000400"),
+                   recordParser: new FixedParser(new PongeeRecord(
+                       "ANY", string.Empty, string.Empty, true, PongeeRecordParser.ReasonOk, true))))
+        {
+            host.RefreshAndStart();
+            await host.GetMonitor(deviceId)!.PollOnceAsync();
+        }
+
+        Assert.DoesNotContain(
+            _events.Query(new DoorEventQuery(DoorId: (int)doorId)),
+            r => r.Reason == AccessDecision.CodeFloorNotPermitted);
         var events = new AlarmEventRepository(_store).ListByRange(
             null,
             DateTime.UtcNow.AddMinutes(-5),

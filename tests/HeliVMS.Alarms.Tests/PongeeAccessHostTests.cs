@@ -35,6 +35,11 @@ public class PongeeAccessHostTests : IDisposable
         }
     }
 
+    private sealed class FixedParser(PongeeRecord record) : IPongeeRecordParser
+    {
+        public PongeeRecord Parse(string raw) => record;
+    }
+
     private sealed class SequenceTransport(params string[] lines) : IPongeeTransport
     {
         private readonly Queue<string> _lines = new(lines);
@@ -347,5 +352,167 @@ public class PongeeAccessHostTests : IDisposable
         Assert.NotNull(seen);
         Assert.Equal("COM7", seen!.PortName);
         Assert.Equal("\u0007WS003G\r\n", Assert.Single(transport.Requests));
+    }
+
+    [Fact]
+    public async Task 緊急開門會略過互鎖且不存在的門回DoorNotFound()
+    {
+        var deviceId = _devices.Add("一號控制器", "192.168.1.50");
+        var doorA = _doors.Add(deviceId, 1, "前門");
+        var doorB = _doors.Add(deviceId, 2, "後門");
+        var interlock = new AccessInterlockRepository(_store);
+        var groupId = interlock.AddGroup("前後互鎖");
+        interlock.AddDoor(groupId, doorA);
+        interlock.AddDoor(groupId, doorB);
+        var transports = new List<StubTransport>();
+        using var host = new PongeeAccessHost(_store, (_, _) =>
+        {
+            var t = new StubTransport("T\u000612");
+            transports.Add(t);
+            return t;
+        });
+
+        Assert.True((await host.OpenDoorAsync(doorA)).Opened);
+        Assert.Equal(PongeeDoorOpenOutcome.InterlockBlocked, (await host.OpenDoorAsync(doorB)).Outcome);
+
+        var emergency = await host.EmergencyOpenDoorAsync(doorB);
+
+        Assert.True(emergency.Opened);
+        Assert.Equal(2, transports.Count);
+        Assert.Equal("\u0006DO02", Assert.Single(transports[1].Requests));
+        Assert.Equal(PongeeDoorOpenOutcome.DoorNotFound, (await host.EmergencyOpenDoorAsync(999999)).Outcome);
+    }
+
+    [Fact]
+    public async Task 開啟不存在停用或缺少控制器的門回對應結果()
+    {
+        var deviceId = _devices.Add("一號控制器", "192.168.1.50");
+        var disabledDoor = _doors.Add(deviceId, 1, "停用門", enabled: false);
+        var orphanDevice = _devices.Add("將刪除控制器", "192.168.1.51");
+        var orphanDoor = _doors.Add(orphanDevice, 2, "孤兒門");
+        _store.Execute("PRAGMA foreign_keys=OFF;");
+        try
+        {
+            _devices.Delete(orphanDevice);
+        }
+        finally
+        {
+            _store.Execute("PRAGMA foreign_keys=ON;");
+        }
+        using var host = new PongeeAccessHost(_store, (_, _) => new StubTransport("T\u000612"));
+
+        Assert.Equal(PongeeDoorOpenOutcome.DoorNotFound, (await host.OpenDoorAsync(999999)).Outcome);
+        Assert.Equal(PongeeDoorOpenOutcome.DoorDisabled, (await host.OpenDoorAsync(disabledDoor)).Outcome);
+        Assert.Equal(PongeeDoorOpenOutcome.DeviceNotFound, (await host.OpenDoorAsync(orphanDoor)).Outcome);
+    }
+
+    [Fact]
+    public async Task 互鎖阻擋門已不存在時訊息用井號編號顯示()
+    {
+        var deviceId = _devices.Add("一號控制器", "192.168.1.50");
+        var doorA = _doors.Add(deviceId, 1, "前門");
+        var doorB = _doors.Add(deviceId, 2, "後門");
+        var interlock = new AccessInterlockRepository(_store);
+        var groupId = interlock.AddGroup("互鎖");
+        interlock.AddDoor(groupId, doorA);
+        interlock.AddDoor(groupId, doorB);
+        interlock.RecordOpening(doorB, DateTime.UtcNow, 30);
+        _store.Execute("PRAGMA foreign_keys=OFF;");
+        try
+        {
+            _doors.Delete(doorB);
+        }
+        finally
+        {
+            _store.Execute("PRAGMA foreign_keys=ON;");
+        }
+
+        using var host = new PongeeAccessHost(_store, (_, _) => new StubTransport("T\u000612"));
+        var blocked = await host.OpenDoorAsync(doorA);
+
+        Assert.Equal(PongeeDoorOpenOutcome.InterlockBlocked, blocked.Outcome);
+        Assert.Contains($"#{doorB}", blocked.Message);
+    }
+
+    [Fact]
+    public void 查不到監視器時回null且未啟動時計數為零()
+    {
+        using var host = new PongeeAccessHost(_store, (_, _) => new StubTransport("T\u000600"));
+
+        Assert.Null(host.GetMonitor(123456));
+        host.StopAll();
+        Assert.Equal(0, host.MonitorCount);
+    }
+
+    [Fact]
+    public void 序列埠控制器啟動監視器時用裝置的序列埠設定()
+    {
+        var deviceId = _devices.Add(
+            "序列埠控制器",
+            string.Empty,
+            transport: "serial",
+            serialPort: "COM7",
+            baudRate: 9600,
+            dataBits: 7,
+            parity: "E",
+            stopBits: 2,
+            interfaceMode: "rs485",
+            stationAddress: 5);
+        _doors.Add(deviceId, 3, "前門");
+        PongeeSerialSettings? seen = null;
+        using var host = new PongeeAccessHost(
+            _store,
+            (_, _) => throw new InvalidOperationException("序列埠裝置不應走 TCP"),
+            serialTransportFactory: settings =>
+            {
+                seen = settings;
+                return new StubTransport("T\u000400");
+            });
+
+        host.RefreshAndStart();
+
+        Assert.Equal(1, host.MonitorCount);
+        Assert.NotNull(seen);
+        Assert.Equal("COM7", seen!.PortName);
+        Assert.Equal(9600, seen.BaudRate);
+        Assert.Equal(7, seen.DataBits);
+        Assert.Equal("E", seen.Parity);
+        Assert.Equal(2, seen.StopBits);
+        Assert.Equal("rs485", seen.InterfaceMode);
+        Assert.Equal(5, seen.StationAddress);
+    }
+
+    [Fact]
+    public async Task Dispose後再啟動或送命令會丟ObjectDisposedException()
+    {
+        var host = new PongeeAccessHost(_store, (_, _) => new StubTransport("T\u000600"));
+        host.Dispose();
+        host.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => host.RefreshAndStart());
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => host.SendControllerCommandAsync(1, PongeeControllerCommand.Clock));
+    }
+
+    [Fact]
+    public async Task 送出命令可指定站號且裝置不存在時站號為00()
+    {
+        var deviceId = _devices.Add("一號控制器", "192.168.1.50", stationAddress: 7);
+        var transport = new StubTransport("T\u000600");
+        using var host = new PongeeAccessHost(_store, (_, _) => transport);
+        var audit = new AuditLogRepository(_store);
+
+        var result = await host.SendControllerCommandAsync(deviceId, PongeeControllerCommand.Clock, address: 5);
+
+        Assert.Equal(PongeeControllerCommandOutcome.Sent, result.Outcome);
+        Assert.Equal("\u0007WS005G\r\n", Assert.Single(transport.Requests));
+        var row = Assert.Single(audit.List(new AuditLogQuery { Action = "access.controller.command" }));
+        Assert.Contains("address=05", row.Detail);
+
+        var missing = await host.SendControllerCommandAsync(424242, PongeeControllerCommand.Clock);
+        Assert.Equal(PongeeControllerCommandOutcome.DeviceNotFound, missing.Outcome);
+        var missingRow = audit.List(new AuditLogQuery { Action = "access.controller.command" })
+            .Single(a => a.TargetId == 424242);
+        Assert.Contains("address=00", missingRow.Detail);
     }
 }

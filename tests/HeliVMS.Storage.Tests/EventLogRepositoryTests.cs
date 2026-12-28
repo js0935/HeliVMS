@@ -90,6 +90,7 @@ public sealed class EventLogRepositoryTests : IDisposable
         long? channelId = null,
         string? eventType = null,
         string? status = null,
+        string? eventTypePrefix = null,
         string? keyword = null,
         IReadOnlyList<long>? eventIds = null,
         int limit = 200,
@@ -98,6 +99,7 @@ public sealed class EventLogRepositoryTests : IDisposable
         Bucket = bucket,
         ChannelId = channelId,
         EventType = eventType,
+        EventTypePrefix = eventTypePrefix,
         Status = status,
         Keyword = keyword,
         EventIds = eventIds,
@@ -302,5 +304,41 @@ public sealed class EventLogRepositoryTests : IDisposable
         Assert.True(audit.IsAudit);
         Assert.Null(audit.AssignedTo);
         Assert.Null(audit.Note);
+    }
+
+    [Fact]
+    public void 事件類型前綴只比對開頭且不會帶出稽核列()
+    {
+        AddAlarm(
+            _channelA,
+            EventTaxonomy.AccessVisitorReservationExpired,
+            new DateTime(2026, 9, 11, 8, 0, 0, DateTimeKind.Utc),
+            "kind=reservation;id=1;name=甲訪客");
+        AddAlarm(
+            _channelA,
+            EventTaxonomy.AccessVisitorExpiring,
+            new DateTime(2026, 9, 11, 9, 0, 0, DateTimeKind.Utc),
+            "kind=visitor;id=2;state=expiring");
+        // 稽核動作刻意取同樣前綴：前綴條件仍不得帶出稽核列。
+        _audit.Record(
+            "admin",
+            EventTaxonomy.AccessVisitorReservationExpired,
+            "access",
+            occurredAtUtc: new DateTime(2026, 9, 11, 10, 0, 0, DateTimeKind.Utc));
+
+        var q = Wide(eventTypePrefix: EventTaxonomy.AccessVisitorReservationPrefix);
+        var row = Assert.Single(_plane.List(q));
+        Assert.Equal(EventTaxonomy.AccessVisitorReservationExpired, row.Code);
+        Assert.False(row.IsAudit);
+        Assert.Equal(1, _plane.Count(q));
+
+        var visitor = _plane.List(Wide(eventTypePrefix: "access_visitor_"));
+        Assert.Equal(2, visitor.Count);
+        Assert.DoesNotContain(visitor, e => e.IsAudit);
+        Assert.Equal(2, _plane.Count(Wide(eventTypePrefix: "access_visitor_")));
+
+        var byKeyword = _plane.List(Wide(eventTypePrefix: EventTaxonomy.AccessVisitorReservationPrefix, keyword: "甲訪客"));
+        Assert.Single(byKeyword);
+        Assert.Empty(_plane.List(Wide(eventTypePrefix: EventTaxonomy.AccessVisitorReservationPrefix, keyword: "不存在")));
     }
 }

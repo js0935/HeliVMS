@@ -209,4 +209,94 @@ public sealed class AccessVisitorMonitorTests : IDisposable
         var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
         Assert.Contains("resPurged=1", Assert.Single(audit).Detail);
     }
+
+    [Fact]
+    public void 直接呼叫RunOnce時沿用傳入設定與非手動旗標且通知為空也能寫入()
+    {
+        _visitors.Issue("到期前訪客", validFromUtc: Now.AddHours(-6), validToUtc: Now.AddHours(1), nowUtc: Now);
+        var logs = new List<string>();
+        using var monitor = new AccessVisitorMonitor(_store, log: logs.Add);
+
+        var result = monitor.RunOnce(Now, new AccessVisitorScheduleSettings(false, 2, 30), manual: false);
+
+        Assert.False(result.Enabled);
+        Assert.True(result.Ran);
+        Assert.Equal(1, result.Expiring);
+        Assert.Equal(1, result.EventsWritten);
+        Assert.Empty(logs);
+        var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
+        Assert.Contains("manual=0", Assert.Single(audit).Detail);
+    }
+
+    [Fact]
+    public void 通知為空時到期與逾時預約仍寫事件與稽核()
+    {
+        _visitors.Issue("即將到期", validFromUtc: Now.AddHours(-6), validToUtc: Now.AddHours(1), nowUtc: Now);
+        _visitors.Issue("已到期", validFromUtc: Now.AddHours(-10), validToUtc: Now.AddHours(-1), nowUtc: Now.AddHours(-10));
+        new AccessVisitorReservationRepository(_store).Add(
+            "逾時訪客",
+            scheduledFromUtc: Now.AddHours(-4),
+            scheduledToUtc: Now.AddHours(-1),
+            nowUtc: Now.AddHours(-4));
+        using var monitor = new AccessVisitorMonitor(_store, clock: () => Now);
+
+        var result = monitor.RunNow();
+
+        Assert.Equal(3, result.EventsWritten);
+        Assert.Equal(1, result.Expired);
+        Assert.Equal(1, result.OverdueReservationsCancelled);
+        var stored = EventsInWindow();
+        Assert.Contains(stored, e => e.EventType == EventTaxonomy.AccessVisitorExpiring);
+        Assert.Contains(stored, e => e.EventType == EventTaxonomy.AccessVisitorExpired);
+        Assert.Contains(stored, e => e.EventType == EventTaxonomy.AccessVisitorReservationExpired);
+    }
+
+    [Fact]
+    public void 排程計時器發生例外時會寫日誌而不是讓程序結束()
+    {
+        var logs = new List<string>();
+        var monitor = new AccessVisitorMonitor(
+            _store,
+            clock: () => throw new InvalidOperationException("時鐘壞了"),
+            interval: TimeSpan.FromMilliseconds(20),
+            log: logs.Add);
+
+        monitor.Start();
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (logs.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(20);
+        }
+
+        monitor.Dispose();
+
+        Assert.Contains(logs, l => l.Contains("訪客卡到期巡檢例外") && l.Contains("時鐘壞了"));
+    }
+
+    [Fact]
+    public void 事件表寫入失敗時三種事件各自記日誌且稽核仍寫入()
+    {
+        _visitors.Issue("即將到期", validFromUtc: Now.AddHours(-6), validToUtc: Now.AddHours(1), nowUtc: Now);
+        _visitors.Issue("已到期", validFromUtc: Now.AddHours(-10), validToUtc: Now.AddHours(-1), nowUtc: Now.AddHours(-10));
+        new AccessVisitorReservationRepository(_store).Add(
+            "逾時訪客",
+            scheduledFromUtc: Now.AddHours(-4),
+            scheduledToUtc: Now.AddHours(-1),
+            nowUtc: Now.AddHours(-4));
+        _store.Execute("DROP TABLE alarm_events;");
+        var logs = new List<string>();
+        using var monitor = new AccessVisitorMonitor(_store, clock: () => Now, log: logs.Add);
+
+        var result = monitor.RunNow();
+
+        Assert.Equal(0, result.EventsWritten);
+        Assert.Equal(1, result.Expiring);
+        Assert.Equal(1, result.Expired);
+        Assert.Equal(1, result.OverdueReservationsCancelled);
+        Assert.Contains(logs, l => l.Contains("訪客到期提醒事件寫入失敗"));
+        Assert.Contains(logs, l => l.Contains("訪客到期事件寫入失敗"));
+        Assert.Contains(logs, l => l.Contains("訪客預約逾時事件寫入失敗"));
+        var audit = _audit.List(new AuditLogQuery { Action = "access.visitor.sweep" });
+        Assert.Contains("events=0", Assert.Single(audit).Detail);
+    }
 }
