@@ -9357,3 +9357,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `CheckIn` 事件類型寫成 check-out → Storage `簽到與簽離會寫事件中心事件` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機排程器、事件／通知路徑與 UI。
+
+
+## 283. 訪客卡可通行門自動綁定（2026-12-28）
+
+### 283.1 為什麼挑這個
+
+- §281 發出的臨時卡只寫進 `access_cards`，沒有 `access_card_doors` 權限——門一開「比對卡號／權限矩陣」時這張卡還是進不去，等於發了卡但沒作用。把「發卡時一併綁可通行門」補上，才讓臨時卡真的能用；不需硬體、不動 schema。
+
+### 283.2 做了什麼
+
+- **Storage（`AccessVisitorCard.cs`）**：
+  - 新增 `SetDoorPermissions(cardNo, doorIds)`：卡號不存在回 0；門不存在丟 `ArgumentException`；單一交易內先移除該卡既有的 `access_card_doors` 再逐門設 `allow`（去重）；空集合＝清空該卡門權限。
+  - `Issue(...)` 尾端新增可選 `doorIds`（在 `nowUtc` 之前）：在建立／更新臨時卡**之前**先驗證所有門存在（不合法就不留半套卡片與訪客記錄），有卡號時再 `SetDoorPermissions`。
+- **API**：`AccessVisitorIssueRequest` 新增 `DoorIds`；`POST /api/access/visitors` 簽發時帶入並在回應加 `doors`、稽核明細加 `doors=<n>`；`PATCH /api/access/visitors/{id}` 若帶 `doorIds` 也整批取代（同樣驗證與稽核）。
+- **Web**：訪客表單新增「可通行門（可多選）」`#visitor-doors`（`loadAccessVisitorDoors` 由 `/api/access/doors` 填入，送出帶 `doorIds`）。
+- **桌面**：訪客卡新增 `AccessVisitorDoorsLabel`／`AccessVisitorDoorsList`（多選，顯示「控制器 / 門號 門名」），簽發時帶入選取的門；稽核明細同步 `doors=`。
+- **i18n**：Web 雙語 1 鍵（`visitor.doors`）；桌面三語 1 鍵（`Settings.VisitorDoors`）。
+
+### 283.3 補的測試（.NET +5、vitest +2）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Storage.Tests/AccessVisitorCardTests.cs`（+3 條） | 簽發帶可通行門會綁門權限且換發整批取代、沒建卡但卡號已存在時仍綁門權限、不存在的門會丟例外且不留下卡片或訪客記錄 | 門權限綁定、整批取代、先驗證不留半套 |
+| `tests/HeliVMS.Api.Tests/AccessVisitorApiTests.cs`（+2 條） | 簽發帶可通行門會綁定門權限並寫稽核、簽發帶不存在的門回 400 且不留下記錄 | §283 API 契約與稽核 |
+| `tests/HeliVMS.App.Tests/AccessVisitorContractTests.cs`（既有測試補斷言） | 訪客卡可通行門控制項與簽發帶入 `doorIds`、三語含 `Settings.VisitorDoors` | 桌面控制項與三語字串 |
+| `src/HeliVMS.Web/app.visitordoors.test.js`（新 1 檔 2 條） | 可通行門多選與送出 doorIds 接線、雙語 `visitor.doors` 齊備 | Web HTML／app.js／i18n |
+
+### 283.4 驗證
+
+- `HeliVMS.Storage.Tests`：2,014 → **2,017**（+3）；`HeliVMS.Api.Tests`：565 → **567**（+2）；`HeliVMS.App.Tests`：1,273（不變，既有契約測試補斷言）；其餘專案未動。.NET 總計 7,351 → **7,356**。vitest 62 檔 620 → **63 檔 622**（+2）。
+- 突變驗證（三項皆已還原，還原後全綠）：
+  1. `SetDoorPermissions` 不先移除既有門權限 → Storage `簽發帶可通行門會綁門權限且換發整批取代` 紅
+  2. `Issue` 的門存在預先驗證改壞 → Storage `不存在的門會丟例外且不留下卡片或訪客記錄` 紅
+  3. API 簽發稽核的 `doors=` 寫成 0 → Api `簽發帶可通行門會綁定門權限並寫稽核` 紅
+- 建置：`HeliVMS.Storage`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
+- 硬體／現場仍跳過：本節皆為本機 DB、API 與 UI。
