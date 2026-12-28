@@ -15,7 +15,7 @@ describe('optional CSV header comment toggled via checkbox and localStorage (§3
     expect(appSource).toContain("return window.localStorage.getItem(EXPORT_COMMENT_KEY) !== '0';");
     expect(appSource).toContain('function setExportComment(enabled)');
     expect(appSource).toContain("window.localStorage.setItem(EXPORT_COMMENT_KEY, enabled ? '1' : '0');");
-    expect(appSource).toContain("for (const id of ['access-events-comment', 'events-comment'])");
+    expect(appSource).toContain("for (const id of ['access-events-comment', 'events-comment', 'settings-export-comment'])");
   });
 
   it('only adds the header comment when the toggle is enabled and keeps it on the first row', () => {

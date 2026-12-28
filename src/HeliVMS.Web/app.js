@@ -3787,7 +3787,7 @@ async function exportAuditCsv() {
     return;
   }
   const text = await resp.text();
-  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([`\uFEFF${withCsvComment(text)}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -4341,12 +4341,13 @@ function wire() {
   $('access-events-export').addEventListener('click', exportAccessEventsCsv);
   $('access-events-deeplink-clear').addEventListener('click', clearAccessEventsDeepLink);
   $('access-events-deeplink-copy').addEventListener('click', copyAccessEventsDeepLink);
-  for (const id of ['access-events-comment', 'events-comment']) {
+  for (const id of ['access-events-comment', 'events-comment', 'settings-export-comment']) {
     const box = $(id);
     if (!box) continue;
     box.checked = exportCommentEnabled();
     box.addEventListener('change', () => setExportComment(box.checked));
   }
+  renderExportCommentState();
   $('access-emergency-form').addEventListener('submit', triggerAccessEmergency);
   $('access-emergency-refresh').addEventListener('click', () => {
     fire(refreshAccessEmergencyActive());
@@ -4908,7 +4909,7 @@ function exportAccessCardsCsv() {
       accessExpiryLabel(c),
     ].map(csvField).join(','));
   }
-  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([`\uFEFF${withCsvComment(lines.join('\r\n'))}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -5238,7 +5239,7 @@ async function exportAccessAnomaliesCsv() {
     return;
   }
   const text = await resp.text();
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([withCsvComment(text)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -5303,7 +5304,7 @@ async function exportAccessReportCsv(event) {
     return;
   }
   const text = await resp.text();
-  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([`\uFEFF${withCsvComment(text)}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -5336,7 +5337,7 @@ async function exportAccessReportDaily() {
   const host = $('access-report-daily-files');
   host.innerHTML = '';
   for (const file of files) {
-    const blob = new Blob([`\uFEFF${file.content}`], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([`\uFEFF${withCsvComment(file.content)}`], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     accessReportDailyUrls.push(url);
     const link = document.createElement('a');
@@ -5713,7 +5714,7 @@ async function exportAccessInquiryCsv() {
     return;
   }
   const text = await resp.text();
-  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([`\uFEFF${withCsvComment(text)}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -5743,7 +5744,7 @@ async function exportAccessAttendanceCsv(part) {
     return;
   }
   const text = await resp.text();
-  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([`\uFEFF${withCsvComment(text)}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -7870,12 +7871,24 @@ function setExportComment(enabled) {
   } catch {
     /* 儲存不可用時忽略：本次仍生效 */
   }
-  for (const id of ['access-events-comment', 'events-comment']) {
+  for (const id of ['access-events-comment', 'events-comment', 'settings-export-comment']) {
     const box = $(id);
     if (box) {
       box.checked = Boolean(enabled);
     }
   }
+  renderExportCommentState();
+}
+
+/** 設定中心「匯出設定」目前狀態（§313）：顯示首行註解開關是否開啟。 */
+function renderExportCommentState() {
+  const state = $('settings-export-comment-state');
+  if (!state) {
+    return;
+  }
+  state.textContent = exportCommentEnabled()
+    ? t('settings.exportCommentOn')
+    : t('settings.exportCommentOff');
 }
 
 /** CSV 首行註解（§309／§310／§311／§312）：整行套 csvField() 做 RFC 4180 跳脫（逗號／引號／換行），無條件時仍輸出連結與匯出時間。 */
@@ -7891,6 +7904,15 @@ function csvConditionsLine(params, exportedAt) {
     parts.push(t('export.exportedAtLine', { time: exportedAt }));
   }
   return csvField(`# ${parts.join(' · ')}`);
+}
+
+/** 為伺服器產生的 CSV 加上首行註解（§313）：開關關閉時原樣回傳。 */
+function withCsvComment(text, params = new URLSearchParams()) {
+  if (!exportCommentEnabled()) {
+    return text;
+  }
+  const comment = csvConditionsLine(params, formatAuditTime(new Date().toISOString()));
+  return comment ? `${comment}\r\n${text}` : text;
 }
 
 /** 刷卡記錄 CSV（§163）：欄位順序與表格一致，原始回應輸出 hex。 */
@@ -8961,7 +8983,7 @@ async function exportDbMaintenanceEvents() {
     return;
   }
   const text = await resp.text();
-  const blob = new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([`\uFEFF${withCsvComment(text)}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -9763,7 +9785,7 @@ async function exportAccessVisitorsCsv() {
     return;
   }
   const text = await resp.text();
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([withCsvComment(text)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
