@@ -9755,3 +9755,60 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. `if (hasRedaction)` 反轉 → `ffmpeg 失敗時例外帶出結束碼與去識別化 stderr` 等 4 條紅
 - 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（`HeliVMS.Recording`／`HeliVMS.App` 隨測試建置無警告）。
 - 硬體／現場仍跳過：本節以假行程工廠取代真 ffmpeg，不執行任何硬體或外部程式。
+
+
+## 292. 錄影完整性探測與小時合併 remuxer 可注入化＋補測（2026-12-28）
+
+### 292.1 為什麼挑這個
+
+- §290 覆蓋率表列最低的 `HeliVMS.Recording`（85.9% 行／82.8% 分支）中，`MediaIntegrityChecker.cs` 只有 46.5%／55.0%、`HourlySegmentMerger.cs` 75.7%／75.6%；未覆蓋的主因是 `DefaultIsPlayable`（真的啟動 ffprobe）與 `FfmpegRemuxer`（真的啟動 ffmpeg）兩段無法在單元測試碰到。
+- 兩者都能用既有的 `IProcessFactory` 縫（同 `RedactionService`／`ExportService`）改注入替身，且正式路徑不變（預設仍是 `DefaultProcessFactory`），不需要硬體、不需要跑外部程式。
+
+### 292.2 做了什麼
+
+- **`MediaIntegrityChecker`**：建構子尾端新增可選 `IProcessFactory? processFactory = null`；`DefaultIsPlayable` 改為 `internal static bool? DefaultIsPlayable(string filePath, IProcessFactory? processFactory = null, TimeSpan? timeout = null)`，改用 `proc.WaitForExitAsync(cts.Token)`＋逾時 `CancellationTokenSource`（逾時呼叫 `proc.Kill()` 回 `null`），其餘行為（非零結束回 `false`、非 JSON／啟動失敗／等待例外回 `null`、`streams` 陣列判斷）不變。
+- **`HourlySegmentMerger.FfmpegRemuxer`**：由 `private` 改 `internal`，建構子加可選 `IProcessFactory? processFactory = null`、`Func<string, double?>? probe = null`、`TimeSpan? timeout = null`（預設 `DefaultProcessFactory`／`MediaDurationProbe.ProbeSeconds`／10 分鐘）；`Remux` 改用 `_processFactory.Start(psi)` 與 `WaitForExitAsync(cts.Token)`（逾時 `proc.Kill()` 並丟 `InvalidOperationException("ffmpeg merge timed out")`）；`ProbeDurationSeconds` 改走注入的探測委派。
+
+### 292.3 補的測試（.NET +15）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `tests/HeliVMS.Recording.Tests/MediaIntegrityCheckerProbeTests.cs`（新 5 條） | 預設探測器有視訊串流回 true 而無串流或非陣列回 false、非零結束回 false、啟動失敗或輸出非 JSON 或等待例外回 null、逾時會砍掉探測程序並回 null、不掛稽核時 Run 仍會標記已檢查且不寫稽核 | `DefaultIsPlayable` 全分支與 null 稽核路徑 |
+| `tests/HeliVMS.Recording.Tests/HourlySegmentMergerFfmpegRemuxerTests.cs`（新 6 條） | Remux 會寫 concat 清單並帶正確參數且清掉清單檔、空輸入丟例外、ffmpeg 失敗帶結束碼與截斷 stderr、stderr 只有空白時診斷為 null、逾時砍程序並清清單、啟動失敗例外往上丟且清清單 | `FfmpegRemuxer` 全流程與錯誤路徑 |
+| `tests/HeliVMS.Recording.Tests/HourlySegmentMergerTests.cs`（+4 條） | 合併後原檔刪不掉仍算合併成功且下一輪清掉殘留、清理殘留時刪不掉檔案仍不算失敗下一輪再清、remux 失敗且 tmp 被占用時仍回報 RemuxFailed、輸入長度探測途中被取消會清掉 tmp 且不換列 | 刪檔失敗吞例外、tmp 清理失敗、探測途中取消 |
+
+### 292.4 覆蓋率重測（§292 後）
+
+- **11 專案合併覆蓋率**：**94.8% 行（60,590/63,904）／85.5% 分支（19,778/23,144）**（§290 為 94.5%／85.2%；+226 已覆蓋行／+16 總行、+69 已覆蓋分支／+2 總分支）。以 §290 的 8 個未受影響專案報告＋重跑 Recording／Storage／Api 覆蓋率合併。
+
+| 原始碼專案 | 行覆蓋 | 分支覆蓋 |
+|---|---|---|
+| HeliVMS.Alarms | 5,309/5,769（92.0%） | 2,412/2,830（85.2%） |
+| HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） |
+| HeliVMS.Devices | 2,979/3,322（89.7%） | 1,594/1,900（83.9%） |
+| HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） |
+| HeliVMS.Media | 964/1,077（89.5%） | 390/466（83.7%） |
+| HeliVMS.Qctek | 3,224/3,589（89.8%） | 1,899/2,241（84.7%） |
+| HeliVMS.Recording | 3,901/4,295（90.8%） | 1,720/1,998（86.1%） |
+| HeliVMS.Rtc | 962/1,058（90.9%） | 404/486（83.1%） |
+| HeliVMS.Shared | 3,201/3,447（92.9%） | 2,290/2,612（87.7%） |
+| HeliVMS.Storage | 32,197/33,014（97.5%） | 7,003/8,081（86.7%） |
+| HeliVMS.WebApi | 7,352/7,798（94.3%） | 1,881/2,320（81.1%） |
+| （其他） | 14/15（93.3%） | 0/0 |
+| **合計** | **60,590/63,904（94.8%）** | **19,778/23,144（85.5%）** |
+
+- 重點檔案：
+  - `MediaIntegrityChecker.cs`：46.5%／55.0% → **96.7% 行（89/92）／95.0% 分支（38/40）**
+  - `HourlySegmentMerger.cs`：75.7%／75.6% → **97.4% 行（294/302）／89.9% 分支（116/129）**
+  - `ExportService.cs`：94.6% 行（158/167）／82.9% 分支（58/70）（§291）
+  - `HeliVMS.Recording` 組件：85.9%／82.8% → **90.8%／86.1%**
+
+### 292.5 驗證
+
+- `HeliVMS.Recording.Tests`：611 → **626**（+15，全綠）；`HeliVMS.Storage.Tests`：2,026 全綠；`HeliVMS.Api.Tests`：572/573（唯一紅為既有偶發 `RecordingCapacityApiTests`，單跑 2/2 綠）；`HeliVMS.App.Tests`：1,286 全綠；其餘專案未動。.NET 總計 7,407 → **7,422**（乾淨 clone 7,417）；vitest 68 檔 634 不變。
+- 突變驗證（皆已還原，還原後全綠）：
+  1. `DefaultIsPlayable` 的 `ExitCode != 0` 反轉 → `預設探測器有視訊串流回 true 而無串流或非陣列回 false` 等 3 條紅
+  2. `DefaultIsPlayable` 逾時 catch 移除 `TryKill(proc)` → `預設探測器逾時會砍掉探測程序並回 null` 紅
+  3. `FfmpegRemuxer` 的 `ExitCode != 0` 反轉 → `Remux 會寫 concat 清單並帶正確參數且清掉清單檔` 等 3 條紅
+- 建置：`HeliVMS.WebApi` 0 警告 0 錯誤（Recording 隨測試建置無警告）。
+- 硬體／現場仍跳過：本節全部以假行程工廠取代真 ffprobe／ffmpeg，不執行外部程式。
