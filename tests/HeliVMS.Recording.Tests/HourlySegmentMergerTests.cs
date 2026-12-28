@@ -738,6 +738,119 @@ public sealed class HourlySegmentMergerTests : IDisposable
         Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(rows[0].FilePath)!, "merged-*.mp4*"));
     }
 
+    [Fact]
+    public void 合併後原檔刪不掉仍算合併成功且下一輪清掉殘留()
+    {
+        var rows = SeedHour(Hour14, segments: 2, minutesEach: 30);
+        var now = Hour14.AddHours(2);
+        _remuxer.Probe = _ => 3600;
+        FileStream? hold = null;
+        _remuxer.OnRemux = () => hold = new FileStream(rows[0].FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        try
+        {
+            var report = NewMerger(now).Run(now);
+
+            Assert.Equal(1, report.MergedHours);
+            Assert.True(File.Exists(rows[0].FilePath));
+            Assert.Single(_segments.ListFinalBetween(Hour14, Hour14.AddHours(1)));
+            hold!.Dispose();
+            hold = null;
+
+            var second = NewMerger(now).Run(now);
+
+            Assert.Equal(0, second.MergedHours);
+            Assert.Equal(1, second.DeletedFiles);
+            Assert.False(File.Exists(rows[0].FilePath));
+        }
+        finally
+        {
+            hold?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void 清理殘留時刪不掉檔案仍不算失敗下一輪再清()
+    {
+        var rows = SeedHour(Hour14, segments: 2, minutesEach: 30);
+        var now = Hour14.AddHours(2);
+        _remuxer.Probe = _ => 3600;
+        FileStream? hold = null;
+        _remuxer.OnRemux = () => hold = new FileStream(rows[0].FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        try
+        {
+            Assert.Equal(1, NewMerger(now).Run(now).MergedHours);
+
+            var second = NewMerger(now).Run(now);
+
+            Assert.Equal(0, second.MergedHours);
+            Assert.Equal(0, second.DeletedFiles);
+            Assert.Empty(second.Failures ?? []);
+            Assert.True(File.Exists(rows[0].FilePath));
+            hold!.Dispose();
+            hold = null;
+
+            var third = NewMerger(now).Run(now);
+
+            Assert.Equal(1, third.DeletedFiles);
+            Assert.False(File.Exists(rows[0].FilePath));
+        }
+        finally
+        {
+            hold?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void remux失敗且tmp被占用時仍回報remux失敗()
+    {
+        SeedHour(Hour14, segments: 2, minutesEach: 30);
+        var now = Hour14.AddHours(2);
+        FileStream? hold = null;
+        _remuxer.OnRemux = () =>
+        {
+            var tmp = _remuxer.Calls[^1].Output;
+            hold = new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.None);
+            throw new InvalidOperationException("remux boom after tmp");
+        };
+
+        try
+        {
+            var report = NewMerger(now).Run(now);
+
+            Assert.Equal(0, report.MergedHours);
+            Assert.Equal(MergeFailureReason.RemuxFailed, Assert.Single(report.Failures!).Reason);
+        }
+        finally
+        {
+            hold?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void 輸入長度探測途中被取消會清掉tmp且不換列()
+    {
+        SeedHour(Hour14, segments: 2, minutesEach: 20);
+        var now = Hour14.AddHours(2);
+        using var cts = new CancellationTokenSource();
+        _remuxer.Probe = p =>
+        {
+            if (p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            {
+                return 100; // 與索引 2400 秒對不上 → 進入輸入長度探測
+            }
+
+            cts.Cancel();
+            return 1200;
+        };
+
+        var report = NewMerger(now).Run(now, cts.Token);
+
+        Assert.Equal(0, report.MergedHours);
+        Assert.Empty(report.Failures ?? []);
+        Assert.Equal(2, _segments.ListFinalBetween(Hour14, Hour14.AddHours(1)).Count);
+        Assert.False(File.Exists(Path.Combine(_root, "ch1", "20261009", "14", "merged-140000000.mp4.tmp")));
+    }
+
     private sealed class FakeRemuxer : HourlySegmentMerger.IRemuxer
     {
         public bool FailRemux { get; set; }
