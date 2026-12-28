@@ -611,6 +611,19 @@ public static class ApiEndpoints
     /// <summary>脅迫碼設定請求（§280）：4–8 位數字、同卡唯一。</summary>
     public sealed record AccessDuressCodeRequest(string? Code, bool Enabled = true);
 
+    /// <summary>訪客／臨時卡簽發請求（§281）：<c>CreateCard</c>＝同時建立（或更新）同名臨時卡並套有效期。</summary>
+    public sealed record AccessVisitorIssueRequest(
+        string? VisitorName,
+        string? Company = null,
+        string? HostName = null,
+        string? IdNumber = null,
+        string? Escort = null,
+        string? Note = null,
+        string? CardNo = null,
+        DateTime? ValidFromUtc = null,
+        DateTime? ValidToUtc = null,
+        bool CreateCard = false);
+
     /// <summary>異常刷卡偵測的一筆發現（§277）。</summary>
     public sealed record AccessAnomalyFindingBody(
         string Kind,
@@ -3749,6 +3762,174 @@ public sealed record RecordingCapacityDrive(
                 0,
                 $"deleted={deleted}");
             return Results.Ok(new { deleted });
+        });
+
+        // 訪客／臨時卡（§281）：簽發（可一鍵建臨時卡）、簽到／簽離／撤銷、到期自動失效與 CSV 匯出。
+        api.MapGet("/access/visitors", static (string? status, AccessVisitorCardRepository visitors) =>
+        {
+            var rows = visitors.List();
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                var normalized = AccessVisitorCardRules.TryNormalizeStatus(status);
+                if (normalized is null)
+                {
+                    return Results.BadRequest(new
+                    {
+                        error = $"status 必須是 {string.Join("、", AccessVisitorCardRules.Statuses)} 之一。",
+                    });
+                }
+
+                var now = DateTime.UtcNow;
+                rows = rows.Where(v => AccessVisitorCardRules.EffectiveStatus(v, now) == normalized).ToList();
+            }
+
+            return Results.Ok(rows);
+        });
+
+        api.MapGet("/access/visitors/csv", static async (HttpContext context, string? status, AccessVisitorCardRepository visitors) =>
+        {
+            var rows = visitors.List();
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                var normalized = AccessVisitorCardRules.TryNormalizeStatus(status);
+                if (normalized is null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        error = $"status 必須是 {string.Join("、", AccessVisitorCardRules.Statuses)} 之一。",
+                    });
+                    return;
+                }
+
+                var now = DateTime.UtcNow;
+                rows = rows.Where(v => AccessVisitorCardRules.EffectiveStatus(v, now) == normalized).ToList();
+            }
+
+            context.Response.ContentType = "text/csv; charset=utf-8";
+            context.Response.Headers.ContentDisposition = $"attachment; filename=access-visitors-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
+            await context.Response.Body.WriteAsync(Encoding.UTF8.GetPreamble());
+            await context.Response.WriteAsync(AccessVisitorCardCsv.Render(rows));
+        });
+
+        api.MapPost("/access/visitors", static (AccessVisitorIssueRequest body, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var from = body.ValidFromUtc ?? DateTime.UtcNow;
+                var to = body.ValidToUtc ?? from.AddHours(8);
+                var (id, cardNo) = visitors.Issue(
+                    body.VisitorName,
+                    body.Company,
+                    body.HostName,
+                    body.IdNumber,
+                    body.Escort,
+                    body.Note,
+                    body.CardNo,
+                    from,
+                    to,
+                    body.CreateCard);
+                audit.Record(
+                    ActorOf(context),
+                    "access.visitor.issue",
+                    AuditCategories.Access,
+                    "access_visitor_card",
+                    id,
+                    $"name={body.VisitorName?.Trim()};cardNo={cardNo};createCard={(body.CreateCard ? 1 : 0)}");
+                return Results.Created($"/api/access/visitors/{id}", new { id, cardNo });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/visitors/{id:long}", static (long id, AccessVisitorIssueRequest body, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (body.ValidFromUtc is not { } from || body.ValidToUtc is not { } to)
+            {
+                return Results.BadRequest(new { error = "更新訪客資料時必須提供 validFromUtc 與 validToUtc。" });
+            }
+
+            try
+            {
+                if (!visitors.Update(id, body.VisitorName, body.Company, body.HostName, body.IdNumber, body.Escort, body.Note, body.CardNo, from, to))
+                {
+                    return Results.NotFound(new { error = $"找不到訪客記錄 {id}。" });
+                }
+
+                audit.Record(
+                    ActorOf(context),
+                    "access.visitor.update",
+                    AuditCategories.Access,
+                    "access_visitor_card",
+                    id,
+                    $"name={body.VisitorName?.Trim()};cardNo={body.CardNo?.Trim()}");
+                return Results.Ok(visitors.Get(id));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/visitors/{id:long}/check-in", static (long id, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (visitors.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到訪客記錄 {id}。" });
+            }
+
+            if (!visitors.CheckIn(id))
+            {
+                return Results.Conflict(new { error = "只有尚未簽到且在有效期內的訪客卡可以簽到。" });
+            }
+
+            audit.Record(ActorOf(context), "access.visitor.checkin", AuditCategories.Access, "access_visitor_card", id);
+            return Results.Ok(visitors.Get(id));
+        });
+
+        api.MapPost("/access/visitors/{id:long}/check-out", static (long id, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (visitors.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到訪客記錄 {id}。" });
+            }
+
+            if (!visitors.CheckOut(id))
+            {
+                return Results.Conflict(new { error = "只有已簽到的訪客可以簽離。" });
+            }
+
+            audit.Record(ActorOf(context), "access.visitor.checkout", AuditCategories.Access, "access_visitor_card", id);
+            return Results.Ok(visitors.Get(id));
+        });
+
+        api.MapPost("/access/visitors/{id:long}/revoke", static (long id, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (visitors.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到訪客記錄 {id}。" });
+            }
+
+            if (!visitors.Revoke(id))
+            {
+                return Results.Conflict(new { error = "這張訪客卡已經撤銷。" });
+            }
+
+            audit.Record(ActorOf(context), "access.visitor.revoke", AuditCategories.Access, "access_visitor_card", id);
+            return Results.Ok(visitors.Get(id));
+        });
+
+        api.MapDelete("/access/visitors/{id:long}", static (long id, AccessVisitorCardRepository visitors, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!visitors.Delete(id))
+            {
+                return Results.NotFound(new { error = $"找不到訪客記錄 {id}。" });
+            }
+
+            audit.Record(ActorOf(context), "access.visitor.delete", AuditCategories.Access, "access_visitor_card", id);
+            return Results.Ok();
         });
 
         // 反脅迫／脅迫碼（§280）：只存本機 DB、不下發；刷卡帶入脅迫碼時照常放行但靜默寫 access_coercion 事件。

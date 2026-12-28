@@ -1115,6 +1115,40 @@
         <tbody></tbody>
       </table>
 
+      <h3 data-i18n="visitor.title">訪客／臨時卡</h3>
+      <p class="muted" data-i18n="visitor.hint">填訪客資料與有效時數；勾「同時發臨時卡」會自動建立或更新 access_cards 並套有效期。到期自動失效，可簽到／簽離／撤銷。</p>
+      <form id="access-visitor-form" class="row-form">
+        <label class="field"><span data-i18n="visitor.name">訪客姓名</span>
+          <input id="visitor-name" aria-label="訪客姓名" data-i18n-attr="aria-label:visitor.name" required />
+        </label>
+        <label class="field"><span data-i18n="visitor.company">公司</span>
+          <input id="visitor-company" aria-label="公司" data-i18n-attr="aria-label:visitor.company" />
+        </label>
+        <label class="field"><span data-i18n="visitor.host">被訪人</span>
+          <input id="visitor-host" aria-label="被訪人" data-i18n-attr="aria-label:visitor.host" />
+        </label>
+        <label class="field"><span data-i18n="visitor.idNumber">證件號</span>
+          <input id="visitor-id" aria-label="證件號" data-i18n-attr="aria-label:visitor.idNumber" />
+        </label>
+        <label class="field"><span data-i18n="visitor.escort">陪同人</span>
+          <input id="visitor-escort" aria-label="陪同人" data-i18n-attr="aria-label:visitor.escort" />
+        </label>
+        <label class="field"><span data-i18n="visitor.cardNo">臨時卡號（留空自動產生）</span>
+          <input id="visitor-card" aria-label="臨時卡號" data-i18n-attr="aria-label:visitor.cardNo" />
+        </label>
+        <label class="field"><span data-i18n="visitor.hours">有效時數</span>
+          <input id="visitor-hours" type="number" min="1" max="2160" step="1" value="8" aria-label="有效時數" data-i18n-attr="aria-label:visitor.hours" />
+        </label>
+        <label><input type="checkbox" id="visitor-create-card" checked /> <span data-i18n="visitor.createCard">同時發臨時卡</span></label>
+        <button type="submit" data-i18n="visitor.issue">簽發</button>
+        <button type="button" id="visitor-csv" class="btn-quiet" data-i18n="visitor.exportCsv">匯出 CSV</button>
+        <span id="visitor-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-visitors">
+        <thead><tr><th scope="col" data-i18n="visitor.name">訪客姓名</th><th scope="col" data-i18n="visitor.company">公司</th><th scope="col" data-i18n="visitor.host">被訪人</th><th scope="col" data-i18n="visitor.cardNoShort">卡號</th><th scope="col" data-i18n="visitor.validTo">有效迄(UTC)</th><th scope="col" data-i18n="visitor.status">狀態</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
       <h3 data-i18n="elevatorRelay.title">樓層群組 ↔ 樓層對應（Relay 1–96）</h3>
       <p class="muted" data-i18n="elevatorRelay.hint">設定每個樓層群組包含哪些樓層；刷卡時若門綁了樓層群組且群組有對應樓層，會檢查卡號樓層權限（無權限寫 floor-not-permitted 事件並通知）。</p>
       <form id="access-elevator-relay-form" class="row-form">

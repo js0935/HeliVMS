@@ -208,6 +208,7 @@ function showTab(name) {
     fire(loadAccessAutoBackup());
     fire(loadAccessCardFloors());
     fire(loadAccessDuressCodes());
+    fire(loadAccessVisitors());
     fire(queryAccessAnomalies());
     fire(loadAccessAnomalySchedule());
   }
@@ -4125,6 +4126,18 @@ function wire() {
   $('access-floor-relay-form').addEventListener('submit', saveAccessFloorRelay);
   $('access-card-floor-form').addEventListener('submit', saveAccessCardFloors);
   $('access-duress-form').addEventListener('submit', saveAccessDuressCode);
+  $('access-visitor-form').addEventListener('submit', issueAccessVisitor);
+  $('visitor-csv').addEventListener('click', () => fire(exportAccessVisitorsCsv()));
+  $('access-visitors').addEventListener('click', (e) => {
+    const checkin = e.target.closest('[data-visitor-checkin]');
+    if (checkin) fire(visitorAction(checkin.dataset.visitorCheckin, 'check-in'));
+    const checkout = e.target.closest('[data-visitor-checkout]');
+    if (checkout) fire(visitorAction(checkout.dataset.visitorCheckout, 'check-out'));
+    const revoke = e.target.closest('[data-visitor-revoke]');
+    if (revoke) fire(visitorAction(revoke.dataset.visitorRevoke, 'revoke'));
+    const del = e.target.closest('[data-visitor-delete]');
+    if (del) fire(deleteAccessVisitor(del.dataset.visitorDelete));
+  });
   $('access-duress-codes').addEventListener('click', (e) => {
     const clear = e.target.closest('[data-duress-clear]');
     if (clear) fire(deleteAccessDuressCode(clear.dataset.duressClear));
@@ -8441,6 +8454,139 @@ function renderAccessCardFloorTable(floors) {
     row.appendChild(actionCell);
     body.appendChild(row);
   }
+}
+
+async function loadAccessVisitors() {
+  const body = $('access-visitors')?.querySelector('tbody');
+  if (!body) {
+    return;
+  }
+  const resp = await apiRaw('/api/access/visitors').catch(() => null);
+  body.textContent = '';
+  const rows = resp && resp.ok ? await resp.json().catch(() => []) : [];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 7;
+    cell.textContent = t('visitor.none');
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const v of rows) {
+    const row = document.createElement('tr');
+    for (const value of [v.visitorName, v.company || '—', v.hostName || '—', v.cardNo || '—', v.validToUtc, v.status]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(value ?? '');
+      row.appendChild(cell);
+    }
+    const actionCell = document.createElement('td');
+    const addAction = (label, attr, value, disabled) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-quiet';
+      button.textContent = label;
+      button.dataset[attr] = value;
+      button.disabled = disabled;
+      actionCell.appendChild(button);
+      actionCell.appendChild(document.createTextNode(' '));
+    };
+    addAction(t('visitor.checkIn'), 'visitorCheckin', v.id, v.status !== 'issued');
+    addAction(t('visitor.checkOut'), 'visitorCheckout', v.id, v.status !== 'checked-in');
+    addAction(t('visitor.revoke'), 'visitorRevoke', v.id, v.status === 'revoked');
+    addAction(t('visitor.delete'), 'visitorDelete', v.id, false);
+    row.appendChild(actionCell);
+    body.appendChild(row);
+  }
+}
+
+async function issueAccessVisitor(event) {
+  event.preventDefault();
+  const msg = $('visitor-msg');
+  const name = $('visitor-name').value.trim();
+  if (!name) {
+    msg.textContent = t('visitor.needName');
+    return;
+  }
+  const hours = Number($('visitor-hours').value);
+  const from = new Date();
+  const to = new Date(from.getTime() + Math.max(1, hours) * 3600 * 1000);
+  const resp = await apiRaw('/api/access/visitors', {
+    method: 'POST',
+    body: JSON.stringify({
+      visitorName: name,
+      company: $('visitor-company').value.trim(),
+      hostName: $('visitor-host').value.trim(),
+      idNumber: $('visitor-id').value.trim(),
+      escort: $('visitor-escort').value.trim(),
+      cardNo: $('visitor-card').value.trim() || null,
+      validFromUtc: from.toISOString(),
+      validToUtc: to.toISOString(),
+      createCard: $('visitor-create-card').checked,
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  if (!resp.ok || !body) {
+    msg.textContent = t('visitor.failed', { reason: body?.error ?? String(resp.status) });
+    return;
+  }
+  msg.textContent = t('visitor.issued', { name, cardNo: body.cardNo || '—' });
+  await loadAccessVisitors();
+}
+
+async function visitorAction(id, action) {
+  const msg = $('visitor-msg');
+  const resp = await apiRaw(`/api/access/visitors/${encodeURIComponent(id)}/${action}`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('visitor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  msg.textContent = t('visitor.loaded', { count: 1 });
+  await loadAccessVisitors();
+}
+
+async function deleteAccessVisitor(id) {
+  const msg = $('visitor-msg');
+  const resp = await apiRaw(`/api/access/visitors/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('visitor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  await loadAccessVisitors();
+}
+
+async function exportAccessVisitorsCsv() {
+  const msg = $('visitor-msg');
+  const resp = await apiRaw('/api/access/visitors/csv').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('visitor.failed', { reason: await failureText(resp) });
+    return;
+  }
+  const text = await resp.text();
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'access-visitors.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+  msg.textContent = t('visitor.exported', { size: text.length });
 }
 
 async function loadAccessDuressCodes() {

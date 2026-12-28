@@ -82,6 +82,7 @@ public sealed class AccessConfigBackupRepository
         "access_alarm_timezones",
         "access_person_doors",
         "access_duress_codes",
+        "access_visitor_cards",
         "access_card_floors",
         "access_block_cards",
     ];

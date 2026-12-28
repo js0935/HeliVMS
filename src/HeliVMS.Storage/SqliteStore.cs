@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 86;
+    private const int CurrentSchemaVersion = 87;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1491,6 +1491,25 @@ public sealed class SqliteStore : IDisposable
                 UNIQUE (elevator_no, relay_id)
             );
             CREATE INDEX IF NOT EXISTS idx_access_elevator_relays_relay ON access_elevator_relays(relay_id);
+            -- 訪客／臨時卡（§281）：訪客資料、有效起迄、狀態（issued／checked-in／checked-out／revoked／expired）與簽到簽離時刻。
+            CREATE TABLE IF NOT EXISTS access_visitor_cards (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                visitor_name    TEXT    NOT NULL,
+                company         TEXT    NOT NULL DEFAULT '',
+                host_name       TEXT    NOT NULL DEFAULT '',
+                id_number       TEXT    NOT NULL DEFAULT '',
+                escort          TEXT    NOT NULL DEFAULT '',
+                note            TEXT    NOT NULL DEFAULT '',
+                card_no         TEXT    NOT NULL DEFAULT '',
+                valid_from_utc  TEXT    NOT NULL,
+                valid_to_utc    TEXT    NOT NULL,
+                status          TEXT    NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','checked-in','checked-out','revoked','expired')),
+                checked_in_utc  TEXT,
+                checked_out_utc TEXT,
+                created_utc     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_utc     TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_access_visitor_cards_status ON access_visitor_cards(status);
             -- 反脅迫（脅迫碼，§280）：每張卡最多一組脅迫碼（4–8 位數字），開門照常但靜默寫 access_coercion 事件。
             CREATE TABLE IF NOT EXISTS access_duress_codes (
                 id             INTEGER PRIMARY KEY AUTOINCREMENT,

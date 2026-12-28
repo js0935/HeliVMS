@@ -169,6 +169,7 @@ public partial class SettingsWindow : Window
     private readonly AccessElevatorRelayRepository _elevatorRelays;
     private readonly AccessAnomalyRepository _accessAnomalies;
     private readonly AccessDuressCodeRepository _duressCodes;
+    private readonly AccessVisitorCardRepository _visitors;
     private readonly AccessTimeRepository _accessTime;
     private readonly AccessPermissionRepository _accessPermissions;
     private readonly AuditLogRepository _accessAudit;
@@ -319,6 +320,7 @@ public partial class SettingsWindow : Window
         _elevatorRelays = new AccessElevatorRelayRepository(store);
         _accessAnomalies = new AccessAnomalyRepository(store);
         _duressCodes = new AccessDuressCodeRepository(store);
+        _visitors = new AccessVisitorCardRepository(store);
         _accessTime = new AccessTimeRepository(store);
         _accessPermissions = new AccessPermissionRepository(store);
         _accessAudit = new AuditLogRepository(store);
@@ -872,6 +874,20 @@ public partial class SettingsWindow : Window
         AccessDuressCodeLabel.Text = Localizer.T("Settings.DuressCode");
         AccessDuressSaveButton.Content = Localizer.T("Settings.DuressSave");
         AccessDuressClearButton.Content = Localizer.T("Settings.DuressClear");
+        AccessVisitorHeading.Text = Localizer.T("Settings.VisitorHeading");
+        AccessVisitorHint.Text = Localizer.T("Settings.VisitorHint");
+        AccessVisitorNameLabel.Text = Localizer.T("Settings.VisitorName");
+        AccessVisitorCompanyLabel.Text = Localizer.T("Settings.VisitorCompany");
+        AccessVisitorHostLabel.Text = Localizer.T("Settings.VisitorHost");
+        AccessVisitorCardLabel.Text = Localizer.T("Settings.VisitorCard");
+        AccessVisitorHoursLabel.Text = Localizer.T("Settings.VisitorHours");
+        AccessVisitorCreateCardCheck.Content = Localizer.T("Settings.VisitorCreateCard");
+        AccessVisitorIssueButton.Content = Localizer.T("Settings.VisitorIssue");
+        AccessVisitorCheckInButton.Content = Localizer.T("Settings.VisitorCheckIn");
+        AccessVisitorCheckOutButton.Content = Localizer.T("Settings.VisitorCheckOut");
+        AccessVisitorRevokeButton.Content = Localizer.T("Settings.VisitorRevoke");
+        AccessVisitorDeleteButton.Content = Localizer.T("Settings.VisitorDelete");
+        AccessVisitorExportButton.Content = Localizer.T("Settings.VisitorExport");
         AccessAutoBackupSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
         AccessAutoBackupRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
         AccessDoorPinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
@@ -3946,6 +3962,133 @@ public partial class SettingsWindow : Window
         AccessDuressStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DuressCleared"), card);
     }
 
+    private sealed record AccessVisitorRow(long Id, string Display)
+    {
+        public override string ToString() => Display;
+    }
+
+    private long? SelectedVisitorId()
+        => (AccessVisitorList.SelectedItem as AccessVisitorRow)?.Id;
+
+    /// <summary>訪客／臨時卡（§281）：列出訪客記錄（到期者已標 expired）與簽發／簽到／簽離／撤銷／匯出。</summary>
+    private void ReloadAccessVisitors()
+    {
+        var rows = _visitors.List();
+        AccessVisitorList.ItemsSource = rows
+            .Select(v => new AccessVisitorRow(
+                v.Id,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Settings.VisitorRow"),
+                    v.VisitorName,
+                    string.IsNullOrWhiteSpace(v.Company) ? "—" : v.Company,
+                    string.IsNullOrWhiteSpace(v.CardNo) ? "—" : v.CardNo,
+                    v.Status,
+                    SqliteStore.Iso(v.ValidToUtc))))
+            .ToList();
+        if (rows.Count == 0)
+        {
+            AccessVisitorStatus.Text = Localizer.T("Settings.VisitorNone");
+        }
+    }
+
+    private void OnAccessVisitorIssueClicked(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(AccessVisitorHoursBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            || hours is < 1 or > 2160)
+        {
+            AccessVisitorStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.VisitorInvalid"),
+                Localizer.T("Settings.VisitorHours"));
+            return;
+        }
+
+        try
+        {
+            var from = DateTime.UtcNow;
+            var (id, cardNo) = _visitors.Issue(
+                AccessVisitorNameBox.Text,
+                AccessVisitorCompanyBox.Text,
+                AccessVisitorHostBox.Text,
+                idNumber: string.Empty,
+                escort: string.Empty,
+                note: string.Empty,
+                AccessVisitorCardBox.Text,
+                from,
+                from.AddHours(hours),
+                createCard: AccessVisitorCreateCardCheck.IsChecked == true);
+            _accessAudit.Record(
+                null,
+                "access.visitor.issue",
+                AuditCategories.Access,
+                "access_visitor_card",
+                id,
+                $"name={AccessVisitorNameBox.Text.Trim()};cardNo={cardNo};createCard={(AccessVisitorCreateCardCheck.IsChecked == true ? 1 : 0)}");
+            ReloadAccessVisitors();
+            AccessVisitorStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.VisitorIssued"),
+                AccessVisitorNameBox.Text.Trim(),
+                cardNo);
+        }
+        catch (ArgumentException ex)
+        {
+            AccessVisitorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.VisitorInvalid"), ex.Message);
+        }
+    }
+
+    private void OnAccessVisitorCheckInClicked(object sender, RoutedEventArgs e)
+        => RunVisitorAction("access.visitor.checkin", id => _visitors.CheckIn(id));
+
+    private void OnAccessVisitorCheckOutClicked(object sender, RoutedEventArgs e)
+        => RunVisitorAction("access.visitor.checkout", id => _visitors.CheckOut(id));
+
+    private void OnAccessVisitorRevokeClicked(object sender, RoutedEventArgs e)
+        => RunVisitorAction("access.visitor.revoke", id => _visitors.Revoke(id));
+
+    private void OnAccessVisitorDeleteClicked(object sender, RoutedEventArgs e)
+        => RunVisitorAction("access.visitor.delete", id => _visitors.Delete(id));
+
+    private void RunVisitorAction(string auditAction, Func<long, bool> action)
+    {
+        if (SelectedVisitorId() is not { } id)
+        {
+            AccessVisitorStatus.Text = Localizer.T("Settings.VisitorNeedSelect");
+            return;
+        }
+
+        if (!action(id))
+        {
+            AccessVisitorStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.VisitorFailed"),
+                Localizer.T("Settings.VisitorUpdated"));
+            ReloadAccessVisitors();
+            return;
+        }
+
+        _accessAudit.Record(null, auditAction, AuditCategories.Access, "access_visitor_card", id);
+        ReloadAccessVisitors();
+        AccessVisitorStatus.Text = Localizer.T("Settings.VisitorUpdated");
+    }
+
+    private void OnAccessVisitorExportClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dir = Path.Combine(_dataRoot, "reports");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"access-visitors-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+            File.WriteAllText(path, AccessVisitorCardCsv.Render(_visitors.List()), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            AccessVisitorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.VisitorExported"), path);
+        }
+        catch (Exception ex)
+        {
+            AccessVisitorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.VisitorFailed"), ex.Message);
+        }
+    }
+
     private void OnAccessCardFloorCardChanged(object sender, SelectionChangedEventArgs e)
         => ReloadAccessCardFloorChecks();
 
@@ -4961,6 +5104,7 @@ public partial class SettingsWindow : Window
         ReloadAccessCardFloors();
         ReloadAccessAnomalies();
         ReloadAccessDuressCodes();
+        ReloadAccessVisitors();
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();

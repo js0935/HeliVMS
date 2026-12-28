@@ -1,0 +1,473 @@
+using System.Globalization;
+using System.Text;
+using Microsoft.Data.Sqlite;
+
+namespace HeliVMS.Storage;
+
+/// <summary>
+/// 訪客／臨時卡（§281）：訪客姓名、公司、被訪人、證件號、陪同人、備註、臨時卡號、有效起迄、
+/// 狀態（issued／checked-in／checked-out／revoked／expired）與簽到／簽離時刻。
+/// </summary>
+public sealed record AccessVisitorCard(
+    long Id,
+    string VisitorName,
+    string Company,
+    string HostName,
+    string IdNumber,
+    string Escort,
+    string Note,
+    string CardNo,
+    DateTime ValidFromUtc,
+    DateTime ValidToUtc,
+    string Status,
+    DateTime? CheckedInUtc,
+    DateTime? CheckedOutUtc,
+    DateTime CreatedUtc,
+    DateTime? UpdatedUtc);
+
+/// <summary>訪客／臨時卡的欄位規則、狀態機與到期判定（§281）。</summary>
+public static class AccessVisitorCardRules
+{
+    public const int MaxNameLength = 100;
+    public const int MaxTextLength = 100;
+    public const int MaxNoteLength = 500;
+    public const int MaxStayDays = 90;
+
+    public const string StatusIssued = "issued";
+    public const string StatusCheckedIn = "checked-in";
+    public const string StatusCheckedOut = "checked-out";
+    public const string StatusRevoked = "revoked";
+    public const string StatusExpired = "expired";
+
+    public static readonly string[] Statuses =
+        [StatusIssued, StatusCheckedIn, StatusCheckedOut, StatusRevoked, StatusExpired];
+
+    /// <summary>正規化狀態字串（空白＝issued）；不認識回 <c>null</c>。</summary>
+    public static string? TryNormalizeStatus(string? status)
+    {
+        var value = (status ?? string.Empty).Trim().ToLowerInvariant();
+        if (value.Length == 0)
+        {
+            return StatusIssued;
+        }
+
+        return Statuses.Contains(value, StringComparer.Ordinal) ? value : null;
+    }
+
+    /// <summary>驗證訪客欄位與有效區間；不合法丟 <see cref="ArgumentException"/>。</summary>
+    public static void Validate(
+        string? visitorName,
+        string? company,
+        string? hostName,
+        string? idNumber,
+        string? escort,
+        string? note,
+        string? cardNo,
+        DateTime validFromUtc,
+        DateTime validToUtc)
+    {
+        var name = AccessLimits.CheckLength(visitorName, MaxNameLength, "訪客姓名");
+        if (name.Length == 0)
+        {
+            throw new ArgumentException("訪客姓名不能是空白。", nameof(visitorName));
+        }
+
+        AccessLimits.CheckLength(company, MaxTextLength, "公司");
+        AccessLimits.CheckLength(hostName, MaxTextLength, "被訪人");
+        AccessLimits.CheckLength(idNumber, MaxTextLength, "證件號");
+        AccessLimits.CheckLength(escort, MaxTextLength, "陪同人");
+        AccessLimits.CheckLength(note, MaxNoteLength, "備註");
+        AccessLimits.CheckLength(cardNo, AccessLimits.MaxCardNoLength, "臨時卡號");
+
+        if (validToUtc <= validFromUtc)
+        {
+            throw new ArgumentException("有效迄必須晚於有效起。", nameof(validToUtc));
+        }
+
+        if ((validToUtc - validFromUtc).TotalDays > MaxStayDays)
+        {
+            throw new ArgumentException($"有效區間不可超過 {MaxStayDays} 天。", nameof(validToUtc));
+        }
+    }
+
+    /// <summary>到期判定：狀態是 issued／checked-in 且已過有效迄 → expired；其餘原樣。</summary>
+    public static string EffectiveStatus(AccessVisitorCard card, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        if (card.Status is StatusIssued or StatusCheckedIn && nowUtc > card.ValidToUtc)
+        {
+            return StatusExpired;
+        }
+
+        return card.Status;
+    }
+
+    /// <summary>這張訪客卡現在是否仍有效（狀態 issued／checked-in 且在有效區間內）。</summary>
+    public static bool IsActive(AccessVisitorCard card, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        return EffectiveStatus(card, nowUtc) is StatusIssued or StatusCheckedIn
+               && nowUtc >= card.ValidFromUtc
+               && nowUtc <= card.ValidToUtc;
+    }
+}
+
+/// <summary>訪客／臨時卡 CSV 輸出（§281）：含標題列、不含 BOM。</summary>
+public static class AccessVisitorCardCsv
+{
+    /// <summary>欄位標題（繁體中文）。</summary>
+    public static readonly string[] Header =
+    [
+        "訪客姓名", "公司", "被訪人", "證件號", "陪同人", "卡號", "有效起(UTC)", "有效迄(UTC)", "狀態", "簽到(UTC)", "簽離(UTC)", "備註",
+    ];
+
+    /// <summary>輸出完整 CSV（含標題列，不含 BOM）。</summary>
+    public static string Render(IReadOnlyList<AccessVisitorCard> rows, DateTime? nowUtc = null)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var now = nowUtc ?? DateTime.UtcNow;
+        var sb = new StringBuilder();
+        sb.Append(string.Join(",", Header.Select(Field))).Append("\r\n");
+        foreach (var r in rows)
+        {
+            sb.Append(string.Join(",", new[]
+            {
+                r.VisitorName,
+                r.Company,
+                r.HostName,
+                r.IdNumber,
+                r.Escort,
+                r.CardNo,
+                SqliteStore.Iso(r.ValidFromUtc),
+                SqliteStore.Iso(r.ValidToUtc),
+                AccessVisitorCardRules.EffectiveStatus(r, now),
+                r.CheckedInUtc is { } ci ? SqliteStore.Iso(ci) : string.Empty,
+                r.CheckedOutUtc is { } co ? SqliteStore.Iso(co) : string.Empty,
+                r.Note,
+            }.Select(Field))).Append("\r\n");
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Field(string? value)
+    {
+        var text = value ?? string.Empty;
+        if (text.Contains(',') || text.Contains('"') || text.Contains('\n') || text.Contains('\r'))
+        {
+            return "\"" + text.Replace("\"", "\"\"") + "\"";
+        }
+
+        return text;
+    }
+}
+
+/// <summary>
+/// 訪客／臨時卡倉儲（§281，SqliteStore v87）：<c>access_visitor_cards</c> 的 CRUD、一鍵發臨時卡
+/// （可自動建 <c>access_cards</c> 並設有效期）、簽到／簽離／撤銷與到期自動失效（<see cref="ExpireDue"/>）。
+/// </summary>
+public sealed class AccessVisitorCardRepository
+{
+    private readonly SqliteStore _store;
+    private readonly AccessCardRepository _cards;
+
+    public AccessVisitorCardRepository(SqliteStore store)
+    {
+        _store = store;
+        _cards = new AccessCardRepository(store);
+    }
+
+    /// <summary>先把到期的 issued／checked-in 訪客卡標成 expired，回傳更新筆數。</summary>
+    public int ExpireDue(DateTime? nowUtc = null)
+    {
+        var now = SqliteStore.Iso(nowUtc ?? DateTime.UtcNow);
+        var before = _store.Query(
+            """
+            SELECT COUNT(*) FROM access_visitor_cards
+            WHERE status IN ('issued','checked-in') AND valid_to_utc < $now;
+            """,
+            static r => r.Read() ? r.GetInt64(0) : 0,
+            cmd => cmd.Parameters.AddWithValue("$now", now));
+        if (before == 0)
+        {
+            return 0;
+        }
+
+        _store.Execute(
+            """
+            UPDATE access_visitor_cards
+            SET status = 'expired', updated_utc = $now
+            WHERE status IN ('issued','checked-in') AND valid_to_utc < $now;
+            """,
+            cmd => cmd.Parameters.AddWithValue("$now", now));
+        return (int)before;
+    }
+
+    /// <summary>全部訪客卡（先處理到期），依建立時間新到舊。</summary>
+    public IReadOnlyList<AccessVisitorCard> List(DateTime? nowUtc = null)
+    {
+        ExpireDue(nowUtc);
+        return _store.Query(
+            """
+            SELECT id, visitor_name, company, host_name, id_number, escort, note, card_no,
+                   valid_from_utc, valid_to_utc, status, checked_in_utc, checked_out_utc, created_utc, updated_utc
+            FROM access_visitor_cards
+            ORDER BY created_utc DESC, id DESC;
+            """,
+            static r =>
+            {
+                var list = new List<AccessVisitorCard>();
+                while (r.Read())
+                {
+                    list.Add(Read(r));
+                }
+
+                return list;
+            });
+    }
+
+    /// <summary>讀一筆訪客卡（先處理到期）；不存在回 <c>null</c>。</summary>
+    public AccessVisitorCard? Get(long id, DateTime? nowUtc = null)
+    {
+        ExpireDue(nowUtc);
+        return _store.Query(
+            """
+            SELECT id, visitor_name, company, host_name, id_number, escort, note, card_no,
+                   valid_from_utc, valid_to_utc, status, checked_in_utc, checked_out_utc, created_utc, updated_utc
+            FROM access_visitor_cards WHERE id = $id;
+            """,
+            static r => r.Read() ? Read(r) : null,
+            cmd => cmd.Parameters.AddWithValue("$id", id));
+    }
+
+    /// <summary>
+    /// 發一張訪客臨時卡：寫入訪客記錄；<paramref name="createCard"/>＝true 時同時在 <c>access_cards</c>
+    /// 建立（或更新）同名卡號並套上有效起迄。卡號空白且要建卡時自動產生 <c>V&lt;yyMMddHHmmss&gt;</c>。
+    /// 不合法丟 <see cref="ArgumentException"/>，回傳（訪客 id、卡號）。
+    /// </summary>
+    public (long Id, string CardNo) Issue(
+        string? visitorName,
+        string? company = null,
+        string? hostName = null,
+        string? idNumber = null,
+        string? escort = null,
+        string? note = null,
+        string? cardNo = null,
+        DateTime validFromUtc = default,
+        DateTime validToUtc = default,
+        bool createCard = false,
+        DateTime? nowUtc = null)
+    {
+        AccessVisitorCardRules.Validate(visitorName, company, hostName, idNumber, escort, note, cardNo, validFromUtc, validToUtc);
+        var now = nowUtc ?? DateTime.UtcNow;
+        var card = (cardNo ?? string.Empty).Trim();
+        if (createCard)
+        {
+            if (card.Length == 0)
+            {
+                card = GenerateCardNo(now);
+            }
+
+            var existing = _cards.FindByCardNo(card);
+            if (existing is null)
+            {
+                _cards.Add(card, (visitorName ?? string.Empty).Trim(), validFromUtc, validToUtc, enabled: true);
+            }
+            else
+            {
+                _cards.Update(existing.Id, card, existing.Name, validFromUtc, validToUtc, enabled: true);
+            }
+        }
+
+        _store.Execute(
+            """
+            INSERT INTO access_visitor_cards
+                (visitor_name, company, host_name, id_number, escort, note, card_no,
+                 valid_from_utc, valid_to_utc, status, created_utc, updated_utc)
+            VALUES ($n, $co, $h, $id, $e, $no, $card, $f, $t, 'issued', $now, $now);
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$n", (visitorName ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$co", (company ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$h", (hostName ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$id", (idNumber ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$e", (escort ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$no", (note ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$card", card);
+                cmd.Parameters.AddWithValue("$f", SqliteStore.Iso(validFromUtc));
+                cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(validToUtc));
+                cmd.Parameters.AddWithValue("$now", SqliteStore.Iso(now));
+            });
+        var id = _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
+        return (id, card);
+    }
+
+    /// <summary>更新訪客資料（不含狀態）；不存在回 <c>false</c>，不合法丟 <see cref="ArgumentException"/>。</summary>
+    public bool Update(
+        long id,
+        string? visitorName,
+        string? company,
+        string? hostName,
+        string? idNumber,
+        string? escort,
+        string? note,
+        string? cardNo,
+        DateTime validFromUtc,
+        DateTime validToUtc,
+        DateTime? nowUtc = null)
+    {
+        AccessVisitorCardRules.Validate(visitorName, company, hostName, idNumber, escort, note, cardNo, validFromUtc, validToUtc);
+        if (Get(id, nowUtc) is null)
+        {
+            return false;
+        }
+
+        _store.Execute(
+            """
+            UPDATE access_visitor_cards
+            SET visitor_name = $n, company = $co, host_name = $h, id_number = $idn, escort = $e,
+                note = $no, card_no = $card, valid_from_utc = $f, valid_to_utc = $t, updated_utc = $now
+            WHERE id = $id;
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$n", (visitorName ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$co", (company ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$h", (hostName ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$idn", (idNumber ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$e", (escort ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$no", (note ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$card", (cardNo ?? string.Empty).Trim());
+                cmd.Parameters.AddWithValue("$f", SqliteStore.Iso(validFromUtc));
+                cmd.Parameters.AddWithValue("$t", SqliteStore.Iso(validToUtc));
+                cmd.Parameters.AddWithValue("$now", SqliteStore.Iso(nowUtc ?? DateTime.UtcNow));
+                cmd.Parameters.AddWithValue("$id", id);
+            });
+        return true;
+    }
+
+    /// <summary>簽到：只有 issued 且仍在有效區間內可以簽到；成功回 <c>true</c>。</summary>
+    public bool CheckIn(long id, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var card = Get(id, now);
+        if (card is null || AccessVisitorCardRules.EffectiveStatus(card, now) != AccessVisitorCardRules.StatusIssued)
+        {
+            return false;
+        }
+
+        _store.Execute(
+            """
+            UPDATE access_visitor_cards
+            SET status = 'checked-in', checked_in_utc = $now, updated_utc = $now
+            WHERE id = $id AND status = 'issued';
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$now", SqliteStore.Iso(now));
+                cmd.Parameters.AddWithValue("$id", id);
+            });
+        return true;
+    }
+
+    /// <summary>簽離：只有 checked-in 可以簽離；成功回 <c>true</c>。</summary>
+    public bool CheckOut(long id, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var card = Get(id, now);
+        if (card is null || AccessVisitorCardRules.EffectiveStatus(card, now) != AccessVisitorCardRules.StatusCheckedIn)
+        {
+            return false;
+        }
+
+        _store.Execute(
+            """
+            UPDATE access_visitor_cards
+            SET status = 'checked-out', checked_out_utc = $now, updated_utc = $now
+            WHERE id = $id AND status = 'checked-in';
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$now", SqliteStore.Iso(now));
+                cmd.Parameters.AddWithValue("$id", id);
+            });
+        return true;
+    }
+
+    /// <summary>
+    /// 撤銷：狀態改成 revoked，並把對應的臨時卡（若存在）停用；已撤銷或不存在回 <c>false</c>。
+    /// </summary>
+    public bool Revoke(long id, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var card = Get(id, now);
+        if (card is null || card.Status == AccessVisitorCardRules.StatusRevoked)
+        {
+            return false;
+        }
+
+        _store.Execute(
+            """
+            UPDATE access_visitor_cards
+            SET status = 'revoked', updated_utc = $now
+            WHERE id = $id;
+            """,
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$now", SqliteStore.Iso(now));
+                cmd.Parameters.AddWithValue("$id", id);
+            });
+        if (card.CardNo.Length > 0 && _cards.FindByCardNo(card.CardNo) is { } accessCard)
+        {
+            _cards.Update(accessCard.Id, accessCard.CardNo, accessCard.Name, accessCard.ValidFromUtc, accessCard.ValidToUtc, enabled: false);
+        }
+
+        return true;
+    }
+
+    /// <summary>刪除一筆訪客記錄；不存在回 <c>false</c>。</summary>
+    public bool Delete(long id)
+    {
+        if (Get(id) is null)
+        {
+            return false;
+        }
+
+        _store.Execute(
+            "DELETE FROM access_visitor_cards WHERE id = $id;",
+            cmd => cmd.Parameters.AddWithValue("$id", id));
+        return true;
+    }
+
+    private string GenerateCardNo(DateTime now)
+    {
+        var stem = "V" + now.ToString("yyMMddHHmmss", CultureInfo.InvariantCulture);
+        var candidate = stem;
+        var suffix = 1;
+        while (_cards.FindByCardNo(candidate) is not null && suffix <= 99)
+        {
+            candidate = $"{stem}-{suffix}";
+            suffix++;
+        }
+
+        return candidate;
+    }
+
+    private static AccessVisitorCard Read(SqliteDataReader r) => new(
+        r.GetInt64(0),
+        r.GetString(1),
+        r.GetString(2),
+        r.GetString(3),
+        r.GetString(4),
+        r.GetString(5),
+        r.GetString(6),
+        r.GetString(7),
+        SqliteStore.FromIso(r.GetString(8)),
+        SqliteStore.FromIso(r.GetString(9)),
+        r.GetString(10),
+        r.IsDBNull(11) ? null : SqliteStore.FromIso(r.GetString(11)),
+        r.IsDBNull(12) ? null : SqliteStore.FromIso(r.GetString(12)),
+        SqliteStore.FromIso(r.GetString(13)),
+        r.IsDBNull(14) ? null : SqliteStore.FromIso(r.GetString(14)));
+}

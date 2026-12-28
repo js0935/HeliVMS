@@ -2826,6 +2826,35 @@
                     </Border>
                     <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
                         <StackPanel>
+                            <TextBlock x:Name="AccessVisitorHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <TextBlock x:Name="AccessVisitorHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="AccessVisitorNameLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessVisitorNameBox" AutomationProperties.AutomationId="AccessVisitorNameBox" Width="110" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessVisitorCompanyLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessVisitorCompanyBox" AutomationProperties.AutomationId="AccessVisitorCompanyBox" Width="110" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessVisitorHostLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessVisitorHostBox" AutomationProperties.AutomationId="AccessVisitorHostBox" Width="100" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessVisitorCardLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessVisitorCardBox" AutomationProperties.AutomationId="AccessVisitorCardBox" Width="100" Margin="6,0,10,0"/>
+                                <TextBlock x:Name="AccessVisitorHoursLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="AccessVisitorHoursBox" AutomationProperties.AutomationId="AccessVisitorHoursBox" Width="50" Margin="6,0,10,0" Text="8"/>
+                                <CheckBox x:Name="AccessVisitorCreateCardCheck" AutomationProperties.AutomationId="AccessVisitorCreateCardCheck" Content="" IsChecked="True" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Button x:Name="AccessVisitorIssueButton" AutomationProperties.AutomationId="AccessVisitorIssueButton" Content="" Click="OnAccessVisitorIssueClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.PrimaryButton}"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button x:Name="AccessVisitorCheckInButton" AutomationProperties.AutomationId="AccessVisitorCheckInButton" Content="" Click="OnAccessVisitorCheckInClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessVisitorCheckOutButton" AutomationProperties.AutomationId="AccessVisitorCheckOutButton" Content="" Click="OnAccessVisitorCheckOutClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessVisitorRevokeButton" AutomationProperties.AutomationId="AccessVisitorRevokeButton" Content="" Click="OnAccessVisitorRevokeClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessVisitorDeleteButton" AutomationProperties.AutomationId="AccessVisitorDeleteButton" Content="" Click="OnAccessVisitorDeleteClicked" Padding="10,4" Margin="0,0,8,0" Style="{StaticResource Set.SecondaryButton}"/>
+                                <Button x:Name="AccessVisitorExportButton" AutomationProperties.AutomationId="AccessVisitorExportButton" Content="" Click="OnAccessVisitorExportClicked" Padding="10,4" Style="{StaticResource Set.SecondaryButton}"/>
+                            </WrapPanel>
+                            <ListBox x:Name="AccessVisitorList" AutomationProperties.AutomationId="AccessVisitorList" Height="110" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="AccessVisitorStatus" AutomationProperties.AutomationId="AccessVisitorStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
                             <TextBlock x:Name="AccessDuressHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
                             <TextBlock x:Name="AccessDuressHint" Text="" Style="{StaticResource Set.Label}" Margin="0,0,0,6"/>
                             <WrapPanel Margin="0,0,0,6">
