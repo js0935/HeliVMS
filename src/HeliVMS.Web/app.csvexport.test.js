@@ -22,7 +22,7 @@ describe('CSV condition first line and timestamped exports with copied link (§3
     expect(appSource).toContain("function exportFileName(base, params, stamp = '')");
     expect(appSource).toContain('const parts = [base];');
     expect(appSource).toMatch(/if \(summary\) \{\s*parts\.push\(summary\);/);
-    expect(appSource).toMatch(/if \(stamp\) \{\s*parts\.push\(stamp\);/);
+    expect(appSource).toMatch(/if \(stamp && exportStampEnabled\(\)\) \{\s*parts\.push\(stamp\);/);
     expect(appSource).toContain("return `${parts.join('-')}.csv`;");
   });
 

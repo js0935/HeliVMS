@@ -670,7 +670,7 @@ describe('access control panel (§104)', () => {
     expect(appSource).toMatch(/async function loadAccessCardsCsvFile\(event\)/);
     expect(appSource).toMatch(/await file\.text\(\)/);
     expect(appSource).toMatch(/function exportAccessCardsCsv\(\)/);
-    expect(appSource).toMatch(/link\.download = 'access-cards\.csv'/);
+    expect(appSource).toContain("link.download = stampedCsvName('access-cards');");
     expect(appSource).toMatch(/access\.importErrorLine/);
     expect(appSource).toMatch(/access\.importMoreErrors/);
     for (const key of [

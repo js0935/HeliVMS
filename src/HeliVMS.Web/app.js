@@ -3791,7 +3791,7 @@ async function exportAuditCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'audit.csv';
+  link.download = stampedCsvName('audit');
   link.click();
   URL.revokeObjectURL(url);
   const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
@@ -4348,6 +4348,12 @@ function wire() {
     box.addEventListener('change', () => setExportComment(box.checked));
   }
   renderExportCommentState();
+  const stampBox = $('settings-export-stamp');
+  if (stampBox) {
+    stampBox.checked = exportStampEnabled();
+    stampBox.addEventListener('change', () => setExportStamp(stampBox.checked));
+  }
+  renderExportStampState();
   $('access-emergency-form').addEventListener('submit', triggerAccessEmergency);
   $('access-emergency-refresh').addEventListener('click', () => {
     fire(refreshAccessEmergencyActive());
@@ -4612,6 +4618,8 @@ async function applyLocale(next, { persist = true } = {}) {
   }
 
   applyDom(document);
+  renderExportCommentState();
+  renderExportStampState();
   for (const id of ['locale']) {
     const pick = $(id);
     if (pick) pick.value = applied;
@@ -4913,7 +4921,7 @@ function exportAccessCardsCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'access-cards.csv';
+  link.download = stampedCsvName('access-cards');
   link.click();
   URL.revokeObjectURL(url);
   msg.textContent = t('access.exportCardsDone', { count: accessCards.length });
@@ -5243,7 +5251,7 @@ async function exportAccessAnomaliesCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'access-anomalies.csv';
+  link.download = stampedCsvName('access-anomalies');
   link.click();
   URL.revokeObjectURL(url);
   msg.textContent = t('anomaly.exported', { size: text.length });
@@ -5308,7 +5316,7 @@ async function exportAccessReportCsv(event) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'access-report.csv';
+  link.download = stampedCsvName('access-report');
   link.click();
   URL.revokeObjectURL(url);
   const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
@@ -5718,7 +5726,7 @@ async function exportAccessInquiryCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'access-inquiry.csv';
+  link.download = stampedCsvName('access-inquiry');
   link.click();
   URL.revokeObjectURL(url);
   const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
@@ -5748,7 +5756,7 @@ async function exportAccessAttendanceCsv(part) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `access-attendance-${params.get('part')}.csv`;
+  link.download = stampedCsvName(`access-attendance-${params.get('part')}`);
   link.click();
   URL.revokeObjectURL(url);
   const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
@@ -7840,17 +7848,58 @@ function exportTimestamp(now = new Date()) {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
-/** 匯出檔名（§308／§309）：檔名帶深連結條件摘要與時間戳；沒有條件時只加時間戳。 */
+const EXPORT_STAMP_KEY = 'helivms.export.timestamp';
+
+/** 匯出檔名時間戳開關（§314）：預設開；狀態記在 localStorage。 */
+function exportStampEnabled() {
+  try {
+    return window.localStorage.getItem(EXPORT_STAMP_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+/** 切換匯出檔名時間戳（§314）：寫入 localStorage 並同步核取方塊與狀態文字。 */
+function setExportStamp(enabled) {
+  try {
+    window.localStorage.setItem(EXPORT_STAMP_KEY, enabled ? '1' : '0');
+  } catch {
+    /* 儲存不可用時忽略：本次仍生效 */
+  }
+  const box = $('settings-export-stamp');
+  if (box) {
+    box.checked = Boolean(enabled);
+  }
+  renderExportStampState();
+}
+
+/** 設定中心「匯出設定」時間戳狀態（§314）：顯示目前是否在檔名加時間戳。 */
+function renderExportStampState() {
+  const state = $('settings-export-stamp-state');
+  if (!state) {
+    return;
+  }
+  state.textContent = exportStampEnabled()
+    ? t('settings.exportStampOn')
+    : t('settings.exportStampOff');
+}
+
+/** 匯出檔名（§308／§309／§314）：檔名帶深連結條件摘要與時間戳；時間戳開關關閉時不加。 */
 function exportFileName(base, params, stamp = '') {
   const summary = deepLinkFileSummary(params);
   const parts = [base];
   if (summary) {
     parts.push(summary);
   }
-  if (stamp) {
+  if (stamp && exportStampEnabled()) {
     parts.push(stamp);
   }
   return `${parts.join('-')}.csv`;
+}
+
+/** 其他 CSV 檔名（§314）：時間戳開關開啟時在檔名後加 YYYYMMDD-HHMMSS。 */
+function stampedCsvName(base) {
+  return exportStampEnabled() ? `${base}-${exportTimestamp()}.csv` : `${base}.csv`;
 }
 
 const EXPORT_COMMENT_KEY = 'helivms.export.comment';
@@ -8987,7 +9036,7 @@ async function exportDbMaintenanceEvents() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'door-events.csv';
+  link.download = stampedCsvName('door-events');
   link.click();
   URL.revokeObjectURL(url);
   const lines = text.split(/\r?\n/).filter((line) => line.length > 0).length;
@@ -9789,7 +9838,7 @@ async function exportAccessVisitorsCsv() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'access-visitors.csv';
+  link.download = stampedCsvName('access-visitors');
   link.click();
   URL.revokeObjectURL(url);
   msg.textContent = t('visitor.exported', { size: text.length });

@@ -13,14 +13,14 @@ describe('CSV header comment toggle across exports and export settings block (§
     expect(appSource).toContain('function withCsvComment(text, params = new URLSearchParams())');
     expect(appSource).toMatch(/if \(!exportCommentEnabled\(\)\) \{\s*return text;\s*\}/);
     expect(appSource).toContain('return comment ? `${comment}\\r\\n${text}` : text;');
-    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = 'audit\.csv';/);
-    expect(appSource).toMatch(/new Blob\(\[withCsvComment\(text\)\], \{ type: 'text\/csv;charset=utf-8' \}\);[\s\S]{0,400}link\.download = 'access-anomalies\.csv';/);
+    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = stampedCsvName\('audit'\);/);
+    expect(appSource).toMatch(/new Blob\(\[withCsvComment\(text\)\], \{ type: 'text\/csv;charset=utf-8' \}\);[\s\S]{0,400}link\.download = stampedCsvName\('access-anomalies'\);/);
     expect(appSource).toContain("new Blob([`\\uFEFF${withCsvComment(lines.join('\\r\\n'))}`], { type: 'text/csv;charset=utf-8' })");
-    expect(appSource).toMatch(/new Blob\(\[withCsvComment\(text\)\], \{ type: 'text\/csv;charset=utf-8' \}\);[\s\S]{0,400}link\.download = 'access-visitors\.csv';/);
-    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = 'access-report\.csv';/);
-    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = 'access-inquiry\.csv';/);
-    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = `access-attendance-\$\{params\.get\('part'\)\}\.csv`;/);
-    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = 'door-events\.csv';/);
+    expect(appSource).toMatch(/new Blob\(\[withCsvComment\(text\)\], \{ type: 'text\/csv;charset=utf-8' \}\);[\s\S]{0,400}link\.download = stampedCsvName\('access-visitors'\);/);
+    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = stampedCsvName\('access-report'\);/);
+    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = stampedCsvName\('access-inquiry'\);/);
+    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = stampedCsvName\(`access-attendance-\$\{params\.get\('part'\)\}`\);/);
+    expect(appSource).toMatch(/withCsvComment\(text\)\}`\], \{ type: 'text\/csv;charset=utf-8' \}\);\s*const url = URL\.createObjectURL\(blob\);\s*const link = document\.createElement\('a'\);\s*link\.href = url;\s*link\.download = stampedCsvName\('door-events'\);/);
     expect(appSource).toContain("new Blob([withCsvComment(text)], { type: 'text/csv;charset=utf-8' })");
     expect(appSource).toContain("withCsvComment(file.content)");
   });
@@ -35,7 +35,7 @@ describe('CSV header comment toggle across exports and export settings block (§
     expect(appSource).toContain('const state = $(\'settings-export-comment-state\');');
     expect(appSource).toContain("? t('settings.exportCommentOn')");
     expect(appSource).toContain(": t('settings.exportCommentOff');");
-    expect(appSource.split('renderExportCommentState();').length - 1).toBe(2);
+    expect(appSource.split('renderExportCommentState();').length - 1).toBe(3);
   });
 
   it('keeps the settings checkbox in sync with the other toggles and ships both locales', () => {

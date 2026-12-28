@@ -43,7 +43,7 @@ describe('audit log view (§200)', () => {
     expect(appSource).toContain('<td>${esc(a.actor)}</td>');
     expect(appSource).toContain('<td>${esc(a.detail || \'—\')}</td>');
     expect(appSource).toContain('function auditTarget(a)');
-    expect(appSource).toContain("link.download = 'audit.csv'");
+    expect(appSource).toContain("link.download = stampedCsvName('audit');");
   });
 
   it('ships both locales for the audit keys', () => {
