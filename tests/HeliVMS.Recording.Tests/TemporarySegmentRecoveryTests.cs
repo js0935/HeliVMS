@@ -317,6 +317,69 @@ public sealed class TemporarySegmentRecoveryTests : IDisposable
         Assert.Equal(SegmentStatus.Final, _segments.Get(id)!.Status);
     }
 
+    [Fact]
+    public void corrupt列沒有檔案且已超過門檻時本輪跳過()
+    {
+        var (id, _, _) = SeedTemporary(Mp4Bytes(), Now.AddMinutes(-5), Now.AddMinutes(-10), writeTmp: false);
+        _segments.MarkCorrupt(id, "收尾失敗");
+
+        var report = NewRecovery().Run();
+
+        Assert.Equal(0, report.Recovered);
+        Assert.Equal(0, report.Discarded);
+        Assert.Equal(1, report.Skipped);
+        Assert.Equal(SegmentStatus.Corrupt, _segments.Get(id)!.Status);
+    }
+
+    [Fact]
+    public void 丟棄非MP4暫存檔時刪不掉仍計入丟棄且檔案留著()
+    {
+        var (id, _, tmpPath) = SeedTemporary(new byte[16], Now.AddMinutes(-5), Now.AddMinutes(-10));
+        using (new FileStream(tmpPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var report = NewRecovery().Run();
+
+            Assert.Equal(1, report.Discarded);
+            Assert.Equal(0, report.Recovered);
+            Assert.Equal(0, report.Skipped);
+            Assert.True(File.Exists(tmpPath), "刪不掉的暫存檔先留給保留清理");
+            Assert.Equal(SegmentStatus.Corrupt, _segments.Get(id)!.Status);
+        }
+    }
+
+    [Fact]
+    public void 丟棄非MP4暫存檔時唯讀屬性刪不掉仍計入丟棄()
+    {
+        var (id, _, tmpPath) = SeedTemporary(new byte[16], Now.AddMinutes(-5), Now.AddMinutes(-10));
+        File.SetAttributes(tmpPath, FileAttributes.ReadOnly);
+        try
+        {
+            var report = NewRecovery().Run();
+
+            Assert.Equal(1, report.Discarded);
+            Assert.True(File.Exists(tmpPath));
+            Assert.Equal(SegmentStatus.Corrupt, _segments.Get(id)!.Status);
+        }
+        finally
+        {
+            File.SetAttributes(tmpPath, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public void 檔案時間早於起點時結束時間退回起點且長度為零()
+    {
+        var (id, _, _) = SeedTemporary(Mp4Bytes(), Now.AddMinutes(-60), Now.AddMinutes(-10));
+
+        var report = NewRecovery().Run();
+
+        Assert.Equal(1, report.Recovered);
+        var row = _segments.Get(id)!;
+        Assert.Equal(Now.AddMinutes(-10), row.StartUtc);
+        Assert.Equal(row.StartUtc, row.EndUtc);
+        Assert.Equal(0, row.DurationSec);
+    }
+
     private TemporarySegmentRecovery NewRecovery(Func<string, bool>? isVolumeReady = null)
         => new(_segments, () => Now, isVolumeReady);
 
