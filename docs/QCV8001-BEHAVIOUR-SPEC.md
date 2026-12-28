@@ -10101,3 +10101,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. Web `savePatrol` 的 `backup-source` 欄位 id 改錯（表單讀值欄位名不一致）。
 2. 桌面 `OnApplyShareClicked` 的 `ShareHost.PortKey` 寫入值改成 `"0"`。
 3. `scripts/test-each.py` 的 `HeliVMS.App (Release build check)` 標記改掉（建置檢查契約失效）。
+
+
+## 300. 設定中心自由欄位格式提示與前端驗證契約（2026-12-29）
+
+### 300.1 為什麼要做
+- 設定中心仍有多個主機／路徑／URL 自由欄位只有「非空」檢查，輸入相對路徑或非 http(s) 位址要到後端才失敗，且欄位沒有格式提示。
+- 另需確認 Web 表單送出失敗時不會清空操作員已輸入的內容，且會顯示錯誤。
+
+### 300.2 變更
+- `app.js` 新增 `isHttpUrl(value)`（僅接受 `http:`／`https:`）與 `isAbsolutePath(value)`（接受磁碟機代號、UNC 或 `/` 開頭）。
+- 前端送出前驗證：
+  - 中央節點 `central-url`：非 http(s) 顯示 `central.invalidUrl`。
+  - 分享 `share-path`、備份 `backup-source`／`backup-target`、證據包 `evidence-files`／`evidence-verify-path`、舊資料庫 `dbmaint-legacy-path`：非絕對路徑顯示對應 `invalidPath`。
+- `index.html` 對上述欄位加上 `placeholder` 與 `title` 格式提示，並以 `data-i18n-attr` 綁定雙語提示鍵。
+- `i18n.js` 新增 10 組中英文字串（`maintenance.pathHint/invalidPath`、`shares.pathHint/invalidPath`、`evidence.pathHint/invalidPath`、`dbMaint.pathHint/invalidPath`、`central.baseUrlHint/invalidUrl`）。
+- 新增 `src/HeliVMS.Web/app.settingsvalidation.test.js` 3 條：格式提示與雙語鍵、URL／絕對路徑前端驗證、送出失敗保留輸入並顯示錯誤。
+
+### 300.3 測試
+- vitest：70 檔 639 → **71 檔 642**（+1 檔 +3），全綠。
+- .NET 總數維持 **7,478**（乾淨 clone 7,473；App 1,292 不變）。
+- 合併覆蓋率維持 **95.2% 行／86.3% 分支**（本輪僅 Web UI／JS 與契約測試）。
+
+### 300.4 突變驗證（3 處，皆紅→還原→綠）
+1. `saveCentralNode` 的 `if (!isHttpUrl(baseUrl))` 反向成 `if (isHttpUrl(baseUrl))`。
+2. `createShare` 把 `$('share-path').value = '';` 移到失敗判斷之前。
+3. `index.html` 的 `maintenance.pathHint` 綁定改錯成 `maintenance.pathHintX`。
