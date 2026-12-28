@@ -9183,3 +9183,67 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
   3. API `PUT /schedule` 的 `days` 範圍檢查改壞 → Api `儲存設定後回讀且不合法值回400` 紅
 - 建置：`HeliVMS.Storage`、`HeliVMS.Alarms`、`HeliVMS.WebApi`、`HeliVMS.App` 皆 0 警告 0 錯誤。
 - 硬體／現場仍跳過：本節皆為本機排程器、事件／通知路徑與 UI。
+
+
+## 279. §272–§278 後全量回歸、覆蓋率重測與新事件標籤（2026-12-28）
+
+### 279.1 做了什麼
+
+- **全量回歸**：`test-each.py` 同輪加 `--collect:"XPlat Code Coverage"`（各專案關平行）→ `total=11 failed=0`；`npx vitest run` 59 檔 614 全過。
+- **計數校正**：§276 起逐節累計少 3（§276 的 App 1,255→1,258 是 +3，當時只當 +0）：實為 §276 7,280、§277 7,292、§278 7,306；以本節實測為準。
+- **11 專案合併覆蓋率重測**（§258 後首次，涵蓋 §259–§278 新增檔案）：**94.3% 行（58,730/62,305）／85.0% 分支（19,309/22,710）**；§258 為 94.1%（55,604/59,092）／84.7%（18,309/21,611）。
+- **新事件標籤**：Web `i18n.js` 補 `eventType.access_clock_drift`／`eventType.access_config_backup_failed`／`eventType.access_floor_denied`／`eventType.access_anomaly_detected`（雙語）；`eventTypeLabel` 走 `eventType.<code>` 查表、查不到回原代碼；事件頁「門禁警報」篩選以 `access_` 前綴命中，新事件皆落在其中（桌面 `EventTypeText.KnownTypes` 已於 §270／§276／§278 補齊）。
+
+### 279.2 實測數字
+
+**測試（11 個 .NET 測試專案 ＋ vitest，0 紅）**
+
+| 測試專案 | 測試數 |
+|---|---|
+| HeliVMS.Alarms.Tests | 624 |
+| HeliVMS.Api.Tests | 555 |
+| HeliVMS.App.Tests | 1,264 |
+| HeliVMS.Devices.Tests | 487 |
+| HeliVMS.Licensing.Tests | 82 |
+| HeliVMS.Media.Tests | 208 |
+| HeliVMS.Qctek.Tests | 513 |
+| HeliVMS.Recording.Tests | 606 |
+| HeliVMS.Rtc.Tests | 173 |
+| HeliVMS.Shared.Tests | 794 |
+| HeliVMS.Storage.Tests | 2,000 |
+| **.NET 合計** | **7,306** |
+| vitest | 59 檔 614 條 |
+
+**合併覆蓋率（依原始碼專案，11 專案測試聯集）**
+
+| 原始碼專案 | 行覆蓋 | 分支覆蓋 |
+|---|---|---|
+| HeliVMS.Alarms | 5,068/5,602（90.5%） | 2,331/2,772（84.1%） |
+| HeliVMS.Core | 98/108（90.7%） | 13/18（72.2%） |
+| HeliVMS.Devices | 2,979/3,322（89.7%） | 1,594/1,900（83.9%） |
+| HeliVMS.Licensing | 389/412（94.4%） | 172/192（89.6%） |
+| HeliVMS.Media | 966/1,077（89.7%） | 392/466（84.1%） |
+| HeliVMS.Qctek | 3,224/3,589（89.8%） | 1,899/2,241（84.7%） |
+| HeliVMS.Recording | 3,676/4,279（85.9%） | 1,652/1,996（82.8%） |
+| HeliVMS.Rtc | 962/1,058（90.9%） | 405/486（83.3%） |
+| HeliVMS.Shared | 3,201/3,447（92.9%） | 2,290/2,612（87.7%） |
+| HeliVMS.Storage | 31,187/32,004（97.4%） | 6,750/7,789（86.7%） |
+| HeliVMS.WebApi | 6,966/7,392（94.2%） | 1,811/2,238（80.9%） |
+| （其他） | 14/15（93.3%） | 0/0 |
+| **合計** | **58,730/62,305（94.3%）** | **19,309/22,710（85.0%）** |
+
+- 對照 §258：行 94.1%（55,604/59,092）→ **94.3%**（+3,126 行已覆蓋／+3,213 行）；分支 84.7%（18,309/21,611）→ **85.0%**（+1,000／+1,099）。
+- 新檔覆蓋率（§266–§278）：`AccessAnomaly.cs` 97.1%、`AccessCardFloor.cs` 98.7%、`AccessElevatorRelay.cs` 98.6%、`AccessConfigBackup.cs` 95.5%、`AccessConfigDiff.cs` 96.0%、`AccessReport.cs` 97.7%、`AccessConfigAutoBackup.cs` 96.8%、`AccessConfigSnapshots.cs` 90.7%、`AccessConfigAutoBackupMonitor.cs` 82.8%、`AccessAnomalyMonitor.cs` 78.3%、`PongeeAccessHost.cs` 81.6%。
+- 註：合併方式與 §254–§258 相同（以 Cobertura 每 class 的檔名＋行號聯集，行取最大 hits、分支取最大分母與最大已覆蓋）；WPF 的 `HeliVMS.App` 不在合併範圍（與歷次一致）。兩支監看器（`AccessConfigAutoBackupMonitor`／`AccessAnomalyMonitor`）分支覆蓋偏低（53%／58%），是後續可補的點。
+
+### 279.3 補的測試（vitest +1 檔 +2 條）
+
+| 檔案 | 測試 | 保證 |
+|---|---|---|
+| `src/HeliVMS.Web/app.eventlabels.test.js`（新 1 檔 2 條） | 四個新事件類型的 `eventType.<code>` 雙語鍵都在、`eventTypeLabel` 走查表並在查不到時回原代碼 | Web 事件頁標籤 |
+
+### 279.4 驗證與備註
+
+- `test-each.py`（含覆蓋率收集）`total=11 failed=0`；11 專案測試數如上表，合計 **7,306**；vitest **59 檔 614** 全過。
+- 本次無 .NET 程式變更（僅 Web `i18n.js` 補 4 個雙語鍵與 1 支 vitest 測試檔）。
+- 硬體／現場仍跳過。
