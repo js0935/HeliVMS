@@ -24,11 +24,11 @@ public class SmartwallLayoutTests : IDisposable
     }
 
     [Fact]
-    public void SchemaVersion_IsV87()
+    public void SchemaVersion_IsV88()
     {
         var version = _store.Query<int>(
             "PRAGMA user_version;", r => r.Read() ? r.GetInt32(0) : -1);
-        Assert.Equal(87, version);
+        Assert.Equal(88, version);
     }
 
     [Fact]
