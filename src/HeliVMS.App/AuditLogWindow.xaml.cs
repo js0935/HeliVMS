@@ -20,6 +20,7 @@ public partial class AuditLogWindow : Window
 {
     private readonly string _dataRoot;
     private readonly AuditLogRepository _audit;
+    private readonly SettingsRepository _settings;
     private IReadOnlyList<AuditLogEntry> _rows = [];
 
     /// <summary>類別選單：第一項「全部」對應 null，其餘為 <see cref="AuditCategories"/> 的常數值。</summary>
@@ -46,6 +47,7 @@ public partial class AuditLogWindow : Window
     {
         _dataRoot = dataRoot;
         _audit = new AuditLogRepository(store);
+        _settings = new SettingsRepository(store);
         InitializeComponent();
         ApplyI18n();
 
@@ -140,8 +142,9 @@ public partial class AuditLogWindow : Window
 
             var dir = Path.Combine(_dataRoot, "audit");
             Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, $"audit-{DateTime.UtcNow:yyyyMMddHHmmss}.csv");
-            File.WriteAllText(path, AuditLogCsv.Render(rows), new UTF8Encoding(true)); // UTF-8 BOM（Excel 相容）
+            var path = Path.Combine(dir, ExportPreferences.StampedName(_settings, "audit", DateTime.UtcNow));
+            var csv = ExportPreferences.WithCommentHeader(_settings, AuditLogCsv.Render(rows));
+            File.WriteAllText(path, csv, new UTF8Encoding(true)); // UTF-8 BOM（Excel 相容）
 
             AuditStatusText.Text = string.Format(
                 CultureInfo.InvariantCulture, Localizer.T("Audit.Exported"), rows.Count, path);

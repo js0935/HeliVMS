@@ -4587,7 +4587,11 @@ public partial class MainWindow : Window, IWallDisplayOptions
             Offset = 0,
         };
         var list = eventLog.List(q);
-        EventCenterWindow.WriteCsv(path, list, source.List());
+        EventCenterWindow.WriteCsv(
+            path,
+            list,
+            source.List(),
+            ExportPreferences.CommentHeaderEnabled(new SettingsRepository(_store!)));
     }
 
     /// <summary>依現況語言重設主視窗所有文字（M57 設定中心即時切換用）。</summary>

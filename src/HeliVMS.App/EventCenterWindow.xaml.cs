@@ -22,6 +22,7 @@ public partial class EventCenterWindow : Window
     private readonly ChannelRepository _channels;
     private readonly AlarmEventRepository _events;
     private readonly EventLogRepository _eventLog;
+    private readonly SettingsRepository _settings;
     private Size _snapSource;
     private IReadOnlyList<Detection> _snapDetections = [];
     private long? _preselect;
@@ -70,6 +71,7 @@ public partial class EventCenterWindow : Window
         _channels = new ChannelRepository(store);
         _events = new AlarmEventRepository(store);
         _eventLog = new EventLogRepository(store);
+        _settings = new SettingsRepository(store);
         _preselect = preselectChannelId;
         _feed = alerts is null ? null : new AlertFeed(alerts, Dispatcher, OnAlertsChanged);
         _playbackFinalizer = playbackFinalizer;
@@ -436,7 +438,9 @@ public partial class EventCenterWindow : Window
         {
             Title = Localizer.T("EventCenter.ExportDialogTitle"),
             Filter = Localizer.T("EventCenter.ExportDialogFilter"),
-            FileName = $"events-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
+            FileName = ExportPreferences.FilenameTimestampEnabled(_settings)
+                ? $"events-{DateTime.Now:yyyyMMdd-HHmmss}.csv"
+                : "events.csv",
         };
         if (dlg.ShowDialog() != true)
         {
@@ -445,7 +449,8 @@ public partial class EventCenterWindow : Window
 
         var q = BuildQuery();
         var list = await Task.Run(() => _eventLog.List(q));
-        await Task.Run(() => WriteCsv(dlg.FileName, list, _channels.List()));
+        var commentHeader = ExportPreferences.CommentHeaderEnabled(_settings);
+        await Task.Run(() => WriteCsv(dlg.FileName, list, _channels.List(), commentHeader));
         CountText.Text = string.Format(
             CultureInfo.InvariantCulture, Localizer.T("EventCenter.Exported"), list.Count, dlg.FileName);
     }
@@ -631,7 +636,8 @@ public partial class EventCenterWindow : Window
     public static void WriteCsv(
         string path,
         IReadOnlyList<EventLogEntry> list,
-        IReadOnlyList<ChannelInfo> channels)
+        IReadOnlyList<ChannelInfo> channels,
+        bool commentHeader = false)
     {
         var byId = channels.ToDictionary(x => x.Id);
         static string Csv(string? value)
@@ -643,6 +649,11 @@ public partial class EventCenterWindow : Window
         }
 
         var sb = new System.Text.StringBuilder();
+        if (commentHeader)
+        {
+            sb.AppendLine(ExportPreferences.CommentLine(DateTime.Now));
+        }
+
         sb.AppendLine(Localizer.T("EventCenter.CsvHeader"));
         foreach (var ev in list)
         {

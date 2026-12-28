@@ -2087,6 +2087,7 @@ async function loadSettings() {
     $('set-access-timesync-enabled').checked = !!card.accessTimeSyncEnabled;
     $('set-access-timesync-interval').value = String(card.accessTimeSyncIntervalHours);
     $('set-access-timesync-max-offset').value = String(card.accessTimeSyncMaxOffsetSeconds);
+    applyExportPreferences(!!card.exportCommentHeader, !!card.exportFilenameTimestamp);
     if (msg) msg.textContent = '';
   } catch (err) {
     if (msg) msg.textContent = t('setting.loadFailed');
@@ -3918,6 +3919,8 @@ async function saveSettings(event) {
     accessTimeSyncEnabled: $('set-access-timesync-enabled').checked,
     accessTimeSyncIntervalHours: Number($('set-access-timesync-interval').value),
     accessTimeSyncMaxOffsetSeconds: Number($('set-access-timesync-max-offset').value),
+    exportCommentHeader: $('settings-export-comment').checked,
+    exportFilenameTimestamp: $('settings-export-stamp').checked,
   };
   try {
     const response = await apiRaw('/api/config', {
@@ -7871,6 +7874,7 @@ function setExportStamp(enabled) {
     box.checked = Boolean(enabled);
   }
   renderExportStampState();
+  fire(persistExportPreferences());
 }
 
 /** 設定中心「匯出設定」時間戳狀態（§314）：顯示目前是否在檔名加時間戳。 */
@@ -7938,6 +7942,42 @@ function setExportComment(enabled) {
     }
   }
   renderExportCommentState();
+  fire(persistExportPreferences());
+}
+
+/** 套用後端回傳的匯出偏好（§316）：寫回 localStorage 並同步核取方塊與狀態文字，不反向打 API。 */
+function applyExportPreferences(commentEnabled, stampEnabled) {
+  try {
+    window.localStorage.setItem(EXPORT_COMMENT_KEY, commentEnabled ? '1' : '0');
+    window.localStorage.setItem(EXPORT_STAMP_KEY, stampEnabled ? '1' : '0');
+  } catch {
+    /* 儲存不可用時忽略：本次仍生效 */
+  }
+  for (const id of ['access-events-comment', 'events-comment', 'settings-export-comment']) {
+    const box = $(id);
+    if (box) {
+      box.checked = Boolean(commentEnabled);
+    }
+  }
+  const stampBox = $('settings-export-stamp');
+  if (stampBox) {
+    stampBox.checked = Boolean(stampEnabled);
+  }
+  renderExportCommentState();
+  renderExportStampState();
+}
+
+/** 把兩個匯出偏好寫回後端 /api/config（§316）：Web 與桌面共用 app_settings 的 export.* 設定鍵。 */
+async function persistExportPreferences() {
+  const resp = await apiRaw('/api/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      exportCommentHeader: exportCommentEnabled(),
+      exportFilenameTimestamp: exportStampEnabled(),
+    }),
+  }).catch(() => null);
+  return Boolean(resp && resp.ok);
 }
 
 /** 設定中心「匯出設定」目前狀態（§313）：顯示首行註解開關是否開啟。 */

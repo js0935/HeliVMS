@@ -775,6 +775,8 @@ export function configCard(raw) {
     accessTimeSyncIntervalHours: Number(r.accessTimeSyncIntervalHours ?? r.AccessTimeSyncIntervalHours ?? 24),
     accessTimeSyncMaxOffsetSeconds: Number(r.accessTimeSyncMaxOffsetSeconds ?? r.AccessTimeSyncMaxOffsetSeconds ?? 300),
     accessCommandDispatch: Boolean(r.accessCommandDispatch ?? r.AccessCommandDispatch ?? false),
+    exportCommentHeader: Boolean(r.exportCommentHeader ?? r.ExportCommentHeader ?? true),
+    exportFilenameTimestamp: Boolean(r.exportFilenameTimestamp ?? r.ExportFilenameTimestamp ?? true),
   };
 }
 

@@ -234,15 +234,17 @@ public partial class ReportsWindow : Window
     private string WriteReportCsv()
     {
         var (from, to) = Range();
-        var csv = ReportCsv.Build(
+        var csv = ExportPreferences.WithCommentHeader(_settings, ReportCsv.Build(
             _reports.ListRecordingSummary(from, to),
             _reports.GetDisconnectCount(from, to),
             _reports.ListCapacityTrend(from, to),
-            _reports.ListAiEventSummary(from, to));
+            _reports.ListAiEventSummary(from, to)));
 
         var dir = Path.Combine(_dataRoot, "reports");
         Directory.CreateDirectory(dir);
-        var name = $"report-{_periodKey}-{DateTime.UtcNow:yyyyMMddHHmmss}.csv";
+        var name = ExportPreferences.FilenameTimestampEnabled(_settings)
+            ? $"report-{_periodKey}-{DateTime.UtcNow:yyyyMMddHHmmss}.csv"
+            : $"report-{_periodKey}.csv";
         var path = Path.Combine(dir, name);
         File.WriteAllText(path, csv, new UTF8Encoding(true)); // UTF-8 BOM（Excel 相容）
         return path;

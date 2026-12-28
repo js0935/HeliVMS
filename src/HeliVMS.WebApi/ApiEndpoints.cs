@@ -1087,8 +1087,8 @@ public static class ApiEndpoints
     public sealed record AccountUpsertRequest(string Username, string Password, string Role, string? DisplayName);
     public sealed record AccountPatchRequest(string? Role, bool? Enabled, string? DisplayName);
     public sealed record AccountListItem(int Id, string Username, string Role, string? DisplayName, bool Enabled, bool Locked);
-    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7, bool AccessDeniedNotify = false, bool AccessTimeSyncEnabled = false, int AccessTimeSyncIntervalHours = 24, int AccessTimeSyncMaxOffsetSeconds = 300, bool AccessCommandDispatch = false);
-    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null, int? AccessHeartbeatMissed = null, int? AccessCardExpiryDays = null, bool? AccessDeniedNotify = null, bool? AccessTimeSyncEnabled = null, int? AccessTimeSyncIntervalHours = null, int? AccessTimeSyncMaxOffsetSeconds = null, bool? AccessCommandDispatch = null);
+    public sealed record ConfigResponse(bool AuthEnabled, int LockoutThreshold, int LockoutMinutes, int RecordingRetentionDays, double RecordingWatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365, int AccessHeartbeatMissed = 3, int AccessCardExpiryDays = 7, bool AccessDeniedNotify = false, bool AccessTimeSyncEnabled = false, int AccessTimeSyncIntervalHours = 24, int AccessTimeSyncMaxOffsetSeconds = 300, bool AccessCommandDispatch = false, bool ExportCommentHeader = true, bool ExportFilenameTimestamp = true);
+    public sealed record ConfigRequest(bool? AuthEnabled, int? LockoutThreshold, int? LockoutMinutes, int? RecordingRetentionDays, double? RecordingWatermarkGb, int? AlarmRetentionDays, int? AuditRetentionDays = null, int? AccessRetentionDays = null, int? AccessHeartbeatMissed = null, int? AccessCardExpiryDays = null, bool? AccessDeniedNotify = null, bool? AccessTimeSyncEnabled = null, int? AccessTimeSyncIntervalHours = null, int? AccessTimeSyncMaxOffsetSeconds = null, bool? AccessCommandDispatch = null, bool? ExportCommentHeader = null, bool? ExportFilenameTimestamp = null);
     public sealed record UsageResponse(long Bytes, double Gb, int RetentionDays, double WatermarkGb, int AlarmRetentionDays, int AuditRetentionDays = 365, int AccessRetentionDays = 365);
 
 /// <summary>剩餘可錄時間的 API 回應（欄位口徑見 <see cref="RecordingCapacity"/>）。</summary>
@@ -1667,7 +1667,9 @@ public sealed record RecordingCapacityDrive(
                 AccessTimeSyncPolicy.ReadSettings(settings).Enabled,
                 AccessTimeSyncPolicy.ReadSettings(settings).IntervalHours,
                 AccessTimeSyncPolicy.ReadSettings(settings).MaxOffsetSeconds,
-                HeliVMS.Alarms.AccessCommandDispatchPolicy.IsEnabled(settings))));
+                HeliVMS.Alarms.AccessCommandDispatchPolicy.IsEnabled(settings),
+                ExportPreferences.CommentHeaderEnabled(settings),
+                ExportPreferences.FilenameTimestampEnabled(settings))));
 
         api.MapPut("/config", static (ConfigRequest body, SettingsRepository settings) =>
         {
@@ -1801,6 +1803,8 @@ public sealed record RecordingCapacityDrive(
                 settings.Set(HeliVMS.Alarms.AccessCommandDispatchPolicy.SettingKey, commandDispatch ? "1" : "0");
             }
 
+            ExportPreferences.Save(settings, body.ExportCommentHeader, body.ExportFilenameTimestamp);
+
             return Results.Ok(new ConfigResponse(
                 settings.GetOrDefault("auth.enabled", "0") == "1",
                 (int)settings.GetDoubleOrDefault("auth.lockout.threshold", 5),
@@ -1816,7 +1820,9 @@ public sealed record RecordingCapacityDrive(
                 AccessTimeSyncPolicy.ReadSettings(settings).Enabled,
                 AccessTimeSyncPolicy.ReadSettings(settings).IntervalHours,
                 AccessTimeSyncPolicy.ReadSettings(settings).MaxOffsetSeconds,
-                HeliVMS.Alarms.AccessCommandDispatchPolicy.IsEnabled(settings)));
+                HeliVMS.Alarms.AccessCommandDispatchPolicy.IsEnabled(settings),
+                ExportPreferences.CommentHeaderEnabled(settings),
+                ExportPreferences.FilenameTimestampEnabled(settings)));
         });
 
         api.MapGet("/config/usage", static (RetentionService retention) =>

@@ -35,11 +35,11 @@ describe('CSV header comment toggle across exports and export settings block (§
     expect(appSource).toContain('const state = $(\'settings-export-comment-state\');');
     expect(appSource).toContain("? t('settings.exportCommentOn')");
     expect(appSource).toContain(": t('settings.exportCommentOff');");
-    expect(appSource.split('renderExportCommentState();').length - 1).toBe(3);
+    expect(appSource.split('renderExportCommentState();').length - 1).toBe(4);
   });
 
   it('keeps the settings checkbox in sync with the other toggles and ships both locales', () => {
-    expect(appSource.split("for (const id of ['access-events-comment', 'events-comment', 'settings-export-comment'])").length - 1).toBe(2);
+    expect(appSource.split("for (const id of ['access-events-comment', 'events-comment', 'settings-export-comment'])").length - 1).toBe(3);
     for (const key of [
       'settings.exportTitle',
       'settings.exportCommentLabel',
