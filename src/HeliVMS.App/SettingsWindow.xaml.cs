@@ -761,9 +761,32 @@ public partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>設定中心自由欄位格式提示（§301）：主機／URL／路徑與 Web 設定中心同步。</summary>
+    private void ApplyFormatHints()
+    {
+        RemotePlaybackBaseUrlBox.ToolTip = Localizer.T("Settings.FormatUrlHint");
+        ShareBaseUrlBox.ToolTip = Localizer.T("Settings.FormatUrlHint");
+        NotifyWebhookUrlBox.ToolTip = Localizer.T("Settings.FormatUrlHint");
+        NotifyPushEndpointBox.ToolTip = Localizer.T("Settings.FormatUrlHint");
+        NotifyTeamPlusApiUrlBox.ToolTip = Localizer.T("Settings.FormatUrlHint");
+        NotifySmtpHostBox.ToolTip = Localizer.T("Settings.FormatHostHint");
+        NotifyMqttHostBox.ToolTip = Localizer.T("Settings.FormatHostHint");
+        NotifySnmpHostBox.ToolTip = Localizer.T("Settings.FormatHostHint");
+        AccessDeviceHostBox.ToolTip = Localizer.T("Settings.FormatHostHint");
+        NtpServerBox.ToolTip = Localizer.T("Settings.FormatHostHint");
+        BackupTargetBox.ToolTip = Localizer.T("Settings.FormatPathHint");
+        OffsiteSourceBox.ToolTip = Localizer.T("Settings.FormatPathHint");
+        OffsiteDestBox.ToolTip = Localizer.T("Settings.FormatPathHint");
+        DbMaintLegacyPathBox.ToolTip = Localizer.T("Settings.FormatPathHint");
+        WallWallpaperBox.ToolTip = Localizer.T("Settings.FormatPathHint");
+        IoRuleSoundBox.ToolTip = Localizer.T("Settings.FormatPathHint");
+        AccessEmployeePhotoBox.ToolTip = Localizer.T("Settings.FormatPathHint");
+    }
+
     private void ApplyI18n()
     {
         Title = Localizer.T("Settings.Title");
+        ApplyFormatHints();
 
         // 導航
         NavHeading.Text = Localizer.T("Settings.NavHeading");
