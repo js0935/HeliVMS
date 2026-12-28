@@ -10264,3 +10264,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `showAccessPage` 的 `history.pushState` 改成 `replaceState`。
 2. `jumpEventToAccess` 的 `params.set('card', card)` 改成 `cardNo`。
 3. `applyAccessEventsDeepLink` 的 `access-events-card` 欄位 id 改錯。
+
+
+## 306. 門禁頁常用篩選深連結與深連結條件列（2026-12-29）
+
+### 306.1 為什麼要做
+- §305 的深連結只支援刷卡記錄頁的 from／to／card／doorId／granted／limit，且事件中心跳轉沒有帶 `source=access`，卡片頁與異常偵測頁的常用篩選也不能用連結重現。
+- 從事件中心「查看刷卡記錄」跳到門禁後，畫面沒有地方顯示「目前是深連結帶進來的條件」，也沒有一鍵清除。
+
+### 306.2 變更
+- `app.js`：
+  - `jumpEventToAccess()` 產生 `#access/events?from=...&to=...&card=...&source=access`。
+  - `accessEventsFormParams()`／`syncAccessEventsHash()`：刷卡記錄表單條件寫回 `#access/events?...`（含 source、from、to、doorId、card、granted、非預設 limit），並更新條件列。
+  - `renderAccessEventsDeepLink(params)`：把目前條件排成「深連結條件：來源：門禁 · 起：… · 迄：… · 卡號：…」顯示在 `#access-events-deeplink`；沒有條件時隱藏。
+  - `clearAccessEventsDeepLink()`：一鍵把欄位回預設、去掉 hash 查詢、重新查詢。
+  - 卡片頁新增 `renderAccessCards()`／`applyAccessCardsDeepLink(params)`／`syncAccessCardsHash()`：卡號或姓名過濾，搜尋字串寫入 `#access/cards?q=...`。
+  - 異常偵測頁新增 `applyAccessAnomalyDeepLink(params)`／`syncAccessAnomalyHash()`：`#access/anomaly?days=N` 帶入天數，送出表單時寫回 hash。
+  - `writeAccessHash(page, params)`：以 `replaceState` 寫回頁面查詢（不新增歷史）；`showAccessPage` 記錄 `currentAccessPageId`，同頁切換時保留既有查詢，導覽點擊時同步該頁條件。
+  - `applyAccessHash()` 依頁面分派 events／cards／anomaly 深連結。
+- `index.html`：卡片頁加 `#access-cards-search`／`#access-cards-search-clear`；刷卡記錄頁加 `#access-events-deeplink`（文字 + 清除按鈕）。
+- `styles.css`：`.access-deeplink`／`.access-deeplink[hidden]`。
+- `i18n.js`：新增 12 個雙語鍵（`access.deepConditions`、`access.deepLinkClear`、`access.deepSource`、`access.deepSourceAccess`、`access.deepFrom`、`access.deepTo`、`access.deepDoor`、`access.deepCard`、`access.deepGranted`、`access.deepLimit`、`access.cardsSearch`、`access.cardsFiltered`）。
+
+### 306.3 測試
+- 新增 `src/HeliVMS.Web/app.accessfilters.test.js` 5 條：事件中心 source=access 帶入深連結、刷卡記錄條件列與一鍵清除、卡片搜尋 `#access/cards?q=`、異常偵測 `#access/anomaly?days=`、只在對應頁面寫回 hash 與雙語鍵。
+- vitest：73 檔 648 → **74 檔 653**（+1 檔 +5），全綠。
+- .NET 維持 **7,484**（乾淨 clone 7,479）。
+- 合併覆蓋率不變：**95.2% 行（60,891/63,934）／86.3% 分支（19,972/23,152）**。
+
+### 306.4 突變驗證（3 處，皆紅→還原→綠）
+1. `jumpEventToAccess` 的 `params.set('source', 'access')` 改成 `'door'`。
+2. `syncAccessCardsHash` 的 `writeAccessHash('cards', params)` 改成 `'card'`。
+3. `renderAccessEventsDeepLink` 的 `box.hidden = false` 改成 `true`。
