@@ -2178,6 +2178,21 @@ function selectCentralNode(id) {
   $('central-form-msg').textContent = '';
 }
 
+/** 設定中心自由欄位格式檢查（§300）：URL 僅接受 http/https，路徑需為絕對路徑。 */
+function isHttpUrl(value) {
+  try {
+    const url = new URL(String(value ?? '').trim());
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isAbsolutePath(value) {
+  const text = String(value ?? '').trim();
+  return /^[A-Za-z]:[\\/]/.test(text) || text.startsWith('\\\\') || text.startsWith('/');
+}
+
 /** 新增或更新中央節點（§215）：名稱與位址必填；金鑰編輯時留空＝不變（PUT 不帶 apiKey）。 */
 async function saveCentralNode(event) {
   event.preventDefault();
@@ -2186,6 +2201,10 @@ async function saveCentralNode(event) {
   const baseUrl = $('central-url').value.trim();
   if (!name || !baseUrl) {
     msg.textContent = t('central.invalid');
+    return;
+  }
+  if (!isHttpUrl(baseUrl)) {
+    msg.textContent = t('central.invalidUrl');
     return;
   }
   const key = $('central-key').value;
@@ -2824,6 +2843,10 @@ async function packageEvidence(event) {
     msg.textContent = t('evidence.invalid');
     return;
   }
+  if (files.some((file) => !isAbsolutePath(file))) {
+    msg.textContent = t('evidence.invalidPath');
+    return;
+  }
   const password = $('evidence-password').value;
   const resp = await apiRaw('/api/evidence/package', {
     method: 'POST',
@@ -2857,6 +2880,10 @@ async function verifyEvidence(event) {
   const bundlePath = $('evidence-verify-path').value.trim();
   if (!bundlePath) {
     msg.textContent = t('evidence.invalid');
+    return;
+  }
+  if (!isAbsolutePath(bundlePath)) {
+    msg.textContent = t('evidence.invalidPath');
     return;
   }
   const password = $('evidence-verify-password').value;
@@ -3148,6 +3175,10 @@ async function createShare(event) {
     msg.textContent = t('shares.needPath');
     return;
   }
+  if (!isAbsolutePath(resourcePath)) {
+    msg.textContent = t('shares.invalidPath');
+    return;
+  }
   const expiresValue = $('share-expires').value;
   const maxUsesRaw = Number($('share-max-uses').value || '0');
   const body = {
@@ -3332,6 +3363,10 @@ async function runBackup(event) {
   const targetRoot = $('backup-target').value.trim();
   if (!sourceRoot || !targetRoot) {
     msg.textContent = t('maintenance.backupNeedRoots');
+    return;
+  }
+  if (!isAbsolutePath(sourceRoot) || !isAbsolutePath(targetRoot)) {
+    msg.textContent = t('maintenance.invalidPath');
     return;
   }
   msg.textContent = t('maintenance.working');
@@ -8260,6 +8295,10 @@ async function submitDbMaintenanceLegacy(event) {
   event.preventDefault();
   const msg = $('dbmaint-legacy-msg');
   const path = $('dbmaint-legacy-path').value.trim();
+  if (!path || !isAbsolutePath(path)) {
+    msg.textContent = t('dbMaint.invalidPath');
+    return;
+  }
   const dryRun = $('dbmaint-legacy-dryrun').checked;
   const resp = await apiRaw('/api/maintenance/database/import/legacy', {
     method: 'POST',

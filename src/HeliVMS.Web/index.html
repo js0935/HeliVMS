@@ -1967,10 +1967,10 @@
           <h4 data-i18n="maintenance.backupTitle">異地備份</h4>
           <form id="backup-form" class="row-form">
             <label class="field"><span data-i18n="maintenance.sourceRoot">來源目錄</span>
-              <input id="backup-source" aria-label="Source root" data-i18n-attr="aria-label:maintenance.sourceRoot" />
+              <input id="backup-source" placeholder="C:\HeliVmsData\recordings" aria-label="Source root" title="請輸入絕對路徑（例如 C:\... 或 /...）" data-i18n-attr="aria-label:maintenance.sourceRoot,title:maintenance.pathHint" />
             </label>
             <label class="field"><span data-i18n="maintenance.targetRoot">目標目錄</span>
-              <input id="backup-target" aria-label="Target root" data-i18n-attr="aria-label:maintenance.targetRoot" />
+              <input id="backup-target" placeholder="D:\HeliVmsBackup" aria-label="Target root" title="請輸入絕對路徑（例如 C:\... 或 /...）" data-i18n-attr="aria-label:maintenance.targetRoot,title:maintenance.pathHint" />
             </label>
             <button type="submit" data-i18n="maintenance.runBackup">立即備份</button>
             <button type="button" id="backup-runs-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
@@ -2010,7 +2010,7 @@
           <h4 data-i18n="dbMaint.legacyTitle">匯入舊資料庫</h4>
           <form id="dbmaint-legacy-form" class="row-form">
             <label class="field"><span data-i18n="dbMaint.legacyPath">舊資料庫檔案路徑</span>
-              <input id="dbmaint-legacy-path" aria-label="舊資料庫檔案路徑" data-i18n-attr="aria-label:dbMaint.legacyPath" />
+              <input id="dbmaint-legacy-path" placeholder="C:\HeliVmsData\legacy.db" aria-label="舊資料庫檔案路徑" title="請輸入絕對路徑（例如 C:\... 或 /...）" data-i18n-attr="aria-label:dbMaint.legacyPath,title:dbMaint.pathHint" />
             </label>
             <label><input type="checkbox" id="dbmaint-legacy-dryrun" checked /> <span data-i18n="dbMaint.dryRun">乾跑（只預檢不寫入）</span></label>
             <button type="submit" data-i18n="dbMaint.importLegacy">匯入舊資料庫</button>
@@ -2071,7 +2071,7 @@
               </select>
             </label>
             <label class="field"><span data-i18n="shares.path">資源路徑</span>
-              <input id="share-path" aria-label="Resource path" data-i18n-attr="aria-label:shares.path" required />
+              <input id="share-path" placeholder="C:\HeliVmsData\recordings\seg.mp4" aria-label="Resource path" title="請輸入絕對路徑（例如 C:\... 或 /...）" data-i18n-attr="aria-label:shares.path,title:shares.pathHint" required />
             </label>
             <label class="field"><span data-i18n="shares.label">標籤</span>
               <input id="share-label" aria-label="Label" data-i18n-attr="aria-label:shares.label" />
@@ -2159,7 +2159,7 @@
               <input id="evidence-bundle-name" aria-label="Bundle name" data-i18n-attr="aria-label:evidence.bundleName" required />
             </label>
             <label class="field"><span data-i18n="evidence.files">來源檔（每行一個路徑）</span>
-              <textarea id="evidence-files" rows="3" placeholder="/data/recordings/..." aria-label="Source files" data-i18n-attr="aria-label:evidence.files"></textarea>
+              <textarea id="evidence-files" rows="3" placeholder="/data/recordings/..." aria-label="Source files" title="每行一個絕對路徑（例如 C:\... 或 /...）" data-i18n-attr="aria-label:evidence.files,title:evidence.pathHint"></textarea>
             </label>
             <label class="field"><span data-i18n="evidence.password">密碼（選填）</span>
               <input id="evidence-password" type="password" aria-label="Password" data-i18n-attr="aria-label:evidence.password" />
@@ -2171,7 +2171,7 @@
           <h4 data-i18n="evidence.verifyTitle">驗證證據包</h4>
           <form id="evidence-verify-form" class="row-form">
             <label class="field"><span data-i18n="evidence.verifyPath">包檔路徑</span>
-              <input id="evidence-verify-path" aria-label="Bundle path" data-i18n-attr="aria-label:evidence.verifyPath" required />
+              <input id="evidence-verify-path" placeholder="C:\HeliVmsData\evidence\bundle.evp" aria-label="Bundle path" title="請輸入絕對路徑（例如 C:\... 或 /...）" data-i18n-attr="aria-label:evidence.verifyPath,title:evidence.pathHint" required />
             </label>
             <label class="field"><span data-i18n="evidence.password">密碼（選填）</span>
               <input id="evidence-verify-password" type="password" aria-label="Password" data-i18n-attr="aria-label:evidence.password" />
@@ -2446,7 +2446,7 @@
               <input id="central-name" aria-label="Node name" data-i18n-attr="aria-label:central.name" required />
             </label>
             <label class="field"><span data-i18n="central.baseUrl">位址</span>
-              <input id="central-url" aria-label="Base URL" data-i18n-attr="aria-label:central.baseUrl" required />
+              <input id="central-url" placeholder="http://192.168.1.10:8080" aria-label="Base URL" title="請輸入 http:// 或 https:// 開頭的完整網址" data-i18n-attr="aria-label:central.baseUrl,title:central.baseUrlHint" required />
             </label>
             <label class="field"><span data-i18n="central.apiKey">API 金鑰（編輯留空＝不變）</span>
               <input id="central-key" type="password" aria-label="API key" data-i18n-attr="aria-label:central.apiKey" />
