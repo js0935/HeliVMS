@@ -11414,3 +11414,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `index.html` 的 `id="access-monitor-login-auto"` 改為 `id="access-monitor-login-auto-x"` → Web「adds the polling panel controls to the monitor page」紅。
 2. `app.js` 的 `const ACCESS_MONITOR_LOGIN_POLL_MS = 3000;` 改為 `3001` → Web「polls /api/access/login-records with toggleable auto refresh and new-record hint」紅。
 3. `i18n.js` 刪除英文 `'access.monitorLoginNew': '{count} new access record(s)',` → Web「ships zh-TW and en keys for the polling panel labels」紅。
+
+## 346. 全量回歸、合併覆蓋率重測與 Recording 真實 ffmpeg 匯出（schema 維持 v92，2026-12-30）
+
+### 346.1 為什麼要做
+- §342–§345 有 .NET 與 Web 變更（效能基準專案、發布流程、真實濾鏡測試、Web 輪詢面板）；本階段跑 11 專案全量回歸＋合併覆蓋率重測校正 §21.1 數字，並順手補 Recording 真實 ffmpeg 匯出路徑（`ExportService` 過去只有假行程測試）。
+
+### 346.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **src**：無變更（僅新增測試）。
+- **測試** `tests/HeliVMS.Recording.Tests/ExportServiceFfmpegTests.cs`（+2，`SkippableFact`，缺 ffmpeg／libx264／ffprobe 時略過）：
+  - `匯出以真實ffmpeg產生可探測MP4與SHA256及簽章收據`：以 lavfi testsrc＋sine 產生 2 秒含音軌片段，`ExportService.ExportAsync` 匯出；驗輸出檔大小／`DurationSeconds≈2`／SHA-256 等於重算值／`.sha256` 附檔內容／`.receipt.json` 簽章收據／ffprobe 時長 1–5 秒／音軌為 aac。
+  - `匯出套用真實ffmpeg遮蔽濾鏡並產出檔案`：帶 `RedactionRoi` 走 `-filter_complex` 路徑；驗輸出檔大小／SHA-256／簽章收據／ffprobe 時長。
+  - `PlaybackSession` 真實解碼段已有 `PlaybackCapacity16xTests`（SkippableFact、PlaybackClipFixture）覆蓋，不重複。
+- **Docs**：`ARCHITECTURE.md` §21.1、`QCV8001-BEHAVIOUR-SPEC.md`、`README.md`、`REMAINING-WORK.md` 數字與紀錄更新。
+
+### 346.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 621、App 1,329、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,057 → .NET **7,703**（乾淨 clone 7,698）；vitest **91 檔 708**。
+- **96.2% 行（64,187/66,723）／87.8% 分支（20,879/23,793）**（§344 為 96.2%／87.7%，64,178/66,723、20,877/23,793；Storage 33,863/34,696（97.6%）／7,489/8,622（86.9%）、WebApi 8,608/8,901（96.7%）／2,097/2,436（86.1%）、Recording 4,003/4,294（93.2%）／1,776/1,996（89.0%））。
+
+### 346.4 突變驗證（3 處，皆紅→還原→綠）
+1. `ExportService.cs` 的 `psi.ArgumentList.Add("aac");` 改為 `"aacX"` → 兩條真實匯出測試紅。
+2. `ExportService.cs` 的 `psi.ArgumentList.Add("[vout]");` 改為 `"[voutX]"` → 遮蔽濾鏡匯出測試紅。
+3. `ExportService.cs` 的 `request.OutputPath + ".sha256"` 改為 `".sha256X"` → 匯出測試（附檔不存在）紅。
