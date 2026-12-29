@@ -94,6 +94,8 @@ public sealed class AccessConfigBackupRepository
         "access_download_jobs",
         "access_download_job_items",
         "access_login_records",
+        "access_record_formats",
+        "access_record_schedules",
     ];
 
     private static readonly HashSet<string> TableSet = new(Tables, StringComparer.Ordinal);

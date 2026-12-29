@@ -23,7 +23,7 @@ namespace HeliVMS.Storage.Tests;
 /// </summary>
 public class SqliteSchemaMigrationTests : IDisposable
 {
-    private const int CurrentVersion = 91;
+    private const int CurrentVersion = 92;
     private readonly string _dbPath;
 
     public SqliteSchemaMigrationTests()

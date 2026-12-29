@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 91;
+    private const int CurrentSchemaVersion = 92;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1706,6 +1706,28 @@ public sealed class SqliteStore : IDisposable
                 door_no         INTEGER,
                 raw_hex         TEXT    NOT NULL DEFAULT '',
                 imported_at_utc TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            -- 自訂文字檔格式（§335 門禁重設計 P6）：欄位順序、分隔字元與時間格式。
+            CREATE TABLE IF NOT EXISTS access_record_formats (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                name           TEXT    NOT NULL UNIQUE,
+                delimiter      TEXT    NOT NULL DEFAULT ',',
+                field_order    TEXT    NOT NULL DEFAULT 'card,occurred,direction,door,raw',
+                date_format    TEXT    NOT NULL DEFAULT 'yyyy-MM-dd HH:mm:ss',
+                is_default     INTEGER NOT NULL DEFAULT 0,
+                updated_at_utc TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            -- 自動接續接收排程（§335）：定時從控制器讀取並匯入 access_login_records。
+            CREATE TABLE IF NOT EXISTS access_record_schedules (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id        INTEGER REFERENCES access_devices(id) ON DELETE CASCADE,
+                format_id        INTEGER REFERENCES access_record_formats(id) ON DELETE SET NULL,
+                interval_minutes INTEGER NOT NULL DEFAULT 60 CHECK (interval_minutes BETWEEN 1 AND 1440),
+                enabled          INTEGER NOT NULL DEFAULT 1,
+                last_run_utc     TEXT,
+                last_status      TEXT    NOT NULL DEFAULT '',
+                next_run_utc     TEXT,
+                updated_at_utc   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
             );
             """);
     }

@@ -623,6 +623,62 @@ public static class ApiEndpoints
         string RawHex,
         string ImportedAtUtc);
 
+    /// <summary>自訂文字檔格式（§335）。</summary>
+    public sealed record AccessRecordFormatBody(
+        long Id,
+        string Name,
+        string Delimiter,
+        string FieldOrder,
+        string DateFormat,
+        bool IsDefault,
+        string UpdatedAtUtc);
+
+    public sealed record AccessRecordFormatRequest(
+        long? Id = null,
+        string? Name = null,
+        string? Delimiter = ",",
+        string? FieldOrder = null,
+        string? DateFormat = null,
+        bool IsDefault = false);
+
+    /// <summary>自動接續接收排程（§335）。</summary>
+    public sealed record AccessRecordScheduleBody(
+        long Id,
+        long? DeviceId,
+        long? FormatId,
+        int IntervalMinutes,
+        bool Enabled,
+        string? LastRunUtc,
+        string LastStatus,
+        string? NextRunUtc,
+        string UpdatedAtUtc);
+
+    public sealed record AccessRecordScheduleRequest(
+        long? Id = null,
+        long? DeviceId = null,
+        long? FormatId = null,
+        int IntervalMinutes = 60,
+        bool Enabled = true,
+        DateTime? NextRunUtc = null);
+
+    public sealed record AccessRecordScheduleRunRequest(string? Text = null);
+
+    public sealed record AccessRecordImportRequest(long DeviceId, string? Text = null, long? FormatId = null);
+
+    public sealed record AccessRecordImportResultBody(
+        string Status,
+        int Imported,
+        string Message,
+        AccessRecordScheduleBody? Schedule);
+
+    public sealed record AccessLoginAttendanceBody(
+        string CardNo,
+        string Date,
+        int InCount,
+        int OutCount,
+        string? FirstInUtc,
+        string? LastOutUtc);
+
     /// <summary>合併查詢的一列（§266，對應 Pongee <c>frmInquiry</c>）。</summary>
     public sealed record AccessInquiryRowBody(
         long EventId,
@@ -5991,6 +6047,138 @@ public sealed record RecordingCapacityDrive(
         api.MapGet("/access/login-records", static (long? deviceId, int? limit, AccessDownloadJobRepository jobs) =>
             Results.Ok(jobs.ListLoginRecords(deviceId, limit ?? AccessDownloadJobRepository.DefaultLoginRecordLimit).Select(ToLoginRecordBody).ToList()));
 
+        // 自訂文字檔格式與自動接續接收排程（§335 門禁重設計 P6）。
+        api.MapGet("/access/record-formats", static (AccessRecordFormatsRepository formats) =>
+            Results.Ok(formats.List().Select(ToRecordFormatBody).ToList()));
+
+        api.MapPost("/access/record-formats", static (
+            AccessRecordFormatRequest body,
+            AccessRecordFormatsRepository formats,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                var saved = formats.Save(body.Id, body.Name, body.Delimiter, body.FieldOrder, body.DateFormat, body.IsDefault);
+                audit.Record(ActorOf(context), "access.record_format.save", AuditCategories.Access, "access_record_format", saved.Id, $"name={saved.Name} default={(saved.IsDefault ? 1 : 0)}");
+                return Results.Ok(ToRecordFormatBody(saved));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/record-formats/{id:long}", static (
+            long id,
+            AccessRecordFormatsRepository formats,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (!formats.Delete(id))
+            {
+                return Results.NotFound(new { error = $"找不到文字檔格式 {id}。" });
+            }
+
+            audit.Record(ActorOf(context), "access.record_format.delete", AuditCategories.Access, "access_record_format", id);
+            return Results.Ok();
+        });
+
+        api.MapGet("/access/record-schedules", static (AccessRecordSchedulesRepository schedules) =>
+            Results.Ok(schedules.List().Select(ToRecordScheduleBody).ToList()));
+
+        api.MapPost("/access/record-schedules", static (
+            AccessRecordScheduleRequest body,
+            AccessRecordSchedulesRepository schedules,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                var saved = schedules.Save(body.Id, body.DeviceId, body.FormatId, body.IntervalMinutes, body.Enabled, body.NextRunUtc);
+                audit.Record(ActorOf(context), "access.record_schedule.save", AuditCategories.Access, "access_record_schedule", saved.Id, $"device={saved.DeviceId} interval={saved.IntervalMinutes}");
+                return Results.Ok(ToRecordScheduleBody(saved));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/record-schedules/{id:long}", static (
+            long id,
+            AccessRecordSchedulesRepository schedules,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (!schedules.Delete(id))
+            {
+                return Results.NotFound(new { error = $"找不到匯入排程 {id}。" });
+            }
+
+            audit.Record(ActorOf(context), "access.record_schedule.delete", AuditCategories.Access, "access_record_schedule", id);
+            return Results.Ok();
+        });
+
+        api.MapPost("/access/record-schedules/{id:long}/run", static (
+            long id,
+            AccessRecordScheduleRunRequest? body,
+            AccessRecordSchedulesRepository schedules,
+            AccessRecordImportService import,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (schedules.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到匯入排程 {id}。" });
+            }
+
+            try
+            {
+                var result = import.RunSchedule(id, body?.Text, DateTime.UtcNow);
+                audit.Record(ActorOf(context), "access.record_schedule.run", AuditCategories.Access, "access_record_schedule", id, $"status={result.Status} imported={result.Imported}");
+                return Results.Ok(ToRecordImportResultBody(result));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/login-records/import", static (
+            AccessRecordImportRequest body,
+            AccessRecordImportService import,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                var imported = import.ImportText(body.DeviceId, body.Text, body.FormatId);
+                audit.Record(ActorOf(context), "access.login_record.import", AuditCategories.Access, "access_device", body.DeviceId, $"count={imported}");
+                return Results.Ok(new { imported });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapGet("/access/login-records/export", static (long? deviceId, long? formatId, int? limit, AccessRecordImportService import) =>
+        {
+            try
+            {
+                var text = import.ExportText(deviceId, formatId, limit ?? AccessDownloadJobRepository.DefaultLoginRecordLimit);
+                return Results.Text(text, "text/plain; charset=utf-8");
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapGet("/access/login-records/attendance", static (long? deviceId, int? limit, AccessRecordImportService import) =>
+            Results.Ok(import.Attendance(deviceId, limit ?? AccessDownloadJobRepository.DefaultLoginRecordLimit).Select(ToLoginAttendanceBody).ToList()));
+
         // 模擬判定（§99）：唯讀查詢，用 POST 帶參數；已列入 WebRbac.ViewerPostPaths。
         api.MapPost("/access/evaluate", HandleAccessEvaluate);
 
@@ -8138,6 +8326,40 @@ public sealed record RecordingCapacityDrive(
     private static AccessDownloadJobDetailBody ToDownloadJobDetailBody(AccessDownloadJobDetail d) => new(
         ToDownloadJobBody(d.Job),
         d.Items.Select(ToDownloadJobItemBody).ToList());
+
+    private static AccessRecordFormatBody ToRecordFormatBody(AccessRecordFormat f) => new(
+        f.Id,
+        f.Name,
+        f.Delimiter,
+        f.FieldOrder,
+        f.DateFormat,
+        f.IsDefault,
+        SqliteStore.Iso(f.UpdatedAtUtc));
+
+    private static AccessRecordScheduleBody ToRecordScheduleBody(AccessRecordSchedule s) => new(
+        s.Id,
+        s.DeviceId,
+        s.FormatId,
+        s.IntervalMinutes,
+        s.Enabled,
+        s.LastRunUtc is { } lr ? SqliteStore.Iso(lr) : null,
+        s.LastStatus,
+        s.NextRunUtc is { } nr ? SqliteStore.Iso(nr) : null,
+        SqliteStore.Iso(s.UpdatedAtUtc));
+
+    private static AccessRecordImportResultBody ToRecordImportResultBody(AccessRecordImportResult r) => new(
+        r.Status,
+        r.Imported,
+        r.Message,
+        r.Schedule is { } s ? ToRecordScheduleBody(s) : null);
+
+    private static AccessLoginAttendanceBody ToLoginAttendanceBody(AccessLoginAttendanceRow r) => new(
+        r.CardNo,
+        r.Date,
+        r.InCount,
+        r.OutCount,
+        r.FirstInUtc is { } fi ? SqliteStore.Iso(fi) : null,
+        r.LastOutUtc is { } lo ? SqliteStore.Iso(lo) : null);
 
     private static AccessLoginRecordBody ToLoginRecordBody(AccessLoginRecord r) => new(
         r.Id,
