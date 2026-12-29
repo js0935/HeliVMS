@@ -11155,3 +11155,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `SettingsWindow.xaml` 的 `AccessMenuRemoteOpen` Tag 由 `remote_open` 改成 `remote_open_x` → App「卡機清單右鍵選單的控制項與命令標籤齊備」紅。
 2. `SettingsWindow.xaml.cs` 的 `_accessJobs.CreateJob(` 改名為 `_accessJobs.CreateJobX(` → App「右鍵選單接上命令下發與參數草稿並寫稽核」紅。
 3. `I18n.cs` 刪掉英文 `Settings.AccessDeviceMenuRemoteOpen` → App「三語都補齊卡機右鍵選單與即時記錄的鍵」紅。
+
+## 335. 門禁重設計 P6：自訂文字檔格式、自動接續接收排程與出勤彙總（schema v92，2026-12-30）
+
+### 335.1 為什麼要做
+- 原 Pongee／Pegasus 可把進出記錄另存為自訂文字檔（自訂分隔與欄位順序）並定時自動接收控制器記錄；HeliVMS §333 已有 `access_login_records` 表，本階段補格式定義、文字檔解析／輸出、出勤彙總與自動接續排程（需實機讀取時回 pending-hardware 佔位，不實際下發硬體）。
+
+### 335.2 變更
+- **Schema v91 → v92**（`SqliteStore.cs`）：新增兩表
+  - `access_record_formats(id, name UNIQUE, delimiter, field_order, date_format, is_default, updated_at_utc)`
+  - `access_record_schedules(id, device_id, format_id, interval_minutes CHECK 1–1440, enabled, last_run_utc, last_status, next_run_utc, updated_at_utc)`
+  - 版本斷言測試更新：`SqliteSchemaMigrationTests.CurrentVersion`、`AuditLogRepositoryTests`／`RuleRepositoryTests`／`SmartwallLayoutTests` 的 `SchemaVersion_IsV92`、`AlarmEventChannelNullableTests`（91 → 92）。
+- **備份表清單** `AccessConfigBackup.cs`：`Tables` 追加 `access_record_formats`、`access_record_schedules`。
+- **Storage** `src/HeliVMS.Storage/AccessRecordImport.cs`：
+  - `AccessRecordFields`（card／occurred／direction／door／raw，欄位順序正規化：逗號分隔、小寫、不可空白或重複）、`AccessRecordFormatsRepository`（List／Get／GetDefault／Save 驗證名稱、分隔字元、欄位順序、時間格式、名稱唯一；設預設會清除其他列；Delete；內建預設 `BuiltInDefault`）。
+  - `AccessRecordTextParser.Parse`（略過空白與 `#` 註解、依分隔字元切欄、依 `date_format` 精確解析時間、門號非整數或欄位不足丟 ArgumentException）。
+  - `AccessRecordTextFormatter.Format`（依欄位順序與分隔字元輸出）。
+  - `AccessRecordAttendance.Summarize`（卡號 × UTC 日期：進／出次數、首進／末出）。
+  - `AccessRecordScheduleRules`（間隔 1–1440、`IsDue`、`NextRun`）、`AccessRecordSchedulesRepository`（List／Get／Save 驗證控制器與格式存在／Delete／MarkRun）。
+  - `AccessRecordImportService`（`RunSchedule`：有文字解析匯入並記錄 `imported:N`，無文字回 `pending-hardware` 並排下次執行；`ImportText`；`ExportText`；`Attendance`）。
+- **WebApi** `ApiEndpoints.cs`／`WebApiHost.cs`（DI 註冊格式／排程倉儲與匯入服務）：
+  - `GET/POST /api/access/record-formats`、`DELETE /api/access/record-formats/{id}`（不存在 404、無效值 400）
+  - `GET/POST /api/access/record-schedules`、`DELETE /api/access/record-schedules/{id}`、`POST /api/access/record-schedules/{id}/run`（不存在 404、無文字回 pending-hardware、有文字回 imported 筆數）
+  - `POST /api/access/login-records/import`（回 `{ imported }`）、`GET /api/access/login-records/export`（text/plain；格式不存在 400）、`GET /api/access/login-records/attendance`
+  - 稽核：`access.record_format.save/delete`、`access.record_schedule.save/delete/run`、`access.login_record.import`。
+- 測試：`tests/HeliVMS.Storage.Tests/AccessRecordImportTests.cs`（+6）、`tests/HeliVMS.Api.Tests/AccessRecordImportApiTests.cs`（+5）。
+
+### 335.3 測試與覆蓋率
+- Storage 2,048 → **2,054**（+6）、Api 614 → **619**（+5）；.NET 合計 7,684（乾淨 clone 7,679）；App 1,320、vitest 87 檔 695（未變）。
+- 合併覆蓋率（11 專案）：**96.1% 行（63,999/66,568）／87.6% 分支（20,838/23,783）**（§334 為 96.1%／87.6%，63,387/65,957、20,654/23,581；Storage 33,794/34,629（97.6%）／7,485/8,618（86.9%）、WebApi 8,519/8,813（96.7%）／2,090/2,430（86.0%））。
+
+### 335.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessRecordFields.NormalizeFieldOrder` 的重複欄位檢查改為不檢查 → Storage「文字檔格式可儲存驗證欄位順序與預設格式」紅。
+2. `AccessRecordTextParser.Parse` 的時間解析失敗改為回傳現在時間（不丟例外）→ Storage「自訂格式可解析文字並拒絕壞時間與空格式」紅。
+3. `AccessRecordImportService.RunSchedule` 無文字時改回 `imported` 狀態 → Storage「排程執行可匯入文字或回待硬體佔位」紅。

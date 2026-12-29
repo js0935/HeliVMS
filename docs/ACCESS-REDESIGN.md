@@ -19,7 +19,7 @@
 
 ## 2. 既有資源（沿用，不重寫）
 
-- 資料層：`src/HeliVMS.Storage/Access*.cs`（`access_*` 表，schema 目前 v91）
+- 資料層：`src/HeliVMS.Storage/Access*.cs`（`access_*` 表，schema 目前 v92）
 - 傳輸／協定：`src/HeliVMS.Devices/Pongee/*`（ASCII 控制字元：`<05>DOaa`、`<06>DOaa`、`FE…G`、`HM…G` 等）
 - 後端：`src/HeliVMS.WebApi/ApiEndpoints.cs` 的 `/api/access/*`
 - Web：`src/HeliVMS.Web/index.html`、`app.js`、`i18n.js`（純靜態 SPA）
@@ -78,7 +78,7 @@
 - **P3（§332）**：時間區四類型＋假日月曆＋上傳（已完成：schema v90 時間區 `zone_type`、假日 `kind`、`access_device_modes` 表；`/api/access/time-zones*`、`/api/access/holidays/calendar`、`/api/access/holidays/{id}/kind`、`/api/access/devices/{id}/modes*`；Web 時間區與假日月曆／進出讀卡樓層管制頁；上傳皆回 pending-hardware）
 - **P4（§333）**：卡機參數草稿＋下發引擎（逐筆結果）＋參數查詢（已完成：schema v91 新表 `access_parameter_drafts`／`access_download_jobs`／`access_download_job_items`／`access_login_records`；`AccessParameterDraftRepository`／`AccessDownloadJobRepository`；端點 `/api/access/devices/{id}/parameter-draft`（GET／PUT）、`POST /api/access/devices/{id}/parameter-apply`、`GET /api/access/devices/{id}/parameter-query`、`GET /api/access/download-jobs`／`{id}`、`POST /api/access/download-jobs/{id}/items/{itemId}/result`、`GET /api/access/login-records`；命令 18 種含時間設定／查詢、校時 sync_time、遠端開門 remote_open、讀取進出記錄 fetch_records、重置離線模式 reset_offline、樓層／人員門禁／群組／假日參數設定與清除命令；建立工作一律 pending-hardware，不送硬體）
 - **P5（§334）**：桌面新門禁視窗（同分頁）＋即時記錄面板（已完成：`SettingsWindow` 卡機清單右鍵選單（新增／刪除／內容、重置離線、時間設定／查詢、校時、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日、三類時間區上傳、遠端開門、清除五項）接上 §333 命令下發引擎 `AccessDownloadJobRepository`（逐筆 pending-hardware，不送硬體），參數設定另存 `AccessParameterDraftRepository` 草稿並寫 `access.device.command` 稽核；新增即時進出記錄面板讀 `ListLoginRecords`；`AccessCommandTypes` 補 `set_parameters`／`query_parameters` 共 20 種；schema 維持 v91）
-- **P6（§335）**：另存門禁／考勤記錄＋自訂文字檔格式＋自動接收排程＋登入記錄
+- **P6（§335）**：另存門禁／考勤記錄＋自訂文字檔格式＋自動接收排程＋登入記錄（已完成：schema v92 新表 `access_record_formats`／`access_record_schedules`；`AccessRecordImport.cs`（欄位代號、文字檔解析／輸出、出勤彙總、排程規則、格式與排程倉儲、匯入服務）；端點 `/api/access/record-formats*`、`/api/access/record-schedules*`（含 `POST .../{id}/run`）、`POST /api/access/login-records/import`、`GET /api/access/login-records/export`、`GET /api/access/login-records/attendance`；無文字時排程回 pending-hardware 佔位，不實際讀硬體）
 
 ## 8. 測試策略
 
