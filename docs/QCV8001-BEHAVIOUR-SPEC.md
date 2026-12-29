@@ -10715,3 +10715,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `LiveRunSync` 首個 keepalive 寬限判斷 `sinceKeepAlive > _tuning.StartupGraceTicks` 改成 `> int.MaxValue` → 寬限逾時測試紅。
 2. `Tick` 的位圖寬限判斷 `wallClock - state.BitmapRemovedAt >= _tuning.BitmapGrace` 改成 `>= QctekLiveSession.BitmapRemovalGrace`（寫死 15 秒）→ 逾寬限收來源測試紅。
 3. `BeginPendingStreamSwitch` 的 `StopPending(state, "重新切換碼流");` 移除 → 中途切回停預備來源測試紅。
+
+
+## 322. QctekLiveSession 來源例外、預備失敗與停止細節補測（2026-12-29）
+
+### 322.1 為什麼要做
+- §321 之後 `QctekLiveSession.cs` 的 `LiveRunSync` 仍有 51 行未覆蓋，集中在來源／預備來源的例外路徑（建立失敗、Read 丟例外、Dispose 丟例外）、預備佇列溢位日誌、頻道離開位圖時預備來源的診斷日誌、以及預備開啟落地時的競速判斷。
+
+### 322.2 變更（只加測試）
+- `tests/HeliVMS.Qctek.Tests/QctekLiveSessionTests.cs`（+9；新增 `ThrowingOutputSource`／`ThrowingReadStream`／`GatedPayloadStream`／`GatedLiveSource`，`EndlessPayloadSource` 加 `throwOnDispose`）：
+  1. `預備來源建立丟例外會寫日誌`：子碼流 `CreateLiveSource` 丟 `InvalidOperationException` → 記「預備來源建立失敗：InvalidOperationException sub boom」，舊碼流續播。
+  2. `切回主碼流時舊的預備開啟落地會被丟掉`：子碼流建立卡在閘門時切回主碼流（`StartPendingChannel` 被 `TryBeginPendingOpen` 擋下）→ 放行後來源因 `PendingStream` 已非 1 直接丟棄、不記「預備 子碼流來源已啟動」。
+  3. `預備碼流積壓超過上限會記溢位與關鍵影格丟棄`：預備來源一次 80 格全關鍵影格 → 記「預備碼流積壓超過 64 幀」與「預備碼流關鍵影格被丟棄」。
+  4. `頻道離開位圖時預備來源連同診斷一併停止`：`BitmapRemovalGrace: 100ms`、預備來源帶 `DiagnosticDetail` → `StopChannel` 記「預備來源停止（離開位圖逾寬限…）：pending-detail」並釋放。
+  5. `影像來源讀取丟例外時通道只記來源結束`：來源 `Read` 丟 `IOException` → 吞掉並記「來源結束（主碼流…）：burst-detail」。
+  6. `影像來源讀取被取消時通道只記來源結束`：來源 `Read` 丟 `OperationCanceledException` → 由專屬 catch 吞掉，仍走 finally 記「來源結束…：cancel-detail」。
+  7. `來源收尾丟例外不影響通道關閉`：`DisposeAsync` 丟例外 → `DisposeQuietly` 吞掉，`StopChannel` 仍記「來源停止（連線結束」與通道結束摘要。
+  8. `開流期間連線收掉時落地來源直接釋放`：來源卡在閘門時連線結束（`StopAll` 設 `Closed`）→ 放行後來源直接釋放、不記「開始輸出」。
+  9. `預備來源首幀到達時舊碼流已結束也能升級`：舊碼流先 EOF（`state.Source` 變 null），之後預備來源才吐首幀 → 升級記「切到 子碼流首幀已到（」且不含「舊碼流停止」。
+
+### 322.3 測試與覆蓋率（11 專案實測）
+- Qctek 541 → **550**（+9）；11 專案全量回歸全綠（Alarms 654、Api 595、App 1,305、Devices 499、Licensing 82、Media 218、Qctek 550、Recording 634、Rtc 173、Shared 794、Storage 2,032）→ .NET **7,536**（乾淨 clone 7,531）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.6% 行（61,158/63,984）／86.9% 分支（20,130/23,168）**（§321 為 95.5%／86.8%，61,134/63,984、20,111/23,168）。
+- Qctek 組件：3,447/3,603（95.7%）／2,044/2,251（90.8%）（§321 為 95.1%／90.0%）；`QctekLiveSession.cs` 659/705 → **679/705**（`LiveRunSync` 未覆蓋 51 → 26 行）。
+- 剩餘 26 行為競速或不可達分支：`ApplyBitmap` 位圖外頻道迴圈 705-717（`TryParseKeepAlive` 固定給 1024 bits、`_channels` 上限 1024）、非 keepalive 頭不完整 `break` 289（`HasComplete` 時 `Resync` 必丟 >0）、`BeginPendingStreamSwitch` 同輪早退 732、對端關閉與 `Read` 回 0 競速 264-265、`SetSource`／`SetPendingSource` 落地後被收掉的競速 819-825／920-926、初始音訊幀 Write 失敗 854-857、`PromotePending` 取不到來源 1039。
+
+### 322.4 突變驗證（3 處，皆紅→還原→綠）
+1. `StopPending`／`StopChannel` 的預備來源停止日誌整段改成只 `DisposeQuietly(pending)`（不記診斷）→ 頻道離開位圖測試紅。
+2. 預備佇列溢位條件 `pending && !state.PendingOverflowLogged` 改成 `pending && state.PendingOverflowLogged` → 預備溢位測試紅。
+3. `ReadSourceSync` finally 的 `ended = ReferenceEquals(state.Source, source) ? state.TakeSource() : null;` 改成 `ended = null;` → 來源讀取例外測試紅。
