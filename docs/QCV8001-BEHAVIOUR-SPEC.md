@@ -10813,3 +10813,48 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 2. 外層收尾守衛的 catch 日誌改成 `_ = ex;`（不記「消費執行緒收尾失敗」）→ 收尾日誌測試紅。
 3. 內層 finally 的 `DisposeQuietly(ended)` 改成 `_ = ended;` → 來源收尾測試紅（來源沒被釋放）。
 4. `LiveStreamService.Forward` 的例外濾網 `InvalidOperationException or ObjectDisposedException` 改成只接 `ObjectDisposedException` → 觀看者轉送例外測試紅。
+
+
+## 325. Media 抽樣／RtspClient 錯誤路徑與 Rtc WhepPeer／ChannelRuntime 補測（2026-12-29）
+
+### 325.1 為什麼要做
+- §324 之後 `HeliVMS.Media`（91.7%／87.1%）與 `HeliVMS.Rtc`（92.9%／84.4%）是覆蓋率較低的兩個專案；缺的集中在抽樣幀管線失敗路徑、RtspClient 診斷／狀態日誌／生命週期、WhepPeer 協商錯誤與 ChannelRuntime 故障回報。全部可用 cmd stub、反射或 loopback 假物件測，不需攝影機與硬體。
+
+### 325.2 變更（只加測試）
+- `tests/HeliVMS.Media.Tests/FrameSampleExtractorErrorTests.cs`（+4，以 `.cmd` stub 取代 ffmpeg）：
+  1. `ffmpeg沒有輸出就結束時抽單幀回報沒有輸出`：stub 直接 exit 0 無輸出 → `ExtractSingleFrame` 丟 `InvalidOperationException`「沒有輸出」。
+  2. `抽樣逾時會砍行程樹並回報逾時`：stub 只掛著不出聲、timeout 300ms → 砍行程樹後丟 `TimeoutException`「抽樣逾時」。
+  3. `殘缺尾幀會丟棄且不會誤判成功`：stub 只吐 100 bytes（不足 1024）→ 回傳 0 樣本、`samples` 空。
+  4. `行程失敗且stderr卡住時診斷最多等兩秒`：父行程 exit 1、背景子行程仍持有 stderr → `SafeStderr` 2 秒上限，仍丟「抽樣失敗」且整體 <8 秒。
+- `tests/HeliVMS.Media.Tests/RtspClientErrorPathTests.cs`（+8，cmd stub + 真實 loopback 子行程）：
+  1. `收到影格後來源尺寸回報探測結果`：`SourceSize == (2,2)`。
+  2. `重複呼叫StartAsync不會重開迴圈`：第二次 StartAsync 為 no-op。
+  3. `RestartAsync會停掉再重開迴圈`：重啟後 `IsRunning` 再次為 true。
+  4. `狀態日誌會寫到指定檔案`：`StateLogPath` 有 `rtsp ch7` 與 `Connecting`。
+  5. `狀態日誌寫入失敗不影響拉流`：路徑含 NUL → `AppendStateLog` 的 catch 吞掉，拉流照常。
+  6. `狀態變更訂閱者丟例外不影響拉流`：`StateChanged` 丟例外被 `RaiseStateChanged` 吞掉。
+  7. `重複DisposeAsync不會擲例外`：第二次 DisposeAsync 直接返回。
+  8. `進度行的N_A與零值不算落後`：`out_time_us=N/A`／`0`／空字串都不建立進度錨點，`CurrentStreamBacklog == null`。
+- `tests/HeliVMS.Rtc.Tests/WhepPeerErrorPathTests.cs`（+4，真 SIPSorcery PeerConnection、不碰 ffmpeg）：
+  1. `offer過大時直接回報協商錯誤`：超過 `WhepLimits.MaxOfferBytes` → `WhepNegotiationException`「offer 過大」。
+  2. `不合法SDP的offer轉成明確協商錯誤`：非 SDP 內容 → `WhepNegotiationException`（SDP 解析失敗或格式不相容）。
+  3. `只提供VP8的offer會被判不相容`：VP8-only offer → 「無法與瀏覽器協商視訊格式」。
+  4. `關閉與釋放可重複呼叫且清理例外不外洩`：Close／Dispose 重複呼叫，並以反射繞過 `_disposed` 讓清理打到已釋放的底層連線。
+- `tests/HeliVMS.Rtc.Tests/ChannelRuntimeFaultTests.cs`（+5，反射注入 publisher 狀態 + loopback RTP）：
+  1. `等待首包時publisher故障會回報ffmpeg結束原因`：`Problem` 與 `PublisherStartException` 都用 `LastError`。
+  2. `等待首包時publisher故障沒有stderr會回報結束碼`：訊息帶「代碼 7」。
+  3. `等待首包時publisher故障且沒有結束碼會回報未知`：訊息帶「未知」。
+  4. `既有publisher已停止時再次開流會先拆除再重建`：第二次 `EnsurePublisherAsync` 走 `TeardownAsync`，starter 被叫第二次。
+  5. `音訊封包會送進音訊回呼`：對 `publisher.AudioTarget` 送 payload type 97 封包 → `audioSink` 收到且 `AudioPacketsReceived >= 1`。
+
+### 325.3 測試與覆蓋率（11 專案實測）
+- Media 218 → **230**（+12）、Rtc 178 → **187**（+9）；11 專案全量回歸全綠（Alarms 654、Api 595、App 1,314、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 634、Rtc 187、Shared 794、Storage 2,032）→ .NET **7,574**（乾淨 clone 7,569）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.7% 行（61,227/63,992）／87.1% 分支（20,174/23,154）**（§324 為 95.6%／87.0%，61,192/63,992、20,135/23,154）。
+- Media：1,020/1,090（93.6%）／418/464（90.1%）（§324 為 91.7%／87.1%）；`RtspClient.cs` 412/438、`FrameSampleExtractor.cs` 未覆蓋 16 → 9 行（餘為行程競速與防禦性 catch）。
+- Rtc：999/1,058（94.4%）／435/486（89.5%）（§324 為 92.9%／84.4%）；`WhepPeer.cs` 未覆蓋 21 → 13 行（SIPSorcery 事件與防禦性 catch）、`ChannelRuntime.cs` 未覆蓋 12 → 2 行。
+
+### 325.4 突變驗證（4 處，皆紅→還原→綠）
+1. `RtspClient.SourceSize` 改成 `(0, 0)` → 來源尺寸測試紅。
+2. `WhepPeer` offer 上限判斷改成 `> int.MaxValue` → offer 過大測試紅。
+3. `ChannelRuntime.Problem` 的 LastError 條件反轉 → publisher 故障原因測試紅。
+4. `FrameSampleExtractor` 逾時改丟 `InvalidOperationException` → 抽樣逾時測試紅。
