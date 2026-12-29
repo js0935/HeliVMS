@@ -272,8 +272,10 @@
           <button type="button" class="access-nav-btn" data-access-target="devices" aria-pressed="false" data-i18n="access.devicesTitle">控制器</button>
           <button type="button" class="access-nav-btn" data-access-target="doors" aria-pressed="false" data-i18n="access.doorsTitle">卡機管理</button>
           <button type="button" class="access-nav-btn" data-access-target="reader" aria-pressed="false" data-i18n="access.readerNav">讀卡機設定</button>
+          <button type="button" class="access-nav-btn" data-access-target="access-modes" aria-pressed="false" data-i18n="access.modesTitle">進出／讀卡／樓層管制</button>
           <button type="button" class="access-nav-btn" data-access-target="switchcard" aria-pressed="false" data-i18n="switchCard.title">定時切換讀卡模式</button>
           <button type="button" class="access-nav-btn" data-access-target="time" aria-pressed="false" data-i18n="access.timeNav">時段與假日</button>
+          <button type="button" class="access-nav-btn" data-access-target="time-calendar" aria-pressed="false" data-i18n="access.timeCalendarTitle">時間區與假日月曆</button>
           <button type="button" class="access-nav-btn" data-access-target="rules" aria-pressed="false" data-i18n="access.rulesNav">連動與互鎖</button>
           <button type="button" class="access-nav-btn" data-access-target="elevator" aria-pressed="false" data-i18n="elevator.title">電梯／樓層控制</button>
           <button type="button" class="access-nav-btn" data-access-target="auto" aria-pressed="false" data-i18n="access.autoAlarmNav">自動班別與告警時區</button>
@@ -399,6 +401,120 @@
         </tr></thead>
         <tbody></tbody>
       </table>
+        </section>
+        <section class="access-block" data-access-page="time-calendar" hidden>
+      <h2 data-i18n="access.timeCalendarTitle">時間區與假日月曆</h2>
+      <h3 data-i18n="access.timeZoneList">時間區清單</h3>
+      <table id="access-tz-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.tzName">名稱</th>
+          <th scope="col" data-i18n="access.tzType">類型</th>
+          <th scope="col" data-i18n="access.tzWindows">時段數</th>
+          <th scope="col" data-i18n="col.action">動作</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row-form">
+        <label class="field"><span data-i18n="access.tzName">名稱</span>
+          <input id="access-tz-name" />
+        </label>
+        <label class="field"><span data-i18n="access.tzType">類型</span>
+          <select id="access-tz-type">
+            <option value="access" data-i18n="access.tzTypeAccess">門禁</option>
+            <option value="auto_switch" data-i18n="access.tzTypeAutoSwitch">自動切換讀卡模式</option>
+            <option value="chime" data-i18n="access.tzTypeChime">卡鐘報時</option>
+            <option value="free" data-i18n="access.tzTypeFree">不管制時段</option>
+          </select>
+        </label>
+        <button type="button" id="access-tz-add" data-i18n="access.tzAdd">新增時間區</button>
+        <span id="access-tz-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <h3 data-i18n="access.tzEditorTitle">時段編輯（時1–時8 × 星期）</h3>
+      <div class="row-form">
+        <label class="field"><span data-i18n="access.tzName">名稱</span>
+          <select id="access-tz-select"></select>
+        </label>
+        <button type="button" id="access-tz-save-windows" data-i18n="access.tzSaveWindows">儲存時段</button>
+        <span id="access-tz-window-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <table id="access-tz-windows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.tzSlot">時段</th>
+          <th scope="col" data-i18n="access.tzStart">起始</th>
+          <th scope="col" data-i18n="access.tzEnd">結束</th>
+          <th scope="col" data-i18n="access.weekday0">週一</th>
+          <th scope="col" data-i18n="access.weekday1">週二</th>
+          <th scope="col" data-i18n="access.weekday2">週三</th>
+          <th scope="col" data-i18n="access.weekday3">週四</th>
+          <th scope="col" data-i18n="access.weekday4">週五</th>
+          <th scope="col" data-i18n="access.weekday5">週六</th>
+          <th scope="col" data-i18n="access.weekday6">週日</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <h3 data-i18n="access.holidayCalendarTitle">假日月曆</h3>
+      <div class="row-form">
+        <label class="field"><span data-i18n="access.holidayYear">年</span>
+          <input id="access-holiday-year" type="number" min="2000" max="2100" step="1" />
+        </label>
+        <label class="field"><span data-i18n="access.holidayMonth">月</span>
+          <input id="access-holiday-month" type="number" min="1" max="12" step="1" />
+        </label>
+        <label class="field"><span data-i18n="access.holidayKind">假日類型</span>
+          <select id="access-holiday-kind">
+            <option value="holiday" data-i18n="access.holidayKindHoliday">假日</option>
+            <option value="flexible" data-i18n="access.holidayKindFlexible">彈性假日</option>
+          </select>
+        </label>
+        <button type="button" id="access-holiday-prev" data-i18n="access.holidayPrev">上一月</button>
+        <button type="button" id="access-holiday-next" data-i18n="access.holidayNext">下一月</button>
+        <button type="button" id="access-holiday-upload" data-i18n="access.holidayUpload">上傳假日設定</button>
+        <span id="access-holiday-cal-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <table id="access-holiday-grid">
+        <thead><tr>
+          <th scope="col" data-i18n="access.weekday0">週一</th>
+          <th scope="col" data-i18n="access.weekday1">週二</th>
+          <th scope="col" data-i18n="access.weekday2">週三</th>
+          <th scope="col" data-i18n="access.weekday3">週四</th>
+          <th scope="col" data-i18n="access.weekday4">週五</th>
+          <th scope="col" data-i18n="access.weekday5">週六</th>
+          <th scope="col" data-i18n="access.weekday6">週日</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+        </section>
+        <section class="access-block" data-access-page="access-modes" hidden>
+      <h2 data-i18n="access.modesTitle">進出／讀卡／樓層管制</h2>
+      <form id="access-modes-form" class="row-form">
+        <label class="field"><span data-i18n="access.modesDevice">控制器</span>
+          <select id="access-modes-device" required></select>
+        </label>
+        <label class="field"><span data-i18n="access.modesDirection">進出模式</span>
+          <select id="access-modes-direction">
+            <option value="card_in_reader_exit" data-i18n="access.dirCardInReaderExit">卡機為 In、讀頭為 Exit</option>
+            <option value="reader_in_card_exit" data-i18n="access.dirReaderInCardExit">讀頭為 In、卡機為 Exit</option>
+            <option value="both_in" data-i18n="access.dirBothIn">雙向皆為 In</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.modesCard">讀卡模式</span>
+          <select id="access-modes-card">
+            <option value="card_only" data-i18n="access.cardOnly">僅讀卡</option>
+            <option value="card_and_password" data-i18n="access.cardAndPassword">讀卡加個人密碼</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.modesCompare">卡號比對模式</span>
+          <select id="access-modes-compare">
+            <option value="device" data-i18n="access.compareDevice">卡機比對</option>
+            <option value="computer" data-i18n="access.compareComputer">電腦比對</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="access-modes-password" /> <span data-i18n="access.modesPasswordControl">密碼管制</span></label>
+        <label><input type="checkbox" id="access-modes-floor" /> <span data-i18n="access.modesFloorControl">樓層管制</span></label>
+        <button type="submit" data-i18n="access.modesSave">儲存設定</button>
+        <button type="button" id="access-modes-upload" data-i18n="access.modesUpload">上傳參數設定</button>
+        <span id="access-modes-msg" class="muted" aria-live="polite"></span>
+      </form>
         </section>
         <section class="access-block" data-access-page="monitor" hidden>
       <h2 data-i18n="access.monitorTitle">即時監看</h2>

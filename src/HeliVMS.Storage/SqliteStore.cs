@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 89;
+    private const int CurrentSchemaVersion = 90;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1158,6 +1158,8 @@ public sealed class SqliteStore : IDisposable
     /// </remarks>
     private void EnsureAdditiveColumns()
     {
+        EnsureColumn("access_timezones", "zone_type", "TEXT NOT NULL DEFAULT 'access'");
+        EnsureColumn("access_holidays", "kind", "TEXT NOT NULL DEFAULT 'holiday'");
         EnsureColumn("alert_rules", "match_event_types", "TEXT");
         EnsureColumn("alert_rules", "frame_minutes", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("alert_rules", "min_events_in_window", "INTEGER NOT NULL DEFAULT 1");
@@ -1349,8 +1351,9 @@ public sealed class SqliteStore : IDisposable
                 created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
             );
             CREATE TABLE IF NOT EXISTS access_timezones (
-                id   INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT    NOT NULL
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                name      TEXT    NOT NULL,
+                zone_type TEXT    NOT NULL DEFAULT 'access'
             );
             CREATE TABLE IF NOT EXISTS access_timezone_segments (
                 id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1372,8 +1375,19 @@ public sealed class SqliteStore : IDisposable
                 UNIQUE (group_id, timezone_id)
             );
             CREATE TABLE IF NOT EXISTS access_holidays (
-                id      INTEGER PRIMARY KEY AUTOINCREMENT,
-                day     TEXT    NOT NULL UNIQUE
+                id   INTEGER PRIMARY KEY AUTOINCREMENT,
+                day  TEXT    NOT NULL UNIQUE,
+                kind TEXT    NOT NULL DEFAULT 'holiday'
+            );
+            -- 控制器模式（§332）：進出模式／讀卡模式／密碼管制／樓層管制／卡號比對模式。
+            CREATE TABLE IF NOT EXISTS access_device_modes (
+                device_id        INTEGER PRIMARY KEY REFERENCES access_devices(id) ON DELETE CASCADE,
+                direction_mode   TEXT    NOT NULL DEFAULT 'card_in_reader_exit',
+                card_mode        TEXT    NOT NULL DEFAULT 'card_only',
+                password_control INTEGER NOT NULL DEFAULT 0,
+                floor_control    INTEGER NOT NULL DEFAULT 0,
+                compare_mode     TEXT    NOT NULL DEFAULT 'device',
+                updated_at_utc   TEXT
             );
             CREATE TABLE IF NOT EXISTS access_door_links (
                 id             INTEGER PRIMARY KEY AUTOINCREMENT,

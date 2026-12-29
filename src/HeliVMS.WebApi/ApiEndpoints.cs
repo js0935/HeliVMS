@@ -514,6 +514,43 @@ public static class ApiEndpoints
 
     public sealed record AccessPermissionGroupUploadBody(string Status, string Message, string GroupCode);
 
+    /// <summary>時間區（含類型與 1–8 段時段；§332）。</summary>
+    public sealed record AccessTimezoneInfoBody(
+        long Id,
+        string Name,
+        string ZoneType,
+        IReadOnlyList<AccessTimezoneWindowBody> Windows);
+
+    public sealed record AccessTimezoneWindowBody(int DaysMask, int StartMinute, int EndMinute);
+
+    public sealed record AccessTimezoneTypeRequest(string? ZoneType);
+
+    /// <summary>假日月曆（§332）：該月天數與該月假日（含類型）。</summary>
+    public sealed record AccessHolidayCalendarBody(int Year, int Month, int DaysInMonth, IReadOnlyList<AccessHolidayInfoBody> Holidays);
+
+    public sealed record AccessHolidayInfoBody(long Id, string Day, string Kind);
+
+    public sealed record AccessHolidayKindRequest(string? Kind);
+
+    /// <summary>控制器模式（§332）：進出模式／讀卡模式／密碼管制／樓層管制／卡號比對模式。</summary>
+    public sealed record AccessDeviceModesBody(
+        long DeviceId,
+        string DirectionMode,
+        string CardMode,
+        bool PasswordControl,
+        bool FloorControl,
+        string CompareMode,
+        string? UpdatedAtUtc);
+
+    public sealed record AccessDeviceModesRequest(
+        string? DirectionMode,
+        string? CardMode,
+        bool PasswordControl = false,
+        bool FloorControl = false,
+        string? CompareMode = null);
+
+    public sealed record AccessPendingHardwareBody(string Status, string Message, string Target);
+
     /// <summary>合併查詢的一列（§266，對應 Pongee <c>frmInquiry</c>）。</summary>
     public sealed record AccessInquiryRowBody(
         long EventId,
@@ -1037,10 +1074,10 @@ public static class ApiEndpoints
     public sealed record AccessSegmentsRequest(IReadOnlyList<AccessSegmentBody>? Segments);
 
     /// <summary>假日（§99）：yyyy-MM-dd。</summary>
-    public sealed record AccessHolidayBody(long Id, string Day);
+    public sealed record AccessHolidayBody(long Id, string Day, string Kind = "holiday");
 
     /// <summary>新增假日（§99）。</summary>
-    public sealed record AccessHolidayRequest(string Day);
+    public sealed record AccessHolidayRequest(string Day, string? Kind = null);
 
     /// <summary>模擬判定請求（§99）：CardNo 可空（測未知卡）；AtUtc 省略＝現在；UtcOffsetMinutes 省略＝UTC。</summary>
     public sealed record AccessEvaluateRequest(
@@ -5552,7 +5589,7 @@ public sealed record RecordingCapacityDrive(
         });
 
         api.MapGet("/access/holidays", static (AccessTimeRepository time) =>
-            Results.Ok(time.ListHolidays().Select(static h => new AccessHolidayBody(h.Id, h.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))));
+            Results.Ok(time.ListHolidayInfos().Select(static h => new AccessHolidayBody(h.Id, h.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), h.Kind))));
 
         api.MapPost("/access/holidays", static (AccessHolidayRequest body, AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
         {
@@ -5563,9 +5600,13 @@ public sealed record RecordingCapacityDrive(
 
             try
             {
-                var id = time.AddHoliday(day);
+                var id = time.AddHoliday(day, body.Kind);
                 audit.Record(ActorOf(context), "access.holiday.create", AuditCategories.Access, "access_holiday", id, body.Day);
                 return Results.Created($"/api/access/holidays/{id}", new { id });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
             }
             catch (SqliteException)
             {
@@ -5578,6 +5619,168 @@ public sealed record RecordingCapacityDrive(
             time.DeleteHoliday(id);
             audit.Record(ActorOf(context), "access.holiday.delete", AuditCategories.Access, "access_holiday", id);
             return Results.Ok();
+        });
+
+        // 時間區四類型（§332 門禁重設計）：門禁／自動切換讀卡模式／卡鐘報時／不管制時段。
+        api.MapGet("/access/time-zones", static (AccessTimeRepository time) =>
+            Results.Ok(time.ListTimezoneInfos().Select(ToTimezoneInfoBody).ToList()));
+
+        api.MapPut("/access/time-zones/{id:long}/type", static (
+            long id,
+            AccessTimezoneTypeRequest body,
+            AccessTimeRepository time,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                if (!time.SetZoneType(id, body.ZoneType))
+                {
+                    return Results.NotFound(new { error = $"找不到時間區 {id}。" });
+                }
+
+                audit.Record(ActorOf(context), "access.timezone.type", AuditCategories.Access, "access_timezone", id, $"type={body.ZoneType}");
+                var info = time.ListTimezoneInfos().First(z => z.Id == id);
+                return Results.Ok(ToTimezoneInfoBody(info));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/time-zones/{id:long}/upload", static (
+            long id,
+            AccessTimeRepository time,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var zone = time.ListTimezones().FirstOrDefault(z => z.Id == id);
+            if (zone is null)
+            {
+                return Results.NotFound(new { error = $"找不到時間區 {id}。" });
+            }
+
+            audit.Record(ActorOf(context), "access.timezone.upload", AuditCategories.Access, "access_timezone", id, $"name={zone.Name}");
+            return Results.Ok(new AccessPendingHardwareBody(
+                "pending-hardware",
+                "時間區下發命令待實機封包確認，已記錄待下發。",
+                zone.Name));
+        });
+
+        // 假日月曆（§332）：該月天數＋該月假日（含一般／彈性）。
+        api.MapGet("/access/holidays/calendar", static (int? year, int? month, AccessTimeRepository time) =>
+        {
+            var y = year ?? DateTime.Today.Year;
+            var m = month ?? DateTime.Today.Month;
+            if (y is < 2000 or > 2100 || m is < 1 or > 12)
+            {
+                return Results.BadRequest(new { error = "year 必須在 2000–2100、month 必須在 1–12。" });
+            }
+
+            var daysInMonth = DateTime.DaysInMonth(y, m);
+            var holidays = time.ListHolidayInfos()
+                .Where(h => h.Day.Year == y && h.Day.Month == m)
+                .Select(static h => new AccessHolidayInfoBody(h.Id, h.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), h.Kind))
+                .ToList();
+            return Results.Ok(new AccessHolidayCalendarBody(y, m, daysInMonth, holidays));
+        });
+
+        api.MapPut("/access/holidays/{id:long}/kind", static (
+            long id,
+            AccessHolidayKindRequest body,
+            AccessTimeRepository time,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                var kind = AccessHolidayKinds.Normalize(body.Kind);
+                var exists = time.ListHolidayInfos().Any(h => h.Id == id);
+                if (!exists)
+                {
+                    return Results.NotFound(new { error = $"找不到假日 {id}。" });
+                }
+
+                time.SetHolidayKind(id, kind);
+                audit.Record(ActorOf(context), "access.holiday.kind", AuditCategories.Access, "access_holiday", id, $"kind={kind}");
+                return Results.Ok(new AccessHolidayInfoBody(id, time.ListHolidayInfos().First(h => h.Id == id).Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), kind));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/holidays/upload", static (AccessTimeRepository time, AuditLogRepository audit, HttpContext context) =>
+        {
+            var count = time.ListHolidays().Count;
+            audit.Record(ActorOf(context), "access.holiday.upload", AuditCategories.Access, "access_holiday", null, $"count={count}");
+            return Results.Ok(new AccessPendingHardwareBody(
+                "pending-hardware",
+                "假日下發命令待實機封包確認，已記錄待下發。",
+                "holidays"));
+        });
+
+        // 控制器模式（§332）：進出模式／讀卡模式／密碼管制／樓層管制／卡號比對模式。
+        api.MapGet("/access/devices/{id:long}/modes", static (long id, AccessDeviceRepository devices, AccessDeviceModesRepository modes) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            return Results.Ok(ToDeviceModesBody(modes.Get(id)));
+        });
+
+        api.MapPut("/access/devices/{id:long}/modes", static (
+            long id,
+            AccessDeviceModesRequest body,
+            AccessDeviceRepository devices,
+            AccessDeviceModesRepository modes,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            try
+            {
+                var saved = modes.Set(id, body.DirectionMode, body.CardMode, body.PasswordControl, body.FloorControl, body.CompareMode);
+                audit.Record(
+                    ActorOf(context),
+                    "access.device.modes",
+                    AuditCategories.Access,
+                    "access_device",
+                    id,
+                    $"direction={saved.DirectionMode} card={saved.CardMode} pwd={(saved.PasswordControl ? 1 : 0)} floor={(saved.FloorControl ? 1 : 0)} compare={saved.CompareMode}");
+                return Results.Ok(ToDeviceModesBody(saved));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/devices/{id:long}/modes/upload", static (
+            long id,
+            AccessDeviceRepository devices,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var device = devices.Get(id);
+            if (device is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            audit.Record(ActorOf(context), "access.device.modes.upload", AuditCategories.Access, "access_device", id);
+            return Results.Ok(new AccessPendingHardwareBody(
+                "pending-hardware",
+                "控制器模式下發命令待實機封包確認，已記錄待下發。",
+                device.Name));
         });
 
         // 模擬判定（§99）：唯讀查詢，用 POST 帶參數；已列入 WebRbac.ViewerPostPaths。
@@ -7673,6 +7876,21 @@ public sealed record RecordingCapacityDrive(
     }
 
     /// <summary>API 以單一金鑰授權，沒有個別使用者身分；稽核主體記來源位址（同 WHEP）。</summary>
+    private static AccessTimezoneInfoBody ToTimezoneInfoBody(AccessTimezoneInfo z) => new(
+        z.Id,
+        z.Name,
+        z.ZoneType,
+        z.Windows.Select(static w => new AccessTimezoneWindowBody(w.DaysMask, w.StartMinute, w.EndMinute)).ToList());
+
+    private static AccessDeviceModesBody ToDeviceModesBody(AccessDeviceModes m) => new(
+        m.DeviceId,
+        m.DirectionMode,
+        m.CardMode,
+        m.PasswordControl,
+        m.FloorControl,
+        m.CompareMode,
+        m.UpdatedAtUtc is { } u ? SqliteStore.Iso(u) : null);
+
     private static AccessPermissionGroupBody ToPermissionGroupBody(AccessPermissionGroup g) => new(
         g.Id,
         g.Code,

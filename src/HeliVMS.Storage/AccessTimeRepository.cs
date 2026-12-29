@@ -19,6 +19,62 @@ public sealed record AccessTimeGroup(long Id, string Name);
 /// <summary>假日（§95）：該日整天視為不在時段內。</summary>
 public sealed record AccessHoliday(long Id, DateOnly Day);
 
+/// <summary>時間區類型（§332 門禁重設計）：門禁／自動切換讀卡模式／卡鐘報時／不管制時段。</summary>
+public static class AccessTimeZoneTypes
+{
+    public const string Access = "access";
+    public const string AutoSwitch = "auto_switch";
+    public const string Chime = "chime";
+    public const string Free = "free";
+
+    public static readonly IReadOnlyList<string> All = [Access, AutoSwitch, Chime, Free];
+
+    public static bool IsValid(string? type) => type is Access or AutoSwitch or Chime or Free;
+
+    public static string Normalize(string? type)
+    {
+        var value = (type ?? string.Empty).Trim();
+        if (!IsValid(value))
+        {
+            throw new ArgumentException("時間區類型必須是 access／auto_switch／chime／free。", nameof(type));
+        }
+
+        return value;
+    }
+}
+
+/// <summary>時間區（含類型與 1–8 段時段；§332）。</summary>
+public sealed record AccessTimezoneInfo(
+    long Id,
+    string Name,
+    string ZoneType,
+    IReadOnlyList<AccessTimeWindow> Windows);
+
+/// <summary>假日類型（§332）：一般假日／彈性假日。</summary>
+public static class AccessHolidayKinds
+{
+    public const string Holiday = "holiday";
+    public const string Flexible = "flexible";
+
+    public static readonly IReadOnlyList<string> All = [Holiday, Flexible];
+
+    public static bool IsValid(string? kind) => kind is Holiday or Flexible;
+
+    public static string Normalize(string? kind)
+    {
+        var value = (kind ?? string.Empty).Trim();
+        if (!IsValid(value))
+        {
+            throw new ArgumentException("假日類型必須是 holiday 或 flexible。", nameof(kind));
+        }
+
+        return value;
+    }
+}
+
+/// <summary>假日（含類型；§332）。</summary>
+public sealed record AccessHolidayInfo(long Id, DateOnly Day, string Kind);
+
 /// <summary>
 /// 門禁時段／時段群組／假日倉儲（§95，SqliteStore v60）。
 /// 時區 → 最多 8 個時段；時段群組 → 多個時區；門的 <c>time_group_id</c> 指向群組。
@@ -255,13 +311,92 @@ public sealed class AccessTimeRepository
         return windows;
     }
 
-    public long AddHoliday(DateOnly day)
+    public long AddHoliday(DateOnly day, string? kind = null)
     {
+        var normalizedKind = string.IsNullOrWhiteSpace(kind) ? AccessHolidayKinds.Holiday : AccessHolidayKinds.Normalize(kind);
         _store.Execute(
-            "INSERT INTO access_holidays (day) VALUES ($d);",
-            cmd => cmd.Parameters.AddWithValue("$d", day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            "INSERT INTO access_holidays (day, kind) VALUES ($d, $k);",
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$d", day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("$k", normalizedKind);
+            });
         return _store.Query("SELECT last_insert_rowid();", static r => r.Read() ? r.GetInt64(0) : 0);
     }
+
+    /// <summary>時間區清單（含類型與時段；§332）。</summary>
+    public IReadOnlyList<AccessTimezoneInfo> ListTimezoneInfos()
+    {
+        var list = new List<AccessTimezoneInfo>();
+        foreach (var zone in ListTimezones())
+        {
+            list.Add(new AccessTimezoneInfo(zone.Id, zone.Name, GetZoneType(zone.Id), ListSegments(zone.Id)));
+        }
+
+        return list;
+    }
+
+    /// <summary>讀一個時間區的類型；不存在回 access。</summary>
+    public string GetZoneType(long timezoneId)
+    {
+        var raw = _store.Query(
+            "SELECT zone_type FROM access_timezones WHERE id = $id;",
+            static r => r.Read() ? r.GetString(0) : null,
+            cmd => cmd.Parameters.AddWithValue("$id", timezoneId));
+        return raw is not null && AccessTimeZoneTypes.IsValid(raw) ? raw : AccessTimeZoneTypes.Access;
+    }
+
+    /// <summary>設定時間區類型；時間區不存在回 false。</summary>
+    public bool SetZoneType(long timezoneId, string? zoneType)
+    {
+        var normalized = AccessTimeZoneTypes.Normalize(zoneType);
+        _store.Execute(
+            "UPDATE access_timezones SET zone_type = $t WHERE id = $id;",
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$t", normalized);
+                cmd.Parameters.AddWithValue("$id", timezoneId);
+            });
+        return _store.Query(
+            "SELECT COUNT(*) FROM access_timezones WHERE id = $id;",
+            static r =>
+            {
+                r.Read();
+                return r.GetInt64(0);
+            },
+            cmd => cmd.Parameters.AddWithValue("$id", timezoneId)) > 0;
+    }
+
+    /// <summary>設定假日類型（holiday／flexible；§332）。</summary>
+    public void SetHolidayKind(long id, string? kind)
+    {
+        var normalized = AccessHolidayKinds.Normalize(kind);
+        _store.Execute(
+            "UPDATE access_holidays SET kind = $k WHERE id = $id;",
+            cmd =>
+            {
+                cmd.Parameters.AddWithValue("$k", normalized);
+                cmd.Parameters.AddWithValue("$id", id);
+            });
+    }
+
+    /// <summary>全部假日（含類型；§332）。</summary>
+    public IReadOnlyList<AccessHolidayInfo> ListHolidayInfos() =>
+        _store.Query(
+            "SELECT id, day, kind FROM access_holidays ORDER BY day;",
+            static r =>
+            {
+                var rows = new List<AccessHolidayInfo>();
+                while (r.Read())
+                {
+                    rows.Add(new AccessHolidayInfo(
+                        r.GetInt64(0),
+                        DateOnly.ParseExact(r.GetString(1), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        r.IsDBNull(2) ? AccessHolidayKinds.Holiday : r.GetString(2)));
+                }
+
+                return rows;
+            });
 
     public void DeleteHoliday(long id) =>
         _store.Execute("DELETE FROM access_holidays WHERE id = $id;", cmd => cmd.Parameters.AddWithValue("$id", id));

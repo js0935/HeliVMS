@@ -4208,6 +4208,52 @@ function wire() {
   $('access-pg-upload').addEventListener('click', () => {
     fire(uploadAccessPermissionGroup());
   });
+  $('access-tz-add').addEventListener('click', () => {
+    fire(addAccessTimezone());
+  });
+  $('access-tz-select').addEventListener('change', () => {
+    renderAccessTimezoneWindows();
+  });
+  $('access-tz-save-windows').addEventListener('click', () => {
+    fire(saveAccessTimezoneWindows());
+  });
+  $('access-tz-rows').addEventListener('change', (event) => {
+    const select = event.target.closest('[data-access-tz-type]');
+    if (select) {
+      fire(changeAccessTimezoneType(select));
+    }
+  });
+  $('access-tz-rows').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-access-tz-upload]');
+    if (btn) {
+      fire(uploadAccessTimezone(Number(btn.dataset.accessTzUpload)));
+    }
+  });
+  $('access-holiday-prev').addEventListener('click', () => {
+    shiftHolidayMonth(-1);
+  });
+  $('access-holiday-next').addEventListener('click', () => {
+    shiftHolidayMonth(1);
+  });
+  $('access-holiday-upload').addEventListener('click', () => {
+    fire(uploadAccessHolidays());
+  });
+  $('access-holiday-grid').addEventListener('click', (event) => {
+    const cell = event.target.closest('[data-holiday-day]');
+    if (cell) {
+      fire(toggleAccessHoliday(cell));
+    }
+  });
+  $('access-modes-device').addEventListener('change', () => {
+    fire(loadAccessModesForDevice());
+  });
+  $('access-modes-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    fire(saveAccessModes());
+  });
+  $('access-modes-upload').addEventListener('click', () => {
+    fire(uploadAccessModes());
+  });
   $('access-permission-groups').addEventListener('click', (event) => {
     const select = event.target.closest('[data-access-pg-select]');
     if (select) {
@@ -7486,6 +7532,10 @@ function showAccessPage(pageId, options = {}) {
     fire(refreshCardsPermissions());
   } else if (target === 'permission-groups') {
     fire(loadAccessPermissionGroups());
+  } else if (target === 'time-calendar') {
+    fire(loadAccessTimeCalendar());
+  } else if (target === 'access-modes') {
+    fire(loadAccessModes());
   }
 }
 
@@ -7530,6 +7580,330 @@ function bindAccessNav() {
     applyAccessHash();
   });
   showAccessPage(accessPageFromHash() ?? 'overview');
+}
+
+/** 時間區與假日月曆（§332 門禁重設計）：四類型時間區、時1–時8×星期編輯、假日月曆與上傳佔位。 */
+let accessTimezones = [];
+let accessHolidayCalendar = { year: 0, month: 0, daysInMonth: 0, holidays: [] };
+
+function timeMinutesToText(minutes) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function timeTextToMinutes(text) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(text ?? '').trim());
+  if (!match) return 0;
+  return Math.min(1440, Number(match[1]) * 60 + Number(match[2]));
+}
+
+function accessTimezoneTypeLabel(type) {
+  return type === 'auto_switch' ? t('access.tzTypeAutoSwitch')
+    : type === 'chime' ? t('access.tzTypeChime')
+      : type === 'free' ? t('access.tzTypeFree')
+        : t('access.tzTypeAccess');
+}
+
+async function loadAccessTimeCalendar() {
+  const msg = $('access-tz-msg');
+  const resp = await apiRaw('/api/access/time-zones').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  accessTimezones = await resp.json().catch(() => []);
+  $('access-tz-rows').querySelector('tbody').innerHTML = (accessTimezones || [])
+    .map((z) => `<tr><td>${esc(z.name)}</td><td><select data-access-tz-type="${esc(z.id)}"></select></td><td>${esc((z.windows || []).length)}</td><td><button type="button" data-access-tz-upload="${esc(z.id)}">${esc(t('access.tzUpload'))}</button></td></tr>`)
+    .join('');
+  $('access-tz-rows').querySelectorAll('select[data-access-tz-type]').forEach((select) => {
+    const zone = (accessTimezones || []).find((z) => String(z.id) === select.dataset.accessTzType);
+    for (const type of ['access', 'auto_switch', 'chime', 'free']) {
+      const option = document.createElement('option');
+      option.value = type;
+      option.textContent = accessTimezoneTypeLabel(type);
+      if (type === zone?.zoneType) option.selected = true;
+      select.appendChild(option);
+    }
+  });
+  const select = $('access-tz-select');
+  const current = select.value;
+  select.innerHTML = (accessTimezones || [])
+    .map((z) => `<option value="${esc(z.id)}">${esc(z.name)} (${esc(accessTimezoneTypeLabel(z.zoneType))})</option>`)
+    .join('');
+  if (current && (accessTimezones || []).some((z) => String(z.id) === current)) {
+    select.value = current;
+  }
+  renderAccessTimezoneWindows();
+  if (!$('access-holiday-year').value || !$('access-holiday-month').value) {
+    const now = new Date();
+    $('access-holiday-year').value = String(now.getFullYear());
+    $('access-holiday-month').value = String(now.getMonth() + 1);
+  }
+  await loadAccessHolidayCalendar();
+}
+
+async function addAccessTimezone() {
+  const msg = $('access-tz-msg');
+  const name = $('access-tz-name').value.trim();
+  const zoneType = $('access-tz-type').value;
+  const resp = await apiRaw('/api/access/timezones', { method: 'POST', body: JSON.stringify({ name }) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const created = await resp.json().catch(() => null);
+  if (created?.id) {
+    await apiRaw(`/api/access/time-zones/${created.id}/type`, { method: 'PUT', body: JSON.stringify({ zoneType }) }).catch(() => null);
+  }
+  $('access-tz-name').value = '';
+  await loadAccessTimeCalendar();
+}
+
+async function changeAccessTimezoneType(select) {
+  const id = Number(select.dataset.accessTzType);
+  const resp = await apiRaw(`/api/access/time-zones/${id}/type`, {
+    method: 'PUT',
+    body: JSON.stringify({ zoneType: select.value }),
+  }).catch(() => null);
+  if (!resp || !resp.ok) {
+    $('access-tz-msg').textContent = resp ? await failureText(resp) : t('state.disconnected');
+    return;
+  }
+  await loadAccessTimeCalendar();
+}
+
+async function uploadAccessTimezone(id) {
+  const msg = $('access-tz-msg');
+  const resp = await apiRaw(`/api/access/time-zones/${id}/upload`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = body?.message ?? '';
+}
+
+const ACCESS_SLOT_KEYS = ['access.slot1', 'access.slot2', 'access.slot3', 'access.slot4', 'access.slot5', 'access.slot6', 'access.slot7', 'access.slot8'];
+
+function renderAccessTimezoneWindows() {
+  const id = Number($('access-tz-select').value);
+  const zone = (accessTimezones || []).find((z) => z.id === id);
+  const windows = zone?.windows ?? [];
+  const rows = [];
+  for (let slot = 0; slot < 8; slot++) {
+    const w = windows[slot] ?? { daysMask: 0, startMinute: 0, endMinute: 0 };
+    const boxes = [];
+    for (let day = 0; day < 7; day++) {
+      const bit = 1 << day;
+      boxes.push(`<td><input type="checkbox" data-tz-day="${esc(bit)}" ${esc((w.daysMask & bit) ? 'checked' : '')} /></td>`);
+    }
+    rows.push(`<tr data-tz-row="${esc(slot)}"><td>${esc(t(ACCESS_SLOT_KEYS[slot]))}</td><td><input type="time" data-tz-start value="${esc(timeMinutesToText(w.startMinute))}" /></td><td><input type="time" data-tz-end value="${esc(timeMinutesToText(w.endMinute))}" /></td>${esc(boxes.join(''))}</tr>`);
+  }
+  $('access-tz-windows').querySelector('tbody').innerHTML = rows.join('');
+}
+
+async function saveAccessTimezoneWindows() {
+  const msg = $('access-tz-window-msg');
+  const id = Number($('access-tz-select').value);
+  if (!id) return;
+  const segments = [];
+  $('access-tz-windows').querySelectorAll('tbody tr').forEach((row) => {
+    let daysMask = 0;
+    row.querySelectorAll('[data-tz-day]').forEach((box) => {
+      if (box.checked) daysMask |= Number(box.dataset.tzDay);
+    });
+    const startMinute = timeTextToMinutes(row.querySelector('[data-tz-start]')?.value);
+    const endMinute = timeTextToMinutes(row.querySelector('[data-tz-end]')?.value);
+    if (daysMask !== 0 || startMinute !== 0 || endMinute !== 0) {
+      segments.push({ daysMask, startMinute, endMinute });
+    }
+  });
+  const resp = await apiRaw(`/api/access/timezones/${id}/segments`, {
+    method: 'PUT',
+    body: JSON.stringify({ segments }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  msg.textContent = t('access.recordsLoaded', { count: segments.length });
+  await loadAccessTimeCalendar();
+}
+
+async function loadAccessHolidayCalendar() {
+  const year = Number($('access-holiday-year').value);
+  const month = Number($('access-holiday-month').value);
+  const msg = $('access-holiday-cal-msg');
+  const resp = await apiRaw(`/api/access/holidays/calendar?year=${year}&month=${month}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  accessHolidayCalendar = await resp.json().catch(() => null) ?? { year, month, daysInMonth: 0, holidays: [] };
+  const byDay = new Map((accessHolidayCalendar.holidays || []).map((h) => [h.day, h]));
+  const first = new Date(year, month - 1, 1);
+  const offset = (first.getDay() + 6) % 7;
+  const rows = [];
+  let row = [];
+  for (let i = 0; i < offset; i++) row.push('<td></td>');
+  for (let day = 1; day <= accessHolidayCalendar.daysInMonth; day++) {
+    const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const hit = byDay.get(iso);
+    const kind = hit ? hit.kind : '';
+    const cls = hit ? (kind === 'flexible' ? 'holiday-flexible' : 'holiday-day') : '';
+    row.push(`<td><button type="button" data-holiday-day="${esc(iso)}" data-holiday-id="${esc(hit ? hit.id : '')}" data-holiday-kind="${esc(kind)}" class="${esc(cls)}">${esc(day)}${esc(hit ? '*' : '')}</button></td>`);
+    if ((offset + day) % 7 === 0) {
+      rows.push(row.join(''));
+      row = [];
+    }
+  }
+  if (row.length) rows.push(row.join(''));
+  $('access-holiday-grid').querySelector('tbody').innerHTML = rows
+    .map((r) => `<tr>${esc(r)}</tr>`)
+    .join('');
+  msg.textContent = t('access.recordsLoaded', { count: (accessHolidayCalendar.holidays || []).length });
+}
+
+function shiftHolidayMonth(delta) {
+  let year = Number($('access-holiday-year').value);
+  let month = Number($('access-holiday-month').value) + delta;
+  if (month < 1) { month = 12; year--; }
+  if (month > 12) { month = 1; year++; }
+  $('access-holiday-year').value = String(year);
+  $('access-holiday-month').value = String(month);
+  fire(loadAccessHolidayCalendar());
+}
+
+async function toggleAccessHoliday(cell) {
+  const day = cell.dataset.holidayDay;
+  const id = cell.dataset.holidayId;
+  if (id) {
+    await apiRaw(`/api/access/holidays/${id}`, { method: 'DELETE' }).catch(() => null);
+  } else {
+    await apiRaw('/api/access/holidays', {
+      method: 'POST',
+      body: JSON.stringify({ day, kind: $('access-holiday-kind').value }),
+    }).catch(() => null);
+  }
+  await loadAccessHolidayCalendar();
+}
+
+async function uploadAccessHolidays() {
+  const msg = $('access-holiday-cal-msg');
+  const resp = await apiRaw('/api/access/holidays/upload', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = body?.message ?? '';
+}
+
+/** 進出模式／讀卡模式／密碼管制／樓層管制／卡號比對模式（§332）。 */
+let accessDevicesCache = [];
+
+async function loadAccessModes() {
+  const msg = $('access-modes-msg');
+  const resp = await apiRaw('/api/access/devices').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  accessDevicesCache = await resp.json().catch(() => []);
+  const select = $('access-modes-device');
+  const current = select.value;
+  select.innerHTML = (accessDevicesCache || [])
+    .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+    .join('');
+  if (current && (accessDevicesCache || []).some((d) => String(d.id) === current)) {
+    select.value = current;
+  }
+  await loadAccessModesForDevice();
+}
+
+async function loadAccessModesForDevice() {
+  const id = Number($('access-modes-device').value);
+  if (!id) return;
+  const resp = await apiRaw(`/api/access/devices/${id}/modes`).catch(() => null);
+  if (!resp || !resp.ok) return;
+  const modes = await resp.json().catch(() => null);
+  if (!modes) return;
+  $('access-modes-direction').value = modes.directionMode;
+  $('access-modes-card').value = modes.cardMode;
+  $('access-modes-compare').value = modes.compareMode;
+  $('access-modes-password').checked = !!modes.passwordControl;
+  $('access-modes-floor').checked = !!modes.floorControl;
+}
+
+async function saveAccessModes() {
+  const msg = $('access-modes-msg');
+  const id = Number($('access-modes-device').value);
+  if (!id) return;
+  const resp = await apiRaw(`/api/access/devices/${id}/modes`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      directionMode: $('access-modes-direction').value,
+      cardMode: $('access-modes-card').value,
+      compareMode: $('access-modes-compare').value,
+      passwordControl: $('access-modes-password').checked,
+      floorControl: $('access-modes-floor').checked,
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  msg.textContent = t('access.modesSave');
+}
+
+async function uploadAccessModes() {
+  const msg = $('access-modes-msg');
+  const id = Number($('access-modes-device').value);
+  if (!id) return;
+  const resp = await apiRaw(`/api/access/devices/${id}/modes/upload`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = body?.message ?? '';
 }
 
 /** 人員／卡片權限（§331 門禁重設計）：整合卡片、人員、樓層權限與個人門禁對應的摘要。 */
