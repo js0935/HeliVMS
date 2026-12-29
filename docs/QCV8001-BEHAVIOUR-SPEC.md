@@ -10744,3 +10744,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `StopPending`／`StopChannel` 的預備來源停止日誌整段改成只 `DisposeQuietly(pending)`（不記診斷）→ 頻道離開位圖測試紅。
 2. 預備佇列溢位條件 `pending && !state.PendingOverflowLogged` 改成 `pending && state.PendingOverflowLogged` → 預備溢位測試紅。
 3. `ReadSourceSync` finally 的 `ended = ReferenceEquals(state.Source, source) ? state.TakeSource() : null;` 改成 `ended = null;` → 來源讀取例外測試紅。
+
+
+## 323. QctekLiveSession 死碼清理與桌面匯出錯誤路徑契約（2026-12-29）
+
+### 323.1 為什麼要做
+- §322 之後 `QctekLiveSession.cs` 剩 26 行未覆蓋，其中兩段是結構上不可達的死碼，留著會讓覆蓋率分母虛胖、也讓讀程式的人以為那些分支有機會發生。
+- 桌面端 `AuditLogWindow`／`ReportsWindow` 的查詢、匯出、寄送錯誤路徑（狀態列訊息、不寫檔、UTF-8 BOM、SMTP 未啟用）沒有任何契約測試把關。
+
+### 323.2 變更
+- 死碼清理（`src/HeliVMS.Qctek/Live/QctekLiveSession.cs`，-23 行）：
+  1. `ApplyBitmap` 的 `for (var i = bits.Length; i < _channels.Length; i++)` 迴圈：`bits` 一律由 `TryParseKeepAlive` 產生為 1024 個 bool，`_channels` 長度是 `Clamp(ChannelCount, 0, 1024)`，故 `bits.Length >= _channels.Length` 恆成立，迴圈永不執行。
+  2. `RunSync` 非 keepalive 重新同步後的 `if (discarded == 0) { break; }`：呼叫點在 `while (pending.HasComplete)` 內（`Length >= 144`）；`Resync` 找不到頭時丟到剩 7 bytes（`discard >= 137`）、找到頭時 `head >= 1`，回傳值必 >0，`discarded == 0` 不可達。
+- 新增 `tests/HeliVMS.App.Tests/AuditReportExportErrorContractTests.cs`（9 條原始碼契約）：
+  1. 稽核查詢失敗與範圍顛倒都寫狀態列（`catch` → `Audit.QueryFailed`＋`ex.Message`；`Audit.RangeInvalid` 早退）。
+  2. 稽核匯出範圍顛倒或無資料時不寫檔（`Audit.RangeInvalid`／`Audit.NoData` 都在 `Directory.CreateDirectory` 之前返回）。
+  3. 稽核匯出失敗會把例外訊息寫進狀態列（`Audit.ExportFailed`）。
+  4. 稽核匯出不受畫面筆數上限限制（`BuildQuery(limit: 0)`）。
+  5. 報表匯出失敗會把例外訊息寫進狀態列（`Report.ExportFailed`）。
+  6. 報表匯出會建立目錄並寫 UTF-8 BOM（`Path.Combine(_dataRoot, "reports")`、`Directory.CreateDirectory`、`UTF8Encoding(true)`）。
+  7. 報表寄送在 SMTP 未啟用時只更新狀態列（`!cfg.SmtpEnabled` → `Report.SmtpNotEnabled` 早退）。
+  8. 報表寄送失敗與例外都寫狀態列不讓 UI 崩潰（`Report.EmailFailed`／`Report.EmailFailedDetail`）。
+  9. 錯誤狀態鍵在三語系都有定義（8 個鍵各 3 次）。
+
+### 323.3 測試與覆蓋率（11 專案實測）
+- App 1,305 → **1,314**（+9）、Qctek 550 不變；11 專案全量回歸全綠（Alarms 654、Api 595、App 1,314、Devices 499、Licensing 82、Media 218、Qctek 550、Recording 634、Rtc 173、Shared 794、Storage 2,032）→ .NET **7,545**（乾淨 clone 7,540）；vitest 84 檔 686 不變。
+- 註：§323 第一次 11 專案覆蓋率批次中 Qctek.Tests 曾出現一次測試行程中止（reader 執行緒未處理例外，非固定重現），單獨重跑兩次皆 550 全綠，合併數字取重跑報告。
+- 合併覆蓋率：**95.6% 行（61,152/63,972）／86.9% 分支（20,125/23,148）**（§322 為 95.6%／86.9%，61,158/63,984、20,130/23,168；分母 -12 行來自死碼清理）。
+- Qctek 組件：3,446/3,591（96.0%）／2,041/2,231（91.5%）；`QctekLiveSession.cs` 679/705 → **678/693**（`LiveRunSync` 未覆蓋 26 → 15 行，餘下皆競速分支：264-265、709、796-802、831-834、897-903、1016）。
+
+### 323.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AuditLogWindow.OnExportClicked` 的 `BuildQuery(limit: 0)` 改成 `BuildQuery(limit: 100)` → 稽核匯出不受上限測試紅。
+2. `ReportsWindow.OnEmailClicked` 的 `if (!cfg.SmtpEnabled)` 改成 `if (cfg.SmtpEnabled)` → SMTP 未啟用測試紅。
+3. `PendingKeepAlives.Resync` 的 `var keep = Math.Min(7, span.Length);` 改成 `var keep = 0;` → 保留尾端半個頭測試紅（驗證死碼移除後 Resync 行為仍被守住）。
