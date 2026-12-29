@@ -10777,3 +10777,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AuditLogWindow.OnExportClicked` 的 `BuildQuery(limit: 0)` 改成 `BuildQuery(limit: 100)` → 稽核匯出不受上限測試紅。
 2. `ReportsWindow.OnEmailClicked` 的 `if (!cfg.SmtpEnabled)` 改成 `if (cfg.SmtpEnabled)` → SMTP 未啟用測試紅。
 3. `PendingKeepAlives.Resync` 的 `var keep = Math.Min(7, span.Length);` 改成 `var keep = 0;` → 保留尾端半個頭測試紅（驗證死碼移除後 Resync 行為仍被守住）。
+
+
+## 324. Qctek 消費執行緒收尾韌性與 Rtc 即時狀態補測（2026-12-29）
+
+### 324.1 為什麼要做
+- §323 的 11 專案覆蓋率批次中，Qctek.Tests 曾出現一次測試行程中止：堆疊在 `OpenChannelSourceCore` 的 reader 執行緒 lambda。追查後確認是真競速：`OpenChannelSourceCore` 先把 `CancellationTokenSource` 放進 `state.ReaderCts` 再 `Thread.Start()`，`StopChannel` 可能在執行緒起步前就 `Cancel`＋`Dispose` 它，執行緒跑到 lambda 內讀 `cts.Token` 時丟 `ObjectDisposedException`——背景執行緒未處理例外會直接中止行程（xUnit 報 Test Run Aborted）。
+- `ReadSourceSync` 的 finally 沒有外層保護：`grouper.Flush()`、佇列推送、`DiagnosticDetail` 讀取、日誌回呼任一丟例外，同樣會讓 reader 執行緒把行程帶走。
+- `HeliVMS.Rtc` 是覆蓋率最低的專案之一（§323：90.9%／83.1%），`LiveStreamService` 的 `Status` 查詢與轉送例外路徑沒有測試。
+
+### 324.2 變更
+- `src/HeliVMS.Qctek/Live/QctekLiveSession.cs`：
+  1. `OpenChannelSourceCore`／`OpenPendingChannelSourceCore`：先 `var cts = new CancellationTokenSource(); var token = cts.Token;` 再公開 `state.ReaderCts = cts`，執行緒 lambda 改吃 `token`（不再在背景執行緒上碰 CTS 屬性）。
+  2. `StopReader`：`reader.Join` 包 `catch (ThreadStateException)`（執行緒尚未 `Start` 時沒有東西可等）。
+  3. `ReadSourceSync` finally：整段包外層 try/catch（例外記「消費執行緒收尾失敗」）；`ended.DiagnosticDetail` 另包 try/catch（例外記「來源診斷讀取失敗」）；`DisposeQuietly(ended)` 移到內層 finally，確保日誌或診斷失敗時來源仍被釋放。
+- 測試 `tests/HeliVMS.Qctek.Tests/QctekLiveSessionTests.cs`（+3，新增 `ThrowingDetailSource`，`FakeLiveSource` 加 `throwOnDispose`）：
+  1. `來源診斷讀取丟例外時收尾仍記來源結束並釋放`：`DiagnosticDetail` 丟例外 → 記「來源診斷讀取失敗：InvalidOperationException diag boom」＋「來源結束（主碼流」、來源仍被釋放。
+  2. `收尾日誌丟例外時仍記收尾失敗並釋放來源`：日誌回呼在「來源結束」那一行丟例外 → 外層守衛記「消費執行緒收尾失敗：InvalidOperationException log boom」、來源仍被釋放。
+  3. `來源收尾丟例外時通道仍可繼續送狀態幀`：來源 EOF 後 `DisposeAsync` 丟例外 → `DisposeQuietly` 吞掉，通道照常送狀態幀。
+- 測試 `tests/HeliVMS.Rtc.Tests/LiveStreamServiceTests.cs`（+5，`FakePeer` 加 `ThrowOnForward`／`ThrowOnForwardAudio`）：
+  1. `狀態查詢未啟用的通道回報停止與零計數`：`Status(42)` 回 `Stopped`、各計數 0、`Problem == null`。
+  2. `狀態查詢已啟用的通道回報runtime統計`：開流後 `Status(7)` 回非 Stopped、`Viewers == 1`、`PacketsReceived >= 1`。
+  3. `會話帳本與設定屬性回傳建立時的實例`：`Sessions`／`Options` 與建構時同一實例。
+  4. `某位觀看者轉送丟例外不影響其他觀看者`：一位 peer `Forward` 丟 `InvalidOperationException`，另一位照常收到。
+  5. `某位觀看者音訊轉送丟例外不影響其他觀看者`：一位 peer `ForwardAudio` 丟 `ObjectDisposedException`，另一位照常收到。
+
+### 324.3 測試與覆蓋率（11 專案實測）
+- Qctek 550 → **553**（+3）、Rtc 173 → **178**（+5）；11 專案全量回歸全綠（Alarms 654、Api 595、App 1,314、Devices 499、Licensing 82、Media 218、Qctek 553、Recording 634、Rtc 178、Shared 794、Storage 2,032）→ .NET **7,553**（乾淨 clone 7,548）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.6% 行（61,192/63,992）／87.0% 分支（20,135/23,154）**（§323 為 95.6%／86.9%，61,152/63,972、20,125/23,148；分母 +20 行來自收尾守衛）。
+- Qctek 組件：3,462/3,611（95.9%）／2,045/2,237（91.4%）；`QctekLiveSession.cs` 694/713（`LiveRunSync` 未覆蓋 19 行：競速分支與防禦性 catch 1031-1034／1122-1125）。
+- Rtc 組件：983/1,058（92.9%）／410/486（84.4%）（§323 為 90.9%／83.1%）；`LiveStreamService` 52/52（100%）、`ChannelLiveStatus` 8/8（Status 與 Forward／ForwardAudio 例外路徑補齊）。
+
+### 324.4 突變驗證（4 處，皆紅→還原→綠）
+1. `ReadSourceSync` finally 的 `DiagnosticDetail` 讀取守衛 catch 改成空 catch（不記日誌）→ 來源診斷讀取測試紅。
+2. 外層收尾守衛的 catch 日誌改成 `_ = ex;`（不記「消費執行緒收尾失敗」）→ 收尾日誌測試紅。
+3. 內層 finally 的 `DisposeQuietly(ended)` 改成 `_ = ended;` → 來源收尾測試紅（來源沒被釋放）。
+4. `LiveStreamService.Forward` 的例外濾網 `InvalidOperationException or ObjectDisposedException` 改成只接 `ObjectDisposedException` → 觀看者轉送例外測試紅。
