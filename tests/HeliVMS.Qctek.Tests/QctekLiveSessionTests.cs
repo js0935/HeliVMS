@@ -131,7 +131,7 @@ public class QctekLiveSessionTests
 
     // ── 端到端（loopback + 假來源）─────────────────────────────────────────
 
-    private sealed class FakeLiveSource(byte[] payload, IQctekLiveAudio? audio = null, string? diagnosticDetail = null) : IQctekLiveSource
+    private sealed class FakeLiveSource(byte[] payload, IQctekLiveAudio? audio = null, string? diagnosticDetail = null, bool throwOnDispose = false) : IQctekLiveSource
     {
         private readonly MemoryStream _stream = new(payload);
 
@@ -147,6 +147,11 @@ public class QctekLiveSessionTests
         {
             Disposed++;
             _stream.Dispose();
+            if (throwOnDispose)
+            {
+                throw new InvalidOperationException("dispose boom");
+            }
+
             return ValueTask.CompletedTask;
         }
     }
@@ -2732,5 +2737,130 @@ public class QctekLiveSessionTests
         subFrame.Set();
         await WaitForLogAsync(logs, "切到 子碼流首幀已到（", timeout.Token);
         Assert.DoesNotContain(logs, l => l.Contains("舊碼流停止", StringComparison.Ordinal));
+    }
+
+    // ── 消費執行緒收尾韌性（§324）─────────────────────────────────────────
+
+    /// <summary>DiagnosticDetail 讀取會丟例外的來源（§324：收尾讀診斷不能讓執行緒炸掉）。</summary>
+    private sealed class ThrowingDetailSource(byte[] payload) : IQctekLiveSource
+    {
+        private readonly MemoryStream _stream = new(payload);
+
+        public int Disposed { get; private set; }
+
+        public Stream Output => _stream;
+
+        public IQctekLiveAudio? Audio => null;
+
+        public string? DiagnosticDetail => throw new InvalidOperationException("diag boom");
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed++;
+            _stream.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 來源診斷讀取丟例外時收尾仍記來源結束並釋放()
+    {
+        // 來源結束時讀 DiagnosticDetail 丟例外：收尾要吞掉並記「來源診斷讀取失敗」，
+        // 照常記「來源結束」與釋放來源，不能讓 reader 執行緒的例外中止行程。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var source = new ThrowingDetailSource(AnnexBStream());
+        var context = new LiveContext { Factory = (_, _) => source };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+
+        await WaitForLogAsync(logs, "來源診斷讀取失敗：InvalidOperationException diag boom", timeout.Token);
+        await WaitForLogAsync(logs, "來源結束（主碼流", timeout.Token);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && source.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(source.Disposed > 0, "診斷讀取失敗後來源仍要被釋放。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 收尾日誌丟例外時仍記收尾失敗並釋放來源()
+    {
+        // 日誌回呼在「來源結束」那一行丟例外：外層收尾守衛要接住、改記「消費執行緒收尾失敗」，
+        // 來源照樣釋放，行程不能因此中止。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var source = new FakeLiveSource(AnnexBStream());
+        var context = new LiveContext { Factory = (_, _) => source };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: line =>
+        {
+            if (line.Contains("來源結束", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("log boom");
+            }
+
+            logs.Enqueue(line);
+        });
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+
+        await WaitForLogAsync(logs, "消費執行緒收尾失敗：InvalidOperationException log boom", timeout.Token);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && source.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(source.Disposed > 0, "日誌失敗後來源仍要被釋放。日誌：" + string.Join("／", logs));
+        Assert.DoesNotContain(logs, l => l.Contains("來源結束", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 來源收尾丟例外時通道仍可繼續送狀態幀()
+    {
+        // 來源自己讀完（EOF）後 DisposeAsync 丟例外：DisposeQuietly 吞掉，通道照常活著送狀態幀。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var source = new FakeLiveSource(AnnexBStream(), throwOnDispose: true);
+        var context = new LiveContext { Factory = (_, _) => source };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "來源結束（主碼流", timeout.Token);
+
+        // 開流時那包初始音訊幀（type=2）先讀掉；之後應該讀得到狀態幀（status != 0）。
+        var sawStatus = false;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+        while (DateTime.UtcNow < deadline && !sawStatus)
+        {
+            var packet = await ReadFramAsync(stream, timeout.Token);
+            if (packet.Status != 0)
+            {
+                sawStatus = true;
+            }
+        }
+
+        Assert.True(sawStatus, "來源收尾丟例外後通道沒有再送狀態幀。日誌：" + string.Join("／", logs));
+        Assert.True(source.Disposed > 0, "來源沒有被釋放。日誌：" + string.Join("／", logs));
     }
 }

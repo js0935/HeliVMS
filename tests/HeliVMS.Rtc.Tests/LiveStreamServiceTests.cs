@@ -31,9 +31,30 @@ public class LiveStreamServiceTests
                 : Task.FromResult(new WhepAnswer("v=0\r\ns=answer\r\n"));
         }
 
-        public void Forward(RtpHeader header, ReadOnlySpan<byte> payload) => Forwarded++;
+        /// <summary>模擬對端連線已死：轉送時丟例外（§324）。</summary>
+        public bool ThrowOnForward { get; init; }
 
-        public void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload) => AudioForwarded++;
+        public bool ThrowOnForwardAudio { get; init; }
+
+        public void Forward(RtpHeader header, ReadOnlySpan<byte> payload)
+        {
+            if (ThrowOnForward)
+            {
+                throw new InvalidOperationException("peer dead");
+            }
+
+            Forwarded++;
+        }
+
+        public void ForwardAudio(RtpHeader header, ReadOnlySpan<byte> payload)
+        {
+            if (ThrowOnForwardAudio)
+            {
+                throw new ObjectDisposedException("peer");
+            }
+
+            AudioForwarded++;
+        }
 
         public int AudioForwarded { get; private set; }
 
@@ -664,6 +685,93 @@ public async Task 關到不存在的會話回傳null()
 
         await Assert.ThrowsAsync<ObjectDisposedException>(
             () => live.OpenAsync(Source(), Offer(), () => new FakePeer(), default));
+    }
+
+
+    [Fact]
+    public async Task 狀態查詢未啟用的通道回報停止與零計數()
+    {
+        var store = new WhepSessionStore();
+        await using var live = new LiveStreamService(new WhepOptions(), store, (_, _, _, _) => Task.FromResult<PublisherStartException?>(null));
+
+        var status = live.Status(42);
+
+        Assert.Equal(42, status.ChannelId);
+        Assert.Equal(PublisherState.Stopped, status.Publisher);
+        Assert.Equal(0, status.Viewers);
+        Assert.Equal(0, status.PacketsReceived);
+        Assert.Equal(0, status.PacketsMissed);
+        Assert.Null(status.Problem);
+        Assert.Equal(0, status.PacketsForeign);
+        Assert.Equal(0, status.AudioPackets);
+    }
+
+    [Fact]
+    public async Task 狀態查詢已啟用的通道回報runtime統計()
+    {
+        var store = new WhepSessionStore();
+        var starter = new RecordingStarter();
+        await using var live = new LiveStreamService(new WhepOptions(), store, starter.Start);
+
+        await live.OpenAsync(Source(), Offer(), () => new FakePeer(), default);
+
+        var status = live.Status(7);
+
+        Assert.Equal(7, status.ChannelId);
+        Assert.NotEqual(PublisherState.Stopped, status.Publisher);
+        Assert.Equal(1, status.Viewers);
+        Assert.True(status.PacketsReceived >= 1, "publisher 啟動時已送進一個合成封包");
+        Assert.Equal(0, status.PacketsMissed);
+        Assert.Null(status.Problem);
+    }
+
+    [Fact]
+    public async Task 會話帳本與設定屬性回傳建立時的實例()
+    {
+        var store = new WhepSessionStore();
+        var options = new WhepOptions();
+        await using var live = new LiveStreamService(options, store, (_, _, _, _) => Task.FromResult<PublisherStartException?>(null));
+
+        Assert.Same(store, live.Sessions);
+        Assert.Same(options, live.Options);
+    }
+
+    [Fact]
+    public async Task 某位觀看者轉送丟例外不影響其他觀看者()
+    {
+        var store = new WhepSessionStore();
+        var starter = new RecordingStarter();
+        await using var live = new LiveStreamService(new WhepOptions(), store, starter.Start);
+
+        var dead = new FakePeer { ThrowOnForward = true };
+        var healthy = new FakePeer();
+        await live.OpenAsync(Source(), Offer(), () => dead, default);
+        await live.OpenAsync(Source(), Offer(), () => healthy, default);
+
+        var header = new RtpHeader(1, 2, true, 96, 3, 12, 2);
+        live.Forward(7, header, new byte[] { 0xAA });
+
+        Assert.Equal(1, healthy.Forwarded);
+        Assert.Equal(0, dead.Forwarded);
+    }
+
+    [Fact]
+    public async Task 某位觀看者音訊轉送丟例外不影響其他觀看者()
+    {
+        var store = new WhepSessionStore();
+        var starter = new RecordingStarter();
+        await using var live = new LiveStreamService(new WhepOptions(), store, starter.Start);
+
+        var dead = new FakePeer { ThrowOnForwardAudio = true };
+        var healthy = new FakePeer();
+        await live.OpenAsync(Source(), Offer(), () => dead, default);
+        await live.OpenAsync(Source(), Offer(), () => healthy, default);
+
+        var header = new RtpHeader(1, 2, true, 111, 3, 12, 2);
+        live.ForwardAudio(7, header, new byte[] { 0xF8 });
+
+        Assert.Equal(1, healthy.AudioForwarded);
+        Assert.Equal(0, dead.AudioForwarded);
     }
 
     private static string Offer() => "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n";
