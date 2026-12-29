@@ -11093,3 +11093,39 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AccessDeviceModesRules.NormalizeCardMode` 對無效讀卡模式改為直接回傳（不丟例外）→ Storage「控制器模式未設定回預設且可儲存驗證」紅。
 2. `AccessTimeZoneTypes.AutoSwitch` 由 `auto_switch` 改成 `autoSwitch` → Api「時間區端點回傳類型與時段並可切換類型與拒絕無效值」紅。
 3. Web `toggleAccessHoliday` 改名為 `toggleHolidayCell` → `app.accesstimecalendar.test.js` 紅。
+
+## 333. 門禁重設計 P4：參數草稿、命令下發引擎與進出記錄（schema v91，2026-12-29）
+
+### 333.1 為什麼要做
+- 原 Pongee／Pegasus 刷卡機右鍵選單提供參數設定／查詢、調整時間、開門、接收進出記錄、重置離線模式、清除各項與上傳時間區／假日等命令。HeliVMS 原本沒有命令下發工作與逐筆結果，也沒有控制器參數草稿與樓層參數規劃。本階段補資料層、端點與測試（實際封包待實機確認，建立工作一律 pending-hardware）。
+
+### 333.2 變更
+- **Schema v90 → v91**（`SqliteStore.cs`）：新增四表
+  - `access_parameter_drafts(id, device_id, category, payload, version, status, updated_by, updated_at_utc, UNIQUE(device_id, category))`
+  - `access_download_jobs(id, device_id, command, status, total, succeeded, failed, pending, created_by, created_at_utc, finished_at_utc, note)`
+  - `access_download_job_items(id, job_id, seq, command, target, payload_hex, status, failure_reason, created_at_utc, finished_at_utc)`
+  - `access_login_records(id, device_id, job_id, card_no, occurred_at_utc, direction, door_no, raw_hex, imported_at_utc)`
+  - 版本斷言測試更新：`SqliteSchemaMigrationTests.CurrentVersion`、`AuditLogRepositoryTests`／`RuleRepositoryTests`／`SmartwallLayoutTests` 的 `SchemaVersion_IsV91`、`AlarmEventChannelNullableTests`（90 → 91）。
+- **備份表清單** `AccessConfigBackup.cs`：`Tables` 追加 `access_parameter_drafts`、`access_download_jobs`、`access_download_job_items`、`access_login_records`。
+- **Storage** `src/HeliVMS.Storage/AccessCommandJobs.cs`：
+  - `AccessParameterCategories`（device／timezones／holidays／floors／persons／groups／modes）、`AccessParameterDraftStatuses`（draft／pending-hardware／applied）、`AccessCommandTypes`（18 種：set_time、query_time、sync_time、remote_open、fetch_records、reset_offline、set_floor_params、set_person_access、set_group_params、set_holidays、upload_timezones、upload_auto_switch_timezones、upload_free_timezones、clear_buffer_count、clear_person_records、clear_timezones、clear_permission_groups、clear_holidays）、`AccessJobStatuses`（pending-hardware／pending／succeeded／failed）、`AccessCommandRules`（payload hex 偶數長度與十六進位驗證、草稿 JSON 驗證、每工作最多 500 筆、每次匯入最多 5,000 筆）。
+  - `AccessParameterDraftRepository`：`List`／`Get`／`Save`（版本遞增、狀態回 draft、空 payload 轉 `{}`）／`SetStatus`。
+  - `AccessDownloadJobRepository`：`CreateJob`（驗證控制器與命令、逐筆項目預設 pending-hardware、未給項目時以控制器名建立單筆）／`GetJob`／`ListJobs`（可依控制器篩選、limit 夾 1–200）／`SetItemResult`（更新項目狀態、failed 必填失敗原因、終止狀態寫 finished_at_utc、重算工作 succeeded／failed／pending 與狀態）／`ImportLoginRecords`（寫 `access_login_records`）／`ListLoginRecords`（limit 夾 1–500，依發生時間新到舊）。
+- **WebApi** `ApiEndpoints.cs`／`WebApiHost.cs`（DI 註冊兩個 repository）：
+  - `GET /api/access/devices/{id}/parameter-draft`（可選 `?category=`；無效類別 400、控制器不存在 404）、`PUT .../parameter-draft`（無效類別或 JSON 400）
+  - `POST /api/access/devices/{id}/parameter-apply`（建立工作，201 回 job 與逐筆項目；無效命令／hex 400、控制器不存在 404）
+  - `GET /api/access/devices/{id}/parameter-query`（回 pending-hardware 佔位＋草稿摘要）
+  - `GET /api/access/download-jobs?deviceId=&limit=`、`GET /api/access/download-jobs/{id}`
+  - `POST /api/access/download-jobs/{id}/items/{itemId}/result`（逐筆回報狀態與失敗原因；無效狀態或 failed 無原因 400、找不到項目 404）
+  - `GET /api/access/login-records?deviceId=&limit=`
+  - 稽核：`access.parameter.draft`／`access.parameter.apply`／`access.download_job.result`。
+- 測試：`tests/HeliVMS.Storage.Tests/AccessCommandJobsTests.cs`（+5）、`tests/HeliVMS.Api.Tests/AccessCommandJobsApiTests.cs`（+5）。
+
+### 333.3 測試與覆蓋率
+- Storage 2,043 → **2,048**（+5）、Api 609 → **614**（+5）；.NET 合計 7,670（乾淨 clone 7,665）；vitest 87 檔 695（未變）。
+- 合併覆蓋率（11 專案）：**96.1% 行（63,314/65,851）／87.7% 分支（20,681/23,581）**（§332 為 96.1%／87.7%，62,559/65,092、20,497/23,368；Storage 33,284/34,112（97.6%）／7,316/8,434（86.7%）、WebApi 8,320/8,613（96.6%）／2,077/2,412（86.1%））。
+
+### 333.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessParameterCategories.Normalize` 的類別清單驗證改為不丟例外（回傳原值）→ Storage「參數草稿可依類別儲存版本遞增並拒絕無效類別與內容」紅。
+2. `AccessDownloadJobRepository.SetItemResult` 的失敗狀態判斷改為不檢查（允許 failed 無原因）→ Storage「命令下發工作建立待硬體項目並可逐筆回報結果」紅。
+3. Api `POST /api/access/devices/{id}/parameter-apply` 的稽核動作名稱改字（`access.parameter.apply` → `access.parameter.applyX`）→ Api「參數套用端點建立待硬體工作並可查詢清單與明細」紅。
