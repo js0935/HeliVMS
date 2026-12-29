@@ -10660,3 +10660,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `if (initial is { Length: > 0 })` 改成 `> 999999` → 交棒殘餘命令測試紅。
 2. `FrameInstant` 外推 `.AddMilliseconds(... * 33)` 改成 `* 34` → 時戳外推測試紅。
 3. `LiveFrameQueue.EvictAll` 的 `DroppedKeyframes++` 改成 `Dropped += 0` → 溢位計數測試紅。
+
+
+## 320. QctekLiveSession LiveRunSync 剩餘路徑補測（2026-12-29）
+
+### 320.1 為什麼要做
+- §319 之後 `QctekLiveSession.cs` 仍有 185 行未覆蓋，集中在 `LiveRunSync` 的碼流切換預備來源（pending）、預備音訊抽取、音訊例外與位圖／逾時路徑；多數可用 loopback 與假來源穩定重現，不需要硬體。
+
+### 320.2 變更（只加測試）
+- `tests/HeliVMS.Qctek.Tests/QctekLiveSessionTests.cs`（+3，新增 `EndlessPayloadSource` 與 `ThrowingAudio` 兩個假物件）：
+  1. `開流中切換碼流會先預備新來源_首幀到達後升級並停掉舊碼流`：主碼流先出影格，keepalive 切子碼流 → `BeginPendingStreamSwitch`／`StartPendingChannel`／`OpenPendingChannelSourceCore` 啟動預備來源 → `PromotePending` 升級並 `DisposeQuietly` 舊來源（舊來源 `Disposed > 0`）；預備來源刻意用讀不完的流（有限流會在升級前 EOF，PendingSource 被清掉就升級不了）。
+  2. `預備來源只有音訊時會送預備音訊並在狀態幀帶上pending診斷`：預備來源只吐 SPS/PPS（無影像 AU）＋音訊＋`DiagnosticDetail`，驗 `PumpPendingAudio` 持續送出 type=2 音訊（≥2 包，排除開流初始音訊幀）且狀態幀日誌帶 `pending:pending-test`。
+  3. `音訊來源讀取丟例外時中斷本輪抽取而不會卡住tick`：`ThrowingAudio.Read` 每次丟 `IOException`，驗影像與後續狀態幀照常送出（catch → break，不讓例外冒出 `Tick` 終結連線）；來源同樣用讀不完的流，否則第一次 tick 前就 EOF、`state.Source` 變 null，`PumpAudio` 直接跳過而測不到。
+
+### 320.3 測試與覆蓋率（11 專案實測）
+- Qctek 528 → **531**（+3）；11 專案全量回歸全綠（Alarms 654、Api 595、App 1,305、Devices 499、Licensing 82、Media 218、Qctek 531、Recording 634、Rtc 173、Shared 794、Storage 2,032）→ .NET **7,517**（乾淨 clone 7,512）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.5% 行（61,087/63,970）／86.7% 分支（20,068/23,158）**（§319 為 95.3%／86.4%，60,977/63,970、20,011/23,158）。
+- Qctek 組件：3,376/3,589（94.1%）／1,983/2,241（88.5%）（§319 為 91.0%／85.9%）；`QctekLiveSession.cs` 500/693 → **610/693**（`LiveRunSync` 未覆蓋 185 → 88 行）；`ChannelState`／`PendingKeepAlives`／`LiveFrameQueue` 維持 100%。
+
+### 320.4 突變驗證（3 處，皆紅→還原→綠）
+1. `OpenPendingChannelSourceCore` 的 `state.SetPendingSource(source)` 改成 `state.SetSource(source)` → 切換碼流測試紅。
+2. `PumpAudio` 的 `catch (Exception) { break; }` 改成 `throw;` → 音訊例外測試紅（例外冒出 `Tick` 會終結連線）。
+3. `PumpAudio` 的 `var source = pending ? state.PendingSource : state.Source;` 改成 `state.Source` → 預備音訊測試紅。
