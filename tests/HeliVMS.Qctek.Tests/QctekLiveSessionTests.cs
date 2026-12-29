@@ -1708,9 +1708,24 @@ public class QctekLiveSessionTests
 
     // ── 碼流切換預備來源與音訊例外（§320）────────────────────────────────
 
+    /// <summary>每格都是關鍵影格的 Annex-B 流（§321：預備佇列搬移與溢位測試用）。</summary>
+    private static byte[] AnnexBFrames(int frames)
+    {
+        var payload = new List<byte>(AnnexBStream());
+        for (var i = 1; i < frames; i++)
+        {
+            payload.AddRange(IdrSc());
+            payload.AddRange(SliceSc());
+        }
+
+        return [.. payload];
+    }
+
     private sealed class EndlessPayloadSource(byte[] videoPayload, IQctekLiveAudio? audio = null, string? diagnosticDetail = null) : IQctekLiveSource
     {
         private readonly NeverEndingStream _stream = new(videoPayload);
+
+        public int Disposed { get; private set; }
 
         public Stream Output => _stream;
 
@@ -1720,6 +1735,7 @@ public class QctekLiveSessionTests
 
         public ValueTask DisposeAsync()
         {
+            Disposed++;
             _stream.Dispose();
             return ValueTask.CompletedTask;
         }
@@ -1879,5 +1895,402 @@ public class QctekLiveSessionTests
 
         Assert.True(sawVideo, "音訊例外不該讓影像停擺");
         Assert.True(sawStatusAfterVideo, "音訊例外後 tick 沒有繼續送狀態幀");
+    }
+
+    // ── 逾時、逾寬回收、預備重試與溢位（§321）─────────────────────────────
+
+    [Fact]
+    public async Task 首個keepalive寬限逾時會關閉連線()
+    {
+        // 交棒後一直沒有第一個 keepalive（QCC 的探測連線）：寬限到了要關線並留下原因。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext();
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(StartupGraceTicks: 3),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        await WaitForLogAsync(logs, "沒有第一個 keepalive", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 已同步後keepalive逾時會關閉連線()
+    {
+        // 已收過 keepalive（已同步）之後對端不再送：逾時要關線並註明「已同步」。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext { Factory = (_, _) => new EndlessPayloadSource(AnnexBStream()) };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(KeepAliveTimeoutTicks: 3),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+
+        await WaitForLogAsync(logs, "沒有 keepalive（", timeout.Token);
+        await WaitForLogAsync(logs, "已同步", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 頻道離開位圖逾寬限後tick會收掉來源()
+    {
+        // AutoScan 把位圖清空後短暫保留來源；寬限到了由 tick 收掉（StopChannel），不是永遠掛著。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var source = new EndlessPayloadSource(AnnexBStream());
+        var context = new LiveContext { Factory = (_, _) => source };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(BitmapRemovalGrace: TimeSpan.FromMilliseconds(100)),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0), timeout.Token); // 空位圖：頻道離開位圖
+        await WaitForLogAsync(logs, "離開位圖逾寬限", timeout.Token);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && source.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(source.Disposed > 0, "逾寬限後來源沒有被收掉。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 位圖解析時離開逾寬限會直接收掉來源()
+    {
+        // 兩包空位圖連在一起到達：第一包標記離開，第二包解析時寬限（0）已過 → ApplyBitmap 直接收掉來源。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var source = new EndlessPayloadSource(AnnexBStream());
+        var context = new LiveContext { Factory = (_, _) => source };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(BitmapRemovalGrace: TimeSpan.Zero),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        // 兩包空位圖同一次寫入：同一輪解析內第一包標記離開、第二包就逾寬限（0）。
+        byte[] twoEmpty = [.. KeepAlive(0), .. KeepAlive(0)];
+        await stream.WriteAsync(twoEmpty, timeout.Token);
+        await WaitForLogAsync(logs, "頻道離開位圖", timeout.Token);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && source.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(source.Disposed > 0, "解析位圖時沒有收掉逾寬限的來源。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 來源建立失敗會寫日誌且重試時不重複開執行緒()
+    {
+        // 第一次建立丟例外：只記一行日誌，tick 依重試間隔再排；重試時上一條開啟執行緒還在跑，
+        // TryBeginOpen 要擋掉第二條（否則同時兩條 ffmpeg）。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var calls = 0;
+        var context = new LiveContext
+        {
+            Factory = (_, _) =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    throw new InvalidOperationException("probe boom");
+                }
+
+                Thread.Sleep(200);
+                return new EndlessPayloadSource(AnnexBStream());
+            },
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(SourceRetryInterval: TimeSpan.FromMilliseconds(20)),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+
+        // 重試是位圖更新時排的：要持續送 keepalive（真機也是每 ~33ms 一包）才會再 ApplyBitmap。
+        using var pacer = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var keepAlives = Task.Run(async () =>
+        {
+            try
+            {
+                while (!pacer.IsCancellationRequested)
+                {
+                    await stream.WriteAsync(KeepAlive(0, 0), pacer.Token);
+                    await Task.Delay(20, pacer.Token);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+
+        try
+        {
+            await WaitForLogAsync(logs, "來源建立失敗", timeout.Token);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(6);
+            while (DateTime.UtcNow < deadline && !logs.Any(l => l.Contains("開始輸出", StringComparison.Ordinal)))
+            {
+                await Task.Delay(50, timeout.Token);
+            }
+
+            Assert.True(
+                logs.Any(l => l.Contains("開始輸出", StringComparison.Ordinal)),
+                $"重試後沒有開始輸出（calls={calls}）：" + string.Join("／", logs));
+            Assert.True(calls >= 2, $"來源沒有重試（calls={calls}）");
+        }
+        finally
+        {
+            pacer.Cancel();
+            try
+            {
+                await keepAlives;
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task 開啟期間頻道被收掉時來源直接釋放()
+    {
+        // 開流很慢、期間位圖把頻道收掉（逾寬限）：來源落地時頻道已 Closed，要直接 Dispose，不能掛上。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var source = new EndlessPayloadSource(AnnexBStream());
+        var context = new LiveContext
+        {
+            Factory = (_, _) =>
+            {
+                Thread.Sleep(250);
+                return source;
+            },
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(BitmapRemovalGrace: TimeSpan.FromMilliseconds(50)),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await Task.Delay(100, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0), timeout.Token); // 空位圖：頻道逾寬限被收掉
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+        while (DateTime.UtcNow < deadline && source.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(source.Disposed > 0, "開啟期間被收掉的頻道，其來源沒有被釋放。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 切換碼流中途再切回會停止預備來源()
+    {
+        // 子碼流預備來源還沒出首幀就又切回主碼流：舊的預備來源要 StopPending 收掉（不能留在背景）。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        byte[] noFrames = [.. SpSc(), .. PpSc()];
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0
+                ? new EndlessPayloadSource(AnnexBStream())
+                : new EndlessPayloadSource(noFrames, diagnosticDetail: "pending-sub"),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備 子碼流來源已啟動", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備來源停止（重新切換碼流", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 預備來源首幀升級時會搬移剩餘佇列影格()
+    {
+        // 預備來源一次送出多格：tick 取走一格觸發升級，PromotePending 要把剩下的影格搬進主佇列，
+        // 不能只留第一格、其餘丟掉。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0
+                ? new EndlessPayloadSource(AnnexBStream())
+                : new EndlessPayloadSource(AnnexBFrames(4)),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "切到 子碼流首幀已到，舊碼流停止", timeout.Token);
+
+        // 升級後仍要收得到後續影格（來自被搬過來的剩餘佇列）。
+        var videos = 0;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+        while (DateTime.UtcNow < deadline && videos < 2)
+        {
+            var packet = await ReadFramAsync(stream, timeout.Token);
+            if (packet.Status == 0 && packet.Type == 1)
+            {
+                videos++;
+            }
+        }
+
+        Assert.True(videos >= 2, $"升級後沒有收到後續影格（收到 {videos} 格）。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 累積超過佇列上限會記錄溢位與關鍵影格丟棄()
+    {
+        // 來源一次倒出遠超佇列上限（64）的關鍵影格：要各記一次溢位與關鍵影格丟棄日誌。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Factory = (_, _) => new FakeLiveSource(AnnexBFrames(80)),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+
+        await WaitForLogAsync(logs, "積壓超過", timeout.Token);
+        await WaitForLogAsync(logs, "關鍵影格被積壓丟棄", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 預備來源建立失敗後在下一次位圖更新重試()
+    {
+        // 子碼流第一次預備失敗（Factory 回 null）：下一個位圖更新（重試間隔過後）要再排一次，
+        // 第二次成功後照常升級。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var subCalls = 0;
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) =>
+            {
+                if (subStream == 0)
+                {
+                    return new EndlessPayloadSource([.. SpSc(), .. PpSc()]);
+                }
+
+                return Interlocked.Increment(ref subCalls) == 1
+                    ? null
+                    : new EndlessPayloadSource(AnnexBStream());
+            },
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(SourceRetryInterval: TimeSpan.FromMilliseconds(50)),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        using var pacer = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var keepAlives = Task.Run(async () =>
+        {
+            try
+            {
+                while (!pacer.IsCancellationRequested)
+                {
+                    await stream.WriteAsync(KeepAlive(1, 0), pacer.Token);
+                    await Task.Delay(20, pacer.Token);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
+
+        try
+        {
+            await WaitForLogAsync(logs, "預備 子碼流來源已啟動", timeout.Token);
+            Assert.True(subCalls >= 2, $"預備來源沒有重試（subCalls={subCalls}）");
+        }
+        finally
+        {
+            pacer.Cancel();
+            try
+            {
+                await keepAlives;
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 }
