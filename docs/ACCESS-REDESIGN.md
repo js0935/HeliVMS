@@ -115,3 +115,35 @@
 
 - 備註：原軟體把「上傳時間區／上傳自動切換讀卡模式時間區／上傳門禁不管制時段時間區」分成三個命令，P4 命令下發引擎需以時間區類型（`access`／`auto_switch`／`free`）選對應命令代碼；P3 目前以單一 `upload` 佔位，之後在 P4 補命令代碼即可，端點路徑不需變動。
 - 清除類五個命令與「重置(離線模式)」「接收進出記錄」「調整時間」「開門」皆屬 P4 命令下發引擎的 command 種類，須逐筆記錄結果與失敗原因（`access_download_jobs`／`access_download_job_items`）。
+
+## 10. 門禁重設計 P1–P6 總表（2026-12-30 §337 收尾）
+
+| 階段 | 節次 | 狀態 | schema | 主要後端 | Web 分頁 | 桌面 |
+|---|---|---|---|---|---|---|
+| P1 | §330 | 已完成 | v89 | `AccessDeviceModels`、`GET /api/access/models`、`GET /api/access/records/query` | 即時監看（`monitor`）、記錄查詢（`records-query`） | — |
+| P2 | §331 | 已完成 | v89 | 權限群組三表、`AccessPermissionGroupRepository`、`/api/access/permission-groups*` | 人員／卡片權限（`cards-permissions`）、權限群組 TG（`permission-groups`） | — |
+| P3 | §332 | 已完成 | v90 | 時間區四類型、假日類型、`access_device_modes`、`/api/access/time-zones*`、`/api/access/holidays/calendar`、`/api/access/devices/{id}/modes*` | 時間區與假日月曆（`time-calendar`）、進出／讀卡／樓層管制（`access-modes`） | — |
+| P4 | §333 | 已完成 | v91 | `access_parameter_drafts`／`access_download_jobs`／`access_download_job_items`／`access_login_records`、`AccessCommandJobs.cs`、`/api/access/devices/{id}/parameter-*`、`/api/access/download-jobs*`、`/api/access/login-records` | —（與桌面共用命令下發引擎） | — |
+| P5 | §334 | 已完成 | v91 | 命令種類補 `set_parameters`／`query_parameters`（共 20 種） | — | `SettingsWindow` 卡機清單右鍵選單＋即時進出記錄面板 |
+| P6 | §335 | 已完成 | v92 | `access_record_formats`／`access_record_schedules`、`AccessRecordImport.cs`、`/api/access/record-formats*`、`/api/access/record-schedules*`、`/api/access/login-records/import`／`export`／`attendance` | 出勤記錄與接收排程（`attendance-records`，§336） | — |
+
+- 導覽維持 3 個群組（總覽與人員／卡機與規則／事件與維護）與 `#access/<page>` 深連結；P1–P6 期間新增頁面皆掛在既有群組內。
+- 測試：.NET 11 專案 7,687 條（§337 後）＋ vitest 88 檔 698 條；合併覆蓋率見 §337。
+
+## 11. 剩餘缺口（需實機／現場，一律 pending-hardware 佔位）
+
+以下項目在程式中已以 `pending-hardware` 佔位或只存草稿，實際封包待實機確認：
+
+| 類別 | 項目 | 目前行為 |
+|---|---|---|
+| 硬體封包 | 命令下發引擎 20 種命令（時間設定／查詢、校時、遠端開門、讀取進出記錄、重置離線、樓層／人員門禁／群組／假日參數設定、三類時間區上傳、五項清除） | 建立 job 與逐筆 items，狀態 `pending-hardware`，不送硬體 |
+| 硬體封包 | 時間區上傳、假日上傳、控制器模式上傳（P3 端點） | 回 `pending-hardware` 並寫稽核 |
+| 硬體封包 | 權限群組上傳（P2 端點） | 回 `pending-hardware` 並寫稽核 |
+| 硬體封包 | 參數查詢（`GET /api/access/devices/{id}/parameter-query`） | 回 `pending-hardware` 與草稿摘要 |
+| 硬體封包 | 自動接續接收排程（`POST /api/access/record-schedules/{id}/run` 無文字時） | 回 `pending-hardware`，排下次執行；不讀控制器 |
+| 硬體封包 | 進出記錄 `fetch_records` 實際讀回與解析（Pongee 封包） | 只能由文字檔匯入（`/api/access/login-records/import`） |
+| 硬體封包 | 控制器放行位解析、讀卡機參數／假日／時間區實際下發 | 未解出封包，維持現有佔位 |
+| 現場 | 序列埠 `Win32SerialPort`、RS-232／422／485 實機、WMI 成功路徑 | 硬體／現場項目跳過 |
+| 現場 | 實機封包抓取與命令回應碼驗證（成功／無資料／逾時／未知） | 待實機 |
+| 現場 | 正式 WPF 視窗人工驗收（桌面右鍵選單實際操作） | 僅原始碼契約＋i18n 棘輪 |
+| 其他 | 門禁重設計後續未涵蓋原軟體選單（如廣播 WP、勤務代碼 FC 等既有命令面板項目） | 既有 §260 控制器命令面板仍保留 |

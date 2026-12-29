@@ -11214,3 +11214,23 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `app.js` 的 `async function saveAccessRecordFormat()` 改名為 `saveAccessRecordFormatX()` → Web「wires the record format, schedule, import, export and attendance endpoints」紅。
 2. `index.html` 的 `id="access-format-name"` 改為 `id="access-format-name-x"` → Web「adds attendance-records nav target backed by blocks with the expected controls」紅。
 3. `i18n.js` 刪除英文 `'access.recordNeedDevice': 'Select a controller first',` → Web「ships zh-TW and en keys for the new labels」紅。
+
+## 337. 門禁重設計總收尾：全量回歸、合併覆蓋率重測與總表／缺口彙整（schema 維持 v92，2026-12-30）
+
+### 337.1 為什麼要做
+- 門禁重設計 P1–P6（含 §336 Web 頁）已完成；本階段做 11 專案全量回歸與合併覆蓋率重測，把 `docs/ACCESS-REDESIGN.md` 補上 P1–P6 總表與剩餘缺口（實機封包類 pending-hardware 清單），並把 ARCHITECTURE §21.1／QCV8001／README／REMAINING-WORK 的數字對齊。
+
+### 337.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **Docs** `docs/ACCESS-REDESIGN.md`：新增 §10「門禁重設計 P1–P6 總表」（每階段節次、狀態已完成、schema 版本、主要後端、Web 分頁目標、桌面對照）與 §11「剩餘缺口」（硬體封包命令下發／上傳／參數查詢／排程執行／`fetch_records`／放行位解析，現場序列埠／實機封包／WPF 人工驗收等 pending-hardware 清單）。
+- **Docs** `README.md`、`docs/REMAINING-WORK.md`、`docs/ARCHITECTURE.md` §21.1、`docs/QCV8001-BEHAVIOUR-SPEC.md`：測試計數更新為 .NET 7,687（乾淨 clone 7,682）＋ vitest 88 檔 698，覆蓋率更新為本次重測值。
+- 測試：`tests/HeliVMS.App.Tests/AccessRedesignSummaryContractTests.cs`（+3）：P1–P6 總表每階段標已完成、剩餘缺口 pending-hardware 清單、規劃稿分頁對照與 Web 導覽目標一致。
+
+### 337.3 測試與覆蓋率
+- App 1,320 → **1,323**（+3）；.NET 合計 **7,687**（乾淨 clone 7,682）；vitest 88 檔 698（未變）。
+- 合併覆蓋率（11 專案）：**96.2% 行（64,025/66,568）／87.7% 分支（20,865/23,783）**（§335 為 96.1%／87.6%，63,999/66,568、20,838/23,783；Storage 33,794/34,629（97.6%）／7,485/8,618（86.9%）、WebApi 8,520/8,813（96.7%）／2,091/2,430（86.0%））。
+
+### 337.4 突變驗證（3 處，皆紅→還原→綠）
+1. `docs/ACCESS-REDESIGN.md` 的 P4 列「已完成」改為「進行中」→ App「規劃稿含P1到P6總表且每階段都標已完成」紅。
+2. `docs/ACCESS-REDESIGN.md` 刪除 `## 11. 剩餘缺口` 章節標題 → App「規劃稿含剩餘缺口清單並標出待硬體佔位項目」紅。
+3. `docs/ACCESS-REDESIGN.md` 的 `attendance-records` 字樣改成 `attendance-x` → App「規劃稿分頁對照與Web導覽目標一致」紅。
