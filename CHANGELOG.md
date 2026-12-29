@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-30
+
+### Added
+
+- 門禁重設計 P1（§330）：型號能力表 `AccessDeviceModels`、`GET /api/access/models`、`GET /api/access/records/query`；Web 新增「即時監看」與「記錄查詢」頁（沿用 3 導覽群組與 `#access/<page>`）。
+- 門禁重設計 P2（§331，schema v89）：權限群組 TG1–TG10 三表、`AccessPermissionGroupRepository`、`/api/access/permission-groups*`（含上傳 pending-hardware）；Web 新增「人員／卡片權限」與「權限群組 TG」頁。
+- 門禁重設計 P3（§332，schema v90）：時間區四類型（access／auto_switch／chime／free）、假日類型（holiday／flexible）、`access_device_modes`；`/api/access/time-zones*`、`/api/access/holidays/calendar`、`/api/access/holidays/{id}/kind`、`/api/access/devices/{id}/modes*`；Web 新增「時間區與假日月曆」與「進出／讀卡／樓層管制」頁。
+- 門禁重設計 P4（§333，schema v91）：`access_parameter_drafts`／`access_download_jobs`／`access_download_job_items`／`access_login_records`、`AccessCommandJobs.cs`（20 種命令、逐筆結果與失敗原因）、`/api/access/devices/{id}/parameter-*`、`/api/access/download-jobs*`、`/api/access/login-records`。
+- 門禁重設計 P5（§334）：桌面 `SettingsWindow` 卡機清單右鍵選單（新增／刪除／內容、重置離線、時間設定／查詢、校時、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日、三類時間區上傳、遠端開門、清除五項）＋即時進出記錄面板；`AccessCommandTypes` 補 `set_parameters`／`query_parameters` 共 20 種。
+- 門禁重設計 P6（§335，schema v92）：自訂文字檔格式 `access_record_formats`、自動接續接收排程 `access_record_schedules`、`AccessRecordImport.cs`（文字檔解析／輸出、出勤彙總、排程規則）、`/api/access/record-formats*`、`/api/access/record-schedules*`、`/api/access/login-records/import`／`export`／`attendance`。
+- 門禁重設計 P6 Web 頁（§336）：Web「出勤記錄與接收排程」頁（出勤彙總、文字檔格式編輯、接收排程管理、進出記錄匯入／匯出）。
+- 門禁重設計總收尾（§337）：`docs/ACCESS-REDESIGN.md` P1–P6 總表與剩餘缺口（pending-hardware 清單）；`AccessRedesignSummaryContractTests`。
+- 門禁重設計剩餘缺口追蹤與樓層佔位（§338）：`AccessFloorPlan.cs`、`/api/access/elevators/upload`、`/api/access/floor-relays/upload`、`/api/access/door-elevators/upload`、`/api/access/devices/{id}/floor-plan`、`/api/access/devices/{id}/floor-plan/apply`；Web 電梯頁樓層參數上傳與規劃區塊；`docs/ACCESS-REDESIGN.md` §11 G1–G13 對照表與 `docs/REMAINING-WORK.md` 硬體待辦對照。
+- 門禁重設計控制器命令 Web 佔位與補齊（§339–§340）：Web「控制器」頁 20 種佔位命令按鈕（時間設定／查詢、校時、遠端開門、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日參數設定、三類時間區上傳、清除五項、重置離線模式），全部走 `parameter-apply` 並寫稽核。
+- 全量回歸與合併覆蓋率重測（§341）：11 專案 .NET 7,692／vitest 90 檔 705，合併覆蓋率 96.2% 行／87.7% 分支。
+- 效能基準（§342）：`benchmarks/HeliVMS.Benchmarks`（BenchmarkDotNet、`[ShortRunJob]`）量測 Storage 查詢／錄影段寫入／Media 探測解析／WebApi 端點；`docs/PERFORMANCE-BASELINE.md` 與 `benchmarks/run-benchmarks.ps1`。
+- 發布流程（§343）：`CHANGELOG.md`、`docs/RELEASE-PROCESS.md`、`scripts/release-tag.ps1`、版本一致性契約測試。
+- Web 門禁導覽／深連結／CSV 匯出開關、桌面匯出設定（§303–§328）；QctekLiveSession／QctekPlaybackSession／Media／Rtc／Recording／Alarms 覆蓋率補測。
+- 卡號權限 allow／deny 中文化（允許／拒絕）與 PC-T100 用語修正（§329）。
+
+### Changed
+
+- `AccessConfigBackup.Tables` 同步納入 §331–§335 新增表（權限群組三表、`access_device_modes`、`access_parameter_drafts`、`access_download_jobs`、`access_download_job_items`、`access_login_records`、`access_record_formats`、`access_record_schedules`）。
+- 資料庫 schema 由 v88 逐版遷移至 **v92**（舊資料沿用，舊 API 不刪只加新端點／新頁面）。
+- Web 導覽維持 3 個 `.access-nav-group` 群組與 `#access/<page>` 深連結；所有 HTML 插值經 `esc()`；i18n 僅 zh-TW／en 兩語系。
+- `docs/ACCESS-REDESIGN.md` 補 P1–P6 總表、剩餘缺口 G1–G13 與 §338–§340 佔位紀錄；`docs/ARCHITECTURE.md` §21.1 計數與覆蓋率表持續校正。
+
+### Fixed
+
+- 修正 `AlarmEventChannelNullableTests` 版本斷言未同步（88 → 90 → 91 → 92）。
+- 修正 Web 頁重複元素 id 與 `innerHTML` 跳脫契約問題（§332、§336、§338）。
+- 修正樓層參數基準 FK 失敗（seed 頻道）與 WebApi 基準內容根目錄定位（§342）。
+
+### Notes
+
+- 所有需實機封包者一律以 `pending-hardware` 佔位（不實際下發硬體）；硬體／現場項目（序列埠、實機封包、WMI、WPF 人工驗收）維持待辦，詳見 `docs/ACCESS-REDESIGN.md` §11 與 `docs/REMAINING-WORK.md`。
+- 尚未提供簽章安裝包與自動升級器；安裝／升級步驟見 `docs/RELEASE-PROCESS.md`。
+
+[Unreleased]: https://github.com/js0935/HeliVMS/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/js0935/HeliVMS/releases/tag/v0.1.0

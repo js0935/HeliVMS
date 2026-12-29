@@ -11344,3 +11344,24 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `StorageQueryBenchmarks.cs` 的 `ListLoginRecords_2000Rows` 改為 `ListLoginRecords_3000Rows` → App「基準涵蓋Storage查詢錄影段寫入Media探測與WebApi端點」紅。
 2. `HeliVMS.Benchmarks.csproj` 移除 `BenchmarkDotNet` PackageReference → App「基準專案已納入方案並具備必要套件與參考」紅。
 3. `docs/PERFORMANCE-BASELINE.md` 的 `--filter` 改為 `--select` → App「效能基準文件存在且涵蓋四類與短job指令」紅。
+
+## 343. 發布流程：CHANGELOG、版本標籤與安裝／升級路徑（schema 維持 v92，2026-12-30）
+
+### 343.1 為什麼要做
+- §341／§342 收尾後缺發布治理：沒有 CHANGELOG、沒有版本號一致性守門、沒有版本標籤腳本與安裝／升級文件。本階段補齊，讓每次發布可依固定清單執行並由契約測試把關。
+
+### 343.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **`CHANGELOG.md`**：Keep a Changelog 1.1.0／Semantic Versioning；`## [Unreleased]` 與 `## [0.1.0] - 2026-12-30`，Added／Changed／Fixed／Notes 涵蓋 §303–§343（門禁重設計 P1–P6、總收尾與 G1–G13 佔位、全量回歸、效能基準、發布流程、pending-hardware 註記）。
+- **`docs/RELEASE-PROCESS.md`**：版本號單一來源 `Directory.Build.props`、標籤格式 `vMAJOR.MINOR.PATCH`、`scripts/release-tag.ps1` 用法、發布檢查清單、建置／發佈指令（WebApi／桌面／Agent）、首次安裝路徑、升級路徑（停機→備份→覆蓋→schema 自動遷移 v92→驗證）、回滾路徑。
+- **`scripts/release-tag.ps1`**（UTF-8 BOM，Windows PowerShell 5.1 可用）：讀 `Directory.Build.props` `<Version>` 與 `CHANGELOG.md` 對應段落，輸出 `artifacts/release-notes-v<version>.md`；預設只檢查，`-CreateTag` 建 annotated tag `v<version>`（不 push）。
+- 測試：`tests/HeliVMS.App.Tests/ReleaseVersionContractTests.cs`（+3）：版本號與 CHANGELOG 一致且 SemVer、CHANGELOG 涵蓋 §303–§343、RELEASE-PROCESS 與 release-tag 腳本齊備。
+
+### 343.3 測試與覆蓋率
+- App 1,326 → **1,329**（+3）；.NET 合計 **7,698**（乾淨 clone 7,693）；vitest 90 檔 705（未變）。
+- §343 無 src 變更，合併覆蓋率沿用 §341：**96.2% 行（64,183/66,723）／87.7% 分支（20,875/23,793）**。
+
+### 343.4 突變驗證（3 處，皆紅→還原→綠）
+1. `Directory.Build.props` 的 `<Version>0.1.0</Version>` 改為 `0.2.0` → App「版本號與CHANGELOG一致且為語意化版本」紅。
+2. `CHANGELOG.md` 的 `§342` 改為 `§999` → App「CHANGELOG涵蓋303到342與門禁重設計及效能基準」紅。
+3. `scripts/release-tag.ps1` 的 `git tag -a` 改為 `git tag -x` → App「發布流程文件與版本標籤腳本齊備」紅。
