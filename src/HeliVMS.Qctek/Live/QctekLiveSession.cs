@@ -283,12 +283,6 @@ internal sealed class LiveRunSync
                         _log?.Invoke(
                             $"LIVE：非 keepalive 資料 {discarded} bytes（{_remote}），已重新同步。前 96 bytes：" +
                             QctekDiagnostics.DescribeBytes(pending.Peek));
-                        if (discarded == 0)
-                        {
-                            // 無法前進（頭不完整）：等下一批資料再同步，避免空轉。
-                            break;
-                        }
-
                         continue;
                     }
 
@@ -700,23 +694,6 @@ internal sealed class LiveRunSync
             }
         }
 
-        for (var i = bits.Length; i < _channels.Length; i++)
-        {
-            if (_channels[i] is not { } removed) continue;
-            if (removed.InBitmap)
-            {
-                removed.InBitmap = false;
-                removed.BitmapRemovedAt = now;
-                removed.LastStatusAt = DateTimeOffset.MinValue;
-                if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}）：{ChannelLabel(removed.Channel)}");
-            }
-            else if (removed.Source is not null && now - removed.BitmapRemovedAt >= _tuning.BitmapGrace)
-            {
-                _channels[i] = null;
-                if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}）：{ChannelLabel(removed.Channel)}");
-                StopChannel(removed, "頻道離開位圖");
-            }
-        }
     }
 
     private void BeginPendingStreamSwitch(ChannelState state, int stream, bool changed)
