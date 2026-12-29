@@ -11319,3 +11319,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 341.4 備註
 - 本次無程式變更，未另做突變驗證。
+
+## 342. 效能基準：BenchmarkDotNet 專案與 PERFORMANCE-BASELINE（schema 維持 v92，2026-12-30）
+
+### 342.1 為什麼要做
+- §341 之後門禁重設計系列收尾；本階段開新主題建立可重跑的效能基準，量測不需硬體的 Storage 查詢／錄影段寫入／Media 探測解析／WebApi 端點，提供趨勢比較基線。
+
+### 342.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **新專案** `benchmarks/HeliVMS.Benchmarks/HeliVMS.Benchmarks.csproj`：`OutputType=Exe`、`net10.0`、`BenchmarkDotNet` 0.14.0、`Microsoft.AspNetCore.Mvc.Testing` 10.0.5，參考 Storage／Media／Recording／Licensing／WebApi；已加入 `HeliVMS.slnx` 的 `/benchmarks/` 資料夾並附 `packages.lock.json`。
+- **基準類別**（皆 `[ShortRunJob]`＋`[MemoryDiagnoser]`）：
+  - `StorageQueryBenchmarks.ListLoginRecords_2000Rows`：2000 筆進出記錄查詢前 100 筆（4.57 ms、37.6 KB）
+  - `RecordingSegmentWriteBenchmarks.BeginAndCompleteSegment`：SegmentRepository 開段＋完成（473.6 µs、3.98 KB）
+  - `MediaProbeBenchmarks.ParseDuration`（139.6 ns、48 B）／`ParseFrameTimestamps`（1.55 µs、928 B）：純解析不啟外部行程
+  - `WebApiEndpointBenchmarks.GetAccessModels`：測試主機 GET `/api/access/models`（7.22 ms、2.52 MB；`BenchApiFactory` 用暫存 DB＋測試金鑰授權，內容根目錄自動定位 `src/HeliVMS.WebApi`）
+- **工具與文件**：`benchmarks/run-benchmarks.ps1`（預設 `--inProcess` 短跑，可切 out-of-process＋`--buildTimeout 600`）；`docs/PERFORMANCE-BASELINE.md` 記錄指令、基線數字與限制；`.gitignore` 加 `BenchmarkDotNet.Artifacts/`。
+- 測試：`tests/HeliVMS.App.Tests/PerformanceBenchmarkContractTests.cs`（+3）：專案納入方案與套件／參考／lock 檔、四類基準涵蓋與短 job、基準文件齊備。
+
+### 342.3 測試與覆蓋率
+- App 1,323 → **1,326**（+3）；.NET 合計 **7,695**（乾淨 clone 7,690）；vitest 90 檔 705（未變）。
+- 基準專案不是測試專案、不收集覆蓋率；§342 無 src 變更，合併覆蓋率沿用 §341：**96.2% 行（64,183/66,723）／87.7% 分支（20,875/23,793）**。
+
+### 342.4 突變驗證（3 處，皆紅→還原→綠）
+1. `StorageQueryBenchmarks.cs` 的 `ListLoginRecords_2000Rows` 改為 `ListLoginRecords_3000Rows` → App「基準涵蓋Storage查詢錄影段寫入Media探測與WebApi端點」紅。
+2. `HeliVMS.Benchmarks.csproj` 移除 `BenchmarkDotNet` PackageReference → App「基準專案已納入方案並具備必要套件與參考」紅。
+3. `docs/PERFORMANCE-BASELINE.md` 的 `--filter` 改為 `--select` → App「效能基準文件存在且涵蓋四類與短job指令」紅。
