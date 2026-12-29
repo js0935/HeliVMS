@@ -1705,4 +1705,179 @@ public class QctekLiveSessionTests
         Assert.Equal("QCTEK_RM"u8.ToArray(), broken);
         Assert.Equal(0, pending.Peek.Length);
     }
+
+    // ── 碼流切換預備來源與音訊例外（§320）────────────────────────────────
+
+    private sealed class EndlessPayloadSource(byte[] videoPayload, IQctekLiveAudio? audio = null, string? diagnosticDetail = null) : IQctekLiveSource
+    {
+        private readonly NeverEndingStream _stream = new(videoPayload);
+
+        public Stream Output => _stream;
+
+        public IQctekLiveAudio? Audio => audio;
+
+        public string? DiagnosticDetail => diagnosticDetail;
+
+        public ValueTask DisposeAsync()
+        {
+            _stream.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class ThrowingAudio : IQctekLiveAudio
+    {
+        public int Read(Span<byte> destination) => throw new IOException("audio pipe broken");
+    }
+
+    [Fact]
+    public async Task 開流中切換碼流會先預備新來源_首幀到達後升級並停掉舊碼流()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var oldSource = new TrackedEndlessSource();
+        // 預備來源要用讀不完的流：有限流會在 tick 升級前就 EOF，PendingSource 被清掉就升級不了。
+        var pendingSource = new EndlessPayloadSource(AnnexBStream());
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0 ? oldSource : pendingSource,
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        // 主碼流開流並拿到第一格。
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        var gotMain = false;
+        using (var firstRead = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
+        {
+            firstRead.CancelAfter(TimeSpan.FromSeconds(8));
+            try
+            {
+                while (!gotMain)
+                {
+                    var packet = await ReadFramAsync(stream, firstRead.Token);
+                    gotMain = packet.Status == 0 && packet.Type == 1 && packet.Channel == 0;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        Assert.True(gotMain, "主碼流沒有輸出影像幀。日誌：" + string.Join("／", logs));
+
+        // 切到子碼流：舊碼流先續播，預備來源第一格到達才升級並停掉舊來源。
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備切到 子碼流", timeout.Token);
+        await WaitForLogAsync(logs, "預備 子碼流來源已啟動", timeout.Token);
+        await WaitForLogAsync(logs, "切到 子碼流首幀已到，舊碼流停止", timeout.Token);
+
+        var disposeDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < disposeDeadline && oldSource.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(oldSource.Disposed > 0, "升級後舊碼流來源沒有被收掉。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 預備來源只有音訊時會送預備音訊並在狀態幀帶上pending診斷()
+    {
+        // 預備來源沒有可送出的影像幀（只有參數集）、但有音訊與診斷字：tick 要走
+        // PumpPendingAudio 送 type=2 音訊，狀態幀的 detail 也要標出 pending 的原因。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        byte[] noFrames = [.. SpSc(), .. PpSc()];
+        var samples = Enumerable.Repeat((byte)0x55, 4000).ToArray(); // 4 幀
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0
+                ? new EndlessPayloadSource(noFrames)
+                : new EndlessPayloadSource(noFrames, new FakeLiveAudio(samples), "pending-test"),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備 子碼流來源已啟動", timeout.Token);
+
+        // 開流時本來就會先送一包初始音訊幀；預備來源的音訊要能持續送成第二包以後才算數。
+        var audioFrames = 0;
+        var sawPendingDetail = false;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(12);
+        while (DateTime.UtcNow < deadline && !(audioFrames >= 2 && sawPendingDetail))
+        {
+            var packet = await ReadFramAsync(stream, timeout.Token);
+            if (packet.Status == 0 && packet.Type == 2)
+            {
+                audioFrames++;
+            }
+
+            if (logs.Any(line => line.Contains("pending:pending-test", StringComparison.Ordinal)))
+            {
+                sawPendingDetail = true;
+            }
+        }
+
+        Assert.True(audioFrames >= 2, $"預備來源的音訊沒有持續送成 type=2 幀（只收到 {audioFrames} 包）。日誌：" + string.Join("／", logs));
+        Assert.True(sawPendingDetail, "狀態幀的診斷行沒有帶 pending 的原因。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 音訊來源讀取丟例外時中斷本輪抽取而不會卡住tick()
+    {
+        // 音訊 Read 依契約是非阻塞的；實作丟例外時只中斷本輪音訊抽取，tick 要繼續跑
+        // （否則 keepalive 與影像全部停擺）。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var context = new LiveContext
+        {
+            Channels = 1,
+            // 來源要讀不完：有限流會在第一次 tick 前就 EOF，state.Source 變 null，PumpAudio 直接跳過。
+            Factory = (_, _) => new EndlessPayloadSource(AnnexBStream(), new ThrowingAudio()),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        var sawVideo = false;
+        var sawStatusAfterVideo = false;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(12);
+        while (DateTime.UtcNow < deadline && !(sawVideo && sawStatusAfterVideo))
+        {
+            var packet = await ReadFramAsync(stream, timeout.Token);
+            if (packet.Status == 0 && packet.Type == 1)
+            {
+                sawVideo = true;
+            }
+            else if (sawVideo && packet.Status != 0)
+            {
+                // 影格送完後仍要繼續出狀態幀：tick 沒有被音訊例外卡住。
+                sawStatusAfterVideo = true;
+            }
+        }
+
+        Assert.True(sawVideo, "音訊例外不該讓影像停擺");
+        Assert.True(sawStatusAfterVideo, "音訊例外後 tick 沒有繼續送狀態幀");
+    }
 }
