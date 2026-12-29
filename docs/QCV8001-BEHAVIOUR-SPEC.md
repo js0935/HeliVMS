@@ -10892,3 +10892,47 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 2. `SegmentRecorder.CanAdoptKilledSegment` 的 `Length <= 0` 改成 `< 0` → 空檔不收測試紅。
 3. `SegmentRecorder.TryCompleteMovedSegment` 的 `size <= 0` 改成 `< 0` → 補救收尾空檔測試紅。
 4. `ContinuousSegmentRecorder.IsRecording` 改成恆 `false` → `IsRecording` 起停測試紅。
+
+
+## 327. Recording 封包時刻邊界與 Alarms 監看／執行器／條件組裝補測（2026-12-29）
+
+### 327.1 為什麼要做
+- §326 之後 `HeliVMS.Recording`（91.5%／86.8%）與 `HeliVMS.Alarms`（92.8%／86.1%）仍偏低；缺的集中在 `SegmentPacketTimes` 的失敗／快取邊界、`AccessTimeSyncMonitor` 的計時器生命週期與例外、`IoRuleExecutor` 的設定缺漏與 SOP 展開錯誤、`RuleExpressionBuilder` 的壞 JSON 與空值退回——全部可用假行程 stub、觸發器與純函式測，不需硬體。
+
+### 327.2 變更（只加測試）
+- `tests/HeliVMS.Recording.Tests/SegmentPacketTimesEdgeTests.cs`（+3）：
+  1. `不合法路徑的探測會回空而不是丟例外`：路徑含 NUL → `For` 的 `FileInfo` 失敗退回 `Read`、回空。
+  2. `ffprobe逾時會砍行程並回空`：cmd stub 掛住、timeout 200ms → 砍行程樹、回空且很快返回。
+  3. `快取超過上限會清空後重探`：以反射塞 4097 筆假快取 → `For` 觸發 `Cache.Clear()`、只留本次探測。
+- `tests/HeliVMS.Alarms.Tests/AccessTimeSyncMonitorEdgeTests.cs`（+3）：
+  1. `Start與Stop與Dispose可重複呼叫且不擲例外`：以獨立 store（先關閉使首次 Tick 立即失敗並記日誌，等日誌出現確保回呼結束）驗 Start 重複、Stop 重複、Dispose 後 Start 直接返回。
+  2. `計時器檢查例外會寫進日誌而不是讓行程崩潰`：關閉 store 後 Start → Tick 的 catch 記「自動對時檢查例外」。
+  3. `記錄對時與偏差事件寫入失敗會各自記日誌且不影響稽核`：以 SQLite 觸發器讓 UPDATE `access_doors` 與 INSERT `alarm_events` 各自失敗 → 記「記錄對時失敗」「時鐘偏差事件寫入失敗」、稽核摘要仍寫出（synced=0 drifted=1 events=0）。
+- `tests/HeliVMS.Alarms.Tests/IoRuleExecutorEdgeTests.cs`（+7）：
+  1. `未設定整合時各動作只記日誌而不擲例外`：Notify／AcknowledgeAlarms／ToggleDo 缺輸出埠／SOP 缺群組／SOP 缺存取／未知動作種類。
+  2. `沒有頻道的警報與路由動作不寫事件`：ChannelId 0 的 Alarm 與 RouteAlarm 都不寫 `alarm_events`、不呼叫路由。
+  3. `SOP群組不存在會記日誌且不展開`。
+  4. `SOP巢狀超過深度上限會停止展開`：9 層群組鏈 → 記「展開超過深度上限 8」。
+  5. `SOP的ToggleDo步驟未注入狀態時使用後備切換狀態`：連續兩次 true→false。
+  6. `SOP的ToggleDo步驟有注入狀態時以注入者為準`。
+  7. `Configure之後通知路由確認與宿主動作都會生效`。
+- `tests/HeliVMS.Alarms.Tests/RuleExpressionBuilderEdgeTests.cs`（+7）：
+  1. `BuildGroup空條件或條件缺事件類型回null`。
+  2. `單一事件可滿足性的邊界`（null／空清單／空白事件類型／全計數窗／Any／All 衝突）。
+  3. `動作JSON壞掉時原樣退回`（`WithSopGroup`／`WithNotifyTo`／`DescribeActions`）。
+  4. `WithNotifyTo會保留既有欄位並支援null與空JSON`。
+  5. `TryParse系列遇到空值回預設`。
+  6. `TryParse系列遇到壞JSON回預設`。
+  7. `JSONnull與無效週排程會回null或空字串`。
+
+### 327.3 測試與覆蓋率（11 專案實測）
+- Alarms 662 → **679**（+17）、Recording 640 → **643**（+3）；11 專案全量回歸全綠（Alarms 679、Api 595、App 1,314、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 643、Rtc 187、Shared 794、Storage 2,032）→ .NET **7,608**（乾淨 clone 7,603）；vitest 84 檔 686 不變。
+- 註：首次 11 專案覆蓋率批次中 Alarms 出現 1 個偶發失敗（`AccessTimeSyncMonitorEdgeTests` 的 Start 測試與背景計時器／store 收尾競速，已改為獨立 store 並等首次 Tick 完成）；修正後全量重跑 679 全綠。
+- 合併覆蓋率：**95.9% 行（61,377/63,992）／87.5% 分支（20,270/23,154）**（§326 為 95.8%／87.3%，61,287/63,992、20,210/23,154）。
+- Alarms：5,429/5,769（94.1%）／2,486/2,830（87.8%）（§326 為 92.8%／86.1%）；`RuleExpressionBuilder.cs` 388/388（100%）。
+- Recording：3,936/4,294（91.7%）／1,740/1,996（87.2%）（§326 為 91.5%／86.8%）。
+
+### 327.4 突變驗證（3 處，皆紅→還原→綠）
+1. `RuleExpressionBuilder.WithSopGroup` 的 `JsonException` catch 改回 `string.Empty` → 動作 JSON 壞掉退回測試紅。
+2. `AccessTimeSyncMonitor.Tick` 的 catch 拿掉日誌 → 計時器例外日誌測試紅。
+3. `IoRuleExecutor.ExecuteSopAsync` 的 `depth >= MaxSopDepth` 改成 `> MaxSopDepth` → SOP 深度上限測試紅。
