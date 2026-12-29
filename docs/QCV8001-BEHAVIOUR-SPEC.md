@@ -10682,3 +10682,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `OpenPendingChannelSourceCore` 的 `state.SetPendingSource(source)` 改成 `state.SetSource(source)` → 切換碼流測試紅。
 2. `PumpAudio` 的 `catch (Exception) { break; }` 改成 `throw;` → 音訊例外測試紅（例外冒出 `Tick` 會終結連線）。
 3. `PumpAudio` 的 `var source = pending ? state.PendingSource : state.Source;` 改成 `state.Source` → 預備音訊測試紅。
+
+
+## 321. QctekLiveSession 逾時／逾寬回收／重試與溢位補測（2026-12-29）
+
+### 321.1 為什麼要做
+- §320 之後 `QctekLiveSession.cs` 的 `LiveRunSync` 仍有 88 行未覆蓋：逾時斷線（首個 keepalive 寬限、已同步後逾時）、位圖離開逾寬限回收、來源建立失敗重試與競速、預備來源停止／失敗重試、佇列溢位與關鍵影格丟棄。這些路徑原本要等 15 秒位圖寬限、5 秒重試或 304 tick 逾時，測試又慢又容易逾時。
+
+### 321.2 變更
+- 程式（只加測試用時序接線，正式預設值與外部契約不變）：
+  - `src/HeliVMS.Qctek/Live/QctekLiveSession.cs`：新增 `internal sealed record QctekLiveTuning`（`KeepAliveTimeoutTicks`、`StartupGraceTicks`、`BitmapRemovalGrace`、`SourceRetryInterval`，`Default` 沿用原常數）；`QctekLiveSession.RunSync(connection, context, tuning)` internal 多載；`LiveRunSync` 建構子加可選 `tuning` 參數，迴圈內改用 `_tuning.StartupGraceTicks`／`KeepAliveTimeoutTicks`／`BitmapGrace`／`RetryInterval`。
+  - `src/HeliVMS.Qctek/Nemo/NemoSessionLoop.cs`：`RunSync(connection, context, QctekLiveTuning? liveTuning)` internal 多載，轉傳給 `QctekLiveSession.RunSync`。
+  - `src/HeliVMS.Qctek/Nemo/NemoServer.cs`：`internal QctekLiveTuning? LiveTuning { get; set; }`，伺服器執行緒傳給 `NemoSessionLoop.RunSync`。
+- 測試 `tests/HeliVMS.Qctek.Tests/QctekLiveSessionTests.cs`（+10，`EndlessPayloadSource` 加 `Disposed` 計數，新增 `AnnexBFrames(n)` 全關鍵影格流）：
+  1. `首個keepalive寬限逾時會關閉連線`：`StartupGraceTicks: 3`，不送 keepalive → 關線並記「沒有第一個 keepalive」。
+  2. `已同步後keepalive逾時會關閉連線`：`KeepAliveTimeoutTicks: 3`，送過一次 keepalive 後不再送 → 關線並註明「已同步」。
+  3. `頻道離開位圖逾寬限後tick會收掉來源`：`BitmapRemovalGrace: 100ms`，送空位圖 → tick 逾寬限收掉來源（`Disposed > 0`）。
+  4. `位圖解析時離開逾寬限會直接收掉來源`：`BitmapRemovalGrace: Zero`，同一次寫入兩包空位圖 → `ApplyBitmap` 第二包直接收掉來源。
+  5. `來源建立失敗會寫日誌且重試時不重複開執行緒`：第一次 `CreateLiveSource` 丟例外，`SourceRetryInterval: 20ms` 並持續送 keepalive（重試在位圖更新時排）→ 重試成功開始輸出、`calls >= 2`。
+  6. `開啟期間頻道被收掉時來源直接釋放`：開流慢（250ms），期間空位圖逾寬限把頻道收掉 → 來源落地時 `state.Closed` 直接 `DisposeQuietly`。
+  7. `切換碼流中途再切回會停止預備來源`：子碼流預備來源不出首幀，keepalive 切回主碼流 → `StopPending(state, "重新切換碼流")` 並記「預備來源停止（重新切換碼流」。
+  8. `預備來源首幀升級時會搬移剩餘佇列影格`：預備來源一次送 4 格 → `PromotePending` 後仍能收到 ≥2 格影像。
+  9. `累積超過佇列上限會記錄溢位與關鍵影格丟棄`：一次 80 格關鍵影格 → 記「積壓超過」與「關鍵影格被積壓丟棄」。
+  10. `預備來源建立失敗後在下一次位圖更新重試`：子碼流第一次 `CreateLiveSource` 回 null，持續送 keepalive（`SourceRetryInterval: 50ms`）→ 第二次成功「預備 子碼流來源已啟動」。
+
+### 321.3 測試與覆蓋率（11 專案實測）
+- Qctek 531 → **541**（+10）；11 專案全量回歸全綠（Alarms 654、Api 595、App 1,305、Devices 499、Licensing 82、Media 218、Qctek 541、Recording 634、Rtc 173、Shared 794、Storage 2,032）→ .NET **7,527**（乾淨 clone 7,522）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.5% 行（61,134/63,984）／86.8% 分支（20,111/23,168）**（§320 為 95.5%／86.7%，61,087/63,970、20,068/23,158；行數分母 +14 來自 `QctekLiveTuning`）。
+- Qctek 組件：3,427/3,603（95.1%）／2,027/2,251（90.0%）（§320 為 94.1%／88.5%）；`QctekLiveSession.cs` 610/693 → **659/705**（`LiveRunSync` 未覆蓋 88 → 51 行）；`QctekPlaybackSession.cs` 428/430 不變。
+
+### 321.4 突變驗證（3 處，皆紅→還原→綠）
+1. `LiveRunSync` 首個 keepalive 寬限判斷 `sinceKeepAlive > _tuning.StartupGraceTicks` 改成 `> int.MaxValue` → 寬限逾時測試紅。
+2. `Tick` 的位圖寬限判斷 `wallClock - state.BitmapRemovedAt >= _tuning.BitmapGrace` 改成 `>= QctekLiveSession.BitmapRemovalGrace`（寫死 15 秒）→ 逾寬限收來源測試紅。
+3. `BeginPendingStreamSwitch` 的 `StopPending(state, "重新切換碼流");` 移除 → 中途切回停預備來源測試紅。
