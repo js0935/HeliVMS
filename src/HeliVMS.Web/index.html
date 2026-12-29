@@ -264,6 +264,8 @@
           <button type="button" class="access-nav-btn" data-access-target="visitors" aria-pressed="false" data-i18n="visitor.title">訪客／臨時卡</button>
           <button type="button" class="access-nav-btn" data-access-target="employees" aria-pressed="false" data-i18n="employees.title">人員基本資料</button>
           <button type="button" class="access-nav-btn" data-access-target="people-advanced" aria-pressed="false" data-i18n="access.peopleAdvanced">反脅迫／區段／個人對應</button>
+          <button type="button" class="access-nav-btn" data-access-target="cards-permissions" aria-pressed="false" data-i18n="access.cardsPermissionsTitle">人員／卡片權限</button>
+          <button type="button" class="access-nav-btn" data-access-target="permission-groups" aria-pressed="false" data-i18n="access.permissionGroupsTitle">權限群組 TG</button>
         </div>
         <div class="access-nav-group">
           <div class="access-nav-title" data-i18n="access.groupReadersRules">卡機與規則</div>
@@ -298,6 +300,105 @@
         <span class="muted"><span data-i18n="access.ovCards">卡片</span>：<strong id="access-ov-cards">—</strong></span>
         <span class="muted"><span data-i18n="access.ovToday">今日</span>：<strong id="access-ov-today">—</strong></span>
         <button type="button" id="access-overview-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-overview-msg" class="muted" aria-live="polite"></span>
+      </div>
+        </section>
+        <section class="access-block" data-access-page="cards-permissions" hidden>
+      <h2 data-i18n="access.cardsPermissionsTitle">人員／卡片權限</h2>
+      <div class="row-form">
+        <button type="button" id="access-cards-permissions-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-cards-permissions-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <table id="access-cards-permissions-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.recordsCard">卡號</th>
+          <th scope="col" data-i18n="access.recordsName">姓名</th>
+          <th scope="col" data-i18n="access.recordsEmpId">員工代號</th>
+          <th scope="col" data-i18n="access.recordsDeptName">部門</th>
+          <th scope="col" data-i18n="access.cardValidTo">有效迄</th>
+          <th scope="col" data-i18n="access.expiryState">到期狀態</th>
+          <th scope="col" data-i18n="access.floorCount">樓層數</th>
+          <th scope="col" data-i18n="access.personDoorCount">個人門禁數</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+        </section>
+        <section class="access-block" data-access-page="permission-groups" hidden>
+      <h2 data-i18n="access.permissionGroupsTitle">權限群組 TG</h2>
+      <form id="access-permission-group-form" class="row-form">
+        <label class="field"><span data-i18n="access.groupCode">群組代號</span>
+          <input id="access-pg-code" placeholder="TG1" required />
+        </label>
+        <label class="field"><span data-i18n="access.groupName">群組名稱</span>
+          <input id="access-pg-name" required />
+        </label>
+        <label class="field"><span data-i18n="access.groupFloorGroup">樓層群組</span>
+          <input id="access-pg-floor" />
+        </label>
+        <label><input type="checkbox" id="access-pg-multi" /> <span data-i18n="access.groupMultiDoor">多門一進一出</span></label>
+        <label><input type="checkbox" id="access-pg-legal" checked /> <span data-i18n="access.groupLegal">合法</span></label>
+        <label><input type="checkbox" id="access-pg-alltime" /> <span data-i18n="access.groupAllTime">全時段</span></label>
+        <button type="submit" data-i18n="access.groupAdd">新增群組</button>
+        <span id="access-pg-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-permission-groups">
+        <thead><tr>
+          <th scope="col" data-i18n="access.groupCode">群組代號</th>
+          <th scope="col" data-i18n="access.groupName">群組名稱</th>
+          <th scope="col" data-i18n="access.groupFloorGroup">樓層群組</th>
+          <th scope="col" data-i18n="access.groupMultiDoor">多門一進一出</th>
+          <th scope="col" data-i18n="access.groupLegal">合法</th>
+          <th scope="col" data-i18n="access.groupAllTime">全時段</th>
+          <th scope="col" data-i18n="access.groupMembers">成員</th>
+          <th scope="col" data-i18n="access.groupMatrix">矩陣格數</th>
+          <th scope="col" data-i18n="col.action">動作</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="access-pg-detail" class="row-form">
+        <span class="muted"><span data-i18n="access.groupSelected">已選群組</span>：<strong id="access-pg-selected">—</strong></span>
+        <button type="button" id="access-pg-upload" data-i18n="access.groupUpload">上傳個人門禁資料</button>
+        <span id="access-pg-upload-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <form id="access-pg-member-form" class="row-form">
+        <label class="field"><span data-i18n="access.recordsCard">卡號</span>
+          <input id="access-pg-member-card" required />
+        </label>
+        <label class="field"><span data-i18n="access.recordsEmpId">員工代號</span>
+          <input id="access-pg-member-emp" />
+        </label>
+        <label class="field"><span data-i18n="access.recordsName">姓名</span>
+          <input id="access-pg-member-name" />
+        </label>
+        <label class="field"><span data-i18n="access.recordsDeptName">部門</span>
+          <input id="access-pg-member-dept" />
+        </label>
+        <label class="field"><span data-i18n="access.memberPassword">密碼</span>
+          <input id="access-pg-member-password" type="password" />
+        </label>
+        <button type="submit" data-i18n="access.memberAdd">新增成員</button>
+        <span id="access-pg-member-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-pg-members">
+        <thead><tr>
+          <th scope="col" data-i18n="access.recordsCard">卡號</th>
+          <th scope="col" data-i18n="access.recordsEmpId">員工代號</th>
+          <th scope="col" data-i18n="access.recordsName">姓名</th>
+          <th scope="col" data-i18n="access.recordsDeptName">部門</th>
+          <th scope="col" data-i18n="col.action">動作</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <h3 data-i18n="access.groupMatrixTitle">門 × 時段矩陣（門1–4 × 全時段／時1–8）</h3>
+      <table id="access-pg-matrix">
+        <thead><tr>
+          <th scope="col" data-i18n="access.matrixDoor">門</th>
+          <th scope="col" data-i18n="access.matrixAllTime">全時段</th>
+          <th scope="col" data-i18n="access.slot1">時1</th><th scope="col" data-i18n="access.slot2">時2</th><th scope="col" data-i18n="access.slot3">時3</th><th scope="col" data-i18n="access.slot4">時4</th>
+          <th scope="col" data-i18n="access.slot5">時5</th><th scope="col" data-i18n="access.slot6">時6</th><th scope="col" data-i18n="access.slot7">時7</th><th scope="col" data-i18n="access.slot8">時8</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
         </section>
         <section class="access-block" data-access-page="monitor" hidden>
       <h2 data-i18n="access.monitorTitle">即時監看</h2>
@@ -364,8 +465,6 @@
         <tbody></tbody>
       </table>
         </section>
-        <span id="access-overview-msg" class="muted" aria-live="polite"></span>
-      </div>
 
         </section>
         <section class="access-block" data-access-page="cards" hidden>

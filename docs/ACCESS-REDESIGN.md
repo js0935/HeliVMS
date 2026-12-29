@@ -19,7 +19,7 @@
 
 ## 2. 既有資源（沿用，不重寫）
 
-- 資料層：`src/HeliVMS.Storage/Access*.cs`（`access_*` 表，schema 目前 v88）
+- 資料層：`src/HeliVMS.Storage/Access*.cs`（`access_*` 表，schema 目前 v89）
 - 傳輸／協定：`src/HeliVMS.Devices/Pongee/*`（ASCII 控制字元：`<05>DOaa`、`<06>DOaa`、`FE…G`、`HM…G` 等）
 - 後端：`src/HeliVMS.WebApi/ApiEndpoints.cs` 的 `/api/access/*`
 - Web：`src/HeliVMS.Web/index.html`、`app.js`、`i18n.js`（純靜態 SPA）
@@ -74,7 +74,7 @@
 ## 7. 分階段實作
 
 - **P1（§330）**：新導覽骨架＋門禁總覽／記錄查詢唯讀頁＋型號能力表端點＋記錄查詢端點（已完成：`AccessDeviceModels`、`/api/access/models`、`/api/access/records/query`、Web monitor／records-query 頁）
-- **P2（§331）**：人員／卡片／部門＋權限群組 TG 矩陣（含上傳）
+- **P2（§331）**：人員／卡片／部門＋權限群組 TG 矩陣（含上傳）（已完成：schema v89 權限群組三表、`/api/access/permission-groups*`、Web 人員卡片權限／權限群組頁；上傳目前回 pending-hardware）
 - **P3（§332）**：時間區四類型＋假日月曆＋上傳
 - **P4（§333）**：卡機參數草稿＋下發引擎（逐筆結果）＋參數查詢
 - **P5（§334）**：桌面新門禁視窗（同分頁）＋即時記錄面板

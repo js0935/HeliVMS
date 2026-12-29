@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 88;
+    private const int CurrentSchemaVersion = 89;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1561,6 +1561,34 @@ public sealed class SqliteStore : IDisposable
                 mode           TEXT    NOT NULL DEFAULT '00',
                 updated_at_utc TEXT,
                 UNIQUE (card_no, door_no)
+            );
+            -- 門禁權限群組 TG1–TG10（§331 門禁重設計）：群組、成員、門×時段矩陣。
+            CREATE TABLE IF NOT EXISTS access_permission_groups (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                code            TEXT    NOT NULL UNIQUE,
+                name            TEXT    NOT NULL,
+                floor_group_no  TEXT,
+                multi_door_mode INTEGER NOT NULL DEFAULT 0,
+                legal           INTEGER NOT NULL DEFAULT 1,
+                all_time        INTEGER NOT NULL DEFAULT 0,
+                updated_at_utc  TEXT
+            );
+            CREATE TABLE IF NOT EXISTS access_permission_group_members (
+                group_id     INTEGER NOT NULL REFERENCES access_permission_groups(id) ON DELETE CASCADE,
+                card_no      TEXT    NOT NULL,
+                employee_no  TEXT,
+                name         TEXT,
+                department   TEXT,
+                password     TEXT,
+                updated_at_utc TEXT,
+                PRIMARY KEY (group_id, card_no)
+            );
+            CREATE TABLE IF NOT EXISTS access_permission_group_matrix (
+                group_id INTEGER NOT NULL REFERENCES access_permission_groups(id) ON DELETE CASCADE,
+                door_no  INTEGER NOT NULL CHECK (door_no BETWEEN 1 AND 4),
+                slot     INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 8),
+                enabled  INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (group_id, door_no, slot)
             );
             -- 告警時區（§243）：對應 Pongee AlarmTZ 表（TZno／tzData1／tzdata2／Duration）與 FrmAlarmTimer。
             CREATE TABLE IF NOT EXISTS access_alarm_timezones (

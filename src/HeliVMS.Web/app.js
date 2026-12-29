@@ -4194,6 +4194,43 @@ function wire() {
   });
 
   $('access-card-form').addEventListener('submit', addAccessCard);
+  $('access-cards-permissions-refresh').addEventListener('click', () => {
+    fire(refreshCardsPermissions());
+  });
+  $('access-permission-group-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    fire(addAccessPermissionGroup());
+  });
+  $('access-pg-member-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    fire(addAccessPermissionGroupMember());
+  });
+  $('access-pg-upload').addEventListener('click', () => {
+    fire(uploadAccessPermissionGroup());
+  });
+  $('access-permission-groups').addEventListener('click', (event) => {
+    const select = event.target.closest('[data-access-pg-select]');
+    if (select) {
+      fire(selectAccessPermissionGroup(Number(select.dataset.accessPgSelect)));
+      return;
+    }
+    const del = event.target.closest('[data-access-pg-del]');
+    if (del) {
+      fire(deleteAccessPermissionGroup(Number(del.dataset.accessPgDel)));
+    }
+  });
+  $('access-pg-members').addEventListener('click', (event) => {
+    const remove = event.target.closest('[data-access-pg-member-remove]');
+    if (remove) {
+      fire(removeAccessPermissionGroupMember(remove.dataset.accessPgMemberRemove));
+    }
+  });
+  $('access-pg-matrix').addEventListener('change', (event) => {
+    const box = event.target.closest('[data-access-pg-cell]');
+    if (box) {
+      fire(toggleAccessPermissionGroupCell(box));
+    }
+  });
   $('access-records-form').addEventListener('submit', (event) => {
     event.preventDefault();
     fire(loadAccessRecordsQuery());
@@ -7445,6 +7482,10 @@ function showAccessPage(pageId, options = {}) {
     fire(loadAccessMonitor());
   } else if (target === 'records-query') {
     fire(loadAccessRecordsQuery());
+  } else if (target === 'cards-permissions') {
+    fire(refreshCardsPermissions());
+  } else if (target === 'permission-groups') {
+    fire(loadAccessPermissionGroups());
   }
 }
 
@@ -7489,6 +7530,207 @@ function bindAccessNav() {
     applyAccessHash();
   });
   showAccessPage(accessPageFromHash() ?? 'overview');
+}
+
+/** 人員／卡片權限（§331 門禁重設計）：整合卡片、人員、樓層權限與個人門禁對應的摘要。 */
+async function refreshCardsPermissions() {
+  const msg = $('access-cards-permissions-msg');
+  const [cardsResp, empResp, floorsResp, personResp] = await Promise.all([
+    apiRaw('/api/access/cards').catch(() => null),
+    apiRaw('/api/access/employees').catch(() => null),
+    apiRaw('/api/access/card-floors').catch(() => null),
+    apiRaw('/api/access/person-doors').catch(() => null),
+  ]);
+  if (!cardsResp || !empResp || !floorsResp || !personResp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!cardsResp.ok || !empResp.ok || !floorsResp.ok || !personResp.ok) {
+    msg.textContent = await failureText(!cardsResp.ok ? cardsResp : !empResp.ok ? empResp : !floorsResp.ok ? floorsResp : personResp);
+    return;
+  }
+  const cards = await cardsResp.json().catch(() => []);
+  const employees = await empResp.json().catch(() => []);
+  const floors = await floorsResp.json().catch(() => []);
+  const personDoors = await personResp.json().catch(() => []);
+  const empByCard = new Map((employees || []).map((e) => [String(e.cardNo ?? ''), e]));
+  const floorCount = new Map();
+  for (const f of floors || []) {
+    if (f.enabled === false) continue;
+    const key = String(f.cardNo ?? '');
+    floorCount.set(key, (floorCount.get(key) ?? 0) + 1);
+  }
+  const personCount = new Map();
+  for (const p of personDoors || []) {
+    const key = String(p.cardNo ?? '');
+    personCount.set(key, (personCount.get(key) ?? 0) + 1);
+  }
+  $('access-cards-permissions-rows').querySelector('tbody').innerHTML = (cards || [])
+    .map((c) => {
+      const emp = empByCard.get(String(c.cardNo ?? '')) ?? {};
+      return `<tr><td>${esc(c.cardNo)}</td><td>${esc(c.name ?? emp.name ?? '—')}</td><td>${esc(emp.empId ?? '—')}</td><td>${esc(emp.departmentName ?? '—')}</td><td>${esc(String(c.validToUtc ?? '—').slice(0, 10))}</td><td>${esc(c.expiryState ?? 'none')}</td><td>${esc(floorCount.get(String(c.cardNo ?? '')) ?? 0)}</td><td>${esc(personCount.get(String(c.cardNo ?? '')) ?? 0)}</td></tr>`;
+    })
+    .join('');
+  msg.textContent = t('access.recordsLoaded', { count: (cards || []).length });
+}
+
+/** 權限群組 TG1–TG10（§331）：群組、成員、門×時段矩陣與上傳佔位。 */
+let accessPermissionGroups = [];
+let accessPermissionGroupId = null;
+
+function accessPermissionGroupRowHtml(g) {
+  return `<tr><td>${esc(g.code)}</td><td>${esc(g.name)}</td><td>${esc(g.floorGroupNo ?? '—')}</td><td>${esc(g.multiDoorOneOut ? '✓' : '—')}</td><td>${esc(g.legal ? '✓' : '—')}</td><td>${esc(g.allTime ? '✓' : '—')}</td><td>${esc(g.memberCount)}</td><td>${esc(g.matrixCount)}</td><td><button type="button" data-access-pg-select="${esc(g.id)}">${esc(t('access.groupSelected'))}</button> <button type="button" data-access-pg-del="${esc(g.id)}">${esc(t('access.delete'))}</button></td></tr>`;
+}
+
+async function loadAccessPermissionGroups() {
+  const msg = $('access-pg-msg');
+  const resp = await apiRaw('/api/access/permission-groups').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  accessPermissionGroups = await resp.json().catch(() => []);
+  $('access-permission-groups').querySelector('tbody').innerHTML = accessPermissionGroups.map(accessPermissionGroupRowHtml).join('');
+  msg.textContent = t('access.recordsLoaded', { count: accessPermissionGroups.length });
+  if (accessPermissionGroupId !== null && accessPermissionGroups.some((g) => g.id === accessPermissionGroupId)) {
+    await selectAccessPermissionGroup(accessPermissionGroupId);
+  }
+}
+
+async function addAccessPermissionGroup() {
+  const msg = $('access-pg-msg');
+  const body = {
+    code: $('access-pg-code').value.trim(),
+    name: $('access-pg-name').value.trim(),
+    floorGroupNo: $('access-pg-floor').value.trim() || null,
+    multiDoorOneOut: $('access-pg-multi').checked,
+    legal: $('access-pg-legal').checked,
+    allTime: $('access-pg-alltime').checked,
+  };
+  const resp = await apiRaw('/api/access/permission-groups', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  $('access-pg-code').value = '';
+  $('access-pg-name').value = '';
+  await loadAccessPermissionGroups();
+}
+
+async function deleteAccessPermissionGroup(id) {
+  const resp = await apiRaw(`/api/access/permission-groups/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp || !resp.ok) {
+    $('access-pg-msg').textContent = resp ? await failureText(resp) : t('state.disconnected');
+    return;
+  }
+  if (accessPermissionGroupId === id) accessPermissionGroupId = null;
+  await loadAccessPermissionGroups();
+}
+
+async function selectAccessPermissionGroup(id) {
+  accessPermissionGroupId = id;
+  const group = accessPermissionGroups.find((g) => g.id === id);
+  $('access-pg-selected').textContent = group ? `${group.code} ${group.name}` : '—';
+  await Promise.all([loadAccessPermissionGroupMembers(id), loadAccessPermissionGroupMatrix(id)]);
+}
+
+async function loadAccessPermissionGroupMembers(id) {
+  const resp = await apiRaw(`/api/access/permission-groups/${id}/members`).catch(() => null);
+  if (!resp || !resp.ok) return;
+  const members = await resp.json().catch(() => []);
+  $('access-pg-members').querySelector('tbody').innerHTML = (members || [])
+    .map((m) => `<tr><td>${esc(m.cardNo)}</td><td>${esc(m.employeeNo ?? '—')}</td><td>${esc(m.name ?? '—')}</td><td>${esc(m.department ?? '—')}</td><td><button type="button" data-access-pg-member-remove="${esc(m.cardNo)}">${esc(t('access.delete'))}</button></td></tr>`)
+    .join('');
+}
+
+async function addAccessPermissionGroupMember() {
+  const msg = $('access-pg-member-msg');
+  if (accessPermissionGroupId === null) {
+    msg.textContent = t('access.recordsEmpty');
+    return;
+  }
+  const body = {
+    cardNo: $('access-pg-member-card').value.trim(),
+    employeeNo: $('access-pg-member-emp').value.trim() || null,
+    name: $('access-pg-member-name').value.trim() || null,
+    department: $('access-pg-member-dept').value.trim() || null,
+    password: $('access-pg-member-password').value || null,
+  };
+  const resp = await apiRaw(`/api/access/permission-groups/${accessPermissionGroupId}/members`, { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  $('access-pg-member-card').value = '';
+  msg.textContent = '';
+  await loadAccessPermissionGroupMembers(accessPermissionGroupId);
+  await loadAccessPermissionGroups();
+}
+
+async function removeAccessPermissionGroupMember(cardNo) {
+  if (accessPermissionGroupId === null) return;
+  await apiRaw(`/api/access/permission-groups/${accessPermissionGroupId}/members/${encodeURIComponent(cardNo)}`, { method: 'DELETE' }).catch(() => null);
+  await loadAccessPermissionGroupMembers(accessPermissionGroupId);
+  await loadAccessPermissionGroups();
+}
+
+async function loadAccessPermissionGroupMatrix(id) {
+  const resp = await apiRaw(`/api/access/permission-groups/${id}/matrix`).catch(() => null);
+  const cells = resp && resp.ok ? await resp.json().catch(() => []) : [];
+  const enabled = new Set((cells || []).map((c) => `${c.doorNo}:${c.slot}`));
+  const rows = [];
+  for (let door = 1; door <= 4; door++) {
+    const tds = [`<td>${esc(t('access.matrixDoor'))}${door}</td>`];
+    for (let slot = 0; slot <= 8; slot++) {
+      const key = `${door}:${slot}`;
+      tds.push(`<td><input type="checkbox" data-access-pg-cell="${key}" data-door="${door}" data-slot="${slot}" ${enabled.has(key) ? 'checked' : ''} /></td>`);
+    }
+    rows.push(`<tr>${tds.join('')}</tr>`);
+  }
+  $('access-pg-matrix').querySelector('tbody').innerHTML = rows.join('');
+}
+
+async function toggleAccessPermissionGroupCell(box) {
+  if (accessPermissionGroupId === null) return;
+  const doorNo = Number(box.dataset.door);
+  const slot = Number(box.dataset.slot);
+  await apiRaw(`/api/access/permission-groups/${accessPermissionGroupId}/matrix/${doorNo}/${slot}`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled: box.checked }),
+  }).catch(() => null);
+  await loadAccessPermissionGroups();
+  await loadAccessPermissionGroupMatrix(accessPermissionGroupId);
+}
+
+async function uploadAccessPermissionGroup() {
+  const msg = $('access-pg-upload-msg');
+  if (accessPermissionGroupId === null) {
+    msg.textContent = t('access.recordsEmpty');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/permission-groups/${accessPermissionGroupId}/upload`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = body?.message ?? '';
 }
 
 /** 記錄查詢（§330 門禁重設計）：共用 /api/access/records/query，回傳含開門狀態與進出狀況的列。 */

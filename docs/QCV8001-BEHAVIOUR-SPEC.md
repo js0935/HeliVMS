@@ -11030,3 +11030,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AccessDeviceModels` 的 PP3702 卡號位數 8 → 7 → Storage 型號能力表測試紅。
 2. `/access/records/query` 的 `openStatus` 永遠回 open → Api 記錄查詢測試紅。
 3. Web `loadAccessRecordsQuery` 移除 `params.departmentId = dept;` → Web 契約測試紅。
+
+
+## 331. 門禁重設計 P2：權限群組 TG1–TG10（schema v89，2026-12-29）
+
+### 331.1 為什麼要做
+- 原 Pongee／Pegasus 軟體以 TG1–TG10 權限群組管理人員與門／時段矩陣（含樓層群組、多門一進一出、合法、全時段）。HeliVMS 既有只有卡號↔門、卡號樓層與個人門禁對應，沒有群組層級；本階段補群組、成員與矩陣（只存與顯示，上傳命令待實機封包確認）。
+
+### 331.2 變更
+- **Schema v88 → v89**（`SqliteStore.cs`）：新增三表
+  - `access_permission_groups(id, code UNIQUE, name, floor_group_no, multi_door_mode, legal, all_time, updated_at_utc)`
+  - `access_permission_group_members(group_id, card_no, employee_no, name, department, password, updated_at_utc, PK(group_id, card_no))`
+  - `access_permission_group_matrix(group_id, door_no CHECK 1–4, slot CHECK 0–8, enabled, PK(group_id, door_no, slot))`
+  - 版本斷言測試更新：`SqliteSchemaMigrationTests.CurrentVersion`、`AuditLogRepositoryTests`／`RuleRepositoryTests`／`SmartwallLayoutTests` 的 `SchemaVersion_IsV89`。
+- **Storage** `src/HeliVMS.Storage/AccessPermissionGroup.cs`：`AccessPermissionGroupRepository`（群組 CRUD、最多 10 組、代號唯一、樓層群組／多門一進一出／合法／全時段、成員 upsert／移除、矩陣設定／取消、門 1–4 與時段 0–8 驗證、刪除群組一併清成員與矩陣）。
+- **WebApi** `ApiEndpoints.cs`／`WebApiHost.cs`：新端點
+  - `GET/POST /api/access/permission-groups`、`PATCH/DELETE /api/access/permission-groups/{id}`
+  - `GET/POST /api/access/permission-groups/{id}/members`、`DELETE /api/access/permission-groups/{id}/members/{cardNo}`
+  - `GET /api/access/permission-groups/{id}/matrix`、`PUT /api/access/permission-groups/{id}/matrix/{doorNo}/{slot}`（`{enabled}`）
+  - `POST /api/access/permission-groups/{id}/upload`：回 `pending-hardware` 並寫稽核 `access.permission_group.upload`（不送硬體）
+  - 稽核：`access.permission_group.add/update/delete/member/member_remove/matrix/upload`；DI 註冊 `AccessPermissionGroupRepository`。
+- **Web** `index.html`／`app.js`／`i18n.js`：新增「人員／卡片權限」（卡片＋人員＋樓層數＋個人門禁數摘要）與「權限群組 TG」（群組清單／新增／刪除、成員新增／移除、門 1–4 × 全時段／時1–時8 矩陣勾選、上傳按鈕）；新增 zh-TW／en 鍵；沿用 3 類導覽與 `#access/<page>`。
+- 測試：`tests/HeliVMS.Storage.Tests/AccessPermissionGroupTests.cs`（+5）、`tests/HeliVMS.Api.Tests/AccessPermissionGroupApiTests.cs`（+4）、`src/HeliVMS.Web/app.accesspermissiongroups.test.js`（+3）。
+
+### 331.3 測試與覆蓋率
+- Storage 2,034 → **2,039**（+5）、Api 598 → **602**（+4）、vitest 85 檔 689 → **86 檔 692**（+3）；.NET 合計 7,649（乾淨 clone 7,644）。
+- 本次新增 schema 表與端點／頁面，未重測 11 專案合併覆蓋率。
+
+### 331.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessPermissionGroupRepository.AddGroup` 的 `count >= MaxGroups` 改成 `>= 100` → 群組最多十個測試紅。
+2. `AccessPermissionGroupRules.MaxDoorNo` 4 → 5 → 矩陣門編號驗證測試紅。
+3. Web `toggleAccessPermissionGroupCell` 改名 → Web 契約測試紅。

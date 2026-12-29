@@ -471,6 +471,49 @@ public static class ApiEndpoints
         bool Truncated,
         IReadOnlyList<AccessRecordRowBody> Rows);
 
+    /// <summary>權限群組（§331 門禁重設計 TG1–TG10）。</summary>
+    public sealed record AccessPermissionGroupBody(
+        long Id,
+        string Code,
+        string Name,
+        string? FloorGroupNo,
+        bool MultiDoorOneOut,
+        bool Legal,
+        bool AllTime,
+        int MemberCount,
+        int MatrixCount,
+        string? UpdatedAtUtc);
+
+    public sealed record AccessPermissionGroupRequest(
+        string? Code,
+        string? Name,
+        string? FloorGroupNo = null,
+        bool MultiDoorOneOut = false,
+        bool Legal = true,
+        bool AllTime = false);
+
+    public sealed record AccessPermissionGroupMemberBody(
+        long GroupId,
+        string CardNo,
+        string? EmployeeNo,
+        string? Name,
+        string? Department,
+        string? Password,
+        string? UpdatedAtUtc);
+
+    public sealed record AccessPermissionGroupMemberRequest(
+        string? CardNo,
+        string? EmployeeNo = null,
+        string? Name = null,
+        string? Department = null,
+        string? Password = null);
+
+    public sealed record AccessPermissionGroupMatrixCellBody(long GroupId, int DoorNo, int Slot, bool Enabled);
+
+    public sealed record AccessPermissionGroupCellRequest(bool Enabled);
+
+    public sealed record AccessPermissionGroupUploadBody(string Status, string Message, string GroupCode);
+
     /// <summary>合併查詢的一列（§266，對應 Pongee <c>frmInquiry</c>）。</summary>
     public sealed record AccessInquiryRowBody(
         long EventId,
@@ -3273,6 +3316,243 @@ public sealed record RecordingCapacityDrive(
                 m.TimeZoneTypes,
                 m.DirectionModes,
                 m.Notes)).ToList()));
+
+        // 權限群組 TG1–TG10（§331 門禁重設計）：群組、成員、門×時段矩陣；只存與顯示，上傳命令待實機確認。
+        api.MapGet("/access/permission-groups", static (AccessPermissionGroupRepository groups) =>
+            Results.Ok(groups.ListGroups().Select(static g => new AccessPermissionGroupBody(
+                g.Id, g.Code, g.Name, g.FloorGroupNo, g.MultiDoorOneOut, g.Legal, g.AllTime,
+                g.MemberCount, g.MatrixCount,
+                g.UpdatedAtUtc is { } u ? SqliteStore.Iso(u) : null)).ToList()));
+
+        api.MapPost("/access/permission-groups", static (
+            AccessPermissionGroupRequest body,
+            AccessPermissionGroupRepository groups,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                var id = groups.AddGroup(
+                    body.Code,
+                    body.Name,
+                    body.FloorGroupNo,
+                    body.MultiDoorOneOut,
+                    body.Legal,
+                    body.AllTime);
+                var group = groups.GetGroup(id)!;
+                audit.Record(
+                    ActorOf(context),
+                    "access.permission_group.add",
+                    AuditCategories.Access,
+                    "access_permission_group",
+                    id,
+                    $"code={group.Code} name={group.Name}");
+                return Results.Ok(ToPermissionGroupBody(group));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPatch("/access/permission-groups/{id:long}", static (
+            long id,
+            AccessPermissionGroupRequest body,
+            AccessPermissionGroupRepository groups,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (groups.GetGroup(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到權限群組 {id}。" });
+            }
+
+            try
+            {
+                groups.UpdateGroup(
+                    id,
+                    body.Code,
+                    body.Name,
+                    body.FloorGroupNo,
+                    body.MultiDoorOneOut,
+                    body.Legal,
+                    body.AllTime);
+                var group = groups.GetGroup(id)!;
+                audit.Record(
+                    ActorOf(context),
+                    "access.permission_group.update",
+                    AuditCategories.Access,
+                    "access_permission_group",
+                    id,
+                    $"code={group.Code} name={group.Name}");
+                return Results.Ok(ToPermissionGroupBody(group));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/access/permission-groups/{id:long}", static (
+            long id,
+            AccessPermissionGroupRepository groups,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var group = groups.GetGroup(id);
+            if (group is null)
+            {
+                return Results.NotFound(new { error = $"找不到權限群組 {id}。" });
+            }
+
+            groups.DeleteGroup(id);
+            audit.Record(
+                ActorOf(context),
+                "access.permission_group.delete",
+                AuditCategories.Access,
+                "access_permission_group",
+                id,
+                $"code={group.Code}");
+            return Results.NoContent();
+        });
+
+        api.MapGet("/access/permission-groups/{id:long}/members", static (
+            long id,
+            AccessPermissionGroupRepository groups) =>
+        {
+            if (groups.GetGroup(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到權限群組 {id}。" });
+            }
+
+            return Results.Ok(groups.ListMembers(id).Select(static m => new AccessPermissionGroupMemberBody(
+                m.GroupId, m.CardNo, m.EmployeeNo, m.Name, m.Department, m.Password,
+                m.UpdatedAtUtc is { } u ? SqliteStore.Iso(u) : null)).ToList());
+        });
+
+        api.MapPost("/access/permission-groups/{id:long}/members", static (
+            long id,
+            AccessPermissionGroupMemberRequest body,
+            AccessPermissionGroupRepository groups,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                groups.UpsertMember(id, body.CardNo, body.EmployeeNo, body.Name, body.Department, body.Password);
+                audit.Record(
+                    ActorOf(context),
+                    "access.permission_group.member",
+                    AuditCategories.Access,
+                    "access_permission_group",
+                    id,
+                    $"card={body.CardNo}");
+                var member = groups.ListMembers(id).First(m => m.CardNo == (body.CardNo ?? string.Empty).Trim());
+                return Results.Ok(new AccessPermissionGroupMemberBody(
+                    member.GroupId, member.CardNo, member.EmployeeNo, member.Name, member.Department, member.Password,
+                    member.UpdatedAtUtc is { } u ? SqliteStore.Iso(u) : null));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.NotFound(new { error = $"找不到權限群組 {id}。" });
+            }
+        });
+
+        api.MapDelete("/access/permission-groups/{id:long}/members/{cardNo}", static (
+            long id,
+            string cardNo,
+            AccessPermissionGroupRepository groups,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (groups.GetGroup(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到權限群組 {id}。" });
+            }
+
+            var removed = groups.RemoveMember(id, cardNo);
+            if (removed)
+            {
+                audit.Record(
+                    ActorOf(context),
+                    "access.permission_group.member_remove",
+                    AuditCategories.Access,
+                    "access_permission_group",
+                    id,
+                    $"card={cardNo}");
+            }
+
+            return Results.NoContent();
+        });
+
+        api.MapGet("/access/permission-groups/{id:long}/matrix", static (
+            long id,
+            AccessPermissionGroupRepository groups) =>
+        {
+            if (groups.GetGroup(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到權限群組 {id}。" });
+            }
+
+            return Results.Ok(groups.ListMatrix(id).Select(static c => new AccessPermissionGroupMatrixCellBody(
+                c.GroupId, c.DoorNo, c.Slot, c.Enabled)).ToList());
+        });
+
+        api.MapPut("/access/permission-groups/{id:long}/matrix/{doorNo:int}/{slot:int}", static (
+            long id,
+            int doorNo,
+            int slot,
+            AccessPermissionGroupCellRequest body,
+            AccessPermissionGroupRepository groups,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                groups.SetMatrixCell(id, doorNo, slot, body.Enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "access.permission_group.matrix",
+                    AuditCategories.Access,
+                    "access_permission_group",
+                    id,
+                    $"door={doorNo} slot={slot} enabled={(body.Enabled ? 1 : 0)}");
+                return Results.Ok(new AccessPermissionGroupMatrixCellBody(id, doorNo, slot, body.Enabled));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/permission-groups/{id:long}/upload", static (
+            long id,
+            AccessPermissionGroupRepository groups,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            var group = groups.GetGroup(id);
+            if (group is null)
+            {
+                return Results.NotFound(new { error = $"找不到權限群組 {id}。" });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.permission_group.upload",
+                AuditCategories.Access,
+                "access_permission_group",
+                id,
+                $"code={group.Code} members={group.MemberCount} matrix={group.MatrixCount}");
+            return Results.Ok(new AccessPermissionGroupUploadBody(
+                "pending-hardware",
+                "個人門禁資料下發命令待實機封包確認，已記錄待下發。",
+                group.Code));
+        });
 
         // 記錄查詢（§330，門禁重設計）：今日／全部＋卡號／部門／人員／日期／控制器／門／放行／方向；
         // 舊 /access/inquiry 保留，本端點回傳含 openStatus 的列供新版記錄查詢頁使用。
@@ -7393,6 +7673,18 @@ public sealed record RecordingCapacityDrive(
     }
 
     /// <summary>API 以單一金鑰授權，沒有個別使用者身分；稽核主體記來源位址（同 WHEP）。</summary>
+    private static AccessPermissionGroupBody ToPermissionGroupBody(AccessPermissionGroup g) => new(
+        g.Id,
+        g.Code,
+        g.Name,
+        g.FloorGroupNo,
+        g.MultiDoorOneOut,
+        g.Legal,
+        g.AllTime,
+        g.MemberCount,
+        g.MatrixCount,
+        g.UpdatedAtUtc is { } u ? SqliteStore.Iso(u) : null);
+
     private static string ActorOf(HttpContext context)
         => context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
 
