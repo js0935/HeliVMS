@@ -4333,6 +4333,9 @@ function wire() {
       fire(runAccessDeviceCommand(btn.dataset.command));
     }
   });
+  $('access-health-refresh').addEventListener('click', () => {
+    fire(loadAccessHealth());
+  });
   $('access-monitor-refresh').addEventListener('click', () => {
     fire(loadAccessMonitor());
   });
@@ -7610,6 +7613,8 @@ function showAccessPage(pageId, options = {}) {
     fire(loadAccessFloorUpload());
   } else if (target === 'devices') {
     fire(loadAccessDeviceCommands());
+  } else if (target === 'maintenance') {
+    fire(loadAccessHealth());
   }
 }
 
@@ -8351,6 +8356,43 @@ async function runAccessDeviceCommand(command) {
     job: body?.job?.id ?? '',
     status: body?.job?.status ?? '',
   });
+}
+
+/** 系統健康檢查（§347）：GET /api/health，顯示 DB 大小／磁碟／錄影保留／最近錯誤事件。 */
+async function loadAccessHealth() {
+  const msg = $('access-health-msg');
+  const resp = await apiRaw('/api/health').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const h = await resp.json().catch(() => null);
+  if (!h) {
+    msg.textContent = t('access.healthFailed');
+    return;
+  }
+  const gb = (bytes) => `${((Number(bytes) || 0) / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  const kb = (bytes) => `${((Number(bytes) || 0) / 1024).toFixed(1)} KB`;
+  $('access-health-summary').textContent = t('access.healthSummary', {
+    status: h.status ?? '',
+    db: kb(h.databaseBytes),
+    free: gb(h.disk?.freeBytes ?? 0),
+    freePct: Number(h.disk?.freePercent ?? 0).toFixed(1),
+    recordings: gb(h.recording?.recordingsBytes ?? 0),
+    files: h.recording?.recordingsFiles ?? 0,
+    errors: (h.recentErrors || []).length,
+  });
+  const errors = h.recentErrors || [];
+  $('access-health-errors').querySelector('tbody').innerHTML = errors
+    .map((e) => `<tr><td>${esc(e.occurredAtUtc)}</td><td>${esc(e.eventType)}</td><td>${esc(e.priority || '—')}</td><td>${esc(e.detail || '—')}</td></tr>`)
+    .join('');
+  msg.textContent = errors.length === 0
+    ? `${t('access.healthErrorsEmpty')} | ${t('access.healthCheckedAt', { time: h.checkedAtUtc ?? '' })}`
+    : t('access.healthCheckedAt', { time: h.checkedAtUtc ?? '' });
 }
 
 /** 人員／卡片權限（§331 門禁重設計）：整合卡片、人員、樓層權限與個人門禁對應的摘要。 */

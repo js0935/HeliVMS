@@ -25,7 +25,33 @@ public static class ApiEndpoints
 
     public sealed record Paged<T>(IReadOnlyList<T> Items, int Count);
 
-    public sealed record HealthResponse(string Status, string Database, int Channels);
+    /// <summary>健康檢查回應（§140；§347 擴充磁碟／錄影保留／DB 大小／最近錯誤事件，舊欄位維持相容）。</summary>
+    public sealed record HealthResponse(
+        string Status,
+        string Database,
+        int Channels,
+        long DatabaseBytes = 0,
+        HealthDiskBody? Disk = null,
+        HealthRetentionBody? Recording = null,
+        IReadOnlyList<HealthErrorBody>? RecentErrors = null,
+        string? CheckedAtUtc = null);
+
+    public sealed record HealthDiskBody(string Name, string Format, long TotalBytes, long FreeBytes, double FreePercent);
+
+    public sealed record HealthRetentionBody(
+        long? MinFreeBytes,
+        long RecordingsBytes,
+        int RecordingsFiles,
+        int FinalSegments,
+        string? OldestSegmentStartUtc,
+        string? NewestSegmentStartUtc);
+
+    public sealed record HealthErrorBody(
+        long Id,
+        string OccurredAtUtc,
+        string EventType,
+        string Priority,
+        string Detail);
 
     /// <summary>
     /// 中央站回傳的節點狀態（§14.1 #10，M295）。
@@ -1491,8 +1517,8 @@ public sealed record RecordingCapacityDrive(
         // §140：所有 /api 端點的請求字串欄位長度上限（超長回 400）。
         api.AddEndpointFilter(ApiTextLimitFilter.Instance);
 
-        api.MapGet("/health", static (SqliteStore store, ChannelRepository channels) =>
-            Results.Ok(new HealthResponse("ok", "ok", channels.List().Count)));
+        api.MapGet("/health", static (SystemHealthDiagnosticsService diagnostics) =>
+            Results.Ok(ToHealthResponse(diagnostics.GetReport())));
 
         // 節點自我身分（§14.1 #10，M295）：中央站以 GET /api/node 探測子節點。
         // 需金鑰（不在 /api/health 那條永遠開放的白名單內），因為它會揭露版本與路數。
@@ -7043,6 +7069,27 @@ public sealed record RecordingCapacityDrive(
             AccessAutoClassRules.FormatLine(c.ClassCode, c.StartTime, c.EndTime, c.WeekdayMask, c.Enabled),
             c.Enabled,
             c.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
+
+    private static HealthResponse ToHealthResponse(SystemHealthReport r) => new(
+        r.Status,
+        r.Database,
+        r.Channels,
+        r.DatabaseBytes,
+        new HealthDiskBody(r.Disk.Name, r.Disk.Format, r.Disk.TotalBytes, r.Disk.FreeBytes, r.Disk.FreePercent),
+        new HealthRetentionBody(
+            r.Recording.MinFreeBytes,
+            r.Recording.RecordingsBytes,
+            r.Recording.RecordingsFiles,
+            r.Recording.FinalSegments,
+            r.Recording.OldestSegmentStartUtc is { } o ? SqliteStore.Iso(o) : null,
+            r.Recording.NewestSegmentStartUtc is { } n ? SqliteStore.Iso(n) : null),
+        r.RecentErrors.Select(static e => new HealthErrorBody(
+            e.Id,
+            SqliteStore.Iso(e.OccurredAtUtc),
+            e.EventType,
+            e.Priority,
+            e.Detail)).ToList(),
+        SqliteStore.Iso(r.CheckedAtUtc));
 
     private static AccessFloorPlanBody ToFloorPlanBody(AccessFloorPlan p) => new(
         p.DeviceId,

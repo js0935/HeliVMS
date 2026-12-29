@@ -924,6 +924,23 @@
       </div>
         </section>
         <section class="access-block" data-access-page="maintenance" hidden>
+      <h3 data-i18n="access.healthTitle">系統健康檢查</h3>
+      <div class="row-form">
+        <button type="button" id="access-health-refresh" data-i18n="access.healthRefresh">重新整理</button>
+        <span id="access-health-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <p id="access-health-summary" class="muted"></p>
+      <table id="access-health-errors">
+        <thead><tr>
+          <th scope="col" data-i18n="access.healthColTime">時間</th>
+          <th scope="col" data-i18n="access.healthColEvent">事件</th>
+          <th scope="col" data-i18n="access.healthColPriority">分級</th>
+          <th scope="col" data-i18n="access.healthColDetail">詳情</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+        </section>
+        <section class="access-block" data-access-page="maintenance" hidden>
       <h3 data-i18n="access.commandTitle">控制器命令（實驗性）</h3>
       <form id="access-command-form" class="row-form">
         <label class="field"><span data-i18n="access.controller">控制器</span>
