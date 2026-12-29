@@ -11280,3 +11280,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `index.html` 的 `data-command="clear_buffer_count"` 改為 `data-command="clear_buffer_count_x"` → Web「adds controller command buttons with the expected command tags on the devices page」紅。
 2. `app.js` 的 `async function runAccessDeviceCommand(command)` 改名為 `runAccessDeviceCommandX(command)` → Web「routes every command through parameter-apply」紅。
 3. `i18n.js` 刪除英文 `'access.deviceCommandResetOffline': 'Reset (offline mode)',` → Web「ships zh-TW and en keys for the controller command labels」紅。
+
+## 340. 門禁重設計控制器命令 Web 補齊（schema 維持 v92，2026-12-30）
+
+### 340.1 為什麼要做
+- §339 只在 Web 控制器頁放了清除五項與重置離線 6 個佔位鈕；桌面右鍵選單已對應 §333 全部 20 種命令。本階段把 Web 控制器命令區塊補齊到 20 種（皆走 `POST /api/access/devices/{id}/parameter-apply`，pending-hardware，不送硬體，由端點寫稽核 `access.parameter.apply`）。
+
+### 340.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **Web** `index.html`：`access-device-cmd-actions` 補上 14 個按鈕：`set_time`、`query_time`、`sync_time`、`remote_open`、`fetch_records`、`set_parameters`、`query_parameters`、`set_floor_params`、`set_person_access`、`set_group_params`、`set_holidays`、`upload_timezones`、`upload_auto_switch_timezones`、`upload_free_timezones`（與既有 6 個合計 20 種，與 `AccessCommandTypes.All` 一致）。
+- **i18n** `i18n.js`：zh-TW／en 各補 14 鍵（`access.deviceCommandSetTime`、`QueryTime`、`SyncTime`、`RemoteOpen`、`FetchRecords`、`SetParameters`、`QueryParameters`、`SetFloorParams`、`SetPersonAccess`、`SetGroupParams`、`SetHolidays`、`UploadTimezones`、`UploadAutoSwitchTimezones`、`UploadFreeTimezones`）。
+- **app.js**：沿用 §339 的 `runAccessDeviceCommand(btn.dataset.command)` 委派與 `parameter-apply` 呼叫，無需改碼。
+- **Docs** `docs/ACCESS-REDESIGN.md` §11.3 更新為 20 種命令說明。
+- 測試：`src/HeliVMS.Web/app.accessdevicecommands.test.js` 補 1 條「covers all 20 pending-hardware commands from the command engine」（4 條）。
+
+### 340.3 測試與覆蓋率
+- vitest 90 檔 704 → **90 檔 705**（+1）；.NET 7,692 不變（App 1,323、Storage 2,057、Api 621）。
+- §340 僅動 Web 檔（不列入 .NET 合併覆蓋率），合併覆蓋率沿用 §338：**96.2% 行（64,180/66,723）／87.7% 分支（20,874/23,793）**。
+
+### 340.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `data-command="sync_time"` 改為 `data-command="sync_time_x"` → Web「covers all 20 pending-hardware commands from the command engine」紅。
+2. `index.html` 的 `data-command="upload_free_timezones"` 改為 `data-command="upload_free_timezones_x"` → Web「covers all 20 pending-hardware commands from the command engine」紅。
+3. `i18n.js` 刪除英文 `'access.deviceCommandSetTime': 'Set time',` → Web「ships zh-TW and en keys for the controller command labels」紅。

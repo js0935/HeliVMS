@@ -175,5 +175,5 @@
 
 ### 11.3 §339 新增的 Web 控制器命令佔位（不需硬體即可先做）
 
-- Web「控制器」頁新增「控制器命令（待硬體）」區塊：控制器下拉＋六個佔位鈕（清除暫存筆數／清除人員門禁記錄／清除時間區設定／清除群組權限設定／清除假日設定／重置（離線模式）），逐項呼叫 `POST /api/access/devices/{id}/parameter-apply`（命令 `clear_buffer_count`／`clear_person_records`／`clear_timezones`／`clear_permission_groups`／`clear_holidays`／`reset_offline`），建立 pending-hardware 工作並由端點寫稽核 `access.parameter.apply`。
-- 測試：Web `app.accessdevicecommands.test.js` +3。
+- Web「控制器」頁新增「控制器命令（待硬體）」區塊：控制器下拉＋20 個佔位鈕（§339 先補清除五項與重置離線模式 6 個；§340 補齊其餘 14 個：時間設定／查詢、校時、遠端開門、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日參數設定、三類時間區上傳），逐項呼叫 `POST /api/access/devices/{id}/parameter-apply`（命令與 §333 `AccessCommandTypes.All` 20 種一致），建立 pending-hardware 工作並由端點寫稽核 `access.parameter.apply`。
+- 測試：Web `app.accessdevicecommands.test.js`（§339 +3、§340 +1，含 20 種命令集合比對）。
