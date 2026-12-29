@@ -11389,3 +11389,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `RedactionFilter.cs` 的 `boxblur=` 改為 `boxblurX=` → 真實 ffmpeg 遮蔽測試紅。
 2. `DewarpFilter.cs` 的 `v360=input=` 改為 `v360x=input=` → 真實 ffmpeg 矯正與預覽測試紅。
 3. `RedactionService.cs` 的 `-map` 標籤 `"[vout]"` 改為 `"[voutX]"` → 真實 ffmpeg 遮蔽測試紅。
+
+## 345. Web 門禁即時監看進出記錄輪詢（schema 維持 v92，2026-12-30）
+
+### 345.1 為什麼要做
+- §333 已提供 `/api/access/login-records`，但 Web 端「即時監看」頁只有事件查詢，沒有進出記錄的輪詢面板與新記錄提示；本階段在既有 monitor 頁（沿用 3 導覽群組與 `#access/<page>` 深連結）補上輪詢面板。
+
+### 345.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **Web** `index.html`：`data-access-page="monitor"` 區塊新增「進出記錄（輪詢）」：自動更新勾選（`access-monitor-login-auto`）、重新整理鈕（`access-monitor-login-refresh`）、狀態列（`access-monitor-login-msg`）與表格（`access-monitor-login-rows`：時間／卡號／方向／門號）。
+- **Web** `app.js`：
+  - `loadAccessMonitorLogin()`：GET `/api/access/login-records?limit=50`，渲染表格並以 `accessMonitorLoginLastMaxId` 判斷新記錄（> 上次最大 id 筆數）；有新記錄顯示 `access.monitorLoginNew`、空顯示 `access.monitorLoginEmpty`、否則 `access.monitorLoginLoaded`。
+  - `setAccessMonitorLoginPolling(enabled)`：以 `setTimeout` 鏈（`ACCESS_MONITOR_LOGIN_POLL_MS = 3000`、`runAccessMonitorLoginPoll`）每 3 秒呼叫 `loadAccessMonitorLogin()`（避免第二個 `setInterval` 破壞 §143 只有頁面生命週期 poll 的契約），顯示開啟／關閉提示；`stopAccessMonitorLoginPolling()` 清除計時器。
+  - `showAccessPage`：monitor 分支同時載入 `loadAccessMonitor()` 與 `loadAccessMonitorLogin()`；離開 monitor 頁時停輪詢、重設 `accessMonitorLoginLastMaxId` 並取消勾選。
+  - 監聽 `access-monitor-login-refresh` 點擊與 `access-monitor-login-auto` 變更。
+- **i18n** `i18n.js`：zh-TW／en 各新增 12 鍵（`access.monitorLogin*`）。
+- 測試：`src/HeliVMS.Web/app.accessmonitorlogin.test.js`（+3）。
+
+### 345.3 測試與覆蓋率
+- vitest 90 檔 705 → **91 檔 708**（+3）；.NET 7,701 不變（App 1,329、Recording 660、Storage 2,057、Api 621）。
+- §345 僅動 Web 檔（不列入 .NET 合併覆蓋率），合併覆蓋率沿用 §344：**96.2% 行（64,178/66,723）／87.7% 分支（20,877/23,793）**。
+
+### 345.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `id="access-monitor-login-auto"` 改為 `id="access-monitor-login-auto-x"` → Web「adds the polling panel controls to the monitor page」紅。
+2. `app.js` 的 `const ACCESS_MONITOR_LOGIN_POLL_MS = 3000;` 改為 `3001` → Web「polls /api/access/login-records with toggleable auto refresh and new-record hint」紅。
+3. `i18n.js` 刪除英文 `'access.monitorLoginNew': '{count} new access record(s)',` → Web「ships zh-TW and en keys for the polling panel labels」紅。
