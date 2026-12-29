@@ -437,6 +437,40 @@ public static class ApiEndpoints
         bool Truncated,
         IReadOnlyList<AccessReaderInquiryRowBody> Rows);
 
+    /// <summary>卡機型號能力表的一列（§330，門禁重設計）。</summary>
+    public sealed record AccessDeviceModelBody(
+        string Model,
+        string Family,
+        int CardDigits,
+        IReadOnlyList<string> CompareModes,
+        IReadOnlyList<string> TimeZoneTypes,
+        IReadOnlyList<string> DirectionModes,
+        string Notes);
+
+    /// <summary>記錄查詢的一列（§330）：進出記錄＋人員／部門＋開門狀態（open／denied）。</summary>
+    public sealed record AccessRecordRowBody(
+        long EventId,
+        string OccurredAtUtc,
+        string CardNo,
+        string Direction,
+        bool Granted,
+        string Reason,
+        long DoorId,
+        string? DoorName,
+        long DeviceId,
+        string? DeviceName,
+        string? EmpId,
+        string? EmployeeName,
+        string? DepartmentName,
+        string OpenStatus);
+
+    /// <summary>記錄查詢回應（§330）。</summary>
+    public sealed record AccessRecordQueryBody(
+        string Scope,
+        int Limit,
+        bool Truncated,
+        IReadOnlyList<AccessRecordRowBody> Rows);
+
     /// <summary>合併查詢的一列（§266，對應 Pongee <c>frmInquiry</c>）。</summary>
     public sealed record AccessInquiryRowBody(
         long EventId,
@@ -3228,6 +3262,93 @@ public sealed record RecordingCapacityDrive(
 
         // 合併查詢 CSV 匯出（§266）：同一組條件、UTF-8 BOM、上限 500 筆。
         api.MapGet("/access/inquiry/csv", HandleAccessInquiryCsv);
+
+        // 卡機型號能力表（§330，門禁重設計）：唯讀清單，供新 UI 下拉選單與下發前驗證。
+        api.MapGet("/access/models", static () => Results.Ok(
+            AccessDeviceModels.All.Select(static m => new AccessDeviceModelBody(
+                m.Model,
+                m.Family,
+                m.CardDigits,
+                m.CompareModes,
+                m.TimeZoneTypes,
+                m.DirectionModes,
+                m.Notes)).ToList()));
+
+        // 記錄查詢（§330，門禁重設計）：今日／全部＋卡號／部門／人員／日期／控制器／門／放行／方向；
+        // 舊 /access/inquiry 保留，本端點回傳含 openStatus 的列供新版記錄查詢頁使用。
+        api.MapGet("/access/records/query", static (
+            string? scope,
+            string? card,
+            long? departmentId,
+            string? employee,
+            string? empId,
+            DateTime? from,
+            DateTime? to,
+            long? deviceId,
+            long? doorId,
+            bool? granted,
+            string? direction,
+            int? limit,
+            AccessEventInquiryRepository inquiry) =>
+        {
+            var normalizedScope = string.Equals(scope, "all", StringComparison.OrdinalIgnoreCase) ? "all" : "today";
+            var requestedLimit = limit ?? AccessEventInquiryRepository.DefaultLimit;
+            if (requestedLimit < 1 || requestedLimit > AccessEventInquiryRepository.MaxLimit)
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"limit 必須在 1–{AccessEventInquiryRepository.MaxLimit} 之間。",
+                });
+            }
+
+            DateTime? fromUtc = from;
+            DateTime? toUtc = to;
+            if (normalizedScope == "today" && fromUtc is null && toUtc is null)
+            {
+                var start = DateTime.Today.ToUniversalTime();
+                fromUtc = start;
+                toUtc = start.AddDays(1);
+            }
+
+            try
+            {
+                var result = inquiry.Search(new AccessInquiryQuery(
+                    departmentId,
+                    employee,
+                    empId,
+                    card,
+                    fromUtc,
+                    toUtc,
+                    deviceId,
+                    doorId,
+                    granted,
+                    direction,
+                    requestedLimit));
+                return Results.Ok(new AccessRecordQueryBody(
+                    normalizedScope,
+                    result.Limit,
+                    result.Truncated,
+                    result.Rows.Select(static r => new AccessRecordRowBody(
+                        r.EventId,
+                        SqliteStore.Iso(r.OccurredAtUtc),
+                        r.CardNo,
+                        r.Direction,
+                        r.Granted,
+                        r.Reason,
+                        r.DoorId,
+                        r.DoorName,
+                        r.DeviceId,
+                        r.DeviceName,
+                        r.EmpId,
+                        r.EmployeeName,
+                        r.DepartmentName,
+                        r.Granted ? "open" : "denied")).ToList()));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
 
         // 異常刷卡偵測（§277，唯讀）：連續被拒、短時間多門、深夜刷卡、樓層權限不足；可輸出 CSV。
         api.MapGet("/access/anomalies", static (

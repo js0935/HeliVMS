@@ -258,6 +258,7 @@
         <div class="access-nav-group">
           <div class="access-nav-title" data-i18n="access.groupOverviewPeople">總覽與人員</div>
           <button type="button" class="access-nav-btn active" data-access-target="overview" aria-pressed="true" data-i18n="access.overviewTitle">門禁總覽</button>
+          <button type="button" class="access-nav-btn" data-access-target="monitor" aria-pressed="false" data-i18n="access.monitorTitle">即時監看</button>
           <button type="button" class="access-nav-btn" data-access-target="emergency" aria-pressed="false" data-i18n="access.emergencyTitle">緊急全開</button>
           <button type="button" class="access-nav-btn" data-access-target="cards" aria-pressed="false" data-i18n="access.cardsTitle">卡片與權限</button>
           <button type="button" class="access-nav-btn" data-access-target="visitors" aria-pressed="false" data-i18n="visitor.title">訪客／臨時卡</button>
@@ -278,6 +279,7 @@
         <div class="access-nav-group">
           <div class="access-nav-title" data-i18n="access.groupEventsMaintenance">事件與維護</div>
           <button type="button" class="access-nav-btn" data-access-target="events" aria-pressed="false" data-i18n="access.eventsTitle">刷卡記錄</button>
+          <button type="button" class="access-nav-btn" data-access-target="records-query" aria-pressed="false" data-i18n="access.recordsQueryTitle">記錄查詢</button>
           <button type="button" class="access-nav-btn" data-access-target="anomaly" aria-pressed="false" data-i18n="anomaly.title">異常刷卡偵測</button>
           <button type="button" class="access-nav-btn" data-access-target="reports" aria-pressed="false" data-i18n="access.reportsNav">報表與統計</button>
           <button type="button" class="access-nav-btn" data-access-target="tools" aria-pressed="false" data-i18n="access.toolsNav">模擬判定與解碼</button>
@@ -296,6 +298,72 @@
         <span class="muted"><span data-i18n="access.ovCards">卡片</span>：<strong id="access-ov-cards">—</strong></span>
         <span class="muted"><span data-i18n="access.ovToday">今日</span>：<strong id="access-ov-today">—</strong></span>
         <button type="button" id="access-overview-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        </section>
+        <section class="access-block" data-access-page="monitor" hidden>
+      <h2 data-i18n="access.monitorTitle">即時監看</h2>
+      <div class="row-form">
+        <button type="button" id="access-monitor-refresh" class="btn-quiet" data-i18n="action.refresh">立即更新</button>
+        <span id="access-monitor-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <table id="access-monitor-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.recordsCard">卡號</th>
+          <th scope="col" data-i18n="access.recordsEmpId">員工代號</th>
+          <th scope="col" data-i18n="access.recordsName">姓名</th>
+          <th scope="col" data-i18n="access.recordsDoor">門名</th>
+          <th scope="col" data-i18n="access.recordsOpenStatus">開門狀態</th>
+          <th scope="col" data-i18n="access.recordsDirection">進出狀況</th>
+          <th scope="col" data-i18n="access.recordsDate">日期</th>
+          <th scope="col" data-i18n="access.recordsDeptName">部門</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="access-monitor-detail" class="row-form" role="group" data-i18n-attr="aria-label:access.monitorDetail" aria-label="明細">
+        <span class="muted"><span data-i18n="access.recordsCard">卡號</span>：<strong id="access-monitor-detail-card">—</strong></span>
+        <span class="muted"><span data-i18n="access.recordsName">姓名</span>：<strong id="access-monitor-detail-name">—</strong></span>
+        <span class="muted"><span data-i18n="access.recordsDoor">門名</span>：<strong id="access-monitor-detail-door">—</strong></span>
+        <span class="muted"><span data-i18n="access.recordsOpenStatus">開門狀態</span>：<strong id="access-monitor-detail-status">—</strong></span>
+        <span class="muted"><span data-i18n="access.recordsDate">日期</span>：<strong id="access-monitor-detail-time">—</strong></span>
+      </div>
+        </section>
+        <section class="access-block" data-access-page="records-query" hidden>
+      <h2 data-i18n="access.recordsQueryTitle">記錄查詢</h2>
+      <form id="access-records-form" class="row-form">
+        <label class="field"><span data-i18n="access.recordsScope">範圍</span>
+          <select id="access-records-scope">
+            <option value="today" data-i18n="access.recordsScopeToday">今日</option>
+            <option value="all" data-i18n="access.recordsScopeAll">全部</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.recordsCard">卡號</span>
+          <input id="access-records-card" />
+        </label>
+        <label class="field"><span data-i18n="access.recordsDept">部門 ID</span>
+          <input id="access-records-dept" type="number" min="1" step="1" />
+        </label>
+        <label class="field"><span data-i18n="access.recordsFrom">起</span>
+          <input id="access-records-from" type="datetime-local" />
+        </label>
+        <label class="field"><span data-i18n="access.recordsTo">迄</span>
+          <input id="access-records-to" type="datetime-local" />
+        </label>
+        <button type="submit" data-i18n="access.recordsSearch">查詢</button>
+        <span id="access-records-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-records-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.recordsName">姓名</th>
+          <th scope="col" data-i18n="access.recordsEmpId">員工代號</th>
+          <th scope="col" data-i18n="access.recordsCard">卡號</th>
+          <th scope="col" data-i18n="access.recordsDate">日期</th>
+          <th scope="col" data-i18n="access.recordsDoor">門名</th>
+          <th scope="col" data-i18n="access.recordsOpenStatus">開門狀態</th>
+          <th scope="col" data-i18n="access.recordsDirection">進出狀況</th>
+          <th scope="col" data-i18n="access.recordsDeptName">部門</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+        </section>
         <span id="access-overview-msg" class="muted" aria-live="polite"></span>
       </div>
 

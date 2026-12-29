@@ -11006,3 +11006,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 329.4 突變驗證（1 處，紅→還原→綠）
 1. `ReloadAccessCardDoors` 的 `AccessCardDoorModeText(p.Mode)` 改回 `p.Mode` → 權限文字契約測試紅。
+
+
+## 330. 門禁重設計 P1：型號能力表、記錄查詢端點與 Web 新頁（2026-12-29）
+
+### 330.1 為什麼要做
+- 使用者決定 Web＋桌面重做門禁全部功能，舊資料沿用、舊 API 不刪、只加新端點／新頁面（規劃見 `docs/ACCESS-REDESIGN.md`）。
+- P1 先建立新架構骨架與唯讀頁：卡機型號能力表、記錄查詢端點、Web「即時監看」與「記錄查詢」。
+
+### 330.2 變更
+- `src/HeliVMS.Storage/AccessDeviceModels.cs`：卡機型號能力表（PP3702／PP3702_RLY／PP6750V／PP6750V_RLY／PP36／PC6750／PP85／PP1074／PP370／PP377／PP3790；欄位：卡號位數、比對模式 device／computer、時間區類型 access／auto_switch／chime／free、讀頭進出 card_in_reader_exit／reader_in_card_exit／both_in、備註）與 `Find`。
+- `src/HeliVMS.WebApi/ApiEndpoints.cs`：
+  - `GET /api/access/models`（新端點）
+  - `GET /api/access/records/query`（新端點）：scope=today／all（today 未給 from/to 時取本機今日 UTC 區間）、card、departmentId、employee、empId、from、to、deviceId、doorId、granted、direction、limit（1–500）；回傳列含 `openStatus`（open／denied）。方向不合法與 limit 超界回 400。
+- `src/HeliVMS.Web/index.html`／`app.js`／`i18n.js`：新增「即時監看」（monitor）與「記錄查詢」（records-query）導覽按鈕與頁面；`loadAccessMonitor`／`loadAccessRecordsQuery` 呼叫新端點；新增 25 個 zh-TW／en 鍵；舊頁面與舊 API 全部保留。
+- 測試：`tests/HeliVMS.Storage.Tests/AccessDeviceModelsTests.cs`（+2）、`tests/HeliVMS.Api.Tests/AccessRedesignApiTests.cs`（+3）、`src/HeliVMS.Web/app.accessredesign.test.js`（+3）。
+
+### 330.3 測試與覆蓋率
+- Storage 2,032 → **2,034**（+2）、Api 595 → **598**（+3）、vitest 84 檔 686 → **85 檔 689**（+3）；.NET 合計 7,640（乾淨 clone 7,635）。
+- 本次新增端點／頁面，未重測 11 專案合併覆蓋率（待後續階段一併重測）。
+
+### 330.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessDeviceModels` 的 PP3702 卡號位數 8 → 7 → Storage 型號能力表測試紅。
+2. `/access/records/query` 的 `openStatus` 永遠回 open → Api 記錄查詢測試紅。
+3. Web `loadAccessRecordsQuery` 移除 `params.departmentId = dept;` → Web 契約測試紅。

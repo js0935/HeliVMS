@@ -4194,6 +4194,13 @@ function wire() {
   });
 
   $('access-card-form').addEventListener('submit', addAccessCard);
+  $('access-records-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    fire(loadAccessRecordsQuery());
+  });
+  $('access-monitor-refresh').addEventListener('click', () => {
+    fire(loadAccessMonitor());
+  });
   $('access-overview-refresh').addEventListener('click', () => {
     fire(refreshAccessOverview());
     fire(refreshAccessInterlockStatus());
@@ -7434,6 +7441,11 @@ function showAccessPage(pageId, options = {}) {
       syncAccessCardsHash();
     }
   }
+  if (target === 'monitor') {
+    fire(loadAccessMonitor());
+  } else if (target === 'records-query') {
+    fire(loadAccessRecordsQuery());
+  }
 }
 
 /** 套用 URL hash 的門禁深連結：切到門禁分頁並顯示指定頁面與篩選條件。 */
@@ -7477,6 +7489,77 @@ function bindAccessNav() {
     applyAccessHash();
   });
   showAccessPage(accessPageFromHash() ?? 'overview');
+}
+
+/** 記錄查詢（§330 門禁重設計）：共用 /api/access/records/query，回傳含開門狀態與進出狀況的列。 */
+function accessRecordOpenStatusLabel(openStatus) {
+  return openStatus === 'open' ? t('access.recordOpen') : t('access.recordDenied');
+}
+
+function accessRecordDirectionLabel(direction) {
+  return direction === 'Out' ? t('access.recordOut') : t('access.recordIn');
+}
+
+function accessRecordRowHtml(r) {
+  const date = String(r.occurredAtUtc ?? '').replace('T', ' ').slice(0, 19);
+  return `<tr><td>${esc(r.employeeName ?? '—')}</td><td>${esc(r.empId ?? '—')}</td><td>${esc(r.cardNo)}</td><td>${esc(date)}</td><td>${esc(r.doorName ?? '—')}</td><td>${esc(accessRecordOpenStatusLabel(r.openStatus))}</td><td>${esc(accessRecordDirectionLabel(r.direction))}</td><td>${esc(r.departmentName ?? '—')}</td></tr>`;
+}
+
+async function fetchAccessRecords(params) {
+  const query = new URLSearchParams(params);
+  const resp = await apiRaw(`/api/access/records/query?${query.toString()}`).catch(() => null);
+  if (!resp) {
+    return { error: t('state.disconnected') };
+  }
+  if (!resp.ok) {
+    return { error: await failureText(resp) };
+  }
+  return { result: await resp.json().catch(() => null) };
+}
+
+async function loadAccessRecordsQuery() {
+  const msg = $('access-records-msg');
+  const params = { limit: '100' };
+  params.scope = $('access-records-scope')?.value || 'today';
+  const card = $('access-records-card')?.value.trim();
+  const dept = $('access-records-dept')?.value.trim();
+  if (dept) params.departmentId = dept;
+  const from = $('access-records-from')?.value;
+  const to = $('access-records-to')?.value;
+  if (card) params.card = card;
+  if (from) params.from = new Date(from).toISOString();
+  if (to) params.to = new Date(to).toISOString();
+  const out = await fetchAccessRecords(params);
+  if (out.error) {
+    msg.textContent = out.error;
+    return;
+  }
+  const rows = Array.isArray(out.result?.rows) ? out.result.rows : [];
+  $('access-records-rows').querySelector('tbody').innerHTML = rows.map(accessRecordRowHtml).join('');
+  msg.textContent = rows.length === 0
+    ? t('access.recordsEmpty')
+    : t('access.recordsLoaded', { count: rows.length }) + (out.result?.truncated ? t('access.recordsTruncated', { count: rows.length }) : '');
+}
+
+async function loadAccessMonitor() {
+  const msg = $('access-monitor-msg');
+  const out = await fetchAccessRecords({ scope: 'today', limit: '50' });
+  if (out.error) {
+    msg.textContent = out.error;
+    return;
+  }
+  const rows = Array.isArray(out.result?.rows) ? out.result.rows : [];
+  const tbody = $('access-monitor-rows').querySelector('tbody');
+  tbody.innerHTML = rows
+    .map((r) => `<tr data-access-monitor-row="${esc(r.eventId)}"><td>${esc(r.cardNo)}</td><td>${esc(r.empId ?? '—')}</td><td>${esc(r.employeeName ?? '—')}</td><td>${esc(r.doorName ?? '—')}</td><td>${esc(accessRecordOpenStatusLabel(r.openStatus))}</td><td>${esc(accessRecordDirectionLabel(r.direction))}</td><td>${esc(String(r.occurredAtUtc ?? '').replace('T', ' ').slice(0, 19))}</td><td>${esc(r.departmentName ?? '—')}</td></tr>`)
+    .join('');
+  msg.textContent = rows.length === 0 ? t('access.recordsEmpty') : t('access.recordsLoaded', { count: rows.length });
+  const first = rows[0];
+  $('access-monitor-detail-card').textContent = first ? first.cardNo : '—';
+  $('access-monitor-detail-name').textContent = first ? (first.employeeName ?? '—') : '—';
+  $('access-monitor-detail-door').textContent = first ? (first.doorName ?? '—') : '—';
+  $('access-monitor-detail-status').textContent = first ? accessRecordOpenStatusLabel(first.openStatus) : '—';
+  $('access-monitor-detail-time').textContent = first ? String(first.occurredAtUtc ?? '').replace('T', ' ').slice(0, 19) : '—';
 }
 
 /** 門禁總覽（§178）：控制器／門線上數、作用中互鎖、緊急全開、自動開門中、卡片到期、今日放行／拒絕。 */
