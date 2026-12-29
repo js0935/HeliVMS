@@ -10858,3 +10858,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 2. `WhepPeer` offer 上限判斷改成 `> int.MaxValue` → offer 過大測試紅。
 3. `ChannelRuntime.Problem` 的 LastError 條件反轉 → publisher 故障原因測試紅。
 4. `FrameSampleExtractor` 逾時改丟 `InvalidOperationException` → 抽樣逾時測試紅。
+
+
+## 326. Recording 收尾補救邊界與 Alarms 事件詳情在地化補測（2026-12-29）
+
+### 326.1 為什麼要做
+- §325 之後覆蓋率最低的是 `HeliVMS.Recording`（91.2%／86.5%）與 `HeliVMS.Alarms`（92.0%／85.2%）。Recording 缺的集中在 `SegmentRecorder` 收尾補救接縫（`TryCompleteMovedSegment`／`CanAdoptKilledSegment`）與 `ContinuousSegmentRecorder.IsRecording`；Alarms 缺的是 `EventDetailText` 較新事件格式的在地化分支（純函式，不需任何硬體）。
+
+### 326.2 變更（只加測試）
+- `tests/HeliVMS.Recording.Tests/SegmentRecorderEdgeTests.cs`（+5，真實暫存檔與鎖檔模擬）：
+  1. `補救收尾遇到空檔會回報false`：正式檔 0 bytes → `TryCompleteMovedSegment` 回 false、索引維持 Temporary。
+  2. `補救收尾在檔案時間早於起點時夾回起點並走預設探測`：mtime 比 `startUtc` 早 30 秒、不傳 `probeDuration` → 走 `MediaDurationProbe` 預設探測、`EndUtc == startUtc`、`DurationSec == 0`。
+  3. `補救收尾遇到檔案被鎖住會回報false`：以 `FileShare.None` 鎖住正式檔 → `ComputeSha256` 的 `IOException` 被 catch 吞掉、回 false。
+  4. `硬砍後的暫存檔空檔或探測例外不收`：0 bytes 暫存檔、探測委派丟 `IOException` 都回 false。
+  5. `尚未開錄時收檔回false且LastExitCode可讀寫`：`CutAsync` 無行程可送時回 false；`LastExitCode` setter 可寫入。
+- `tests/HeliVMS.Recording.Tests/ContinuousSegmentRecorderTests.cs`（+1）：
+  - `開始後IsRecording為true停止後為false`：開錄前 false、行程啟動後 true、`StopAsync` 後 false。
+- `tests/HeliVMS.Alarms.Tests/EventDetailTextMoreTests.cs`（+8，含 Theory 4 列）：
+  1. `離線事件與離線時長會在地化`：`connection lost` → 「連線中斷」、`offline_duration=01:02:03` → 「離線持續時間 01:02:03」。
+  2. `設定備份失敗與訪客預約逾時會在地化`：`config_backup`、`reservation` 格式。
+  3. `訪客卡四種狀態都會在地化`（Theory）：`expiring`／`expired`／`checkin`／`checkout`。
+  4. `反脅迫異常偵測與樓層權限不足會在地化`：`coercion`、`anomaly`、`floor`。
+  5. `動物類別音訊與鏡頭異常的其餘代碼會在地化`：`dog`／`cat`、音訊 `sustained`／`silence`、鏡頭 `whiteout`／`covered`。
+
+### 326.3 測試與覆蓋率（11 專案實測）
+- Alarms 654 → **662**（+8）、Recording 634 → **640**（+6）；11 專案全量回歸全綠（Alarms 662、Api 595、App 1,314、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 640、Rtc 187、Shared 794、Storage 2,032）→ .NET **7,588**（乾淨 clone 7,583）；vitest 84 檔 686 不變。
+- 合併覆蓋率：**95.8% 行（61,287/63,992）／87.3% 分支（20,210/23,154）**（§325 為 95.7%／87.1%，61,227/63,992、20,174/23,154）。
+- Alarms：5,351/5,769（92.8%）／2,436/2,830（86.1%）（§325 為 92.0%／85.2%）；`EventDetailText.cs` 196/198（未覆蓋 45 → 2 行，餘為防禦性 default 分支）。
+- Recording：3,927/4,294（91.5%）／1,733/1,996（86.8%）（§325 為 91.2%／86.5%）；`SegmentRecorder.cs` 410/458、`ContinuousSegmentRecorder.cs` 363/416。
+
+### 326.4 突變驗證（4 處，皆紅→還原→綠）
+1. `EventDetailText.ClassLabel` 的 `"dog"` 分支改回原樣顯示 → 動物類別測試紅。
+2. `SegmentRecorder.CanAdoptKilledSegment` 的 `Length <= 0` 改成 `< 0` → 空檔不收測試紅。
+3. `SegmentRecorder.TryCompleteMovedSegment` 的 `size <= 0` 改成 `< 0` → 補救收尾空檔測試紅。
+4. `ContinuousSegmentRecorder.IsRecording` 改成恆 `false` → `IsRecording` 起停測試紅。
