@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 90;
+    private const int CurrentSchemaVersion = 91;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -1655,6 +1655,57 @@ public sealed class SqliteStore : IDisposable
                 pin7        TEXT,
                 pin8        TEXT,
                 updated_utc TEXT
+            );
+            -- 控制器參數草稿（§333 門禁重設計 P4）：每台控制器 × 類別一列，版本遞增。
+            CREATE TABLE IF NOT EXISTS access_parameter_drafts (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id      INTEGER NOT NULL REFERENCES access_devices(id) ON DELETE CASCADE,
+                category       TEXT    NOT NULL,
+                payload        TEXT    NOT NULL DEFAULT '{}',
+                version        INTEGER NOT NULL DEFAULT 1,
+                status         TEXT    NOT NULL DEFAULT 'draft',
+                updated_by     TEXT    NOT NULL DEFAULT '',
+                updated_at_utc TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                UNIQUE (device_id, category)
+            );
+            -- 命令下發工作（§333）：一次下發一個 job，逐筆結果在 items。
+            CREATE TABLE IF NOT EXISTS access_download_jobs (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id       INTEGER NOT NULL REFERENCES access_devices(id) ON DELETE CASCADE,
+                command         TEXT    NOT NULL,
+                status          TEXT    NOT NULL DEFAULT 'pending-hardware',
+                total           INTEGER NOT NULL DEFAULT 0,
+                succeeded       INTEGER NOT NULL DEFAULT 0,
+                failed          INTEGER NOT NULL DEFAULT 0,
+                pending         INTEGER NOT NULL DEFAULT 0,
+                created_by      TEXT    NOT NULL DEFAULT '',
+                created_at_utc  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                finished_at_utc TEXT,
+                note            TEXT    NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS access_download_job_items (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id          INTEGER NOT NULL REFERENCES access_download_jobs(id) ON DELETE CASCADE,
+                seq             INTEGER NOT NULL,
+                command         TEXT    NOT NULL,
+                target          TEXT    NOT NULL DEFAULT '',
+                payload_hex     TEXT    NOT NULL DEFAULT '',
+                status          TEXT    NOT NULL DEFAULT 'pending-hardware',
+                failure_reason  TEXT,
+                created_at_utc  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                finished_at_utc TEXT
+            );
+            -- 進出記錄匯入（§333）：fetch_records 讀回的控制器記錄。
+            CREATE TABLE IF NOT EXISTS access_login_records (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id       INTEGER NOT NULL REFERENCES access_devices(id) ON DELETE CASCADE,
+                job_id          INTEGER,
+                card_no         TEXT    NOT NULL DEFAULT '',
+                occurred_at_utc TEXT    NOT NULL,
+                direction       TEXT    NOT NULL DEFAULT '',
+                door_no         INTEGER,
+                raw_hex         TEXT    NOT NULL DEFAULT '',
+                imported_at_utc TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
             );
             """);
     }

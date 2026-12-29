@@ -90,6 +90,10 @@ public sealed class AccessConfigBackupRepository
         "access_permission_group_members",
         "access_permission_group_matrix",
         "access_device_modes",
+        "access_parameter_drafts",
+        "access_download_jobs",
+        "access_download_job_items",
+        "access_login_records",
     ];
 
     private static readonly HashSet<string> TableSet = new(Tables, StringComparer.Ordinal);

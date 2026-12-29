@@ -551,6 +551,78 @@ public static class ApiEndpoints
 
     public sealed record AccessPendingHardwareBody(string Status, string Message, string Target);
 
+    /// <summary>控制器參數草稿（§333）：每台控制器 × 類別一列，版本遞增。</summary>
+    public sealed record AccessParameterDraftBody(
+        long Id,
+        long DeviceId,
+        string Category,
+        string Payload,
+        int Version,
+        string Status,
+        string UpdatedBy,
+        string UpdatedAtUtc);
+
+    public sealed record AccessParameterDraftRequest(string? Category, string? Payload);
+
+    /// <summary>參數套用項目（§333）：目標位址、封包 hex、可選覆寫命令。</summary>
+    public sealed record AccessParameterApplyItemRequest(string? Target, string? PayloadHex = null, string? Command = null);
+
+    public sealed record AccessParameterApplyRequest(
+        string? Command,
+        IReadOnlyList<AccessParameterApplyItemRequest>? Items = null,
+        string? Note = null);
+
+    /// <summary>下發工作（§333）。</summary>
+    public sealed record AccessDownloadJobBody(
+        long Id,
+        long DeviceId,
+        string Command,
+        string Status,
+        int Total,
+        int Succeeded,
+        int Failed,
+        int Pending,
+        string CreatedBy,
+        string CreatedAtUtc,
+        string? FinishedAtUtc,
+        string Note);
+
+    public sealed record AccessDownloadJobItemBody(
+        long Id,
+        long JobId,
+        int Seq,
+        string Command,
+        string Target,
+        string PayloadHex,
+        string Status,
+        string? FailureReason,
+        string CreatedAtUtc,
+        string? FinishedAtUtc);
+
+    public sealed record AccessDownloadJobDetailBody(
+        AccessDownloadJobBody Job,
+        IReadOnlyList<AccessDownloadJobItemBody> Items);
+
+    public sealed record AccessJobItemResultRequest(string? Status, string? FailureReason = null);
+
+    /// <summary>參數查詢（§333）：回待硬體佔位與該控制器草稿摘要。</summary>
+    public sealed record AccessParameterQueryBody(
+        string Status,
+        string Message,
+        string Command,
+        IReadOnlyList<AccessParameterDraftBody> Drafts);
+
+    public sealed record AccessLoginRecordBody(
+        long Id,
+        long DeviceId,
+        long? JobId,
+        string CardNo,
+        string OccurredAtUtc,
+        string Direction,
+        int? DoorNo,
+        string RawHex,
+        string ImportedAtUtc);
+
     /// <summary>合併查詢的一列（§266，對應 Pongee <c>frmInquiry</c>）。</summary>
     public sealed record AccessInquiryRowBody(
         long EventId,
@@ -5783,6 +5855,142 @@ public sealed record RecordingCapacityDrive(
                 device.Name));
         });
 
+        // 控制器參數草稿與命令下發（§333 門禁重設計 P4）：所有下發命令待實機封包確認。
+        api.MapGet("/access/devices/{id:long}/parameter-draft", static (
+            long id,
+            string? category,
+            AccessDeviceRepository devices,
+            AccessParameterDraftRepository drafts) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(category))
+                {
+                    var one = drafts.Get(id, category);
+                    var list = one is null ? new List<AccessParameterDraftBody>() : new List<AccessParameterDraftBody> { ToParameterDraftBody(one) };
+                    return Results.Ok(list);
+                }
+
+                return Results.Ok(drafts.List(id).Select(ToParameterDraftBody).ToList());
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPut("/access/devices/{id:long}/parameter-draft", static (
+            long id,
+            AccessParameterDraftRequest body,
+            AccessDeviceRepository devices,
+            AccessParameterDraftRepository drafts,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            try
+            {
+                var saved = drafts.Save(id, body.Category, body.Payload, ActorOf(context));
+                audit.Record(ActorOf(context), "access.parameter.draft", AuditCategories.Access, "access_device", id, $"category={saved.Category} version={saved.Version}");
+                return Results.Ok(ToParameterDraftBody(saved));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPost("/access/devices/{id:long}/parameter-apply", static (
+            long id,
+            AccessParameterApplyRequest body,
+            AccessDeviceRepository devices,
+            AccessDownloadJobRepository jobs,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            try
+            {
+                var inputs = body.Items?.Select(static i => new AccessCommandItemInput(i.Target, i.PayloadHex, i.Command)).ToList();
+                var detail = jobs.CreateJob(id, body.Command, inputs, ActorOf(context), body.Note);
+                audit.Record(ActorOf(context), "access.parameter.apply", AuditCategories.Access, "access_download_job", detail.Job.Id, $"command={detail.Job.Command} items={detail.Job.Total}");
+                return Results.Created($"/api/access/download-jobs/{detail.Job.Id}", ToDownloadJobDetailBody(detail));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapGet("/access/devices/{id:long}/parameter-query", static (
+            long id,
+            AccessDeviceRepository devices,
+            AccessParameterDraftRepository drafts) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            return Results.Ok(new AccessParameterQueryBody(
+                "pending-hardware",
+                "參數查詢命令待實機封包確認，已記錄待下發。",
+                AccessCommandTypes.QueryTime,
+                drafts.List(id).Select(ToParameterDraftBody).ToList()));
+        });
+
+        api.MapGet("/access/download-jobs", static (long? deviceId, int? limit, AccessDownloadJobRepository jobs) =>
+            Results.Ok(jobs.ListJobs(deviceId, limit ?? AccessDownloadJobRepository.DefaultListLimit).Select(ToDownloadJobBody).ToList()));
+
+        api.MapGet("/access/download-jobs/{id:long}", static (long id, AccessDownloadJobRepository jobs) =>
+        {
+            var detail = jobs.GetJob(id);
+            return detail is null
+                ? Results.NotFound(new { error = $"找不到下發工作 {id}。" })
+                : Results.Ok(ToDownloadJobDetailBody(detail));
+        });
+
+        api.MapPost("/access/download-jobs/{id:long}/items/{itemId:long}/result", static (
+            long id,
+            long itemId,
+            AccessJobItemResultRequest body,
+            AccessDownloadJobRepository jobs,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            try
+            {
+                var detail = jobs.SetItemResult(id, itemId, body.Status, body.FailureReason);
+                if (detail is null)
+                {
+                    return Results.NotFound(new { error = $"找不到工作 {id} 的項目 {itemId}。" });
+                }
+
+                audit.Record(ActorOf(context), "access.download_job.result", AuditCategories.Access, "access_download_job_item", itemId, $"job={id} status={body.Status}");
+                return Results.Ok(ToDownloadJobDetailBody(detail));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapGet("/access/login-records", static (long? deviceId, int? limit, AccessDownloadJobRepository jobs) =>
+            Results.Ok(jobs.ListLoginRecords(deviceId, limit ?? AccessDownloadJobRepository.DefaultLoginRecordLimit).Select(ToLoginRecordBody).ToList()));
+
         // 模擬判定（§99）：唯讀查詢，用 POST 帶參數；已列入 WebRbac.ViewerPostPaths。
         api.MapPost("/access/evaluate", HandleAccessEvaluate);
 
@@ -7890,6 +8098,57 @@ public sealed record RecordingCapacityDrive(
         m.FloorControl,
         m.CompareMode,
         m.UpdatedAtUtc is { } u ? SqliteStore.Iso(u) : null);
+
+    private static AccessParameterDraftBody ToParameterDraftBody(AccessParameterDraft d) => new(
+        d.Id,
+        d.DeviceId,
+        d.Category,
+        d.Payload,
+        d.Version,
+        d.Status,
+        d.UpdatedBy,
+        SqliteStore.Iso(d.UpdatedAtUtc));
+
+    private static AccessDownloadJobBody ToDownloadJobBody(AccessDownloadJob j) => new(
+        j.Id,
+        j.DeviceId,
+        j.Command,
+        j.Status,
+        j.Total,
+        j.Succeeded,
+        j.Failed,
+        j.Pending,
+        j.CreatedBy,
+        SqliteStore.Iso(j.CreatedAtUtc),
+        j.FinishedAtUtc is { } f ? SqliteStore.Iso(f) : null,
+        j.Note);
+
+    private static AccessDownloadJobItemBody ToDownloadJobItemBody(AccessDownloadJobItem i) => new(
+        i.Id,
+        i.JobId,
+        i.Seq,
+        i.Command,
+        i.Target,
+        i.PayloadHex,
+        i.Status,
+        i.FailureReason,
+        SqliteStore.Iso(i.CreatedAtUtc),
+        i.FinishedAtUtc is { } f ? SqliteStore.Iso(f) : null);
+
+    private static AccessDownloadJobDetailBody ToDownloadJobDetailBody(AccessDownloadJobDetail d) => new(
+        ToDownloadJobBody(d.Job),
+        d.Items.Select(ToDownloadJobItemBody).ToList());
+
+    private static AccessLoginRecordBody ToLoginRecordBody(AccessLoginRecord r) => new(
+        r.Id,
+        r.DeviceId,
+        r.JobId,
+        r.CardNo,
+        SqliteStore.Iso(r.OccurredAtUtc),
+        r.Direction,
+        r.DoorNo,
+        r.RawHex,
+        SqliteStore.Iso(r.ImportedAtUtc));
 
     private static AccessPermissionGroupBody ToPermissionGroupBody(AccessPermissionGroup g) => new(
         g.Id,
