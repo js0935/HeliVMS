@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using HeliVMS.Qctek.Live;
 
 namespace HeliVMS.Qctek.Nemo;
 
@@ -58,6 +59,9 @@ public sealed class NemoServer : IAsyncDisposable
 
     /// <summary>實際綁定的埠（<c>port: 0</c> 時由系統指派）。</summary>
     public int Port { get; private set; }
+
+    /// <summary>即時通道時序參數（§321，測試用）：null＝正式預設值。</summary>
+    internal QctekLiveTuning? LiveTuning { get; set; }
 
     /// <summary>開始接受連線（非阻塞）。</summary>
     /// <exception cref="InvalidOperationException">已啟動。</exception>
@@ -254,7 +258,7 @@ public sealed class NemoServer : IAsyncDisposable
                         // 不是 HTTP 就是 NEMO：把已讀到的位元組交給共用的讀寫迴圈，
                         // 由它接手到連線結束（分幀與認證全在 QctekSession；live 交棒也在裡面）。
                         NemoSessionLoop.RunSync(
-                            new NemoConnection(stream, pending.ToArray(), remote, _log), _context);
+                            new NemoConnection(stream, pending.ToArray(), remote, _log), _context, LiveTuning);
                         return;
                     }
                 }

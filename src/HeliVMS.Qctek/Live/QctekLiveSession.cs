@@ -93,6 +93,13 @@ public static class QctekLiveSession
     /// 可輪詢的 <see cref="NetworkStream"/>（非阻塞讀 keepalive、33ms tick 共用一條迴圈）。</param>
     /// <param name="context">裝置資訊（頻道數、即時影像來源工廠）。</param>
     public static void RunSync(NemoConnection connection, IQctekDeviceContext context)
+        => RunSyncCore(connection, context, QctekLiveTuning.Default);
+
+    /// <summary>測試用多載（§321）：以自訂時序參數執行，避免等 15 秒寬限／5 秒重試。</summary>
+    internal static void RunSync(NemoConnection connection, IQctekDeviceContext context, QctekLiveTuning tuning)
+        => RunSyncCore(connection, context, tuning);
+
+    private static void RunSyncCore(NemoConnection connection, IQctekDeviceContext context, QctekLiveTuning tuning)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(context);
@@ -104,7 +111,7 @@ public static class QctekLiveSession
                 nameof(connection));
         }
 
-        var run = new LiveRunSync(network, connection.Remote, context, connection.Log);
+        var run = new LiveRunSync(network, connection.Remote, context, connection.Log, tuning);
         run.RunSync(connection.Initial);
     }
 
@@ -142,6 +149,23 @@ public static class QctekLiveSession
 }
 
 /// <summary>一次即時影像對話的執行狀態（單一輪詢執行緒＋每頻道消費執行緒）。</summary>
+/// <summary>
+/// 即時通道時序參數（§321）：正式路徑用預設常數；測試以內部多載縮短寬限與重試間隔，
+/// 不必真的等 15 秒位圖寬限或 5 秒來源重試。
+/// </summary>
+internal sealed record QctekLiveTuning(
+    int KeepAliveTimeoutTicks = QctekLiveSession.KeepAliveTimeoutTicks,
+    int StartupGraceTicks = QctekLiveSession.StartupKeepAliveGraceTicks,
+    TimeSpan? BitmapRemovalGrace = null,
+    TimeSpan? SourceRetryInterval = null)
+{
+    public static QctekLiveTuning Default { get; } = new();
+
+    public TimeSpan BitmapGrace => BitmapRemovalGrace ?? QctekLiveSession.BitmapRemovalGrace;
+
+    public TimeSpan RetryInterval => SourceRetryInterval ?? QctekLiveSession.SourceRetryInterval;
+}
+
 internal sealed class LiveRunSync
 {
     private readonly NetworkStream _stream;
@@ -174,16 +198,20 @@ internal sealed class LiveRunSync
     /// （症狀：畫面偶發整格凍住、日誌乾淨）。</summary>
     private readonly object _writeLock = new();
 
+    private readonly QctekLiveTuning _tuning;
+
     public LiveRunSync(
         NetworkStream stream,
         string remote,
         IQctekDeviceContext context,
-        Action<string>? log)
+        Action<string>? log,
+        QctekLiveTuning? tuning = null)
     {
         _stream = stream;
         _remote = remote;
         _context = context;
         _log = log;
+        _tuning = tuning ?? QctekLiveTuning.Default;
         // 位圖以「我們宣告的頻道數」為界：超出頻道數的 bit 直接忽略——QCC 的頻道數
         // 來自我們自己的 GET_NCHANNEL，正常情況勾不出這種 bit。
         _channels = new ChannelState?[Math.Clamp(context.ChannelCount, 0, 1024)];
@@ -286,14 +314,14 @@ internal sealed class LiveRunSync
                         // 等待第一個 keepalive（＝客戶端的訂閱）。真機 <15ms 就到；
                         // 寬限（約 30 秒）內沒有就當作不是即時影像客戶端，收掉連線。
                         // 全程沒有寫出任何位元組，對端看到的是一條安靜的連線。
-                        if (sinceKeepAlive > QctekLiveSession.StartupKeepAliveGraceTicks)
+                        if (sinceKeepAlive > _tuning.StartupGraceTicks)
                         {
                             _log?.Invoke(
                                 $"LIVE：{sinceKeepAlive} 個 tick 沒有第一個 keepalive（{_remote}），關閉連線");
                             return;
                         }
                     }
-                    else if (sinceKeepAlive > QctekLiveSession.KeepAliveTimeoutTicks)
+                    else if (sinceKeepAlive > _tuning.KeepAliveTimeoutTicks)
                     {
                         _log?.Invoke(
                             $"LIVE：{sinceKeepAlive} 個 tick 沒有 keepalive（{_remote}，已同步），關閉連線");
@@ -386,7 +414,7 @@ internal sealed class LiveRunSync
             if (!state.InBitmap)
             {
                 if ((state.Source is not null || state.PendingSource is not null)
-                    && wallClock - state.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
+                    && wallClock - state.BitmapRemovedAt >= _tuning.BitmapGrace)
                 {
                     _channels[i] = null;
                     StopChannel(state, "離開位圖逾寬限");
@@ -639,7 +667,7 @@ internal sealed class LiveRunSync
                         removed.LastStatusAt = DateTimeOffset.MinValue;
                         if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}）：{ChannelLabel(removed.Channel)}");
                     }
-                    else if (removed.Source is not null && now - removed.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
+                    else if (removed.Source is not null && now - removed.BitmapRemovedAt >= _tuning.BitmapGrace)
                     {
                         _channels[i] = null;
                         if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}）：{ChannelLabel(removed.Channel)}");
@@ -660,13 +688,13 @@ internal sealed class LiveRunSync
             {
                 channel.PendingStream = -1;
             }
-            if (channel.Source is null && channel.PendingSource is null && now - channel.SourceAttemptAt >= QctekLiveSession.SourceRetryInterval)
+            if (channel.Source is null && channel.PendingSource is null && now - channel.SourceAttemptAt >= _tuning.RetryInterval)
             {
                 if (changed) _log?.Invoke($"LIVE：{_remote} 啟動 {ChannelLabel(channel.Channel)} {(_subStream == 0 ? "主" : "子")}碼流");
                 StartChannel(channel);
             }
             else if (channel.Source is not null && channel.PendingSource is null && channel.PendingStream == _subStream
-                     && now - channel.PendingSourceAttemptAt >= QctekLiveSession.SourceRetryInterval)
+                     && now - channel.PendingSourceAttemptAt >= _tuning.RetryInterval)
             {
                 StartPendingChannel(channel, _subStream);
             }
@@ -682,7 +710,7 @@ internal sealed class LiveRunSync
                 removed.LastStatusAt = DateTimeOffset.MinValue;
                 if (changed) _log?.Invoke($"LIVE：頻道離開位圖（{_remote}）：{ChannelLabel(removed.Channel)}");
             }
-            else if (removed.Source is not null && now - removed.BitmapRemovedAt >= QctekLiveSession.BitmapRemovalGrace)
+            else if (removed.Source is not null && now - removed.BitmapRemovedAt >= _tuning.BitmapGrace)
             {
                 _channels[i] = null;
                 if (changed) _log?.Invoke($"LIVE：頻道離開位圖逾寬限，收掉來源（{_remote}）：{ChannelLabel(removed.Channel)}");
@@ -699,7 +727,7 @@ internal sealed class LiveRunSync
             return;
         }
 
-        if (state.PendingStream == stream && (state.PendingSource is not null || DateTimeOffset.UtcNow - state.PendingSourceAttemptAt < QctekLiveSession.SourceRetryInterval))
+        if (state.PendingStream == stream && (state.PendingSource is not null || DateTimeOffset.UtcNow - state.PendingSourceAttemptAt < _tuning.RetryInterval))
         {
             return;
         }

@@ -38,6 +38,10 @@ public static class NemoSessionLoop
     /// <param name="connection">連線本身：串流、已讀掉的殘餘位元組、對端位址與日誌。</param>
     /// <param name="context">裝置資訊與憑證政策。</param>
     public static void RunSync(NemoConnection connection, IQctekDeviceContext context)
+        => RunSync(connection, context, null);
+
+    /// <summary>測試用多載（§321）：把即時通道的時序參數一路傳給 <see cref="QctekLiveSession"/>。</summary>
+    internal static void RunSync(NemoConnection connection, IQctekDeviceContext context, QctekLiveTuning? liveTuning)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(context);
@@ -78,7 +82,7 @@ public static class NemoSessionLoop
                         // 所以必須排在「半個訊框」的 Consumed == 0 判斷之前——排到後面
                         // 就是死碼（2026-11-14 由新的 E2E 測試抓出）。
                         pending.Consume(result.Consumed);
-                        QctekLiveSession.RunSync(connection with { Initial = pending.ToArray() }, context);
+                        QctekLiveSession.RunSync(connection with { Initial = pending.ToArray() }, context, liveTuning ?? QctekLiveTuning.Default);
                         return;
                     }
 
@@ -138,7 +142,7 @@ public static class NemoSessionLoop
                             // keepalive、收 FRAM。交棒時把尚未耗用的殘餘位元組（可能已是
                             // 半個 keepalive）一起帶過去，否則第一個 keepalive 會丟頭。
                             pending.Consume(result.Consumed);
-                            QctekLiveSession.RunSync(connection with { Initial = pending.ToArray() }, context);
+                            QctekLiveSession.RunSync(connection with { Initial = pending.ToArray() }, context, liveTuning ?? QctekLiveTuning.Default);
                             return;
                         }
 
