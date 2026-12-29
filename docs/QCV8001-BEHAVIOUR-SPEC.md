@@ -11302,3 +11302,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `index.html` 的 `data-command="sync_time"` 改為 `data-command="sync_time_x"` → Web「covers all 20 pending-hardware commands from the command engine」紅。
 2. `index.html` 的 `data-command="upload_free_timezones"` 改為 `data-command="upload_free_timezones_x"` → Web「covers all 20 pending-hardware commands from the command engine」紅。
 3. `i18n.js` 刪除英文 `'access.deviceCommandSetTime': 'Set time',` → Web「ships zh-TW and en keys for the controller command labels」紅。
+
+## 341. 全量回歸與合併覆蓋率重測（schema 維持 v92，2026-12-30）
+
+### 341.1 為什麼要做
+- §337 之後 §338–§340 有 .NET 與 Web 變更（樓層參數規劃／佔位端點、控制器命令 Web 佔位與補齊）；本階段跑 11 專案全量回歸與合併覆蓋率重測，並校正 ARCHITECTURE §21.1／QCV8001／README／REMAINING-WORK 的數字。
+
+### 341.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **程式**：無變更（僅文件更新）。
+- **Docs**：`docs/ARCHITECTURE.md` §21.1、`docs/QCV8001-BEHAVIOUR-SPEC.md`（§341）、`README.md`、`docs/REMAINING-WORK.md` 數字校正。
+
+### 341.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 621、App 1,323、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 657、Rtc 187、Shared 794、Storage 2,057 → .NET **7,692**（乾淨 clone 7,687）；vitest **90 檔 705**。
+- 合併覆蓋率（11 專案）：**96.2% 行（64,183/66,723）／87.7% 分支（20,875/23,793）**（§338 為 96.2%／87.7%，64,180/66,723、20,874/23,793；差異為個別測試覆蓋行數變動）；Storage 33,863/34,696（97.6%）／7,489/8,622（86.9%）、WebApi 8,608/8,901（96.7%）／2,097/2,436（86.1%）。
+
+### 341.4 備註
+- 本次無程式變更，未另做突變驗證。
