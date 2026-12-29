@@ -4281,6 +4281,40 @@ function wire() {
     event.preventDefault();
     fire(loadAccessRecordsQuery());
   });
+  $('access-format-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    fire(saveAccessRecordFormat());
+  });
+  $('access-format-rows').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-access-format-delete]');
+    if (btn) {
+      fire(deleteAccessRecordFormat(Number(btn.dataset.accessFormatDelete)));
+    }
+  });
+  $('access-schedule-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    fire(saveAccessRecordSchedule());
+  });
+  $('access-schedule-rows').addEventListener('click', (event) => {
+    const run = event.target.closest('[data-access-schedule-run]');
+    if (run) {
+      fire(runAccessRecordSchedule(Number(run.dataset.accessScheduleRun)));
+      return;
+    }
+    const del = event.target.closest('[data-access-schedule-delete]');
+    if (del) {
+      fire(deleteAccessRecordSchedule(Number(del.dataset.accessScheduleDelete)));
+    }
+  });
+  $('access-attendance-refresh').addEventListener('click', () => {
+    fire(loadAccessAttendanceRecords());
+  });
+  $('access-record-import').addEventListener('click', () => {
+    fire(importAccessRecords());
+  });
+  $('access-record-export').addEventListener('click', () => {
+    fire(exportAccessRecords());
+  });
   $('access-monitor-refresh').addEventListener('click', () => {
     fire(loadAccessMonitor());
   });
@@ -7536,6 +7570,8 @@ function showAccessPage(pageId, options = {}) {
     fire(loadAccessTimeCalendar());
   } else if (target === 'access-modes') {
     fire(loadAccessModes());
+  } else if (target === 'attendance-records') {
+    fire(loadAccessAttendanceRecords());
   }
 }
 
@@ -7904,6 +7940,273 @@ async function uploadAccessModes() {
   }
   const body = await resp.json().catch(() => null);
   msg.textContent = body?.message ?? '';
+}
+
+/** 出勤記錄與接收排程（§336 門禁重設計 P6 Web）：格式編輯、排程管理、匯入／匯出與出勤彙總。 */
+let accessRecordFormats = [];
+let accessRecordSchedules = [];
+let accessAttendanceDevices = [];
+
+async function loadAccessAttendanceRecords() {
+  await loadAccessAttendanceDevices();
+  await Promise.all([loadAccessRecordFormats(), loadAccessRecordSchedules(), loadAccessAttendanceSummary()]);
+}
+
+async function loadAccessAttendanceDevices() {
+  const resp = await apiRaw('/api/access/devices').catch(() => null);
+  if (!resp || !resp.ok) {
+    return;
+  }
+  accessAttendanceDevices = await resp.json().catch(() => []) ?? [];
+  fillAccessDeviceSelect($('access-schedule-device'), true);
+  fillAccessDeviceSelect($('access-record-device'), false);
+}
+
+function fillAccessDeviceSelect(select, allowEmpty) {
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '';
+  if (allowEmpty) {
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = '—';
+    select.appendChild(none);
+  }
+  for (const d of accessAttendanceDevices || []) {
+    const option = document.createElement('option');
+    option.value = String(d.id);
+    option.textContent = d.name;
+    select.appendChild(option);
+  }
+  if (current && (accessAttendanceDevices || []).some((d) => String(d.id) === current)) {
+    select.value = current;
+  }
+}
+
+function fillAccessFormatSelect(select) {
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '';
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = t('access.recordFormatDefault');
+  select.appendChild(none);
+  for (const f of accessRecordFormats || []) {
+    const option = document.createElement('option');
+    option.value = String(f.id);
+    option.textContent = f.name;
+    if (f.isDefault) option.selected = true;
+    select.appendChild(option);
+  }
+  if (current && (accessRecordFormats || []).some((f) => String(f.id) === current)) {
+    select.value = current;
+  }
+}
+
+async function loadAccessRecordFormats() {
+  const msg = $('access-format-msg');
+  const resp = await apiRaw('/api/access/record-formats').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  accessRecordFormats = await resp.json().catch(() => []) ?? [];
+  $('access-format-rows').querySelector('tbody').innerHTML = (accessRecordFormats || [])
+    .map((f) => `<tr><td>${esc(f.name)}</td><td>${esc(f.delimiter)}</td><td>${esc(f.fieldOrder)}</td><td>${esc(f.dateFormat)}</td><td>${esc(f.isDefault ? '✓' : '')}</td><td><button type="button" data-access-format-delete="${esc(f.id)}">${esc(t('access.recordFormatDelete'))}</button></td></tr>`)
+    .join('');
+  fillAccessFormatSelect($('access-schedule-format'));
+  fillAccessFormatSelect($('access-record-format'));
+  msg.textContent = (accessRecordFormats || []).length === 0 ? t('access.recordFormatEmpty') : '';
+}
+
+async function saveAccessRecordFormat() {
+  const msg = $('access-format-msg');
+  const resp = await apiRaw('/api/access/record-formats', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: $('access-format-name').value.trim(),
+      delimiter: $('access-format-delimiter').value,
+      fieldOrder: $('access-format-fields').value.trim(),
+      dateFormat: $('access-format-date').value.trim(),
+      isDefault: $('access-format-default').checked,
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  $('access-format-name').value = '';
+  msg.textContent = t('access.recordFormatSaved');
+  await loadAccessRecordFormats();
+}
+
+async function deleteAccessRecordFormat(id) {
+  const msg = $('access-format-msg');
+  const resp = await apiRaw(`/api/access/record-formats/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  await loadAccessRecordFormats();
+}
+
+async function loadAccessRecordSchedules() {
+  const msg = $('access-schedule-msg');
+  const resp = await apiRaw('/api/access/record-schedules').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  accessRecordSchedules = await resp.json().catch(() => []) ?? [];
+  const deviceName = (id) => (accessAttendanceDevices || []).find((d) => d.id === id)?.name ?? '—';
+  $('access-schedule-rows').querySelector('tbody').innerHTML = (accessRecordSchedules || [])
+    .map((s) => `<tr><td>${esc(s.deviceId == null ? '—' : deviceName(s.deviceId))}</td><td>${esc(s.intervalMinutes)}</td><td>${esc(s.enabled ? '✓' : '')}</td><td>${esc(s.lastRunUtc ?? '—')}</td><td>${esc(s.lastStatus || '—')}</td><td><button type="button" data-access-schedule-run="${esc(s.id)}">${esc(t('access.scheduleRun'))}</button> <button type="button" data-access-schedule-delete="${esc(s.id)}">${esc(t('access.scheduleDelete'))}</button></td></tr>`)
+    .join('');
+  msg.textContent = (accessRecordSchedules || []).length === 0 ? t('access.recordScheduleEmpty') : '';
+}
+
+async function saveAccessRecordSchedule() {
+  const msg = $('access-schedule-msg');
+  const deviceValue = $('access-schedule-device').value;
+  const formatValue = $('access-schedule-format').value;
+  const resp = await apiRaw('/api/access/record-schedules', {
+    method: 'POST',
+    body: JSON.stringify({
+      deviceId: deviceValue ? Number(deviceValue) : null,
+      formatId: formatValue ? Number(formatValue) : null,
+      intervalMinutes: Number($('access-schedule-interval').value),
+      enabled: $('access-schedule-enabled').checked,
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  msg.textContent = t('access.scheduleSaved');
+  await loadAccessRecordSchedules();
+}
+
+async function runAccessRecordSchedule(id) {
+  const msg = $('access-schedule-msg');
+  const resp = await apiRaw(`/api/access/record-schedules/${id}/run`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  msg.textContent = t('access.scheduleRan', { status: result?.status ?? '', count: result?.imported ?? 0 });
+  await Promise.all([loadAccessRecordSchedules(), loadAccessAttendanceSummary()]);
+}
+
+async function deleteAccessRecordSchedule(id) {
+  const msg = $('access-schedule-msg');
+  const resp = await apiRaw(`/api/access/record-schedules/${id}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  await loadAccessRecordSchedules();
+}
+
+async function loadAccessAttendanceSummary() {
+  const msg = $('access-attendance-summary-msg');
+  const resp = await apiRaw('/api/access/login-records/attendance?limit=200').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const rows = await resp.json().catch(() => []) ?? [];
+  $('access-attendance-rows').querySelector('tbody').innerHTML = (rows || [])
+    .map((r) => `<tr><td>${esc(r.cardNo)}</td><td>${esc(r.date)}</td><td>${esc(r.inCount)}</td><td>${esc(r.outCount)}</td><td>${esc(r.firstInUtc ?? '—')}</td><td>${esc(r.lastOutUtc ?? '—')}</td></tr>`)
+    .join('');
+  msg.textContent = (rows || []).length === 0
+    ? t('access.attendanceEmpty')
+    : t('access.attendanceSummaryLoaded', { count: rows.length });
+}
+
+async function importAccessRecords() {
+  const msg = $('access-record-io-msg');
+  const deviceId = Number($('access-record-device').value);
+  if (!deviceId) {
+    msg.textContent = t('access.recordNeedDevice');
+    return;
+  }
+  const formatValue = $('access-record-format').value;
+  const resp = await apiRaw('/api/access/login-records/import', {
+    method: 'POST',
+    body: JSON.stringify({
+      deviceId,
+      formatId: formatValue ? Number(formatValue) : null,
+      text: $('access-record-import-text').value,
+    }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = t('access.recordImported', { count: body?.imported ?? 0 });
+  await loadAccessAttendanceSummary();
+}
+
+async function exportAccessRecords() {
+  const msg = $('access-record-io-msg');
+  const params = new URLSearchParams();
+  const deviceValue = $('access-record-device').value;
+  const formatValue = $('access-record-format').value;
+  if (deviceValue) params.set('deviceId', deviceValue);
+  if (formatValue) params.set('formatId', formatValue);
+  const resp = await apiRaw(`/api/access/login-records/export?${params.toString()}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const text = await resp.text();
+  $('access-record-export-text').textContent = text;
+  msg.textContent = text.trim().length === 0 ? t('access.recordExportEmpty') : '';
 }
 
 /** 人員／卡片權限（§331 門禁重設計）：整合卡片、人員、樓層權限與個人門禁對應的摘要。 */

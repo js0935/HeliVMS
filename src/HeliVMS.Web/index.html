@@ -284,6 +284,7 @@
           <div class="access-nav-title" data-i18n="access.groupEventsMaintenance">事件與維護</div>
           <button type="button" class="access-nav-btn" data-access-target="events" aria-pressed="false" data-i18n="access.eventsTitle">刷卡記錄</button>
           <button type="button" class="access-nav-btn" data-access-target="records-query" aria-pressed="false" data-i18n="access.recordsQueryTitle">記錄查詢</button>
+          <button type="button" class="access-nav-btn" data-access-target="attendance-records" aria-pressed="false" data-i18n="access.attendanceRecordsTitle">出勤記錄與接收排程</button>
           <button type="button" class="access-nav-btn" data-access-target="anomaly" aria-pressed="false" data-i18n="anomaly.title">異常刷卡偵測</button>
           <button type="button" class="access-nav-btn" data-access-target="reports" aria-pressed="false" data-i18n="access.reportsNav">報表與統計</button>
           <button type="button" class="access-nav-btn" data-access-target="tools" aria-pressed="false" data-i18n="access.toolsNav">模擬判定與解碼</button>
@@ -581,7 +582,75 @@
         <tbody></tbody>
       </table>
         </section>
-
+        <section class="access-block" data-access-page="attendance-records" hidden>
+      <h2 data-i18n="access.attendanceRecordsTitle">出勤記錄與接收排程</h2>
+      <h3 data-i18n="access.attendanceSummaryTitle">出勤彙總</h3>
+      <div class="row-form">
+        <button type="button" id="access-attendance-refresh" data-i18n="access.attendanceRefresh">重新整理</button>
+        <span id="access-attendance-summary-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <table id="access-attendance-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.attendanceCard">卡號</th>
+          <th scope="col" data-i18n="access.attendanceDate">日期</th>
+          <th scope="col" data-i18n="access.attendanceIn">進次數</th>
+          <th scope="col" data-i18n="access.attendanceOut">出次數</th>
+          <th scope="col" data-i18n="access.attendanceFirstIn">首進</th>
+          <th scope="col" data-i18n="access.attendanceLastOut">末出</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <h3 data-i18n="access.recordFormatsTitle">自訂文字檔格式</h3>
+      <table id="access-format-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.recordFormatName">名稱</th>
+          <th scope="col" data-i18n="access.recordFormatDelimiter">分隔字元</th>
+          <th scope="col" data-i18n="access.recordFormatFields">欄位順序</th>
+          <th scope="col" data-i18n="access.recordFormatDate">時間格式</th>
+          <th scope="col" data-i18n="access.recordFormatDefault">預設</th>
+          <th scope="col" data-i18n="col.action">動作</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <form id="access-format-form" class="row-form">
+        <label class="field"><span data-i18n="access.recordFormatName">名稱</span><input id="access-format-name" /></label>
+        <label class="field"><span data-i18n="access.recordFormatDelimiter">分隔字元</span><input id="access-format-delimiter" value="," /></label>
+        <label class="field"><span data-i18n="access.recordFormatFields">欄位順序</span><input id="access-format-fields" value="card,occurred,direction,door,raw" /></label>
+        <label class="field"><span data-i18n="access.recordFormatDate">時間格式</span><input id="access-format-date" value="yyyy-MM-dd HH:mm:ss" /></label>
+        <label><input type="checkbox" id="access-format-default" /> <span data-i18n="access.recordFormatDefault">預設</span></label>
+        <button type="submit" data-i18n="access.recordFormatSave">儲存格式</button>
+        <span id="access-format-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <h3 data-i18n="access.recordSchedulesTitle">自動接續接收排程</h3>
+      <table id="access-schedule-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.scheduleDevice">控制器</th>
+          <th scope="col" data-i18n="access.scheduleInterval">間隔（分）</th>
+          <th scope="col" data-i18n="access.scheduleEnabled">啟用</th>
+          <th scope="col" data-i18n="access.scheduleLastRun">上次執行</th>
+          <th scope="col" data-i18n="access.scheduleLastStatus">上次狀態</th>
+          <th scope="col" data-i18n="col.action">動作</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <form id="access-schedule-form" class="row-form">
+        <label class="field"><span data-i18n="access.scheduleDevice">控制器</span><select id="access-schedule-device"></select></label>
+        <label class="field"><span data-i18n="access.recordFormatLabel">格式</span><select id="access-schedule-format"></select></label>
+        <label class="field"><span data-i18n="access.scheduleInterval">間隔（分）</span><input id="access-schedule-interval" type="number" min="1" max="1440" step="1" value="60" /></label>
+        <label><input type="checkbox" id="access-schedule-enabled" checked /> <span data-i18n="access.scheduleEnabled">啟用</span></label>
+        <button type="submit" data-i18n="access.scheduleSave">儲存排程</button>
+        <span id="access-schedule-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <h3 data-i18n="access.recordIoTitle">進出記錄匯入／匯出</h3>
+      <div class="row-form">
+        <label class="field"><span data-i18n="access.scheduleDevice">控制器</span><select id="access-record-device"></select></label>
+        <label class="field"><span data-i18n="access.recordFormatLabel">格式</span><select id="access-record-format"></select></label>
+        <button type="button" id="access-record-import" data-i18n="access.recordImport">匯入文字</button>
+        <button type="button" id="access-record-export" data-i18n="access.recordExport">匯出文字</button>
+        <span id="access-record-io-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <textarea id="access-record-import-text" rows="4"></textarea>
+      <pre id="access-record-export-text"></pre>
         </section>
         <section class="access-block" data-access-page="cards" hidden>
       <h2 data-i18n="access.cardsTitle">卡片與權限</h2>
