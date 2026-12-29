@@ -1141,6 +1141,30 @@ public sealed class ContinuousSegmentRecorderTests : IDisposable
         }
     }
 
+
+    [Fact]
+    public async Task 開始後IsRecording為true停止後為false()
+    {
+        var factory = new FakeFactory();
+        await using var recorder = new ContinuousSegmentRecorder(
+            _segments,
+            factory,
+            folderNameFor: _ => "測試頻道",
+            clock: () => _clock.Now,
+            probeDuration: _ => null,
+            retryDelay: _ => TimeSpan.FromMilliseconds(50),
+            log: SilentLog);
+
+        Assert.False(recorder.IsRecording);
+
+        await recorder.StartAsync(_channelId, RtspUrl, _recordingsRoot, "main", 60);
+        await WaitUntilAsync(() => factory.Processes.Count == 1, "行程沒有啟動");
+        Assert.True(recorder.IsRecording);
+
+        await recorder.StopAsync();
+        Assert.False(recorder.IsRecording);
+    }
+
     private static List<string> Logged(List<string> log, string needle)
     {
         lock (log)
