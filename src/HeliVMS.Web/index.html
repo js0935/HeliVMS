@@ -877,7 +877,22 @@
         <button type="submit" data-i18n="access.saveDevice">儲存控制器</button>
         <span id="access-device-edit-msg" class="muted" aria-live="polite"></span>
       </form>
-
+        </section>
+        <section class="access-block" data-access-page="devices" hidden>
+      <h3 data-i18n="access.deviceCommandTitle">控制器命令（待硬體）</h3>
+      <p class="muted" data-i18n="access.deviceCommandHint">逐項建立待下發工作（pending-hardware），不實際送出硬體封包。</p>
+      <div class="row-form">
+        <label class="field"><span data-i18n="access.deviceCommandDevice">控制器</span><select id="access-device-cmd-device"></select></label>
+        <span id="access-device-cmd-actions">
+          <button type="button" id="access-device-cmd-clear-buffer" data-command="clear_buffer_count" data-i18n="access.deviceCommandClearBuffer">清除暫存筆數</button>
+          <button type="button" id="access-device-cmd-clear-persons" data-command="clear_person_records" data-i18n="access.deviceCommandClearPersons">清除人員門禁記錄</button>
+          <button type="button" id="access-device-cmd-clear-timezones" data-command="clear_timezones" data-i18n="access.deviceCommandClearTimezones">清除時間區設定</button>
+          <button type="button" id="access-device-cmd-clear-groups" data-command="clear_permission_groups" data-i18n="access.deviceCommandClearGroups">清除群組權限設定</button>
+          <button type="button" id="access-device-cmd-clear-holidays" data-command="clear_holidays" data-i18n="access.deviceCommandClearHolidays">清除假日設定</button>
+          <button type="button" id="access-device-cmd-reset-offline" data-command="reset_offline" data-i18n="access.deviceCommandResetOffline">重置（離線模式）</button>
+        </span>
+        <span id="access-device-cmd-msg" class="muted" aria-live="polite"></span>
+      </div>
         </section>
         <section class="access-block" data-access-page="maintenance" hidden>
       <h3 data-i18n="access.commandTitle">控制器命令（實驗性）</h3>

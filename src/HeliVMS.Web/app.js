@@ -4327,6 +4327,12 @@ function wire() {
   $('access-floor-plan-apply').addEventListener('click', () => {
     fire(applyAccessFloorPlan());
   });
+  $('access-device-cmd-actions').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-command]');
+    if (btn) {
+      fire(runAccessDeviceCommand(btn.dataset.command));
+    }
+  });
   $('access-monitor-refresh').addEventListener('click', () => {
     fire(loadAccessMonitor());
   });
@@ -7586,6 +7592,8 @@ function showAccessPage(pageId, options = {}) {
     fire(loadAccessAttendanceRecords());
   } else if (target === 'elevator') {
     fire(loadAccessFloorUpload());
+  } else if (target === 'devices') {
+    fire(loadAccessDeviceCommands());
   }
 }
 
@@ -8279,6 +8287,53 @@ async function applyAccessFloorPlan() {
     status: body?.status ?? '',
     floors: body?.floorCount ?? 0,
     doors: body?.doorCount ?? 0,
+  });
+}
+
+/** 控制器命令佔位（§339）：逐項走 §333 parameter-apply（pending-hardware，不送硬體）。 */
+async function loadAccessDeviceCommands() {
+  const resp = await apiRaw('/api/access/devices').catch(() => null);
+  if (!resp || !resp.ok) return;
+  const devices = await resp.json().catch(() => []) ?? [];
+  const select = $('access-device-cmd-device');
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '';
+  for (const d of devices || []) {
+    const option = document.createElement('option');
+    option.value = String(d.id);
+    option.textContent = d.name;
+    select.appendChild(option);
+  }
+  if (current && (devices || []).some((d) => String(d.id) === current)) {
+    select.value = current;
+  }
+}
+
+async function runAccessDeviceCommand(command) {
+  const msg = $('access-device-cmd-msg');
+  const deviceId = Number($('access-device-cmd-device').value);
+  if (!deviceId) {
+    msg.textContent = t('access.recordNeedDevice');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/devices/${deviceId}/parameter-apply`, {
+    method: 'POST',
+    body: JSON.stringify({ command }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = t('access.deviceCommandResult', {
+    command,
+    job: body?.job?.id ?? '',
+    status: body?.job?.status ?? '',
   });
 }
 
