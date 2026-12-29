@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HeliVMS.Licensing\HeliVMS.Licensing.csproj" />
+    <ProjectReference Include="..\..\src\HeliVMS.Media\HeliVMS.Media.csproj" />
+    <ProjectReference Include="..\..\src\HeliVMS.Recording\HeliVMS.Recording.csproj" />
+    <ProjectReference Include="..\..\src\HeliVMS.Storage\HeliVMS.Storage.csproj" />
+    <ProjectReference Include="..\..\src\HeliVMS.WebApi\HeliVMS.WebApi.csproj" />
+  </ItemGroup>
+
+</Project>

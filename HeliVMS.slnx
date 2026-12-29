@@ -27,4 +27,7 @@
     <Project Path="tests/HeliVMS.Api.Tests/HeliVMS.Api.Tests.csproj" />
     <Project Path="tests/HeliVMS.Shared.Tests/HeliVMS.Shared.Tests.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/HeliVMS.Benchmarks/HeliVMS.Benchmarks.csproj" />
+  </Folder>
 </Solution>
