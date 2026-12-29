@@ -810,9 +810,12 @@ internal sealed class LiveRunSync
         state.AudioDropLogged = false;
         state.OverflowLogged = false;
         state.KeyframeDropLogged = false;
-        state.ReaderCts = new CancellationTokenSource();
-        var cts = state.ReaderCts;
-        state.Reader = new Thread(() => ReadSourceSync(state, state.Queue, source, cts.Token, pending: false))
+        // 先把 token 取出來再公開 CTS：StopChannel 可能在 Start 前就 Dispose 它，
+        // 執行緒起步時才讀 cts.Token 會丟 ObjectDisposedException（未處理 → 行程中止）。
+        var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        state.ReaderCts = cts;
+        state.Reader = new Thread(() => ReadSourceSync(state, state.Queue, source, token, pending: false))
         {
             IsBackground = true,
             Name = $"qctek-live-src-{state.Channel}",
@@ -910,9 +913,10 @@ internal sealed class LiveRunSync
         state.PendingAudioDropLogged = false;
         state.PendingOverflowLogged = false;
         state.PendingKeyframeDropLogged = false;
-        state.PendingReaderCts = new CancellationTokenSource();
-        var cts = state.PendingReaderCts;
-        state.PendingReader = new Thread(() => ReadSourceSync(state, state.PendingQueue, source, cts.Token, pending: true))
+        var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        state.PendingReaderCts = cts;
+        state.PendingReader = new Thread(() => ReadSourceSync(state, state.PendingQueue, source, token, pending: true))
         {
             IsBackground = true,
             Name = $"qctek-live-pending-{state.Channel}",
@@ -979,31 +983,62 @@ internal sealed class LiveRunSync
         }
         finally
         {
-            foreach (var unit in grouper.Flush())
+            // 收尾跑在背景執行緒上：這裡的例外沒有人接，冒出去就是整個行程中止。
+            // 外層吞掉所有例外並記一行日誌，來源釋放放在 finally 裡確保一定跑到。
+            IQctekLiveSource? ended = null;
+            try
             {
-                queue.Push(unit);
-            }
+                foreach (var unit in grouper.Flush())
+                {
+                    queue.Push(unit);
+                }
 
-            IQctekLiveSource? ended;
-            if (pending)
-            {
-                ended = ReferenceEquals(state.PendingSource, source) ? state.TakePendingSource() : null;
-            }
-            else
-            {
-                ended = ReferenceEquals(state.Source, source) ? state.TakeSource() : null;
-            }
+                if (pending)
+                {
+                    ended = ReferenceEquals(state.PendingSource, source) ? state.TakePendingSource() : null;
+                }
+                else
+                {
+                    ended = ReferenceEquals(state.Source, source) ? state.TakeSource() : null;
+                }
 
-            if (ended is not null)
+                if (ended is not null)
+                {
+                    string? detail = null;
+                    try
+                    {
+                        detail = ended.DiagnosticDetail;
+                    }
+                    catch (Exception ex)
+                    {
+                        _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 來源診斷讀取失敗：{ex.GetType().Name} {ex.Message}");
+                    }
+
+                    var streamLabel = pending
+                        ? (state.PendingStream == 0 ? "主" : "子")
+                        : (_subStream == 0 ? "主" : "子");
+                    _log?.Invoke(
+                        $"LIVE：{ChannelLabel(state.Channel)} {(pending ? "預備來源" : "來源")}結束（{streamLabel}碼流，{_remote}）" +
+                        $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
+                }
+            }
+            catch (Exception ex)
             {
-                var detail = ended.DiagnosticDetail;
-                var streamLabel = pending
-                    ? (state.PendingStream == 0 ? "主" : "子")
-                    : (_subStream == 0 ? "主" : "子");
-                _log?.Invoke(
-                    $"LIVE：{ChannelLabel(state.Channel)} {(pending ? "預備來源" : "來源")}結束（{streamLabel}碼流，{_remote}）" +
-                    $"{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
-                DisposeQuietly(ended);
+                try
+                {
+                    _log?.Invoke($"LIVE：{ChannelLabel(state.Channel)} 消費執行緒收尾失敗：{ex.GetType().Name} {ex.Message}");
+                }
+                catch (Exception)
+                {
+                    // 日誌本身也失敗（例如呼叫端關閉）：收尾不能因此中斷。
+                }
+            }
+            finally
+            {
+                if (ended is not null)
+                {
+                    DisposeQuietly(ended);
+                }
             }
         }
     }
@@ -1080,7 +1115,14 @@ internal sealed class LiveRunSync
         cts?.Cancel();
         if (reader is not null && Thread.CurrentThread != reader)
         {
-            reader.Join(TimeSpan.FromSeconds(2));
+            try
+            {
+                reader.Join(TimeSpan.FromSeconds(2));
+            }
+            catch (ThreadStateException)
+            {
+                // 執行緒還沒 Start 就被收掉：沒有東西可等，交給呼叫端繼續收尾。
+            }
         }
         cts?.Dispose();
     }
