@@ -11365,3 +11365,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `Directory.Build.props` 的 `<Version>0.1.0</Version>` 改為 `0.2.0` → App「版本號與CHANGELOG一致且為語意化版本」紅。
 2. `CHANGELOG.md` 的 `§342` 改為 `§999` → App「CHANGELOG涵蓋303到342與門禁重設計及效能基準」紅。
 3. `scripts/release-tag.ps1` 的 `git tag -a` 改為 `git tag -x` → App「發布流程文件與版本標籤腳本齊備」紅。
+
+## 344. Media 濾鏡層真實路徑：DewarpService／RedactionService 真 ffmpeg（schema 維持 v92，2026-12-30）
+
+### 344.1 為什麼要做
+- §255／§256 的 `RedactionService`／`DewarpService` 測試只有假行程與濾鏡字串測試；`v360` 與 `split/crop/boxblur/overlay` 濾鏡字串是否真的能被 ffmpeg 執行、輸出檔是否可探測，過去沒有真路徑守門。本階段以 `SkippableFact`（無 ffmpeg／libx264／v360／ffprobe 時略過）補上真實 ffmpeg 驗證（不需硬體）。
+
+### 344.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **src**：無變更（僅新增測試）。
+- **測試** `tests/HeliVMS.Recording.Tests/RedactionAndDewarpFfmpegTests.cs`（+3）：
+  - `魚眼矯正以真實ffmpeg執行v360濾鏡並產出可探測檔案`：以 lavfi `testsrc` 產生 2 秒測試片段並登錄 final 區段，呼叫 `DewarpService.DewarpAsync`（`DewarpSettings.Default` 縮成 160×120）；驗輸出檔存在且 >1000 bytes、`FileSizeBytes` 與實際一致、`DurationSeconds=2`、SHA-256 長度 64 且等於重算值、ffprobe 時長 1–5 秒。
+  - `遮蔽以真實ffmpeg執行區域模糊與實心遮罩並產出可探測檔案`：`RedactionService.RedactAsync` 傳兩個 ROI（模糊＋`Filled: true` 實心）；驗輸出檔大小／SHA-256／ffprobe 時長。
+  - `魚眼矯正預覽以真實ffmpeg產出PNG`：`DewarpService.RenderPreview` 輸出 PNG，驗 PNG 8 位元組簽章與大小。
+  - 跳過條件：`RecordingVideoProbe.FfmpegAvailable && Libx264Available`、`ffprobe -version` 可執行、`ffmpeg -filters` 含 ` v360 `。
+- **Docs**：`README.md`、`docs/REMAINING-WORK.md`、`docs/ARCHITECTURE.md` §21.1、`docs/QCV8001-BEHAVIOUR-SPEC.md` 數字更新。
+
+### 344.3 測試與覆蓋率
+- Recording 657 → **660**（+3）；.NET 合計 **7,701**（乾淨 clone 7,696）；vitest 90 檔 705（未變）。
+- **96.2% 行（64,178/66,723）／87.7% 分支（20,877/23,793）**（§341 為 96.2%／87.7%，64,183/66,723、20,875/23,793；Storage 33,861/34,696（97.6%）／7,489/8,622（86.9%）、WebApi 8,608/8,901（96.7%）／2,097/2,436（86.1%）、Recording 3,999/4,294（93.1%）／1,772/1,996（88.8%））。
+
+### 344.4 突變驗證（3 處，皆紅→還原→綠）
+1. `RedactionFilter.cs` 的 `boxblur=` 改為 `boxblurX=` → 真實 ffmpeg 遮蔽測試紅。
+2. `DewarpFilter.cs` 的 `v360=input=` 改為 `v360x=input=` → 真實 ffmpeg 矯正與預覽測試紅。
+3. `RedactionService.cs` 的 `-map` 標籤 `"[vout]"` 改為 `"[voutX]"` → 真實 ffmpeg 遮蔽測試紅。
