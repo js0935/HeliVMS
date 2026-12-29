@@ -536,6 +536,21 @@
         </tr></thead>
         <tbody></tbody>
       </table>
+      <h3 data-i18n="access.monitorLoginTitle">進出記錄（輪詢）</h3>
+      <div class="row-form">
+        <label><input type="checkbox" id="access-monitor-login-auto" /> <span data-i18n="access.monitorLoginAuto">自動更新</span></label>
+        <button type="button" id="access-monitor-login-refresh" data-i18n="access.monitorLoginRefresh">重新整理</button>
+        <span id="access-monitor-login-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <table id="access-monitor-login-rows">
+        <thead><tr>
+          <th scope="col" data-i18n="access.monitorLoginColTime">時間</th>
+          <th scope="col" data-i18n="access.monitorLoginColCard">卡號</th>
+          <th scope="col" data-i18n="access.monitorLoginColDirection">方向</th>
+          <th scope="col" data-i18n="access.monitorLoginColDoor">門號</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
       <div id="access-monitor-detail" class="row-form" role="group" data-i18n-attr="aria-label:access.monitorDetail" aria-label="明細">
         <span class="muted"><span data-i18n="access.recordsCard">卡號</span>：<strong id="access-monitor-detail-card">—</strong></span>
         <span class="muted"><span data-i18n="access.recordsName">姓名</span>：<strong id="access-monitor-detail-name">—</strong></span>

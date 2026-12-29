@@ -4336,6 +4336,12 @@ function wire() {
   $('access-monitor-refresh').addEventListener('click', () => {
     fire(loadAccessMonitor());
   });
+  $('access-monitor-login-refresh').addEventListener('click', () => {
+    fire(loadAccessMonitorLogin());
+  });
+  $('access-monitor-login-auto').addEventListener('change', (event) => {
+    setAccessMonitorLoginPolling(event.target.checked);
+  });
   $('access-overview-refresh').addEventListener('click', () => {
     fire(refreshAccessOverview());
     fire(refreshAccessInterlockStatus());
@@ -7546,6 +7552,12 @@ function showAccessPage(pageId, options = {}) {
   }
   const target = pageId || 'overview';
   currentAccessPageId = target;
+  if (target !== 'monitor') {
+    stopAccessMonitorLoginPolling();
+    accessMonitorLoginLastMaxId = 0;
+    const auto = $('access-monitor-login-auto');
+    if (auto) auto.checked = false;
+  }
   panel.querySelectorAll('[data-access-page]').forEach((block) => {
     block.hidden = block.dataset.accessPage !== target;
   });
@@ -7578,6 +7590,10 @@ function showAccessPage(pageId, options = {}) {
   }
   if (target === 'monitor') {
     fire(loadAccessMonitor());
+    fire(loadAccessMonitorLogin());
+    if ($('access-monitor-login-auto')?.checked) {
+      setAccessMonitorLoginPolling(true);
+    }
   } else if (target === 'records-query') {
     fire(loadAccessRecordsQuery());
   } else if (target === 'cards-permissions') {
@@ -8607,6 +8623,70 @@ async function loadAccessMonitor() {
   $('access-monitor-detail-door').textContent = first ? (first.doorName ?? '—') : '—';
   $('access-monitor-detail-status').textContent = first ? accessRecordOpenStatusLabel(first.openStatus) : '—';
   $('access-monitor-detail-time').textContent = first ? String(first.occurredAtUtc ?? '').replace('T', ' ').slice(0, 19) : '—';
+}
+
+/** 即時進出記錄輪詢（§345）：接 /api/access/login-records，可切換自動更新（3 秒）並提示新記錄。 */
+const ACCESS_MONITOR_LOGIN_POLL_MS = 3000;
+let accessMonitorLoginTimer = null;
+let accessMonitorLoginPolling = false;
+let accessMonitorLoginLastMaxId = 0;
+
+function stopAccessMonitorLoginPolling() {
+  accessMonitorLoginPolling = false;
+  if (accessMonitorLoginTimer !== null) {
+    clearTimeout(accessMonitorLoginTimer);
+    accessMonitorLoginTimer = null;
+  }
+}
+
+function setAccessMonitorLoginPolling(enabled) {
+  stopAccessMonitorLoginPolling();
+  const msg = $('access-monitor-login-msg');
+  if (enabled) {
+    accessMonitorLoginPolling = true;
+    accessMonitorLoginTimer = setTimeout(runAccessMonitorLoginPoll, ACCESS_MONITOR_LOGIN_POLL_MS);
+    if (msg) {
+      msg.textContent = t('access.monitorLoginPollingOn', { seconds: ACCESS_MONITOR_LOGIN_POLL_MS / 1000 });
+    }
+  } else if (msg) {
+    msg.textContent = t('access.monitorLoginPollingOff');
+  }
+}
+
+async function runAccessMonitorLoginPoll() {
+  if (!accessMonitorLoginPolling) return;
+  await loadAccessMonitorLogin();
+  if (!accessMonitorLoginPolling) return;
+  accessMonitorLoginTimer = setTimeout(runAccessMonitorLoginPoll, ACCESS_MONITOR_LOGIN_POLL_MS);
+}
+
+async function loadAccessMonitorLogin() {
+  const msg = $('access-monitor-login-msg');
+  const resp = await apiRaw('/api/access/login-records?limit=50').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const rows = await resp.json().catch(() => []) ?? [];
+  $('access-monitor-login-rows').querySelector('tbody').innerHTML = (rows || [])
+    .map((r) => `<tr><td>${esc(r.occurredAtUtc)}</td><td>${esc(r.cardNo)}</td><td>${esc(r.direction)}</td><td>${esc(r.doorNo ?? '—')}</td></tr>`)
+    .join('');
+  const maxId = (rows || []).reduce((acc, r) => Math.max(acc, Number(r.id) || 0), 0);
+  const fresh = accessMonitorLoginLastMaxId > 0
+    ? (rows || []).filter((r) => Number(r.id) > accessMonitorLoginLastMaxId).length
+    : 0;
+  accessMonitorLoginLastMaxId = Math.max(accessMonitorLoginLastMaxId, maxId);
+  if (fresh > 0) {
+    msg.textContent = t('access.monitorLoginNew', { count: fresh });
+  } else if ((rows || []).length === 0) {
+    msg.textContent = t('access.monitorLoginEmpty');
+  } else {
+    msg.textContent = t('access.monitorLoginLoaded', { count: (rows || []).length });
+  }
 }
 
 /** 門禁總覽（§178）：控制器／門線上數、作用中互鎖、緊急全開、自動開門中、卡片到期、今日放行／拒絕。 */
