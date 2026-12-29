@@ -1721,7 +1721,7 @@ public class QctekLiveSessionTests
         return [.. payload];
     }
 
-    private sealed class EndlessPayloadSource(byte[] videoPayload, IQctekLiveAudio? audio = null, string? diagnosticDetail = null) : IQctekLiveSource
+    private sealed class EndlessPayloadSource(byte[] videoPayload, IQctekLiveAudio? audio = null, string? diagnosticDetail = null, bool throwOnDispose = false) : IQctekLiveSource
     {
         private readonly NeverEndingStream _stream = new(videoPayload);
 
@@ -1737,6 +1737,11 @@ public class QctekLiveSessionTests
         {
             Disposed++;
             _stream.Dispose();
+            if (throwOnDispose)
+            {
+                throw new InvalidOperationException("dispose boom");
+            }
+
             return ValueTask.CompletedTask;
         }
     }
@@ -2292,5 +2297,440 @@ public class QctekLiveSessionTests
             {
             }
         }
+    }
+
+    // ── 來源例外、預備失敗與停止細節（§322）─────────────────────────────
+
+    /// <summary>讀取時丟出指定例外的影像來源（§322：ReadSourceSync 的兩個 catch）。</summary>
+    private sealed class ThrowingOutputSource(Exception error, string? diagnosticDetail = null) : IQctekLiveSource
+    {
+        public int Disposed { get; private set; }
+
+        public Stream Output { get; } = new ThrowingReadStream(error);
+
+        public IQctekLiveAudio? Audio => null;
+
+        public string? DiagnosticDetail => diagnosticDetail;
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class ThrowingReadStream(Exception error) : Stream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw error;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>先吐前段、等閘門再吐後段；<paramref name="endAfter"/>＝後段吐完回 0（EOF），否則阻塞（§322）。</summary>
+    private sealed class GatedPayloadStream(byte[] before, ManualResetEventSlim gate, byte[] after, bool endAfter) : Stream
+    {
+        private readonly MemoryStream _first = new(before);
+        private readonly MemoryStream _second = new(after);
+        private readonly ManualResetEventSlim _blocked = new(false);
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = _first.Read(buffer, offset, count);
+            if (read > 0)
+            {
+                return read;
+            }
+
+            gate.Wait(TimeSpan.FromSeconds(30));
+            read = _second.Read(buffer, offset, count);
+            if (read > 0)
+            {
+                return read;
+            }
+
+            if (endAfter)
+            {
+                return 0;
+            }
+
+            _blocked.Wait(TimeSpan.FromSeconds(30));
+            return 0;
+        }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _blocked.Set();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class GatedLiveSource(Stream output, string? diagnosticDetail = null) : IQctekLiveSource
+    {
+        public int Disposed { get; private set; }
+
+        public Stream Output => output;
+
+        public IQctekLiveAudio? Audio => null;
+
+        public string? DiagnosticDetail => diagnosticDetail;
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed++;
+            output.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 預備來源建立丟例外會寫日誌()
+    {
+        // 子碼流建立直接丟例外：只記一行「預備來源建立失敗」，舊碼流照常輸出。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0
+                ? new EndlessPayloadSource(AnnexBStream())
+                : throw new InvalidOperationException("sub boom"),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備來源建立失敗：InvalidOperationException sub boom", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 切回主碼流時舊的預備開啟落地會被丟掉()
+    {
+        // 子碼流建立卡住時又切回主碼流：預備開啟單飛擋住第二次排程（TryBeginPendingOpen 回 false），
+        // 舊的開啟落地時 PendingStream 已不是 1，來源要直接丟掉、不能掛上。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var gate = new ManualResetEventSlim(false);
+        var subSource = new EndlessPayloadSource(AnnexBStream());
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) =>
+            {
+                if (subStream == 0)
+                {
+                    return new EndlessPayloadSource(AnnexBStream());
+                }
+
+                gate.Wait(TimeSpan.FromSeconds(10));
+                return subSource;
+            },
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備切到 子碼流", timeout.Token);
+
+        // 切回主碼流：PendingStream 變 0，StartPendingChannel 被單飛擋下（回 false）。
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "切換 子→主", timeout.Token);
+        gate.Set();
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+        while (DateTime.UtcNow < deadline && subSource.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(subSource.Disposed > 0, "過期的預備來源沒有被丟掉。日誌：" + string.Join("／", logs));
+        Assert.DoesNotContain(logs, l => l.Contains("預備 子碼流來源已啟動", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 預備碼流積壓超過上限會記溢位與關鍵影格丟棄()
+    {
+        // 預備來源一次倒出遠超佇列上限（64）的關鍵影格：預備佇列也要記溢位與關鍵影格丟棄。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0
+                ? new EndlessPayloadSource(AnnexBStream())
+                : new EndlessPayloadSource(AnnexBFrames(80)),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備碼流積壓超過 64 幀", timeout.Token);
+        await WaitForLogAsync(logs, "預備碼流關鍵影格被丟棄", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 頻道離開位圖時預備來源連同診斷一併停止()
+    {
+        // 預備來源還在（未升級）就離開位圖逾寬限：StopChannel 要收掉預備來源並把 DiagnosticDetail 寫進日誌。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var pendingSource = new EndlessPayloadSource([.. SpSc(), .. PpSc()], diagnosticDetail: "pending-detail");
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0
+                ? new EndlessPayloadSource(AnnexBStream())
+                : pendingSource,
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue)
+        {
+            LiveTuning = new QctekLiveTuning(BitmapRemovalGrace: TimeSpan.FromMilliseconds(100)),
+        };
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備 子碼流來源已啟動", timeout.Token);
+
+        await stream.WriteAsync(KeepAlive(0), timeout.Token); // 空位圖
+        await WaitForLogAsync(logs, "預備來源停止（離開位圖逾寬限", timeout.Token);
+        await WaitForLogAsync(logs, "pending-detail", timeout.Token);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && pendingSource.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(pendingSource.Disposed > 0, "預備來源沒有被收掉。日誌：" + string.Join("／", logs));
+    }
+
+    [Fact]
+    public async Task 影像來源讀取丟例外時通道只記來源結束()
+    {
+        // 來源 Read 丟 IOException（ffmpeg 退出、管道斷）：消費執行緒吞掉並記「來源結束」，通道不跟著斷。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Factory = (_, _) => new ThrowingOutputSource(new IOException("pipe burst"), "burst-detail"),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+
+        await WaitForLogAsync(logs, "來源結束（主碼流", timeout.Token);
+        await WaitForLogAsync(logs, "burst-detail", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 影像來源讀取被取消時通道只記來源結束()
+    {
+        // 來源 Read 丟 OperationCanceledException：由專屬 catch 吞掉，仍走 finally 記「來源結束」。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Factory = (_, _) => new ThrowingOutputSource(new OperationCanceledException("cancelled"), "cancel-detail"),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+
+        await WaitForLogAsync(logs, "來源結束（主碼流", timeout.Token);
+        await WaitForLogAsync(logs, "cancel-detail", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 來源收尾丟例外不影響通道關閉()
+    {
+        // 來源 DisposeAsync 丟例外：DisposeQuietly 吞掉，StopChannel 照常記「來源停止」並結束通道。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var context = new LiveContext
+        {
+            Factory = (_, _) => new EndlessPayloadSource(AnnexBStream(), throwOnDispose: true),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+            var stream = client.GetStream();
+            await LoginAsync(stream, timeout.Token);
+            await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+            await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+        }
+
+        await WaitForLogAsync(logs, "來源停止（連線結束", timeout.Token);
+        await WaitForLogAsync(logs, "即時影像通道結束", timeout.Token);
+    }
+
+    [Fact]
+    public async Task 開流期間連線收掉時落地來源直接釋放()
+    {
+        // 來源還在建立時連線就結束（StopAll 設 Closed）：落地時要直接 Dispose，不能掛到已收掉的頻道。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var gate = new ManualResetEventSlim(false);
+        var source = new EndlessPayloadSource(AnnexBStream());
+        var context = new LiveContext
+        {
+            Factory = (_, _) =>
+            {
+                gate.Wait(TimeSpan.FromSeconds(10));
+                return source;
+            },
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+            var stream = client.GetStream();
+            await LoginAsync(stream, timeout.Token);
+            await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+            await WaitForLogAsync(logs, "啟動 攝影機001 主碼流", timeout.Token);
+        }
+
+        await WaitForLogAsync(logs, "即時影像通道結束", timeout.Token);
+        gate.Set();
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+        while (DateTime.UtcNow < deadline && source.Disposed == 0)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        Assert.True(source.Disposed > 0, "連線收掉後落地的來源沒有被釋放。日誌：" + string.Join("／", logs));
+        Assert.DoesNotContain(logs, l => l.Contains("開始輸出", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 預備來源首幀到達時舊碼流已結束也能升級()
+    {
+        // 舊碼流先自己結束（state.Source 變 null），之後預備來源才出首幀：升級時沒有舊來源可停，
+        // 日誌只記「切到 子碼流首幀已到」、不能寫「舊碼流停止」。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var endMain = new ManualResetEventSlim(false);
+        using var subFrame = new ManualResetEventSlim(false);
+        byte[] noFrames = [.. SpSc(), .. PpSc()];
+        var context = new LiveContext
+        {
+            Channels = 1,
+            Factory = (_, subStream) => subStream == 0
+                ? new GatedLiveSource(new GatedPayloadStream(noFrames, endMain, [], endAfter: true), "main-end")
+                : new GatedLiveSource(new GatedPayloadStream(noFrames, subFrame, AnnexBStream(), endAfter: false), "sub-first"),
+        };
+        await using var server = new NemoServer(context, IPAddress.Loopback, log: logs.Enqueue);
+        server.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, timeout.Token);
+        var stream = client.GetStream();
+        await LoginAsync(stream, timeout.Token);
+        await stream.WriteAsync(KeepAlive(0, 0), timeout.Token);
+        await WaitForLogAsync(logs, "開始輸出", timeout.Token);
+
+        // 子碼流預備來源先建立（前段只有 SPS/PPS，還沒有影像 AU）。
+        await stream.WriteAsync(KeepAlive(1, 0), timeout.Token);
+        await WaitForLogAsync(logs, "預備 子碼流來源已啟動", timeout.Token);
+
+        // 讓舊碼流 EOF 結束（此時 _subStream 已是子碼流，日誌串流標籤跟著當前碼流），等它記「來源結束」。
+        endMain.Set();
+        await WaitForLogAsync(logs, "main-end", timeout.Token);
+
+        // 再讓預備來源吐首幀：tick 升級時舊來源已是 null。
+        subFrame.Set();
+        await WaitForLogAsync(logs, "切到 子碼流首幀已到（", timeout.Token);
+        Assert.DoesNotContain(logs, l => l.Contains("舊碼流停止", StringComparison.Ordinal));
     }
 }
