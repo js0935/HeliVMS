@@ -172,3 +172,8 @@
 - `GET /api/access/devices/{id}/floor-plan`（回樓層群組／樓層名稱／電梯樓層對應／卡片樓層數／現有 floors 草稿）、`POST /api/access/devices/{id}/floor-plan/apply`（存 `floors` 草稿並建立 `set_floor_params` 下發工作，逐筆 pending-hardware；稽核 `access.floor_plan.apply`）。
 - Web「電梯／樓層控制」頁新增「樓層參數上傳（待硬體）」與「樓層參數規劃」區塊（三個上傳鈕、控制器下拉、儲存樓層草稿並下發鈕、狀態列）。
 - 測試：Storage `AccessFloorPlanTests` +3、Api `AccessFloorPlanApiTests` +2、Web `app.accessfloorplan.test.js` +3。
+
+### 11.3 §339 新增的 Web 控制器命令佔位（不需硬體即可先做）
+
+- Web「控制器」頁新增「控制器命令（待硬體）」區塊：控制器下拉＋六個佔位鈕（清除暫存筆數／清除人員門禁記錄／清除時間區設定／清除群組權限設定／清除假日設定／重置（離線模式）），逐項呼叫 `POST /api/access/devices/{id}/parameter-apply`（命令 `clear_buffer_count`／`clear_person_records`／`clear_timezones`／`clear_permission_groups`／`clear_holidays`／`reset_offline`），建立 pending-hardware 工作並由端點寫稽核 `access.parameter.apply`。
+- 測試：Web `app.accessdevicecommands.test.js` +3。

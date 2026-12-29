@@ -11258,3 +11258,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AccessFloorPlanService.Apply` 的 `AccessCommandTypes.SetFloorParams` 改成 `SetTime` → Storage「樓層規劃彙整樓層與門對應並存草稿建立待硬體下發」紅。
 2. Api `POST /api/access/elevators/upload` 的目標字串 `"elevators"` 改為 `"elevators-x"` → Api「樓層上傳端點回待硬體並留下稽核」紅。
 3. Web `app.js` 的 `async function applyAccessFloorPlan()` 改名為 `applyAccessFloorPlanX()` → Web「wires the floor upload and floor plan endpoints」紅。
+
+## 339. 門禁重設計控制器命令 Web 佔位（schema 維持 v92，2026-12-30）
+
+### 339.1 為什麼要做
+- §338 追蹤表指出 G1（命令下發引擎）可先做佔位；桌面已有右鍵選單，但 Web 端還沒有對應的控制器清除／重置離線命令入口。本階段在 Web「控制器」頁補上六個佔位鈕，逐項走 §333 `parameter-apply`（pending-hardware，不送硬體）並由端點寫稽核。
+
+### 339.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **Web** `index.html`：控制器頁新增 `data-access-page="devices"` 區塊「控制器命令（待硬體）」：控制器下拉（`access-device-cmd-device`）、六個按鈕（`access-device-cmd-clear-buffer` Tag `clear_buffer_count`、`access-device-cmd-clear-persons` `clear_person_records`、`access-device-cmd-clear-timezones` `clear_timezones`、`access-device-cmd-clear-groups` `clear_permission_groups`、`access-device-cmd-clear-holidays` `clear_holidays`、`access-device-cmd-reset-offline` `reset_offline`）與狀態列（`access-device-cmd-msg`）。
+- **Web** `app.js`：`showAccessPage` 加 `devices` 分支呼叫 `loadAccessDeviceCommands()`；`access-device-cmd-actions` 委派點擊呼叫 `runAccessDeviceCommand(btn.dataset.command)`；函式 `loadAccessDeviceCommands`（填控制器下拉）、`runAccessDeviceCommand`（POST `/api/access/devices/{id}/parameter-apply`，body `{ command }`，顯示 `access.deviceCommandResult`）。
+- **i18n** `i18n.js`：zh-TW／en 各新增 10 鍵（`access.deviceCommandTitle`、`Hint`、`Device`、`ClearBuffer`、`ClearPersons`、`ClearTimezones`、`ClearGroups`、`ClearHolidays`、`ResetOffline`、`Result`）。
+- **Docs** `docs/ACCESS-REDESIGN.md` §11.3 記錄 §339 佔位；`README.md`／`REMAINING-WORK.md`／`ARCHITECTURE.md` §21.1 數字對齊。
+- 測試：`src/HeliVMS.Web/app.accessdevicecommands.test.js`（+3）。
+
+### 339.3 測試與覆蓋率
+- vitest 89 檔 701 → **90 檔 704**（+3）；.NET 7,692 不變（App 1,323、Storage 2,057、Api 621）。
+- §339 僅動 Web 檔（不列入 .NET 合併覆蓋率），合併覆蓋率沿用 §338：**96.2% 行（64,180/66,723）／87.7% 分支（20,874/23,793）**。
+
+### 339.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `data-command="clear_buffer_count"` 改為 `data-command="clear_buffer_count_x"` → Web「adds controller command buttons with the expected command tags on the devices page」紅。
+2. `app.js` 的 `async function runAccessDeviceCommand(command)` 改名為 `runAccessDeviceCommandX(command)` → Web「routes every command through parameter-apply」紅。
+3. `i18n.js` 刪除英文 `'access.deviceCommandResetOffline': 'Reset (offline mode)',` → Web「ships zh-TW and en keys for the controller command labels」紅。
