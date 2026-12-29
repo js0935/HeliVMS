@@ -1109,12 +1109,155 @@ public sealed class RecordingSchedulerTests : IDisposable
         Assert.Null(RecordingHeartbeat.TryRead(_recordingsRoot));
     }
 
+
+    [Fact]
+    public async Task 預設工廠依設定回傳分段或連續錄影機且預設碼率在無區段時為零()
+    {
+        using var scheduler = new RecordingScheduler(
+            _store, _recordingsRoot, reconcileInterval: TimeSpan.FromHours(1), license: _license);
+        var factory = typeof(RecordingScheduler).GetMethod(
+            "DefaultRecorderFactory", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+        var legacy = (ISegmentRecorder)factory.Invoke(scheduler, null)!;
+        Assert.IsType<SegmentRecorder>(legacy);
+        await legacy.DisposeAsync();
+
+        new SettingsRepository(_store).Set(RecordingSegmentPolicy.ContinuousSettingKey, "1");
+        var continuous = (ISegmentRecorder)factory.Invoke(scheduler, null)!;
+        Assert.IsType<ContinuousSegmentRecorder>(continuous);
+        await continuous.DisposeAsync();
+
+        var bps = typeof(RecordingScheduler).GetMethod(
+            "DefaultObservedBps", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Assert.Equal(0L, (long)bps.Invoke(scheduler, [1])!);
+    }
+
+    [Fact]
+    public async Task 停止後再調和登記事件與重複釋放都安全()
+    {
+        var scheduler = NewScheduler();
+        scheduler.Dispose();
+        scheduler.Dispose(); // 第二次直接返回
+
+        await scheduler.ReconcileAsync(); // _stopping → 直接返回
+        scheduler.RegisterEvent(1);       // _stopping → 直接返回
+        await scheduler.StopAllAsync();   // 計時器已釋放 → 吞 ObjectDisposedException
+
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public async Task 調和拋例外會寫進LastError()
+    {
+        ApplyLicense(cameras: 8);
+        AddChannel("工廠失敗", RecordingMode.Always);
+        using var scheduler = NewScheduler(recorderFactory: () => throw new InvalidOperationException("factory boom"));
+
+        var onTick = typeof(RecordingScheduler).GetMethod(
+            "OnTick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        onTick.Invoke(scheduler, [null]);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (DateTime.UtcNow < deadline && scheduler.LastError is null)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal("factory boom", scheduler.LastError);
+    }
+
+    [Fact]
+    public void 事件窗口設定讀取失敗會退回預設且搬移失敗只記活動()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"helivms-sched-dead-{Guid.NewGuid():N}.db");
+        var store = new SqliteStore(dbPath);
+        store.Initialize();
+        try
+        {
+            using var scheduler = new RecordingScheduler(
+                store, _recordingsRoot, reconcileInterval: TimeSpan.FromHours(1), license: _license);
+            var activity = new List<string>();
+            scheduler.Activity += (_, message) => activity.Add(message);
+            store.Dispose();
+
+            var window = (TimeSpan)typeof(RecordingScheduler).GetMethod(
+                "EventWindow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .Invoke(scheduler, null)!;
+            Assert.Equal(TimeSpan.FromSeconds(30), window);
+
+            typeof(RecordingScheduler).GetMethod(
+                "MigrateRecordingFoldersOnce", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .Invoke(scheduler, null);
+            Assert.Contains(activity, a => a.Contains("錄影資料夾搬移失敗", StringComparison.Ordinal));
+        }
+        finally
+        {
+            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+            {
+                var path = dbPath + suffix;
+                if (File.Exists(path))
+                {
+                    try { File.Delete(path); } catch (IOException) { }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task 失去錄影擁有權會停止開錄並寫稽核_取得後恢復()
+    {
+        ApplyLicense(cameras: 8);
+        AddChannel("擁有權", RecordingMode.Always);
+        var owns = false;
+        using var scheduler = NewScheduler(ownsRecording: () => owns);
+
+        await scheduler.ReconcileAsync();
+        Assert.Empty(_started);
+        var audit = new AuditLogRepository(_store);
+        Assert.Single(audit.List(new AuditLogQuery { Action = "recording.ownership_lost" }));
+
+        owns = true;
+        await scheduler.ReconcileAsync();
+        Assert.Single(_started);
+        Assert.Single(audit.List(new AuditLogQuery { Action = "recording.ownership_acquired" }));
+    }
+
+    [Fact]
+    public async Task 擁有權查詢失敗時視為擁有者繼續錄()
+    {
+        ApplyLicense(cameras: 8);
+        AddChannel("擁有權失敗", RecordingMode.Always);
+        using var scheduler = NewScheduler(
+            ownsRecording: () => throw new InvalidOperationException("lease boom"));
+
+        await scheduler.ReconcileAsync();
+
+        Assert.Single(_started);
+    }
+
+    [Fact]
+    public async Task 停止全部遇到單台收尾丟例外仍完成其他台()
+    {
+        ApplyLicense(cameras: 8);
+        AddChannel("收尾失敗", RecordingMode.Always);
+        using var scheduler = NewScheduler();
+        await scheduler.ReconcileAsync();
+        var recorder = Assert.Single(_started);
+        recorder.StopFailure = new InvalidOperationException("stop boom");
+
+        await scheduler.StopAllAsync();
+
+        Assert.True(recorder.Stopped);
+        Assert.True(recorder.Disposed);
+    }
+
     private RecordingScheduler NewScheduler(
         Func<int, bool>? isCellRecording = null,
         Func<int, long>? observedBps = null,
         Func<ISegmentRecorder>? recorderFactory = null,
         Func<bool>? diskFull = null,
-        string? heartbeatRoot = null)
+        string? heartbeatRoot = null,
+        Func<bool>? ownsRecording = null)
         => new(
             _store,
             _recordingsRoot,
@@ -1129,7 +1272,8 @@ public sealed class RecordingSchedulerTests : IDisposable
             }),
             observedBps: observedBps,
             diskFull: diskFull,
-            heartbeatRoot: heartbeatRoot);
+            heartbeatRoot: heartbeatRoot,
+            ownsRecording: ownsRecording);
 
     private int AddChannel(string name, RecordingMode mode = RecordingMode.Scheduled)
         => _channels.Add(name, "rtsp://example.invalid/live", recordingMode: mode);
@@ -1348,12 +1492,20 @@ public sealed class RecordingSchedulerTests : IDisposable
             }
         }
 
+        /// <summary>模擬收尾時丟例外（驗證 StopQuietlyAsync 吞例外）。</summary>
+        public Exception? StopFailure { get; set; }
+
         public async Task StopAsync()
         {
             Stopped = true;
             if (OnStopAsync is not null)
             {
                 await OnStopAsync();
+            }
+
+            if (StopFailure is not null)
+            {
+                throw StopFailure;
             }
         }
 
