@@ -390,6 +390,22 @@ public static class ApiEndpoints
     /// <summary>門 ↔ 樓層群組綁定（§248，<c>Door.EID</c>）。</summary>
     public sealed record AccessDoorElevatorBody(long DoorId, string DoorName, int DoorAddress, string? ElevatorNo);
 
+    /// <summary>樓層參數規劃（§338）：樓層群組／樓層名稱／電梯樓層對應／卡片樓層數與現有 floors 草稿。</summary>
+    public sealed record AccessFloorPlanBody(
+        long DeviceId,
+        IReadOnlyList<AccessElevatorBody> Elevators,
+        IReadOnlyList<AccessFloorRelayBody> Relays,
+        IReadOnlyList<AccessDoorElevatorBody> DoorElevators,
+        int CardFloorBindings,
+        AccessParameterDraftBody? Draft);
+
+    public sealed record AccessFloorPlanApplyBody(
+        string Status,
+        int FloorCount,
+        int DoorCount,
+        AccessParameterDraftBody Draft,
+        AccessDownloadJobDetailBody Job);
+
     /// <summary>設定門的樓層群組（§248）；空字串＝解除綁定。</summary>
     public sealed record AccessDoorElevatorUpdateRequest(string? ElevatorNo = null);
 
@@ -3259,6 +3275,73 @@ public sealed record RecordingCapacityDrive(
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
+        });
+
+        // 樓層參數上傳與樓層參數規劃（§338）：需實機封包者一律 pending-hardware 佔位。
+        api.MapPost("/access/elevators/upload", static (AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            var count = elevators.ListElevators().Count;
+            audit.Record(ActorOf(context), "access.elevator.upload", AuditCategories.Access, "access_elevator", null, $"count={count}");
+            return Results.Ok(new AccessPendingHardwareBody(
+                "pending-hardware",
+                "樓層群組下發命令待實機封包確認，已記錄待下發。",
+                "elevators"));
+        });
+
+        api.MapPost("/access/floor-relays/upload", static (AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            var count = elevators.ListRelays().Count;
+            audit.Record(ActorOf(context), "access.floor_relay.upload", AuditCategories.Access, "access_floor_relay", null, $"count={count}");
+            return Results.Ok(new AccessPendingHardwareBody(
+                "pending-hardware",
+                "樓層名稱下發命令待實機封包確認，已記錄待下發。",
+                "floor_relays"));
+        });
+
+        api.MapPost("/access/door-elevators/upload", static (AccessElevatorRepository elevators, AuditLogRepository audit, HttpContext context) =>
+        {
+            var count = elevators.ListDoorElevators().Count;
+            audit.Record(ActorOf(context), "access.door_elevator.upload", AuditCategories.Access, "access_door", null, $"count={count}");
+            return Results.Ok(new AccessPendingHardwareBody(
+                "pending-hardware",
+                "電梯樓層對應下發命令待實機封包確認，已記錄待下發。",
+                "door_elevators"));
+        });
+
+        api.MapGet("/access/devices/{id:long}/floor-plan", static (
+            long id,
+            AccessDeviceRepository devices,
+            AccessFloorPlanService floorPlans) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            return Results.Ok(ToFloorPlanBody(floorPlans.GetPlan(id)));
+        });
+
+        api.MapPost("/access/devices/{id:long}/floor-plan/apply", static (
+            long id,
+            AccessDeviceRepository devices,
+            AccessFloorPlanService floorPlans,
+            AuditLogRepository audit,
+            HttpContext context) =>
+        {
+            if (devices.Get(id) is null)
+            {
+                return Results.NotFound(new { error = $"找不到控制器 {id}。" });
+            }
+
+            var result = floorPlans.Apply(id, ActorOf(context));
+            audit.Record(
+                ActorOf(context),
+                "access.floor_plan.apply",
+                AuditCategories.Access,
+                "access_device",
+                id,
+                $"floors={result.FloorCount} doors={result.DoorCount} job={result.Job.Job.Id}");
+            return Results.Ok(ToFloorPlanApplyBody(result));
         });
 
         // 資料庫維護（§247）：對應 Pongee frmDatabase。全部是本機 DB 動作、不涉硬體、不下發；
@@ -6960,6 +7043,21 @@ public sealed record RecordingCapacityDrive(
             AccessAutoClassRules.FormatLine(c.ClassCode, c.StartTime, c.EndTime, c.WeekdayMask, c.Enabled),
             c.Enabled,
             c.UpdatedAtUtc is { } updated ? SqliteStore.Iso(updated) : null);
+
+    private static AccessFloorPlanBody ToFloorPlanBody(AccessFloorPlan p) => new(
+        p.DeviceId,
+        p.Elevators.Select(ToElevatorBody).ToList(),
+        p.Relays.Select(static r => new AccessFloorRelayBody(r.RelayId, r.Name)).ToList(),
+        p.DoorElevators.Select(static d => new AccessDoorElevatorBody(d.DoorId, d.DoorName, d.DoorAddress, d.ElevatorNo)).ToList(),
+        p.CardFloorBindings,
+        p.Draft is { } d ? ToParameterDraftBody(d) : null);
+
+    private static AccessFloorPlanApplyBody ToFloorPlanApplyBody(AccessFloorPlanApplyResult r) => new(
+        r.Status,
+        r.FloorCount,
+        r.DoorCount,
+        ToParameterDraftBody(r.Draft),
+        ToDownloadJobDetailBody(r.Job));
 
     private static AccessElevatorBody ToElevatorBody(AccessElevator e)
         => new(

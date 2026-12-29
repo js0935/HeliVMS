@@ -4315,6 +4315,18 @@ function wire() {
   $('access-record-export').addEventListener('click', () => {
     fire(exportAccessRecords());
   });
+  $('access-elevator-upload').addEventListener('click', () => {
+    fire(uploadAccessFloor('elevators'));
+  });
+  $('access-floor-relay-upload').addEventListener('click', () => {
+    fire(uploadAccessFloor('floor-relays'));
+  });
+  $('access-door-elevator-upload').addEventListener('click', () => {
+    fire(uploadAccessFloor('door-elevators'));
+  });
+  $('access-floor-plan-apply').addEventListener('click', () => {
+    fire(applyAccessFloorPlan());
+  });
   $('access-monitor-refresh').addEventListener('click', () => {
     fire(loadAccessMonitor());
   });
@@ -7572,6 +7584,8 @@ function showAccessPage(pageId, options = {}) {
     fire(loadAccessModes());
   } else if (target === 'attendance-records') {
     fire(loadAccessAttendanceRecords());
+  } else if (target === 'elevator') {
+    fire(loadAccessFloorUpload());
   }
 }
 
@@ -8207,6 +8221,65 @@ async function exportAccessRecords() {
   const text = await resp.text();
   $('access-record-export-text').textContent = text;
   msg.textContent = text.trim().length === 0 ? t('access.recordExportEmpty') : '';
+}
+
+/** 樓層參數上傳與樓層參數規劃（§338）：需實機封包者回 pending-hardware 佔位。 */
+async function loadAccessFloorUpload() {
+  const resp = await apiRaw('/api/access/devices').catch(() => null);
+  if (!resp || !resp.ok) return;
+  const devices = await resp.json().catch(() => []) ?? [];
+  const select = $('access-floor-plan-device');
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '';
+  for (const d of devices || []) {
+    const option = document.createElement('option');
+    option.value = String(d.id);
+    option.textContent = d.name;
+    select.appendChild(option);
+  }
+  if (current && (devices || []).some((d) => String(d.id) === current)) {
+    select.value = current;
+  }
+}
+
+async function uploadAccessFloor(kind) {
+  const msg = $('access-floor-upload-msg');
+  const resp = await apiRaw(`/api/access/${kind}/upload`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = body?.message ?? '';
+}
+
+async function applyAccessFloorPlan() {
+  const msg = $('access-floor-plan-msg');
+  const deviceId = Number($('access-floor-plan-device').value);
+  if (!deviceId) {
+    msg.textContent = t('access.recordNeedDevice');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/devices/${deviceId}/floor-plan/apply`, { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = await failureText(resp);
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  msg.textContent = t('access.floorPlanApplied', {
+    status: body?.status ?? '',
+    floors: body?.floorCount ?? 0,
+    doors: body?.doorCount ?? 0,
+  });
 }
 
 /** 人員／卡片權限（§331 門禁重設計）：整合卡片、人員、樓層權限與個人門禁對應的摘要。 */

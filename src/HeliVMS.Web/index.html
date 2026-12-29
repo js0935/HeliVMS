@@ -1713,8 +1713,21 @@
         <thead><tr><th scope="col" data-i18n="elevatorRelay.group">樓層群組</th><th scope="col" data-i18n="cardFloor.floors">可通行樓層</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
         <tbody></tbody>
       </table>
-
-
+        </section>
+        <section class="access-block" data-access-page="elevator" hidden>
+      <h3 data-i18n="access.floorUploadTitle">樓層參數上傳（待硬體）</h3>
+      <div class="row-form">
+        <button type="button" id="access-elevator-upload" data-i18n="access.elevatorUpload">上傳樓層群組</button>
+        <button type="button" id="access-floor-relay-upload" data-i18n="access.floorRelayUpload">上傳樓層名稱</button>
+        <button type="button" id="access-door-elevator-upload" data-i18n="access.doorElevatorUpload">上傳電梯樓層對應</button>
+        <span id="access-floor-upload-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <h3 data-i18n="access.floorPlanTitle">樓層參數規劃</h3>
+      <div class="row-form">
+        <label class="field"><span data-i18n="access.floorPlanDevice">控制器</span><select id="access-floor-plan-device"></select></label>
+        <button type="button" id="access-floor-plan-apply" data-i18n="access.floorPlanApply">儲存樓層草稿並下發</button>
+        <span id="access-floor-plan-msg" class="muted" aria-live="polite"></span>
+      </div>
         </section>
         <section class="access-block" data-access-page="auto" hidden>
       <h3 data-i18n="autoClass.title">自動班別（Pongee AutoClass）</h3>
