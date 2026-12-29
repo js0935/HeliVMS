@@ -132,7 +132,25 @@
 
 ## 11. 剩餘缺口（需實機／現場，一律 pending-hardware 佔位）
 
-以下項目在程式中已以 `pending-hardware` 佔位或只存草稿，實際封包待實機確認：
+### 11.1 逐條追蹤對照表（§338）
+
+| # | 缺口 | 影響 | 對應待辦（docs/REMAINING-WORK.md） | 可否先做佔位端點／UI |
+|---|---|---|---|---|
+| G1 | 命令下發引擎 20 種命令實際封包 | 無法真正設定／查詢／清除控制器 | 「門禁（Pongee）第二波 — 最高優先」控制器命令與封包條目 | 已做：job／items pending-hardware＋桌面右鍵選單；封包待實機 |
+| G2 | 時間區／假日／控制器模式上傳實際封包 | 設定只存本地 | 同上（時間區、假日條目） | 已做：P3 上傳端點回 pending-hardware |
+| G3 | 權限群組上傳實際封包 | TG 矩陣只存本地 | 同上（權限群組／TG 條目） | 已做：P2 上傳端點回 pending-hardware |
+| G4 | 參數查詢實際讀回 | 只能看草稿 | 同上（參數查詢條目） | 已做：parameter-query 回 pending-hardware＋草稿摘要 |
+| G5 | 自動接續接收排程實際讀取 | 排程只排程不讀控制器 | 同上（進出記錄接收條目） | 已做：run 無文字回 pending-hardware；文字匯入已可用 |
+| G6 | fetch_records 封包解析 | 進出記錄只能文字匯入 | 同上（記錄解析／Pongee 封包） | 已做：access_login_records＋文字匯入；封包待實機 |
+| G7 | 樓層群組／樓層名稱／電梯樓層對應上傳實際封包 | 樓層設定只存本地 | 同上（電梯／樓層條目） | **§338 已補**：`/api/access/elevators/upload`、`/floor-relays/upload`、`/door-elevators/upload` 回 pending-hardware |
+| G8 | 樓層參數草稿下發流程 | 無樓層草稿與下發工作 | 同上（樓層參數條目） | **§338 已補**：`GET /api/access/devices/{id}/floor-plan`、`POST .../floor-plan/apply`（floors 草稿＋set_floor_params 工作 pending-hardware）＋Web 電梯頁按鈕 |
+| G9 | 控制器放行位解析、讀卡機參數／假日／時間區實際下發 | 判定與下發不完整 | 「門禁（Pongee）第二波」封包待解條目 | 不可（需實機封包） |
+| G10 | 序列埠 Win32SerialPort、RS-232／422／485、WMI 成功路徑 | 實機序列連線未驗 | 「序列埠／WMI」條目 | 不可（需現場硬體） |
+| G11 | 實機封包抓取與命令回應碼驗證 | 無法確認成功／無資料／逾時／未知 | 「實機封包」條目 | 不可（需實機） |
+| G12 | 正式 WPF 視窗人工驗收 | 桌面右鍵選單僅契約測試 | 「WPF 人工驗收」條目 | 不可（需人工） |
+| G13 | 原軟體選單未涵蓋項目（廣播 WP、勤務代碼 FC 等） | 僅既有 §260 命令面板 | 「控制器命令面板」條目 | 既有已覆蓋 |
+
+以下為原本的缺口清單（保留作對照）：
 
 | 類別 | 項目 | 目前行為 |
 |---|---|---|
@@ -147,3 +165,10 @@
 | 現場 | 實機封包抓取與命令回應碼驗證（成功／無資料／逾時／未知） | 待實機 |
 | 現場 | 正式 WPF 視窗人工驗收（桌面右鍵選單實際操作） | 僅原始碼契約＋i18n 棘輪 |
 | 其他 | 門禁重設計後續未涵蓋原軟體選單（如廣播 WP、勤務代碼 FC 等既有命令面板項目） | 既有 §260 控制器命令面板仍保留 |
+
+### 11.2 §338 新增的佔位端點與 UI（不需硬體即可先做）
+
+- `POST /api/access/elevators/upload`（樓層群組上傳）、`POST /api/access/floor-relays/upload`（樓層名稱上傳）、`POST /api/access/door-elevators/upload`（電梯樓層對應上傳）：皆回 `pending-hardware` 並寫稽核 `access.elevator.upload`／`access.floor_relay.upload`／`access.door_elevator.upload`。
+- `GET /api/access/devices/{id}/floor-plan`（回樓層群組／樓層名稱／電梯樓層對應／卡片樓層數／現有 floors 草稿）、`POST /api/access/devices/{id}/floor-plan/apply`（存 `floors` 草稿並建立 `set_floor_params` 下發工作，逐筆 pending-hardware；稽核 `access.floor_plan.apply`）。
+- Web「電梯／樓層控制」頁新增「樓層參數上傳（待硬體）」與「樓層參數規劃」區塊（三個上傳鈕、控制器下拉、儲存樓層草稿並下發鈕、狀態列）。
+- 測試：Storage `AccessFloorPlanTests` +3、Api `AccessFloorPlanApiTests` +2、Web `app.accessfloorplan.test.js` +3。

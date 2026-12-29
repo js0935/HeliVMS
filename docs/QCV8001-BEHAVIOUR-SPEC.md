@@ -11234,3 +11234,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `docs/ACCESS-REDESIGN.md` 的 P4 列「已完成」改為「進行中」→ App「規劃稿含P1到P6總表且每階段都標已完成」紅。
 2. `docs/ACCESS-REDESIGN.md` 刪除 `## 11. 剩餘缺口` 章節標題 → App「規劃稿含剩餘缺口清單並標出待硬體佔位項目」紅。
 3. `docs/ACCESS-REDESIGN.md` 的 `attendance-records` 字樣改成 `attendance-x` → App「規劃稿分頁對照與Web導覽目標一致」紅。
+
+## 338. 門禁重設計剩餘缺口追蹤與樓層參數佔位（schema 維持 v92，2026-12-30）
+
+### 338.1 為什麼要做
+- §337 把門禁重設計 P1–P6 收尾後，剩餘缺口散在 ACCESS-REDESIGN §11 與 REMAINING-WORK 兩處；本階段把 §11 改成逐條追蹤表（缺口、影響、對應待辦、可否先做佔位端點），並挑不需硬體者補上 pending-hardware 佔位端點與 Web UI（樓層群組上傳、樓層名稱上傳、電梯樓層對應上傳、樓層參數草稿規劃流程）。
+
+### 338.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **Storage** `src/HeliVMS.Storage/AccessFloorPlan.cs`：`AccessFloorPlan`（裝置、樓層群組、樓層名稱、電梯樓層對應、卡片樓層綁定數、floors 草稿）、`AccessFloorPlanRules.BuildPayload`（草稿 JSON）、`AccessFloorPlanService`（`GetPlan` 驗證裝置並彙整；`Apply` 存 `floors` 草稿並以 `set_floor_params` 建立逐筆 pending-hardware 工作；無門時以控制器名建單筆）。
+- **WebApi** `ApiEndpoints.cs`／`WebApiHost.cs`（DI 註冊 `AccessFloorPlanService`）：
+  - `POST /api/access/elevators/upload`、`POST /api/access/floor-relays/upload`、`POST /api/access/door-elevators/upload`：回 `pending-hardware`，稽核 `access.elevator.upload`／`access.floor_relay.upload`／`access.door_elevator.upload`。
+  - `GET /api/access/devices/{id}/floor-plan`（控制器不存在 404）、`POST /api/access/devices/{id}/floor-plan/apply`（回 status／floorCount／doorCount／draft／job；稽核 `access.floor_plan.apply`）。
+- **Web** `index.html`／`app.js`／`i18n.js`：電梯頁新增「樓層參數上傳（待硬體）」（三個上傳鈕＋狀態列）與「樓層參數規劃」（控制器下拉、儲存樓層草稿並下發鈕、狀態列）；`showAccessPage` 加 `elevator` 分支呼叫 `loadAccessFloorUpload()`；新增 `uploadAccessFloor`／`applyAccessFloorPlan`；zh-TW／en 各 8 鍵。
+- **Docs** `docs/ACCESS-REDESIGN.md` §11 改為 G1–G13 逐條追蹤表（缺口／影響／對應待辦／可否先做佔位端點）＋§11.2 §338 新增佔位端點與 UI；`docs/REMAINING-WORK.md` 新增「門禁重設計剩餘硬體待辦對照（§338）」表。
+- 測試：`tests/HeliVMS.Storage.Tests/AccessFloorPlanTests.cs`（+3）、`tests/HeliVMS.Api.Tests/AccessFloorPlanApiTests.cs`（+2）、`src/HeliVMS.Web/app.accessfloorplan.test.js`（+3）。
+
+### 338.3 測試與覆蓋率
+- Storage 2,054 → **2,057**（+3）、Api 619 → **621**（+2）、App 1,323、vitest 88 檔 698 → **89 檔 701**（+3）；.NET 合計 **7,692**（乾淨 clone 7,687）。
+- **96.2% 行（64,180/66,723）／87.7% 分支（20,874/23,793）**（§337 為 96.2%／87.7%，64,025/66,568、20,865/23,783；Storage 33,861/34,696（97.6%）／7,489/8,622（86.9%）、WebApi 8,608/8,901（96.7%）／2,097/2,436（86.1%））。
+
+### 338.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessFloorPlanService.Apply` 的 `AccessCommandTypes.SetFloorParams` 改成 `SetTime` → Storage「樓層規劃彙整樓層與門對應並存草稿建立待硬體下發」紅。
+2. Api `POST /api/access/elevators/upload` 的目標字串 `"elevators"` 改為 `"elevators-x"` → Api「樓層上傳端點回待硬體並留下稽核」紅。
+3. Web `app.js` 的 `async function applyAccessFloorPlan()` 改名為 `applyAccessFloorPlanX()` → Web「wires the floor upload and floor plan endpoints」紅。
