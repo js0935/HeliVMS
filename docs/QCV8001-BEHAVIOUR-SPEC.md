@@ -10936,3 +10936,53 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `RuleExpressionBuilder.WithSopGroup` 的 `JsonException` catch 改回 `string.Empty` → 動作 JSON 壞掉退回測試紅。
 2. `AccessTimeSyncMonitor.Tick` 的 catch 拿掉日誌 → 計時器例外日誌測試紅。
 3. `IoRuleExecutor.ExecuteSopAsync` 的 `depth >= MaxSopDepth` 改成 `> MaxSopDepth` → SOP 深度上限測試紅。
+
+
+## 328. Recording 排程／回放／保留邊界與 Alarms 引擎／宿主補測（2026-12-29）
+
+### 328.1 為什麼要做
+- §327 之後 `HeliVMS.Recording`（91.7%／87.2%）與 `HeliVMS.Alarms`（94.1%／87.8%）仍有缺口，集中在 `PlaybackSession` 的等待／快取／參數、`RetentionService` 的鎖檔與空路徑、`RecordingScheduler` 的預設工廠／OnTick 例外／擁有權／停止收尾例外，以及 `MotionEventEngine`／`TamperEventEngine` 的冷卻與累計分支、`IoRuleHost` 的 Reload／Reset／ConfigureIntegrations／空寫入器／復歸計時器替換。全部可用假時鐘、反射接縫與觸發器測，不需硬體。
+
+### 328.2 變更（只加測試）
+- `tests/HeliVMS.Recording.Tests/PlaybackSessionEdgeTests.cs`（+5）：
+  1. `等待解除後不再等待且結束事件可讀取區段`：`HoldUntil` → `ReleaseHold`、`PlaybackEndedEventArgs.Segment`。
+  2. `丟棄影格數預設為零`：`FramesDropped`。
+  3. `解碼參數支援只解關鍵影格與音訊輸出`：`keyframesOnly` 帶 `-skip_frame nokey`（在 `-i` 前）、`audioPort` 帶 `udp://127.0.0.1:5000`。
+  4. `時間戳快取遇到不合法路徑會退回探測_不存在則回空_超上限會清空`：反射 `TimesCached`。
+  5. `探測快取遇到不存在或不合法路徑會退回探測_超上限會清空`：反射 `ProbeCached` 與 `ProbeCache`。
+- `tests/HeliVMS.Recording.Tests/RetentionServiceEdgeTests.cs`（+2）：
+  1. `清理過期快照遇到被鎖住的檔案會略過_解鎖後才刪除`（`FileShare.None` → IOException 被吞、解鎖後刪除）。
+  2. `刪除區段檔遇到空路徑視為已刪除`（反射 `TryDeleteSegmentFile`：空／空白路徑回 true、根目錄外回 false）。
+- `tests/HeliVMS.Recording.Tests/RecordingSchedulerTests.cs`（+7，`NewScheduler` 加 `ownsRecording`、`FakeSegmentRecorder` 加 `StopFailure`）：
+  1. `預設工廠依設定回傳分段或連續錄影機且預設碼率在無區段時為零`（反射 `DefaultRecorderFactory`／`DefaultObservedBps`）。
+  2. `停止後再調和登記事件與重複釋放都安全`（`_stopping` 早退、計時器已釋放的 `ObjectDisposedException`）。
+  3. `調和拋例外會寫進LastError`（反射 `OnTick`、假工廠丟例外）。
+  4. `事件窗口設定讀取失敗會退回預設且搬移失敗只記活動`（獨立 store 先關閉，反射 `EventWindow`／`MigrateRecordingFoldersOnce`）。
+  5. `失去錄影擁有權會停止開錄並寫稽核_取得後恢復`。
+  6. `擁有權查詢失敗時視為擁有者繼續錄`（fail-open）。
+  7. `停止全部遇到單台收尾丟例外仍完成其他台`（`StopQuietlyAsync` 吞例外、仍釋放）。
+- `tests/HeliVMS.Alarms.Tests/MotionTamperEngineEdgeTests.cs`（+5）：
+  1. `運動冷卻後靜止幀會收尾寫事件`（假時鐘推進 900ms）。
+  2. `運動快照目錄無法建立時仍寫事件但不帶快照`（`Directory.CreateDirectory` 的 IOException）。
+  3. `遮蔽同類持續會累計亮度與邊緣並在太短時丟棄`（8 幀黑／白、Flush 即時 → 不寫事件）。
+  4. `遮蔽中途換成不同類遮蔽會先結算舊窗口`（黑→白 → 2 筆事件）。
+  5. `遮蔽快照目錄無法建立時仍寫事件但不帶快照`。
+- `tests/HeliVMS.Alarms.Tests/IoRuleHostEdgeTests.cs`（+5）：
+  1. `Reload與Reset會清空引擎狀態並可重新觸發`。
+  2. `ExecuteSopGroupAsync群組Id非正數直接返回`。
+  3. `ConfigureIntegrations後SOP步驟的通知路由確認宿主與ToggleDo都生效`。
+  4. `未提供輸出寫入器與SetOutputWriter傳null時使用空寫入器`。
+  5. `同一埠再次排定復歸會取消前一個計時器`。
+
+### 328.3 測試與覆蓋率（11 專案實測）
+- Alarms 679 → **689**（+10）、Recording 643 → **657**（+14）；11 專案全量回歸全綠（Alarms 689、Api 595、App 1,314、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 657、Rtc 187、Shared 794、Storage 2,032）→ .NET **7,632**（乾淨 clone 7,627）；vitest 84 檔 686 不變。
+- 註：首次 11 專案覆蓋率批次中 Rtc.Tests 出現 1 個偶發失敗（`RtpIngestSequenceGapTests.第二個SSRC出現時會被回報`，loopback 時序），單獨重跑 187 全綠，合併數字取重跑報告。
+- 合併覆蓋率：**96.1% 行（61,481/63,992）／87.8% 分支（20,318/23,154）**（§327 為 95.9%／87.5%，61,377/63,992、20,270/23,154）。
+- Alarms：5,469/5,769（94.8%）／2,498/2,830（88.3%）（§327 為 94.1%／87.8%）。
+- Recording：4,000/4,294（93.2%）／1,772/1,996（88.8%）（§327 為 91.7%／87.2%）。
+
+### 328.4 突變驗證（4 處，皆紅→還原→綠）
+1. `MotionEventEngine` 的 `sinceMotion >= CooldownMs` 改成 `>= 1e12` → 運動冷卻收尾測試紅。
+2. `TamperEventEngine` 不同類遮蔽分支的 `FinalizeLocked(now);` 移除 → 換類先結算測試紅。
+3. `IoRuleHost.Reload` 改成空方法 → Reload／Reset 測試紅。
+4. `RetentionService.TryDeleteSegmentFile` 的空路徑回傳改成 `false` → 空路徑視為已刪除測試紅。
