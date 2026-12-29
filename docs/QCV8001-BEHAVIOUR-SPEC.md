@@ -11189,3 +11189,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AccessRecordFields.NormalizeFieldOrder` 的重複欄位檢查改為不檢查 → Storage「文字檔格式可儲存驗證欄位順序與預設格式」紅。
 2. `AccessRecordTextParser.Parse` 的時間解析失敗改為回傳現在時間（不丟例外）→ Storage「自訂格式可解析文字並拒絕壞時間與空格式」紅。
 3. `AccessRecordImportService.RunSchedule` 無文字時改回 `imported` 狀態 → Storage「排程執行可匯入文字或回待硬體佔位」紅。
+
+## 336. 門禁重設計 P6 Web 頁：出勤記錄與接收排程（schema 維持 v92，2026-12-30）
+
+### 336.1 為什麼要做
+- §335 已補自訂文字檔格式、自動接續接收排程與出勤彙總端點，但 Web 端沒有對應頁面；本階段在門禁面板新增「出勤記錄與接收排程」頁，沿用既有 3 個導覽群組與 `#access/<page>` 深連結，把 §335 端點接上並補 zh-TW／en 字串。
+
+### 336.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **Web** `src/HeliVMS.Web/index.html`：導覽「事件與維護」群組新增 `data-access-target="attendance-records"`；新增 `data-access-page="attendance-records"` 區塊：
+  - 出勤彙總表（`access-attendance-rows`、重新整理鈕與狀態列）
+  - 自訂文字檔格式清單（`access-format-rows`）與表單（名稱／分隔字元／欄位順序／時間格式／預設／儲存）
+  - 自動接續接收排程清單（`access-schedule-rows`，含執行／刪除鈕）與表單（控制器／格式／間隔分鐘／啟用／儲存）
+  - 進出記錄匯入／匯出（控制器／格式下拉、匯入文字按鈕、匯出文字按鈕、文字輸入區與匯出結果 `<pre>`）
+- **Web** `app.js`：`showAccessPage` 加 `attendance-records` 分支呼叫 `loadAccessAttendanceRecords()`；新增 `loadAccessAttendanceDevices`、`fillAccessDeviceSelect`、`fillAccessFormatSelect`、`loadAccessRecordFormats`、`saveAccessRecordFormat`、`deleteAccessRecordFormat`、`loadAccessRecordSchedules`、`saveAccessRecordSchedule`、`runAccessRecordSchedule`、`deleteAccessRecordSchedule`、`loadAccessAttendanceSummary`、`importAccessRecords`、`exportAccessRecords`；接上 `/api/access/record-formats`（GET／POST／DELETE）、`/api/access/record-schedules`（GET／POST／DELETE／`{id}/run`）、`/api/access/login-records/import`、`/api/access/login-records/export`、`/api/access/login-records/attendance`；所有 HTML 插值皆經 `esc()`。
+- **i18n** `i18n.js`：zh-TW／en 各新增 40 個鍵（`access.attendanceRecordsTitle`、`access.attendanceSummary*`、`access.recordFormat*`、`access.recordScheduleEmpty`、`access.schedule*`、`access.recordIoTitle`、`access.recordImport*`／`Export*`／`NeedDevice`）；避開既有同名鍵（`access.attendanceTitle`／`access.attendanceLoaded`／`access.scheduleEmpty` 沿用原報表頁）。
+- 測試：`src/HeliVMS.Web/app.accessattendance.test.js`（+3）。
+
+### 336.3 測試與覆蓋率
+- vitest 87 檔 695 → **88 檔 698**（+3）；.NET 7,684 不變（App 1,320、Storage 2,054、Api 619）。
+- §336 僅動 Web 檔（不列入 .NET 合併覆蓋率），合併覆蓋率沿用 §335：**96.1% 行（63,999/66,568）／87.6% 分支（20,838/23,783）**。
+
+### 336.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `async function saveAccessRecordFormat()` 改名為 `saveAccessRecordFormatX()` → Web「wires the record format, schedule, import, export and attendance endpoints」紅。
+2. `index.html` 的 `id="access-format-name"` 改為 `id="access-format-name-x"` → Web「adds attendance-records nav target backed by blocks with the expected controls」紅。
+3. `i18n.js` 刪除英文 `'access.recordNeedDevice': 'Select a controller first',` → Web「ships zh-TW and en keys for the new labels」紅。

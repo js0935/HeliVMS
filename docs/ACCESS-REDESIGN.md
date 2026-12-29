@@ -66,7 +66,7 @@
 3. **權限群組**：TG 清單＋成員＋矩陣（全時段／時1–8／門1–4／樓層群組／多門一進一出）＋上傳個人門禁資料
 4. **時間區與假日**：四類型時間區（時1–時8 × 星期勾選）＋假日月曆
 5. **控制器與卡機**：連線設定（COM／TCP）、卡機清單、型號能力、參數設定（草稿→下發）、參數查詢、上傳假日／時間區／自動切換／不管制時段、重置／清除／開門／校時
-6. **記錄查詢**：今日／全部／依卡號／部門／日期／合併查詢／可通行卡／登入記錄；另存門禁記錄／考勤記錄／自訂文字檔格式
+6. **記錄查詢**：今日／全部／依卡號／部門／日期／合併查詢／可通行卡／登入記錄；另存門禁記錄／考勤記錄／自訂文字檔格式（§336 Web 新增「出勤記錄與接收排程」頁：出勤彙總、自訂文字檔格式編輯、自動接續接收排程管理、進出記錄匯入／匯出）
 7. **事件與異常**：事件記錄、異常刷卡、即時事件
 8. **報表與考勤**：既有報表＋考勤記錄
 9. **設定與維護**：自動接收資料工作排程、自動校時、資料庫維護、設定備份／匯入、使用者變更
@@ -78,7 +78,7 @@
 - **P3（§332）**：時間區四類型＋假日月曆＋上傳（已完成：schema v90 時間區 `zone_type`、假日 `kind`、`access_device_modes` 表；`/api/access/time-zones*`、`/api/access/holidays/calendar`、`/api/access/holidays/{id}/kind`、`/api/access/devices/{id}/modes*`；Web 時間區與假日月曆／進出讀卡樓層管制頁；上傳皆回 pending-hardware）
 - **P4（§333）**：卡機參數草稿＋下發引擎（逐筆結果）＋參數查詢（已完成：schema v91 新表 `access_parameter_drafts`／`access_download_jobs`／`access_download_job_items`／`access_login_records`；`AccessParameterDraftRepository`／`AccessDownloadJobRepository`；端點 `/api/access/devices/{id}/parameter-draft`（GET／PUT）、`POST /api/access/devices/{id}/parameter-apply`、`GET /api/access/devices/{id}/parameter-query`、`GET /api/access/download-jobs`／`{id}`、`POST /api/access/download-jobs/{id}/items/{itemId}/result`、`GET /api/access/login-records`；命令 18 種含時間設定／查詢、校時 sync_time、遠端開門 remote_open、讀取進出記錄 fetch_records、重置離線模式 reset_offline、樓層／人員門禁／群組／假日參數設定與清除命令；建立工作一律 pending-hardware，不送硬體）
 - **P5（§334）**：桌面新門禁視窗（同分頁）＋即時記錄面板（已完成：`SettingsWindow` 卡機清單右鍵選單（新增／刪除／內容、重置離線、時間設定／查詢、校時、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日、三類時間區上傳、遠端開門、清除五項）接上 §333 命令下發引擎 `AccessDownloadJobRepository`（逐筆 pending-hardware，不送硬體），參數設定另存 `AccessParameterDraftRepository` 草稿並寫 `access.device.command` 稽核；新增即時進出記錄面板讀 `ListLoginRecords`；`AccessCommandTypes` 補 `set_parameters`／`query_parameters` 共 20 種；schema 維持 v91）
-- **P6（§335）**：另存門禁／考勤記錄＋自訂文字檔格式＋自動接收排程＋登入記錄（已完成：schema v92 新表 `access_record_formats`／`access_record_schedules`；`AccessRecordImport.cs`（欄位代號、文字檔解析／輸出、出勤彙總、排程規則、格式與排程倉儲、匯入服務）；端點 `/api/access/record-formats*`、`/api/access/record-schedules*`（含 `POST .../{id}/run`）、`POST /api/access/login-records/import`、`GET /api/access/login-records/export`、`GET /api/access/login-records/attendance`；無文字時排程回 pending-hardware 佔位，不實際讀硬體）
+- **P6（§335／§336）**：另存門禁／考勤記錄＋自訂文字檔格式＋自動接收排程＋登入記錄（已完成；§336 補 Web「出勤記錄與接收排程」頁與 i18n；§335：schema v92 新表 `access_record_formats`／`access_record_schedules`；`AccessRecordImport.cs`（欄位代號、文字檔解析／輸出、出勤彙總、排程規則、格式與排程倉儲、匯入服務）；端點 `/api/access/record-formats*`、`/api/access/record-schedules*`（含 `POST .../{id}/run`）、`POST /api/access/login-records/import`、`GET /api/access/login-records/export`、`GET /api/access/login-records/attendance`；無文字時排程回 pending-hardware 佔位，不實際讀硬體）
 
 ## 8. 測試策略
 
