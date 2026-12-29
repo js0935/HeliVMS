@@ -11437,3 +11437,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `ExportService.cs` 的 `psi.ArgumentList.Add("aac");` 改為 `"aacX"` → 兩條真實匯出測試紅。
 2. `ExportService.cs` 的 `psi.ArgumentList.Add("[vout]");` 改為 `"[voutX]"` → 遮蔽濾鏡匯出測試紅。
 3. `ExportService.cs` 的 `request.OutputPath + ".sha256"` 改為 `".sha256X"` → 匯出測試（附檔不存在）紅。
+
+## 347. 系統健康檢查／診斷面板（schema 維持 v92，2026-12-30）
+
+### 347.1 為什麼要做
+- 既有 `GET /api/health` 只回 `status`／`database`／`channels`，維運時看不到磁碟剩餘、錄影保留、DB 大小與最近錯誤事件；本階段擴充健康端點並在 Web 維護頁加對應區塊（不需硬體）。
+
+### 347.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **Storage** `SystemHealthDiagnostics.cs`：
+  - `SystemHealthDiagnosticsService.GetReport(recentErrorLimit = 10)`：channels 數、DB＋`-wal`／`-shm` 檔案大小、DB 所在磁碟（DriveInfo：名稱／格式／總量／可用量／百分比，失敗時回零值）、錄影保留（錄影根目錄檔案數與位元組；根目錄取建構子參數 → `recording.root` 設定 → DB 旁 `recordings`；min_free 取 `recording.min_free_bytes` 或預設；segments final 段數與最舊／最新 start_time）、最近錯誤事件（`alarm_events` 之 event_type／detail 含 error／fail 或 `alarm_triage.priority='critical'`，依 start_time 新到舊，limit 夾 1–50）。
+- **WebApi** `ApiEndpoints.cs`／`WebApiHost.cs`（DI 註冊服務）：`HealthResponse` 新增 `DatabaseBytes`／`Disk`／`Recording`／`RecentErrors`／`CheckedAtUtc`（皆具預設值，舊欄位 `Status`／`Database`／`Channels` 維持相容）；`GET /api/health` 免金鑰（沿用白名單）改回傳診斷報告。
+- **Web** `index.html`／`app.js`／`i18n.js`：維護頁新增「系統健康檢查」區塊（重新整理鈕、摘要列、錯誤事件表）；`showAccessPage` 加 `maintenance` 分支呼叫 `loadAccessHealth()`；zh-TW／en 各 10 鍵。
+- 測試：`tests/HeliVMS.Storage.Tests/SystemHealthDiagnosticsTests.cs`（+3）、`tests/HeliVMS.Api.Tests/HealthDiagnosticsApiTests.cs`（+2）、`src/HeliVMS.Web/app.accesshealth.test.js`（+3）。
+
+### 347.3 測試與覆蓋率
+- Storage 2,057 → **2,060**（+3）、Api 621 → **623**（+2）、App 1,329、Recording 662、vitest 91 檔 708 → **92 檔 711**（+3）；.NET 合計 **7,708**（乾淨 clone 7,703）。
+- **96.2% 行（64,354/66,914）／87.8% 分支（20,905/23,823）**（§346 為 96.2%／87.8%，64,187/66,723、20,879/23,793；Storage 33,989/34,844（97.5%）／7,511/8,648（86.9%）、WebApi 8,651/8,944（96.7%）／2,101/2,440（86.1%）、Recording 4,003/4,294（93.2%）／1,776/1,996（89.0%））。
+
+### 347.4 突變驗證（3 處，皆紅→還原→綠）
+1. `SystemHealthDiagnostics.cs` 的 `OR t.priority = 'critical'` 改為 `'critX'` → Storage「健康報告列出最近錯誤事件並限制筆數」紅。
+2. `SystemHealthDiagnostics.cs` 的 `var limit = Math.Clamp(recentErrorLimit, 1, MaxRecentErrorLimit);` 改為 `MaxRecentErrorLimit` → 同上測試紅。
+3. `ApiEndpoints.cs` 的 `ToHealthResponse` 將 `r.DatabaseBytes` 改為 `0` → Api「健康端點回傳磁碟錄影與最近錯誤欄位」紅。
