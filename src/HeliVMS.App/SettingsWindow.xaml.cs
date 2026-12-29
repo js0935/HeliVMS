@@ -163,6 +163,8 @@ public partial class SettingsWindow : Window
     private readonly IoRuleRepository _ioRules;
     private readonly IoMonitorHost? _ioHost;
     private readonly AccessDeviceRepository _accessDevices;
+    private readonly AccessDownloadJobRepository _accessJobs;
+    private readonly AccessParameterDraftRepository _accessDrafts;
     private readonly AccessDoorRepository _accessDoors;
     private readonly AccessCardRepository _accessCards;
     private readonly AccessCardFloorRepository _accessCardFloors;
@@ -301,6 +303,8 @@ public partial class SettingsWindow : Window
         _ioSops = new IoSopRepository(store);
         _ioHost = ioHost;
         _accessDevices = new AccessDeviceRepository(store);
+        _accessJobs = new AccessDownloadJobRepository(store);
+        _accessDrafts = new AccessParameterDraftRepository(store);
         _accessDoors = new AccessDoorRepository(store);
         _accessReaderParams = new AccessReaderParamsRepository(store);
         _accessInquiry = new AccessEventInquiryRepository(store);
@@ -825,6 +829,36 @@ public partial class SettingsWindow : Window
         AccessDeviceStationLabel.Text = Localizer.T("Settings.AccessDeviceStationLabel");
         AccessAddDeviceButton.Content = Localizer.T("Settings.AccessAddDevice");
         AccessDeleteDeviceButton.Content = Localizer.T("Settings.AccessDeleteDevice");
+        AccessMenuAddDevice.Header = Localizer.T("Settings.AccessDeviceMenuAdd");
+        AccessMenuDeleteDevice.Header = Localizer.T("Settings.AccessDeviceMenuDelete");
+        AccessMenuDetails.Header = Localizer.T("Settings.AccessDeviceMenuDetails");
+        AccessMenuResetOffline.Header = Localizer.T("Settings.AccessDeviceMenuResetOffline");
+        AccessMenuSetTime.Header = Localizer.T("Settings.AccessDeviceMenuSetTime");
+        AccessMenuQueryTime.Header = Localizer.T("Settings.AccessDeviceMenuQueryTime");
+        AccessMenuSyncTime.Header = Localizer.T("Settings.AccessDeviceMenuSyncTime");
+        AccessMenuFetchRecords.Header = Localizer.T("Settings.AccessDeviceMenuFetchRecords");
+        AccessMenuSetParameters.Header = Localizer.T("Settings.AccessDeviceMenuSetParameters");
+        AccessMenuQueryParameters.Header = Localizer.T("Settings.AccessDeviceMenuQueryParameters");
+        AccessMenuSetFloorParams.Header = Localizer.T("Settings.AccessDeviceMenuSetFloorParams");
+        AccessMenuSetPersonAccess.Header = Localizer.T("Settings.AccessDeviceMenuSetPersonAccess");
+        AccessMenuSetGroupParams.Header = Localizer.T("Settings.AccessDeviceMenuSetGroupParams");
+        AccessMenuSetHolidays.Header = Localizer.T("Settings.AccessDeviceMenuSetHolidays");
+        AccessMenuUploadTimezones.Header = Localizer.T("Settings.AccessDeviceMenuUploadTimezones");
+        AccessMenuUploadAutoSwitchTimezones.Header = Localizer.T("Settings.AccessDeviceMenuUploadAutoSwitchTimezones");
+        AccessMenuUploadFreeTimezones.Header = Localizer.T("Settings.AccessDeviceMenuUploadFreeTimezones");
+        AccessMenuRemoteOpen.Header = Localizer.T("Settings.AccessDeviceMenuRemoteOpen");
+        AccessMenuClear.Header = Localizer.T("Settings.AccessDeviceMenuClear");
+        AccessMenuClearBufferCount.Header = Localizer.T("Settings.AccessDeviceMenuClearBufferCount");
+        AccessMenuClearPersonRecords.Header = Localizer.T("Settings.AccessDeviceMenuClearPersonRecords");
+        AccessMenuClearTimezones.Header = Localizer.T("Settings.AccessDeviceMenuClearTimezones");
+        AccessMenuClearPermissionGroups.Header = Localizer.T("Settings.AccessDeviceMenuClearPermissionGroups");
+        AccessMenuClearHolidays.Header = Localizer.T("Settings.AccessDeviceMenuClearHolidays");
+        AccessLoginRecordsHeading.Text = Localizer.T("Settings.AccessLoginRecordsHeading");
+        AccessLoginColTime.Header = Localizer.T("Settings.AccessLoginColTime");
+        AccessLoginColCard.Header = Localizer.T("Settings.AccessLoginColCard");
+        AccessLoginColDirection.Header = Localizer.T("Settings.AccessLoginColDirection");
+        AccessLoginColDoor.Header = Localizer.T("Settings.AccessLoginColDoor");
+        RefreshAccessLoginRecordsButton.Content = Localizer.T("Settings.RefreshAccessLoginRecords");
         AccessParserLabel.Text = Localizer.T("Settings.AccessParserLabel");
         AccessHeartbeatMissedLabel.Text = Localizer.T("Settings.AccessHeartbeatMissedLabel");
         ApplyAccessHeartbeatMissedButton.Content = Localizer.T("Settings.Apply");
@@ -3572,6 +3606,8 @@ public partial class SettingsWindow : Window
     /// </summary>
     private sealed record AccessDeviceRow(long Id, string Name, string Endpoint, int Poll, string Enabled, string Heartbeat);
 
+    private sealed record AccessLoginRecordRow(string Time, string CardNo, string Direction, string DoorNo);
+
     private sealed record AccessDoorRow(long Id, string Device, string Address, string Name, string Direction, string Enabled, string Heartbeat);
 
     private sealed record AccessSwitchCardRow(long Id, string Time, string Mode, string Weekday, string Enabled);
@@ -5639,6 +5675,7 @@ public partial class SettingsWindow : Window
         ReloadAccessReaderInquirySelects();
         ReloadAccessCommandDevices();
         ReloadAccessCommandDispatch();
+        ReloadAccessLoginRecords();
         ReloadAccessAutoBackup();
         ReloadAccessBackupDiffChoices();
         ReloadAccessAdvancedDoors();
@@ -8086,6 +8123,91 @@ public partial class SettingsWindow : Window
         {
             AccessStatusText.Text = ex.Message;
         }
+    }
+
+    private void OnAccessDeviceListPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(AccessDeviceList, e.OriginalSource as DependencyObject) is ListViewItem item)
+        {
+            item.IsSelected = true;
+        }
+    }
+
+    private void OnAccessDeviceMenuDetailsClicked(object sender, RoutedEventArgs e)
+    {
+        if (AccessDeviceList.SelectedItem is not AccessDeviceRow row || _accessDevices.Get(row.Id) is not { } device)
+        {
+            AccessDeviceMenuStatus.Text = Localizer.T("Settings.AccessCommandNeedDevice");
+            return;
+        }
+
+        AccessDeviceMenuStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.AccessDeviceMenuDetailsFormat"),
+            device.Name,
+            row.Endpoint);
+    }
+
+    private void OnAccessDeviceCommandMenuClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem item || item.Tag is not string command)
+        {
+            return;
+        }
+
+        if (AccessDeviceList.SelectedItem is not AccessDeviceRow row)
+        {
+            AccessDeviceMenuStatus.Text = Localizer.T("Settings.AccessCommandNeedDevice");
+            return;
+        }
+
+        try
+        {
+            if (string.Equals(command, AccessCommandTypes.SetParameters, StringComparison.Ordinal))
+            {
+                _accessDrafts.Save(
+                    row.Id,
+                    AccessParameterCategories.Device,
+                    string.IsNullOrWhiteSpace(AccessCommandValueBox.Text) ? "{}" : AccessCommandValueBox.Text,
+                    Environment.UserName);
+            }
+
+            var detail = _accessJobs.CreateJob(
+                row.Id,
+                command,
+                null,
+                Environment.UserName,
+                Localizer.T("Settings.AccessDeviceMenuPendingHardware"));
+            _accessAudit.Record(null, "access.device.command", AuditCategories.Access, "access_download_job", detail.Job.Id, $"device={row.Id} command={command}");
+            AccessDeviceMenuStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessDeviceMenuJobResult"),
+                command,
+                detail.Job.Id,
+                detail.Job.Status);
+            ReloadAccessLoginRecords();
+        }
+        catch (ArgumentException ex)
+        {
+            AccessDeviceMenuStatus.Text = ex.Message;
+        }
+    }
+
+    private void OnRefreshAccessLoginRecordsClicked(object sender, RoutedEventArgs e) => ReloadAccessLoginRecords();
+
+    private void ReloadAccessLoginRecords()
+    {
+        var rows = _accessJobs.ListLoginRecords(null, 50)
+            .Select(r => new AccessLoginRecordRow(
+                r.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                r.CardNo,
+                r.Direction,
+                r.DoorNo is { } door ? door.ToString(CultureInfo.InvariantCulture) : string.Empty))
+            .ToList();
+        AccessLoginRecordList.ItemsSource = rows;
+        AccessLoginRecordsStatus.Text = rows.Count == 0
+            ? Localizer.T("Settings.AccessLoginRecordsEmpty")
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessLoginRecordsCount"), rows.Count);
     }
 
     private void OnAccessDoorSelectionChanged(object sender, SelectionChangedEventArgs e)

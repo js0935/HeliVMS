@@ -72,6 +72,8 @@ public static class AccessCommandTypes
     public const string SetPersonAccess = "set_person_access";
     public const string SetGroupParams = "set_group_params";
     public const string SetHolidays = "set_holidays";
+    public const string SetParameters = "set_parameters";
+    public const string QueryParameters = "query_parameters";
     public const string UploadTimezones = "upload_timezones";
     public const string UploadAutoSwitchTimezones = "upload_auto_switch_timezones";
     public const string UploadFreeTimezones = "upload_free_timezones";
@@ -85,6 +87,7 @@ public static class AccessCommandTypes
     [
         SetTime, QueryTime, SyncTime, RemoteOpen, FetchRecords, ResetOffline,
         SetFloorParams, SetPersonAccess, SetGroupParams, SetHolidays,
+        SetParameters, QueryParameters,
         UploadTimezones, UploadAutoSwitchTimezones, UploadFreeTimezones,
         ClearBufferCount, ClearPersonRecords, ClearTimezones, ClearPermissionGroups, ClearHolidays,
     ];

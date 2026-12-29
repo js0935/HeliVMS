@@ -2253,7 +2253,39 @@
                         <StackPanel>
                             <TextBlock x:Name="AccessDeviceHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
                             <ListView x:Name="AccessDeviceList" AutomationProperties.AutomationId="AccessDeviceList"
-                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}">
+                                      SelectionMode="Single" Height="140" Style="{StaticResource Set.Table}"
+                                      PreviewMouseRightButtonDown="OnAccessDeviceListPreviewMouseRightButtonDown">
+                                <ListView.ContextMenu>
+                                    <ContextMenu x:Name="AccessDeviceMenu">
+                                        <MenuItem x:Name="AccessMenuAddDevice" Header="" Click="OnAccessAddDeviceClicked"/>
+                                        <MenuItem x:Name="AccessMenuDeleteDevice" Header="" Click="OnAccessDeleteDeviceClicked"/>
+                                        <MenuItem x:Name="AccessMenuDetails" Header="" Click="OnAccessDeviceMenuDetailsClicked"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="AccessMenuResetOffline" Header="" Tag="reset_offline" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuSetTime" Header="" Tag="set_time" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuQueryTime" Header="" Tag="query_time" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuSyncTime" Header="" Tag="sync_time" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuFetchRecords" Header="" Tag="fetch_records" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuSetParameters" Header="" Tag="set_parameters" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuQueryParameters" Header="" Tag="query_parameters" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuSetFloorParams" Header="" Tag="set_floor_params" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuSetPersonAccess" Header="" Tag="set_person_access" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuSetGroupParams" Header="" Tag="set_group_params" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuSetHolidays" Header="" Tag="set_holidays" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuUploadTimezones" Header="" Tag="upload_timezones" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuUploadAutoSwitchTimezones" Header="" Tag="upload_auto_switch_timezones" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuUploadFreeTimezones" Header="" Tag="upload_free_timezones" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <MenuItem x:Name="AccessMenuRemoteOpen" Header="" Tag="remote_open" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="AccessMenuClear" Header="">
+                                            <MenuItem x:Name="AccessMenuClearBufferCount" Header="" Tag="clear_buffer_count" Click="OnAccessDeviceCommandMenuClicked"/>
+                                            <MenuItem x:Name="AccessMenuClearPersonRecords" Header="" Tag="clear_person_records" Click="OnAccessDeviceCommandMenuClicked"/>
+                                            <MenuItem x:Name="AccessMenuClearTimezones" Header="" Tag="clear_timezones" Click="OnAccessDeviceCommandMenuClicked"/>
+                                            <MenuItem x:Name="AccessMenuClearPermissionGroups" Header="" Tag="clear_permission_groups" Click="OnAccessDeviceCommandMenuClicked"/>
+                                            <MenuItem x:Name="AccessMenuClearHolidays" Header="" Tag="clear_holidays" Click="OnAccessDeviceCommandMenuClicked"/>
+                                        </MenuItem>
+                                    </ContextMenu>
+                                </ListView.ContextMenu>
                                 <ListView.View>
                                     <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
                                         <GridViewColumn x:Name="AccessColDeviceName" Header="" Width="150" DisplayMemberBinding="{Binding Name}"/>
@@ -2308,6 +2340,8 @@
                                         Content="" Click="OnAccessDeleteDeviceClicked" Width="150" Padding="0,6" Margin="8,0,0,0"
                                         Style="{StaticResource Set.DangerButton}"/>
                             </StackPanel>
+                            <TextBlock x:Name="AccessDeviceMenuStatus" AutomationProperties.AutomationId="AccessDeviceMenuStatus"
+                                       Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                             <WrapPanel Margin="0,10,0,0">
                                 <TextBlock x:Name="AccessParserLabel" Text="" Style="{StaticResource Set.Label}" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AccessParserCombo" AutomationProperties.AutomationId="AccessParserCombo"
@@ -2368,6 +2402,30 @@
                                 <Button x:Name="AccessCommandSendButton" AutomationProperties.AutomationId="AccessCommandSendButton" Content="" Click="OnAccessCommandSendClicked" Padding="10,4" VerticalAlignment="Bottom" Style="{StaticResource Set.PrimaryButton}"/>
                             </WrapPanel>
                             <TextBlock x:Name="AccessCommandStatus" AutomationProperties.AutomationId="AccessCommandStatus" Text="" Style="{StaticResource Set.Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Set.Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="AccessLoginRecordsHeading" Text="" Style="{StaticResource Set.CardTitle}"/>
+                            <ListView x:Name="AccessLoginRecordList" AutomationProperties.AutomationId="AccessLoginRecordList"
+                                      Height="120" Style="{StaticResource Set.Table}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource Set.TableHeader}">
+                                        <GridViewColumn x:Name="AccessLoginColTime" Header="" Width="160" DisplayMemberBinding="{Binding Time}"/>
+                                        <GridViewColumn x:Name="AccessLoginColCard" Header="" Width="110" DisplayMemberBinding="{Binding CardNo}"/>
+                                        <GridViewColumn x:Name="AccessLoginColDirection" Header="" Width="80" DisplayMemberBinding="{Binding Direction}"/>
+                                        <GridViewColumn x:Name="AccessLoginColDoor" Header="" Width="70" DisplayMemberBinding="{Binding DoorNo}"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button x:Name="RefreshAccessLoginRecordsButton" AutomationProperties.AutomationId="RefreshAccessLoginRecordsButton"
+                                        Content="" Click="OnRefreshAccessLoginRecordsClicked" Width="120" Padding="0,6"
+                                        Style="{StaticResource Set.PrimaryButton}"/>
+                                <TextBlock x:Name="AccessLoginRecordsStatus" AutomationProperties.AutomationId="AccessLoginRecordsStatus"
+                                           Text="" Style="{StaticResource Set.Hint}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

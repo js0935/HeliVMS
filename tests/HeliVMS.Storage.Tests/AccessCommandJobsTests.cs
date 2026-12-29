@@ -76,10 +76,12 @@ public sealed class AccessCommandJobsTests : IDisposable
     public void 命令下發工作建立待硬體項目並可逐筆回報結果()
     {
         var deviceId = _devices.Add("控制器A", "192.168.1.91");
-        Assert.Equal(18, AccessCommandTypes.All.Count);
+        Assert.Equal(20, AccessCommandTypes.All.Count);
         Assert.Contains(AccessCommandTypes.SyncTime, AccessCommandTypes.All);
         Assert.Contains(AccessCommandTypes.FetchRecords, AccessCommandTypes.All);
         Assert.Contains(AccessCommandTypes.ResetOffline, AccessCommandTypes.All);
+        Assert.Contains(AccessCommandTypes.SetParameters, AccessCommandTypes.All);
+        Assert.Contains(AccessCommandTypes.QueryParameters, AccessCommandTypes.All);
 
         var single = _jobs.CreateJob(deviceId, "remote_open", null, "op", "備註");
         Assert.Equal("pending-hardware", single.Job.Status);
