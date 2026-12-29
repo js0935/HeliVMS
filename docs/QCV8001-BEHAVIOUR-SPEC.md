@@ -11129,3 +11129,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AccessParameterCategories.Normalize` 的類別清單驗證改為不丟例外（回傳原值）→ Storage「參數草稿可依類別儲存版本遞增並拒絕無效類別與內容」紅。
 2. `AccessDownloadJobRepository.SetItemResult` 的失敗狀態判斷改為不檢查（允許 failed 無原因）→ Storage「命令下發工作建立待硬體項目並可逐筆回報結果」紅。
 3. Api `POST /api/access/devices/{id}/parameter-apply` 的稽核動作名稱改字（`access.parameter.apply` → `access.parameter.applyX`）→ Api「參數套用端點建立待硬體工作並可查詢清單與明細」紅。
+
+## 334. 門禁重設計 P5：桌面卡機右鍵選單與即時進出記錄（schema 維持 v91，2026-12-29）
+
+### 334.1 為什麼要做
+- 原 Pongee／Pegasus「刷卡機設定」視窗以右鍵選單操作控制器（新增／刪除／內容、重置離線、清除五項、接收進出記錄、參數設定／查詢、調整時間、上傳假日與三類時間區、開門）。§333 已建好命令下發引擎與端點，本階段把桌面門禁頁的卡機清單接上同一套引擎（逐筆 pending-hardware，不送硬體），並補即時進出記錄面板。
+
+### 334.2 變更
+- **Schema**：維持 v91（無新表／新欄）。
+- **Storage** `AccessCommandJobs.cs`：`AccessCommandTypes` 補 `SetParameters = "set_parameters"`、`QueryParameters = "query_parameters"`，`All` 由 18 種增為 20 種；Storage 測試同步更新命令數與新命令斷言。
+- **桌面** `src/HeliVMS.App/SettingsWindow.xaml`：
+  - `AccessDeviceList` 加 `PreviewMouseRightButtonDown` 與 `ContextMenu`（`AccessDeviceMenu`）：新增／刪除／內容、重置離線、時間設定、時間查詢、調整時間（校時）、讀取進出記錄、參數設定、參數查詢、樓層／人員門禁／群組／假日參數設定、上傳時間區／自動切換讀卡模式時間區／不管制時段時間區、遠端開門、清除（暫存筆數／人員門禁記錄／時間區／群組權限／假日）。
+  - 新增 `AccessDeviceMenuStatus` 狀態列與即時進出記錄面板（`AccessLoginRecordList`、欄位時間／卡號／方向／門號、`RefreshAccessLoginRecordsButton`、`AccessLoginRecordsStatus`）。
+- **桌面** `SettingsWindow.xaml.cs`：
+  - 建 `_accessJobs = new AccessDownloadJobRepository(store)`、`_accessDrafts = new AccessParameterDraftRepository(store)`。
+  - `OnAccessDeviceListPreviewMouseRightButtonDown` 右鍵選取列；`OnAccessDeviceMenuDetailsClicked` 顯示控制器名稱與位址；`OnAccessDeviceCommandMenuClicked` 依 MenuItem.Tag 呼叫 `CreateJob`（逐筆 pending-hardware）、`set_parameters` 先存 device 類別草稿、寫 `access.device.command` 稽核並更新狀態列；`ReloadAccessLoginRecords`／`OnRefreshAccessLoginRecordsClicked` 讀 `ListLoginRecords(null, 50)`。
+  - ApplyI18n 補 35 個鍵（`Settings.AccessDeviceMenu*`、`Settings.AccessLogin*`、`Settings.RefreshAccessLoginRecords`），三語（zh-TW／zh-CN／en）齊備。
+- 測試：`tests/HeliVMS.App.Tests/AccessDeviceMenuContractTests.cs`（+3）。
+
+### 334.3 測試與覆蓋率
+- App 1,317 → **1,320**（+3）；.NET 合計 7,673（乾淨 clone 7,668）；Storage 2,048、Api 614、vitest 87 檔 695（未變）。
+- 合併覆蓋率（11 專案）：**96.1% 行（63,387/65,957）／87.6% 分支（20,654/23,581）**（§333 為 96.1%／87.7%，63,314/65,851、20,681/23,581；Storage 33,388/34,218（97.6%）／7,316/8,434（86.7%）、WebApi 8,320/8,613（96.6%）／2,077/2,412（86.1%）、App 測試 +3 行）。
+
+### 334.4 突變驗證（3 處，皆紅→還原→綠）
+1. `SettingsWindow.xaml` 的 `AccessMenuRemoteOpen` Tag 由 `remote_open` 改成 `remote_open_x` → App「卡機清單右鍵選單的控制項與命令標籤齊備」紅。
+2. `SettingsWindow.xaml.cs` 的 `_accessJobs.CreateJob(` 改名為 `_accessJobs.CreateJobX(` → App「右鍵選單接上命令下發與參數草稿並寫稽核」紅。
+3. `I18n.cs` 刪掉英文 `Settings.AccessDeviceMenuRemoteOpen` → App「三語都補齊卡機右鍵選單與即時記錄的鍵」紅。

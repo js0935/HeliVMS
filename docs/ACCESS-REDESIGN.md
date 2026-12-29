@@ -77,7 +77,7 @@
 - **P2（§331）**：人員／卡片／部門＋權限群組 TG 矩陣（含上傳）（已完成：schema v89 權限群組三表、`/api/access/permission-groups*`、Web 人員卡片權限／權限群組頁；上傳目前回 pending-hardware）
 - **P3（§332）**：時間區四類型＋假日月曆＋上傳（已完成：schema v90 時間區 `zone_type`、假日 `kind`、`access_device_modes` 表；`/api/access/time-zones*`、`/api/access/holidays/calendar`、`/api/access/holidays/{id}/kind`、`/api/access/devices/{id}/modes*`；Web 時間區與假日月曆／進出讀卡樓層管制頁；上傳皆回 pending-hardware）
 - **P4（§333）**：卡機參數草稿＋下發引擎（逐筆結果）＋參數查詢（已完成：schema v91 新表 `access_parameter_drafts`／`access_download_jobs`／`access_download_job_items`／`access_login_records`；`AccessParameterDraftRepository`／`AccessDownloadJobRepository`；端點 `/api/access/devices/{id}/parameter-draft`（GET／PUT）、`POST /api/access/devices/{id}/parameter-apply`、`GET /api/access/devices/{id}/parameter-query`、`GET /api/access/download-jobs`／`{id}`、`POST /api/access/download-jobs/{id}/items/{itemId}/result`、`GET /api/access/login-records`；命令 18 種含時間設定／查詢、校時 sync_time、遠端開門 remote_open、讀取進出記錄 fetch_records、重置離線模式 reset_offline、樓層／人員門禁／群組／假日參數設定與清除命令；建立工作一律 pending-hardware，不送硬體）
-- **P5（§334）**：桌面新門禁視窗（同分頁）＋即時記錄面板
+- **P5（§334）**：桌面新門禁視窗（同分頁）＋即時記錄面板（已完成：`SettingsWindow` 卡機清單右鍵選單（新增／刪除／內容、重置離線、時間設定／查詢、校時、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日、三類時間區上傳、遠端開門、清除五項）接上 §333 命令下發引擎 `AccessDownloadJobRepository`（逐筆 pending-hardware，不送硬體），參數設定另存 `AccessParameterDraftRepository` 草稿並寫 `access.device.command` 稽核；新增即時進出記錄面板讀 `ListLoginRecords`；`AccessCommandTypes` 補 `set_parameters`／`query_parameters` 共 20 種；schema 維持 v91）
 - **P6（§335）**：另存門禁／考勤記錄＋自訂文字檔格式＋自動接收排程＋登入記錄
 
 ## 8. 測試策略
