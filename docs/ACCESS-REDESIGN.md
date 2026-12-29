@@ -87,3 +87,31 @@
 - 下發引擎：假 `IPongeeTransport` 逐筆回應（成功／無資料／逾時／未知）＋部分失敗
 - 新桌面視窗：原始碼契約＋i18n 棘輪；正式 WPF 仍需人工／實機
 - 每階段跑受影響專案＋11 專案合併覆蓋率＋突變驗證
+
+## 9. 原軟體「刷卡機設定」右鍵選單對照（2026-12-29 使用者截圖補充）
+
+截圖為原 Pongee／Pegasus「刷卡機設定」視窗對控制器 `門001` 的右鍵選單，功能清單與 HeliVMS 對應階段如下（實際封包一律待實機確認，端點先回 pending-hardware）：
+
+| 原選單項目 | 意義 | HeliVMS 對應 | 階段 |
+|---|---|---|---|
+| 新增／刪除 | 新增或移除控制器 | `/api/access/devices`（既有 CRUD） | 既有 |
+| 新增讀卡機 | 新增讀頭（讀卡機） | 讀卡機設定（既有） | 既有 |
+| 內容 | 控制器內容（名稱／位址／序號等） | `/api/access/devices` 明細 | 既有 |
+| 重置(離線模式) | 控制器離線模式重置命令 | 命令下發引擎（command=`reset_offline`） | P4 |
+| 清除 → 清除暫存筆數 | 清空控制器暫存進出筆數 | 命令 `clear_buffer_count` | P4 |
+| 清除 → 清除人員門禁記錄 | 清除控制器內人員門禁資料 | 命令 `clear_person_records` | P4 |
+| 清除 → 清除時間區設定 | 清除控制器內時間區 | 命令 `clear_timezones` | P4 |
+| 清除 → 清除群組權限設定 | 清除控制器內 TG 群組權限 | 命令 `clear_permission_groups` | P4 |
+| 清除 → 清除假日設定 | 清除控制器內假日 | 命令 `clear_holidays` | P4 |
+| 接收進出記錄 | 從控制器讀回進出記錄 | 命令 `fetch_records`（結果寫 `access_login_records`） | P4／P6 |
+| 參數設定 | 下發控制器參數 | `POST /api/access/devices/{id}/parameter-apply`（草稿 → 逐筆 job） | P4 |
+| 參數查詢 | 讀回控制器參數 | `GET /api/access/devices/{id}/parameter-query` | P4 |
+| 調整時間 | 對時命令 | 命令 `sync_time` | P4 |
+| 上傳假日設定 | 下發假日表 | `POST /api/access/holidays/upload`（P3 已建，回 pending-hardware） | P3 |
+| 上傳時間區資料 | 下發門禁用時間區 | `POST /api/access/time-zones/{id}/upload`（P3 已建，回 pending-hardware） | P3 |
+| 上傳自動切換讀卡模式時間區資料 | 下發 auto_switch 類型時間區 | 同上端點（zone_type=auto_switch）；P4 下發引擎依類型分命令 | P3／P4 |
+| 上傳門禁不管制時段時間區資料 | 下發 free 類型時間區 | 同上端點（zone_type=free）；P4 下發引擎依類型分命令 | P3／P4 |
+| 開門 | 遠端開門命令 | 命令 `remote_open`（稽核 `access.door.remote_open`） | P4 |
+
+- 備註：原軟體把「上傳時間區／上傳自動切換讀卡模式時間區／上傳門禁不管制時段時間區」分成三個命令，P4 命令下發引擎需以時間區類型（`access`／`auto_switch`／`free`）選對應命令代碼；P3 目前以單一 `upload` 佔位，之後在 P4 補命令代碼即可，端點路徑不需變動。
+- 清除類五個命令與「重置(離線模式)」「接收進出記錄」「調整時間」「開門」皆屬 P4 命令下發引擎的 command 種類，須逐筆記錄結果與失敗原因（`access_download_jobs`／`access_download_job_items`）。
