@@ -11061,3 +11061,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AccessPermissionGroupRepository.AddGroup` 的 `count >= MaxGroups` 改成 `>= 100` → 群組最多十個測試紅。
 2. `AccessPermissionGroupRules.MaxDoorNo` 4 → 5 → 矩陣門編號驗證測試紅。
 3. Web `toggleAccessPermissionGroupCell` 改名 → Web 契約測試紅。
+
+## 332. 門禁重設計 P3：時間區四類型、假日月曆與控制器模式（schema v90，2026-12-29）
+
+### 332.1 為什麼要做
+- Pongee／Pegasus 的時間區分四種類型（門禁／自動切換讀卡模式／卡鐘報時／不管制時段），假日分一般與彈性；控制器另有進出模式、讀卡模式（僅讀卡／讀卡加個人密碼）、密碼管制、樓層管制與卡號比對模式（卡機／電腦）。HeliVMS 原本時間區無類型、假日無類型、控制器沒有模式設定。本階段補資料層、端點與 Web 編輯頁（下發命令待實機封包確認，回 pending-hardware）。
+
+### 332.2 變更
+- **Schema v89 → v90**（`SqliteStore.cs`）：
+  - `access_timezones` 加 `zone_type TEXT NOT NULL DEFAULT 'access'`（CREATE TABLE 與 `EnsureAdditiveColumns` 的 `EnsureColumn` 皆補）
+  - `access_holidays` 加 `kind TEXT NOT NULL DEFAULT 'holiday'`（同上）
+  - 新表 `access_device_modes(device_id INTEGER PRIMARY KEY, direction_mode, card_mode, password_control, floor_control, compare_mode, updated_at_utc)`
+  - 版本斷言測試更新：`SqliteSchemaMigrationTests.CurrentVersion`、`AuditLogRepositoryTests`／`RuleRepositoryTests`／`SmartwallLayoutTests` 的 `SchemaVersion_IsV90`、`AlarmEventChannelNullableTests`（88 → 90）。
+- **備份表清單** `AccessConfigBackup.cs`：`Tables` 追加 `access_permission_groups`、`access_permission_group_members`、`access_permission_group_matrix`、`access_device_modes`。
+- **Storage**
+  - `AccessTimeRepository.cs`：`AccessTimeZoneTypes`（access／auto_switch／chime／free、`IsValid`／`Normalize`）、`AccessTimezoneInfo(Id, Name, ZoneType, Windows)`、`AccessHolidayKinds`（holiday／flexible）、`AccessHolidayInfo(Id, Day, Kind)`；`ListTimezoneInfos()`、`GetZoneType(id)`、`SetZoneType(id, type)`（無此區回 false、無效類型丟 ArgumentException）、`ListHolidayInfos()`、`SetHolidayKind(id, kind)`、`AddHoliday(day, kind)`。
+  - 新檔 `AccessDeviceModes.cs`：`AccessDeviceModes` record、`AccessDeviceModesRules`（進出模式 card_in_reader_exit／reader_in_card_exit／both_in、讀卡模式 card_only／card_and_password、比對模式 device／computer、各 `Normalize*`）、`AccessDeviceModesRepository`（`Get(deviceId)` 未設定回預設且不寫庫、`Set(...)` 驗證裝置存在與欄位）。
+- **WebApi** `ApiEndpoints.cs`／`WebApiHost.cs`（DI 註冊 `AccessDeviceModesRepository`）：
+  - `GET /api/access/time-zones`（含類型與時段）、`PUT /api/access/time-zones/{id}/type`（無效 400／不存在 404）、`POST /api/access/time-zones/{id}/upload`（pending-hardware）
+  - `GET /api/access/holidays/calendar?year=&month=`（該月天數與該月假日含類型；年 2000–2100、月 1–12 否則 400）、`PUT /api/access/holidays/{id}/kind`、`POST /api/access/holidays/upload`（pending-hardware）；`POST /api/access/holidays` 支援 `kind`（無效 400、重複日 409）、`GET /api/access/holidays` 回傳加 `kind`
+  - `GET/PUT /api/access/devices/{id}/modes`（不存在 404、無效值 400）、`POST /api/access/devices/{id}/modes/upload`（pending-hardware）
+  - 稽核：`access.timezone.type`／`access.timezone.upload`／`access.holiday.kind`／`access.holiday.upload`／`access.device.modes`／`access.device.modes.upload`。
+- **Web** `index.html`／`app.js`／`i18n.js`：新增「時間區與假日月曆」（時間區清單＋四類型下拉、時1–時8 × 星期時段編輯、月曆點選新增／移除假日與類型、上傳按鈕）與「進出／讀卡／樓層管制」（控制器下拉、進出模式／讀卡模式／比對模式、密碼管制與樓層管制勾選、儲存與上傳）；新增 zh-TW／en 鍵；沿用 3 類導覽與 `#access/<page>`。
+- 測試：`tests/HeliVMS.Storage.Tests/AccessTimeCalendarTests.cs`（+4）、`tests/HeliVMS.Api.Tests/AccessTimeCalendarApiTests.cs`（+7）、`src/HeliVMS.Web/app.accesstimecalendar.test.js`（+3）。
+
+### 332.3 測試與覆蓋率
+- Storage 2,039 → **2,043**（+4）、Api 602 → **609**（+7）、vitest 86 檔 692 → **87 檔 695**（+3）；.NET 合計 7,660（乾淨 clone 7,655）。
+- 合併覆蓋率（11 專案）：**96.1% 行（62,559/65,092）／87.7% 分支（20,497/23,368）**（§328 為 96.1%／87.8%，61,481/63,992、20,318/23,154；分母增加來自 §331／§332 新表、端點與頁面程式）。
+
+### 332.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessDeviceModesRules.NormalizeCardMode` 對無效讀卡模式改為直接回傳（不丟例外）→ Storage「控制器模式未設定回預設且可儲存驗證」紅。
+2. `AccessTimeZoneTypes.AutoSwitch` 由 `auto_switch` 改成 `autoSwitch` → Api「時間區端點回傳類型與時段並可切換類型與拒絕無效值」紅。
+3. Web `toggleAccessHoliday` 改名為 `toggleHolidayCell` → `app.accesstimecalendar.test.js` 紅。
