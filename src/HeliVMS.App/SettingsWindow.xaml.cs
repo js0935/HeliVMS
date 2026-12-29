@@ -6459,6 +6459,22 @@ public partial class SettingsWindow : Window
             : Localizer.T("Settings.AccessParserRaw");
     }
 
+    /// <summary>卡號↔卡機權限的顯示文字：allow／deny 依語系顯示，未知值原樣顯示。</summary>
+    private static string AccessCardDoorModeText(string mode)
+    {
+        if (string.Equals(mode, "allow", StringComparison.OrdinalIgnoreCase))
+        {
+            return Localizer.T("Settings.AccessCardDoorModeAllow");
+        }
+
+        if (string.Equals(mode, "deny", StringComparison.OrdinalIgnoreCase))
+        {
+            return Localizer.T("Settings.AccessCardDoorModeDeny");
+        }
+
+        return mode;
+    }
+
     private void ReloadAccessCardDoors()
     {
         if (AccessCardList.SelectedItem is not AccessCardRow card)
@@ -6478,7 +6494,9 @@ public partial class SettingsWindow : Window
 
         var byId = doors.ToDictionary(d => d.Id, d => d.Label);
         AccessCardDoorList.ItemsSource = _accessPermissions.ListByCard(card.Id)
-            .Select(p => new AccessCardDoorRow(byId.TryGetValue(p.DoorId, out var label) ? label : $"#{p.DoorId}", p.Mode))
+            .Select(p => new AccessCardDoorRow(
+                byId.TryGetValue(p.DoorId, out var label) ? label : $"#{p.DoorId}",
+                AccessCardDoorModeText(p.Mode)))
             .ToList();
     }
 

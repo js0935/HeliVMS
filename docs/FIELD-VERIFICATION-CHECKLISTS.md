@@ -306,7 +306,7 @@ GetImagingSettings／SetImagingSettings 回應（有 ONVIF Device Manager 或瀏
 
 ## 16. D-13 門禁（Pongee）（2026-12-26 新增）
 
-**前置**：一台 Pongee 門禁控制器（PC-T100 走 TCP 4001／4002；位址 `F4=88aa` 00–99；鮑率 `F4=990x` 與 PC-T100 一致）＋至少一張可刷的卡。
+**前置**：一台 Pongee 門禁控制器（經 PC-T100 的 RS-485 轉 TCP/IP 介面走 TCP 4001／4002——PC-T100 本身不是控制器，只是匯流排轉接器；控制器／讀卡機位址 `F4=88aa` 00–99；鮑率 `F4=990x` 與 PC-T100 一致）＋至少一張可刷的卡。
 沒有硬體時第 1–4 步仍可在設定中心走完（測試開門會回 `Timeout`／`Offline`），第 7–8 步的封包才是本單的真正收案條件。
 
 | 步 | 動作 | 成功信號 |
@@ -332,7 +332,7 @@ Wireshark／序列埠監控的完整 hex、PC-T100 的網頁設定（Socket Port
 
 ## 18. D-14 門禁第二波實機驗收（序列埠／開門秒數／B10 命令封包／B 組下發，2026-12-28 新增）
 
-**前置**：一台 Pongee 控制器（PC-T100 走 TCP 4001／4002，或 COM 序列埠；位址 `F4=88aa` 00–99、鮑率 `F4=990x` 與 PC-T100／COM 埠一致）＋至少一張可刷的卡＋一張未登錄卡。
+**前置**：一台 Pongee 控制器（經 PC-T100 的 RS-485 轉 TCP/IP 介面走 TCP 4001／4002，或直接 COM 序列埠；位址 `F4=88aa` 00–99、鮑率 `F4=990x` 與 PC-T100／COM 埠一致）＋至少一張可刷的卡＋一張未登錄卡。
 **通則**：本單只做實機觀察與記錄，不改程式；每一步都要在「封包記錄表」留一列。抓包方式：TCP 用 Wireshark 過濾 `tcp.port == 4001 || tcp.port == 4002`；序列埠用序列埠監控（含 hex 模式）或邏輯分析儀。
 **封包記錄表欄位**（每次一列）：`時間`、`傳輸（tcp/serial）`、`控制字元（hex）`、`命令 token`、`完整 hex（送出）`、`完整 hex（回應）`、`狀態字元（T<cc> 的 cc）`、`位址`、`觸發動作`、`結果（成功／失敗／逾時）`、`備註`。
 
@@ -349,7 +349,7 @@ Wireshark／序列埠監控的完整 hex、PC-T100 的網頁設定（Socket Port
 
 | 步 | 前置 | 動作 | 預期 | 要記錄的欄位 | 對應章節 |
 |---|---|---|---|---|---|
-| 1 | 控制器接 RS-232（或 PC-T100 轉接）到 PC 的 COM 埠 | 設定中心「門禁」→「控制器」：連線方式選「序列埠（COM）」、填埠名（例 `COM3`）、鮑率 `4800`、介面 `RS-232`、站號 `07` → 儲存控制器 | 控制器清單顯示 `COM3 · rs232 · 4800`；`access_devices` 的 `transport='serial'`、`serial_port='COM3'`、`baud_rate=4800`、`interface_mode='rs232'`、`station_address=7` | 實際 COM 埠名、裝置管理員顯示的埠號、設定值 | §239 |
+| 1 | 控制器／RS-485 匯流排接 PC 的 COM 埠（或經 PC-T100 走 TCP） | 設定中心「門禁」→「控制器」：連線方式選「序列埠（COM）」、填埠名（例 `COM3`）、鮑率 `4800`、介面 `RS-232`、站號 `07` → 儲存控制器 | 控制器清單顯示 `COM3 · rs232 · 4800`；`access_devices` 的 `transport='serial'`、`serial_port='COM3'`、`baud_rate=4800`、`interface_mode='rs232'`、`station_address=7` | 實際 COM 埠名、裝置管理員顯示的埠號、設定值 | §239 |
 | 2 | 同上 | 設定中心「測試」子頁選該門 →「送出開門命令」 | `Opened: 已送出開門命令。`；監控看到 `<06>DOaa`（無 CRLF）與回應 `T<06>00<CR><LF>`；門鎖動作 | 送出 hex、回應 hex、狀態字元、開門是否動作 | §85／§239 |
 | 3 | 同上 | 送命令面板 `clock`（位址留空） | 送出 `<07>WS007G<CR><LF>`（位址 07 來自站號）；回應 `Sent` | 完整 hex、站號、回應 | §259／§260 |
 | 4 | 控制器支援 RS-422（PCP832-X 多卡機） | 設定中心控制器介面改 `RS-422`、填通道號 00–15 → 儲存 → 送 `clock` | 監控先看到 `<06>A0n<CR>`（n＝通道號，僅 CR 無 LF），再看到 `WS` 封包；回應符合預期或如實記為失敗 | 通道號、`<06>A0n<CR>` hex、後續封包與回應 | §239／§251 |
@@ -410,7 +410,7 @@ Wireshark／序列埠監控的完整 hex、PC-T100 的網頁設定（Socket Port
 
 - 每一步的「封包記錄表」一列（送出／回應完整 hex，不可只寫「有回應」）。
 - 設定中心／Web 的狀態文字或 API 回應 JSON（`outcome`、`message`、`rawResponse`）。
-- 控制器設定：`F4=88aa`（位址）、`F4=990x`（鮑率）、介面（RS-232／422／485）、PC-T100 的 Socket Port。
+- 控制器設定：`F4=88aa`（位址）、`F4=990x`（鮑率）、介面（RS-232／422／485）、PC-T100（RS-485 轉 TCP/IP 介面）的 Socket Port。
 - 相關 DB 列：`access_devices`、`access_doors`、`access_door_params`、`door_events` 最近 5 列、`audit_log` 的 `access.controller.command`／`access.door.*`。
 - 若是序列埠：裝置管理員的 COM 埠號、線材接法（RS-232／422／485 接腳）、是否有其他程式佔用埠。
 - 對應的 SDK 章節（`ACCESS_CONTROL.md` §3.1／§8／§11.1／§13／§17）與 Acs.exe 版本。

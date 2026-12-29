@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 namespace HeliVMS.Storage;
 
 /// <summary>
-/// 門禁控制器（§83）：一台控制器＝一條連線（PC-T100 走 TCP 4001／4002）＋一組門位址（00–99）。
+/// 門禁連線（§83）：一條連線（PC-T100 是 RS-485 轉 TCP/IP 介面，走 TCP 4001／4002；或 COM 序列埠）＋一組匯流排上的門／讀卡機位址（00–99）。
 /// 與 <c>io_devices</c> 分開：接點模型是 DI/DO bit，Pongee 是一問一答的記錄流，混在一起會讓
 /// IO 路由與設定視窗都要認得第三種硬體。
 /// </summary>
@@ -53,7 +53,7 @@ public sealed record AccessDoor(
 /// <summary>門禁控制器倉儲（§83，SqliteStore v58；§239 追加序列埠參數）。</summary>
 public sealed class AccessDeviceRepository
 {
-    /// <summary>傳輸方式：TCP（PC-T100，預設）。</summary>
+    /// <summary>傳輸方式：TCP（經 PC-T100 轉接，預設）或序列埠（COM）。</summary>
     public const string TransportTcp = "tcp";
 
     /// <summary>傳輸方式：序列埠（COM）。</summary>

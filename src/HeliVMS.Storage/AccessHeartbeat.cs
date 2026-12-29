@@ -3,7 +3,7 @@ namespace HeliVMS.Storage;
 /// <summary>門禁心跳的對象種類（§154）：控制器（<c>access_devices</c>）或刷卡機（<c>access_doors</c>）。</summary>
 public enum AccessHeartbeatKind
 {
-    /// <summary>控制器（一台 PC-T100／TCP 連線）。</summary>
+    /// <summary>控制器（經 PC-T100／TCP 或 COM 連線的 RS-485 匯流排；PC-T100 本身只是轉接介面）。</summary>
     Device,
 
     /// <summary>刷卡機（一道門＝控制器上的一個卡機位址 00–99）。</summary>

@@ -3,7 +3,7 @@ using System.Net.Sockets;
 namespace HeliVMS.Devices.Pongee;
 
 /// <summary>
-/// Pongee 控制器的 TCP 傳輸（PC-T100 轉接器，固定埠 4001／4002）。
+/// Pongee 門禁 RS-485 匯流排的 TCP 傳輸：經 PC-T100（RS-485 轉 TCP/IP 介面，固定埠 4001／4002）連到匯流排上的控制器／讀卡機。
 /// <para>
 /// 協定不能交錯問答，所以用 <see cref="SemaphoreSlim"/> 序列化；
 /// 逾時或任何例外都直接斷線（連線狀態未知時留著用只會讓下一筆問答對到上一筆的回應），

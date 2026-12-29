@@ -10986,3 +10986,23 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 2. `TamperEventEngine` 不同類遮蔽分支的 `FinalizeLocked(now);` 移除 → 換類先結算測試紅。
 3. `IoRuleHost.Reload` 改成空方法 → Reload／Reset 測試紅。
 4. `RetentionService.TryDeleteSegmentFile` 的空路徑回傳改成 `false` → 空路徑視為已刪除測試紅。
+
+
+## 329. 卡號權限狀態中文顯示與 PC-T100 用語修正（2026-12-29）
+
+### 329.1 為什麼要做
+- 桌面設定中心「門禁 → 卡片與權限 → 卡號↔卡機權限」清單直接把資料庫 `mode` 欄位（`allow`／`deny`）顯示在「權限」欄，操作員看到英文 Allow。
+- 文件／註解把 PC-T100 寫成控制器；實際上 PC-T100 是 RS-485 轉 TCP/IP 介面，真正的 Pongee 控制器／讀卡機在 RS-485 匯流排上以位址 00–99 定址。
+
+### 329.2 變更
+- `src/HeliVMS.Storage/I18n.cs`：新增 `Settings.AccessCardDoorModeAllow`（允許／允许／Allowed）、`Settings.AccessCardDoorModeDeny`（拒絕／拒绝／Denied）。
+- `src/HeliVMS.App/SettingsWindow.xaml.cs`：新增 `AccessCardDoorModeText(string mode)`，`ReloadAccessCardDoors` 改以它顯示權限（allow／deny 不分大小寫對應語系文字，未知值原樣顯示）。
+- PC-T100 用語修正：`I18n.Settings.AccessDesc`（三語）、Web `i18n.js` `access.transportTcp`、`index.html` 兩個選項、`PongeeTcpTransport.cs`／`AccessDeviceRepository.cs`／`AccessHeartbeat.cs` 註解、`docs/FIELD-VERIFICATION-CHECKLISTS.md`、`docs/PONGEE-DECODE-PLAYBOOK.md`。
+- 新增 `tests/HeliVMS.App.Tests/AccessCardDoorModeLabelContractTests.cs`（+3）：清單使用 `AccessCardDoorModeText` 不直接用原始 mode；轉換會把 allow／deny 對到語系鍵且未知值原樣；兩個語系鍵三語齊備且繁中為「允許／拒絕」。
+
+### 329.3 測試與覆蓋率
+- App 1,314 → **1,317**（+3）；受影響測試：App 契約 160 條（含 WpfI18nContractTests）、Storage I18n 9 條、Web vitest 84 檔 686 條全過。
+- 本次僅 UI 顯示字串與註解修正，未重測 11 專案合併覆蓋率。
+
+### 329.4 突變驗證（1 處，紅→還原→綠）
+1. `ReloadAccessCardDoors` 的 `AccessCardDoorModeText(p.Mode)` 改回 `p.Mode` → 權限文字契約測試紅。
