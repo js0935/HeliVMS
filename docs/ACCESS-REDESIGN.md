@@ -230,6 +230,7 @@
 - 時間區區段編輯與假日類型已於 §385 補上；多段同時編輯於 §386 補上（`mask,HH:mm,HH:mm;…` 字串）。
 - 卡片批次匯入只做 CSV 新增（已存在的卡號會略過，§386），Web 的批次 extend 已由單張展延＋批次啟用／停用／刪除涵蓋。
 - 報表欄位清單已於 §385 記在 `app_settings`（`access.reportCols`），下次開報表頁自動帶入。
+- Web 門禁頁視覺樣式於 §396 重做（`styles.css` 的 `#panel-access` 區塊），底色／面板／主色與桌面 BRAND 色票一致。
 - 導覽群組摺疊狀態跨端一致（§392）：Web 用 `localStorage` 的 `helivms.accessNavCollapsed`（JSON 陣列）、桌面用 `app_settings` 的 `access.navCollapsed`（逗號分隔），兩邊存同一組群組代號 `overview-people`／`readers-rules`／`events-maintenance`（Web `data-nav-group`＝桌面 `AccessPageCatalog.NavGroupId`），各端各自保存、未互相同步；鍵盤提示在 Web 由 `aria-expanded`／`aria-keyshortcuts` 表達，桌面由 `NavHintText` 文字＋tooltip（`Access.NavKeyboardHint`）與群組標題 tooltip（`Access.NavGroupToggleHint`）表達。
 - 所有需實機封包的下發／查詢（G1–G13）維持 pending-hardware。
 
@@ -247,6 +248,7 @@
 | CSV 匯出 | 每頁匯出鈕＋Ctrl+Shift+E 快速鍵（`data-csv-export`） | 匯出鈕＋首行註解與欄位選項，檔名含天數與筆數 | §355／§375／§384 |
 | 深連結 | `#access/<page>`（含查詢參數、`pushState`／`popstate`／`hashchange`） | 無深連結，直接開窗停在 `_currentPage`（記在 §12.1） | §305／§362 |
 | i18n | 三語 `i18n.js`，門禁鍵 0 缺 | 三語 `I18n.cs`，門禁鍵三語齊備（契約測試守門） | §386／§388 |
+| 視覺主題 | `#panel-access` 深色色票（底 `#0B1B2E`／面板 `#12233C`／主色 `#2660AA`）＋卡片、表格 hover、焦點框 | `AccessTheme.xaml` 深色色票與 `NavGroupTitle`／`NavButton` 樣式 | §378／§396 |
 
 ### 12.3 建置輸出驗證（§395）
 

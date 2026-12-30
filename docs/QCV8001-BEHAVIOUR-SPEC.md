@@ -12733,3 +12733,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 395.5 已知未做（後續節次）
 - Web 門禁頁的視覺樣式（`src/HeliVMS.Web/styles.css` 的 `access-*` 區塊）自 §306 起未重做，仍是舊外觀（§396 待做）。
 - 沒有 `--snapshot-access` 這類直接由 App 自己渲染門禁視窗 PNG 的旗標（目前用 harness 驗證）。
+
+## 396. Web 門禁視覺重設計：對齊桌面 Brand 深色主題（schema 維持 v92，2026-12-31）
+
+### 396.1 為什麼要做（為什麼挑這件）
+- `src/HeliVMS.Web/styles.css` 的 `access-*` 樣式自 §306（12/29）起沒再改過，只有 7 個 class（`access-layout`／`access-nav`／`access-nav-group`／`access-nav-title`／`access-nav-btn`／`access-block`／`access-deeplink`），沿用外層淺色變數；桌面的 `AccessTheme.xaml` 在 §378 已改深色主題，兩邊視覺不一致，也是「Web 門禁看起來沒變」的原因。
+
+### 396.2 變更
+- **`src/HeliVMS.Web/styles.css`**：在檔尾追加「§396 門禁視覺重設計」區塊，全部掛在 `#panel-access` 下（不影響其他面板）：
+  - 色票（與 `App.xaml` 的 `Brand.*` 同值）：`--access-bg #0B1B2E`、`--access-panel #12233C`、`--access-panel-alt #0E1A28`、`--access-input #0C1B2B`、`--access-border #1E3350`、`--access-text #EBF3FF`、`--access-dim #8296B4`、`--access-accent #2660AA`、`--access-accent-hover #2F73C4`、`--access-success #2F6E5A`、`--access-danger #8A3C2E`、`--access-selection #1C3554`。
+  - 導覽：`.access-nav-btn` hover／`.active`／`[aria-pressed="true"]`／`[hidden]`；摺疊標題 `[aria-expanded="false"]::after` ▸、`[aria-expanded="true"]::after` ▾。
+  - 無障礙：`:focus-visible` `outline: 2px solid #4D9FFF; outline-offset: 2px;`（按鈕、標題、輸入、下拉、文字區）。
+  - 版面：`.access-block` 卡片、`.access-deeplink`、表格 `thead th`／`tbody td`／`tbody tr:hover`、輸入框與 placeholder、`button:not(.access-nav-btn)`、`.btn-quiet`、`.danger`／`.btn-danger`。
+- **測試**：新增 `src/HeliVMS.Web/app.accesstheme.test.js`（+4）：色票齊備、與桌面 `App.xaml` Brand 色票一致、導覽與焦點樣式存在、卡片／表格／輸入樣式存在。
+
+### 396.3 測試與覆蓋率
+- vitest **106 檔 752 → 107 檔 756**（全過）；.NET 7,755（App 1,376；乾淨 clone 7,750）不變。
+- §396 只改 CSS／新增 Web 測試，未重測 .NET 覆蓋率，沿用 §394：**96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）**。
+
+### 396.4 突變驗證（3 處，皆紅→還原→綠）
+1. `styles.css` 的 `--access-bg: #0B1B2E;` 改 `#000000;` → Web「declares the access palette on #panel-access」與「uses the same brand hex values…」紅。
+2. `styles.css` 的 `outline: 2px solid #4D9FFF;` 改 `#000000;` → Web「styles nav buttons, collapsed titles and focus rings」紅。
+3. `styles.css` 的 `#panel-access tbody tr:hover {` 改 `tr:active` → Web「styles cards, tables, hover rows and inputs inside the access panel」紅。
+
+### 396.5 已知未做（後續節次）
+- 只改 CSS，未動 `index.html` 的版面結構（26 頁的 DOM 仍是原本的 `.access-block` 排列）。
+- 未在瀏覽器實際截圖比對（無頭環境），視覺驗收仍需人工開一次 Web 介面確認。
