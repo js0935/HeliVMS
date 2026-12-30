@@ -15,9 +15,11 @@ namespace HeliVMS.App;
 public partial class SystemHealthWindow : Window
 {
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly SystemHealthDiagnosticsService? _diagnostics;
 
-    public SystemHealthWindow()
+    public SystemHealthWindow(SqliteStore? store = null)
     {
+        _diagnostics = store is null ? null : new SystemHealthDiagnosticsService(store);
         InitializeComponent();
         ApplyI18n();
         Refresh();
@@ -89,6 +91,7 @@ public partial class SystemHealthWindow : Window
                 })
                 .ToList();
 
+            RefreshDiagnostics();
             RenderTrend(SystemMetricsService.CaptureHistory());
             HealthStatusText.Text = string.Format(
                 CultureInfo.InvariantCulture,
@@ -99,6 +102,58 @@ public partial class SystemHealthWindow : Window
         {
             HealthStatusText.Text = string.Format(
                 CultureInfo.InvariantCulture, Localizer.T("Health.Failed"), ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 健康診斷（§348）：與 Web /api/health 一致，顯示 DB 大小、磁碟剩餘、錄影保留與最近錯誤事件。
+    /// 未注入 SqliteStore 時（例如測試直接 new）顯示未提供連線的提示，不影響既有量測。
+    /// </summary>
+    private void RefreshDiagnostics()
+    {
+        if (_diagnostics is null)
+        {
+            HealthDiagnosticsText.Text = Localizer.T("Health.DiagnosticsUnavailable");
+            return;
+        }
+
+        try
+        {
+            var r = _diagnostics.GetReport();
+            var summary = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Health.Diagnostics"),
+                (r.DatabaseBytes / (1024d * 1024d)).ToString("0.#", CultureInfo.InvariantCulture),
+                (r.Disk.FreeBytes / (1024d * 1024d * 1024d)).ToString("0.##", CultureInfo.InvariantCulture),
+                r.Disk.FreePercent.ToString("0.#", CultureInfo.InvariantCulture),
+                (r.Recording.RecordingsBytes / (1024d * 1024d * 1024d)).ToString("0.##", CultureInfo.InvariantCulture),
+                r.Recording.RecordingsFiles.ToString(CultureInfo.InvariantCulture),
+                r.Recording.FinalSegments.ToString(CultureInfo.InvariantCulture),
+                r.RecentErrors.Count.ToString(CultureInfo.InvariantCulture));
+
+            if (r.RecentErrors.Count == 0)
+            {
+                HealthDiagnosticsText.Text = summary + "\n" + Localizer.T("Health.DiagnosticsNone");
+                return;
+            }
+
+            var lines = r.RecentErrors
+                .Take(3)
+                .Select(e => string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Health.DiagnosticsError"),
+                    e.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                    e.EventType,
+                    string.IsNullOrWhiteSpace(e.Priority) ? "-" : e.Priority,
+                    e.Detail));
+            HealthDiagnosticsText.Text = summary + "\n" + string.Join("\n", lines);
+        }
+        catch (Exception ex)
+        {
+            HealthDiagnosticsText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Health.DiagnosticsFailed"),
+                ex.Message);
         }
     }
 

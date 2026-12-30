@@ -7023,7 +7023,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private void OnSearchClicked(object sender, RoutedEventArgs e) => OpenSearchWindow();
 
     /// <summary>開啟系統健康視窗（M147，§14.7 #2）。唯讀量測，不限 admin。</summary>
-    private void OpenSystemHealthWindow() => OpenChild(new SystemHealthWindow());
+    private void OpenSystemHealthWindow() => OpenChild(new SystemHealthWindow(_store));
 
     private void OnSystemHealthClicked(object sender, RoutedEventArgs e) => OpenSystemHealthWindow();
 

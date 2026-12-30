@@ -12048,7 +12048,7 @@ public partial class SettingsWindow : Window
 
     private void OnSystemHealthClicked(object sender, RoutedEventArgs e) => OpenSystemHealthWindow();
 
-    private void OpenSystemHealthWindow() => OpenTool(new SystemHealthWindow());
+    private void OpenSystemHealthWindow() => OpenTool(new SystemHealthWindow(_store));
 
     private void OnAlarmManagerClicked(object sender, RoutedEventArgs e)
         => OpenTool(new AlarmManagerWindow(_store, _manager?.Alerts));
