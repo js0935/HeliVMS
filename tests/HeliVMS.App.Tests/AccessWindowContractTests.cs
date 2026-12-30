@@ -690,7 +690,7 @@ public sealed class AccessWindowContractTests
                      "AccessPageCatalog.ReadEventsComment(_store)",
                      "AccessPageCatalog.EventsCommentLine(_store)",
                      "Localizer.T(\"Access.ExportHintComment\")",
-                     "builder.AppendLine(AccessPageCatalog.EventsCommentLine(_store));",
+                     "AccessPageCatalog.EventsCommentLine(_store)",
                  })
         {
             Assert.Contains(needle, code);
@@ -705,6 +705,34 @@ public sealed class AccessWindowContractTests
                      "public static string EventsCommentLine(SqliteStore store)",
                      "GetOrDefault(EventsCommentKey, \"1\") != \"0\"",
                      "# access-events days={0} limit={1} exported={2}",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
+    public void 其他頁面匯出也帶首行註解()
+    {
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "var withComment = _store is not null && AccessPageCatalog.ReadEventsComment(_store);",
+                     "AccessPageCatalog.ExportCommentLine(_currentPage, table.Rows.Count)",
+                     "AccessPageCatalog.EventsCommentLine(_store)",
+                     "_currentPage == \"events\"",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+        // 首行註解對所有頁面生效（不再限定 events 頁）。
+        Assert.DoesNotContain("_currentPage != \"events\" || AccessPageCatalog.ReadEventsComment", code);
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "public static string ExportCommentLine(string pageId, int rows)",
+                     "# helivms-access page={0} rows={1} exported={2}",
                  })
         {
             Assert.Contains(needle, catalog);

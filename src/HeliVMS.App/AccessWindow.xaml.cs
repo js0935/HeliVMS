@@ -2222,7 +2222,7 @@ public partial class AccessWindow : Window
         var table = view.Table;
 
         // §374 匯出前檢查（比照 Web 的列數提示）：先顯示將匯出幾列（§376 再標示是否含首行註解），再二次確認。
-        var withComment = _store is not null && (_currentPage != "events" || AccessPageCatalog.ReadEventsComment(_store));
+        var withComment = _store is not null && AccessPageCatalog.ReadEventsComment(_store);
         var hint = withComment
             ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ExportHintComment"), table.Rows.Count)
             : string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ExportHint"), table.Rows.Count);
@@ -2254,10 +2254,12 @@ public partial class AccessWindow : Window
         }
 
         var builder = new StringBuilder();
-        if (withComment && _currentPage == "events" && _store is not null)
+        if (withComment && _store is not null)
         {
-            // §376 首行註解：天數／筆數上限／匯出時間，與 Web 的 export.commentHeader 對應。
-            builder.AppendLine(AccessPageCatalog.EventsCommentLine(_store));
+            // §376／§377 首行註解：刷卡記錄帶天數與上限，其他頁面帶頁面識別碼與列數，都含匯出時間（UTC）。
+            builder.AppendLine(_currentPage == "events"
+                ? AccessPageCatalog.EventsCommentLine(_store)
+                : AccessPageCatalog.ExportCommentLine(_currentPage, table.Rows.Count));
         }
         builder.AppendLine(string.Join(',', table.Columns.Cast<DataColumn>().Select(c => Csv(c.ColumnName))));
         foreach (DataRow row in table.Rows)

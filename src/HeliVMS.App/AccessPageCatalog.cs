@@ -450,6 +450,15 @@ public static class AccessPageCatalog
             ReadEventsLimit(store),
             DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
 
+    /// <summary>一般頁面的匯出首行註解（§377）：頁面識別碼、列數與匯出時間（UTC），與刷卡記錄共用同一個開關。</summary>
+    public static string ExportCommentLine(string pageId, int rows)
+        => string.Format(
+            CultureInfo.InvariantCulture,
+            "# helivms-access page={0} rows={1} exported={2}",
+            pageId,
+            rows,
+            DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+
     /// <summary>刷卡記錄匯出檔名（§375）：把近 N 天與筆數上限一起寫進檔名。</summary>
     public static string EventsExportFileName(SqliteStore store)
         => $"access-events-{ReadEventsDays(store)}d-limit{ReadEventsLimit(store)}.csv";
