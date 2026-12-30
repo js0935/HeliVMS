@@ -125,6 +125,10 @@
                         <Button x:Name="CardExtendButton" AutomationProperties.AutomationId="CardExtendButton" Click="OnCardExtendClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     
                         <Button x:Name="CardCsvButton" AutomationProperties.AutomationId="CardCsvButton" Click="OnCardCsvImportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    
+                        <Button x:Name="CardBatchEnableButton" AutomationProperties.AutomationId="CardBatchEnableButton" Click="OnCardBatchEnableClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="CardBatchDisableButton" AutomationProperties.AutomationId="CardBatchDisableButton" Click="OnCardBatchDisableClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="CardBatchDeleteButton" AutomationProperties.AutomationId="CardBatchDeleteButton" Click="OnCardBatchDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
                 <Border x:Name="EmployeeEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
@@ -753,6 +757,13 @@
                         </StackPanel>
                         <Button x:Name="ToolDecodeButton" AutomationProperties.AutomationId="ToolDecodeButton" Click="OnToolDecodeClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <TextBlock x:Name="ToolResultText" AutomationProperties.AutomationId="ToolResultText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                    </WrapPanel>
+                </Border>
+
+                <Border x:Name="MonitorEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <Button x:Name="MonitorToggleButton" AutomationProperties.AutomationId="MonitorToggleButton" Click="OnMonitorToggleClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <TextBlock x:Name="MonitorStatusText" AutomationProperties.AutomationId="MonitorStatusText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
                     </WrapPanel>
                 </Border>
                             </StackPanel>

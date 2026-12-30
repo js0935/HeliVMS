@@ -863,7 +863,7 @@ public sealed class AccessWindowContractTests
         }
         // 所有表單都收進抽屜卡片樣式（不再用頁面上的 Access.FormCard）。
         Assert.DoesNotContain("Access.FormCard", xaml);
-        Assert.Equal(26, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
+        Assert.Equal(27, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
 
         var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
         foreach (var needle in new[]
@@ -1052,6 +1052,55 @@ public sealed class AccessWindowContractTests
                      "Localizer.T(\"Access.ToolEval\")",
                      "Localizer.T(\"Access.ToolDecode\")",
                      "Localizer.T(\"AccessColRaw\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
+    public void 卡片批次與即時監看齊備()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"CardBatchEnableButton\"",
+                     "Click=\"OnCardBatchEnableClicked\"",
+                     "x:Name=\"CardBatchDisableButton\"",
+                     "Click=\"OnCardBatchDisableClicked\"",
+                     "x:Name=\"CardBatchDeleteButton\"",
+                     "Click=\"OnCardBatchDeleteClicked\"",
+                     "x:Name=\"MonitorEditor\"",
+                     "Click=\"OnMonitorToggleClicked\"",
+                     "x:Name=\"MonitorStatusText\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "using System.Windows.Threading;",
+                     "private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };",
+                     "private List<long> VisibleCardIds()",
+                     "private void RunCardBatch(Action<AccessCardRepository, long, AccessCard> action)",
+                     "repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, card.ValidToUtc, true)",
+                     "repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, card.ValidToUtc, false)",
+                     "RunCardBatch(static (repo, id, _) => repo.Delete(id))",
+                     "Localizer.T(\"Access.ConfirmBatch\")",
+                     "Localizer.T(\"Access.BatchDone\")",
+                     "private void OnMonitorToggleClicked(object sender, RoutedEventArgs e)",
+                     "private void StopMonitor()",
+                     "private void OnMonitorTick(object? sender, EventArgs e)",
+                     "new DoorEventRepository(_store).ListAfterId(_monitorLastId, 100)",
+                     "table.Rows.InsertAt(row, 0);",
+                     "MonitorToggleButton.Content = Localizer.T(\"Access.MonitorStop\")",
+                     "MonitorStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T(\"Access.MonitorNew\"), events.Count)",
+                     "Closed += (_, _) => StopMonitor();",
+                     "if (id != \"monitor\")",
+                     "Localizer.T(\"Access.BatchEnable\")",
+                     "Localizer.T(\"Access.MonitorStart\")",
                  })
         {
             Assert.Contains(needle, code);

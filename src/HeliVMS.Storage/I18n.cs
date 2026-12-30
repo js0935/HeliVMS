@@ -4457,6 +4457,16 @@ public static class I18n
         ["Access.ToolDecoded"] = "解碼結果：{0}",
         ["Access.CardCsvImport"] = "匯入卡片 CSV",
         ["Access.CardCsvImported"] = "已匯入 {0} 張卡（錯誤 {1} 筆）",
+        ["Access.BatchEnable"] = "批次啟用",
+        ["Access.BatchDisable"] = "批次停用",
+        ["Access.BatchDelete"] = "批次刪除",
+        ["Access.ConfirmBatch"] = "確定要對目前表格 {0} 張卡執行嗎？",
+        ["Access.BatchDone"] = "已處理 {0} 張卡",
+        ["Access.MonitorStart"] = "開始即時監看",
+        ["Access.MonitorStop"] = "停止即時監看",
+        ["Access.MonitorOn"] = "即時監看中（每 2 秒查新事件）",
+        ["Access.MonitorOff"] = "已停止即時監看",
+        ["Access.MonitorNew"] = "已收到 {0} 筆新事件",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8902,6 +8912,16 @@ public static class I18n
         ["Access.ToolDecoded"] = "解码结果：{0}",
         ["Access.CardCsvImport"] = "导入卡片 CSV",
         ["Access.CardCsvImported"] = "已导入 {0} 张卡（错误 {1} 条）",
+        ["Access.BatchEnable"] = "批次启用",
+        ["Access.BatchDisable"] = "批次停用",
+        ["Access.BatchDelete"] = "批次删除",
+        ["Access.ConfirmBatch"] = "确定要对当前表格 {0} 张卡执行吗？",
+        ["Access.BatchDone"] = "已处理 {0} 张卡",
+        ["Access.MonitorStart"] = "开始即时监看",
+        ["Access.MonitorStop"] = "停止即时监看",
+        ["Access.MonitorOn"] = "即时监看中（每 2 秒查新事件）",
+        ["Access.MonitorOff"] = "已停止即时监看",
+        ["Access.MonitorNew"] = "已收到 {0} 条新事件",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13343,6 +13363,16 @@ public static class I18n
         ["Access.ToolDecoded"] = "Decoded: {0}",
         ["Access.CardCsvImport"] = "Import cards CSV",
         ["Access.CardCsvImported"] = "Imported {0} card(s) ({1} error(s))",
+        ["Access.BatchEnable"] = "Enable all",
+        ["Access.BatchDisable"] = "Disable all",
+        ["Access.BatchDelete"] = "Delete all",
+        ["Access.ConfirmBatch"] = "Apply to the {0} card(s) in the table?",
+        ["Access.BatchDone"] = "Processed {0} card(s)",
+        ["Access.MonitorStart"] = "Start live monitor",
+        ["Access.MonitorStop"] = "Stop live monitor",
+        ["Access.MonitorOn"] = "Live monitoring (polls every 2s)",
+        ["Access.MonitorOff"] = "Live monitoring stopped",
+        ["Access.MonitorNew"] = "{0} new event(s) received",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

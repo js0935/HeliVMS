@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using HeliVMS.Storage;
 
 namespace HeliVMS.App;
@@ -20,6 +21,9 @@ public partial class AccessWindow : Window
 
     private readonly SqliteStore? _store;
     private readonly List<Button> _navButtons = [];
+    private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private long _monitorLastId;
+    private bool _monitorRunning;
     private string _currentPage = AccessPageCatalog.Pages[0].Id;
 
     public AccessWindow(SqliteStore? store = null)
@@ -29,6 +33,7 @@ public partial class AccessWindow : Window
         ApplyI18n();
         BuildNav();
         ShowPage(_currentPage);
+        Closed += (_, _) => StopMonitor();
     }
 
     /// <summary>目前選取的頁面識別碼（測試與除錯用）。</summary>
@@ -290,6 +295,13 @@ public partial class AccessWindow : Window
         ToolRawLabel.Text = Localizer.T("AccessColRaw");
         ToolEvalButton.Content = Localizer.T("Access.ToolEval");
         ToolDecodeButton.Content = Localizer.T("Access.ToolDecode");
+
+        // §383 卡片批次與即時監看
+        CardBatchEnableButton.Content = Localizer.T("Access.BatchEnable");
+        CardBatchDisableButton.Content = Localizer.T("Access.BatchDisable");
+        CardBatchDeleteButton.Content = Localizer.T("Access.BatchDelete");
+        MonitorToggleButton.Content = Localizer.T("Access.MonitorStart");
+        MonitorStatusText.Text = string.Empty;
     }
 
     private void BuildNav()
@@ -343,6 +355,10 @@ public partial class AccessWindow : Window
         HeadingText.Text = page is null ? Localizer.T("Access.Title") : Localizer.T(page.TitleKey);
         PageSubtitleText.Text = page is null ? string.Empty : Localizer.T(page.GroupKey);
         SearchBox.Text = string.Empty;
+        if (id != "monitor")
+        {
+            StopMonitor();
+        }
         foreach (var button in _navButtons)
         {
             button.Background = string.Equals(button.Tag as string, id, StringComparison.Ordinal) ? NavActive : NavIdle;
@@ -565,6 +581,9 @@ public partial class AccessWindow : Window
 
         // §382 模擬判定與解碼器表單
         ToolsEditor.Visibility = id == "tools" ? Visibility.Visible : Visibility.Collapsed;
+
+        // §383 即時監看（輪詢本機 door_events）表單
+        MonitorEditor.Visibility = id == "monitor" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "tools" && _store is not null)
         {
             ToolDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
@@ -2106,6 +2125,157 @@ public partial class AccessWindow : Window
     }
 
     private void OnDrawerCloseClicked(object sender, RoutedEventArgs e) => EditorDrawer.Visibility = Visibility.Collapsed;
+
+    /// <summary>批次處理目前表格（過濾後）的卡片編號（§383）。</summary>
+    private List<long> VisibleCardIds()
+    {
+        var ids = new List<long>();
+        if (PageGrid.ItemsSource is not DataView { Table: { } table })
+        {
+            return ids;
+        }
+        foreach (DataRowView row in PageGrid.ItemsSource)
+        {
+            if (long.TryParse(row.Row.ItemArray[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+            {
+                ids.Add(id);
+            }
+        }
+        return ids;
+    }
+
+    /// <summary>卡片批次啟用／停用／刪除（§383）：對目前表格列一次處理，先二次確認。</summary>
+    private void RunCardBatch(Action<AccessCardRepository, long, AccessCard> action)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var ids = VisibleCardIds();
+        if (ids.Count == 0)
+        {
+            StatusText.Text = Localizer.T("Access.Empty");
+            return;
+        }
+        if (MessageBox.Show(
+                this,
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ConfirmBatch"), ids.Count),
+                Title,
+                MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            var repo = new AccessCardRepository(_store);
+            foreach (var id in ids)
+            {
+                if (repo.Get(id) is { } card)
+                {
+                    action(repo, id, card);
+                }
+            }
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.BatchDone"), ids.Count);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnCardBatchEnableClicked(object sender, RoutedEventArgs e)
+        => RunCardBatch(static (repo, id, card) => repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, card.ValidToUtc, true));
+
+    private void OnCardBatchDisableClicked(object sender, RoutedEventArgs e)
+        => RunCardBatch(static (repo, id, card) => repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, card.ValidToUtc, false));
+
+    private void OnCardBatchDeleteClicked(object sender, RoutedEventArgs e)
+        => RunCardBatch(static (repo, id, _) => repo.Delete(id));
+
+    /// <summary>即時監看開關（§383）：桌面沒有 WebApi 位址，改用本機 door_events 每 2 秒輪詢新事件。</summary>
+    private void OnMonitorToggleClicked(object sender, RoutedEventArgs e)
+    {
+        if (_monitorRunning)
+        {
+            StopMonitor();
+            return;
+        }
+        if (_store is null)
+        {
+            return;
+        }
+        _monitorLastId = new DoorEventRepository(_store).MaxId();
+        _monitorTimer.Tick -= OnMonitorTick;
+        _monitorTimer.Tick += OnMonitorTick;
+        _monitorTimer.Start();
+        _monitorRunning = true;
+        MonitorToggleButton.Content = Localizer.T("Access.MonitorStop");
+        MonitorStatusText.Text = Localizer.T("Access.MonitorOn");
+    }
+
+    private void StopMonitor()
+    {
+        if (!_monitorRunning)
+        {
+            return;
+        }
+        _monitorTimer.Stop();
+        _monitorRunning = false;
+        if (MonitorToggleButton is not null)
+        {
+            MonitorToggleButton.Content = Localizer.T("Access.MonitorStart");
+        }
+        if (MonitorStatusText is not null)
+        {
+            MonitorStatusText.Text = Localizer.T("Access.MonitorOff");
+        }
+    }
+
+    private void OnMonitorTick(object? sender, EventArgs e)
+    {
+        if (_store is null || !_monitorRunning || _currentPage != "monitor")
+        {
+            return;
+        }
+        if (PageGrid.ItemsSource is not DataView { Table: { } table })
+        {
+            return;
+        }
+        var events = new DoorEventRepository(_store).ListAfterId(_monitorLastId, 100);
+        if (events.Count == 0)
+        {
+            return;
+        }
+        _monitorLastId = events.Max(static x => x.Id);
+        var doors = new AccessDoorRepository(_store).List().ToDictionary(static d => d.Id, static d => d.Name);
+        foreach (var item in events)
+        {
+            var row = table.NewRow();
+            var cells = new object?[]
+            {
+                item.OccurredAtUtc,
+                doors.TryGetValue(item.DoorId, out var doorName) ? doorName : item.DoorId.ToString(CultureInfo.InvariantCulture),
+                item.CardId,
+                item.Direction,
+                item.Granted,
+                item.Reason,
+            };
+            for (var i = 0; i < cells.Length && i < table.Columns.Count; i++)
+            {
+                row[i] = cells[i] switch
+                {
+                    null => string.Empty,
+                    bool granted => Localizer.T(granted ? "Access.Yes" : "Access.No"),
+                    DateTime at => at.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                    var value => value.ToString() ?? string.Empty,
+                };
+            }
+            table.Rows.InsertAt(row, 0);
+        }
+        EmptyText.Visibility = Visibility.Collapsed;
+        MonitorStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.MonitorNew"), events.Count);
+    }
 
     /// <summary>匯入卡片 CSV（§382）：解析後逐列新增，回報成功與錯誤列數。</summary>
     private void OnCardCsvImportClicked(object sender, RoutedEventArgs e)
