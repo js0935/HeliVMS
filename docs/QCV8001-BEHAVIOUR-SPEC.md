@@ -11571,3 +11571,24 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `docs/RELEASE-PROCESS.md` 的 `bench-compare.ps1` 改為 `bench-compare-x.ps1` → App「發布流程文件與版本標籤腳本齊備」紅。
 2. `CHANGELOG.md` 的 `§352` 改為 `§999` → App「CHANGELOG涵蓋303到352與門禁重設計及效能基準」紅。
 3. `docs/RELEASE-PROCESS.md` 的 `-UpdateBaseline` 改為 `-ResetBaseline` → App「發布流程文件與版本標籤腳本齊備」紅。
+
+## 353. 全量回歸、合併覆蓋率重測與一鍵驗證腳本（schema 維持 v92，2026-12-30）
+
+### 353.1 為什麼要做
+- §350–§352 有基準、發布流程與文件變更；本階段重跑 11 專案全量回歸＋合併覆蓋率重測，並新增 `scripts/verify-all.ps1` 把「11 專案測試＋vitest＋`--quick` 基準＋門檻比較」收斂成單一入口，降低發布檢查漏步風險。
+
+### 353.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **src**：無變更。
+- **工具** `scripts/verify-all.ps1`（UTF-8 BOM，Windows PowerShell 5.1 可跑）：參數 `-SkipBenchmarks`、`-ThresholdPercent`（預設 25）；依序跑 11 個 .NET 測試專案、`src\HeliVMS.Web` 的 `npm test -- --run`、未跳過時跑 `benchmarks\HeliVMS.Benchmarks -- --quick` 再呼叫 `scripts\bench-compare.ps1`；無基線（結束碼 2）只提示先 `-UpdateBaseline` 不算失敗；任何步驟失敗列失敗項目並 exit 1、全過 exit 0。已通過 PowerShell 解析器檢查。
+- **文件**：`docs/RELEASE-PROCESS.md` 新增 §3.2「一鍵驗證腳本（§353）」與檢查清單第 4 步指引；`README.md`、`CHANGELOG.md` 補條目。
+- 測試：`tests/HeliVMS.App.Tests/VerifyAllScriptContractTests.cs`（+2）：腳本涵蓋 11 專案／vitest／`--quick`／`bench-compare.ps1`／`-UpdateBaseline`／`$LASTEXITCODE`／`exit 1`，且發布流程與 README 記載。
+
+### 353.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 623、App 1,337、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,716**（乾淨 clone 7,711）；vitest **93 檔 714**。
+- **96.2% 行（64,374/66,929）／87.8% 分支（20,907/23,823）**（§350 為 96.2%／87.8%，64,372/66,929、20,907/23,823；Storage 34,006/34,859（97.6%）／7,511/8,648（86.9%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,004/4,294（93.2%）／1,776/1,996（89.0%））。
+
+### 353.4 突變驗證（3 處，皆紅→還原→綠）
+1. `scripts/verify-all.ps1` 的 `"HeliVMS.Storage.Tests"` 改為 `"HeliVMS.StorageX.Tests"` → App「驗證腳本涵蓋11專案測試vitest與基準比較」紅。
+2. `scripts/verify-all.ps1` 的 `--quick` 改為 `--fast` → 同上測試紅。
+3. `README.md` 的 `scripts/verify-all.ps1` 改為 `scripts/verify-all-x.ps1` → App「發布流程與README記載驗證腳本」紅。

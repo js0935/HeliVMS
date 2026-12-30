@@ -32,7 +32,7 @@ git push origin v0.1.0
 1. `git status` 乾淨（除刻意未追蹤的本機檔案）；`QctekBackupSystemApiTests.cs` 等未追蹤檔案不得進版控。
 2. 更新 `CHANGELOG.md`：把 `## [Unreleased]` 內容整理到新版本段落（Keep a Changelog 格式），補日期與比較連結。
 3. 更新 `Directory.Build.props` 的 `<Version>`（與 CHANGELOG 一致）。
-4. 跑 11 專案全量回歸＋合併覆蓋率（見 `docs/ARCHITECTURE.md` §21.1）與 `npm test -- --run`（Web vitest）；確認無失敗（已知偶發：`RecordingCapacityApiTests`、`Smartwall_Board_ReturnsCriticalHighlightCell`、`i18n.test.js` 逾時等，單獨重跑會過）。
+4. 跑 11 專案全量回歸＋合併覆蓋率（見 `docs/ARCHITECTURE.md` §21.1）與 `npm test -- --run`（Web vitest）；確認無失敗（已知偶發：`RecordingCapacityApiTests`、`Smartwall_Board_ReturnsCriticalHighlightCell`、`i18n.test.js` 逾時等，單獨重跑會過）。可用一鍵腳本 `scripts/verify-all.ps1`（見 §3.2）一次跑完 11 專案＋vitest＋基準比較。
 5. 跑效能基準門檻檢查（見 §3.1）：`--quick` 快速模式＋`scripts/bench-compare.ps1` 比較基線，無 REGRESSION 才繼續。
 6. 更新 `docs/ARCHITECTURE.md` §21.1 計數／覆蓋率、`docs/QCV8001-BEHAVIOUR-SPEC.md` 對應節、`README.md`、`docs/REMAINING-WORK.md`。
 7. 建置發佈產物（見 §4）。
@@ -60,6 +60,23 @@ powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1 -UpdateBaseli
 ```
 
 4. 結束碼：`0`＝無回歸（OK／WARN／NEW）、`1`＝有 REGRESSION 或 MISSING（需檢查變更，確認合理後再 `-UpdateBaseline`）、`2`＝找不到輸入（尚未跑 `--quick` 或沒有基線）。門檻表與放寬項目（Media／WebApi 50%）見 `docs/PERFORMANCE-BASELINE.md`。
+
+### 3.2 一鍵驗證腳本（§353）
+
+```powershell
+# 11 個 .NET 測試專案 → Web vitest → --quick 基準 → bench-compare 門檻比較
+powershell -ExecutionPolicy Bypass -File scripts\verify-all.ps1
+
+# 略過效能基準（例如只跑測試）
+powershell -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -SkipBenchmarks
+
+# 自訂門檻（預設 25；Media／WebApi 仍以 bench-compare 內放寬 50% 為準）
+powershell -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -ThresholdPercent 20
+```
+
+- 依序跑 `HeliVMS.Alarms.Tests`、`HeliVMS.Api.Tests`、`HeliVMS.App.Tests`、`HeliVMS.Devices.Tests`、`HeliVMS.Licensing.Tests`、`HeliVMS.Media.Tests`、`HeliVMS.Qctek.Tests`、`HeliVMS.Recording.Tests`、`HeliVMS.Rtc.Tests`、`HeliVMS.Shared.Tests`、`HeliVMS.Storage.Tests`（`dotnet test -c Release`），再跑 `npm test -- --run`。
+- 未加 `-SkipBenchmarks` 時跑 `benchmarks\HeliVMS.Benchmarks -- --quick` 後呼叫 `scripts\bench-compare.ps1`；若尚無基線（結束碼 2）會提示先執行 `-UpdateBaseline` 並略過門檻判定，不視為失敗。
+- 任何步驟失敗（測試紅、vitest 紅、基準或門檻回歸）最後列出失敗項目並回結束碼 1；全部通過回 0。
 
 ## 4. 建置與發佈產物
 

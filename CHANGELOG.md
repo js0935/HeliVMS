@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 一鍵驗證腳本（§353）：`scripts/verify-all.ps1`（11 專案測試＋vitest＋`--quick` 基準＋門檻比較；`-SkipBenchmarks`／`-ThresholdPercent`）。
 - 發布流程效能門檻整合（§352）：`docs/RELEASE-PROCESS.md` 發布檢查清單加入 `--quick`＋`scripts/bench-compare.ps1` 步驟與首次建線注意；版本契約測試同步。
 - Web 門禁導覽／深連結／CSV 匯出開關、桌面匯出設定（§303–§328）；QctekLiveSession／QctekPlaybackSession／Media／Rtc／Recording／Alarms 覆蓋率補測。
 - 卡號權限 allow／deny 中文化（允許／拒絕）與 PC-T100 用語修正（§329）。
