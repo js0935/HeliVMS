@@ -3942,6 +3942,7 @@ async function saveSettings(event) {
 
 let alertSocket = null;
 let accessEventSocket = null;
+const ACCESS_EXPORT_SCOPE_KEY = 'helivms.accessExportScope';
 const ACCESS_LIVE_COUNT_KEY = 'helivms.accessLiveCount';
 const ACCESS_LIVE_PAUSED_KEY = 'helivms.accessLivePaused';
 let accessEventsLivePaused = false;
@@ -4581,6 +4582,9 @@ function wire() {
     if (del) fire(deleteAccessInterlockGroup(Number(del.dataset.accessInterlockDel)));
   });
   $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
+  restoreAccessEventsExportScope();
+  $('access-events-export-scope').addEventListener('change', saveAccessEventsExportScope);
+  document.addEventListener('keydown', onAccessEventsExportShortcut);
   $('access-events-live-toggle').addEventListener('click', toggleAccessEventsLive);
   $('access-events-live-clear').addEventListener('click', clearAccessEventsLiveCount);
   $('access-events-form').addEventListener('submit', (e) => {
@@ -9446,6 +9450,37 @@ function accessEventsCsvFor(rows) {
     lines.unshift(conditions);
   }
   return lines.join('\r\n');
+}
+
+/** 匯出範圍下拉記憶（§359）：讀取上次選擇（只認 rows／unread，其餘一律 rows）。 */
+function restoreAccessEventsExportScope() {
+  const scopeEl = $('access-events-export-scope');
+  if (!scopeEl) return;
+  try {
+    scopeEl.value = window.localStorage.getItem(ACCESS_EXPORT_SCOPE_KEY) === 'unread' ? 'unread' : 'rows';
+  } catch {
+    scopeEl.value = 'rows';
+  }
+}
+
+/** 匯出範圍下拉記憶（§359）：選擇變更時寫入 localStorage。 */
+function saveAccessEventsExportScope() {
+  const scopeEl = $('access-events-export-scope');
+  if (!scopeEl) return;
+  try {
+    window.localStorage.setItem(ACCESS_EXPORT_SCOPE_KEY, scopeEl.value === 'unread' ? 'unread' : 'rows');
+  } catch {
+    // 無痕模式或配額已滿時忽略。
+  }
+}
+
+/** 刷卡記錄匯出快速鍵（§359）：刷卡記錄頁可見時 Ctrl+Shift+E 觸發匯出。 */
+function onAccessEventsExportShortcut(ev) {
+  if (!ev.ctrlKey || !ev.shiftKey || (ev.key !== 'E' && ev.key !== 'e')) return;
+  const section = document.querySelector('[data-access-page="events"]');
+  if (!section || section.hidden) return;
+  ev.preventDefault();
+  exportAccessEventsCsv();
 }
 
 /** 刷卡記錄匯出前檢查（§357）：表格列數、暫停期間未讀數與檔名後綴（有未讀時附 pausedN）。 */
