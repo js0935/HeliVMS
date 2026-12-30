@@ -4876,6 +4876,7 @@ async function applyLocale(next, { persist = true } = {}) {
   }
 
   applyDom(document);
+  syncAccessPageHeader(currentAccessPageId);
   renderExportCommentState();
   renderExportStampState();
   for (const id of ['locale']) {
@@ -7728,11 +7729,14 @@ function showAccessPage(pageId, options = {}) {
   }
 }
 
-/** 門禁頁首（§397）：把目前頁面所屬群組名與頁碼寫進共用頁首，對齊桌面右側抽屜的標題列。 */
+/** 門禁頁首（§397）：把目前頁面所屬群組名與頁碼寫進共用頁首，對齊桌面右側抽屜的標題列。
+ *  §398：群組名改用 t() 取目前語系的分組鍵（語言切換時 applyLocale 會重繪），
+ *  只有一個可見區塊時把網格標成 is-single 讓該區塊跨整列。 */
 function syncAccessPageHeader(pageId) {
   const panel = $('panel-access');
   const heading = $('access-page-heading');
   const meta = $('access-page-meta');
+  const grid = $('access-page-grid');
   if (!panel || !heading || !meta) {
     return;
   }
@@ -7740,11 +7744,14 @@ function syncAccessPageHeader(pageId) {
   const order = [...new Set(blocks.map((block) => block.dataset.accessPage))];
   const index = order.indexOf(pageId);
   const navBtn = panel.querySelector(`#access-nav [data-access-target="${pageId}"]`);
-  const groupTitle = navBtn?.closest('.access-nav-group')?.querySelector('.access-nav-title')?.textContent ?? '';
-  if (groupTitle) {
-    heading.textContent = groupTitle;
-  }
+  const groupTitle = navBtn?.closest('.access-nav-group')?.querySelector('.access-nav-title');
+  const groupKey = groupTitle?.dataset.i18n;
+  heading.textContent = groupKey ? t(groupKey) : (groupTitle?.textContent ?? '');
   meta.textContent = `${index >= 0 ? index + 1 : 1} / ${order.length}`;
+  if (grid) {
+    const visible = blocks.filter((block) => !block.hidden && block.dataset.accessPage === pageId);
+    grid.classList.toggle('is-single', visible.length === 1);
+  }
 }
 
 /** 門禁頁焦點管理（§388）：切頁後把焦點移到該頁第一個標題（tabindex="-1"），與桌面抽屜開啟後聚焦一致。 */

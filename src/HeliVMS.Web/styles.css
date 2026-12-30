@@ -1032,6 +1032,9 @@ tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.14); }
   gap: 14px;
   align-items: start;
 }
+#panel-access .access-page-grid.is-single > .access-block:not([hidden]) {
+  grid-column: 1 / -1;
+}
 #panel-access .access-page-grid > .access-block {
   margin: 0;
   display: flex;
