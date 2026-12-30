@@ -12,7 +12,7 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵） | §303–§337、§355–§361、§371–§373 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,754**（App 1,375）＋ vitest **106 檔 752** | §394 |
+| 測試 | .NET **7,755**（App 1,376）＋ vitest **106 檔 752** | §394 |
 | 合併覆蓋率 | **96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）** | §394 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
@@ -247,4 +247,23 @@
 | CSV 匯出 | 每頁匯出鈕＋Ctrl+Shift+E 快速鍵（`data-csv-export`） | 匯出鈕＋首行註解與欄位選項，檔名含天數與筆數 | §355／§375／§384 |
 | 深連結 | `#access/<page>`（含查詢參數、`pushState`／`popstate`／`hashchange`） | 無深連結，直接開窗停在 `_currentPage`（記在 §12.1） | §305／§362 |
 | i18n | 三語 `i18n.js`，門禁鍵 0 缺 | 三語 `I18n.cs`，門禁鍵三語齊備（契約測試守門） | §386／§388 |
+
+### 12.3 建置輸出驗證（§395）
+
+用途：確認門禁新 UI 真的在 Release 建置輸出裡（§362–§391 期間為了避開執行中的行程，只建置到暫存目錄，正式 `bin` 停在 2026-12-30 08:00）。
+
+驗證步驟（可重跑）：
+
+1. `dotnet build src\HeliVMS.App\HeliVMS.App.csproj -c Release -p:OutputPath="$env:TEMP\opencode\appbuild\"`（暫存目錄，不鎖正式輸出）
+2. `dotnet build src\HeliVMS.App\HeliVMS.App.csproj -c Release`（更新正式 `src\HeliVMS.App\bin\Release\net10.0-windows\`；先確認沒有執行中的 HeliVMS 行程）
+3. 反射讀 `HeliVMS.App.g.resources`，確認 baml 含 `accesswindow.baml`／`accesstheme.baml`／`settingstheme.baml`
+4. 在 STA 執行緒建 `Application`＋合併 `pack://application:,,,/HeliVMS.App;component/AccessTheme.xaml` 後 `new AccessWindow()`（harness 的 `ResourceAssembly` 不是 `HeliVMS.App`，所以要先手動合併主題）
+
+結果（2026-12-31）：
+
+- 正式輸出：`HeliVMS.App.dll` 2,310,144 bytes、`HeliVMS.App.exe` 192,000 bytes，LastWriteTime 2026/12/31 04:18:34（原 2026/12/30 08:00）。
+- `HeliVMS.App.g.resources`：58 個 baml，含 `accesswindow.baml`、`accesstheme.baml`、`settingstheme.baml`。
+- `catalog pages: 26 groups: 3`。
+- `window=AccessWindow navButtons=26 groupTitles=3 drawer=Collapsed hintLen=28 hintTooltip=True page=overview theme=Style`。
+- 點第一個群組標題 → `collapsedAfterClick=9`（總覽與人員 9 頁），再點一次 → `collapsedAfterExpand=0`。
 

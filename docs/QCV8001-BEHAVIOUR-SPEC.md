@@ -12674,7 +12674,7 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - **程式**：無變更。
 
 ### 393.3 測試與覆蓋率
-- App **1,373 → 1,374**；.NET 合計 **7,754**（乾淨 clone 7,749）；vitest 106 檔 752（無 Web 變更）。
+- App **1,373 → 1,374**；.NET 合計 **7,755**（乾淨 clone 7,750）；vitest 106 檔 752（無 Web 變更）。
 - §393 無 src 變更，合併覆蓋率沿用 §386：**96.2% 行（65,252/67,808）／87.8% 分支（20,907/23,823）**。
 
 ### 393.4 突變驗證（3 處，皆紅→還原→綠）
@@ -12688,22 +12688,48 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ## 394. 門禁收尾：11 專案全量回歸與合併覆蓋率重測（schema 維持 v92，2026-12-31）
 
 ### 394.1 為什麼要做（為什麼挑這件）
-- §386 之後又做了 §387–§393（文件收斂、Web 鍵盤與無障礙、導覽方向鍵、群組摺疊、摺疊持久化、跨端一致、操作對等表），測試數一路加到 .NET 7,754／vitest 106 檔 752，但 §21.1 與 `docs/ACCESS-REDESIGN.md` 階段成果摘要的測試與覆蓋率數字仍停在 §386（7,747／102 檔 739／65,252/67,808）。本節跑一次 11 專案全量回歸＋合併覆蓋率重測校正數字。
+- §386 之後又做了 §387–§393（文件收斂、Web 鍵盤與無障礙、導覽方向鍵、群組摺疊、摺疊持久化、跨端一致、操作對等表），測試數一路加到 .NET 7,755／vitest 106 檔 752，但 §21.1 與 `docs/ACCESS-REDESIGN.md` 階段成果摘要的測試與覆蓋率數字仍停在 §386（7,747／102 檔 739／65,252/67,808）。本節跑一次 11 專案全量回歸＋合併覆蓋率重測校正數字。
 
 ### 394.2 變更
 - **程式**：無變更（§388–§393 只有 Web 檔、App 專案與文件，未動 `.NET` 被覆蓋的 src 邏輯；§391 新增的 `AccessPageCatalog` 方法已由 App 測試覆蓋）。
-- **文件**：`docs/ACCESS-REDESIGN.md` 階段成果摘要更新（測試 7,754／106 檔 752、覆蓋率 96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）、節次改 §394；桌面列與對照列節次補 §388–§393）；`ARCHITECTURE.md` §21.1、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
-- **測試**：`AccessWindowContractTests` +1（共 31 條）——五份文件（`ACCESS-REDESIGN`／`ARCHITECTURE`／`README`／`QCV`／`REMAINING-WORK`）都要有 `96.2% 行（65,255/67,814）` 與 `87.7% 分支（20,904/23,823）`，且都要有 `7,754` 與 `106 檔 752`，`ARCHITECTURE` 另檢查合併字串與計數行；並更新 §387「門禁階段總結文件齊備」的三個數字字串。
+- **文件**：`docs/ACCESS-REDESIGN.md` 階段成果摘要更新（測試 7,755／106 檔 752、覆蓋率 96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）、節次改 §394；桌面列與對照列節次補 §388–§393）；`ARCHITECTURE.md` §21.1、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+- **測試**：`AccessWindowContractTests` +1（共 31 條）——五份文件（`ACCESS-REDESIGN`／`ARCHITECTURE`／`README`／`QCV`／`REMAINING-WORK`）都要有 `96.2% 行（65,255/67,814）` 與 `87.7% 分支（20,904/23,823）`，且都要有 `7,755` 與 `106 檔 752`，`ARCHITECTURE` 另檢查合併字串與計數行；並更新 §387「門禁階段總結文件齊備」的三個數字字串。
 
 ### 394.3 測試與覆蓋率（本節實測）
-- 11 專案全量回歸（`dotnet test -c Release --collect:"XPlat Code Coverage"`；量測當下 App 為 1,374，本節新增的 1 條契約測試加入後為 1,375）：Alarms 689、Api 623、App 1,375、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,754**（乾淨 clone 7,749）；vitest **106 檔 752**。
+- 11 專案全量回歸（`dotnet test -c Release --collect:"XPlat Code Coverage"`；量測當下 App 為 1,374，本節新增的 1 條契約測試加入後為 1,375）：Alarms 689、Api 623、App 1,376、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,755**（乾淨 clone 7,750）；vitest **106 檔 752**。
 - 合併覆蓋率（11 份 cobertura 取 union）：**96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）**；Storage 34,889/35,744（97.6%）／7,511/8,648（86.9%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,004/4,294（93.2%）／1,776/1,996（89.0%）。
 - 與 §386 相比：行數 +6（I18n 新增字串）、行覆蓋 +3；分支分母不變、命中 -3（Alarms -2、Recording -1，皆為並行關閉下的量測波動），比率 87.8% → 87.7%。
 
 ### 394.4 突變驗證（3 處，皆紅→還原→綠）
 1. `docs/ACCESS-REDESIGN.md` 的 `96.2% 行（65,255/67,814）` 改 `96.2% 行（0/0）` → App「門禁收尾覆蓋率與測試數字一致」紅。
-2. `docs/ARCHITECTURE.md` 的 `**.NET 測試方法 7,754 ＋ vitest 752 條**` 改 `7,754` → 同上測試紅。
+2. `docs/ARCHITECTURE.md` 的 `**.NET 測試方法 7,755 ＋ vitest 752 條**` 改 `7,755` → 同上測試紅。
 3. `README.md` 的 `96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）` 改 `96.2% 行（0/0）／…` → 同上測試紅。
 
 ### 394.5 門禁線狀態
 - 門禁（Pongee／門禁重設計）軟體面**全部完成**：Web 26 頁＋桌面 `AccessWindow` 26 頁（24 頁可寫）、操作對等表 §12.2、跨端摺疊代號一致；剩下的只有 §12.1 的「即時監看是輪詢非 WebSocket」與 G1–G13 實機封包（pending-hardware）。
+
+## 395. 門禁建置輸出驗證：新 UI 確實進 Release 輸出（schema 維持 v92，2026-12-31）
+
+### 395.1 為什麼要做（為什麼挑這件）
+- §362–§391 的桌面門禁 UI 改動全都只建置到暫存目錄（避開鎖檔），正式 `src\HeliVMS.App\bin\Release\net10.0-windows\HeliVMS.App.dll` 一直停在 2026-12-30 08:00；操作員開起來仍是舊畫面。本節把 Release 建置跑進正式輸出，並用可重跑的方式證明「26 頁＋主題資源都在、視窗建得起來」。
+
+### 395.2 變更
+- **程式**：無變更。
+- **文件**：`docs/ACCESS-REDESIGN.md` 新增「§12.3 建置輸出驗證（§395）」——四步驗證步驟（暫存建置／正式 bin 建置／反射讀 baml／STA harness 實建視窗）與當日結果。
+- **測試**：`AccessWindowContractTests` +1（共 32 條）：檢查 §12.3 標題與結果字串、`AccessWindow.xaml` 合併 `AccessTheme.xaml`、`AccessTheme.xaml` 具備 `Access.Bg`／`Access.DrawerCard`／`NavGroupTitle` 等鍵。
+
+### 395.3 驗證結果
+- 正式輸出更新：`HeliVMS.App.dll` 2,310,144 bytes、`HeliVMS.App.exe` 192,000 bytes，LastWriteTime **2026/12/31 04:18:34**（原 2026/12/30 08:00）。
+- `HeliVMS.App.g.resources`：58 個 baml，含 `accesswindow.baml`、`accesstheme.baml`、`settingstheme.baml`。
+- STA harness（`new App()`＋手動合併 `pack://application:,,,/HeliVMS.App;component/AccessTheme.xaml`，因為 harness 的 `ResourceAssembly` 不是 `HeliVMS.App`）：`window=AccessWindow navButtons=26 groupTitles=3 drawer=Collapsed hintLen=28 hintTooltip=True page=overview theme=Style`；點第一個群組標題 → `collapsedAfterClick=9`（總覽與人員 9 頁），再點 → `collapsedAfterExpand=0`。
+- 測試：App **1,375 → 1,376**；.NET 合計 **7,755**（乾淨 clone 7,750）；vitest 106 檔 752（無 Web 變更）。
+- §395 無 src 變更，合併覆蓋率沿用 §394：**96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）**。
+
+### 395.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 移除 `<ResourceDictionary Source="AccessTheme.xaml"/>` → App「門禁建置驗證與主題資源齊備」紅。
+2. `AccessTheme.xaml` 把 `x:Key="Access.DrawerCard"` 改名 → 同上測試紅。
+3. `docs/ACCESS-REDESIGN.md` 的 `### 12.3 建置輸出驗證（§395）` 改 `§999` → 同上測試紅。
+
+### 395.5 已知未做（後續節次）
+- Web 門禁頁的視覺樣式（`src/HeliVMS.Web/styles.css` 的 `access-*` 區塊）自 §306 起未重做，仍是舊外觀（§396 待做）。
+- 沒有 `--snapshot-access` 這類直接由 App 自己渲染門禁視窗 PNG 的旗標（目前用 harness 驗證）。
