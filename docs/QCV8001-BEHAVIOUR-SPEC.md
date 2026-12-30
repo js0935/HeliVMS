@@ -11530,3 +11530,24 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `HealthDiagnosticsBenchmarks.cs` 的 `GetReport()` 改名為 `GetReportX()` → App「效能基準涵蓋健康診斷與事件串流」紅。
 2. `AccessEventStreamBenchmarks.cs` 的 `DoorEventRepository` 改為 `DoorEventStore` → 同上測試紅。
 3. `WebApiEndpointBenchmarks.cs` 的 `GetHealth()` 改名為 `FetchHealth()` → 同上測試紅。
+
+## 351. 效能基準回歸門檻與比較工具（schema 維持 v92，2026-12-30）
+
+### 351.1 為什麼要做
+- §350 之後基準結果只有人工看數字，沒有快速模式與前後比較；本階段加 `--quick`、`scripts/bench-compare.ps1` 與門檻表，讓效能回歸可用結束碼在 CI／本機擋下。
+
+### 351.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **基準專案** `benchmarks/HeliVMS.Benchmarks/Program.cs`：新增 `BenchmarkEntry.NormalizeArgs`，`--quick` 展開為 `--inProcess --warmupCount 1 --iterationCount 3 --launchCount 1`，未指定 `--filter` 時預設 `*`。
+- **工具** `scripts/bench-compare.ps1`（UTF-8 BOM）：解析 `*-report.csv`（排除 `BenchmarkRun-joined-*`，每 Method 優先 `ShortRun` job 的 `Mean`、支援 ns／μs／ms／s 換算）；`-Baseline`／`-Current`（預設 `benchmarks/results/baseline`／`BenchmarkDotNet.Artifacts/results`）、`-ThresholdPercent`（預設 25）、`$overrides` 對 Media 與 WebApi 放寬 50%、`-UpdateBaseline`；輸出 OK／WARN／REGRESSION／MISSING／NEW 表，有回歸或 MISSING 時 exit 1、缺輸入 exit 2。已實測：同資料比較 exit 0；把基線 Media 改小後出現 REGRESSION 且 exit 1。
+- **文件** `docs/PERFORMANCE-BASELINE.md`：新增快速模式、比較工具用法與「回歸門檻表」（10 項基準與 §350 參考值）；`.gitignore` 加 `benchmarks/results/`。
+- 測試：`tests/HeliVMS.App.Tests/PerformanceBenchmarkContractTests.cs` 新增 2 條（`基準快速模式與比較腳本齊備`、`效能門檻表涵蓋各基準`），共 6 條。
+
+### 351.3 測試與覆蓋率
+- App 1,333 → **1,335**（+2）；.NET 合計 **7,714**（乾淨 clone 7,709）；vitest 93 檔 714（未變）。
+- §351 無 src 變更（基準專案不列入 .NET 測試計數與覆蓋率），合併覆蓋率沿用 §350：**96.2% 行（64,372/66,929）／87.8% 分支（20,907/23,823）**。
+
+### 351.4 突變驗證（3 處，皆紅→還原→綠）
+1. `Program.cs` 的 `--quick` 改為 `--fast` → App「基準快速模式與比較腳本齊備」紅。
+2. `scripts/bench-compare.ps1` 的 `ThresholdPercent` 改為 `ThresholdPct` → 同上測試紅。
+3. `docs/PERFORMANCE-BASELINE.md` 的 `HealthDiagnosticsBenchmarks.GetReport` 改為 `HealthDiagBenchmarks.GetReport` → App「效能門檻表涵蓋各基準」紅。

@@ -16,6 +16,29 @@ dotnet run -c Release --no-build --project benchmarks\HeliVMS.Benchmarks -- --fi
 ```
 
 - 單類別重跑：`--filter "*StorageQueryBenchmarks*"`、`--filter "*RecordingSegmentWriteBenchmarks*"`、`--filter "*MediaProbeBenchmarks*"`、`--filter "*WebApiEndpointBenchmarks*"`、`--filter "*HealthDiagnosticsBenchmarks*"`、`--filter "*AccessEventStreamBenchmarks*"`。
+- **快速模式（§351）**：`--quick` 會由 `BenchmarkEntry.NormalizeArgs` 展開成 in-process 短 job（`--inProcess --warmupCount 1 --iterationCount 3 --launchCount 1`），未指定 `--filter` 時預設跑全部：
+
+```powershell
+dotnet run -c Release --project benchmarks\HeliVMS.Benchmarks -- --quick
+dotnet run -c Release --project benchmarks\HeliVMS.Benchmarks -- --quick --filter "*HealthDiagnosticsBenchmarks*"
+```
+
+- **比較工具（§351）**：`scripts/bench-compare.ps1` 解析 BenchmarkDotNet 產生的 `*-report.csv`（每個基準取 `ShortRun` job 的 `Mean`，自動換算成奈秒），與基線逐項比較；超過門檻回傳結束碼 1（CI 可據此擋下）：
+
+```powershell
+# 跑一次快速基準（產出 BenchmarkDotNet.Artifacts\results\*-report.csv）
+dotnet run -c Release --project benchmarks\HeliVMS.Benchmarks -- --quick
+
+# 第一次或確認要更新基線時（預設存到 benchmarks\results\baseline）
+powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1 -UpdateBaseline
+
+# 之後比較目前結果與基線（預設 Baseline=benchmarks\results\baseline、Current=BenchmarkDotNet.Artifacts\results）
+powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1
+```
+
+  - 參數：`-Baseline <dir|file>`、`-Current <dir|file>`、`-ThresholdPercent <預設 25>`、`-UpdateBaseline`。
+  - 狀態：`OK`（增幅 ≤ 門檻一半）、`WARN`（> 門檻一半且 ≤ 門檻）、`REGRESSION`（> 門檻或 `MISSING`）、`NEW`（基線沒有、目前新增）；結束碼 `0`＝無回歸、`1`＝有回歸／缺項、`2`＝找不到輸入。
+  - 基線結果目錄 `benchmarks/results/` 已列入 `.gitignore`，不進版控。
 - 較長的端點／DB 基準可加 `--warmupCount 1 --iterationCount 3 --launchCount 1` 縮短時間（§350 的量測即用此參數）。
 - 也可用 `benchmarks/run-benchmarks.ps1` 一鍵重跑（預設 `--inProcess`；不加 `-InProcess` 時走標準 out-of-process，首次會多花 2–3 分鐘重建，可用 `--buildTimeout 600` 放寬）。
 - 基準專案**不列入** .NET 測試方法計數與合併覆蓋率（不是測試專案，也不收集覆蓋率）；契約測試在 `tests/HeliVMS.App.Tests/PerformanceBenchmarkContractTests.cs`（確認專案納入方案、可建置、涵蓋清單與文件齊備）。
@@ -36,6 +59,23 @@ dotnet run -c Release --no-build --project benchmarks\HeliVMS.Benchmarks -- --fi
 | 事件串流 | `AccessEventStreamBenchmarks.MaxId` | 36.8 µs | 712 B | `DoorEventRepository.MaxId()`（1000 筆 door_events；`/api/access/events/ws` 每輪詢週期用） |
 | 事件串流 | `AccessEventStreamBenchmarks.ListAfterId_Idle` | 82.6 µs | 1.36 KB | 無新事件時的 `ListAfterId(maxId, 100)`（回 0 列） |
 | 事件串流 | `AccessEventStreamBenchmarks.ListAfterId_Backlog100` | 498.0 µs | 28.3 KB | 積壓 100 筆時的 `ListAfterId(maxId - 100, 100)` |
+
+### 回歸門檻表（§351）
+
+門檻為「目前 Mean 相對基線 Mean 的允許增幅」；`scripts/bench-compare.ps1` 預設 25%，下列四項機器雜訊較大放寬為 50%（腳本內 `$overrides`）。
+
+| 基準 | 門檻 | §350 參考基線 | 備註 |
+|---|---:|---:|---|
+| `StorageQueryBenchmarks.ListLoginRecords_2000Rows` | 25% | 4.57 ms | 2000 筆查詢前 100 筆 |
+| `RecordingSegmentWriteBenchmarks.BeginAndCompleteSegment` | 25% | 473.6 µs | Begin＋Complete 各一次 |
+| `MediaProbeBenchmarks.ParseDuration` | 50% | 139.6 ns | 奈秒級解析，雜訊大 |
+| `MediaProbeBenchmarks.ParseFrameTimestamps` | 50% | 1.55 µs | 同上 |
+| `WebApiEndpointBenchmarks.GetAccessModels` | 50% | 3.47 ms（§342 7.22 ms） | HTTP／測試主機負載影響大 |
+| `WebApiEndpointBenchmarks.GetHealth` | 50% | 9.05 ms | 完整健康診斷 |
+| `HealthDiagnosticsBenchmarks.GetReport` | 25% | 1.65 ms | DB／磁碟／錄影／錯誤事件彙整 |
+| `AccessEventStreamBenchmarks.MaxId` | 25% | 36.8 µs | 串流每輪詢週期 |
+| `AccessEventStreamBenchmarks.ListAfterId_Idle` | 25% | 82.6 µs | 無新事件 |
+| `AccessEventStreamBenchmarks.ListAfterId_Backlog100` | 25% | 498.0 µs | 積壓 100 筆 |
 
 - 註：`--inProcess` 會額外產生一個 `InProcessEmitToolchain` job（數字偏高，例如 WebApi 約 29.8 ms、Storage 約 4.92 ms），表中採用 `ShortRun` job 的數字；正式比較請固定同一 job 與機器。
 - WebApi 基準以 `WebApplicationFactory<Program>` 啟動測試主機，內容根目錄自動定位到 `src/HeliVMS.WebApi`，使用暫存 DB 與測試金鑰授權，結束即刪檔。
