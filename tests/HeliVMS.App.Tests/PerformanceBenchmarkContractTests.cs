@@ -157,4 +157,34 @@ public sealed class PerformanceBenchmarkContractTests
             Assert.Contains(key, doc);
         }
     }
+
+    [Fact]
+    public void 效能基準文件記錄371重測基線與門檻校正()
+    {
+        var doc = Read("docs", "PERFORMANCE-BASELINE.md");
+        foreach (var needle in new[]
+                 {
+                     "§371",
+                     "--quick",
+                     "OK 10／WARN 0／REGRESSION 0",
+                     "4.56 ms",
+                     "411.1 µs",
+                     "173.0 ns",
+                     "1.34 µs",
+                     "2.22 ms",
+                     "9.63 ms",
+                     "1.79 ms",
+                     "21.77 µs",
+                     "72.93 µs",
+                     "560.0 µs",
+                     "§371 參考基線",
+                 })
+        {
+            Assert.Contains(needle, doc);
+        }
+
+        // 門檻表十項：六項 25%、四項放寬 50%（Media／WebApi）。
+        Assert.Equal(6, doc.Split("| 25% |").Length - 1);
+        Assert.Equal(4, doc.Split("| 50% |").Length - 1);
+    }
 }
