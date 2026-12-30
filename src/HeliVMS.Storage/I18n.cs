@@ -4290,6 +4290,15 @@ public static class I18n
         ["Access.DeleteFailed"] = "刪除失敗：{0}",
         ["Access.SelectRow"] = "請先在表格選一列",
         ["Access.ConfirmDelete"] = "確定要刪除選取的資料嗎？",
+        ["AccessColHoliday"] = "假日日期",
+        ["Access.AddGroup"] = "新增群組",
+        ["Access.DeleteGroup"] = "刪除群組",
+        ["Access.AddTimezone"] = "新增時間區",
+        ["Access.DeleteTimezone"] = "刪除時間區",
+        ["Access.AddHoliday"] = "新增假日",
+        ["Access.DeleteHoliday"] = "刪除假日",
+        ["Access.SelectDevice"] = "請先選控制器",
+        ["Access.BadHoliday"] = "假日日期格式要 YYYY-MM-DD",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8568,6 +8577,15 @@ public static class I18n
         ["Access.DeleteFailed"] = "删除失败：{0}",
         ["Access.SelectRow"] = "请先在表格选一行",
         ["Access.ConfirmDelete"] = "确定要删除选中的数据吗？",
+        ["AccessColHoliday"] = "假日日期",
+        ["Access.AddGroup"] = "新增群组",
+        ["Access.DeleteGroup"] = "删除群组",
+        ["Access.AddTimezone"] = "新增时间区",
+        ["Access.DeleteTimezone"] = "删除时间区",
+        ["Access.AddHoliday"] = "新增假日",
+        ["Access.DeleteHoliday"] = "删除假日",
+        ["Access.SelectDevice"] = "请先选控制器",
+        ["Access.BadHoliday"] = "假日日期格式要 YYYY-MM-DD",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -12842,6 +12860,15 @@ public static class I18n
         ["Access.DeleteFailed"] = "Delete failed: {0}",
         ["Access.ConfirmDelete"] = "Delete the selected record?",
         ["Access.SelectRow"] = "Select a row in the table first",
+        ["AccessColHoliday"] = "Holiday date",
+        ["Access.AddGroup"] = "Add group",
+        ["Access.DeleteGroup"] = "Delete group",
+        ["Access.AddTimezone"] = "Add time zone",
+        ["Access.DeleteTimezone"] = "Delete time zone",
+        ["Access.DeleteHoliday"] = "Delete holiday",
+        ["Access.AddHoliday"] = "Add holiday",
+        ["Access.SelectDevice"] = "Select a controller first",
+        ["Access.BadHoliday"] = "Holiday date must be YYYY-MM-DD",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

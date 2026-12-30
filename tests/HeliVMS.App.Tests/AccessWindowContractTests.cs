@@ -185,6 +185,74 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 控制器門與時段頁有新增修改刪除表單()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"DeviceEditor\"",
+                     "x:Name=\"DeviceNameBox\"",
+                     "x:Name=\"DeviceHostBox\"",
+                     "x:Name=\"DevicePortBox\"",
+                     "x:Name=\"DeviceProtocolBox\"",
+                     "Click=\"OnDeviceAddClicked\"",
+                     "Click=\"OnDeviceUpdateClicked\"",
+                     "Click=\"OnDeviceDeleteClicked\"",
+                     "x:Name=\"DoorEditor\"",
+                     "x:Name=\"DoorDeviceBox\"",
+                     "x:Name=\"DoorAddressBox\"",
+                     "x:Name=\"DoorNameBox\"",
+                     "x:Name=\"DoorDirectionBox\"",
+                     "Click=\"OnDoorAddClicked\"",
+                     "Click=\"OnDoorUpdateClicked\"",
+                     "Click=\"OnDoorDeleteClicked\"",
+                     "x:Name=\"TimeEditor\"",
+                     "x:Name=\"TimeNameBox\"",
+                     "x:Name=\"TimeHolidayBox\"",
+                     "Click=\"OnTimeAddGroupClicked\"",
+                     "Click=\"OnTimeDeleteGroupClicked\"",
+                     "Click=\"OnTimeAddTimezoneClicked\"",
+                     "Click=\"OnTimeDeleteTimezoneClicked\"",
+                     "Click=\"OnTimeAddHolidayClicked\"",
+                     "Click=\"OnTimeDeleteHolidayClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "DeviceEditor.Visibility = id == \"devices\" ? Visibility.Visible : Visibility.Collapsed",
+                     "DoorEditor.Visibility = id == \"doors\" ? Visibility.Visible : Visibility.Collapsed",
+                     "TimeEditor.Visibility = id == \"time\" ? Visibility.Visible : Visibility.Collapsed",
+                     "new AccessDeviceRepository(_store).Add(",
+                     "new AccessDeviceRepository(_store).Delete(id)",
+                     "existing?.PollMs ?? 500",
+                     "existing?.StationAddress ?? 0",
+                     "new AccessDoorRepository(_store).Add(",
+                     "new AccessDoorRepository(_store).Delete(id)",
+                     "existing?.OpenSeconds ?? AccessDoorRepository.DefaultOpenSeconds",
+                     "existing?.AntiPassbackMode ?? \"off\"",
+                     "new AccessTimeRepository(_store).AddGroup(",
+                     "new AccessTimeRepository(_store).DeleteGroup(id)",
+                     "new AccessTimeRepository(_store).AddTimezone(",
+                     "new AccessTimeRepository(_store).DeleteTimezone(id)",
+                     "new AccessTimeRepository(_store).AddHoliday(day)",
+                     "new AccessTimeRepository(_store).DeleteHoliday(id)",
+                     "DateOnly.TryParse(TimeHolidayBox.Text.Trim()",
+                     "SelectedTimeRow(",
+                     "Localizer.T(\"Access.SelectDevice\")",
+                     "Localizer.T(\"Access.BadHoliday\")",
+                     "Localizer.T(\"Access.AddGroup\")",
+                     "Localizer.T(\"Access.DeleteHoliday\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

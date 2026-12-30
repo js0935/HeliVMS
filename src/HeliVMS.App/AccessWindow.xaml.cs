@@ -55,6 +55,32 @@ public partial class AccessWindow : Window
         EmployeeAddButton.Content = Localizer.T("Access.Add");
         EmployeeUpdateButton.Content = Localizer.T("Access.Update");
         EmployeeDeleteButton.Content = Localizer.T("Access.Delete");
+
+        // §364 控制器／門／時段表單
+        DeviceNameLabel.Text = Localizer.T("AccessColName");
+        DeviceHostLabel.Text = Localizer.T("AccessColAddress");
+        DevicePortLabel.Text = Localizer.T("AccessColPort");
+        DeviceProtocolLabel.Text = Localizer.T("AccessColProtocol");
+        DeviceEnabledBox.Content = Localizer.T("AccessColEnabled");
+        DeviceAddButton.Content = Localizer.T("Access.Add");
+        DeviceUpdateButton.Content = Localizer.T("Access.Update");
+        DeviceDeleteButton.Content = Localizer.T("Access.Delete");
+        DoorDeviceLabel.Text = Localizer.T("AccessColDevice");
+        DoorAddressLabel.Text = Localizer.T("AccessColAddress");
+        DoorNameLabel.Text = Localizer.T("AccessColName");
+        DoorDirectionLabel.Text = Localizer.T("AccessColDirection");
+        DoorEnabledBox.Content = Localizer.T("AccessColEnabled");
+        DoorAddButton.Content = Localizer.T("Access.Add");
+        DoorUpdateButton.Content = Localizer.T("Access.Update");
+        DoorDeleteButton.Content = Localizer.T("Access.Delete");
+        TimeNameLabel.Text = Localizer.T("AccessColName");
+        TimeHolidayLabel.Text = Localizer.T("AccessColHoliday");
+        TimeAddGroupButton.Content = Localizer.T("Access.AddGroup");
+        TimeDeleteGroupButton.Content = Localizer.T("Access.DeleteGroup");
+        TimeAddTimezoneButton.Content = Localizer.T("Access.AddTimezone");
+        TimeDeleteTimezoneButton.Content = Localizer.T("Access.DeleteTimezone");
+        TimeAddHolidayButton.Content = Localizer.T("Access.AddHoliday");
+        TimeDeleteHolidayButton.Content = Localizer.T("Access.DeleteHoliday");
     }
 
     private void BuildNav()
@@ -147,6 +173,20 @@ public partial class AccessWindow : Window
     {
         CardEditor.Visibility = id == "cards" ? Visibility.Visible : Visibility.Collapsed;
         EmployeeEditor.Visibility = id == "employees" ? Visibility.Visible : Visibility.Collapsed;
+        DeviceEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
+        DoorEditor.Visibility = id == "doors" ? Visibility.Visible : Visibility.Collapsed;
+        TimeEditor.Visibility = id == "time" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "doors" && _store is not null)
+        {
+            DoorDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
+            DoorDeviceBox.DisplayMemberPath = "Name";
+            DoorDeviceBox.SelectedValuePath = "Id";
+        }
+        if (id == "doors")
+        {
+            DoorDirectionBox.ItemsSource = new[] { "In", "Out" };
+            DoorDirectionBox.SelectedIndex = 0;
+        }
         if (id == "employees" && _store is not null)
         {
             EmployeeDeptBox.ItemsSource = new AccessEmployeeRepository(_store).ListDepartments();
@@ -175,6 +215,25 @@ public partial class AccessWindow : Window
             EmployeeEmpIdBox.Text = cells[2]?.ToString() ?? string.Empty;
             EmployeeNameBox.Text = cells[3]?.ToString() ?? string.Empty;
             EmployeeDeptBox.SelectedValue = cells[4]?.ToString();
+        }
+        else if (_currentPage == "devices" && cells.Length >= 6)
+        {
+            DeviceNameBox.Text = cells[1]?.ToString() ?? string.Empty;
+            DeviceProtocolBox.Text = cells[2]?.ToString() ?? string.Empty;
+            DeviceHostBox.Text = cells[3]?.ToString() ?? string.Empty;
+            DevicePortBox.Text = cells[4]?.ToString() ?? string.Empty;
+            DeviceEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+        }
+        else if (_currentPage == "doors" && cells.Length >= 6)
+        {
+            if (long.TryParse(cells[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var deviceId))
+            {
+                DoorDeviceBox.SelectedValue = deviceId;
+            }
+            DoorAddressBox.Text = cells[2]?.ToString() ?? string.Empty;
+            DoorNameBox.Text = cells[3]?.ToString() ?? string.Empty;
+            DoorDirectionBox.SelectedItem = cells[4]?.ToString();
+            DoorEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
         }
     }
 
@@ -357,6 +416,339 @@ public partial class AccessWindow : Window
     }
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static int ParseInt(string? text, int fallback)
+        => int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : fallback;
+
+    private void OnDeviceAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessDeviceRepository(_store).Add(
+                DeviceNameBox.Text.Trim(),
+                DeviceHostBox.Text.Trim(),
+                ParseInt(DevicePortBox.Text, 4001),
+                string.IsNullOrWhiteSpace(DeviceProtocolBox.Text) ? "pongee_tcp" : DeviceProtocolBox.Text.Trim(),
+                enabled: DeviceEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnDeviceUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            var repo = new AccessDeviceRepository(_store);
+            var existing = repo.Get(id);
+            repo.Update(
+                id,
+                DeviceNameBox.Text.Trim(),
+                DeviceHostBox.Text.Trim(),
+                ParseInt(DevicePortBox.Text, existing?.Port ?? 4001),
+                string.IsNullOrWhiteSpace(DeviceProtocolBox.Text) ? existing?.Protocol ?? "pongee_tcp" : DeviceProtocolBox.Text.Trim(),
+                existing?.PollMs ?? 500,
+                existing?.TimeoutMs ?? 2000,
+
+                DeviceEnabledBox.IsChecked == true,
+                existing?.Transport ?? AccessDeviceRepository.TransportTcp,
+                existing?.SerialPort,
+                existing?.BaudRate ?? AccessDeviceRepository.DefaultBaudRate,
+                existing?.DataBits ?? AccessDeviceRepository.DefaultDataBits,
+                existing?.Parity ?? AccessDeviceRepository.DefaultParity,
+                existing?.StopBits ?? AccessDeviceRepository.DefaultStopBits,
+                existing?.InterfaceMode ?? AccessDeviceRepository.InterfaceRs232,
+                existing?.StationAddress ?? 0);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnDeviceDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessDeviceRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnDoorAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            if (DoorDeviceBox.SelectedValue is not long deviceId)
+            {
+                StatusText.Text = Localizer.T("Access.SelectDevice");
+                return;
+            }
+            var id = new AccessDoorRepository(_store).Add(
+                deviceId,
+                ParseInt(DoorAddressBox.Text, 0),
+                DoorNameBox.Text.Trim(),
+                DoorDirectionBox.SelectedItem as string ?? "In",
+                DoorEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnDoorUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            var repo = new AccessDoorRepository(_store);
+            var existing = repo.Get(id);
+            repo.Update(
+                id,
+                ParseInt(DoorAddressBox.Text, existing?.Address ?? 0),
+                DoorNameBox.Text.Trim(),
+                DoorDirectionBox.SelectedItem as string ?? existing?.DefaultDirection ?? "In",
+                DoorEnabledBox.IsChecked == true,
+                existing?.CompareCard ?? false,
+                existing?.CompareTimezone ?? false,
+                existing?.CompareValidity ?? false,
+                existing?.TimeGroupId,
+                existing?.FreeAccessGroupId,
+                existing?.OpenSeconds ?? AccessDoorRepository.DefaultOpenSeconds,
+                existing?.CameraChannelId,
+                existing?.ClockOffsetSeconds ?? 0,
+                existing?.AutoOpenGroupId,
+                existing?.AntiPassbackMode ?? "off",
+                existing?.RepeatCardSeconds ?? 0);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnDoorDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessDoorRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnTimeAddGroupClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessTimeRepository(_store).AddGroup(TimeNameBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnTimeDeleteGroupClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || SelectedTimeRow(Localizer.T("AccessKindTimeGroup")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessTimeRepository(_store).DeleteGroup(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnTimeAddTimezoneClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessTimeRepository(_store).AddTimezone(TimeNameBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnTimeDeleteTimezoneClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || SelectedTimeRow(Localizer.T("AccessKindTimezone")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessTimeRepository(_store).DeleteTimezone(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnTimeAddHolidayClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (!DateOnly.TryParse(TimeHolidayBox.Text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            StatusText.Text = Localizer.T("Access.BadHoliday");
+            return;
+        }
+        try
+        {
+            var id = new AccessTimeRepository(_store).AddHoliday(day);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnTimeDeleteHolidayClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || SelectedTimeRow(Localizer.T("AccessKindHoliday")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessTimeRepository(_store).DeleteHoliday(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>時段頁選取列的編號（§364）：只有「種類」符合時才回傳，避免刪錯別的種類。</summary>
+    private long? SelectedTimeRow(string expectedKind)
+    {
+        if (PageGrid.SelectedItem is not DataRowView { Row: { ItemArray: var cells } } || cells.Length < 2)
+        {
+            return null;
+        }
+        if (!string.Equals(cells[0]?.ToString(), expectedKind, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return long.TryParse(cells[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null;
+    }
 
     /// <summary>把目前頁面的表格匯出成 UTF-8 BOM 的 CSV（欄位含表頭，值一律加引號）。</summary>
     private void OnExportClicked(object sender, RoutedEventArgs e)
