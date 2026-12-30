@@ -12179,3 +12179,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 375.5 已知未做（後續節次）
 - 桌面刷卡記錄頁仍無自訂起迄時間（Web 的 from／to）；查詢條件（天數＋上限）目前只反映在檔名，未寫進 CSV 首行註解。
+
+## 376. 桌面刷卡記錄匯出首行註解可選（schema 維持 v92，2026-12-30）
+
+### 376.1 為什麼要做
+- Web 的 CSV 匯出可選首行註解（`export.commentHeader`）；桌面匯出沒有任何查詢條件資訊，事後看檔案不知道是幾天、幾筆、什麼時候匯出的。
+
+### 376.2 變更
+- **Schema**：維持 v92（無新表／新欄；開關存 `app_settings` 的 `access.eventsComment`）。
+- **WPF** `AccessPageCatalog.cs`：新增 `EventsCommentKey`、`ReadEventsComment(store)`（`GetOrDefault(key, "1") != "0"`，預設開）、`SaveEventsComment(store, enabled)`（存 `1`／`0`）、`EventsCommentLine(store)`（`# access-events days={days} limit={limit} exported={yyyy-MM-ddTHH:mm:ssZ}`）。
+- **WPF** `AccessWindow.xaml(.cs)`：`EventsEditor` 加 `EventsCommentBox`；`UpdateEditors` 帶入目前設定、`OnEventsApplyClicked` 一併存回；`OnExportClicked` 以 `withComment` 決定提示文字（`Access.ExportHintComment`／`Access.ExportHint`），`events` 頁且啟用時把註解行寫進 CSV 第一行（UTF-8 BOM 不變）。
+- **i18n** `I18n.cs`：三語各補 2 鍵（`AccessColComment`、`Access.ExportHintComment`）。
+- **測試**：`AccessWindowContractTests` +1（共 14 條）。
+
+### 376.3 驗證與覆蓋率
+- `dotnet build` App 成功；臨時 harness：`default comment=True`、`line='# access-events days=7 limit=200 exported=2026-12-30T15:36:45Z'`、存 false 後 raw `'0'` 且讀回 False、存 true 讀回 True。
+- App **1,357 → 1,358**；.NET 合計 **7,737**（乾淨 clone 7,732）；vitest 102 檔 739（未變）。
+- §376 未重跑 11 專案覆蓋率，沿用 §370：**96.2% 行（64,968/67,526）／87.7% 分支（20,904/23,823）**。
+
+### 376.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessPageCatalog.cs` 的 `GetOrDefault(EventsCommentKey, "1") != "0"` 改 `== "0"` → App「刷卡記錄匯出首行註解可選並記在設定」紅。
+2. `AccessWindow.xaml.cs` 的 `builder.AppendLine(AccessPageCatalog.EventsCommentLine(_store));` 改 `builder.AppendLine(string.Empty);` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["AccessColComment"] = "CSV header comment",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 376.5 已知未做（後續節次）
+- 其他頁面的桌面 CSV 匯出（卡片／人員／門等）尚未加首行註解；桌面仍沒有自訂起迄時間（Web 的 from／to）。
