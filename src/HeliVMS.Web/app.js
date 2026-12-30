@@ -3942,10 +3942,12 @@ async function saveSettings(event) {
 
 let alertSocket = null;
 let accessEventSocket = null;
+const ACCESS_LIVE_COUNT_KEY = 'helivms.accessLiveCount';
+const ACCESS_LIVE_PAUSED_KEY = 'helivms.accessLivePaused';
 let accessEventsLivePaused = false;
 let accessEventsLiveCount = 0;
 
-/** 事件中心即時更新徽章與暫停／恢復按鈕狀態（§355）。 */
+/** 事件中心即時更新徽章、暫停／恢復按鈕與分頁標題未讀數（§355–§356）。 */
 function updateAccessEventsLiveBadge() {
   const badge = $('access-events-live-count');
   if (badge) badge.textContent = t('access.eventsLiveCount', { count: accessEventsLiveCount });
@@ -3954,18 +3956,64 @@ function updateAccessEventsLiveBadge() {
     toggle.textContent = t(accessEventsLivePaused ? 'access.eventsLiveResume' : 'access.eventsLivePause');
     toggle.setAttribute('aria-pressed', accessEventsLivePaused ? 'true' : 'false');
   }
+  updateAccessEventsTitle();
 }
 
-/** 暫停／恢復刷卡記錄頁的即時更新（§355）：暫停期間仍計數，恢復時重新載入補齊。 */
+/** 分頁標題未讀事件數（§356）：有未讀時顯示，恢復或清零後還原為 app.title。 */
+function updateAccessEventsTitle() {
+  document.title = accessEventsLiveCount > 0
+    ? t('access.eventsUnreadTitle', { count: accessEventsLiveCount })
+    : t('app.title');
+}
+
+/** 讀取事件中心即時更新狀態（§356）：重整後沿用上次的暫停狀態與未讀計數。 */
+function restoreAccessEventsLiveState() {
+  try {
+    accessEventsLivePaused = window.localStorage.getItem(ACCESS_LIVE_PAUSED_KEY) === '1';
+    const stored = Number(window.localStorage.getItem(ACCESS_LIVE_COUNT_KEY));
+    accessEventsLiveCount = Number.isFinite(stored) && stored > 0 ? Math.floor(stored) : 0;
+  } catch {
+    accessEventsLivePaused = false;
+    accessEventsLiveCount = 0;
+  }
+  updateAccessEventsLiveBadge();
+}
+
+/** 寫入事件中心即時更新狀態（§356）：未讀為 0 時清掉 key，避免殘留舊值。 */
+function persistAccessEventsLiveState() {
+  try {
+    window.localStorage.setItem(ACCESS_LIVE_PAUSED_KEY, accessEventsLivePaused ? '1' : '0');
+    if (accessEventsLiveCount > 0) {
+      window.localStorage.setItem(ACCESS_LIVE_COUNT_KEY, String(accessEventsLiveCount));
+    } else {
+      window.localStorage.removeItem(ACCESS_LIVE_COUNT_KEY);
+    }
+  } catch {
+    // 無痕模式或配額已滿時忽略，狀態只留在記憶體。
+  }
+}
+
+/** 未讀事件清零（§356）：清空計數、提示與分頁標題未讀數，並寫回 localStorage。 */
+function clearAccessEventsLiveCount() {
+  accessEventsLiveCount = 0;
+  const msg = $('access-events-msg');
+  if (msg) msg.textContent = '';
+  persistAccessEventsLiveState();
+  updateAccessEventsLiveBadge();
+}
+
+/** 暫停／恢復刷卡記錄頁的即時更新（§355–§356）：暫停期間仍計數，恢復時清零並重新載入補齊。 */
 function toggleAccessEventsLive() {
   accessEventsLivePaused = !accessEventsLivePaused;
   const msg = $('access-events-msg');
   if (accessEventsLivePaused) {
     if (msg) msg.textContent = t('access.eventsLivePausedHint');
   } else {
+    accessEventsLiveCount = 0;
     if (msg) msg.textContent = '';
     fire(refreshAccessEvents());
   }
+  persistAccessEventsLiveState();
   updateAccessEventsLiveBadge();
 }
 
@@ -4004,7 +4052,7 @@ function disconnectLive() {
  * 沿用 createAlertSocket 的自動重連，狀態顯示在 #access-events-live。
  */
 function connectAccessEvents() {
-  updateAccessEventsLiveBadge();
+  restoreAccessEventsLiveState();
   if (accessEventSocket) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   accessEventSocket = createAlertSocket({
@@ -4014,12 +4062,14 @@ function connectAccessEvents() {
       if (!msg || typeof msg.id !== 'number') return;
       if (accessEventsLivePaused) {
         accessEventsLiveCount += 1;
+        persistAccessEventsLiveState();
         updateAccessEventsLiveBadge();
         $('access-events-msg').textContent = t('access.eventsLivePausedNew', { count: accessEventsLiveCount });
         return;
       }
       if (accessEvents.some((e) => e.id === msg.id)) return;
       accessEventsLiveCount += 1;
+      persistAccessEventsLiveState();
       updateAccessEventsLiveBadge();
       accessEvents = [msg, ...accessEvents].slice(0, 200);
       renderAccessEvents();
@@ -4527,6 +4577,7 @@ function wire() {
   });
   $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
   $('access-events-live-toggle').addEventListener('click', toggleAccessEventsLive);
+  $('access-events-live-clear').addEventListener('click', clearAccessEventsLiveCount);
   $('access-events-form').addEventListener('submit', (e) => {
     e.preventDefault();
     syncAccessEventsHash();
