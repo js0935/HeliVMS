@@ -11690,3 +11690,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `app.js` 的 `const unread = accessEventsLivePaused ? accessEventsLiveCount : 0;` 改 `: 1;` → Web「checks row count and paused unread count before exporting」紅。
 2. `index.html` 的 `id="access-events-export-hint"` 改字 → Web「shows the hint element and suffixes the file name when paused unread events exist」紅。
 3. `i18n.js` 刪除英文 `'access.eventsExportPausedHint'` 鍵 → Web「ships zh-TW and en keys for the export hints」紅。
+
+## 358. 全量回歸、合併覆蓋率重測與 Web 事件中心匯出範圍選項（schema 維持 v92，2026-12-30）
+
+### 358.1 為什麼要做
+- §353–§357 有測試與 Web 變更；本階段重跑 11 專案全量回歸＋合併覆蓋率重測，並在刷卡記錄頁加「匯出範圍」下拉，讓操作員可選擇匯出表格列或匯出暫停期間收到的未讀事件。
+
+### 358.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **Web** `index.html`：新增 `access-events-export-scope` 下拉（`rows` 匯出表格列／`unread` 匯出未讀事件，`data-i18n-attr="aria-label:access.eventsExportScope"`）。
+- **Web** `app.js`：
+  - 新增 `accessEventsUnread`（暫停期間收到的即時事件保留最近 200 筆；恢復即時更新或清零時清空）。
+  - 新增 `accessEventsCsvFor(rows)`；`accessEventsCsv()` 保留原簽名並委派給它。
+  - `accessEventsExportPrecheck()` 增加 `scope`（讀下拉值，非 `unread` 一律視為 `rows`），列數依範圍計算。
+  - `exportAccessEventsCsv()`：依範圍取列匯出；未讀匯出時檔名附 `-unread`；提示／狀態訊息使用 `access.eventsExportHintUnread`、`access.eventsExportUnreadEmpty`、`access.eventsExportedUnread`。
+- **i18n** `i18n.js`：zh-TW／en 各補 6 鍵（`access.eventsExportScope`、`ScopeRows`、`ScopeUnread`、`ExportHintUnread`、`ExportUnreadEmpty`、`ExportedUnread`）。
+- 測試：`src/HeliVMS.Web/app.accessexportscope.test.js`（+3）。
+
+### 358.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 623、App 1,339、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,718**（乾淨 clone 7,713）；vitest **97 檔 726**。
+- **96.2% 行（64,368/66,929）／87.8% 分支（20,905/23,823）**（Storage 34,004/34,859（97.5%）／7,511/8,648（86.9%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,003/4,294（93.2%）／1,776/1,996（89.0%））。
+
+### 358.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `scopeEl.value === 'unread'` 改 `'unreadx'` → Web「collects paused unread events and exports the selected scope」紅。
+2. `index.html` 的 `<option value="unread"` 改 `unreadx` → Web「offers a scope selector with rows and unread options」紅。
+3. `i18n.js` 刪除英文 `'access.eventsExportedUnread'` 鍵 → Web「ships zh-TW and en keys for the export scope labels and hints」紅。
