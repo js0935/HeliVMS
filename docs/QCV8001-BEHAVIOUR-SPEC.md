@@ -12104,3 +12104,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `app.js` 的 `stored <= 500` 改 `stored <= 999` → Web「remembers the events limit in localStorage within 1-500」紅。
 2. `app.js` 匯出前的 `if (accessEventsLiveCount > 0) {` 改 `> 999` → Web「clears the unread counter after a successful export」紅。
 3. `i18n.js` 刪除英文 `'access.eventsLimitHint'` 鍵 → Web「ships zh-TW and en keys for the limit tooltip」紅。
+
+## 373. 刷卡記錄首行註解記憶確認與共用筆數上限提示（schema 維持 v92，2026-12-30）
+
+### 373.1 為什麼要做
+- 要確認刷卡記錄頁的「匯出首行註解」勾選會被記住，並把 §372 新增的筆數上限說明 tooltip 分享給其他頁面的筆數上限輸入。
+
+### 373.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **確認**：`access-events-comment` 的勾選狀態已由 §312 以共用鍵 `helivms.export.comment` 持久化（`exportCommentEnabled()`／`setExportComment()`，與 `events-comment`、`settings-export-comment` 三框同步），本次不新增第二個鍵避免兩份狀態不同步。
+- **Web** `index.html`：
+  - `access-events-comment` 加 `data-i18n-attr="title:access.eventsCommentHint"`。
+  - `access-inquiry-limit`（查詢可通行卡）與 `audit-limit`（稽核）的 `data-i18n-attr` 追加 `title:access.eventsLimitHint`（事件中心搜尋頁沒有筆數上限輸入，故未加）。
+- **i18n** `i18n.js`：zh-TW／en 各補 1 鍵（`access.eventsCommentHint`）。
+- **測試**：`src/HeliVMS.Web/app.accesscommentmemory.test.js`（+3）：註解勾選走共用鍵與三框同步、三顆筆數上限共用同一 tooltip、兩個鍵雙語齊備。
+
+### 373.3 測試與覆蓋率
+- vitest **102 檔 739**（全過）；.NET 7,733（乾淨 clone 7,728）未變（無 .NET 變更，未重跑）。
+- §373 無 .NET src 變更，合併覆蓋率沿用 §370：**96.2% 行（64,968/67,526）／87.7% 分支（20,904/23,823）**。
+
+### 373.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `data-i18n-attr="title:access.eventsCommentHint"` 改字 → Web「remembers the export comment checkbox through the shared export preference」紅。
+2. `index.html` 的 `aria-label:audit.limit,title:access.eventsLimitHint` 移除 title 段 → Web「shares the limit tooltip with the inquiry and audit limit inputs」紅。
+3. `i18n.js` 刪除英文 `'access.eventsCommentHint'` 鍵 → Web「ships zh-TW and en keys for the comment tooltip」紅。

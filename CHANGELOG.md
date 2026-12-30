@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 首行註解記憶確認與共用上限提示（§373）：`access-events-comment` 沿用共用鍵持久化並補 tooltip、`access-inquiry-limit`／`audit-limit` 共用筆數上限 tooltip；zh-TW／en 各補 1 鍵。
 - Web 筆數上限記憶與匯出清零（§372）：刷卡記錄筆數上限記入 localStorage、匯出成功後自動清除未讀計數、上限輸入補說明 tooltip；zh-TW／en 各補 1 鍵。
 - 效能門檻校正（§371）：`--quick` 重測 10 條基準、重建基線（`bench-compare.ps1 -UpdateBaseline`）、比較 OK 10／REGRESSION 0；`docs/PERFORMANCE-BASELINE.md` 更新基線與門檻表。
 - 全量回歸與合併覆蓋率重測（§370）：11 專案＋vitest 全量回歸、合併覆蓋率重測、`scripts/verify-all.ps1 -SkipBenchmarks` 實跑驗證。
