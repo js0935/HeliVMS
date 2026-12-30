@@ -3942,6 +3942,32 @@ async function saveSettings(event) {
 
 let alertSocket = null;
 let accessEventSocket = null;
+let accessEventsLivePaused = false;
+let accessEventsLiveCount = 0;
+
+/** 事件中心即時更新徽章與暫停／恢復按鈕狀態（§355）。 */
+function updateAccessEventsLiveBadge() {
+  const badge = $('access-events-live-count');
+  if (badge) badge.textContent = t('access.eventsLiveCount', { count: accessEventsLiveCount });
+  const toggle = $('access-events-live-toggle');
+  if (toggle) {
+    toggle.textContent = t(accessEventsLivePaused ? 'access.eventsLiveResume' : 'access.eventsLivePause');
+    toggle.setAttribute('aria-pressed', accessEventsLivePaused ? 'true' : 'false');
+  }
+}
+
+/** 暫停／恢復刷卡記錄頁的即時更新（§355）：暫停期間仍計數，恢復時重新載入補齊。 */
+function toggleAccessEventsLive() {
+  accessEventsLivePaused = !accessEventsLivePaused;
+  const msg = $('access-events-msg');
+  if (accessEventsLivePaused) {
+    if (msg) msg.textContent = t('access.eventsLivePausedHint');
+  } else {
+    if (msg) msg.textContent = '';
+    fire(refreshAccessEvents());
+  }
+  updateAccessEventsLiveBadge();
+}
 
 function connectLive() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -3978,6 +4004,7 @@ function disconnectLive() {
  * 沿用 createAlertSocket 的自動重連，狀態顯示在 #access-events-live。
  */
 function connectAccessEvents() {
+  updateAccessEventsLiveBadge();
   if (accessEventSocket) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   accessEventSocket = createAlertSocket({
@@ -3985,7 +4012,15 @@ function connectAccessEvents() {
     onMessage: (data) => {
       const msg = parseWsMessage(data);
       if (!msg || typeof msg.id !== 'number') return;
+      if (accessEventsLivePaused) {
+        accessEventsLiveCount += 1;
+        updateAccessEventsLiveBadge();
+        $('access-events-msg').textContent = t('access.eventsLivePausedNew', { count: accessEventsLiveCount });
+        return;
+      }
       if (accessEvents.some((e) => e.id === msg.id)) return;
+      accessEventsLiveCount += 1;
+      updateAccessEventsLiveBadge();
       accessEvents = [msg, ...accessEvents].slice(0, 200);
       renderAccessEvents();
       $('access-events-msg').textContent = t('access.eventsLiveNew', { count: accessEvents.length });
@@ -4491,6 +4526,7 @@ function wire() {
     if (del) fire(deleteAccessInterlockGroup(Number(del.dataset.accessInterlockDel)));
   });
   $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
+  $('access-events-live-toggle').addEventListener('click', toggleAccessEventsLive);
   $('access-events-form').addEventListener('submit', (e) => {
     e.preventDefault();
     syncAccessEventsHash();
