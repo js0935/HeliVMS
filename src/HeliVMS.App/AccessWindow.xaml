@@ -293,6 +293,42 @@
                     Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
         </StackPanel>
 
+        <StackPanel x:Name="EmergencyEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="EmergencyScopeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="EmergencyScopeBox" AutomationProperties.AutomationId="EmergencyScopeBox" Width="90" Margin="6,0,10,0" Text="all"/>
+            <TextBlock x:Name="EmergencyGroupLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="EmergencyGroupBox" AutomationProperties.AutomationId="EmergencyGroupBox" Width="60" Margin="6,0,12,0"/>
+            <Button x:Name="EmergencyTriggerButton" AutomationProperties.AutomationId="EmergencyTriggerButton" Click="OnEmergencyTriggerClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <Button x:Name="EmergencyReleaseButton" AutomationProperties.AutomationId="EmergencyReleaseButton" Click="OnEmergencyReleaseClicked"
+                    Padding="10,4" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+        </StackPanel>
+
+        <StackPanel x:Name="ReservationEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="ResNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ResNameBox" AutomationProperties.AutomationId="ResNameBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="ResCompanyLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ResCompanyBox" AutomationProperties.AutomationId="ResCompanyBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="ResHostLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ResHostBox" AutomationProperties.AutomationId="ResHostBox" Width="90" Margin="6,0,10,0"/>
+            <TextBlock x:Name="ResIdNumberLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ResIdNumberBox" AutomationProperties.AutomationId="ResIdNumberBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="ResFromLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ResFromBox" AutomationProperties.AutomationId="ResFromBox" Width="120" Margin="6,0,10,0"/>
+            <TextBlock x:Name="ResToLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ResToBox" AutomationProperties.AutomationId="ResToBox" Width="120" Margin="6,0,10,0"/>
+            <TextBlock x:Name="ResCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ResCardBox" AutomationProperties.AutomationId="ResCardBox" Width="100" Margin="6,0,10,0"/>
+            <Button x:Name="ResAddButton" AutomationProperties.AutomationId="ResAddButton" Click="OnResAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="ResConvertButton" AutomationProperties.AutomationId="ResConvertButton" Click="OnResConvertClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <Button x:Name="ResCancelButton" AutomationProperties.AutomationId="ResCancelButton" Click="OnResCancelClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <Button x:Name="ResDeleteButton" AutomationProperties.AutomationId="ResDeleteButton" Click="OnResDeleteClicked"
+                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+        </StackPanel>
+
         <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="AccessStatusText"
                    DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#9FB8D8" FontSize="12" Text=""/>
 

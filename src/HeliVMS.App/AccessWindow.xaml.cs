@@ -164,6 +164,23 @@ public partial class AccessWindow : Window
         VisitorCheckOutButton.Content = Localizer.T("Access.CheckOut");
         VisitorRevokeButton.Content = Localizer.T("Access.Revoke");
         VisitorDeleteButton.Content = Localizer.T("Access.Delete");
+
+        // §368 緊急全開與訪客預約表單
+        EmergencyScopeLabel.Text = Localizer.T("AccessColScope");
+        EmergencyGroupLabel.Text = Localizer.T("AccessColGroupId");
+        EmergencyTriggerButton.Content = Localizer.T("Access.TriggerEmergency");
+        EmergencyReleaseButton.Content = Localizer.T("Access.ReleaseEmergency");
+        ResNameLabel.Text = Localizer.T("AccessColName");
+        ResCompanyLabel.Text = Localizer.T("AccessColCompany");
+        ResHostLabel.Text = Localizer.T("AccessColHost");
+        ResIdNumberLabel.Text = Localizer.T("AccessColIdNumber");
+        ResFromLabel.Text = Localizer.T("AccessColFrom");
+        ResToLabel.Text = Localizer.T("AccessColTo");
+        ResCardLabel.Text = Localizer.T("AccessColCardNo");
+        ResAddButton.Content = Localizer.T("Access.AddReservation");
+        ResConvertButton.Content = Localizer.T("Access.ConvertReservation");
+        ResCancelButton.Content = Localizer.T("Access.CancelReservation");
+        ResDeleteButton.Content = Localizer.T("Access.Delete");
     }
 
     private void BuildNav()
@@ -266,6 +283,8 @@ public partial class AccessWindow : Window
         PeopleAdvancedEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
         PersonDoorEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
         VisitorEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
+        ReservationEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
+        EmergencyEditor.Visibility = id == "emergency" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "elevator" && _store is not null)
         {
             DoorElevatorDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
@@ -404,17 +423,33 @@ public partial class AccessWindow : Window
                 DuressCardBox.Text = cells[1]?.ToString() ?? string.Empty;
             }
         }
-        else if (_currentPage == "visitors" && cells.Length >= 5 && _store is not null)
+        else if (_currentPage == "visitors" && cells.Length >= 6 && _store is not null)
         {
-            VisitorNameBox.Text = cells[1]?.ToString() ?? string.Empty;
-            VisitorCompanyBox.Text = cells[2]?.ToString() ?? string.Empty;
-            VisitorHostBox.Text = cells[3]?.ToString() ?? string.Empty;
-            VisitorCardBox.Text = cells[4]?.ToString() ?? string.Empty;
-            if (SelectedId() is { } visitorId && new AccessVisitorCardRepository(_store).Get(visitorId, DateTime.UtcNow) is { } visitor)
+            if (string.Equals(cells[0]?.ToString(), Localizer.T("AccessKindReservation"), StringComparison.Ordinal))
             {
-                VisitorIdNumberBox.Text = visitor.IdNumber;
-                VisitorEscortBox.Text = visitor.Escort;
-                VisitorNoteBox.Text = visitor.Note;
+                ResNameBox.Text = cells[2]?.ToString() ?? string.Empty;
+                ResCompanyBox.Text = cells[3]?.ToString() ?? string.Empty;
+                ResHostBox.Text = cells[4]?.ToString() ?? string.Empty;
+                if (SelectedIdAt(1) is { } reservationId
+                    && new AccessVisitorReservationRepository(_store).Get(reservationId) is { } reservation)
+                {
+                    ResIdNumberBox.Text = reservation.IdNumber;
+                    ResFromBox.Text = reservation.ScheduledFromUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                    ResToBox.Text = reservation.ScheduledToUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                }
+            }
+            else
+            {
+                VisitorNameBox.Text = cells[2]?.ToString() ?? string.Empty;
+                VisitorCompanyBox.Text = cells[3]?.ToString() ?? string.Empty;
+                VisitorHostBox.Text = cells[4]?.ToString() ?? string.Empty;
+                VisitorCardBox.Text = cells[5]?.ToString() ?? string.Empty;
+                if (SelectedIdAt(1) is { } visitorId && new AccessVisitorCardRepository(_store).Get(visitorId, DateTime.UtcNow) is { } visitor)
+                {
+                    VisitorIdNumberBox.Text = visitor.IdNumber;
+                    VisitorEscortBox.Text = visitor.Escort;
+                    VisitorNoteBox.Text = visitor.Note;
+                }
             }
         }
         else if (_currentPage == "permission-groups" && cells.Length >= 3)
@@ -433,6 +468,220 @@ public partial class AccessWindow : Window
             DoorDirectionBox.SelectedItem = cells[4]?.ToString();
             DoorEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>目前選取列第 <paramref name="index"/> 欄的編號（§368：Kind 在前面的頁面用 1）；沒選取回 null。</summary>
+    private long? SelectedIdAt(int index)
+    {
+        if (PageGrid.SelectedItem is not DataRowView { Row: { ItemArray: var cells } } || cells.Length <= index)
+        {
+            return null;
+        }
+        return long.TryParse(cells[index]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null;
+    }
+
+    /// <summary>訪客頁目前選取列是訪客卡（不是預約）時才回傳編號（§368）。</summary>
+    private long? SelectedVisitorCardId()
+    {
+        if (PageGrid.SelectedItem is not DataRowView { Row: { ItemArray: var cells } } || cells.Length == 0)
+        {
+            return null;
+        }
+        if (string.Equals(cells[0]?.ToString(), Localizer.T("AccessKindReservation"), StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return SelectedIdAt(1);
+    }
+
+    /// <summary>訪客頁目前選取列是預約時才回傳編號（§368）。</summary>
+    private long? SelectedReservationId()
+    {
+        if (PageGrid.SelectedItem is not DataRowView { Row: { ItemArray: var cells } } || cells.Length == 0)
+        {
+            return null;
+        }
+        if (!string.Equals(cells[0]?.ToString(), Localizer.T("AccessKindReservation"), StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return SelectedIdAt(1);
+    }
+
+    private void OnEmergencyTriggerClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmEmergency"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            var scope = string.IsNullOrWhiteSpace(EmergencyScopeBox.Text) ? "all" : EmergencyScopeBox.Text.Trim();
+            long? groupId = long.TryParse(EmergencyGroupBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                ? parsed
+                : null;
+            var (id, created) = new AccessEmergencyRepository(_store).Trigger(scope, groupId, "desktop", null, DateTime.UtcNow);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T(created ? "Access.EmergencyTriggered" : "Access.EmergencyAlready"),
+                id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnEmergencyReleaseClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmRelease"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            var released = new AccessEmergencyRepository(_store).ReleaseActive(null, DateTime.UtcNow);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Cleared"), released);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnResAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (!TryParseLocalTime(ResFromBox.Text, out var from) || !TryParseLocalTime(ResToBox.Text, out var to))
+        {
+            StatusText.Text = Localizer.T("Access.BadTime");
+            return;
+        }
+        try
+        {
+            var id = new AccessVisitorReservationRepository(_store).Add(
+                ResNameBox.Text.Trim(),
+                NullIfEmpty(ResCompanyBox.Text),
+                NullIfEmpty(ResHostBox.Text),
+                NullIfEmpty(ResIdNumberBox.Text),
+                null,
+                from,
+                to);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnResConvertClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedReservationId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectReservation");
+            return;
+        }
+        try
+        {
+            var converted = new AccessVisitorReservationRepository(_store).Convert(id, NullIfEmpty(ResCardBox.Text), createCard: true);
+            ShowPage(_currentPage);
+            StatusText.Text = converted is { } result
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ReservationConverted"), result.CardNo)
+                : Localizer.T("Access.ReservationConvertFailed");
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnResCancelClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedReservationId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectReservation");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessVisitorReservationRepository(_store).Cancel(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnResDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedReservationId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectReservation");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessVisitorReservationRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private static bool TryParseLocalTime(string? text, out DateTime utc)
+    {
+        if (DateTime.TryParseExact(
+                text?.Trim(),
+                new[] { "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-ddTHH:mm" },
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeLocal,
+                out var local))
+        {
+            utc = local.ToUniversalTime();
+            return true;
+        }
+        utc = default;
+        return false;
     }
 
     /// <summary>目前選取列的編號（第一欄）；沒選取回 null。</summary>
@@ -1180,9 +1429,9 @@ public partial class AccessWindow : Window
         {
             return;
         }
-        if (SelectedId() is not { } id)
+        if (SelectedVisitorCardId() is not { } id)
         {
-            StatusText.Text = Localizer.T("Access.SelectRow");
+            StatusText.Text = Localizer.T("Access.SelectVisitorRow");
             return;
         }
         try
@@ -1222,9 +1471,9 @@ public partial class AccessWindow : Window
         {
             return;
         }
-        if (SelectedId() is not { } id)
+        if (SelectedVisitorCardId() is not { } id)
         {
-            StatusText.Text = Localizer.T("Access.SelectRow");
+            StatusText.Text = Localizer.T("Access.SelectVisitorRow");
             return;
         }
         try
@@ -1245,9 +1494,9 @@ public partial class AccessWindow : Window
         {
             return;
         }
-        if (SelectedId() is not { } id)
+        if (SelectedVisitorCardId() is not { } id)
         {
-            StatusText.Text = Localizer.T("Access.SelectRow");
+            StatusText.Text = Localizer.T("Access.SelectVisitorRow");
             return;
         }
         if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)

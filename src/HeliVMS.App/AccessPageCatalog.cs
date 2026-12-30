@@ -155,10 +155,15 @@ public static class AccessPageCatalog
 
     private static DataTable Visitors(SqliteStore store)
     {
-        var table = Table("AccessColId", "AccessColName", "AccessColCompany", "AccessColHost", "AccessColCardNo", "AccessColStatus", "AccessColValidTo");
+        // §368：訪客頁同時列訪客卡與訪客預約（第一欄 Kind 區分），桌面才能在這一頁處理預約。
+        var table = Table("AccessColKind", "AccessColId", "AccessColName", "AccessColCompany", "AccessColHost", "AccessColCardNo", "AccessColStatus", "AccessColValidTo");
         foreach (var visitor in new AccessVisitorCardRepository(store).List(DateTime.UtcNow))
         {
-            Row(table, visitor.Id, visitor.VisitorName, visitor.Company, visitor.HostName, visitor.CardNo, visitor.Status, visitor.ValidToUtc);
+            Row(table, Localizer.T("AccessKindVisitor"), visitor.Id, visitor.VisitorName, visitor.Company, visitor.HostName, visitor.CardNo, visitor.Status, visitor.ValidToUtc);
+        }
+        foreach (var reservation in new AccessVisitorReservationRepository(store).List())
+        {
+            Row(table, Localizer.T("AccessKindReservation"), reservation.Id, reservation.VisitorName, reservation.Company, reservation.HostName, string.Empty, reservation.Status, reservation.ScheduledToUtc);
         }
         return table;
     }

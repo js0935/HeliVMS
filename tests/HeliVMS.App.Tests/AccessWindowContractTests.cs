@@ -468,6 +468,74 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 緊急全開與訪客預約頁有寫入表單()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"EmergencyEditor\"",
+                     "x:Name=\"EmergencyScopeBox\"",
+                     "x:Name=\"EmergencyGroupBox\"",
+                     "Click=\"OnEmergencyTriggerClicked\"",
+                     "Click=\"OnEmergencyReleaseClicked\"",
+                     "x:Name=\"ReservationEditor\"",
+                     "x:Name=\"ResNameBox\"",
+                     "x:Name=\"ResCompanyBox\"",
+                     "x:Name=\"ResHostBox\"",
+                     "x:Name=\"ResIdNumberBox\"",
+                     "x:Name=\"ResFromBox\"",
+                     "x:Name=\"ResToBox\"",
+                     "x:Name=\"ResCardBox\"",
+                     "Click=\"OnResAddClicked\"",
+                     "Click=\"OnResConvertClicked\"",
+                     "Click=\"OnResCancelClicked\"",
+                     "Click=\"OnResDeleteClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "EmergencyEditor.Visibility = id == \"emergency\" ? Visibility.Visible : Visibility.Collapsed",
+                     "ReservationEditor.Visibility = id == \"visitors\" ? Visibility.Visible : Visibility.Collapsed",
+                     "new AccessEmergencyRepository(_store).Trigger(scope, groupId, \"desktop\", null, DateTime.UtcNow)",
+                     "new AccessEmergencyRepository(_store).ReleaseActive(null, DateTime.UtcNow)",
+                     "Localizer.T(\"Access.ConfirmEmergency\")",
+                     "Localizer.T(\"Access.ConfirmRelease\")",
+                     "created ? \"Access.EmergencyTriggered\" : \"Access.EmergencyAlready\"",
+                     "new AccessVisitorReservationRepository(_store).Add(",
+                     "new AccessVisitorReservationRepository(_store).Convert(id, NullIfEmpty(ResCardBox.Text), createCard: true)",
+                     "new AccessVisitorReservationRepository(_store).Cancel(id)",
+                     "new AccessVisitorReservationRepository(_store).Delete(id)",
+                     "private static bool TryParseLocalTime(",
+                     "Localizer.T(\"Access.BadTime\")",
+                     "private long? SelectedIdAt(int index)",
+                     "private long? SelectedVisitorCardId()",
+                     "private long? SelectedReservationId()",
+                     "Localizer.T(\"Access.SelectReservation\")",
+                     "Localizer.T(\"Access.SelectVisitorRow\")",
+                     "Localizer.T(\"Access.ConvertReservation\")",
+                     "Localizer.T(\"Access.CancelReservation\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "Localizer.T(\"AccessKindVisitor\")",
+                     "Localizer.T(\"AccessKindReservation\")",
+                     "new AccessVisitorReservationRepository(store).List()",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
