@@ -1291,6 +1291,35 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 門禁導覽群組可摺疊且有鍵盤提示()
+    {
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "§390 群組標題可摺疊",
+                     "private void OnNavGroupTitleClicked(object sender, System.Windows.Input.MouseButtonEventArgs e)",
+                     "title.MouseLeftButtonUp += OnNavGroupTitleClicked;",
+                     "private void ApplyNavGroupCollapsed(string groupKey)",
+                     "title.Text = (collapsed ? \"▸ \" : \"▾ \") + Localizer.T(groupKey);",
+                     "button.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;",
+                     "NavHintText.Text = Localizer.T(\"Access.NavKeyboardHint\");",
+                     "§390 左右鍵跨組",
+                     "groups[(currentGroup + step + groups.Count) % groups.Count]",
+                     "target[0].Focus();",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        Assert.Contains("x:Name=\"NavHintText\"", Read("src", "HeliVMS.App", "AccessWindow.xaml"));
+        var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
+        foreach (var key in new[] { "Access.NavGroupToggleHint", "Access.NavKeyboardHint" })
+        {
+            Assert.Equal(3, i18n.Split($"\"{key}\"").Length - 1);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

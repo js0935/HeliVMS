@@ -7678,6 +7678,7 @@ function showAccessPage(pageId, options = {}) {
       btn.removeAttribute('aria-current');
     }
   });
+  expandAccessNavGroupFor(target);
   syncAccessNavTabStops();
   if (options.updateHash !== false) {
     const existing = accessHashState();
@@ -7778,32 +7779,120 @@ function applyAccessHash() {
   return true;
 }
 
-/** 左側欄 roving tabindex（§389）：只有目前頁面的按鈕留在 Tab 順序（tabindex=0），其餘 -1。 */
+const ACCESS_NAV_COLLAPSED_KEY = 'helivms.accessNavCollapsed';
+
+/** 群組摺疊狀態（§390）：localStorage 記被收合的群組鍵（JSON 字串陣列）。 */
+function accessNavCollapsedGroups() {
+  try {
+    const raw = window.localStorage.getItem(ACCESS_NAV_COLLAPSED_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((key) => typeof key === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 寫回群組摺疊狀態（§390）：localStorage 不可用時忽略。 */
+function saveAccessNavCollapsed(list) {
+  try {
+    window.localStorage.setItem(ACCESS_NAV_COLLAPSED_KEY, JSON.stringify(list));
+  } catch {
+    // 無痕模式或配額已滿時忽略，狀態只留在記憶體。
+  }
+}
+
+/** 套用群組摺疊（§390）：aria-expanded 與該組按鈕的 hidden。 */
+function applyAccessNavCollapsed() {
+  const nav = $('access-nav');
+  if (!nav) {
+    return;
+  }
+  const collapsed = accessNavCollapsedGroups();
+  nav.querySelectorAll('.access-nav-group').forEach((group) => {
+    const title = group.querySelector('.access-nav-title');
+    if (!title) {
+      return;
+    }
+    const key = title.dataset.navGroup || '';
+    const isCollapsed = collapsed.includes(key);
+    title.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    group.querySelectorAll('[data-access-target]').forEach((btn) => {
+      btn.hidden = isCollapsed;
+    });
+  });
+  syncAccessNavTabStops();
+}
+
+/** 切換群組摺疊（§390）：收合後焦點留在群組標題，避免焦點掉到被藏起來的按鈕。 */
+function toggleAccessNavGroup(title) {
+  const key = title.dataset.navGroup || '';
+  const collapsed = accessNavCollapsedGroups();
+  const next = collapsed.includes(key) ? collapsed.filter((item) => item !== key) : [...collapsed, key];
+  saveAccessNavCollapsed(next);
+  applyAccessNavCollapsed();
+  if (title.getAttribute('aria-expanded') === 'false') {
+    title.focus();
+  }
+}
+
+/** 展開指定頁面所屬群組（§390）：切頁或深連結時避免目標頁被收合。 */
+function expandAccessNavGroupFor(pageId) {
+  const nav = $('access-nav');
+  if (!nav) {
+    return;
+  }
+  const btn = nav.querySelector(`[data-access-target="${pageId}"]`);
+  const title = btn?.closest('.access-nav-group')?.querySelector('.access-nav-title');
+  const key = title?.dataset.navGroup;
+  if (!key) {
+    return;
+  }
+  const collapsed = accessNavCollapsedGroups();
+  if (collapsed.includes(key)) {
+    saveAccessNavCollapsed(collapsed.filter((item) => item !== key));
+    applyAccessNavCollapsed();
+  }
+}
+
+/** 左側欄 roving tabindex（§389）：只有目前頁面的按鈕留在 Tab 順序（tabindex=0），其餘 -1；收合的群組不進 Tab 順序。 */
 function syncAccessNavTabStops() {
   const nav = $('access-nav');
   if (!nav) {
     return;
   }
   const buttons = [...nav.querySelectorAll('[data-access-target]')];
-  const active = buttons.find((btn) => btn.classList.contains('active')) ?? buttons[0];
+  const visible = buttons.filter((btn) => !btn.hidden);
+  const active = visible.find((btn) => btn.classList.contains('active')) ?? visible[0];
   buttons.forEach((btn) => btn.setAttribute('tabindex', btn === active ? '0' : '-1'));
 }
 
-/** 左側欄方向鍵導覽（§389）：ArrowUp／ArrowDown／Home／End 在 26 頁之間移動焦點（環狀）。 */
+/** 左側欄方向鍵導覽（§389–§390）：上下／Home／End 在可見頁面間環狀移動，左右在 3 個群組間切換。 */
 function onAccessNavKeyDown(event) {
-  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+  if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
     return;
   }
   const nav = $('access-nav');
   if (!nav) {
     return;
   }
-  const buttons = [...nav.querySelectorAll('[data-access-target]')];
+  const buttons = [...nav.querySelectorAll('[data-access-target]')].filter((btn) => !btn.hidden);
   const current = buttons.indexOf(document.activeElement);
   if (current < 0) {
     return;
   }
   event.preventDefault();
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const groups = [...nav.querySelectorAll('.access-nav-group')]
+      .map((group) => [...group.querySelectorAll('[data-access-target]')].filter((btn) => !btn.hidden))
+      .filter((list) => list.length > 0);
+    const index = groups.findIndex((list) => list.includes(document.activeElement));
+    if (index < 0 || groups.length === 0) {
+      return;
+    }
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    groups[(index + step + groups.length) % groups.length][0].focus();
+    return;
+  }
   let next = current;
   if (event.key === 'ArrowUp') {
     next = (current - 1 + buttons.length) % buttons.length;
@@ -7834,7 +7923,16 @@ function bindAccessNav() {
     showAccessPage(btn.dataset.accessTarget, { push: true });
   });
   nav.addEventListener('keydown', onAccessNavKeyDown);
-  syncAccessNavTabStops();
+  nav.querySelectorAll('.access-nav-title').forEach((title) => {
+    title.addEventListener('click', () => toggleAccessNavGroup(title));
+    title.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleAccessNavGroup(title);
+      }
+    });
+  });
+  applyAccessNavCollapsed();
   window.addEventListener('hashchange', () => {
     applyAccessHash();
   });

@@ -21,6 +21,9 @@ public partial class AccessWindow : Window
 
     private readonly SqliteStore? _store;
     private readonly List<Button> _navButtons = [];
+    private readonly Dictionary<string, List<Button>> _navGroupButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TextBlock> _navGroupTitles = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsedNavGroups = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private long _monitorLastId;
     private bool _monitorRunning;
@@ -323,6 +326,8 @@ public partial class AccessWindow : Window
     {
         NavHost.Children.Clear();
         _navButtons.Clear();
+        _navGroupButtons.Clear();
+        _navGroupTitles.Clear();
         foreach (var groupKey in new[]
                  {
                      AccessPageCatalog.GroupOverviewPeople,
@@ -330,12 +335,20 @@ public partial class AccessWindow : Window
                      AccessPageCatalog.GroupEventsMaintenance,
                  })
         {
-            NavHost.Children.Add(new TextBlock
+            // §390 群組標題可摺疊：點標題收合／展開該組頁面，提示文字走三語。
+            var title = new TextBlock
             {
                 Text = Localizer.T(groupKey),
+                Tag = groupKey,
                 Style = (Style)FindResource("NavGroupTitle"),
-            });
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = Localizer.T("Access.NavGroupToggleHint"),
+            };
+            title.MouseLeftButtonUp += OnNavGroupTitleClicked;
+            _navGroupTitles[groupKey] = title;
+            NavHost.Children.Add(title);
 
+            var groupButtons = new List<Button>();
             foreach (var page in AccessPageCatalog.Pages.Where(p => p.GroupKey == groupKey))
             {
                 var button = new Button
@@ -346,7 +359,44 @@ public partial class AccessWindow : Window
                 };
                 button.Click += OnNavClicked;
                 _navButtons.Add(button);
+                groupButtons.Add(button);
                 NavHost.Children.Add(button);
+            }
+            _navGroupButtons[groupKey] = groupButtons;
+            ApplyNavGroupCollapsed(groupKey);
+        }
+        if (NavHintText is not null)
+        {
+            NavHintText.Text = Localizer.T("Access.NavKeyboardHint");
+        }
+    }
+
+    /// <summary>群組標題摺疊（§390）：點標題收合／展開該組頁面按鈕，與 Web 的 aria-expanded 對應。</summary>
+    private void OnNavGroupTitleClicked(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is TextBlock { Tag: string groupKey })
+        {
+            if (!_collapsedNavGroups.Add(groupKey))
+            {
+                _collapsedNavGroups.Remove(groupKey);
+            }
+            ApplyNavGroupCollapsed(groupKey);
+        }
+    }
+
+    /// <summary>套用群組摺疊（§390）：標題前綴 ▾／▸ 並切換該組按鈕的可見性。</summary>
+    private void ApplyNavGroupCollapsed(string groupKey)
+    {
+        var collapsed = _collapsedNavGroups.Contains(groupKey);
+        if (_navGroupTitles.TryGetValue(groupKey, out var title))
+        {
+            title.Text = (collapsed ? "▸ " : "▾ ") + Localizer.T(groupKey);
+        }
+        if (_navGroupButtons.TryGetValue(groupKey, out var buttons))
+        {
+            foreach (var button in buttons)
+            {
+                button.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
             }
         }
     }
@@ -367,6 +417,10 @@ public partial class AccessWindow : Window
     {
         _currentPage = id;
         var page = AccessPageCatalog.Pages.FirstOrDefault(p => p.Id == id);
+        if (page is not null && _collapsedNavGroups.Remove(page.GroupKey))
+        {
+            ApplyNavGroupCollapsed(page.GroupKey);
+        }
         HeadingText.Text = page is null ? Localizer.T("Access.Title") : Localizer.T(page.TitleKey);
         PageSubtitleText.Text = page is null ? string.Empty : Localizer.T(page.GroupKey);
         SearchBox.Text = string.Empty;
@@ -2881,6 +2935,26 @@ public partial class AccessWindow : Window
             };
             _navButtons[next].Focus();
             e.Handled = true;
+            return;
+        }
+
+        // §390 左右鍵跨組：焦點在導覽鈕時，←／→ 切到上／下一個有可見頁面的群組第一顆按鈕。
+        if (e.Key is System.Windows.Input.Key.Left or System.Windows.Input.Key.Right
+            && System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string }
+            && _navButtons.FindIndex(b => ReferenceEquals(b, System.Windows.Input.Keyboard.FocusedElement)) is var groupIndex
+            && groupIndex >= 0)
+        {
+            var groups = _navGroupButtons.Values
+                .Where(list => list.Any(b => b.Visibility == Visibility.Visible))
+                .ToList();
+            var currentGroup = groups.FindIndex(list => list.Contains(_navButtons[groupIndex]));
+            if (currentGroup >= 0 && groups.Count > 0)
+            {
+                var step = e.Key == System.Windows.Input.Key.Right ? 1 : -1;
+                var target = groups[(currentGroup + step + groups.Count) % groups.Count];
+                target[0].Focus();
+                e.Handled = true;
+            }
         }
     }
 

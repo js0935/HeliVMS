@@ -28,6 +28,7 @@
                 <StackPanel DockPanel.Dock="Top" Margin="18,20,18,6">
                     <TextBlock x:Name="NavTitleText" Style="{StaticResource Access.NavTitle}" Text=""/>
                     <TextBlock x:Name="NavSubtitleText" Style="{StaticResource Access.NavSubtitle}" Text=""/>
+                    <TextBlock x:Name="NavHintText" Style="{StaticResource Access.NavSubtitle}" Text=""/>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel x:Name="NavHost" Margin="10,0,10,16"/>
