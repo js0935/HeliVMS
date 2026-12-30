@@ -12447,3 +12447,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 384.5 門禁線收尾狀態
 - 桌面 `AccessWindow` 26 頁全部可看、24 頁有寫入表單（唯讀：門禁總覽、記錄查詢以外的純統計頁），Web 門禁的主要功能在桌面都有對應；詳見 `docs/ACCESS-REDESIGN.md` §12。
 - 仍未做（刻意或無硬體）：即時監看是輪詢非 WebSocket、時間區區段／假日類型表單、報表欄位記憶、實機封包類 G1–G13（pending-hardware）。
+
+## 385. 門禁未齊項收尾：時段區段、假日類型與報表欄位記憶（schema 維持 v92，2026-12-31）
+
+### 385.1 為什麼要做（為什麼挑這件）
+- §384 的 §12.1 未對齊清單只剩兩項桌面缺的功能（時間區區段編輯、假日類型）與一項設定記憶（報表欄位）；補完後門禁線只剩 pending-hardware 的實機項目。
+
+### 385.2 變更
+- **Schema**：維持 v92（無新表／新欄；報表欄位存 `app_settings` 的 `access.reportCols`）。
+- **WPF** `AccessWindow.xaml`：`TimeCalendarEditor` 加 `CalDaysBox`（預設 127）／`CalStartBox`（08:00）／`CalEndBox`（18:00）＋`CalSegSaveButton`；`CalHolidayKindBox`＋`CalHolidayKindButton`。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `OnCalSegSaveClicked`：`TryParseClock`（HH:mm → 當日分鐘數）→ `AccessTimeRepository.SetSegments(zoneId, [new AccessTimeWindow(daysMask, startMinute, endMinute)])`（以單一區段取代該時間區的區段清單）。
+  - `OnCalHolidayKindClicked`：取表格選取的假日列（`SelectedTimeRow(AccessKindHoliday)`）→ `SetHolidayKind(id, holiday|flexible)`。
+  - `UpdateEditors`：`time-calendar` 頁填 `CalHolidayKindBox.ItemsSource = AccessHolidayKinds.All`；`reports` 頁 `ReportColsBox.Text = AccessPageCatalog.ReadReportCols(_store)`。
+  - `OnReportExportClicked`：欄位解析成功後 `AccessPageCatalog.SaveReportCols(_store, ReportColsBox.Text)`。
+- **型錄** `AccessPageCatalog.cs`：新增 `ReportColsKey`（`access.reportCols`）、`ReadReportCols`、`SaveReportCols`。
+- **文件** `docs/ACCESS-REDESIGN.md`：§12 第 16／24 列與 §12.1 清單更新（時間區區段與假日類型已補、報表欄位已記憶）。
+- **i18n** `I18n.cs`：三語各補 6 鍵（`AccessColFromTime`、`AccessColToTime`、`AccessColHolidayKind`、`Access.SegSave`、`Access.HolidayKindSet`、`Access.BadClock`）。
+- **測試**：`AccessWindowContractTests` +1（共 23 條）。
+
+### 385.3 驗證與覆蓋率
+- `dotnet build` App 成功（0 warning／0 error）。
+- 臨時 harness：`segments: count=1 days=127 start=480 end=1080`、`holiday kind: flexible`、`reportCols default='' → saved='time,cardNo,result' → cleared=''`。
+- App **1,366 → 1,367**；.NET 合計 **7,746**（乾淨 clone 7,741）；vitest 102 檔 739（未變）。
+- §385 未重跑 11 專案覆蓋率，沿用 §383：**96.2% 行（65,219/67,772）／87.8% 分支（20,907/23,823）**。
+
+### 385.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `AccessPageCatalog.SaveReportCols(_store, ReportColsBox.Text);` 改 `string.Empty;` → App「時段區段假日類型與報表欄位記憶齊備」紅。
+2. `new AccessTimeWindow(ParseInt(CalDaysBox.Text, 127), startMinute, endMinute)` 改 `startMinute, 0` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["AccessColHolidayKind"] = "Holiday kind",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 385.5 門禁線狀態
+- `docs/ACCESS-REDESIGN.md` §12 的 26 頁對照表：桌面 26 頁全部可看、24 頁有寫入表單；§12.1 未對齊清單只剩「即時監看是輪詢非 WebSocket」「時間區區段一次只能取代單一區段」「卡片批次匯入只做新增」與實機封包 G1–G13（pending-hardware）。
