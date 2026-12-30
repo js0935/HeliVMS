@@ -11995,3 +11995,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 368.5 已知未做（後續節次）
 - 仍只在 Web 的桌面寫入：權限群組矩陣（門×時段）、樓層繼電器清單編輯、卡片批次匯入／CSV 匯入、設定備份還原與快照、模擬判定與解碼、即時監看 WebSocket、記錄查詢條件過濾（桌面目前為近 7 天／200 筆上限）。
+
+## 369. 桌面門禁最後寫入：權限群組矩陣與電梯樓層繼電器對應（schema 維持 v92，2026-12-30）
+
+### 369.1 為什麼要做
+- §363–§368 補完主要頁面的寫入，剩下兩塊：權限群組的門×時段矩陣格、以及電梯樓層群組與樓層繼電器的對應。
+
+### 369.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：`PermissionGroupEditor` 加 `MatrixDoorBox`／`MatrixSlotBox`／`MatrixEnabledBox`＋設定／清除矩陣格；`ElevatorEditor` 加 `ElevatorRelayNoBox`／`ElevatorRelayIdBox`＋新增／刪除樓層對應＋清除繼電器名稱。
+- **WPF** `AccessPageCatalog.Elevator`：追加 `AccessKindElevatorRelay` 列（`AccessElevatorRelayRepository.List()`），讓選取時可帶入樓層群組與繼電器編號。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `OnMatrixSetClicked`／`OnMatrixRemoveClicked` → `AccessPermissionGroupRepository.SetMatrixCell(groupId, doorNo, slot, enabled)`（未選群組提示 `Access.SelectGroup`；清除前確認）。
+  - `OnRelayAddClicked`／`OnRelayDeleteClicked` → `AccessElevatorRelayRepository.Set(elevatorNo, relayId)`／`Delete(elevatorNo, relayId)`（刪除前確認）。
+  - `OnRelayClearClicked` → `AccessElevatorRepository.SetRelayName(relayId, null)`（樓層繼電器 1–96 由 schema 固定，只能改名或清除）。
+  - `OnGridSelectionChanged` 的 elevator 分支新增 `AccessKindElevatorRelay`（帶入樓層群組與繼電器編號）。
+- **i18n** `I18n.cs`：三語各補 8 鍵（`AccessColSlot`、`AccessColElevatorNo`、`Access.SetMatrix`、`Access.RemoveMatrix`、`Access.AddElevatorRelay`、`Access.DeleteElevatorRelay`、`Access.ClearRelayName`、`AccessKindElevatorRelay`）。
+- **測試**：`AccessWindowContractTests` +1（共 11 條）。
+- **驗證**：`dotnet build` App 成功；臨時 harness 實測（`matrix cells=2 matrixCount=2` → 移除後 1；`elevator relays=2 pageRows=99` → 刪除後 1；繼電器名稱清除後為空字串）。
+
+### 369.3 測試與覆蓋率
+- App **1,352 → 1,353**；.NET 合計 **7,732**（乾淨 clone 7,727）；vitest 100 檔 733（未變）。
+- §369 未重跑 11 專案覆蓋率（變更都在未計入覆蓋率的 App 專案與 I18n 字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 369.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 的 `Click="OnMatrixRemoveClicked"` 改 `OnMatrixRemoveClickedX` → App「權限群組矩陣與電梯樓層繼電器對應有寫入控制」紅。
+2. `AccessWindow.xaml.cs` 的 `SetMatrixCell(` 改 `SetMatrixCellX(` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.ClearRelayName"] = "Clear relay name",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 369.5 已知未做（後續節次）
+- 樓層繼電器本身的新增／刪除不可行（`access_floor_relays` 主鍵限制 1–96，由 schema 固定），桌面只提供改名／清除與「電梯樓層群組 ↔ 繼電器」對應。
+- 仍只在 Web 的桌面功能：卡片批次匯入／CSV 匯入、設定備份還原與快照、模擬判定與解碼、即時監看 WebSocket、記錄查詢條件過濾（桌面為近 7 天／200 筆上限）、報表每日日期檔。
