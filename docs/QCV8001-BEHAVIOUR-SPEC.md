@@ -12759,3 +12759,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 396.5 已知未做（後續節次）
 - 只改 CSS，未動 `index.html` 的版面結構（26 頁的 DOM 仍是原本的 `.access-block` 排列）。
 - 未在瀏覽器實際截圖比對（無頭環境），視覺驗收仍需人工開一次 Web 介面確認。
+
+## 397. Web 門禁頁面結構收尾：共用頁首工具列與卡片網格（schema 維持 v92，2026-12-31）
+
+### 397.1 為什麼要做（為什麼挑這件）
+- §396 只換了配色，`index.html` 的門禁 26 頁仍是 65 個 `.access-block` 直接堆在 `.access-content` 裡：沒有頁面層級的標題列、沒有卡片網格、每塊的 `h2` 與按鈕列樣式各自為政。桌面 `AccessWindow` 是「頁面標題＋右側抽屜卡片」的分區感，Web 這邊要對齊。
+
+### 397.2 變更
+- **`src/HeliVMS.Web/index.html`**：`.access-content` 內新增共用頁首 `<header class="access-page-header" id="access-page-header">`（`h2#access-page-heading`＋`span#access-page-meta aria-live="polite"`）與 `<div class="access-page-grid" id="access-page-grid">`，把 65 個 `.access-block` 全部包進網格。
+  - 頁首標題**不放 `data-i18n`**（`i18n.test.js` 的兩條規則：不可對 JS 執行期擁有的元素蓋 `data-i18n`；也不可留未對映的中文），改由 `app.js` 從左側欄分組標題填入，初始為空。
+- **`src/HeliVMS.Web/app.js`**：新增 `syncAccessPageHeader(pageId)`——找 `#access-nav [data-access-target="<page>"]` 所屬 `.access-nav-group` 的 `.access-nav-title` 文字寫進頁首標題，頁碼寫成 `N / 26`（頁序取自 `data-access-page` 去重順序）；在 `showAccessPage` 內（`expandAccessNavGroupFor` 之後）呼叫。
+- **`src/HeliVMS.Web/styles.css`**：新增 §397 區塊——`#panel-access .access-content`（flex column）、`.access-page-header`（sticky、左側 3px `--access-accent` 條）、`.access-page-heading`／`.access-page-meta`、`.access-page-grid`（`repeat(auto-fit, minmax(420px, 1fr))`、`gap 14px`）、`.access-block > h2`（底部細線）、`.access-block > .row-form`（工具列）、`.access-block > table`（圓角外框）、`@media (max-width: 900px)` 單欄。
+- **測試**：新增 `src/HeliVMS.Web/app.accesslayout.test.js`（+4）。
+
+### 397.3 測試與覆蓋率
+- vitest **107 檔 756 → 108 檔 760**（全過）；.NET 7,755（App 1,376；乾淨 clone 7,750）不變。
+- §397 只改 Web 檔，未重測 .NET 覆蓋率，沿用 §394：**96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）**。
+
+### 397.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `id="access-page-grid"` 改 `id="access-page-gridX"` → Web「adds a shared page header and a card grid around all access blocks」紅。
+2. `app.js` 的 `meta.textContent = \`${index >= 0 ? index + 1 : 1} / ${order.length}\`;` 改 `` `${order.length}` `` → Web「updates the shared header from the active page group and index」紅。
+3. `styles.css` 的 `grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));` 改 `1fr;` → Web「styles the header toolbar, sticky bar and responsive card grid」紅。
+
+### 397.5 已知未做（後續節次）
+- 語言切換後頁首標題不會立即重譯（要等下一次切頁才更新），因為標題由 JS 從左側欄文字複製。
+- 65 個 `.access-block` 的 DOM 內容沒有重排（只是被網格包住），部分頁面只有單一區塊時右側會留白。
