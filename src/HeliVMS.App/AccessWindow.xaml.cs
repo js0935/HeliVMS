@@ -199,6 +199,45 @@ public partial class AccessWindow : Window
         EventsCommentBox.Content = Localizer.T("AccessColComment");
         EventsLimitLabel.Text = Localizer.T("AccessColLimit");
         EventsApplyButton.Content = Localizer.T("Access.Apply");
+
+        // §378 版面重設計：導覽標題、搜尋列與空狀態，以及補齊的 5 頁表單
+        NavTitleText.Text = Localizer.T("Access.Title");
+        NavSubtitleText.Text = Localizer.T("Access.NavSubtitle");
+        SearchLabel.Text = Localizer.T("Access.SearchHint");
+        EmptyText.Text = Localizer.T("Access.EmptyHint");
+        DoorElevatorNoLabel.Text = Localizer.T("AccessColCode");
+        ReaderDoorLabel.Text = Localizer.T("AccessColDoor");
+        ReaderOpenSecLabel.Text = Localizer.T("AccessColOpenSec");
+        ReaderWatchLabel.Text = Localizer.T("AccessColWatchSeconds");
+        ReaderPinLabel.Text = Localizer.T("AccessColPin");
+        ReaderSaveButton.Content = Localizer.T("Access.ReaderSave");
+        ReaderPinSaveButton.Content = Localizer.T("Access.PinSave");
+        ReaderPinClearButton.Content = Localizer.T("Access.PinClear");
+        SwitchTimeLabel.Text = Localizer.T("AccessColSwitchTime");
+        SwitchModeLabel.Text = Localizer.T("AccessColCardMode");
+        SwitchWeekdayLabel.Text = Localizer.T("AccessColWeekdayMask");
+        SwitchEnabledBox.Content = Localizer.T("AccessColEnabled");
+        SwitchCardAddButton.Content = Localizer.T("Access.Add");
+        SwitchCardUpdateButton.Content = Localizer.T("Access.Update");
+        SwitchCardDeleteButton.Content = Localizer.T("Access.Delete");
+        ModesDeviceLabel.Text = Localizer.T("AccessColDevice");
+        ModesDirectionLabel.Text = Localizer.T("AccessColDirection");
+        ModesCardModeLabel.Text = Localizer.T("AccessColCardMode");
+        ModesCompareLabel.Text = Localizer.T("AccessColCompareMode");
+        ModesPasswordBox.Content = Localizer.T("AccessColPassword");
+        ModesFloorBox.Content = Localizer.T("AccessColFloor");
+        ModesSaveButton.Content = Localizer.T("Access.ModesSave");
+        CalZoneLabel.Text = Localizer.T("AccessColZone");
+        CalNameLabel.Text = Localizer.T("AccessColName");
+        CalTypeLabel.Text = Localizer.T("AccessColZoneType");
+        CalAddButton.Content = Localizer.T("Access.AddTimezone");
+        CalDeleteButton.Content = Localizer.T("Access.DeleteTimezone");
+        CalSetTypeButton.Content = Localizer.T("Access.SetZoneType");
+        PermCardLabel.Text = Localizer.T("AccessColCardNo");
+        PermDoorLabel.Text = Localizer.T("AccessColDoor");
+        PermAllowedBox.Content = Localizer.T("AccessColAllowed");
+        PermSetButton.Content = Localizer.T("Access.PermSet");
+        PermRevokeButton.Content = Localizer.T("Access.PermRevoke");
     }
 
     private void BuildNav()
@@ -215,10 +254,7 @@ public partial class AccessWindow : Window
             NavHost.Children.Add(new TextBlock
             {
                 Text = Localizer.T(groupKey),
-                Foreground = new SolidColorBrush(Color.FromRgb(0x9F, 0xB8, 0xD8)),
-                FontSize = 11,
-                Margin = new Thickness(2, 10, 2, 4),
-                TextWrapping = TextWrapping.Wrap,
+                Style = (Style)FindResource("NavGroupTitle"),
             });
 
             foreach (var page in AccessPageCatalog.Pages.Where(p => p.GroupKey == groupKey))
@@ -227,12 +263,7 @@ public partial class AccessWindow : Window
                 {
                     Content = Localizer.T(page.TitleKey),
                     Tag = page.Id,
-                    Margin = new Thickness(0, 0, 0, 3),
-                    Padding = new Thickness(8, 5, 8, 5),
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Foreground = Brushes.White,
-                    Background = NavIdle,
-                    BorderThickness = new Thickness(0),
+                    Style = (Style)FindResource("NavButton"),
                 };
                 button.Click += OnNavClicked;
                 _navButtons.Add(button);
@@ -258,6 +289,8 @@ public partial class AccessWindow : Window
         _currentPage = id;
         var page = AccessPageCatalog.Pages.FirstOrDefault(p => p.Id == id);
         HeadingText.Text = page is null ? Localizer.T("Access.Title") : Localizer.T(page.TitleKey);
+        PageSubtitleText.Text = page is null ? string.Empty : Localizer.T(page.GroupKey);
+        SearchBox.Text = string.Empty;
         foreach (var button in _navButtons)
         {
             button.Background = string.Equals(button.Tag as string, id, StringComparison.Ordinal) ? NavActive : NavIdle;
@@ -266,6 +299,8 @@ public partial class AccessWindow : Window
         if (_store is null)
         {
             PageGrid.ItemsSource = null;
+            EmptyText.Visibility = Visibility.Visible;
+            FilterCountText.Text = string.Empty;
             StatusText.Text = Localizer.T("Access.NoStore");
             return;
         }
@@ -275,6 +310,8 @@ public partial class AccessWindow : Window
         {
             var table = AccessPageCatalog.Load(_store, id);
             PageGrid.ItemsSource = table.DefaultView;
+            EmptyText.Visibility = table.Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ApplyGridFilter();
             StatusText.Text = table.Rows.Count == 0
                 ? Localizer.T("Access.Empty")
                 : string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Status"), table.Rows.Count);
@@ -282,8 +319,49 @@ public partial class AccessWindow : Window
         catch (Exception ex)
         {
             PageGrid.ItemsSource = null;
+            EmptyText.Visibility = Visibility.Visible;
+            FilterCountText.Text = string.Empty;
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.LoadFailed"), ex.Message);
         }
+    }
+
+    /// <summary>搜尋列變更（§378）：重新套用目前頁面的關鍵字過濾。</summary>
+    private void OnSearchChanged(object sender, TextChangedEventArgs e) => ApplyGridFilter();
+
+    /// <summary>表格關鍵字過濾（§378）：對目前 DataView 的所有欄位做 LIKE 比對，並更新筆數徽章。</summary>
+    private void ApplyGridFilter()
+    {
+        if (PageGrid.ItemsSource is not DataView view || view.Table is null)
+        {
+            FilterCountText.Text = string.Empty;
+            return;
+        }
+
+        var text = SearchBox.Text?.Trim() ?? string.Empty;
+        try
+        {
+            if (text.Length == 0)
+            {
+                view.RowFilter = string.Empty;
+            }
+            else
+            {
+                var escaped = text.Replace("'", "''");
+                var clauses = view.Table.Columns.Cast<DataColumn>()
+                    .Select(c => $"CONVERT([{c.ColumnName}], 'System.String') LIKE '%{escaped}%'");
+                view.RowFilter = string.Join(" OR ", clauses);
+            }
+        }
+        catch (Exception)
+        {
+            view.RowFilter = string.Empty;
+        }
+
+        FilterCountText.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Access.FilterCount"),
+            view.Count,
+            view.Table.Rows.Count);
     }
 
     /// <summary>切換編輯表單（§363）：只有「卡片與權限」與「人員基本資料」兩頁會顯示對應表單。</summary>
@@ -343,6 +421,49 @@ public partial class AccessWindow : Window
             EmployeeDeptBox.ItemsSource = new AccessEmployeeRepository(_store).ListDepartments();
             EmployeeDeptBox.DisplayMemberPath = "Name";
             EmployeeDeptBox.SelectedValuePath = "Id";
+        }
+
+        // §378 補齊的 5 頁表單
+        ReaderEditor.Visibility = id == "reader" ? Visibility.Visible : Visibility.Collapsed;
+        SwitchCardEditor.Visibility = id == "switchcard" ? Visibility.Visible : Visibility.Collapsed;
+        ModesEditor.Visibility = id == "access-modes" ? Visibility.Visible : Visibility.Collapsed;
+        TimeCalendarEditor.Visibility = id == "time-calendar" ? Visibility.Visible : Visibility.Collapsed;
+        CardsPermissionsEditor.Visibility = id == "cards-permissions" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "reader" && _store is not null)
+        {
+            ReaderDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
+            ReaderDoorBox.DisplayMemberPath = "Name";
+            ReaderDoorBox.SelectedValuePath = "Id";
+        }
+        if (id == "access-modes" && _store is not null)
+        {
+            ModesDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
+            ModesDeviceBox.DisplayMemberPath = "Name";
+            ModesDeviceBox.SelectedValuePath = "Id";
+        }
+        if (id == "access-modes")
+        {
+            ModesDirectionBox.ItemsSource = AccessDeviceModesRules.DirectionModes;
+            ModesCardModeBox.ItemsSource = AccessDeviceModesRules.CardModes;
+            ModesCompareBox.ItemsSource = AccessDeviceModesRules.CompareModes;
+            ModesDirectionBox.SelectedIndex = 0;
+            ModesCardModeBox.SelectedIndex = 0;
+            ModesCompareBox.SelectedIndex = 0;
+        }
+        if (id == "time-calendar" && _store is not null)
+        {
+            CalZoneBox.ItemsSource = new AccessTimeRepository(_store).ListTimezones();
+            CalZoneBox.DisplayMemberPath = "Name";
+            CalZoneBox.SelectedValuePath = "Id";
+        }
+        if (id == "cards-permissions" && _store is not null)
+        {
+            PermCardBox.ItemsSource = new AccessCardRepository(_store).List();
+            PermCardBox.DisplayMemberPath = "CardNo";
+            PermCardBox.SelectedValuePath = "Id";
+            PermDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
+            PermDoorBox.DisplayMemberPath = "Name";
+            PermDoorBox.SelectedValuePath = "Id";
         }
     }
 
@@ -481,6 +602,25 @@ public partial class AccessWindow : Window
                     VisitorEscortBox.Text = visitor.Escort;
                     VisitorNoteBox.Text = visitor.Note;
                 }
+            }
+        }
+        else if (_currentPage == "switchcard" && cells.Length >= 4 && _store is not null)
+        {
+            SwitchTimeBox.Text = cells[1]?.ToString() ?? string.Empty;
+            SwitchModeBox.Text = cells[2]?.ToString() ?? string.Empty;
+            SwitchEnabledBox.IsChecked = string.Equals(cells[3]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+            if (SelectedId() is { } switchId && new AccessSwitchCardRepository(_store).Get(switchId) is { } item)
+            {
+                SwitchWeekdayBox.Text = item.WeekdayMask.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+        else if (_currentPage == "time-calendar" && cells.Length >= 3 && _store is not null)
+        {
+            CalNameBox.Text = cells[1]?.ToString() ?? string.Empty;
+            CalTypeBox.Text = cells[2]?.ToString() ?? string.Empty;
+            if (SelectedId() is { } zoneId)
+            {
+                CalZoneBox.SelectedValue = zoneId;
             }
         }
         else if (_currentPage == "permission-groups" && cells.Length >= 3)
@@ -1847,6 +1987,311 @@ public partial class AccessWindow : Window
             new AccessAlarmTimezoneRepository(_store).Delete(id);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnReaderSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ReaderDoorBox.SelectedValue is not long doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectDoor");
+            return;
+        }
+        try
+        {
+            var repo = new AccessReaderParamsRepository(_store);
+            var existing = repo.Get(doorId) ?? new AccessReaderParams();
+            repo.Save(doorId, existing with
+            {
+                OpenSecCode = ParseInt(ReaderOpenSecBox.Text, existing.OpenSecCode),
+                WatchSeconds = ParseInt(ReaderWatchBox.Text, existing.WatchSeconds),
+            });
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), doorId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnReaderPinSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ReaderDoorBox.SelectedValue is not long doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectDoor");
+            return;
+        }
+        try
+        {
+            var repo = new AccessDoorPinsRepository(_store);
+            var existing = repo.Get(doorId) ?? new AccessDoorPins();
+            repo.Save(doorId, existing with { Pin1 = NullIfEmpty(ReaderPinBox.Text) });
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), doorId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnReaderPinClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ReaderDoorBox.SelectedValue is not long doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectDoor");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessDoorPinsRepository(_store).Clear(doorId);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), doorId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnSwitchCardAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessSwitchCardRepository(_store).Add(
+                SwitchTimeBox.Text.Trim(),
+                SwitchModeBox.Text.Trim(),
+                ParseInt(SwitchWeekdayBox.Text, 0),
+                SwitchEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnSwitchCardUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            new AccessSwitchCardRepository(_store).Update(
+                id,
+                SwitchTimeBox.Text.Trim(),
+                SwitchModeBox.Text.Trim(),
+                ParseInt(SwitchWeekdayBox.Text, 0),
+                SwitchEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnSwitchCardDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessSwitchCardRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnModesSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ModesDeviceBox.SelectedValue is not long deviceId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectDevice");
+            return;
+        }
+        try
+        {
+            new AccessDeviceModesRepository(_store).Set(
+                deviceId,
+                ModesDirectionBox.SelectedItem as string,
+                ModesCardModeBox.SelectedItem as string,
+                ModesPasswordBox.IsChecked == true,
+                ModesFloorBox.IsChecked == true,
+                ModesCompareBox.SelectedItem as string);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), deviceId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnCalAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessTimeRepository(_store).AddTimezone(CalNameBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnCalDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (CalZoneBox.SelectedValue is not long zoneId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessTimeRepository(_store).DeleteTimezone(zoneId);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), zoneId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnCalSetTypeClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (CalZoneBox.SelectedValue is not long zoneId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            new AccessTimeRepository(_store).SetZoneType(zoneId, NullIfEmpty(CalTypeBox.Text));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), zoneId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnPermSetClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (PermCardBox.SelectedValue is not long cardId || PermDoorBox.SelectedValue is not long doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            new AccessPermissionRepository(_store).Set(cardId, doorId, PermAllowedBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), cardId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnPermRevokeClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (PermCardBox.SelectedValue is not long cardId || PermDoorBox.SelectedValue is not long doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessPermissionRepository(_store).Revoke(cardId, doorId);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), cardId);
         }
         catch (Exception ex)
         {

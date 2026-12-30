@@ -1,0 +1,245 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- §378 Access control palette (dark theme, tokens shared by every access page). -->
+    <SolidColorBrush x:Key="Access.Bg" Color="#0B1622"/>
+    <SolidColorBrush x:Key="Access.Surface" Color="#101E2E"/>
+    <SolidColorBrush x:Key="Access.SurfaceAlt" Color="#0E1A28"/>
+    <SolidColorBrush x:Key="Access.SurfaceAlt2" Color="#122234"/>
+    <SolidColorBrush x:Key="Access.InputBg" Color="#0C1B2B"/>
+    <SolidColorBrush x:Key="Access.Border" Color="#1E3350"/>
+    <SolidColorBrush x:Key="Access.Text" Color="#E8F0FA"/>
+    <SolidColorBrush x:Key="Access.TextDim" Color="#9FB8D8"/>
+    <SolidColorBrush x:Key="Access.Accent" Color="#2A5C8A"/>
+    <SolidColorBrush x:Key="Access.AccentHover" Color="#356FA6"/>
+    <SolidColorBrush x:Key="Access.Success" Color="#2F6E5A"/>
+    <SolidColorBrush x:Key="Access.SuccessHover" Color="#3A846D"/>
+    <SolidColorBrush x:Key="Access.Danger" Color="#8A3C2E"/>
+    <SolidColorBrush x:Key="Access.DangerHover" Color="#A44A3A"/>
+    <SolidColorBrush x:Key="Access.Selection" Color="#1C3554"/>
+
+    <!-- Navigation -->
+    <Style x:Key="Access.NavPanel" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Access.Surface}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="0,0,1,0"/>
+    </Style>
+    <Style x:Key="Access.NavTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="17"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+    </Style>
+    <Style x:Key="Access.NavSubtitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,4,0,0"/>
+    </Style>
+    <Style x:Key="NavGroupTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
+        <Setter Property="Margin" Value="8,14,8,6"/>
+    </Style>
+    <Style x:Key="NavButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="Margin" Value="0,0,0,2"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource Access.SurfaceAlt2}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Header / toolbar / status -->
+    <Style x:Key="Access.HeaderBar" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Access.Surface}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="20,14"/>
+    </Style>
+    <Style x:Key="Access.PageTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+    </Style>
+    <Style x:Key="Access.PageSubtitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
+        <Setter Property="Margin" Value="0,4,0,0"/>
+    </Style>
+    <Style x:Key="Access.Toolbar" TargetType="Border">
+        <Setter Property="Padding" Value="20,12,20,6"/>
+    </Style>
+    <Style x:Key="Access.StatusBar" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="20,6,20,12"/>
+    </Style>
+
+    <!-- Forms -->
+    <Style x:Key="Access.FormCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Access.SurfaceAlt}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Padding" Value="14,10,6,4"/>
+        <Setter Property="Margin" Value="20,0,20,10"/>
+    </Style>
+    <Style x:Key="Access.Field" TargetType="StackPanel">
+        <Setter Property="Margin" Value="0,0,14,8"/>
+    </Style>
+    <Style x:Key="Access.FieldLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
+        <Setter Property="Margin" Value="0,0,0,3"/>
+    </Style>
+    <Style x:Key="Access.Input" TargetType="TextBox">
+        <Setter Property="Background" Value="{StaticResource Access.InputBg}"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="6,4"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="CaretBrush" Value="{StaticResource Access.Text}"/>
+    </Style>
+    <Style x:Key="Access.Combo" TargetType="ComboBox">
+        <Setter Property="Background" Value="{StaticResource Access.InputBg}"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="6,3"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="MinHeight" Value="26"/>
+    </Style>
+    <Style x:Key="Access.Check" TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- Buttons -->
+    <Style x:Key="Access.PrimaryButton" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource Access.Accent}"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="12,6"/>
+        <Setter Property="Margin" Value="0,0,8,8"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource Access.AccentHover}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Access.SuccessButton" TargetType="Button" BasedOn="{StaticResource Access.PrimaryButton}">
+        <Setter Property="Background" Value="{StaticResource Access.Success}"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource Access.SuccessHover}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Access.DangerButton" TargetType="Button" BasedOn="{StaticResource Access.PrimaryButton}">
+        <Setter Property="Background" Value="{StaticResource Access.Danger}"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource Access.DangerHover}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Access.CloseButton" TargetType="Button" BasedOn="{StaticResource Access.PrimaryButton}">
+        <Setter Property="Background" Value="#C62828"/>
+        <Setter Property="Padding" Value="12,6"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <!-- Content card + grid -->
+    <Style x:Key="Access.ContentCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Access.Surface}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="2"/>
+        <Setter Property="Margin" Value="20,4,20,0"/>
+    </Style>
+    <Style x:Key="Access.ColumnHeader" TargetType="DataGridColumnHeader">
+        <Setter Property="Background" Value="{StaticResource Access.SurfaceAlt}"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Padding" Value="10,7"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style x:Key="Access.Cell" TargetType="DataGridCell">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DataGridCell">
+                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{StaticResource Access.Selection}"/>
+                <Setter Property="Foreground" Value="White"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Access.Row" TargetType="DataGridRow">
+        <Setter Property="Background" Value="{StaticResource Access.SurfaceAlt}"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Style.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{StaticResource Access.Selection}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Access.Grid" TargetType="DataGrid">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="RowBackground" Value="{StaticResource Access.SurfaceAlt}"/>
+        <Setter Property="AlternatingRowBackground" Value="{StaticResource Access.SurfaceAlt2}"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="HeadersVisibility" Value="Column"/>
+        <Setter Property="RowHeight" Value="30"/>
+        <Setter Property="ColumnHeaderHeight" Value="32"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="IsReadOnly" Value="True"/>
+        <Setter Property="AutoGenerateColumns" Value="True"/>
+        <Setter Property="CanUserAddRows" Value="False"/>
+        <Setter Property="CanUserDeleteRows" Value="False"/>
+        <Setter Property="CanUserSortColumns" Value="True"/>
+        <Setter Property="CanUserResizeColumns" Value="True"/>
+        <Setter Property="SelectionMode" Value="Single"/>
+        <Setter Property="SelectionUnit" Value="FullRow"/>
+        <Setter Property="ColumnHeaderStyle" Value="{StaticResource Access.ColumnHeader}"/>
+        <Setter Property="CellStyle" Value="{StaticResource Access.Cell}"/>
+        <Setter Property="RowStyle" Value="{StaticResource Access.Row}"/>
+    </Style>
+    <Style x:Key="Access.EmptyState" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Visibility" Value="Collapsed"/>
+    </Style>
+</ResourceDictionary>

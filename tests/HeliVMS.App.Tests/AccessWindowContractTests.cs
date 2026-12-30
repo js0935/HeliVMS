@@ -19,6 +19,9 @@ public sealed class AccessWindowContractTests
     private static string Read(params string[] parts)
         => File.ReadAllText(Path.Combine([SourceContract.RepoRoot(), .. parts]));
 
+    private static bool Exists(params string[] parts)
+        => File.Exists(Path.Combine([SourceContract.RepoRoot(), .. parts]));
+
     [Fact]
     public void 門禁視窗有26個頁面並分成3組與Web一致()
     {
@@ -736,6 +739,92 @@ public sealed class AccessWindowContractTests
                  })
         {
             Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
+    public void 門禁視窗重設計有主題搜尋與五個補齊表單()
+    {
+        Assert.True(Exists("src", "HeliVMS.App", "AccessTheme.xaml"));
+        var theme = Read("src", "HeliVMS.App", "AccessTheme.xaml");
+        foreach (var needle in new[]
+                 {
+                     "Access.Bg",
+                     "Access.Surface",
+                     "Access.NavPanel",
+                     "Access.HeaderBar",
+                     "Access.ContentCard",
+                     "Access.Grid",
+                     "Access.SuccessButton",
+                     "Access.DangerButton",
+                     "Access.EmptyState",
+                 })
+        {
+            Assert.Contains(needle, theme);
+        }
+
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "AccessTheme.xaml",
+                     "x:Name=\"NavTitleText\"",
+                     "x:Name=\"NavSubtitleText\"",
+                     "x:Name=\"PageSubtitleText\"",
+                     "x:Name=\"SearchBox\"",
+                     "x:Name=\"FilterCountText\"",
+                     "x:Name=\"EmptyText\"",
+                     "x:Name=\"EditorHost\"",
+                     "x:Name=\"ReaderEditor\"",
+                     "x:Name=\"ReaderDoorBox\"",
+                     "Click=\"OnReaderSaveClicked\"",
+                     "Click=\"OnReaderPinSaveClicked\"",
+                     "Click=\"OnReaderPinClearClicked\"",
+                     "x:Name=\"SwitchCardEditor\"",
+                     "Click=\"OnSwitchCardAddClicked\"",
+                     "Click=\"OnSwitchCardUpdateClicked\"",
+                     "Click=\"OnSwitchCardDeleteClicked\"",
+                     "x:Name=\"ModesEditor\"",
+                     "Click=\"OnModesSaveClicked\"",
+                     "x:Name=\"TimeCalendarEditor\"",
+                     "Click=\"OnCalAddClicked\"",
+                     "Click=\"OnCalDeleteClicked\"",
+                     "Click=\"OnCalSetTypeClicked\"",
+                     "x:Name=\"CardsPermissionsEditor\"",
+                     "Click=\"OnPermSetClicked\"",
+                     "Click=\"OnPermRevokeClicked\"",
+                     "TextChanged=\"OnSearchChanged\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private void ApplyGridFilter()",
+                     "view.RowFilter = string.Join(\" OR \", clauses);",
+                     "Localizer.T(\"Access.FilterCount\")",
+                     "EmptyText.Visibility = table.Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;",
+                     "FindResource(\"NavButton\")",
+                     "FindResource(\"NavGroupTitle\")",
+                     "new AccessReaderParamsRepository(_store);",
+                     "repo.Get(doorId) ?? new AccessReaderParams()",
+                     "new AccessDoorPinsRepository(_store).Clear(doorId)",
+                     "new AccessSwitchCardRepository(_store).Add(",
+                     "new AccessDeviceModesRepository(_store).Set(",
+                     "AccessDeviceModesRules.DirectionModes",
+                     "new AccessTimeRepository(_store).SetZoneType(zoneId, NullIfEmpty(CalTypeBox.Text))",
+                     "new AccessPermissionRepository(_store).Set(cardId, doorId, PermAllowedBox.IsChecked == true)",
+                     "new AccessPermissionRepository(_store).Revoke(cardId, doorId)",
+                     "Localizer.T(\"Access.ReaderSave\")",
+                     "Localizer.T(\"Access.ModesSave\")",
+                     "Localizer.T(\"Access.PermSet\")",
+                     "Localizer.T(\"Access.SearchHint\")",
+                     "Localizer.T(\"Access.EmptyHint\")",
+                     "Localizer.T(\"Access.NavSubtitle\")",
+                 })
+        {
+            Assert.Contains(needle, code);
         }
     }
 

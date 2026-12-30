@@ -3,379 +3,600 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         AutomationProperties.AutomationId="AccessWindow"
         Title=""
-        Width="1180" Height="760"
+        Width="1280" Height="820" MinWidth="1080" MinHeight="640"
         WindowStartupLocation="CenterOwner"
-        Background="#0B1622" Foreground="White">
+        Background="{StaticResource Access.Bg}" Foreground="{StaticResource Access.Text}">
 
-    <DockPanel Margin="12">
-        <Grid DockPanel.Dock="Top">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock x:Name="HeadingText" AutomationProperties.AutomationId="AccessHeadingText"
-                       Foreground="#9FB8D8" FontSize="15" VerticalAlignment="Center" Text=""/>
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button x:Name="AccessRefreshButton" AutomationProperties.AutomationId="AccessRefreshButton"
-                        Click="OnRefreshClicked" Padding="12,4" Margin="0,0,8,0"
-                        Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-                <Button x:Name="AccessExportButton" AutomationProperties.AutomationId="AccessExportButton"
-                        Click="OnExportClicked" Padding="12,4" Margin="0,0,8,0"
-                        Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-                <Button x:Name="CloseButton" AutomationProperties.AutomationId="AccessCloseButton"
-                        Content="✕" Click="OnCloseClicked" Padding="10,4"
-                        Foreground="White" Background="#C62828" BorderThickness="0"/>
-            </StackPanel>
-        </Grid>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="AccessTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
 
-        <StackPanel x:Name="CardEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="CardNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="CardNoBox" AutomationProperties.AutomationId="CardNoBox" Width="130" Margin="6,0,12,0"/>
-            <TextBlock x:Name="CardNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="CardNameBox" AutomationProperties.AutomationId="CardNameBox" Width="150" Margin="6,0,12,0"/>
-            <CheckBox x:Name="CardEnabledBox" AutomationProperties.AutomationId="CardEnabledBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,12,0" IsChecked="True"/>
-            <Button x:Name="CardAddButton" AutomationProperties.AutomationId="CardAddButton" Click="OnCardAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="CardUpdateButton" AutomationProperties.AutomationId="CardUpdateButton" Click="OnCardUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="CardDeleteButton" AutomationProperties.AutomationId="CardDeleteButton" Click="OnCardDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="250"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <StackPanel x:Name="EmployeeEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="EmployeeCardNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="EmployeeCardNoBox" AutomationProperties.AutomationId="EmployeeCardNoBox" Width="120" Margin="6,0,12,0"/>
-            <TextBlock x:Name="EmployeeEmpIdLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="EmployeeEmpIdBox" AutomationProperties.AutomationId="EmployeeEmpIdBox" Width="100" Margin="6,0,12,0"/>
-            <TextBlock x:Name="EmployeeNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="EmployeeNameBox" AutomationProperties.AutomationId="EmployeeNameBox" Width="140" Margin="6,0,12,0"/>
-            <TextBlock x:Name="EmployeeDeptLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <ComboBox x:Name="EmployeeDeptBox" AutomationProperties.AutomationId="EmployeeDeptBox" Width="140" Margin="6,0,12,0"/>
-            <Button x:Name="EmployeeAddButton" AutomationProperties.AutomationId="EmployeeAddButton" Click="OnEmployeeAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="EmployeeUpdateButton" AutomationProperties.AutomationId="EmployeeUpdateButton" Click="OnEmployeeUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="EmployeeDeleteButton" AutomationProperties.AutomationId="EmployeeDeleteButton" Click="OnEmployeeDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="DeviceEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="DeviceNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DeviceNameBox" AutomationProperties.AutomationId="DeviceNameBox" Width="120" Margin="6,0,12,0"/>
-            <TextBlock x:Name="DeviceHostLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DeviceHostBox" AutomationProperties.AutomationId="DeviceHostBox" Width="120" Margin="6,0,12,0"/>
-            <TextBlock x:Name="DevicePortLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DevicePortBox" AutomationProperties.AutomationId="DevicePortBox" Width="60" Margin="6,0,12,0" Text="4001"/>
-            <TextBlock x:Name="DeviceProtocolLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DeviceProtocolBox" AutomationProperties.AutomationId="DeviceProtocolBox" Width="100" Margin="6,0,12,0" Text="pongee_tcp"/>
-            <CheckBox x:Name="DeviceEnabledBox" AutomationProperties.AutomationId="DeviceEnabledBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,12,0" IsChecked="True"/>
-            <Button x:Name="DeviceAddButton" AutomationProperties.AutomationId="DeviceAddButton" Click="OnDeviceAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="DeviceUpdateButton" AutomationProperties.AutomationId="DeviceUpdateButton" Click="OnDeviceUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="DeviceDeleteButton" AutomationProperties.AutomationId="DeviceDeleteButton" Click="OnDeviceDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="DoorEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="DoorDeviceLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <ComboBox x:Name="DoorDeviceBox" AutomationProperties.AutomationId="DoorDeviceBox" Width="130" Margin="6,0,12,0"/>
-            <TextBlock x:Name="DoorAddressLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DoorAddressBox" AutomationProperties.AutomationId="DoorAddressBox" Width="50" Margin="6,0,12,0"/>
-            <TextBlock x:Name="DoorNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DoorNameBox" AutomationProperties.AutomationId="DoorNameBox" Width="130" Margin="6,0,12,0"/>
-            <TextBlock x:Name="DoorDirectionLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <ComboBox x:Name="DoorDirectionBox" AutomationProperties.AutomationId="DoorDirectionBox" Width="70" Margin="6,0,12,0"/>
-            <CheckBox x:Name="DoorEnabledBox" AutomationProperties.AutomationId="DoorEnabledBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,12,0" IsChecked="True"/>
-            <Button x:Name="DoorAddButton" AutomationProperties.AutomationId="DoorAddButton" Click="OnDoorAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="DoorUpdateButton" AutomationProperties.AutomationId="DoorUpdateButton" Click="OnDoorUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="DoorDeleteButton" AutomationProperties.AutomationId="DoorDeleteButton" Click="OnDoorDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="TimeEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="TimeNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="TimeNameBox" AutomationProperties.AutomationId="TimeNameBox" Width="140" Margin="6,0,12,0"/>
-            <Button x:Name="TimeAddGroupButton" AutomationProperties.AutomationId="TimeAddGroupButton" Click="OnTimeAddGroupClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="TimeDeleteGroupButton" AutomationProperties.AutomationId="TimeDeleteGroupButton" Click="OnTimeDeleteGroupClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <Button x:Name="TimeAddTimezoneButton" AutomationProperties.AutomationId="TimeAddTimezoneButton" Click="OnTimeAddTimezoneClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="TimeDeleteTimezoneButton" AutomationProperties.AutomationId="TimeDeleteTimezoneButton" Click="OnTimeDeleteTimezoneClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <TextBlock x:Name="TimeHolidayLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="TimeHolidayBox" AutomationProperties.AutomationId="TimeHolidayBox" Width="100" Margin="6,0,6,0"/>
-            <Button x:Name="TimeAddHolidayButton" AutomationProperties.AutomationId="TimeAddHolidayButton" Click="OnTimeAddHolidayClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="TimeDeleteHolidayButton" AutomationProperties.AutomationId="TimeDeleteHolidayButton" Click="OnTimeDeleteHolidayClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="PermissionGroupEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="GroupCodeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="GroupCodeBox" AutomationProperties.AutomationId="GroupCodeBox" Width="80" Margin="6,0,10,0"/>
-            <TextBlock x:Name="GroupNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="GroupNameBox" AutomationProperties.AutomationId="GroupNameBox" Width="120" Margin="6,0,10,0"/>
-            <TextBlock x:Name="GroupFloorLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="GroupFloorBox" AutomationProperties.AutomationId="GroupFloorBox" Width="70" Margin="6,0,10,0"/>
-            <CheckBox x:Name="GroupMultiDoorBox" AutomationProperties.AutomationId="GroupMultiDoorBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,8,0"/>
-            <CheckBox x:Name="GroupLegalBox" AutomationProperties.AutomationId="GroupLegalBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,8,0" IsChecked="True"/>
-            <CheckBox x:Name="GroupAllTimeBox" AutomationProperties.AutomationId="GroupAllTimeBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,10,0"/>
-            <Button x:Name="GroupAddButton" AutomationProperties.AutomationId="GroupAddButton" Click="OnGroupAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="GroupUpdateButton" AutomationProperties.AutomationId="GroupUpdateButton" Click="OnGroupUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="GroupDeleteButton" AutomationProperties.AutomationId="GroupDeleteButton" Click="OnGroupDeleteClicked"
-                    Padding="10,4" Margin="0,0,10,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <TextBlock x:Name="GroupMemberLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="GroupMemberCardBox" AutomationProperties.AutomationId="GroupMemberCardBox" Width="110" Margin="6,0,6,0"/>
-            <Button x:Name="GroupMemberAddButton" AutomationProperties.AutomationId="GroupMemberAddButton" Click="OnGroupMemberAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="GroupMemberRemoveButton" AutomationProperties.AutomationId="GroupMemberRemoveButton" Click="OnGroupMemberRemoveClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <TextBlock x:Name="MatrixDoorLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="MatrixDoorBox" AutomationProperties.AutomationId="MatrixDoorBox" Width="50" Margin="6,0,10,0"/>
-            <TextBlock x:Name="MatrixSlotLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="MatrixSlotBox" AutomationProperties.AutomationId="MatrixSlotBox" Width="50" Margin="6,0,10,0"/>
-            <CheckBox x:Name="MatrixEnabledBox" AutomationProperties.AutomationId="MatrixEnabledBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,10,0" IsChecked="True"/>
-            <Button x:Name="MatrixSetButton" AutomationProperties.AutomationId="MatrixSetButton" Click="OnMatrixSetClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="MatrixRemoveButton" AutomationProperties.AutomationId="MatrixRemoveButton" Click="OnMatrixRemoveClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="RulesEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="InterlockNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="InterlockNameBox" AutomationProperties.AutomationId="InterlockNameBox" Width="120" Margin="6,0,10,0"/>
-            <Button x:Name="InterlockAddButton" AutomationProperties.AutomationId="InterlockAddButton" Click="OnInterlockAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="InterlockDeleteButton" AutomationProperties.AutomationId="InterlockDeleteButton" Click="OnInterlockDeleteClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <TextBlock x:Name="LinkSourceLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <ComboBox x:Name="LinkSourceBox" AutomationProperties.AutomationId="LinkSourceBox" Width="120" Margin="6,0,10,0"/>
-            <TextBlock x:Name="LinkTargetLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <ComboBox x:Name="LinkTargetBox" AutomationProperties.AutomationId="LinkTargetBox" Width="120" Margin="6,0,10,0"/>
-            <TextBlock x:Name="LinkModeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="LinkModeBox" AutomationProperties.AutomationId="LinkModeBox" Width="80" Margin="6,0,10,0" Text="unlock"/>
-            <Button x:Name="LinkAddButton" AutomationProperties.AutomationId="LinkAddButton" Click="OnLinkAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="LinkDeleteButton" AutomationProperties.AutomationId="LinkDeleteButton" Click="OnLinkDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="ElevatorEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="ElevatorNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ElevatorNoBox" AutomationProperties.AutomationId="ElevatorNoBox" Width="70" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ElevatorNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ElevatorNameBox" AutomationProperties.AutomationId="ElevatorNameBox" Width="110" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ElevatorAccessLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ElevatorAccessBox" AutomationProperties.AutomationId="ElevatorAccessBox" Width="70" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ElevatorUploadLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ElevatorUploadBox" AutomationProperties.AutomationId="ElevatorUploadBox" Width="80" Margin="6,0,10,0"/>
-            <Button x:Name="ElevatorAddButton" AutomationProperties.AutomationId="ElevatorAddButton" Click="OnElevatorAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="ElevatorUpdateButton" AutomationProperties.AutomationId="ElevatorUpdateButton" Click="OnElevatorUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="ElevatorDeleteButton" AutomationProperties.AutomationId="ElevatorDeleteButton" Click="OnElevatorDeleteClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <TextBlock x:Name="RelayIdLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="RelayIdBox" AutomationProperties.AutomationId="RelayIdBox" Width="50" Margin="6,0,10,0"/>
-            <TextBlock x:Name="RelayNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="RelayNameBox" AutomationProperties.AutomationId="RelayNameBox" Width="110" Margin="6,0,6,0"/>
-            <Button x:Name="RelaySetButton" AutomationProperties.AutomationId="RelaySetButton" Click="OnRelaySetClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <TextBlock x:Name="DoorElevatorLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <ComboBox x:Name="DoorElevatorDoorBox" AutomationProperties.AutomationId="DoorElevatorDoorBox" Width="110" Margin="6,0,6,0"/>
-            <TextBox x:Name="DoorElevatorNoBox" AutomationProperties.AutomationId="DoorElevatorNoBox" Width="70" Margin="0,0,6,0"/>
-            <Button x:Name="DoorElevatorSetButton" AutomationProperties.AutomationId="DoorElevatorSetButton" Click="OnDoorElevatorSetClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <TextBlock x:Name="ElevatorRelayNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ElevatorRelayNoBox" AutomationProperties.AutomationId="ElevatorRelayNoBox" Width="70" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ElevatorRelayIdLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ElevatorRelayIdBox" AutomationProperties.AutomationId="ElevatorRelayIdBox" Width="50" Margin="6,0,10,0"/>
-            <Button x:Name="RelayAddButton" AutomationProperties.AutomationId="RelayAddButton" Click="OnRelayAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="RelayDeleteButton" AutomationProperties.AutomationId="RelayDeleteButton" Click="OnRelayDeleteClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <Button x:Name="RelayClearButton" AutomationProperties.AutomationId="RelayClearButton" Click="OnRelayClearClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="AutoEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="AutoClassLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="AutoClassCodeBox" AutomationProperties.AutomationId="AutoClassCodeBox" Width="70" Margin="6,0,10,0"/>
-            <TextBlock x:Name="AutoStartLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="AutoStartBox" AutomationProperties.AutomationId="AutoStartBox" Width="70" Margin="6,0,10,0"/>
-            <TextBlock x:Name="AutoEndLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="AutoEndBox" AutomationProperties.AutomationId="AutoEndBox" Width="70" Margin="6,0,10,0"/>
-            <TextBlock x:Name="AutoWeekdayLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="AutoWeekdayBox" AutomationProperties.AutomationId="AutoWeekdayBox" Width="50" Margin="6,0,10,0"/>
-            <CheckBox x:Name="AutoEnabledBox" AutomationProperties.AutomationId="AutoEnabledBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,10,0" IsChecked="True"/>
-            <Button x:Name="AutoAddButton" AutomationProperties.AutomationId="AutoAddButton" Click="OnAutoAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="AutoUpdateButton" AutomationProperties.AutomationId="AutoUpdateButton" Click="OnAutoUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="AutoDeleteButton" AutomationProperties.AutomationId="AutoDeleteButton" Click="OnAutoDeleteClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <TextBlock x:Name="TzNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="TzNoBox" AutomationProperties.AutomationId="TzNoBox" Width="50" Margin="6,0,10,0"/>
-            <TextBlock x:Name="TzData1Label" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="TzData1Box" AutomationProperties.AutomationId="TzData1Box" Width="90" Margin="6,0,10,0"/>
-            <TextBlock x:Name="TzData2Label" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="TzData2Box" AutomationProperties.AutomationId="TzData2Box" Width="90" Margin="6,0,10,0"/>
-            <TextBlock x:Name="TzDurationLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="TzDurationBox" AutomationProperties.AutomationId="TzDurationBox" Width="60" Margin="6,0,10,0"/>
-            <Button x:Name="TzAddButton" AutomationProperties.AutomationId="TzAddButton" Click="OnTzAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="TzUpdateButton" AutomationProperties.AutomationId="TzUpdateButton" Click="OnTzUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="TzDeleteButton" AutomationProperties.AutomationId="TzDeleteButton" Click="OnTzDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="PeopleAdvancedEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="DuressCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DuressCardBox" AutomationProperties.AutomationId="DuressCardBox" Width="110" Margin="6,0,10,0"/>
-            <TextBlock x:Name="DuressCodeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="DuressCodeBox" AutomationProperties.AutomationId="DuressCodeBox" Width="70" Margin="6,0,10,0"/>
-            <Button x:Name="DuressSetButton" AutomationProperties.AutomationId="DuressSetButton" Click="OnDuressSetClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="DuressDeleteButton" AutomationProperties.AutomationId="DuressDeleteButton" Click="OnDuressDeleteClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <TextBlock x:Name="BlockStartLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="BlockStartBox" AutomationProperties.AutomationId="BlockStartBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="BlockEndLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="BlockEndBox" AutomationProperties.AutomationId="BlockEndBox" Width="100" Margin="6,0,10,0"/>
-            <CheckBox x:Name="BlockEnabledBox" AutomationProperties.AutomationId="BlockEnabledBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,10,0" IsChecked="True"/>
-            <Button x:Name="BlockAddButton" AutomationProperties.AutomationId="BlockAddButton" Click="OnBlockAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="BlockUpdateButton" AutomationProperties.AutomationId="BlockUpdateButton" Click="OnBlockUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="BlockDeleteButton" AutomationProperties.AutomationId="BlockDeleteButton" Click="OnBlockDeleteClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="PersonDoorEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="PersonDoorCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="PersonDoorCardBox" AutomationProperties.AutomationId="PersonDoorCardBox" Width="110" Margin="6,0,10,0"/>
-            <TextBlock x:Name="PersonDoorNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="PersonDoorNoBox" AutomationProperties.AutomationId="PersonDoorNoBox" Width="60" Margin="6,0,10,0"/>
-            <TextBlock x:Name="PersonDoorModeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="PersonDoorModeBox" AutomationProperties.AutomationId="PersonDoorModeBox" Width="80" Margin="6,0,10,0"/>
-            <Button x:Name="PersonDoorAddButton" AutomationProperties.AutomationId="PersonDoorAddButton" Click="OnPersonDoorAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="PersonDoorUpdateButton" AutomationProperties.AutomationId="PersonDoorUpdateButton" Click="OnPersonDoorUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="PersonDoorDeleteButton" AutomationProperties.AutomationId="PersonDoorDeleteButton" Click="OnPersonDoorDeleteClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <Button x:Name="PersonDoorClearButton" AutomationProperties.AutomationId="PersonDoorClearButton" Click="OnPersonDoorClearClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="VisitorEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="VisitorNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="VisitorNameBox" AutomationProperties.AutomationId="VisitorNameBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="VisitorCompanyLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="VisitorCompanyBox" AutomationProperties.AutomationId="VisitorCompanyBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="VisitorHostLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="VisitorHostBox" AutomationProperties.AutomationId="VisitorHostBox" Width="90" Margin="6,0,10,0"/>
-            <TextBlock x:Name="VisitorIdNumberLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="VisitorIdNumberBox" AutomationProperties.AutomationId="VisitorIdNumberBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="VisitorEscortLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="VisitorEscortBox" AutomationProperties.AutomationId="VisitorEscortBox" Width="90" Margin="6,0,10,0"/>
-            <TextBlock x:Name="VisitorNoteLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="VisitorNoteBox" AutomationProperties.AutomationId="VisitorNoteBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="VisitorCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="VisitorCardBox" AutomationProperties.AutomationId="VisitorCardBox" Width="100" Margin="6,0,10,0"/>
-            <Button x:Name="VisitorIssueButton" AutomationProperties.AutomationId="VisitorIssueButton" Click="OnVisitorIssueClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="VisitorUpdateButton" AutomationProperties.AutomationId="VisitorUpdateButton" Click="OnVisitorUpdateClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="VisitorCheckInButton" AutomationProperties.AutomationId="VisitorCheckInButton" Click="OnVisitorCheckInClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="VisitorCheckOutButton" AutomationProperties.AutomationId="VisitorCheckOutButton" Click="OnVisitorCheckOutClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="VisitorRevokeButton" AutomationProperties.AutomationId="VisitorRevokeButton" Click="OnVisitorRevokeClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <Button x:Name="VisitorDeleteButton" AutomationProperties.AutomationId="VisitorDeleteButton" Click="OnVisitorDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="EmergencyEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="EmergencyScopeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="EmergencyScopeBox" AutomationProperties.AutomationId="EmergencyScopeBox" Width="90" Margin="6,0,10,0" Text="all"/>
-            <TextBlock x:Name="EmergencyGroupLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="EmergencyGroupBox" AutomationProperties.AutomationId="EmergencyGroupBox" Width="60" Margin="6,0,12,0"/>
-            <Button x:Name="EmergencyTriggerButton" AutomationProperties.AutomationId="EmergencyTriggerButton" Click="OnEmergencyTriggerClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <Button x:Name="EmergencyReleaseButton" AutomationProperties.AutomationId="EmergencyReleaseButton" Click="OnEmergencyReleaseClicked"
-                    Padding="10,4" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="ReservationEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="ResNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ResNameBox" AutomationProperties.AutomationId="ResNameBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ResCompanyLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ResCompanyBox" AutomationProperties.AutomationId="ResCompanyBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ResHostLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ResHostBox" AutomationProperties.AutomationId="ResHostBox" Width="90" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ResIdNumberLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ResIdNumberBox" AutomationProperties.AutomationId="ResIdNumberBox" Width="100" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ResFromLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ResFromBox" AutomationProperties.AutomationId="ResFromBox" Width="120" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ResToLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ResToBox" AutomationProperties.AutomationId="ResToBox" Width="120" Margin="6,0,10,0"/>
-            <TextBlock x:Name="ResCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="ResCardBox" AutomationProperties.AutomationId="ResCardBox" Width="100" Margin="6,0,10,0"/>
-            <Button x:Name="ResAddButton" AutomationProperties.AutomationId="ResAddButton" Click="OnResAddClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
-            <Button x:Name="ResConvertButton" AutomationProperties.AutomationId="ResConvertButton" Click="OnResConvertClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <Button x:Name="ResCancelButton" AutomationProperties.AutomationId="ResCancelButton" Click="OnResCancelClicked"
-                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-            <Button x:Name="ResDeleteButton" AutomationProperties.AutomationId="ResDeleteButton" Click="OnResDeleteClicked"
-                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
-        </StackPanel>
-
-        <StackPanel x:Name="EventsEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
-            <TextBlock x:Name="EventsDaysLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="EventsDaysBox" AutomationProperties.AutomationId="EventsDaysBox" Width="50" Margin="6,0,10,0"/>
-            <TextBlock x:Name="EventsLimitLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-            <TextBox x:Name="EventsLimitBox" AutomationProperties.AutomationId="EventsLimitBox" Width="60" Margin="6,0,10,0"/>
-            <Button x:Name="EventsApplyButton" AutomationProperties.AutomationId="EventsApplyButton" Click="OnEventsApplyClicked"
-                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
-            <CheckBox x:Name="EventsCommentBox" AutomationProperties.AutomationId="EventsCommentBox"
-                      VerticalAlignment="Center" Foreground="White" Margin="0,0,12,0" IsChecked="True"/>
-            <TextBlock x:Name="EventsHintText" AutomationProperties.AutomationId="EventsHintText" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
-        </StackPanel>
-
-        <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="AccessStatusText"
-                   DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#9FB8D8" FontSize="12" Text=""/>
-
-        <Border DockPanel.Dock="Left" Width="232" Background="#101E2E" CornerRadius="4" Margin="0,10,10,0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="NavHost" Margin="6"/>
-            </ScrollViewer>
+        <!-- Left navigation -->
+        <Border Grid.Column="0" Style="{StaticResource Access.NavPanel}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="18,20,18,6">
+                    <TextBlock x:Name="NavTitleText" Style="{StaticResource Access.NavTitle}" Text=""/>
+                    <TextBlock x:Name="NavSubtitleText" Style="{StaticResource Access.NavSubtitle}" Text=""/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="NavHost" Margin="10,0,10,16"/>
+                </ScrollViewer>
+            </DockPanel>
         </Border>
 
-        <DataGrid x:Name="PageGrid" AutomationProperties.AutomationId="AccessPageGrid"
-                  Margin="0,10,0,0" AutoGenerateColumns="True" IsReadOnly="True"
-                  SelectionChanged="OnGridSelectionChanged" SelectionMode="Single" SelectionUnit="FullRow"
-                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
-                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                  Background="#101E2E" Foreground="White" RowBackground="#0E1A28"
-                  AlternatingRowBackground="#122234" BorderThickness="0" FontSize="12"/>
-    </DockPanel>
+        <!-- Right content -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource Access.HeaderBar}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="HeadingText" AutomationProperties.AutomationId="AccessHeadingText" Style="{StaticResource Access.PageTitle}" Text=""/>
+                        <TextBlock x:Name="PageSubtitleText" Style="{StaticResource Access.PageSubtitle}" Text=""/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="AccessRefreshButton" AutomationProperties.AutomationId="AccessRefreshButton" Click="OnRefreshClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="AccessExportButton" AutomationProperties.AutomationId="AccessExportButton" Click="OnExportClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="CloseButton" AutomationProperties.AutomationId="AccessCloseButton" Content="&#x2715;" Click="OnCloseClicked" ToolTip="" Style="{StaticResource Access.CloseButton}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="1" Style="{StaticResource Access.Toolbar}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="SearchLabel" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,8,0" Text=""/>
+                    <TextBox x:Name="SearchBox" AutomationProperties.AutomationId="SearchBox" Style="{StaticResource Access.Input}" Width="240" TextChanged="OnSearchChanged"/>
+                    <TextBlock x:Name="FilterCountText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="12,0,0,0" Text=""/>
+                </StackPanel>
+            </Border>
+
+            <!-- Per-page edit forms: one card per page, only the active page is visible. -->
+            <StackPanel Grid.Row="2" x:Name="EditorHost">
+                <Border x:Name="CardEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CardNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CardNoBox" AutomationProperties.AutomationId="CardNoBox" Style="{StaticResource Access.Input}" Width="130"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CardNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CardNameBox" AutomationProperties.AutomationId="CardNameBox" Style="{StaticResource Access.Input}" Width="150"/>
+                        </StackPanel>
+                        <CheckBox x:Name="CardEnabledBox" AutomationProperties.AutomationId="CardEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="CardAddButton" AutomationProperties.AutomationId="CardAddButton" Click="OnCardAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="CardUpdateButton" AutomationProperties.AutomationId="CardUpdateButton" Click="OnCardUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="CardDeleteButton" AutomationProperties.AutomationId="CardDeleteButton" Click="OnCardDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="EmployeeEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EmployeeCardNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="EmployeeCardNoBox" AutomationProperties.AutomationId="EmployeeCardNoBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EmployeeEmpIdLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="EmployeeEmpIdBox" AutomationProperties.AutomationId="EmployeeEmpIdBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EmployeeNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="EmployeeNameBox" AutomationProperties.AutomationId="EmployeeNameBox" Style="{StaticResource Access.Input}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EmployeeDeptLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="EmployeeDeptBox" AutomationProperties.AutomationId="EmployeeDeptBox" Style="{StaticResource Access.Combo}" Width="150"/>
+                        </StackPanel>
+                        <Button x:Name="EmployeeAddButton" AutomationProperties.AutomationId="EmployeeAddButton" Click="OnEmployeeAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="EmployeeUpdateButton" AutomationProperties.AutomationId="EmployeeUpdateButton" Click="OnEmployeeUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="EmployeeDeleteButton" AutomationProperties.AutomationId="EmployeeDeleteButton" Click="OnEmployeeDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="DeviceEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DeviceNameBox" AutomationProperties.AutomationId="DeviceNameBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceHostLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DeviceHostBox" AutomationProperties.AutomationId="DeviceHostBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevicePortLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DevicePortBox" AutomationProperties.AutomationId="DevicePortBox" Style="{StaticResource Access.Input}" Width="60" Text="4001"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceProtocolLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DeviceProtocolBox" AutomationProperties.AutomationId="DeviceProtocolBox" Style="{StaticResource Access.Input}" Width="100" Text="pongee_tcp"/>
+                        </StackPanel>
+                        <CheckBox x:Name="DeviceEnabledBox" AutomationProperties.AutomationId="DeviceEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="DeviceAddButton" AutomationProperties.AutomationId="DeviceAddButton" Click="OnDeviceAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="DeviceUpdateButton" AutomationProperties.AutomationId="DeviceUpdateButton" Click="OnDeviceUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="DeviceDeleteButton" AutomationProperties.AutomationId="DeviceDeleteButton" Click="OnDeviceDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="DoorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorDeviceBox" AutomationProperties.AutomationId="DoorDeviceBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorAddressLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorAddressBox" AutomationProperties.AutomationId="DoorAddressBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorNameBox" AutomationProperties.AutomationId="DoorNameBox" Style="{StaticResource Access.Input}" Width="130"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorDirectionLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorDirectionBox" AutomationProperties.AutomationId="DoorDirectionBox" Style="{StaticResource Access.Combo}" Width="80"/>
+                        </StackPanel>
+                        <CheckBox x:Name="DoorEnabledBox" AutomationProperties.AutomationId="DoorEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="DoorAddButton" AutomationProperties.AutomationId="DoorAddButton" Click="OnDoorAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="DoorUpdateButton" AutomationProperties.AutomationId="DoorUpdateButton" Click="OnDoorUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="DoorDeleteButton" AutomationProperties.AutomationId="DoorDeleteButton" Click="OnDoorDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="ReaderEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ReaderDoorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ReaderDoorBox" AutomationProperties.AutomationId="ReaderDoorBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ReaderOpenSecLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ReaderOpenSecBox" AutomationProperties.AutomationId="ReaderOpenSecBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ReaderWatchLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ReaderWatchBox" AutomationProperties.AutomationId="ReaderWatchBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ReaderPinLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ReaderPinBox" AutomationProperties.AutomationId="ReaderPinBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <Button x:Name="ReaderSaveButton" AutomationProperties.AutomationId="ReaderSaveButton" Click="OnReaderSaveClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="ReaderPinSaveButton" AutomationProperties.AutomationId="ReaderPinSaveButton" Click="OnReaderPinSaveClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="ReaderPinClearButton" AutomationProperties.AutomationId="ReaderPinClearButton" Click="OnReaderPinClearClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="SwitchCardEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="SwitchTimeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="SwitchTimeBox" AutomationProperties.AutomationId="SwitchTimeBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="SwitchModeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="SwitchModeBox" AutomationProperties.AutomationId="SwitchModeBox" Style="{StaticResource Access.Input}" Width="80"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="SwitchWeekdayLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="SwitchWeekdayBox" AutomationProperties.AutomationId="SwitchWeekdayBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <CheckBox x:Name="SwitchEnabledBox" AutomationProperties.AutomationId="SwitchEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="SwitchCardAddButton" AutomationProperties.AutomationId="SwitchCardAddButton" Click="OnSwitchCardAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="SwitchCardUpdateButton" AutomationProperties.AutomationId="SwitchCardUpdateButton" Click="OnSwitchCardUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="SwitchCardDeleteButton" AutomationProperties.AutomationId="SwitchCardDeleteButton" Click="OnSwitchCardDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="ModesEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ModesDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ModesDeviceBox" AutomationProperties.AutomationId="ModesDeviceBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ModesDirectionLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ModesDirectionBox" AutomationProperties.AutomationId="ModesDirectionBox" Style="{StaticResource Access.Combo}" Width="80"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ModesCardModeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ModesCardModeBox" AutomationProperties.AutomationId="ModesCardModeBox" Style="{StaticResource Access.Combo}" Width="150"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ModesCompareLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ModesCompareBox" AutomationProperties.AutomationId="ModesCompareBox" Style="{StaticResource Access.Combo}" Width="120"/>
+                        </StackPanel>
+                        <CheckBox x:Name="ModesPasswordBox" AutomationProperties.AutomationId="ModesPasswordBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <CheckBox x:Name="ModesFloorBox" AutomationProperties.AutomationId="ModesFloorBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <Button x:Name="ModesSaveButton" AutomationProperties.AutomationId="ModesSaveButton" Click="OnModesSaveClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="TimeEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="TimeNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="TimeNameBox" AutomationProperties.AutomationId="TimeNameBox" Style="{StaticResource Access.Input}" Width="140"/>
+                        </StackPanel>
+                        <Button x:Name="TimeAddGroupButton" AutomationProperties.AutomationId="TimeAddGroupButton" Click="OnTimeAddGroupClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="TimeDeleteGroupButton" AutomationProperties.AutomationId="TimeDeleteGroupButton" Click="OnTimeDeleteGroupClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="TimeAddTimezoneButton" AutomationProperties.AutomationId="TimeAddTimezoneButton" Click="OnTimeAddTimezoneClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="TimeDeleteTimezoneButton" AutomationProperties.AutomationId="TimeDeleteTimezoneButton" Click="OnTimeDeleteTimezoneClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="TimeHolidayLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="TimeHolidayBox" AutomationProperties.AutomationId="TimeHolidayBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <Button x:Name="TimeAddHolidayButton" AutomationProperties.AutomationId="TimeAddHolidayButton" Click="OnTimeAddHolidayClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="TimeDeleteHolidayButton" AutomationProperties.AutomationId="TimeDeleteHolidayButton" Click="OnTimeDeleteHolidayClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="TimeCalendarEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalZoneLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="CalZoneBox" AutomationProperties.AutomationId="CalZoneBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CalNameBox" AutomationProperties.AutomationId="CalNameBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalTypeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CalTypeBox" AutomationProperties.AutomationId="CalTypeBox" Style="{StaticResource Access.Input}" Width="80"/>
+                        </StackPanel>
+                        <Button x:Name="CalAddButton" AutomationProperties.AutomationId="CalAddButton" Click="OnCalAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="CalDeleteButton" AutomationProperties.AutomationId="CalDeleteButton" Click="OnCalDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="CalSetTypeButton" AutomationProperties.AutomationId="CalSetTypeButton" Click="OnCalSetTypeClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="PermissionGroupEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="GroupCodeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="GroupCodeBox" AutomationProperties.AutomationId="GroupCodeBox" Style="{StaticResource Access.Input}" Width="80"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="GroupNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="GroupNameBox" AutomationProperties.AutomationId="GroupNameBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="GroupFloorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="GroupFloorBox" AutomationProperties.AutomationId="GroupFloorBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <CheckBox x:Name="GroupMultiDoorBox" AutomationProperties.AutomationId="GroupMultiDoorBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <CheckBox x:Name="GroupLegalBox" AutomationProperties.AutomationId="GroupLegalBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <CheckBox x:Name="GroupAllTimeBox" AutomationProperties.AutomationId="GroupAllTimeBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <Button x:Name="GroupAddButton" AutomationProperties.AutomationId="GroupAddButton" Click="OnGroupAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="GroupUpdateButton" AutomationProperties.AutomationId="GroupUpdateButton" Click="OnGroupUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="GroupDeleteButton" AutomationProperties.AutomationId="GroupDeleteButton" Click="OnGroupDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="GroupMemberLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="GroupMemberCardBox" AutomationProperties.AutomationId="GroupMemberCardBox" Style="{StaticResource Access.Input}" Width="110"/>
+                        </StackPanel>
+                        <Button x:Name="GroupMemberAddButton" AutomationProperties.AutomationId="GroupMemberAddButton" Click="OnGroupMemberAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="GroupMemberRemoveButton" AutomationProperties.AutomationId="GroupMemberRemoveButton" Click="OnGroupMemberRemoveClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="MatrixDoorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="MatrixDoorBox" AutomationProperties.AutomationId="MatrixDoorBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="MatrixSlotLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="MatrixSlotBox" AutomationProperties.AutomationId="MatrixSlotBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <CheckBox x:Name="MatrixEnabledBox" AutomationProperties.AutomationId="MatrixEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="MatrixSetButton" AutomationProperties.AutomationId="MatrixSetButton" Click="OnMatrixSetClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="MatrixRemoveButton" AutomationProperties.AutomationId="MatrixRemoveButton" Click="OnMatrixRemoveClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="CardsPermissionsEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="PermCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="PermCardBox" AutomationProperties.AutomationId="PermCardBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="PermDoorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="PermDoorBox" AutomationProperties.AutomationId="PermDoorBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <CheckBox x:Name="PermAllowedBox" AutomationProperties.AutomationId="PermAllowedBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="PermSetButton" AutomationProperties.AutomationId="PermSetButton" Click="OnPermSetClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="PermRevokeButton" AutomationProperties.AutomationId="PermRevokeButton" Click="OnPermRevokeClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="RulesEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="InterlockNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="InterlockNameBox" AutomationProperties.AutomationId="InterlockNameBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <Button x:Name="InterlockAddButton" AutomationProperties.AutomationId="InterlockAddButton" Click="OnInterlockAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="InterlockDeleteButton" AutomationProperties.AutomationId="InterlockDeleteButton" Click="OnInterlockDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="LinkSourceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="LinkSourceBox" AutomationProperties.AutomationId="LinkSourceBox" Style="{StaticResource Access.Combo}" Width="130"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="LinkTargetLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="LinkTargetBox" AutomationProperties.AutomationId="LinkTargetBox" Style="{StaticResource Access.Combo}" Width="130"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="LinkModeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="LinkModeBox" AutomationProperties.AutomationId="LinkModeBox" Style="{StaticResource Access.Input}" Width="80" Text="unlock"/>
+                        </StackPanel>
+                        <Button x:Name="LinkAddButton" AutomationProperties.AutomationId="LinkAddButton" Click="OnLinkAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="LinkDeleteButton" AutomationProperties.AutomationId="LinkDeleteButton" Click="OnLinkDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="ElevatorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ElevatorNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ElevatorNoBox" AutomationProperties.AutomationId="ElevatorNoBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ElevatorNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ElevatorNameBox" AutomationProperties.AutomationId="ElevatorNameBox" Style="{StaticResource Access.Input}" Width="110"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ElevatorAccessLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ElevatorAccessBox" AutomationProperties.AutomationId="ElevatorAccessBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ElevatorUploadLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ElevatorUploadBox" AutomationProperties.AutomationId="ElevatorUploadBox" Style="{StaticResource Access.Input}" Width="80"/>
+                        </StackPanel>
+                        <Button x:Name="ElevatorAddButton" AutomationProperties.AutomationId="ElevatorAddButton" Click="OnElevatorAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="ElevatorUpdateButton" AutomationProperties.AutomationId="ElevatorUpdateButton" Click="OnElevatorUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="ElevatorDeleteButton" AutomationProperties.AutomationId="ElevatorDeleteButton" Click="OnElevatorDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="RelayIdLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="RelayIdBox" AutomationProperties.AutomationId="RelayIdBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="RelayNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="RelayNameBox" AutomationProperties.AutomationId="RelayNameBox" Style="{StaticResource Access.Input}" Width="110"/>
+                        </StackPanel>
+                        <Button x:Name="RelaySetButton" AutomationProperties.AutomationId="RelaySetButton" Click="OnRelaySetClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorElevatorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorElevatorDoorBox" AutomationProperties.AutomationId="DoorElevatorDoorBox" Style="{StaticResource Access.Combo}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorElevatorNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorElevatorNoBox" AutomationProperties.AutomationId="DoorElevatorNoBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <Button x:Name="DoorElevatorSetButton" AutomationProperties.AutomationId="DoorElevatorSetButton" Click="OnDoorElevatorSetClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ElevatorRelayNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ElevatorRelayNoBox" AutomationProperties.AutomationId="ElevatorRelayNoBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ElevatorRelayIdLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ElevatorRelayIdBox" AutomationProperties.AutomationId="ElevatorRelayIdBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <Button x:Name="RelayAddButton" AutomationProperties.AutomationId="RelayAddButton" Click="OnRelayAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="RelayDeleteButton" AutomationProperties.AutomationId="RelayDeleteButton" Click="OnRelayDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="RelayClearButton" AutomationProperties.AutomationId="RelayClearButton" Click="OnRelayClearClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="AutoEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="AutoClassLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="AutoClassCodeBox" AutomationProperties.AutomationId="AutoClassCodeBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="AutoStartLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="AutoStartBox" AutomationProperties.AutomationId="AutoStartBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="AutoEndLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="AutoEndBox" AutomationProperties.AutomationId="AutoEndBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="AutoWeekdayLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="AutoWeekdayBox" AutomationProperties.AutomationId="AutoWeekdayBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <CheckBox x:Name="AutoEnabledBox" AutomationProperties.AutomationId="AutoEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="AutoAddButton" AutomationProperties.AutomationId="AutoAddButton" Click="OnAutoAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="AutoUpdateButton" AutomationProperties.AutomationId="AutoUpdateButton" Click="OnAutoUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="AutoDeleteButton" AutomationProperties.AutomationId="AutoDeleteButton" Click="OnAutoDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="TzNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="TzNoBox" AutomationProperties.AutomationId="TzNoBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="TzData1Label" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="TzData1Box" AutomationProperties.AutomationId="TzData1Box" Style="{StaticResource Access.Input}" Width="90"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="TzData2Label" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="TzData2Box" AutomationProperties.AutomationId="TzData2Box" Style="{StaticResource Access.Input}" Width="90"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="TzDurationLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="TzDurationBox" AutomationProperties.AutomationId="TzDurationBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <Button x:Name="TzAddButton" AutomationProperties.AutomationId="TzAddButton" Click="OnTzAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="TzUpdateButton" AutomationProperties.AutomationId="TzUpdateButton" Click="OnTzUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="TzDeleteButton" AutomationProperties.AutomationId="TzDeleteButton" Click="OnTzDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="PeopleAdvancedEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DuressCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DuressCardBox" AutomationProperties.AutomationId="DuressCardBox" Style="{StaticResource Access.Input}" Width="110"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DuressCodeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DuressCodeBox" AutomationProperties.AutomationId="DuressCodeBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <Button x:Name="DuressSetButton" AutomationProperties.AutomationId="DuressSetButton" Click="OnDuressSetClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="DuressDeleteButton" AutomationProperties.AutomationId="DuressDeleteButton" Click="OnDuressDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="BlockStartLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="BlockStartBox" AutomationProperties.AutomationId="BlockStartBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="BlockEndLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="BlockEndBox" AutomationProperties.AutomationId="BlockEndBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <CheckBox x:Name="BlockEnabledBox" AutomationProperties.AutomationId="BlockEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="BlockAddButton" AutomationProperties.AutomationId="BlockAddButton" Click="OnBlockAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="BlockUpdateButton" AutomationProperties.AutomationId="BlockUpdateButton" Click="OnBlockUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="BlockDeleteButton" AutomationProperties.AutomationId="BlockDeleteButton" Click="OnBlockDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="PersonDoorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="PersonDoorCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="PersonDoorCardBox" AutomationProperties.AutomationId="PersonDoorCardBox" Style="{StaticResource Access.Input}" Width="110"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="PersonDoorNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="PersonDoorNoBox" AutomationProperties.AutomationId="PersonDoorNoBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="PersonDoorModeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="PersonDoorModeBox" AutomationProperties.AutomationId="PersonDoorModeBox" Style="{StaticResource Access.Input}" Width="80"/>
+                        </StackPanel>
+                        <Button x:Name="PersonDoorAddButton" AutomationProperties.AutomationId="PersonDoorAddButton" Click="OnPersonDoorAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="PersonDoorUpdateButton" AutomationProperties.AutomationId="PersonDoorUpdateButton" Click="OnPersonDoorUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="PersonDoorDeleteButton" AutomationProperties.AutomationId="PersonDoorDeleteButton" Click="OnPersonDoorDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="PersonDoorClearButton" AutomationProperties.AutomationId="PersonDoorClearButton" Click="OnPersonDoorClearClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="VisitorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="VisitorNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="VisitorNameBox" AutomationProperties.AutomationId="VisitorNameBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="VisitorCompanyLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="VisitorCompanyBox" AutomationProperties.AutomationId="VisitorCompanyBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="VisitorHostLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="VisitorHostBox" AutomationProperties.AutomationId="VisitorHostBox" Style="{StaticResource Access.Input}" Width="90"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="VisitorIdNumberLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="VisitorIdNumberBox" AutomationProperties.AutomationId="VisitorIdNumberBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="VisitorEscortLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="VisitorEscortBox" AutomationProperties.AutomationId="VisitorEscortBox" Style="{StaticResource Access.Input}" Width="90"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="VisitorNoteLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="VisitorNoteBox" AutomationProperties.AutomationId="VisitorNoteBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="VisitorCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="VisitorCardBox" AutomationProperties.AutomationId="VisitorCardBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <Button x:Name="VisitorIssueButton" AutomationProperties.AutomationId="VisitorIssueButton" Click="OnVisitorIssueClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="VisitorUpdateButton" AutomationProperties.AutomationId="VisitorUpdateButton" Click="OnVisitorUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="VisitorCheckInButton" AutomationProperties.AutomationId="VisitorCheckInButton" Click="OnVisitorCheckInClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="VisitorCheckOutButton" AutomationProperties.AutomationId="VisitorCheckOutButton" Click="OnVisitorCheckOutClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="VisitorRevokeButton" AutomationProperties.AutomationId="VisitorRevokeButton" Click="OnVisitorRevokeClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="VisitorDeleteButton" AutomationProperties.AutomationId="VisitorDeleteButton" Click="OnVisitorDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="ReservationEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ResNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ResNameBox" AutomationProperties.AutomationId="ResNameBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ResCompanyLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ResCompanyBox" AutomationProperties.AutomationId="ResCompanyBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ResHostLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ResHostBox" AutomationProperties.AutomationId="ResHostBox" Style="{StaticResource Access.Input}" Width="90"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ResIdNumberLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ResIdNumberBox" AutomationProperties.AutomationId="ResIdNumberBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ResFromLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ResFromBox" AutomationProperties.AutomationId="ResFromBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ResToLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ResToBox" AutomationProperties.AutomationId="ResToBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ResCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ResCardBox" AutomationProperties.AutomationId="ResCardBox" Style="{StaticResource Access.Input}" Width="100"/>
+                        </StackPanel>
+                        <Button x:Name="ResAddButton" AutomationProperties.AutomationId="ResAddButton" Click="OnResAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="ResConvertButton" AutomationProperties.AutomationId="ResConvertButton" Click="OnResConvertClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="ResCancelButton" AutomationProperties.AutomationId="ResCancelButton" Click="OnResCancelClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="ResDeleteButton" AutomationProperties.AutomationId="ResDeleteButton" Click="OnResDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="EmergencyEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EmergencyScopeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="EmergencyScopeBox" AutomationProperties.AutomationId="EmergencyScopeBox" Style="{StaticResource Access.Input}" Width="90" Text="all"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EmergencyGroupLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="EmergencyGroupBox" AutomationProperties.AutomationId="EmergencyGroupBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <Button x:Name="EmergencyTriggerButton" AutomationProperties.AutomationId="EmergencyTriggerButton" Click="OnEmergencyTriggerClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="EmergencyReleaseButton" AutomationProperties.AutomationId="EmergencyReleaseButton" Click="OnEmergencyReleaseClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="EventsEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EventsDaysLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="EventsDaysBox" AutomationProperties.AutomationId="EventsDaysBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="EventsLimitLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="EventsLimitBox" AutomationProperties.AutomationId="EventsLimitBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <Button x:Name="EventsApplyButton" AutomationProperties.AutomationId="EventsApplyButton" Click="OnEventsApplyClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <CheckBox x:Name="EventsCommentBox" AutomationProperties.AutomationId="EventsCommentBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <TextBlock x:Name="EventsHintText" AutomationProperties.AutomationId="EventsHintText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                    </WrapPanel>
+                </Border>
+            </StackPanel>
+
+            <Border Grid.Row="3" Style="{StaticResource Access.ContentCard}">
+                <Grid>
+                    <DataGrid x:Name="PageGrid" AutomationProperties.AutomationId="AccessPageGrid"
+                              Style="{StaticResource Access.Grid}"
+                              AutoGenerateColumns="True" IsReadOnly="True"
+                              SelectionChanged="OnGridSelectionChanged" SelectionMode="Single" SelectionUnit="FullRow"/>
+                    <TextBlock x:Name="EmptyText" AutomationProperties.AutomationId="AccessEmptyText" Style="{StaticResource Access.EmptyState}" Text=""/>
+                </Grid>
+            </Border>
+
+            <TextBlock Grid.Row="4" x:Name="StatusText" AutomationProperties.AutomationId="AccessStatusText" Style="{StaticResource Access.StatusBar}" Text=""/>
+        </Grid>
+    </Grid>
 </Window>
