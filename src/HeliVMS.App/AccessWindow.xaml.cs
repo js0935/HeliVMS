@@ -103,6 +103,35 @@ public partial class AccessWindow : Window
         LinkModeLabel.Text = Localizer.T("Access.Mode");
         LinkAddButton.Content = Localizer.T("Access.AddLink");
         LinkDeleteButton.Content = Localizer.T("Access.DeleteLink");
+
+        // §366 電梯／樓層與自動班別／告警時區表單
+        ElevatorNoLabel.Text = Localizer.T("AccessColCode");
+        ElevatorNameLabel.Text = Localizer.T("AccessColName");
+        ElevatorAccessLabel.Text = Localizer.T("AccessColAccess");
+        ElevatorUploadLabel.Text = Localizer.T("AccessColUploadCode");
+        ElevatorAddButton.Content = Localizer.T("Access.Add");
+        ElevatorUpdateButton.Content = Localizer.T("Access.Update");
+        ElevatorDeleteButton.Content = Localizer.T("Access.Delete");
+        RelayIdLabel.Text = Localizer.T("AccessColRelayId");
+        RelayNameLabel.Text = Localizer.T("AccessColName");
+        RelaySetButton.Content = Localizer.T("Access.SetRelay");
+        DoorElevatorLabel.Text = Localizer.T("AccessColDoor");
+        DoorElevatorSetButton.Content = Localizer.T("Access.SetDoorElevator");
+        AutoClassLabel.Text = Localizer.T("AccessColCode");
+        AutoStartLabel.Text = Localizer.T("AccessColStart");
+        AutoEndLabel.Text = Localizer.T("AccessColEnd");
+        AutoWeekdayLabel.Text = Localizer.T("AccessColWeekdayMask");
+        AutoEnabledBox.Content = Localizer.T("AccessColEnabled");
+        AutoAddButton.Content = Localizer.T("Access.AddAutoClass");
+        AutoUpdateButton.Content = Localizer.T("Access.Update");
+        AutoDeleteButton.Content = Localizer.T("Access.DeleteAutoClass");
+        TzNoLabel.Text = Localizer.T("AccessColTzNo");
+        TzData1Label.Text = Localizer.T("AccessColTzData1");
+        TzData2Label.Text = Localizer.T("AccessColTzData2");
+        TzDurationLabel.Text = Localizer.T("AccessColDuration");
+        TzAddButton.Content = Localizer.T("Access.AddTz");
+        TzUpdateButton.Content = Localizer.T("Access.Update");
+        TzDeleteButton.Content = Localizer.T("Access.DeleteTz");
     }
 
     private void BuildNav()
@@ -200,6 +229,14 @@ public partial class AccessWindow : Window
         TimeEditor.Visibility = id == "time" ? Visibility.Visible : Visibility.Collapsed;
         PermissionGroupEditor.Visibility = id == "permission-groups" ? Visibility.Visible : Visibility.Collapsed;
         RulesEditor.Visibility = id == "rules" ? Visibility.Visible : Visibility.Collapsed;
+        ElevatorEditor.Visibility = id == "elevator" ? Visibility.Visible : Visibility.Collapsed;
+        AutoEditor.Visibility = id == "auto" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "elevator" && _store is not null)
+        {
+            DoorElevatorDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
+            DoorElevatorDoorBox.DisplayMemberPath = "Name";
+            DoorElevatorDoorBox.SelectedValuePath = "Id";
+        }
         if (id == "rules" && _store is not null)
         {
             var doors = new AccessDoorRepository(_store).List();
@@ -257,6 +294,55 @@ public partial class AccessWindow : Window
             DeviceHostBox.Text = cells[3]?.ToString() ?? string.Empty;
             DevicePortBox.Text = cells[4]?.ToString() ?? string.Empty;
             DeviceEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+        }
+        else if (_currentPage == "elevator" && cells.Length >= 3 && _store is not null)
+        {
+            var kind = cells[0]?.ToString();
+            if (long.TryParse(cells[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var elevatorId))
+            {
+                if (string.Equals(kind, Localizer.T("AccessKindElevator"), StringComparison.Ordinal))
+                {
+                    var elevator = new AccessElevatorRepository(_store).GetElevator(elevatorId);
+                    ElevatorNoBox.Text = elevator?.ElevatorNo ?? string.Empty;
+                    ElevatorNameBox.Text = elevator?.Name ?? string.Empty;
+                    ElevatorAccessBox.Text = elevator?.Access ?? string.Empty;
+                    ElevatorUploadBox.Text = elevator?.UploadCode ?? string.Empty;
+                }
+                else if (string.Equals(kind, Localizer.T("AccessKindFloorRelay"), StringComparison.Ordinal))
+                {
+                    RelayIdBox.Text = elevatorId.ToString(CultureInfo.InvariantCulture);
+                    RelayNameBox.Text = cells[2]?.ToString() ?? string.Empty;
+                }
+                else if (string.Equals(kind, Localizer.T("AccessKindDoorElevator"), StringComparison.Ordinal))
+                {
+                    DoorElevatorDoorBox.SelectedValue = elevatorId;
+                    DoorElevatorNoBox.Text = cells[3]?.ToString() ?? string.Empty;
+                }
+            }
+        }
+        else if (_currentPage == "auto" && cells.Length >= 3 && _store is not null)
+        {
+            var kind = cells[0]?.ToString();
+            if (long.TryParse(cells[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var autoId))
+            {
+                if (string.Equals(kind, Localizer.T("AccessKindAutoClass"), StringComparison.Ordinal))
+                {
+                    var item = new AccessAutoClassRepository(_store).Get(autoId);
+                    AutoClassCodeBox.Text = item?.ClassCode ?? string.Empty;
+                    AutoStartBox.Text = item?.StartTime ?? string.Empty;
+                    AutoEndBox.Text = item?.EndTime ?? string.Empty;
+                    AutoWeekdayBox.Text = item?.WeekdayMask.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+                    AutoEnabledBox.IsChecked = item?.Enabled ?? true;
+                }
+                else if (string.Equals(kind, Localizer.T("AccessKindAlarmTimezone"), StringComparison.Ordinal))
+                {
+                    var zone = new AccessAlarmTimezoneRepository(_store).Get(autoId);
+                    TzNoBox.Text = zone?.TzNo.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+                    TzData1Box.Text = zone?.TzData1 ?? string.Empty;
+                    TzData2Box.Text = zone?.TzData2 ?? string.Empty;
+                    TzDurationBox.Text = zone?.Duration.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+                }
+            }
         }
         else if (_currentPage == "permission-groups" && cells.Length >= 3)
         {
@@ -766,6 +852,286 @@ public partial class AccessWindow : Window
         try
         {
             new AccessTimeRepository(_store).DeleteHoliday(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnElevatorAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessElevatorRepository(_store).AddElevator(
+                ElevatorNoBox.Text.Trim(),
+                ElevatorNameBox.Text.Trim(),
+                NullIfEmpty(ElevatorAccessBox.Text),
+                NullIfEmpty(ElevatorUploadBox.Text));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnElevatorUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindElevator")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectElevator");
+            return;
+        }
+        try
+        {
+            new AccessElevatorRepository(_store).UpdateElevator(
+                id,
+                ElevatorNoBox.Text.Trim(),
+                ElevatorNameBox.Text.Trim(),
+                NullIfEmpty(ElevatorAccessBox.Text),
+                NullIfEmpty(ElevatorUploadBox.Text));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnElevatorDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindElevator")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectElevator");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessElevatorRepository(_store).DeleteElevator(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnRelaySetClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var relayId = ParseInt(RelayIdBox.Text, -1);
+        if (relayId < 0)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            new AccessElevatorRepository(_store).SetRelayName(relayId, NullIfEmpty(RelayNameBox.Text));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), relayId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnDoorElevatorSetClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (DoorElevatorDoorBox.SelectedValue is not long doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectDoor");
+            return;
+        }
+        try
+        {
+            new AccessElevatorRepository(_store).SetDoorElevator(doorId, NullIfEmpty(DoorElevatorNoBox.Text));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), doorId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnAutoAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessAutoClassRepository(_store).Add(
+                AutoClassCodeBox.Text.Trim(),
+                AutoStartBox.Text.Trim(),
+                AutoEndBox.Text.Trim(),
+                ParseInt(AutoWeekdayBox.Text, 0),
+                AutoEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnAutoUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindAutoClass")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectAutoClass");
+            return;
+        }
+        try
+        {
+            new AccessAutoClassRepository(_store).Update(
+                id,
+                AutoClassCodeBox.Text.Trim(),
+                AutoStartBox.Text.Trim(),
+                AutoEndBox.Text.Trim(),
+                ParseInt(AutoWeekdayBox.Text, 0),
+                AutoEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnAutoDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindAutoClass")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectAutoClass");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessAutoClassRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnTzAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessAlarmTimezoneRepository(_store).Add(
+                ParseInt(TzNoBox.Text, 0),
+                TzData1Box.Text.Trim(),
+                TzData2Box.Text.Trim(),
+                ParseInt(TzDurationBox.Text, 0));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnTzUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindAlarmTimezone")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectTz");
+            return;
+        }
+        try
+        {
+            new AccessAlarmTimezoneRepository(_store).Update(
+                id,
+                ParseInt(TzNoBox.Text, 0),
+                TzData1Box.Text.Trim(),
+                TzData2Box.Text.Trim(),
+                ParseInt(TzDurationBox.Text, 0));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnTzDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindAlarmTimezone")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectTz");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessAlarmTimezoneRepository(_store).Delete(id);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
         }

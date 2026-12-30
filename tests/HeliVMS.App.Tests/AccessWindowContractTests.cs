@@ -316,6 +316,79 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 電梯樓層與自動班別告警時區頁有寫入表單()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"ElevatorEditor\"",
+                     "x:Name=\"ElevatorNoBox\"",
+                     "x:Name=\"ElevatorNameBox\"",
+                     "x:Name=\"ElevatorAccessBox\"",
+                     "x:Name=\"ElevatorUploadBox\"",
+                     "Click=\"OnElevatorAddClicked\"",
+                     "Click=\"OnElevatorUpdateClicked\"",
+                     "Click=\"OnElevatorDeleteClicked\"",
+                     "x:Name=\"RelayIdBox\"",
+                     "x:Name=\"RelayNameBox\"",
+                     "Click=\"OnRelaySetClicked\"",
+                     "x:Name=\"DoorElevatorDoorBox\"",
+                     "x:Name=\"DoorElevatorNoBox\"",
+                     "Click=\"OnDoorElevatorSetClicked\"",
+                     "x:Name=\"AutoEditor\"",
+                     "x:Name=\"AutoClassCodeBox\"",
+                     "x:Name=\"AutoStartBox\"",
+                     "x:Name=\"AutoEndBox\"",
+                     "x:Name=\"AutoWeekdayBox\"",
+                     "Click=\"OnAutoAddClicked\"",
+                     "Click=\"OnAutoUpdateClicked\"",
+                     "Click=\"OnAutoDeleteClicked\"",
+                     "x:Name=\"TzNoBox\"",
+                     "x:Name=\"TzData1Box\"",
+                     "x:Name=\"TzData2Box\"",
+                     "x:Name=\"TzDurationBox\"",
+                     "Click=\"OnTzAddClicked\"",
+                     "Click=\"OnTzUpdateClicked\"",
+                     "Click=\"OnTzDeleteClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "ElevatorEditor.Visibility = id == \"elevator\" ? Visibility.Visible : Visibility.Collapsed",
+                     "AutoEditor.Visibility = id == \"auto\" ? Visibility.Visible : Visibility.Collapsed",
+                     "new AccessElevatorRepository(_store).AddElevator(",
+                     "new AccessElevatorRepository(_store).UpdateElevator(",
+                     "new AccessElevatorRepository(_store).DeleteElevator(id)",
+                     "new AccessElevatorRepository(_store).SetRelayName(relayId, NullIfEmpty(RelayNameBox.Text))",
+                     "new AccessElevatorRepository(_store).SetDoorElevator(doorId, NullIfEmpty(DoorElevatorNoBox.Text))",
+                     "new AccessElevatorRepository(_store).GetElevator(elevatorId)",
+                     "new AccessAutoClassRepository(_store).Add(",
+                     "new AccessAutoClassRepository(_store).Update(",
+                     "new AccessAutoClassRepository(_store).Delete(id)",
+                     "new AccessAlarmTimezoneRepository(_store).Add(",
+                     "new AccessAlarmTimezoneRepository(_store).Update(",
+                     "new AccessAlarmTimezoneRepository(_store).Delete(id)",
+                     "SelectedTimeRow(Localizer.T(\"AccessKindElevator\"))",
+                     "SelectedTimeRow(Localizer.T(\"AccessKindAutoClass\"))",
+                     "SelectedTimeRow(Localizer.T(\"AccessKindAlarmTimezone\"))",
+                     "Localizer.T(\"Access.SelectElevator\")",
+                     "Localizer.T(\"Access.SelectAutoClass\")",
+                     "Localizer.T(\"Access.SelectTz\")",
+                     "Localizer.T(\"Access.SetRelay\")",
+                     "Localizer.T(\"Access.SetDoorElevator\")",
+                     "Localizer.T(\"Access.AddAutoClass\")",
+                     "Localizer.T(\"Access.DeleteTz\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
