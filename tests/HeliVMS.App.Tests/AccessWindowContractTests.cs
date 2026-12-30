@@ -1246,7 +1246,7 @@ public sealed class AccessWindowContractTests
                      "階段完成（§387 收尾）",
                      "階段成果摘要（§387）",
                      "v92",
-                     "7,754",
+                     "7,755",
                      "106 檔 752",
                      "96.2% 行（65,255/67,814）",
                      "pending-hardware",
@@ -1435,11 +1435,39 @@ public sealed class AccessWindowContractTests
         }
         foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
         {
-            Assert.Contains("7,754", doc);
+            Assert.Contains("7,755", doc);
             Assert.Contains("106 檔 752", doc);
         }
         Assert.Contains("96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）", architecture);
-        Assert.Contains("**.NET 測試方法 7,754 ＋ vitest 752 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,755 ＋ vitest 752 條**", architecture);
+    }
+
+    [Fact]
+    public void 門禁建置驗證與主題資源齊備()
+    {
+        var doc = Read("docs", "ACCESS-REDESIGN.md");
+        foreach (var needle in new[]
+                 {
+                     "### 12.3 建置輸出驗證（§395）",
+                     "dotnet build src\\HeliVMS.App\\HeliVMS.App.csproj -c Release -p:OutputPath=",
+                     "HeliVMS.App.g.resources`：58 個 baml，含 `accesswindow.baml`、`accesstheme.baml`、`settingstheme.baml`",
+                     "catalog pages: 26 groups: 3",
+                     "window=AccessWindow navButtons=26 groupTitles=3 drawer=Collapsed hintLen=28 hintTooltip=True page=overview theme=Style",
+                     "collapsedAfterClick=9",
+                     "collapsedAfterExpand=0",
+                     "2026/12/31 04:18:34",
+                 })
+        {
+            Assert.Contains(needle, doc);
+        }
+
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        Assert.Contains("<ResourceDictionary Source=\"AccessTheme.xaml\"/>", xaml);
+        var theme = Read("src", "HeliVMS.App", "AccessTheme.xaml");
+        foreach (var key in new[] { "Access.Bg", "Access.DrawerCard", "Access.NavPanel", "NavGroupTitle", "NavButton" })
+        {
+            Assert.Contains($"x:Key=\"{key}\"", theme);
+        }
     }
 
     [Fact]
