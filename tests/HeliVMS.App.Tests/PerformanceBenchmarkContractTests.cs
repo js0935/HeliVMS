@@ -102,4 +102,59 @@ public sealed class PerformanceBenchmarkContractTests
             Assert.Contains(needle, doc);
         }
     }
+
+    [Fact]
+    public void 基準快速模式與比較腳本齊備()
+    {
+        var program = Read("benchmarks", "HeliVMS.Benchmarks", "Program.cs");
+        Assert.Contains("--quick", program);
+        Assert.Contains("NormalizeArgs", program);
+        Assert.Contains("--inProcess", program);
+
+        Assert.True(Exists("scripts", "bench-compare.ps1"));
+        var script = Read("scripts", "bench-compare.ps1");
+        foreach (var needle in new[]
+                 {
+                     "ThresholdPercent",
+                     "UpdateBaseline",
+                     "REGRESSION",
+                     "WARN",
+                     "-report.csv",
+                     "$overrides",
+                     "exit 1",
+                 })
+        {
+            Assert.Contains(needle, script);
+        }
+
+        var doc = Read("docs", "PERFORMANCE-BASELINE.md");
+        Assert.Contains("--quick", doc);
+        Assert.Contains("scripts/bench-compare.ps1", doc);
+        Assert.Contains("benchmarks/results/", doc);
+    }
+
+    [Fact]
+    public void 效能門檻表涵蓋各基準()
+    {
+        var doc = Read("docs", "PERFORMANCE-BASELINE.md");
+        Assert.Contains("回歸門檻表", doc);
+        Assert.Contains("25%", doc);
+        Assert.Contains("50%", doc);
+        foreach (var key in new[]
+                 {
+                     "StorageQueryBenchmarks.ListLoginRecords_2000Rows",
+                     "RecordingSegmentWriteBenchmarks.BeginAndCompleteSegment",
+                     "MediaProbeBenchmarks.ParseDuration",
+                     "MediaProbeBenchmarks.ParseFrameTimestamps",
+                     "WebApiEndpointBenchmarks.GetAccessModels",
+                     "WebApiEndpointBenchmarks.GetHealth",
+                     "HealthDiagnosticsBenchmarks.GetReport",
+                     "AccessEventStreamBenchmarks.MaxId",
+                     "AccessEventStreamBenchmarks.ListAfterId_Idle",
+                     "AccessEventStreamBenchmarks.ListAfterId_Backlog100",
+                 })
+        {
+            Assert.Contains(key, doc);
+        }
+    }
 }
