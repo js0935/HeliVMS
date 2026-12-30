@@ -78,6 +78,21 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -ThresholdPercen
 - 未加 `-SkipBenchmarks` 時跑 `benchmarks\HeliVMS.Benchmarks -- --quick` 後呼叫 `scripts\bench-compare.ps1`；若尚無基線（結束碼 2）會提示先執行 `-UpdateBaseline` 並略過門檻判定，不視為失敗。
 - 任何步驟失敗（測試紅、vitest 紅、基準或門檻回歸）最後列出失敗項目並回結束碼 1；全部通過回 0。
 
+### 3.3 CI 工作流程對應（§354）
+
+`.github/workflows/ci.yml` 的步驟與 `scripts/verify-all.ps1` 對齊：
+
+1. **Web unit tests**：`src/HeliVMS.Web` 下 `npm ci` → `npm test`（等價本機 `npm test -- --run`）。
+2. **Setup ffmpeg／Verify ffmpeg**：安裝 ffmpeg 並確認 libx264（真實 ffmpeg 測試需要）。
+3. **Probe self-tests**：`scripts/qcc-playback-probe.py --self-test`、`scripts/qcc-ui-selftest.ps1`。
+4. **Restore (locked)／Build**：`dotnet restore HeliVMS.slnx --locked-mode`、`dotnet build HeliVMS.slnx -c Release --no-restore`。
+5. **Test**：逐個跑 11 個測試專案（Api／Alarms／App／Devices／Licensing／Media／Qctek／Rtc／Recording／Shared／Storage）。
+6. **Benchmark quick (--quick)**：`dotnet run -c Release --no-build --project benchmarks/HeliVMS.Benchmarks/HeliVMS.Benchmarks.csproj -- --quick`。
+7. **Benchmark compare**：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-compare.ps1`；`benchmarks/results/` 不進版控，CI 首次沒有基線（結束碼 2）只提示並略過門檻判定，不視為失敗；結束碼 1 才讓 job 失敗。
+8. **Upload test results**：上傳 `**/TestResults/**`（`if: always()`）。
+
+- 略過基準條件：`workflow_dispatch` 的 `skip_benchmarks=true`，或 repo variable `SKIP_BENCHMARKS=true`；本機等價為 `scripts/verify-all.ps1 -SkipBenchmarks`。
+
 ## 4. 建置與發佈產物
 
 ```powershell

@@ -11592,3 +11592,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `scripts/verify-all.ps1` 的 `"HeliVMS.Storage.Tests"` 改為 `"HeliVMS.StorageX.Tests"` → App「驗證腳本涵蓋11專案測試vitest與基準比較」紅。
 2. `scripts/verify-all.ps1` 的 `--quick` 改為 `--fast` → 同上測試紅。
 3. `README.md` 的 `scripts/verify-all.ps1` 改為 `scripts/verify-all-x.ps1` → App「發布流程與README記載驗證腳本」紅。
+
+## 354. CI 工作流程對應：ci.yml 對齊 verify-all（schema 維持 v92，2026-12-30）
+
+### 354.1 為什麼要做
+- §353 已有 `scripts/verify-all.ps1`（11 專案測試＋vitest＋`--quick` 基準＋門檻比較），但 `.github/workflows/ci.yml` 沒有基準步驟與略過條件；本階段把 CI 設定與本機驗證腳本對齊並加契約測試。
+
+### 354.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**src**：無變更。
+- **`.github/workflows/ci.yml`**：新增 `workflow_dispatch` 輸入 `skip_benchmarks`（預設 false）；Test 步驟後新增：
+  - `Benchmark quick (--quick)`：`dotnet run -c Release --no-build --project benchmarks/HeliVMS.Benchmarks/HeliVMS.Benchmarks.csproj -- --quick`。
+  - `Benchmark compare`：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-compare.ps1`；結束碼 2（CI 無基線）只提示並視為略過、結束碼 1 才失敗。
+  - 兩步條件：`github.event.inputs.skip_benchmarks != 'true' && vars.SKIP_BENCHMARKS != 'true'`；註解標明本機等價 `verify-all.ps1 -SkipBenchmarks`。
+- **`docs/RELEASE-PROCESS.md`**：新增 §3.3「CI 工作流程對應（§354）」逐項列出 CI 步驟與略過條件。
+- **`README.md`／`CHANGELOG.md`**：補 §354 條目。
+- 測試：`tests/HeliVMS.App.Tests/CiWorkflowContractTests.cs`（+2）：CI YAML 涵蓋 11 專案 csproj、`npm ci`／`npm test`、`--locked-mode`、`--quick`、`bench-compare.ps1`、`-SkipBenchmarks`、`skip_benchmarks`、`SKIP_BENCHMARKS`；且發布流程與 README 一致。
+
+### 354.3 測試與覆蓋率
+- App 1,337 → **1,339**（+2）；.NET 合計 **7,718**（乾淨 clone 7,713）；vitest 93 檔 714（未變）。
+- §354 無 src 變更，合併覆蓋率沿用 §353：**96.2% 行（64,374/66,929）／87.8% 分支（20,907/23,823）**。
+
+### 354.4 突變驗證（3 處，皆紅→還原→綠）
+1. `.github/workflows/ci.yml` 移除 `tests/HeliVMS.Storage.Tests/HeliVMS.Storage.Tests.csproj` → App「CI工作流程涵蓋11專案vitest與基準步驟」紅。
+2. `.github/workflows/ci.yml` 的 `--quick` 改為 `--fast` → 同上測試紅。
+3. `docs/RELEASE-PROCESS.md` 的 `.github/workflows/ci.yml` 改為 `.github/workflows/ci-x.yml` → App「CI工作流程與發布流程文件一致」紅。
