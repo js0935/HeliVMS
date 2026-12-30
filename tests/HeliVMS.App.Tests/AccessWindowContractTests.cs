@@ -1246,9 +1246,9 @@ public sealed class AccessWindowContractTests
                      "階段完成（§387 收尾）",
                      "階段成果摘要（§387）",
                      "v92",
-                     "7,747",
-                     "102 檔 739",
-                     "96.2% 行（65,252/67,808）",
+                     "7,754",
+                     "106 檔 752",
+                     "96.2% 行（65,255/67,814）",
                      "pending-hardware",
                  })
         {
@@ -1418,6 +1418,28 @@ public sealed class AccessWindowContractTests
         Assert.Contains("function accessHashState()", web);
         Assert.Contains("private bool InvokePrimaryAction()", code);
         Assert.Contains("private bool FocusFirstInput()", code);
+    }
+
+    [Fact]
+    public void 門禁收尾覆蓋率與測試數字一致()
+    {
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        var architecture = Read("docs", "ARCHITECTURE.md");
+        var readme = Read("README.md");
+        var qcv = Read("docs", "QCV8001-BEHAVIOUR-SPEC.md");
+        var remaining = Read("docs", "REMAINING-WORK.md");
+        foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
+        {
+            Assert.Contains("96.2% 行（65,255/67,814）", doc);
+            Assert.Contains("87.7% 分支（20,904/23,823）", doc);
+        }
+        foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
+        {
+            Assert.Contains("7,754", doc);
+            Assert.Contains("106 檔 752", doc);
+        }
+        Assert.Contains("96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）", architecture);
+        Assert.Contains("**.NET 測試方法 7,754 ＋ vitest 752 條**", architecture);
     }
 
     [Fact]
