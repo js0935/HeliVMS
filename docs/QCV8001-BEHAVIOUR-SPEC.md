@@ -11640,3 +11640,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `index.html` 的 `id="access-events-live-toggle"` 改為 `id="access-events-live-toggle-x"` → Web「adds the pause toggle and live count badge to the events page」紅。
 2. `app.js` 的 `accessEventsLivePaused = !accessEventsLivePaused;` 改為 `= false;` → Web「pauses and resumes live updates while still counting received events」紅。
 3. `i18n.js` 刪除英文 `'access.eventsLiveCount': '{count} live event(s)',` → Web「ships zh-TW and en keys for the pause and badge labels」紅。
+
+## 356. Web 事件中心狀態持久化與分頁標題未讀數（schema 維持 v92，2026-12-30）
+
+### 356.1 為什麼要做
+- §355 的暫停狀態與未讀計數只存在記憶體，重整頁面就歸零；操作員需要跨重整保留未讀數，並在分頁標題就能看到未讀事件數。
+
+### 356.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **Web** `app.js`：
+  - 新增 `ACCESS_LIVE_COUNT_KEY`（`helivms.accessLiveCount`）／`ACCESS_LIVE_PAUSED_KEY`（`helivms.accessLivePaused`）。
+  - `restoreAccessEventsLiveState()`：由 `connectAccessEvents` 開頭呼叫，重整後沿用暫停狀態與未讀計數（非法值視為 0；localStorage 例外時回預設）。
+  - `persistAccessEventsLiveState()`：寫入兩個 key，未讀為 0 時 `removeItem(ACCESS_LIVE_COUNT_KEY)`；localStorage 不可用（無痕／配額滿）時 try/catch 忽略。
+  - `updateAccessEventsTitle()`：`document.title` 有未讀時顯示 `access.eventsUnreadTitle`，否則還原 `app.title`；由 `updateAccessEventsLiveBadge()` 統一觸發。
+  - `clearAccessEventsLiveCount()`：清零計數、清空提示、寫回 localStorage 並還原標題；綁定 `access-events-live-clear`。
+  - `toggleAccessEventsLive()`：恢復時清零計數並寫回；`onMessage` 兩處累加計數後呼叫 `persistAccessEventsLiveState()`。
+- **Web** `index.html`：新增 `access-events-live-clear` 清零鈕（`data-i18n="access.eventsLiveClear"`）。
+- **i18n** `i18n.js`：zh-TW／en 各補 2 鍵（`access.eventsUnreadTitle`、`access.eventsLiveClear`）。
+- 測試：`src/HeliVMS.Web/app.accesslivepersist.test.js`（+3）。
+
+### 356.3 測試與覆蓋率
+- vitest **95 檔 720**（全過）；.NET 7,718（乾淨 clone 7,713）未變（無 .NET 變更，未重跑）。
+- §356 無 .NET src 變更，合併覆蓋率沿用 §355：**96.2% 行（64,372/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 356.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `'helivms.accessLiveCount'` 改為 `'helivms.accessLiveCountX'` → Web「persists the paused flag and unread count in localStorage」紅。
+2. `app.js` 的 `document.title = accessEventsLiveCount > 0` 改為 `>= 0` → Web「shows the unread count in the tab title and restores it on resume or clear」紅。
+3. `i18n.js` 刪除英文 `'access.eventsLiveClear': 'Clear',` → Web「ships zh-TW and en keys for the unread title and clear button」紅。
