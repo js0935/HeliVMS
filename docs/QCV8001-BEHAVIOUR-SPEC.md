@@ -11551,3 +11551,23 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `Program.cs` 的 `--quick` 改為 `--fast` → App「基準快速模式與比較腳本齊備」紅。
 2. `scripts/bench-compare.ps1` 的 `ThresholdPercent` 改為 `ThresholdPct` → 同上測試紅。
 3. `docs/PERFORMANCE-BASELINE.md` 的 `HealthDiagnosticsBenchmarks.GetReport` 改為 `HealthDiagBenchmarks.GetReport` → App「效能門檻表涵蓋各基準」紅。
+
+## 352. 發布流程整合效能門檻（schema 維持 v92，2026-12-30）
+
+### 352.1 為什麼要做
+- §351 已有 `--quick` 與 `scripts/bench-compare.ps1`，但發布檢查清單沒有要求跑效能門檻，CHANGELOG 與版本契約測試也未同步；本階段把門檻步驟正式納入發布流程。
+
+### 352.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **`docs/RELEASE-PROCESS.md`**：§3 檢查清單新增第 5 步「跑效能基準門檻檢查」（後續步驟順移）；新增 §3.1「效能基準門檻檢查（§351–§352）」：`--quick` 快速模式指令、`scripts/bench-compare.ps1` 比較、首次建線注意（`benchmarks/results/` 已 gitignore，新環境先跑 `--quick` 再 `-UpdateBaseline`）、結束碼 0／1／2 說明與門檻表指引。
+- **`CHANGELOG.md`**：補 §344–§352 條目（Media 真實 ffmpeg 路徑、Web 即時監看輪詢、ExportService 真 ffmpeg、健康檢查擴充、桌面健康診斷、Web 事件即時串流、基準擴充、基準比較工具、發布流程整合）與 Changed 門檻步驟。
+- **測試** `tests/HeliVMS.App.Tests/ReleaseVersionContractTests.cs`：測試改名 `CHANGELOG涵蓋303到352與門禁重設計及效能基準`，補 §344–§352、`bench-compare.ps1`、`效能基準回歸門檻` 斷言；`發布流程文件與版本標籤腳本齊備` 補 `bench-compare.ps1`、`--quick`、`-UpdateBaseline`、`benchmarks/results` 斷言。
+
+### 352.3 測試與覆蓋率
+- App **1,335**（+0，修改既有 2 條契約測試）；.NET 合計 **7,714**（乾淨 clone 7,709）；vitest 93 檔 714（未變）。
+- §352 無 src 變更，合併覆蓋率沿用 §350：**96.2% 行（64,372/66,929）／87.8% 分支（20,907/23,823）**。
+
+### 352.4 突變驗證（3 處，皆紅→還原→綠）
+1. `docs/RELEASE-PROCESS.md` 的 `bench-compare.ps1` 改為 `bench-compare-x.ps1` → App「發布流程文件與版本標籤腳本齊備」紅。
+2. `CHANGELOG.md` 的 `§352` 改為 `§999` → App「CHANGELOG涵蓋303到352與門禁重設計及效能基準」紅。
+3. `docs/RELEASE-PROCESS.md` 的 `-UpdateBaseline` 改為 `-ResetBaseline` → App「發布流程文件與版本標籤腳本齊備」紅。

@@ -24,6 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 全量回歸與合併覆蓋率重測（§341）：11 專案 .NET 7,692／vitest 90 檔 705，合併覆蓋率 96.2% 行／87.7% 分支。
 - 效能基準（§342）：`benchmarks/HeliVMS.Benchmarks`（BenchmarkDotNet、`[ShortRunJob]`）量測 Storage 查詢／錄影段寫入／Media 探測解析／WebApi 端點；`docs/PERFORMANCE-BASELINE.md` 與 `benchmarks/run-benchmarks.ps1`。
 - 發布流程（§343）：`CHANGELOG.md`、`docs/RELEASE-PROCESS.md`、`scripts/release-tag.ps1`、版本一致性契約測試。
+- Media 濾鏡層真實路徑（§344）：`DewarpService`／`RedactionService` 真 ffmpeg 測試（`SkippableFact`，v360 矯正、區域模糊＋實心遮罩、PNG 預覽）。
+- Web 即時監看進出記錄輪詢（§345）：`/api/access/login-records` 輪詢面板（自動更新 3 秒、新記錄提示）。
+- 全量回歸＋Recording 真實 ffmpeg 匯出（§346）：`ExportService` 真 ffmpeg 匯出（MP4／aac／SHA-256 附檔／簽章收據、遮蔽濾鏡）。
+- 系統健康檢查擴充（§347）：`SystemHealthDiagnosticsService`（DB 大小／磁碟空間／錄影保留／最近錯誤事件）、`GET /api/health` 擴充欄位（舊欄位相容、免金鑰）、Web 維護頁「系統健康檢查」區塊與錯誤事件表。
+- 桌面系統健康診斷（§348）：`SystemHealthWindow` 接上診斷服務顯示 DB／磁碟／錄影保留／最近錯誤事件，與 Web 健康檢查面板一致。
+- Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
+- 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
+- 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 發布流程效能門檻整合（§352）：`docs/RELEASE-PROCESS.md` 發布檢查清單加入 `--quick`＋`scripts/bench-compare.ps1` 步驟與首次建線注意；版本契約測試同步。
 - Web 門禁導覽／深連結／CSV 匯出開關、桌面匯出設定（§303–§328）；QctekLiveSession／QctekPlaybackSession／Media／Rtc／Recording／Alarms 覆蓋率補測。
 - 卡號權限 allow／deny 中文化（允許／拒絕）與 PC-T100 用語修正（§329）。
 
@@ -33,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 資料庫 schema 由 v88 逐版遷移至 **v92**（舊資料沿用，舊 API 不刪只加新端點／新頁面）。
 - Web 導覽維持 3 個 `.access-nav-group` 群組與 `#access/<page>` 深連結；所有 HTML 插值經 `esc()`；i18n 僅 zh-TW／en 兩語系。
 - `docs/ACCESS-REDESIGN.md` 補 P1–P6 總表、剩餘缺口 G1–G13 與 §338–§340 佔位紀錄；`docs/ARCHITECTURE.md` §21.1 計數與覆蓋率表持續校正。
+- 發布檢查清單新增效能基準門檻步驟（`--quick`＋`scripts/bench-compare.ps1`，首次以 `-UpdateBaseline` 建立基線）。
 
 ### Fixed
 

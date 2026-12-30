@@ -33,10 +33,33 @@ git push origin v0.1.0
 2. 更新 `CHANGELOG.md`：把 `## [Unreleased]` 內容整理到新版本段落（Keep a Changelog 格式），補日期與比較連結。
 3. 更新 `Directory.Build.props` 的 `<Version>`（與 CHANGELOG 一致）。
 4. 跑 11 專案全量回歸＋合併覆蓋率（見 `docs/ARCHITECTURE.md` §21.1）與 `npm test -- --run`（Web vitest）；確認無失敗（已知偶發：`RecordingCapacityApiTests`、`Smartwall_Board_ReturnsCriticalHighlightCell`、`i18n.test.js` 逾時等，單獨重跑會過）。
-5. 更新 `docs/ARCHITECTURE.md` §21.1 計數／覆蓋率、`docs/QCV8001-BEHAVIOUR-SPEC.md` 對應節、`README.md`、`docs/REMAINING-WORK.md`。
-6. 建置發佈產物（見 §4）。
-7. `pwsh scripts/release-tag.ps1 -CreateTag` 後 `git push origin v<version>`；push 後直接回報，不輪詢 CI。
-8. 人工驗收：桌面 WPF 啟動、門禁頁右鍵選單（pending-hardware 佔位）、Web 門禁頁（3 導覽群組、深連結）。
+5. 跑效能基準門檻檢查（見 §3.1）：`--quick` 快速模式＋`scripts/bench-compare.ps1` 比較基線，無 REGRESSION 才繼續。
+6. 更新 `docs/ARCHITECTURE.md` §21.1 計數／覆蓋率、`docs/QCV8001-BEHAVIOUR-SPEC.md` 對應節、`README.md`、`docs/REMAINING-WORK.md`。
+7. 建置發佈產物（見 §4）。
+8. `pwsh scripts/release-tag.ps1 -CreateTag` 後 `git push origin v<version>`；push 後直接回報，不輪詢 CI。
+9. 人工驗收：桌面 WPF 啟動、門禁頁右鍵選單（pending-hardware 佔位）、Web 門禁頁（3 導覽群組、深連結）。
+
+### 3.1 效能基準門檻檢查（§351–§352）
+
+1. 跑快速基準（in-process 短 job，產出 `BenchmarkDotNet.Artifactsesults\*-report.csv`）：
+
+```powershell
+dotnet run -c Release --project benchmarks\HeliVMS.Benchmarks -- --quick
+```
+
+2. 比較基線（預設 `Baseline=benchmarks\results\baseline`、`Current=BenchmarkDotNet.Artifacts\results`）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1
+```
+
+3. 首次建置注意：`benchmarks/results/` 已列入 `.gitignore`，新環境第一次沒有基線（結束碼 2）；先跑一次 `--quick`，再以 `-UpdateBaseline` 建立基線，之後才做比較：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1 -UpdateBaseline
+```
+
+4. 結束碼：`0`＝無回歸（OK／WARN／NEW）、`1`＝有 REGRESSION 或 MISSING（需檢查變更，確認合理後再 `-UpdateBaseline`）、`2`＝找不到輸入（尚未跑 `--quick` 或沒有基線）。門檻表與放寬項目（Media／WebApi 50%）見 `docs/PERFORMANCE-BASELINE.md`。
 
 ## 4. 建置與發佈產物
 
