@@ -994,3 +994,75 @@ tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.14); }
   background: var(--access-danger);
   border-color: var(--access-danger);
 }
+
+/* ===== §397 門禁頁面結構：共用頁首工具列＋卡片網格（對齊桌面右側抽屜的分區感） ===== */
+#panel-access .access-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#panel-access .access-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--access-panel);
+  border: 1px solid var(--access-border);
+  border-left: 3px solid var(--access-accent);
+  border-radius: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+#panel-access .access-page-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--access-text);
+}
+#panel-access .access-page-meta {
+  font-size: 12px;
+  color: var(--access-dim);
+  font-variant-numeric: tabular-nums;
+}
+#panel-access .access-page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+#panel-access .access-page-grid > .access-block {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#panel-access .access-block > h2 {
+  margin: 0;
+  padding: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--access-text);
+  border-bottom: 1px solid var(--access-border);
+}
+#panel-access .access-block > .row-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--access-panel-alt);
+  border: 1px solid var(--access-border);
+  border-radius: 8px;
+}
+#panel-access .access-block > table {
+  border: 1px solid var(--access-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  #panel-access .access-page-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -7679,6 +7679,7 @@ function showAccessPage(pageId, options = {}) {
     }
   });
   expandAccessNavGroupFor(target);
+  syncAccessPageHeader(target);
   syncAccessNavTabStops();
   if (options.updateHash !== false) {
     const existing = accessHashState();
@@ -7725,6 +7726,25 @@ function showAccessPage(pageId, options = {}) {
   if (options.push) {
     focusAccessPageHeading(target);
   }
+}
+
+/** 門禁頁首（§397）：把目前頁面所屬群組名與頁碼寫進共用頁首，對齊桌面右側抽屜的標題列。 */
+function syncAccessPageHeader(pageId) {
+  const panel = $('panel-access');
+  const heading = $('access-page-heading');
+  const meta = $('access-page-meta');
+  if (!panel || !heading || !meta) {
+    return;
+  }
+  const blocks = [...panel.querySelectorAll('[data-access-page]')];
+  const order = [...new Set(blocks.map((block) => block.dataset.accessPage))];
+  const index = order.indexOf(pageId);
+  const navBtn = panel.querySelector(`#access-nav [data-access-target="${pageId}"]`);
+  const groupTitle = navBtn?.closest('.access-nav-group')?.querySelector('.access-nav-title')?.textContent ?? '';
+  if (groupTitle) {
+    heading.textContent = groupTitle;
+  }
+  meta.textContent = `${index >= 0 ? index + 1 : 1} / ${order.length}`;
 }
 
 /** 門禁頁焦點管理（§388）：切頁後把焦點移到該頁第一個標題（tabindex="-1"），與桌面抽屜開啟後聚焦一致。 */
