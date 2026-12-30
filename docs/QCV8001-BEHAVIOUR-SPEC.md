@@ -11761,3 +11761,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `app.js` 的 `if (!btn.closest('[hidden]')) return btn;` 去掉 `!` → Web「clicks the first export button that is not inside a hidden block」紅。
 2. `index.html` 的 `id="visitor-csv" data-csv-export` 移除標記 → Web「marks every CSV export button with data-csv-export」紅。
 3. `app.js` 的 `document.addEventListener('keydown', onCsvExportShortcut);` 改 `onCsvExportShortcutX` → Web「clicks the first export button that is not inside a hidden block」紅。
+
+## 361. 左側欄導覽標籤只用中文（schema 維持 v92，2026-12-30）
+
+### 361.1 為什麼要做
+- 門禁左側欄沿用頁面標題的 i18n 鍵，導致導覽列出現「（Pongee Employee）」「（Pongee SwitchCard）」「（Pongee Elevator／RelayDefine／Door.EID）」「（JSON）」等英文字尾，中文介面下導覽列過長且不統一；導覽列應只顯示中文，頁面標題保留 Pongee／JSON 對照以便對照協定。
+
+### 361.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **i18n** `i18n.js`：zh-TW／en 各新增 4 個導覽專用鍵：
+  - `access.employeesNav`：人員基本資料／Employees
+  - `access.switchCardNav`：定時切換讀卡模式／Card-mode switching
+  - `access.elevatorNav`：電梯／樓層控制／Elevator / floor control
+  - `access.backupNav`：門禁設定備份／Access config backup
+- **Web** `index.html`：左側欄按鈕 `employees`／`switchcard`／`elevator`／`maintenance` 改掛上述新鍵；頁面標題（`employees.title`、`switchCard.title`、`elevator.title`、`backup.title`）維持原樣。
+- 測試：`src/HeliVMS.Web/app.accessnavlabels.test.js`（+2）：導覽按鈕使用新鍵且新鍵在兩語系齊備；zh-TW 導覽標籤不含 ASCII 字母。
+
+### 361.3 測試與覆蓋率
+- vitest **100 檔 733**（全過）；.NET 7,718（乾淨 clone 7,713）未變（無 .NET 變更，未重跑）。
+- §361 無 .NET src 變更，合併覆蓋率沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 361.4 突變驗證（3 處，皆紅→還原→綠）
+1. `i18n.js` 的 zh-TW `'access.elevatorNav': '電梯／樓層控制'` 加回 `（Pongee Elevator）` → Web「keeps the zh-TW nav labels free of ASCII letters」紅。
+2. `index.html` 的 `employees` 導覽鈕 `data-i18n="access.employeesNav"` 改回 `employees.title` → Web「uses dedicated nav keys instead of the Pongee/JSON headings」紅。
+3. `i18n.js` 刪除英文 `'access.backupNav': 'Access config backup'` → 同上測試紅。

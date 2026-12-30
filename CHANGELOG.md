@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 左側欄導覽標籤只用中文（§361）：門禁左側欄「人員基本資料」「定時切換讀卡模式」「電梯／樓層控制」「門禁設定備份」改用導覽專用鍵，中文不含 Pongee／JSON 英文字尾（頁面標題仍保留對照）。
 - CSV 匯出快速鍵通用化（§360）：10 顆 CSV 匯出鈕掛 `data-csv-export`，Ctrl+Shift+E 觸發目前可見區塊的匯出鈕（刷卡記錄／卡片／出勤／查詢／異常／事件搜尋／訪客／稽核／資料庫維護）。
 - Web 事件中心匯出範圍記憶與快速鍵（§359）：匯出範圍下拉記入 localStorage、Ctrl+Shift+E 觸發匯出（僅刷卡記錄頁可見時）、匯出鈕 tooltip 補說明；zh-TW／en 各補 1 鍵。
 - Web 事件中心匯出範圍選項（§358）：`access-events-export-scope` 下拉可選「匯出表格列」或「匯出未讀事件」；暫停期間收到的即時事件保留最近 200 筆，未讀匯出檔名附 `-unread`；zh-TW／en 各補 6 鍵。
