@@ -316,6 +316,7 @@ public partial class AccessWindow : Window
         CalSegSaveButton.Content = Localizer.T("Access.SegSave");
         CalHolidayKindLabel.Text = Localizer.T("AccessColHolidayKind");
         CalHolidayKindButton.Content = Localizer.T("Access.HolidayKindSet");
+        CalSegmentsLabel.Text = Localizer.T("AccessColSegments");
     }
 
     private void BuildNav()
@@ -2229,16 +2230,28 @@ public partial class AccessWindow : Window
             StatusText.Text = Localizer.T("Access.SelectRow");
             return;
         }
-        if (!TryParseClock(CalStartBox.Text, out var startMinute) || !TryParseClock(CalEndBox.Text, out var endMinute))
+        List<AccessTimeWindow> windows;
+        if (!string.IsNullOrWhiteSpace(CalSegmentsBox.Text))
         {
-            StatusText.Text = Localizer.T("Access.BadClock");
-            return;
+            // §386 多段時段：mask,HH:mm,HH:mm;mask,HH:mm,HH:mm
+            if (!TryParseSegments(CalSegmentsBox.Text, out windows))
+            {
+                StatusText.Text = Localizer.T("Access.BadClock");
+                return;
+            }
+        }
+        else
+        {
+            if (!TryParseClock(CalStartBox.Text, out var startMinute) || !TryParseClock(CalEndBox.Text, out var endMinute))
+            {
+                StatusText.Text = Localizer.T("Access.BadClock");
+                return;
+            }
+            windows = [new AccessTimeWindow(ParseInt(CalDaysBox.Text, 127), startMinute, endMinute)];
         }
         try
         {
-            new AccessTimeRepository(_store).SetSegments(
-                zoneId,
-                [new AccessTimeWindow(ParseInt(CalDaysBox.Text, 127), startMinute, endMinute)]);
+            new AccessTimeRepository(_store).SetSegments(zoneId, windows);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), zoneId);
         }
@@ -2267,6 +2280,29 @@ public partial class AccessWindow : Window
         {
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
         }
+    }
+
+    /// <summary>解析多段時段字串（§386）：mask,HH:mm,HH:mm;mask,HH:mm,HH:mm。</summary>
+    private static bool TryParseSegments(string? text, out List<AccessTimeWindow> windows)
+    {
+        windows = [];
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+        foreach (var part in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var cells = part.Split(',', StringSplitOptions.TrimEntries);
+            if (cells.Length != 3
+                || !int.TryParse(cells[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mask)
+                || !TryParseClock(cells[1], out var start)
+                || !TryParseClock(cells[2], out var end))
+            {
+                return false;
+            }
+            windows.Add(new AccessTimeWindow(mask, start, end));
+        }
+        return windows.Count > 0;
     }
 
     /// <summary>解析 HH:mm 成當日分鐘數（§385）。</summary>
@@ -2410,11 +2446,18 @@ public partial class AccessWindow : Window
             var parsed = AccessCardCsv.Parse(File.ReadAllText(dialog.FileName));
             var repo = new AccessCardRepository(_store);
             var imported = 0;
+            var skipped = 0;
             var errors = parsed.Errors.Count;
             foreach (var row in parsed.Rows)
             {
                 try
                 {
+                    // §386 已存在的卡號略過（skip），不覆蓋既有設定。
+                    if (repo.FindByCardNo(row.CardNo) is not null)
+                    {
+                        skipped++;
+                        continue;
+                    }
                     repo.Add(row.CardNo, row.Name, row.ValidFromUtc, row.ValidToUtc, row.Enabled);
                     imported++;
                 }
@@ -2424,7 +2467,7 @@ public partial class AccessWindow : Window
                 }
             }
             ShowPage(_currentPage);
-            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.CardCsvImported"), imported, errors);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.CardCsvImported"), imported, skipped, errors);
         }
         catch (Exception ex)
         {

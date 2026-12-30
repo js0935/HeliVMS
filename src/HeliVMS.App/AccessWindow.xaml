@@ -322,6 +322,11 @@
                             <ComboBox x:Name="CalHolidayKindBox" AutomationProperties.AutomationId="CalHolidayKindBox" Style="{StaticResource Access.Combo}" Width="120"/>
                         </StackPanel>
                         <Button x:Name="CalHolidayKindButton" AutomationProperties.AutomationId="CalHolidayKindButton" Click="OnCalHolidayKindClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalSegmentsLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CalSegmentsBox" AutomationProperties.AutomationId="CalSegmentsBox" Style="{StaticResource Access.Input}" Width="260"/>
+                        </StackPanel>
                     </WrapPanel>
                 </Border>
                 <Border x:Name="PermissionGroupEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">

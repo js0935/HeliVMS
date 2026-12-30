@@ -4456,7 +4456,7 @@ public static class I18n
         ["Access.ToolResult"] = "判定結果：{0}（{1}）",
         ["Access.ToolDecoded"] = "解碼結果：{0}",
         ["Access.CardCsvImport"] = "匯入卡片 CSV",
-        ["Access.CardCsvImported"] = "已匯入 {0} 張卡（錯誤 {1} 筆）",
+        ["Access.CardCsvImported"] = "已匯入 {0} 張卡（略過 {1} 張已存在、錯誤 {2} 筆）",
         ["Access.BatchEnable"] = "批次啟用",
         ["Access.BatchDisable"] = "批次停用",
         ["Access.BatchDelete"] = "批次刪除",
@@ -4478,6 +4478,7 @@ public static class I18n
         ["Access.SegSave"] = "取代時段區段",
         ["Access.HolidayKindSet"] = "設定假日類型",
         ["Access.BadClock"] = "時間格式要 HH:mm",
+        ["AccessColSegments"] = "多段時段（遮罩,HH:mm,HH:mm;…）",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8922,7 +8923,7 @@ public static class I18n
         ["Access.ToolResult"] = "判定结果：{0}（{1}）",
         ["Access.ToolDecoded"] = "解码结果：{0}",
         ["Access.CardCsvImport"] = "导入卡片 CSV",
-        ["Access.CardCsvImported"] = "已导入 {0} 张卡（错误 {1} 条）",
+        ["Access.CardCsvImported"] = "已导入 {0} 张卡（略过 {1} 张已存在、错误 {2} 条）",
         ["Access.BatchEnable"] = "批次启用",
         ["Access.BatchDisable"] = "批次停用",
         ["Access.BatchDelete"] = "批次删除",
@@ -8944,6 +8945,7 @@ public static class I18n
         ["Access.SegSave"] = "取代时段区段",
         ["Access.HolidayKindSet"] = "设置假日类型",
         ["Access.BadClock"] = "时间格式要 HH:mm",
+        ["AccessColSegments"] = "多段时段（掩码,HH:mm,HH:mm;…）",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13384,7 +13386,7 @@ public static class I18n
         ["Access.ToolResult"] = "Decision: {0} ({1})",
         ["Access.ToolDecoded"] = "Decoded: {0}",
         ["Access.CardCsvImport"] = "Import cards CSV",
-        ["Access.CardCsvImported"] = "Imported {0} card(s) ({1} error(s))",
+        ["Access.CardCsvImported"] = "Imported {0} card(s), skipped {1}, {2} error(s)",
         ["Access.BatchEnable"] = "Enable all",
         ["Access.BatchDisable"] = "Disable all",
         ["Access.BatchDelete"] = "Delete all",
@@ -13403,6 +13405,7 @@ public static class I18n
         ["AccessColFromTime"] = "From (HH:mm)",
         ["AccessColToTime"] = "To (HH:mm)",
         ["AccessColHolidayKind"] = "Holiday kind",
+        ["AccessColSegments"] = "Multi-segment (mask,HH:mm,HH:mm;...)",
         ["Access.SegSave"] = "Replace time segments",
         ["Access.HolidayKindSet"] = "Set holiday kind",
         ["Access.BadClock"] = "Time must be HH:mm",

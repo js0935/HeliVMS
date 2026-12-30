@@ -1207,6 +1207,37 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 多段時段編輯與卡片匯入略過已存在()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[] { "x:Name=\"CalSegmentsBox\"", "x:Name=\"CalSegmentsLabel\"" })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private static bool TryParseSegments(string? text, out List<AccessTimeWindow> windows)",
+                     "text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)",
+                     "cells.Length != 3",
+                     "if (!string.IsNullOrWhiteSpace(CalSegmentsBox.Text))",
+                     "if (!TryParseSegments(CalSegmentsBox.Text, out windows))",
+                     "new AccessTimeRepository(_store).SetSegments(zoneId, windows);",
+                     "Localizer.T(\"AccessColSegments\")",
+                     "if (repo.FindByCardNo(row.CardNo) is not null)",
+                     "skipped++;",
+                     "Localizer.T(\"Access.CardCsvImported\"), imported, skipped, errors)",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
+        Assert.Contains("已匯入 {0} 張卡（略過 {1} 張已存在、錯誤 {2} 筆）", i18n);
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
