@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 桌面刷卡記錄近 N 天條件（§375）：桌面刷卡記錄頁可設定「近 N 天」（存 app_settings）、查詢加時間下限、匯出檔名帶天數與筆數上限；三語補 2 鍵。
 - 桌面刷卡記錄上限與門檻設定檔（§374）：桌面刷卡記錄頁可設定並記住筆數上限（app_settings）、匯出前顯示列數提示與二次確認；效能門檻改讀 `benchmarks/thresholds.json`。
 - 首行註解記憶確認與共用上限提示（§373）：`access-events-comment` 沿用共用鍵持久化並補 tooltip、`access-inquiry-limit`／`audit-limit` 共用筆數上限 tooltip；zh-TW／en 各補 1 鍵。
 - Web 筆數上限記憶與匯出清零（§372）：刷卡記錄筆數上限記入 localStorage、匯出成功後自動清除未讀計數、上限輸入補說明 tooltip；zh-TW／en 各補 1 鍵。

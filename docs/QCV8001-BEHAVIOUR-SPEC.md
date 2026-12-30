@@ -12154,3 +12154,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 374.5 已知未做（後續節次）
 - 桌面刷卡記錄頁仍無「只查最近 N 天」的日期條件（Web 有 from／to）；門檻設定檔目前只支援 `defaultPercent` 與 `overrides` 兩個欄位。
+
+## 375. 桌面刷卡記錄「近 N 天」條件與 CSV 檔名（schema 維持 v92，2026-12-30）
+
+### 375.1 為什麼要做
+- 桌面刷卡記錄頁只有筆數上限、沒有日期條件（Web 有 from／to），舊事件一多就把清單佔滿；匯出檔名也只有頁面名，看不出查詢條件。
+
+### 375.2 變更
+- **Schema**：維持 v92（無新表／新欄；天數存 `app_settings` 的 `access.eventsDays`）。
+- **WPF** `AccessPageCatalog.cs`：新增 `EventsDaysKey`／`DefaultEventsDays`（7）／`MinEventsDays`／`MaxEventsDays`（1–365）、`ReadEventsDays(store)`／`SaveEventsDays(store, value)`、`EventsExportFileName(store)`（`access-events-{days}d-limit{limit}.csv`）；`Events` 查詢改用 `new DoorEventQuery(FromUtc: DateTime.UtcNow.AddDays(-ReadEventsDays(store)), Limit: limit)`。
+- **WPF** `AccessWindow.xaml(.cs)`：`EventsEditor` 加 `EventsDaysLabel`／`EventsDaysBox`；`OnEventsApplyClicked` 同時驗天數（`Access.BadDays`）與上限（`Access.BadLimit`）後存檔重載；`OnExportClicked` 在 `events` 頁的預設檔名改用 `AccessPageCatalog.EventsExportFileName(_store)`。
+- **i18n** `I18n.cs`：三語各補 2 鍵（`AccessColDays`、`Access.BadDays`）。
+- **測試**：`AccessWindowContractTests` +1（共 13 條；並更新 §374 測試的 `DoorEventQuery` 斷言）。
+
+### 375.3 驗證與覆蓋率
+- `dotnet build` App 成功；臨時 harness：`default days=7 file=access-events-7d-limit200.csv` → 存 30 後 `file=access-events-30d-limit200.csv`、夾 999→365／0→1、近 7 天只回 1 筆（30 天前的舊事件被排除）。
+- App **1,356 → 1,357**；.NET 合計 **7,736**（乾淨 clone 7,731）；vitest 102 檔 739（未變）。
+- §375 未重跑 11 專案覆蓋率，沿用 §370：**96.2% 行（64,968/67,526）／87.7% 分支（20,904/23,823）**。
+
+### 375.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessPageCatalog.cs` 的 `DefaultEventsDays = 7` 改 `8` → App「刷卡記錄頁有近N天條件與CSV檔名含天數與筆數」紅。
+2. `AccessWindow.xaml.cs` 的 `Localizer.T("Access.BadDays")` 改 `"Access.BadDaysX"` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["AccessColDays"] = "Days",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 375.5 已知未做（後續節次）
+- 桌面刷卡記錄頁仍無自訂起迄時間（Web 的 from／to）；查詢條件（天數＋上限）目前只反映在檔名，未寫進 CSV 首行註解。
