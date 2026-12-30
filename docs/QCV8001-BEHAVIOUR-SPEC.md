@@ -11616,3 +11616,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `.github/workflows/ci.yml` 移除 `tests/HeliVMS.Storage.Tests/HeliVMS.Storage.Tests.csproj` → App「CI工作流程涵蓋11專案vitest與基準步驟」紅。
 2. `.github/workflows/ci.yml` 的 `--quick` 改為 `--fast` → 同上測試紅。
 3. `docs/RELEASE-PROCESS.md` 的 `.github/workflows/ci.yml` 改為 `.github/workflows/ci-x.yml` → App「CI工作流程與發布流程文件一致」紅。
+
+## 355. 全量回歸、合併覆蓋率重測與 Web 事件中心暫停／恢復（schema 維持 v92，2026-12-30）
+
+### 355.1 為什麼要做
+- §353–§354 有測試與 CI 設定變更；本階段重跑 11 專案全量回歸＋合併覆蓋率重測，並在刷卡記錄頁加「暫停／恢復即時更新」按鈕與事件計數徽章（沿用 `/api/access/events/ws`），讓操作員需要時可凍結清單對照。
+
+### 355.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更（沿用 `/api/access/events/ws`）。
+- **Web** `index.html`：刷卡記錄頁操作列新增 `access-events-live-toggle`（腳本控管文字，不掛 `data-i18n`，符合 i18n 契約）與 `access-events-live-count` 徽章。
+- **Web** `app.js`：
+  - 新增 `accessEventsLivePaused`／`accessEventsLiveCount`、`updateAccessEventsLiveBadge()`（更新徽章文字 `access.eventsLiveCount` 與按鈕文字／`aria-pressed`）、`toggleAccessEventsLive()`（切換暫停／恢復；恢復時呼叫 `refreshAccessEvents()` 補齊並清空提示）。
+  - `connectAccessEvents`：開頭呼叫 `updateAccessEventsLiveBadge()`；`onMessage` 暫停時只累加計數並顯示 `access.eventsLivePausedNew`、不寫入表格；正常時累加計數後照舊插入清單、更新即時監看與 `access.eventsLiveNew`。
+  - 綁定 `access-events-live-toggle` 點擊。
+- **i18n** `i18n.js`：zh-TW／en 各新增 5 鍵（`access.eventsLivePause`、`eventsLiveResume`、`eventsLivePausedHint`、`eventsLivePausedNew`、`eventsLiveCount`）。
+- 測試：`src/HeliVMS.Web/app.accesslivepause.test.js`（+3）。
+
+### 355.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 623、App 1,339、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,718**（乾淨 clone 7,713）；vitest **94 檔 717**。
+- **96.2% 行（64,372/66,929）／87.8% 分支（20,906/23,823）**（Storage 34,004/34,859（97.5%）／7,511/8,648（86.9%）、WebApi 8,651/8,944（96.7%）／2,101/2,440（86.1%）、Recording 4,006/4,294（93.3%）／1,777/1,996（89.0%））。
+
+### 355.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `id="access-events-live-toggle"` 改為 `id="access-events-live-toggle-x"` → Web「adds the pause toggle and live count badge to the events page」紅。
+2. `app.js` 的 `accessEventsLivePaused = !accessEventsLivePaused;` 改為 `= false;` → Web「pauses and resumes live updates while still counting received events」紅。
+3. `i18n.js` 刪除英文 `'access.eventsLiveCount': '{count} live event(s)',` → Web「ships zh-TW and en keys for the pause and badge labels」紅。
