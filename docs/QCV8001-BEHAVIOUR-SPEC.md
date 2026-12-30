@@ -12080,3 +12080,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `docs/PERFORMANCE-BASELINE.md` 的 `OK 10／WARN 0／REGRESSION 0` 改 `OK 9／WARN 1／REGRESSION 0` → App「效能基準文件記錄371重測基線與門檻校正」紅。
 2. 門檻表一列 `| 25% |` 改 `| 30% |` → 同上測試紅（25% 列數 6 → 5）。
 3. 門檻表表頭 `§371 參考基線` 改 `§350 參考基線` → 同上測試紅。
+
+## 372. Web 刷卡記錄筆數上限記憶與匯出後自動清零（schema 維持 v92，2026-12-30）
+
+### 372.1 為什麼要做
+- 刷卡記錄頁的筆數上限每次重載都回到 100，操作員常要重打；另外匯出後未讀計數（暫停期間收到的即時事件）仍留在徽章與分頁標題，容易誤以為還有未讀。
+
+### 372.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **Web** `app.js`：
+  - 新增 `ACCESS_EVENTS_LIMIT_KEY`（`helivms.accessEventsLimit`）、`restoreAccessEventsLimit()`（只接受 1–500 的整數，其餘保留預設 100）、`saveAccessEventsLimit()`（`change` 時寫回，範圍外不寫、localStorage 例外時忽略）。
+  - 初始化時呼叫 `restoreAccessEventsLimit()` 並註冊 `access-events-limit` 的 `change`。
+  - `exportAccessEventsCsv()`：在寫出 `exported` 狀態訊息之前，若 `accessEventsLiveCount > 0` 先呼叫 `clearAccessEventsLiveCount()`（一併清 localStorage、徽章與分頁標題未讀數）。
+- **Web** `index.html`：`access-events-limit` 的 `data-i18n-attr` 改為 `aria-label:access.eventsLimit,title:access.eventsLimitHint`。
+- **i18n** `i18n.js`：zh-TW／en 各補 1 鍵（`access.eventsLimitHint`）。
+- 測試：`src/HeliVMS.Web/app.accesslimitmemory.test.js`（+3）。
+
+### 372.3 測試與覆蓋率
+- vitest **101 檔 736**（全過）；.NET 7,733（乾淨 clone 7,728）未變（無 .NET 變更，未重跑）。
+- §372 無 .NET src 變更，合併覆蓋率沿用 §370：**96.2% 行（64,968/67,526）／87.7% 分支（20,904/23,823）**。
+
+### 372.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `stored <= 500` 改 `stored <= 999` → Web「remembers the events limit in localStorage within 1-500」紅。
+2. `app.js` 匯出前的 `if (accessEventsLiveCount > 0) {` 改 `> 999` → Web「clears the unread counter after a successful export」紅。
+3. `i18n.js` 刪除英文 `'access.eventsLimitHint'` 鍵 → Web「ships zh-TW and en keys for the limit tooltip」紅。
