@@ -37,7 +37,7 @@ public sealed class ReleaseVersionContractTests
     }
 
     [Fact]
-    public void CHANGELOG涵蓋303到342與門禁重設計及效能基準()
+    public void CHANGELOG涵蓋303到352與門禁重設計及效能基準()
     {
         var changelog = Read("CHANGELOG.md");
         foreach (var needle in new[]
@@ -54,8 +54,17 @@ public sealed class ReleaseVersionContractTests
                      "§341",
                      "§342",
                      "§343",
+                     "§344",
+                     "§347",
+                     "§348",
+                     "§349",
+                     "§350",
+                     "§351",
+                     "§352",
                      "門禁重設計",
                      "效能基準",
+                     "bench-compare.ps1",
+                     "效能基準回歸門檻",
                      "pending-hardware",
                      "schema",
                      "v92",
@@ -77,9 +86,12 @@ public sealed class ReleaseVersionContractTests
                      "scripts/release-tag.ps1",
                      "vMAJOR.MINOR.PATCH",
                      "CHANGELOG.md",
+                     "bench-compare.ps1",
+                     "--quick",
+                     "-UpdateBaseline",
+                     "benchmarks/results",
                      "升級",
                      "回滾",
-                     "pending-hardware",
                      "pending-hardware",
                  })
         {
