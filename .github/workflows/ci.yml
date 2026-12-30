@@ -5,6 +5,13 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  # §354：手動觸發可帶 skip_benchmarks=true 略過效能基準（等價本機 verify-all.ps1 -SkipBenchmarks）。
+  workflow_dispatch:
+    inputs:
+      skip_benchmarks:
+        description: 'Skip performance benchmarks (--quick + bench-compare)'
+        required: false
+        default: 'false'
 
 jobs:
   build:
@@ -93,6 +100,26 @@ jobs:
             dotnet test $p -c Release --no-build --logger "trx;LogFileName=$([IO.Path]::GetFileNameWithoutExtension($p)).trx"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+
+      # §354 效能基準步驟：與 scripts/verify-all.ps1 的 --quick＋bench-compare 一致。
+      # 略過條件：workflow_dispatch 的 skip_benchmarks=true 或 repo variable SKIP_BENCHMARKS=true
+      #（本機等價：powershell -ExecutionPolicy Bypass -File scripts/verify-all.ps1 -SkipBenchmarks）。
+      - name: Benchmark quick (--quick)
+        if: ${{ github.event.inputs.skip_benchmarks != 'true' && vars.SKIP_BENCHMARKS != 'true' }}
+        shell: pwsh
+        run: |
+          dotnet run -c Release --no-build --project benchmarks/HeliVMS.Benchmarks/HeliVMS.Benchmarks.csproj -- --quick
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Benchmark compare
+        if: ${{ github.event.inputs.skip_benchmarks != 'true' && vars.SKIP_BENCHMARKS != 'true' }}
+        shell: pwsh
+        run: |
+          # benchmarks/results/ 不進版控：CI 首次沒有基線（結束碼 2）只提示，不視為失敗。
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-compare.ps1
+          $code = $LASTEXITCODE
+          if ($code -eq 2) { Write-Host 'No baseline in CI; skipping threshold gate.'; exit 0 }
+          if ($code -ne 0) { exit $code }
 
       - name: Upload test results
         uses: actions/upload-artifact@v7
