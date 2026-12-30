@@ -2,7 +2,8 @@
     [string]$Baseline = "",
     [string]$Current = "",
     [double]$ThresholdPercent = 25,
-    [switch]$UpdateBaseline
+    [switch]$UpdateBaseline,
+    [string]$ThresholdsFile = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,12 +11,20 @@ $root = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($Baseline)) { $Baseline = Join-Path $root "benchmarks\results\baseline" }
 if ([string]::IsNullOrWhiteSpace($Current)) { $Current = Join-Path $root "BenchmarkDotNet.Artifacts\results" }
 
-# 機器雜訊較大的基準放寬門檻（§351）：Media 純解析（奈秒級）與 WebApi HTTP 端點。
-$overrides = @{
-    "MediaProbeBenchmarks.ParseDuration"          = 50
-    "MediaProbeBenchmarks.ParseFrameTimestamps"   = 50
-    "WebApiEndpointBenchmarks.GetAccessModels"    = 50
-    "WebApiEndpointBenchmarks.GetHealth"          = 50
+# 門檻設定（§374）：改讀 benchmarks\thresholds.json（defaultPercent 與 overrides），腳本不再硬編放寬清單；
+# 檔案不存在時全部走 -ThresholdPercent；-ThresholdPercent 有明確指定時覆蓋設定檔的 defaultPercent。
+$thresholdsPath = if ([string]::IsNullOrWhiteSpace($ThresholdsFile)) { Join-Path $root "benchmarks\thresholds.json" } else { $ThresholdsFile }
+$overrides = @{}
+$thresholdSource = "門檻預設 $ThresholdPercent%"
+if (Test-Path $thresholdsPath) {
+    $thresholdConfig = Get-Content -Path $thresholdsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($null -ne $thresholdConfig.overrides) {
+        foreach ($prop in $thresholdConfig.overrides.PSObject.Properties) { $overrides[$prop.Name] = [double]$prop.Value }
+    }
+    if (-not $PSBoundParameters.ContainsKey("ThresholdPercent") -and $null -ne $thresholdConfig.defaultPercent) {
+        $ThresholdPercent = [double]$thresholdConfig.defaultPercent
+    }
+    $thresholdSource = "設定檔 $thresholdsPath（預設 $ThresholdPercent%，放寬 $($overrides.Count) 項）"
 }
 
 function Get-CsvFiles([string]$path) {
@@ -103,7 +112,7 @@ if ($currentMetrics.Count -eq 0) {
 $regressions = 0
 $warns = 0
 $ok = 0
-Write-Host ("基準比較（門檻預設 {0}%；Media／WebApi 放寬 50%）" -f $ThresholdPercent)
+Write-Host ("基準比較（{0}）" -f $thresholdSource)
 Write-Host ("{0,-52} {1,12} {2,12} {3,9} {4,7}  {5}" -f "Benchmark", "Baseline", "Current", "Delta", "Limit", "Status")
 
 foreach ($key in ($baseMetrics.Keys | Sort-Object)) {

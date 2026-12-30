@@ -187,4 +187,41 @@ public sealed class PerformanceBenchmarkContractTests
         Assert.Equal(6, doc.Split("| 25% |").Length - 1);
         Assert.Equal(4, doc.Split("| 50% |").Length - 1);
     }
+
+    [Fact]
+    public void 門檻設定檔取代腳本內放寬清單()
+    {
+        Assert.True(Exists("benchmarks", "thresholds.json"));
+        var thresholds = Read("benchmarks", "thresholds.json");
+        foreach (var needle in new[]
+                 {
+                     "\"defaultPercent\": 25",
+                     "\"MediaProbeBenchmarks.ParseDuration\": 50",
+                     "\"MediaProbeBenchmarks.ParseFrameTimestamps\": 50",
+                     "\"WebApiEndpointBenchmarks.GetAccessModels\": 50",
+                     "\"WebApiEndpointBenchmarks.GetHealth\": 50",
+                 })
+        {
+            Assert.Contains(needle, thresholds);
+        }
+
+        var script = Read("scripts", "bench-compare.ps1");
+        foreach (var needle in new[]
+                 {
+                     "benchmarks\\thresholds.json",
+                     "ThresholdsFile",
+                     "ConvertFrom-Json",
+                     "defaultPercent",
+                     "overrides",
+                 })
+        {
+            Assert.Contains(needle, script);
+        }
+        // 放寬清單已移到設定檔，腳本內不應再硬編個別基準。
+        Assert.DoesNotContain("MediaProbeBenchmarks.ParseDuration", script);
+        Assert.DoesNotContain("WebApiEndpointBenchmarks.GetHealth", script);
+
+        var doc = Read("docs", "PERFORMANCE-BASELINE.md");
+        Assert.Contains("thresholds.json", doc);
+    }
 }

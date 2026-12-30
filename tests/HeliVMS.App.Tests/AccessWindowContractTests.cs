@@ -581,6 +581,55 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 刷卡記錄頁有筆數上限記憶與匯出前確認()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"EventsEditor\"",
+                     "x:Name=\"EventsLimitBox\"",
+                     "Click=\"OnEventsApplyClicked\"",
+                     "x:Name=\"EventsHintText\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "EventsEditor.Visibility = id == \"events\" ? Visibility.Visible : Visibility.Collapsed",
+                     "EventsLimitBox.Text = AccessPageCatalog.ReadEventsLimit(_store).ToString(CultureInfo.InvariantCulture);",
+                     "AccessPageCatalog.SaveEventsLimit(_store, value)",
+                     "value < AccessPageCatalog.MinEventsLimit",
+                     "Localizer.T(\"Access.BadLimit\")",
+                     "Localizer.T(\"Access.ExportHint\")",
+                     "Localizer.T(\"Access.ExportConfirm\")",
+                     "EventsHintText.Text = hint;",
+                     "Localizer.T(\"AccessColLimit\")",
+                     "Localizer.T(\"Access.Apply\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "public const string EventsLimitKey = \"access.eventsLimit\";",
+                     "public const int DefaultEventsLimit = 200;",
+                     "public static int ReadEventsLimit(SqliteStore store)",
+                     "public static int SaveEventsLimit(SqliteStore store, int value)",
+                     "new SettingsRepository(store).GetOrDefault(EventsLimitKey",
+                     "new SettingsRepository(store).Set(EventsLimitKey",
+                     "new DoorEventQuery(Limit: ReadEventsLimit(store))",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

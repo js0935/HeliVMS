@@ -14,6 +14,16 @@ public sealed record AccessPage(string Id, string GroupKey, string TitleKey);
 /// </summary>
 public static class AccessPageCatalog
 {
+    /// <summary>刷卡記錄筆數上限的 app_settings 鍵（§374）。</summary>
+    public const string EventsLimitKey = "access.eventsLimit";
+
+    /// <summary>刷卡記錄筆數上限預設值（§374）。</summary>
+    public const int DefaultEventsLimit = 200;
+
+    /// <summary>筆數上限允許範圍（§374）。</summary>
+    public const int MinEventsLimit = 1;
+    public const int MaxEventsLimit = 500;
+
     public const string GroupOverviewPeople = "Access.GroupOverviewPeople";
     public const string GroupReadersRules = "Access.GroupReadersRules";
     public const string GroupEventsMaintenance = "Access.GroupEventsMaintenance";
@@ -377,13 +387,30 @@ public static class AccessPageCatalog
         return table;
     }
 
+    /// <summary>讀取刷卡記錄筆數上限（§374）：app_settings 的 <see cref="EventsLimitKey"/>，夾在 1–500。</summary>
+    public static int ReadEventsLimit(SqliteStore store)
+    {
+        var raw = new SettingsRepository(store).GetOrDefault(EventsLimitKey, DefaultEventsLimit.ToString(CultureInfo.InvariantCulture));
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, MinEventsLimit, MaxEventsLimit)
+            : DefaultEventsLimit;
+    }
+
+    /// <summary>寫入刷卡記錄筆數上限（§374）：夾在 1–500 後存進 app_settings。</summary>
+    public static int SaveEventsLimit(SqliteStore store, int value)
+    {
+        var clamped = Math.Clamp(value, MinEventsLimit, MaxEventsLimit);
+        new SettingsRepository(store).Set(EventsLimitKey, clamped.ToString(CultureInfo.InvariantCulture));
+        return clamped;
+    }
+
     private static DataTable Events(SqliteStore store, bool includeRaw)
     {
         var table = includeRaw
             ? Table("AccessColTime", "AccessColDoor", "AccessColCardNo", "AccessColDirection", "AccessColGranted", "AccessColReason", "AccessColDetail")
             : Table("AccessColTime", "AccessColDoor", "AccessColCardNo", "AccessColDirection", "AccessColGranted", "AccessColReason");
         var doors = new AccessDoorRepository(store).List().ToDictionary(static d => d.Id, static d => d.Name);
-        foreach (var e in new DoorEventRepository(store).Query(new DoorEventQuery(Limit: 200)))
+        foreach (var e in new DoorEventRepository(store).Query(new DoorEventQuery(Limit: ReadEventsLimit(store))))
         {
             var door = doors.TryGetValue(e.DoorId, out var name)
                 ? name

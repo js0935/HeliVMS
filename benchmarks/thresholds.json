@@ -1,0 +1,9 @@
+{
+  "defaultPercent": 25,
+  "overrides": {
+    "MediaProbeBenchmarks.ParseDuration": 50,
+    "MediaProbeBenchmarks.ParseFrameTimestamps": 50,
+    "WebApiEndpointBenchmarks.GetAccessModels": 50,
+    "WebApiEndpointBenchmarks.GetHealth": 50
+  }
+}

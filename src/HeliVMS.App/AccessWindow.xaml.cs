@@ -193,6 +193,10 @@ public partial class AccessWindow : Window
         RelayAddButton.Content = Localizer.T("Access.AddElevatorRelay");
         RelayDeleteButton.Content = Localizer.T("Access.DeleteElevatorRelay");
         RelayClearButton.Content = Localizer.T("Access.ClearRelayName");
+
+        // §374 刷卡記錄筆數上限與匯出前檢查
+        EventsLimitLabel.Text = Localizer.T("AccessColLimit");
+        EventsApplyButton.Content = Localizer.T("Access.Apply");
     }
 
     private void BuildNav()
@@ -297,6 +301,12 @@ public partial class AccessWindow : Window
         VisitorEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
         ReservationEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
         EmergencyEditor.Visibility = id == "emergency" ? Visibility.Visible : Visibility.Collapsed;
+        EventsEditor.Visibility = id == "events" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "events" && _store is not null)
+        {
+            EventsLimitBox.Text = AccessPageCatalog.ReadEventsLimit(_store).ToString(CultureInfo.InvariantCulture);
+            EventsHintText.Text = string.Empty;
+        }
         if (id == "elevator" && _store is not null)
         {
             DoorElevatorDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
@@ -523,6 +533,25 @@ public partial class AccessWindow : Window
             return null;
         }
         return SelectedIdAt(1);
+    }
+
+    /// <summary>套用刷卡記錄筆數上限（§374）：驗 1–500 後寫入 app_settings 並重新載入。</summary>
+    private void OnEventsApplyClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (!int.TryParse(EventsLimitBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            || value < AccessPageCatalog.MinEventsLimit
+            || value > AccessPageCatalog.MaxEventsLimit)
+        {
+            StatusText.Text = Localizer.T("Access.BadLimit");
+            return;
+        }
+        var saved = AccessPageCatalog.SaveEventsLimit(_store, value);
+        ShowPage(_currentPage);
+        StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), saved);
     }
 
     private void OnEmergencyTriggerClicked(object sender, RoutedEventArgs e)
@@ -2178,6 +2207,23 @@ public partial class AccessWindow : Window
         }
 
         var table = view.Table;
+
+        // §374 匯出前檢查（比照 Web 的列數提示）：先顯示將匯出幾列，再二次確認。
+        var hint = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ExportHint"), table.Rows.Count);
+        if (_currentPage == "events")
+        {
+            EventsHintText.Text = hint;
+        }
+        StatusText.Text = hint;
+        if (MessageBox.Show(
+                this,
+                string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ExportConfirm"), table.Rows.Count),
+                Title,
+                MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             FileName = $"access-{_currentPage}.csv",

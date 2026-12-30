@@ -4385,6 +4385,11 @@ public static class I18n
         ["Access.DeleteElevatorRelay"] = "刪除樓層對應",
         ["Access.ClearRelayName"] = "清除繼電器名稱",
         ["AccessKindElevatorRelay"] = "樓層對應",
+        ["AccessColLimit"] = "筆數上限",
+        ["Access.Apply"] = "套用",
+        ["Access.BadLimit"] = "筆數上限要在 1–500 之間",
+        ["Access.ExportHint"] = "將匯出 {0} 列",
+        ["Access.ExportConfirm"] = "將匯出 {0} 列，確定要匯出 CSV 嗎？",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8758,6 +8763,11 @@ public static class I18n
         ["Access.DeleteElevatorRelay"] = "删除楼层对应",
         ["Access.ClearRelayName"] = "清除继电器名称",
         ["AccessKindElevatorRelay"] = "楼层对应",
+        ["AccessColLimit"] = "笔数上限",
+        ["Access.Apply"] = "应用",
+        ["Access.BadLimit"] = "笔数上限要在 1–500 之间",
+        ["Access.ExportHint"] = "将导出 {0} 行",
+        ["Access.ExportConfirm"] = "将导出 {0} 行，确定要导出 CSV 吗？",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13127,6 +13137,11 @@ public static class I18n
         ["Access.DeleteElevatorRelay"] = "Delete floor mapping",
         ["Access.ClearRelayName"] = "Clear relay name",
         ["AccessKindElevatorRelay"] = "Floor mapping",
+        ["AccessColLimit"] = "Row limit",
+        ["Access.Apply"] = "Apply",
+        ["Access.BadLimit"] = "Row limit must be between 1 and 500",
+        ["Access.ExportHint"] = "Exporting {0} row(s)",
+        ["Access.ExportConfirm"] = "Export {0} row(s) to CSV?",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)
