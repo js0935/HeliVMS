@@ -12297,3 +12297,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 379.5 已知未做（後續節次）
 - 表格仍沒有雙擊列開編輯（目前是選列帶入＋Enter 聚焦）；抽屜沒有「新增／編輯」分頁切換。
 - 仍缺的 Web 對齊：出勤接收排程與記錄格式、報表每日日期檔、模擬判定與解碼互動、備份匯入還原、卡片批次匯入／展延、即時監看 WebSocket。
+
+## 380. 桌面門禁出勤接收排程、備份匯入回滾與表格雙擊（schema 維持 v92，2026-12-31）
+
+### 380.1 為什麼要做（為什麼挑這件）
+- §379 之後桌面門禁還缺 Web 的兩塊：**出勤記錄的接收格式／排程**（Web 可設格式與排程、立即執行）與**設定備份的匯入／快照回滾**（Web 有乾跑與匯入）；另外表格只能用選列帶入表單，少了雙擊列的直覺操作。這三項都是 Web／桌面功能對齊的最後幾塊。
+
+### 380.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：
+  - 新增 `AttendanceEditor`：格式（`FormatPickBox`／`FormatNameBox`／`FormatDelimiterBox`／`FormatOrderBox`／`FormatDateFormatBox`／`FormatDefaultBox`＋儲存／刪除）、排程（`SchedPickBox`／`SchedDeviceBox`／`SchedFormatBox`／`SchedIntervalBox`／`SchedEnabledBox`＋儲存／刪除／立即執行）。
+  - `MaintenanceEditor` 追加 `MaintImportDryRunButton`／`MaintImportButton`／`MaintRollbackButton`。
+  - `PageGrid` 加 `MouseDoubleClick="OnGridDoubleClick"`。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `OnGridDoubleClick`：抽屜可見時把焦點帶進第一個輸入欄位。
+  - `OnFormatSaveClicked`／`OnFormatDeleteClicked`（`AccessRecordFormatsRepository.Save/Delete`）、`OnSchedSaveClicked`／`OnSchedDeleteClicked`／`OnSchedRunClicked`（`AccessRecordSchedulesRepository.Save/Delete`、`AccessRecordImportService.RunSchedule(scheduleId, null, now)`，無實機文字時回 `pending-hardware`）。
+  - `PickBackupJson`（OpenFileDialog）／`ReportImport`（把 `Ok`、錯誤清單與匯入列數寫進狀態列）、`OnMaintImportDryRunClicked`（`Import(json, dryRun: true)`）、`OnMaintImportClicked`（二次確認後 `dryRun: false`）、`OnMaintRollbackClicked`（取表格選取列的快照名 → `AccessConfigSnapshotStore.Read` → 匯入）。
+  - `UpdateEditors`：`attendance-records` 頁填格式／裝置／排程下拉。
+- **i18n** `I18n.cs`：三語各補 19 鍵（`AccessColFormatName`、`AccessColDelimiter`、`AccessColFieldOrder`、`AccessColDateFormat`、`AccessColDefault`、`AccessColIntervalMinutes`、`AccessColSchedule`、`Access.FormatSave`、`Access.FormatDelete`、`Access.SchedSave`、`Access.SchedDelete`、`Access.SchedRun`、`Access.SchedRan`、`Access.ImportDryRun`、`Access.ImportRun`、`Access.RollbackSnapshot`、`Access.ImportResult`、`Access.SelectSnapshot`、`Access.ConfirmImport`）。
+- **測試**：`AccessWindowContractTests` +1（共 18 條；抽屜卡片數由 23 改 24）。
+
+### 380.3 驗證與覆蓋率
+- `dotnet build` App 成功（0 warning／0 error）。
+- 臨時 harness：`format: id=1 name=自訂格式 default=自訂格式`、`schedule: id=1 device=1 format=1 interval=30 enabled=True`、`schedule run: status=pending-hardware imported=0`、刪除後 `formats=0 schedules=0`；`import: dry ok=True imported=0/1 real ok=True imported=1`；`snapshot: name=access-config-snapshot-…json read=1382 rollback ok=True imported=1`。
+- App **1,361 → 1,362**；.NET 合計 **7,741**（乾淨 clone 7,736）；vitest 102 檔 739（未變）。
+- §380 未重跑 11 專案覆蓋率，沿用 §377：**96.2% 行（64,969/67,553）／87.6% 分支（20,880/23,823）**。
+
+### 380.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `Import(json, dryRun: true)` 改 `dryRun: false` → App「出勤排程與備份匯入表單齊備」紅。
+2. `private void OnGridDoubleClick(...)` 改名 `OnGridDoubleClickX` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.ImportDryRun"] = "Dry-run import",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 380.5 已知未做（後續節次）
+- 報表每日日期檔、模擬判定與解碼互動、卡片批次匯入／展延、即時監看 WebSocket 仍未在桌面。
+- 匯入模式的細項（overwrite／append）目前固定用預設 `overwrite`，未在 UI 提供選擇。

@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 桌面門禁出勤排程與備份匯入（§380）：出勤記錄頁可設接收格式與排程並立即執行；維護頁可乾跑匯入、匯入設定備份與回滾快照；表格雙擊列聚焦抽屜；三語補 19 鍵。
 - 桌面門禁表單抽屜與 Web 對齊三頁（§379）：編輯表單改右側抽屜（Esc 關閉、Enter 送出、表格 Enter 聚焦）、記錄查詢可設天數／筆數／卡號／放行、異常偵測排程設定與立即執行、維護頁匯出設定 JSON 與建立快照；三語補 11 鍵。
 - 桌面門禁視窗 UI 重設計與補齊 5 頁寫入（§378）：新增 `AccessTheme.xaml` 主題（色票、按鈕、輸入框、卡片、表格、空狀態）；版面改為分組導覽＋頁標題列＋工具列（關鍵字過濾、列數徽章）＋卡片式表格；補上讀卡機參數／門密碼、定時切換讀卡模式、裝置模式、時間區類型、卡片↔門權限寫入表單；三語補 22 鍵。
 - 桌面匯出首行註解推廣（§377）：所有桌面頁面的 CSV 匯出都帶首行註解（頁面識別碼／列數／匯出時間），沿用同一開關；全量回歸與覆蓋率重測。
