@@ -12204,3 +12204,23 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 376.5 已知未做（後續節次）
 - 其他頁面的桌面 CSV 匯出（卡片／人員／門等）尚未加首行註解；桌面仍沒有自訂起迄時間（Web 的 from／to）。
+
+## 377. 桌面匯出首行註解推廣到所有頁面＋全量回歸與覆蓋率重測（schema 維持 v92，2026-12-30）
+
+### 377.1 為什麼要做
+- §376 的首行註解只套在刷卡記錄頁；其他頁面（卡片、人員、門、訪客…）匯出的 CSV 仍看不出頁面與匯出時間。順手跑一次 11 專案全量回歸＋合併覆蓋率重測校正 §21.1。
+
+### 377.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessPageCatalog.cs`：新增 `ExportCommentLine(pageId, rows)` → `# helivms-access page={0} rows={1} exported={2}`（UTC 時間）。
+- **WPF** `AccessWindow.xaml.cs`：`OnExportClicked` 的 `withComment` 改為 `_store is not null && AccessPageCatalog.ReadEventsComment(_store)`（不再限定 `events` 頁）；CSV 第一行依頁面選 `EventsCommentLine`（刷卡記錄，帶 days／limit）或 `ExportCommentLine`（其他頁面，帶頁面識別碼與列數），兩者都含匯出時間。
+- **測試**：`AccessWindowContractTests` +1（共 15 條），並更新 §376 測試斷言（`builder.AppendLine(...)` 改為三元運算式）。
+
+### 377.3 測試與覆蓋率
+- 11 專案全量回歸：Alarms 689、Api 623、App 1,359、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,738**（乾淨 clone 7,733）；vitest **102 檔 739**。
+- **96.2% 行（64,969/67,553）／87.6% 分支（20,880/23,823）**（§370 為 64,968/67,526、20,904/23,823；分支率微降 0.1 個百分點，來自 Alarms 2,472/2,830（87.3%）等未執行分支。Storage 34,628/35,483（97.6%）／7,511/8,648（86.9%）、WebApi 8,651/8,944（96.7%）／2,101/2,440（86.1%）、Recording 4,006/4,294（93.3%）／1,777/1,996（89.0%））。
+
+### 377.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessPageCatalog.cs` 的 `# helivms-access page={0} rows={1} exported={2}` 改 `pg={0}` → App「其他頁面匯出也帶首行註解」紅。
+2. `AccessWindow.xaml.cs` 的 `var withComment = _store is not null && AccessPageCatalog.ReadEventsComment(_store);` 改回限定 events 頁 → 同上測試紅（`DoesNotContain`）。
+3. `AccessWindow.xaml.cs` 的 `ExportCommentLine(_currentPage, table.Rows.Count)` 改 `ExportCommentLine(_currentPage, 0)` → 同上測試紅。
