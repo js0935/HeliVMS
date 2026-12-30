@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
-- 門禁導覽摺疊持久化與可聚焦標題（§391）：桌面群組摺疊存 `app_settings`（access.navCollapsed）、群組標題改可聚焦按鈕（Enter／Space 切換）。\n- 門禁導覽群組摺疊與跨組方向鍵（§390）：Web 導覽標題可摺疊（aria-expanded＋localStorage）與左右鍵跨組；WPF 導覽標題可點擊摺疊、加鍵盤提示列與左右鍵跨組。\n- 門禁導覽方向鍵（§389）：Web 左側欄 roving tabindex＋ArrowUp／ArrowDown／Home／End 環狀移動；WPF `AccessWindow` 導覽鈕支援 Up／Down／Home／End。
+- 門禁導覽摺疊代號跨端一致（§392）：Web／桌面共用同一組群組代號與對應儲存鍵（§12.1 記明）、桌面鍵盤提示補 tooltip、跨端一致性契約測試。\n- 門禁導覽摺疊持久化與可聚焦標題（§391）：桌面群組摺疊存 `app_settings`（access.navCollapsed）、群組標題改可聚焦按鈕（Enter／Space 切換）。\n- 門禁導覽群組摺疊與跨組方向鍵（§390）：Web 導覽標題可摺疊（aria-expanded＋localStorage）與左右鍵跨組；WPF 導覽標題可點擊摺疊、加鍵盤提示列與左右鍵跨組。\n- 門禁導覽方向鍵（§389）：Web 左側欄 roving tabindex＋ArrowUp／ArrowDown／Home／End 環狀移動；WPF `AccessWindow` 導覽鈕支援 Up／Down／Home／End。
 - Web 門禁鍵盤與無障礙對齊（§388）：切頁後焦點移到頁面標題、Esc 收合深連結面板、匯出鈕加 `aria-keyshortcuts`、刷卡記錄表加 `aria-label`；門禁鍵雙語缺鍵檢查。
 - 門禁階段總結（§387）：`docs/ACCESS-REDESIGN.md` 加階段成果摘要表、`docs/REMAINING-WORK.md` 門禁條目收斂成只剩 pending-hardware。
 - 門禁最後收尾（§386）：時間區多段時段編輯、卡片 CSV 匯入略過已存在卡號；全量回歸與覆蓋率重測。

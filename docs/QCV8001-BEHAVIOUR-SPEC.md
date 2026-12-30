@@ -12639,3 +12639,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 391.5 已知未做（後續節次）
 - 群組標題的 ▾／▸ 前綴沒有走三語鍵（符號本身語言中立）。
 - 桌面摺疊狀態與 Web 的 localStorage 各自獨立（未互相同步）。
+
+## 392. 門禁導覽摺疊代號跨端一致與桌面提示 tooltip（schema 維持 v92，2026-12-31）
+
+### 392.1 為什麼要做（為什麼挑這件）
+- §390／§391 之後 Web 與桌面各自能摺疊導覽群組，但代號與儲存鍵只存在各自程式碼裡，沒有任何守門測試證明兩端用同一組 id；`docs/ACCESS-REDESIGN.md` §12.1 也沒記這件事。另外桌面的鍵盤提示只有文字，沒有 tooltip。
+
+### 392.2 變更
+- **`docs/ACCESS-REDESIGN.md` §12.1**：新增跨端一致條目——Web `localStorage` 的 `helivms.accessNavCollapsed`（JSON 陣列）與桌面 `app_settings` 的 `access.navCollapsed`（逗號分隔）存同一組代號 `overview-people`／`readers-rules`／`events-maintenance`（Web `data-nav-group`＝桌面 `AccessPageCatalog.NavGroupId`），各端各自保存、未互相同步；鍵盤提示在 Web 由 `aria-expanded`／`aria-keyshortcuts` 表達、桌面由 `NavHintText`＋tooltip 表達。
+- **`AccessWindow.xaml.cs`**：`BuildNav` 補 `NavHintText.ToolTip = Localizer.T("Access.NavKeyboardHint");`（文字與 tooltip 同字串）。
+- **測試**：新增 `src/HeliVMS.Web/app.accessnavparity.test.js`（+3）：Web `data-nav-group` 三個 id 與 `AccessPageCatalog.cs` 的 `=> "id",` 一一對上、兩端儲存鍵與方法存在、桌面提示文字＋tooltip 存在；`AccessWindowContractTests` +1（共 29 條）。
+
+### 392.3 測試與覆蓋率
+- App **1,372 → 1,373**；.NET 合計 **7,752**（乾淨 clone 7,747）；vitest **106 檔 752**（全過）。
+- §392 未重測覆蓋率，沿用 §386：**96.2% 行（65,252/67,808）／87.8% 分支（20,907/23,823）**。
+
+### 392.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `data-nav-group="readers-rules"` 改 `"rules"` → Web「uses the same three group ids in Web markup and desktop catalog」紅。
+2. `AccessPageCatalog.cs` 的 `GroupReadersRules => "readers-rules",` 改 `"readers",` → 同上測試紅。
+3. `AccessWindow.xaml.cs` 的 `NavHintText.ToolTip = Localizer.T("Access.NavKeyboardHint");` 改 `Access.NavGroupToggleHint` → Web「shows the keyboard hint as text and tooltip on the desktop nav」與 App「門禁導覽摺疊代號跨端一致且提示有tooltip」皆紅。
+
+### 392.5 已知未做（後續節次）
+- 兩端摺疊狀態仍是各自保存（Web localStorage／桌面 app_settings），沒有同步機制（桌面沒有 WebApi 位址與金鑰）。
+- 桌面群組標題的 ▾／▸ 前綴沒有獨立的三語鍵（符號語言中立）。

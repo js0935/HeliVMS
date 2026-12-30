@@ -230,4 +230,5 @@
 - 時間區區段編輯與假日類型已於 §385 補上；多段同時編輯於 §386 補上（`mask,HH:mm,HH:mm;…` 字串）。
 - 卡片批次匯入只做 CSV 新增（已存在的卡號會略過，§386），Web 的批次 extend 已由單張展延＋批次啟用／停用／刪除涵蓋。
 - 報表欄位清單已於 §385 記在 `app_settings`（`access.reportCols`），下次開報表頁自動帶入。
+- 導覽群組摺疊狀態跨端一致（§392）：Web 用 `localStorage` 的 `helivms.accessNavCollapsed`（JSON 陣列）、桌面用 `app_settings` 的 `access.navCollapsed`（逗號分隔），兩邊存同一組群組代號 `overview-people`／`readers-rules`／`events-maintenance`（Web `data-nav-group`＝桌面 `AccessPageCatalog.NavGroupId`），各端各自保存、未互相同步；鍵盤提示在 Web 由 `aria-expanded`／`aria-keyshortcuts` 表達，桌面由 `NavHintText` 文字＋tooltip（`Access.NavKeyboardHint`）與群組標題 tooltip（`Access.NavGroupToggleHint`）表達。
 - 所有需實機封包的下發／查詢（G1–G13）維持 pending-hardware。
