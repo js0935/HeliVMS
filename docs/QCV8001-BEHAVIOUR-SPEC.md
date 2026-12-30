@@ -11459,3 +11459,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `SystemHealthDiagnostics.cs` 的 `OR t.priority = 'critical'` 改為 `'critX'` → Storage「健康報告列出最近錯誤事件並限制筆數」紅。
 2. `SystemHealthDiagnostics.cs` 的 `var limit = Math.Clamp(recentErrorLimit, 1, MaxRecentErrorLimit);` 改為 `MaxRecentErrorLimit` → 同上測試紅。
 3. `ApiEndpoints.cs` 的 `ToHealthResponse` 將 `r.DatabaseBytes` 改為 `0` → Api「健康端點回傳磁碟錄影與最近錯誤欄位」紅。
+
+## 348. 桌面系統健康視窗接上診斷服務（schema 維持 v92，2026-12-30）
+
+### 348.1 為什麼要做
+- §347 在 `/api/health` 與 Web 維護頁補了磁碟／錄影保留／DB 大小／最近錯誤事件；桌面 `SystemHealthWindow` 仍只有行程與磁碟量測，沒有這些診斷欄位。本階段把桌面視窗接上 `SystemHealthDiagnosticsService`，與 Web 面板一致（不需硬體）。
+
+### 348.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **桌面** `SystemHealthWindow.xaml`：新增 `HealthDiagnosticsText`（Grid.Row=3；TrendLabel／趨勢圖／磁碟清單／狀態列列次順移）。
+- **桌面** `SystemHealthWindow.xaml.cs`：建構子改 `SystemHealthWindow(SqliteStore? store = null)`（保留無參數相容）；`_diagnostics = store is null ? null : new SystemHealthDiagnosticsService(store)`；`Refresh()` 呼叫 `RefreshDiagnostics()`：顯示 DB MB、磁碟剩餘 GB／百分比、錄影 GB（檔數／段數）、最近錯誤筆數與前 3 筆（無錯誤顯示 `Health.DiagnosticsNone`；未注入連線顯示 `Health.DiagnosticsUnavailable`；例外顯示 `Health.DiagnosticsFailed`）。
+- **桌面** `MainWindow.xaml.cs`／`SettingsWindow.xaml.cs`：`OpenSystemHealthWindow` 改傳 `_store`（`new SystemHealthWindow(_store)`）。
+- **i18n** `I18n.cs`：zh-TW／zh-CN／en 各新增 5 鍵（`Health.Diagnostics`、`Health.DiagnosticsError`、`Health.DiagnosticsNone`、`Health.DiagnosticsFailed`、`Health.DiagnosticsUnavailable`）。
+- 測試：`tests/HeliVMS.App.Tests/SystemHealthDiagnosticsContractTests.cs`（+3）：視窗接線與資料庫連線傳遞、三語鍵齊備、桌面與 Web／API 健康欄位一致。
+
+### 348.3 測試與覆蓋率
+- App 1,329 → **1,332**（+3）；.NET 合計 **7,711**（乾淨 clone 7,706）；vitest 92 檔 711（未變）。
+- **96.2% 行（64,387/66,944）／87.8% 分支（20,906/23,823）**（§347 為 96.2%／87.8%，64,354/66,914、20,905/23,823；Storage 34,019/34,874（97.5%）／7,511/8,648（86.9%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,005/4,294（93.3%）／1,777/1,996（89.0%））。
+
+### 348.4 突變驗證（3 處，皆紅→還原→綠）
+1. `SystemHealthWindow.xaml.cs` 的 `new SystemHealthDiagnosticsService(store)` 改為 `new SystemHealthDiagnosticsServiceX(store)` → App「系統健康視窗接上診斷服務並傳入資料庫連線」紅。
+2. `I18n.cs` 的 `Health.DiagnosticsNone` 英文鍵改為 `Health.DiagnosticsNoneX` → App「三語都補齊健康診斷的鍵」紅。
+3. `MainWindow.xaml.cs` 的 `new SystemHealthWindow(_store)` 改為 `new SystemHealthWindow()` → 同上「系統健康視窗接上診斷服務並傳入資料庫連線」紅。
