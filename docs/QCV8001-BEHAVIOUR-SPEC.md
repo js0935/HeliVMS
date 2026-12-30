@@ -12388,3 +12388,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 382.5 已知未做（後續節次）
 - 桌面仍無即時監看 WebSocket（`/api/access/events/ws` 推播）；報表欄位勾選固定全部欄位；匯入模式（overwrite／append）未提供選擇；卡片批次啟用／停用／刪除（Web 的 cards/batch）目前桌面只有單張展延。
+
+## 383. 桌面門禁收尾二：卡片批次、即時監看輪詢與覆蓋率重測（schema 維持 v92，2026-12-31）
+
+### 383.1 為什麼要做（為什麼挑這件）
+- §382 之後桌面門禁最後兩個缺口：**卡片批次啟用／停用／刪除**（Web 有 `cards/batch`，桌面只有單張展延）與**即時監看**（桌面 `monitor` 頁只查一次最近事件）。桌面沒有 WebApi 位址與金鑰（全部直讀 Storage），所以即時監看改成本機 DB 輪詢（每 2 秒 `ListAfterId`），效果等同 WebSocket 推播且不需要網路設定；同時做一次 11 專案全量回歸＋覆蓋率重測校正 §21.1。
+
+### 383.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：`CardEditor` 加 `CardBatchEnableButton`／`CardBatchDisableButton`／`CardBatchDeleteButton`；新增 `MonitorEditor`（`MonitorToggleButton`＋`MonitorStatusText`）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `VisibleCardIds()`：目前 DataView（含搜尋過濾後）的卡片編號；`RunCardBatch(action)`：二次確認（`Access.ConfirmBatch`）後逐張處理，狀態列 `Access.BatchDone`。
+  - `OnCardBatchEnableClicked`／`OnCardBatchDisableClicked`／`OnCardBatchDeleteClicked`。
+  - 即時監看：`DispatcherTimer`（2 秒）＋`OnMonitorToggleClicked`／`StopMonitor`／`OnMonitorTick`——每輪 `DoorEventRepository.ListAfterId(_monitorLastId, 100)`，新事件 `Rows.InsertAt(row, 0)` 插到表格最前面並更新 `Access.MonitorNew`；換頁（`id != "monitor"`）與視窗 `Closed` 自動停止。
+- **i18n** `I18n.cs`：三語各補 10 鍵（`Access.BatchEnable`、`Access.BatchDisable`、`Access.BatchDelete`、`Access.ConfirmBatch`、`Access.BatchDone`、`Access.MonitorStart`、`Access.MonitorStop`、`Access.MonitorOn`、`Access.MonitorOff`、`Access.MonitorNew`）。
+- **測試**：`AccessWindowContractTests` +1（共 21 條；抽屜卡片數 26→27）。
+
+### 383.3 測試與覆蓋率
+- 11 專案全量回歸：Alarms 689、Api 623、App 1,365、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,744**（乾淨 clone 7,739）；vitest **102 檔 739**。
+- **96.2% 行（65,219/67,772）／87.8% 分支（20,907/23,823）**（§381 為 65,165/67,721、20,906/23,823；行數增加來自 I18n 新增字串。Storage 34,849/35,702（97.6%）／7,511/8,648（86.9%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,006/4,294（93.3%）／1,777/1,996（89.0%））。
+
+### 383.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `table.Rows.InsertAt(row, 0);` 改 `table.Rows.InsertAt(row, table.Rows.Count);` → App「卡片批次與即時監看齊備」紅。
+2. `DoorEventRepository(_store).ListAfterId(_monitorLastId, 100)` 改 `10` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.MonitorStart"] = "Start live monitor",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 383.5 已知未做（後續節次）
+- 即時監看是 2 秒輪詢本機 DB，不是 WebSocket 推播（桌面沒有 WebApi 位址／金鑰；若之後桌面改走 HTTP API 再換 WebSocket）。
+- 報表欄位勾選固定全部欄位、匯入模式（overwrite／append）未提供選擇。
