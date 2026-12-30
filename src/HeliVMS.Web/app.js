@@ -3989,10 +3989,14 @@ function connectAccessEvents() {
       accessEvents = [msg, ...accessEvents].slice(0, 200);
       renderAccessEvents();
       $('access-events-msg').textContent = t('access.eventsLiveNew', { count: accessEvents.length });
+      applyLiveAccessEvent(msg);
     },
     onStatus: ({ online }) => {
+      const label = t(online ? 'access.liveOn' : 'access.liveOff');
       const el = $('access-events-live');
-      if (el) el.textContent = t(online ? 'access.liveOn' : 'access.liveOff');
+      if (el) el.textContent = label;
+      const monitorLive = $('access-monitor-live');
+      if (monitorLive) monitorLive.textContent = label;
     },
   });
   accessEventSocket.connect();
@@ -8646,8 +8650,56 @@ async function loadAccessRecordsQuery() {
     : t('access.recordsLoaded', { count: rows.length }) + (out.result?.truncated ? t('access.recordsTruncated', { count: rows.length }) : '');
 }
 
+let accessMonitorLiveNewCount = 0;
+
+function buildLiveMonitorRow(msg) {
+  const tr = document.createElement('tr');
+  tr.dataset.accessMonitorRow = String(msg.id);
+  const date = String(msg.occurredAtUtc ?? '').replace('T', ' ').slice(0, 19);
+  const cells = [
+    msg.cardId ?? '',
+    '—',
+    '—',
+    msg.doorId != null ? `#${msg.doorId}` : '—',
+    accessRecordOpenStatusLabel(msg.granted ? 'open' : 'denied'),
+    accessRecordDirectionLabel(msg.direction),
+    date,
+    '—',
+  ];
+  for (const text of cells) {
+    const td = document.createElement('td');
+    td.textContent = String(text);
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+/** 即時事件進來時直接更新「即時監看」表格與明細（§349），不必等下一次輪詢或手動更新。 */
+function applyLiveAccessEvent(msg) {
+  const tbody = $('access-monitor-rows')?.querySelector('tbody');
+  if (!tbody) return;
+  tbody.prepend(buildLiveMonitorRow(msg));
+  while (tbody.children.length > 50) {
+    tbody.removeChild(tbody.lastElementChild);
+  }
+  accessMonitorLiveNewCount += 1;
+  const msgEl = $('access-monitor-msg');
+  if (msgEl) msgEl.textContent = t('access.monitorLiveNew', { count: accessMonitorLiveNewCount });
+  const card = $('access-monitor-detail-card');
+  if (card) card.textContent = msg.cardId ?? '—';
+  const name = $('access-monitor-detail-name');
+  if (name) name.textContent = '—';
+  const door = $('access-monitor-detail-door');
+  if (door) door.textContent = msg.doorId != null ? `#${msg.doorId}` : '—';
+  const status = $('access-monitor-detail-status');
+  if (status) status.textContent = accessRecordOpenStatusLabel(msg.granted ? 'open' : 'denied');
+  const time = $('access-monitor-detail-time');
+  if (time) time.textContent = String(msg.occurredAtUtc ?? '').replace('T', ' ').slice(0, 19);
+}
+
 async function loadAccessMonitor() {
   const msg = $('access-monitor-msg');
+  accessMonitorLiveNewCount = 0;
   const out = await fetchAccessRecords({ scope: 'today', limit: '50' });
   if (out.error) {
     msg.textContent = out.error;
