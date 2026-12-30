@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 桌面門禁寫入收尾（§368）：緊急全開／解除（二次確認）與訪客預約（新增／轉訪客卡／取消／刪除）表單；訪客頁表格加 Kind 欄同時列訪客卡與預約；三語補 20 鍵。
 - 桌面門禁寫入續補四（§367）：反脅迫／區段卡號／個人門禁（新增／更新／刪除／清空全部）與訪客／臨時卡（發卡／更新／報到／離場／撤銷／刪除）表單；三語補 22 鍵。
 - 桌面門禁寫入續補三（§366）：電梯／樓層群組（新增／更新／刪除、樓層繼電器命名、門對應樓層）與自動班別／告警時區（新增／更新／刪除）表單；三語補 19 鍵。
 - 桌面門禁寫入續補二（§365）：權限群組（群組新增／更新／刪除＋成員新增／移除）、互鎖群組與門連動（新增／刪除）表單；三語補 17 鍵。

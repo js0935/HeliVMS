@@ -11965,3 +11965,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 367.5 已知未做（後續節次）
 - 仍只在 Web 的桌面寫入：訪客預約（`AccessVisitorReservationRepository`）、緊急全開與解除、權限群組矩陣（門×時段）、樓層繼電器清單編輯、匯入與備份還原、模擬判定與解碼、記錄查詢與報表匯出（桌面目前只有 CSV 匯出）。
+
+## 368. 桌面門禁寫入收尾：緊急全開／解除與訪客預約（schema 維持 v92，2026-12-30）
+
+### 368.1 為什麼要做
+- 桌面門禁寫入最後兩塊：緊急全開（要二次確認的危險操作）與訪客預約（發卡前的排程）。補完後桌面 26 頁的常用寫入大致與 Web 對齊。
+
+### 368.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：新增 `EmergencyEditor`（範圍／群組編號＋緊急全開／解除）與 `ReservationEditor`（姓名／公司／接待人／證件號／起／迄／卡號＋新增預約／轉訪客卡／取消／刪除）。
+- **WPF** `AccessPageCatalog.Visitors`：表格第一欄改為 `Kind`（`AccessKindVisitor`／`AccessKindReservation`），同時列訪客卡與訪客預約。
+- **WPF** `AccessWindow.xaml.cs`：
+  - 新增 `SelectedIdAt(int)`（Kind 在前面的頁面用第 2 欄）、`SelectedVisitorCardId()`、`SelectedReservationId()` 區分選取列種類；訪客動作改用 `SelectedVisitorCardId()`（選到預約列提示 `Access.SelectVisitorRow`）。
+  - 緊急：`OnEmergencyTriggerClicked` → `AccessEmergencyRepository.Trigger(scope, groupId, "desktop", null, DateTime.UtcNow)`（`MessageBoxButton.YesNo` 二次確認；已存在時顯示 `Access.EmergencyAlready`）；`OnEmergencyReleaseClicked` → `ReleaseActive(null, DateTime.UtcNow)`（同樣二次確認）。
+  - 預約：`OnResAddClicked` → `Add(...)`（時間以 `TryParseLocalTime` 解析 `yyyy-MM-dd HH:mm`，`DateTimeStyles.AssumeLocal` 轉 UTC，格式錯顯示 `Access.BadTime`）；`OnResConvertClicked` → `Convert(id, cardNo, createCard: true)`；`OnResCancelClicked` → `Cancel(id)`；`OnResDeleteClicked` → `Delete(id)`（後兩者先確認）。
+  - `OnGridSelectionChanged` 依 Kind 帶入訪客或預約欄位（預約以 `Get(id)` 補證件號與起迄時間）。
+- **i18n** `I18n.cs`：三語各補 20 鍵（`AccessKindVisitor`、`AccessKindReservation`、`AccessColScope`、`AccessColGroupId`、`AccessColFrom`、`AccessColTo`、`Access.TriggerEmergency`、`Access.ReleaseEmergency`、`Access.ConfirmEmergency`、`Access.ConfirmRelease`、`Access.EmergencyTriggered`、`Access.EmergencyAlready`、`Access.AddReservation`、`Access.ConvertReservation`、`Access.CancelReservation`、`Access.SelectReservation`、`Access.SelectVisitorRow`、`Access.BadTime`、`Access.ReservationConverted`、`Access.ReservationConvertFailed`）。
+- **測試**：`AccessWindowContractTests` +1（共 10 條）。
+- **驗證**：`dotnet build` App 成功；臨時 harness 實測（`emergency: id=1 created=True rows=1`、重複觸發 `created=False`、`released=1`；`visitors rows=1 kind=訪客預約 name=預約甲`、`converted=0008888888 rows=2`、`cancel=True delete=True`）。
+
+### 368.3 測試與覆蓋率
+- App **1,351 → 1,352**；.NET 合計 **7,731**（乾淨 clone 7,726）；vitest 100 檔 733（未變）。
+- §368 未重跑 11 專案覆蓋率（變更都在未計入覆蓋率的 App 專案與 I18n 字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 368.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 的 `Click="OnResConvertClicked"` 改 `OnResConvertClickedX` → App「緊急全開與訪客預約頁有寫入表單」紅。
+2. `AccessWindow.xaml.cs` 的 `ReleaseActive(null, DateTime.UtcNow)` 改 `ReleaseActive(0L, DateTime.UtcNow)` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.SelectReservation"] = "Select a visitor reservation first",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 368.5 已知未做（後續節次）
+- 仍只在 Web 的桌面寫入：權限群組矩陣（門×時段）、樓層繼電器清單編輯、卡片批次匯入／CSV 匯入、設定備份還原與快照、模擬判定與解碼、即時監看 WebSocket、記錄查詢條件過濾（桌面目前為近 7 天／200 筆上限）。
