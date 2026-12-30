@@ -11811,3 +11811,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 362.5 已知未做（後續節次）
 - 目前 26 頁為唯讀顯示（＋CSV 匯出）；Web 的寫入操作（新增／修改／刪除卡片、人員、門、時段、權限群組、緊急全開等）尚未搬到桌面，屬 §363 以後。
+
+## 363. 桌面門禁寫入操作：卡片與人員的新增／更新／刪除（schema 維持 v92，2026-12-30）
+
+### 363.1 為什麼要做
+- §362 的桌面門禁視窗 26 頁都是唯讀；Web 最常用的兩個寫入動作（卡片、人員）先搬到桌面，讓桌面能真正維護門禁資料。
+
+### 363.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：新增 `CardEditor`（卡號／名稱／啟用＋新增／更新／刪除）與 `EmployeeEditor`（卡號／工號／姓名／部門下拉＋新增／更新／刪除）兩個表單（預設 Collapsed，文字由程式套用，XAML 不硬編中文）；`PageGrid` 加 `SelectionChanged="OnGridSelectionChanged"`、單選整列。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `UpdateEditors(id)`：只有 `cards` 與 `employees` 顯示對應表單；人員頁填入 `AccessEmployeeRepository.ListDepartments()`（`DisplayMemberPath = Name`、`SelectedValuePath = Id`）。
+  - `OnGridSelectionChanged`：選取列時把欄位帶進表單（卡片 6 欄、人員 5 欄）；`SelectedId()` 取第一欄編號。
+  - 卡片：`OnCardAddClicked`（`Add(cardNo, name, null, null, enabled)`）、`OnCardUpdateClicked`（先 `Get(id)` 沿用 `ValidFromUtc`／`ValidToUtc`）、`OnCardDeleteClicked`（`MessageBoxButton.YesNo` 確認後 `Delete(id)`）。
+  - 人員：`OnEmployeeAddClicked`（`Add(cardNo, name, null, empId, departmentId)`）、`OnEmployeeUpdateClicked`（先 `Get(id)` 沿用 `Password`／`IssueDate`／`EnableDate`／`DisableDate`／`TimeGroupId`／`PhotoPath`／`EsdMode`）、`OnEmployeeDeleteClicked`（確認後 `Delete(id)`）。
+  - 狀態列訊息：`Access.Saved`／`Access.SaveFailed`／`Access.Deleted`／`Access.DeleteFailed`／`Access.SelectRow`。
+- **i18n** `I18n.cs`：三語各補 9 鍵（`Access.Add`／`Update`／`Delete`／`Saved`／`SaveFailed`／`Deleted`／`DeleteFailed`／`SelectRow`／`ConfirmDelete`）。
+- **測試**：`AccessWindowContractTests` +1（共 5 條）：卡片與人員表單的控制項、事件與程式碼接線全部釘死。
+- **驗證**：`dotnet build` App 成功；臨時 harness 以相同呼叫形狀實測新增→更新→刪除（`cards: add=1 afterUpdate=1 afterDelete=0`、`employees: add=1 rows=1 name=王小明2 dept=研發部`、刪除後 0 列）。
+
+### 363.3 測試與覆蓋率
+- App **1,346 → 1,347**；.NET 合計 **7,726**（乾淨 clone 7,721）；vitest 100 檔 733（未變）。
+- §363 未重跑 11 專案覆蓋率（變更都在未計入覆蓋率的 App 專案與 I18n 字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 363.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 的 `Click="OnCardDeleteClicked"` 改 `OnCardDeleteClickedX` → App「卡片與人員頁有新增修改刪除表單」紅。
+2. `AccessWindow.xaml.cs` 的 `existing?.ValidFromUtc` 改 `null` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.ConfirmDelete"]` 鍵 → App「三語都補齊門禁視窗的鍵」紅。
+
+### 363.5 已知未做（後續節次）
+- 其餘頁面的寫入操作（門、控制器、時段／假日、權限群組、電梯、自動班別、訪客、緊急全開、匯入／備份還原）仍只在 Web；桌面目前只支援卡片與人員的維護。
