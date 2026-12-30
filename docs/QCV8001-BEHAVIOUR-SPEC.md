@@ -11667,3 +11667,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `app.js` 的 `'helivms.accessLiveCount'` 改為 `'helivms.accessLiveCountX'` → Web「persists the paused flag and unread count in localStorage」紅。
 2. `app.js` 的 `document.title = accessEventsLiveCount > 0` 改為 `>= 0` → Web「shows the unread count in the tab title and restores it on resume or clear」紅。
 3. `i18n.js` 刪除英文 `'access.eventsLiveClear': 'Clear',` → Web「ships zh-TW and en keys for the unread title and clear button」紅。
+
+## 357. Web 事件中心匯出前檢查（schema 維持 v92，2026-12-30）
+
+### 357.1 為什麼要做
+- 刷卡記錄 CSV 匯出時看不出目前表格有幾列、也不提醒暫停期間有未讀事件未寫入表格；匯出前應先檢查列數與未讀狀態並在畫面提示，檔名也標示暫停狀態。
+
+### 357.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **Web** `app.js`：
+  - 新增 `accessEventsExportPrecheck()`：回傳 `{ rows, unread, suffix }`（`rows`＝`accessEvents.length`、`unread`＝暫停時的 `accessEventsLiveCount`、`suffix`＝`pausedN` 或空字串）。
+  - `exportAccessEventsCsv()`：先檢查列數（0 列清空提示並維持 `access.eventsEmpty` 不匯出）；匯出前把提示寫入 `access-events-export-hint`（無未讀為 `access.eventsExportHint`、有未讀為 `access.eventsExportPausedHint`）；有未讀時 `link.download` 以 `.replace('access-events', 'access-events-pausedN')` 加後綴（保留既有 `exportFileName('access-events', ...)` 契約字串）。
+- **Web** `index.html`：新增 `access-events-export-hint` 提示元素（`aria-live="polite"`，文字由腳本控管，不掛 `data-i18n`）。
+- **i18n** `i18n.js`：zh-TW／en 各補 2 鍵（`access.eventsExportHint`、`access.eventsExportPausedHint`）。
+- 測試：`src/HeliVMS.Web/app.accessexportprecheck.test.js`（+3）。
+
+### 357.3 測試與覆蓋率
+- vitest **96 檔 723**（全過）；.NET 7,718（乾淨 clone 7,713）未變（無 .NET 變更，未重跑）。
+- §357 無 .NET src 變更，合併覆蓋率沿用 §355：**96.2% 行（64,372/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 357.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `const unread = accessEventsLivePaused ? accessEventsLiveCount : 0;` 改 `: 1;` → Web「checks row count and paused unread count before exporting」紅。
+2. `index.html` 的 `id="access-events-export-hint"` 改字 → Web「shows the hint element and suffixes the file name when paused unread events exist」紅。
+3. `i18n.js` 刪除英文 `'access.eventsExportPausedHint'` 鍵 → Web「ships zh-TW and en keys for the export hints」紅。

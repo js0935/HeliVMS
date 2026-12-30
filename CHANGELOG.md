@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- Web 事件中心匯出前檢查（§357）：匯出 CSV 前檢查表格列數與暫停期間未讀數，於 `access-events-export-hint` 顯示提示；有未讀時檔名附 `pausedN` 後綴；zh-TW／en 各補 2 鍵。
 - Web 事件中心狀態持久化與分頁標題未讀數（§356）：暫停狀態與未讀計數寫入 localStorage（重整後保留）、`document.title` 顯示未讀事件數（恢復或清零後還原）、新增清零按鈕；zh-TW／en 各補 2 鍵。
 - Web 事件中心暫停／恢復與事件計數徽章（§355）：刷卡記錄頁 `access-events-live-toggle`（暫停／恢復即時更新，`aria-pressed`）與 `access-events-live-count` 徽章；暫停期間仍計數並提示、恢復時重新載入補齊；zh-TW／en 各補 5 鍵。
 - CI 工作流程對應（§354）：`.github/workflows/ci.yml` 加 `--quick` 基準與 `bench-compare.ps1` 步驟、`skip_benchmarks`／`SKIP_BENCHMARKS` 略過條件與 §3.3 文件。
