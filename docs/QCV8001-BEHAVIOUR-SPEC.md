@@ -11715,3 +11715,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `app.js` 的 `scopeEl.value === 'unread'` 改 `'unreadx'` → Web「collects paused unread events and exports the selected scope」紅。
 2. `index.html` 的 `<option value="unread"` 改 `unreadx` → Web「offers a scope selector with rows and unread options」紅。
 3. `i18n.js` 刪除英文 `'access.eventsExportedUnread'` 鍵 → Web「ships zh-TW and en keys for the export scope labels and hints」紅。
+
+## 359. Web 事件中心匯出範圍記憶與快速鍵（schema 維持 v92，2026-12-30）
+
+### 359.1 為什麼要做
+- §358 的匯出範圍下拉每次重載都回到預設；匯出也只剩滑鼠點擊。沿用 §356 的 localStorage 模式記住範圍，並提供 Ctrl+Shift+E 快速鍵。
+
+### 359.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **Web** `app.js`：
+  - 新增 `ACCESS_EXPORT_SCOPE_KEY`（`helivms.accessExportScope`）、`restoreAccessEventsExportScope()`（只認 `unread`，其餘一律 `rows`）、`saveAccessEventsExportScope()`（`change` 時寫回，localStorage 例外時忽略）。
+  - 新增 `onAccessEventsExportShortcut(ev)`：`Ctrl+Shift+E`／`e` 且 `[data-access-page="events"]` 未 hidden 時 `preventDefault()` 後呼叫 `exportAccessEventsCsv()`；註冊在 `document` 的 `keydown`。
+  - 初始化時呼叫 `restoreAccessEventsExportScope()` 並註冊下拉 `change`。
+- **Web** `index.html`：匯出鈕加 `data-i18n-attr="title:access.eventsExportShortcut"`。
+- **i18n** `i18n.js`：zh-TW／en 各補 1 鍵（`access.eventsExportShortcut`）。
+- 測試：`src/HeliVMS.Web/app.accessexportscope.memory.test.js`（+3）。
+
+### 359.3 測試與覆蓋率
+- vitest **98 檔 729**（全過）；.NET 7,718（乾淨 clone 7,713）未變（無 .NET 變更，未重跑）。
+- §359 無 .NET src 變更，合併覆蓋率沿用 §358：**96.2% 行（64,368/66,929）／87.8% 分支（20,905/23,823）**。
+
+### 359.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `'helivms.accessExportScope'` 改 `'helivms.accessExportScopeX'` → Web「remembers the export scope in localStorage across reloads」紅。
+2. `app.js` 的 `(ev.key !== 'E' && ev.key !== 'e')` 改 `(ev.key !== 'E' && ev.key !== 'E')` → Web「exports with Ctrl+Shift+E only when the events page is visible」紅。
+3. `i18n.js` 刪除英文 `'access.eventsExportShortcut'` 鍵 → Web「ships zh-TW and en keys for the export shortcut tooltip」紅。
