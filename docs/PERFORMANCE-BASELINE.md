@@ -36,7 +36,8 @@ powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1 -UpdateBaseli
 powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1
 ```
 
-  - 參數：`-Baseline <dir|file>`、`-Current <dir|file>`、`-ThresholdPercent <預設 25>`、`-UpdateBaseline`。
+  - 參數：`-Baseline <dir|file>`、`-Current <dir|file>`、`-ThresholdPercent <預設 25>`、`-UpdateBaseline`、`-ThresholdsFile <預設 benchmarks/thresholds.json>`（§374）。
+  - **門檻設定檔（§374）**：放寬清單已從腳本移到 `benchmarks/thresholds.json`（`defaultPercent` 與 `overrides`，目前 4 項 Media／WebApi 放寬 50%），可版控調整；檔案不存在時全部走 `-ThresholdPercent`，明確指定 `-ThresholdPercent` 時覆蓋設定檔的 `defaultPercent`。
   - 狀態：`OK`（增幅 ≤ 門檻一半）、`WARN`（> 門檻一半且 ≤ 門檻）、`REGRESSION`（> 門檻或 `MISSING`）、`NEW`（基線沒有、目前新增）；結束碼 `0`＝無回歸、`1`＝有回歸／缺項、`2`＝找不到輸入。
   - 基線結果目錄 `benchmarks/results/` 已列入 `.gitignore`，不進版控。
 - 較長的端點／DB 基準可加 `--warmupCount 1 --iterationCount 3 --launchCount 1` 縮短時間（§350 的量測即用此參數）。

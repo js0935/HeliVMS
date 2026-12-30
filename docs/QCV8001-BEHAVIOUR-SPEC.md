@@ -12127,3 +12127,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `index.html` 的 `data-i18n-attr="title:access.eventsCommentHint"` 改字 → Web「remembers the export comment checkbox through the shared export preference」紅。
 2. `index.html` 的 `aria-label:audit.limit,title:access.eventsLimitHint` 移除 title 段 → Web「shares the limit tooltip with the inquiry and audit limit inputs」紅。
 3. `i18n.js` 刪除英文 `'access.eventsCommentHint'` 鍵 → Web「ships zh-TW and en keys for the comment tooltip」紅。
+
+## 374. 桌面刷卡記錄筆數上限與匯出前確認、效能門檻設定檔（schema 維持 v92，2026-12-30）
+
+### 374.1 為什麼要做
+- 桌面門禁的刷卡記錄頁上限固定 200、匯出沒有列數提示（Web 有）；效能門檻的放寬清單硬編在 `scripts\bench-compare.ps1` 裡，要調整就得改腳本。
+
+### 374.2 變更
+- **Schema**：維持 v92（無新表／新欄；筆數上限存 `app_settings` 的 `access.eventsLimit`）。
+- **WPF** `AccessPageCatalog.cs`：新增 `EventsLimitKey`／`DefaultEventsLimit`（200）／`MinEventsLimit`／`MaxEventsLimit`（1–500）、`ReadEventsLimit(store)`／`SaveEventsLimit(store, value)`（`SettingsRepository.GetOrDefault`／`Set`，夾在 1–500）；`Events` 查詢改用 `DoorEventQuery(Limit: ReadEventsLimit(store))`。
+- **WPF** `AccessWindow.xaml(.cs)`：新增 `EventsEditor`（`EventsLimitBox`＋`EventsApplyButton`＋`EventsHintText`），僅 `events` 頁顯示；`OnEventsApplyClicked` 驗 1–500（`Access.BadLimit`）後存檔並重載；`OnExportClicked` 匯出前把 `Access.ExportHint`（將匯出 N 列）寫到 `EventsHintText` 與狀態列，再以 `Access.ExportConfirm` 二次確認。
+- **效能腳本** `scripts\bench-compare.ps1`：新增 `-ThresholdsFile`（預設 `benchmarks\thresholds.json`），改由 JSON 讀 `defaultPercent` 與 `overrides`（保留 `$overrides` 變數名）；明確指定 `-ThresholdPercent` 時覆蓋檔案預設；檔案不存在時全部走參數；表頭改印門檻來源。
+- **設定檔** 新增 `benchmarks/thresholds.json`：`defaultPercent: 25`、`overrides` 4 項（Media 2 項、WebApi 2 項皆 50%）。
+- **i18n** `I18n.cs`：三語各補 5 鍵（`AccessColLimit`、`Access.Apply`、`Access.BadLimit`、`Access.ExportHint`、`Access.ExportConfirm`）。
+- **測試**：`AccessWindowContractTests` +1（共 12 條）、`PerformanceBenchmarkContractTests` +1（共 8 條）；`docs/PERFORMANCE-BASELINE.md` 補 `-ThresholdsFile` 與門檻設定檔說明。
+
+### 374.3 驗證與覆蓋率
+- `dotnet build` App 成功；`bench-compare.ps1` 實測：讀檔比較 **OK 10／WARN 0／REGRESSION 0**（exit 0）、`-ThresholdPercent 5` 覆蓋檔案預設（Limit 5%）、`-ThresholdsFile` 指向不存在檔回退「門檻預設 25%」；臨時 harness：`default limit=200`、存 50 讀 50、夾 999→500／0→1、`events` 頁載入正常。
+- App **1,354 → 1,356**；.NET 合計 **7,735**（乾淨 clone 7,730）；vitest 102 檔 739（未變）。
+- §374 未重跑 11 專案覆蓋率，沿用 §370：**96.2% 行（64,968/67,526）／87.7% 分支（20,904/23,823）**。
+
+### 374.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `EventsHintText.Text = hint;` 改 `string.Empty;` → App「刷卡記錄頁有筆數上限記憶與匯出前確認」紅。
+2. `AccessPageCatalog.cs` 的 `DefaultEventsLimit = 200` 改 `300` → 同上測試紅。
+3. `benchmarks/thresholds.json` 的 `"defaultPercent": 25` 改 `30` → App「門檻設定檔取代腳本內放寬清單」紅。
+
+### 374.5 已知未做（後續節次）
+- 桌面刷卡記錄頁仍無「只查最近 N 天」的日期條件（Web 有 from／to）；門檻設定檔目前只支援 `defaultPercent` 與 `overrides` 兩個欄位。
