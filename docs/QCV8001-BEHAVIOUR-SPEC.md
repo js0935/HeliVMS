@@ -11841,3 +11841,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 363.5 已知未做（後續節次）
 - 其餘頁面的寫入操作（門、控制器、時段／假日、權限群組、電梯、自動班別、訪客、緊急全開、匯入／備份還原）仍只在 Web；桌面目前只支援卡片與人員的維護。
+
+## 364. 桌面門禁寫入續補：控制器、門、時段／假日（schema 維持 v92，2026-12-30）
+
+### 364.1 為什麼要做
+- §363 只補了卡片與人員；控制器、卡機（門）、時段與假日是僅次於卡片的常用維護對象，繼續把寫入操作搬到桌面。
+
+### 364.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：新增 `DeviceEditor`（名稱／位址／連接埠／協定／啟用）、`DoorEditor`（控制器下拉／位址／名稱／方向下拉／啟用）、`TimeEditor`（名稱＋新增／刪除群組、新增／刪除時間區、假日日期＋新增／刪除假日）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `UpdateEditors` 切換三個表單；`doors` 頁填 `AccessDeviceRepository.List()` 與 `In`／`Out` 方向清單。
+  - `OnGridSelectionChanged` 帶入裝置欄位（名稱／協定／位址／連接埠／啟用）與門欄位（控制器／位址／名稱／方向／啟用）。
+  - 裝置：`Add(name, host, port, protocol, enabled)`；更新先 `Get(id)` 沿用 `PollMs`／`TimeoutMs`／`Transport`／`SerialPort`／`BaudRate`／`DataBits`／`Parity`／`StopBits`／`InterfaceMode`／`StationAddress`；刪除前確認。
+  - 門：`Add(deviceId, address, name, direction, enabled)`；更新先 `Get(id)` 沿用比較旗標、時段群組、開門秒數、相機通道、時鐘偏移、自動開門群組、防折返與重複刷卡秒數；刪除前確認。
+  - 時段：`AddGroup`／`DeleteGroup`、`AddTimezone`／`DeleteTimezone`、`AddHoliday(DateOnly)`／`DeleteHoliday`；刪除前用 `SelectedTimeRow(kind)` 確認選取列種類，假日日期以 `DateOnly.TryParse` 驗格式。
+  - 新增 `ParseInt` 與 9 個事件處理常式；狀態列沿用 `Access.Saved`／`SaveFailed`／`Deleted`／`DeleteFailed`／`SelectRow`，另加 `Access.SelectDevice`／`Access.BadHoliday`。
+- **i18n** `I18n.cs`：三語各補 9 鍵（`AccessColHoliday`、`Access.AddGroup`、`Access.DeleteGroup`、`Access.AddTimezone`、`Access.DeleteTimezone`、`Access.AddHoliday`、`Access.DeleteHoliday`、`Access.SelectDevice`、`Access.BadHoliday`）。
+- **測試**：`AccessWindowContractTests` +1（共 6 條）。
+- **驗證**：`dotnet build` App 成功；臨時 harness 實測裝置／門／時段三組新增→更新→刪除（`devices: add=1 rows=1 name=控制器A2`、`doors: add=1 rows=1 name=大門2`、刪除後皆 0 列；`time rows=3` → 刪除後 0 列）。
+
+### 364.3 測試與覆蓋率
+- App **1,347 → 1,348**；.NET 合計 **7,727**（乾淨 clone 7,722）；vitest 100 檔 733（未變）。
+- §364 未重跑 11 專案覆蓋率（變更都在未計入覆蓋率的 App 專案與 I18n 字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 364.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 的 `Click="OnDoorDeleteClicked"` 改 `OnDoorDeleteClickedX` → App「控制器門與時段頁有新增修改刪除表單」紅。
+2. `AccessWindow.xaml.cs` 的 `existing?.PollMs ?? 500` 改 `500` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.DeleteHoliday"] = "Delete holiday",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 364.5 已知未做（後續節次）
+- 其餘頁面寫入仍只在 Web：權限群組（成員／矩陣）、電梯／樓層、自動班別與告警時區、訪客與預約、反脅迫／區段／個人對應、互鎖與門連動、緊急全開、匯入／備份還原、模擬判定與解碼。
