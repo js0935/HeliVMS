@@ -2194,6 +2194,12 @@
             <option value="false" data-i18n="access.eventsGrantedNo">拒絕</option>
           </select>
         </label>
+        <label class="field"><span data-i18n="access.eventsExportScope">匯出範圍</span>
+          <select id="access-events-export-scope" aria-label="Export scope" data-i18n-attr="aria-label:access.eventsExportScope">
+            <option value="rows" data-i18n="access.eventsExportScopeRows">匯出表格列</option>
+            <option value="unread" data-i18n="access.eventsExportScopeUnread">匯出未讀事件</option>
+          </select>
+        </label>
         <label class="field"><span data-i18n="access.eventsLimit">筆數上限</span>
           <input id="access-events-limit" list="access-events-limit-list" type="number" min="1" max="500" step="1" value="100" aria-label="Limit" data-i18n-attr="aria-label:access.eventsLimit" />
         </label>

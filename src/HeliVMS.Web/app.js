@@ -3946,6 +3946,8 @@ const ACCESS_LIVE_COUNT_KEY = 'helivms.accessLiveCount';
 const ACCESS_LIVE_PAUSED_KEY = 'helivms.accessLivePaused';
 let accessEventsLivePaused = false;
 let accessEventsLiveCount = 0;
+/** 暫停期間收到的即時事件（§358）：記憶體保留最近 200 筆，供「匯出未讀事件」使用。 */
+let accessEventsUnread = [];
 
 /** 事件中心即時更新徽章、暫停／恢復按鈕與分頁標題未讀數（§355–§356）。 */
 function updateAccessEventsLiveBadge() {
@@ -3996,6 +3998,7 @@ function persistAccessEventsLiveState() {
 /** 未讀事件清零（§356）：清空計數、提示與分頁標題未讀數，並寫回 localStorage。 */
 function clearAccessEventsLiveCount() {
   accessEventsLiveCount = 0;
+  accessEventsUnread = [];
   const msg = $('access-events-msg');
   if (msg) msg.textContent = '';
   persistAccessEventsLiveState();
@@ -4010,6 +4013,7 @@ function toggleAccessEventsLive() {
     if (msg) msg.textContent = t('access.eventsLivePausedHint');
   } else {
     accessEventsLiveCount = 0;
+    accessEventsUnread = [];
     if (msg) msg.textContent = '';
     fire(refreshAccessEvents());
   }
@@ -4062,6 +4066,7 @@ function connectAccessEvents() {
       if (!msg || typeof msg.id !== 'number') return;
       if (accessEventsLivePaused) {
         accessEventsLiveCount += 1;
+        accessEventsUnread = [msg, ...accessEventsUnread].slice(0, 200);
         persistAccessEventsLiveState();
         updateAccessEventsLiveBadge();
         $('access-events-msg').textContent = t('access.eventsLivePausedNew', { count: accessEventsLiveCount });
@@ -9408,6 +9413,11 @@ function withCsvComment(text, params = new URLSearchParams()) {
 
 /** 刷卡記錄 CSV（§163）：欄位順序與表格一致，原始回應輸出 hex。 */
 function accessEventsCsv() {
+  return accessEventsCsvFor(accessEvents);
+}
+
+/** 指定列的刷卡記錄 CSV（§358）：供「匯出表格列／匯出未讀事件」共用。 */
+function accessEventsCsvFor(rows) {
   const header = [
     t('access.eventsTime'),
     t('access.eventsDoor'),
@@ -9418,7 +9428,7 @@ function accessEventsCsv() {
     t('access.eventsRaw'),
   ];
   const lines = [header.map(csvField).join(',')];
-  for (const e of accessEvents) {
+  for (const e of rows) {
     lines.push([
       formatAuditTime(e.occurredAtUtc),
       accessDoorName(e.doorId),
@@ -9440,9 +9450,11 @@ function accessEventsCsv() {
 
 /** 刷卡記錄匯出前檢查（§357）：表格列數、暫停期間未讀數與檔名後綴（有未讀時附 pausedN）。 */
 function accessEventsExportPrecheck() {
-  const rows = accessEvents.length;
+  const scopeEl = $('access-events-export-scope');
+  const scope = scopeEl && scopeEl.value === 'unread' ? 'unread' : 'rows';
+  const rows = (scope === 'unread' ? accessEventsUnread : accessEvents).length;
   const unread = accessEventsLivePaused ? accessEventsLiveCount : 0;
-  return { rows, unread, suffix: unread > 0 ? `paused${unread}` : '' };
+  return { scope, rows, unread, suffix: unread > 0 ? `paused${unread}` : '' };
 }
 
 function exportAccessEventsCsv() {
@@ -9451,26 +9463,33 @@ function exportAccessEventsCsv() {
   const precheck = accessEventsExportPrecheck();
   if (precheck.rows === 0) {
     if (hint) hint.textContent = '';
-    msg.textContent = t('access.eventsEmpty');
+    msg.textContent = precheck.scope === 'unread' ? t('access.eventsExportUnreadEmpty') : t('access.eventsEmpty');
     return;
   }
   if (hint) {
-    hint.textContent = precheck.unread > 0
-      ? t('access.eventsExportPausedHint', { rows: precheck.rows, count: precheck.unread })
-      : t('access.eventsExportHint', { rows: precheck.rows });
+    hint.textContent = precheck.scope === 'unread'
+      ? t('access.eventsExportHintUnread', { rows: precheck.rows })
+      : (precheck.unread > 0
+        ? t('access.eventsExportPausedHint', { rows: precheck.rows, count: precheck.unread })
+        : t('access.eventsExportHint', { rows: precheck.rows }));
   }
-  const blob = new Blob([`\uFEFF${accessEventsCsv()}`], { type: 'text/csv;charset=utf-8' });
+  const exportRows = precheck.scope === 'unread' ? accessEventsUnread : accessEvents;
+  const blob = new Blob([`\uFEFF${accessEventsCsvFor(exportRows)}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = exportFileName('access-events', accessEventsFormParams(), exportTimestamp());
-  if (precheck.suffix) {
+  if (precheck.scope === 'unread') {
+    link.download = link.download.replace('access-events', 'access-events-unread');
+  } else if (precheck.suffix) {
     link.download = link.download.replace('access-events', `access-events-${precheck.suffix}`);
   }
   link.click();
   URL.revokeObjectURL(url);
   const exported = t('access.eventsExported', { count: accessEvents.length });
-  msg.textContent = exported;
+  msg.textContent = precheck.scope === 'unread'
+    ? t('access.eventsExportedUnread', { count: precheck.rows })
+    : exported;
   copyDeepLink().then((copied) => {
     if (copied) {
       msg.textContent = `${exported} · ${t('export.linkCopied')}`;
