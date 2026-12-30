@@ -11903,3 +11903,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 365.5 已知未做（後續節次）
 - 仍只在 Web 的桌面寫入：電梯／樓層群組與樓層繼電器、自動班別與告警時區、訪客與預約、反脅迫／區段卡號／個人門禁對應、緊急全開與解除、權限群組矩陣（門×時段）、匯入與備份還原、模擬判定與解碼。
+
+## 366. 桌面門禁寫入續補三：電梯／樓層群組與自動班別／告警時區（schema 維持 v92，2026-12-30）
+
+### 366.1 為什麼要做
+- 電梯／樓層群組（Pongee Elevator／RelayDefine／Door.EID）與自動班別／告警時區（AutoClass／AlarmTZ）在桌面仍唯讀；補上寫入讓桌面能獨立維護這兩組設定。
+
+### 366.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：新增 `ElevatorEditor`（樓層群組編號／名稱／Access／UploadCode＋新增更新刪除；樓層繼電器編號／名稱＋設定；門下拉＋樓層群組編號＋設定門對應樓層）與 `AutoEditor`（自動班別代號／起／迄／星期遮罩／啟用＋新增更新刪除；告警時區代號／時段一／時段二／持續秒數＋新增更新刪除）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `UpdateEditors` 切換兩個表單；`elevator` 頁把 `AccessDoorRepository.List()` 填進門下拉（`DisplayMemberPath = Name`、`SelectedValuePath = Id`）。
+  - `OnGridSelectionChanged`：依選取列種類（樓層群組／樓層繼電器／門對應樓層／自動班別／告警時區）用 `GetElevator`／`Get` 帶入欄位。
+  - 電梯：`AddElevator(elevatorNo, name, access, uploadCode)`、`UpdateElevator(...)`、`DeleteElevator(id)`（皆以 `SelectedTimeRow(AccessKindElevator)` 確認選取列種類）；`SetRelayName(relayId, name)`；`SetDoorElevator(doorId, elevatorNo)`。
+  - 自動班別：`AccessAutoClassRepository.Add(classCode, startTime, endTime, weekdayMask, enabled)`／`Update(...)`／`Delete(id)`。
+  - 告警時區：`AccessAlarmTimezoneRepository.Add(tzNo, tzData1, tzData2, duration)`／`Update(...)`／`Delete(id)`。
+  - 刪除前一律 `MessageBoxButton.YesNo` 確認；未選列顯示 `Access.SelectElevator`／`Access.SelectAutoClass`／`Access.SelectTz`／`Access.SelectRow`。
+- **i18n** `I18n.cs`：三語各補 19 鍵（`AccessColAccess`、`AccessColUploadCode`、`AccessColRelayId`、`AccessColWeekdayMask`、`AccessColStart`、`AccessColEnd`、`AccessColTzNo`、`AccessColTzData1`、`AccessColTzData2`、`AccessColDuration`、`Access.SetRelay`、`Access.SetDoorElevator`、`Access.AddAutoClass`、`Access.DeleteAutoClass`、`Access.AddTz`、`Access.DeleteTz`、`Access.SelectElevator`、`Access.SelectAutoClass`、`Access.SelectTz`）。
+- **測試**：`AccessWindowContractTests` +1（共 8 條）。
+- **驗證**：`dotnet build` App 成功；臨時 harness 實測（`elevators: add=1 rows=98 elevator=電梯一2 relay1=一樓`，刪除後 97 列；`auto: rows=2 class=09:00 tz=30`，刪除後 0 列）。
+
+### 366.3 測試與覆蓋率
+- App **1,349 → 1,350**；.NET 合計 **7,729**（乾淨 clone 7,724）；vitest 100 檔 733（未變）。
+- §366 未重跑 11 專案覆蓋率（變更都在未計入覆蓋率的 App 專案與 I18n 字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 366.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 的 `Click="OnTzDeleteClicked"` 改 `OnTzDeleteClickedX` → App「電梯樓層與自動班別告警時區頁有寫入表單」紅。
+2. `AccessWindow.xaml.cs` 的 `SetRelayName(relayId, NullIfEmpty(RelayNameBox.Text))` 改 `ElevatorNameBox.Text` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.SelectTz"] = "Select an alarm timezone first",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 366.5 已知未做（後續節次）
+- 仍只在 Web 的桌面寫入：訪客與預約、反脅迫／區段卡號／個人門禁對應、緊急全開與解除、權限群組矩陣（門×時段）、樓層繼電器清單編輯（目前僅命名）、匯入與備份還原、模擬判定與解碼。
