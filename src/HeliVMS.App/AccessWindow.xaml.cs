@@ -40,6 +40,21 @@ public partial class AccessWindow : Window
         AccessRefreshButton.Content = Localizer.T("Access.Refresh");
         AccessExportButton.Content = Localizer.T("Access.Export");
         CloseButton.ToolTip = Localizer.T("Access.Close");
+
+        // §363 編輯表單（卡片／人員）：標籤與按鈕文字都由程式套用，XAML 不硬編中文。
+        CardNoLabel.Text = Localizer.T("AccessColCardNo");
+        CardNameLabel.Text = Localizer.T("AccessColName");
+        CardEnabledBox.Content = Localizer.T("AccessColEnabled");
+        CardAddButton.Content = Localizer.T("Access.Add");
+        CardUpdateButton.Content = Localizer.T("Access.Update");
+        CardDeleteButton.Content = Localizer.T("Access.Delete");
+        EmployeeCardNoLabel.Text = Localizer.T("AccessColCardNo");
+        EmployeeEmpIdLabel.Text = Localizer.T("AccessColEmpId");
+        EmployeeNameLabel.Text = Localizer.T("AccessColName");
+        EmployeeDeptLabel.Text = Localizer.T("AccessColDept");
+        EmployeeAddButton.Content = Localizer.T("Access.Add");
+        EmployeeUpdateButton.Content = Localizer.T("Access.Update");
+        EmployeeDeleteButton.Content = Localizer.T("Access.Delete");
     }
 
     private void BuildNav()
@@ -111,6 +126,7 @@ public partial class AccessWindow : Window
             return;
         }
 
+        UpdateEditors(id);
         try
         {
             var table = AccessPageCatalog.Load(_store, id);
@@ -125,6 +141,222 @@ public partial class AccessWindow : Window
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.LoadFailed"), ex.Message);
         }
     }
+
+    /// <summary>切換編輯表單（§363）：只有「卡片與權限」與「人員基本資料」兩頁會顯示對應表單。</summary>
+    private void UpdateEditors(string id)
+    {
+        CardEditor.Visibility = id == "cards" ? Visibility.Visible : Visibility.Collapsed;
+        EmployeeEditor.Visibility = id == "employees" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "employees" && _store is not null)
+        {
+            EmployeeDeptBox.ItemsSource = new AccessEmployeeRepository(_store).ListDepartments();
+            EmployeeDeptBox.DisplayMemberPath = "Name";
+            EmployeeDeptBox.SelectedValuePath = "Id";
+        }
+    }
+
+    /// <summary>選取表格列時把值帶進編輯表單（§363），讓「更新／刪除」有目標。</summary>
+    private void OnGridSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PageGrid.SelectedItem is not DataRowView { Row: { ItemArray: var cells } } || cells.Length == 0)
+        {
+            return;
+        }
+
+        if (_currentPage == "cards" && cells.Length >= 6)
+        {
+            CardNoBox.Text = cells[1]?.ToString() ?? string.Empty;
+            CardNameBox.Text = cells[2]?.ToString() ?? string.Empty;
+            CardEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+        }
+        else if (_currentPage == "employees" && cells.Length >= 5)
+        {
+            EmployeeCardNoBox.Text = cells[1]?.ToString() ?? string.Empty;
+            EmployeeEmpIdBox.Text = cells[2]?.ToString() ?? string.Empty;
+            EmployeeNameBox.Text = cells[3]?.ToString() ?? string.Empty;
+            EmployeeDeptBox.SelectedValue = cells[4]?.ToString();
+        }
+    }
+
+    /// <summary>目前選取列的編號（第一欄）；沒選取回 null。</summary>
+    private long? SelectedId()
+    {
+        if (PageGrid.SelectedItem is not DataRowView { Row: { ItemArray: var cells } } || cells.Length == 0)
+        {
+            return null;
+        }
+        return long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null;
+    }
+
+    private void OnCardAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessCardRepository(_store).Add(
+                CardNoBox.Text.Trim(),
+                CardNameBox.Text.Trim(),
+                null,
+                null,
+                CardEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnCardUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            var repo = new AccessCardRepository(_store);
+            var existing = repo.Get(id);
+            repo.Update(
+                id,
+                CardNoBox.Text.Trim(),
+                CardNameBox.Text.Trim(),
+                existing?.ValidFromUtc,
+                existing?.ValidToUtc,
+                CardEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnCardDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessCardRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnEmployeeAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessEmployeeRepository(_store).Add(
+                EmployeeCardNoBox.Text.Trim(),
+                EmployeeNameBox.Text.Trim(),
+                null,
+                NullIfEmpty(EmployeeEmpIdBox.Text),
+                EmployeeDeptBox.SelectedValue as long?);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnEmployeeUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            var repo = new AccessEmployeeRepository(_store);
+            var existing = repo.Get(id);
+            repo.Update(
+                id,
+                EmployeeCardNoBox.Text.Trim(),
+                EmployeeNameBox.Text.Trim(),
+                existing?.Password,
+                NullIfEmpty(EmployeeEmpIdBox.Text),
+                EmployeeDeptBox.SelectedValue as long?,
+                existing?.IssueDate,
+                existing?.EnableDate,
+                existing?.DisableDate,
+                existing?.TimeGroupId,
+                existing?.PhotoPath,
+                existing?.EsdMode);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnEmployeeDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessEmployeeRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     /// <summary>把目前頁面的表格匯出成 UTF-8 BOM 的 CSV（欄位含表頭，值一律加引號）。</summary>
     private void OnExportClicked(object sender, RoutedEventArgs e)

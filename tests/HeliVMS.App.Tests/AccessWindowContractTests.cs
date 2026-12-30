@@ -128,6 +128,63 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 卡片與人員頁有新增修改刪除表單()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"CardEditor\"",
+                     "x:Name=\"CardNoBox\"",
+                     "x:Name=\"CardNameBox\"",
+                     "x:Name=\"CardEnabledBox\"",
+                     "Click=\"OnCardAddClicked\"",
+                     "Click=\"OnCardUpdateClicked\"",
+                     "Click=\"OnCardDeleteClicked\"",
+                     "x:Name=\"EmployeeEditor\"",
+                     "x:Name=\"EmployeeCardNoBox\"",
+                     "x:Name=\"EmployeeEmpIdBox\"",
+                     "x:Name=\"EmployeeNameBox\"",
+                     "x:Name=\"EmployeeDeptBox\"",
+                     "Click=\"OnEmployeeAddClicked\"",
+                     "Click=\"OnEmployeeUpdateClicked\"",
+                     "Click=\"OnEmployeeDeleteClicked\"",
+                     "SelectionChanged=\"OnGridSelectionChanged\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "UpdateEditors(id);",
+                     "id == \"cards\" ? Visibility.Visible : Visibility.Collapsed",
+                     "id == \"employees\" ? Visibility.Visible : Visibility.Collapsed",
+                     "new AccessCardRepository(_store).Add(",
+                     "repo.Update(",
+                     "new AccessCardRepository(_store).Delete(id)",
+                     "new AccessEmployeeRepository(_store).Add(",
+                     "new AccessEmployeeRepository(_store).Delete(id)",
+                     "ListDepartments()",
+                     "existing?.ValidFromUtc",
+                     "existing?.Password",
+                     "MessageBoxButton.YesNo",
+                     "Localizer.T(\"Access.ConfirmDelete\")",
+                     "Localizer.T(\"Access.SelectRow\")",
+                     "Localizer.T(\"Access.Saved\")",
+                     "Localizer.T(\"Access.SaveFailed\")",
+                     "Localizer.T(\"Access.Deleted\")",
+                     "Localizer.T(\"Access.DeleteFailed\")",
+                     "Localizer.T(\"Access.Add\")",
+                     "Localizer.T(\"Access.Update\")",
+                     "Localizer.T(\"Access.Delete\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

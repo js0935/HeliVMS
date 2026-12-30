@@ -4281,6 +4281,15 @@ public static class I18n
         ["AccessOvDeniedToday"] = "今日拒絕",
         ["Main.Access"] = "門禁",
         ["Main.AccessTip"] = "門禁管理（桌面）",
+        ["Access.Add"] = "新增",
+        ["Access.Update"] = "更新",
+        ["Access.Delete"] = "刪除",
+        ["Access.Saved"] = "已儲存（編號 {0}）",
+        ["Access.SaveFailed"] = "儲存失敗：{0}",
+        ["Access.Deleted"] = "已刪除（編號 {0}）",
+        ["Access.DeleteFailed"] = "刪除失敗：{0}",
+        ["Access.SelectRow"] = "請先在表格選一列",
+        ["Access.ConfirmDelete"] = "確定要刪除選取的資料嗎？",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8550,6 +8559,15 @@ public static class I18n
         ["AccessOvDeniedToday"] = "今日拒绝",
         ["Main.Access"] = "门禁",
         ["Main.AccessTip"] = "门禁管理（桌面）",
+        ["Access.Add"] = "新增",
+        ["Access.Update"] = "更新",
+        ["Access.Delete"] = "删除",
+        ["Access.Saved"] = "已保存（编号 {0}）",
+        ["Access.SaveFailed"] = "保存失败：{0}",
+        ["Access.Deleted"] = "已删除（编号 {0}）",
+        ["Access.DeleteFailed"] = "删除失败：{0}",
+        ["Access.SelectRow"] = "请先在表格选一行",
+        ["Access.ConfirmDelete"] = "确定要删除选中的数据吗？",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -12815,6 +12833,15 @@ public static class I18n
         ["AccessOvDeniedToday"] = "Denied today",
         ["Main.Access"] = "Access",
         ["Main.AccessTip"] = "Access control (desktop)",
+        ["Access.Add"] = "Add",
+        ["Access.Update"] = "Update",
+        ["Access.Delete"] = "Delete",
+        ["Access.Saved"] = "Saved (ID {0})",
+        ["Access.SaveFailed"] = "Save failed: {0}",
+        ["Access.Deleted"] = "Deleted (ID {0})",
+        ["Access.DeleteFailed"] = "Delete failed: {0}",
+        ["Access.ConfirmDelete"] = "Delete the selected record?",
+        ["Access.SelectRow"] = "Select a row in the table first",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)
