@@ -11785,3 +11785,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `i18n.js` 的 zh-TW `'access.elevatorNav': '電梯／樓層控制'` 加回 `（Pongee Elevator）` → Web「keeps the zh-TW nav labels free of ASCII letters」紅。
 2. `index.html` 的 `employees` 導覽鈕 `data-i18n="access.employeesNav"` 改回 `employees.title` → Web「uses dedicated nav keys instead of the Pongee/JSON headings」紅。
 3. `i18n.js` 刪除英文 `'access.backupNav': 'Access config backup'` → 同上測試紅。
+
+## 362. 桌面門禁管理視窗：Web 門禁 26 頁搬到 WPF（schema 維持 v92，2026-12-30）
+
+### 362.1 為什麼要做
+- Web 已有 26 頁門禁功能，桌面（WPF）完全沒有門禁視窗；WPF 已引用 `HeliVMS.Storage`，可直接呼叫同一批存取服務（免 HTTP、免金鑰），因此把門禁頁面搬到桌面。
+
+### 362.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `src/HeliVMS.App/AccessWindow.xaml(.cs)`：`AccessWindow(SqliteStore? store = null)`；左側 3 分組（總覽與人員／卡機與規則／事件與維護）共 26 顆導覽鈕；右側 `DataGrid`（AutoGenerateColumns、唯讀）顯示目前頁面；工具列：重新整理、匯出 CSV（UTF-8 BOM、欄位值一律加引號）、關閉；狀態列顯示列數／無資料／無資料庫／載入失敗。
+- **WPF** `src/HeliVMS.App/AccessPageCatalog.cs`：26 頁定義（順序與 Web 相同）＋`Load(store, id)`，各頁直接讀 Storage：`AccessOverviewBuilder`、`AccessCardRepository`、`AccessEmployeeRepository`、`AccessVisitorCardRepository`、`AccessDoorRepository`、`AccessDeviceRepository`、`AccessDeviceModesRepository`、`AccessReaderParamsRepository`、`AccessDoorPinsRepository`、`AccessTimeRepository`、`AccessSwitchCardRepository`、`AccessAutoClassRepository`、`AccessAlarmTimezoneRepository`、`AccessElevatorRepository`、`AccessPermissionRepository`、`AccessPermissionGroupRepository`、`AccessInterlockRepository`、`AccessDoorLinkRepository`、`AccessBlockCardRepository`、`AccessPersonDoorRepository`、`AccessDuressCodeRepository`、`DoorEventRepository`、`AccessEventInquiryRepository`、`AccessAttendancePolicy`、`AccessAnomalyRepository`、`AccessConfigSnapshotStore`。
+- **入口**：`SettingsWindow` 工具卡新增 `AccessButton`（`OnAccessClicked` → `OpenTool(new AccessWindow(_store))`）；主視窗頂欄維持既有七顆入口契約不變。
+- **i18n** `I18n.cs`：zh-Hant／zh-Hans／en 各補 95 鍵（`Access.*` 標題／按鈕／狀態、`Access.Page*` 26 頁、`AccessCol*` 欄位、`AccessKind*` 種類、`AccessOv*` 總覽項目、`Main.Access`／`Main.AccessTip`）。
+- **測試**：`tests/HeliVMS.App.Tests/AccessWindowContractTests.cs`（+4）；`WpfI18nContractTests.Windows` 加入 `AccessWindow`（多語系棘輪 +3 theory）。
+- **驗證**：`dotnet build` App 專案成功（輸出至暫存目錄，避開執行中程式鎖檔）；另以臨時 console harness 對 26 頁載入器在空資料庫上逐一呼叫，全部無例外（`pages=26 unknownCols=0`）。
+
+### 362.3 測試與覆蓋率
+- App **1,339 → 1,346**（+4 契約測試、+3 棘輪 theory）；.NET 合計 **7,725**（乾淨 clone 7,720）；vitest 100 檔 733（未變）。
+- §362 未重跑 11 專案覆蓋率（Storage 變更僅為 I18n 字典字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 362.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessPageCatalog.cs` 的頁面 id `"time-calendar"` 改 `"time-calendarx"` → App「門禁視窗有26個頁面並分成3組與Web一致」紅。
+2. `AccessWindow.xaml.cs` 的 `Localizer.T("Access.Export")` 改 `"Access.ExportX"` → App「每個頁面載入器都接上Storage服務」與「三語都補齊門禁視窗的鍵」紅。
+3. `I18n.cs` 刪除英文 `["Access.PageElevator"] = "Elevator / floor control",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 362.5 已知未做（後續節次）
+- 目前 26 頁為唯讀顯示（＋CSV 匯出）；Web 的寫入操作（新增／修改／刪除卡片、人員、門、時段、權限群組、緊急全開等）尚未搬到桌面，屬 §363 以後。
