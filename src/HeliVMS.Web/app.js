@@ -4588,6 +4588,7 @@ function wire() {
   restoreAccessEventsLimit();
   $('access-events-limit').addEventListener('change', saveAccessEventsLimit);
   document.addEventListener('keydown', onCsvExportShortcut);
+  document.addEventListener('keydown', onAccessEscapeKey);
   $('access-events-live-toggle').addEventListener('click', toggleAccessEventsLive);
   $('access-events-live-clear').addEventListener('click', clearAccessEventsLiveCount);
   $('access-events-form').addEventListener('submit', (e) => {
@@ -7718,6 +7719,43 @@ function showAccessPage(pageId, options = {}) {
     fire(loadAccessDeviceCommands());
   } else if (target === 'maintenance') {
     fire(loadAccessHealth());
+  }
+  if (options.push) {
+    focusAccessPageHeading(target);
+  }
+}
+
+/** 門禁頁焦點管理（§388）：切頁後把焦點移到該頁第一個標題（tabindex="-1"），與桌面抽屜開啟後聚焦一致。 */
+function focusAccessPageHeading(pageId) {
+  const panel = $('panel-access');
+  if (!panel) {
+    return;
+  }
+  const block = panel.querySelector(`[data-access-page="${pageId}"]`);
+  const heading = block ? block.querySelector('h2, h3') : null;
+  if (!heading) {
+    return;
+  }
+  if (!heading.hasAttribute('tabindex')) {
+    heading.setAttribute('tabindex', '-1');
+  }
+  heading.focus();
+}
+
+/** 門禁頁 Esc（§388）：收合深連結面板並把焦點還給匯出鈕（對齊桌面 Esc 關閉抽屜）。 */
+function onAccessEscapeKey(ev) {
+  if (ev.key !== 'Escape') {
+    return;
+  }
+  const panel = $('panel-access');
+  if (!panel || panel.hidden) {
+    return;
+  }
+  const deeplink = $('access-events-deeplink');
+  if (deeplink && !deeplink.hidden) {
+    deeplink.hidden = true;
+    ev.preventDefault();
+    $('access-events-export')?.focus();
   }
 }
 
