@@ -12224,3 +12224,41 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `AccessPageCatalog.cs` 的 `# helivms-access page={0} rows={1} exported={2}` 改 `pg={0}` → App「其他頁面匯出也帶首行註解」紅。
 2. `AccessWindow.xaml.cs` 的 `var withComment = _store is not null && AccessPageCatalog.ReadEventsComment(_store);` 改回限定 events 頁 → 同上測試紅（`DoesNotContain`）。
 3. `AccessWindow.xaml.cs` 的 `ExportCommentLine(_currentPage, table.Rows.Count)` 改 `ExportCommentLine(_currentPage, 0)` → 同上測試紅。
+
+## 378. 桌面門禁視窗 UI 重設計與補齊 5 頁寫入（schema 維持 v92，2026-12-31）
+
+### 378.1 為什麼要做（為什麼挑這件）
+- 桌面門禁視窗（§362–§377）功能已多，但版面是「DockPanel＋26 顆裸文字按鈕＋一排擠在一起的編輯控制項」，看起像原型；同時 26 頁裡有 5 頁（讀卡機設定、定時切換讀卡模式、進出／讀卡／樓層管制、時間區與假日月曆、人員／卡片權限）**只有唯讀表格、沒有寫入表單**，是 Web／桌面功能對齊的最大缺口。兩件事一起做，桌面門禁才算「能看也能用」。
+
+### 378.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **新檔** `src/HeliVMS.App/AccessTheme.xaml`：色票（`Access.Bg`／`Surface`／`SurfaceAlt`／`InputBg`／`Border`／`Text`／`TextDim`／`Accent`／`Success`／`Danger`／`Selection`）與樣式（`Access.NavPanel`／`NavTitle`／`NavSubtitle`／`NavGroupTitle`／`NavButton`／`HeaderBar`／`PageTitle`／`PageSubtitle`／`Toolbar`／`FormCard`／`Field`／`FieldLabel`／`Input`／`Combo`／`Check`／`PrimaryButton`／`SuccessButton`／`DangerButton`／`CloseButton`／`ContentCard`／`Grid`（含 `ColumnHeader`／`Cell`／`Row`）／`EmptyState`／`StatusBar`）。
+- **版面重寫** `AccessWindow.xaml`（297 個具名控制項全部保留、XAML 無硬編中文）：
+  - 左側導覽：`NavTitleText`／`NavSubtitleText`＋分組標題＋`NavHost`（分組樣式按鈕）。
+  - 頁標題列：`HeadingText`／`PageSubtitleText`（顯示目前分組）＋重新整理／匯出／關閉。
+  - 工具列：`SearchLabel`／`SearchBox`／`FilterCountText`。
+  - `EditorHost`：21 個表單卡片（`Access.FormCard`＋`WrapPanel`，欄位用 `Access.Field`／`Access.FieldLabel`／`Access.Input`／`Access.Combo`／`Access.Check`）。
+  - 內容卡片：卡片式 `PageGrid`（`Access.Grid` 樣式）＋ `EmptyText` 空狀態；底部 `StatusText`。
+- **程式** `AccessWindow.xaml.cs`：
+  - `ApplyGridFilter()`：對目前 DataView 所有欄位做 `CONVERT([col], 'System.String') LIKE '%關鍵字%'` 過濾（例外時回空篩選），`FilterCountText` 顯示「顯示 M ／ 共 N 列」；`OnSearchChanged` 觸發；換頁時清空搜尋。
+  - 空狀態：`EmptyText.Visibility` 依列數切換（含無連線／載入失敗）。
+  - `BuildNav` 改用 `NavGroupTitle`／`NavButton` 樣式。
+  - **補齊 5 頁寫入**：`ReaderEditor`（`AccessReaderParamsRepository.Get` 後 `with` 更新 `OpenSecCode`／`WatchSeconds`；`AccessDoorPinsRepository.Save`／`Clear`）、`SwitchCardEditor`（`AccessSwitchCardRepository.Add/Update/Delete`）、`ModesEditor`（`AccessDeviceModesRepository.Set`，下拉填 `AccessDeviceModesRules.DirectionModes`／`CardModes`／`CompareModes`）、`TimeCalendarEditor`（`AddTimezone`／`DeleteTimezone`／`SetZoneType`）、`CardsPermissionsEditor`（`AccessPermissionRepository.Set/Revoke`）；刪除類皆二次確認。
+  - 選取列帶入：新增 `switchcard`（時間／模式／啟用＋`Get(id)` 補星期遮罩）與 `time-calendar`（名稱／區類型／時間區下拉）。
+- **i18n** `I18n.cs`：三語各補 22 鍵（`Access.NavSubtitle`、`Access.SearchHint`、`Access.EmptyHint`、`Access.FilterCount`、`Access.ReaderSave`、`Access.PinSave`、`Access.PinClear`、`Access.ModesSave`、`Access.SetZoneType`、`Access.PermSet`、`Access.PermRevoke`、`AccessColSwitchTime`、`AccessColCardMode`、`AccessColCompareMode`、`AccessColZone`、`AccessColZoneType`、`AccessColPassword`、`AccessColFloor`、`AccessColAllowed`、`AccessColOpenSec`、`AccessColWatchSeconds`、`AccessColPin`）。
+- **測試**：`AccessWindowContractTests` +1（共 16 條）。
+
+### 378.3 驗證與覆蓋率
+- `dotnet build` App 成功（0 warning／0 error）。
+- 臨時 harness 實測 5 頁寫入路徑：`reader: open=20 watch=30`、`pins: pin1=1234 cleared=True pin1After=`、`switchcard: id=1 time=09:00 mode=card_password rows=1`→刪除後 0 列、`modes: both_in/card_and_password/computer pw=True floor=True`、`timezone: id=1 type set=True type=chime`、`perm: canPass=True`→撤銷後空。（過程中確認 `AccessSwitchCardRules` 的卡模式是 `card_only`／`card_password`／`card_or_pin`／`pin_only`，`AccessTimeZoneTypes` 是 `access`／`auto_switch`／`chime`／`free`。）
+- App **1,359 → 1,360**；.NET 合計 **7,739**（乾淨 clone 7,734）；vitest 102 檔 739（未變）。
+- §378 未重跑 11 專案覆蓋率，沿用 §377：**96.2% 行（64,969/67,553）／87.6% 分支（20,880/23,823）**。
+
+### 378.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessTheme.xaml` 的 `x:Key="Access.Grid"` 改 `AccessTable` → App「門禁視窗重設計有主題搜尋與五個補齊表單」紅。
+2. `AccessWindow.xaml.cs` 的 `view.RowFilter = string.Join(" OR ", clauses);` 改 `string.Empty;` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.SearchHint"] = "Search current table",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 378.5 已知未做（後續節次）
+- 編輯表單仍是「頁面上方的卡片條」而非右側抽屜／對話框；表格沒有雙擊編輯與鍵盤快速鍵。
+- 仍缺的 Web 對齊項目：記錄查詢自訂條件、出勤接收排程與記錄格式、異常偵測排程設定、報表每日日期檔、模擬判定與解碼互動、備份匯入還原、卡片批次匯入／展延、即時監看 WebSocket。
