@@ -12331,3 +12331,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 380.5 已知未做（後續節次）
 - 報表每日日期檔、模擬判定與解碼互動、卡片批次匯入／展延、即時監看 WebSocket 仍未在桌面。
 - 匯入模式的細項（overwrite／append）目前固定用預設 `overwrite`，未在 UI 提供選擇。
+
+## 381. 桌面門禁收尾：卡片展延、報表每日日期檔與覆蓋率重測（schema 維持 v92，2026-12-31）
+
+### 381.1 為什麼要做（為什麼挑這件）
+- §380 之後桌面門禁只剩兩塊 Web 有、桌面沒有的常用功能：**卡片有效期限展延**（Web 的 cards/batch extend）與**報表每日日期檔**（Web 的 `/api/access/report/daily`）；同時 §378–§380 連續三節改動 App／Storage 後需要跑一次 11 專案全量回歸與合併覆蓋率重測校正 §21.1。
+
+### 381.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：`CardEditor` 加 `CardExtendLabel`／`CardExtendBox`（預設 30）／`CardExtendButton`；新增 `ReportsEditor`（`ReportDaysBox` 預設 7＋`ReportExportButton`）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `OnCardExtendClicked`：取選取卡（`AccessCardRepository.Get`），`ValidToUtc` 往後加 N 天（沒有迄日時從今天算），再 `Update`。
+  - `OnReportExportClicked`：`AccessEventInquiryRepository.SearchReport`（近 N 天）→ `AccessDailyReport.Build(rows, AccessReportColumns.All, TimeSpan.Zero)` → `Microsoft.Win32.OpenFolderDialog` 選資料夾 → 逐檔寫入 `access-YYYYMMDD.txt`（UTF-8 BOM）；無資料顯示 `Access.Empty`。
+  - `UpdateEditors`：`reports` 頁顯示 `ReportsEditor`。
+- **i18n** `I18n.cs`：三語各補 4 鍵（`AccessColExtendDays`、`Access.ExtendCard`、`Access.ReportDailyExport`、`Access.ReportExported`）。
+- **測試**：`AccessWindowContractTests` +1（共 19 條；抽屜卡片數 24→25）。
+
+### 381.3 測試與覆蓋率
+- 11 專案全量回歸：Alarms 689、Api 623、App 1,363、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,742**（乾淨 clone 7,737）；vitest **102 檔 739**。
+- **96.2% 行（65,165/67,721）／87.8% 分支（20,906/23,823）**（§377 為 64,969/67,553、20,880/23,823；行數增加來自 I18n 新增字串與測試。Storage 34,798/35,651（97.6%）／7,511/8,648（86.9%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,003/4,294（93.2%）／1,776/1,996（89.0%））。
+
+### 381.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `(card.ValidToUtc ?? DateTime.UtcNow).AddDays(days)` 改 `AddDays(1)` → App「卡片展延與報表每日日期檔齊備」紅。
+2. `AccessDailyReport.Build(result.Rows, AccessReportColumns.All, TimeSpan.Zero)` 改 `TimeSpan.FromHours(8)` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.ReportDailyExport"] = "Export daily files",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 381.5 已知未做（後續節次）
+- 桌面仍無：模擬判定與解碼互動、卡片批次匯入／CSV 匯入、即時監看 WebSocket、報表欄位勾選（固定全部欄位）、匯入模式（overwrite／append）選擇。
