@@ -536,6 +536,51 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 權限群組矩陣與電梯樓層繼電器對應有寫入控制()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"MatrixDoorBox\"",
+                     "x:Name=\"MatrixSlotBox\"",
+                     "x:Name=\"MatrixEnabledBox\"",
+                     "Click=\"OnMatrixSetClicked\"",
+                     "Click=\"OnMatrixRemoveClicked\"",
+                     "x:Name=\"ElevatorRelayNoBox\"",
+                     "x:Name=\"ElevatorRelayIdBox\"",
+                     "Click=\"OnRelayAddClicked\"",
+                     "Click=\"OnRelayDeleteClicked\"",
+                     "Click=\"OnRelayClearClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "new AccessPermissionGroupRepository(_store).SetMatrixCell(",
+                     "MatrixEnabledBox.IsChecked == true);",
+                     "Localizer.T(\"Access.SetMatrix\")",
+                     "Localizer.T(\"Access.RemoveMatrix\")",
+                     "new AccessElevatorRelayRepository(_store).Set(ElevatorRelayNoBox.Text.Trim(), relayId)",
+                     "new AccessElevatorRelayRepository(_store).Delete(ElevatorRelayNoBox.Text.Trim(), relayId)",
+                     "new AccessElevatorRepository(_store).SetRelayName(relayId, null)",
+                     "Localizer.T(\"Access.AddElevatorRelay\")",
+                     "Localizer.T(\"Access.DeleteElevatorRelay\")",
+                     "Localizer.T(\"Access.ClearRelayName\")",
+                     "Localizer.T(\"AccessKindElevatorRelay\")",
+                     "ElevatorRelayNoBox.Text = cells[2]?.ToString() ?? string.Empty;",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        Assert.Contains("new AccessElevatorRelayRepository(store).List()", catalog);
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

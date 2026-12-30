@@ -141,6 +141,16 @@
             <Button x:Name="GroupMemberAddButton" AutomationProperties.AutomationId="GroupMemberAddButton" Click="OnGroupMemberAddClicked"
                     Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
             <Button x:Name="GroupMemberRemoveButton" AutomationProperties.AutomationId="GroupMemberRemoveButton" Click="OnGroupMemberRemoveClicked"
+                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <TextBlock x:Name="MatrixDoorLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="MatrixDoorBox" AutomationProperties.AutomationId="MatrixDoorBox" Width="50" Margin="6,0,10,0"/>
+            <TextBlock x:Name="MatrixSlotLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="MatrixSlotBox" AutomationProperties.AutomationId="MatrixSlotBox" Width="50" Margin="6,0,10,0"/>
+            <CheckBox x:Name="MatrixEnabledBox" AutomationProperties.AutomationId="MatrixEnabledBox"
+                      VerticalAlignment="Center" Foreground="White" Margin="0,0,10,0" IsChecked="True"/>
+            <Button x:Name="MatrixSetButton" AutomationProperties.AutomationId="MatrixSetButton" Click="OnMatrixSetClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="MatrixRemoveButton" AutomationProperties.AutomationId="MatrixRemoveButton" Click="OnMatrixRemoveClicked"
                     Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
         </StackPanel>
 
@@ -188,7 +198,17 @@
             <ComboBox x:Name="DoorElevatorDoorBox" AutomationProperties.AutomationId="DoorElevatorDoorBox" Width="110" Margin="6,0,6,0"/>
             <TextBox x:Name="DoorElevatorNoBox" AutomationProperties.AutomationId="DoorElevatorNoBox" Width="70" Margin="0,0,6,0"/>
             <Button x:Name="DoorElevatorSetButton" AutomationProperties.AutomationId="DoorElevatorSetButton" Click="OnDoorElevatorSetClicked"
-                    Padding="10,4" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <TextBlock x:Name="ElevatorRelayNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ElevatorRelayNoBox" AutomationProperties.AutomationId="ElevatorRelayNoBox" Width="70" Margin="6,0,10,0"/>
+            <TextBlock x:Name="ElevatorRelayIdLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="ElevatorRelayIdBox" AutomationProperties.AutomationId="ElevatorRelayIdBox" Width="50" Margin="6,0,10,0"/>
+            <Button x:Name="RelayAddButton" AutomationProperties.AutomationId="RelayAddButton" Click="OnRelayAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="RelayDeleteButton" AutomationProperties.AutomationId="RelayDeleteButton" Click="OnRelayDeleteClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <Button x:Name="RelayClearButton" AutomationProperties.AutomationId="RelayClearButton" Click="OnRelayClearClicked"
+                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
         </StackPanel>
 
         <StackPanel x:Name="AutoEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">

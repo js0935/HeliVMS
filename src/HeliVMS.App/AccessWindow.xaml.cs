@@ -181,6 +181,18 @@ public partial class AccessWindow : Window
         ResConvertButton.Content = Localizer.T("Access.ConvertReservation");
         ResCancelButton.Content = Localizer.T("Access.CancelReservation");
         ResDeleteButton.Content = Localizer.T("Access.Delete");
+
+        // §369 權限群組矩陣與電梯樓層繼電器對應
+        MatrixDoorLabel.Text = Localizer.T("AccessColDoorNo");
+        MatrixSlotLabel.Text = Localizer.T("AccessColSlot");
+        MatrixEnabledBox.Content = Localizer.T("AccessColEnabled");
+        MatrixSetButton.Content = Localizer.T("Access.SetMatrix");
+        MatrixRemoveButton.Content = Localizer.T("Access.RemoveMatrix");
+        ElevatorRelayNoLabel.Text = Localizer.T("AccessColElevatorNo");
+        ElevatorRelayIdLabel.Text = Localizer.T("AccessColRelayId");
+        RelayAddButton.Content = Localizer.T("Access.AddElevatorRelay");
+        RelayDeleteButton.Content = Localizer.T("Access.DeleteElevatorRelay");
+        RelayClearButton.Content = Localizer.T("Access.ClearRelayName");
     }
 
     private void BuildNav()
@@ -371,6 +383,11 @@ public partial class AccessWindow : Window
                 {
                     DoorElevatorDoorBox.SelectedValue = elevatorId;
                     DoorElevatorNoBox.Text = cells[3]?.ToString() ?? string.Empty;
+                }
+                else if (string.Equals(kind, Localizer.T("AccessKindElevatorRelay"), StringComparison.Ordinal))
+                {
+                    ElevatorRelayIdBox.Text = elevatorId.ToString(CultureInfo.InvariantCulture);
+                    ElevatorRelayNoBox.Text = cells[2]?.ToString() ?? string.Empty;
                 }
             }
         }
@@ -1788,6 +1805,134 @@ public partial class AccessWindow : Window
             new AccessAlarmTimezoneRepository(_store).Delete(id);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnMatrixSetClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } groupId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectGroup");
+            return;
+        }
+        try
+        {
+            new AccessPermissionGroupRepository(_store).SetMatrixCell(
+                groupId,
+                ParseInt(MatrixDoorBox.Text, 0),
+                ParseInt(MatrixSlotBox.Text, 0),
+                MatrixEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), groupId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnMatrixRemoveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } groupId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectGroup");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessPermissionGroupRepository(_store).SetMatrixCell(
+                groupId,
+                ParseInt(MatrixDoorBox.Text, 0),
+                ParseInt(MatrixSlotBox.Text, 0),
+                false);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), groupId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnRelayAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var relayId = ParseInt(ElevatorRelayIdBox.Text, 0);
+            new AccessElevatorRelayRepository(_store).Set(ElevatorRelayNoBox.Text.Trim(), relayId);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), relayId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnRelayDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            var relayId = ParseInt(ElevatorRelayIdBox.Text, 0);
+            new AccessElevatorRelayRepository(_store).Delete(ElevatorRelayNoBox.Text.Trim(), relayId);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), relayId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnRelayClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var relayId = ParseInt(RelayIdBox.Text, -1);
+        if (relayId < 0)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessElevatorRepository(_store).SetRelayName(relayId, null);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), relayId);
         }
         catch (Exception ex)
         {

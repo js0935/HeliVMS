@@ -4377,6 +4377,14 @@ public static class I18n
         ["Access.BadTime"] = "時間格式要 YYYY-MM-DD HH:mm",
         ["Access.ReservationConverted"] = "已轉訪客卡（卡號 {0}）",
         ["Access.ReservationConvertFailed"] = "轉換失敗（預約狀態或卡號不符）",
+        ["AccessColSlot"] = "時段",
+        ["AccessColElevatorNo"] = "電梯樓層群組",
+        ["Access.SetMatrix"] = "設定矩陣格",
+        ["Access.RemoveMatrix"] = "清除矩陣格",
+        ["Access.AddElevatorRelay"] = "新增樓層對應",
+        ["Access.DeleteElevatorRelay"] = "刪除樓層對應",
+        ["Access.ClearRelayName"] = "清除繼電器名稱",
+        ["AccessKindElevatorRelay"] = "樓層對應",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8742,6 +8750,14 @@ public static class I18n
         ["Access.BadTime"] = "时间格式要 YYYY-MM-DD HH:mm",
         ["Access.ReservationConverted"] = "已转访客卡（卡号 {0}）",
         ["Access.ReservationConvertFailed"] = "转换失败（预约状态或卡号不符）",
+        ["AccessColSlot"] = "时段",
+        ["AccessColElevatorNo"] = "电梯楼层群组",
+        ["Access.SetMatrix"] = "设定矩阵格",
+        ["Access.RemoveMatrix"] = "清除矩阵格",
+        ["Access.AddElevatorRelay"] = "新增楼层对应",
+        ["Access.DeleteElevatorRelay"] = "删除楼层对应",
+        ["Access.ClearRelayName"] = "清除继电器名称",
+        ["AccessKindElevatorRelay"] = "楼层对应",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13103,6 +13119,14 @@ public static class I18n
         ["Access.BadTime"] = "Time must be YYYY-MM-DD HH:mm",
         ["Access.ReservationConverted"] = "Converted to visitor card ({0})",
         ["Access.ReservationConvertFailed"] = "Conversion failed (reservation state or card number)",
+        ["AccessColSlot"] = "Slot",
+        ["AccessColElevatorNo"] = "Elevator group no",
+        ["Access.SetMatrix"] = "Set matrix cell",
+        ["Access.RemoveMatrix"] = "Clear matrix cell",
+        ["Access.AddElevatorRelay"] = "Add floor mapping",
+        ["Access.DeleteElevatorRelay"] = "Delete floor mapping",
+        ["Access.ClearRelayName"] = "Clear relay name",
+        ["AccessKindElevatorRelay"] = "Floor mapping",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

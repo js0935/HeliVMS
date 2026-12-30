@@ -356,6 +356,10 @@ public static class AccessPageCatalog
         {
             Row(table, Localizer.T("AccessKindDoorElevator"), door.DoorId, door.DoorName, door.ElevatorNo, null);
         }
+        foreach (var mapping in new AccessElevatorRelayRepository(store).List())
+        {
+            Row(table, Localizer.T("AccessKindElevatorRelay"), mapping.RelayId, mapping.ElevatorNo, string.Empty, mapping.UpdatedAtUtc);
+        }
         return table;
     }
 
