@@ -81,6 +81,28 @@ public partial class AccessWindow : Window
         TimeDeleteTimezoneButton.Content = Localizer.T("Access.DeleteTimezone");
         TimeAddHolidayButton.Content = Localizer.T("Access.AddHoliday");
         TimeDeleteHolidayButton.Content = Localizer.T("Access.DeleteHoliday");
+
+        // §365 權限群組／互鎖與門連動表單
+        GroupCodeLabel.Text = Localizer.T("AccessColCode");
+        GroupNameLabel.Text = Localizer.T("AccessColName");
+        GroupFloorLabel.Text = Localizer.T("AccessColFloorGroup");
+        GroupMultiDoorBox.Content = Localizer.T("Access.MultiDoorOneOut");
+        GroupLegalBox.Content = Localizer.T("Access.Legal");
+        GroupAllTimeBox.Content = Localizer.T("Access.AllTime");
+        GroupAddButton.Content = Localizer.T("Access.AddGroup");
+        GroupUpdateButton.Content = Localizer.T("Access.UpdateGroup");
+        GroupDeleteButton.Content = Localizer.T("Access.DeleteGroup");
+        GroupMemberLabel.Text = Localizer.T("AccessColCardNo");
+        GroupMemberAddButton.Content = Localizer.T("Access.AddMember");
+        GroupMemberRemoveButton.Content = Localizer.T("Access.RemoveMember");
+        InterlockNameLabel.Text = Localizer.T("AccessColName");
+        InterlockAddButton.Content = Localizer.T("Access.AddInterlock");
+        InterlockDeleteButton.Content = Localizer.T("Access.DeleteInterlock");
+        LinkSourceLabel.Text = Localizer.T("Access.SourceDoor");
+        LinkTargetLabel.Text = Localizer.T("Access.TargetDoor");
+        LinkModeLabel.Text = Localizer.T("Access.Mode");
+        LinkAddButton.Content = Localizer.T("Access.AddLink");
+        LinkDeleteButton.Content = Localizer.T("Access.DeleteLink");
     }
 
     private void BuildNav()
@@ -176,6 +198,18 @@ public partial class AccessWindow : Window
         DeviceEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
         DoorEditor.Visibility = id == "doors" ? Visibility.Visible : Visibility.Collapsed;
         TimeEditor.Visibility = id == "time" ? Visibility.Visible : Visibility.Collapsed;
+        PermissionGroupEditor.Visibility = id == "permission-groups" ? Visibility.Visible : Visibility.Collapsed;
+        RulesEditor.Visibility = id == "rules" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "rules" && _store is not null)
+        {
+            var doors = new AccessDoorRepository(_store).List();
+            LinkSourceBox.ItemsSource = doors;
+            LinkSourceBox.DisplayMemberPath = "Name";
+            LinkSourceBox.SelectedValuePath = "Id";
+            LinkTargetBox.ItemsSource = doors;
+            LinkTargetBox.DisplayMemberPath = "Name";
+            LinkTargetBox.SelectedValuePath = "Id";
+        }
         if (id == "doors" && _store is not null)
         {
             DoorDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
@@ -223,6 +257,11 @@ public partial class AccessWindow : Window
             DeviceHostBox.Text = cells[3]?.ToString() ?? string.Empty;
             DevicePortBox.Text = cells[4]?.ToString() ?? string.Empty;
             DeviceEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+        }
+        else if (_currentPage == "permission-groups" && cells.Length >= 3)
+        {
+            GroupNameBox.Text = cells[1]?.ToString() ?? string.Empty;
+            GroupCodeBox.Text = cells[2]?.ToString() ?? string.Empty;
         }
         else if (_currentPage == "doors" && cells.Length >= 6)
         {
@@ -727,6 +766,221 @@ public partial class AccessWindow : Window
         try
         {
             new AccessTimeRepository(_store).DeleteHoliday(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnGroupAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessPermissionGroupRepository(_store).AddGroup(
+                GroupCodeBox.Text,
+                GroupNameBox.Text,
+                NullIfEmpty(GroupFloorBox.Text),
+                GroupMultiDoorBox.IsChecked == true,
+                GroupLegalBox.IsChecked == true,
+                GroupAllTimeBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnGroupUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            new AccessPermissionGroupRepository(_store).UpdateGroup(
+                id,
+                GroupCodeBox.Text,
+                GroupNameBox.Text,
+                NullIfEmpty(GroupFloorBox.Text),
+                GroupMultiDoorBox.IsChecked == true,
+                GroupLegalBox.IsChecked == true,
+                GroupAllTimeBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnGroupDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessPermissionGroupRepository(_store).DeleteGroup(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnGroupMemberAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } groupId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectGroup");
+            return;
+        }
+        try
+        {
+            new AccessPermissionGroupRepository(_store).UpsertMember(groupId, GroupMemberCardBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), groupId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnGroupMemberRemoveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } groupId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectGroup");
+            return;
+        }
+        try
+        {
+            new AccessPermissionGroupRepository(_store).RemoveMember(groupId, GroupMemberCardBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), groupId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnInterlockAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessInterlockRepository(_store).AddGroup(InterlockNameBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnInterlockDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || SelectedTimeRow(Localizer.T("AccessKindInterlockGroup")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessInterlockRepository(_store).DeleteGroup(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnLinkAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            if (LinkSourceBox.SelectedValue is not long source || LinkTargetBox.SelectedValue is not long target)
+            {
+                StatusText.Text = Localizer.T("Access.SelectDoor");
+                return;
+            }
+            var mode = string.IsNullOrWhiteSpace(LinkModeBox.Text) ? "unlock" : LinkModeBox.Text.Trim();
+            var id = new AccessDoorLinkRepository(_store).Add(source, target, mode);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnLinkDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || SelectedTimeRow(Localizer.T("AccessKindDoorLink")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessDoorLinkRepository(_store).Delete(id);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
         }

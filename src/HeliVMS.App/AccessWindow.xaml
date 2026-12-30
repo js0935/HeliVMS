@@ -117,6 +117,52 @@
                     Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
         </StackPanel>
 
+        <StackPanel x:Name="PermissionGroupEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="GroupCodeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="GroupCodeBox" AutomationProperties.AutomationId="GroupCodeBox" Width="80" Margin="6,0,10,0"/>
+            <TextBlock x:Name="GroupNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="GroupNameBox" AutomationProperties.AutomationId="GroupNameBox" Width="120" Margin="6,0,10,0"/>
+            <TextBlock x:Name="GroupFloorLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="GroupFloorBox" AutomationProperties.AutomationId="GroupFloorBox" Width="70" Margin="6,0,10,0"/>
+            <CheckBox x:Name="GroupMultiDoorBox" AutomationProperties.AutomationId="GroupMultiDoorBox"
+                      VerticalAlignment="Center" Foreground="White" Margin="0,0,8,0"/>
+            <CheckBox x:Name="GroupLegalBox" AutomationProperties.AutomationId="GroupLegalBox"
+                      VerticalAlignment="Center" Foreground="White" Margin="0,0,8,0" IsChecked="True"/>
+            <CheckBox x:Name="GroupAllTimeBox" AutomationProperties.AutomationId="GroupAllTimeBox"
+                      VerticalAlignment="Center" Foreground="White" Margin="0,0,10,0"/>
+            <Button x:Name="GroupAddButton" AutomationProperties.AutomationId="GroupAddButton" Click="OnGroupAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="GroupUpdateButton" AutomationProperties.AutomationId="GroupUpdateButton" Click="OnGroupUpdateClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <Button x:Name="GroupDeleteButton" AutomationProperties.AutomationId="GroupDeleteButton" Click="OnGroupDeleteClicked"
+                    Padding="10,4" Margin="0,0,10,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <TextBlock x:Name="GroupMemberLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="GroupMemberCardBox" AutomationProperties.AutomationId="GroupMemberCardBox" Width="110" Margin="6,0,6,0"/>
+            <Button x:Name="GroupMemberAddButton" AutomationProperties.AutomationId="GroupMemberAddButton" Click="OnGroupMemberAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="GroupMemberRemoveButton" AutomationProperties.AutomationId="GroupMemberRemoveButton" Click="OnGroupMemberRemoveClicked"
+                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+        </StackPanel>
+
+        <StackPanel x:Name="RulesEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="InterlockNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="InterlockNameBox" AutomationProperties.AutomationId="InterlockNameBox" Width="120" Margin="6,0,10,0"/>
+            <Button x:Name="InterlockAddButton" AutomationProperties.AutomationId="InterlockAddButton" Click="OnInterlockAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="InterlockDeleteButton" AutomationProperties.AutomationId="InterlockDeleteButton" Click="OnInterlockDeleteClicked"
+                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <TextBlock x:Name="LinkSourceLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <ComboBox x:Name="LinkSourceBox" AutomationProperties.AutomationId="LinkSourceBox" Width="120" Margin="6,0,10,0"/>
+            <TextBlock x:Name="LinkTargetLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <ComboBox x:Name="LinkTargetBox" AutomationProperties.AutomationId="LinkTargetBox" Width="120" Margin="6,0,10,0"/>
+            <TextBlock x:Name="LinkModeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="LinkModeBox" AutomationProperties.AutomationId="LinkModeBox" Width="80" Margin="6,0,10,0" Text="unlock"/>
+            <Button x:Name="LinkAddButton" AutomationProperties.AutomationId="LinkAddButton" Click="OnLinkAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="LinkDeleteButton" AutomationProperties.AutomationId="LinkDeleteButton" Click="OnLinkDeleteClicked"
+                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+        </StackPanel>
+
         <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="AccessStatusText"
                    DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#9FB8D8" FontSize="12" Text=""/>
 

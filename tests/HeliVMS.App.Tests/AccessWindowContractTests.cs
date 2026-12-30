@@ -253,6 +253,69 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 權限群組與互鎖門連動頁有寫入表單()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"PermissionGroupEditor\"",
+                     "x:Name=\"GroupCodeBox\"",
+                     "x:Name=\"GroupNameBox\"",
+                     "x:Name=\"GroupFloorBox\"",
+                     "x:Name=\"GroupMultiDoorBox\"",
+                     "x:Name=\"GroupLegalBox\"",
+                     "x:Name=\"GroupAllTimeBox\"",
+                     "Click=\"OnGroupAddClicked\"",
+                     "Click=\"OnGroupUpdateClicked\"",
+                     "Click=\"OnGroupDeleteClicked\"",
+                     "x:Name=\"GroupMemberCardBox\"",
+                     "Click=\"OnGroupMemberAddClicked\"",
+                     "Click=\"OnGroupMemberRemoveClicked\"",
+                     "x:Name=\"RulesEditor\"",
+                     "x:Name=\"InterlockNameBox\"",
+                     "Click=\"OnInterlockAddClicked\"",
+                     "Click=\"OnInterlockDeleteClicked\"",
+                     "x:Name=\"LinkSourceBox\"",
+                     "x:Name=\"LinkTargetBox\"",
+                     "x:Name=\"LinkModeBox\"",
+                     "Click=\"OnLinkAddClicked\"",
+                     "Click=\"OnLinkDeleteClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "PermissionGroupEditor.Visibility = id == \"permission-groups\" ? Visibility.Visible : Visibility.Collapsed",
+                     "RulesEditor.Visibility = id == \"rules\" ? Visibility.Visible : Visibility.Collapsed",
+                     "new AccessPermissionGroupRepository(_store).AddGroup(",
+                     "new AccessPermissionGroupRepository(_store).UpdateGroup(",
+                     "new AccessPermissionGroupRepository(_store).DeleteGroup(id)",
+                     "new AccessPermissionGroupRepository(_store).UpsertMember(groupId, GroupMemberCardBox.Text.Trim())",
+                     "new AccessPermissionGroupRepository(_store).RemoveMember(groupId, GroupMemberCardBox.Text.Trim())",
+                     "new AccessInterlockRepository(_store).AddGroup(",
+                     "new AccessInterlockRepository(_store).DeleteGroup(id)",
+                     "new AccessDoorLinkRepository(_store).Add(source, target, mode)",
+                     "new AccessDoorLinkRepository(_store).Delete(id)",
+                     "SelectedTimeRow(Localizer.T(\"AccessKindInterlockGroup\"))",
+                     "SelectedTimeRow(Localizer.T(\"AccessKindDoorLink\"))",
+                     "LinkSourceBox.DisplayMemberPath = \"Name\"",
+                     "Localizer.T(\"Access.SelectGroup\")",
+                     "Localizer.T(\"Access.SelectDoor\")",
+                     "Localizer.T(\"Access.UpdateGroup\")",
+                     "Localizer.T(\"Access.AddMember\")",
+                     "Localizer.T(\"Access.RemoveMember\")",
+                     "Localizer.T(\"Access.AddLink\")",
+                     "Localizer.T(\"Access.DeleteLink\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
