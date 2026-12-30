@@ -12043,3 +12043,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 指令：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -SkipBenchmarks`。
 - 結果：9 個專案全綠；`HeliVMS.Api.Tests` 622/623（已知偶發 `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數`，單獨重跑會過）、`HeliVMS.Storage.Tests` 2,059/2,060（已知偶發 `NtpClientTests.QueryAsync_NoReply_TimesOutReturnsNull`）；`src\HeliVMS.Web` 的 `npm test -- --run` 100 檔 733 全過；腳本最後輸出「已指定 -SkipBenchmarks：略過效能基準與門檻比較」與「驗證失敗：HeliVMS.Api.Tests, HeliVMS.Storage.Tests」，結束碼 **1**（符合設計：失敗清單與結束碼正確）。
 - 重跑驗證：單獨重跑 `HeliVMS.Api.Tests` 仍停在 622/623（同一條已知偶發），非本次改動造成。
+
+## 371. 效能門檻校正：`--quick` 重測與基線更新（schema 維持 v92，2026-12-30）
+
+### 371.1 為什麼要做
+- §350–§351 的基準數字已隔多節（其間新增 I18n 字串、App 專案長大），且新環境沒有基線檔（`benchmarks/results/` 在 `.gitignore`）；重跑一次 `--quick` 重建基線、校正 `docs/PERFORMANCE-BASELINE.md` 的基線與門檻表，並確認比較腳本正常。
+
+### 371.2 變更
+- **Schema**：維持 v92；**程式**：無變更（只更新文件與契約測試）。
+- **量測**：`dotnet run -c Release --project benchmarks\HeliVMS.Benchmarks -- --quick`（in-process 短 job；6 類別 10 條基準、20 個 job、約 6 分 21 秒；Windows 11 10.0.26300.10253／.NET SDK 10.0.201／.NET 10.0.5 X64 RyuJIT AVX-512）。
+- **基線與比較**：
+  - `scripts\bench-compare.ps1 -UpdateBaseline` → 「已更新基線（6 個 CSV）：benchmarks\results\baseline」，exit 0。
+  - `scripts\bench-compare.ps1` → **OK 10／WARN 0／REGRESSION 0**，exit 0。
+- **文件** `docs/PERFORMANCE-BASELINE.md`：
+  - 新增「§371 效能門檻校正（2026-12-30，`--quick` 重測）」節：環境、指令、基線更新與比較結果、10 列重測基線表（含與 §350 差異）。
+  - 回歸門檻表改以 §371 為參考基線（門檻值不變：6 項 25%、Media／WebApi 4 項 50%）。
+- **測試** `tests/HeliVMS.App.Tests/PerformanceBenchmarkContractTests.cs`：新增「效能基準文件記錄371重測基線與門檻校正」（+1，共 7 條），釘住 §371 節、比較結果字串、10 條重測數字與 6 個 25%／4 個 50% 門檻列。
+
+### 371.3 重測結果（ShortRun job Mean）
+- `StorageQueryBenchmarks.ListLoginRecords_2000Rows` 4.56 ms（§350 4.57）
+- `RecordingSegmentWriteBenchmarks.BeginAndCompleteSegment` 411.1 µs（§350 473.6）
+- `MediaProbeBenchmarks.ParseDuration` 173.0 ns（§350 139.6）
+- `MediaProbeBenchmarks.ParseFrameTimestamps` 1.34 µs（§350 1.55）
+- `WebApiEndpointBenchmarks.GetAccessModels` 2.22 ms（§350 3.47）
+- `WebApiEndpointBenchmarks.GetHealth` 9.63 ms（§350 9.05）
+- `HealthDiagnosticsBenchmarks.GetReport` 1.79 ms（§350 1.65）
+- `AccessEventStreamBenchmarks.MaxId` 21.77 µs（§350 36.8）
+- `AccessEventStreamBenchmarks.ListAfterId_Idle` 72.93 µs（§350 82.6）
+- `AccessEventStreamBenchmarks.ListAfterId_Backlog100` 560.0 µs（§350 498.0，+12.4%，仍在 25% 門檻內）
+
+### 371.4 測試與覆蓋率
+- App **1,353 → 1,354**；.NET 合計 **7,733**（乾淨 clone 7,728）；vitest 100 檔 733（未變）。
+- §371 無 .NET src 變更，合併覆蓋率沿用 §370：**96.2% 行（64,968/67,526）／87.7% 分支（20,904/23,823）**。
+
+### 371.5 突變驗證（3 處，皆紅→還原→綠）
+1. `docs/PERFORMANCE-BASELINE.md` 的 `OK 10／WARN 0／REGRESSION 0` 改 `OK 9／WARN 1／REGRESSION 0` → App「效能基準文件記錄371重測基線與門檻校正」紅。
+2. 門檻表一列 `| 25% |` 改 `| 30% |` → 同上測試紅（25% 列數 6 → 5）。
+3. 門檻表表頭 `§371 參考基線` 改 `§350 參考基線` → 同上測試紅。

@@ -64,21 +64,53 @@ powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1
 
 門檻為「目前 Mean 相對基線 Mean 的允許增幅」；`scripts/bench-compare.ps1` 預設 25%，下列四項機器雜訊較大放寬為 50%（腳本內 `$overrides`）。
 
-| 基準 | 門檻 | §350 參考基線 | 備註 |
+| 基準 | 門檻 | §371 參考基線 | 備註 |
 |---|---:|---:|---|
-| `StorageQueryBenchmarks.ListLoginRecords_2000Rows` | 25% | 4.57 ms | 2000 筆查詢前 100 筆 |
-| `RecordingSegmentWriteBenchmarks.BeginAndCompleteSegment` | 25% | 473.6 µs | Begin＋Complete 各一次 |
-| `MediaProbeBenchmarks.ParseDuration` | 50% | 139.6 ns | 奈秒級解析，雜訊大 |
-| `MediaProbeBenchmarks.ParseFrameTimestamps` | 50% | 1.55 µs | 同上 |
-| `WebApiEndpointBenchmarks.GetAccessModels` | 50% | 3.47 ms（§342 7.22 ms） | HTTP／測試主機負載影響大 |
-| `WebApiEndpointBenchmarks.GetHealth` | 50% | 9.05 ms | 完整健康診斷 |
-| `HealthDiagnosticsBenchmarks.GetReport` | 25% | 1.65 ms | DB／磁碟／錄影／錯誤事件彙整 |
-| `AccessEventStreamBenchmarks.MaxId` | 25% | 36.8 µs | 串流每輪詢週期 |
-| `AccessEventStreamBenchmarks.ListAfterId_Idle` | 25% | 82.6 µs | 無新事件 |
-| `AccessEventStreamBenchmarks.ListAfterId_Backlog100` | 25% | 498.0 µs | 積壓 100 筆 |
+| `StorageQueryBenchmarks.ListLoginRecords_2000Rows` | 25% | 4.56 ms（§350 4.57 ms） | 2000 筆查詢前 100 筆 |
+| `RecordingSegmentWriteBenchmarks.BeginAndCompleteSegment` | 25% | 411.1 µs（§350 473.6 µs） | Begin＋Complete 各一次 |
+| `MediaProbeBenchmarks.ParseDuration` | 50% | 173.0 ns（§350 139.6 ns） | 奈秒級解析，雜訊大 |
+| `MediaProbeBenchmarks.ParseFrameTimestamps` | 50% | 1.34 µs（§350 1.55 µs） | 同上 |
+| `WebApiEndpointBenchmarks.GetAccessModels` | 50% | 2.22 ms（§350 3.47 ms、§342 7.22 ms） | HTTP／測試主機負載影響大 |
+| `WebApiEndpointBenchmarks.GetHealth` | 50% | 9.63 ms（§350 9.05 ms） | 完整健康診斷 |
+| `HealthDiagnosticsBenchmarks.GetReport` | 25% | 1.79 ms（§350 1.65 ms） | DB／磁碟／錄影／錯誤事件彙整 |
+| `AccessEventStreamBenchmarks.MaxId` | 25% | 21.77 µs（§350 36.8 µs） | 串流每輪詢週期 |
+| `AccessEventStreamBenchmarks.ListAfterId_Idle` | 25% | 72.93 µs（§350 82.6 µs） | 無新事件 |
+| `AccessEventStreamBenchmarks.ListAfterId_Backlog100` | 25% | 560.0 µs（§350 498.0 µs） | 積壓 100 筆 |
 
 - 註：`--inProcess` 會額外產生一個 `InProcessEmitToolchain` job（數字偏高，例如 WebApi 約 29.8 ms、Storage 約 4.92 ms），表中採用 `ShortRun` job 的數字；正式比較請固定同一 job 與機器。
 - WebApi 基準以 `WebApplicationFactory<Program>` 啟動測試主機，內容根目錄自動定位到 `src/HeliVMS.WebApi`，使用暫存 DB 與測試金鑰授權，結束即刪檔。
+
+## §371 效能門檻校正（2026-12-30，`--quick` 重測）
+
+- 指令：`dotnet run -c Release --project benchmarks\HeliVMS.Benchmarks -- --quick`（等價 `--inProcess --warmupCount 1 --iterationCount 3 --launchCount 1`，未給 `--filter` 時跑全部 6 個類別、10 條基準；實測 20 個 job 約 6 分 21 秒）。
+- 環境：Windows 11（10.0.26300.10253），.NET SDK 10.0.201，.NET 10.0.5 X64 RyuJIT AVX-512；BenchmarkDotNet 0.14.0；`ShortRun` job 的 Mean（單次執行，僅供趨勢比較）。
+- 基線更新與比較：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1 -UpdateBaseline
+powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1
+```
+
+  - `-UpdateBaseline`：已更新基線（6 個 CSV）到 `benchmarks/results/baseline`（該目錄在 `.gitignore`，各環境自行建立）。
+  - 比較結果：**OK 10／WARN 0／REGRESSION 0**，結束碼 0（十項 Delta 皆 0.0%，因基線即本次結果）。
+
+### §371 重測基線（`--quick`、ShortRunJob）
+
+| 類別 | 基準 | Mean | Allocated | 與 §350 差異 |
+|---|---|---:|---:|---|
+| Storage 查詢 | `StorageQueryBenchmarks.ListLoginRecords_2000Rows` | 4.56 ms | 36.7 KB | 持平（4.57 → 4.56 ms） |
+| 錄影段寫入 | `RecordingSegmentWriteBenchmarks.BeginAndCompleteSegment` | 411.1 µs | 3.98 KB | 較快（473.6 → 411.1 µs） |
+| Media 探測 | `MediaProbeBenchmarks.ParseDuration` | 173.0 ns | 48 B | 較慢（139.6 → 173.0 ns，奈秒級雜訊） |
+| Media 探測 | `MediaProbeBenchmarks.ParseFrameTimestamps` | 1.34 µs | 928 B | 較快（1.55 → 1.34 µs） |
+| WebApi 端點 | `WebApiEndpointBenchmarks.GetAccessModels` | 2.22 ms | 2.42 MB | 較快（3.47 → 2.22 ms） |
+| WebApi 端點 | `WebApiEndpointBenchmarks.GetHealth` | 9.63 ms | 2.44 MB | 略慢（9.05 → 9.63 ms） |
+| 健康診斷 | `HealthDiagnosticsBenchmarks.GetReport` | 1.79 ms | 8.01 KB | 略慢（1.65 → 1.79 ms） |
+| 事件串流 | `AccessEventStreamBenchmarks.MaxId` | 21.77 µs | 712 B | 較快（36.8 → 21.77 µs） |
+| 事件串流 | `AccessEventStreamBenchmarks.ListAfterId_Idle` | 72.93 µs | 1.36 KB | 較快（82.6 → 72.93 µs） |
+| 事件串流 | `AccessEventStreamBenchmarks.ListAfterId_Backlog100` | 560.0 µs | 28.3 KB | 略慢（498.0 → 560.0 µs，+12.4%，仍在 25% 門檻內） |
+
+- 全部十項都在門檻內（最大變動是 `ListAfterId_Backlog100` 的 +12.4%，未達 25%）；門檻值與放寬項目（Media／WebApi 50%）未調整。
+- 注意：`--quick` 的 `InProcessEmitToolchain` job 數字與 `ShortRun` 差異大（例如 GetHealth 3.33 ms vs 9.63 ms、GetAccessModels 2.22 ms vs 2.22 ms），比較時務必固定同一 job（`bench-compare.ps1` 只取 `ShortRun`）。
 
 ## 已知限制
 
