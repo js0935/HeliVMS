@@ -1388,6 +1388,39 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 門禁Web與桌面操作對等表齊備()
+    {
+        var doc = Read("docs", "ACCESS-REDESIGN.md");
+        foreach (var needle in new[]
+                 {
+                     "### 12.2 Web 與桌面操作對等表（§393）",
+                     "| 導覽上下鍵 | roving tabindex＋ArrowUp／ArrowDown／Home／End 環狀移動 |",
+                     "| 導覽跨組 | ArrowLeft／ArrowRight 在 3 組間切換 |",
+                     "| 群組摺疊 | 標題 `role=\"button\"`＋`aria-expanded`",
+                     "| 切頁焦點 | 切頁後聚焦該頁第一個標題（`tabindex=\"-1\"`） |",
+                     "| Esc | 收合深連結面板並把焦點還給匯出鈕 |",
+                     "| Enter | 表單原生送出 |",
+                     "| aria／提示 | `aria-pressed`、`aria-current=\"page\"`、`aria-expanded`、`aria-keyshortcuts`、`aria-label` |",
+                     "| CSV 匯出 | 每頁匯出鈕＋Ctrl+Shift+E 快速鍵（`data-csv-export`） |",
+                     "| 深連結 | `#access/<page>`",
+                     "| i18n | 三語 `i18n.js`，門禁鍵 0 缺 |",
+                 })
+        {
+            Assert.Contains(needle, doc);
+        }
+
+        var web = Read("src", "HeliVMS.Web", "app.js");
+        var html = Read("src", "HeliVMS.Web", "index.html");
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        Assert.Contains("function onAccessNavKeyDown(event)", web);
+        Assert.Contains("aria-keyshortcuts=\"Control+Shift+E\"", html);
+        Assert.Contains("data-csv-export", html);
+        Assert.Contains("function accessHashState()", web);
+        Assert.Contains("private bool InvokePrimaryAction()", code);
+        Assert.Contains("private bool FocusFirstInput()", code);
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
