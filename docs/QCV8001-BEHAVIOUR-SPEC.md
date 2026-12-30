@@ -11506,3 +11506,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `index.html` 的 `id="access-monitor-live"` 改為 `id="access-monitor-live-x"` → Web「adds the live status span to the monitor page and wires it to the socket status」紅。
 2. `app.js` 的 `applyLiveAccessEvent(msg);` 改為 `applyLiveAccessEventX(msg);` → Web「applies incoming access events to the monitor table and detail without polling」紅。
 3. `i18n.js` 刪除英文 `'access.monitorLiveNew': 'Live new events: {count}',` → Web「ships zh-TW and en keys for the live sync labels」紅。
+
+## 350. 全量回歸、合併覆蓋率重測與效能基準擴充（schema 維持 v92，2026-12-30）
+
+### 350.1 為什麼要做
+- §347–§349 有 .NET 與 Web 變更（健康檢查擴充、桌面健康視窗、Web 即時串流）；本階段跑 11 專案全量回歸＋合併覆蓋率重測，並把 `/api/health`（健康診斷查詢）與 `/api/access/events/ws`（事件串流每輪詢週期 DB 工作）加入效能基準，更新 `docs/PERFORMANCE-BASELINE.md`。
+
+### 350.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **src**：無變更（僅基準專案與契約測試）。
+- **基準** `benchmarks/HeliVMS.Benchmarks`：
+  - 新增 `HealthDiagnosticsBenchmarks.GetReport`：200 筆 alarm_events＋1 錄影檔＋暫存 DB，量 `SystemHealthDiagnosticsService.GetReport()`（ShortRun 1.65 ms、8.01 KB）。
+  - 新增 `AccessEventStreamBenchmarks`：1000 筆 door_events 下 `DoorEventRepository.MaxId`（36.8 µs）、`ListAfterId_Idle`（82.6 µs）、`ListAfterId_Backlog100`（498.0 µs、28.3 KB）；量測 `/api/access/events/ws` 每輪詢週期的 DB 工作，不含 WebSocket I/O。
+  - `WebApiEndpointBenchmarks` 新增 `GetHealth`：測試主機 GET `/api/health`（9.05 ms、2.41 MB）；`GetAccessModels` 本次 3.47 ms（§342 為 7.22 ms，機器負載影響大）。
+  - `docs/PERFORMANCE-BASELINE.md` 更新基準清單、新數字與限制（事件串流不含 WS 握手／幀傳輸）。
+- 測試：`tests/HeliVMS.App.Tests/PerformanceBenchmarkContractTests.cs` 新增 1 條（`效能基準涵蓋健康診斷與事件串流`），共 4 條。
+
+### 350.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 623、App 1,333、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,712**（乾淨 clone 7,707）；vitest **93 檔 714**。
+- **96.2% 行（64,372/66,929）／87.8% 分支（20,907/23,823）**（§348 為 96.2%／87.8%，64,387/66,944、20,906/23,823；Storage 34,006/34,859（97.6%）／7,511/8,648（86.9%）、WebApi 8,651/8,944（96.7%）／2,101/2,440（86.1%）、Recording 4,003/4,294（93.2%）／1,776/1,996（89.0%））。
+
+### 350.4 突變驗證（3 處，皆紅→還原→綠）
+1. `HealthDiagnosticsBenchmarks.cs` 的 `GetReport()` 改名為 `GetReportX()` → App「效能基準涵蓋健康診斷與事件串流」紅。
+2. `AccessEventStreamBenchmarks.cs` 的 `DoorEventRepository` 改為 `DoorEventStore` → 同上測試紅。
+3. `WebApiEndpointBenchmarks.cs` 的 `GetHealth()` 改名為 `FetchHealth()` → 同上測試紅。
