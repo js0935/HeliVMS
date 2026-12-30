@@ -249,7 +249,7 @@
 | 深連結 | `#access/<page>`（含查詢參數、`pushState`／`popstate`／`hashchange`） | 無深連結，直接開窗停在 `_currentPage`（記在 §12.1） | §305／§362 |
 | i18n | 三語 `i18n.js`，門禁鍵 0 缺 | 三語 `I18n.cs`，門禁鍵三語齊備（契約測試守門） | §386／§388 |
 | 視覺主題 | `#panel-access` 深色色票（底 `#0B1B2E`／面板 `#12233C`／主色 `#2660AA`）＋卡片、表格 hover、焦點框 | `AccessTheme.xaml` 深色色票與 `NavGroupTitle`／`NavButton` 樣式 | §378／§396 |
-| 頁面結構 | 共用頁首工具列（`access-page-header`：群組名＋頁碼 `N / 26`）＋卡片網格（`access-page-grid`，`auto-fit minmax(420px, 1fr)`），區塊 `h2` 為區段標題、`.row-form` 為工具列 | 右側抽屜分區卡片（`Access.Drawer`／`Access.DrawerCard`） | §378／§397 |
+| 頁面結構 | 共用頁首工具列（`access-page-header`：群組名走 `t()`、頁碼 `N / 26`）＋卡片網格（`access-page-grid`，`auto-fit minmax(420px, 1fr)`；單一可見區塊加 `is-single` 跨整列），區塊 `h2` 為區段標題、`.row-form` 為工具列 | 右側抽屜分區卡片（`Access.Drawer`／`Access.DrawerCard`） | §378／§397／§398 |
 
 ### 12.3 建置輸出驗證（§395）
 

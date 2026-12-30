@@ -1439,7 +1439,7 @@ public sealed class AccessWindowContractTests
             Assert.Contains("106 檔 752", doc);
         }
         Assert.Contains("96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）", architecture);
-        Assert.Contains("**.NET 測試方法 7,755 ＋ vitest 760 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,755 ＋ vitest 764 條**", architecture);
     }
 
     [Fact]

@@ -12784,3 +12784,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 397.5 已知未做（後續節次）
 - 語言切換後頁首標題不會立即重譯（要等下一次切頁才更新），因為標題由 JS 從左側欄文字複製。
 - 65 個 `.access-block` 的 DOM 內容沒有重排（只是被網格包住），部分頁面只有單一區塊時右側會留白。
+
+## 398. Web 門禁頁首 i18n 收尾與單一區塊跨整列（schema 維持 v92，2026-12-31）
+
+### 398.1 為什麼要做（為什麼挑這件）
+- §397 的頁首群組名是「複製左側欄標題的 textContent」，語言切換後不會跟著換；而且 `.access-page-grid` 是兩欄以上網格，只有一個區塊的頁面（例如 `cards-permissions`）右邊會空一格。本節收掉這兩點。
+
+### 398.2 變更
+- **`src/HeliVMS.Web/app.js`**：
+  - `syncAccessPageHeader(pageId)`：改取 `.access-nav-title` 的 `dataset.i18n` 群組鍵，用 `t(groupKey)` 取目前語系文字（無鍵時退回 `textContent`）；同時算該頁可見區塊數並 `grid.classList.toggle('is-single', visible.length === 1)`。
+  - `applyLocale()`：在 `applyDom(document)` 之後加 `syncAccessPageHeader(currentAccessPageId)`，語言切換即重繪頁首。
+- **`src/HeliVMS.Web/styles.css`**：新增 `#panel-access .access-page-grid.is-single > .access-block:not([hidden]) { grid-column: 1 / -1; }`。
+- **測試**：新增 `src/HeliVMS.Web/app.accessheader.test.js`（+4）：群組名走 `t()`、`applyLocale` 會重繪頁首、`is-single` 判定條件、CSS 規則（整段規則字串比對，避免被 `.panel.wide { grid-column: 1 / -1; }` 誤判）。
+
+### 398.3 測試與覆蓋率
+- vitest **108 檔 760 → 109 檔 764**（全過）；.NET 7,755（App 1,376；乾淨 clone 7,750）不變。
+- §398 只改 Web 檔，未重測 .NET 覆蓋率，沿用 §394：**96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）**。
+
+### 398.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `heading.textContent = groupKey ? t(groupKey) : (groupTitle?.textContent ?? '');` 改 `heading.textContent = groupTitle?.textContent ?? '';` → Web「resolves the group title through t() using the nav group i18n key」紅。
+2. `app.js` 的 `grid.classList.toggle('is-single', visible.length === 1);` 改 `visible.length === 2` → Web「marks the grid as single when only one block is visible for the page」紅。
+3. `styles.css` 的 `is-single` 規則內 `grid-column: 1 / -1;` 改 `auto;` → Web「spans the single visible block across the whole grid row」紅（第一次突變沒紅，因為 `.panel.wide { grid-column: 1 / -1; }` 也含同字串，已改成整段規則比對後重驗）。
+
+### 398.5 已知未做（後續節次）
+- 頁首頁碼 `N / 26` 是數字格式，語言切換不影響；但若日後頁數變動（新增頁面）需同步 `access-page-grid` 內區塊數。
+- 只處理「可見區塊＝1」的整列；若某頁 3 個區塊在窄螢幕仍會被切成單欄堆疊（`@media (max-width: 900px)`）。
