@@ -1246,9 +1246,9 @@ public sealed class AccessWindowContractTests
                      "階段完成（§387 收尾）",
                      "階段成果摘要（§387）",
                      "v92",
-                     "7,755",
-                     "106 檔 752",
-                     "96.2% 行（65,255/67,814）",
+                     "7,756",
+                     "109 檔 764",
+                     "96.2% 行（65,256/67,814）",
                      "pending-hardware",
                  })
         {
@@ -1430,16 +1430,16 @@ public sealed class AccessWindowContractTests
         var remaining = Read("docs", "REMAINING-WORK.md");
         foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
         {
-            Assert.Contains("96.2% 行（65,255/67,814）", doc);
-            Assert.Contains("87.7% 分支（20,904/23,823）", doc);
+            Assert.Contains("96.2% 行（65,256/67,814）", doc);
+            Assert.Contains("87.8% 分支（20,906/23,823）", doc);
         }
         foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
         {
-            Assert.Contains("7,755", doc);
-            Assert.Contains("106 檔 752", doc);
+            Assert.Contains("7,756", doc);
+            Assert.Contains("109 檔 764", doc);
         }
-        Assert.Contains("96.2% 行（65,255/67,814）／87.7% 分支（20,904/23,823）", architecture);
-        Assert.Contains("**.NET 測試方法 7,755 ＋ vitest 764 條**", architecture);
+        Assert.Contains("96.2% 行（65,256/67,814）／87.8% 分支（20,906/23,823）", architecture);
+        Assert.Contains("**.NET 測試方法 7,756 ＋ vitest 764 條**", architecture);
     }
 
     [Fact]
@@ -1468,6 +1468,27 @@ public sealed class AccessWindowContractTests
         {
             Assert.Contains($"x:Key=\"{key}\"", theme);
         }
+    }
+
+    [Fact]
+    public void 門禁收尾重測數字一致()
+    {
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        var architecture = Read("docs", "ARCHITECTURE.md");
+        var readme = Read("README.md");
+        var qcv = Read("docs", "QCV8001-BEHAVIOUR-SPEC.md");
+        var remaining = Read("docs", "REMAINING-WORK.md");
+        foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
+        {
+            Assert.Contains("96.2% 行（65,256/67,814）", doc);
+            Assert.Contains("87.8% 分支（20,906/23,823）", doc);
+            Assert.Contains("109 檔 764", doc);
+        }
+        Assert.Contains("| 合併覆蓋率 | **96.2% 行（65,256/67,814）／87.8% 分支（20,906/23,823）** | §399 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,756**（App 1,377）＋ vitest **109 檔 764** | §399 |", redesign);
+        Assert.Contains("**.NET 測試方法 7,756 ＋ vitest 764 條**", architecture);
+        Assert.Contains("§399 門禁收尾重測", architecture);
+        Assert.Contains("## 399. 門禁收尾重測", qcv);
     }
 
     [Fact]
