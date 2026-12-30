@@ -863,7 +863,7 @@ public sealed class AccessWindowContractTests
         }
         // 所有表單都收進抽屜卡片樣式（不再用頁面上的 Access.FormCard）。
         Assert.DoesNotContain("Access.FormCard", xaml);
-        Assert.Equal(24, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
+        Assert.Equal(25, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
 
         var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
         foreach (var needle in new[]
@@ -968,6 +968,44 @@ public sealed class AccessWindowContractTests
                      "Localizer.T(\"Access.SchedRun\")",
                      "Localizer.T(\"Access.FormatSave\")",
                      "Localizer.T(\"AccessColFieldOrder\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
+    public void 卡片展延與報表每日日期檔齊備()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"CardExtendBox\"",
+                     "x:Name=\"CardExtendLabel\"",
+                     "Click=\"OnCardExtendClicked\"",
+                     "x:Name=\"ReportsEditor\"",
+                     "x:Name=\"ReportDaysBox\"",
+                     "Click=\"OnReportExportClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private void OnCardExtendClicked(object sender, RoutedEventArgs e)",
+                     "var newValidTo = (card.ValidToUtc ?? DateTime.UtcNow).AddDays(days);",
+                     "repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, newValidTo, card.Enabled);",
+                     "private void OnReportExportClicked(object sender, RoutedEventArgs e)",
+                     "ReportsEditor.Visibility = id == \"reports\" ? Visibility.Visible : Visibility.Collapsed",
+                     "AccessDailyReport.Build(result.Rows, AccessReportColumns.All, TimeSpan.Zero)",
+                     "new Microsoft.Win32.OpenFolderDialog",
+                     "File.WriteAllText(Path.Combine(dialog.FolderName, file.FileName), file.Content, new UTF8Encoding(true));",
+                     "Localizer.T(\"Access.ExtendCard\")",
+                     "Localizer.T(\"Access.ReportDailyExport\")",
+                     "Localizer.T(\"Access.ReportExported\")",
+                     "Localizer.T(\"AccessColExtendDays\")",
                  })
         {
             Assert.Contains(needle, code);

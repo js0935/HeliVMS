@@ -275,6 +275,12 @@ public partial class AccessWindow : Window
         SchedSaveButton.Content = Localizer.T("Access.SchedSave");
         SchedDeleteButton.Content = Localizer.T("Access.SchedDelete");
         SchedRunButton.Content = Localizer.T("Access.SchedRun");
+
+        // §381 卡片展延與報表每日日期檔
+        CardExtendLabel.Text = Localizer.T("AccessColExtendDays");
+        CardExtendButton.Content = Localizer.T("Access.ExtendCard");
+        ReportDaysLabel.Text = Localizer.T("AccessColDays");
+        ReportExportButton.Content = Localizer.T("Access.ReportDailyExport");
     }
 
     private void BuildNav()
@@ -544,6 +550,9 @@ public partial class AccessWindow : Window
             SchedPickBox.DisplayMemberPath = "Id";
             SchedPickBox.SelectedValuePath = "Id";
         }
+
+        // §381 報表每日日期檔表單
+        ReportsEditor.Visibility = id == "reports" ? Visibility.Visible : Visibility.Collapsed;
 
         // §379 右側抽屜：有任何可見表單才打開，標題帶目前頁名。
         var hasEditor = EditorHost.Children.OfType<UIElement>().Any(c => c.Visibility == Visibility.Visible);
@@ -2079,6 +2088,84 @@ public partial class AccessWindow : Window
     }
 
     private void OnDrawerCloseClicked(object sender, RoutedEventArgs e) => EditorDrawer.Visibility = Visibility.Collapsed;
+
+    /// <summary>展延選取卡片（§381）：有效迄日往後加 N 天（沒有迄日時從今天算）。</summary>
+    private void OnCardExtendClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        var days = ParseInt(CardExtendBox.Text, 0);
+        if (days < 1 || days > 3650)
+        {
+            StatusText.Text = Localizer.T("Access.BadDays");
+            return;
+        }
+        try
+        {
+            var repo = new AccessCardRepository(_store);
+            if (repo.Get(id) is not { } card)
+            {
+                StatusText.Text = Localizer.T("Access.SelectRow");
+                return;
+            }
+            var newValidTo = (card.ValidToUtc ?? DateTime.UtcNow).AddDays(days);
+            repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, newValidTo, card.Enabled);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>匯出每日日期檔（§381）：近 N 天查詢結果依本地日期分檔寫進選定資料夾。</summary>
+    private void OnReportExportClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var days = ParseInt(ReportDaysBox.Text, 0);
+        if (days < 1 || days > 365)
+        {
+            StatusText.Text = Localizer.T("Access.BadDays");
+            return;
+        }
+        try
+        {
+            var result = new AccessEventInquiryRepository(_store).SearchReport(new AccessInquiryQuery(
+                FromUtc: DateTime.UtcNow.AddDays(-days),
+                Limit: AccessEventInquiryRepository.ReportMaxLimit));
+            var files = AccessDailyReport.Build(result.Rows, AccessReportColumns.All, TimeSpan.Zero);
+            if (files.Count == 0)
+            {
+                StatusText.Text = Localizer.T("Access.Empty");
+                return;
+            }
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Localizer.T("Access.ReportDailyExport") };
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+            foreach (var file in files)
+            {
+                File.WriteAllText(Path.Combine(dialog.FolderName, file.FileName), file.Content, new UTF8Encoding(true));
+            }
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ReportExported"), files.Count);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
 
     /// <summary>雙擊表格列（§380）：若該頁有表單就把焦點帶進抽屜第一個欄位。</summary>
     private void OnGridDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)

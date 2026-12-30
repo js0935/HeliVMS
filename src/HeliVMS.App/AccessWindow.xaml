@@ -117,6 +117,12 @@
                         <Button x:Name="CardAddButton" AutomationProperties.AutomationId="CardAddButton" Click="OnCardAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="CardUpdateButton" AutomationProperties.AutomationId="CardUpdateButton" Click="OnCardUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="CardDeleteButton" AutomationProperties.AutomationId="CardDeleteButton" Click="OnCardDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CardExtendLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CardExtendBox" AutomationProperties.AutomationId="CardExtendBox" Style="{StaticResource Access.Input}" Width="50" Text="30"/>
+                        </StackPanel>
+                        <Button x:Name="CardExtendButton" AutomationProperties.AutomationId="CardExtendButton" Click="OnCardExtendClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
                 <Border x:Name="EmployeeEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
@@ -711,6 +717,16 @@
                         <Button x:Name="SchedSaveButton" AutomationProperties.AutomationId="SchedSaveButton" Click="OnSchedSaveClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="SchedDeleteButton" AutomationProperties.AutomationId="SchedDeleteButton" Click="OnSchedDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                         <Button x:Name="SchedRunButton" AutomationProperties.AutomationId="SchedRunButton" Click="OnSchedRunClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    </WrapPanel>
+                </Border>
+
+                <Border x:Name="ReportsEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ReportDaysLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ReportDaysBox" AutomationProperties.AutomationId="ReportDaysBox" Style="{StaticResource Access.Input}" Width="50" Text="7"/>
+                        </StackPanel>
+                        <Button x:Name="ReportExportButton" AutomationProperties.AutomationId="ReportExportButton" Click="OnReportExportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
                             </StackPanel>

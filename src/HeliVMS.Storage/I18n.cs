@@ -4446,6 +4446,10 @@ public static class I18n
         ["Access.ImportResult"] = "匯入結果：{0}（{1} 列）",
         ["Access.SelectSnapshot"] = "請先在表格選一個快照",
         ["Access.ConfirmImport"] = "會整批取代門禁設定，確定要繼續嗎？",
+        ["AccessColExtendDays"] = "展延天數",
+        ["Access.ExtendCard"] = "展延選取卡",
+        ["Access.ReportDailyExport"] = "匯出每日日期檔",
+        ["Access.ReportExported"] = "已匯出 {0} 個每日日期檔",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8880,6 +8884,10 @@ public static class I18n
         ["Access.ImportResult"] = "导入结果：{0}（{1} 行）",
         ["Access.SelectSnapshot"] = "请先在表格选一个快照",
         ["Access.ConfirmImport"] = "会整批取代门禁设置，确定要继续吗？",
+        ["AccessColExtendDays"] = "展延天数",
+        ["Access.ExtendCard"] = "展延所选卡",
+        ["Access.ReportDailyExport"] = "导出每日日期文件",
+        ["Access.ReportExported"] = "已导出 {0} 个每日日期文件",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13310,6 +13318,10 @@ public static class I18n
         ["Access.ImportResult"] = "Import: {0} ({1} rows)",
         ["Access.SelectSnapshot"] = "Select a snapshot in the table first",
         ["Access.ConfirmImport"] = "This replaces the access settings; continue?",
+        ["AccessColExtendDays"] = "Extend days",
+        ["Access.ExtendCard"] = "Extend selected card",
+        ["Access.ReportDailyExport"] = "Export daily files",
+        ["Access.ReportExported"] = "Exported {0} daily file(s)",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)
