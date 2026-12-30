@@ -12583,3 +12583,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 389.5 已知未做（後續節次）
 - Web 導覽只支援上下（單欄垂直清單）；左右鍵（跨分組）未綁。
 - Web 頁面內表單的焦點順序仍依 DOM 順序，未做客製 tabindex。
+
+## 390. 門禁導覽群組摺疊與跨組方向鍵（schema 維持 v92，2026-12-31）
+
+### 390.1 為什麼要做（為什麼挑這件）
+- §389 的 roving tabindex 讓 26 頁可以上下鍵走完，但 3 個導覽群組（總覽與人員／卡機與規則／事件與維護）在 Web 與桌面都只是不可互動的標題，清單長、也無法只留一組；且兩邊都沒有左右鍵跨組。
+
+### 390.2 變更
+- **Web** `index.html`：三個 `.access-nav-title` 改 `role="button" tabindex="0" aria-expanded="true" data-nav-group="overview-people|readers-rules|events-maintenance"`。
+- **Web** `app.js`：
+  - `ACCESS_NAV_COLLAPSED_KEY = 'helivms.accessNavCollapsed'`＋`accessNavCollapsedGroups`／`saveAccessNavCollapsed`／`applyAccessNavCollapsed`（寫 `aria-expanded` 與該組按鈕 `hidden`）。
+  - `toggleAccessNavGroup`（收合後焦點留在標題）、`expandAccessNavGroupFor`（`showAccessPage` 先展開目標頁所屬群組）。
+  - `bindAccessNav` 綁標題 click 與 Enter／Space，初始化呼叫 `applyAccessNavCollapsed`；`syncAccessNavTabStops` 只計可見按鈕；`onAccessNavKeyDown` 加 ArrowLeft／ArrowRight 在 3 組間環狀切換到該組第一顆可見按鈕。
+- **WPF** `AccessWindow.xaml`：導覽區加 `NavHintText`（`Access.NavSubtitle` 樣式）。
+- **WPF** `AccessWindow.xaml.cs`：`BuildNav` 群組標題改可點擊（`Tag=groupKey`、`Cursor=Hand`、`ToolTip`、`MouseLeftButtonUp += OnNavGroupTitleClicked`），新增 `_navGroupButtons`／`_navGroupTitles`／`_collapsedNavGroups` 與 `ApplyNavGroupCollapsed`（標題前綴 ▾／▸、按鈕 `Visibility`）；`ShowPage` 自動展開目標群組；`OnWindowKeyDown` 加左右鍵跨組（只計有可見按鈕的群組）；`NavHintText` 設 `Access.NavKeyboardHint`。
+- **i18n** `I18n.cs`：三語各補 2 鍵（`Access.NavGroupToggleHint`、`Access.NavKeyboardHint`）。
+- **測試**：新增 `src/HeliVMS.Web/app.accessnavgroups.test.js`（+4）；`AccessWindowContractTests` +1（共 27 條）；`app.accessnavkeys.test.js` 兩處字串對齊 §390 實作（`visible.find`、含 ArrowLeft／ArrowRight 的鍵清單）。
+
+### 390.3 測試與覆蓋率
+- App **1,370 → 1,371**；.NET 合計 **7,750**（乾淨 clone 7,745）；vitest **105 檔 749**（全過）。
+- §390 未重測覆蓋率，沿用 §386：**96.2% 行（65,252/67,808）／87.8% 分支（20,907/23,823）**（I18n 新增 6 行字串，比率不變）。
+
+### 390.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `title.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');` 交換 → Web「persists collapsed groups in localStorage and keeps aria-expanded in sync」紅。
+2. `app.js` 的 `groups[(index + step + groups.length) % groups.length][0].focus();` 改 `groups[index][0].focus();` → Web「moves between the three groups with ArrowLeft and ArrowRight」紅。
+3. `AccessWindow.xaml.cs` 的 `button.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;` 改 `Visible : Visible` → App「門禁導覽群組可摺疊且有鍵盤提示」紅。
+
+### 390.5 已知未做（後續節次）
+- Web 群組摺疊狀態未跨裝置同步（只在本機 localStorage）。
+- 桌面群組摺疊狀態不持久化（關窗即回預設全展開），且標題只能用滑鼠點（鍵盤焦點不在標題上）。
