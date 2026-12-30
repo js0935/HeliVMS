@@ -4467,6 +4467,11 @@ public static class I18n
         ["Access.MonitorOn"] = "即時監看中（每 2 秒查新事件）",
         ["Access.MonitorOff"] = "已停止即時監看",
         ["Access.MonitorNew"] = "已收到 {0} 筆新事件",
+        ["AccessColReportCols"] = "報表欄位（逗號分隔，空＝全部）",
+        ["AccessColImportMode"] = "匯入模式",
+        ["AccessColIntervalSeconds"] = "輪詢間隔（秒）",
+        ["Access.BadReportCols"] = "報表欄位有不認識的鍵",
+        ["Access.MonitorIntervalSet"] = "輪詢間隔設為 {0} 秒",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8922,6 +8927,11 @@ public static class I18n
         ["Access.MonitorOn"] = "即时监看中（每 2 秒查新事件）",
         ["Access.MonitorOff"] = "已停止即时监看",
         ["Access.MonitorNew"] = "已收到 {0} 条新事件",
+        ["AccessColReportCols"] = "报表字段（逗号分隔，空＝全部）",
+        ["AccessColImportMode"] = "导入模式",
+        ["AccessColIntervalSeconds"] = "轮询间隔（秒）",
+        ["Access.BadReportCols"] = "报表字段有未知的键",
+        ["Access.MonitorIntervalSet"] = "轮询间隔设为 {0} 秒",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13373,6 +13383,11 @@ public static class I18n
         ["Access.MonitorOn"] = "Live monitoring (polls every 2s)",
         ["Access.MonitorOff"] = "Live monitoring stopped",
         ["Access.MonitorNew"] = "{0} new event(s) received",
+        ["AccessColReportCols"] = "Report columns (comma separated, empty = all)",
+        ["AccessColIntervalSeconds"] = "Poll interval (s)",
+        ["AccessColImportMode"] = "Import mode",
+        ["Access.BadReportCols"] = "Unknown report column",
+        ["Access.MonitorIntervalSet"] = "Poll interval set to {0}s",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

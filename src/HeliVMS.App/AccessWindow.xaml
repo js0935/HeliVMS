@@ -673,6 +673,10 @@
                         <Button x:Name="MaintExportButton" AutomationProperties.AutomationId="MaintExportButton" Click="OnMaintExportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="MaintSnapshotButton" AutomationProperties.AutomationId="MaintSnapshotButton" Click="OnMaintSnapshotClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                     
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="MaintModeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="MaintModeBox" AutomationProperties.AutomationId="MaintModeBox" Style="{StaticResource Access.Combo}" Width="120"/>
+                        </StackPanel>
                         <Button x:Name="MaintImportDryRunButton" AutomationProperties.AutomationId="MaintImportDryRunButton" Click="OnMaintImportDryRunClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="MaintImportButton" AutomationProperties.AutomationId="MaintImportButton" Click="OnMaintImportClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                         <Button x:Name="MaintRollbackButton" AutomationProperties.AutomationId="MaintRollbackButton" Click="OnMaintRollbackClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
@@ -732,6 +736,10 @@
                             <TextBlock x:Name="ReportDaysLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
                             <TextBox x:Name="ReportDaysBox" AutomationProperties.AutomationId="ReportDaysBox" Style="{StaticResource Access.Input}" Width="50" Text="7"/>
                         </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ReportColsLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ReportColsBox" AutomationProperties.AutomationId="ReportColsBox" Style="{StaticResource Access.Input}" Width="220"/>
+                        </StackPanel>
                         <Button x:Name="ReportExportButton" AutomationProperties.AutomationId="ReportExportButton" Click="OnReportExportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
@@ -763,6 +771,11 @@
                 <Border x:Name="MonitorEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <Button x:Name="MonitorToggleButton" AutomationProperties.AutomationId="MonitorToggleButton" Click="OnMonitorToggleClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="MonitorIntervalLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="MonitorIntervalBox" AutomationProperties.AutomationId="MonitorIntervalBox" Style="{StaticResource Access.Input}" Width="50" Text="2"/>
+                        </StackPanel>
+                        <Button x:Name="MonitorApplyButton" AutomationProperties.AutomationId="MonitorApplyButton" Click="OnMonitorApplyClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <TextBlock x:Name="MonitorStatusText" AutomationProperties.AutomationId="MonitorStatusText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
                     </WrapPanel>
                 </Border>

@@ -956,8 +956,8 @@ public sealed class AccessWindowContractTests
                      "new AccessRecordSchedulesRepository(_store).Save(",
                      "new AccessRecordSchedulesRepository(_store).Delete(scheduleId)",
                      "new AccessRecordImportService(_store).RunSchedule(scheduleId, null, DateTime.UtcNow)",
-                     "new AccessConfigBackupRepository(_store).Import(json, dryRun: true)",
-                     "new AccessConfigBackupRepository(_store).Import(json, dryRun: false)",
+                     "new AccessConfigBackupRepository(_store).Import(json, dryRun: true, ImportModeOf(MaintModeBox.SelectedItem))",
+                     "new AccessConfigBackupRepository(_store).Import(json, dryRun: false, ImportModeOf(MaintModeBox.SelectedItem))",
                      "new AccessConfigSnapshotStore(dir).Read(name)",
                      "private string? PickBackupJson()",
                      "private void ReportImport(AccessConfigBackupImportReport report)",
@@ -999,7 +999,7 @@ public sealed class AccessWindowContractTests
                      "repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, newValidTo, card.Enabled);",
                      "private void OnReportExportClicked(object sender, RoutedEventArgs e)",
                      "ReportsEditor.Visibility = id == \"reports\" ? Visibility.Visible : Visibility.Collapsed",
-                     "AccessDailyReport.Build(result.Rows, AccessReportColumns.All, TimeSpan.Zero)",
+                     "AccessDailyReport.Build(result.Rows, columns, TimeSpan.Zero)",
                      "new Microsoft.Win32.OpenFolderDialog",
                      "File.WriteAllText(Path.Combine(dialog.FolderName, file.FileName), file.Content, new UTF8Encoding(true));",
                      "Localizer.T(\"Access.ExtendCard\")",
@@ -1104,6 +1104,48 @@ public sealed class AccessWindowContractTests
                  })
         {
             Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
+    public void 報表欄位匯入模式與監看間隔齊備()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"ReportColsBox\"",
+                     "x:Name=\"MaintModeBox\"",
+                     "x:Name=\"MonitorIntervalBox\"",
+                     "Click=\"OnMonitorApplyClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "AccessReportColumns.TryParse(ReportColsBox.Text, out var columns)",
+                     "AccessDailyReport.Build(result.Rows, columns, TimeSpan.Zero)",
+                     "ImportModeOf(MaintModeBox.SelectedItem)",
+                     "AccessConfigImportModes.TryParse(text, out var mode) ? mode : AccessConfigImportMode.Overwrite",
+                     "MaintModeBox.ItemsSource = new[] { \"overwrite\", \"skip\", \"addonly\" };",
+                     "_monitorTimer.Interval = TimeSpan.FromSeconds(seconds);",
+                     "private void OnMonitorApplyClicked(object sender, RoutedEventArgs e)",
+                     "Localizer.T(\"Access.BadReportCols\")",
+                     "Localizer.T(\"Access.MonitorIntervalSet\")",
+                     "Localizer.T(\"AccessColReportCols\")",
+                     "Localizer.T(\"AccessColImportMode\")",
+                     "Localizer.T(\"AccessColIntervalSeconds\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        foreach (var needle in new[] { "桌面 AccessWindow vs Web 門禁對照表", "§384", "overwrite／skip／addonly" })
+        {
+            Assert.Contains(needle, redesign);
         }
     }
 

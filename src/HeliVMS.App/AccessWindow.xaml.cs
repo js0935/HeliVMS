@@ -302,6 +302,12 @@ public partial class AccessWindow : Window
         CardBatchDeleteButton.Content = Localizer.T("Access.BatchDelete");
         MonitorToggleButton.Content = Localizer.T("Access.MonitorStart");
         MonitorStatusText.Text = string.Empty;
+
+        // §384 報表欄位、匯入模式與監看間隔
+        ReportColsLabel.Text = Localizer.T("AccessColReportCols");
+        MaintModeLabel.Text = Localizer.T("AccessColImportMode");
+        MonitorIntervalLabel.Text = Localizer.T("AccessColIntervalSeconds");
+        MonitorApplyButton.Content = Localizer.T("Access.Apply");
     }
 
     private void BuildNav()
@@ -584,6 +590,15 @@ public partial class AccessWindow : Window
 
         // §383 即時監看（輪詢本機 door_events）表單
         MonitorEditor.Visibility = id == "monitor" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "monitor")
+        {
+            MonitorIntervalBox.Text = ((int)_monitorTimer.Interval.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+        if (id == "maintenance")
+        {
+            MaintModeBox.ItemsSource = new[] { "overwrite", "skip", "addonly" };
+            MaintModeBox.SelectedItem = "overwrite";
+        }
         if (id == "tools" && _store is not null)
         {
             ToolDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
@@ -2184,6 +2199,26 @@ public partial class AccessWindow : Window
         }
     }
 
+    /// <summary>即時監看輪詢間隔（§384）：1–60 秒，直接改 timer 的 Interval。</summary>
+    private void OnMonitorApplyClicked(object sender, RoutedEventArgs e)
+    {
+        var seconds = ParseInt(MonitorIntervalBox.Text, 0);
+        if (seconds < 1 || seconds > 60)
+        {
+            StatusText.Text = Localizer.T("Access.BadLimit");
+            return;
+        }
+        _monitorTimer.Interval = TimeSpan.FromSeconds(seconds);
+        StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.MonitorIntervalSet"), seconds);
+    }
+
+    /// <summary>匯入模式（§384）：overwrite／skip／addonly，不認識時退回 overwrite。</summary>
+    private static AccessConfigImportMode ImportModeOf(object? selected)
+    {
+        var text = selected as string;
+        return AccessConfigImportModes.TryParse(text, out var mode) ? mode : AccessConfigImportMode.Overwrite;
+    }
+
     private void OnCardBatchEnableClicked(object sender, RoutedEventArgs e)
         => RunCardBatch(static (repo, id, card) => repo.Update(id, card.CardNo, card.Name, card.ValidFromUtc, card.ValidToUtc, true));
 
@@ -2422,10 +2457,15 @@ public partial class AccessWindow : Window
         }
         try
         {
+            if (!AccessReportColumns.TryParse(ReportColsBox.Text, out var columns))
+            {
+                StatusText.Text = Localizer.T("Access.BadReportCols");
+                return;
+            }
             var result = new AccessEventInquiryRepository(_store).SearchReport(new AccessInquiryQuery(
                 FromUtc: DateTime.UtcNow.AddDays(-days),
                 Limit: AccessEventInquiryRepository.ReportMaxLimit));
-            var files = AccessDailyReport.Build(result.Rows, AccessReportColumns.All, TimeSpan.Zero);
+            var files = AccessDailyReport.Build(result.Rows, columns, TimeSpan.Zero);
             if (files.Count == 0)
             {
                 StatusText.Text = Localizer.T("Access.Empty");
@@ -2611,7 +2651,7 @@ public partial class AccessWindow : Window
         try
         {
             var json = File.ReadAllText(path);
-            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: true));
+            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: true, ImportModeOf(MaintModeBox.SelectedItem)));
         }
         catch (Exception ex)
         {
@@ -2636,7 +2676,7 @@ public partial class AccessWindow : Window
         try
         {
             var json = File.ReadAllText(path);
-            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: false));
+            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: false, ImportModeOf(MaintModeBox.SelectedItem)));
             ShowPage(_currentPage);
         }
         catch (Exception ex)
@@ -2673,7 +2713,7 @@ public partial class AccessWindow : Window
                 StatusText.Text = Localizer.T("Access.SelectSnapshot");
                 return;
             }
-            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: false));
+            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: false, ImportModeOf(MaintModeBox.SelectedItem)));
             ShowPage(_currentPage);
         }
         catch (Exception ex)
