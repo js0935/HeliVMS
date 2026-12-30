@@ -829,6 +829,90 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 門禁視窗有右側抽屜鍵盤操作與記錄異常備份表單()
+    {
+        var theme = Read("src", "HeliVMS.App", "AccessTheme.xaml");
+        foreach (var needle in new[] { "Access.Drawer", "Access.DrawerHeader", "Access.DrawerTitle", "Access.DrawerCard" })
+        {
+            Assert.Contains(needle, theme);
+        }
+
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "PreviewKeyDown=\"OnWindowKeyDown\"",
+                     "PreviewKeyDown=\"OnGridKeyDown\"",
+                     "x:Name=\"EditorDrawer\"",
+                     "x:Name=\"DrawerTitleText\"",
+                     "Click=\"OnDrawerCloseClicked\"",
+                     "x:Name=\"RecordsEditor\"",
+                     "x:Name=\"RecDaysBox\"",
+                     "x:Name=\"RecCardBox\"",
+                     "x:Name=\"RecGrantedBox\"",
+                     "Click=\"OnRecApplyClicked\"",
+                     "x:Name=\"AnomalyEditor\"",
+                     "x:Name=\"AnomalyEnabledBox\"",
+                     "Click=\"OnAnomalySaveClicked\"",
+                     "Click=\"OnAnomalyRunClicked\"",
+                     "x:Name=\"MaintenanceEditor\"",
+                     "Click=\"OnMaintExportClicked\"",
+                     "Click=\"OnMaintSnapshotClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+        // 所有表單都收進抽屜卡片樣式（不再用頁面上的 Access.FormCard）。
+        Assert.DoesNotContain("Access.FormCard", xaml);
+        Assert.Equal(23, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private void OnDrawerCloseClicked(object sender, RoutedEventArgs e) => EditorDrawer.Visibility = Visibility.Collapsed;",
+                     "private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)",
+                     "e.Key == System.Windows.Input.Key.Escape && EditorDrawer.Visibility == Visibility.Visible",
+                     "e.Key == System.Windows.Input.Key.Enter && EditorDrawer.Visibility == Visibility.Visible",
+                     "private void OnGridKeyDown(object sender, System.Windows.Input.KeyEventArgs e)",
+                     "private bool InvokePrimaryAction()",
+                     "private bool FocusFirstInput()",
+                     "button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));",
+                     "EditorDrawer.Visibility = hasEditor ? Visibility.Visible : Visibility.Collapsed;",
+                     "DrawerTitleText.Text = page is null ? Localizer.T(\"Access.DrawerTitle\") : Localizer.T(page.TitleKey);",
+                     "AccessPageCatalog.SaveRecordsDays(_store, days)",
+                     "AccessPageCatalog.SaveRecordsCard(_store, RecCardBox.Text)",
+                     "AccessPageCatalog.SaveRecordsGranted(_store, RecGrantedBox.SelectedItem as string)",
+                     "AccessAnomalySchedulePolicy.IsValidIntervalHours(interval)",
+                     "AccessAnomalySchedulePolicy.EnabledSettingKey",
+                     "new HeliVMS.Alarms.AccessAnomalyMonitor(_store)",
+                     "new AccessConfigBackupRepository(_store).Export()",
+                     "new AccessConfigSnapshotStore(dir).Save(json)",
+                     "Localizer.T(\"Access.DrawerTitle\")",
+                     "Localizer.T(\"Access.AnomalyRun\")",
+                     "Localizer.T(\"Access.BackupExport\")",
+                     "Localizer.T(\"Access.BackupSnapshot\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "public const string RecordsDaysKey = \"access.recordsDays\";",
+                     "public const string RecordsLimitKey = \"access.recordsLimit\";",
+                     "public const string RecordsCardKey = \"access.recordsCard\";",
+                     "public const string RecordsGrantedKey = \"access.recordsGranted\";",
+                     "public static int ReadRecordsDays(SqliteStore store)",
+                     "public static void SaveRecordsGranted(SqliteStore store, string? granted)",
+                     "CardNo: card.Length == 0 ? null : card,",
+                     "FromUtc: DateTime.UtcNow.AddDays(-ReadRecordsDays(store)),",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

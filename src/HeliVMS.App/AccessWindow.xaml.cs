@@ -238,6 +238,22 @@ public partial class AccessWindow : Window
         PermAllowedBox.Content = Localizer.T("AccessColAllowed");
         PermSetButton.Content = Localizer.T("Access.PermSet");
         PermRevokeButton.Content = Localizer.T("Access.PermRevoke");
+
+        // §379 右側抽屜與記錄查詢／異常偵測／備份表單
+        DrawerTitleText.Text = Localizer.T("Access.DrawerTitle");
+        RecDaysLabel.Text = Localizer.T("AccessColDays");
+        RecLimitLabel.Text = Localizer.T("AccessColLimit");
+        RecCardLabel.Text = Localizer.T("AccessColCardNo");
+        RecGrantedLabel.Text = Localizer.T("AccessColGranted");
+        RecApplyButton.Content = Localizer.T("Access.Apply");
+        AnomalyEnabledBox.Content = Localizer.T("Access.AnomalyAuto");
+        AnomalyIntervalLabel.Text = Localizer.T("AccessColInterval");
+        AnomalyDaysLabel.Text = Localizer.T("AccessColDays");
+        AnomalyThresholdLabel.Text = Localizer.T("AccessColThreshold");
+        AnomalySaveButton.Content = Localizer.T("Access.AnomalySave");
+        AnomalyRunButton.Content = Localizer.T("Access.AnomalyRun");
+        MaintExportButton.Content = Localizer.T("Access.BackupExport");
+        MaintSnapshotButton.Content = Localizer.T("Access.BackupSnapshot");
     }
 
     private void BuildNav()
@@ -364,9 +380,10 @@ public partial class AccessWindow : Window
             view.Table.Rows.Count);
     }
 
-    /// <summary>切換編輯表單（§363）：只有「卡片與權限」與「人員基本資料」兩頁會顯示對應表單。</summary>
+    /// <summary>切換編輯表單（§363／§379）：只有對應頁面會顯示表單，全部收在右側抽屜裡。</summary>
     private void UpdateEditors(string id)
     {
+        var page = AccessPageCatalog.Pages.FirstOrDefault(p => p.Id == id);
         CardEditor.Visibility = id == "cards" ? Visibility.Visible : Visibility.Collapsed;
         EmployeeEditor.Visibility = id == "employees" ? Visibility.Visible : Visibility.Collapsed;
         DeviceEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
@@ -465,6 +482,32 @@ public partial class AccessWindow : Window
             PermDoorBox.DisplayMemberPath = "Name";
             PermDoorBox.SelectedValuePath = "Id";
         }
+
+        // §379 記錄查詢／異常偵測／備份表單
+        RecordsEditor.Visibility = id == "records-query" ? Visibility.Visible : Visibility.Collapsed;
+        AnomalyEditor.Visibility = id == "anomaly" ? Visibility.Visible : Visibility.Collapsed;
+        MaintenanceEditor.Visibility = id == "maintenance" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "records-query" && _store is not null)
+        {
+            RecDaysBox.Text = AccessPageCatalog.ReadRecordsDays(_store).ToString(CultureInfo.InvariantCulture);
+            RecLimitBox.Text = AccessPageCatalog.ReadRecordsLimit(_store).ToString(CultureInfo.InvariantCulture);
+            RecCardBox.Text = AccessPageCatalog.ReadRecordsCard(_store);
+            RecGrantedBox.ItemsSource = new[] { "all", "true", "false" };
+            RecGrantedBox.SelectedItem = AccessPageCatalog.ReadRecordsGranted(_store);
+        }
+        if (id == "anomaly" && _store is not null)
+        {
+            var schedule = AccessAnomalySchedulePolicy.ReadSettings(new SettingsRepository(_store));
+            AnomalyEnabledBox.IsChecked = schedule.Enabled;
+            AnomalyIntervalBox.Text = schedule.IntervalHours.ToString(CultureInfo.InvariantCulture);
+            AnomalyDaysBox.Text = schedule.Days.ToString(CultureInfo.InvariantCulture);
+            AnomalyThresholdBox.Text = schedule.NotifyThreshold.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // §379 右側抽屜：有任何可見表單才打開，標題帶目前頁名。
+        var hasEditor = EditorHost.Children.OfType<UIElement>().Any(c => c.Visibility == Visibility.Visible);
+        EditorDrawer.Visibility = hasEditor ? Visibility.Visible : Visibility.Collapsed;
+        DrawerTitleText.Text = page is null ? Localizer.T("Access.DrawerTitle") : Localizer.T(page.TitleKey);
     }
 
     /// <summary>選取表格列時把值帶進編輯表單（§363），讓「更新／刪除」有目標。</summary>
@@ -1991,6 +2034,201 @@ public partial class AccessWindow : Window
         catch (Exception ex)
         {
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnDrawerCloseClicked(object sender, RoutedEventArgs e) => EditorDrawer.Visibility = Visibility.Collapsed;
+
+    /// <summary>視窗快速鍵（§379）：Esc 關閉抽屜，Enter 送出目前表單的第一個動作鈕。</summary>
+    private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && EditorDrawer.Visibility == Visibility.Visible)
+        {
+            EditorDrawer.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == System.Windows.Input.Key.Enter && EditorDrawer.Visibility == Visibility.Visible
+            && System.Windows.Input.Keyboard.FocusedElement is not Button)
+        {
+            if (InvokePrimaryAction())
+            {
+                e.Handled = true;
+            }
+        }
+    }
+
+    /// <summary>表格鍵盤操作（§379）：Enter 把焦點移到抽屜的第一個輸入欄位（上下鍵沿用 DataGrid 內建選列）。</summary>
+    private void OnGridKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter || EditorDrawer.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+        if (FocusFirstInput())
+        {
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>送出目前可見表單的第一個動作鈕（§379）。</summary>
+    private bool InvokePrimaryAction()
+    {
+        var button = VisibleEditorButtons().FirstOrDefault();
+        if (button is null)
+        {
+            return false;
+        }
+        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        return true;
+    }
+
+    /// <summary>把焦點放到目前可見表單的第一個輸入欄位（§379）。</summary>
+    private bool FocusFirstInput()
+    {
+        var input = VisibleEditorInputs().FirstOrDefault();
+        if (input is null)
+        {
+            return false;
+        }
+        input.Focus();
+        return true;
+    }
+
+    private IEnumerable<Button> VisibleEditorButtons()
+        => EditorHost.Children.OfType<Border>()
+            .Where(b => b.Visibility == Visibility.Visible)
+            .SelectMany(b => Descendants(b).OfType<Button>());
+
+    private IEnumerable<Control> VisibleEditorInputs()
+        => EditorHost.Children.OfType<Border>()
+            .Where(b => b.Visibility == Visibility.Visible)
+            .SelectMany(b => Descendants(b).OfType<Control>())
+            .Where(c => c is TextBox or ComboBox);
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            yield return child;
+            foreach (var nested in Descendants(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    private void OnRecApplyClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var days = ParseInt(RecDaysBox.Text, -1);
+        var limit = ParseInt(RecLimitBox.Text, -1);
+        if (days < 1 || days > 365 || limit < 1 || limit > 500)
+        {
+            StatusText.Text = Localizer.T("Access.BadLimit");
+            return;
+        }
+        AccessPageCatalog.SaveRecordsDays(_store, days);
+        AccessPageCatalog.SaveRecordsLimit(_store, limit);
+        AccessPageCatalog.SaveRecordsCard(_store, RecCardBox.Text);
+        AccessPageCatalog.SaveRecordsGranted(_store, RecGrantedBox.SelectedItem as string);
+        ShowPage(_currentPage);
+        StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), days);
+    }
+
+    private void OnAnomalySaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var interval = ParseInt(AnomalyIntervalBox.Text, -1);
+        var days = ParseInt(AnomalyDaysBox.Text, -1);
+        var threshold = ParseInt(AnomalyThresholdBox.Text, -1);
+        if (!AccessAnomalySchedulePolicy.IsValidIntervalHours(interval)
+            || !AccessAnomalySchedulePolicy.IsValidDays(days)
+            || !AccessAnomalySchedulePolicy.IsValidNotifyThreshold(threshold))
+        {
+            StatusText.Text = Localizer.T("Access.BadLimit");
+            return;
+        }
+        var settings = new SettingsRepository(_store);
+        settings.Set(AccessAnomalySchedulePolicy.EnabledSettingKey, AnomalyEnabledBox.IsChecked == true ? "1" : "0");
+        settings.Set(AccessAnomalySchedulePolicy.IntervalHoursSettingKey, interval.ToString(CultureInfo.InvariantCulture));
+        settings.Set(AccessAnomalySchedulePolicy.DaysSettingKey, days.ToString(CultureInfo.InvariantCulture));
+        settings.Set(AccessAnomalySchedulePolicy.NotifyThresholdSettingKey, threshold.ToString(CultureInfo.InvariantCulture));
+        ShowPage(_currentPage);
+        StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), interval);
+    }
+
+    private void OnAnomalyRunClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            using var monitor = new HeliVMS.Alarms.AccessAnomalyMonitor(_store);
+            var result = monitor.RunNow();
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.AnomalyRan"), result.Findings);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnMaintExportClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var json = new AccessConfigBackupRepository(_store).Export();
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                FileName = $"access-config-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json",
+                Filter = "JSON (*.json)|*.json",
+            };
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+            File.WriteAllText(dialog.FileName, json, new UTF8Encoding(true));
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.BackupExported"), json.Length);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnMaintSnapshotClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var json = new AccessConfigBackupRepository(_store).Export();
+            var dir = Path.Combine(
+                Path.GetDirectoryName(_store.DatabasePath) ?? Path.GetTempPath(),
+                Path.GetFileNameWithoutExtension(_store.DatabasePath) + "-snapshots");
+            var name = new AccessConfigSnapshotStore(dir).Save(json);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.BackupSnapshotSaved"), name);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
         }
     }
 

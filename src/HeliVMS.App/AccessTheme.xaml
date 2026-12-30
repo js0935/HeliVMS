@@ -235,6 +235,33 @@
         <Setter Property="CellStyle" Value="{StaticResource Access.Cell}"/>
         <Setter Property="RowStyle" Value="{StaticResource Access.Row}"/>
     </Style>
+    <!-- §379 right-side editor drawer -->
+    <Style x:Key="Access.Drawer" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Access.Surface}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="1,0,0,0"/>
+        <Setter Property="Width" Value="400"/>
+    </Style>
+    <Style x:Key="Access.DrawerHeader" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Access.SurfaceAlt}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="14,12"/>
+    </Style>
+    <Style x:Key="Access.DrawerTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource Access.Text}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="Access.DrawerCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Access.SurfaceAlt}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Access.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Padding" Value="12,10,4,4"/>
+        <Setter Property="Margin" Value="0,0,0,10"/>
+    </Style>
     <Style x:Key="Access.EmptyState" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource Access.TextDim}"/>
         <Setter Property="FontSize" Value="13"/>

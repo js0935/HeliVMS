@@ -4416,6 +4416,17 @@ public static class I18n
         ["Access.SetZoneType"] = "設定區類型",
         ["Access.PermSet"] = "允許通行",
         ["Access.PermRevoke"] = "撤銷通行",
+        ["Access.DrawerTitle"] = "編輯表單",
+        ["AccessColInterval"] = "間隔（小時）",
+        ["AccessColThreshold"] = "通知門檻",
+        ["Access.AnomalyAuto"] = "自動偵測",
+        ["Access.AnomalySave"] = "儲存偵測設定",
+        ["Access.AnomalyRun"] = "立即執行",
+        ["Access.AnomalyRan"] = "已執行（發現 {0} 筆）",
+        ["Access.BackupExport"] = "匯出設定 JSON",
+        ["Access.BackupSnapshot"] = "建立快照",
+        ["Access.BackupExported"] = "已匯出設定備份（{0} 字元）",
+        ["Access.BackupSnapshotSaved"] = "已建立快照：{0}",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8820,6 +8831,17 @@ public static class I18n
         ["Access.SetZoneType"] = "设置区类型",
         ["Access.PermSet"] = "允许通行",
         ["Access.PermRevoke"] = "撤销通行",
+        ["Access.DrawerTitle"] = "编辑表单",
+        ["AccessColInterval"] = "间隔（小时）",
+        ["AccessColThreshold"] = "通知门槛",
+        ["Access.AnomalyAuto"] = "自动侦测",
+        ["Access.AnomalySave"] = "保存侦测设置",
+        ["Access.AnomalyRun"] = "立即执行",
+        ["Access.AnomalyRan"] = "已执行（发现 {0} 条）",
+        ["Access.BackupExport"] = "导出设置 JSON",
+        ["Access.BackupSnapshot"] = "建立快照",
+        ["Access.BackupExported"] = "已导出设置备份（{0} 字符）",
+        ["Access.BackupSnapshotSaved"] = "已建立快照：{0}",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13200,6 +13222,7 @@ public static class I18n
         ["Access.ExportHintComment"] = "Exporting {0} row(s) with a header comment",
         ["Access.NavSubtitle"] = "26 pages - reads the local database",
         ["Access.SearchHint"] = "Search current table",
+        ["Access.DrawerTitle"] = "Edit form",
         ["Access.EmptyHint"] = "No matching rows",
         ["Access.FilterCount"] = "Showing {0} of {1} row(s)",
         ["AccessColSwitchTime"] = "Switch time",
@@ -13220,6 +13243,16 @@ public static class I18n
         ["Access.SetZoneType"] = "Set zone type",
         ["Access.PermSet"] = "Allow access",
         ["Access.PermRevoke"] = "Revoke access",
+        ["AccessColInterval"] = "Interval (h)",
+        ["AccessColThreshold"] = "Notify threshold",
+        ["Access.AnomalyAuto"] = "Auto detect",
+        ["Access.AnomalySave"] = "Save schedule",
+        ["Access.AnomalyRun"] = "Run now",
+        ["Access.AnomalyRan"] = "Ran ({0} finding(s))",
+        ["Access.BackupExport"] = "Export settings JSON",
+        ["Access.BackupSnapshot"] = "Create snapshot",
+        ["Access.BackupExported"] = "Settings exported ({0} chars)",
+        ["Access.BackupSnapshotSaved"] = "Snapshot saved: {0}",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

@@ -5,7 +5,8 @@
         Title=""
         Width="1280" Height="820" MinWidth="1080" MinHeight="640"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource Access.Bg}" Foreground="{StaticResource Access.Text}">
+        Background="{StaticResource Access.Bg}" Foreground="{StaticResource Access.Text}"
+        PreviewKeyDown="OnWindowKeyDown">
 
     <Window.Resources>
         <ResourceDictionary>
@@ -39,7 +40,6 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -70,9 +70,40 @@
                 </StackPanel>
             </Border>
 
-            <!-- Per-page edit forms: one card per page, only the active page is visible. -->
-            <StackPanel Grid.Row="2" x:Name="EditorHost">
-                <Border x:Name="CardEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource Access.ContentCard}">
+                    <Grid>
+                        <DataGrid x:Name="PageGrid" AutomationProperties.AutomationId="AccessPageGrid"
+                                  Style="{StaticResource Access.Grid}"
+                                  AutoGenerateColumns="True" IsReadOnly="True"
+                                  SelectionChanged="OnGridSelectionChanged" SelectionMode="Single" SelectionUnit="FullRow"
+                                  PreviewKeyDown="OnGridKeyDown"/>
+                        <TextBlock x:Name="EmptyText" AutomationProperties.AutomationId="AccessEmptyText" Style="{StaticResource Access.EmptyState}" Text=""/>
+                    </Grid>
+                </Border>
+
+                <!-- Right-side editor drawer: only pages with write forms show it. -->
+                <Border Grid.Column="1" x:Name="EditorDrawer" Style="{StaticResource Access.Drawer}" Visibility="Collapsed">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" Style="{StaticResource Access.DrawerHeader}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="DrawerTitleText" Style="{StaticResource Access.DrawerTitle}" Text=""/>
+                                <Button Grid.Column="1" x:Name="DrawerCloseButton" AutomationProperties.AutomationId="DrawerCloseButton"
+                                        Click="OnDrawerCloseClicked" Content="&#x2715;" Style="{StaticResource Access.CloseButton}"/>
+                            </Grid>
+                        </Border>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="EditorHost" Margin="10,8,10,10">
+                <Border x:Name="CardEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="CardNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -88,7 +119,7 @@
                         <Button x:Name="CardDeleteButton" AutomationProperties.AutomationId="CardDeleteButton" Click="OnCardDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="EmployeeEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="EmployeeEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmployeeCardNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -111,7 +142,7 @@
                         <Button x:Name="EmployeeDeleteButton" AutomationProperties.AutomationId="EmployeeDeleteButton" Click="OnEmployeeDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="DeviceEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="DeviceEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="DeviceNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -135,7 +166,7 @@
                         <Button x:Name="DeviceDeleteButton" AutomationProperties.AutomationId="DeviceDeleteButton" Click="OnDeviceDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="DoorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="DoorEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="DoorDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -159,7 +190,7 @@
                         <Button x:Name="DoorDeleteButton" AutomationProperties.AutomationId="DoorDeleteButton" Click="OnDoorDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="ReaderEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="ReaderEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="ReaderDoorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -182,7 +213,7 @@
                         <Button x:Name="ReaderPinClearButton" AutomationProperties.AutomationId="ReaderPinClearButton" Click="OnReaderPinClearClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="SwitchCardEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="SwitchCardEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="SwitchTimeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -202,7 +233,7 @@
                         <Button x:Name="SwitchCardDeleteButton" AutomationProperties.AutomationId="SwitchCardDeleteButton" Click="OnSwitchCardDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="ModesEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="ModesEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="ModesDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -225,7 +256,7 @@
                         <Button x:Name="ModesSaveButton" AutomationProperties.AutomationId="ModesSaveButton" Click="OnModesSaveClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="TimeEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="TimeEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="TimeNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -243,7 +274,7 @@
                         <Button x:Name="TimeDeleteHolidayButton" AutomationProperties.AutomationId="TimeDeleteHolidayButton" Click="OnTimeDeleteHolidayClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="TimeCalendarEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="TimeCalendarEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="CalZoneLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -262,7 +293,7 @@
                         <Button x:Name="CalSetTypeButton" AutomationProperties.AutomationId="CalSetTypeButton" Click="OnCalSetTypeClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="PermissionGroupEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="PermissionGroupEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="GroupCodeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -301,7 +332,7 @@
                         <Button x:Name="MatrixRemoveButton" AutomationProperties.AutomationId="MatrixRemoveButton" Click="OnMatrixRemoveClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="CardsPermissionsEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="CardsPermissionsEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="PermCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -316,7 +347,7 @@
                         <Button x:Name="PermRevokeButton" AutomationProperties.AutomationId="PermRevokeButton" Click="OnPermRevokeClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="RulesEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="RulesEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="InterlockNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -340,7 +371,7 @@
                         <Button x:Name="LinkDeleteButton" AutomationProperties.AutomationId="LinkDeleteButton" Click="OnLinkDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="ElevatorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="ElevatorEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="ElevatorNoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -392,7 +423,7 @@
                         <Button x:Name="RelayClearButton" AutomationProperties.AutomationId="RelayClearButton" Click="OnRelayClearClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="AutoEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="AutoEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="AutoClassLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -435,7 +466,7 @@
                         <Button x:Name="TzDeleteButton" AutomationProperties.AutomationId="TzDeleteButton" Click="OnTzDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="PeopleAdvancedEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="PeopleAdvancedEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="DuressCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -461,7 +492,7 @@
                         <Button x:Name="BlockDeleteButton" AutomationProperties.AutomationId="BlockDeleteButton" Click="OnBlockDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="PersonDoorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="PersonDoorEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="PersonDoorCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -481,7 +512,7 @@
                         <Button x:Name="PersonDoorClearButton" AutomationProperties.AutomationId="PersonDoorClearButton" Click="OnPersonDoorClearClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="VisitorEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="VisitorEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="VisitorNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -519,7 +550,7 @@
                         <Button x:Name="VisitorDeleteButton" AutomationProperties.AutomationId="VisitorDeleteButton" Click="OnVisitorDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="ReservationEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="ReservationEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="ResNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -555,7 +586,7 @@
                         <Button x:Name="ResDeleteButton" AutomationProperties.AutomationId="ResDeleteButton" Click="OnResDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="EmergencyEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="EmergencyEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmergencyScopeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -569,7 +600,7 @@
                         <Button x:Name="EmergencyReleaseButton" AutomationProperties.AutomationId="EmergencyReleaseButton" Click="OnEmergencyReleaseClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
-                <Border x:Name="EventsEditor" Style="{StaticResource Access.FormCard}" Visibility="Collapsed">
+                <Border x:Name="EventsEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EventsDaysLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -584,19 +615,60 @@
                         <TextBlock x:Name="EventsHintText" AutomationProperties.AutomationId="EventsHintText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
                     </WrapPanel>
                 </Border>
-            </StackPanel>
+            
+                <Border x:Name="RecordsEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="RecDaysLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="RecDaysBox" AutomationProperties.AutomationId="RecDaysBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="RecLimitLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="RecLimitBox" AutomationProperties.AutomationId="RecLimitBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="RecCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="RecCardBox" AutomationProperties.AutomationId="RecCardBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="RecGrantedLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="RecGrantedBox" AutomationProperties.AutomationId="RecGrantedBox" Style="{StaticResource Access.Combo}" Width="90"/>
+                        </StackPanel>
+                        <Button x:Name="RecApplyButton" AutomationProperties.AutomationId="RecApplyButton" Click="OnRecApplyClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="AnomalyEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <CheckBox x:Name="AnomalyEnabledBox" AutomationProperties.AutomationId="AnomalyEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="AnomalyIntervalLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="AnomalyIntervalBox" AutomationProperties.AutomationId="AnomalyIntervalBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="AnomalyDaysLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="AnomalyDaysBox" AutomationProperties.AutomationId="AnomalyDaysBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="AnomalyThresholdLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="AnomalyThresholdBox" AutomationProperties.AutomationId="AnomalyThresholdBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
+                        <Button x:Name="AnomalySaveButton" AutomationProperties.AutomationId="AnomalySaveButton" Click="OnAnomalySaveClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="AnomalyRunButton" AutomationProperties.AutomationId="AnomalyRunButton" Click="OnAnomalyRunClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="MaintenanceEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <Button x:Name="MaintExportButton" AutomationProperties.AutomationId="MaintExportButton" Click="OnMaintExportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="MaintSnapshotButton" AutomationProperties.AutomationId="MaintSnapshotButton" Click="OnMaintSnapshotClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                    </WrapPanel>
+                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Grid>
 
-            <Border Grid.Row="3" Style="{StaticResource Access.ContentCard}">
-                <Grid>
-                    <DataGrid x:Name="PageGrid" AutomationProperties.AutomationId="AccessPageGrid"
-                              Style="{StaticResource Access.Grid}"
-                              AutoGenerateColumns="True" IsReadOnly="True"
-                              SelectionChanged="OnGridSelectionChanged" SelectionMode="Single" SelectionUnit="FullRow"/>
-                    <TextBlock x:Name="EmptyText" AutomationProperties.AutomationId="AccessEmptyText" Style="{StaticResource Access.EmptyState}" Text=""/>
-                </Grid>
-            </Border>
-
-            <TextBlock Grid.Row="4" x:Name="StatusText" AutomationProperties.AutomationId="AccessStatusText" Style="{StaticResource Access.StatusBar}" Text=""/>
+            <TextBlock Grid.Row="3" x:Name="StatusText" AutomationProperties.AutomationId="AccessStatusText" Style="{StaticResource Access.StatusBar}" Text=""/>
         </Grid>
     </Grid>
 </Window>

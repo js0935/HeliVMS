@@ -24,6 +24,14 @@ public static class AccessPageCatalog
     public const int MinEventsLimit = 1;
     public const int MaxEventsLimit = 500;
 
+    /// <summary>記錄查詢條件（§379）：天數／筆數／卡號／放行篩選，存 app_settings。</summary>
+    public const string RecordsDaysKey = "access.recordsDays";
+    public const string RecordsLimitKey = "access.recordsLimit";
+    public const string RecordsCardKey = "access.recordsCard";
+    public const string RecordsGrantedKey = "access.recordsGranted";
+    public const int DefaultRecordsDays = 7;
+    public const int DefaultRecordsLimit = 100;
+
     /// <summary>刷卡記錄匯出首行註解的 app_settings 鍵（§376）：預設開。</summary>
     public const string EventsCommentKey = "access.eventsComment";
 
@@ -488,11 +496,71 @@ public static class AccessPageCatalog
         return table;
     }
 
+    /// <summary>記錄查詢天數（§379）：1–365，預設 7。</summary>
+    public static int ReadRecordsDays(SqliteStore store) => ReadClampedInt(store, RecordsDaysKey, DefaultRecordsDays, 1, 365);
+
+    /// <summary>記錄查詢天數寫入（§379）。</summary>
+    public static int SaveRecordsDays(SqliteStore store, int value) => WriteClampedInt(store, RecordsDaysKey, value, 1, 365);
+
+    /// <summary>記錄查詢筆數上限（§379）：1–500，預設 100。</summary>
+    public static int ReadRecordsLimit(SqliteStore store) => ReadClampedInt(store, RecordsLimitKey, DefaultRecordsLimit, 1, 500);
+
+    /// <summary>記錄查詢筆數上限寫入（§379）。</summary>
+    public static int SaveRecordsLimit(SqliteStore store, int value) => WriteClampedInt(store, RecordsLimitKey, value, 1, 500);
+
+    /// <summary>記錄查詢卡號條件（§379）：空字串＝不限。</summary>
+    public static string ReadRecordsCard(SqliteStore store)
+        => new SettingsRepository(store).GetOrDefault(RecordsCardKey, string.Empty).Trim();
+
+    /// <summary>記錄查詢卡號條件寫入（§379）。</summary>
+    public static void SaveRecordsCard(SqliteStore store, string? card)
+        => new SettingsRepository(store).Set(RecordsCardKey, (card ?? string.Empty).Trim());
+
+    /// <summary>記錄查詢放行條件（§379）：all／true／false。</summary>
+    public static string ReadRecordsGranted(SqliteStore store)
+    {
+        var raw = new SettingsRepository(store).GetOrDefault(RecordsGrantedKey, "all");
+        return raw is "true" or "false" ? raw : "all";
+    }
+
+    /// <summary>記錄查詢放行條件寫入（§379）。</summary>
+    public static void SaveRecordsGranted(SqliteStore store, string? granted)
+    {
+        var value = granted is "true" or "false" ? granted : "all";
+        new SettingsRepository(store).Set(RecordsGrantedKey, value);
+    }
+
+    private static int ReadClampedInt(SqliteStore store, string key, int fallback, int min, int max)
+    {
+        var raw = new SettingsRepository(store).GetOrDefault(key, fallback.ToString(CultureInfo.InvariantCulture));
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, min, max)
+            : fallback;
+    }
+
+    private static int WriteClampedInt(SqliteStore store, string key, int value, int min, int max)
+    {
+        var clamped = Math.Clamp(value, min, max);
+        new SettingsRepository(store).Set(key, clamped.ToString(CultureInfo.InvariantCulture));
+        return clamped;
+    }
+
     private static DataTable RecordsQuery(SqliteStore store, bool report)
     {
         var table = Table("AccessColTime", "AccessColCardNo", "AccessColDoor", "AccessColDirection", "AccessColGranted", "AccessColReason", "AccessColName");
         var repo = new AccessEventInquiryRepository(store);
-        var query = new AccessInquiryQuery(FromUtc: DateTime.UtcNow.AddDays(-7), Limit: report ? AccessEventInquiryRepository.ReportMaxLimit : AccessEventInquiryRepository.DefaultLimit);
+        var granted = ReadRecordsGranted(store) switch
+        {
+            "true" => (bool?)true,
+            "false" => (bool?)false,
+            _ => null,
+        };
+        var card = ReadRecordsCard(store);
+        var query = new AccessInquiryQuery(
+            CardNo: card.Length == 0 ? null : card,
+            FromUtc: DateTime.UtcNow.AddDays(-ReadRecordsDays(store)),
+            Granted: granted,
+            Limit: report ? AccessEventInquiryRepository.ReportMaxLimit : ReadRecordsLimit(store));
         var result = report ? repo.SearchReport(query) : repo.Search(query);
         foreach (var row in result.Rows)
         {
