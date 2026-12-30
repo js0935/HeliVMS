@@ -11872,3 +11872,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 364.5 已知未做（後續節次）
 - 其餘頁面寫入仍只在 Web：權限群組（成員／矩陣）、電梯／樓層、自動班別與告警時區、訪客與預約、反脅迫／區段／個人對應、互鎖與門連動、緊急全開、匯入／備份還原、模擬判定與解碼。
+
+## 365. 桌面門禁寫入續補二：權限群組、互鎖與門連動（schema 維持 v92，2026-12-30）
+
+### 365.1 為什麼要做
+- 權限群組（TG）與互鎖／門連動是門禁規則的核心；桌面已有唯讀頁面，繼續把寫入操作補上，讓桌面能獨立維護規則。
+
+### 365.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：新增 `PermissionGroupEditor`（代號／名稱／樓層群組／多門一進一出／合法／全時段＋群組新增更新刪除；成員卡號＋新增／移除）與 `RulesEditor`（互鎖群組名稱＋新增／刪除；門連動來源門／目標門下拉＋模式＋新增／刪除）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `UpdateEditors` 切換兩個表單；`rules` 頁把 `AccessDoorRepository.List()` 填進來源／目標門下拉（`DisplayMemberPath = Name`、`SelectedValuePath = Id`）。
+  - `OnGridSelectionChanged` 帶入權限群組代號與名稱。
+  - 群組：`AddGroup(code, name, floorGroupNo, multiDoorOneOut, legal, allTime)`、`UpdateGroup(...)`、`DeleteGroup(id)`（刪除前確認）。
+  - 成員：`UpsertMember(groupId, cardNo)`、`RemoveMember(groupId, cardNo)`（未選群組顯示 `Access.SelectGroup`）。
+  - 互鎖：`AddGroup(name)`、`DeleteGroup(id)`（以 `SelectedTimeRow(AccessKindInterlockGroup)` 確認選取列種類）。
+  - 門連動：`Add(source, target, mode)`（未選來源／目標門顯示 `Access.SelectDoor`；模式空白預設 `unlock`）、`Delete(id)`（以 `SelectedTimeRow(AccessKindDoorLink)` 確認種類）。
+- **i18n** `I18n.cs`：三語各補 17 鍵（`AccessColCode`、`AccessColFloorGroup`、`Access.MultiDoorOneOut`、`Access.Legal`、`Access.AllTime`、`Access.UpdateGroup`、`Access.AddMember`、`Access.RemoveMember`、`Access.SelectGroup`、`Access.AddInterlock`、`Access.DeleteInterlock`、`Access.SourceDoor`、`Access.TargetDoor`、`Access.Mode`、`Access.AddLink`、`Access.DeleteLink`、`Access.SelectDoor`）。
+- **測試**：`AccessWindowContractTests` +1（共 7 條）。
+- **驗證**：`dotnet build` App 成功；臨時 harness 實測群組／成員／互鎖／門連動的新增→更新→刪除（`groups: add=1 name=早班群組2 floor=2 multi=True members=1 rows=1`、成員移除後 0、群組刪除後 0 列；`rules rows=2 kinds=門連動/互鎖群組` → 刪除後 0 列）。
+
+### 365.3 測試與覆蓋率
+- App **1,348 → 1,349**；.NET 合計 **7,728**（乾淨 clone 7,723）；vitest 100 檔 733（未變）。
+- §365 未重跑 11 專案覆蓋率（變更都在未計入覆蓋率的 App 專案與 I18n 字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 365.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 的 `Click="OnGroupMemberRemoveClicked"` 改 `OnGroupMemberRemoveClickedX` → App「權限群組與互鎖門連動頁有寫入表單」紅。
+2. `AccessWindow.xaml.cs` 的 `Add(source, target, mode)` 改 `Add(source, source, mode)` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.DeleteLink"] = "Delete door link",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 365.5 已知未做（後續節次）
+- 仍只在 Web 的桌面寫入：電梯／樓層群組與樓層繼電器、自動班別與告警時區、訪客與預約、反脅迫／區段卡號／個人門禁對應、緊急全開與解除、權限群組矩陣（門×時段）、匯入與備份還原、模擬判定與解碼。
