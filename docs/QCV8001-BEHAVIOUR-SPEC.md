@@ -12416,3 +12416,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 383.5 已知未做（後續節次）
 - 即時監看是 2 秒輪詢本機 DB，不是 WebSocket 推播（桌面沒有 WebApi 位址／金鑰；若之後桌面改走 HTTP API 再換 WebSocket）。
 - 報表欄位勾選固定全部欄位、匯入模式（overwrite／append）未提供選擇。
+
+## 384. 門禁主題收尾：報表欄位、匯入模式、監看間隔與桌面對照表（schema 維持 v92，2026-12-31）
+
+### 384.1 為什麼要做（為什麼挑這件）
+- §383 之後門禁功能線只剩三個小缺口（報表欄位固定全部、備份匯入模式固定 overwrite、即時監看間隔固定 2 秒），且 `docs/ACCESS-REDESIGN.md` §10／§11 還是 §337–§338 的狀態，沒有反映 §362–§383 桌面 AccessWindow 的進度。補完這三個小缺口並補上「桌面 vs Web 26 頁對照表」，門禁這條線可視為階段完成。
+
+### 384.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：`ReportsEditor` 加 `ReportColsBox`；`MaintenanceEditor` 加 `MaintModeBox`；`MonitorEditor` 加 `MonitorIntervalBox`（預設 2）＋`MonitorApplyButton`。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `OnReportExportClicked`：`AccessReportColumns.TryParse(ReportColsBox.Text, out var columns)`（不合法顯示 `Access.BadReportCols`），`AccessDailyReport.Build(result.Rows, columns, TimeSpan.Zero)`。
+  - 三個匯入入口改用 `ImportModeOf(MaintModeBox.SelectedItem)`（`AccessConfigImportModes.TryParse`，失敗退回 `Overwrite`）；維護頁填 `overwrite`／`skip`／`addonly`。
+  - `OnMonitorApplyClicked`：1–60 秒改 `_monitorTimer.Interval`，顯示 `Access.MonitorIntervalSet`；監看頁帶入目前間隔。
+- **文件** `docs/ACCESS-REDESIGN.md`：新增 §12「桌面 AccessWindow vs Web 門禁對照表（§384 更新）」——26 頁逐頁列 Web 功能／桌面狀態／節次，並附 §12.1 未對齊清單（輪詢而非 WebSocket、時間區區段與假日類型未做、報表欄位未存設定等）。
+- **i18n** `I18n.cs`：三語各補 5 鍵（`AccessColReportCols`、`AccessColImportMode`、`AccessColIntervalSeconds`、`Access.BadReportCols`、`Access.MonitorIntervalSet`）。
+- **測試**：`AccessWindowContractTests` +1（共 22 條），並更新 §380／§381 測試的 `Import`／`Build` 斷言。
+
+### 384.3 驗證與覆蓋率
+- `dotnet build` App 成功（0 warning／0 error）。
+- 臨時 harness：`cols all: ok=True time=True dept=True`、`cols subset: ok=True time=True card=True dept=False`、`cols bad: ok=False`、`daily(subset): count=1 header=時間(UTC),卡號`、`mode overwrite=True:Overwrite skip=True:Skip addonly=True:AddOnly bad=False`。
+- App **1,365 → 1,366**；.NET 合計 **7,745**（乾淨 clone 7,740）；vitest 102 檔 739（未變）。
+- §384 未重跑 11 專案覆蓋率，沿用 §383：**96.2% 行（65,219/67,772）／87.8% 分支（20,907/23,823）**。
+
+### 384.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `AccessReportColumns.TryParse(ReportColsBox.Text, out var columns)` 改 `TryParse(string.Empty, …)` → App「報表欄位匯入模式與監看間隔齊備」紅。
+2. `_monitorTimer.Interval = TimeSpan.FromSeconds(seconds);` 改 `FromSeconds(2);` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["AccessColImportMode"] = "Import mode",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 384.5 門禁線收尾狀態
+- 桌面 `AccessWindow` 26 頁全部可看、24 頁有寫入表單（唯讀：門禁總覽、記錄查詢以外的純統計頁），Web 門禁的主要功能在桌面都有對應；詳見 `docs/ACCESS-REDESIGN.md` §12。
+- 仍未做（刻意或無硬體）：即時監看是輪詢非 WebSocket、時間區區段／假日類型表單、報表欄位記憶、實機封包類 G1–G13（pending-hardware）。
