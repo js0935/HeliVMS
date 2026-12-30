@@ -59,6 +59,31 @@ public sealed class PerformanceBenchmarkContractTests
     }
 
     [Fact]
+    public void 效能基準涵蓋健康診斷與事件串流()
+    {
+        var health = Read("benchmarks", "HeliVMS.Benchmarks", "HealthDiagnosticsBenchmarks.cs");
+        Assert.Contains("[Benchmark]", health);
+        Assert.Contains("SystemHealthDiagnosticsService", health);
+        Assert.Contains("GetReport()", health);
+
+        var stream = Read("benchmarks", "HeliVMS.Benchmarks", "AccessEventStreamBenchmarks.cs");
+        Assert.Contains("[Benchmark]", stream);
+        Assert.Contains("DoorEventRepository", stream);
+        Assert.Contains("MaxId", stream);
+        Assert.Contains("ListAfterId", stream);
+
+        var api = Read("benchmarks", "HeliVMS.Benchmarks", "WebApiEndpointBenchmarks.cs");
+        Assert.Contains("GetHealth", api);
+        Assert.Contains("/api/health", api);
+
+        var doc = Read("docs", "PERFORMANCE-BASELINE.md");
+        foreach (var needle in new[] { "健康診斷", "事件串流", "/api/health", "/api/access/events/ws" })
+        {
+            Assert.Contains(needle, doc);
+        }
+    }
+
+    [Fact]
     public void 效能基準文件存在且涵蓋四類與短job指令()
     {
         var doc = Read("docs", "PERFORMANCE-BASELINE.md");

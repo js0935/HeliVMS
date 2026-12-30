@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace HeliVMS.Benchmarks;
 
-/// <summary>WebApi 端點基準（§342）：以測試主機跑 GET /api/access/models（不需硬體）。</summary>
+/// <summary>WebApi 端點基準（§342；§350 加 GET /api/health）：以測試主機跑端點（不需硬體）。</summary>
 [MemoryDiagnoser]
 [ShortRunJob]
 public class WebApiEndpointBenchmarks
@@ -25,12 +25,22 @@ public class WebApiEndpointBenchmarks
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "helivms-dev-key");
         var warm = _client.GetAsync("/api/access/models").GetAwaiter().GetResult();
         warm.EnsureSuccessStatusCode();
+        var warmHealth = _client.GetAsync("/api/health").GetAwaiter().GetResult();
+        warmHealth.EnsureSuccessStatusCode();
     }
 
     [Benchmark]
     public int GetAccessModels()
     {
         var resp = _client.GetAsync("/api/access/models").GetAwaiter().GetResult();
+        resp.EnsureSuccessStatusCode();
+        return resp.Content.ReadAsStringAsync().GetAwaiter().GetResult().Length;
+    }
+
+    [Benchmark]
+    public int GetHealth()
+    {
+        var resp = _client.GetAsync("/api/health").GetAwaiter().GetResult();
         resp.EnsureSuccessStatusCode();
         return resp.Content.ReadAsStringAsync().GetAwaiter().GetResult().Length;
     }
