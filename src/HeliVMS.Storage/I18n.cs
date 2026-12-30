@@ -4450,6 +4450,13 @@ public static class I18n
         ["Access.ExtendCard"] = "展延選取卡",
         ["Access.ReportDailyExport"] = "匯出每日日期檔",
         ["Access.ReportExported"] = "已匯出 {0} 個每日日期檔",
+        ["AccessColRaw"] = "原始回應",
+        ["Access.ToolEval"] = "模擬判定",
+        ["Access.ToolDecode"] = "解碼",
+        ["Access.ToolResult"] = "判定結果：{0}（{1}）",
+        ["Access.ToolDecoded"] = "解碼結果：{0}",
+        ["Access.CardCsvImport"] = "匯入卡片 CSV",
+        ["Access.CardCsvImported"] = "已匯入 {0} 張卡（錯誤 {1} 筆）",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8888,6 +8895,13 @@ public static class I18n
         ["Access.ExtendCard"] = "展延所选卡",
         ["Access.ReportDailyExport"] = "导出每日日期文件",
         ["Access.ReportExported"] = "已导出 {0} 个每日日期文件",
+        ["AccessColRaw"] = "原始回应",
+        ["Access.ToolEval"] = "模拟判定",
+        ["Access.ToolDecode"] = "解码",
+        ["Access.ToolResult"] = "判定结果：{0}（{1}）",
+        ["Access.ToolDecoded"] = "解码结果：{0}",
+        ["Access.CardCsvImport"] = "导入卡片 CSV",
+        ["Access.CardCsvImported"] = "已导入 {0} 张卡（错误 {1} 条）",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13322,6 +13336,13 @@ public static class I18n
         ["Access.ExtendCard"] = "Extend selected card",
         ["Access.ReportDailyExport"] = "Export daily files",
         ["Access.ReportExported"] = "Exported {0} daily file(s)",
+        ["AccessColRaw"] = "Raw response",
+        ["Access.ToolDecode"] = "Decode",
+        ["Access.ToolEval"] = "Evaluate",
+        ["Access.ToolResult"] = "Decision: {0} ({1})",
+        ["Access.ToolDecoded"] = "Decoded: {0}",
+        ["Access.CardCsvImport"] = "Import cards CSV",
+        ["Access.CardCsvImported"] = "Imported {0} card(s) ({1} error(s))",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

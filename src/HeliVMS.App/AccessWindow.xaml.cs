@@ -281,6 +281,15 @@ public partial class AccessWindow : Window
         CardExtendButton.Content = Localizer.T("Access.ExtendCard");
         ReportDaysLabel.Text = Localizer.T("AccessColDays");
         ReportExportButton.Content = Localizer.T("Access.ReportDailyExport");
+
+        // §382 卡片 CSV 匯入與模擬判定／解碼
+        CardCsvButton.Content = Localizer.T("Access.CardCsvImport");
+        ToolCardLabel.Text = Localizer.T("AccessColCardNo");
+        ToolDoorLabel.Text = Localizer.T("AccessColDoor");
+        ToolAtLabel.Text = Localizer.T("AccessColTime");
+        ToolRawLabel.Text = Localizer.T("AccessColRaw");
+        ToolEvalButton.Content = Localizer.T("Access.ToolEval");
+        ToolDecodeButton.Content = Localizer.T("Access.ToolDecode");
     }
 
     private void BuildNav()
@@ -553,6 +562,15 @@ public partial class AccessWindow : Window
 
         // §381 報表每日日期檔表單
         ReportsEditor.Visibility = id == "reports" ? Visibility.Visible : Visibility.Collapsed;
+
+        // §382 模擬判定與解碼器表單
+        ToolsEditor.Visibility = id == "tools" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "tools" && _store is not null)
+        {
+            ToolDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
+            ToolDoorBox.DisplayMemberPath = "Name";
+            ToolDoorBox.SelectedValuePath = "Id";
+        }
 
         // §379 右側抽屜：有任何可見表單才打開，標題帶目前頁名。
         var hasEditor = EditorHost.Children.OfType<UIElement>().Any(c => c.Visibility == Visibility.Visible);
@@ -2088,6 +2106,99 @@ public partial class AccessWindow : Window
     }
 
     private void OnDrawerCloseClicked(object sender, RoutedEventArgs e) => EditorDrawer.Visibility = Visibility.Collapsed;
+
+    /// <summary>匯入卡片 CSV（§382）：解析後逐列新增，回報成功與錯誤列數。</summary>
+    private void OnCardCsvImportClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "CSV (*.csv)|*.csv" };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+        try
+        {
+            var parsed = AccessCardCsv.Parse(File.ReadAllText(dialog.FileName));
+            var repo = new AccessCardRepository(_store);
+            var imported = 0;
+            var errors = parsed.Errors.Count;
+            foreach (var row in parsed.Rows)
+            {
+                try
+                {
+                    repo.Add(row.CardNo, row.Name, row.ValidFromUtc, row.ValidToUtc, row.Enabled);
+                    imported++;
+                }
+                catch (ArgumentException)
+                {
+                    errors++;
+                }
+            }
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.CardCsvImported"), imported, errors);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>模擬刷卡判定（§382）：用 AccessDecision 對選定卡／門／時間算放行結果。</summary>
+    private void OnToolEvalClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ToolDoorBox.SelectedValue is not long doorId)
+        {
+            ToolResultText.Text = Localizer.T("Access.SelectDoor");
+            return;
+        }
+        try
+        {
+            var door = new AccessDoorRepository(_store).Get(doorId);
+            if (door is null)
+            {
+                ToolResultText.Text = Localizer.T("Access.SelectDoor");
+                return;
+            }
+            var card = new AccessCardRepository(_store).FindByCardNo(ToolCardBox.Text.Trim());
+            var atUtc = TryParseLocalTime(ToolAtBox.Text, out var parsedAt) ? parsedAt : DateTime.UtcNow;
+            var time = new AccessTimeRepository(_store);
+            var windows = door.TimeGroupId is { } groupId ? time.ListWindowsForGroup(groupId) : null;
+            var decision = AccessDecision.Evaluate(card, door, atUtc, windows, time.HolidaySet(), TimeSpan.Zero);
+            ToolResultText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Access.ToolResult"),
+                decision.Granted ? Localizer.T("Access.Yes") : Localizer.T("Access.No"),
+                decision.ReasonCode);
+        }
+        catch (Exception ex)
+        {
+            ToolResultText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>解碼預覽（§382）：把貼上的控制器回應字串交給 PongeeRecordParser。</summary>
+    private void OnToolDecodeClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var record = new HeliVMS.Devices.Pongee.PongeeRecordParser().Parse(ToolRawBox.Text ?? string.Empty);
+            ToolResultText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Access.ToolDecoded"),
+                $"{record.CardId} parsed={record.Parsed} reason={record.Reason} marker={record.Marker} type={record.TypeCode} cap={record.CapacityCode}");
+        }
+        catch (Exception ex)
+        {
+            ToolResultText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
 
     /// <summary>展延選取卡片（§381）：有效迄日往後加 N 天（沒有迄日時從今天算）。</summary>
     private void OnCardExtendClicked(object sender, RoutedEventArgs e)

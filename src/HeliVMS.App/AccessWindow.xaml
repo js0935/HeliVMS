@@ -123,6 +123,8 @@
                             <TextBox x:Name="CardExtendBox" AutomationProperties.AutomationId="CardExtendBox" Style="{StaticResource Access.Input}" Width="50" Text="30"/>
                         </StackPanel>
                         <Button x:Name="CardExtendButton" AutomationProperties.AutomationId="CardExtendButton" Click="OnCardExtendClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    
+                        <Button x:Name="CardCsvButton" AutomationProperties.AutomationId="CardCsvButton" Click="OnCardCsvImportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
                 <Border x:Name="EmployeeEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
@@ -727,6 +729,30 @@
                             <TextBox x:Name="ReportDaysBox" AutomationProperties.AutomationId="ReportDaysBox" Style="{StaticResource Access.Input}" Width="50" Text="7"/>
                         </StackPanel>
                         <Button x:Name="ReportExportButton" AutomationProperties.AutomationId="ReportExportButton" Click="OnReportExportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    </WrapPanel>
+                </Border>
+
+                <Border x:Name="ToolsEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ToolCardBox" AutomationProperties.AutomationId="ToolCardBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolDoorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ToolDoorBox" AutomationProperties.AutomationId="ToolDoorBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolAtLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ToolAtBox" AutomationProperties.AutomationId="ToolAtBox" Style="{StaticResource Access.Input}" Width="140"/>
+                        </StackPanel>
+                        <Button x:Name="ToolEvalButton" AutomationProperties.AutomationId="ToolEvalButton" Click="OnToolEvalClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolRawLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ToolRawBox" AutomationProperties.AutomationId="ToolRawBox" Style="{StaticResource Access.Input}" Width="200"/>
+                        </StackPanel>
+                        <Button x:Name="ToolDecodeButton" AutomationProperties.AutomationId="ToolDecodeButton" Click="OnToolDecodeClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <TextBlock x:Name="ToolResultText" AutomationProperties.AutomationId="ToolResultText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
                     </WrapPanel>
                 </Border>
                             </StackPanel>

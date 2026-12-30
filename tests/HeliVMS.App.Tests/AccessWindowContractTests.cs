@@ -863,7 +863,7 @@ public sealed class AccessWindowContractTests
         }
         // 所有表單都收進抽屜卡片樣式（不再用頁面上的 Access.FormCard）。
         Assert.DoesNotContain("Access.FormCard", xaml);
-        Assert.Equal(25, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
+        Assert.Equal(26, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
 
         var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
         foreach (var needle in new[]
@@ -1006,6 +1006,52 @@ public sealed class AccessWindowContractTests
                      "Localizer.T(\"Access.ReportDailyExport\")",
                      "Localizer.T(\"Access.ReportExported\")",
                      "Localizer.T(\"AccessColExtendDays\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
+    public void 卡片匯入與模擬判定解碼表單齊備()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"CardCsvButton\"",
+                     "Click=\"OnCardCsvImportClicked\"",
+                     "x:Name=\"ToolsEditor\"",
+                     "x:Name=\"ToolCardBox\"",
+                     "x:Name=\"ToolDoorBox\"",
+                     "x:Name=\"ToolAtBox\"",
+                     "x:Name=\"ToolRawBox\"",
+                     "x:Name=\"ToolResultText\"",
+                     "Click=\"OnToolEvalClicked\"",
+                     "Click=\"OnToolDecodeClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private void OnCardCsvImportClicked(object sender, RoutedEventArgs e)",
+                     "var parsed = AccessCardCsv.Parse(File.ReadAllText(dialog.FileName));",
+                     "repo.Add(row.CardNo, row.Name, row.ValidFromUtc, row.ValidToUtc, row.Enabled);",
+                     "Localizer.T(\"Access.CardCsvImported\")",
+                     "private void OnToolEvalClicked(object sender, RoutedEventArgs e)",
+                     "ToolsEditor.Visibility = id == \"tools\" ? Visibility.Visible : Visibility.Collapsed",
+                     "AccessDecision.Evaluate(card, door, atUtc, windows, time.HolidaySet(), TimeSpan.Zero)",
+                     "time.ListWindowsForGroup(groupId)",
+                     "new HeliVMS.Devices.Pongee.PongeeRecordParser().Parse(ToolRawBox.Text ?? string.Empty)",
+                     "private void OnToolDecodeClicked(object sender, RoutedEventArgs e)",
+                     "Localizer.T(\"Access.ToolResult\")",
+                     "Localizer.T(\"Access.ToolDecoded\")",
+                     "Localizer.T(\"Access.CardCsvImport\")",
+                     "Localizer.T(\"Access.ToolEval\")",
+                     "Localizer.T(\"Access.ToolDecode\")",
+                     "Localizer.T(\"AccessColRaw\")",
                  })
         {
             Assert.Contains(needle, code);
