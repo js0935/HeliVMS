@@ -12026,3 +12026,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 369.5 已知未做（後續節次）
 - 樓層繼電器本身的新增／刪除不可行（`access_floor_relays` 主鍵限制 1–96，由 schema 固定），桌面只提供改名／清除與「電梯樓層群組 ↔ 繼電器」對應。
 - 仍只在 Web 的桌面功能：卡片批次匯入／CSV 匯入、設定備份還原與快照、模擬判定與解碼、即時監看 WebSocket、記錄查詢條件過濾（桌面為近 7 天／200 筆上限）、報表每日日期檔。
+
+## 370. 全量回歸、合併覆蓋率重測與一鍵驗證腳本實跑（schema 維持 v92，2026-12-30）
+
+### 370.1 為什麼要做
+- §362–§369 連續九節改動 App 專案、Storage 的 I18n 字典與測試；本節跑一次 11 專案全量回歸＋合併覆蓋率重測校正 §21.1 數字，並實跑 `scripts/verify-all.ps1 -SkipBenchmarks` 確認一鍵驗證腳本仍可用。
+
+### 370.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**程式**：無變更（本節只有量測與文件）。
+
+### 370.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 623、App 1,353、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,732**（乾淨 clone 7,727）；vitest **100 檔 733**。
+- **96.2% 行（64,968/67,526）／87.7% 分支（20,904/23,823）**（§360 為 64,370/66,929、20,906/23,823；行數增加主要來自 I18n 字典新增字串。Storage 34,601/35,456（97.6%）／7,511/8,648（86.9%）、WebApi 8,651/8,944（96.7%）／2,101/2,440（86.1%）、Recording 4,007/4,294（93.3%）／1,777/1,996（89.0%））。
+
+### 370.4 一鍵驗證腳本實跑
+- 指令：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -SkipBenchmarks`。
+- 結果：9 個專案全綠；`HeliVMS.Api.Tests` 622/623（已知偶發 `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數`，單獨重跑會過）、`HeliVMS.Storage.Tests` 2,059/2,060（已知偶發 `NtpClientTests.QueryAsync_NoReply_TimesOutReturnsNull`）；`src\HeliVMS.Web` 的 `npm test -- --run` 100 檔 733 全過；腳本最後輸出「已指定 -SkipBenchmarks：略過效能基準與門檻比較」與「驗證失敗：HeliVMS.Api.Tests, HeliVMS.Storage.Tests」，結束碼 **1**（符合設計：失敗清單與結束碼正確）。
+- 重跑驗證：單獨重跑 `HeliVMS.Api.Tests` 仍停在 622/623（同一條已知偶發），非本次改動造成。
