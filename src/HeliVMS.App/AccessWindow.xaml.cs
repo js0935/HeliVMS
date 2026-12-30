@@ -2864,6 +2864,24 @@ public partial class AccessWindow : Window
                 e.Handled = true;
             }
         }
+
+        // §389 導覽方向鍵：焦點在左側頁面按鈕時，上下／Home／End 在 26 頁之間移動（環狀）。
+        if (e.Key is System.Windows.Input.Key.Up or System.Windows.Input.Key.Down
+                or System.Windows.Input.Key.Home or System.Windows.Input.Key.End
+            && System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string }
+            && _navButtons.FindIndex(b => ReferenceEquals(b, System.Windows.Input.Keyboard.FocusedElement)) is var index
+            && index >= 0)
+        {
+            var next = e.Key switch
+            {
+                System.Windows.Input.Key.Up => (index - 1 + _navButtons.Count) % _navButtons.Count,
+                System.Windows.Input.Key.Down => (index + 1) % _navButtons.Count,
+                System.Windows.Input.Key.Home => 0,
+                _ => _navButtons.Count - 1,
+            };
+            _navButtons[next].Focus();
+            e.Handled = true;
+        }
     }
 
     /// <summary>表格鍵盤操作（§379）：Enter 把焦點移到抽屜的第一個輸入欄位（上下鍵沿用 DataGrid 內建選列）。</summary>

@@ -7678,6 +7678,7 @@ function showAccessPage(pageId, options = {}) {
       btn.removeAttribute('aria-current');
     }
   });
+  syncAccessNavTabStops();
   if (options.updateHash !== false) {
     const existing = accessHashState();
     const keepQuery = !options.push && existing && existing.page === target ? existing.params.toString() : '';
@@ -7777,6 +7778,45 @@ function applyAccessHash() {
   return true;
 }
 
+/** 左側欄 roving tabindex（§389）：只有目前頁面的按鈕留在 Tab 順序（tabindex=0），其餘 -1。 */
+function syncAccessNavTabStops() {
+  const nav = $('access-nav');
+  if (!nav) {
+    return;
+  }
+  const buttons = [...nav.querySelectorAll('[data-access-target]')];
+  const active = buttons.find((btn) => btn.classList.contains('active')) ?? buttons[0];
+  buttons.forEach((btn) => btn.setAttribute('tabindex', btn === active ? '0' : '-1'));
+}
+
+/** 左側欄方向鍵導覽（§389）：ArrowUp／ArrowDown／Home／End 在 26 頁之間移動焦點（環狀）。 */
+function onAccessNavKeyDown(event) {
+  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+  const nav = $('access-nav');
+  if (!nav) {
+    return;
+  }
+  const buttons = [...nav.querySelectorAll('[data-access-target]')];
+  const current = buttons.indexOf(document.activeElement);
+  if (current < 0) {
+    return;
+  }
+  event.preventDefault();
+  let next = current;
+  if (event.key === 'ArrowUp') {
+    next = (current - 1 + buttons.length) % buttons.length;
+  } else if (event.key === 'ArrowDown') {
+    next = (current + 1) % buttons.length;
+  } else if (event.key === 'Home') {
+    next = 0;
+  } else {
+    next = buttons.length - 1;
+  }
+  buttons[next].focus();
+}
+
 function bindAccessNav() {
   if (accessNavBound) {
     return;
@@ -7793,6 +7833,8 @@ function bindAccessNav() {
     }
     showAccessPage(btn.dataset.accessTarget, { push: true });
   });
+  nav.addEventListener('keydown', onAccessNavKeyDown);
+  syncAccessNavTabStops();
   window.addEventListener('hashchange', () => {
     applyAccessHash();
   });

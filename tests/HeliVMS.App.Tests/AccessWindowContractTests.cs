@@ -1269,6 +1269,28 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 門禁導覽支援方向鍵()
+    {
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "§389 導覽方向鍵",
+                     "System.Windows.Input.Key.Up or System.Windows.Input.Key.Down",
+                     "or System.Windows.Input.Key.Home or System.Windows.Input.Key.End",
+                     "_navButtons.FindIndex(b => ReferenceEquals(b, System.Windows.Input.Keyboard.FocusedElement)) is var index",
+                     "System.Windows.Input.Key.Up => (index - 1 + _navButtons.Count) % _navButtons.Count,",
+                     "System.Windows.Input.Key.Down => (index + 1) % _navButtons.Count,",
+                     "System.Windows.Input.Key.Home => 0,",
+                     "_ => _navButtons.Count - 1,",
+                     "_navButtons[next].Focus();",
+                     "e.Handled = true;",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
