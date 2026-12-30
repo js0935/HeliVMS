@@ -1665,6 +1665,8 @@ public partial class SettingsWindow : Window
         SearchButton.ToolTip = Localizer.T("Main.SearchTip");
         SystemHealthButton.Content = Localizer.T("Main.SystemHealth");
         SystemHealthButton.ToolTip = Localizer.T("Main.SystemHealthTip");
+        AccessButton.Content = Localizer.T("Main.Access");
+        AccessButton.ToolTip = Localizer.T("Main.AccessTip");
         AlarmButton.Content = Localizer.T("Main.Alarm");
         AlarmButton.ToolTip = Localizer.T("Main.AlarmTip");
         RulesButton.Content = Localizer.T("Main.Rules");
@@ -12049,6 +12051,11 @@ public partial class SettingsWindow : Window
     private void OnSystemHealthClicked(object sender, RoutedEventArgs e) => OpenSystemHealthWindow();
 
     private void OpenSystemHealthWindow() => OpenTool(new SystemHealthWindow(_store));
+
+    /// <summary>開啟門禁管理視窗（§362）：Web 門禁 26 頁搬到桌面，資料直接讀 Storage 服務。</summary>
+    private void OpenAccessWindow() => OpenTool(new AccessWindow(_store));
+
+    private void OnAccessClicked(object sender, RoutedEventArgs e) => OpenAccessWindow();
 
     private void OnAlarmManagerClicked(object sender, RoutedEventArgs e)
         => OpenTool(new AlarmManagerWindow(_store, _manager?.Alerts));

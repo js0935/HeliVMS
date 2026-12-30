@@ -1109,6 +1109,9 @@
                             <Button x:Name="SystemHealthButton" Content="" ToolTip="" Click="OnSystemHealthClicked"
                                     Style="{StaticResource Set.TileButton}"
                                     AutomationProperties.AutomationId="SystemHealthButton"/>
+                            <Button x:Name="AccessButton" Content="" ToolTip="" Click="OnAccessClicked"
+                                    Style="{StaticResource Set.TileButton}"
+                                    AutomationProperties.AutomationId="AccessButton"/>
                             <Button x:Name="AlarmButton" Content="" ToolTip="" Click="OnAlarmManagerClicked"
                                     Style="{StaticResource Set.TileButton}"
                                     AutomationProperties.AutomationId="AlarmButton"/>

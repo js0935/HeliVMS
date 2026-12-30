@@ -1,0 +1,150 @@
+using System.Text.RegularExpressions;
+
+namespace HeliVMS.App.Tests;
+
+/// <summary>
+/// §362 桌面門禁管理視窗（<c>AccessWindow</c>）：把 Web 門禁左側欄的 26 個頁面搬到桌面，
+/// 資料直接由 <c>AccessPageCatalog</c> 走 HeliVMS.Storage 服務讀取；頁面清單、入口與三語鍵由契約測試守門。
+/// </summary>
+public sealed class AccessWindowContractTests
+{
+    private static readonly string[] PageIds =
+    [
+        "overview", "monitor", "emergency", "cards", "visitors", "employees",
+        "people-advanced", "cards-permissions", "permission-groups", "devices", "doors", "reader",
+        "access-modes", "switchcard", "time", "time-calendar", "rules", "elevator", "auto",
+        "events", "records-query", "attendance-records", "anomaly", "reports", "tools", "maintenance",
+    ];
+
+    private static string Read(params string[] parts)
+        => File.ReadAllText(Path.Combine([SourceContract.RepoRoot(), .. parts]));
+
+    [Fact]
+    public void 門禁視窗有26個頁面並分成3組與Web一致()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "AutomationProperties.AutomationId=\"AccessWindow\"",
+                     "x:Name=\"NavHost\"",
+                     "x:Name=\"PageGrid\"",
+                     "x:Name=\"HeadingText\"",
+                     "x:Name=\"StatusText\"",
+                     "x:Name=\"AccessRefreshButton\"",
+                     "x:Name=\"AccessExportButton\"",
+                     "AutoGenerateColumns=\"True\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        Assert.Equal(26, Regex.Matches(catalog, @"new\(""[a-z-]+"",\s*Group").Count);
+        foreach (var id in PageIds)
+        {
+            Assert.Contains($"new(\"{id}\"", catalog);
+        }
+        foreach (var group in new[] { "GroupOverviewPeople", "GroupReadersRules", "GroupEventsMaintenance" })
+        {
+            Assert.Contains($"public const string {group} =", catalog);
+        }
+    }
+
+    [Fact]
+    public void 每個頁面載入器都接上Storage服務()
+    {
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var repository in new[]
+                 {
+                     "AccessOverviewBuilder.Build(store",
+                     "new AccessEmergencyRepository(store)",
+                     "new AccessCardRepository(store)",
+                     "new AccessVisitorCardRepository(store)",
+                     "new AccessEmployeeRepository(store)",
+                     "new AccessDuressCodeRepository(store)",
+                     "new AccessBlockCardRepository(store)",
+                     "new AccessPersonDoorRepository(store)",
+                     "new AccessPermissionRepository(store)",
+                     "new AccessPermissionGroupRepository(store)",
+                     "new AccessDeviceRepository(store)",
+                     "new AccessDoorRepository(store)",
+                     "new AccessReaderParamsRepository(store)",
+                     "new AccessDoorPinsRepository(store)",
+                     "new AccessDeviceModesRepository(store)",
+                     "new AccessSwitchCardRepository(store)",
+                     "new AccessTimeRepository(store)",
+                     "new AccessDoorLinkRepository(store)",
+                     "new AccessInterlockRepository(store)",
+                     "new AccessElevatorRepository(store)",
+                     "new AccessAutoClassRepository(store)",
+                     "new AccessAlarmTimezoneRepository(store)",
+                     "new DoorEventRepository(store)",
+                     "new AccessEventInquiryRepository(store)",
+                     "AccessAttendancePolicy.Build(",
+                     "new AccessAnomalyRepository(store)",
+                     "new AccessConfigSnapshotStore(",
+                 })
+        {
+            Assert.Contains(repository, catalog);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "public AccessWindow(SqliteStore? store = null)",
+                     "AccessPageCatalog.Load(_store, id)",
+                     "Localizer.T(\"Access.Title\")",
+                     "Localizer.T(\"Access.Export\")",
+                     "Localizer.T(\"Access.NoStore\")",
+                     "Localizer.T(\"Access.LoadFailed\")",
+                     "Localizer.T(\"Access.Exported\")",
+                     "File.WriteAllText(dialog.FileName",
+                     "new UTF8Encoding(true)",
+                     "Csv(",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
+    public void 設定中心有門禁入口並開啟門禁視窗()
+    {
+        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
+        Assert.Contains("x:Name=\"AccessButton\"", xaml);
+        Assert.Contains("Click=\"OnAccessClicked\"", xaml);
+
+        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "OpenTool(new AccessWindow(_store))",
+                     "private void OnAccessClicked(object sender, RoutedEventArgs e) => OpenAccessWindow();",
+                     "Localizer.T(\"Main.Access\")",
+                     "Localizer.T(\"Main.AccessTip\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
+    public void 三語都補齊門禁視窗的鍵()
+    {
+        var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
+        var sources = Read("src", "HeliVMS.App", "AccessPageCatalog.cs") + "\n" + Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        var keys = Regex.Matches(sources, "\"(Access(?:\\.[A-Za-z0-9]+|(?:Col|Kind|Ov)[A-Za-z0-9]+))\"")
+            .Select(m => m.Groups[1].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(keys.Count >= 60, $"應該要有 60 個以上的門禁鍵，實際 {keys.Count}");
+        foreach (var key in keys)
+        {
+            Assert.Equal(3, i18n.Split($"\"{key}\"").Length - 1);
+        }
+        foreach (var key in new[] { "Main.Access", "Main.AccessTip" })
+        {
+            Assert.Equal(3, i18n.Split($"\"{key}\"").Length - 1);
+        }
+    }
+}
