@@ -9438,17 +9438,35 @@ function accessEventsCsv() {
   return lines.join('\r\n');
 }
 
+/** 刷卡記錄匯出前檢查（§357）：表格列數、暫停期間未讀數與檔名後綴（有未讀時附 pausedN）。 */
+function accessEventsExportPrecheck() {
+  const rows = accessEvents.length;
+  const unread = accessEventsLivePaused ? accessEventsLiveCount : 0;
+  return { rows, unread, suffix: unread > 0 ? `paused${unread}` : '' };
+}
+
 function exportAccessEventsCsv() {
   const msg = $('access-events-msg');
-  if (accessEvents.length === 0) {
+  const hint = $('access-events-export-hint');
+  const precheck = accessEventsExportPrecheck();
+  if (precheck.rows === 0) {
+    if (hint) hint.textContent = '';
     msg.textContent = t('access.eventsEmpty');
     return;
+  }
+  if (hint) {
+    hint.textContent = precheck.unread > 0
+      ? t('access.eventsExportPausedHint', { rows: precheck.rows, count: precheck.unread })
+      : t('access.eventsExportHint', { rows: precheck.rows });
   }
   const blob = new Blob([`\uFEFF${accessEventsCsv()}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = exportFileName('access-events', accessEventsFormParams(), exportTimestamp());
+  if (precheck.suffix) {
+    link.download = link.download.replace('access-events', `access-events-${precheck.suffix}`);
+  }
   link.click();
   URL.revokeObjectURL(url);
   const exported = t('access.eventsExported', { count: accessEvents.length });
