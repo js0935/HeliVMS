@@ -11739,3 +11739,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `app.js` 的 `'helivms.accessExportScope'` 改 `'helivms.accessExportScopeX'` → Web「remembers the export scope in localStorage across reloads」紅。
 2. `app.js` 的 `(ev.key !== 'E' && ev.key !== 'e')` 改 `(ev.key !== 'E' && ev.key !== 'E')` → Web「exports with Ctrl+Shift+E only when the events page is visible」紅。
 3. `i18n.js` 刪除英文 `'access.eventsExportShortcut'` 鍵 → Web「ships zh-TW and en keys for the export shortcut tooltip」紅。
+
+## 360. 全量回歸、合併覆蓋率重測與 CSV 匯出快速鍵通用化（schema 維持 v92，2026-12-30）
+
+### 360.1 為什麼要做
+- §359 的 Ctrl+Shift+E 只綁刷卡記錄頁；其他 CSV 匯出鈕（卡片、訪客、事件搜尋、稽核等）仍只能滑鼠點擊。本階段重跑 11 專案全量回歸＋合併覆蓋率重測，並把快速鍵通用化到所有可見區塊的 CSV 匯出鈕。
+
+### 360.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **Web** `index.html`：10 顆 CSV 匯出鈕加 `data-csv-export`（`access-events-export`、`access-cards-export`、`access-attendance-export-days`、`access-attendance-export-cards`、`access-inquiry-csv`、`access-anomaly-csv`、`events-export`、`visitor-csv`、`audit-export`、`dbmaint-export`）；JSON／文字匯出（`access-backup-export`、`access-record-export`）不加。
+- **Web** `app.js`：
+  - 新增 `visibleCsvExportButton()`：依 DOM 順序找第一個 `closest('[hidden]')` 為 null 的 `[data-csv-export]` 鈕。
+  - `onCsvExportShortcut(ev)` 取代 `onAccessEventsExportShortcut(ev)`：Ctrl+Shift+E 時若找得到可見匯出鈕就 `preventDefault()` 並 `btn.click()`；`document` 的 `keydown` 改註冊新函式。
+- 測試：新增 `src/HeliVMS.Web/app.csvshortcut.test.js`（+2）；§359 的 `app.accessexportscope.memory.test.js` 斷言同步改為通用函式。
+
+### 360.3 測試與覆蓋率
+- 11 專案全量回歸全綠：Alarms 689、Api 623、App 1,339、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,718**（乾淨 clone 7,713）；vitest **99 檔 731**。
+- **96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**（Storage 34,004/34,859（97.5%）／7,511/8,648（86.9%）、WebApi 8,651/8,944（96.7%）／2,101/2,440（86.1%）、Recording 4,003/4,294（93.2%）／1,776/1,996（89.0%））。
+
+### 360.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `if (!btn.closest('[hidden]')) return btn;` 去掉 `!` → Web「clicks the first export button that is not inside a hidden block」紅。
+2. `index.html` 的 `id="visitor-csv" data-csv-export` 移除標記 → Web「marks every CSV export button with data-csv-export」紅。
+3. `app.js` 的 `document.addEventListener('keydown', onCsvExportShortcut);` 改 `onCsvExportShortcutX` → Web「clicks the first export button that is not inside a hidden block」紅。
