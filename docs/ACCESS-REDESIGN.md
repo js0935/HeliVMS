@@ -232,3 +232,19 @@
 - 報表欄位清單已於 §385 記在 `app_settings`（`access.reportCols`），下次開報表頁自動帶入。
 - 導覽群組摺疊狀態跨端一致（§392）：Web 用 `localStorage` 的 `helivms.accessNavCollapsed`（JSON 陣列）、桌面用 `app_settings` 的 `access.navCollapsed`（逗號分隔），兩邊存同一組群組代號 `overview-people`／`readers-rules`／`events-maintenance`（Web `data-nav-group`＝桌面 `AccessPageCatalog.NavGroupId`），各端各自保存、未互相同步；鍵盤提示在 Web 由 `aria-expanded`／`aria-keyshortcuts` 表達，桌面由 `NavHintText` 文字＋tooltip（`Access.NavKeyboardHint`）與群組標題 tooltip（`Access.NavGroupToggleHint`）表達。
 - 所有需實機封包的下發／查詢（G1–G13）維持 pending-hardware。
+
+### 12.2 Web 與桌面操作對等表（§393）
+
+| 面向 | Web（`index.html`／`app.js`） | 桌面（`AccessWindow.xaml(.cs)`／`AccessPageCatalog.cs`） | 節次 |
+|---|---|---|---|
+| 導覽上下鍵 | roving tabindex＋ArrowUp／ArrowDown／Home／End 環狀移動 | 焦點在導覽鈕時 Up／Down／Home／End 環狀移動 | §389 |
+| 導覽跨組 | ArrowLeft／ArrowRight 在 3 組間切換 | Left／Right 切到上／下一個有可見頁面的群組 | §390 |
+| 群組摺疊 | 標題 `role="button"`＋`aria-expanded`，狀態存 `localStorage` 的 `helivms.accessNavCollapsed` | 標題為可聚焦 `Button`（Enter／Space 觸發 Click），狀態存 `app_settings` 的 `access.navCollapsed` | §390／§391 |
+| 切頁焦點 | 切頁後聚焦該頁第一個標題（`tabindex="-1"`） | 抽屜開啟後聚焦第一個輸入欄位（`FocusFirstInput`） | §379／§388 |
+| Esc | 收合深連結面板並把焦點還給匯出鈕 | 關閉右側抽屜（`EditorDrawer`） | §379／§388 |
+| Enter | 表單原生送出 | 抽屜可見且焦點不在按鈕時送出主要動作（`InvokePrimaryAction`） | §379 |
+| aria／提示 | `aria-pressed`、`aria-current="page"`、`aria-expanded`、`aria-keyshortcuts`、`aria-label` | 群組標題 `ToolTip`（`Access.NavGroupToggleHint`）、`NavHintText` 文字＋tooltip（`Access.NavKeyboardHint`） | §388／§390／§392 |
+| CSV 匯出 | 每頁匯出鈕＋Ctrl+Shift+E 快速鍵（`data-csv-export`） | 匯出鈕＋首行註解與欄位選項，檔名含天數與筆數 | §355／§375／§384 |
+| 深連結 | `#access/<page>`（含查詢參數、`pushState`／`popstate`／`hashchange`） | 無深連結，直接開窗停在 `_currentPage`（記在 §12.1） | §305／§362 |
+| i18n | 三語 `i18n.js`，門禁鍵 0 缺 | 三語 `I18n.cs`，門禁鍵三語齊備（契約測試守門） | §386／§388 |
+
