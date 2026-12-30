@@ -254,6 +254,27 @@ public partial class AccessWindow : Window
         AnomalyRunButton.Content = Localizer.T("Access.AnomalyRun");
         MaintExportButton.Content = Localizer.T("Access.BackupExport");
         MaintSnapshotButton.Content = Localizer.T("Access.BackupSnapshot");
+
+        // §380 出勤接收排程與備份匯入／回滾
+        MaintImportDryRunButton.Content = Localizer.T("Access.ImportDryRun");
+        MaintImportButton.Content = Localizer.T("Access.ImportRun");
+        MaintRollbackButton.Content = Localizer.T("Access.RollbackSnapshot");
+        FormatPickLabel.Text = Localizer.T("AccessColFormatName");
+        FormatNameLabel.Text = Localizer.T("AccessColName");
+        FormatDelimiterLabel.Text = Localizer.T("AccessColDelimiter");
+        FormatOrderLabel.Text = Localizer.T("AccessColFieldOrder");
+        FormatDateLabel.Text = Localizer.T("AccessColDateFormat");
+        FormatDefaultBox.Content = Localizer.T("AccessColDefault");
+        FormatSaveButton.Content = Localizer.T("Access.FormatSave");
+        FormatDeleteButton.Content = Localizer.T("Access.FormatDelete");
+        SchedPickLabel.Text = Localizer.T("AccessColSchedule");
+        SchedDeviceLabel.Text = Localizer.T("AccessColDevice");
+        SchedFormatLabel.Text = Localizer.T("AccessColFormatName");
+        SchedIntervalLabel.Text = Localizer.T("AccessColIntervalMinutes");
+        SchedEnabledBox.Content = Localizer.T("AccessColEnabled");
+        SchedSaveButton.Content = Localizer.T("Access.SchedSave");
+        SchedDeleteButton.Content = Localizer.T("Access.SchedDelete");
+        SchedRunButton.Content = Localizer.T("Access.SchedRun");
     }
 
     private void BuildNav()
@@ -502,6 +523,26 @@ public partial class AccessWindow : Window
             AnomalyIntervalBox.Text = schedule.IntervalHours.ToString(CultureInfo.InvariantCulture);
             AnomalyDaysBox.Text = schedule.Days.ToString(CultureInfo.InvariantCulture);
             AnomalyThresholdBox.Text = schedule.NotifyThreshold.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // §380 出勤記錄接收排程表單
+        AttendanceEditor.Visibility = id == "attendance-records" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "attendance-records" && _store is not null)
+        {
+            var formats = new AccessRecordFormatsRepository(_store).List();
+            FormatPickBox.ItemsSource = formats;
+            FormatPickBox.DisplayMemberPath = "Name";
+            FormatPickBox.SelectedValuePath = "Id";
+            SchedFormatBox.ItemsSource = formats;
+            SchedFormatBox.DisplayMemberPath = "Name";
+            SchedFormatBox.SelectedValuePath = "Id";
+            SchedDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
+            SchedDeviceBox.DisplayMemberPath = "Name";
+            SchedDeviceBox.SelectedValuePath = "Id";
+            var schedules = new AccessRecordSchedulesRepository(_store).List();
+            SchedPickBox.ItemsSource = schedules;
+            SchedPickBox.DisplayMemberPath = "Id";
+            SchedPickBox.SelectedValuePath = "Id";
         }
 
         // §379 右側抽屜：有任何可見表單才打開，標題帶目前頁名。
@@ -2038,6 +2079,240 @@ public partial class AccessWindow : Window
     }
 
     private void OnDrawerCloseClicked(object sender, RoutedEventArgs e) => EditorDrawer.Visibility = Visibility.Collapsed;
+
+    /// <summary>雙擊表格列（§380）：若該頁有表單就把焦點帶進抽屜第一個欄位。</summary>
+    private void OnGridDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (EditorDrawer.Visibility == Visibility.Visible)
+        {
+            FocusFirstInput();
+        }
+    }
+
+    private void OnFormatSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var repo = new AccessRecordFormatsRepository(_store);
+            var saved = repo.Save(
+                FormatPickBox.SelectedValue as long?,
+                FormatNameBox.Text.Trim(),
+                NullIfEmpty(FormatDelimiterBox.Text),
+                NullIfEmpty(FormatOrderBox.Text),
+                NullIfEmpty(FormatDateFormatBox.Text),
+                FormatDefaultBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), saved.Id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnFormatDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (FormatPickBox.SelectedValue is not long formatId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessRecordFormatsRepository(_store).Delete(formatId);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), formatId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnSchedSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var saved = new AccessRecordSchedulesRepository(_store).Save(
+                SchedPickBox.SelectedValue as long?,
+                SchedDeviceBox.SelectedValue as long?,
+                SchedFormatBox.SelectedValue as long?,
+                ParseInt(SchedIntervalBox.Text, 0),
+                SchedEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), saved.Id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnSchedDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SchedPickBox.SelectedValue is not long scheduleId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessRecordSchedulesRepository(_store).Delete(scheduleId);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), scheduleId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnSchedRunClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SchedPickBox.SelectedValue is not long scheduleId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            var result = new AccessRecordImportService(_store).RunSchedule(scheduleId, null, DateTime.UtcNow);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SchedRan"), result.Status);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>匯入設定備份（§380）：乾跑只驗證、不寫入；回傳 JSON 檔路徑，取消回 null。</summary>
+    private string? PickBackupJson()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JSON (*.json)|*.json" };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private void ReportImport(AccessConfigBackupImportReport report)
+    {
+        StatusText.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Access.ImportResult"),
+            report.Ok ? (report.DryRun ? "dry-run OK" : "imported") : string.Join("; ", report.Errors),
+            report.ImportedRows);
+    }
+
+    private void OnMaintImportDryRunClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (PickBackupJson() is not { } path)
+        {
+            return;
+        }
+        try
+        {
+            var json = File.ReadAllText(path);
+            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: true));
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnMaintImportClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (PickBackupJson() is not { } path)
+        {
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmImport"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            var json = File.ReadAllText(path);
+            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: false));
+            ShowPage(_currentPage);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnMaintRollbackClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (PageGrid.SelectedItem is not DataRowView { Row: { ItemArray: var cells } } || cells.Length == 0
+            || string.IsNullOrWhiteSpace(cells[0]?.ToString()))
+        {
+            StatusText.Text = Localizer.T("Access.SelectSnapshot");
+            return;
+        }
+        var name = cells[0]!.ToString()!;
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmImport"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            var dir = Path.Combine(
+                Path.GetDirectoryName(_store.DatabasePath) ?? Path.GetTempPath(),
+                Path.GetFileNameWithoutExtension(_store.DatabasePath) + "-snapshots");
+            var json = new AccessConfigSnapshotStore(dir).Read(name);
+            if (json is null)
+            {
+                StatusText.Text = Localizer.T("Access.SelectSnapshot");
+                return;
+            }
+            ReportImport(new AccessConfigBackupRepository(_store).Import(json, dryRun: false));
+            ShowPage(_currentPage);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
 
     /// <summary>視窗快速鍵（§379）：Esc 關閉抽屜，Enter 送出目前表單的第一個動作鈕。</summary>
     private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)

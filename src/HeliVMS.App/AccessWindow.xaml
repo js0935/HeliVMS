@@ -82,7 +82,7 @@
                                   Style="{StaticResource Access.Grid}"
                                   AutoGenerateColumns="True" IsReadOnly="True"
                                   SelectionChanged="OnGridSelectionChanged" SelectionMode="Single" SelectionUnit="FullRow"
-                                  PreviewKeyDown="OnGridKeyDown"/>
+                                  PreviewKeyDown="OnGridKeyDown" MouseDoubleClick="OnGridDoubleClick"/>
                         <TextBlock x:Name="EmptyText" AutomationProperties.AutomationId="AccessEmptyText" Style="{StaticResource Access.EmptyState}" Text=""/>
                     </Grid>
                 </Border>
@@ -660,6 +660,57 @@
                     <WrapPanel>
                         <Button x:Name="MaintExportButton" AutomationProperties.AutomationId="MaintExportButton" Click="OnMaintExportClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="MaintSnapshotButton" AutomationProperties.AutomationId="MaintSnapshotButton" Click="OnMaintSnapshotClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                    
+                        <Button x:Name="MaintImportDryRunButton" AutomationProperties.AutomationId="MaintImportDryRunButton" Click="OnMaintImportDryRunClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="MaintImportButton" AutomationProperties.AutomationId="MaintImportButton" Click="OnMaintImportClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="MaintRollbackButton" AutomationProperties.AutomationId="MaintRollbackButton" Click="OnMaintRollbackClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="AttendanceEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="FormatPickLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="FormatPickBox" AutomationProperties.AutomationId="FormatPickBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="FormatNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="FormatNameBox" AutomationProperties.AutomationId="FormatNameBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="FormatDelimiterLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="FormatDelimiterBox" AutomationProperties.AutomationId="FormatDelimiterBox" Style="{StaticResource Access.Input}" Width="50" Text=","/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="FormatOrderLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="FormatOrderBox" AutomationProperties.AutomationId="FormatOrderBox" Style="{StaticResource Access.Input}" Width="180" Text="card,occurred,direction,door,raw"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="FormatDateLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="FormatDateFormatBox" AutomationProperties.AutomationId="FormatDateFormatBox" Style="{StaticResource Access.Input}" Width="150" Text="yyyy-MM-dd HH:mm:ss"/>
+                        </StackPanel>
+                        <CheckBox x:Name="FormatDefaultBox" AutomationProperties.AutomationId="FormatDefaultBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <Button x:Name="FormatSaveButton" AutomationProperties.AutomationId="FormatSaveButton" Click="OnFormatSaveClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="FormatDeleteButton" AutomationProperties.AutomationId="FormatDeleteButton" Click="OnFormatDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="SchedPickLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="SchedPickBox" AutomationProperties.AutomationId="SchedPickBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="SchedDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="SchedDeviceBox" AutomationProperties.AutomationId="SchedDeviceBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="SchedFormatLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="SchedFormatBox" AutomationProperties.AutomationId="SchedFormatBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="SchedIntervalLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="SchedIntervalBox" AutomationProperties.AutomationId="SchedIntervalBox" Style="{StaticResource Access.Input}" Width="50" Text="60"/>
+                        </StackPanel>
+                        <CheckBox x:Name="SchedEnabledBox" AutomationProperties.AutomationId="SchedEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="SchedSaveButton" AutomationProperties.AutomationId="SchedSaveButton" Click="OnSchedSaveClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="SchedDeleteButton" AutomationProperties.AutomationId="SchedDeleteButton" Click="OnSchedDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="SchedRunButton" AutomationProperties.AutomationId="SchedRunButton" Click="OnSchedRunClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
                             </StackPanel>

@@ -863,7 +863,7 @@ public sealed class AccessWindowContractTests
         }
         // 所有表單都收進抽屜卡片樣式（不再用頁面上的 Access.FormCard）。
         Assert.DoesNotContain("Access.FormCard", xaml);
-        Assert.Equal(23, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
+        Assert.Equal(24, xaml.Split("Style=\"{StaticResource Access.DrawerCard}\"").Length - 1);
 
         var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
         foreach (var needle in new[]
@@ -909,6 +909,68 @@ public sealed class AccessWindowContractTests
                  })
         {
             Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
+    public void 出勤排程與備份匯入表單齊備()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "MouseDoubleClick=\"OnGridDoubleClick\"",
+                     "x:Name=\"AttendanceEditor\"",
+                     "x:Name=\"FormatPickBox\"",
+                     "x:Name=\"FormatNameBox\"",
+                     "x:Name=\"FormatDelimiterBox\"",
+                     "x:Name=\"FormatOrderBox\"",
+                     "x:Name=\"FormatDateFormatBox\"",
+                     "Click=\"OnFormatSaveClicked\"",
+                     "Click=\"OnFormatDeleteClicked\"",
+                     "x:Name=\"SchedPickBox\"",
+                     "x:Name=\"SchedDeviceBox\"",
+                     "x:Name=\"SchedFormatBox\"",
+                     "x:Name=\"SchedIntervalBox\"",
+                     "Click=\"OnSchedSaveClicked\"",
+                     "Click=\"OnSchedDeleteClicked\"",
+                     "Click=\"OnSchedRunClicked\"",
+                     "x:Name=\"MaintImportDryRunButton\"",
+                     "Click=\"OnMaintImportDryRunClicked\"",
+                     "x:Name=\"MaintImportButton\"",
+                     "Click=\"OnMaintImportClicked\"",
+                     "x:Name=\"MaintRollbackButton\"",
+                     "Click=\"OnMaintRollbackClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private void OnGridDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)",
+                     "AttendanceEditor.Visibility = id == \"attendance-records\" ? Visibility.Visible : Visibility.Collapsed",
+                     "var repo = new AccessRecordFormatsRepository(_store);",
+                     "var saved = repo.Save(",
+                     "new AccessRecordFormatsRepository(_store).Delete(formatId)",
+                     "new AccessRecordSchedulesRepository(_store).Save(",
+                     "new AccessRecordSchedulesRepository(_store).Delete(scheduleId)",
+                     "new AccessRecordImportService(_store).RunSchedule(scheduleId, null, DateTime.UtcNow)",
+                     "new AccessConfigBackupRepository(_store).Import(json, dryRun: true)",
+                     "new AccessConfigBackupRepository(_store).Import(json, dryRun: false)",
+                     "new AccessConfigSnapshotStore(dir).Read(name)",
+                     "private string? PickBackupJson()",
+                     "private void ReportImport(AccessConfigBackupImportReport report)",
+                     "Localizer.T(\"Access.ConfirmImport\")",
+                     "Localizer.T(\"Access.SelectSnapshot\")",
+                     "Localizer.T(\"Access.ImportDryRun\")",
+                     "Localizer.T(\"Access.RollbackSnapshot\")",
+                     "Localizer.T(\"Access.SchedRun\")",
+                     "Localizer.T(\"Access.FormatSave\")",
+                     "Localizer.T(\"AccessColFieldOrder\")",
+                 })
+        {
+            Assert.Contains(needle, code);
         }
     }
 
