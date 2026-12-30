@@ -12358,3 +12358,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 381.5 已知未做（後續節次）
 - 桌面仍無：模擬判定與解碼互動、卡片批次匯入／CSV 匯入、即時監看 WebSocket、報表欄位勾選（固定全部欄位）、匯入模式（overwrite／append）選擇。
+
+## 382. 桌面門禁最後兩塊：卡片 CSV 匯入與模擬判定／解碼器（schema 維持 v92，2026-12-31）
+
+### 382.1 為什麼要做（為什麼挑這件）
+- §381 之後，桌面門禁只剩兩塊 Web 有、桌面沒有的功能：**卡片 CSV 匯入**（Web 的 `/api/access/cards/import`）與 **工具頁的模擬判定／解碼預覽**（Web 的 `/api/access/evaluate` 與 `/api/access/decode-preview`）。補完後 Web 門禁 26 頁的主要功能在桌面都能操作。
+
+### 382.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：`CardEditor` 加 `CardCsvButton`；新增 `ToolsEditor`（`ToolCardBox`／`ToolDoorBox`／`ToolAtBox`／`ToolRawBox`／`ToolResultText`＋`ToolEvalButton`／`ToolDecodeButton`）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `OnCardCsvImportClicked`：OpenFileDialog 讀 CSV → `AccessCardCsv.Parse` → 逐列 `AccessCardRepository.Add`（`ArgumentException` 計入錯誤）→ 狀態列 `Access.CardCsvImported`。
+  - `OnToolEvalClicked`：`AccessDoorRepository.Get`＋`AccessCardRepository.FindByCardNo`＋`AccessTimeRepository.ListWindowsForGroup`／`HolidaySet` → `AccessDecision.Evaluate(card, door, atUtc, windows, holidays, TimeSpan.Zero)`，結果寫 `ToolResultText`（`Access.ToolResult`）。
+  - `OnToolDecodeClicked`：`HeliVMS.Devices.Pongee.PongeeRecordParser().Parse(ToolRawBox.Text)` → 顯示卡號／parsed／reason／marker／type／cap（`Access.ToolDecoded`）。
+  - `UpdateEditors`：`tools` 頁顯示 `ToolsEditor` 並填門下拉。
+- **i18n** `I18n.cs`：三語各補 7 鍵（`AccessColRaw`、`Access.ToolEval`、`Access.ToolDecode`、`Access.ToolResult`、`Access.ToolDecoded`、`Access.CardCsvImport`、`Access.CardCsvImported`）。
+- **測試**：`AccessWindowContractTests` +1（共 20 條；抽屜卡片數 25→26）。
+
+### 382.3 驗證與覆蓋率
+- `dotnet build` App 成功（0 warning／0 error）。
+- 臨時 harness：`csv import: rows=2 imported=2 errors=0 cardsNow=2`；`decision: granted=True reason=no-compare`；`decode: card=ABCDEFG695L1234 parsed=False reason=ok marker=695 type=L cap=1000`。
+- App **1,363 → 1,364**；.NET 合計 **7,743**（乾淨 clone 7,738）；vitest 102 檔 739（未變）。
+- §382 未重跑 11 專案覆蓋率，沿用 §381：**96.2% 行（65,165/67,721）／87.8% 分支（20,906/23,823）**。
+
+### 382.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `AccessDecision.Evaluate(card, door, atUtc, windows, …)` 把 `windows` 改 `null` → App「卡片匯入與模擬判定解碼表單齊備」紅。
+2. `PongeeRecordParser().Parse(ToolRawBox.Text ?? string.Empty)` 改 `Parse(string.Empty)` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.ToolEval"] = "Evaluate",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 382.5 已知未做（後續節次）
+- 桌面仍無即時監看 WebSocket（`/api/access/events/ws` 推播）；報表欄位勾選固定全部欄位；匯入模式（overwrite／append）未提供選擇；卡片批次啟用／停用／刪除（Web 的 cards/batch）目前桌面只有單張展延。
