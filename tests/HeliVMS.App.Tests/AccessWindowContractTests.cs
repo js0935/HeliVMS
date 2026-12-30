@@ -1369,6 +1369,25 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 門禁導覽摺疊代號跨端一致且提示有tooltip()
+    {
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        var html = Read("src", "HeliVMS.Web", "index.html");
+        var web = Read("src", "HeliVMS.Web", "app.js");
+        foreach (var id in new[] { "overview-people", "readers-rules", "events-maintenance" })
+        {
+            Assert.Contains($"data-nav-group=\"{id}\"", html);
+            Assert.Contains($"=> \"{id}\",", catalog);
+        }
+        Assert.Contains("const ACCESS_NAV_COLLAPSED_KEY = 'helivms.accessNavCollapsed';", web);
+        Assert.Contains("public const string NavCollapsedKey = \"access.navCollapsed\";", catalog);
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        Assert.Contains("NavHintText.Text = Localizer.T(\"Access.NavKeyboardHint\");", code);
+        Assert.Contains("NavHintText.ToolTip = Localizer.T(\"Access.NavKeyboardHint\");", code);
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

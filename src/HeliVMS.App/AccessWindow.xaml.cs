@@ -377,7 +377,9 @@ public partial class AccessWindow : Window
         }
         if (NavHintText is not null)
         {
+            // §392 鍵盤提示也掛 tooltip：與群組標題的 Access.NavGroupToggleHint 一起提示操作方式。
             NavHintText.Text = Localizer.T("Access.NavKeyboardHint");
+            NavHintText.ToolTip = Localizer.T("Access.NavKeyboardHint");
         }
     }
 
