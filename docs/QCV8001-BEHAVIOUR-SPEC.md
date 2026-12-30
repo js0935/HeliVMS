@@ -12558,3 +12558,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 388.5 已知未做（後續節次）
 - Web 門禁的抽屜式表單（桌面 §379 的右側抽屜）在 Web 仍是頁內表單；Web 沒有焦點陷阱（focus trap）需求所以未加。
 - 門禁鍵盤導覽（方向鍵在 26 頁間移動）尚未實作。
+
+## 389. 門禁導覽方向鍵：Web roving tabindex 與 WPF 方向鍵（schema 維持 v92，2026-12-31）
+
+### 389.1 為什麼要做（為什麼挑這件）
+- §388 把 Web 門禁的 Esc 與焦點管理對齊桌面後，兩邊的導覽列都還只能 Tab 逐顆走（Web 26 顆、WPF 26 顆）；依 WAI-ARIA 的 roving tabindex 慣例，左側欄應該只有目前頁留在 Tab 順序，其餘用方向鍵移動，桌面也該一致。
+
+### 389.2 變更
+- **Web** `app.js`：
+  - 新增 `syncAccessNavTabStops()`：左側欄 `[data-access-target]` 只有 `.active` 那顆 `tabindex=0`，其餘 `-1`；`showAccessPage` 與 `bindAccessNav` 都呼叫。
+  - 新增 `onAccessNavKeyDown(event)`：ArrowUp／ArrowDown／Home／End 在按鈕間環狀移動焦點（`event.preventDefault()`），`nav.addEventListener('keydown', onAccessNavKeyDown)`；`aria-pressed`／`aria-current` 仍由 `showAccessPage` 維護。
+- **WPF** `AccessWindow.xaml.cs`：`OnWindowKeyDown` 加方向鍵分支——焦點在 `Button { Tag: string }`（導覽鈕）時，以 `_navButtons.FindIndex(ReferenceEquals)` 取索引，Up／Down 環狀、Home／End 到頭尾，`_navButtons[next].Focus()` 並 `e.Handled = true`。
+- **測試**：新增 `src/HeliVMS.Web/app.accessnavkeys.test.js`（+2）、`AccessWindowContractTests` +1（共 26 條）。
+
+### 389.3 測試與覆蓋率
+- App **1,369 → 1,370**；.NET 合計 **7,749**（乾淨 clone 7,744）；vitest **104 檔 745**。
+- §389 無 .NET src 變更（僅 App 專案與 I18n 以外的 Web 檔），合併覆蓋率沿用 §386：**96.2% 行（65,252/67,808）／87.8% 分支（20,907/23,823）**。
+
+### 389.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `btn === active ? '0' : '-1'` 改 `'-1' : '0'` → Web「keeps only the active page button in the tab order」紅。
+2. `app.js` 的 `next = (current - 1 + buttons.length) % buttons.length;` 改 `(current + 1) % buttons.length;` → Web「moves focus with ArrowUp/ArrowDown/Home/End while keeping aria state」紅。
+3. `AccessWindow.xaml.cs` 的 `_navButtons[next].Focus();` 改 `_navButtons[index].Focus();` → App「門禁導覽支援方向鍵」紅。
+
+### 389.5 已知未做（後續節次）
+- Web 導覽只支援上下（單欄垂直清單）；左右鍵（跨分組）未綁。
+- Web 頁面內表單的焦點順序仍依 DOM 順序，未做客製 tabindex。
