@@ -224,6 +224,75 @@
                     Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
         </StackPanel>
 
+        <StackPanel x:Name="PeopleAdvancedEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="DuressCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="DuressCardBox" AutomationProperties.AutomationId="DuressCardBox" Width="110" Margin="6,0,10,0"/>
+            <TextBlock x:Name="DuressCodeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="DuressCodeBox" AutomationProperties.AutomationId="DuressCodeBox" Width="70" Margin="6,0,10,0"/>
+            <Button x:Name="DuressSetButton" AutomationProperties.AutomationId="DuressSetButton" Click="OnDuressSetClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="DuressDeleteButton" AutomationProperties.AutomationId="DuressDeleteButton" Click="OnDuressDeleteClicked"
+                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <TextBlock x:Name="BlockStartLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="BlockStartBox" AutomationProperties.AutomationId="BlockStartBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="BlockEndLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="BlockEndBox" AutomationProperties.AutomationId="BlockEndBox" Width="100" Margin="6,0,10,0"/>
+            <CheckBox x:Name="BlockEnabledBox" AutomationProperties.AutomationId="BlockEnabledBox"
+                      VerticalAlignment="Center" Foreground="White" Margin="0,0,10,0" IsChecked="True"/>
+            <Button x:Name="BlockAddButton" AutomationProperties.AutomationId="BlockAddButton" Click="OnBlockAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="BlockUpdateButton" AutomationProperties.AutomationId="BlockUpdateButton" Click="OnBlockUpdateClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <Button x:Name="BlockDeleteButton" AutomationProperties.AutomationId="BlockDeleteButton" Click="OnBlockDeleteClicked"
+                    Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+        </StackPanel>
+
+        <StackPanel x:Name="PersonDoorEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="PersonDoorCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="PersonDoorCardBox" AutomationProperties.AutomationId="PersonDoorCardBox" Width="110" Margin="6,0,10,0"/>
+            <TextBlock x:Name="PersonDoorNoLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="PersonDoorNoBox" AutomationProperties.AutomationId="PersonDoorNoBox" Width="60" Margin="6,0,10,0"/>
+            <TextBlock x:Name="PersonDoorModeLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="PersonDoorModeBox" AutomationProperties.AutomationId="PersonDoorModeBox" Width="80" Margin="6,0,10,0"/>
+            <Button x:Name="PersonDoorAddButton" AutomationProperties.AutomationId="PersonDoorAddButton" Click="OnPersonDoorAddClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="PersonDoorUpdateButton" AutomationProperties.AutomationId="PersonDoorUpdateButton" Click="OnPersonDoorUpdateClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <Button x:Name="PersonDoorDeleteButton" AutomationProperties.AutomationId="PersonDoorDeleteButton" Click="OnPersonDoorDeleteClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <Button x:Name="PersonDoorClearButton" AutomationProperties.AutomationId="PersonDoorClearButton" Click="OnPersonDoorClearClicked"
+                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+        </StackPanel>
+
+        <StackPanel x:Name="VisitorEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="VisitorNameLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="VisitorNameBox" AutomationProperties.AutomationId="VisitorNameBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="VisitorCompanyLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="VisitorCompanyBox" AutomationProperties.AutomationId="VisitorCompanyBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="VisitorHostLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="VisitorHostBox" AutomationProperties.AutomationId="VisitorHostBox" Width="90" Margin="6,0,10,0"/>
+            <TextBlock x:Name="VisitorIdNumberLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="VisitorIdNumberBox" AutomationProperties.AutomationId="VisitorIdNumberBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="VisitorEscortLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="VisitorEscortBox" AutomationProperties.AutomationId="VisitorEscortBox" Width="90" Margin="6,0,10,0"/>
+            <TextBlock x:Name="VisitorNoteLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="VisitorNoteBox" AutomationProperties.AutomationId="VisitorNoteBox" Width="100" Margin="6,0,10,0"/>
+            <TextBlock x:Name="VisitorCardLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="VisitorCardBox" AutomationProperties.AutomationId="VisitorCardBox" Width="100" Margin="6,0,10,0"/>
+            <Button x:Name="VisitorIssueButton" AutomationProperties.AutomationId="VisitorIssueButton" Click="OnVisitorIssueClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2F6E5A" BorderThickness="0"/>
+            <Button x:Name="VisitorUpdateButton" AutomationProperties.AutomationId="VisitorUpdateButton" Click="OnVisitorUpdateClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <Button x:Name="VisitorCheckInButton" AutomationProperties.AutomationId="VisitorCheckInButton" Click="OnVisitorCheckInClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <Button x:Name="VisitorCheckOutButton" AutomationProperties.AutomationId="VisitorCheckOutButton" Click="OnVisitorCheckOutClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <Button x:Name="VisitorRevokeButton" AutomationProperties.AutomationId="VisitorRevokeButton" Click="OnVisitorRevokeClicked"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+            <Button x:Name="VisitorDeleteButton" AutomationProperties.AutomationId="VisitorDeleteButton" Click="OnVisitorDeleteClicked"
+                    Padding="10,4" Foreground="White" Background="#8A3C2E" BorderThickness="0"/>
+        </StackPanel>
+
         <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="AccessStatusText"
                    DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#9FB8D8" FontSize="12" Text=""/>
 

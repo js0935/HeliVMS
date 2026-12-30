@@ -389,6 +389,85 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 反脅迫區段個人對應與訪客頁有寫入表單()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"PeopleAdvancedEditor\"",
+                     "x:Name=\"DuressCardBox\"",
+                     "x:Name=\"DuressCodeBox\"",
+                     "Click=\"OnDuressSetClicked\"",
+                     "Click=\"OnDuressDeleteClicked\"",
+                     "x:Name=\"BlockStartBox\"",
+                     "x:Name=\"BlockEndBox\"",
+                     "Click=\"OnBlockAddClicked\"",
+                     "Click=\"OnBlockUpdateClicked\"",
+                     "Click=\"OnBlockDeleteClicked\"",
+                     "x:Name=\"PersonDoorEditor\"",
+                     "x:Name=\"PersonDoorCardBox\"",
+                     "x:Name=\"PersonDoorNoBox\"",
+                     "x:Name=\"PersonDoorModeBox\"",
+                     "Click=\"OnPersonDoorAddClicked\"",
+                     "Click=\"OnPersonDoorUpdateClicked\"",
+                     "Click=\"OnPersonDoorDeleteClicked\"",
+                     "Click=\"OnPersonDoorClearClicked\"",
+                     "x:Name=\"VisitorEditor\"",
+                     "x:Name=\"VisitorNameBox\"",
+                     "x:Name=\"VisitorCompanyBox\"",
+                     "x:Name=\"VisitorHostBox\"",
+                     "x:Name=\"VisitorIdNumberBox\"",
+                     "x:Name=\"VisitorEscortBox\"",
+                     "x:Name=\"VisitorNoteBox\"",
+                     "x:Name=\"VisitorCardBox\"",
+                     "Click=\"OnVisitorIssueClicked\"",
+                     "Click=\"OnVisitorUpdateClicked\"",
+                     "Click=\"OnVisitorCheckInClicked\"",
+                     "Click=\"OnVisitorCheckOutClicked\"",
+                     "Click=\"OnVisitorRevokeClicked\"",
+                     "Click=\"OnVisitorDeleteClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "PeopleAdvancedEditor.Visibility = id == \"people-advanced\" ? Visibility.Visible : Visibility.Collapsed",
+                     "PersonDoorEditor.Visibility = id == \"people-advanced\" ? Visibility.Visible : Visibility.Collapsed",
+                     "VisitorEditor.Visibility = id == \"visitors\" ? Visibility.Visible : Visibility.Collapsed",
+                     "new AccessDuressCodeRepository(_store).Set(",
+                     "new AccessDuressCodeRepository(_store).Delete(",
+                     "new AccessBlockCardRepository(_store).Add(",
+                     "new AccessBlockCardRepository(_store).Update(",
+                     "new AccessBlockCardRepository(_store).Delete(id)",
+                     "new AccessPersonDoorRepository(_store).Add(",
+                     "new AccessPersonDoorRepository(_store).Update(",
+                     "new AccessPersonDoorRepository(_store).Delete(id)",
+                     "new AccessPersonDoorRepository(_store).ClearAll()",
+                     "new AccessVisitorCardRepository(_store).Issue(",
+                     "createCard: true",
+                     "static (repo, id) => repo.CheckIn(id)",
+                     "static (repo, id) => repo.CheckOut(id)",
+                     "static (repo, id) => repo.Revoke(id)",
+                     "private void RunVisitorAction(",
+                     "new AccessVisitorCardRepository(_store).Delete(id)",
+                     "SelectedTimeRow(Localizer.T(\"AccessKindBlock\"))",
+                     "SelectedTimeRow(Localizer.T(\"AccessKindPersonDoor\"))",
+                     "Localizer.T(\"Access.SelectBlock\")",
+                     "Localizer.T(\"Access.SelectPersonDoor\")",
+                     "Localizer.T(\"Access.SetDuress\")",
+                     "Localizer.T(\"Access.ClearAllPersonDoors\")",
+                     "Localizer.T(\"Access.IssueVisitor\")",
+                     "Localizer.T(\"Access.Revoke\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

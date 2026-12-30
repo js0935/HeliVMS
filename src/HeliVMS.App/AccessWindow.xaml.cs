@@ -132,6 +132,38 @@ public partial class AccessWindow : Window
         TzAddButton.Content = Localizer.T("Access.AddTz");
         TzUpdateButton.Content = Localizer.T("Access.Update");
         TzDeleteButton.Content = Localizer.T("Access.DeleteTz");
+
+        // §367 脅迫碼／區段卡號／個人門禁與訪客表單
+        DuressCardLabel.Text = Localizer.T("AccessColCardNo");
+        DuressCodeLabel.Text = Localizer.T("AccessColDuressCode");
+        DuressSetButton.Content = Localizer.T("Access.SetDuress");
+        DuressDeleteButton.Content = Localizer.T("Access.DeleteDuress");
+        BlockStartLabel.Text = Localizer.T("AccessColStartCard");
+        BlockEndLabel.Text = Localizer.T("AccessColEndCard");
+        BlockEnabledBox.Content = Localizer.T("AccessColEnabled");
+        BlockAddButton.Content = Localizer.T("Access.AddBlock");
+        BlockUpdateButton.Content = Localizer.T("Access.Update");
+        BlockDeleteButton.Content = Localizer.T("Access.DeleteBlock");
+        PersonDoorCardLabel.Text = Localizer.T("AccessColCardNo");
+        PersonDoorNoLabel.Text = Localizer.T("AccessColDoorNo");
+        PersonDoorModeLabel.Text = Localizer.T("AccessColMode");
+        PersonDoorAddButton.Content = Localizer.T("Access.AddPersonDoor");
+        PersonDoorUpdateButton.Content = Localizer.T("Access.Update");
+        PersonDoorDeleteButton.Content = Localizer.T("Access.DeletePersonDoor");
+        PersonDoorClearButton.Content = Localizer.T("Access.ClearAllPersonDoors");
+        VisitorNameLabel.Text = Localizer.T("AccessColName");
+        VisitorCompanyLabel.Text = Localizer.T("AccessColCompany");
+        VisitorHostLabel.Text = Localizer.T("AccessColHost");
+        VisitorIdNumberLabel.Text = Localizer.T("AccessColIdNumber");
+        VisitorEscortLabel.Text = Localizer.T("AccessColEscort");
+        VisitorNoteLabel.Text = Localizer.T("AccessColNote");
+        VisitorCardLabel.Text = Localizer.T("AccessColCardNo");
+        VisitorIssueButton.Content = Localizer.T("Access.IssueVisitor");
+        VisitorUpdateButton.Content = Localizer.T("Access.Update");
+        VisitorCheckInButton.Content = Localizer.T("Access.CheckIn");
+        VisitorCheckOutButton.Content = Localizer.T("Access.CheckOut");
+        VisitorRevokeButton.Content = Localizer.T("Access.Revoke");
+        VisitorDeleteButton.Content = Localizer.T("Access.Delete");
     }
 
     private void BuildNav()
@@ -231,6 +263,9 @@ public partial class AccessWindow : Window
         RulesEditor.Visibility = id == "rules" ? Visibility.Visible : Visibility.Collapsed;
         ElevatorEditor.Visibility = id == "elevator" ? Visibility.Visible : Visibility.Collapsed;
         AutoEditor.Visibility = id == "auto" ? Visibility.Visible : Visibility.Collapsed;
+        PeopleAdvancedEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
+        PersonDoorEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
+        VisitorEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "elevator" && _store is not null)
         {
             DoorElevatorDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
@@ -342,6 +377,44 @@ public partial class AccessWindow : Window
                     TzData2Box.Text = zone?.TzData2 ?? string.Empty;
                     TzDurationBox.Text = zone?.Duration.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
                 }
+            }
+        }
+        else if (_currentPage == "people-advanced" && cells.Length >= 3 && _store is not null)
+        {
+            var kind = cells[0]?.ToString();
+            if (long.TryParse(cells[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+                && string.Equals(kind, Localizer.T("AccessKindBlock"), StringComparison.Ordinal))
+            {
+                var blockId = SelectedId();
+                if (blockId is { } bid && new AccessBlockCardRepository(_store).Get(bid) is { } block)
+                {
+                    BlockStartBox.Text = block.StartCard;
+                    BlockEndBox.Text = block.EndCard;
+                    BlockEnabledBox.IsChecked = block.Enabled;
+                }
+            }
+            else if (string.Equals(kind, Localizer.T("AccessKindPersonDoor"), StringComparison.Ordinal))
+            {
+                PersonDoorCardBox.Text = cells[1]?.ToString() ?? string.Empty;
+                PersonDoorNoBox.Text = cells[2]?.ToString() ?? string.Empty;
+                PersonDoorModeBox.Text = cells[3]?.ToString() ?? string.Empty;
+            }
+            else if (string.Equals(kind, Localizer.T("AccessKindDuress"), StringComparison.Ordinal))
+            {
+                DuressCardBox.Text = cells[1]?.ToString() ?? string.Empty;
+            }
+        }
+        else if (_currentPage == "visitors" && cells.Length >= 5 && _store is not null)
+        {
+            VisitorNameBox.Text = cells[1]?.ToString() ?? string.Empty;
+            VisitorCompanyBox.Text = cells[2]?.ToString() ?? string.Empty;
+            VisitorHostBox.Text = cells[3]?.ToString() ?? string.Empty;
+            VisitorCardBox.Text = cells[4]?.ToString() ?? string.Empty;
+            if (SelectedId() is { } visitorId && new AccessVisitorCardRepository(_store).Get(visitorId, DateTime.UtcNow) is { } visitor)
+            {
+                VisitorIdNumberBox.Text = visitor.IdNumber;
+                VisitorEscortBox.Text = visitor.Escort;
+                VisitorNoteBox.Text = visitor.Note;
             }
         }
         else if (_currentPage == "permission-groups" && cells.Length >= 3)
@@ -852,6 +925,338 @@ public partial class AccessWindow : Window
         try
         {
             new AccessTimeRepository(_store).DeleteHoliday(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnDuressSetClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessDuressCodeRepository(_store).Set(DuressCardBox.Text.Trim(), DuressCodeBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnDuressDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessDuressCodeRepository(_store).Delete(DuressCardBox.Text.Trim());
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), DuressCardBox.Text.Trim());
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnBlockAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessBlockCardRepository(_store).Add(
+                BlockStartBox.Text.Trim(),
+                BlockEndBox.Text.Trim(),
+                BlockEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnBlockUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindBlock")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectBlock");
+            return;
+        }
+        try
+        {
+            new AccessBlockCardRepository(_store).Update(
+                id,
+                BlockStartBox.Text.Trim(),
+                BlockEndBox.Text.Trim(),
+                BlockEnabledBox.IsChecked == true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnBlockDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindBlock")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectBlock");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessBlockCardRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnPersonDoorAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var id = new AccessPersonDoorRepository(_store).Add(
+                PersonDoorCardBox.Text.Trim(),
+                NullIfEmpty(PersonDoorNoBox.Text),
+                NullIfEmpty(PersonDoorModeBox.Text));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnPersonDoorUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindPersonDoor")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectPersonDoor");
+            return;
+        }
+        try
+        {
+            new AccessPersonDoorRepository(_store).Update(
+                id,
+                PersonDoorCardBox.Text.Trim(),
+                NullIfEmpty(PersonDoorNoBox.Text),
+                NullIfEmpty(PersonDoorModeBox.Text));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnPersonDoorDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedTimeRow(Localizer.T("AccessKindPersonDoor")) is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectPersonDoor");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessPersonDoorRepository(_store).Delete(id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnPersonDoorClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            var cleared = new AccessPersonDoorRepository(_store).ClearAll();
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Cleared"), cleared);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
+        }
+    }
+
+    private void OnVisitorIssueClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var issued = new AccessVisitorCardRepository(_store).Issue(
+                VisitorNameBox.Text.Trim(),
+                NullIfEmpty(VisitorCompanyBox.Text),
+                NullIfEmpty(VisitorHostBox.Text),
+                NullIfEmpty(VisitorIdNumberBox.Text),
+                NullIfEmpty(VisitorEscortBox.Text),
+                NullIfEmpty(VisitorNoteBox.Text),
+                NullIfEmpty(VisitorCardBox.Text),
+                DateTime.UtcNow,
+                DateTime.UtcNow.AddDays(1),
+                createCard: true);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), issued.Id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnVisitorUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            var repo = new AccessVisitorCardRepository(_store);
+            var existing = repo.Get(id, DateTime.UtcNow);
+            repo.Update(
+                id,
+                VisitorNameBox.Text.Trim(),
+                NullIfEmpty(VisitorCompanyBox.Text),
+                NullIfEmpty(VisitorHostBox.Text),
+                NullIfEmpty(VisitorIdNumberBox.Text),
+                NullIfEmpty(VisitorEscortBox.Text),
+                NullIfEmpty(VisitorNoteBox.Text),
+                NullIfEmpty(VisitorCardBox.Text),
+                existing?.ValidFromUtc ?? DateTime.UtcNow,
+                existing?.ValidToUtc ?? DateTime.UtcNow.AddDays(1));
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnVisitorCheckInClicked(object sender, RoutedEventArgs e) => RunVisitorAction(static (repo, id) => repo.CheckIn(id));
+
+    private void OnVisitorCheckOutClicked(object sender, RoutedEventArgs e) => RunVisitorAction(static (repo, id) => repo.CheckOut(id));
+
+    private void OnVisitorRevokeClicked(object sender, RoutedEventArgs e) => RunVisitorAction(static (repo, id) => repo.Revoke(id));
+
+    /// <summary>訪客狀態動作（§367）：報到／離場／撤銷共用同一段選列＋錯誤處理。</summary>
+    private void RunVisitorAction(Func<AccessVisitorCardRepository, long, bool> action)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            action(new AccessVisitorCardRepository(_store), id);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    private void OnVisitorDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (MessageBox.Show(this, Localizer.T("Access.ConfirmDelete"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            new AccessVisitorCardRepository(_store).Delete(id);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Deleted"), id);
         }
