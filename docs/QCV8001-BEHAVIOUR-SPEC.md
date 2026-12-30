@@ -11481,3 +11481,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 1. `SystemHealthWindow.xaml.cs` 的 `new SystemHealthDiagnosticsService(store)` 改為 `new SystemHealthDiagnosticsServiceX(store)` → App「系統健康視窗接上診斷服務並傳入資料庫連線」紅。
 2. `I18n.cs` 的 `Health.DiagnosticsNone` 英文鍵改為 `Health.DiagnosticsNoneX` → App「三語都補齊健康診斷的鍵」紅。
 3. `MainWindow.xaml.cs` 的 `new SystemHealthWindow(_store)` 改為 `new SystemHealthWindow()` → 同上「系統健康視窗接上診斷服務並傳入資料庫連線」紅。
+
+## 349. Web 事件即時串流強化：即時監看頁由 WebSocket 直接更新（schema 維持 v92，2026-12-30）
+
+### 349.1 為什麼要做
+- 既有 `/api/access/events/ws`（§187）已把新門禁事件推給 Web 的刷卡記錄頁，但「即時監看」頁仍靠手動／輪詢取得資料；本階段讓事件進來時直接更新即時監看表格與明細（不需新增後端端點，沿用既有 WS），補 zh-TW／en 與契約測試。
+
+### 349.2 變更
+- **Schema**：維持 v92（無新表／新欄）。
+- **後端**：無變更（沿用 `GET /api/access/events/ws` 的 `AccessEventPushBody`：id／deviceId／doorId／cardId／direction／granted／reason／occurredAtUtc）。
+- **Web** `index.html`：即時監看頁操作列新增 `access-monitor-live`（連線狀態）。
+- **Web** `app.js`：
+  - `connectAccessEvents` 的 `onMessage` 在既有事件清單更新後呼叫 `applyLiveAccessEvent(msg)`；`onStatus` 同時更新 `access-events-live` 與 `access-monitor-live`。
+  - `buildLiveMonitorRow(msg)` 以 DOM API 建列（卡號／員工代號—／姓名—／`#doorId`／開門狀態／方向／時間／部門—）；`applyLiveAccessEvent(msg)` 前插至 `access-monitor-rows`（上限 50 列）、更新 `access-monitor-detail-*` 與 `access-monitor-msg`（`access.monitorLiveNew` 計數）。
+  - `loadAccessMonitor()` 開始時重置 `accessMonitorLiveNewCount`。
+- **i18n** `i18n.js`：zh-TW／en 各新增 1 鍵（`access.monitorLiveNew`；連線狀態沿用既有 `access.liveOn`／`access.liveOff`）。
+- 測試：`src/HeliVMS.Web/app.accesslivesync.test.js`（+3）。
+
+### 349.3 測試與覆蓋率
+- vitest 92 檔 711 → **93 檔 714**（+3）；.NET 7,711 不變（App 1,332、Storage 2,060、Api 623、Recording 662）。
+- §349 僅動 Web 檔（不列入 .NET 合併覆蓋率），合併覆蓋率沿用 §348：**96.2% 行（64,387/66,944）／87.8% 分支（20,906/23,823）**。
+
+### 349.4 突變驗證（3 處，皆紅→還原→綠）
+1. `index.html` 的 `id="access-monitor-live"` 改為 `id="access-monitor-live-x"` → Web「adds the live status span to the monitor page and wires it to the socket status」紅。
+2. `app.js` 的 `applyLiveAccessEvent(msg);` 改為 `applyLiveAccessEventX(msg);` → Web「applies incoming access events to the monitor table and detail without polling」紅。
+3. `i18n.js` 刪除英文 `'access.monitorLiveNew': 'Live new events: {count}',` → Web「ships zh-TW and en keys for the live sync labels」紅。
