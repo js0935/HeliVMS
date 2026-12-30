@@ -196,6 +196,7 @@ public partial class AccessWindow : Window
 
         // §374 刷卡記錄筆數上限與匯出前檢查
         EventsDaysLabel.Text = Localizer.T("AccessColDays");
+        EventsCommentBox.Content = Localizer.T("AccessColComment");
         EventsLimitLabel.Text = Localizer.T("AccessColLimit");
         EventsApplyButton.Content = Localizer.T("Access.Apply");
     }
@@ -307,6 +308,7 @@ public partial class AccessWindow : Window
         {
             EventsDaysBox.Text = AccessPageCatalog.ReadEventsDays(_store).ToString(CultureInfo.InvariantCulture);
             EventsLimitBox.Text = AccessPageCatalog.ReadEventsLimit(_store).ToString(CultureInfo.InvariantCulture);
+            EventsCommentBox.IsChecked = AccessPageCatalog.ReadEventsComment(_store);
             EventsHintText.Text = string.Empty;
         }
         if (id == "elevator" && _store is not null)
@@ -559,6 +561,7 @@ public partial class AccessWindow : Window
             return;
         }
         AccessPageCatalog.SaveEventsDays(_store, days);
+        AccessPageCatalog.SaveEventsComment(_store, EventsCommentBox.IsChecked == true);
         var saved = AccessPageCatalog.SaveEventsLimit(_store, value);
         ShowPage(_currentPage);
         StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), saved);
@@ -2218,8 +2221,11 @@ public partial class AccessWindow : Window
 
         var table = view.Table;
 
-        // §374 匯出前檢查（比照 Web 的列數提示）：先顯示將匯出幾列，再二次確認。
-        var hint = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ExportHint"), table.Rows.Count);
+        // §374 匯出前檢查（比照 Web 的列數提示）：先顯示將匯出幾列（§376 再標示是否含首行註解），再二次確認。
+        var withComment = _store is not null && (_currentPage != "events" || AccessPageCatalog.ReadEventsComment(_store));
+        var hint = withComment
+            ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ExportHintComment"), table.Rows.Count)
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.ExportHint"), table.Rows.Count);
         if (_currentPage == "events")
         {
             EventsHintText.Text = hint;
@@ -2248,6 +2254,11 @@ public partial class AccessWindow : Window
         }
 
         var builder = new StringBuilder();
+        if (withComment && _currentPage == "events" && _store is not null)
+        {
+            // §376 首行註解：天數／筆數上限／匯出時間，與 Web 的 export.commentHeader 對應。
+            builder.AppendLine(AccessPageCatalog.EventsCommentLine(_store));
+        }
         builder.AppendLine(string.Join(',', table.Columns.Cast<DataColumn>().Select(c => Csv(c.ColumnName))));
         foreach (DataRow row in table.Rows)
         {

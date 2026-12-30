@@ -24,6 +24,9 @@ public static class AccessPageCatalog
     public const int MinEventsLimit = 1;
     public const int MaxEventsLimit = 500;
 
+    /// <summary>刷卡記錄匯出首行註解的 app_settings 鍵（§376）：預設開。</summary>
+    public const string EventsCommentKey = "access.eventsComment";
+
     /// <summary>刷卡記錄「近 N 天」的 app_settings 鍵與範圍（§375）。</summary>
     public const string EventsDaysKey = "access.eventsDays";
     public const int DefaultEventsDays = 7;
@@ -426,6 +429,26 @@ public static class AccessPageCatalog
         new SettingsRepository(store).Set(EventsDaysKey, clamped.ToString(CultureInfo.InvariantCulture));
         return clamped;
     }
+
+    /// <summary>讀取刷卡記錄匯出首行註解開關（§376）：預設開（`1`），只有明確存 `0` 才關。</summary>
+    public static bool ReadEventsComment(SqliteStore store)
+        => new SettingsRepository(store).GetOrDefault(EventsCommentKey, "1") != "0";
+
+    /// <summary>寫入刷卡記錄匯出首行註解開關（§376）：存 `1`／`0`。</summary>
+    public static bool SaveEventsComment(SqliteStore store, bool enabled)
+    {
+        new SettingsRepository(store).Set(EventsCommentKey, enabled ? "1" : "0");
+        return enabled;
+    }
+
+    /// <summary>刷卡記錄匯出首行註解（§376）：帶近 N 天、筆數上限與匯出時間（UTC）。</summary>
+    public static string EventsCommentLine(SqliteStore store)
+        => string.Format(
+            CultureInfo.InvariantCulture,
+            "# access-events days={0} limit={1} exported={2}",
+            ReadEventsDays(store),
+            ReadEventsLimit(store),
+            DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
 
     /// <summary>刷卡記錄匯出檔名（§375）：把近 N 天與筆數上限一起寫進檔名。</summary>
     public static string EventsExportFileName(SqliteStore store)

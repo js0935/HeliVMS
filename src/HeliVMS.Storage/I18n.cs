@@ -4392,6 +4392,8 @@ public static class I18n
         ["Access.ExportConfirm"] = "將匯出 {0} 列，確定要匯出 CSV 嗎？",
         ["AccessColDays"] = "天數",
         ["Access.BadDays"] = "天數要在 1–365 之間",
+        ["AccessColComment"] = "匯出首行註解",
+        ["Access.ExportHintComment"] = "將匯出 {0} 列（含首行註解）",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8772,6 +8774,8 @@ public static class I18n
         ["Access.ExportConfirm"] = "将导出 {0} 行，确定要导出 CSV 吗？",
         ["AccessColDays"] = "天数",
         ["Access.BadDays"] = "天数要在 1–365 之间",
+        ["AccessColComment"] = "导出首行注释",
+        ["Access.ExportHintComment"] = "将导出 {0} 行（含首行注释）",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13143,11 +13147,13 @@ public static class I18n
         ["AccessKindElevatorRelay"] = "Floor mapping",
         ["AccessColLimit"] = "Row limit",
         ["AccessColDays"] = "Days",
+        ["AccessColComment"] = "CSV header comment",
         ["Access.Apply"] = "Apply",
         ["Access.BadLimit"] = "Row limit must be between 1 and 500",
         ["Access.ExportHint"] = "Exporting {0} row(s)",
         ["Access.ExportConfirm"] = "Export {0} row(s) to CSV?",
         ["Access.BadDays"] = "Days must be between 1 and 365",
+        ["Access.ExportHintComment"] = "Exporting {0} row(s) with a header comment",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

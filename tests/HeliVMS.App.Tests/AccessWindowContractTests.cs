@@ -676,6 +676,42 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 刷卡記錄匯出首行註解可選並記在設定()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        Assert.Contains("x:Name=\"EventsCommentBox\"", xaml);
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "EventsCommentBox.Content = Localizer.T(\"AccessColComment\");",
+                     "EventsCommentBox.IsChecked = AccessPageCatalog.ReadEventsComment(_store);",
+                     "AccessPageCatalog.SaveEventsComment(_store, EventsCommentBox.IsChecked == true);",
+                     "AccessPageCatalog.ReadEventsComment(_store)",
+                     "AccessPageCatalog.EventsCommentLine(_store)",
+                     "Localizer.T(\"Access.ExportHintComment\")",
+                     "builder.AppendLine(AccessPageCatalog.EventsCommentLine(_store));",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "public const string EventsCommentKey = \"access.eventsComment\";",
+                     "public static bool ReadEventsComment(SqliteStore store)",
+                     "public static bool SaveEventsComment(SqliteStore store, bool enabled)",
+                     "public static string EventsCommentLine(SqliteStore store)",
+                     "GetOrDefault(EventsCommentKey, \"1\") != \"0\"",
+                     "# access-events days={0} limit={1} exported={2}",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

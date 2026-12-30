@@ -356,6 +356,8 @@
             <TextBox x:Name="EventsLimitBox" AutomationProperties.AutomationId="EventsLimitBox" Width="60" Margin="6,0,10,0"/>
             <Button x:Name="EventsApplyButton" AutomationProperties.AutomationId="EventsApplyButton" Click="OnEventsApplyClicked"
                     Padding="10,4" Margin="0,0,12,0" Foreground="White" Background="#2A5C8A" BorderThickness="0"/>
+            <CheckBox x:Name="EventsCommentBox" AutomationProperties.AutomationId="EventsCommentBox"
+                      VerticalAlignment="Center" Foreground="White" Margin="0,0,12,0" IsChecked="True"/>
             <TextBlock x:Name="EventsHintText" AutomationProperties.AutomationId="EventsHintText" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
         </StackPanel>
 
