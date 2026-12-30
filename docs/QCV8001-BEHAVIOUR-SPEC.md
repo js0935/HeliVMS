@@ -11934,3 +11934,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 366.5 已知未做（後續節次）
 - 仍只在 Web 的桌面寫入：訪客與預約、反脅迫／區段卡號／個人門禁對應、緊急全開與解除、權限群組矩陣（門×時段）、樓層繼電器清單編輯（目前僅命名）、匯入與備份還原、模擬判定與解碼。
+
+## 367. 桌面門禁寫入續補四：脅迫碼／區段卡號／個人門禁與訪客／臨時卡（schema 維持 v92，2026-12-30）
+
+### 367.1 為什麼要做
+- 反脅迫／區段卡號／個人門禁對應與訪客發卡是門禁日常操作；桌面仍唯讀，補上寫入後桌面可獨立處理這兩頁。
+
+### 367.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：新增 `PeopleAdvancedEditor`（脅迫碼：卡號／脅迫碼＋設定／刪除；區段卡號：起始／結束／啟用＋新增更新刪除）、`PersonDoorEditor`（卡號／門號／模式＋新增更新刪除＋清空全部）、`VisitorEditor`（姓名／公司／接待人／證件號／陪同人／備註／卡號＋發卡／更新／報到／離場／撤銷／刪除）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - `UpdateEditors` 切換三個表單（`people-advanced` 同時顯示 `PeopleAdvancedEditor` 與 `PersonDoorEditor`）。
+  - `OnGridSelectionChanged`：依種類帶入脅迫碼卡號、區段卡號（`AccessBlockCardRepository.Get`）、個人門禁欄位、訪客欄位（`Get(id)` 補證件號／陪同人／備註）。
+  - 脅迫碼：`AccessDuressCodeRepository.Set(cardNo, code)`／`Delete(cardNo)`（刪除前確認）。
+  - 區段卡號：`Add(start, end, enabled)`／`Update(id, start, end, enabled)`／`Delete(id)`（以 `SelectedTimeRow(AccessKindBlock)` 確認選取列種類）。
+  - 個人門禁：`Add(cardNo, doorNo, mode)`／`Update(...)`／`Delete(id)`／`ClearAll()`（皆先確認，清空後顯示 `Access.Cleared`）。
+  - 訪客：`Issue(name, company, host, idNumber, escort, note, cardNo, now, now+1d, createCard: true)`、`Update(...)`（沿用既有有效期）、`CheckIn`／`CheckOut`／`Revoke`（共用 `RunVisitorAction`）、`Delete(id)`。
+- **i18n** `I18n.cs`：三語各補 22 鍵（`AccessColDuressCode`、`AccessColStartCard`、`AccessColEndCard`、`AccessColDoorNo`、`AccessColMode`、`AccessColIdNumber`、`AccessColEscort`、`AccessColNote`、`Access.SetDuress`、`Access.DeleteDuress`、`Access.AddBlock`、`Access.DeleteBlock`、`Access.AddPersonDoor`、`Access.DeletePersonDoor`、`Access.ClearAllPersonDoors`、`Access.IssueVisitor`、`Access.CheckIn`、`Access.CheckOut`、`Access.Revoke`、`Access.SelectBlock`、`Access.SelectPersonDoor`、`Access.Cleared`）。
+- **測試**：`AccessWindowContractTests` +1（共 9 條）。
+- **驗證**：`dotnet build` App 成功；臨時 harness 實測（`people-advanced rows=3`、`clearAll=1 afterClear=2`、刪除後 0 列；`visitors: issue=1 card=0009999999 rows=1 name=訪客甲2`、`checkin=True checkout=True revoke=True`、刪除後 0 列）。附註：個人門禁的「模式」欄位必須是 00–99 的 1–2 位數字（`AccessPersonDoorRules.NormalizeMode`）。
+
+### 367.3 測試與覆蓋率
+- App **1,350 → 1,351**；.NET 合計 **7,730**（乾淨 clone 7,725）；vitest 100 檔 733（未變）。
+- §367 未重跑 11 專案覆蓋率（變更都在未計入覆蓋率的 App 專案與 I18n 字串），沿用 §360：**96.2% 行（64,370/66,929）／87.8% 分支（20,906/23,823）**。
+
+### 367.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 的 `Click="OnVisitorCheckOutClicked"` 改 `OnVisitorCheckOutClickedX` → App「反脅迫區段個人對應與訪客頁有寫入表單」紅。
+2. `AccessWindow.xaml.cs` 的 `RunVisitorAction(static (repo, id) => repo.CheckIn(id))` 改 `CheckOut` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.SelectPersonDoor"] = "Select a person door first",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 367.5 已知未做（後續節次）
+- 仍只在 Web 的桌面寫入：訪客預約（`AccessVisitorReservationRepository`）、緊急全開與解除、權限群組矩陣（門×時段）、樓層繼電器清單編輯、匯入與備份還原、模擬判定與解碼、記錄查詢與報表匯出（桌面目前只有 CSV 匯出）。
