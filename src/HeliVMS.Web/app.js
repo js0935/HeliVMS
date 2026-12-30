@@ -3943,6 +3943,7 @@ async function saveSettings(event) {
 let alertSocket = null;
 let accessEventSocket = null;
 const ACCESS_EXPORT_SCOPE_KEY = 'helivms.accessExportScope';
+const ACCESS_EVENTS_LIMIT_KEY = 'helivms.accessEventsLimit';
 const ACCESS_LIVE_COUNT_KEY = 'helivms.accessLiveCount';
 const ACCESS_LIVE_PAUSED_KEY = 'helivms.accessLivePaused';
 let accessEventsLivePaused = false;
@@ -4584,6 +4585,8 @@ function wire() {
   $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
   restoreAccessEventsExportScope();
   $('access-events-export-scope').addEventListener('change', saveAccessEventsExportScope);
+  restoreAccessEventsLimit();
+  $('access-events-limit').addEventListener('change', saveAccessEventsLimit);
   document.addEventListener('keydown', onCsvExportShortcut);
   $('access-events-live-toggle').addEventListener('click', toggleAccessEventsLive);
   $('access-events-live-clear').addEventListener('click', clearAccessEventsLiveCount);
@@ -9491,6 +9494,31 @@ function onCsvExportShortcut(ev) {
   btn.click();
 }
 
+/** 刷卡記錄筆數上限記憶（§372）：讀取上次輸入（1–500 的整數，其餘保留預設 100）。 */
+function restoreAccessEventsLimit() {
+  const input = $('access-events-limit');
+  if (!input) return;
+  try {
+    const stored = Number(window.localStorage.getItem(ACCESS_EVENTS_LIMIT_KEY));
+    if (Number.isFinite(stored) && stored >= 1 && stored <= 500) input.value = String(Math.floor(stored));
+  } catch {
+    // 無痕模式或配額已滿時忽略，維持預設值。
+  }
+}
+
+/** 刷卡記錄筆數上限記憶（§372）：變更時寫入 localStorage（只記 1–500）。 */
+function saveAccessEventsLimit() {
+  const input = $('access-events-limit');
+  if (!input) return;
+  const value = Number(input.value);
+  if (!Number.isFinite(value) || value < 1 || value > 500) return;
+  try {
+    window.localStorage.setItem(ACCESS_EVENTS_LIMIT_KEY, String(Math.floor(value)));
+  } catch {
+    // 同上。
+  }
+}
+
 /** 刷卡記錄匯出前檢查（§357）：表格列數、暫停期間未讀數與檔名後綴（有未讀時附 pausedN）。 */
 function accessEventsExportPrecheck() {
   const scopeEl = $('access-events-export-scope');
@@ -9529,6 +9557,9 @@ function exportAccessEventsCsv() {
   }
   link.click();
   URL.revokeObjectURL(url);
+  if (accessEventsLiveCount > 0) {
+    clearAccessEventsLiveCount();
+  }
   const exported = t('access.eventsExported', { count: accessEvents.length });
   msg.textContent = precheck.scope === 'unread'
     ? t('access.eventsExportedUnread', { count: precheck.rows })
