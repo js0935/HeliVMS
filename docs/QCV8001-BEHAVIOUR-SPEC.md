@@ -12612,3 +12612,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 390.5 已知未做（後續節次）
 - Web 群組摺疊狀態未跨裝置同步（只在本機 localStorage）。
 - 桌面群組摺疊狀態不持久化（關窗即回預設全展開），且標題只能用滑鼠點（鍵盤焦點不在標題上）。
+
+## 391. 桌面導覽群組摺疊持久化與可聚焦標題（schema 維持 v92，2026-12-31）
+
+### 391.1 為什麼要做（為什麼挑這件）
+- §390 的桌面群組摺疊只存在記憶體（關窗即回全展開），且群組標題是 `TextBlock`（滑鼠限定、鍵盤到不了）；Web 那邊是 `role="button" tabindex="0" aria-expanded` 且狀態存 localStorage。本節把桌面補到對等。
+
+### 391.2 變更
+- **`AccessPageCatalog.cs`**（沿用既有 `app_settings`，無 schema 變更）：
+  - `NavCollapsedKey = "access.navCollapsed"`；`NavGroupId(groupKey)` 把三組鍵對應到 `overview-people`／`readers-rules`／`events-maintenance`（與 Web `data-nav-group` 一致）。
+  - `ReadNavCollapsed(store)`：逗號分隔 → `HashSet<string>`（TrimEntries、RemoveEmptyEntries）；`SaveNavCollapsed(store, ids)`：去重排序後寫回 `SettingsRepository.Set`。
+- **`AccessTheme.xaml`**：`NavGroupTitle` 樣式改 `TargetType="Button"`（Transparent 背景、`BorderThickness=0`、`Padding=0`、`HorizontalContentAlignment=Left`、`Focusable=True`）。
+- **`AccessWindow.xaml.cs`**：`_navGroupTitles` 改 `Dictionary<string, Button>`；`BuildNav` 開窗先讀 `ReadNavCollapsed`、群組標題改 `Button`（`Click += OnNavGroupTitleClicked`，Enter／Space 由按鈕原生觸發）；`OnNavGroupTitleClicked(object, RoutedEventArgs)` 切換後 `SaveNavCollapsed()`；`ApplyNavGroupCollapsed` 用 `NavGroupId` 判斷、`title.Content` 前綴 ▾／▸；`ShowPage` 自動展開目標群組也寫回。
+- **測試**：`AccessWindowContractTests` +1（共 28 條）並修正 §390 測試字串（`RoutedEventArgs`、`title.Click`、`title.Content`）。
+
+### 391.3 測試與覆蓋率
+- App **1,371 → 1,372**；.NET 合計 **7,751**（乾淨 clone 7,746）；vitest 105 檔 749（無 Web 變更）。
+- §391 未重測覆蓋率，沿用 §386：**96.2% 行（65,252/67,808）／87.8% 分支（20,907/23,823）**。
+- 臨時 harness（net10.0-windows，`SqliteStore.Initialize()` 建臨時 DB）實測：`default: []`、`saved: events-maintenance|readers-rules`（重複 id 去重）、`cleared: []`、`ids: overview-people,readers-rules,events-maintenance`。
+
+### 391.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessPageCatalog.cs` 的 `GroupEventsMaintenance => "events-maintenance",` 改 `"events",` → App「門禁導覽群組摺疊狀態持久化且標題可聚焦」紅。
+2. `AccessWindow.xaml.cs` 的 `AccessPageCatalog.SaveNavCollapsed(_store, _collapsedNavGroups);` 改 `Array.Empty<string>()` → 同上測試紅。
+3. `AccessTheme.xaml` 的 `<Setter Property="Focusable" Value="True"/>` 改 `False` → 同上測試紅。
+
+### 391.5 已知未做（後續節次）
+- 群組標題的 ▾／▸ 前綴沒有走三語鍵（符號本身語言中立）。
+- 桌面摺疊狀態與 Web 的 localStorage 各自獨立（未互相同步）。
