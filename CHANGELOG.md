@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- Web 門禁鍵盤與無障礙對齊（§388）：切頁後焦點移到頁面標題、Esc 收合深連結面板、匯出鈕加 `aria-keyshortcuts`、刷卡記錄表加 `aria-label`；門禁鍵雙語缺鍵檢查。
 - 門禁階段總結（§387）：`docs/ACCESS-REDESIGN.md` 加階段成果摘要表、`docs/REMAINING-WORK.md` 門禁條目收斂成只剩 pending-hardware。
 - 門禁最後收尾（§386）：時間區多段時段編輯、卡片 CSV 匯入略過已存在卡號；全量回歸與覆蓋率重測。
 - 門禁未齊項收尾（§385）：時間區時段區段取代與假日類型設定、報表欄位記在 `access.reportCols`；`docs/ACCESS-REDESIGN.md` §12／§12.1 更新；三語補 6 鍵。

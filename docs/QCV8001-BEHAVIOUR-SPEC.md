@@ -12533,3 +12533,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 387.5 門禁線結論
 - 門禁（Pongee／門禁重設計）功能線**階段完成**：Web 26 頁與桌面 `AccessWindow` 26 頁對齊（24 頁可寫），只剩 G1–G13 實機／現場項目（pending-hardware）。
+
+## 388. Web 門禁鍵盤與無障礙對齊桌面（schema 維持 v92，2026-12-31）
+
+### 388.1 為什麼要做（為什麼挑這件）
+- 桌面 `AccessWindow` 在 §379 做了鍵盤與焦點管理（Esc 關閉抽屜、Enter 送出、抽屜開啟後聚焦），Web 門禁頁只有原生表單行為、切頁後焦點留在導覽鈕、匯出快速鍵沒有 `aria-keyshortcuts`、刷卡記錄表沒有可讀名稱。順手也檢查門禁 i18n 雙語是否有缺鍵（結果 0 缺）。
+
+### 388.2 變更
+- **Web** `app.js`：
+  - 新增 `focusAccessPageHeading(pageId)`：切頁（`showAccessPage` 且 `options.push`）後找該頁第一個 `h2`／`h3`，補 `tabindex="-1"` 並 `focus()`。
+  - 新增 `onAccessEscapeKey(ev)`：門禁面板可見且 `#access-events-deeplink` 未隱藏時，Esc 收合面板並把焦點還給 `#access-events-export`；註冊在 `document` 的 `keydown`。
+- **Web** `index.html`：`access-events-export` 加 `aria-keyshortcuts="Control+Shift+E"`；`#access-events` 表格加 `aria-label="刷卡記錄"` 與 `data-i18n-attr="aria-label:access.eventsTitle"`。
+- **測試**：新增 `src/HeliVMS.Web/app.accesskeyboard.test.js`（+4）：焦點管理、Esc 行為、aria 屬性、以及門禁鍵（`#panel-access` 內 `data-i18n`／`data-i18n-attr` 與 `app.js` 的 `t('access.*'…)`）在 zh-TW／en 各出現 2 次（缺鍵清單為空）。
+
+### 388.3 測試與覆蓋率
+- vitest **103 檔 743**（全過）；.NET 7,748（乾淨 clone 7,743）未變（無 .NET 變更，未重跑）。
+- §388 無 .NET src 變更，合併覆蓋率沿用 §386：**96.2% 行（65,252/67,808）／87.8% 分支（20,907/23,823）**。
+
+### 388.4 突變驗證（3 處，皆紅→還原→綠）
+1. `app.js` 的 `heading.setAttribute('tabindex', '-1');` 改 `'0'` → Web「moves focus to the page heading after nav click」紅。
+2. `app.js` 的 `deeplink.hidden = true;` 改 `false;` → Web「closes the deeplink panel on Escape and returns focus to the export button」紅。
+3. `index.html` 移除 `aria-keyshortcuts="Control+Shift+E"` → Web「exposes shortcut and table labels for screen readers」紅。
+
+### 388.5 已知未做（後續節次）
+- Web 門禁的抽屜式表單（桌面 §379 的右側抽屜）在 Web 仍是頁內表單；Web 沒有焦點陷阱（focus trap）需求所以未加。
+- 門禁鍵盤導覽（方向鍵在 26 頁間移動）尚未實作。
