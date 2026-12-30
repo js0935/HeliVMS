@@ -622,7 +622,53 @@ public sealed class AccessWindowContractTests
                      "public static int SaveEventsLimit(SqliteStore store, int value)",
                      "new SettingsRepository(store).GetOrDefault(EventsLimitKey",
                      "new SettingsRepository(store).Set(EventsLimitKey",
-                     "new DoorEventQuery(Limit: ReadEventsLimit(store))",
+                     "new DoorEventQuery(FromUtc: from, Limit: limit)",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+    }
+
+    [Fact]
+    public void 刷卡記錄頁有近N天條件與CSV檔名含天數與筆數()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"EventsDaysBox\"",
+                     "x:Name=\"EventsDaysLabel\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "EventsDaysBox.Text = AccessPageCatalog.ReadEventsDays(_store).ToString(CultureInfo.InvariantCulture);",
+                     "AccessPageCatalog.SaveEventsDays(_store, days)",
+                     "days < AccessPageCatalog.MinEventsDays",
+                     "days > AccessPageCatalog.MaxEventsDays",
+                     "Localizer.T(\"Access.BadDays\")",
+                     "Localizer.T(\"AccessColDays\")",
+                     "AccessPageCatalog.EventsExportFileName(_store)",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "public const string EventsDaysKey = \"access.eventsDays\";",
+                     "public const int DefaultEventsDays = 7;",
+                     "public const int MinEventsDays = 1;",
+                     "public const int MaxEventsDays = 365;",
+                     "public static int ReadEventsDays(SqliteStore store)",
+                     "public static int SaveEventsDays(SqliteStore store, int value)",
+                     "public static string EventsExportFileName(SqliteStore store)",
+                     "DateTime.UtcNow.AddDays(-ReadEventsDays(store))",
+                     "$\"access-events-{ReadEventsDays(store)}d-limit{ReadEventsLimit(store)}.csv\"",
                  })
         {
             Assert.Contains(needle, catalog);

@@ -24,6 +24,12 @@ public static class AccessPageCatalog
     public const int MinEventsLimit = 1;
     public const int MaxEventsLimit = 500;
 
+    /// <summary>刷卡記錄「近 N 天」的 app_settings 鍵與範圍（§375）。</summary>
+    public const string EventsDaysKey = "access.eventsDays";
+    public const int DefaultEventsDays = 7;
+    public const int MinEventsDays = 1;
+    public const int MaxEventsDays = 365;
+
     public const string GroupOverviewPeople = "Access.GroupOverviewPeople";
     public const string GroupReadersRules = "Access.GroupReadersRules";
     public const string GroupEventsMaintenance = "Access.GroupEventsMaintenance";
@@ -404,13 +410,36 @@ public static class AccessPageCatalog
         return clamped;
     }
 
+    /// <summary>讀取刷卡記錄「近 N 天」（§375）：app_settings 的 <see cref="EventsDaysKey"/>，夾在 1–365。</summary>
+    public static int ReadEventsDays(SqliteStore store)
+    {
+        var raw = new SettingsRepository(store).GetOrDefault(EventsDaysKey, DefaultEventsDays.ToString(CultureInfo.InvariantCulture));
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, MinEventsDays, MaxEventsDays)
+            : DefaultEventsDays;
+    }
+
+    /// <summary>寫入刷卡記錄「近 N 天」（§375）：夾在 1–365 後存進 app_settings。</summary>
+    public static int SaveEventsDays(SqliteStore store, int value)
+    {
+        var clamped = Math.Clamp(value, MinEventsDays, MaxEventsDays);
+        new SettingsRepository(store).Set(EventsDaysKey, clamped.ToString(CultureInfo.InvariantCulture));
+        return clamped;
+    }
+
+    /// <summary>刷卡記錄匯出檔名（§375）：把近 N 天與筆數上限一起寫進檔名。</summary>
+    public static string EventsExportFileName(SqliteStore store)
+        => $"access-events-{ReadEventsDays(store)}d-limit{ReadEventsLimit(store)}.csv";
+
     private static DataTable Events(SqliteStore store, bool includeRaw)
     {
         var table = includeRaw
             ? Table("AccessColTime", "AccessColDoor", "AccessColCardNo", "AccessColDirection", "AccessColGranted", "AccessColReason", "AccessColDetail")
             : Table("AccessColTime", "AccessColDoor", "AccessColCardNo", "AccessColDirection", "AccessColGranted", "AccessColReason");
         var doors = new AccessDoorRepository(store).List().ToDictionary(static d => d.Id, static d => d.Name);
-        foreach (var e in new DoorEventRepository(store).Query(new DoorEventQuery(Limit: ReadEventsLimit(store))))
+        var limit = ReadEventsLimit(store);
+        var from = DateTime.UtcNow.AddDays(-ReadEventsDays(store));
+        foreach (var e in new DoorEventRepository(store).Query(new DoorEventQuery(FromUtc: from, Limit: limit)))
         {
             var door = doors.TryGetValue(e.DoorId, out var name)
                 ? name

@@ -350,6 +350,8 @@
         </StackPanel>
 
         <StackPanel x:Name="EventsEditor" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock x:Name="EventsDaysLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
+            <TextBox x:Name="EventsDaysBox" AutomationProperties.AutomationId="EventsDaysBox" Width="50" Margin="6,0,10,0"/>
             <TextBlock x:Name="EventsLimitLabel" VerticalAlignment="Center" Foreground="#9FB8D8" FontSize="12" Text=""/>
             <TextBox x:Name="EventsLimitBox" AutomationProperties.AutomationId="EventsLimitBox" Width="60" Margin="6,0,10,0"/>
             <Button x:Name="EventsApplyButton" AutomationProperties.AutomationId="EventsApplyButton" Click="OnEventsApplyClicked"

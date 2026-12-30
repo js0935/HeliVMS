@@ -195,6 +195,7 @@ public partial class AccessWindow : Window
         RelayClearButton.Content = Localizer.T("Access.ClearRelayName");
 
         // §374 刷卡記錄筆數上限與匯出前檢查
+        EventsDaysLabel.Text = Localizer.T("AccessColDays");
         EventsLimitLabel.Text = Localizer.T("AccessColLimit");
         EventsApplyButton.Content = Localizer.T("Access.Apply");
     }
@@ -304,6 +305,7 @@ public partial class AccessWindow : Window
         EventsEditor.Visibility = id == "events" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "events" && _store is not null)
         {
+            EventsDaysBox.Text = AccessPageCatalog.ReadEventsDays(_store).ToString(CultureInfo.InvariantCulture);
             EventsLimitBox.Text = AccessPageCatalog.ReadEventsLimit(_store).ToString(CultureInfo.InvariantCulture);
             EventsHintText.Text = string.Empty;
         }
@@ -542,6 +544,13 @@ public partial class AccessWindow : Window
         {
             return;
         }
+        if (!int.TryParse(EventsDaysBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
+            || days < AccessPageCatalog.MinEventsDays
+            || days > AccessPageCatalog.MaxEventsDays)
+        {
+            StatusText.Text = Localizer.T("Access.BadDays");
+            return;
+        }
         if (!int.TryParse(EventsLimitBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             || value < AccessPageCatalog.MinEventsLimit
             || value > AccessPageCatalog.MaxEventsLimit)
@@ -549,6 +558,7 @@ public partial class AccessWindow : Window
             StatusText.Text = Localizer.T("Access.BadLimit");
             return;
         }
+        AccessPageCatalog.SaveEventsDays(_store, days);
         var saved = AccessPageCatalog.SaveEventsLimit(_store, value);
         ShowPage(_currentPage);
         StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), saved);
@@ -2226,7 +2236,10 @@ public partial class AccessWindow : Window
 
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = $"access-{_currentPage}.csv",
+            // §375：刷卡記錄的檔名帶「近 N 天」與筆數上限，匯出檔一看就知道條件。
+            FileName = _currentPage == "events" && _store is not null
+                ? AccessPageCatalog.EventsExportFileName(_store)
+                : $"access-{_currentPage}.csv",
             Filter = "CSV (*.csv)|*.csv",
         };
         if (dialog.ShowDialog(this) != true)
