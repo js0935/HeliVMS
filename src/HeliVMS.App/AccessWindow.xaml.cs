@@ -308,6 +308,14 @@ public partial class AccessWindow : Window
         MaintModeLabel.Text = Localizer.T("AccessColImportMode");
         MonitorIntervalLabel.Text = Localizer.T("AccessColIntervalSeconds");
         MonitorApplyButton.Content = Localizer.T("Access.Apply");
+
+        // §385 時段區段與假日類型
+        CalDaysLabel.Text = Localizer.T("AccessColWeekdayMask");
+        CalStartLabel.Text = Localizer.T("AccessColFromTime");
+        CalEndLabel.Text = Localizer.T("AccessColToTime");
+        CalSegSaveButton.Content = Localizer.T("Access.SegSave");
+        CalHolidayKindLabel.Text = Localizer.T("AccessColHolidayKind");
+        CalHolidayKindButton.Content = Localizer.T("Access.HolidayKindSet");
     }
 
     private void BuildNav()
@@ -530,6 +538,15 @@ public partial class AccessWindow : Window
             CalZoneBox.ItemsSource = new AccessTimeRepository(_store).ListTimezones();
             CalZoneBox.DisplayMemberPath = "Name";
             CalZoneBox.SelectedValuePath = "Id";
+        }
+        if (id == "time-calendar")
+        {
+            CalHolidayKindBox.ItemsSource = AccessHolidayKinds.All;
+            CalHolidayKindBox.SelectedItem = AccessHolidayKinds.Holiday;
+        }
+        if (id == "reports" && _store is not null)
+        {
+            ReportColsBox.Text = AccessPageCatalog.ReadReportCols(_store);
         }
         if (id == "cards-permissions" && _store is not null)
         {
@@ -2200,6 +2217,70 @@ public partial class AccessWindow : Window
     }
 
     /// <summary>即時監看輪詢間隔（§384）：1–60 秒，直接改 timer 的 Interval。</summary>
+    /// <summary>取代時間區時段（§385）：用一個時段（星期遮罩／起／迄）取代該時間區的區段清單。</summary>
+    private void OnCalSegSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (CalZoneBox.SelectedValue is not long zoneId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        if (!TryParseClock(CalStartBox.Text, out var startMinute) || !TryParseClock(CalEndBox.Text, out var endMinute))
+        {
+            StatusText.Text = Localizer.T("Access.BadClock");
+            return;
+        }
+        try
+        {
+            new AccessTimeRepository(_store).SetSegments(
+                zoneId,
+                [new AccessTimeWindow(ParseInt(CalDaysBox.Text, 127), startMinute, endMinute)]);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), zoneId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>設定假日類型（§385）：對表格選取的假日列套用 holiday／flexible。</summary>
+    private void OnCalHolidayKindClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || SelectedTimeRow(Localizer.T("AccessKindHoliday")) is not { } holidayId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+        try
+        {
+            var kind = CalHolidayKindBox.SelectedItem as string ?? AccessHolidayKinds.Holiday;
+            new AccessTimeRepository(_store).SetHolidayKind(holidayId, kind);
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), holidayId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>解析 HH:mm 成當日分鐘數（§385）。</summary>
+    private static bool TryParseClock(string? text, out int minutes)
+    {
+        if (TimeOnly.TryParseExact(text?.Trim(), new[] { "HH:mm", "H:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var clock))
+        {
+            minutes = (clock.Hour * 60) + clock.Minute;
+            return true;
+        }
+        minutes = 0;
+        return false;
+    }
+
     private void OnMonitorApplyClicked(object sender, RoutedEventArgs e)
     {
         var seconds = ParseInt(MonitorIntervalBox.Text, 0);
@@ -2462,6 +2543,7 @@ public partial class AccessWindow : Window
                 StatusText.Text = Localizer.T("Access.BadReportCols");
                 return;
             }
+            AccessPageCatalog.SaveReportCols(_store, ReportColsBox.Text);
             var result = new AccessEventInquiryRepository(_store).SearchReport(new AccessInquiryQuery(
                 FromUtc: DateTime.UtcNow.AddDays(-days),
                 Limit: AccessEventInquiryRepository.ReportMaxLimit));

@@ -4472,6 +4472,12 @@ public static class I18n
         ["AccessColIntervalSeconds"] = "輪詢間隔（秒）",
         ["Access.BadReportCols"] = "報表欄位有不認識的鍵",
         ["Access.MonitorIntervalSet"] = "輪詢間隔設為 {0} 秒",
+        ["AccessColFromTime"] = "起（HH:mm）",
+        ["AccessColToTime"] = "迄（HH:mm）",
+        ["AccessColHolidayKind"] = "假日類型",
+        ["Access.SegSave"] = "取代時段區段",
+        ["Access.HolidayKindSet"] = "設定假日類型",
+        ["Access.BadClock"] = "時間格式要 HH:mm",
     };
 
     private static readonly IReadOnlyDictionary<string, string> zhHans = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -8932,6 +8938,12 @@ public static class I18n
         ["AccessColIntervalSeconds"] = "轮询间隔（秒）",
         ["Access.BadReportCols"] = "报表字段有未知的键",
         ["Access.MonitorIntervalSet"] = "轮询间隔设为 {0} 秒",
+        ["AccessColFromTime"] = "起（HH:mm）",
+        ["AccessColToTime"] = "迄（HH:mm）",
+        ["AccessColHolidayKind"] = "假日类型",
+        ["Access.SegSave"] = "取代时段区段",
+        ["Access.HolidayKindSet"] = "设置假日类型",
+        ["Access.BadClock"] = "时间格式要 HH:mm",
     };
 
     private static readonly IReadOnlyDictionary<string, string> en = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -13388,6 +13400,12 @@ public static class I18n
         ["AccessColImportMode"] = "Import mode",
         ["Access.BadReportCols"] = "Unknown report column",
         ["Access.MonitorIntervalSet"] = "Poll interval set to {0}s",
+        ["AccessColFromTime"] = "From (HH:mm)",
+        ["AccessColToTime"] = "To (HH:mm)",
+        ["AccessColHolidayKind"] = "Holiday kind",
+        ["Access.SegSave"] = "Replace time segments",
+        ["Access.HolidayKindSet"] = "Set holiday kind",
+        ["Access.BadClock"] = "Time must be HH:mm",
     };
 
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Tables = new(StringComparer.Ordinal)

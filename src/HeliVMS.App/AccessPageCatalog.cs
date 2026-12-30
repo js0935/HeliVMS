@@ -24,6 +24,9 @@ public static class AccessPageCatalog
     public const int MinEventsLimit = 1;
     public const int MaxEventsLimit = 500;
 
+    /// <summary>報表欄位清單的 app_settings 鍵（§385）：空字串＝全部欄位。</summary>
+    public const string ReportColsKey = "access.reportCols";
+
     /// <summary>記錄查詢條件（§379）：天數／筆數／卡號／放行篩選，存 app_settings。</summary>
     public const string RecordsDaysKey = "access.recordsDays";
     public const string RecordsLimitKey = "access.recordsLimit";
@@ -529,6 +532,14 @@ public static class AccessPageCatalog
         var value = granted is "true" or "false" ? granted : "all";
         new SettingsRepository(store).Set(RecordsGrantedKey, value);
     }
+
+    /// <summary>讀取報表欄位清單（§385）：逗號分隔，空＝全部。</summary>
+    public static string ReadReportCols(SqliteStore store)
+        => new SettingsRepository(store).GetOrDefault(ReportColsKey, string.Empty).Trim();
+
+    /// <summary>寫入報表欄位清單（§385）。</summary>
+    public static void SaveReportCols(SqliteStore store, string? cols)
+        => new SettingsRepository(store).Set(ReportColsKey, (cols ?? string.Empty).Trim());
 
     private static int ReadClampedInt(SqliteStore store, string key, int fallback, int min, int max)
     {

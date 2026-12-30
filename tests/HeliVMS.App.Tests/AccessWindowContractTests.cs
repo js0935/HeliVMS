@@ -1150,6 +1150,63 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 時段區段假日類型與報表欄位記憶齊備()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"CalDaysBox\"",
+                     "x:Name=\"CalStartBox\"",
+                     "x:Name=\"CalEndBox\"",
+                     "Click=\"OnCalSegSaveClicked\"",
+                     "x:Name=\"CalHolidayKindBox\"",
+                     "Click=\"OnCalHolidayKindClicked\"",
+                 })
+        {
+            Assert.Contains(needle, xaml);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private void OnCalSegSaveClicked(object sender, RoutedEventArgs e)",
+                     "new AccessTimeRepository(_store).SetSegments(",
+                     "[new AccessTimeWindow(ParseInt(CalDaysBox.Text, 127), startMinute, endMinute)]",
+                     "private static bool TryParseClock(string? text, out int minutes)",
+                     "TimeOnly.TryParseExact(text?.Trim(), new[] { \"HH:mm\", \"H:mm\" }",
+                     "private void OnCalHolidayKindClicked(object sender, RoutedEventArgs e)",
+                     "CalHolidayKindBox.ItemsSource = AccessHolidayKinds.All;",
+                     "new AccessTimeRepository(_store).SetHolidayKind(holidayId, kind)",
+                     "AccessPageCatalog.SaveReportCols(_store, ReportColsBox.Text);",
+                     "ReportColsBox.Text = AccessPageCatalog.ReadReportCols(_store);",
+                     "Localizer.T(\"Access.SegSave\")",
+                     "Localizer.T(\"Access.HolidayKindSet\")",
+                     "Localizer.T(\"Access.BadClock\")",
+                     "Localizer.T(\"AccessColHolidayKind\")",
+                     "Localizer.T(\"AccessColFromTime\")",
+                     "Localizer.T(\"AccessColToTime\")",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "public const string ReportColsKey = \"access.reportCols\";",
+                     "public static string ReadReportCols(SqliteStore store)",
+                     "public static void SaveReportCols(SqliteStore store, string? cols)",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        Assert.Contains("§385", redesign);
+        Assert.DoesNotContain("尚未在桌面提供表單", redesign);
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");

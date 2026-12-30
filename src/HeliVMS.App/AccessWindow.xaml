@@ -303,6 +303,25 @@
                         <Button x:Name="CalAddButton" AutomationProperties.AutomationId="CalAddButton" Click="OnCalAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="CalDeleteButton" AutomationProperties.AutomationId="CalDeleteButton" Click="OnCalDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                         <Button x:Name="CalSetTypeButton" AutomationProperties.AutomationId="CalSetTypeButton" Click="OnCalSetTypeClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                    
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalDaysLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CalDaysBox" AutomationProperties.AutomationId="CalDaysBox" Style="{StaticResource Access.Input}" Width="60" Text="127"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalStartLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CalStartBox" AutomationProperties.AutomationId="CalStartBox" Style="{StaticResource Access.Input}" Width="70" Text="08:00"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalEndLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="CalEndBox" AutomationProperties.AutomationId="CalEndBox" Style="{StaticResource Access.Input}" Width="70" Text="18:00"/>
+                        </StackPanel>
+                        <Button x:Name="CalSegSaveButton" AutomationProperties.AutomationId="CalSegSaveButton" Click="OnCalSegSaveClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="CalHolidayKindLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="CalHolidayKindBox" AutomationProperties.AutomationId="CalHolidayKindBox" Style="{StaticResource Access.Combo}" Width="120"/>
+                        </StackPanel>
+                        <Button x:Name="CalHolidayKindButton" AutomationProperties.AutomationId="CalHolidayKindButton" Click="OnCalHolidayKindClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
                 <Border x:Name="PermissionGroupEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
