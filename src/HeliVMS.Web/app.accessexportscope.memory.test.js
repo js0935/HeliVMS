@@ -20,11 +20,12 @@ describe('access events export scope memory and shortcut (§359)', () => {
   });
 
   it('exports with Ctrl+Shift+E only when the events page is visible', () => {
-    expect(appSource).toContain('function onAccessEventsExportShortcut(ev)');
+    expect(appSource).toContain('function onCsvExportShortcut(ev)');
     expect(appSource).toContain("if (!ev.ctrlKey || !ev.shiftKey || (ev.key !== 'E' && ev.key !== 'e')) return;");
-    expect(appSource).toContain("const section = document.querySelector('[data-access-page=\"events\"]');");
-    expect(appSource).toContain('if (!section || section.hidden) return;');
-    expect(appSource).toContain("document.addEventListener('keydown', onAccessEventsExportShortcut);");
+    expect(appSource).toContain('const btn = visibleCsvExportButton();');
+    expect(appSource).toContain('if (!btn) return;');
+    expect(appSource).toContain('btn.click();');
+    expect(appSource).toContain("document.addEventListener('keydown', onCsvExportShortcut);");
     expect(indexSource).toContain('data-i18n-attr="title:access.eventsExportShortcut"');
   });
 

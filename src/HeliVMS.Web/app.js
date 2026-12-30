@@ -4584,7 +4584,7 @@ function wire() {
   $('access-interlock-door-form').addEventListener('submit', addAccessInterlockDoor);
   restoreAccessEventsExportScope();
   $('access-events-export-scope').addEventListener('change', saveAccessEventsExportScope);
-  document.addEventListener('keydown', onAccessEventsExportShortcut);
+  document.addEventListener('keydown', onCsvExportShortcut);
   $('access-events-live-toggle').addEventListener('click', toggleAccessEventsLive);
   $('access-events-live-clear').addEventListener('click', clearAccessEventsLiveCount);
   $('access-events-form').addEventListener('submit', (e) => {
@@ -9474,13 +9474,21 @@ function saveAccessEventsExportScope() {
   }
 }
 
-/** 刷卡記錄匯出快速鍵（§359）：刷卡記錄頁可見時 Ctrl+Shift+E 觸發匯出。 */
-function onAccessEventsExportShortcut(ev) {
+/** 目前可見的 CSV 匯出鈕（§360）：依 DOM 順序找第一個不在 hidden 區塊內的 [data-csv-export]。 */
+function visibleCsvExportButton() {
+  for (const btn of document.querySelectorAll('[data-csv-export]')) {
+    if (!btn.closest('[hidden]')) return btn;
+  }
+  return null;
+}
+
+/** CSV 匯出快速鍵（§359–§360）：Ctrl+Shift+E 觸發目前可見區塊的匯出鈕（刷卡記錄／卡片／訪客／稽核等）。 */
+function onCsvExportShortcut(ev) {
   if (!ev.ctrlKey || !ev.shiftKey || (ev.key !== 'E' && ev.key !== 'e')) return;
-  const section = document.querySelector('[data-access-page="events"]');
-  if (!section || section.hidden) return;
+  const btn = visibleCsvExportButton();
+  if (!btn) return;
   ev.preventDefault();
-  exportAccessEventsCsv();
+  btn.click();
 }
 
 /** 刷卡記錄匯出前檢查（§357）：表格列數、暫停期間未讀數與檔名後綴（有未讀時附 pausedN）。 */
