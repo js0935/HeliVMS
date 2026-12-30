@@ -22,7 +22,7 @@ public partial class AccessWindow : Window
     private readonly SqliteStore? _store;
     private readonly List<Button> _navButtons = [];
     private readonly Dictionary<string, List<Button>> _navGroupButtons = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, TextBlock> _navGroupTitles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Button> _navGroupTitles = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsedNavGroups = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private long _monitorLastId;
@@ -328,6 +328,15 @@ public partial class AccessWindow : Window
         _navButtons.Clear();
         _navGroupButtons.Clear();
         _navGroupTitles.Clear();
+        _collapsedNavGroups.Clear();
+        if (_store is not null)
+        {
+            // §391 摺疊狀態持久化：開窗沿用上次存在 app_settings 的群組代號。
+            foreach (var id in AccessPageCatalog.ReadNavCollapsed(_store))
+            {
+                _collapsedNavGroups.Add(id);
+            }
+        }
         foreach (var groupKey in new[]
                  {
                      AccessPageCatalog.GroupOverviewPeople,
@@ -336,15 +345,16 @@ public partial class AccessWindow : Window
                  })
         {
             // §390 群組標題可摺疊：點標題收合／展開該組頁面，提示文字走三語。
-            var title = new TextBlock
+            // §391 標題改為可聚焦按鈕：Tab 可到、Enter／Space 觸發 Click（比照 Web 的 role="button" tabindex="0"）。
+            var title = new Button
             {
-                Text = Localizer.T(groupKey),
+                Content = Localizer.T(groupKey),
                 Tag = groupKey,
                 Style = (Style)FindResource("NavGroupTitle"),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = Localizer.T("Access.NavGroupToggleHint"),
             };
-            title.MouseLeftButtonUp += OnNavGroupTitleClicked;
+            title.Click += OnNavGroupTitleClicked;
             _navGroupTitles[groupKey] = title;
             NavHost.Children.Add(title);
 
@@ -371,26 +381,37 @@ public partial class AccessWindow : Window
         }
     }
 
-    /// <summary>群組標題摺疊（§390）：點標題收合／展開該組頁面按鈕，與 Web 的 aria-expanded 對應。</summary>
-    private void OnNavGroupTitleClicked(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    /// <summary>群組標題摺疊（§390）：點標題收合／展開該組頁面按鈕，與 Web 的 aria-expanded 對應；§391 改按鈕 Click 並寫回 app_settings。</summary>
+    private void OnNavGroupTitleClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is TextBlock { Tag: string groupKey })
+        if (sender is Button { Tag: string groupKey })
         {
-            if (!_collapsedNavGroups.Add(groupKey))
+            var id = AccessPageCatalog.NavGroupId(groupKey);
+            if (!_collapsedNavGroups.Add(id))
             {
-                _collapsedNavGroups.Remove(groupKey);
+                _collapsedNavGroups.Remove(id);
             }
             ApplyNavGroupCollapsed(groupKey);
+            SaveNavCollapsed();
+        }
+    }
+
+    /// <summary>寫回群組摺疊狀態（§391）：存進 app_settings 的 access.navCollapsed。</summary>
+    private void SaveNavCollapsed()
+    {
+        if (_store is not null)
+        {
+            AccessPageCatalog.SaveNavCollapsed(_store, _collapsedNavGroups);
         }
     }
 
     /// <summary>套用群組摺疊（§390）：標題前綴 ▾／▸ 並切換該組按鈕的可見性。</summary>
     private void ApplyNavGroupCollapsed(string groupKey)
     {
-        var collapsed = _collapsedNavGroups.Contains(groupKey);
+        var collapsed = _collapsedNavGroups.Contains(AccessPageCatalog.NavGroupId(groupKey));
         if (_navGroupTitles.TryGetValue(groupKey, out var title))
         {
-            title.Text = (collapsed ? "▸ " : "▾ ") + Localizer.T(groupKey);
+            title.Content = (collapsed ? "▸ " : "▾ ") + Localizer.T(groupKey);
         }
         if (_navGroupButtons.TryGetValue(groupKey, out var buttons))
         {
@@ -417,9 +438,10 @@ public partial class AccessWindow : Window
     {
         _currentPage = id;
         var page = AccessPageCatalog.Pages.FirstOrDefault(p => p.Id == id);
-        if (page is not null && _collapsedNavGroups.Remove(page.GroupKey))
+        if (page is not null && _collapsedNavGroups.Remove(AccessPageCatalog.NavGroupId(page.GroupKey)))
         {
             ApplyNavGroupCollapsed(page.GroupKey);
+            SaveNavCollapsed();
         }
         HeadingText.Text = page is null ? Localizer.T("Access.Title") : Localizer.T(page.TitleKey);
         PageSubtitleText.Text = page is null ? string.Empty : Localizer.T(page.GroupKey);

@@ -1297,10 +1297,10 @@ public sealed class AccessWindowContractTests
         foreach (var needle in new[]
                  {
                      "§390 群組標題可摺疊",
-                     "private void OnNavGroupTitleClicked(object sender, System.Windows.Input.MouseButtonEventArgs e)",
-                     "title.MouseLeftButtonUp += OnNavGroupTitleClicked;",
+                     "private void OnNavGroupTitleClicked(object sender, RoutedEventArgs e)",
+                     "title.Click += OnNavGroupTitleClicked;",
                      "private void ApplyNavGroupCollapsed(string groupKey)",
-                     "title.Text = (collapsed ? \"▸ \" : \"▾ \") + Localizer.T(groupKey);",
+                     "title.Content = (collapsed ? \"▸ \" : \"▾ \") + Localizer.T(groupKey);",
                      "button.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;",
                      "NavHintText.Text = Localizer.T(\"Access.NavKeyboardHint\");",
                      "§390 左右鍵跨組",
@@ -1316,6 +1316,55 @@ public sealed class AccessWindowContractTests
         foreach (var key in new[] { "Access.NavGroupToggleHint", "Access.NavKeyboardHint" })
         {
             Assert.Equal(3, i18n.Split($"\"{key}\"").Length - 1);
+        }
+    }
+
+    [Fact]
+    public void 門禁導覽群組摺疊狀態持久化且標題可聚焦()
+    {
+        var catalog = Read("src", "HeliVMS.App", "AccessPageCatalog.cs");
+        foreach (var needle in new[]
+                 {
+                     "public const string NavCollapsedKey = \"access.navCollapsed\";",
+                     "public static string NavGroupId(string groupKey) => groupKey switch",
+                     "GroupOverviewPeople => \"overview-people\",",
+                     "GroupReadersRules => \"readers-rules\",",
+                     "GroupEventsMaintenance => \"events-maintenance\",",
+                     "public static HashSet<string> ReadNavCollapsed(SqliteStore store)",
+                     "raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)",
+                     ".ToHashSet(StringComparer.Ordinal);",
+                     "public static void SaveNavCollapsed(SqliteStore store, IEnumerable<string> ids)",
+                     "new SettingsRepository(store).Set(NavCollapsedKey, text);",
+                 })
+        {
+            Assert.Contains(needle, catalog);
+        }
+
+        var code = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        foreach (var needle in new[]
+                 {
+                     "private readonly Dictionary<string, Button> _navGroupTitles = new(StringComparer.Ordinal);",
+                     "foreach (var id in AccessPageCatalog.ReadNavCollapsed(_store))",
+                     "var title = new Button",
+                     "title.Click += OnNavGroupTitleClicked;",
+                     "if (sender is Button { Tag: string groupKey })",
+                     "AccessPageCatalog.SaveNavCollapsed(_store, _collapsedNavGroups);",
+                     "var collapsed = _collapsedNavGroups.Contains(AccessPageCatalog.NavGroupId(groupKey));",
+                     "if (page is not null && _collapsedNavGroups.Remove(AccessPageCatalog.NavGroupId(page.GroupKey)))",
+                 })
+        {
+            Assert.Contains(needle, code);
+        }
+
+        var theme = Read("src", "HeliVMS.App", "AccessTheme.xaml");
+        foreach (var needle in new[]
+                 {
+                     "<Style x:Key=\"NavGroupTitle\" TargetType=\"Button\">",
+                     "<Setter Property=\"Focusable\" Value=\"True\"/>",
+                     "<Setter Property=\"HorizontalContentAlignment\" Value=\"Left\"/>",
+                 })
+        {
+            Assert.Contains(needle, theme);
         }
     }
 

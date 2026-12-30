@@ -27,6 +27,37 @@ public static class AccessPageCatalog
     /// <summary>報表欄位清單的 app_settings 鍵（§385）：空字串＝全部欄位。</summary>
     public const string ReportColsKey = "access.reportCols";
 
+    /// <summary>桌面導覽群組摺疊狀態的 app_settings 鍵（§391）：逗號分隔的群組代號。</summary>
+    public const string NavCollapsedKey = "access.navCollapsed";
+
+    /// <summary>群組鍵對應的穩定代號（§391）：與 Web 的 data-nav-group 一致，存進 app_settings。</summary>
+    public static string NavGroupId(string groupKey) => groupKey switch
+    {
+        GroupOverviewPeople => "overview-people",
+        GroupReadersRules => "readers-rules",
+        GroupEventsMaintenance => "events-maintenance",
+        _ => groupKey,
+    };
+
+    /// <summary>讀取桌面導覽群組摺疊狀態（§391）：app_settings 的 <see cref="NavCollapsedKey"/>，逗號分隔。</summary>
+    public static HashSet<string> ReadNavCollapsed(SqliteStore store)
+    {
+        var raw = new SettingsRepository(store).GetOrDefault(NavCollapsedKey, string.Empty);
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>寫入桌面導覽群組摺疊狀態（§391）：去重排序後以逗號分隔存進 app_settings。</summary>
+    public static void SaveNavCollapsed(SqliteStore store, IEnumerable<string> ids)
+    {
+        var text = string.Join(
+            ",",
+            ids.Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(id => id, StringComparer.Ordinal));
+        new SettingsRepository(store).Set(NavCollapsedKey, text);
+    }
+
     /// <summary>記錄查詢條件（§379）：天數／筆數／卡號／放行篩選，存 app_settings。</summary>
     public const string RecordsDaysKey = "access.recordsDays";
     public const string RecordsLimitKey = "access.recordsLimit";
