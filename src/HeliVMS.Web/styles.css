@@ -839,3 +839,158 @@ tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.14); }
     position: static;
   }
 }
+
+/* ===== §396 門禁視覺重設計：對齊桌面 BRAND 深色主題（App.xaml Brand.* 色票） ===== */
+#panel-access {
+  --access-bg: #0B1B2E;
+  --access-panel: #12233C;
+  --access-panel-alt: #0E1A28;
+  --access-input: #0C1B2B;
+  --access-border: #1E3350;
+  --access-text: #EBF3FF;
+  --access-dim: #8296B4;
+  --access-accent: #2660AA;
+  --access-accent-hover: #2F73C4;
+  --access-success: #2F6E5A;
+  --access-danger: #8A3C2E;
+  --access-selection: #1C3554;
+  background: var(--access-bg);
+  color: var(--access-text);
+  border: 1px solid var(--access-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+#panel-access h2 {
+  color: var(--access-text);
+}
+#panel-access .access-nav {
+  background: var(--access-panel);
+  border: 1px solid var(--access-border);
+  border-radius: 10px;
+  padding: 10px 8px;
+}
+#panel-access .access-nav-title {
+  color: var(--access-dim);
+  letter-spacing: 0.02em;
+  border-radius: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+  user-select: none;
+}
+#panel-access .access-nav-title:hover {
+  background: var(--access-selection);
+  color: var(--access-text);
+}
+#panel-access .access-nav-title[aria-expanded="false"]::after {
+  content: "▸";
+  float: right;
+  color: var(--access-dim);
+}
+#panel-access .access-nav-title[aria-expanded="true"]::after {
+  content: "▾";
+  float: right;
+  color: var(--access-dim);
+}
+#panel-access .access-nav-btn {
+  color: var(--access-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 10px;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+#panel-access .access-nav-btn[hidden] {
+  display: none;
+}
+#panel-access .access-nav-btn:hover {
+  background: var(--access-selection);
+  border-color: var(--access-border);
+}
+#panel-access .access-nav-btn.active,
+#panel-access .access-nav-btn[aria-pressed="true"] {
+  background: var(--access-accent);
+  border-color: var(--access-accent);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+#panel-access .access-nav-btn:focus-visible,
+#panel-access .access-nav-title:focus-visible,
+#panel-access button:focus-visible,
+#panel-access input:focus-visible,
+#panel-access select:focus-visible,
+#panel-access textarea:focus-visible {
+  outline: 2px solid #4D9FFF;
+  outline-offset: 2px;
+}
+#panel-access .access-block {
+  background: var(--access-panel);
+  border: 1px solid var(--access-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+#panel-access .access-deeplink {
+  background: var(--access-panel-alt);
+  border: 1px solid var(--access-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+#panel-access table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--access-panel);
+  color: var(--access-text);
+}
+#panel-access thead th {
+  background: var(--access-panel-alt);
+  color: var(--access-dim);
+  font-weight: 600;
+  text-align: left;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--access-border);
+}
+#panel-access tbody td {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--access-border);
+}
+#panel-access tbody tr:hover {
+  background: var(--access-selection);
+}
+#panel-access input,
+#panel-access select,
+#panel-access textarea {
+  background: var(--access-input);
+  color: var(--access-text);
+  border: 1px solid var(--access-border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+#panel-access input::placeholder {
+  color: var(--access-dim);
+}
+#panel-access button:not(.access-nav-btn) {
+  background: var(--access-accent);
+  color: #FFFFFF;
+  border: 1px solid var(--access-accent);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+#panel-access button:not(.access-nav-btn):hover {
+  background: var(--access-accent-hover);
+  border-color: var(--access-accent-hover);
+}
+#panel-access .btn-quiet {
+  background: transparent;
+  color: var(--access-text);
+  border: 1px solid var(--access-border);
+}
+#panel-access .btn-quiet:hover {
+  background: var(--access-selection);
+  border-color: var(--access-accent);
+}
+#panel-access .danger,
+#panel-access .btn-danger {
+  background: var(--access-danger);
+  border-color: var(--access-danger);
+}
