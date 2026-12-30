@@ -12262,3 +12262,38 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 378.5 已知未做（後續節次）
 - 編輯表單仍是「頁面上方的卡片條」而非右側抽屜／對話框；表格沒有雙擊編輯與鍵盤快速鍵。
 - 仍缺的 Web 對齊項目：記錄查詢自訂條件、出勤接收排程與記錄格式、異常偵測排程設定、報表每日日期檔、模擬判定與解碼互動、備份匯入還原、卡片批次匯入／展延、即時監看 WebSocket。
+
+## 379. 桌面門禁表單抽屜、鍵盤操作與 Web 對齊三頁（schema 維持 v92，2026-12-31）
+
+### 379.1 為什麼要做（為什麼挑這件）
+- §378 把表單改成頁面上的卡片條，但一次只能看一張表、抽屜／Esc／Enter 這些操作習慣還沒有；同時桌面仍缺 Web 的三個常用頁面功能：**記錄查詢的篩選條件**、**異常偵測的排程設定與立即執行**、**設定備份匯出**。這三頁是值班時最常被問「桌面能不能做」的項目，一起補齊。
+
+### 379.2 變更
+- **Schema**：維持 v92（無新表／新欄；記錄查詢條件存 `app_settings`）。
+- **主題** `AccessTheme.xaml`：新增 `Access.Drawer`（寬 400、左邊框）、`Access.DrawerHeader`、`Access.DrawerTitle`、`Access.DrawerCard`。
+- **版面** `AccessWindow.xaml`：
+  - 內容列改為「卡片式 DataGrid ＋ 右側 400px 抽屜」；23 個表單全部收進 `EditorDrawer`（`DrawerTitleText`＋`DrawerCloseButton`，`EditorHost` 在 ScrollViewer 內）。
+  - Window 加 `PreviewKeyDown="OnWindowKeyDown"`、`PageGrid` 加 `PreviewKeyDown="OnGridKeyDown"`。
+  - 新增 `RecordsEditor`（天數／筆數／卡號／放行下拉＋套用）、`AnomalyEditor`（啟用／間隔／天數／門檻＋儲存＋立即執行）、`MaintenanceEditor`（匯出設定 JSON／建立快照）。
+- **程式** `AccessWindow.xaml.cs`：
+  - `OnDrawerCloseClicked`、`OnWindowKeyDown`（Esc 關閉抽屜、Enter 送出目前表單第一個動作鈕）、`OnGridKeyDown`（Enter 聚焦抽屜第一個輸入欄位）、`InvokePrimaryAction`／`FocusFirstInput`／`VisibleEditorButtons`／`VisibleEditorInputs`／`Descendants`。
+  - `UpdateEditors`：依「是否有可見表單」切換 `EditorDrawer`，抽屜標題＝目前頁名；記錄查詢／異常偵測頁載入現行設定。
+  - `OnRecApplyClicked`（驗 1–365 天、1–500 筆後存四個設定）、`OnAnomalySaveClicked`（`AccessAnomalySchedulePolicy` 四個鍵，範圍驗證）、`OnAnomalyRunClicked`（`HeliVMS.Alarms.AccessAnomalyMonitor.RunNow()`）、`OnMaintExportClicked`（`AccessConfigBackupRepository.Export()` 存 JSON 檔）、`OnMaintSnapshotClicked`（`AccessConfigSnapshotStore.Save`）。
+- **型錄** `AccessPageCatalog.cs`：新增 `RecordsDaysKey`／`RecordsLimitKey`／`RecordsCardKey`／`RecordsGrantedKey` 與 `Read/SaveRecordsDays/Limit/Card/Granted`（共用 `ReadClampedInt`／`WriteClampedInt`）；`RecordsQuery` 改套天數、卡號、放行與筆數條件。
+- **i18n** `I18n.cs`：三語各補 11 鍵（`Access.DrawerTitle`、`AccessColInterval`、`AccessColThreshold`、`Access.AnomalyAuto`、`Access.AnomalySave`、`Access.AnomalyRun`、`Access.AnomalyRan`、`Access.BackupExport`、`Access.BackupSnapshot`、`Access.BackupExported`、`Access.BackupSnapshotSaved`）。
+- **測試**：`AccessWindowContractTests` +1（共 17 條）。
+
+### 379.3 驗證與覆蓋率
+- `dotnet build` App 成功（0 warning／0 error）。
+- 臨時 harness：`records defaults: days=7 limit=100 card='' granted=all rows=2` → 設 `granted=false`＋`card=0002` 後 `rows=1` → 還原後 `rows=2`；`anomaly schedule: enabled=True interval=12 days=7 threshold=2`、`anomaly run: ran=True findings=0`；`backup: json=1083 chars snapshot=access-config-snapshot-20261230-164946-887.json`。
+- App **1,360 → 1,361**；.NET 合計 **7,740**（乾淨 clone 7,735）；vitest 102 檔 739（未變）。
+- §379 未重跑 11 專案覆蓋率，沿用 §377：**96.2% 行（64,969/67,553）／87.6% 分支（20,880/23,823）**。
+
+### 379.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `System.Windows.Input.Key.Escape` 改 `Key.F2` → App「門禁視窗有右側抽屜鍵盤操作與記錄異常備份表單」紅。
+2. `EditorDrawer.Visibility = hasEditor ? Visibility.Visible : Visibility.Collapsed;` 改 `Visibility.Collapsed;` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["Access.DrawerTitle"] = "Edit form",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 379.5 已知未做（後續節次）
+- 表格仍沒有雙擊列開編輯（目前是選列帶入＋Enter 聚焦）；抽屜沒有「新增／編輯」分頁切換。
+- 仍缺的 Web 對齊：出勤接收排程與記錄格式、報表每日日期檔、模擬判定與解碼互動、備份匯入還原、卡片批次匯入／展延、即時監看 WebSocket。
