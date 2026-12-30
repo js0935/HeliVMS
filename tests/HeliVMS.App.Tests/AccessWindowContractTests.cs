@@ -1238,6 +1238,37 @@ public sealed class AccessWindowContractTests
     }
 
     [Fact]
+    public void 門禁階段總結文件齊備()
+    {
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        foreach (var needle in new[]
+                 {
+                     "階段完成（§387 收尾）",
+                     "階段成果摘要（§387）",
+                     "v92",
+                     "7,747",
+                     "102 檔 739",
+                     "96.2% 行（65,252/67,808）",
+                     "pending-hardware",
+                 })
+        {
+            Assert.Contains(needle, redesign);
+        }
+
+        var remaining = Read("docs", "REMAINING-WORK.md");
+        foreach (var needle in new[]
+                 {
+                     "門禁（Pongee／門禁重設計）— 只剩 pending-hardware（§387 收斂）",
+                     "不再有「可施工」的門禁條目",
+                     "只剩實機封包驗證",
+                     "G1–G13",
+                 })
+        {
+            Assert.Contains(needle, remaining);
+        }
+    }
+
+    [Fact]
     public void 三語都補齊門禁視窗的鍵()
     {
         var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
