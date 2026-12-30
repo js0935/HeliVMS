@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 門禁最後收尾（§386）：時間區多段時段編輯、卡片 CSV 匯入略過已存在卡號；全量回歸與覆蓋率重測。
 - 門禁未齊項收尾（§385）：時間區時段區段取代與假日類型設定、報表欄位記在 `access.reportCols`；`docs/ACCESS-REDESIGN.md` §12／§12.1 更新；三語補 6 鍵。
 - 門禁主題收尾（§384）：報表每日檔可選欄位、備份匯入可選 overwrite／skip／addonly、即時監看輪詢間隔可調；`docs/ACCESS-REDESIGN.md` 新增桌面 vs Web 26 頁對照表；三語補 5 鍵。
 - 桌面門禁收尾二（§383）：卡片批次啟用／停用／刪除（目前表格列）；即時監看改每 2 秒輪詢本機新事件並插到表格最前面；全量回歸與覆蓋率重測。

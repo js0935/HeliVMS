@@ -12479,3 +12479,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 385.5 門禁線狀態
 - `docs/ACCESS-REDESIGN.md` §12 的 26 頁對照表：桌面 26 頁全部可看、24 頁有寫入表單；§12.1 未對齊清單只剩「即時監看是輪詢非 WebSocket」「時間區區段一次只能取代單一區段」「卡片批次匯入只做新增」與實機封包 G1–G13（pending-hardware）。
+
+## 386. 門禁最後收尾：多段時段編輯、CSV 匯入略過與覆蓋率重測（schema 維持 v92，2026-12-31）
+
+### 386.1 為什麼要做（為什麼挑這件）
+- §385 之後 §12.1 未對齊清單只剩兩個可做的小項：時間區一次只能取代單一區段、卡片 CSV 匯入遇到已存在卡號會當成錯誤；收掉這兩項後門禁線只剩 pending-hardware 的實機項目，同時跑一次 11 專案全量回歸＋合併覆蓋率重測校正 §21.1。
+
+### 386.2 變更
+- **Schema**：維持 v92（無新表／新欄）；**後端**：無變更。
+- **WPF** `AccessWindow.xaml`：`TimeCalendarEditor` 加 `CalSegmentsBox`（多段時段字串）。
+- **WPF** `AccessWindow.xaml.cs`：
+  - 新增 `TryParseSegments`（`mask,HH:mm,HH:mm;mask,HH:mm,HH:mm`，每段 3 欄、時分用 `TryParseClock`）；`OnCalSegSaveClicked` 有填多段字串就整批 `SetSegments`，否則沿用單段三欄。
+  - `OnCardCsvImportClicked`：`repo.FindByCardNo(row.CardNo) is not null` 時計入 `skipped` 並略過（不覆蓋既有卡），狀態訊息 `Access.CardCsvImported` 改三參數（匯入／略過／錯誤）。
+- **文件** `docs/ACCESS-REDESIGN.md`：§12 第 16 列與 §12.1 兩項更新。
+- **i18n** `I18n.cs`：三語各補 1 鍵（`AccessColSegments`），`Access.CardCsvImported` 文案改三參數。
+- **測試**：`AccessWindowContractTests` +1（共 24 條）。
+
+### 386.3 測試與覆蓋率
+- 11 專案全量回歸：Alarms 689、Api 623、App 1,368、Devices 499、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,060 → .NET **7,747**（乾淨 clone 7,742）；vitest **102 檔 739**。
+- **96.2% 行（65,252/67,808）／87.8% 分支（20,907/23,823）**（§383 為 65,219/67,772、20,907/23,823；行數增加來自 I18n 新增字串。Storage 34,885/35,738（97.6%）／7,511/8,648（86.9%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,006/4,294（93.3%）／1,777/1,996（89.0%））。
+
+### 386.4 突變驗證（3 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 的 `if (repo.FindByCardNo(row.CardNo) is not null)` 改 `is null && false` → App「多段時段編輯與卡片匯入略過已存在」紅。
+2. `if (!TryParseSegments(CalSegmentsBox.Text, out windows))` 改 `TryParseSegments(string.Empty, …)` → 同上測試紅。
+3. `I18n.cs` 刪除英文 `["AccessColSegments"] = "Multi-segment (mask,HH:mm,HH:mm;...)",` → App「三語都補齊門禁視窗的鍵」紅。
+
+### 386.5 門禁線狀態
+- 桌面 `AccessWindow` 26 頁全部可看、24 頁有寫入表單；`docs/ACCESS-REDESIGN.md` §12.1 未對齊清單只剩「即時監看是輪詢非 WebSocket」與實機封包 G1–G13（pending-hardware）。
