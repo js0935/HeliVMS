@@ -12944,3 +12944,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 404.5 門禁線狀態
 - 新版 `AccessWindow` 開窗時會夾進目前工作區（1128×704 DIP 時為 1128×704、標題列與右上關閉鈕完整可見），更小工作區的 MinWidth／MinHeight 同步縮小；大螢幕維持 1280×820 置中。G1–G13 仍 `pending-hardware`。
+
+## 403. 門禁視窗 UIAutomation 實機操作驗證與鍵盤修正（schema 維持 v92，2027-01-01）
+
+### 403.1 為什麼要做（為什麼挑這件）
+- 新版 `AccessWindow` 先前只有契約測試與 STA harness 建構驗證，沒有對真正執行中的 App 做操作層驗證；這次以 Windows UIAutomation 實際從設定中心側欄開窗，逐一切 26 頁、開關抽屜、按 Esc／Enter、群組摺疊與導覽方向鍵，確認操作路徑與鍵盤行為。
+- 實測抓到兩個鍵盤衝突：群組摺疊後上下鍵會嘗試聚焦隱藏按鈕而卡住；焦點在表格時按 Enter 會被視窗層快捷鍵先攔走，表格 Enter 無法把焦點移到抽屜第一個輸入欄位。
+
+### 403.2 變更
+- **程式**：`src/HeliVMS.App/AccessWindow.xaml.cs`
+  - 新增 `private List<Button> VisibleNavButtons()`（`_navButtons.Where(b => b.Visibility == Visibility.Visible).ToList()`）；Up／Down／Home／End 改用可見按鈕清單計算環狀下一個焦點，群組摺疊時跳過隱藏頁面。
+  - `OnWindowKeyDown` 的 Enter 條件加 `&& !PageGrid.IsKeyboardFocusWithin`，焦點在表格時不呼叫 `InvokePrimaryAction()`，讓 `OnGridKeyDown` 接手聚焦抽屜第一個輸入欄位。
+- **測試**：`AccessWindowContractTests` 更新 `門禁導覽支援方向鍵` 的原始碼契約字串，新增 `門禁視窗方向鍵跳過摺疊群組且表格Enter不觸發表單動作`（檢查 `VisibleNavButtons()`、可見清單導覽字串、`&& !PageGrid.IsKeyboardFocusWithin` 與守衛順序），共 41 條。
+- **文件**：`ACCESS-REDESIGN.md`（狀態行、摘要表、§12.7）、`ARCHITECTURE.md` §21.1、`QCV8001-BEHAVIOUR-SPEC.md` §403、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 403.3 測試與基線（本節實測）
+- 環境：Windows PowerShell 5.1＋`UIAutomationClient`／`UIAutomationTypes`；`HeliVMS.App` Release 建置 `2027-01-01 05:09:25`，實測啟動 `2027-01-01 05:26:11`（PID 13884）；`AccessWindow` 視窗 2256×1408 px（1128×704 DIP），crash log 全程維持 52,441 bytes／`2027-01-01 02:10:30` 無新增。
+- 修正前 UIA 操作結果：設定中心側欄點「門禁」開窗 PASS；26 頁逐一開啟且標題一致 PASS（抽屜 25 頁開、1 頁關）；抽屜關閉鈕／重開／Esc PASS；搜尋框 Enter 觸發第一個動作鈕且卡片列數不變 PASS；導覽方向鍵全展開 8 項 PASS；群組摺疊（可見鈕 26→16、`access.navCollapsed=readers-rules`）與展開 PASS；群組摺疊下 Down／Up 卡住 FAIL；表格 Enter 未聚焦 `CardNoBox` FAIL。
+- 修正後重跑（Release 重新建置，PID 24768，啟動 `2027-01-01 05:37:54`）：全部 PASS——26 頁切換、抽屜開關、Esc、搜尋框 Enter 觸發第一個動作鈕（`access_cards` 列數 2→2）、表格 Enter 聚焦 `CardNoBox`、方向鍵全展開 8 項、群組摺疊與展開、群組摺疊下 Down／Up 跳到預期可見頁面；crash log 仍 52,441 bytes／`2027-01-01 02:10:30` 無新增。
+- 建置與測試：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,391 全綠（契約 41 條）；`HeliVMS.Shared.Tests` 803 全綠。
+- 合計 .NET **7,798**（App 1,391、Shared 803；乾淨 clone 7,793；§404 收尾 7,790／App 1,383，其間 §405／§406 地圖契約測試 +6、本節 +2）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 403.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `AccessWindow.xaml.cs` 移除 `&& !PageGrid.IsKeyboardFocusWithin` 守衛 → App「門禁視窗方向鍵跳過摺疊群組且表格Enter不觸發表單動作」紅。
+2. `VisibleNavButtons()` 拿掉 `Visibility.Visible` 過濾（改回全部 `_navButtons`）→ 同一 App 測試紅。
+3. `docs/QCV8001-BEHAVIOUR-SPEC.md` 的 `## 403. 門禁視窗 UIAutomation 實機操作驗證與鍵盤修正` 改 `## 999. 門禁視窗 UIAutomation 實機操作驗證與鍵盤修正` → App「門禁視窗UIA驗證與鍵盤修正文件一致」紅。
+還原後 `AccessWindowContractTests` 41/41 綠。
+
+### 403.5 門禁線狀態
+- 新版門禁視窗 26 頁、抽屜、Esc／Enter、群組摺疊與導覽方向鍵皆經 UIAutomation 實機操作驗證；群組摺疊後方向鍵只走可見頁面，表格 Enter 正確聚焦抽屜第一個輸入欄位。G1–G13 仍 `pending-hardware`。

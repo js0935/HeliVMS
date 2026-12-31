@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條））——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,790**（App 1,383）＋ vitest **109 檔 764** | §404 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§404 沿用） | §400、§401、§402、§404 |
+| 測試 | .NET **7,798**（App 1,391）＋ vitest **109 檔 764** | §403 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404 沿用） | §400、§401、§402、§403、§404 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -293,3 +293,25 @@
 - **守門**：`WindowFitPlannerTests` +9 條行為測試（超出工作區夾限並置中、原尺寸置中、小工作區同步縮小最小尺寸、尺寸抬回最小尺寸、右下越界移回、左上越界夾回、非零原點工作區置中、NaN／Infinity 位置置中、無效工作區原值退回）；`AccessWindowContractTests` +1（共 39 條：`AccessWindow` 建構子在 `InitializeComponent()` 後呼叫 `WindowFit.ClampToWorkArea(this)`、`WindowFit.cs` 使用 `SystemParameters.WorkArea`／`WindowFitPlanner.Fit`／`Manual` 且先寫 Min 再寫尺寸、6 份文件含 §404 與新基線）；另以 STA harness 實建 `AccessWindow` 驗證 `width=1128 height=704 minWidth=1080 minHeight=640 left=0 top=0 startup=Manual`。
 - **基線**：§402 收尾時 .NET 7,780（App 1,382、Shared 794）；本節 +10 條（Shared +9、App +1）後 .NET **7,790**（App **1,383**、Shared **803**；乾淨 clone 7,785），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
 - **突變驗證**（4 處，皆紅→還原→綠）：`AccessWindow` 建構子移除 `WindowFit.ClampToWorkArea(this);` → App 契約紅；`WindowFit.ClampToWorkArea` 移除 `WindowStartupLocation = WindowStartupLocation.Manual;` → App 契約紅；`WindowFitPlanner.Fit` 拿掉寬度夾限 → Shared 行為測試紅；QCV `## 404.` 標題改號 → App 契約紅。
+
+### 12.7 新版門禁視窗 UIAutomation 實機操作驗證與鍵盤修正（§403）
+
+- **環境**：Windows PowerShell 5.1＋`UIAutomationClient`／`UIAutomationTypes`，對執行中的 `HeliVMS.App`（Release 建置 `2027-01-01 05:09:25`，實測啟動 `2027-01-01 05:26:11`，PID 13884）操作；`AccessWindow` 實際視窗 2256×1408 px（1128×704 DIP，§404 夾限生效），crash log 基線 52,441 bytes／`2027-01-01 02:10:30`。
+- **實測結果（修正前）**：
+  - 設定中心側欄點「門禁」→ 開啟 `AccessWindow`（AutomationId `AccessWindow`，標題「門禁管理」）：PASS。
+  - 逐一點 26 個導覽頁面：26/26 `HeadingText` 與按鈕文字一致；抽屜開啟 25 頁、關閉 1 頁（門禁總覽）：PASS。
+  - 右側抽屜：卡片與權限頁 `DrawerCloseButton` 關閉後再點頁面可重新開啟；抽屜開啟時 Esc 關閉；無抽屜時 Esc 不崩潰：PASS。
+  - Enter（焦點在搜尋框、抽屜開啟）：觸發表單第一個動作鈕；卡片頁空白卡號顯示「儲存失敗：卡號不能是空白。」，`access_cards` 列數 2→2 未新增：PASS。
+  - 表格 Enter：修正前焦點在 `AccessPageGrid` 按 Enter 仍留在表格、未移到 `CardNoBox`：FAIL。根因是視窗層 `PreviewKeyDown` 先於表格收到 Enter，`OnWindowKeyDown` 直接呼叫 `InvokePrimaryAction()` 並設 `Handled=true`，`OnGridKeyDown` 沒有機會把焦點移到第一個輸入欄位。
+  - 導覽方向鍵（三組全展開）：Down／Up／Home／End／Right／Left 共 8 項焦點移動皆符合預期：PASS。
+  - 群組摺疊：點「卡機與規則」標題 → 標題變 `▸ 卡機與規則`、可見導覽鈕 26→16、`app_settings.access.navCollapsed` = `readers-rules`：PASS；再點一次展開 → `▾`、可見 26、設定清空：PASS。
+  - 群組摺疊下方向鍵：修正前從「權限群組 TG」按 Down 仍停在原地（預期「刷卡記錄」）、從「刷卡記錄」按 Up 仍停在原地（預期「權限群組 TG」）：FAIL。根因是上下／Home／End 使用 `_navButtons` 全部 26 顆（含 `Visibility.Collapsed`），`Focus()` 對隱藏按鈕無效而卡住。
+  - crash log 全程無新增（52,441 bytes／`2027-01-01 02:10:30`），App 保持存活：PASS。
+- **修正後重跑（Release 重新建置，PID 24768，啟動 `2027-01-01 05:37:54`）**：全部 PASS——26 頁切換、抽屜開關、Esc、搜尋框 Enter 觸發第一個動作鈕（`access_cards` 列數 2→2）、表格 Enter 聚焦 `CardNoBox=True`、方向鍵全展開 8 項、群組摺疊與展開（`access.navCollapsed` 寫入／清空）、群組摺疊下 Down「權限群組 TG」→「刷卡記錄」與 Up「刷卡記錄」→「權限群組 TG」；crash log 仍 52,441 bytes／`2027-01-01 02:10:30`，App 存活。
+- **修正**：
+  - `AccessWindow.xaml.cs` 新增 `VisibleNavButtons()`（只回傳 `Visibility.Visible` 的導覽鈕），Up／Down／Home／End 改在可見按鈕間環狀移動，群組摺疊時自動跳過被收起的頁面。
+  - `OnWindowKeyDown` 的 Enter 條件加 `&& !PageGrid.IsKeyboardFocusWithin`，焦點在表格時把 Enter 留給 `OnGridKeyDown` 聚焦抽屜第一個輸入欄位；其餘焦點仍送出目前表單的第一個動作鈕。
+- **守門**：`AccessWindowContractTests` 新增 2 條（共 41 條）檢查 `VisibleNavButtons()`／`visibleNav` 導覽字串、`&& !PageGrid.IsKeyboardFocusWithin` 及 Enter 守衛順序，並更新既有方向鍵契約字串；6 份文件同步 §403 與新基線。
+- **基線**：§404 收尾時 .NET 7,790（App 1,383）；其間 §405／§406 地圖契約測試 +6（App +6）→ 7,796（App 1,389）；本節 +2 條 App 契約測試後 .NET **7,798**（App 1,391、Shared 803；乾淨 clone 7,793），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
+- **建置與測試**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,391 全綠（契約 41 條）、`HeliVMS.Shared.Tests` 803 全綠。
+- **突變驗證**（3 處，皆紅→還原→綠）：`AccessWindow.xaml.cs` 移除 `&& !PageGrid.IsKeyboardFocusWithin` 守衛 → App「門禁視窗方向鍵跳過摺疊群組且表格Enter不觸發表單動作」紅；`VisibleNavButtons()` 拿掉 `Visibility.Visible` 過濾（改回全部 `_navButtons`）→ 同一 App 測試紅；QCV `## 403.` 標題改號 → App「門禁視窗UIA驗證與鍵盤修正文件一致」紅；還原後 `AccessWindowContractTests` 41/41 綠。
