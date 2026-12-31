@@ -33,6 +33,7 @@ public partial class AccessWindow : Window
     {
         _store = store;
         InitializeComponent();
+        WindowFit.ClampToWorkArea(this);
         ApplyI18n();
         BuildNav();
         ShowPage(_currentPage);
