@@ -12893,3 +12893,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 401.5 門禁線狀態
 - 設定中心側欄「門禁」與工具卡「門禁」現在都開新版 `AccessWindow`；舊版 `PageAccess` 只透過新版標題列「進階設定」進入，既有心跳／解析器／攝影機綁定／自動開門設定不消失。G1–G13 仍 `pending-hardware`。
+
+## 402. 門禁視窗根元素靜態資源解析失敗導致設定中心點「門禁」沒反應（schema 維持 v92，2027-01-01）
+
+### 402.1 為什麼要做（為什麼挑這件）
+- 現場回報「實際從設定中心側欄點門禁沒反應」：`%TEMP%\helivms-crash.log` 兩筆（2027-01-01 01:48:49／01:49:06 本地，UTC 2026-12-31T17:48:49Z／17:49:06Z）都是 `System.Windows.Markup.XamlParseException` → 內層「找不到名為 'Access.Bg' 的資源。資源名稱會區分大小寫。」（`Access.Bg`），堆疊 `AccessWindow.InitializeComponent()` → `AccessWindow..ctor` → `SettingsWindow.OpenAccessWindow()` → `SettingsWindow.OnNavChanged()`。
+- 根因：`AccessWindow.xaml` 根 `<Window>` 屬性寫 `Background="{StaticResource Access.Bg}" Foreground="{StaticResource Access.Text}"`，但 `AccessTheme.xaml` 是在 `<Window.Resources>` 合併；WPF 先解析根元素屬性再載入 `Window.Resources`，所以資源找不到。例外被 `App.DispatcherUnhandledException` 寫進當機紀錄並設 `Handled=true`，操作員看到的就是「點了沒反應」。
+- §395 harness 之所以沒抓到：它在 `Application` 層先手動合併 `AccessTheme.xaml` 才 `new AccessWindow()`，掩蓋了一般使用者的載入順序；工具卡「門禁」走同一個建構子，受同一個缺陷影響。
+
+### 402.2 變更
+- **程式**：`AccessWindow.xaml` 根元素改用 `{DynamicResource Access.Bg}`／`{DynamicResource Access.Text}`（延後到 `Window.Resources` 載入後解析），其他內容的 `StaticResource` 不動。
+- **測試**：`AccessWindowContractTests` +1（`門禁視窗根元素不會在主題合併前解析靜態資源且文件一致`）：根元素不得含 `{StaticResource`、必須是這兩個動態資源且 `AccessTheme.xaml` 有對應鍵，並同步檢查 6 份文件 §402 與新基線；共 38 條。
+- **文件**：`ACCESS-REDESIGN.md`（摘要表、狀態行、§12.5）、`ARCHITECTURE.md` §21.1、`QCV8001-BEHAVIOUR-SPEC.md` §402、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 402.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 成功；`HeliVMS.App.Tests` 全量 1,382 全綠（+1）；`HeliVMS.Storage.Tests` 本節未改動不重跑。
+- 以**不預先合併** `AccessTheme.xaml` 的 STA harness 實建 `AccessWindow` 成功（`window=AccessWindow navButtons=26 groupTitles=3 bg=#FF0B1622 fg=#FFE8F0FA appMerged=0`），確認正式載入順序不再拋例外（§395 harness 的預先合併正是漏掉本缺陷的原因）。
+- 合計 .NET **7,780**（App 1,382；乾淨 clone 7,775）；vitest **109 檔 764** 不變。
+- 合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（本節只改 XAML 根屬性與測試／文件，未重測）。
+
+### 402.4 突變驗證（2 處，皆紅→還原→綠）
+1. `AccessWindow.xaml` 根元素 `{DynamicResource Access.Bg}` 改回 `{StaticResource Access.Bg}` → App「門禁視窗根元素不會在主題合併前解析靜態資源且文件一致」紅。
+2. `docs/QCV8001-BEHAVIOUR-SPEC.md` 的 `## 402. 門禁視窗根元素` 改 `## 999. 門禁視窗根元素` → 同一測試紅。
+
+### 402.5 門禁線狀態
+- 設定中心側欄「門禁」與工具卡「門禁」現在能真正載入新版 `AccessWindow`（26 頁／3 分組）；舊版進階設定入口不變。G1–G13 仍 `pending-hardware`。

@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401 沿用） | §400、§401 |
+| 測試 | .NET **7,780**（App 1,382）＋ vitest **109 檔 764** | §402 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402 沿用） | §400、§401、§402 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -277,3 +277,11 @@
 - **舊 `PageAccess` 降為進階設定**：`AccessWindow` 標題列新增「進階設定」按鈕（`AdvancedSettingsButton`，三語鍵 `Access.AdvancedSettings`／`Access.AdvancedSettingsTip`）；`OnAdvancedSettingsClicked` 先 `Close()` 新版視窗，再呼叫 `SettingsWindow.ShowLegacyAccessPage()` 顯示舊 `PageAccess`（心跳失聯門檻、解析器、門綁攝影機、自動開門時段、比對旗標與開門秒數等設定保留）。
 - **為什麼保留而不刪**：新版 26 頁尚無以上進階欄位，`AccessSettingsContractTests` 仍以舊頁為守門對象；直接刪掉會讓現場失去控制器進階設定入口。
 - 舊頁歷史基線：§400 收尾時 .NET 7,776（App 1,378），本節 +3 條後 .NET 7,779（App 1,381），vitest 109 檔 764 不變；覆蓋率沿用 §400（96.3% 行／87.9% 分支）。
+
+### 12.5 新版門禁視窗根元素資源載入修正（§402）
+
+- **症狀**：設定中心側欄點「門禁」沒反應。`%TEMP%\helivms-crash.log` 兩筆（2027-01-01 01:48:49／01:49:06 本地）都是 `XamlParseException` 內層「找不到名為 'Access.Bg' 的資源」，堆疊 `AccessWindow.InitializeComponent()` → `AccessWindow..ctor` → `SettingsWindow.OpenAccessWindow()` → `OnNavChanged`；例外被 `App.DispatcherUnhandledException` 設 `Handled = true`，畫面因此完全沒變化。
+- **根因**：`AccessWindow.xaml` 的 `<Window>` 根屬性寫 `Background="{StaticResource Access.Bg}" Foreground="{StaticResource Access.Text}"`，但 `AccessTheme.xaml` 定義在 `<Window.Resources>`；WPF 先解析根元素屬性、後載入 `Window.Resources`，所以查不到資源。§395 harness 當時預先手動把 `AccessTheme.xaml` 合併到 `Application` 資源，因而掩蓋了真實載入順序。
+- **修正**：根屬性改 `{DynamicResource Access.Bg}`／`{DynamicResource Access.Text}`（延後到資源存在時解析），其餘內文的 `StaticResource` 不動。
+- **守門**：`AccessWindowContractTests` 新增 1 條（共 38 條）檢查根元素不得含 `{StaticResource`、必須帶這兩個 `{DynamicResource Access.*}` 且 `AccessTheme.xaml` 有對應鍵、6 份文件含 §402 與新基線；另以不預先合併 `AccessTheme.xaml` 的 STA harness 實建 `AccessWindow` 成功（`window=AccessWindow navButtons=26 groupTitles=3 bg=#FF0B1622 fg=#FFE8F0FA appMerged=0`）。
+- **基線**：§401 收尾時 .NET 7,779（App 1,381）；本節 +1 條後 .NET 7,780（App 1,382），vitest 109 檔 764 不變；覆蓋率沿用 §400（96.3% 行／87.9% 分支）。
