@@ -12866,3 +12866,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 400.5 門禁線狀態
 - 門禁軟體面覆蓋率提升至 96.3% 行／87.9% 分支；剩餘未覆蓋集中在需實機／COM 平台的 `PongeeSerialTransport`（92/97）、`PongeeDoorMonitor`（172/189）與 `AccessConfigBackup`／`AccessPermissionGroup` 等錯誤處理路徑，仍不含硬體項目。
+
+## 401. 門禁入口修正：設定中心側欄「門禁」改開新版 AccessWindow，舊版設定降為進階設定（schema 維持 v92，2026-12-31）
+
+### 401.1 為什麼要做（為什麼挑這件）
+- 現場回報「門禁 UI 要求重新設計，為何還是都未改變」：新版 `AccessWindow`（26 頁／3 分組）早已存在，但設定中心側欄「門禁」仍綁舊 `PageAccess`（11 個舊子頁），新視窗只藏在「工具」卡；操作員照舊習慣點側欄，看到的就是舊 UI。
+- 舊 `PageAccess` 不能直接刪：心跳失聯門檻、解析器、門綁攝影機、自動開門時段、比對旗標／開門秒數等進階設定仍只有它有（`AccessSettingsContractTests` 守門）。
+
+### 401.2 變更
+- **程式**：
+  - `SettingsWindow.xaml.cs`：`OnNavChanged` 攔截側欄 `Settings.NavAccess`，呼叫 `OpenAccessWindow()` 開啟新版視窗，並以 `_lastSettingsNavIndex` 還原原本頁面；新增 `ShowLegacyAccessPage()` 供進階設定轉入；`OpenAccessWindow()` 建立 `AccessWindow` 時指派 `OpenAdvancedSettings = ShowLegacyAccessPage`。
+  - `AccessWindow.xaml(.cs)`：標題列新增 `AdvancedSettingsButton`，`OnAdvancedSettingsClicked` 先 `Close()` 新版視窗再呼叫 `OpenAdvancedSettings`（避免 owned window 擋在設定中心後面）。
+  - `I18n.cs`：三語新增 `Access.AdvancedSettings`／`Access.AdvancedSettingsTip`。
+- **測試**：`AccessWindowContractTests` +3（側欄入口開啟新版並還原原頁面、新版轉入舊版進階設定且保留既有控制器設定、`門禁側欄入口修正與文件一致`），入口測試更新為 `OpenAdvancedSettings = ShowLegacyAccessPage`，共 37 條。
+- **文件**：`ACCESS-REDESIGN.md`（桌面來源、§12 入口與 §12.4）、`ARCHITECTURE.md` §21.1、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 401.3 測試與基線（本節實測）
+- `HeliVMS.App.Tests` 全量 1,381 全綠（+3）；`HeliVMS.Storage.Tests` 重跑 2,070 全綠（i18n 三語鍵）；`dotnet build HeliVMS.slnx -c Release` 成功。其餘專案未改動。
+- 合計 .NET **7,779**（App 1,381；乾淨 clone 7,774）；vitest **109 檔 764** 不變。
+- 合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（本節僅桌面 UI 入口與三語字串，未重測）。
+
+### 401.4 突變驗證（3 處，皆紅→還原→綠）
+1. `SettingsWindow.xaml.cs` 的 `OnNavChanged` 移除 `OpenAccessWindow();` → App「設定中心側欄門禁入口開啟新版門禁視窗並還原原本頁面」紅。
+2. `AccessWindow.xaml.cs` 的 `OnAdvancedSettingsClicked` 移除 `Close();` → App「新版門禁視窗可轉入舊版進階設定頁且保留原有控制器設定」紅。
+3. `docs/QCV8001-BEHAVIOUR-SPEC.md` 的 `## 401. 門禁入口修正` 改 `## 999. 門禁入口修正` → App「門禁側欄入口修正與文件一致」紅。
+
+### 401.5 門禁線狀態
+- 設定中心側欄「門禁」與工具卡「門禁」現在都開新版 `AccessWindow`；舊版 `PageAccess` 只透過新版標題列「進階設定」進入，既有心跳／解析器／攝影機綁定／自動開門設定不消失。G1–G13 仍 `pending-hardware`。

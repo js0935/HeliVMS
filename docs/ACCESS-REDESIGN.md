@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,776**（App 1,378）＋ vitest **109 檔 764** | §400 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）** | §400 |
+| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401 沿用） | §400、§401 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -36,7 +36,7 @@
 - 傳輸／協定：`src/HeliVMS.Devices/Pongee/*`（ASCII 控制字元：`<05>DOaa`、`<06>DOaa`、`FE…G`、`HM…G` 等）
 - 後端：`src/HeliVMS.WebApi/ApiEndpoints.cs` 的 `/api/access/*`
 - Web：`src/HeliVMS.Web/index.html`、`app.js`、`i18n.js`（純靜態 SPA）
-- 桌面：`src/HeliVMS.App/SettingsWindow.xaml(.cs)` 門禁分頁
+- 桌面：`src/HeliVMS.App/AccessWindow.xaml(.cs)`（主門禁 UI）＋ `SettingsWindow` 舊 `PageAccess`（僅由新版「進階設定」進入，§401）
 
 ## 3. 新增資料模型（只加表／欄位，不改舊表語意）
 
@@ -90,7 +90,7 @@
 - **P2（§331）**：人員／卡片／部門＋權限群組 TG 矩陣（含上傳）（已完成：schema v89 權限群組三表、`/api/access/permission-groups*`、Web 人員卡片權限／權限群組頁；上傳目前回 pending-hardware）
 - **P3（§332）**：時間區四類型＋假日月曆＋上傳（已完成：schema v90 時間區 `zone_type`、假日 `kind`、`access_device_modes` 表；`/api/access/time-zones*`、`/api/access/holidays/calendar`、`/api/access/holidays/{id}/kind`、`/api/access/devices/{id}/modes*`；Web 時間區與假日月曆／進出讀卡樓層管制頁；上傳皆回 pending-hardware）
 - **P4（§333）**：卡機參數草稿＋下發引擎（逐筆結果）＋參數查詢（已完成：schema v91 新表 `access_parameter_drafts`／`access_download_jobs`／`access_download_job_items`／`access_login_records`；`AccessParameterDraftRepository`／`AccessDownloadJobRepository`；端點 `/api/access/devices/{id}/parameter-draft`（GET／PUT）、`POST /api/access/devices/{id}/parameter-apply`、`GET /api/access/devices/{id}/parameter-query`、`GET /api/access/download-jobs`／`{id}`、`POST /api/access/download-jobs/{id}/items/{itemId}/result`、`GET /api/access/login-records`；命令 18 種含時間設定／查詢、校時 sync_time、遠端開門 remote_open、讀取進出記錄 fetch_records、重置離線模式 reset_offline、樓層／人員門禁／群組／假日參數設定與清除命令；建立工作一律 pending-hardware，不送硬體）
-- **P5（§334）**：桌面新門禁視窗（同分頁）＋即時記錄面板（已完成：`SettingsWindow` 卡機清單右鍵選單（新增／刪除／內容、重置離線、時間設定／查詢、校時、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日、三類時間區上傳、遠端開門、清除五項）接上 §333 命令下發引擎 `AccessDownloadJobRepository`（逐筆 pending-hardware，不送硬體），參數設定另存 `AccessParameterDraftRepository` 草稿並寫 `access.device.command` 稽核；新增即時進出記錄面板讀 `ListLoginRecords`；`AccessCommandTypes` 補 `set_parameters`／`query_parameters` 共 20 種；schema 維持 v91）
+- **P5（§334）**：桌面新門禁視窗（§401 後主入口為獨立 `AccessWindow`）＋即時記錄面板（已完成：`SettingsWindow` 卡機清單右鍵選單（新增／刪除／內容、重置離線、時間設定／查詢、校時、讀取進出記錄、參數設定／查詢、樓層／人員門禁／群組／假日、三類時間區上傳、遠端開門、清除五項）接上 §333 命令下發引擎 `AccessDownloadJobRepository`（逐筆 pending-hardware，不送硬體），參數設定另存 `AccessParameterDraftRepository` 草稿並寫 `access.device.command` 稽核；新增即時進出記錄面板讀 `ListLoginRecords`；`AccessCommandTypes` 補 `set_parameters`／`query_parameters` 共 20 種；schema 維持 v91）
 - **P6（§335／§336）**：另存門禁／考勤記錄＋自訂文字檔格式＋自動接收排程＋登入記錄（已完成；§336 補 Web「出勤記錄與接收排程」頁與 i18n；§335：schema v92 新表 `access_record_formats`／`access_record_schedules`；`AccessRecordImport.cs`（欄位代號、文字檔解析／輸出、出勤彙總、排程規則、格式與排程倉儲、匯入服務）；端點 `/api/access/record-formats*`、`/api/access/record-schedules*`（含 `POST .../{id}/run`）、`POST /api/access/login-records/import`、`GET /api/access/login-records/export`、`GET /api/access/login-records/attendance`；無文字時排程回 pending-hardware 佔位，不實際讀硬體）
 
 ## 8. 測試策略
@@ -137,7 +137,7 @@
 | P2 | §331 | 已完成 | v89 | 權限群組三表、`AccessPermissionGroupRepository`、`/api/access/permission-groups*` | 人員／卡片權限（`cards-permissions`）、權限群組 TG（`permission-groups`） | — |
 | P3 | §332 | 已完成 | v90 | 時間區四類型、假日類型、`access_device_modes`、`/api/access/time-zones*`、`/api/access/holidays/calendar`、`/api/access/devices/{id}/modes*` | 時間區與假日月曆（`time-calendar`）、進出／讀卡／樓層管制（`access-modes`） | — |
 | P4 | §333 | 已完成 | v91 | `access_parameter_drafts`／`access_download_jobs`／`access_download_job_items`／`access_login_records`、`AccessCommandJobs.cs`、`/api/access/devices/{id}/parameter-*`、`/api/access/download-jobs*`、`/api/access/login-records` | —（與桌面共用命令下發引擎） | — |
-| P5 | §334 | 已完成 | v91 | 命令種類補 `set_parameters`／`query_parameters`（共 20 種） | — | `SettingsWindow` 卡機清單右鍵選單＋即時進出記錄面板 |
+| P5 | §334 | 已完成 | v91 | 命令種類補 `set_parameters`／`query_parameters`（共 20 種） | — | `AccessWindow`（§401）；舊 `SettingsWindow` 卡機清單右鍵選單＋即時進出記錄面板（保留於進階設定） |
 | P6 | §335 | 已完成 | v92 | `access_record_formats`／`access_record_schedules`、`AccessRecordImport.cs`、`/api/access/record-formats*`、`/api/access/record-schedules*`、`/api/access/login-records/import`／`export`／`attendance` | 出勤記錄與接收排程（`attendance-records`，§336） | — |
 
 - 導覽維持 3 個群組（總覽與人員／卡機與規則／事件與維護）與 `#access/<page>` 深連結；P1–P6 期間新增頁面皆掛在既有群組內。
@@ -193,7 +193,7 @@
 
 ## 12. 桌面 AccessWindow vs Web 門禁對照表（§384 更新，2026-12-31）
 
-> 桌面入口：設定中心 → 工具 → 門禁（`AccessWindow`，3 分組 26 頁、右側表單抽屜）。桌面直讀 `HeliVMS.Storage`，不走 WebApi（因此沒有 WebSocket 與金鑰）。
+> 桌面入口：設定中心側欄「門禁」或「工具」卡「門禁」皆開啟 `AccessWindow`（3 分組 26 頁、右側表單抽屜；§401）。桌面直讀 `HeliVMS.Storage`，不走 WebApi（因此沒有 WebSocket 與金鑰）。
 
 | # | 頁面（Web／桌面同名） | Web 功能 | 桌面狀態 | 節次 |
 |---|---|---|---|---|
@@ -270,3 +270,10 @@
 - `window=AccessWindow navButtons=26 groupTitles=3 drawer=Collapsed hintLen=28 hintTooltip=True page=overview theme=Style`。
 - 點第一個群組標題 → `collapsedAfterClick=9`（總覽與人員 9 頁），再點一次 → `collapsedAfterExpand=0`。
 
+
+### 12.4 桌面門禁入口與舊版進階設定（§401）
+
+- **側欄「門禁」＝新版 `AccessWindow`**：`SettingsWindow.OnNavChanged` 在 `visible == Localizer.T("Settings.NavAccess")` 時先呼叫 `OpenAccessWindow()`，再以 `_lastSettingsNavIndex` 還原原本頁面，不在設定中心留下空的門禁分頁；工具卡「門禁」（`AccessButton`）同一入口。
+- **舊 `PageAccess` 降為進階設定**：`AccessWindow` 標題列新增「進階設定」按鈕（`AdvancedSettingsButton`，三語鍵 `Access.AdvancedSettings`／`Access.AdvancedSettingsTip`）；`OnAdvancedSettingsClicked` 先 `Close()` 新版視窗，再呼叫 `SettingsWindow.ShowLegacyAccessPage()` 顯示舊 `PageAccess`（心跳失聯門檻、解析器、門綁攝影機、自動開門時段、比對旗標與開門秒數等設定保留）。
+- **為什麼保留而不刪**：新版 26 頁尚無以上進階欄位，`AccessSettingsContractTests` 仍以舊頁為守門對象；直接刪掉會讓現場失去控制器進階設定入口。
+- 舊頁歷史基線：§400 收尾時 .NET 7,776（App 1,378），本節 +3 條後 .NET 7,779（App 1,381），vitest 109 檔 764 不變；覆蓋率沿用 §400（96.3% 行／87.9% 分支）。
