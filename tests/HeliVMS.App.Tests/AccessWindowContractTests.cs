@@ -1246,9 +1246,9 @@ public sealed class AccessWindowContractTests
                      "階段完成（§387 收尾）",
                      "階段成果摘要（§387）",
                      "v92",
-                     "7,756",
+                     "7,776",
                      "109 檔 764",
-                     "96.2% 行（65,256/67,814）",
+                     "96.3% 行（65,288/67,814）",
                      "pending-hardware",
                  })
         {
@@ -1430,16 +1430,16 @@ public sealed class AccessWindowContractTests
         var remaining = Read("docs", "REMAINING-WORK.md");
         foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
         {
-            Assert.Contains("96.2% 行（65,256/67,814）", doc);
-            Assert.Contains("87.8% 分支（20,906/23,823）", doc);
+            Assert.Contains("96.3% 行（65,288/67,814）", doc);
+            Assert.Contains("87.9% 分支（20,935/23,823）", doc);
         }
         foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
         {
-            Assert.Contains("7,756", doc);
+            Assert.Contains("7,776", doc);
             Assert.Contains("109 檔 764", doc);
         }
-        Assert.Contains("96.2% 行（65,256/67,814）／87.8% 分支（20,906/23,823）", architecture);
-        Assert.Contains("**.NET 測試方法 7,756 ＋ vitest 764 條**", architecture);
+        Assert.Contains("96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）", architecture);
+        Assert.Contains("**.NET 測試方法 7,776 ＋ vitest 764 條**", architecture);
     }
 
     [Fact]
@@ -1480,15 +1480,41 @@ public sealed class AccessWindowContractTests
         var remaining = Read("docs", "REMAINING-WORK.md");
         foreach (var doc in new[] { redesign, architecture, readme, qcv, remaining })
         {
-            Assert.Contains("96.2% 行（65,256/67,814）", doc);
-            Assert.Contains("87.8% 分支（20,906/23,823）", doc);
+            Assert.Contains("96.3% 行（65,288/67,814）", doc);
+            Assert.Contains("87.9% 分支（20,935/23,823）", doc);
             Assert.Contains("109 檔 764", doc);
         }
-        Assert.Contains("| 合併覆蓋率 | **96.2% 行（65,256/67,814）／87.8% 分支（20,906/23,823）** | §399 |", redesign);
-        Assert.Contains("| 測試 | .NET **7,756**（App 1,377）＋ vitest **109 檔 764** | §399 |", redesign);
-        Assert.Contains("**.NET 測試方法 7,756 ＋ vitest 764 條**", architecture);
-        Assert.Contains("§399 門禁收尾重測", architecture);
-        Assert.Contains("## 399. 門禁收尾重測", qcv);
+        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）** | §400 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,776**（App 1,378）＋ vitest **109 檔 764** | §400 |", redesign);
+        Assert.Contains("**.NET 測試方法 7,776 ＋ vitest 764 條**", architecture);
+        Assert.Contains("§400 門禁覆蓋率補強", architecture);
+        Assert.Contains("## 400. 門禁覆蓋率補強：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試", qcv);
+    }
+
+    [Fact]
+    public void 門禁覆蓋率補強數字一致()
+    {
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        var architecture = Read("docs", "ARCHITECTURE.md");
+        var readme = Read("README.md");
+        var changelog = Read("CHANGELOG.md");
+        var qcv = Read("docs", "QCV8001-BEHAVIOUR-SPEC.md");
+        var remaining = Read("docs", "REMAINING-WORK.md");
+        foreach (var doc in new[] { redesign, architecture, readme, changelog, qcv, remaining })
+        {
+            Assert.Contains("96.3% 行（65,288/67,814）", doc);
+            Assert.Contains("87.9% 分支（20,935/23,823）", doc);
+            Assert.Contains("7,776", doc);
+            Assert.Contains("109 檔 764", doc);
+        }
+        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）** | §400 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,776**（App 1,378）＋ vitest **109 檔 764** | §400 |", redesign);
+        Assert.Contains("§400 門禁覆蓋率補強", architecture);
+        Assert.Contains("**.NET 測試方法 7,776 ＋ vitest 764 條**", architecture);
+        Assert.Contains("## 400. 門禁覆蓋率補強：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試", qcv);
+        Assert.Contains("8,498/8,601（98.8%）／3,480/3,790（91.8%）", qcv);
+        Assert.Contains("PongeeIoOutputWriter.cs` 36/46→**46/46**", qcv);
+        Assert.Contains("門禁覆蓋率補強（§400）", remaining);
     }
 
     [Fact]

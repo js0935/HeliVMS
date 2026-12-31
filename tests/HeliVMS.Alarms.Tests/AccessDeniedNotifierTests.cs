@@ -122,4 +122,51 @@ public sealed class AccessDeniedNotifierTests : IDisposable
         Assert.False(notifier.Notify(Event(1, "00090020")));
         Assert.Single(sent);
     }
+
+    [Fact]
+    public void 通知回呼丟例外時會記下日誌且在節流窗內不重試()
+    {
+        _settings.Set(AccessDeniedNotifyPolicy.EnabledSettingKey, "1");
+        var logs = new List<string>();
+        var calls = 0;
+        var notifier = new AccessDeniedNotifier(
+            _store,
+            _ =>
+            {
+                calls++;
+                throw new IOException("通知外送失敗");
+            },
+            () => T0,
+            log: logs.Add);
+
+        Assert.False(notifier.Notify(Event(1, "00090030")));
+        Assert.False(notifier.Notify(Event(1, "00090030")));
+        var log = Assert.Single(logs);
+        Assert.Contains("通知外送失敗", log);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void 沒有通知回呼時仍會寫事件中心()
+    {
+        _settings.Set(AccessDeniedNotifyPolicy.EnabledSettingKey, "1");
+        var notifier = new AccessDeniedNotifier(_store, notify: null, clock: () => T0);
+
+        Assert.True(notifier.Notify(Event(2, "00090040")));
+        Assert.Single(DeniedEvents());
+    }
+
+    [Fact]
+    public void 卡號為空的事件會寫入事件中心並以空字串節流()
+    {
+        _settings.Set(AccessDeniedNotifyPolicy.EnabledSettingKey, "1");
+        var sent = new List<AlarmEventRecord>();
+        var notifier = Notifier(sent);
+        var evt = new DoorEvent(1, 1, 4, null!, "In", false, "denied", T0);
+
+        Assert.True(notifier.Notify(evt));
+        Assert.False(notifier.Notify(evt));
+        Assert.Single(sent);
+    }
+
 }

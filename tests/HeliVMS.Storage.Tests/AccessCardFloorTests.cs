@@ -135,4 +135,29 @@ public sealed class AccessCardFloorTests : IDisposable
 
         Assert.Equal([2, 6], _floors.ListByCard("001").Select(static f => f.RelayId).ToList());
     }
+
+    [Fact]
+    public void 空白卡號查詢與清空回空結果且空樓層清單等於清空()
+    {
+        _floors.Set("001", 2);
+        Assert.Empty(_floors.ListByCard(null));
+        Assert.Empty(_floors.ListByCard("  "));
+        Assert.Equal([2], _floors.ListByCard(" 001 ").Select(static f => f.RelayId));
+        Assert.Equal(0, _floors.ClearCard(" "));
+        Assert.Equal(0, _floors.ReplaceForCard("001", null));
+        Assert.Empty(_floors.List());
+    }
+
+    [Fact]
+    public void 服務層的樓層邊界值可以寫入且卡號為空會擋下()
+    {
+        Assert.Throws<ArgumentException>(() => AccessCardFloorPolicy.NormalizeCardNo(null));
+        var first = _floors.Set("001", AccessCardFloorPolicy.MinRelayId);
+        var second = _floors.Set("001", AccessCardFloorPolicy.MaxRelayId);
+        Assert.NotEqual(first, second);
+        Assert.Equal(
+            [AccessCardFloorPolicy.MinRelayId, AccessCardFloorPolicy.MaxRelayId],
+            _floors.ListByCard("001").Select(static f => f.RelayId).ToList());
+    }
+
 }

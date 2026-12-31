@@ -102,4 +102,29 @@ public sealed class AccessCardCsvTests
         Assert.Equal(AccessCardCsv.MaxRows, result.Rows.Count);
         Assert.Empty(result.Errors);
     }
+
+    [Fact]
+    public void 有效迄日格式錯誤會回報該列錯誤而不影響其他列()
+    {
+        var result = AccessCardCsv.Parse("00040001,迄日錯,,not-a-date,1\n00040002,正常,,,0");
+
+        var row = Assert.Single(result.Rows);
+        Assert.Equal("00040002", row.CardNo);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(1, error.Line);
+        Assert.Equal("00040001", error.CardNo);
+        Assert.Contains("日期格式不正確", error.Error);
+    }
+
+    [Fact]
+    public void 引號內的兩個引號會還原成一個雙引號()
+    {
+        var result = AccessCardCsv.Parse("00040010,\"王\"\"小明\"\"\",2026-01-01,,1");
+
+        var row = Assert.Single(result.Rows);
+        Assert.Equal("00040010", row.CardNo);
+        Assert.Equal("王\"小明\"", row.Name);
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), row.ValidFromUtc);
+    }
+
 }

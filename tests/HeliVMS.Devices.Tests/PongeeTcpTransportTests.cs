@@ -114,4 +114,45 @@ public class PongeeTcpTransportTests
         Assert.Equal("T\u000400", first);
         Assert.Equal("T\u000612", second);
     }
+
+    [Fact]
+    public async Task 建構參數與逾時非正數時會直接擋下()
+    {
+        Assert.Throws<ArgumentException>(() => new PongeeTcpTransport(" ", 4001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PongeeTcpTransport("127.0.0.1", 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PongeeTcpTransport("127.0.0.1", 70000));
+        using var transport = new PongeeTcpTransport("127.0.0.1", 4001);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => transport.ExchangeAsync(PongeeFrame.ReadRequest(0), TimeSpan.Zero));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => transport.ExchangeAsync(PongeeFrame.ReadRequest(0), TimeSpan.FromMilliseconds(-1)));
+        await Assert.ThrowsAsync<ArgumentNullException>(
+            () => transport.ExchangeAsync(null!, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public async Task 呼叫端取消會被視為取消而不是逾時且下次可重連()
+    {
+        var calls = 0;
+        await using var server = new FakePongeeServer(async (_, stream, ct) =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+                return true;
+            }
+
+            return await WriteAsync(stream, "T\u000400\r\n", ct).ConfigureAwait(false);
+        });
+        using var transport = new PongeeTcpTransport("127.0.0.1", server.Port);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => transport.ExchangeAsync(PongeeFrame.ReadRequest(3), Timeout, cts.Token));
+        var line = await transport.ExchangeAsync(PongeeFrame.ReadRequest(3), Timeout);
+
+        Assert.Equal("T\u000400", line);
+    }
+
 }

@@ -97,4 +97,25 @@ public sealed class AccessConfigSnapshotManageTests : IDisposable
         Assert.True(total > 0);
         Assert.False(total > AccessConfigSnapshotStore.MaxTotalBytes);
     }
+
+    [Fact]
+    public void 空白目錄被擋下並回傳指定目錄且壞檔列數為零()
+    {
+        Assert.Throws<ArgumentException>(() => new AccessConfigSnapshotStore(" "));
+        var store = new AccessConfigSnapshotStore(_snapshotDir);
+        Assert.Equal(_snapshotDir, store.Directory);
+
+        store.Save("not json");
+        var info = Assert.Single(store.ListDetailed());
+        Assert.Equal(0, info.RowCount);
+    }
+
+    [Fact]
+    public void 列數計算略過非陣列表項並拒絕非物件根節點()
+    {
+        Assert.Equal(0, AccessConfigSnapshotStore.CountRows("[]"));
+        Assert.Equal(0, AccessConfigSnapshotStore.CountRows("{\"tables\":[]}"));
+        Assert.Equal(2, AccessConfigSnapshotStore.CountRows("{\"tables\":{\"a\":1,\"b\":[1,2]}}"));
+    }
+
 }

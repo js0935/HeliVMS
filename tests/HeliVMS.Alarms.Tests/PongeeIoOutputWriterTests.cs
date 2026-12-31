@@ -156,4 +156,69 @@ public class PongeeIoOutputWriterTests : IDisposable
         Assert.Empty(cameraWrites);
         Assert.Empty(modbusWrites);
     }
+
+    [Fact]
+    public void 解析門禁綁定字串只接受前綴與正整數門號()
+    {
+        Assert.True(PongeeIoOutputWriter.TryParseDoorId("access-door:12", out var id));
+        Assert.Equal(12, id);
+        Assert.True(PongeeIoOutputWriter.TryParseDoorId(" ACCESS-DOOR:7 ", out var upper));
+        Assert.Equal(7, upper);
+        Assert.False(PongeeIoOutputWriter.TryParseDoorId(null, out _));
+        Assert.False(PongeeIoOutputWriter.TryParseDoorId("   ", out _));
+        Assert.False(PongeeIoOutputWriter.TryParseDoorId("relay:12", out _));
+        Assert.False(PongeeIoOutputWriter.TryParseDoorId("access-door:0", out _));
+        Assert.False(PongeeIoOutputWriter.TryParseDoorId("access-door:abc", out _));
+    }
+
+    [Fact]
+    public async Task 不存在的輸出埠與非DO埠都會記下失敗原因()
+    {
+        var diPort = _ports.Add(0, IoPortKind.Di, 3, "輸入端子", IoPolarity.NormallyOpen);
+        var writer = Writer();
+
+        await writer.WriteAsync(999_999, true);
+        Assert.Contains("找不到輸出埠", writer.LastError!);
+
+        await writer.WriteAsync(diPort, true);
+        Assert.Contains("不是 DO 埠", writer.LastError!);
+        Assert.Empty(_opened);
+    }
+
+    [Fact]
+    public async Task 開門動作丟例外時會記下原因而不是丟出去()
+    {
+        var portId = AddDoorPort(12);
+        var writer = new PongeeIoOutputWriter(
+            _ports,
+            (_, _) => throw new IOException("控制器斷線"),
+            _failures.Add);
+
+        await writer.WriteAsync(portId, true);
+
+        Assert.Contains("控制器斷線", writer.LastError!);
+        Assert.Contains(_failures, f => f.Contains("控制器斷線"));
+    }
+
+    [Fact]
+    public async Task 呼叫端取消會被視為取消而不是記成開門失敗()
+    {
+        var portId = AddDoorPort(12);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var writer = new PongeeIoOutputWriter(
+            _ports,
+            (_, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return Task.FromResult(new PongeeDoorOpenResult(PongeeDoorOpenOutcome.Opened, "test"));
+            },
+            _failures.Add);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.WriteAsync(portId, true, cts.Token));
+
+        Assert.Null(writer.LastError);
+        Assert.Empty(_failures);
+    }
+
 }

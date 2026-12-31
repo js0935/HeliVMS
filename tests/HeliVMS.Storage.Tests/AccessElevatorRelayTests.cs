@@ -116,4 +116,32 @@ public sealed class AccessElevatorRelayTests : IDisposable
 
         Assert.Equal([2, 6], _links.RelayIdsForElevator("E1"));
     }
+
+    [Fact]
+    public void 空白群組查詢與清空回空結果且樓層集合可為空()
+    {
+        _links.Set("E1", 3);
+        Assert.Empty(_links.ListByElevator(null));
+        Assert.Empty(_links.ListByElevator("  "));
+        Assert.Equal([3], _links.RelayIdsForElevator(" e1 "));
+        Assert.Equal(0, _links.ClearElevator(" "));
+        Assert.Equal(0, _links.ReplaceForElevator("E1", null));
+        Assert.Empty(_links.List());
+    }
+
+    [Fact]
+    public void 延遲列舉的樓層清單與空卡號也能判定()
+    {
+        var floors = new List<AccessCardFloor>
+        {
+            new(1, "001", 3, true, null),
+            new(2, "001", 5, true, null),
+        };
+        IEnumerable<AccessCardFloor> lazy = floors.Where(static f => f.Enabled);
+
+        Assert.True(AccessElevatorRelayPolicy.IsCardAllowedForGroup([5, 3], lazy, " 001 "));
+        Assert.False(AccessElevatorRelayPolicy.IsCardAllowedForGroup([3], floors, null));
+        Assert.False(AccessElevatorRelayPolicy.IsCardAllowedForGroup([3], floors, "  "));
+    }
+
 }

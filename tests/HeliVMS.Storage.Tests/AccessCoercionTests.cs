@@ -92,4 +92,30 @@ public sealed class AccessCoercionTests : IDisposable
 
         Assert.Equal("4321", Assert.Single(_codes.List()).DuressCode);
     }
+
+    [Fact]
+    public void 空白卡號查詢與刪除回空結果且停用碼不會被判定為脅迫碼()
+    {
+        Assert.Null(_codes.GetByCard(null));
+        Assert.Null(_codes.GetByCard("  "));
+        Assert.False(_codes.Delete(null));
+        Assert.False(_codes.Delete("  "));
+
+        _codes.Set("001", "1111", enabled: false);
+        var row = Assert.Single(_codes.List());
+        Assert.False(row.Enabled);
+        Assert.False(AccessCoercionRules.IsDuressCode([row], "001", "1111"));
+    }
+
+    [Fact]
+    public void 脅迫碼與卡號為空時正規化會擋下且空集合輸入丟例外()
+    {
+        Assert.Throws<ArgumentException>(() => AccessCoercionRules.NormalizeCode(null));
+        Assert.Throws<ArgumentException>(() => AccessCoercionRules.NormalizeCardNo(null));
+        Assert.Throws<ArgumentNullException>(() => AccessCoercionRules.IsDuressCode(null!, "001", "4321"));
+        var entries = new List<AccessDuressCode> { new(1, "001", "4321", true, null) };
+        Assert.False(AccessCoercionRules.IsDuressCode(entries, null, "4321"));
+        Assert.False(AccessCoercionRules.IsDuressCode(entries, "001", null));
+    }
+
 }
