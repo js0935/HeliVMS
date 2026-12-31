@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using HeliVMS.Alarms;
 using HeliVMS.App.Services;
 using HeliVMS.Recording;
 using HeliVMS.Shared;
@@ -30,6 +31,10 @@ public partial class MapWindow : Window
     private readonly MapRepository _maps;
     private readonly IoRepository _io;
     private readonly AlarmEventRepository _events;
+    private readonly DoorEventRepository _doorEvents;
+    private readonly AccessDoorRepository _accessDoors;
+    private readonly Dictionary<int, string> _doorNames = new();
+    private readonly Dictionary<int, DateTime> _doorLastSeenUtc = new();
     private readonly Dictionary<int, string> _cameraNames = new();
     private readonly Dictionary<int, (int? CameraId, string Name)> _ioNames = new();
 
@@ -89,6 +94,7 @@ public partial class MapWindow : Window
     private bool _flashOn;
 
     private readonly DispatcherTimer _eventTimer;
+    private readonly DispatcherTimer _doorTimer;
     private bool _panning;
     private Point _panStart;
     private double _panH;
@@ -103,6 +109,10 @@ public partial class MapWindow : Window
     private static readonly Color ColorGreen = Color.FromRgb(0x34, 0xD3, 0x99);
     private static readonly Color ColorOrange = Color.FromRgb(0xF5, 0x9E, 0x0B);
     private static readonly Color ColorGray = Color.FromRgb(0x6B, 0x7A, 0x90);
+    private static readonly Color ColorDoorIdle = Color.FromRgb(0x4F, 0x6E, 0x9C);
+    private static readonly Color ColorDoorGranted = Color.FromRgb(0x22, 0xC5, 0x5E);
+    private static readonly Color ColorDoorDenied = Color.FromRgb(0xE5, 0x39, 0x35);
+    private static readonly Color ColorDoorOpen = Color.FromRgb(0xF5, 0x9E, 0x0B);
 
     /// <summary>
     /// 圖釘方格的邊長與中心。扇形是圖釘的子元素，頂點必須用這個「圖釘內部」的中心，
@@ -135,6 +145,8 @@ public partial class MapWindow : Window
         _maps = new MapRepository(store);
         _io = new IoRepository(store);
         _events = new AlarmEventRepository(store);
+        _doorEvents = new DoorEventRepository(store);
+        _accessDoors = new AccessDoorRepository(store);
         _locateChannelId = locateChannelId;
         _locateType = locateDeviceType;
 
@@ -158,6 +170,11 @@ public partial class MapWindow : Window
                 c.DeviceId));
         }
 
+        foreach (var d in _accessDoors.List())
+        {
+            _doorNames[(int)d.Id] = d.Name;
+        }
+
         InitializeComponent();
         ApplyI18n();
 
@@ -178,6 +195,11 @@ public partial class MapWindow : Window
         _pulseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(380) };
         _pulseTimer.Tick += OnPulseTick;
 
+        // 卡機圖釘：每 2 秒看一次最新刷卡狀態（放行綠／拒絕紅／待機藍），有事件就閃一下。
+        _doorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _doorTimer.Tick += (_, _) => RefreshDoorPins();
+        _doorTimer.Start();
+
         // §144：視窗關掉要把三個計時器停掉。DispatcherTimer 由 Dispatcher 持有——沒有 Stop 的話
         // 視窗關了還是每 15 秒醒一次（RefreshEventColors／RefreshHotspots 會碰已關閉的視窗），
         // 而且 Tick 的委派把整個視窗留在記憶體裡，開關幾次就累積幾個。
@@ -186,6 +208,7 @@ public partial class MapWindow : Window
             _eventTimer.Stop();
             _flashTimer.Stop();
             _pulseTimer.Stop();
+            _doorTimer.Stop();
         };
 
         MapScroll.PreviewMouseLeftButtonDown += OnPanStart;
@@ -444,6 +467,13 @@ public partial class MapWindow : Window
                 name = cn ?? string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.ChannelFallback"), d.ChannelId);
                 pin = CreateCameraPin(d, name, recent.Contains(d.ChannelId));
             }
+            else if (dt == "door")
+            {
+                name = _doorNames.TryGetValue(d.ChannelId, out var doorName)
+                    ? doorName
+                    : string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorFallback"), d.ChannelId);
+                pin = CreateDoorPin(d, name);
+            }
             else
             {
                 _ioNames.TryGetValue(d.ChannelId, out var io);
@@ -522,6 +552,148 @@ public partial class MapWindow : Window
         root.Children.Add(box);
 
         return new PinView(root, box, "io", cameraId, d.X, d.Y);
+    }
+
+    /// <summary>
+    /// 卡機圖釘（§406）：方形＋門字圖示。顏色代表最近一次刷卡狀態（放行綠／拒絕紅／待機藍），
+    /// 右鍵開選單：開門、最近 10 筆進出紀錄。
+    /// </summary>
+    private PinView CreateDoorPin(MapDeviceRecord d, string name)
+    {
+        var box = new Rectangle
+        {
+            Width = PinSize,
+            Height = PinSize,
+            RadiusX = 3,
+            RadiusY = 3,
+            Fill = new SolidColorBrush(ColorDoorIdle),
+            Stroke = Brushes.White,
+            StrokeThickness = 2,
+        };
+
+        var glyph = new TextBlock
+        {
+            Text = Localizer.T("Map.DoorGlyph"),
+            Foreground = Brushes.White,
+            FontSize = 10,
+            FontWeight = FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+
+        var root = new Grid { Width = PinSize, Height = PinSize };
+        root.ToolTip = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorTip"), name);
+        root.Tag = $"door:{d.ChannelId}";
+        root.MouseLeftButtonUp += OnDoorPinClick;
+        root.MouseRightButtonUp += OnDoorPinRightClick;
+        root.Children.Add(box);
+        root.Children.Add(glyph);
+
+        return new PinView(root, box, "door", null, d.X, d.Y);
+    }
+
+    private void OnDoorPinClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe)
+        {
+            MapStatusText.Text = fe.ToolTip as string ?? fe.Tag as string ?? string.Empty;
+            e.Handled = true;
+        }
+    }
+
+    private void OnDoorPinRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not string tag
+            || !tag.StartsWith("door:", StringComparison.Ordinal)
+            || !int.TryParse(tag.AsSpan("door:".Length), out var doorId))
+        {
+            return;
+        }
+
+        var menu = new ContextMenu();
+        var openItem = new MenuItem { Header = Localizer.T("Map.DoorOpen") };
+        openItem.Click += async (_, _) => await OpenDoorFromMapAsync(doorId);
+        var recordsItem = new MenuItem { Header = Localizer.T("Map.DoorRecentRecords") };
+        recordsItem.Click += (_, _) => ShowDoorRecords(doorId);
+        menu.Items.Add(openItem);
+        menu.Items.Add(recordsItem);
+        menu.PlacementTarget = fe;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private async Task OpenDoorFromMapAsync(int doorId)
+    {
+        var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+        try
+        {
+            var host = new PongeeAccessHost(_store);
+            var result = await host.OpenDoorAsync(doorId);
+            MapStatusText.Text = result.Opened
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorOpened"), name)
+                : string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorOpenFailed"), result.Message);
+        }
+        catch (Exception ex)
+        {
+            MapStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorOpenFailed"), ex.Message);
+        }
+
+        RefreshDoorPins();
+    }
+
+    private void ShowDoorRecords(int doorId)
+    {
+        var events = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 10));
+        var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+        var lines = events.Select(ev => string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Map.DoorRecordLine"),
+            ev.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            ev.CardId,
+            ev.Direction,
+            ev.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied"),
+            ev.Reason)).ToList();
+        if (lines.Count == 0)
+        {
+            lines.Add(Localizer.T("Map.DoorNoRecords"));
+        }
+
+        var list = new ListBox { ItemsSource = lines, MinWidth = 420, MaxHeight = 320 };
+        var win = new Window
+        {
+            Title = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorRecordsTitle"), name),
+            Content = list,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ShowInTaskbar = false,
+        };
+        win.ShowDialog();
+    }
+
+    /// <summary>依最近一次刷卡事件更新每顆卡機圖釘顏色（放行綠／拒絕紅／無紀錄藍）。</summary>
+    private void RefreshDoorPins()
+    {
+        foreach (var pin in _pins)
+        {
+            if (pin.Type != "door" || pin.Root.Tag is not string tag
+                || !tag.StartsWith("door:", StringComparison.Ordinal)
+                || !int.TryParse(tag.AsSpan("door:".Length), out var doorId))
+            {
+                continue;
+            }
+
+            var latest = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 1)).FirstOrDefault();
+            var color = latest is null
+                ? ColorDoorIdle
+                : (latest.Granted ? ColorDoorGranted : ColorDoorDenied);
+            pin.Shape.Fill = new SolidColorBrush(color);
+            if (latest is not null)
+            {
+                _doorLastSeenUtc[doorId] = latest.OccurredAtUtc;
+            }
+        }
     }
 
     /// <summary>
@@ -789,7 +961,7 @@ public partial class MapWindow : Window
             .ToHashSet();
         foreach (var pin in _pins)
         {
-            if (ReferenceEquals(pin, _flashPin))
+            if (ReferenceEquals(pin, _flashPin) || pin.Type == "door")
             {
                 continue;
             }

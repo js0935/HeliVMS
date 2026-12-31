@@ -134,6 +134,7 @@
                             <ComboBoxItem Content="" Tag="camera"/>
                             <ComboBoxItem Content="" Tag="di"/>
                             <ComboBoxItem Content="" Tag="do"/>
+                            <ComboBoxItem Content="" Tag="door"/>
                         </ComboBox>
                         <TextBlock x:Name="MapPinDeviceLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,10,0,2"/>
                         <ComboBox x:Name="MapPinChannelCombo" AutomationProperties.AutomationId="MapPinChannelCombo" ToolTip=""

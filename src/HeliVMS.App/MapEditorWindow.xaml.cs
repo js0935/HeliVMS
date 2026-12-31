@@ -109,6 +109,7 @@ public partial class MapEditorWindow : Window
             {
                 "camera" => Localizer.T("Settings.MapPinKindCamera"),
                 "do" => Localizer.T("Settings.MapPinKindDo"),
+                "door" => Localizer.T("Settings.MapPinKindDoor"),
                 _ => Localizer.T("Settings.MapPinKindDi"),
             };
         }
@@ -194,14 +195,19 @@ public partial class MapEditorWindow : Window
 
         var cameras = new ChannelRepository(_store).List().ToDictionary(c => c.Id, c => c.Name);
         var ios = _io.ListChannels().ToDictionary(c => c.Id, c => c.Name);
+        var doors = new AccessDoorRepository(_store).List().ToDictionary(d => (int)d.Id, d => d.Name);
 
         MapPinList!.ItemsSource = _maps.ListDevices(map.Id)
             .Select(p =>
             {
                 var dt = p.DeviceType?.ToLowerInvariant() ?? "camera";
-                var typeLabel = dt == "camera"
-                    ? Localizer.T("Settings.MapPinKindCamera")
-                    : (dt == "do" ? Localizer.T("Settings.MapPinKindDo") : Localizer.T("Settings.MapPinKindDi"));
+                var typeLabel = dt switch
+                {
+                    "camera" => Localizer.T("Settings.MapPinKindCamera"),
+                    "do" => Localizer.T("Settings.MapPinKindDo"),
+                    "door" => Localizer.T("Settings.MapPinKindDoor"),
+                    _ => Localizer.T("Settings.MapPinKindDi"),
+                };
                 return new MapPinRow(
                     p.Id,
                     dt,
@@ -209,9 +215,16 @@ public partial class MapEditorWindow : Window
                     p.ChannelId,
                     $"({p.X:0.00}, {p.Y:0.00})",
                     p.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
-                    (dt == "camera")
-                        ? (cameras.TryGetValue(p.ChannelId, out var cn) ? cn : string.Format(Localizer.T("Settings.MapChannelFallback"), p.ChannelId))
-                        : (ios.TryGetValue(p.ChannelId, out var ioName) ? ioName : $"IO #{p.ChannelId}"));
+                    dt switch
+                    {
+                        "camera" => cameras.TryGetValue(p.ChannelId, out var cn)
+                            ? cn
+                            : string.Format(Localizer.T("Settings.MapChannelFallback"), p.ChannelId),
+                        "door" => doors.TryGetValue(p.ChannelId, out var doorName)
+                            ? doorName
+                            : string.Format(Localizer.T("Settings.MapDoorFallback"), p.ChannelId),
+                        _ => ios.TryGetValue(p.ChannelId, out var ioName) ? ioName : $"IO #{p.ChannelId}",
+                    });
             })
             .ToList();
 
@@ -301,14 +314,23 @@ public partial class MapEditorWindow : Window
         foreach (var p in _maps.ListDevices(mapId))
         {
             var dt = p.DeviceType?.ToLowerInvariant() ?? "camera";
-            var visible = dt == "camera" ? _showCameras : _showIo;
+            var visible = dt switch
+            {
+                "camera" => _showCameras,
+                "door" => true,
+                _ => _showIo,
+            };
             var dot = new Ellipse
             {
                 Width = 20,
                 Height = 20,
-                Fill = dt == "camera"
-                    ? new SolidColorBrush(Color.FromRgb(52, 211, 153))
-                    : (dt == "di" ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : new SolidColorBrush(Color.FromRgb(245, 158, 11))),
+                Fill = dt switch
+                {
+                    "camera" => new SolidColorBrush(Color.FromRgb(52, 211, 153)),
+                    "di" => new SolidColorBrush(Color.FromRgb(96, 165, 250)),
+                    "door" => new SolidColorBrush(Color.FromRgb(236, 72, 153)),
+                    _ => new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+                },
                 Stroke = Brushes.White,
                 StrokeThickness = 3,
                 Tag = $"md:{p.Id}",
@@ -344,7 +366,8 @@ public partial class MapEditorWindow : Window
             }
 
             var isCamera = (child.Fill is SolidColorBrush sc) && sc.Color == Color.FromRgb(52, 211, 153);
-            var visible = isCamera ? _showCameras : _showIo;
+            var isDoor = (child.Fill is SolidColorBrush sd) && sd.Color == Color.FromRgb(236, 72, 153);
+            var visible = isDoor || (isCamera ? _showCameras : _showIo);
             child.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             child.IsHitTestVisible = visible;
         }
@@ -415,6 +438,16 @@ public partial class MapEditorWindow : Window
             foreach (var c in new ChannelRepository(_store).List())
             {
                 yield return ("camera", c.Id, $"{Localizer.T("Settings.MapPinKindCamera")} {c.Name}");
+            }
+
+            yield break;
+        }
+
+        if (kind == "door")
+        {
+            foreach (var d in new AccessDoorRepository(_store).List())
+            {
+                yield return ("door", (int)d.Id, $"{Localizer.T("Settings.MapPinKindDoor")} {d.Name}");
             }
 
             yield break;
