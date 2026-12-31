@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留；§408 地圖圖釘圖示：沿用 QCV8001 EMap 的 camera／door／DI／DO 圖示（正常／警報），複製到 `Assets/Map` 以 `ImageBrush` 套在圖釘上，缺檔退回原本色塊）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,800**（App 1,391）＋ vitest **109 檔 764** | §407 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407 沿用） | §400、§401、§402、§403、§404、§407 |
+| 測試 | .NET **7,801**（App 1,392）＋ vitest **109 檔 764** | §408 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407、§408 沿用） | §400、§401、§402、§403、§404、§407、§408 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -325,3 +325,12 @@
 - **基線**：§403 收尾 .NET 7,798（App 1,391、Storage 2,070）；本節 Storage +2 → .NET **7,800**（App 1,391、Shared 803、Storage 2,072；乾淨 clone 7,795），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
 - **突變驗證**（3 處，皆紅→還原→綠）：移除 `Initialize()` 的 `EnsureMapDevicesSchema();` 呼叫 → Storage「LegacyMapDevicesCheckConstraintUpgradesAndKeepsPins」紅；重建表的 CHECK 拿掉 `door` → 同一測試紅；`EnsureMapDevicesSchema()` 只檢查 `camera`／`io`（舊表被誤判合格）→ 同一測試紅；還原後 1/1 綠。
 - **實機驗證**：Release 重新建置後啟動 App（PID 25988），`C:\HeliVMSData\index.db` 的 `map_devices` 建表 SQL 已升級為 `CHECK (device_type IN ('camera', 'io', 'di', 'do', 'door'))`，既有 18 筆 `camera` 圖釘保留。
+
+### 12.9 地圖圖釘套用 QCV8001 EMap 圖示（§408）
+
+- **來源**：`C:\QCTek\QCV8001\images1\EMap\obj` 的 28×28 透明 PNG 圖示；挑選相應種類複製到 `Assets/Map/`：`camera_normal.png`／`camera_alarm.png`（`obj_1000` 綠／紅攝影機）、`door_normal.png`（`obj_4001` ACC 卡機）、`door_granted.png`（`obj_2003_alarm` 綠色開門）、`door_denied.png`（`obj_4001_alarm` 紅色 ACC）、`di_normal.png`（`obj_5000`）、`do_normal.png`（`obj_6000` ON）。
+- **實作**：新增 `src/HeliVMS.App/MapPinIcons.cs`（讀 `AppContext.BaseDirectory/Assets/Map/*.png` 快取成 `ImageBrush`，找不到回 `null`）；`HeliVMS.App.csproj` 加 `Assets\Map\**\*` 複製到輸出。`MapWindow` 攝影機圖釘用 camera normal／alarm、IO 圖釘用 DI／DO 圖示、卡機圖釘用 door normal／granted／denied（狀態色仍保留在邊框）；`MapEditorWindow` 編輯器圖釘改用對應圖示，Tag 改 `md:{id}:{kind}` 並以 `TryParsePinTag` 解析，圖層篩選不再靠 Fill 顏色猜種類。圖示缺檔時全部退回原本色塊／文字。
+- **守門**：`MapDoorPinContractTests` +1（共 5 條）：圖示檔存在、csproj 有 `Assets\Map\**\*`、`MapPinIcons` 具 `ImageBrush` 與缺檔退回 `return null`、`MapWindow` 四個建立／更新方法與 `MapEditorWindow.CreateMapPinDots` 都使用 `MapPinIcons.Brush`、`OnLayerFilterChanged` 使用 `TryParsePinTag`。
+- **基線**：§407 收尾 .NET 7,800（App 1,391、Storage 2,072）；本節 App +1 → .NET **7,801**（App 1,392、Shared 803、Storage 2,072；乾淨 clone 7,796），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
+- **建置與測試**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤，輸出 `Assets/Map` 含 7 個圖示；`HeliVMS.App.Tests` 全量 1,392 全綠（+1）、`HeliVMS.Shared.Tests` 803 全綠、`HeliVMS.Storage.Tests` 2,072 全綠。
+- **突變驗證**（3 處，皆紅→還原→綠）：`MapWindow.CreateCameraPin` 拿掉 `MapPinIcons.Brush` → App「地圖圖釘使用EMap圖示且缺檔可退回色塊」紅；`HeliVMS.App.csproj` 移除 `Assets\Map\**\*` → 同一測試紅；`MapEditorWindow.OnLayerFilterChanged` 不再呼叫 `TryParsePinTag` → 同一測試紅；還原後 1/1 綠。

@@ -13002,3 +13002,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 407.5 門禁線狀態
 - 舊 `index.db` 啟動時會自動把 `map_devices` 升級為允許 `door` 的新約束並保留既有圖釘，地圖可正常放置卡機圖釘；G1–G13 仍 `pending-hardware`。
+
+## 408. 地圖圖釘套用 QCV8001 EMap 圖示（schema 維持 v92，2027-01-01）
+
+### 408.1 為什麼要做（為什麼挑這件）
+- QCV8001 的 `images1/EMap/obj` 已有整套 28×28 透明地圖圖示（攝影機正常／警報、ACC 卡機、開門、DI／DO 等），HeliVMS 地圖目前仍用色塊與文字，套用現成圖示可讓操作員一眼分辨設備種類與狀態。
+
+### 408.2 變更
+- **資產**：從 `C:\QCTek\QCV8001\images1\EMap\obj` 複製 7 個圖示到 `Assets/Map/`（`camera_normal.png`、`camera_alarm.png`、`door_normal.png`、`door_granted.png`、`door_denied.png`、`di_normal.png`、`do_normal.png`）；`src/HeliVMS.App/HeliVMS.App.csproj` 加 `Assets\Map\**\*` 複製到輸出。
+- **程式**：新增 `src/HeliVMS.App/MapPinIcons.cs`（`Assets/Map/*.png` → 快取 `ImageBrush`，缺檔回 `null`）；`MapWindow.xaml.cs` 攝影機／IO／卡機圖釘與 `RefreshDoorPins` 套用對應圖示（PinSize 18→28，狀態色保留在邊框／後備填色）；`MapEditorWindow.xaml.cs` 編輯器圖釘套用圖示、Tag 改 `md:{id}:{kind}`、新增 `TryParsePinTag` 並讓圖層篩選依 kind 判斷。
+- **測試**：`MapDoorPinContractTests` +1（`地圖圖釘使用EMap圖示且缺檔可退回色塊`），共 5 條。
+- **文件**：`ACCESS-REDESIGN.md`（狀態行、摘要表、§12.9）、`ARCHITECTURE.md` §21.1、`QCV8001-BEHAVIOUR-SPEC.md` §408、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 408.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；輸出 `Assets/Map` 含 7 個圖示；`HeliVMS.App.Tests` 全量 1,392 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,801**（App 1,392、Shared 803、Storage 2,072；乾淨 clone 7,796）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 408.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `MapWindow.CreateCameraPin` 拿掉 `MapPinIcons.Brush` → App「地圖圖釘使用EMap圖示且缺檔可退回色塊」紅。
+2. `HeliVMS.App.csproj` 移除 `Assets\Map\**\*` → 同一測試紅。
+3. `MapEditorWindow.OnLayerFilterChanged` 不再呼叫 `TryParsePinTag` → 同一測試紅。
+還原後 1/1 綠。
+
+### 408.5 門禁線狀態
+- 地圖上攝影機／卡機／DI／DO 圖釘改用 QCV8001 EMap 圖示，卡機圖釘依刷卡狀態切換 door normal／granted／denied，圖示缺檔時退回原本色塊；G1–G13 仍 `pending-hardware`。
