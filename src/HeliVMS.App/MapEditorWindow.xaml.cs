@@ -75,6 +75,7 @@ public partial class MapEditorWindow : Window
         MapLayerIoCheck.Content = Localizer.T("MapEditor.ShowIo");
         MapPinHeading.Text = Localizer.T("MapEditor.AddPin");
         MapPinKindLabel.Text = Localizer.T("MapEditor.Kind");
+        ApplyPinKindItemTexts();
         MapPinDeviceLabel.Text = Localizer.T("MapEditor.Device");
         MapPlacePinButton.Content = Localizer.T("MapEditor.Place");
         MapPinPropsHeading.Text = Localizer.T("MapEditor.PinProps");
@@ -94,6 +95,23 @@ public partial class MapEditorWindow : Window
         CloseButton.ToolTip = Localizer.T("MapEditor.CloseTip");
         MapLeftSplitter.ToolTip = Localizer.T("MapEditor.SplitterTip");
         MapRightSplitter.ToolTip = Localizer.T("MapEditor.SplitterTip");
+    }
+
+    /// <summary>
+    /// 釘點種類下拉的三個選項文字。XAML 的 ComboBoxItem 只帶 Tag（camera／di／do），
+    /// Content 留給這裡依目前語言填入——否則下拉只看得到空白（§405）。
+    /// </summary>
+    private void ApplyPinKindItemTexts()
+    {
+        foreach (var item in MapPinKindCombo.Items.OfType<ComboBoxItem>())
+        {
+            item.Content = (item.Tag as string) switch
+            {
+                "camera" => Localizer.T("Settings.MapPinKindCamera"),
+                "do" => Localizer.T("Settings.MapPinKindDo"),
+                _ => Localizer.T("Settings.MapPinKindDi"),
+            };
+        }
     }
 
     private MapRecord? SelectedMap =>
