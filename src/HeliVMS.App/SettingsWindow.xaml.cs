@@ -77,6 +77,12 @@ public partial class SettingsWindow : Window
     private readonly System.Windows.Threading.DispatcherTimer _ioStateTimer = new();
     private readonly System.Windows.Threading.DispatcherTimer _accessLiveTimer = new();
 
+    /// <summary>
+    /// 側欄「門禁」是啟動新 AccessWindow 的入口（§401），不是舊 PageAccess 的頁籤；
+    /// 開啟後要靠這個索引把選取還原到原本的頁面，避免設定中心停在空的門禁頁。
+    /// </summary>
+    private int _lastSettingsNavIndex;
+
     /// <summary>上次畫出來的狀態特徵。狀態沒變就不重建 ItemsSource：清單的選取與捲動位置才不會每秒跳一次。</summary>
     private string _ioStateSignature = string.Empty;
 
@@ -487,6 +493,41 @@ public partial class SettingsWindow : Window
     /// 少了這個入口，管理設備那兩張表單與連動規則編輯器改完後沒有任何辦法目視確認。
     /// </remarks>
     public void SelectIoSubPage(int page) => ShowIoSubPage(page);
+
+    /// <summary>
+    /// §401：顯示舊版 Pongee 進階設定（PageAccess）。新版 AccessWindow 的「進階設定」
+    /// 按鈕會呼叫這裡；不再由側欄「門禁」直接開啟，避免舊 UI 成為門禁的門面。
+    /// </summary>
+    public void ShowLegacyAccessPage()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Show();
+        Activate();
+        PageGeneral.Visibility = Visibility.Collapsed;
+        PageDevices.Visibility = Visibility.Collapsed;
+        PageStorage.Visibility = Visibility.Collapsed;
+        PageLicense.Visibility = Visibility.Collapsed;
+        PageLaunch.Visibility = Visibility.Collapsed;
+        PageNotify.Visibility = Visibility.Collapsed;
+        PageRules.Visibility = Visibility.Collapsed;
+        PageIo.Visibility = Visibility.Collapsed;
+        PageMap.Visibility = Visibility.Collapsed;
+        PageUsers.Visibility = Visibility.Collapsed;
+        PageBackup.Visibility = Visibility.Collapsed;
+        PageSystem.Visibility = Visibility.Collapsed;
+        PageAccess.Visibility = Visibility.Visible;
+        if (SettingsNav is not null)
+        {
+            SettingsNav.SelectedItem = null;
+        }
+
+        ShowAccessSubPage(0);
+        _accessLiveTimer.Start();
+    }
 
     /// <summary>填入「關於」頁的版本與儲存路徑資訊。</summary>
     private void FillAbout()
@@ -2510,6 +2551,23 @@ public partial class SettingsWindow : Window
         }
 
         var visible = item.Content as string ?? string.Empty;
+
+        // §401：側欄「門禁」直接開啟重新設計的 AccessWindow（26 頁），選取還原到原頁面。
+        // 舊 PageAccess 只由 AccessWindow 的「進階設定」按鈕透過 ShowLegacyAccessPage 顯示，
+        // 因此操作員從側欄點門禁看到的一定是新版 UI。
+        if (visible == Localizer.T("Settings.NavAccess"))
+        {
+            OpenAccessWindow();
+            if (_lastSettingsNavIndex >= 0
+                && _lastSettingsNavIndex < SettingsNav.Items.Count
+                && SettingsNav.SelectedIndex != _lastSettingsNavIndex)
+            {
+                SettingsNav.SelectedIndex = _lastSettingsNavIndex;
+            }
+            return;
+        }
+
+        _lastSettingsNavIndex = SettingsNav.SelectedIndex;
         PageGeneral.Visibility = visible == Localizer.T("Settings.NavGeneral") ? Visibility.Visible : Visibility.Collapsed;
         PageDevices.Visibility = visible == Localizer.T("Settings.NavDevices") ? Visibility.Visible : Visibility.Collapsed;
         PageStorage.Visibility = visible == Localizer.T("Settings.NavStorage") ? Visibility.Visible : Visibility.Collapsed;
@@ -12053,7 +12111,11 @@ public partial class SettingsWindow : Window
     private void OpenSystemHealthWindow() => OpenTool(new SystemHealthWindow(_store));
 
     /// <summary>開啟門禁管理視窗（§362）：Web 門禁 26 頁搬到桌面，資料直接讀 Storage 服務。</summary>
-    private void OpenAccessWindow() => OpenTool(new AccessWindow(_store));
+    private void OpenAccessWindow()
+    {
+        var window = new AccessWindow(_store) { OpenAdvancedSettings = ShowLegacyAccessPage };
+        OpenTool(window);
+    }
 
     private void OnAccessClicked(object sender, RoutedEventArgs e) => OpenAccessWindow();
 

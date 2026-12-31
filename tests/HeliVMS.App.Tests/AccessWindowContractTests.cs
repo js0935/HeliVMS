@@ -120,13 +120,84 @@ public sealed class AccessWindowContractTests
         var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
         foreach (var needle in new[]
                  {
-                     "OpenTool(new AccessWindow(_store))",
+                     "var window = new AccessWindow(_store) { OpenAdvancedSettings = ShowLegacyAccessPage };",
                      "private void OnAccessClicked(object sender, RoutedEventArgs e) => OpenAccessWindow();",
                      "Localizer.T(\"Main.Access\")",
                      "Localizer.T(\"Main.AccessTip\")",
                  })
         {
             Assert.Contains(needle, code);
+        }
+    }
+
+    [Fact]
+    public void 設定中心側欄門禁入口開啟新版門禁視窗並還原原本頁面()
+    {
+        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
+        Assert.Contains("x:Name=\"NavAccess\"", xaml);
+        Assert.Contains("x:Name=\"PageAccess\"", xaml);
+
+        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
+        var nav = SourceContract.BodyOf(code, "OnNavChanged");
+        var branch = "if (visible == Localizer.T(\"Settings.NavAccess\"))";
+        Assert.Contains(branch, nav);
+
+        // 側欄門禁必須在新版視窗開啟後還原上一個頁面；若只把 PageAccess 顯示出來，
+        // 操作員看到的仍是舊 UI（本節修正的原始症狀）。
+        var branchAt = nav.IndexOf(branch, StringComparison.Ordinal);
+        var pageMapAt = nav.IndexOf("PageGeneral.Visibility", StringComparison.Ordinal);
+        Assert.True(branchAt >= 0 && branchAt < pageMapAt, "側欄門禁分支必須在頁面切換之前攔截");
+        var accessBranch = nav[branchAt..];
+        Assert.Contains("OpenAccessWindow();", accessBranch);
+        Assert.Contains("SettingsNav.SelectedIndex = _lastSettingsNavIndex;", accessBranch);
+        Assert.Contains("return;", accessBranch);
+        Assert.Contains("_lastSettingsNavIndex = SettingsNav.SelectedIndex;", nav);
+        Assert.Contains("private int _lastSettingsNavIndex;", code);
+    }
+
+    [Fact]
+    public void 新版門禁視窗可轉入舊版進階設定頁且保留原有控制器設定()
+    {
+        var accessXaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        Assert.Contains("x:Name=\"AdvancedSettingsButton\"", accessXaml);
+        Assert.Contains("Click=\"OnAdvancedSettingsClicked\"", accessXaml);
+
+        var accessCode = Read("src", "HeliVMS.App", "AccessWindow.xaml.cs");
+        Assert.Contains("public Action? OpenAdvancedSettings { get; set; }", accessCode);
+        Assert.Contains("Localizer.T(\"Access.AdvancedSettings\")", accessCode);
+        Assert.Contains("Localizer.T(\"Access.AdvancedSettingsTip\")", accessCode);
+        var click = SourceContract.BodyOf(accessCode, "OnAdvancedSettingsClicked");
+        Assert.Contains("OpenAdvancedSettings", click);
+        Assert.Contains("Close();", click);
+
+        var settingsCode = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
+        Assert.Contains("public void ShowLegacyAccessPage()", settingsCode);
+        var legacy = SourceContract.BodyOf(settingsCode, "ShowLegacyAccessPage");
+        Assert.Contains("PageAccess.Visibility = Visibility.Visible", legacy);
+        Assert.Contains("SettingsNav.SelectedItem = null", legacy);
+        Assert.Contains("ShowAccessSubPage(0)", legacy);
+        Assert.Contains("_accessLiveTimer.Start()", legacy);
+        foreach (var page in new[]
+                 {
+                     "PageGeneral", "PageDevices", "PageStorage", "PageLicense", "PageLaunch",
+                     "PageNotify", "PageRules", "PageIo", "PageMap", "PageUsers", "PageBackup", "PageSystem",
+                 })
+        {
+            Assert.Contains($"{page}.Visibility = Visibility.Collapsed", legacy);
+        }
+
+        // 舊頁不是被刪掉：心跳／解析器／攝影機綁定等進階設定仍留在 SettingsWindow.xaml，
+        // 只是改由新版視窗的「進階設定」轉入。
+        var settingsXaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
+        foreach (var needle in new[]
+                 {
+                     "x:Name=\"AccessParserCombo\"",
+                     "x:Name=\"AccessHeartbeatMissedBox\"",
+                     "x:Name=\"AccessDoorCameraCombo\"",
+                     "x:Name=\"AccessDoorAutoOpenCombo\"",
+                 })
+        {
+            Assert.Contains(needle, settingsXaml);
         }
     }
 
@@ -1439,7 +1510,44 @@ public sealed class AccessWindowContractTests
             Assert.Contains("109 檔 764", doc);
         }
         Assert.Contains("96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）", architecture);
-        Assert.Contains("**.NET 測試方法 7,776 ＋ vitest 764 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
+    }
+
+    [Fact]
+    public void 門禁側欄入口修正與文件一致()
+    {
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        var architecture = Read("docs", "ARCHITECTURE.md");
+        var readme = Read("README.md");
+        var changelog = Read("CHANGELOG.md");
+        var qcv = Read("docs", "QCV8001-BEHAVIOUR-SPEC.md");
+        var remaining = Read("docs", "REMAINING-WORK.md");
+        foreach (var doc in new[] { redesign, architecture, readme, changelog, qcv, remaining })
+        {
+            Assert.Contains("7,779", doc);
+            Assert.Contains("App 1,381", doc);
+        }
+        foreach (var doc in new[] { redesign, architecture, readme, changelog, remaining })
+        {
+            Assert.Contains("§401", doc);
+        }
+        Assert.Contains("## 401. 門禁入口修正", qcv);
+        Assert.Contains("| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |", redesign);
+        Assert.Contains("### 12.4 桌面門禁入口與舊版進階設定（§401）", redesign);
+        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
+        Assert.Contains("§401 門禁入口修正", architecture);
+        Assert.Contains("## 401. 門禁入口修正：設定中心側欄「門禁」改開新版 AccessWindow", qcv);
+        Assert.Contains("門禁入口修正（§401）", readme);
+        Assert.Contains("門禁入口修正（§401）", changelog);
+        Assert.Contains("門禁入口修正（§401）", remaining);
+
+        // 側欄入口必須真的開新版視窗（原始症狀是點側欄仍看到舊 PageAccess）。
+        var settings = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
+        Assert.Contains("OpenAccessWindow();", SourceContract.BodyOf(settings, "OnNavChanged"));
+        Assert.Contains("ShowLegacyAccessPage", settings);
+        var i18n = Read("src", "HeliVMS.Storage", "I18n.cs");
+        Assert.Equal(3, i18n.Split("\"Access.AdvancedSettings\"").Length - 1);
+        Assert.Equal(3, i18n.Split("\"Access.AdvancedSettingsTip\"").Length - 1);
     }
 
     [Fact]
@@ -1484,9 +1592,9 @@ public sealed class AccessWindowContractTests
             Assert.Contains("87.9% 分支（20,935/23,823）", doc);
             Assert.Contains("109 檔 764", doc);
         }
-        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）** | §400 |", redesign);
-        Assert.Contains("| 測試 | .NET **7,776**（App 1,378）＋ vitest **109 檔 764** | §400 |", redesign);
-        Assert.Contains("**.NET 測試方法 7,776 ＋ vitest 764 條**", architecture);
+        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401 沿用） | §400、§401 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |", redesign);
+        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
         Assert.Contains("§400 門禁覆蓋率補強", architecture);
         Assert.Contains("## 400. 門禁覆蓋率補強：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試", qcv);
     }
@@ -1507,10 +1615,10 @@ public sealed class AccessWindowContractTests
             Assert.Contains("7,776", doc);
             Assert.Contains("109 檔 764", doc);
         }
-        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）** | §400 |", redesign);
-        Assert.Contains("| 測試 | .NET **7,776**（App 1,378）＋ vitest **109 檔 764** | §400 |", redesign);
+        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401 沿用） | §400、§401 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |", redesign);
         Assert.Contains("§400 門禁覆蓋率補強", architecture);
-        Assert.Contains("**.NET 測試方法 7,776 ＋ vitest 764 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
         Assert.Contains("## 400. 門禁覆蓋率補強：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試", qcv);
         Assert.Contains("8,498/8,601（98.8%）／3,480/3,790（91.8%）", qcv);
         Assert.Contains("PongeeIoOutputWriter.cs` 36/46→**46/46**", qcv);

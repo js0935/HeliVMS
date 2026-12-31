@@ -42,9 +42,18 @@ public partial class AccessWindow : Window
     /// <summary>目前選取的頁面識別碼（測試與除錯用）。</summary>
     public string CurrentPage => _currentPage;
 
+    /// <summary>
+    /// §401 舊版 Pongee 進階設定入口：此視窗是設定中心側欄「門禁」的預設 UI，
+    /// 舊 <c>PageAccess</c> 的進階欄位（解析器／心跳／攝影機綁定等）由這裡轉入，
+    /// 不再直接出現在側欄。由 <see cref="SettingsWindow.OpenAccessWindow"/> 指派。
+    /// </summary>
+    public Action? OpenAdvancedSettings { get; set; }
+
     private void ApplyI18n()
     {
         Title = Localizer.T("Access.Title");
+        AdvancedSettingsButton.Content = Localizer.T("Access.AdvancedSettings");
+        AdvancedSettingsButton.ToolTip = Localizer.T("Access.AdvancedSettingsTip");
         AccessRefreshButton.Content = Localizer.T("Access.Refresh");
         AccessExportButton.Content = Localizer.T("Access.Export");
         CloseButton.ToolTip = Localizer.T("Access.Close");
@@ -433,6 +442,19 @@ public partial class AccessWindow : Window
     }
 
     private void OnRefreshClicked(object sender, RoutedEventArgs e) => ShowPage(_currentPage);
+
+    private void OnAdvancedSettingsClicked(object sender, RoutedEventArgs e)
+    {
+        var open = OpenAdvancedSettings;
+        if (open is null)
+        {
+            return;
+        }
+
+        // 先關掉新版視窗再請設定中心顯示舊版進階頁，否則 owner 會被這扇 owned window 擋在後面。
+        Close();
+        open();
+    }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
 
