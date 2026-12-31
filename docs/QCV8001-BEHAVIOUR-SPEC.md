@@ -12974,3 +12974,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 403.5 門禁線狀態
 - 新版門禁視窗 26 頁、抽屜、Esc／Enter、群組摺疊與導覽方向鍵皆經 UIAutomation 實機操作驗證；群組摺疊後方向鍵只走可見頁面，表格 Enter 正確聚焦抽屜第一個輸入欄位。G1–G13 仍 `pending-hardware`。
+
+## 407. 地圖卡機圖釘資料庫檢查約束升級（schema 維持 v92，2027-01-01）
+
+### 407.1 為什麼要做（為什麼挑這件）
+- 地圖編輯器放置卡機圖釘時出現 `SQLite Error 19: 'CHECK constraint failed: device_type IN ('camera','io')'`。既有 `index.db` 的 `map_devices` 由舊版 v10 建立，`device_type` 只允許 `camera`／`io`；`CREATE TABLE IF NOT EXISTS` 不會修改既有表，且原始碼的 CHECK 也未含 §406 新增的 `door`，因此新舊資料庫都無法放卡機圖釘。
+
+### 407.2 變更
+- **程式**：`src/HeliVMS.Storage/SqliteStore.cs`
+  - `CreateMapTablesV10()` 的 `map_devices.device_type` CHECK 改為 `('camera', 'io', 'di', 'do', 'door')`。
+  - 新增 `EnsureMapDevicesSchema()`，在 `Initialize()` 無條件呼叫：讀 `sqlite_master` 的建表 SQL，若缺少任一種型別就呼叫 `RebuildMapDevices()`，在交易內建新表、複製既有圖釘與 id、`DROP TABLE map_devices`、改名、重建 `idx_map_dev_map`。
+- **測試**：`tests/HeliVMS.Storage.Tests/MapRepositoryTests.cs` 新增 2 條：`AddDevice_DoorPinPersists`、`LegacyMapDevicesCheckConstraintUpgradesAndKeepsPins`（舊 CHECK `('camera','io')` 升級後保留既有圖釘並可新增 `door`）。
+- **文件**：`ACCESS-REDESIGN.md`（狀態行、摘要表、§12.8）、`ARCHITECTURE.md` §21.1、`QCV8001-BEHAVIOUR-SPEC.md` §407、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 407.3 測試與基線（本節實測）
+- `HeliVMS.Storage.Tests` 全量 2,072 全綠（+2）；`HeliVMS.App.Tests` 全量 1,391 全綠（本節未改 App 程式與測試，僅更新文件基線斷言）；`HeliVMS.Shared.Tests` 803 全綠。
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤。
+- 實機驗證：啟動 Release App（PID 25988）後，`C:\HeliVMSData\index.db` 的 `map_devices` 建表 SQL 已升級為 `CHECK (device_type IN ('camera', 'io', 'di', 'do', 'door'))`，既有 18 筆 `camera` 圖釘保留。
+- 合計 .NET **7,800**（App 1,391、Shared 803、Storage 2,072；乾淨 clone 7,795）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 407.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 移除 `Initialize()` 的 `EnsureMapDevicesSchema();` 呼叫 → Storage「LegacyMapDevicesCheckConstraintUpgradesAndKeepsPins」紅。
+2. 重建表的 CHECK 拿掉 `door` → 同一測試紅。
+3. `EnsureMapDevicesSchema()` 只檢查 `camera`／`io`（舊表被誤判合格）→ 同一測試紅。
+還原後 `LegacyMapDevicesCheckConstraintUpgradesAndKeepsPins` 1/1 綠。
+
+### 407.5 門禁線狀態
+- 舊 `index.db` 啟動時會自動把 `map_devices` 升級為允許 `door` 的新約束並保留既有圖釘，地圖可正常放置卡機圖釘；G1–G13 仍 `pending-hardware`。

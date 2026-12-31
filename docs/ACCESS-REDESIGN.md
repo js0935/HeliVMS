@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條））——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,798**（App 1,391）＋ vitest **109 檔 764** | §403 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404 沿用） | §400、§401、§402、§403、§404 |
+| 測試 | .NET **7,800**（App 1,391）＋ vitest **109 檔 764** | §407 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407 沿用） | §400、§401、§402、§403、§404、§407 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -315,3 +315,13 @@
 - **基線**：§404 收尾時 .NET 7,790（App 1,383）；其間 §405／§406 地圖契約測試 +6（App +6）→ 7,796（App 1,389）；本節 +2 條 App 契約測試後 .NET **7,798**（App 1,391、Shared 803；乾淨 clone 7,793），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
 - **建置與測試**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,391 全綠（契約 41 條）、`HeliVMS.Shared.Tests` 803 全綠。
 - **突變驗證**（3 處，皆紅→還原→綠）：`AccessWindow.xaml.cs` 移除 `&& !PageGrid.IsKeyboardFocusWithin` 守衛 → App「門禁視窗方向鍵跳過摺疊群組且表格Enter不觸發表單動作」紅；`VisibleNavButtons()` 拿掉 `Visibility.Visible` 過濾（改回全部 `_navButtons`）→ 同一 App 測試紅；QCV `## 403.` 標題改號 → App「門禁視窗UIA驗證與鍵盤修正文件一致」紅；還原後 `AccessWindowContractTests` 41/41 綠。
+
+### 12.8 地圖卡機圖釘資料庫約束升級（§407）
+
+- **症狀**：地圖編輯器放置卡機圖釘失敗，狀態列顯示 `SQLite Error 19: 'CHECK constraint failed: device_type IN ('camera','io')'`。
+- **根因**：既有 `C:\HeliVMSData\index.db` 的 `map_devices` 是舊版 v10 結構，`device_type` 的 CHECK 只允許 `camera`／`io`；`SqliteStore.CreateMapTablesV10()` 的 `CREATE TABLE IF NOT EXISTS` 不會改既有表，且原始碼的 CHECK 也沒有 `door`。§406 新增 `door` 卡機圖釘後，新舊庫都無法插入 `door`。
+- **修正**：`SqliteStore` 的 `map_devices` CHECK 改為 `('camera','io','di','do','door')`；`Initialize()` 無條件呼叫 `EnsureMapDevicesSchema()`，檢查 `sqlite_master` 的建表 SQL 是否含五種型別，缺少時在交易內 `RebuildMapDevices()`（建新表、複製既有圖釘與 id、換名、重建索引），既有資料不遺失。
+- **守門**：`tests/HeliVMS.Storage.Tests/MapRepositoryTests.cs` 新增 2 條：`AddDevice_DoorPinPersists`（新庫可放 `door` 圖釘）、`LegacyMapDevicesCheckConstraintUpgradesAndKeepsPins`（模擬舊 CHECK `('camera','io')`，升級後保留既有 camera 圖釘並可新增 door 圖釘）。
+- **基線**：§403 收尾 .NET 7,798（App 1,391、Storage 2,070）；本節 Storage +2 → .NET **7,800**（App 1,391、Shared 803、Storage 2,072；乾淨 clone 7,795），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
+- **突變驗證**（3 處，皆紅→還原→綠）：移除 `Initialize()` 的 `EnsureMapDevicesSchema();` 呼叫 → Storage「LegacyMapDevicesCheckConstraintUpgradesAndKeepsPins」紅；重建表的 CHECK 拿掉 `door` → 同一測試紅；`EnsureMapDevicesSchema()` 只檢查 `camera`／`io`（舊表被誤判合格）→ 同一測試紅；還原後 1/1 綠。
+- **實機驗證**：Release 重新建置後啟動 App（PID 25988），`C:\HeliVMSData\index.db` 的 `map_devices` 建表 SQL 已升級為 `CHECK (device_type IN ('camera', 'io', 'di', 'do', 'door'))`，既有 18 筆 `camera` 圖釘保留。
