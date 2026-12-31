@@ -430,6 +430,8 @@ public sealed class SqliteStore : IDisposable
         // 永遠是空的。操作員看到的是「磁碟裡有錄影、回放裡沒有資料」，日誌一片乾淨。
         // 所以「純加欄」一律無條件補一次（EnsureColumn 是一次 pragma_table_info，成本可忽略）。
         EnsureAdditiveColumns();
+        // 地圖圖釘表（§407）：舊庫 CHECK 只允許 camera／io，需重建以容納 di／do／door 卡機圖釘。
+        EnsureMapDevicesSchema();
         // IO 連動的多動作子表與 SOP 動作群組也是「純加表」：舊庫的版號已是最新，不能靠
         // version < N 的分支建立（同 EnsureAdditiveColumns 的 SchemaDrift 教訓）。
         EnsureIoAutomationTables();
@@ -637,7 +639,7 @@ public sealed class SqliteStore : IDisposable
             CREATE TABLE IF NOT EXISTS map_devices (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 map_id      INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
-                device_type TEXT    NOT NULL CHECK (device_type IN ('camera', 'io', 'di', 'do')),
+                device_type TEXT    NOT NULL CHECK (device_type IN ('camera', 'io', 'di', 'do', 'door')),
                 channel_id  INTEGER NOT NULL,
                 x           REAL    NOT NULL DEFAULT 0.5,
                 y           REAL    NOT NULL DEFAULT 0.5,
@@ -649,6 +651,65 @@ public sealed class SqliteStore : IDisposable
             );
             CREATE INDEX IF NOT EXISTS idx_map_dev_map ON map_devices(map_id);
             """);
+    }
+
+    /// <summary>
+    /// 地圖圖釘表檢查約束升級（§407）：舊版 <c>map_devices.device_type</c> 只允許
+    /// <c>camera</c>／<c>io</c>（或缺少 <c>door</c>），SQLite 無法 ALTER CHECK，只能重建表；
+    /// 既有圖釘原樣搬過去，新表允許 <c>camera</c>／<c>io</c>／<c>di</c>／<c>do</c>／<c>door</c>。
+    /// 每次 Initialize 無條件檢查一次（只看 sqlite_master 的字串，成本可忽略）。
+    /// </summary>
+    private void EnsureMapDevicesSchema()
+    {
+        var sql = Query(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='map_devices';",
+            static r => r.Read() && !r.IsDBNull(0) ? r.GetString(0) : string.Empty);
+        if (string.IsNullOrEmpty(sql))
+        {
+            CreateMapTablesV10();
+            sql = Query(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='map_devices';",
+                static r => r.Read() && !r.IsDBNull(0) ? r.GetString(0) : string.Empty);
+        }
+
+        foreach (var token in new[] { "'camera'", "'io'", "'di'", "'do'", "'door'" })
+        {
+            if (!sql.Contains(token, StringComparison.Ordinal))
+            {
+                RebuildMapDevices();
+                return;
+            }
+        }
+    }
+
+    /// <summary>重建 <c>map_devices</c> 以更新 CHECK 約束（§407），保留既有圖釘與 id。</summary>
+    private void RebuildMapDevices()
+    {
+        InTransaction(() =>
+        {
+            Execute(
+                """
+                DROP TABLE IF EXISTS map_devices_v93;
+                CREATE TABLE map_devices_v93 (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    map_id      INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+                    device_type TEXT    NOT NULL CHECK (device_type IN ('camera', 'io', 'di', 'do', 'door')),
+                    channel_id  INTEGER NOT NULL,
+                    x           REAL    NOT NULL DEFAULT 0.5,
+                    y           REAL    NOT NULL DEFAULT 0.5,
+                    angle       REAL    NOT NULL DEFAULT 0,
+                    fov_deg     REAL    NOT NULL DEFAULT 90,
+                    fov_depth   REAL    NOT NULL DEFAULT 3,
+                    enabled     INTEGER NOT NULL DEFAULT 1,
+                    UNIQUE (map_id, device_type, channel_id)
+                );
+                INSERT INTO map_devices_v93 (id, map_id, device_type, channel_id, x, y, angle, fov_deg, fov_depth, enabled)
+                SELECT id, map_id, device_type, channel_id, x, y, angle, fov_deg, fov_depth, enabled FROM map_devices;
+                DROP TABLE map_devices;
+                ALTER TABLE map_devices_v93 RENAME TO map_devices;
+                CREATE INDEX IF NOT EXISTS idx_map_dev_map ON map_devices(map_id);
+                """);
+        });
     }
 
     private void CreateUsersTableV11()

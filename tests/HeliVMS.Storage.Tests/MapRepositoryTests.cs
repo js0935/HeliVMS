@@ -213,6 +213,79 @@ public class MapRepositoryTests : IDisposable
         Assert.Equal(90, _repo.GetDevice(devId)!.FovDeg);
     }
 
+    [Fact]
+    public void AddDevice_DoorPinPersists()
+    {
+        var mapId = _repo.AddMap("一樓", "1.png", 800, 600);
+        var devId = _repo.AddDevice(mapId, "door", 12, x: 0.3, y: 0.7);
+
+        var dev = _repo.GetDevice(devId);
+        Assert.NotNull(dev);
+        Assert.Equal("door", dev!.DeviceType);
+        Assert.Equal(12, dev.ChannelId);
+        Assert.Equal(0.3, dev.X);
+        Assert.Equal(0.7, dev.Y);
+    }
+
+    [Fact]
+    public void LegacyMapDevicesCheckConstraintUpgradesAndKeepsPins()
+    {
+        var legacyPath = Path.Combine(Path.GetTempPath(), $"helivms-map-legacy-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var legacy = new SqliteStore(legacyPath))
+            {
+                legacy.Initialize();
+                // 模擬 §406 之前的舊庫：map_devices 的 CHECK 只允許 camera／io。
+                legacy.Execute(
+                    """
+                    DROP TABLE map_devices;
+                    CREATE TABLE map_devices (
+                        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                        map_id      INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+                        device_type TEXT    NOT NULL CHECK (device_type IN ('camera', 'io')),
+                        channel_id  INTEGER NOT NULL,
+                        x           REAL    NOT NULL DEFAULT 0.5,
+                        y           REAL    NOT NULL DEFAULT 0.5,
+                        angle       REAL    NOT NULL DEFAULT 0,
+                        fov_deg     REAL    NOT NULL DEFAULT 90,
+                        fov_depth   REAL    NOT NULL DEFAULT 3,
+                        enabled     INTEGER NOT NULL DEFAULT 1,
+                        UNIQUE (map_id, device_type, channel_id)
+                    );
+                    CREATE INDEX idx_map_dev_map ON map_devices(map_id);
+                    """);
+                var repo = new MapRepository(legacy);
+                var mapId = repo.AddMap("舊地圖", "old.png", 800, 600);
+                repo.AddDevice(mapId, "camera", 7, x: 0.25, y: 0.75);
+                Assert.Throws<SqliteException>(() => repo.AddDevice(mapId, "door", 1));
+            }
+
+            using (var upgraded = new SqliteStore(legacyPath))
+            {
+                upgraded.Initialize();
+                var repo = new MapRepository(upgraded);
+                var mapId = repo.ListMaps().Single().Id;
+                var existing = repo.ListDevices(mapId).Single();
+                Assert.Equal("camera", existing.DeviceType);
+                Assert.Equal(7, existing.ChannelId);
+                Assert.Equal(0.25, existing.X);
+                Assert.Equal(0.75, existing.Y);
+
+                var doorPin = repo.AddDevice(mapId, "door", 1, x: 0.4, y: 0.6);
+                var door = repo.GetDevice(doorPin);
+                Assert.NotNull(door);
+                Assert.Equal("door", door!.DeviceType);
+                Assert.Equal(1, door.ChannelId);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { File.Delete(legacyPath); } catch (IOException) { }
+        }
+    }
+
     public void Dispose()
     {
         _store.Dispose();
