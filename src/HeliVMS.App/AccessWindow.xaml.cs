@@ -2948,6 +2948,10 @@ public partial class AccessWindow : Window
         }
     }
 
+    /// <summary>目前可見的導覽頁面按鈕（§403）：摺疊群組的按鈕不參與方向鍵巡覽。</summary>
+    private List<Button> VisibleNavButtons()
+        => _navButtons.Where(b => b.Visibility == Visibility.Visible).ToList();
+
     /// <summary>視窗快速鍵（§379）：Esc 關閉抽屜，Enter 送出目前表單的第一個動作鈕。</summary>
     private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -2958,6 +2962,7 @@ public partial class AccessWindow : Window
             return;
         }
         if (e.Key == System.Windows.Input.Key.Enter && EditorDrawer.Visibility == Visibility.Visible
+            && !PageGrid.IsKeyboardFocusWithin
             && System.Windows.Input.Keyboard.FocusedElement is not Button)
         {
             if (InvokePrimaryAction())
@@ -2966,21 +2971,23 @@ public partial class AccessWindow : Window
             }
         }
 
-        // §389 導覽方向鍵：焦點在左側頁面按鈕時，上下／Home／End 在 26 頁之間移動（環狀）。
+        // §389 導覽方向鍵：焦點在左側頁面按鈕時，上下／Home／End 在可見頁面按鈕之間移動（環狀）。
+        // §403 只走目前可見的按鈕，群組摺疊時跳過被收起來的頁面，避免焦點卡住。
         if (e.Key is System.Windows.Input.Key.Up or System.Windows.Input.Key.Down
                 or System.Windows.Input.Key.Home or System.Windows.Input.Key.End
             && System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string }
-            && _navButtons.FindIndex(b => ReferenceEquals(b, System.Windows.Input.Keyboard.FocusedElement)) is var index
+            && VisibleNavButtons() is { Count: > 0 } visibleNav
+            && visibleNav.FindIndex(b => ReferenceEquals(b, System.Windows.Input.Keyboard.FocusedElement)) is var index
             && index >= 0)
         {
             var next = e.Key switch
             {
-                System.Windows.Input.Key.Up => (index - 1 + _navButtons.Count) % _navButtons.Count,
-                System.Windows.Input.Key.Down => (index + 1) % _navButtons.Count,
+                System.Windows.Input.Key.Up => (index - 1 + visibleNav.Count) % visibleNav.Count,
+                System.Windows.Input.Key.Down => (index + 1) % visibleNav.Count,
                 System.Windows.Input.Key.Home => 0,
-                _ => _navButtons.Count - 1,
+                _ => visibleNav.Count - 1,
             };
-            _navButtons[next].Focus();
+            visibleNav[next].Focus();
             e.Handled = true;
             return;
         }
