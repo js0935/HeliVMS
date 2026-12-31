@@ -117,8 +117,9 @@ public partial class MapWindow : Window
     /// <summary>
     /// 圖釘方格的邊長與中心。扇形是圖釘的子元素，頂點必須用這個「圖釘內部」的中心，
     /// 而不是畫布座標上的落點（見 <see cref="LayoutPins"/>）。
+    /// §408 起改用 QCV8001 EMap 的 28×28 圖示。
     /// </summary>
-    private const double PinSize = 18;
+    private const double PinSize = 28;
     private const double PinCenter = PinSize / 2;
 
     /// <param name="store">資料庫連線（地圖、頻道與事件都由此讀取）。</param>
@@ -504,11 +505,12 @@ public partial class MapWindow : Window
             StrokeThickness = 1,
         };
 
+        var icon = MapPinIcons.Brush(hasEvent ? "camera_alarm" : "camera_normal");
         var dot = new Ellipse
         {
             Width = PinSize,
             Height = PinSize,
-            Fill = new SolidColorBrush(hasEvent ? ColorOrange : ColorGreen),
+            Fill = icon ?? new SolidColorBrush(hasEvent ? ColorOrange : ColorGreen),
             Stroke = Brushes.White,
             StrokeThickness = 2,
         };
@@ -533,14 +535,16 @@ public partial class MapWindow : Window
 
     private PinView CreateIoPin(MapDeviceRecord d, string name, bool hasEvent, int? cameraId)
     {
+        var ioKind = d.DeviceType?.ToLowerInvariant() ?? "di";
+        var icon = MapPinIcons.Brush(ioKind == "do" ? "do_normal" : "di_normal");
         var box = new Rectangle
         {
             Width = PinSize,
             Height = PinSize,
             RadiusX = 4,
             RadiusY = 4,
-            Fill = new SolidColorBrush(hasEvent ? ColorOrange : ColorGray),
-            Stroke = Brushes.White,
+            Fill = icon ?? new SolidColorBrush(hasEvent ? ColorOrange : ColorGray),
+            Stroke = hasEvent ? new SolidColorBrush(ColorOrange) : Brushes.White,
             StrokeThickness = 2,
         };
 
@@ -560,14 +564,15 @@ public partial class MapWindow : Window
     /// </summary>
     private PinView CreateDoorPin(MapDeviceRecord d, string name)
     {
+        var icon = MapPinIcons.Brush("door_normal");
         var box = new Rectangle
         {
             Width = PinSize,
             Height = PinSize,
             RadiusX = 3,
             RadiusY = 3,
-            Fill = new SolidColorBrush(ColorDoorIdle),
-            Stroke = Brushes.White,
+            Fill = icon ?? new SolidColorBrush(ColorDoorIdle),
+            Stroke = new SolidColorBrush(ColorDoorIdle),
             StrokeThickness = 2,
         };
 
@@ -588,7 +593,10 @@ public partial class MapWindow : Window
         root.MouseLeftButtonUp += OnDoorPinClick;
         root.MouseRightButtonUp += OnDoorPinRightClick;
         root.Children.Add(box);
-        root.Children.Add(glyph);
+        if (icon is null)
+        {
+            root.Children.Add(glyph);
+        }
 
         return new PinView(root, box, "door", null, d.X, d.Y);
     }
@@ -688,7 +696,11 @@ public partial class MapWindow : Window
             var color = latest is null
                 ? ColorDoorIdle
                 : (latest.Granted ? ColorDoorGranted : ColorDoorDenied);
-            pin.Shape.Fill = new SolidColorBrush(color);
+            var icon = MapPinIcons.Brush(latest is null
+                ? "door_normal"
+                : (latest.Granted ? "door_granted" : "door_denied"));
+            pin.Shape.Fill = icon ?? new SolidColorBrush(color);
+            pin.Shape.Stroke = new SolidColorBrush(color);
             if (latest is not null)
             {
                 _doorLastSeenUtc[doorId] = latest.OccurredAtUtc;

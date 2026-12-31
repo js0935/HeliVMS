@@ -297,8 +297,7 @@ public partial class MapEditorWindow : Window
         var positions = _maps.ListDevices(map.Id).ToDictionary(p => p.Id);
         foreach (var child in MapPinCanvas.Children.OfType<Ellipse>())
         {
-            if (child.Tag is not string tag || !tag.StartsWith("md:", StringComparison.Ordinal)
-                || !int.TryParse(tag.AsSpan("md:".Length), out var id)
+            if (!TryParsePinTag(child.Tag as string, out var id, out _)
                 || !positions.TryGetValue(id, out var device))
             {
                 continue;
@@ -320,20 +319,28 @@ public partial class MapEditorWindow : Window
                 "door" => true,
                 _ => _showIo,
             };
+            var color = dt switch
+            {
+                "camera" => Color.FromRgb(52, 211, 153),
+                "di" => Color.FromRgb(96, 165, 250),
+                "door" => Color.FromRgb(236, 72, 153),
+                _ => Color.FromRgb(245, 158, 11),
+            };
+            var icon = MapPinIcons.Brush(dt switch
+            {
+                "camera" => "camera_normal",
+                "door" => "door_normal",
+                "do" => "do_normal",
+                _ => "di_normal",
+            });
             var dot = new Ellipse
             {
-                Width = 20,
-                Height = 20,
-                Fill = dt switch
-                {
-                    "camera" => new SolidColorBrush(Color.FromRgb(52, 211, 153)),
-                    "di" => new SolidColorBrush(Color.FromRgb(96, 165, 250)),
-                    "door" => new SolidColorBrush(Color.FromRgb(236, 72, 153)),
-                    _ => new SolidColorBrush(Color.FromRgb(245, 158, 11)),
-                },
-                Stroke = Brushes.White,
-                StrokeThickness = 3,
-                Tag = $"md:{p.Id}",
+                Width = 26,
+                Height = 26,
+                Fill = icon ?? new SolidColorBrush(color),
+                Stroke = new SolidColorBrush(color),
+                StrokeThickness = 2,
+                Tag = $"md:{p.Id}:{dt}",
                 ToolTip = $"{p.DeviceType} #{p.ChannelId} ({p.X:0.00}, {p.Y:0.00})",
                 Visibility = visible ? Visibility.Visible : Visibility.Collapsed,
                 IsHitTestVisible = visible,
@@ -360,17 +367,35 @@ public partial class MapEditorWindow : Window
         _showIo = MapLayerIoCheck.IsChecked == true;
         foreach (var child in MapPinCanvas.Children.OfType<Ellipse>())
         {
-            if (child.Tag is not string tag || !tag.StartsWith("md:", StringComparison.Ordinal))
+            if (!TryParsePinTag(child.Tag as string, out _, out var kind))
             {
                 continue;
             }
 
-            var isCamera = (child.Fill is SolidColorBrush sc) && sc.Color == Color.FromRgb(52, 211, 153);
-            var isDoor = (child.Fill is SolidColorBrush sd) && sd.Color == Color.FromRgb(236, 72, 153);
-            var visible = isDoor || (isCamera ? _showCameras : _showIo);
+            var visible = kind == "door" || (kind == "camera" ? _showCameras : _showIo);
             child.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             child.IsHitTestVisible = visible;
         }
+    }
+
+    /// <summary>解析編輯器圖釘 Tag（<c>md:{id}:{kind}</c>）；舊格式 <c>md:{id}</c> 仍視為攝影機。</summary>
+    private static bool TryParsePinTag(string? tag, out int id, out string kind)
+    {
+        id = 0;
+        kind = "camera";
+        if (tag is null || !tag.StartsWith("md:", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var rest = tag.AsSpan("md:".Length);
+        var sep = rest.IndexOf(':');
+        var idSpan = sep >= 0 ? rest[..sep] : rest;
+        if (sep >= 0)
+        {
+            kind = rest[(sep + 1)..].ToString();
+        }
+        return int.TryParse(idSpan, out id);
     }
 
     private string PinKind()
@@ -890,7 +915,11 @@ public partial class MapEditorWindow : Window
             return;
         }
 
-        var id = int.Parse(tag.AsSpan("md:".Length));
+        var id = TryParsePinTag(tag, out var parsedId, out _) ? parsedId : 0;
+        if (id <= 0)
+        {
+            return;
+        }
         var pos = e.GetPosition(MapPinCanvas);
         _maps.SetDevicePosition(id, Math.Clamp(pos.X / MapPinCanvas.Width, 0, 1), Math.Clamp(pos.Y / MapPinCanvas.Height, 0, 1));
         Report(string.Format(Localizer.T("Settings.MapPinMoved"), pos.X / MapPinCanvas.Width, pos.Y / MapPinCanvas.Height));

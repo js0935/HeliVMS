@@ -60,6 +60,38 @@ public sealed class MapDoorPinContractTests
     }
 
     [Fact]
+    public void 地圖圖釘使用EMap圖示且缺檔可退回色塊()
+    {
+        var csproj = SourceContract.Read("src/HeliVMS.App/HeliVMS.App.csproj");
+        Assert.Contains("Assets\\Map\\**\\*", csproj);
+        foreach (var file in new[]
+                 {
+                     "camera_normal.png", "camera_alarm.png", "door_normal.png",
+                     "door_granted.png", "door_denied.png", "di_normal.png", "do_normal.png",
+                 })
+        {
+            var path = Path.Combine(SourceContract.RepoRoot(), "Assets", "Map", file);
+            Assert.True(File.Exists(path), $"缺少圖示 {file}");
+            Assert.True(new FileInfo(path).Length > 0);
+        }
+
+        var icons = SourceContract.Read("src/HeliVMS.App/MapPinIcons.cs");
+        Assert.Contains("Assets", icons);
+        Assert.Contains("ImageBrush", icons);
+        Assert.Contains("return null", icons);
+
+        var map = SourceContract.Read("src/HeliVMS.App/MapWindow.xaml.cs");
+        foreach (var method in new[] { "CreateCameraPin", "CreateIoPin", "CreateDoorPin", "RefreshDoorPins" })
+        {
+            Assert.Contains("MapPinIcons.Brush", SourceContract.BodyOf(map, method));
+        }
+
+        var editor = SourceContract.Read("src/HeliVMS.App/MapEditorWindow.xaml.cs");
+        Assert.Contains("MapPinIcons.Brush", SourceContract.BodyOf(editor, "CreateMapPinDots"));
+        Assert.Contains("TryParsePinTag", SourceContract.BodyOf(editor, "OnLayerFilterChanged"));
+    }
+
+    [Fact]
     public void 卡機相關語系鍵三語齊全()
     {
         var source = SourceContract.Read(I18n);
