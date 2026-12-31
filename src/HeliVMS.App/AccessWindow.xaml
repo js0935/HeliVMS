@@ -5,7 +5,7 @@
         Title=""
         Width="1280" Height="820" MinWidth="1080" MinHeight="640"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource Access.Bg}" Foreground="{StaticResource Access.Text}"
+        Background="{DynamicResource Access.Bg}" Foreground="{DynamicResource Access.Text}"
         PreviewKeyDown="OnWindowKeyDown">
 
     <Window.Resources>

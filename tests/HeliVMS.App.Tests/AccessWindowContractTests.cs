@@ -1510,7 +1510,7 @@ public sealed class AccessWindowContractTests
             Assert.Contains("109 檔 764", doc);
         }
         Assert.Contains("96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）", architecture);
-        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,780 ＋ vitest 764 條**", architecture);
     }
 
     [Fact]
@@ -1532,9 +1532,9 @@ public sealed class AccessWindowContractTests
             Assert.Contains("§401", doc);
         }
         Assert.Contains("## 401. 門禁入口修正", qcv);
-        Assert.Contains("| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,780**（App 1,382）＋ vitest **109 檔 764** | §402 |", redesign);
         Assert.Contains("### 12.4 桌面門禁入口與舊版進階設定（§401）", redesign);
-        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,780 ＋ vitest 764 條**", architecture);
         Assert.Contains("§401 門禁入口修正", architecture);
         Assert.Contains("## 401. 門禁入口修正：設定中心側欄「門禁」改開新版 AccessWindow", qcv);
         Assert.Contains("門禁入口修正（§401）", readme);
@@ -1592,9 +1592,9 @@ public sealed class AccessWindowContractTests
             Assert.Contains("87.9% 分支（20,935/23,823）", doc);
             Assert.Contains("109 檔 764", doc);
         }
-        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401 沿用） | §400、§401 |", redesign);
-        Assert.Contains("| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |", redesign);
-        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
+        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402 沿用） | §400、§401、§402 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,780**（App 1,382）＋ vitest **109 檔 764** | §402 |", redesign);
+        Assert.Contains("**.NET 測試方法 7,780 ＋ vitest 764 條**", architecture);
         Assert.Contains("§400 門禁覆蓋率補強", architecture);
         Assert.Contains("## 400. 門禁覆蓋率補強：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試", qcv);
     }
@@ -1615,14 +1615,54 @@ public sealed class AccessWindowContractTests
             Assert.Contains("7,776", doc);
             Assert.Contains("109 檔 764", doc);
         }
-        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401 沿用） | §400、§401 |", redesign);
-        Assert.Contains("| 測試 | .NET **7,779**（App 1,381）＋ vitest **109 檔 764** | §401 |", redesign);
+        Assert.Contains("| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402 沿用） | §400、§401、§402 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,780**（App 1,382）＋ vitest **109 檔 764** | §402 |", redesign);
         Assert.Contains("§400 門禁覆蓋率補強", architecture);
-        Assert.Contains("**.NET 測試方法 7,779 ＋ vitest 764 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,780 ＋ vitest 764 條**", architecture);
         Assert.Contains("## 400. 門禁覆蓋率補強：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試", qcv);
         Assert.Contains("8,498/8,601（98.8%）／3,480/3,790（91.8%）", qcv);
         Assert.Contains("PongeeIoOutputWriter.cs` 36/46→**46/46**", qcv);
         Assert.Contains("門禁覆蓋率補強（§400）", remaining);
+    }
+
+    [Fact]
+    public void 門禁視窗根元素不會在主題合併前解析靜態資源且文件一致()
+    {
+        var xaml = Read("src", "HeliVMS.App", "AccessWindow.xaml");
+        var rootEnd = xaml.IndexOf('>');
+        Assert.True(rootEnd > 0);
+        var root = xaml[..(rootEnd + 1)];
+
+        // §402：WPF 先解析 <Window> 根屬性，才載入 <Window.Resources> 的 AccessTheme.xaml；
+        // 根元素寫 {StaticResource Access.*} 會讓 new AccessWindow() 在 InitializeComponent
+        // 丟 XamlParseException，被 DispatcherUnhandledException 吞掉，現場就是「點門禁沒反應」。
+        Assert.DoesNotContain("{StaticResource", root);
+        Assert.Contains("Background=\"{DynamicResource Access.Bg}\"", root);
+        Assert.Contains("Foreground=\"{DynamicResource Access.Text}\"", root);
+        var theme = Read("src", "HeliVMS.App", "AccessTheme.xaml");
+        Assert.Contains("x:Key=\"Access.Bg\"", theme);
+        Assert.Contains("x:Key=\"Access.Text\"", theme);
+
+        var redesign = Read("docs", "ACCESS-REDESIGN.md");
+        var architecture = Read("docs", "ARCHITECTURE.md");
+        var readme = Read("README.md");
+        var changelog = Read("CHANGELOG.md");
+        var qcv = Read("docs", "QCV8001-BEHAVIOUR-SPEC.md");
+        var remaining = Read("docs", "REMAINING-WORK.md");
+        foreach (var doc in new[] { redesign, architecture, readme, changelog, qcv, remaining })
+        {
+            Assert.Contains("7,780", doc);
+            Assert.Contains("App 1,382", doc);
+            Assert.Contains("§402", doc);
+        }
+        Assert.Contains("| 測試 | .NET **7,780**（App 1,382）＋ vitest **109 檔 764** | §402 |", redesign);
+        Assert.Contains("### 12.5 新版門禁視窗根元素資源載入修正（§402）", redesign);
+        Assert.Contains("**.NET 測試方法 7,780 ＋ vitest 764 條**", architecture);
+        Assert.Contains("§402 門禁視窗開啟修正", architecture);
+        Assert.Contains("## 402. 門禁視窗根元素靜態資源解析失敗", qcv);
+        Assert.Contains("門禁視窗開啟修正（§402）", readme);
+        Assert.Contains("門禁視窗開啟修正（§402）", changelog);
+        Assert.Contains("門禁視窗根元素資源修正（§402）", remaining);
     }
 
     [Fact]
