@@ -12833,3 +12833,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 399.5 門禁線狀態
 - 門禁（Pongee／門禁重設計）軟體面＋品質面（§388–§398）＋建置輸出（§395）全部完成；只剩 §12.1 的「即時監看是輪詢非 WebSocket」與 G1–G13 實機封包（pending-hardware）。
+## 400. 門禁覆蓋率補強：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試（schema 維持 v92，2026-12-31）
+
+### 400.1 為什麼要做（為什麼挑這件）
+- §399 收尾後門禁軟體面已無可施工條目，但門禁檔仍有測不到的錯誤／邊界分支：`PongeeIoOutputWriter.cs` 78.3%、`PongeeTcpTransport.cs` 89.9%、`AccessDeniedNotifier.cs` 91.9%、`AccessCardCsv.cs` 95.7%、`AccessConfigSnapshots.cs` 90.7% 等。這些都能用純記憶體／loopback 假控制器覆蓋，不需硬體。
+
+### 400.2 變更
+- **程式**：無 src 變更（僅補測試）。
+- **測試**（+19 條）：
+  - `PongeeIoOutputWriterTests` +4：`TryParseDoorId` 前綴大小寫／0／非數字邊界、埠不存在與非 DO 埠、開門動作丟例外記下原因、呼叫端取消傳遞且不記失敗。
+  - `AccessDeniedNotifierTests` +3：通知回呼丟例外寫日誌且節流窗內不重試、無回呼仍寫事件中心、空卡號事件以空字串節流。
+  - `PongeeTcpTransportTests` +2：建構參數（空白 host／埠 0／70000）與逾時非正數、null frame 擋下；取消視為取消且下次可重連。
+  - `AccessCardCsvTests` +2：有效迄日格式錯誤回報該列錯誤不影響其他列；引號內 `""` 還原成一個雙引號。
+  - `AccessCardFloorTests` +2：空白卡號查詢／清空回空、空樓層集合清空；服務層 MinRelayId／MaxRelayId 邊界可寫入。
+  - `AccessCoercionTests` +2：空白卡號查詢／刪除回空、停用碼不判為脅迫碼；空值正規化擋下與空集合丟例外。
+  - `AccessElevatorRelayTests` +2：空白群組查詢／清空回空；延遲列舉樓層清單與空卡號判定。
+  - `AccessConfigSnapshotManageTests` +2：空白目錄被擋下、`Directory` 回傳指定目錄、壞檔列數 0；`CountRows` 略過非陣列表項。
+- **文件**：`ACCESS-REDESIGN.md` 階段成果摘要、`ARCHITECTURE.md` §21.1、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 400.3 測試與覆蓋率（本節實測）
+- 11 專案全量回歸全綠：Alarms 696（+7）、Api 623、App 1,377、Devices 501（+2）、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 794、Storage 2,070（+10）→ .NET **7,775**；加入本節契約測試後 App 1,378、.NET **7,776**（乾淨 clone 7,771）；vitest **109 檔 764**（未變）。
+- 合併覆蓋率（11 份 cobertura 取 union）：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§399 為 96.2%／87.8%，65,256/67,814、20,906/23,823；+32 行、+29 分支）。Storage 34,903/35,744（97.6%）／7,530/8,648（87.1%）、WebApi 8,650/8,944（96.7%）／2,100/2,440（86.1%）、Recording 4,006/4,294（93.3%）／1,777/1,996（89.0%）。
+- 門禁範圍（`Access*`／`Pongee*`／`Door*`／`*Floor*` 檔名，82 檔）：**8,498/8,601（98.8%）／3,480/3,790（91.8%）**（§399 量測點 8,470/8,601、3,450/3,790）。目標檔前後：`PongeeIoOutputWriter.cs` 36/46→**46/46**（100%，分支 19/24→23/24）、`AccessDeniedNotifier.cs` 34/37→**37/37**（分支 13/18→16/18）、`AccessCardCsv.cs` 90/94→**94/94**（分支 84/88→86/88）、`AccessCardFloor.cs` 156/158→**158/158**（分支 47/58→51/58）、`AccessCoercion.cs` 93/95→**95/95**（分支 40/50→47/50）、`AccessElevatorRelay.cs` 138/140→**140/140**（分支 39/50→44/50）、`PongeeTcpTransport.cs` 62/69→**65/69**（分支 28/32→32/32）、`AccessConfigSnapshots.cs` 97/107→**99/107**（分支 70/72→71/72）。
+
+### 400.4 突變驗證（6 處，皆紅→還原→綠）
+1. `AccessCardCsv.cs` 的 `current.Append('"');` 改 `current.Append('\'');` → Storage「引號內的兩個引號會還原成一個雙引號」紅。
+2. `PongeeIoOutputWriter.cs` 的 `Fail($"門 {doorId} 開門例外：{ex.Message}");` 改 `Fail($"門 {doorId} 開門例外：{ex.GetType().Name}");` → Alarms「開門動作丟例外時會記下原因而不是丟出去」紅。
+3. `AccessConfigSnapshots.cs` 的 `if (string.IsNullOrWhiteSpace(directory))` 改 `if (string.IsNullOrEmpty(directory))` → Storage「空白目錄被擋下並回傳指定目錄且壞檔列數為零」紅。
+4. `docs/ACCESS-REDESIGN.md` 摘要的 `96.3% 行（65,288/67,814）` 改 `96.3% 行（0/0）` → App「門禁覆蓋率補強數字一致」紅。
+5. `docs/QCV8001-BEHAVIOUR-SPEC.md` §400.3 門禁範圍百分比 `98.8%` 改 `0.0%` → App「門禁覆蓋率補強數字一致」紅。
+6. `docs/QCV8001-BEHAVIOUR-SPEC.md` 的標題 `## 400. 門禁覆蓋率補強：8 個 Access*` 改 `## 999. 門禁覆蓋率補強：8 個 Access*` → App「門禁覆蓋率補強數字一致」紅。
+
+### 400.5 門禁線狀態
+- 門禁軟體面覆蓋率提升至 96.3% 行／87.9% 分支；剩餘未覆蓋集中在需實機／COM 平台的 `PongeeSerialTransport`（92/97）、`PongeeDoorMonitor`（172/189）與 `AccessConfigBackup`／`AccessPermissionGroup` 等錯誤處理路徑，仍不含硬體項目。
