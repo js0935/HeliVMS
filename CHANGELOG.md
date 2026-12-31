@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 門禁視窗尺寸夾入工作區（§404）：新增 `HeliVMS.Shared.WindowFitPlanner` 與桌面 `WindowFit.ClampToWorkArea(Window)`，在 `AccessWindow` 建構子把視窗寬高與最小尺寸夾進 `SystemParameters.WorkArea`、`WindowStartupLocation=Manual` 置中，修正 1128×704 DIP 工作區下 1280×820 視窗超出畫面、標題列無法操作；`WindowFitPlannerTests` +9、`AccessWindowContractTests` +1（共 39 條），.NET 7,790（App 1,383、Shared 803）／vitest 109 檔 764，覆蓋率沿用 §400。
 - 門禁視窗開啟修正（§402）：`AccessWindow.xaml` 根元素改用 `{DynamicResource Access.Bg}`／`{DynamicResource Access.Text}`（原本 `{StaticResource}` 在 `<Window.Resources>` 合併 `AccessTheme.xaml` 前就解析，`new AccessWindow()` 丟 `XamlParseException` 被全域例外處理吞掉，現場症狀是設定中心點「門禁」沒反應）；`AccessWindowContractTests` +1（共 38 條），.NET 7,780（App 1,382）／vitest 109 檔 764，覆蓋率沿用 §400。
 - 門禁入口修正（§401）：設定中心側欄「門禁」直接開啟新版 `AccessWindow`（26 頁／3 分組），舊 `PageAccess` 降為「進階設定」入口並保留心跳／解析器／攝影機綁定等設定；`AccessWindowContractTests` +3（共 37 條），.NET 7,779（App 1,381）／vitest 109 檔 764，覆蓋率沿用 §400。
 - 門禁覆蓋率補強（§400）：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試，.NET 7,776／vitest 109 檔 764，合併覆蓋率 96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823），門禁範圍 98.8%／91.8%。

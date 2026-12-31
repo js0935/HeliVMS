@@ -12918,3 +12918,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 402.5 門禁線狀態
 - 設定中心側欄「門禁」與工具卡「門禁」現在能真正載入新版 `AccessWindow`（26 頁／3 分組）；舊版進階設定入口不變。G1–G13 仍 `pending-hardware`。
+
+## 404. 門禁視窗尺寸夾入工作區（schema 維持 v92，2027-01-01）
+
+### 404.1 為什麼要做（為什麼挑這件）
+- 使用者回報新版門禁視窗開啟後超出畫面、標題列在畫面外且無法移回。量測環境螢幕 2256×1504 px、DPI 200%，`SystemParameters.WorkArea` 為 `Left=0 Top=0 Width=1128 Height=704` DIP，而 `AccessWindow.xaml` 固定 `Width=1280 Height=820 MinWidth=1080 MinHeight=640`＋`WindowStartupLocation=CenterOwner`，兩軸都超出工作區；`CenterOwner` 置中後標題列被推到畫面外，操作員無法關閉或拖回。
+- 換成更小工作區時只夾 Width／Height 仍會被 `MinWidth=1080`／`MinHeight=640` 撐開，所以最小尺寸必須一起夾，且 WPF 要**先寫 Min 再寫 Width／Height**，否則 Width 會被 Min 撐回去。
+
+### 404.2 變更
+- **程式**：新增 `src/HeliVMS.Shared/WindowFitPlanner.cs`（純函式 `Fit`：有效工作區才處理，寬高夾進工作區、MinWidth／MinHeight 夾到不大於工作區、尺寸小於最小尺寸時抬回、Center 或 Left／Top 不是有限值時置中、否則把 Left／Top 夾進工作區、無效工作區或無效尺寸原值退回）；新增 `src/HeliVMS.App/WindowFit.cs`（`ClampToWorkArea(Window)` 讀 `SystemParameters.WorkArea`、呼叫 planner、依序寫 `MinWidth`／`MinHeight` → `Width`／`Height` → `WindowStartupLocation=Manual` → `Left`／`Top`；`WindowState != Normal`、`SizeToContent != Manual` 或寬高非有限值時略過）；`AccessWindow.xaml.cs` 建構子在 `InitializeComponent()` 後呼叫 `WindowFit.ClampToWorkArea(this);`。
+- **測試**：`WindowFitPlannerTests` +9 條行為測試；`AccessWindowContractTests` +1（`門禁視窗會夾進工作區且小螢幕最小尺寸同步縮小`），檢查呼叫點與順序、`WindowFit.cs` 的 WorkArea／planner／Manual／先 Min 後尺寸順序，以及 6 份文件 §404 與新基線；共 39 條。
+- **文件**：`ACCESS-REDESIGN.md`（摘要表、狀態行、§12.6）、`ARCHITECTURE.md` §21.1、`QCV8001-BEHAVIOUR-SPEC.md` §404、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 404.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 成功；`HeliVMS.Shared.Tests` 全量 803 全綠（+9）；`HeliVMS.App.Tests` 全量 1,383 全綠（+1）；其餘專案本節未改動不重跑。
+- STA harness 實建 `AccessWindow` 量測：`width=1128 height=704 minWidth=1080 minHeight=640 left=0 top=0 startup=Manual`（修正前 `width=1280 height=820` 超出工作區）。
+- 合計 .NET **7,790**（App 1,383、Shared 803；乾淨 clone 7,785）；vitest **109 檔 764** 不變。
+- 合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（本節只加視窗夾限與契約／行為測試，未重測）。
+
+### 404.4 突變驗證（4 處，皆紅→還原→綠）
+1. `AccessWindow.xaml.cs` 建構子移除 `WindowFit.ClampToWorkArea(this);` → App「門禁視窗會夾進工作區且小螢幕最小尺寸同步縮小」紅。
+2. `WindowFit.cs` 移除 `window.WindowStartupLocation = WindowStartupLocation.Manual;` → 同一 App 測試紅。
+3. `WindowFitPlanner.cs` 拿掉寬度夾限（改為不夾工作區寬度）→ Shared「視窗比工作區大時會被夾進工作區並置中」紅。
+4. `docs/QCV8001-BEHAVIOUR-SPEC.md` 的 `## 404. 門禁視窗尺寸夾入工作區` 改 `## 999. 門禁視窗尺寸夾入工作區` → App「門禁視窗會夾進工作區且小螢幕最小尺寸同步縮小」紅。
+
+### 404.5 門禁線狀態
+- 新版 `AccessWindow` 開窗時會夾進目前工作區（1128×704 DIP 時為 1128×704、標題列與右上關閉鈕完整可見），更小工作區的 MinWidth／MinHeight 同步縮小；大螢幕維持 1280×820 置中。G1–G13 仍 `pending-hardware`。

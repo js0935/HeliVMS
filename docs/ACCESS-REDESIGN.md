@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,780**（App 1,382）＋ vitest **109 檔 764** | §402 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402 沿用） | §400、§401、§402 |
+| 測試 | .NET **7,790**（App 1,383）＋ vitest **109 檔 764** | §404 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§404 沿用） | §400、§401、§402、§404 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -285,3 +285,11 @@
 - **修正**：根屬性改 `{DynamicResource Access.Bg}`／`{DynamicResource Access.Text}`（延後到資源存在時解析），其餘內文的 `StaticResource` 不動。
 - **守門**：`AccessWindowContractTests` 新增 1 條（共 38 條）檢查根元素不得含 `{StaticResource`、必須帶這兩個 `{DynamicResource Access.*}` 且 `AccessTheme.xaml` 有對應鍵、6 份文件含 §402 與新基線；另以不預先合併 `AccessTheme.xaml` 的 STA harness 實建 `AccessWindow` 成功（`window=AccessWindow navButtons=26 groupTitles=3 bg=#FF0B1622 fg=#FFE8F0FA appMerged=0`）。
 - **基線**：§401 收尾時 .NET 7,779（App 1,381）；本節 +1 條後 .NET 7,780（App 1,382），vitest 109 檔 764 不變；覆蓋率沿用 §400（96.3% 行／87.9% 分支）。
+
+### 12.6 新版門禁視窗尺寸夾入工作區（§404）
+
+- **症狀**：使用者回報新版門禁視窗開啟後超出畫面，標題列落在畫面外且無法移回。量測環境螢幕 2256×1504 px、DPI 200%，`SystemParameters.WorkArea` 為 `Left=0 Top=0 Width=1128 Height=704` DIP；`AccessWindow.xaml` 固定 `Width="1280" Height="820" MinWidth="1080" MinHeight="640"`＋`WindowStartupLocation="CenterOwner"`，寬（1280→1128）與高（820→704）都超出工作區。
+- **修正**：新增純計算 `HeliVMS.Shared.WindowFitPlanner`（`Fit` 把寬／高／MinWidth／MinHeight／Left／Top 夾進工作區；工作區小於最小尺寸時同步縮小 Min；置中；位置非有限值時置中；無效工作區或無效尺寸 fail-open 原值退回）與桌面 `HeliVMS.App.WindowFit.ClampToWorkArea(Window)`（讀 `SystemParameters.WorkArea`、呼叫 planner、先寫 `MinWidth`／`MinHeight` 再寫 `Width`／`Height`、設 `WindowStartupLocation=Manual` 後寫 `Left`／`Top`；非 Normal、非固定尺寸或寬高非有限值視窗略過）；`AccessWindow` 建構子在 `InitializeComponent()` 後呼叫。XAML 原始尺寸、左欄 250 與 `AccessTheme.xaml` 抽屜 400 均保留，大螢幕維持原尺寸置中，1128×704 時填滿工作區且標題列與關閉鈕完整可見。
+- **守門**：`WindowFitPlannerTests` +9 條行為測試（超出工作區夾限並置中、原尺寸置中、小工作區同步縮小最小尺寸、尺寸抬回最小尺寸、右下越界移回、左上越界夾回、非零原點工作區置中、NaN／Infinity 位置置中、無效工作區原值退回）；`AccessWindowContractTests` +1（共 39 條：`AccessWindow` 建構子在 `InitializeComponent()` 後呼叫 `WindowFit.ClampToWorkArea(this)`、`WindowFit.cs` 使用 `SystemParameters.WorkArea`／`WindowFitPlanner.Fit`／`Manual` 且先寫 Min 再寫尺寸、6 份文件含 §404 與新基線）；另以 STA harness 實建 `AccessWindow` 驗證 `width=1128 height=704 minWidth=1080 minHeight=640 left=0 top=0 startup=Manual`。
+- **基線**：§402 收尾時 .NET 7,780（App 1,382、Shared 794）；本節 +10 條（Shared +9、App +1）後 .NET **7,790**（App **1,383**、Shared **803**；乾淨 clone 7,785），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
+- **突變驗證**（4 處，皆紅→還原→綠）：`AccessWindow` 建構子移除 `WindowFit.ClampToWorkArea(this);` → App 契約紅；`WindowFit.ClampToWorkArea` 移除 `WindowStartupLocation = WindowStartupLocation.Manual;` → App 契約紅；`WindowFitPlanner.Fit` 拿掉寬度夾限 → Shared 行為測試紅；QCV `## 404.` 標題改號 → App 契約紅。
