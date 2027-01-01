@@ -298,7 +298,7 @@
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="SwitchTimeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <ComboBox x:Name="SwitchTimeBox" AutomationProperties.AutomationId="SwitchTimeBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110"/>
+                            <ComboBox x:Name="SwitchTimeBox" AutomationProperties.AutomationId="SwitchTimeBox" Style="{StaticResource Access.TimeCombo}" IsEditable="True"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="SwitchModeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -379,11 +379,11 @@
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="CalStartLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <ComboBox x:Name="CalStartBox" AutomationProperties.AutomationId="CalStartBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110"/>
+                            <ComboBox x:Name="CalStartBox" AutomationProperties.AutomationId="CalStartBox" Style="{StaticResource Access.TimeCombo}" IsEditable="True"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="CalEndLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <ComboBox x:Name="CalEndBox" AutomationProperties.AutomationId="CalEndBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110"/>
+                            <ComboBox x:Name="CalEndBox" AutomationProperties.AutomationId="CalEndBox" Style="{StaticResource Access.TimeCombo}" IsEditable="True"/>
                         </StackPanel>
                         <Button x:Name="CalSegSaveButton" AutomationProperties.AutomationId="CalSegSaveButton" Click="OnCalSegSaveClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <StackPanel Style="{StaticResource Access.Field}">
@@ -536,11 +536,11 @@
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="AutoStartLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <ComboBox x:Name="AutoStartBox" AutomationProperties.AutomationId="AutoStartBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110"/>
+                            <ComboBox x:Name="AutoStartBox" AutomationProperties.AutomationId="AutoStartBox" Style="{StaticResource Access.TimeCombo}" IsEditable="True"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="AutoEndLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <ComboBox x:Name="AutoEndBox" AutomationProperties.AutomationId="AutoEndBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110"/>
+                            <ComboBox x:Name="AutoEndBox" AutomationProperties.AutomationId="AutoEndBox" Style="{StaticResource Access.TimeCombo}" IsEditable="True"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="AutoWeekdayLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -585,11 +585,11 @@
                         <Button x:Name="DuressDeleteButton" AutomationProperties.AutomationId="DuressDeleteButton" Click="OnDuressDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="BlockStartLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <TextBox x:Name="BlockStartBox" AutomationProperties.AutomationId="BlockStartBox" Style="{StaticResource Access.Input}" Width="100"/>
+                            <TextBox x:Name="BlockStartBox" AutomationProperties.AutomationId="BlockStartBox" Style="{StaticResource Access.Input}" Width="120"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="BlockEndLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <TextBox x:Name="BlockEndBox" AutomationProperties.AutomationId="BlockEndBox" Style="{StaticResource Access.Input}" Width="100"/>
+                            <TextBox x:Name="BlockEndBox" AutomationProperties.AutomationId="BlockEndBox" Style="{StaticResource Access.Input}" Width="120"/>
                         </StackPanel>
                         <CheckBox x:Name="BlockEnabledBox" AutomationProperties.AutomationId="BlockEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
                         <Button x:Name="BlockAddButton" AutomationProperties.AutomationId="BlockAddButton" Click="OnBlockAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
@@ -677,14 +677,14 @@
                             <TextBlock x:Name="ResFromLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
                             <StackPanel Orientation="Horizontal">
                                 <DatePicker x:Name="ResFromBox" AutomationProperties.AutomationId="ResFromBox" Style="{StaticResource Access.DatePicker}" Width="120"/>
-                                <ComboBox x:Name="ResFromTimeBox" AutomationProperties.AutomationId="ResFromTimeBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110" Margin="6,0,0,0"/>
+                                <ComboBox x:Name="ResFromTimeBox" AutomationProperties.AutomationId="ResFromTimeBox" Style="{StaticResource Access.TimeCombo}" IsEditable="True" Margin="6,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="ResToLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
                             <StackPanel Orientation="Horizontal">
                                 <DatePicker x:Name="ResToBox" AutomationProperties.AutomationId="ResToBox" Style="{StaticResource Access.DatePicker}" Width="120"/>
-                                <ComboBox x:Name="ResToTimeBox" AutomationProperties.AutomationId="ResToTimeBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110" Margin="6,0,0,0"/>
+                                <ComboBox x:Name="ResToTimeBox" AutomationProperties.AutomationId="ResToTimeBox" Style="{StaticResource Access.TimeCombo}" IsEditable="True" Margin="6,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
@@ -1150,7 +1150,7 @@
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpTimeGroupLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <TextBox x:Name="EmpTimeGroupBox" AutomationProperties.AutomationId="EmpTimeGroupBox" Style="{StaticResource Access.Input}" Width="70"/>
+                            <TextBox x:Name="EmpTimeGroupBox" AutomationProperties.AutomationId="EmpTimeGroupBox" Style="{StaticResource Access.Input}" Width="90"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpIssueDateLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
