@@ -13372,3 +13372,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 420.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,401,280 bytes／2027/1/1 20:43:24）。
 - App 重啟後 PID 25448、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
+
+## 421. 移除舊版門禁頁與進階設定入口（schema 維持 v92，2027-01-01）
+
+### 421.1 為什麼要做（為什麼挑這件）
+- （§421）§419／§420 已把 `SettingsWindow` 舊版 `PageAccess` 的 34 個區塊全部涵蓋進新版 `AccessWindow` 26 頁；本節移除舊 `PageAccess` 與「進階設定」入口，避免同一功能兩套 UI 並存。
+
+### 421.2 變更
+- `src/HeliVMS.App/SettingsWindow.xaml`：移除整個 `PageAccess`（`SettingsPageAccess`、11 個子面板與全部 `Access*` 控制項，約 1,433 行）。
+- `src/HeliVMS.App/SettingsWindow.xaml.cs`：移除 `ShowLegacyAccessPage`、PageAccess 專用處理常式／倉儲欄位、`_accessLiveTimer`、`PopulateAccessSelectorChoices`／`ApplyAccessComboI18n` 等；`OpenAccessWindow()` 改 `new AccessWindow(_store)`。
+- `src/HeliVMS.App/AccessWindow.xaml`／`AccessWindow.xaml.cs`：移除 `AdvancedSettingsButton`（`AccessAdvancedSettingsButton`）、`OpenAdvancedSettings`、`OnAdvancedSettingsClicked` 與 `ApplyI18n` 對應指派。
+- `src/HeliVMS.Storage/I18n.cs`：移除 `Access.AdvancedSettings`／`Access.AdvancedSettingsTip` 三語 6 行。
+- **測試**：新增 `AccessLegacyRemoval` 共用斷言；受影響的舊版契約測試改為斷言舊入口已不存在；`AccessLegacyIntegrationContractTests` +1（`舊版門禁頁與進階設定入口已完全移除且二十六頁清單齊全`）。
+
+### 421.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,403 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,812**（App 1,403、Shared 803、Storage 2,072；乾淨 clone 7,807）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 421.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `SettingsWindow.xaml` 加回 `x:Name="PageAccess"` → App「舊版門禁頁與進階設定入口已完全移除且二十六頁清單齊全」紅。
+2. `AccessWindow.xaml` 加回 `AdvancedSettingsButton` → 同一測試紅。
+3. `AccessWindow.xaml.cs` 加回 `OpenAdvancedSettings` → 同一測試紅。
+還原後全綠。
+
+### 421.5 門禁線狀態
+- 舊版 `PageAccess` 與「進階設定」入口已完全移除；門禁只留新版 `AccessWindow` 26 頁（§12.20 對照表全部已涵蓋）；G1–G13 仍 `pending-hardware`。
+
+### 421.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,140,160 bytes／2027/1/1 21:30:27）。
+- `HeliVMS.App.Tests` 全量 1,403 全綠；`HeliVMS.Storage.Tests` 2,072 全綠（一次既有偶發 `MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages`，單獨重跑 1/1 綠）。
+- App 重啟後 PID 9408、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
