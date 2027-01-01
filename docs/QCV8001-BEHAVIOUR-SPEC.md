@@ -13889,3 +13889,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 438.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 02:44:35）。
 - `HeliVMS.App.Tests` 全量 1,415 全綠；App 重啟後 PID 25288、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 82.1 GB。
+
+## 439. 門禁×IO×地圖整合資料層（schema v94，2027-01-02）
+
+### 439.1 為什麼要做（為什麼挑這件）
+- （§439）依 `docs/ACCESS-IO-MAP.md` §8 施工表，先把四張整合表（門↔接點角色、地圖關聯線、地圖分區、刷卡觸發器）與 Repository 做進 Storage，後續 §440–§452 才有資料層可用。
+
+### 439.2 變更
+- `src/HeliVMS.Storage/SqliteStore.cs`：`CurrentSchemaVersion` 92→94；新增 `EnsureAccessIoMapTables()`（四表＋索引＋CHECK／UNIQUE／FK `ON DELETE CASCADE`），`Initialize` 無條件呼叫。
+- `src/HeliVMS.Storage/AccessIoMapRepository.cs`（新增）：`AccessDoorIoLink`／`AccessDoorIoRepository`、`MapLink`／`MapLinkRepository`、`MapZone`／`MapZoneRepository`、`AccessIoTrigger`／`AccessIoTriggerRepository`（CRUD、查詢、驗證、upsert、防自我觸發）。
+- **測試**：新增 `AccessIoMapRepositoryTests` 12 條；既有 schema 版號測試（`SqliteSchemaMigrationTests`、`RuleRepositoryTests`、`AuditLogRepositoryTests`、`AlarmEventChannelNullableTests`、`SmartwallLayoutTests`）92→94。
+
+### 439.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Storage.Tests` 全量 **2,084 全綠**（+12）；`HeliVMS.App.Tests` 1,415、`HeliVMS.Shared.Tests` 803 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,836**（App 1,415、Shared 803、Storage 2,084；乾淨 clone 7,831）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 439.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 拿掉 `EnsureAccessIoMapTables()` 呼叫 → `AccessIoMapRepositoryTests` 12 條全紅。
+2. `AccessIoTriggerRepository.RejectSelfReference` 條件加 `&& port < 0`（等於停用）→ 自我參照測試紅。
+3. `access_door_io_links.door_id` 外鍵改 `ON DELETE NO ACTION` → cascade 測試紅。
+還原後全綠。
+
+### 439.5 門禁線狀態
+- 門禁×IO×地圖整合資料層完成（schema v94、四個 Repository、12 條 Storage 測試）；下一輪 §440（`access_io_triggers` 表已完成，接續為 §440 施工表項目）。
+
+### 439.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:07:23）。
+- `HeliVMS.Storage.Tests` 2,084 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 24272、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.9 GB。

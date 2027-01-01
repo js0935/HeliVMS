@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**，本輪只寫文件、不改程式。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）已完成，§440 起續做。
 > 系列節次：§438–§452（見 §8 分輪施工表）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -362,3 +362,11 @@ door_events.InsertDedupe(...) 成功（added=true）
 
 - 本文件建立：盤點 §2（地圖／IO／門禁現況與缺口）、資料模型 §3（4 張新表＋設定鍵）、連動規則 §4（門禁→IO、IO→門禁、攝影機↔門↔IO、防迴圈、區域全開含 DO）、地圖 UI §5、API §6、測試策略 §7、分輪施工表 §8（§438–§452）、風險 §9。
 - 本輪不改程式；`docs/ACCESS-REDESIGN.md` §12.39 摘要指向本文件；新增文件契約測試 1 條。
+
+## 11. 進度
+
+| 節次 | 狀態 | 摘要 |
+| --- | --- | --- |
+| §438 | 完成 | 設計定稿（本文件）＋`ACCESS-REDESIGN.md` §12.39＋文件契約測試 |
+| §439 | 完成 | schema **v94**：`SqliteStore.EnsureAccessIoMapTables()` 建 `access_door_io_links`／`map_links`／`map_zones`／`access_io_triggers`（CHECK／UNIQUE／FK `ON DELETE CASCADE`／索引）；新增 `AccessIoMapRepository.cs`（`AccessDoorIoRepository`／`MapLinkRepository`／`MapZoneRepository`／`AccessIoTriggerRepository`）；`AccessIoMapRepositoryTests` +12（CRUD、UNIQUE 衝突、FK cascade、自我參照拒絕、重開保留既有門與地圖圖釘）；Storage 2,084 全綠；.NET 7,836（App 1,415、Shared 803、Storage 2,084；乾淨 clone 7,831） |
+| §440–§452 | 待做 | 見 §8 施工表 |

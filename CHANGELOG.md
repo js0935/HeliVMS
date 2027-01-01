@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 門禁×IO×地圖整合資料層（§439）：schema v94 新增 `access_door_io_links`／`map_links`／`map_zones`／`access_io_triggers` 四表與對應 Repository（upsert、驗證、`ListMatching`、防自我觸發），FK 皆 `ON DELETE CASCADE`；`AccessIoMapRepositoryTests` +12 → Storage 2,084、.NET 7,836（App 1,415；乾淨 clone 7,831）。
 - 門禁×IO×地圖整合設計定稿（§438）：新增 `docs/ACCESS-IO-MAP.md`（四張新表 `access_door_io_links`／`map_links`／`map_zones`／`access_io_triggers`、門禁→IO／IO→門禁連動、防迴圈、區域全開含 DO、地圖 UI 與 API、§438–§452 施工表、`FakeIoMonitorHost` 模擬驗證）；`docs/ACCESS-REDESIGN.md` §12.39 摘要；`AccessIoMapDesignContractTests` +1 → App 1,415、.NET 7,824（乾淨 clone 7,819）。
 - Web 門禁文字輸入最小寬度（§437）：Web 門禁表單的無 type 文字輸入（卡號、姓名、代號等）與 text／password／search／email／tel／url 輸入加上 `min-width: 8ch` 與 `flex: 0 0 auto`，不再被 flex 壓成 0（checkbox／radio 不受影響）；`app.accessinputwidth.test.js` +3 → vitest 114 檔 779。
 - Web 門禁下拉選單最小寬度（§436）：Web 門禁表單的 `select` 加上 `min-width: 8ch` 與 `flex: 0 0 auto`，不再被 `.row-form` 壓到選項文字只看得到幾個字；`app.accessselectwidth.test.js` +3 → vitest 113 檔 776。
