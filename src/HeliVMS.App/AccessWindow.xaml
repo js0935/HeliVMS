@@ -1054,7 +1054,22 @@
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="RpReaderTypeLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <ComboBox x:Name="RpReaderTypeBox" AutomationProperties.AutomationId="RpReaderTypeBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110"/>
+                            <ComboBox x:Name="RpReaderTypeBox" AutomationProperties.AutomationId="RpReaderTypeBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="110">
+                                <ComboBoxItem Content="3750" Tag="3750"/>
+                                <ComboBoxItem Content="3760" Tag="3760"/>
+                                <ComboBoxItem Content="6730" Tag="6730"/>
+                                <ComboBoxItem Content="6750" Tag="6750"/>
+                                <ComboBoxItem Content="2750" Tag="2750"/>
+                                <ComboBoxItem Content="PG2750" Tag="PG2750"/>
+                                <ComboBoxItem Content="PR3762" Tag="PR3762"/>
+                                <ComboBoxItem Content="6750V" Tag="6750V"/>
+                                <ComboBoxItem Content="1074" Tag="1074"/>
+                                <ComboBoxItem Content="370/377" Tag="370/377"/>
+                                <ComboBoxItem Content="3790" Tag="3790"/>
+                                <ComboBoxItem Content="PP6750VX" Tag="PP6750VX"/>
+                                <ComboBoxItem Content="PP56" Tag="PP56"/>
+                                <ComboBoxItem Content="3760v" Tag="3760v"/>
+                            </ComboBox>
                         </StackPanel>
                         <CheckBox x:Name="RpWatchCheck" AutomationProperties.AutomationId="RpWatchCheck" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
                         <CheckBox x:Name="RpSafetyCheck" AutomationProperties.AutomationId="RpSafetyCheck" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>

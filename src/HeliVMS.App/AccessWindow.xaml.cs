@@ -783,6 +783,21 @@ public partial class AccessWindow : Window
         {
             ReloadDeviceExtras();
         }
+        if (id == "devices")
+        {
+            if (DeviceTransportBox.SelectedIndex < 0)
+            {
+                SelectComboTag(DeviceTransportBox, AccessDeviceRepository.TransportTcp);
+            }
+            if (DeviceBaudBox.SelectedIndex < 0)
+            {
+                SelectComboTag(DeviceBaudBox, AccessDeviceRepository.DefaultBaudRate.ToString(CultureInfo.InvariantCulture));
+            }
+            if (DeviceInterfaceBox.SelectedIndex < 0)
+            {
+                SelectComboTag(DeviceInterfaceBox, AccessDeviceRepository.InterfaceRs232);
+            }
+        }
         DoorEditor.Visibility = id == "doors" ? Visibility.Visible : Visibility.Collapsed;
         TimeEditor.Visibility = id == "time" ? Visibility.Visible : Visibility.Collapsed;
         PermissionGroupEditor.Visibility = id == "permission-groups" ? Visibility.Visible : Visibility.Collapsed;
@@ -812,6 +827,7 @@ public partial class AccessWindow : Window
             DoorElevatorDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
             DoorElevatorDoorBox.DisplayMemberPath = "Name";
             DoorElevatorDoorBox.SelectedValuePath = "Id";
+            EnsureComboSelection(DoorElevatorDoorBox);
         }
         if (id == "rules" && _store is not null)
         {
@@ -819,15 +835,18 @@ public partial class AccessWindow : Window
             LinkSourceBox.ItemsSource = doors;
             LinkSourceBox.DisplayMemberPath = "Name";
             LinkSourceBox.SelectedValuePath = "Id";
+            EnsureComboSelection(LinkSourceBox);
             LinkTargetBox.ItemsSource = doors;
             LinkTargetBox.DisplayMemberPath = "Name";
             LinkTargetBox.SelectedValuePath = "Id";
+            EnsureComboSelection(LinkTargetBox);
         }
         if (id == "doors" && _store is not null)
         {
             DoorDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
             DoorDeviceBox.DisplayMemberPath = "Name";
             DoorDeviceBox.SelectedValuePath = "Id";
+            EnsureComboSelection(DoorDeviceBox);
 
             var cameraChoices = new List<AccessDoorChoice>
             {
@@ -896,15 +915,12 @@ public partial class AccessWindow : Window
             EmployeeDeptBox.ItemsSource = new AccessEmployeeRepository(_store).ListDepartments();
             EmployeeDeptBox.DisplayMemberPath = "Name";
             EmployeeDeptBox.SelectedValuePath = "Id";
+            EnsureComboSelection(EmployeeDeptBox);
         }
 
         // §378 補齊的 5 頁表單
         ReaderEditor.Visibility = id == "reader" ? Visibility.Visible : Visibility.Collapsed;
         ReaderExtraEditor.Visibility = id == "reader" ? Visibility.Visible : Visibility.Collapsed;
-        if (id == "reader" && _store is not null)
-        {
-            ReloadReaderExtras();
-        }
         SwitchCardEditor.Visibility = id == "switchcard" ? Visibility.Visible : Visibility.Collapsed;
         ModesEditor.Visibility = id == "access-modes" ? Visibility.Visible : Visibility.Collapsed;
         TimeCalendarEditor.Visibility = id == "time-calendar" ? Visibility.Visible : Visibility.Collapsed;
@@ -919,12 +935,15 @@ public partial class AccessWindow : Window
             ReaderDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
             ReaderDoorBox.DisplayMemberPath = "Name";
             ReaderDoorBox.SelectedValuePath = "Id";
+            EnsureComboSelection(ReaderDoorBox);
+            ReloadReaderExtras();
         }
         if (id == "access-modes" && _store is not null)
         {
             ModesDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
             ModesDeviceBox.DisplayMemberPath = "Name";
             ModesDeviceBox.SelectedValuePath = "Id";
+            EnsureComboSelection(ModesDeviceBox);
         }
         if (id == "access-modes")
         {
@@ -940,6 +959,7 @@ public partial class AccessWindow : Window
             CalZoneBox.ItemsSource = new AccessTimeRepository(_store).ListTimezones();
             CalZoneBox.DisplayMemberPath = "Name";
             CalZoneBox.SelectedValuePath = "Id";
+            EnsureComboSelection(CalZoneBox);
         }
         if (id == "time-calendar")
         {
@@ -955,9 +975,11 @@ public partial class AccessWindow : Window
             PermCardBox.ItemsSource = new AccessCardRepository(_store).List();
             PermCardBox.DisplayMemberPath = "CardNo";
             PermCardBox.SelectedValuePath = "Id";
+            EnsureComboSelection(PermCardBox);
             PermDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
             PermDoorBox.DisplayMemberPath = "Name";
             PermDoorBox.SelectedValuePath = "Id";
+            EnsureComboSelection(PermDoorBox);
         }
 
         // §379 記錄查詢／異常偵測／備份表單
@@ -981,6 +1003,7 @@ public partial class AccessWindow : Window
             RecCardBox.Text = AccessPageCatalog.ReadRecordsCard(_store);
             RecGrantedBox.ItemsSource = new[] { "all", "true", "false" };
             RecGrantedBox.SelectedItem = AccessPageCatalog.ReadRecordsGranted(_store);
+            EnsureComboSelection(RecGrantedBox);
         }
         if (id == "anomaly" && _store is not null)
         {
@@ -999,16 +1022,20 @@ public partial class AccessWindow : Window
             FormatPickBox.ItemsSource = formats;
             FormatPickBox.DisplayMemberPath = "Name";
             FormatPickBox.SelectedValuePath = "Id";
+            EnsureComboSelection(FormatPickBox);
             SchedFormatBox.ItemsSource = formats;
             SchedFormatBox.DisplayMemberPath = "Name";
             SchedFormatBox.SelectedValuePath = "Id";
+            EnsureComboSelection(SchedFormatBox);
             SchedDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
             SchedDeviceBox.DisplayMemberPath = "Name";
             SchedDeviceBox.SelectedValuePath = "Id";
+            EnsureComboSelection(SchedDeviceBox);
             var schedules = new AccessRecordSchedulesRepository(_store).List();
             SchedPickBox.ItemsSource = schedules;
             SchedPickBox.DisplayMemberPath = "Id";
             SchedPickBox.SelectedValuePath = "Id";
+            EnsureComboSelection(SchedPickBox);
         }
 
         // §381 報表每日日期檔表單
@@ -1038,6 +1065,7 @@ public partial class AccessWindow : Window
             ToolDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
             ToolDoorBox.DisplayMemberPath = "Name";
             ToolDoorBox.SelectedValuePath = "Id";
+            EnsureComboSelection(ToolDoorBox);
         }
 
         // §379 右側抽屜：有任何可見表單才打開，標題帶目前頁名。
@@ -3030,6 +3058,15 @@ public partial class AccessWindow : Window
         }
     }
 
+    /// <summary>§422 下拉預設：沒有選取時自動選第一項，避免新增表單留空。</summary>
+    private static void EnsureComboSelection(ComboBox box)
+    {
+        if (box.SelectedIndex < 0 && box.Items.Count > 0)
+        {
+            box.SelectedIndex = 0;
+        }
+    }
+
     /// <summary>控制器頁補充（§419）：parser、心跳失聯門檻、命令下發開關與命令面板。</summary>
     private void ReloadDeviceExtras()
     {
@@ -3381,6 +3418,13 @@ public partial class AccessWindow : Window
         var p = new AccessReaderParamsRepository(_store).Get(doorId);
         if (p is null)
         {
+            SelectComboTag(RpOpCardBox, "card_only");
+            SelectComboTag(RpPollingBox, "0");
+            SelectComboTag(RpConnectModeBox, "online");
+            if (string.IsNullOrWhiteSpace(RpReaderTypeBox.Text))
+            {
+                EnsureComboSelection(RpReaderTypeBox);
+            }
             RpStatus.Text = Localizer.T("Settings.ReaderParamsNeedDoor");
         }
         else
@@ -3402,7 +3446,18 @@ public partial class AccessWindow : Window
             SelectComboTag(RpOpCardBox, p.OpCard);
             SelectComboTag(RpPollingBox, p.Polling.ToString(CultureInfo.InvariantCulture));
             SelectComboTag(RpConnectModeBox, p.ConnectMode);
-            RpReaderTypeBox.Text = p.ReaderType ?? string.Empty;
+            EnsureComboSelection(RpOpCardBox);
+            EnsureComboSelection(RpPollingBox);
+            EnsureComboSelection(RpConnectModeBox);
+            if (string.IsNullOrWhiteSpace(p.ReaderType))
+            {
+                EnsureComboSelection(RpReaderTypeBox);
+            }
+            else
+            {
+                SelectComboTag(RpReaderTypeBox, p.ReaderType);
+                EnsureComboSelection(RpReaderTypeBox);
+            }
             RpWatchCheck.IsChecked = p.Watch != 0;
             RpSafetyCheck.IsChecked = p.Safety != 0;
             RpSupport24GCheck.IsChecked = p.Support24G != 0;
