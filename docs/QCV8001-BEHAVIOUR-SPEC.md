@@ -13268,3 +13268,37 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - Release 建置 0 警告／0 錯誤（`HeliVMS.App.dll` 2,344,448 bytes／2027/1/1 18:45:57）。
 - UIAutomation 對執行中的 App：開設定中心連點「門禁」3 次，`AccessWindow` 數量維持 1；視窗矩形 `0,0,2256x1504` 與螢幕相同（滿版含工作列）；按全螢幕鈕切回視窗模式為 `0,0,2256x1408`（工作區）、再按回 `0,0,2256x1504`；按「進階設定」後 `AccessWindow` 數量 0，舊版 `AccessDoorCameraCombo`／`AccessDoorList` 存在且 `IsOffscreen=False`。
 - `%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增；App 重啟後 PID 8448、Responding=True。
+
+## 418. 地圖編輯器旋轉圖示按鈕（schema 維持 v92，2027-01-01）
+
+### 418.1 為什麼要做（為什麼挑這件）
+- （§418）地圖編輯器需要一個旋轉圖示按鈕：選取圖釘後每按一次順時針旋轉 45 度，讓攝影機方位角可以直覺調整，不必手動輸入角度。
+
+### 418.2 變更
+- `src/HeliVMS.App/MapEditorWindow.xaml`：角度欄位旁新增 `MapRotatePinButton`（`Content="↻"`、`Click="OnMapRotatePinClicked"`）。
+- `src/HeliVMS.App/MapEditorWindow.xaml.cs`
+  - `ApplyI18n` 套用 `MapEditor.Rotate45` tooltip。
+  - `CreateMapPinDots` 設 `RenderTransformOrigin = new Point(0.5, 0.5)`、`RenderTransform = new RotateTransform(p.Angle)`，圖釘圖示依儲存角度旋轉。
+  - 新增 `OnMapRotatePinClicked`：以 `TryReadGeometry` 讀角度／FOV／深度，`MapGeometry.NormalizeAngle(angle + 45)` 後 `_maps.UpdateDeviceGeometry(row.Id, rotated, fovDeg, fovDepth)` 寫回，更新 `MapPinAngleBox` 與狀態列（`Settings.MapGeometryUpdated`＋`MapGeometry.Bearing`），`ReloadMapPins()` 後 `SelectPinRow(row.Id)` 還原選取。
+  - 新增 `SelectPinRow(int id)`。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `MapEditor.Rotate45` 三語（順時針旋轉 45 度／顺时针旋转 45 度／Rotate 45 degrees clockwise）。
+- **測試**：新增 `MapPinRotateContractTests` 1 條（`地圖編輯器有旋轉圖示按鈕且每按一次順時針旋轉四十五度`）。
+
+### 418.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,400 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,809**（App 1,400、Shared 803、Storage 2,072；乾淨 clone 7,804）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 418.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `angle + 45` 改 `angle + 30` → App「地圖編輯器有旋轉圖示按鈕且每按一次順時針旋轉四十五度」紅。
+2. 拿掉 `RenderTransform = new RotateTransform(p.Angle)` → 同一測試紅。
+3. `MapEditorWindow.xaml` 拿掉 `MapRotatePinButton` → 同一測試紅。
+還原後全綠。
+
+### 418.5 門禁線狀態
+- 地圖編輯器可對選取圖釘按旋轉鈕每次順時針轉 45 度並寫回角度，圖示同步旋轉；G1–G13 仍 `pending-hardware`。
+
+### 418.6 實機驗證
+- Release 建置 0 警告／0 錯誤（`HeliVMS.App.dll` 2,345,472 bytes／2027/1/1 19:01:12）。
+- UIAutomation：設定中心→地圖頁→`MapOpenEditorButton` 開編輯器，選第 1 張地圖（3 個圖釘）與第 1 個圖釘（camera #116）；`MapPinAngleBox` 0 → 按 `MapRotatePinButton` 45 → 再按 90，狀態列「已更新幾何：camera #116 角度 90°／FOV 90°／深度 3 m（南）」；再按 6 次還原 0°（東）。
+- `%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增；App PID 23156、Responding=True。
