@@ -13027,3 +13027,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 408.5 門禁線狀態
 - 地圖上攝影機／卡機／DI／DO 圖釘改用 QCV8001 EMap 圖示，卡機圖釘依刷卡狀態切換 door normal／granted／denied，圖示缺檔時退回原本色塊；G1–G13 仍 `pending-hardware`。
+
+## 409. 地圖卡機圖釘與攝影機連動（schema 維持 v92，2027-01-01）
+
+### 409.1 為什麼要做（為什麼挑這件）
+- 地圖卡機圖釘原本左鍵只在狀態列顯示提示，右鍵只有開門與最近 10 筆進出紀錄；卡機已可透過 `AccessDoor.CameraChannelId` 綁定攝影機，應讓操作員左鍵直接看即時畫面、右鍵直接看最近一次刷卡的錄影回放，減少在地圖與回放視窗間手動找頻道／找時間。
+
+### 409.2 變更
+- **程式**：`src/HeliVMS.App/MapWindow.xaml.cs`
+  - `OnDoorPinClick`：讀 `AccessDoorRepository.Get(doorId)`，有 `CameraChannelId` 時 `LiveWindow.ShowFor(_store, channelId, _manager, this, _playbackFinalizer)`；未綁定顯示 `Map.DoorNoCamera`，失敗顯示 `Map.DoorLiveFailed`。
+  - `OnDoorPinRightClick`：新增「看最近一次刷卡回放」（`Map.DoorReplayRecent`）呼叫 `ReplayLatestDoorEvent(doorId)`。
+  - `ReplayLatestDoorEvent`：查最新一筆 `door_events`（`DoorEventQuery(DoorId: doorId, Limit: 1)`），以 `latest.OccurredAtUtc` 開 `PlaybackWindow`；無紀錄顯示 `Map.DoorReplayNoRecord`，未綁攝影機顯示 `Map.DoorReplayNoCamera`，失敗顯示 `Map.DoorReplayFailed`，成功顯示 `Map.DoorReplayOpened`。
+- **三語**：`src/HeliVMS.Storage/I18n.cs` 新增 8 鍵（`Map.DoorLiveOpened`／`Map.DoorLiveFailed`／`Map.DoorNoCamera`／`Map.DoorReplayRecent`／`Map.DoorReplayOpened`／`Map.DoorReplayNoRecord`／`Map.DoorReplayNoCamera`／`Map.DoorReplayFailed`），並更新 `Map.DoorTip`。
+- **測試**：`MapDoorPinContractTests` +1（`地圖卡機圖釘左鍵開綁定攝影機且右鍵可回放最近刷卡`），共 6 條。
+- **文件**：`ACCESS-REDESIGN.md`（狀態行、摘要表、§12.10）、`ARCHITECTURE.md` §21.1、`QCV8001-BEHAVIOUR-SPEC.md` §409、`README.md`、`CHANGELOG.md`、`REMAINING-WORK.md`。
+
+### 409.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,393 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,802**（App 1,393、Shared 803、Storage 2,072；乾淨 clone 7,797）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 409.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `OnDoorPinClick` 拿掉 `LiveWindow.ShowFor` 呼叫 → App「地圖卡機圖釘左鍵開綁定攝影機且右鍵可回放最近刷卡」紅。
+2. 右鍵選單把 `Map.DoorReplayRecent` 換成 `Map.DoorRecentRecords` → 同一測試紅。
+3. `ReplayLatestDoorEvent` 把 `latest.OccurredAtUtc` 換成 `DateTime.UtcNow` → 同一測試紅。
+還原後 1/1 綠。
+
+### 409.5 門禁線狀態
+- 地圖卡機圖釘左鍵可開綁定攝影機即時畫面（未綁定有狀態列說明），右鍵可看最近一次刷卡回放（無紀錄有提示）；G1–G13 仍 `pending-hardware`。
