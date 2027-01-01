@@ -13179,3 +13179,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 414.5 門禁線狀態
 - 地圖卡機圖釘在心跳 `Online=false` 時顯示灰色半透明＋⚠ 標記，tooltip 與狀態列顯示離線與最後心跳時間；無心跳資料維持正常樣式不誤判；G1–G13 仍 `pending-hardware`。
+
+## 415. 區域全開（schema 維持 v92，2027-01-01）
+
+### 415.1 為什麼要做（為什麼挑這件）
+- （§415）地圖上有多台卡機時，緊急情況需要一次對多台送出開門命令；新增 Ctrl+點選或 Shift+拖曳框選卡機，按「開啟選取卡機」經二次確認後逐台呼叫 `PongeeAccessHost.OpenDoorAsync`，並在狀態列回報成功／失敗台數與失敗原因。
+
+### 415.2 變更
+- `MapWindow.xaml`：頂列新增 `MapRegionOpenButton`（初始停用）。
+- `MapWindow.xaml.cs`
+  - `PinView.SelectRing`（橘色外框）與 `_selectedDoorIds`；`OnDoorPinClick` 的 Ctrl 切換選取；`OnPanStart`／`OnPanMove`／`OnPanEnd` 的 Shift／Ctrl 框選（`_marqueeSelecting`、`SelectDoorsInMarquee`、`UpdateDoorSelectionVisuals`）。
+  - `OnRegionOpenClicked`：`MessageBox.Show` 二次確認（台數＋名稱），逐台 `await host.OpenDoorAsync(id)`，成功／失敗計數與 `Map.RegionFailureLine` 彙整，狀態列 `Map.RegionResult`，最後 `RefreshDoorPins()`。
+- `src/HeliVMS.Storage/I18n.cs`：新增 7 個 `Map.Region*` 三語鍵。
+- **測試**：`MapDoorPinContractTests` +1（`地圖可框選或Ctrl點選卡機並批次開門`），共 10 條。
+
+### 415.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,397 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,806**（App 1,397、Shared 803、Storage 2,072；乾淨 clone 7,801）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 415.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 停用 Ctrl 選取（`Keyboard.Modifiers & ModifierKeys.Control` 改 `false`）→ App「地圖可框選或Ctrl點選卡機並批次開門」紅。
+2. 略過二次確認（移除 `MessageBox.Show`）→ 同一測試紅。
+3. 不呼叫 `OpenDoorAsync`（改 `await Task.CompletedTask`）→ 同一測試紅。
+還原後 1/1 綠。
+
+### 415.5 門禁線狀態
+- 地圖可 Ctrl+點選或 Shift+拖曳框選多台卡機，按「開啟選取卡機」二次確認後逐台送出開門命令，狀態列顯示成功／失敗台數與失敗原因；G1–G13 仍 `pending-hardware`。

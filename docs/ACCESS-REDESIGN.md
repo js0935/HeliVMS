@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留；§408 地圖圖釘圖示：沿用 QCV8001 EMap 的 camera／door／DI／DO 圖示（正常／警報），複製到 `Assets/Map` 以 `ImageBrush` 套在圖釘上，缺檔退回原本色塊；§409 地圖卡機圖釘與攝影機連動：左鍵開卡機綁定的攝影機即時畫面（`AccessDoor.CameraChannelId` → `LiveWindow.ShowFor`，未綁定在狀態列說明），右鍵新增「看最近一次刷卡回放」（最新 `door_events.occurred_at_utc` → `PlaybackWindow`，無紀錄／未綁攝影機顯示提示）；§410 進階設定修正：等新版視窗關閉後再切換舊版門禁頁、直接開「卡機」子頁並拉回頂端、暫時 Topmost 確保設定中心到前景；§411 移除舊版門禁入口：AccessWindow 拿掉「進階設定」按鈕與 `OpenAdvancedSettings`／`ShowLegacyAccessPage`，舊 PageAccess 不再可達；新版「卡機管理」抽屜補上攝影機綁定、開門秒數、比對旗標、時段／不管制／自動開門群組、一進一出與重複讀卡間隔；§412 卡機圖釘刷卡閃爍與徽章：收到新 `door_events` 時白框＋放大閃一下，圖釘旁顯示卡機名稱／最後刷卡時間／最後卡號徽章（放行綠／拒絕紅，無紀錄隱藏）；§413 進出紀錄視窗強化：卡號／放行拒絕／日期範圍篩選、CSV 匯出（UTF-8 BOM、首行註解沿用 `access.eventsComment`）、雙擊一列開綁定攝影機即時畫面（2 分鐘內）或該時間點回放；§414 卡機離線／心跳標記：依 `AccessHeartbeatRepository.Get(Door, doorId)` 的 `Online=false` 顯示灰色半透明＋⚠ 標記，tooltip 與狀態列顯示最後心跳；沒有心跳資料時視為未知、不誤判離線）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留；§408 地圖圖釘圖示：沿用 QCV8001 EMap 的 camera／door／DI／DO 圖示（正常／警報），複製到 `Assets/Map` 以 `ImageBrush` 套在圖釘上，缺檔退回原本色塊；§409 地圖卡機圖釘與攝影機連動：左鍵開卡機綁定的攝影機即時畫面（`AccessDoor.CameraChannelId` → `LiveWindow.ShowFor`，未綁定在狀態列說明），右鍵新增「看最近一次刷卡回放」（最新 `door_events.occurred_at_utc` → `PlaybackWindow`，無紀錄／未綁攝影機顯示提示）；§410 進階設定修正：等新版視窗關閉後再切換舊版門禁頁、直接開「卡機」子頁並拉回頂端、暫時 Topmost 確保設定中心到前景；§411 移除舊版門禁入口：AccessWindow 拿掉「進階設定」按鈕與 `OpenAdvancedSettings`／`ShowLegacyAccessPage`，舊 PageAccess 不再可達；新版「卡機管理」抽屜補上攝影機綁定、開門秒數、比對旗標、時段／不管制／自動開門群組、一進一出與重複讀卡間隔；§412 卡機圖釘刷卡閃爍與徽章：收到新 `door_events` 時白框＋放大閃一下，圖釘旁顯示卡機名稱／最後刷卡時間／最後卡號徽章（放行綠／拒絕紅，無紀錄隱藏）；§413 進出紀錄視窗強化：卡號／放行拒絕／日期範圍篩選、CSV 匯出（UTF-8 BOM、首行註解沿用 `access.eventsComment`）、雙擊一列開綁定攝影機即時畫面（2 分鐘內）或該時間點回放；§414 卡機離線／心跳標記：依 `AccessHeartbeatRepository.Get(Door, doorId)` 的 `Online=false` 顯示灰色半透明＋⚠ 標記，tooltip 與狀態列顯示最後心跳；沒有心跳資料時視為未知、不誤判離線；§415 區域全開：地圖可 Ctrl+點選或 Shift+拖曳框選多台卡機，二次確認後逐台呼叫 `PongeeAccessHost.OpenDoorAsync`，狀態列顯示成功／失敗台數與失敗原因）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,805**（App 1,396）＋ vitest **109 檔 764** | §414 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407、§408、§409、§410、§411、§412、§413、§414 沿用） | §400、§401、§402、§403、§404、§407、§408、§409、§410、§411、§412、§413、§414 |
+| 測試 | .NET **7,806**（App 1,397）＋ vitest **109 檔 764** | §415 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407、§408、§409、§410、§411、§412、§413、§414、§415 沿用） | §400、§401、§402、§403、§404、§407、§408、§409、§410、§411、§412、§413、§414、§415 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -389,3 +389,13 @@
 - **守門**：`MapDoorPinContractTests` +1（共 9 條，`卡機圖釘依心跳顯示離線樣式與資訊`）：檢查心跳查詢、`Online: false` 判斷、`OfflineMark`／⚠、半透明、tooltip／狀態列與兩鍵三語。
 - **驗證**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,396 全綠（+1）；突變 3 處（離線判斷改 `heartbeat is not null`、移除 ⚠、狀態列改用 `Map.DoorNoCamera`）皆紅→還原→綠。
 - **基線**：§413 收尾 .NET 7,804（App 1,395）；本節 App +1 → .NET **7,805**（App 1,396、Shared 803、Storage 2,072；乾淨 clone 7,800），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
+
+### 12.16 區域全開（§415）
+
+- **選取**：`MapWindow` 新增 `_selectedDoorIds`、`PinView.SelectRing`（橘色外框）；`OnDoorPinClick` 遇 Ctrl 切換選取；`OnPanStart` 在 Shift 或 Ctrl 拖曳空白處啟動框選（`_marqueeSelecting`、半透明橘框），`OnPanEnd` 以圖釘中心是否落在矩形內呼叫 `SelectDoorsInMarquee` 選取；`UpdateDoorSelectionVisuals` 更新外框與 `MapRegionOpenButton` 啟用／計數。
+- **批次開門**：`OnRegionOpenClicked` 先 `MessageBox.Show` 二次確認（列出選取台數與名稱），再逐台 `await host.OpenDoorAsync(id)`（`new PongeeAccessHost(_store)`），成功／失敗計數並彙整失敗原因（`Map.RegionFailureLine`），狀態列顯示 `Map.RegionResult`；最後 `RefreshDoorPins()`。
+- **UI**：`MapWindow.xaml` 頂列新增 `MapRegionOpenButton`（初始停用）；`ApplyI18n` 套用 `Map.RegionOpen`／`Map.RegionOpenTip`。
+- **三語**：新增 `Map.RegionOpen`／`RegionOpenTip`／`RegionNone`／`RegionConfirm`／`RegionSelected`／`RegionResult`／`RegionFailureLine` zh-TW／zh-CN／en。
+- **守門**：`MapDoorPinContractTests` +1（共 10 條，`地圖可框選或Ctrl點選卡機並批次開門`）：檢查按鈕、Ctrl 切換、框選矩形、二次確認、`PongeeAccessHost.OpenDoorAsync`、結果摘要與 7 鍵三語。
+- **驗證**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,397 全綠（+1）；突變 3 處（停用 Ctrl 選取、略過二次確認、不呼叫 `OpenDoorAsync`）皆紅→還原→綠。
+- **基線**：§414 收尾 .NET 7,805（App 1,396）；本節 App +1 → .NET **7,806**（App 1,397、Shared 803、Storage 2,072；乾淨 clone 7,801），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
