@@ -13721,3 +13721,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 432.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 01:59:05）。
 - `HeliVMS.App.Tests` 全量 1,412 全綠；App 重啟後 PID 10788、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+
+## 433. 門禁時間欄位加寬（schema 維持 v92，2027-01-02）
+
+### 433.1 為什麼要做（為什麼挑這件）
+- （§433）門禁視窗「時間區與假日月曆」的起／迄時間下拉太窄，「08:30」被裁掉看不到完整時間。
+
+### 433.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml`：`SwitchTimeBox`／`CalStartBox`／`CalEndBox`／`AutoStartBox`／`AutoEndBox`／`ResFromTimeBox`／`ResToTimeBox` 由 `Width="80"` 加寬為 `Width="110"`。
+- `src/HeliVMS.App/AccessTheme.xaml`：`Access.Combo` 模板的 `ContentSite`／`PART_EditableTextBox` 邊距改為 `4,0,2,0`。
+- **測試**：新增 `AccessTimeFieldWidthContractTests` 1 條（`門禁時間下拉欄位加寬到可完整顯示HHmm`）。
+
+### 433.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,413 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,822**（App 1,413、Shared 803、Storage 2,072；乾淨 clone 7,817）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 433.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `SwitchTimeBox` 改回 `Width="80"` → App「門禁時間下拉欄位加寬到可完整顯示HHmm」紅。
+2. `ResToTimeBox` 改回 `Width="80"` → 同一測試紅。
+3. `AccessTheme.xaml` 的 `PART_EditableTextBox` 邊距改回 `{TemplateBinding Padding}` → 同一測試紅。
+還原後全綠。
+
+### 433.5 門禁線狀態
+- 門禁時間下拉欄位可完整顯示 HH:mm；G1–G13 仍 `pending-hardware`。
+
+### 433.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 02:16:20）。
+- `HeliVMS.App.Tests` 全量 1,413 全綠；App 重啟後 PID 13264、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
