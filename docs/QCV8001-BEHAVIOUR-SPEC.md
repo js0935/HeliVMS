@@ -13973,3 +13973,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 441.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:23:48）。
 - `HeliVMS.Alarms.Tests` 709 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 7160、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.7 GB。
+
+## 442. IO→門禁接線（schema 維持 v94，2027-01-02）
+
+### 442.1 為什麼要做（為什麼挑這件）
+- （§442）§440 的門狀態機與 §441 的觸發引擎都還沒有真實來源；本節把 DI 狀態接上門狀態機（門磁／出口按鈕／門未關／防拆）、出口按鈕接上開門、火警 DI 接上緊急全開，並讓刷卡事件改走 `DoorEventBus`。
+
+### 442.2 變更
+- `src/HeliVMS.Alarms/PongeeDoorMonitor.cs`／`PongeeAccessHost.cs`：新增選填 `DoorEventBus? bus`，事件新增後同時 `Publish`。
+- `src/HeliVMS.Alarms/AccessDoorIoMonitor.cs`（新增）：`Reload`／`PollAsync`／`TickAsync`／`DoorCount`；門磁→狀態機→觸發引擎、出口按鈕→開門、火警 DI→`AccessEmergencyService`、`active_low`、`group:N`／`all` 範圍。
+- **測試**：新增 `AccessDoorIoMonitorTests` 9 條（DI 注入模擬 Modbus）。
+
+### 442.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Alarms.Tests` 全量 **718 全綠**（+9）；`HeliVMS.App.Tests` 1,415、`HeliVMS.Shared.Tests` 822、`HeliVMS.Storage.Tests` 2,084 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,877**（App 1,415、Shared 822、Storage 2,084、Alarms 718；乾淨 clone 7,872）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 442.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 火警 DI 改電平觸發（`rising = raw`）→ 火警 DI 測試紅。
+2. 門狀態事件不送觸發引擎（Publish 早退）→ 門磁開關事件測試紅。
+3. `activeLow` 固定 false → activeLow 門磁測試紅。
+還原後全綠。
+
+### 442.5 門禁線狀態
+- IO→門禁接線完成（門磁／出口按鈕／門未關／防拆／火警全開，DI 注入模擬驗證）；下一輪 §443 把 `AccessDoorIoMonitor`／`AccessIoTriggerEngine` 接進桌面主視窗（`PongeeAccessHost` 共用 `DoorEventBus`、`IoMonitorHost` 輪詢餵 DI）。
+
+### 442.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:34:08）。
+- `HeliVMS.Alarms.Tests` 718 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 16476、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.5 GB。
