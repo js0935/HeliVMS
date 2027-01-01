@@ -93,7 +93,7 @@ public sealed class MapDoorSwipeReplayLiveContractTests
             Assert.Contains("§428", doc);
         }
         Assert.Contains("### 12.29 地圖刷卡回放前 3 秒與刷卡即時畫面（§428）", redesign);
-        Assert.Contains("| 測試 | .NET **7,901**（App 1,421）＋ vitest **114 檔 779** | §448 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,902**（App 1,422）＋ vitest **114 檔 779** | §449 |", redesign);
         Assert.Contains("§428 地圖刷卡回放前 3 秒與刷卡即時畫面", architecture);
         Assert.Contains("## 428. 地圖刷卡回放前 3 秒與刷卡即時畫面（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("地圖刷卡回放前 3 秒與刷卡即時畫面（§428）", readme);
@@ -184,7 +184,7 @@ public sealed class MapDoorSwipeReplayLiveContractTests
             Assert.Contains("§429", doc);
         }
         Assert.Contains("### 12.30 卡機圖釘可覆寫刷卡即時畫面設定（§429）", redesign);
-        Assert.Contains("| 測試 | .NET **7,901**（App 1,421）＋ vitest **114 檔 779** | §448 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,902**（App 1,422）＋ vitest **114 檔 779** | §449 |", redesign);
         Assert.Contains("§429 卡機圖釘可覆寫刷卡即時畫面設定", architecture);
         Assert.Contains("## 429. 卡機圖釘可覆寫刷卡即時畫面設定（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("卡機圖釘可覆寫刷卡即時畫面設定（§429）", readme);
@@ -241,7 +241,7 @@ public sealed class MapDoorSwipeReplayLiveContractTests
             Assert.Contains("§431", doc);
         }
         Assert.Contains("### 12.32 圖釘清單顯示刷卡即時畫面狀態（§431）", redesign);
-        Assert.Contains("| 測試 | .NET **7,901**（App 1,421）＋ vitest **114 檔 779** | §448 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,902**（App 1,422）＋ vitest **114 檔 779** | §449 |", redesign);
         Assert.Contains("§431 圖釘清單顯示刷卡即時畫面狀態", architecture);
         Assert.Contains("## 431. 圖釘清單顯示刷卡即時畫面狀態（schema 維持 v92，2027-01-02）", qcv);
         Assert.Contains("圖釘清單顯示刷卡即時畫面狀態（§431）", readme);

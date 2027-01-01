@@ -41,6 +41,20 @@ public partial class MapEditorWindow : Window
     private int? _selectedPinDeviceId;
     private bool _loadingPinDoorLive;
 
+    /// <summary>§449 關聯線下拉的節點選項（種類＋id＋顯示名稱）。</summary>
+    private sealed record LinkNodeOption(string Kind, long Id, string Display);
+
+    /// <summary>§449 目前地圖的關聯線清單（與 MapLinkList 索引對應）。</summary>
+    private readonly List<MapLink> _editorLinks = new();
+
+    /// <summary>§449 目前地圖的分區清單（與 MapZoneList 索引對應）。</summary>
+    private readonly List<MapZone> _editorZones = new();
+
+    /// <summary>§449 分區繪製狀態：是否繪製中、已點頂點（比例座標）、正在編輯的分區 id。</summary>
+    private bool _zoneDrawing;
+    private readonly List<(double X, double Y)> _zoneVertices = new();
+    private int? _editingZoneId;
+
     public MapEditorWindow(SqliteStore store, string mapsRoot, IoRepository io)
     {
         InitializeComponent();
@@ -105,6 +119,24 @@ public partial class MapEditorWindow : Window
         MapPinColPosition.Header = Localizer.T("MapEditor.ColPosition");
         MapPinColEnabled.Header = Localizer.T("MapEditor.ColEnabled");
         MapPinColDoorLive.Header = Localizer.T("MapEditor.ColDoorLive");
+        MapLinkHeading.Text = Localizer.T("MapEditor.LinkHeading");
+        MapLinkSourceLabel.Text = Localizer.T("MapEditor.LinkSource");
+        MapLinkTargetLabel.Text = Localizer.T("MapEditor.LinkTarget");
+        MapLinkTypeLabel.Text = Localizer.T("MapEditor.LinkType");
+        MapLinkAddButton.Content = Localizer.T("MapEditor.LinkAdd");
+        MapLinkToggleButton.Content = Localizer.T("MapEditor.LinkToggle");
+        MapLinkDeleteButton.Content = Localizer.T("MapEditor.LinkDelete");
+        MapZoneHeading.Text = Localizer.T("MapEditor.ZoneHeading");
+        MapZoneDrawButton.Content = Localizer.T("MapEditor.ZoneDraw");
+        MapZoneFinishButton.Content = Localizer.T("MapEditor.ZoneFinish");
+        MapZoneCancelButton.Content = Localizer.T("MapEditor.ZoneCancel");
+        MapZoneNameLabel.Text = Localizer.T("MapEditor.ZoneName");
+        MapZoneColorLabel.Text = Localizer.T("MapEditor.ZoneColor");
+        MapZoneDoorIdsLabel.Text = Localizer.T("MapEditor.ZoneDoorIds");
+        MapZoneIoPortIdsLabel.Text = Localizer.T("MapEditor.ZoneIoPortIds");
+        MapZoneAddButton.Content = Localizer.T("MapEditor.ZoneAdd");
+        MapZoneUpdateButton.Content = Localizer.T("MapEditor.ZoneUpdate");
+        MapZoneDeleteButton.Content = Localizer.T("MapEditor.ZoneDelete");
         MapEditorHint.Text = Localizer.T("MapEditor.Hint");
         CloseButton.ToolTip = Localizer.T("MapEditor.CloseTip");
         MapLeftSplitter.ToolTip = Localizer.T("MapEditor.SplitterTip");
@@ -301,6 +333,9 @@ public partial class MapEditorWindow : Window
 
         CreateMapPinDots(map.Id);
         LayoutMapPins();
+        // §449：關聯線與分區編輯（右欄清單與下拉都依目前地圖重建）。
+        ReloadMapLinks(map.Id);
+        ReloadMapZones(map.Id);
     }
 
     private void ClearEditorDots()
@@ -1097,6 +1132,24 @@ public partial class MapEditorWindow : Window
         }
         e.Handled = true;
 
+        // §449 分區繪製中：畫布點擊改成加入多邊形頂點，不放置圖釘。
+        if (_zoneDrawing)
+        {
+            if (MapPinCanvas.Width > 0 && MapPinCanvas.Height > 0)
+            {
+                var clickPos = e.GetPosition(MapPinCanvas);
+                _zoneVertices.Add((
+                    Math.Clamp(clickPos.X / MapPinCanvas.Width, 0, 1),
+                    Math.Clamp(clickPos.Y / MapPinCanvas.Height, 0, 1)));
+                DrawZonePreview();
+                Report(string.Format(
+                    CultureInfo.InvariantCulture, Localizer.T("MapEditor.ZoneVertexAdded"), _zoneVertices.Count));
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         var map = SelectedMap;
         if (map is null)
         {
@@ -1138,6 +1191,378 @@ public partial class MapEditorWindow : Window
         }
 
         try { ReloadMapPins(); } catch { }
+    }
+
+    /// <summary>§449 重新載入關聯線：下拉節點（目前地圖圖釘）＋現有 map_links 清單。</summary>
+    private void ReloadMapLinks(int mapId)
+    {
+        var options = new List<LinkNodeOption>();
+        foreach (var p in _maps.ListDevices(mapId))
+        {
+            var dt = p.DeviceType?.ToLowerInvariant() ?? "camera";
+            var kind = dt switch
+            {
+                "camera" => "camera",
+                "door" => "door",
+                _ => "io",
+            };
+            options.Add(new LinkNodeOption(kind, p.ChannelId, $"{kind} #{p.ChannelId}（{dt}）"));
+        }
+
+        MapLinkSourceCombo.DisplayMemberPath = nameof(LinkNodeOption.Display);
+        MapLinkTargetCombo.DisplayMemberPath = nameof(LinkNodeOption.Display);
+        MapLinkSourceCombo.ItemsSource = options;
+        MapLinkTargetCombo.ItemsSource = options.ToList();
+        MapLinkTypeCombo.ItemsSource = MapLinkRepository.LinkTypes;
+        if (MapLinkTypeCombo.SelectedIndex < 0 && MapLinkTypeCombo.Items.Count > 0)
+        {
+            MapLinkTypeCombo.SelectedIndex = 0;
+        }
+
+        _editorLinks.Clear();
+        _editorLinks.AddRange(new MapLinkRepository(_store).List(mapId));
+        MapLinkList.ItemsSource = _editorLinks
+            .Select(l => $"{l.SourceKind}:{l.SourceId} → {l.TargetKind}:{l.TargetId}（{l.LinkType}）{(l.Enabled ? "ON" : "OFF")}{(l.Label.Length > 0 ? " " + l.Label : string.Empty)}")
+            .ToList();
+    }
+
+    /// <summary>§449 新增手動關聯線：來源／目標不可相同、重複（唯一鍵）給明確提示。</summary>
+    private void OnMapLinkAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        if (MapLinkSourceCombo.SelectedItem is not LinkNodeOption source
+            || MapLinkTargetCombo.SelectedItem is not LinkNodeOption target)
+        {
+            Report(Localizer.T("MapEditor.LinkPickBoth"));
+            return;
+        }
+
+        if (MapLinkTypeCombo.SelectedItem is not string linkType || linkType.Length == 0)
+        {
+            linkType = MapLinkRepository.LinkTypes[0];
+        }
+
+        try
+        {
+            new MapLinkRepository(_store).Add(map.Id, source.Kind, source.Id, target.Kind, target.Id, linkType);
+            Report(string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("MapEditor.LinkAdded"), source.Display, target.Display, linkType));
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            Report(Localizer.T("MapEditor.LinkDuplicate"));
+            return;
+        }
+        catch (ArgumentException ex)
+        {
+            Report(ex.Message);
+            return;
+        }
+
+        ReloadMapLinks(map.Id);
+    }
+
+    /// <summary>§449 停用／啟用選取的關聯線。</summary>
+    private void OnMapLinkToggleClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map || MapLinkList.SelectedIndex < 0
+            || MapLinkList.SelectedIndex >= _editorLinks.Count)
+        {
+            Report(Localizer.T("Settings.SelectPinFirst"));
+            return;
+        }
+
+        var link = _editorLinks[MapLinkList.SelectedIndex];
+        new MapLinkRepository(_store).SetEnabled(link.Id, !link.Enabled);
+        Report(string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("MapEditor.LinkToggled"),
+            link.Id,
+            link.Enabled ? "OFF" : "ON"));
+        ReloadMapLinks(map.Id);
+    }
+
+    /// <summary>§449 刪除選取的關聯線。</summary>
+    private void OnMapLinkDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map || MapLinkList.SelectedIndex < 0
+            || MapLinkList.SelectedIndex >= _editorLinks.Count)
+        {
+            Report(Localizer.T("Settings.SelectPinFirst"));
+            return;
+        }
+
+        var link = _editorLinks[MapLinkList.SelectedIndex];
+        new MapLinkRepository(_store).Delete(link.Id);
+        Report(string.Format(CultureInfo.InvariantCulture, Localizer.T("MapEditor.LinkDeleted"), link.Id));
+        ReloadMapLinks(map.Id);
+    }
+
+    /// <summary>§449 重新載入分區清單（MapZoneList）與選取還原。</summary>
+    private void ReloadMapZones(int mapId)
+    {
+        var previous = _editingZoneId;
+        _editorZones.Clear();
+        _editorZones.AddRange(new MapZoneRepository(_store).List(mapId));
+        MapZoneList.ItemsSource = _editorZones
+            .Select(z => $"{z.Name}（{z.Kind}）門 {ParseIdCount(z.DoorIdsJson)}／DO {ParseIdCount(z.IoPortIdsJson)}")
+            .ToList();
+        if (previous is int id)
+        {
+            var index = _editorZones.FindIndex(z => z.Id == id);
+            if (index >= 0)
+            {
+                MapZoneList.SelectedIndex = index;
+            }
+        }
+    }
+
+    private static int ParseIdCount(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "[]" : json);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? doc.RootElement.GetArrayLength()
+                : 0;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>§449 開始繪製分區多邊形（清空舊頂點與編輯中的分區）。</summary>
+    private void OnMapZoneDrawClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is null)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        _zoneDrawing = true;
+        _editingZoneId = null;
+        _zoneVertices.Clear();
+        DrawZonePreview();
+        MapPinCanvas.Cursor = System.Windows.Input.Cursors.Cross;
+        Report(Localizer.T("MapEditor.ZoneDrawing"));
+    }
+
+    /// <summary>§449 取消繪製（清掉頂點與預覽）。</summary>
+    private void OnMapZoneCancelClicked(object sender, RoutedEventArgs e)
+    {
+        _zoneDrawing = false;
+        _zoneVertices.Clear();
+        DrawZonePreview();
+        MapPinCanvas.Cursor = System.Windows.Input.Cursors.Arrow;
+        Report(Localizer.T("MapEditor.ZoneCancelled"));
+    }
+
+    /// <summary>§449 完成分區：驗證至少 3 點與座標 0–1 後新增或更新 map_zones。</summary>
+    private void OnMapZoneFinishClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map)
+        {
+            Report(Localizer.T("Settings.SelectMapFirst"));
+            return;
+        }
+
+        if (_zoneVertices.Count < 3)
+        {
+            Report(Localizer.T("MapEditor.ZoneNeedThree"));
+            return;
+        }
+
+        foreach (var (x, y) in _zoneVertices)
+        {
+            if (x < 0 || x > 1 || y < 0 || y > 1)
+            {
+                Report(Localizer.T("MapEditor.ZoneInvalid"));
+                return;
+            }
+        }
+
+        var polygon = "[" + string.Join(",", _zoneVertices.Select(v => string.Format(
+            CultureInfo.InvariantCulture, "[{0:0.#####},{1:0.#####}]", v.X, v.Y))) + "]";
+        var name = string.IsNullOrWhiteSpace(MapZoneNameBox.Text) ? Localizer.T("MapEditor.ZoneDefaultName") : MapZoneNameBox.Text.Trim();
+        var color = string.IsNullOrWhiteSpace(MapZoneColorBox.Text) ? "#2A5C8A" : MapZoneColorBox.Text.Trim();
+        var repo = new MapZoneRepository(_store);
+        try
+        {
+            if (_editingZoneId is int editing)
+            {
+                repo.Update(
+                    editing,
+                    name,
+                    polygon,
+                    color: color,
+                    doorIdsJson: MapZoneDoorIdsBox.Text,
+                    ioPortIdsJson: MapZoneIoPortIdsBox.Text);
+                Report(string.Format(CultureInfo.InvariantCulture, Localizer.T("MapEditor.ZoneUpdated"), name));
+            }
+            else
+            {
+                _editingZoneId = (int)repo.Add(
+                    map.Id,
+                    name,
+                    polygon,
+                    color: color,
+                    doorIdsJson: MapZoneDoorIdsBox.Text,
+                    ioPortIdsJson: MapZoneIoPortIdsBox.Text);
+                Report(string.Format(CultureInfo.InvariantCulture, Localizer.T("MapEditor.ZoneAdded"), name, _zoneVertices.Count));
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            Report(string.Format(CultureInfo.InvariantCulture, Localizer.T("MapEditor.ZoneInvalidDetail"), ex.Message));
+            return;
+        }
+
+        _zoneDrawing = false;
+        MapPinCanvas.Cursor = System.Windows.Input.Cursors.Arrow;
+        DrawZonePreview();
+        ReloadMapZones(map.Id);
+    }
+
+    /// <summary>§449 新增分區（沿用目前已繪頂點；沒有頂點時要求先繪製）。</summary>
+    private void OnMapZoneAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_zoneVertices.Count < 3)
+        {
+            _editingZoneId = null;
+            OnMapZoneDrawClicked(sender, e);
+            Report(Localizer.T("MapEditor.ZoneNeedThree"));
+            return;
+        }
+
+        _editingZoneId = null;
+        OnMapZoneFinishClicked(sender, e);
+    }
+
+    /// <summary>§449 更新選取的分區（以欄位與已載入的頂點寫回）。</summary>
+    private void OnMapZoneUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_editingZoneId is null)
+        {
+            Report(Localizer.T("MapEditor.ZonePick"));
+            return;
+        }
+
+        OnMapZoneFinishClicked(sender, e);
+    }
+
+    /// <summary>§449 刪除選取的分區。</summary>
+    private void OnMapZoneDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMap is not { } map || _editingZoneId is not int id)
+        {
+            Report(Localizer.T("MapEditor.ZonePick"));
+            return;
+        }
+
+        new MapZoneRepository(_store).Delete(id);
+        _editingZoneId = null;
+        _zoneVertices.Clear();
+        DrawZonePreview();
+        Report(string.Format(CultureInfo.InvariantCulture, Localizer.T("MapEditor.ZoneDeleted"), id));
+        ReloadMapZones(map.Id);
+    }
+
+    /// <summary>§449 選取分區：欄位帶入該分區、頂點載入為目前繪製頂點（更新時沿用）。</summary>
+    private void OnMapZoneSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MapZoneList is null || MapZoneList.SelectedIndex < 0
+            || MapZoneList.SelectedIndex >= _editorZones.Count)
+        {
+            return;
+        }
+
+        var zone = _editorZones[MapZoneList.SelectedIndex];
+        _editingZoneId = (int)zone.Id;
+        MapZoneNameBox.Text = zone.Name;
+        MapZoneColorBox.Text = zone.Color;
+        MapZoneDoorIdsBox.Text = zone.DoorIdsJson;
+        MapZoneIoPortIdsBox.Text = zone.IoPortIdsJson;
+        _zoneVertices.Clear();
+        foreach (var point in MapZonePolygon.Parse(zone.PolygonJson))
+        {
+            _zoneVertices.Add((point.X, point.Y));
+        }
+
+        _zoneDrawing = false;
+        DrawZonePreview();
+    }
+
+    /// <summary>§449 分區繪製預覽：在編輯畫布畫頂點與（3 點以上）閉合多邊形。</summary>
+    private void DrawZonePreview()
+    {
+        for (var i = MapPinCanvas.Children.Count - 1; i >= 0; i--)
+        {
+            var child = MapPinCanvas.Children[i];
+            if (child is FrameworkElement fe && fe.Tag is string tag
+                && (tag.StartsWith("zone-vertex:", StringComparison.Ordinal)
+                    || tag.StartsWith("zone-preview", StringComparison.Ordinal)))
+            {
+                try { MapPinCanvas.Children.RemoveAt(i); } catch { }
+            }
+        }
+
+        var w = MapPinCanvas.Width;
+        var h = MapPinCanvas.Height;
+        if (_zoneVertices.Count == 0 || w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        if (_zoneVertices.Count >= 2)
+        {
+            var figure = new PathFigure
+            {
+                StartPoint = new Point(_zoneVertices[0].X * w, _zoneVertices[0].Y * h),
+                IsClosed = _zoneVertices.Count >= 3,
+                IsFilled = _zoneVertices.Count >= 3,
+            };
+            for (var i = 1; i < _zoneVertices.Count; i++)
+            {
+                figure.Segments.Add(new LineSegment(new Point(_zoneVertices[i].X * w, _zoneVertices[i].Y * h), isStroked: true));
+            }
+
+            var shape = new System.Windows.Shapes.Path
+            {
+                Data = new PathGeometry(new[] { figure }),
+                Stroke = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A)),
+                StrokeThickness = 2,
+                Fill = new SolidColorBrush(Color.FromArgb(40, 0x2A, 0x5C, 0x8A)),
+                IsHitTestVisible = false,
+                Tag = "zone-preview:shape",
+            };
+            Canvas.SetZIndex(shape, 40000);
+            MapPinCanvas.Children.Add(shape);
+        }
+
+        for (var i = 0; i < _zoneVertices.Count; i++)
+        {
+            var dot = new Ellipse
+            {
+                Width = 10,
+                Height = 10,
+                Fill = Brushes.White,
+                Stroke = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A)),
+                StrokeThickness = 2,
+                IsHitTestVisible = false,
+                Tag = $"zone-vertex:{i}",
+            };
+            Canvas.SetLeft(dot, _zoneVertices[i].X * w - 5);
+            Canvas.SetTop(dot, _zoneVertices[i].Y * h - 5);
+            Canvas.SetZIndex(dot, 40001);
+            MapPinCanvas.Children.Add(dot);
+        }
     }
 
     private void OnMapPinDragStart(object sender, MouseButtonEventArgs e)

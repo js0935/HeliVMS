@@ -117,7 +117,7 @@ public sealed class MapZoneLayerContractTests
             Assert.Contains("§445", doc);
         }
         Assert.Contains("### 12.46 地圖分區多邊形與區域全開含 DO（§445）", redesign);
-        Assert.Contains("| 測試 | .NET **7,901**（App 1,421）＋ vitest **114 檔 779** | §448 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,902**（App 1,422）＋ vitest **114 檔 779** | §449 |", redesign);
         Assert.Contains("§445 地圖分區多邊形與區域全開含 DO", architecture);
         Assert.Contains("## 445. 地圖分區多邊形與區域全開含 DO（schema 維持 v94，2027-01-02）", qcv);
         Assert.Contains("地圖分區多邊形與區域全開含 DO（§445）", readme);

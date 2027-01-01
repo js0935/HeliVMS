@@ -207,6 +207,69 @@
                                     Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
                         </StackPanel>
 
+                        <TextBlock x:Name="MapLinkHeading" Text="" FontSize="13" FontWeight="Bold" Margin="0,10,0,6"/>
+                        <TextBlock x:Name="MapLinkSourceLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,0,0,2"/>
+                        <ComboBox x:Name="MapLinkSourceCombo" AutomationProperties.AutomationId="MapLinkSourceCombo"
+                                  Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,3"/>
+                        <TextBlock x:Name="MapLinkTargetLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,6,0,2"/>
+                        <ComboBox x:Name="MapLinkTargetCombo" AutomationProperties.AutomationId="MapLinkTargetCombo"
+                                  Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,3"/>
+                        <TextBlock x:Name="MapLinkTypeLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,6,0,2"/>
+                        <ComboBox x:Name="MapLinkTypeCombo" AutomationProperties.AutomationId="MapLinkTypeCombo"
+                                  Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73" Padding="4,3"/>
+                        <Button x:Name="MapLinkAddButton" Content="" Click="OnMapLinkAddClicked" Padding="10,4" Margin="0,6,0,0"
+                                HorizontalAlignment="Left" Foreground="White" Background="#2A5C8A" BorderThickness="0"
+                                AutomationProperties.AutomationId="MapLinkAddButton"/>
+                        <ListView x:Name="MapLinkList" AutomationProperties.AutomationId="MapLinkList" Height="100" Margin="0,6,0,0"
+                                  Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F" SelectionMode="Single"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Button x:Name="MapLinkToggleButton" Content="" Click="OnMapLinkToggleClicked" Padding="8,3"
+                                    Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapLinkToggleButton"/>
+                            <Button x:Name="MapLinkDeleteButton" Content="" Click="OnMapLinkDeleteClicked" Padding="8,3" Margin="6,0,0,0"
+                                    Foreground="White" Background="#8A3C2E" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapLinkDeleteButton"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="MapZoneHeading" Text="" FontSize="13" FontWeight="Bold" Margin="0,12,0,6"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <Button x:Name="MapZoneDrawButton" Content="" Click="OnMapZoneDrawClicked" Padding="8,3"
+                                    Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapZoneDrawButton"/>
+                            <Button x:Name="MapZoneFinishButton" Content="" Click="OnMapZoneFinishClicked" Padding="8,3" Margin="6,0,0,0"
+                                    Foreground="White" Background="#2A5C8A" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapZoneFinishButton"/>
+                            <Button x:Name="MapZoneCancelButton" Content="" Click="OnMapZoneCancelClicked" Padding="8,3" Margin="6,0,0,0"
+                                    Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapZoneCancelButton"/>
+                        </StackPanel>
+                        <TextBlock x:Name="MapZoneNameLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,4,0,2"/>
+                        <TextBox x:Name="MapZoneNameBox" AutomationProperties.AutomationId="MapZoneNameBox" Padding="6,3"
+                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                        <TextBlock x:Name="MapZoneColorLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,6,0,2"/>
+                        <TextBox x:Name="MapZoneColorBox" AutomationProperties.AutomationId="MapZoneColorBox" Text="#2A5C8A" Padding="6,3"
+                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                        <TextBlock x:Name="MapZoneDoorIdsLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,6,0,2"/>
+                        <TextBox x:Name="MapZoneDoorIdsBox" AutomationProperties.AutomationId="MapZoneDoorIdsBox" Text="[]" Padding="6,3"
+                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                        <TextBlock x:Name="MapZoneIoPortIdsLabel" Text="" Foreground="{StaticResource Brand.TextDim}" Margin="0,6,0,2"/>
+                        <TextBox x:Name="MapZoneIoPortIdsBox" AutomationProperties.AutomationId="MapZoneIoPortIdsBox" Text="[]" Padding="6,3"
+                                 Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                        <ListView x:Name="MapZoneList" AutomationProperties.AutomationId="MapZoneList" Height="90" Margin="0,6,0,0"
+                                  SelectionChanged="OnMapZoneSelectionChanged"
+                                  Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F" SelectionMode="Single"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Button x:Name="MapZoneAddButton" Content="" Click="OnMapZoneAddClicked" Padding="8,3"
+                                    Foreground="White" Background="#2A5C8A" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapZoneAddButton"/>
+                            <Button x:Name="MapZoneUpdateButton" Content="" Click="OnMapZoneUpdateClicked" Padding="8,3" Margin="6,0,0,0"
+                                    Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapZoneUpdateButton"/>
+                            <Button x:Name="MapZoneDeleteButton" Content="" Click="OnMapZoneDeleteClicked" Padding="8,3" Margin="6,0,0,0"
+                                    Foreground="White" Background="#8A3C2E" BorderThickness="0"
+                                    AutomationProperties.AutomationId="MapZoneDeleteButton"/>
+                        </StackPanel>
+
                         <TextBlock x:Name="MapPinListHeading" Text="" FontSize="13" FontWeight="Bold" Margin="0,8,0,6"/>
                         <ListView x:Name="MapPinList" AutomationProperties.AutomationId="MapPinList" SelectionMode="Single"
                                   Height="240" SelectionChanged="OnMapPinSelectionChanged"
