@@ -51,6 +51,7 @@ public partial class LiveWindow : Window
     private ChannelSession? _borrowed;
     private RtspClient? _own;
     private bool _closing;
+    private DispatcherTimer? _autoCloseTimer;
 
     /// <summary>
     /// 已開著的即時畫面，以頻道 id 為鍵：同一路攝影機只留一個視窗。
@@ -136,6 +137,55 @@ public partial class LiveWindow : Window
             s_open.Remove(channelId);
             throw;
         }
+    }
+
+    /// <summary>
+    /// §428 刷卡即時畫面：開（或把已開著的提到最前面）該頻道的即時畫面，並在指定秒數後自動關閉。
+    /// 再次刷卡會重新計時，不會愈開愈多個視窗。
+    /// </summary>
+    public static void ShowForSeconds(
+        SqliteStore store,
+        int channelId,
+        double seconds,
+        ChannelManager? manager = null,
+        Window? owner = null,
+        IPlaybackRecordingFinalizer? playbackFinalizer = null)
+    {
+        if (!double.IsFinite(seconds) || seconds <= 0)
+        {
+            return;
+        }
+
+        if (s_open.TryGetValue(channelId, out var existing) && existing.IsLoaded)
+        {
+            existing.BringToFront();
+            existing.ScheduleAutoClose(seconds);
+            return;
+        }
+
+        ShowFor(store, channelId, manager, owner, playbackFinalizer);
+        if (s_open.TryGetValue(channelId, out var opened))
+        {
+            opened.ScheduleAutoClose(seconds);
+        }
+    }
+
+    /// <summary>§428 設定自動關閉：重新計時（同一視窗被再次刷卡喚起時覆蓋前一次）。</summary>
+    public void ScheduleAutoClose(double seconds)
+    {
+        if (!double.IsFinite(seconds) || seconds <= 0)
+        {
+            return;
+        }
+
+        _autoCloseTimer?.Stop();
+        _autoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+        _autoCloseTimer.Tick += (_, _) =>
+        {
+            _autoCloseTimer?.Stop();
+            Close();
+        };
+        _autoCloseTimer.Start();
     }
 
     /// <summary>
@@ -500,6 +550,8 @@ public partial class LiveWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closing = true;
+        _autoCloseTimer?.Stop();
+        _autoCloseTimer = null;
         _pendingFrames.Clear();
         _openCount = Math.Max(0, _openCount - 1);
 

@@ -47,6 +47,7 @@ public partial class MapEditorWindow : Window
         _maps = new MapRepository(store);
         _io = io;
         ApplyI18n();
+        LoadDoorLiveSettings();
         Loaded += (_, _) => ReloadMaps();
 
         // 編輯畫布也要「整張看得到」：視窗尺寸改變時重算（視窗剛開時 Viewport 是 0）。
@@ -73,6 +74,10 @@ public partial class MapEditorWindow : Window
         MapShowHeading.Text = Localizer.T("MapEditor.ShowLayers");
         MapLayerCamerasCheck.Content = Localizer.T("MapEditor.ShowCameras");
         MapLayerIoCheck.Content = Localizer.T("MapEditor.ShowIo");
+        MapDoorLiveHeading.Text = Localizer.T("MapEditor.DoorLiveHeading");
+        MapDoorLiveCheck.Content = Localizer.T("MapEditor.DoorLiveEnable");
+        MapDoorLiveSecondsLabel.Text = Localizer.T("MapEditor.DoorLiveSeconds");
+        MapDoorLiveApplyButton.Content = Localizer.T("MapEditor.DoorLiveApply");
         MapPinHeading.Text = Localizer.T("MapEditor.AddPin");
         MapPinKindLabel.Text = Localizer.T("MapEditor.Kind");
         ApplyPinKindItemTexts();
@@ -113,6 +118,58 @@ public partial class MapEditorWindow : Window
                 "door" => Localizer.T("Settings.MapPinKindDoor"),
                 _ => Localizer.T("Settings.MapPinKindDi"),
             };
+        }
+    }
+
+    /// <summary>§428 讀取「刷卡時顯示即時畫面」開關與秒數（地圖視窗每次刷卡即時重讀，改完立刻生效）。</summary>
+    private void LoadDoorLiveSettings()
+    {
+        try
+        {
+            var settings = new SettingsRepository(_store);
+            MapDoorLiveCheck.IsChecked = MapDoorSwipe.LiveEnabled(settings.Get(MapDoorSwipe.LiveOnSwipeSettingKey));
+            MapDoorLiveSecondsBox.Text = MapDoorSwipe.LiveSeconds(settings.Get(MapDoorSwipe.LiveSecondsSettingKey))
+                .ToString(CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex)
+        {
+            Report(ex.Message);
+        }
+    }
+
+    private void OnDoorLiveSettingChanged(object sender, RoutedEventArgs e)
+    {
+        // InitializeComponent 解析 XAML 時 IsChecked 就會觸發，欄位還沒指定——要擋。
+        if (MapDoorLiveCheck is null || MapDoorLiveSecondsBox is null)
+        {
+            return;
+        }
+
+        SaveDoorLiveSettings();
+    }
+
+    private void OnDoorLiveApplyClicked(object sender, RoutedEventArgs e) => SaveDoorLiveSettings();
+
+    /// <summary>§428 寫回開關與顯示秒數（秒數夾在 1–60，壞值退回 5）。</summary>
+    private void SaveDoorLiveSettings()
+    {
+        try
+        {
+            var settings = new SettingsRepository(_store);
+            var enabled = MapDoorLiveCheck.IsChecked == true;
+            var seconds = MapDoorSwipe.LiveSeconds(MapDoorLiveSecondsBox.Text);
+            settings.Set(MapDoorSwipe.LiveOnSwipeSettingKey, enabled ? "1" : "0");
+            settings.Set(MapDoorSwipe.LiveSecondsSettingKey, seconds.ToString(CultureInfo.InvariantCulture));
+            MapDoorLiveSecondsBox.Text = seconds.ToString(CultureInfo.InvariantCulture);
+            Report(string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("MapEditor.DoorLiveSaved"),
+                Localizer.T(enabled ? "MapEditor.DoorLiveOn" : "MapEditor.DoorLiveOff"),
+                seconds));
+        }
+        catch (Exception ex)
+        {
+            Report(ex.Message);
         }
     }
 

@@ -98,6 +98,20 @@
                         <CheckBox x:Name="MapLayerIoCheck" AutomationProperties.AutomationId="MapLayerIoCheck"
                                   Content="" IsChecked="True" Checked="OnLayerFilterChanged" Unchecked="OnLayerFilterChanged"
                                   Foreground="White" Margin="0,2,0,2"/>
+
+                        <TextBlock x:Name="MapDoorLiveHeading" Text="" FontSize="13" FontWeight="Bold" Margin="0,14,0,6"/>
+                        <CheckBox x:Name="MapDoorLiveCheck" AutomationProperties.AutomationId="MapDoorLiveCheck"
+                                  Content="" Checked="OnDoorLiveSettingChanged" Unchecked="OnDoorLiveSettingChanged"
+                                  Foreground="White" Margin="0,2,0,2"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock x:Name="MapDoorLiveSecondsLabel" Text="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="MapDoorLiveSecondsBox" AutomationProperties.AutomationId="MapDoorLiveSecondsBox" Width="56"
+                                     Margin="8,0,0,0" Padding="6,3" ToolTip=""
+                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                            <Button x:Name="MapDoorLiveApplyButton" AutomationProperties.AutomationId="MapDoorLiveApplyButton" ToolTip=""
+                                    Content="" Click="OnDoorLiveApplyClicked" Margin="8,0,0,0" Padding="8,4"
+                                    Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

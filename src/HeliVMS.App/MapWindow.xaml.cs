@@ -898,8 +898,11 @@ public partial class MapWindow : Window
         var latest = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 1)).FirstOrDefault();
         if (latest is null)
         {
-            MapStatusText.Text = string.Format(
+            var noRecord = string.Format(
                 CultureInfo.InvariantCulture, Localizer.T("Map.DoorReplayNoRecord"), name);
+            MapStatusText.Text = noRecord;
+            // §428：沒有任何刷卡紀錄時只有狀態列會變，看起來像「點了沒反應」——明確跳提示。
+            MessageBox.Show(this, noRecord, Localizer.T("Map.DoorReplayRecent"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -913,10 +916,12 @@ public partial class MapWindow : Window
 
         try
         {
+            // §428：從刷卡前 3 秒開始播（刷卡瞬間之前的畫面才是要看的原因）。
+            var focusUtc = MapDoorSwipe.ReplayFocusUtc(latest.OccurredAtUtc);
             var playback = new PlaybackWindow(
                 _store,
                 channelId,
-                latest.OccurredAtUtc,
+                focusUtc,
                 autoPlayLatest: false,
                 playbackFinalizer: _playbackFinalizer) { Owner = this };
             playback.Show();
@@ -924,7 +929,7 @@ public partial class MapWindow : Window
                 CultureInfo.InvariantCulture,
                 Localizer.T("Map.DoorReplayOpened"),
                 name,
-                latest.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                focusUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
         }
         catch (Exception ex)
         {
@@ -1248,6 +1253,7 @@ public partial class MapWindow : Window
                     if (_doorLastSeenUtc.TryGetValue(doorId, out var previous) && latest.OccurredAtUtc > previous)
                     {
                         FlashDoorPin(pin);
+                        ShowSwipeLiveIfEnabled(doorId, name);
                     }
                     _doorLastSeenUtc[doorId] = latest.OccurredAtUtc;
                 }
@@ -1256,6 +1262,41 @@ public partial class MapWindow : Window
             {
                 _doorLastSeenUtc[doorId] = latest.OccurredAtUtc;
             }
+        }
+    }
+
+    /// <summary>
+    /// §428 刷卡即時畫面：地圖編輯器開啟「刷卡時顯示即時畫面」時，偵測到新刷卡就開綁定攝影機的
+    /// 即時畫面，顯示設定的秒數後自動關閉。失敗只影響這個輔助畫面，不影響圖釘更新。
+    /// </summary>
+    private void ShowSwipeLiveIfEnabled(int doorId, string name)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var settings = new SettingsRepository(_store);
+            if (!MapDoorSwipe.LiveEnabled(settings.Get(MapDoorSwipe.LiveOnSwipeSettingKey)))
+            {
+                return;
+            }
+
+            if (_accessDoors.Get(doorId)?.CameraChannelId is not int channelId)
+            {
+                return;
+            }
+
+            var seconds = MapDoorSwipe.LiveSeconds(settings.Get(MapDoorSwipe.LiveSecondsSettingKey));
+            LiveWindow.ShowForSeconds(_store, channelId, seconds, _manager, this, _playbackFinalizer);
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.DoorLiveAutoOpened"), name, seconds);
+        }
+        catch (Exception)
+        {
+            // 刷卡即時畫面是輔助功能；開不起來（例如沒有可用解碼器）不該讓地圖更新中斷。
         }
     }
 
