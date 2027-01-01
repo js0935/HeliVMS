@@ -172,6 +172,68 @@ public sealed class MapDoorPinContractTests
     }
 
     [Fact]
+    public void 卡機進出紀錄視窗可篩選匯出並雙擊開即時或回放()
+    {
+        var source = SourceContract.Read(MapCode);
+        var records = SourceContract.BodyOf(source, "ShowDoorRecords");
+        foreach (var needle in new[]
+                 {
+                     "DoorEventQuery(DoorId: doorId, Limit: 10)",
+                     "CardId.Contains(card, StringComparison.OrdinalIgnoreCase)",
+                     "ev.Granted == granted",
+                     "ev.OccurredAtUtc >= fromUtc",
+                     "ev.OccurredAtUtc < toUtc",
+                     "DatePicker",
+                     "BuildDoorRecordsCsv(current)",
+                     "new UTF8Encoding(true)",
+                     "list.MouseDoubleClick",
+                     "OpenDoorRecord(doorId, ev, statusText)",
+                 })
+        {
+            Assert.Contains(needle, records);
+        }
+
+        var csv = SourceContract.BodyOf(source, "BuildDoorRecordsCsv");
+        foreach (var needle in new[]
+                 {
+                     "AccessPageCatalog.ReadEventsComment(_store)",
+                     "AccessPageCatalog.ExportCommentLine(\"map-door-records\", events.Count)",
+                     "Map.DoorCsvTime", "Map.DoorCsvCard", "Map.DoorCsvDirection",
+                     "Map.DoorCsvResult", "Map.DoorCsvReason",
+                 })
+        {
+            Assert.Contains(needle, csv);
+        }
+
+        var open = SourceContract.BodyOf(source, "OpenDoorRecord");
+        foreach (var needle in new[]
+                 {
+                     "TotalMinutes <= 2",
+                     "LiveWindow.ShowFor",
+                     "new PlaybackWindow(",
+                     "ev.OccurredAtUtc",
+                     "Map.DoorNoCamera",
+                 })
+        {
+            Assert.Contains(needle, open);
+        }
+
+        var i18n = SourceContract.Read(I18n);
+        foreach (var key in new[]
+                 {
+                     "Map.DoorFilterCard", "Map.DoorFilterResult", "Map.DoorFilterAll",
+                     "Map.DoorFilterGranted", "Map.DoorFilterDenied", "Map.DoorFilterFrom",
+                     "Map.DoorFilterTo", "Map.DoorFilterApply", "Map.DoorExportCsv",
+                     "Map.DoorCsvExported", "Map.DoorCsvTime", "Map.DoorCsvCard",
+                     "Map.DoorCsvDirection", "Map.DoorCsvResult", "Map.DoorCsvReason",
+                 })
+        {
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(
+                i18n, "\"" + System.Text.RegularExpressions.Regex.Escape(key) + "\"").Count);
+        }
+    }
+
+    [Fact]
     public void 卡機相關語系鍵三語齊全()
     {
         var source = SourceContract.Read(I18n);

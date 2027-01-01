@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -73,6 +74,9 @@ public partial class MapWindow : Window
         TextBlock? BadgeText = null);
 
     private readonly List<PinView> _pins = new();
+
+    /// <summary>卡機進出紀錄視窗的一列（§413）：Event 為 null 代表空清單提示列。</summary>
+    private sealed record DoorRecordRow(DoorEvent? Event, string Display);
 
     /// <summary>熱點徽章與脈動圓環。同樣存比例座標，縮放時跟著重排。</summary>
     private sealed record HotspotView(Ellipse Ring, FrameworkElement Badge, double X, double Y);
@@ -766,34 +770,214 @@ public partial class MapWindow : Window
         RefreshDoorPins();
     }
 
+    /// <summary>
+    /// 卡機進出紀錄視窗（§413）：最近 10 筆加上卡號／放行拒絕／日期範圍篩選、
+    /// CSV 匯出（UTF-8 BOM、首行註解沿用 access.eventsComment），雙擊一列可開
+    /// 綁定攝影機即時畫面（2 分鐘內）或該時間點回放。
+    /// </summary>
     private void ShowDoorRecords(int doorId)
     {
-        var events = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 10));
         var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
-        var lines = events.Select(ev => string.Format(
-            CultureInfo.InvariantCulture,
-            Localizer.T("Map.DoorRecordLine"),
-            ev.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-            ev.CardId,
-            ev.Direction,
-            ev.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied"),
-            ev.Reason)).ToList();
-        if (lines.Count == 0)
+        IReadOnlyList<DoorEvent> current = Array.Empty<DoorEvent>();
+
+        var cardBox = new TextBox { Width = 120, Margin = new Thickness(4, 0, 10, 0) };
+        var resultCombo = new ComboBox { Width = 110, Margin = new Thickness(4, 0, 10, 0) };
+        resultCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Map.DoorFilterAll"), Tag = null });
+        resultCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Map.DoorFilterGranted"), Tag = true });
+        resultCombo.Items.Add(new ComboBoxItem { Content = Localizer.T("Map.DoorFilterDenied"), Tag = false });
+        resultCombo.SelectedIndex = 0;
+        var fromPicker = new DatePicker { Width = 120, Margin = new Thickness(4, 0, 10, 0) };
+        var toPicker = new DatePicker { Width = 120, Margin = new Thickness(4, 0, 10, 0) };
+        var applyButton = new Button { Content = Localizer.T("Map.DoorFilterApply"), Padding = new Thickness(10, 3, 10, 3) };
+        var exportButton = new Button { Content = Localizer.T("Map.DoorExportCsv"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) };
+        var statusText = new TextBlock { Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+
+        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        filters.Children.Add(new TextBlock { Text = Localizer.T("Map.DoorFilterCard"), VerticalAlignment = VerticalAlignment.Center });
+        filters.Children.Add(cardBox);
+        filters.Children.Add(new TextBlock { Text = Localizer.T("Map.DoorFilterResult"), VerticalAlignment = VerticalAlignment.Center });
+        filters.Children.Add(resultCombo);
+        filters.Children.Add(new TextBlock { Text = Localizer.T("Map.DoorFilterFrom"), VerticalAlignment = VerticalAlignment.Center });
+        filters.Children.Add(fromPicker);
+        filters.Children.Add(new TextBlock { Text = Localizer.T("Map.DoorFilterTo"), VerticalAlignment = VerticalAlignment.Center });
+        filters.Children.Add(toPicker);
+        filters.Children.Add(applyButton);
+        filters.Children.Add(exportButton);
+
+        var list = new ListBox
         {
-            lines.Add(Localizer.T("Map.DoorNoRecords"));
+            MinHeight = 240,
+            MinWidth = 620,
+            MaxHeight = 380,
+            DisplayMemberPath = nameof(DoorRecordRow.Display),
+        };
+        var root = new DockPanel { Margin = new Thickness(10) };
+        DockPanel.SetDock(filters, Dock.Top);
+        DockPanel.SetDock(statusText, Dock.Bottom);
+        root.Children.Add(filters);
+        root.Children.Add(statusText);
+        root.Children.Add(list);
+
+        void Refresh()
+        {
+            var card = cardBox.Text.Trim();
+            var granted = resultCombo.SelectedItem is ComboBoxItem { Tag: bool g } ? g : (bool?)null;
+            var fromUtc = fromPicker.SelectedDate is { } fromDate
+                ? DateTime.SpecifyKind(fromDate.Date, DateTimeKind.Local).ToUniversalTime()
+                : (DateTime?)null;
+            var toUtc = toPicker.SelectedDate is { } toDate
+                ? DateTime.SpecifyKind(toDate.Date.AddDays(1), DateTimeKind.Local).ToUniversalTime()
+                : (DateTime?)null;
+
+            var events = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 10))
+                .Where(ev => card.Length == 0 || ev.CardId.Contains(card, StringComparison.OrdinalIgnoreCase))
+                .Where(ev => granted is null || ev.Granted == granted)
+                .Where(ev => fromUtc is null || ev.OccurredAtUtc >= fromUtc)
+                .Where(ev => toUtc is null || ev.OccurredAtUtc < toUtc)
+                .ToList();
+            current = events;
+            var rows = events.Select(ev => new DoorRecordRow(ev, string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.DoorRecordLine"),
+                ev.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                ev.CardId,
+                ev.Direction,
+                ev.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied"),
+                ev.Reason))).ToList();
+            if (rows.Count == 0)
+            {
+                rows.Add(new DoorRecordRow(null, Localizer.T("Map.DoorNoRecords")));
+            }
+            list.ItemsSource = rows;
         }
 
-        var list = new ListBox { ItemsSource = lines, MinWidth = 420, MaxHeight = 320 };
+        applyButton.Click += (_, _) => Refresh();
+        cardBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Enter)
+            {
+                Refresh();
+                e.Handled = true;
+            }
+        };
+        resultCombo.SelectionChanged += (_, _) => Refresh();
+        exportButton.Click += (_, _) =>
+        {
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "CSV|*.csv",
+                FileName = $"door-records-{doorId}.csv",
+                Title = Localizer.T("Map.DoorExportCsv"),
+            };
+            if (dlg.ShowDialog() != true)
+            {
+                return;
+            }
+
+            try
+            {
+                System.IO.File.WriteAllText(dlg.FileName, BuildDoorRecordsCsv(current), new UTF8Encoding(true));
+                statusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorCsvExported"), dlg.FileName);
+            }
+            catch (Exception ex)
+            {
+                statusText.Text = ex.Message;
+            }
+        };
+        list.MouseDoubleClick += (_, _) =>
+        {
+            if (list.SelectedItem is DoorRecordRow { Event: { } ev })
+            {
+                OpenDoorRecord(doorId, ev, statusText);
+            }
+        };
+
         var win = new Window
         {
             Title = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorRecordsTitle"), name),
-            Content = list,
+            Content = root,
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            SizeToContent = SizeToContent.WidthAndHeight,
+            Width = 760,
+            Height = 520,
             ShowInTaskbar = false,
         };
+        Refresh();
         win.ShowDialog();
+    }
+
+    /// <summary>卡機進出紀錄 CSV（§413）：UTF-8 BOM、首行註解沿用 access.eventsComment 開關。</summary>
+    private string BuildDoorRecordsCsv(IReadOnlyList<DoorEvent> events)
+    {
+        var sb = new StringBuilder();
+        if (_store is not null && AccessPageCatalog.ReadEventsComment(_store))
+        {
+            sb.AppendLine(AccessPageCatalog.ExportCommentLine("map-door-records", events.Count));
+        }
+
+        sb.AppendLine(string.Join(',', new[]
+        {
+            Localizer.T("Map.DoorCsvTime"),
+            Localizer.T("Map.DoorCsvCard"),
+            Localizer.T("Map.DoorCsvDirection"),
+            Localizer.T("Map.DoorCsvResult"),
+            Localizer.T("Map.DoorCsvReason"),
+        }.Select(CsvCell)));
+        foreach (var ev in events)
+        {
+            sb.AppendLine(string.Join(',', new[]
+            {
+                ev.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                ev.CardId,
+                ev.Direction,
+                ev.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied"),
+                ev.Reason,
+            }.Select(CsvCell)));
+        }
+        return sb.ToString();
+    }
+
+    private static string CsvCell(string? text)
+        => $"\"{(text ?? string.Empty).Replace("\"", "\"\"")}\"";
+
+    /// <summary>雙擊卡機進出紀錄（§413）：2 分鐘內開綁定攝影機即時畫面，否則開該時間點回放。</summary>
+    private void OpenDoorRecord(int doorId, DoorEvent ev, TextBlock statusText)
+    {
+        var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+        var door = _accessDoors.Get(doorId);
+        if (door?.CameraChannelId is not int channelId)
+        {
+            statusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorNoCamera"), name);
+            return;
+        }
+
+        try
+        {
+            if ((DateTime.UtcNow - ev.OccurredAtUtc).TotalMinutes <= 2)
+            {
+                LiveWindow.ShowFor(_store, channelId, _manager, this, _playbackFinalizer);
+                statusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorLiveOpened"), name);
+            }
+            else
+            {
+                var playback = new PlaybackWindow(
+                    _store,
+                    channelId,
+                    ev.OccurredAtUtc,
+                    autoPlayLatest: false,
+                    playbackFinalizer: _playbackFinalizer) { Owner = this };
+                playback.Show();
+                statusText.Text = string.Format(
+                    CultureInfo.InvariantCulture,
+                    Localizer.T("Map.DoorReplayOpened"),
+                    name,
+                    ev.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            }
+        }
+        catch (Exception ex)
+        {
+            statusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorReplayFailed"), name, ex.Message);
+        }
     }
 
     /// <summary>依最近一次刷卡事件更新每顆卡機圖釘顏色與徽章（放行綠／拒絕紅／無紀錄藍）。</summary>
