@@ -1154,7 +1154,7 @@ public partial class AccessWindow : Window
                 && long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedEmployeeId)
                 && new AccessEmployeeRepository(_store).Get(selectedEmployeeId) is { } employee)
             {
-                EmpPasswordBox.Text = employee.Password ?? string.Empty;
+                EmpPasswordBox.Text = string.IsNullOrEmpty(employee.Password) ? "1111" : employee.Password;
                 EmpTimeGroupBox.Text = (employee.TimeGroupId ?? 0).ToString(CultureInfo.InvariantCulture);
                 EmpIssueDateBox.SelectedDate = employee.IssueDate?.ToDateTime(TimeOnly.MinValue);
                 EmpEnableDateBox.SelectedDate = employee.EnableDate?.ToDateTime(TimeOnly.MinValue);
@@ -3724,6 +3724,10 @@ public partial class AccessWindow : Window
         }
         DeptList.ItemsSource = new AccessEmployeeRepository(_store).ListDepartments().ToList();
         DeptList.DisplayMemberPath = "Name";
+        if (string.IsNullOrWhiteSpace(EmpPasswordBox.Text))
+        {
+            EmpPasswordBox.Text = "1111";
+        }
     }
 
     private void OnDeptAddClicked(object sender, RoutedEventArgs e)

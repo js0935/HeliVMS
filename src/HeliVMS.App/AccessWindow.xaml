@@ -1146,7 +1146,7 @@
                         <ListBox x:Name="DeptList" AutomationProperties.AutomationId="DeptList" Height="90" Width="260" Foreground="White" Background="#0E1D33" BorderBrush="#1F3A5F" Margin="0,0,14,8"/>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpPasswordLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <TextBox x:Name="EmpPasswordBox" AutomationProperties.AutomationId="EmpPasswordBox" Style="{StaticResource Access.Input}" Width="90"/>
+                            <TextBox x:Name="EmpPasswordBox" AutomationProperties.AutomationId="EmpPasswordBox" Style="{StaticResource Access.Input}" Width="90" Text="1111"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpTimeGroupLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>

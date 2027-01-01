@@ -10095,6 +10095,7 @@ const EMPLOYEE_EDIT_TEXT_FIELDS = [
 let accessDepartments = [];
 let accessEmployees = [];
 let accessEmployeeId = null;
+const EMPLOYEE_DEFAULT_PASSWORD = '1111';
 
 function fillEmployeeSelects() {
   for (const id of ['employee-department', 'employee-edit-department', 'access-inquiry-department']) {
@@ -10229,7 +10230,9 @@ function selectAccessEmployee(id) {
   if (!emp) return;
   accessEmployeeId = Number(emp.id);
   for (const [fieldId, field] of EMPLOYEE_EDIT_TEXT_FIELDS) {
-    $(fieldId).value = emp[field] ?? '';
+    $(fieldId).value = field === 'password'
+      ? (emp.password || EMPLOYEE_DEFAULT_PASSWORD)
+      : (emp[field] ?? '');
   }
   $('employee-edit-department').value = emp.departmentId ? String(emp.departmentId) : '';
   $('employee-edit-timegroup').value = emp.timeGroupId ? String(emp.timeGroupId) : '';
@@ -10256,6 +10259,7 @@ async function addAccessEmployee(event) {
     return;
   }
   for (const [id] of EMPLOYEE_TEXT_FIELDS) $(id).value = '';
+  $('employee-password').value = EMPLOYEE_DEFAULT_PASSWORD;
   await refreshAccessEmployees();
   msg.textContent = t('employees.added');
 }
