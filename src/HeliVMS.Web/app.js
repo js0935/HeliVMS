@@ -6264,7 +6264,19 @@ function fillAccessSelect(select, values, options = {}) {
   }
   if (current !== '') {
     select.value = current;
+  } else if (select.options.length > 0 && select.options[0].value !== '') {
+    // §423：沒有目前值時明確選第一項；有 placeholder（value=""）的保留下拉預設空值。
+    select.selectedIndex = 0;
   }
+}
+
+/** §423：門禁面板所有下拉若仍沒有選取（selectedIndex < 0）就選第一項。 */
+function ensureAccessSelectDefaults() {
+  document.querySelectorAll('#panel-access select').forEach((select) => {
+    if (select.options.length > 0 && select.selectedIndex < 0) {
+      select.selectedIndex = 0;
+    }
+  });
 }
 
 /** 下拉選單若沒有目前值就補一個選項（編輯既有資料時保留非預設值）。 */
@@ -6319,6 +6331,7 @@ function populateAccessSelects() {
       select.value = fallback;
     }
   }
+  ensureAccessSelectDefaults();
 }
 
 function fillAccessDatalist(id, values) {

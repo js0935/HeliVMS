@@ -11,7 +11,7 @@ const i18nSource = readFileSync(join(root, 'i18n.js'), 'utf8');
 describe('access events export scope (§358): table rows or paused unread events', () => {
   it('offers a scope selector with rows and unread options', () => {
     expect(indexSource).toContain('id="access-events-export-scope"');
-    expect(indexSource).toMatch(/<option value="rows" data-i18n="access\.eventsExportScopeRows">/);
+    expect(indexSource).toMatch(/<option value="rows" data-i18n="access\.eventsExportScopeRows"( selected)?>/);
     expect(indexSource).toMatch(/<option value="unread" data-i18n="access\.eventsExportScopeUnread">/);
     expect(indexSource).toContain('data-i18n-attr="aria-label:access.eventsExportScope"');
   });

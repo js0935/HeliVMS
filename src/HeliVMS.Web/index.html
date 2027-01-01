@@ -426,7 +426,7 @@
         </label>
         <label class="field"><span data-i18n="access.tzType">類型</span>
           <select id="access-tz-type">
-            <option value="access" data-i18n="access.tzTypeAccess">門禁</option>
+            <option value="access" data-i18n="access.tzTypeAccess" selected>門禁</option>
             <option value="auto_switch" data-i18n="access.tzTypeAutoSwitch">自動切換讀卡模式</option>
             <option value="chime" data-i18n="access.tzTypeChime">卡鐘報時</option>
             <option value="free" data-i18n="access.tzTypeFree">不管制時段</option>
@@ -468,7 +468,7 @@
         </label>
         <label class="field"><span data-i18n="access.holidayKind">假日類型</span>
           <select id="access-holiday-kind">
-            <option value="holiday" data-i18n="access.holidayKindHoliday">假日</option>
+            <option value="holiday" data-i18n="access.holidayKindHoliday" selected>假日</option>
             <option value="flexible" data-i18n="access.holidayKindFlexible">彈性假日</option>
           </select>
         </label>
@@ -498,20 +498,20 @@
         </label>
         <label class="field"><span data-i18n="access.modesDirection">進出模式</span>
           <select id="access-modes-direction">
-            <option value="card_in_reader_exit" data-i18n="access.dirCardInReaderExit">卡機為 In、讀頭為 Exit</option>
+            <option value="card_in_reader_exit" data-i18n="access.dirCardInReaderExit" selected>卡機為 In、讀頭為 Exit</option>
             <option value="reader_in_card_exit" data-i18n="access.dirReaderInCardExit">讀頭為 In、卡機為 Exit</option>
             <option value="both_in" data-i18n="access.dirBothIn">雙向皆為 In</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.modesCard">讀卡模式</span>
           <select id="access-modes-card">
-            <option value="card_only" data-i18n="access.cardOnly">僅讀卡</option>
+            <option value="card_only" data-i18n="access.cardOnly" selected>僅讀卡</option>
             <option value="card_and_password" data-i18n="access.cardAndPassword">讀卡加個人密碼</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.modesCompare">卡號比對模式</span>
           <select id="access-modes-compare">
-            <option value="device" data-i18n="access.compareDevice">卡機比對</option>
+            <option value="device" data-i18n="access.compareDevice" selected>卡機比對</option>
             <option value="computer" data-i18n="access.compareComputer">電腦比對</option>
           </select>
         </label>
@@ -570,7 +570,7 @@
       <form id="access-records-form" class="row-form">
         <label class="field"><span data-i18n="access.recordsScope">範圍</span>
           <select id="access-records-scope">
-            <option value="today" data-i18n="access.recordsScopeToday">今日</option>
+            <option value="today" data-i18n="access.recordsScopeToday" selected>今日</option>
             <option value="all" data-i18n="access.recordsScopeAll">全部</option>
           </select>
         </label>
@@ -764,7 +764,7 @@
         </label>
         <label class="field"><span data-i18n="access.transport">連線方式</span>
           <select id="access-device-transport" aria-label="Transport" data-i18n-attr="aria-label:access.transport">
-            <option value="tcp" data-i18n="access.transportTcp">TCP（經 PC-T100 RS-485 轉接）</option>
+            <option value="tcp" data-i18n="access.transportTcp" selected>TCP（經 PC-T100 RS-485 轉接）</option>
             <option value="serial" data-i18n="access.transportSerial">序列埠（COM）</option>
           </select>
         </label>
@@ -784,7 +784,7 @@
         </label>
         <label class="field"><span data-i18n="access.interfaceMode">介面</span>
           <select id="access-device-interface" aria-label="Serial interface" data-i18n-attr="aria-label:access.interfaceMode">
-            <option value="rs232" data-i18n="access.ifaceRs232">RS-232</option>
+            <option value="rs232" data-i18n="access.ifaceRs232" selected>RS-232</option>
             <option value="rs422" data-i18n="access.ifaceRs422">RS-422（PCP832-X）</option>
             <option value="rs485" data-i18n="access.ifaceRs485">RS-485</option>
           </select>
@@ -848,7 +848,7 @@
         <label><input type="checkbox" id="access-device-edit-enabled" /> <span data-i18n="access.deviceEnabled">啟用</span></label>
         <label class="field"><span data-i18n="access.transport">連線方式</span>
           <select id="access-device-edit-transport" aria-label="Transport" data-i18n-attr="aria-label:access.transport">
-            <option value="tcp" data-i18n="access.transportTcp">TCP（經 PC-T100 RS-485 轉接）</option>
+            <option value="tcp" data-i18n="access.transportTcp" selected>TCP（經 PC-T100 RS-485 轉接）</option>
             <option value="serial" data-i18n="access.transportSerial">序列埠（COM）</option>
           </select>
         </label>
@@ -887,7 +887,7 @@
         </label>
         <label class="field"><span data-i18n="access.interfaceMode">介面</span>
           <select id="access-device-edit-interface" aria-label="Serial interface" data-i18n-attr="aria-label:access.interfaceMode">
-            <option value="rs232" data-i18n="access.ifaceRs232">RS-232</option>
+            <option value="rs232" data-i18n="access.ifaceRs232" selected>RS-232</option>
             <option value="rs422" data-i18n="access.ifaceRs422">RS-422（PCP832-X）</option>
             <option value="rs485" data-i18n="access.ifaceRs485">RS-485</option>
           </select>
@@ -954,7 +954,7 @@
         </label>
         <label class="field"><span data-i18n="access.commandKind">命令</span>
           <select id="access-command-kind" aria-label="Command" data-i18n-attr="aria-label:access.commandKind">
-            <option value="clock" data-i18n="access.commandClock">校時（WS）</option>
+            <option value="clock" data-i18n="access.commandClock" selected>校時（WS）</option>
             <option value="setholiday" data-i18n="access.commandHoliday">假日設定（HM）</option>
             <option value="setholidayall" data-i18n="access.commandHolidayAll">全部假日（HM All）</option>
             <option value="functioncode" data-i18n="access.commandFunction">功能碼（FE）</option>
@@ -972,7 +972,7 @@
         </label>
         <label class="field"><span data-i18n="access.address">位址</span>
           <select id="access-command-address" aria-label="Address" data-i18n-attr="aria-label:access.address">
-            <option value="" data-i18n="access.commandAddressAuto">自動（控制器站號）</option>
+            <option value="" data-i18n="access.commandAddressAuto" selected>自動（控制器站號）</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.commandValue">參數（value）</span>
@@ -980,12 +980,12 @@
         </label>
         <label class="field"><span data-i18n="access.commandFirst">第一參數</span>
           <select id="access-command-first" aria-label="First" data-i18n-attr="aria-label:access.commandFirst">
-            <option value="" data-i18n="access.commandByteDefault">預設（0）</option>
+            <option value="" data-i18n="access.commandByteDefault" selected>預設（0）</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.commandSecond">第二參數</span>
           <select id="access-command-second" aria-label="Second" data-i18n-attr="aria-label:access.commandSecond">
-            <option value="" data-i18n="access.commandByteDefault">預設（0）</option>
+            <option value="" data-i18n="access.commandByteDefault" selected>預設（0）</option>
           </select>
         </label>
         <button type="submit" data-i18n="access.commandSend">送出命令</button>
@@ -1008,7 +1008,7 @@
         </label>
         <label class="field"><span data-i18n="access.direction">方向</span>
           <select id="access-door-new-direction" aria-label="Direction" data-i18n-attr="aria-label:access.direction">
-            <option value="In" data-i18n="access.dirIn">In（進）</option>
+            <option value="In" data-i18n="access.dirIn" selected>In（進）</option>
             <option value="Out" data-i18n="access.dirOut">Out（出）</option>
           </select>
         </label>
@@ -1036,7 +1036,7 @@
         </label>
         <label class="field"><span data-i18n="access.direction">方向</span>
           <select id="access-door-edit-direction" aria-label="Direction" data-i18n-attr="aria-label:access.direction">
-            <option value="In" data-i18n="access.dirIn">In（進）</option>
+            <option value="In" data-i18n="access.dirIn" selected>In（進）</option>
             <option value="Out" data-i18n="access.dirOut">Out（出）</option>
           </select>
         </label>
@@ -1064,7 +1064,7 @@
         </label>
         <label class="field"><span data-i18n="access.antiPassback">一進一出</span>
           <select id="access-door-anti-passback" aria-label="Anti-passback mode" data-i18n-attr="aria-label:access.antiPassback">
-            <option value="off" data-i18n="access.antiPassbackOff">關</option>
+            <option value="off" data-i18n="access.antiPassbackOff" selected>關</option>
             <option value="single" data-i18n="access.antiPassbackSingle">單門</option>
             <option value="multi" data-i18n="access.antiPassbackMulti">多門</option>
           </select>
@@ -1124,7 +1124,7 @@
         </label>
         <label class="field"><span data-i18n="readerParams.opCard">讀卡開門方式</span>
           <select id="reader-op-card" aria-label="讀卡開門方式" data-i18n-attr="aria-label:readerParams.opCard">
-            <option value="card_only" data-i18n="readerParams.opt.opCard.card_only">僅讀卡</option>
+            <option value="card_only" data-i18n="readerParams.opt.opCard.card_only" selected>僅讀卡</option>
             <option value="card_password" data-i18n="readerParams.opt.opCard.card_password">讀卡加密碼</option>
             <option value="card_or_pin" data-i18n="readerParams.opt.opCard.card_or_pin">讀卡或個人密碼</option>
             <option value="pin_only" data-i18n="readerParams.opt.opCard.pin_only">純按密碼</option>
@@ -1132,19 +1132,19 @@
         </label>
         <label class="field"><span data-i18n="readerParams.polling">比對模式</span>
           <select id="reader-polling" aria-label="比對模式" data-i18n-attr="aria-label:readerParams.polling">
-            <option value="0" data-i18n="readerParams.opt.polling.0">電腦比對</option>
+            <option value="0" data-i18n="readerParams.opt.polling.0" selected>電腦比對</option>
             <option value="1" data-i18n="readerParams.opt.polling.1">卡機比對</option>
           </select>
         </label>
         <label class="field"><span data-i18n="readerParams.connectMode">連線模式</span>
           <select id="reader-connect-mode" aria-label="連線模式" data-i18n-attr="aria-label:readerParams.connectMode">
-            <option value="online" data-i18n="readerParams.opt.connectMode.online">即時連線</option>
+            <option value="online" data-i18n="readerParams.opt.connectMode.online" selected>即時連線</option>
             <option value="offline" data-i18n="readerParams.opt.connectMode.offline">離線模式</option>
           </select>
         </label>
         <label class="field"><span data-i18n="readerParams.readerType">卡機機型</span>
           <select id="reader-reader-type" aria-label="卡機機型" data-i18n-attr="aria-label:readerParams.readerType">
-            <option value="3750">3750</option>
+            <option value="3750" selected>3750</option>
             <option value="3760">3760</option>
             <option value="6730">6730</option>
             <option value="6750">6750</option>
@@ -1188,13 +1188,13 @@
       <form id="access-advanced-form" class="row-form">
         <label class="field"><span data-i18n="advanced.keypadLock">鍵盤鎖定</span>
           <select id="advanced-keypad-lock" aria-label="Keypad lock" data-i18n-attr="aria-label:advanced.keypadLock">
-            <option value="0" data-i18n="advanced.lockOff">解除鍵盤鎖</option>
+            <option value="0" data-i18n="advanced.lockOff" selected>解除鍵盤鎖</option>
             <option value="1" data-i18n="advanced.lockOn">設定鍵盤鎖</option>
           </select>
         </label>
         <label class="field"><span data-i18n="advanced.customMessage">訊息顯示</span>
           <select id="advanced-custom-message" aria-label="Message mode" data-i18n-attr="aria-label:advanced.customMessage">
-            <option value="0" data-i18n="advanced.messageOriginal">固定訊息</option>
+            <option value="0" data-i18n="advanced.messageOriginal" selected>固定訊息</option>
             <option value="1" data-i18n="advanced.messageCustom">自訂訊息</option>
           </select>
         </label>
@@ -1253,7 +1253,7 @@
         </label>
         <label class="field"><span data-i18n="switchCard.mode">刷卡模式</span>
           <select id="switch-card-mode" aria-label="刷卡模式" data-i18n-attr="aria-label:switchCard.mode">
-            <option value="card_only" data-i18n="readerParams.opt.opCard.card_only">僅讀卡</option>
+            <option value="card_only" data-i18n="readerParams.opt.opCard.card_only" selected>僅讀卡</option>
             <option value="card_password" data-i18n="readerParams.opt.opCard.card_password">讀卡加密碼</option>
             <option value="card_or_pin" data-i18n="readerParams.opt.opCard.card_or_pin">讀卡或個人密碼</option>
             <option value="pin_only" data-i18n="readerParams.opt.opCard.pin_only">純按密碼</option>
@@ -1286,7 +1286,7 @@
         </label>
         <label class="field"><span data-i18n="switchCard.mode">刷卡模式</span>
           <select id="switch-card-edit-mode" aria-label="刷卡模式" data-i18n-attr="aria-label:switchCard.mode">
-            <option value="card_only" data-i18n="readerParams.opt.opCard.card_only">僅讀卡</option>
+            <option value="card_only" data-i18n="readerParams.opt.opCard.card_only" selected>僅讀卡</option>
             <option value="card_password" data-i18n="readerParams.opt.opCard.card_password">讀卡加密碼</option>
             <option value="card_or_pin" data-i18n="readerParams.opt.opCard.card_or_pin">讀卡或個人密碼</option>
             <option value="pin_only" data-i18n="readerParams.opt.opCard.pin_only">純按密碼</option>
@@ -1868,7 +1868,7 @@
         </label>
         <label class="field"><span data-i18n="access.linkMode">模式</span>
           <select id="access-link-mode" aria-label="Mode" data-i18n-attr="aria-label:access.linkMode">
-            <option value="unlock" data-i18n="access.linkModeUnlock">解鎖（unlock）</option>
+            <option value="unlock" data-i18n="access.linkModeUnlock" selected>解鎖（unlock）</option>
             <option value="lock" data-i18n="access.linkModeLock">上鎖（lock）</option>
           </select>
         </label>
@@ -1914,7 +1914,7 @@
       <form id="access-emergency-form" class="row-form">
         <label class="field"><span data-i18n="access.emergencyScope">範圍</span>
           <select id="access-emergency-scope" aria-label="Scope" data-i18n-attr="aria-label:access.emergencyScope">
-            <option value="all" data-i18n="access.emergencyScopeAll">全部門</option>
+            <option value="all" data-i18n="access.emergencyScopeAll" selected>全部門</option>
             <option value="group" data-i18n="access.emergencyScopeGroup">互鎖門組</option>
           </select>
         </label>
@@ -1946,7 +1946,7 @@
         </label>
         <label class="field"><span data-i18n="access.evalDirection">方向</span>
           <select id="access-eval-direction" aria-label="Direction" data-i18n-attr="aria-label:access.evalDirection">
-            <option value="" data-i18n="access.evalDirectionNone">不指定</option>
+            <option value="" data-i18n="access.evalDirectionNone" selected>不指定</option>
             <option value="In" data-i18n="access.dirIn">In（進）</option>
             <option value="Out" data-i18n="access.dirOut">Out（出）</option>
           </select>
@@ -1962,7 +1962,7 @@
       <form id="access-stats-form" class="row-form">
         <label class="field"><span data-i18n="access.statsBucket">分桶</span>
           <select id="access-stats-bucket" aria-label="Bucket" data-i18n-attr="aria-label:access.statsBucket">
-            <option value="day" data-i18n="access.bucketDay">日</option>
+            <option value="day" data-i18n="access.bucketDay" selected>日</option>
             <option value="hour" data-i18n="access.bucketHour">時</option>
           </select>
         </label>
@@ -2010,14 +2010,14 @@
         </label>
         <label class="field"><span data-i18n="inquiry.granted">狀態</span>
           <select id="access-inquiry-granted" aria-label="Status" data-i18n-attr="aria-label:inquiry.granted">
-            <option value="" data-i18n="inquiry.all">全部</option>
+            <option value="" data-i18n="inquiry.all" selected>全部</option>
             <option value="true" data-i18n="inquiry.grantedYes">放行</option>
             <option value="false" data-i18n="inquiry.grantedNo">拒絕</option>
           </select>
         </label>
         <label class="field"><span data-i18n="inquiry.direction">方向</span>
           <select id="access-inquiry-direction" aria-label="Direction" data-i18n-attr="aria-label:inquiry.direction">
-            <option value="" data-i18n="inquiry.all">全部</option>
+            <option value="" data-i18n="inquiry.all" selected>全部</option>
             <option value="In" data-i18n="access.dirIn">In（進）</option>
             <option value="Out" data-i18n="access.dirOut">Out（出）</option>
           </select>
@@ -2100,7 +2100,7 @@
         </label>
         <label class="field"><span data-i18n="backup.mode">衝突策略</span>
           <select id="access-backup-mode" aria-label="Import mode" data-i18n-attr="aria-label:backup.mode">
-            <option value="overwrite" data-i18n="backup.modeOverwrite">覆蓋（整批取代）</option>
+            <option value="overwrite" data-i18n="backup.modeOverwrite" selected>覆蓋（整批取代）</option>
             <option value="skip" data-i18n="backup.modeSkip">略過（保留既有、只補不衝突的列）</option>
             <option value="addonly" data-i18n="backup.modeAddOnly">僅新增（表已有資料就略過該表）</option>
           </select>
@@ -2194,14 +2194,14 @@
         </label>
         <label class="field"><span data-i18n="access.eventsGranted">放行</span>
           <select id="access-events-granted" aria-label="Granted" data-i18n-attr="aria-label:access.eventsGranted">
-            <option value="" data-i18n="access.eventsGrantedAll">全部</option>
+            <option value="" data-i18n="access.eventsGrantedAll" selected>全部</option>
             <option value="true" data-i18n="access.eventsGrantedYes">放行</option>
             <option value="false" data-i18n="access.eventsGrantedNo">拒絕</option>
           </select>
         </label>
         <label class="field"><span data-i18n="access.eventsExportScope">匯出範圍</span>
           <select id="access-events-export-scope" aria-label="Export scope" data-i18n-attr="aria-label:access.eventsExportScope">
-            <option value="rows" data-i18n="access.eventsExportScopeRows">匯出表格列</option>
+            <option value="rows" data-i18n="access.eventsExportScopeRows" selected>匯出表格列</option>
             <option value="unread" data-i18n="access.eventsExportScopeUnread">匯出未讀事件</option>
           </select>
         </label>
