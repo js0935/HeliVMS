@@ -92,7 +92,7 @@ public sealed class AccessDateTimeInputContractTests
             Assert.Contains("§424", doc);
         }
         Assert.Contains("### 12.25 門禁日期日曆選擇與時間下拉輸入（§424）", redesign);
-        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **111 檔 770** | §434 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **112 檔 773** | §435 |", redesign);
         Assert.Contains("§424 門禁日期日曆選擇與時間下拉輸入", architecture);
         Assert.Contains("## 424. 門禁日期日曆選擇與時間下拉輸入（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("門禁日期日曆選擇與時間下拉輸入（§424）", readme);

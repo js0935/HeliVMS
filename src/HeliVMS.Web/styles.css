@@ -414,6 +414,25 @@ input[type="week"] {
 }
 /* 密碼／一般文字欄位保留可拉寬，但給一個合理下限。 */
 input[type="password"] { min-width: 10ch; }
+/*
+ * §435 門禁表單的日期／時間欄位不可被壓縮：`.row-form input` 的 `min-width: 0`
+ * 與 `form input` 的 `flex: 1` 會讓 `type="time"` 只剩幾 px（HH:mm 被截）、
+ * `type="date"`／`type="month"` 看不到年月日。用 ch 當下限（跟著字級一起放大，
+ * 200% 縮放仍可讀），並禁止 flex 壓縮。
+ */
+#panel-access input[type="date"],
+#panel-access input[type="month"],
+#panel-access input[type="time"],
+.row-form input[type="date"],
+.row-form input[type="month"],
+.row-form input[type="time"] {
+  flex: 0 0 auto;
+  min-width: 10ch;
+}
+#panel-access input[type="time"],
+.row-form input[type="time"] {
+  min-width: 7ch;
+}
 
 button {
   background: var(--accent);

@@ -44,7 +44,7 @@ public sealed class AccessTimeFieldWidthContractTests
             Assert.Contains("§433", doc);
         }
         Assert.Contains("### 12.34 門禁時間欄位加寬（§433）", redesign);
-        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **111 檔 770** | §434 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **112 檔 773** | §435 |", redesign);
         Assert.Contains("§433 門禁時間欄位加寬", architecture);
         Assert.Contains("## 433. 門禁時間欄位加寬（schema 維持 v92，2027-01-02）", qcv);
         Assert.Contains("門禁時間欄位加寬（§433）", readme);
@@ -97,7 +97,7 @@ public sealed class AccessTimeFieldWidthContractTests
             Assert.Contains("§434", doc);
         }
         Assert.Contains("### 12.35 門禁時間欄位樣式統一與窄欄位加寬（§434）", redesign);
-        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **111 檔 770** | §434 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **112 檔 773** | §435 |", redesign);
         Assert.Contains("§434 門禁時間欄位樣式統一與窄欄位加寬", architecture);
         Assert.Contains("## 434. 門禁時間欄位樣式統一與窄欄位加寬（schema 維持 v92，2027-01-02）", qcv);
         Assert.Contains("門禁時間欄位樣式統一與窄欄位加寬（§434）", readme);
