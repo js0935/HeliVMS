@@ -266,6 +266,69 @@
                             <TextBlock x:Name="DoorRepeatCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
                             <TextBox x:Name="DoorRepeatCardBox" AutomationProperties.AutomationId="DoorRepeatCardBox" Style="{StaticResource Access.Input}" Width="60" Text="0"/>
                         </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorIoSensorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorIoSensorBox" AutomationProperties.AutomationId="DoorIoSensorBox" Style="{StaticResource Access.Combo}" Width="160"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorIoExitLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorIoExitBox" AutomationProperties.AutomationId="DoorIoExitBox" Style="{StaticResource Access.Combo}" Width="160"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorIoLockLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorIoLockBox" AutomationProperties.AutomationId="DoorIoLockBox" Style="{StaticResource Access.Combo}" Width="160"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorIoAlarmLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorIoAlarmBox" AutomationProperties.AutomationId="DoorIoAlarmBox" Style="{StaticResource Access.Combo}" Width="160"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorIoBeepLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorIoBeepBox" AutomationProperties.AutomationId="DoorIoBeepBox" Style="{StaticResource Access.Combo}" Width="160"/>
+                        </StackPanel>
+                        <CheckBox x:Name="DoorIoActiveLowCheck" AutomationProperties.AutomationId="DoorIoActiveLowCheck" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorIoPulseLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorIoPulseBox" AutomationProperties.AutomationId="DoorIoPulseBox" Style="{StaticResource Access.Input}" Width="60" Text="0"/>
+                        </StackPanel>
+                        <Button x:Name="DoorIoApplyButton" AutomationProperties.AutomationId="DoorIoApplyButton" Click="OnDoorIoApplyClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="DoorIoClearButton" AutomationProperties.AutomationId="DoorIoClearButton" Click="OnDoorIoClearClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorTriggerNameLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorTriggerNameBox" AutomationProperties.AutomationId="DoorTriggerNameBox" Style="{StaticResource Access.Input}" Width="110" Text="trigger"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorTriggerEventLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorTriggerEventBox" AutomationProperties.AutomationId="DoorTriggerEventBox" Style="{StaticResource Access.Combo}" Width="110"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorTriggerActionLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorTriggerActionBox" AutomationProperties.AutomationId="DoorTriggerActionBox" Style="{StaticResource Access.Combo}" Width="90"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorTriggerChannelLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DoorTriggerChannelBox" AutomationProperties.AutomationId="DoorTriggerChannelBox" Style="{StaticResource Access.Combo}" Width="160"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorTriggerPulseLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorTriggerPulseBox" AutomationProperties.AutomationId="DoorTriggerPulseBox" Style="{StaticResource Access.Input}" Width="60" Text="0"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorTriggerDelayLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorTriggerDelayBox" AutomationProperties.AutomationId="DoorTriggerDelayBox" Style="{StaticResource Access.Input}" Width="60" Text="0"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DoorTriggerCooldownLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DoorTriggerCooldownBox" AutomationProperties.AutomationId="DoorTriggerCooldownBox" Style="{StaticResource Access.Input}" Width="60" Text="0"/>
+                        </StackPanel>
+                        <CheckBox x:Name="DoorTriggerEnabledCheck" AutomationProperties.AutomationId="DoorTriggerEnabledCheck" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
+                        <Button x:Name="DoorTriggerAddButton" AutomationProperties.AutomationId="DoorTriggerAddButton" Click="OnDoorTriggerAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
+                        <Button x:Name="DoorTriggerUpdateButton" AutomationProperties.AutomationId="DoorTriggerUpdateButton" Click="OnDoorTriggerUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="DoorTriggerDeleteButton" AutomationProperties.AutomationId="DoorTriggerDeleteButton" Click="OnDoorTriggerDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <ListView x:Name="DoorTriggerList" AutomationProperties.AutomationId="DoorTriggerList" SelectionChanged="OnDoorTriggerSelectionChanged"
+                                  Height="90" Width="420" Margin="0,0,0,8" Background="#0E1D33" Foreground="White" BorderBrush="#1F3A5F"/>
+
                         <Button x:Name="DoorAddButton" AutomationProperties.AutomationId="DoorAddButton" Click="OnDoorAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="DoorUpdateButton" AutomationProperties.AutomationId="DoorUpdateButton" Click="OnDoorUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="DoorDeleteButton" AutomationProperties.AutomationId="DoorDeleteButton" Click="OnDoorDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>

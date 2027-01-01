@@ -30,6 +30,7 @@ public sealed class AccessComboDefaultsContractTests
             SourceContract.BodyOf(code, "ReloadCardFloor"),
             SourceContract.BodyOf(code, "ReloadMaintExtras"),
             SourceContract.BodyOf(code, "ReloadMaintSnapshots"),
+            SourceContract.BodyOf(code, "ReloadDoorIoExtras"),
         });
         var compact = Regex.Replace(scopeText, @"\s+", string.Empty);
         var combos = Regex.Matches(xaml, "<ComboBox\\b[^>]*x:Name=\"([A-Za-z0-9_]+)\"[^>]*?(/>|>)", RegexOptions.Singleline);
@@ -87,7 +88,7 @@ public sealed class AccessComboDefaultsContractTests
             Assert.Contains("§422", doc);
         }
         Assert.Contains("### 12.23 門禁下拉欄位預設選取（§422）", redesign);
-        Assert.Contains("| 測試 | .NET **7,902**（App 1,422）＋ vitest **114 檔 779** | §449 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,903**（App 1,423）＋ vitest **114 檔 779** | §450 |", redesign);
         Assert.Contains("§422 門禁下拉欄位預設選取", architecture);
         Assert.Contains("## 422. 門禁下拉欄位預設選取（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("門禁下拉欄位預設選取（§422）", readme);

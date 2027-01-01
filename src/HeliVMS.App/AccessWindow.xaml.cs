@@ -33,6 +33,9 @@ public partial class AccessWindow : Window
     /// <summary>§426 選取卡機列帶入欄位時，暫停控制器下拉的預設帶入。</summary>
     private bool _suppressDoorDefaults;
 
+    /// <summary>§450 目前門的觸發器清單（與 DoorTriggerList 索引對應）。</summary>
+    private readonly List<AccessIoTrigger> _doorTriggers = new();
+
     /// <summary>§417 是否處於全螢幕（預設開啟即滿版、無邊框、蓋住工作列）。</summary>
     private bool _isFullScreen;
 
@@ -266,6 +269,26 @@ public partial class AccessWindow : Window
         DoorAddButton.Content = Localizer.T("Access.Add");
         DoorUpdateButton.Content = Localizer.T("Access.Update");
         DoorDeleteButton.Content = Localizer.T("Access.Delete");
+        DoorIoSensorLabel.Text = Localizer.T("Access.IoRoleSensor");
+        DoorIoExitLabel.Text = Localizer.T("Access.IoRoleExit");
+        DoorIoLockLabel.Text = Localizer.T("Access.IoRoleLock");
+        DoorIoAlarmLabel.Text = Localizer.T("Access.IoRoleAlarm");
+        DoorIoBeepLabel.Text = Localizer.T("Access.IoRoleBeep");
+        DoorIoActiveLowCheck.Content = Localizer.T("Access.IoRoleActiveLow");
+        DoorIoPulseLabel.Text = Localizer.T("Access.IoRolePulse");
+        DoorIoApplyButton.Content = Localizer.T("Access.IoRoleApply");
+        DoorIoClearButton.Content = Localizer.T("Access.IoRoleClear");
+        DoorTriggerNameLabel.Text = Localizer.T("Access.TriggerName");
+        DoorTriggerEventLabel.Text = Localizer.T("Access.TriggerEvent");
+        DoorTriggerActionLabel.Text = Localizer.T("Access.TriggerAction");
+        DoorTriggerChannelLabel.Text = Localizer.T("Access.TriggerChannel");
+        DoorTriggerPulseLabel.Text = Localizer.T("Access.TriggerPulse");
+        DoorTriggerDelayLabel.Text = Localizer.T("Access.TriggerDelay");
+        DoorTriggerCooldownLabel.Text = Localizer.T("Access.TriggerCooldown");
+        DoorTriggerEnabledCheck.Content = Localizer.T("Access.TriggerEnabled");
+        DoorTriggerAddButton.Content = Localizer.T("Access.TriggerAdd");
+        DoorTriggerUpdateButton.Content = Localizer.T("Access.TriggerUpdate");
+        DoorTriggerDeleteButton.Content = Localizer.T("Access.TriggerDelete");
         TimeNameLabel.Text = Localizer.T("AccessColName");
         TimeHolidayLabel.Text = Localizer.T("AccessColHoliday");
         TimeAddGroupButton.Content = Localizer.T("Access.AddGroup");
@@ -802,6 +825,18 @@ public partial class AccessWindow : Window
             }
         }
         DoorEditor.Visibility = id == "doors" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "doors")
+        {
+            // §450：門禁 IO 角色與觸發器下拉預設第一項（（無）／第一個事件與動作）。
+            EnsureComboSelection(DoorIoSensorBox);
+            EnsureComboSelection(DoorIoExitBox);
+            EnsureComboSelection(DoorIoLockBox);
+            EnsureComboSelection(DoorIoAlarmBox);
+            EnsureComboSelection(DoorIoBeepBox);
+            EnsureComboSelection(DoorTriggerEventBox);
+            EnsureComboSelection(DoorTriggerActionBox);
+            EnsureComboSelection(DoorTriggerChannelBox);
+        }
         TimeEditor.Visibility = id == "time" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "time")
         {
@@ -862,6 +897,7 @@ public partial class AccessWindow : Window
         }
         if (id == "doors" && _store is not null)
         {
+            ReloadDoorIoExtras();
             DoorDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
             DoorDeviceBox.DisplayMemberPath = "Name";
             DoorDeviceBox.SelectedValuePath = "Id";
@@ -1344,6 +1380,8 @@ public partial class AccessWindow : Window
                     DoorAutoOpenBox.SelectedValue = door.AutoOpenGroupId ?? 0L;
                     DoorAntiPassbackBox.SelectedValue = door.AntiPassbackMode;
                     DoorRepeatCardBox.Text = door.RepeatCardSeconds.ToString(CultureInfo.InvariantCulture);
+                    // §450：選取門時帶入該門的 IO 角色與觸發器清單。
+                    LoadDoorIoSelection((int)doorId);
                 }
             }
             finally
@@ -1883,6 +1921,312 @@ public partial class AccessWindow : Window
         {
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.DeleteFailed"), ex.Message);
         }
+    }
+
+    /// <summary>
+    /// §450 門禁 IO 對應：把五個角色下拉與觸發器下拉填上目前 IO 通道（第一項「（無）」代表清除）。
+    /// </summary>
+    private void ReloadDoorIoExtras()
+    {
+        if (_store is null || DoorIoSensorBox is null)
+        {
+            return;
+        }
+
+        var channels = new IoRepository(_store).ListChannels();
+        foreach (var box in new[]
+                 {
+                     DoorIoSensorBox, DoorIoExitBox, DoorIoLockBox, DoorIoAlarmBox, DoorIoBeepBox, DoorTriggerChannelBox,
+                 })
+        {
+            var previous = (box.SelectedItem as ComboBoxItem)?.Tag as int?;
+            box.Items.Clear();
+            box.Items.Add(new ComboBoxItem { Content = Localizer.T("Access.IoNone"), Tag = 0 });
+            foreach (var channel in channels)
+            {
+                box.Items.Add(new ComboBoxItem
+                {
+                    Content = $"{channel.Direction} {channel.Name}（#{channel.Id}）",
+                    Tag = channel.Id,
+                });
+            }
+
+            box.SelectedIndex = 0;
+            if (previous is int prev && prev > 0)
+            {
+                foreach (var item in box.Items.OfType<ComboBoxItem>())
+                {
+                    if (item.Tag is int itemChannelId && itemChannelId == prev)
+                    {
+                        box.SelectedItem = item;
+                        break;
+                    }
+                }
+            }
+        }
+
+        DoorTriggerEventBox.ItemsSource = AccessIoTriggerRepository.EventTypes;
+        DoorTriggerActionBox.ItemsSource = AccessIoTriggerRepository.Actions;
+        if (DoorTriggerEventBox.SelectedIndex < 0 && DoorTriggerEventBox.Items.Count > 0)
+        {
+            DoorTriggerEventBox.SelectedIndex = 0;
+        }
+
+        if (DoorTriggerActionBox.SelectedIndex < 0 && DoorTriggerActionBox.Items.Count > 0)
+        {
+            DoorTriggerActionBox.SelectedIndex = 0;
+        }
+
+        ReloadDoorTriggerList(SelectedId() is { } id ? (int)id : null);
+    }
+
+    /// <summary>§450 選取一扇門時，把 <c>access_door_io_links</c> 的角色與該門觸發器帶進表單。</summary>
+    private void LoadDoorIoSelection(int doorId)
+    {
+        if (_store is null || DoorIoSensorBox is null)
+        {
+            return;
+        }
+
+        var links = new AccessDoorIoRepository(_store).ListByDoor(doorId)
+            .Where(static l => l.IoChannelId is not null)
+            .ToDictionary(static l => l.Role, static l => l);
+
+        SelectIoChannel(DoorIoSensorBox, links.GetValueOrDefault("door_sensor")?.IoChannelId);
+        SelectIoChannel(DoorIoExitBox, links.GetValueOrDefault("exit_button")?.IoChannelId);
+        SelectIoChannel(DoorIoLockBox, links.GetValueOrDefault("lock_relay")?.IoChannelId);
+        SelectIoChannel(DoorIoAlarmBox, links.GetValueOrDefault("alarm_relay")?.IoChannelId);
+        SelectIoChannel(DoorIoBeepBox, links.GetValueOrDefault("reader_beep")?.IoChannelId);
+        DoorIoActiveLowCheck.IsChecked = links.GetValueOrDefault("door_sensor")?.ActiveLow == true
+            || links.GetValueOrDefault("exit_button")?.ActiveLow == true;
+        DoorIoPulseBox.Text = (links.GetValueOrDefault("lock_relay")?.PulseSeconds ?? 0).ToString(CultureInfo.InvariantCulture);
+        ReloadDoorTriggerList(doorId);
+    }
+
+    private static void SelectIoChannel(ComboBox box, int? channelId)
+    {
+        box.SelectedIndex = 0;
+        if (channelId is not int id)
+        {
+            return;
+        }
+
+        foreach (var item in box.Items.OfType<ComboBoxItem>())
+        {
+            if (item.Tag is int value && value == id)
+            {
+                box.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    private static int? SelectedIoChannel(ComboBox box)
+        => (box.SelectedItem as ComboBoxItem)?.Tag is int id && id > 0 ? id : null;
+
+    /// <summary>§450 套用門的 IO 角色：有選通道就 Set、沒選就 Delete（一次寫五個角色）。</summary>
+    private void OnDoorIoApplyClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        if (SelectedId() is not { } doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+
+        try
+        {
+            var repo = new AccessDoorIoRepository(_store);
+            var activeLow = DoorIoActiveLowCheck.IsChecked == true;
+            var pulse = ParseInt(DoorIoPulseBox.Text, 0);
+            var roles = new (string Role, ComboBox Box)[]
+            {
+                ("door_sensor", DoorIoSensorBox),
+                ("exit_button", DoorIoExitBox),
+                ("lock_relay", DoorIoLockBox),
+                ("alarm_relay", DoorIoAlarmBox),
+                ("reader_beep", DoorIoBeepBox),
+            };
+            foreach (var (role, box) in roles)
+            {
+                if (SelectedIoChannel(box) is int channelId)
+                {
+                    repo.Set((int)doorId, role, ioPortId: null, ioChannelId: channelId, activeLow: activeLow, pulseSeconds: pulse);
+                }
+                else
+                {
+                    repo.Delete((int)doorId, role);
+                }
+            }
+
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.IoRoleSaved"), doorId);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>§450 清除門的全部 IO 角色。</summary>
+    private void OnDoorIoClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        if (SelectedId() is not { } doorId)
+        {
+            StatusText.Text = Localizer.T("Access.SelectRow");
+            return;
+        }
+
+        var repo = new AccessDoorIoRepository(_store);
+        foreach (var role in AccessDoorIoRepository.Roles)
+        {
+            repo.Delete((int)doorId, role);
+        }
+
+        LoadDoorIoSelection((int)doorId);
+        StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.IoRoleCleared"), doorId);
+    }
+
+    /// <summary>§450 重新載入該門（或全部）的觸發器清單。</summary>
+    private void ReloadDoorTriggerList(int? doorId)
+    {
+        if (_store is null || DoorTriggerList is null)
+        {
+            return;
+        }
+
+        _doorTriggers.Clear();
+        _doorTriggers.AddRange(new AccessIoTriggerRepository(_store).ListByDoor(doorId));
+        DoorTriggerList.ItemsSource = _doorTriggers
+            .Select(t => $"#{t.Id} {t.Name}：{t.EventType} → {t.Action} ch{t.IoChannelId?.ToString(CultureInfo.InvariantCulture) ?? "-"} "
+                         + $"pulse {t.PulseSeconds}s delay {t.DelayMs}ms cooldown {t.CooldownSec}s {(t.Enabled ? "ON" : "OFF")}")
+            .ToList();
+    }
+
+    /// <summary>§450 新增門的觸發器（驗證交給 <see cref="AccessIoTriggerRepository"/>，錯誤顯示在狀態列）。</summary>
+    private void OnDoorTriggerAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        if (SelectedId() is not { } doorId)
+        {
+            StatusText.Text = Localizer.T("Access.TriggerNeedDoor");
+            return;
+        }
+
+        if (SelectedIoChannel(DoorTriggerChannelBox) is not int channelId)
+        {
+            StatusText.Text = Localizer.T("Access.TriggerNeedChannel");
+            return;
+        }
+
+        try
+        {
+            var id = new AccessIoTriggerRepository(_store).Add(
+                string.IsNullOrWhiteSpace(DoorTriggerNameBox.Text) ? "trigger" : DoorTriggerNameBox.Text.Trim(),
+                doorId,
+                DoorTriggerEventBox.SelectedItem as string ?? AccessIoTriggerRepository.EventTypes[0],
+                DoorTriggerActionBox.SelectedItem as string ?? AccessIoTriggerRepository.Actions[0],
+                ioPortId: null,
+                ioChannelId: channelId,
+                pulseSeconds: ParseInt(DoorTriggerPulseBox.Text, 0),
+                delayMs: ParseInt(DoorTriggerDelayBox.Text, 0),
+                cooldownSec: ParseInt(DoorTriggerCooldownBox.Text, 0),
+                enabled: DoorTriggerEnabledCheck.IsChecked == true);
+            ReloadDoorTriggerList((int)doorId);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.TriggerSaved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>§450 更新選取的觸發器。</summary>
+    private void OnDoorTriggerUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || DoorTriggerList.SelectedIndex < 0
+            || DoorTriggerList.SelectedIndex >= _doorTriggers.Count)
+        {
+            StatusText.Text = Localizer.T("Access.TriggerPick");
+            return;
+        }
+
+        var trigger = _doorTriggers[DoorTriggerList.SelectedIndex];
+        if (SelectedIoChannel(DoorTriggerChannelBox) is not int channelId)
+        {
+            StatusText.Text = Localizer.T("Access.TriggerNeedChannel");
+            return;
+        }
+
+        try
+        {
+            new AccessIoTriggerRepository(_store).Update(
+                trigger.Id,
+                string.IsNullOrWhiteSpace(DoorTriggerNameBox.Text) ? trigger.Name : DoorTriggerNameBox.Text.Trim(),
+                trigger.DoorId,
+                DoorTriggerEventBox.SelectedItem as string ?? trigger.EventType,
+                DoorTriggerActionBox.SelectedItem as string ?? trigger.Action,
+                ioPortId: null,
+                ioChannelId: channelId,
+                pulseSeconds: ParseInt(DoorTriggerPulseBox.Text, 0),
+                delayMs: ParseInt(DoorTriggerDelayBox.Text, 0),
+                cooldownSec: ParseInt(DoorTriggerCooldownBox.Text, 0),
+                enabled: DoorTriggerEnabledCheck.IsChecked == true);
+            ReloadDoorTriggerList(SelectedId() is { } doorId ? (int)doorId : null);
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.TriggerSaved"), trigger.Id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>§450 刪除選取的觸發器。</summary>
+    private void OnDoorTriggerDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null || DoorTriggerList.SelectedIndex < 0
+            || DoorTriggerList.SelectedIndex >= _doorTriggers.Count)
+        {
+            StatusText.Text = Localizer.T("Access.TriggerPick");
+            return;
+        }
+
+        var trigger = _doorTriggers[DoorTriggerList.SelectedIndex];
+        new AccessIoTriggerRepository(_store).Delete(trigger.Id);
+        ReloadDoorTriggerList(SelectedId() is { } doorId ? (int)doorId : null);
+        StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.TriggerDeleted"), trigger.Id);
+    }
+
+    /// <summary>§450 選取觸發器：欄位帶入該筆設定。</summary>
+    private void OnDoorTriggerSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DoorTriggerList is null || DoorTriggerList.SelectedIndex < 0
+            || DoorTriggerList.SelectedIndex >= _doorTriggers.Count)
+        {
+            return;
+        }
+
+        var trigger = _doorTriggers[DoorTriggerList.SelectedIndex];
+        DoorTriggerNameBox.Text = trigger.Name;
+        DoorTriggerEventBox.SelectedItem = trigger.EventType;
+        DoorTriggerActionBox.SelectedItem = trigger.Action;
+        SelectIoChannel(DoorTriggerChannelBox, trigger.IoChannelId);
+        DoorTriggerPulseBox.Text = trigger.PulseSeconds.ToString(CultureInfo.InvariantCulture);
+        DoorTriggerDelayBox.Text = trigger.DelayMs.ToString(CultureInfo.InvariantCulture);
+        DoorTriggerCooldownBox.Text = trigger.CooldownSec.ToString(CultureInfo.InvariantCulture);
+        DoorTriggerEnabledCheck.IsChecked = trigger.Enabled;
     }
 
     private void OnDoorAddClicked(object sender, RoutedEventArgs e)
