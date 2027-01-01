@@ -14001,3 +14001,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 442.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:34:08）。
 - `HeliVMS.Alarms.Tests` 718 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 16476、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.5 GB。
+
+## 443. 門禁×IO×地圖 App 接線（schema 維持 v94，2027-01-02）
+
+### 443.1 為什麼要做（為什麼挑這件）
+- （§443）§441／§442 的引擎與監看器還沒有在桌面程式裡接起來；本節在 `MainWindow` 建共用 `DoorEventBus`、`AccessIoTriggerEngine`、`AccessDoorIoMonitor` 與 500ms 計時器，並加上開關與安全降級。
+
+### 443.2 變更
+- `src/HeliVMS.App/MainWindow.xaml.cs`：新增 `AccessIoMapSettingKey`／`AccessIoMapIntervalMs`／`_doorEventBus`／`_accessIoTriggerEngine`／`_accessDoorIoMonitor`／`_accessIoMapTimer`／`_accessIoMapStatus`；`PongeeAccessHost` 傳 `bus: _doorEventBus`；`AccessIoTriggerEngine` 寫出接 `IoMonitorHost.WriteOutputByIoChannelAsync`；`AccessDoorIoMonitor` 出口按鈕接 `PongeeAccessHost.OpenDoorAsync`、火警接 `AccessEmergencyService`；`StartAccessIoMapTimer`／`IsAccessIoMapEnabled`／`TickAccessIoMapAsync`；收尾停計時器、Dispose、`doorEventBus.Clear()`。
+- **測試**：新增 `AccessIoMapWiringContractTests` 1 條。
+
+### 443.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,416 全綠（+1）；`HeliVMS.Shared.Tests` 822、`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,878**（App 1,416、Shared 822、Storage 2,084、Alarms 718；乾淨 clone 7,873）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 443.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `IsAccessIoMapEnabled` 拿掉 `"0"` 判斷（恆 true）→ App 契約測試紅。
+2. `TickAccessIoMapAsync` 拿掉 `DrainDueAsync` 呼叫 → 同一測試紅。
+3. `MainWindow` 拿掉 `bus: _doorEventBus` 參數 → 同一測試紅。
+還原後全綠。
+
+### 443.5 門禁線狀態
+- 桌面主視窗已接上門禁×IO×地圖（匯流排、觸發引擎、IO→門禁監看器、500ms 計時器、`access.io_map.enabled` 開關與診斷狀態）；下一輪 §444 把 `MapWindow` 關聯線（唯讀投影）畫出來。
+
+### 443.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,161,664 bytes／2027/1/2 03:41:03）。
+- `HeliVMS.App.Tests` 1,416 全綠；App 重啟後 PID 18676、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.5 GB。

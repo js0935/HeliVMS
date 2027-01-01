@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）、§440 連動邏輯核心、§441 接線層（門禁→IO）與 §442 IO→門禁接線已完成，§443 起續做。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）、§440 連動邏輯核心、§441 接線層（門禁→IO）、§442 IO→門禁接線與 §443 App 接線已完成，§444 起續做。
 > 系列節次：§438–§452（見 §8 分輪施工表）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -372,4 +372,5 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §440 | 完成 | `HeliVMS.Shared` 新增 `AccessIoTriggerMatcher`（事件／方向／卡號比對、`cooldown_sec`、`delay_ms` 延遲佇列 `DrainDue`、`max_depth`、去重窗 1 秒、每分鐘上限、略過原因）與 `AccessDoorIoStateMachine`（DI 邊緣含 `active_low`、`door_open`／`door_closed`／`door_held`／`tamper`、出口按鈕授權）；`HeliVMS.Shared.Tests` +19（10＋9）；Shared 822 全綠；.NET 7,855（App 1,415、Shared 822、Storage 2,084；乾淨 clone 7,850） |
 | §441 | 完成 | `HeliVMS.Alarms` 新增 `DoorEventBus`（發佈／訂閱、個別訂閱者例外隔離、`Clear`／退訂）與 `AccessIoTriggerEngine`（`HandleDoorEventAsync` 把 `door_events` 轉 `AccessIoDoorEvent`、`EventTypeOf` 映射 granted／denied／tamper、`DrainDueAsync` 呼叫注入寫出器做脈衝／on／off／toggle、脈衝到期寫回 false 且新脈衝以世代蓋過舊關閉排程、`pulse_seconds=0` 用 `cooldown_sec`、`Reload` 清冷卻重讀規則、可訂閱 `DoorEventBus`）；`AccessIoTriggerEngineTests` +13（假寫出器模擬 Modbus）；Alarms 709 全綠；.NET 7,868（App 1,415、Shared 822、Storage 2,084、Alarms 709；乾淨 clone 7,863） |
 | §442 | 完成 | IO→門禁接線：`PongeeDoorMonitor`／`PongeeAccessHost` 新增 `DoorEventBus?` 參數，刷卡事件寫入後同時 `Publish`；新增 `AccessDoorIoMonitor`（DI 狀態注入 → 每扇門 `AccessDoorIoStateMachine` → `door_open`／`door_closed`／`door_held`／`tamper` 送 `AccessIoTriggerEngine.HandleDoorIoEventAsync`；出口按鈕上升沿 → 注入開門委派；火警 DI 上升沿 → `AccessEmergencyService.TriggerAsync`（`CardMatch` `group:N` 或 `all`）；`Reload` 重讀 `access_door_io_links`／`access_io_triggers`）；`AccessDoorIoMonitorTests` +9（DI 注入模擬 Modbus）；Alarms 718 全綠；.NET 7,877（App 1,415、Shared 822、Storage 2,084、Alarms 718；乾淨 clone 7,872） |
-| §443–§452 | 待做 | 見 §8 施工表 |
+| §443 | 完成 | App 接線：`MainWindow` 建立共用 `DoorEventBus` 傳給 `PongeeAccessHost` 與 `AccessIoTriggerEngine`（寫出接 `IoMonitorHost.WriteOutputByIoChannelAsync`）；`AccessDoorIoMonitor`（出口按鈕 → `PongeeAccessHost.OpenDoorAsync` → `PongeeDoorCommandService.OpenDoorAsync`、火警 DI → `AccessEmergencyService`）；`DispatcherTimer` 每 500ms 把 `IoMonitorHost.States` 經 `io_ports` 對應成 DI 餵 `PollAsync` 再 `DrainDueAsync`；開關 `access.io_map.enabled`（"0" 停用）＋ `_accessIoMapStatus`（off／disabled／ok:N／error）＋例外只記日誌；收尾停計時器、Dispose 引擎與監看器、清匯流排；`AccessIoMapWiringContractTests` +1；.NET 7,878（App 1,416、Shared 822、Storage 2,084、Alarms 718；乾淨 clone 7,873） |
+| §444–§452 | 待做 | 見 §8 施工表 |
