@@ -46,6 +46,19 @@ public partial class MapWindow : Window
     private readonly Dictionary<int, DateTime> _doorLastSeenUtc = new();
     private readonly HashSet<int> _doorOffline = new();
     private readonly HashSet<int> _selectedDoorIds = new();
+
+    /// <summary>§444 地圖關聯線圖層開關設定鍵（"0" 關閉，其餘視為開啟）。</summary>
+    public const string MapLinksVisibleSettingKey = "map.links.visible";
+
+    /// <summary>§444 目前畫在畫布上的關聯線（邊＋Path），縮放與高亮時重算。</summary>
+    private readonly List<(MapLinkEdge Edge, Path Path)> _linkVisuals = new();
+
+    /// <summary>§444 關聯線圖層是否顯示（<see cref="MapLinksVisibleSettingKey"/>）。</summary>
+    private bool _linksVisible = true;
+
+    /// <summary>§444 滑鼠停在線上的鍵（高亮用）。</summary>
+    private string? _hoveredLinkKey;
+
     private bool _marqueeSelecting;
     private Point _marqueeStart;
     private Rectangle? _marquee;
@@ -190,6 +203,16 @@ public partial class MapWindow : Window
         _doorEvents = new DoorEventRepository(store);
         _accessDoors = new AccessDoorRepository(store);
         _accessHeartbeats = new AccessHeartbeatRepository(store);
+        // §444：關聯線圖層預設開啟，只有設定明確為 "0" 才關閉。
+        try
+        {
+            _linksVisible = new SettingsRepository(store).Get(MapLinksVisibleSettingKey) is not "0";
+        }
+        catch (Exception)
+        {
+            _linksVisible = true;
+        }
+
         _locateChannelId = locateChannelId;
         _locateType = locateDeviceType;
 
@@ -280,6 +303,8 @@ public partial class MapWindow : Window
         MapRefreshButton.ToolTip = Localizer.T("Map.RefreshTip");
         MapRegionOpenButton.Content = Localizer.T("Map.RegionOpen");
         MapRegionOpenButton.ToolTip = Localizer.T("Map.RegionOpenTip");
+        MapLinkToggleButton.Content = Localizer.T(_linksVisible ? "Map.LinksOn" : "Map.LinksOff");
+        MapLinkToggleButton.ToolTip = Localizer.T("Map.LinksTip");
         MapHintText.Text = Localizer.T("Map.Hint");
     }
 
@@ -550,6 +575,8 @@ public partial class MapWindow : Window
 
         // 圖釘一律由 LayoutPins 定位：建立與縮放共用同一段座標換算，才不會兩邊各算一次而漂移。
         LayoutPins();
+        // §444：圖釘就位後才投影關聯線（需要節點座標）。
+        RefreshMapLinks();
         UpdateDoorSelectionVisuals();
 
         RefreshHotspots(mapId);
@@ -820,6 +847,217 @@ public partial class MapWindow : Window
                 ? $"{Localizer.T("Map.RegionOpen")} ({_selectedDoorIds.Count})"
                 : Localizer.T("Map.RegionOpen");
         }
+
+        // §444：選取的門相鄰關聯線加粗高亮。
+        ApplyLinkHighlight();
+    }
+
+    /// <summary>
+    /// §444 關聯線圖層：依 <see cref="MapLinkProjection"/> 從門禁／IO／互鎖設定推導五種線並畫在畫布上。
+    /// 節點座標由圖釘的 Tag（<c>door:</c>／<c>camera:</c>／<c>io:</c>）與比例座標換算，缺節點的線略過。
+    /// </summary>
+    private void RefreshMapLinks()
+    {
+        foreach (var (_, path) in _linkVisuals)
+        {
+            try { MapCanvas.Children.Remove(path); } catch { }
+        }
+
+        _linkVisuals.Clear();
+        if (!_linksVisible || _store is null || _pins.Count == 0)
+        {
+            return;
+        }
+
+        var edges = BuildMapLinkEdges();
+        foreach (var edge in edges)
+        {
+            var color = (Color)ColorConverter.ConvertFromString(edge.StateColorHex);
+            var path = new Path
+            {
+                Stroke = new SolidColorBrush(color),
+                StrokeThickness = 1.5,
+                Opacity = 0.75,
+                IsHitTestVisible = true,
+                Tag = $"link:{edge.Key}",
+                ToolTip = $"{MapLinkProjection.KindLabel(edge.Kind)}：{edge.Label}",
+            };
+            Canvas.SetZIndex(path, 1);
+            path.MouseEnter += (_, _) =>
+            {
+                _hoveredLinkKey = edge.Key;
+                ApplyLinkHighlight();
+            };
+            path.MouseLeave += (_, _) =>
+            {
+                if (_hoveredLinkKey == edge.Key)
+                {
+                    _hoveredLinkKey = null;
+                }
+
+                ApplyLinkHighlight();
+            };
+            _linkVisuals.Add((edge, path));
+            MapCanvas.Children.Add(path);
+        }
+
+        LayoutMapLinks();
+    }
+
+    /// <summary>§444 從資料庫設定推導關聯線（門↔攝影機、門↔接點、DI→DO、事件→DO、互鎖）。</summary>
+    private IReadOnlyList<MapLinkEdge> BuildMapLinkEdges()
+    {
+        if (_store is null)
+        {
+            return Array.Empty<MapLinkEdge>();
+        }
+
+        var ports = new IoPortRepository(_store);
+        var doorCameras = _accessDoors.List()
+            .Where(static d => d.CameraChannelId is int)
+            .Select(static d => new MapDoorCameraLink(d.Id, d.CameraChannelId!.Value))
+            .ToList();
+
+        var doorIos = new List<MapDoorIoLink>();
+        foreach (var link in new AccessDoorIoRepository(_store).List().Where(static l => l.Enabled))
+        {
+            if (link.IoChannelId is int channel)
+            {
+                doorIos.Add(new MapDoorIoLink(link.DoorId, link.Role, channel));
+            }
+            else if (link.IoPortId is int portId && ports.Get(portId)?.IoChannelId is int fromPort)
+            {
+                doorIos.Add(new MapDoorIoLink(link.DoorId, link.Role, fromPort));
+            }
+        }
+
+        var ioRules = new List<MapIoRuleLink>();
+        var ruleRepo = new IoRuleRepository(_store);
+        foreach (var rule in ruleRepo.List().Where(static r => r.Enabled))
+        {
+            if (ports.Get(rule.InputPortId)?.IoChannelId is not int inputChannel)
+            {
+                continue;
+            }
+
+            foreach (var action in ruleRepo.ListActions(rule.Id))
+            {
+                if (action.ActionKind != IoActionKind.ToggleDo || action.OutputPortId is not long outputPortId)
+                {
+                    continue;
+                }
+
+                if (ports.Get(outputPortId)?.IoChannelId is int outputChannel)
+                {
+                    ioRules.Add(new MapIoRuleLink(inputChannel, outputChannel));
+                }
+            }
+        }
+
+        var triggers = new List<MapTriggerLink>();
+        foreach (var trigger in new AccessIoTriggerRepository(_store).List()
+                     .Where(static t => t.Enabled && t.DoorId is not null))
+        {
+            if (trigger.IoChannelId is int channel)
+            {
+                triggers.Add(new MapTriggerLink(trigger.DoorId!.Value, channel, trigger.EventType));
+            }
+            else if (trigger.IoPortId is int portId && ports.Get(portId)?.IoChannelId is int fromPort)
+            {
+                triggers.Add(new MapTriggerLink(trigger.DoorId!.Value, fromPort, trigger.EventType));
+            }
+        }
+
+        var interlock = new List<MapInterlockGroupLink>();
+        var interlockRepo = new AccessInterlockRepository(_store);
+        foreach (var group in interlockRepo.ListGroups())
+        {
+            var doorIds = interlockRepo.ListDoorIds(group.Id);
+            if (doorIds.Count >= 2)
+            {
+                interlock.Add(new MapInterlockGroupLink(group.Id, doorIds));
+            }
+        }
+
+        return MapLinkProjection.Project(doorCameras, doorIos, ioRules, triggers, interlock);
+    }
+
+    /// <summary>§444 依目前畫布尺寸重算關聯線的貝茲曲線（縮放／視窗改變時呼叫）。</summary>
+    private void LayoutMapLinks()
+    {
+        if (_linkVisuals.Count == 0)
+        {
+            return;
+        }
+
+        var w = MapCanvas.Width;
+        var h = MapCanvas.Height;
+        if (w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        var positions = new Dictionary<string, (double X, double Y)>(StringComparer.Ordinal);
+        foreach (var pin in _pins)
+        {
+            if (pin.Root.Tag is string tag)
+            {
+                positions[tag] = (pin.X * w, pin.Y * h);
+            }
+        }
+
+        foreach (var (edge, path) in _linkVisuals)
+        {
+            if (!positions.TryGetValue(edge.Source.PinTag, out var from)
+                || !positions.TryGetValue(edge.Target.PinTag, out var to))
+            {
+                path.Data = null;
+                continue;
+            }
+
+            var (cx, cy) = MapLinkProjection.ControlPoint(from.X, from.Y, to.X, to.Y);
+            var figure = new PathFigure { StartPoint = new Point(from.X, from.Y) };
+            figure.Segments.Add(new QuadraticBezierSegment(new Point(cx, cy), new Point(to.X, to.Y), isStroked: true));
+            path.Data = new PathGeometry(new[] { figure });
+        }
+
+        ApplyLinkHighlight();
+    }
+
+    /// <summary>§444 高亮：滑鼠所在的線，或與選取門相鄰的線加粗不透明，其餘變細變淡。</summary>
+    private void ApplyLinkHighlight()
+    {
+        foreach (var (edge, path) in _linkVisuals)
+        {
+            var related = _hoveredLinkKey == edge.Key
+                || _selectedDoorIds.Any(id => MapLinkProjection.TouchesDoor(edge, id));
+            path.StrokeThickness = related ? 3.0 : 1.5;
+            path.Opacity = related ? 1.0 : 0.55;
+        }
+    }
+
+    /// <summary>§444 關聯線圖層開關：切換並寫回 <see cref="MapLinksVisibleSettingKey"/>。</summary>
+    private void OnMapLinkToggleClicked(object sender, RoutedEventArgs e)
+    {
+        _linksVisible = !_linksVisible;
+        if (_store is not null)
+        {
+            try
+            {
+                new SettingsRepository(_store).Set(MapLinksVisibleSettingKey, _linksVisible ? "1" : "0");
+            }
+            catch (Exception)
+            {
+                // 記不住設定不該讓圖層切換失效（下次開窗回到預設顯示）。
+            }
+        }
+
+        if (MapLinkToggleButton is not null)
+        {
+            MapLinkToggleButton.Content = Localizer.T(_linksVisible ? "Map.LinksOn" : "Map.LinksOff");
+        }
+
+        RefreshMapLinks();
     }
 
     /// <summary>
@@ -1418,6 +1656,9 @@ public partial class MapWindow : Window
                 Canvas.SetTop(badge, cy - PinCenter - 2);
             }
         }
+
+        // §444：圖釘移動後關聯線也跟著重算。
+        LayoutMapLinks();
     }
 
     /// <summary>

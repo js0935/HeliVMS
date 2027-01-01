@@ -27,6 +27,9 @@
                 <Button x:Name="MapRegionOpenButton" Content="" Click="OnRegionOpenClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
                         Foreground="White" Background="#2A5C8A" BorderThickness="0" IsEnabled="False"
                         AutomationProperties.AutomationId="MapRegionOpenButton"/>
+                <Button x:Name="MapLinkToggleButton" Content="" Click="OnMapLinkToggleClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
+                        Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                        AutomationProperties.AutomationId="MapLinkToggleButton"/>
                 <TextBlock x:Name="MapScaleText" AutomationProperties.AutomationId="MapScaleText"
                            VerticalAlignment="Center" Margin="16,0,0,0"
                            Foreground="{StaticResource Brand.TextDim}" FontSize="12" />

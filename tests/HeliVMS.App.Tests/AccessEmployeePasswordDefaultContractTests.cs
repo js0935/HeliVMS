@@ -38,7 +38,7 @@ public sealed class AccessEmployeePasswordDefaultContractTests
             Assert.Contains("§427", doc);
         }
         Assert.Contains("### 12.28 門禁人員密碼欄位預設 1111（§427）", redesign);
-        Assert.Contains("| 測試 | .NET **7,878**（App 1,416）＋ vitest **114 檔 779** | §443 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,888**（App 1,417）＋ vitest **114 檔 779** | §444 |", redesign);
         Assert.Contains("§427 門禁人員密碼欄位預設 1111", architecture);
         Assert.Contains("## 427. 門禁人員密碼欄位預設 1111（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("門禁人員密碼欄位預設 1111（§427）", readme);
