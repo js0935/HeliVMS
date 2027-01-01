@@ -9,7 +9,7 @@ namespace HeliVMS.Storage;
 /// </summary>
 public sealed class SqliteStore : IDisposable
 {
-    private const int CurrentSchemaVersion = 92;
+    private const int CurrentSchemaVersion = 94;
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
     private bool _disposed;
@@ -437,6 +437,8 @@ public sealed class SqliteStore : IDisposable
         EnsureIoAutomationTables();
         // 門禁控制器與門（§83）：與 EnsureIoAutomationTables 同一個理由，純加表一律無條件補。
         EnsureAccessControlTables();
+        // 門禁×IO×地圖整合表（§439，schema v94）：門↔接點角色、地圖關聯線、地圖分區、刷卡觸發器。
+        EnsureAccessIoMapTables();
         // 熱門查詢的索引（§145）：純加索引同樣無條件補一次（IF NOT EXISTS，成本可忽略），
         // 免得版號已是最新但索引被重建／還原掉的庫一路全表掃描。
         EnsureQueryIndexes();
@@ -710,6 +712,90 @@ public sealed class SqliteStore : IDisposable
                 CREATE INDEX IF NOT EXISTS idx_map_dev_map ON map_devices(map_id);
                 """);
         });
+    }
+
+    /// <summary>
+    /// 門禁×IO×地圖整合表（§439，schema v94；設計見 docs/ACCESS-IO-MAP.md §3）：
+    /// <c>access_door_io_links</c>（門↔接點角色）、<c>map_links</c>（地圖節點關聯）、
+    /// <c>map_zones</c>（分區多邊形）、<c>access_io_triggers</c>（門禁事件→DO 動作）。
+    /// 與 <see cref="EnsureAccessControlTables"/> 同一個理由：純加表一律無條件補一次（IF NOT EXISTS），
+    /// 免得版號已是最新但表被重建／還原掉的庫一路缺表。
+    /// </summary>
+    private void EnsureAccessIoMapTables()
+    {
+        Execute(
+            """
+            CREATE TABLE IF NOT EXISTS access_door_io_links (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                door_id        INTEGER NOT NULL REFERENCES access_doors(id) ON DELETE CASCADE,
+                role           TEXT    NOT NULL CHECK (role IN ('door_sensor','exit_button','lock_relay','alarm_relay','reader_beep')),
+                io_port_id     INTEGER REFERENCES io_ports(id) ON DELETE CASCADE,
+                io_channel_id  INTEGER REFERENCES io_channels(id) ON DELETE CASCADE,
+                active_low     INTEGER NOT NULL DEFAULT 0,
+                pulse_seconds  INTEGER NOT NULL DEFAULT 0,
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                comment        TEXT    NOT NULL DEFAULT '',
+                created_at_utc TEXT    NOT NULL,
+                updated_at_utc TEXT    NOT NULL,
+                UNIQUE (door_id, role)
+            );
+            CREATE INDEX IF NOT EXISTS ix_access_door_io_links_port ON access_door_io_links (io_port_id);
+
+            CREATE TABLE IF NOT EXISTS map_links (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                map_id         INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+                source_kind    TEXT    NOT NULL CHECK (source_kind IN ('map_device','door','io_port')),
+                source_id      INTEGER NOT NULL,
+                target_kind    TEXT    NOT NULL CHECK (target_kind IN ('map_device','door','io_port')),
+                target_id      INTEGER NOT NULL,
+                link_type      TEXT    NOT NULL CHECK (link_type IN ('door_camera','door_io','io_io','trigger','interlock')),
+                label          TEXT    NOT NULL DEFAULT '',
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                created_at_utc TEXT    NOT NULL,
+                updated_at_utc TEXT    NOT NULL,
+                UNIQUE (map_id, source_kind, source_id, target_kind, target_id, link_type)
+            );
+            CREATE INDEX IF NOT EXISTS ix_map_links_source ON map_links (map_id, source_kind, source_id);
+            CREATE INDEX IF NOT EXISTS ix_map_links_target ON map_links (map_id, target_kind, target_id);
+
+            CREATE TABLE IF NOT EXISTS map_zones (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                map_id           INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+                name             TEXT    NOT NULL,
+                kind             TEXT    NOT NULL DEFAULT 'area' CHECK (kind IN ('area','floor','restricted','evacuation')),
+                polygon_json     TEXT    NOT NULL,
+                color            TEXT    NOT NULL DEFAULT '#2A5C8A',
+                opacity          REAL    NOT NULL DEFAULT 0.18,
+                door_ids_json    TEXT    NOT NULL DEFAULT '[]',
+                io_port_ids_json TEXT    NOT NULL DEFAULT '[]',
+                enabled          INTEGER NOT NULL DEFAULT 1,
+                sort_order       INTEGER NOT NULL DEFAULT 0,
+                created_at_utc   TEXT    NOT NULL,
+                updated_at_utc   TEXT    NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_map_zones_map ON map_zones (map_id, sort_order);
+
+            CREATE TABLE IF NOT EXISTS access_io_triggers (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                name           TEXT    NOT NULL,
+                door_id        INTEGER REFERENCES access_doors(id) ON DELETE CASCADE,
+                event_type     TEXT    NOT NULL CHECK (event_type IN ('granted','denied','door_open','door_closed','door_held','tamper','emergency')),
+                direction      TEXT    NOT NULL DEFAULT '' CHECK (direction IN ('','In','Out')),
+                card_match     TEXT    NOT NULL DEFAULT '',
+                action         TEXT    NOT NULL CHECK (action IN ('pulse','on','off','toggle')),
+                io_port_id     INTEGER REFERENCES io_ports(id) ON DELETE CASCADE,
+                io_channel_id  INTEGER REFERENCES io_channels(id) ON DELETE CASCADE,
+                pulse_seconds  INTEGER NOT NULL DEFAULT 0,
+                delay_ms       INTEGER NOT NULL DEFAULT 0,
+                cooldown_sec   INTEGER NOT NULL DEFAULT 0,
+                enabled        INTEGER NOT NULL DEFAULT 1,
+                comment        TEXT    NOT NULL DEFAULT '',
+                created_at_utc TEXT    NOT NULL,
+                updated_at_utc TEXT    NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_access_io_triggers_door ON access_io_triggers (door_id, event_type, enabled);
+            CREATE INDEX IF NOT EXISTS ix_access_io_triggers_port ON access_io_triggers (io_port_id);
+            """);
     }
 
     private void CreateUsersTableV11()
