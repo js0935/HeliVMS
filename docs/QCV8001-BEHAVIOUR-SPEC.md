@@ -13403,3 +13403,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,140,160 bytes／2027/1/1 21:30:27）。
 - `HeliVMS.App.Tests` 全量 1,403 全綠；`HeliVMS.Storage.Tests` 2,072 全綠（一次既有偶發 `MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages`，單獨重跑 1/1 綠）。
 - App 重啟後 PID 9408、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
+
+## 422. 門禁下拉欄位預設選取（schema 維持 v92，2027-01-01）
+
+### 422.1 為什麼要做（為什麼挑這件）
+- （§422）檢查門禁視窗所有欄位：能下拉選擇的欄位在頁面載入時先選好預設數值，避免新增表單留空、操作員多點一次。
+
+### 422.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml.cs`：新增 `EnsureComboSelection(ComboBox)`（未選取且有項目時選第一項）；`UpdateEditors` 為 `EmployeeDeptBox`／`DoorDeviceBox`／`ReaderDoorBox`／`ModesDeviceBox`／`CalZoneBox`／`PermCardBox`／`PermDoorBox`／`LinkSourceBox`／`LinkTargetBox`／`DoorElevatorDoorBox`／`RecGrantedBox`／`FormatPickBox`／`SchedFormatBox`／`SchedDeviceBox`／`SchedPickBox`／`ToolDoorBox` 套用第一項預設；`DeviceTransportBox`＝tcp、`DeviceBaudBox`＝9600、`DeviceInterfaceBox`＝rs232；`ReloadReaderExtras` 為 `RpOpCardBox`＝card_only、`RpPollingBox`＝0、`RpConnectModeBox`＝online、`RpReaderTypeBox` 預設第一型號（無參數時也套用）。
+- `src/HeliVMS.App/AccessWindow.xaml`：`RpReaderTypeBox` 加入 14 個讀卡機型號選項（可編輯保留自訂）。
+- 修正 `UpdateEditors` 的 `reader` 頁順序：先填 `ReaderDoorBox` 並選第一扇門，再 `ReloadReaderExtras()`。
+- **測試**：新增 `AccessComboDefaultsContractTests` 1 條（`門禁視窗下拉欄位都預設選好數值`）。
+
+### 422.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,404 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,813**（App 1,404、Shared 803、Storage 2,072；乾淨 clone 7,808）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 422.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `EnsureComboSelection` 改成不設 `SelectedIndex` → App「門禁視窗下拉欄位都預設選好數值」紅。
+2. 拿掉 `EnsureComboSelection(DoorDeviceBox);` → 同一測試紅。
+3. `UpdateEditors` 把 `ReloadReaderExtras();` 移回 `ReaderDoorBox.ItemsSource` 之前 → 同一測試紅。
+還原後全綠。
+
+### 422.5 門禁線狀態
+- 門禁視窗所有具名下拉都有預設選取（無資料時才留空）；G1–G13 仍 `pending-hardware`。
+
+### 422.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,141,184 bytes／2027/1/1 21:46:43）。
+- `HeliVMS.App.Tests` 全量 1,404 全綠；App 重啟後 PID 2804、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
