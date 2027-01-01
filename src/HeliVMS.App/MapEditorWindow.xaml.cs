@@ -80,6 +80,7 @@ public partial class MapEditorWindow : Window
         MapPlacePinButton.Content = Localizer.T("MapEditor.Place");
         MapPinPropsHeading.Text = Localizer.T("MapEditor.PinProps");
         MapPinAngleLabel.Text = Localizer.T("MapEditor.Angle");
+        MapRotatePinButton.ToolTip = Localizer.T("MapEditor.Rotate45");
         MapPinDepthLabel.Text = Localizer.T("MapEditor.Depth");
         MapApplyGeometryButton.Content = Localizer.T("MapEditor.ApplyGeometry");
         MapDeletePinButton.Content = Localizer.T("MapEditor.DeletePin");
@@ -344,7 +345,9 @@ public partial class MapEditorWindow : Window
                 ToolTip = $"{p.DeviceType} #{p.ChannelId} ({p.X:0.00}, {p.Y:0.00})",
                 Visibility = visible ? Visibility.Visible : Visibility.Collapsed,
                 IsHitTestVisible = visible,
-                Opacity = p.Enabled ? 1.0 : 0.7
+                Opacity = p.Enabled ? 1.0 : 0.7,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new RotateTransform(p.Angle)
             };
             Canvas.SetZIndex(dot, 50000);
             dot.MouseLeftButtonDown += OnMapPinDragStart;
@@ -815,6 +818,47 @@ public partial class MapEditorWindow : Window
     private static bool TryParseBox(TextBox box, out double value)
         => double.TryParse(box.Text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
            || double.TryParse(box.Text?.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out value);
+
+    /// <summary>§418 旋轉圖示按鈕：把選取圖釘的角度順時針加 45 度並寫回資料庫。</summary>
+    private void OnMapRotatePinClicked(object sender, RoutedEventArgs e)
+    {
+        if (MapPinList.SelectedItem is not MapPinRow row)
+        {
+            Report(Localizer.T("Settings.SelectPinFirst"));
+            return;
+        }
+
+        if (!TryReadGeometry(out var angle, out var fovDeg, out var fovDepth))
+        {
+            return;
+        }
+
+        var rotated = MapGeometry.NormalizeAngle(angle + 45);
+        try
+        {
+            _maps.UpdateDeviceGeometry(row.Id, rotated, fovDeg, fovDepth);
+            MapPinAngleBox.Text = rotated.ToString("0.###", CultureInfo.InvariantCulture);
+            Report(string.Format(Localizer.T("Settings.MapGeometryUpdated"), row.DeviceType, row.ChannelId, rotated, fovDeg, fovDepth, MapGeometry.Bearing(rotated)));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            Report(ex.Message);
+            return;
+        }
+
+        ReloadMapPins();
+        SelectPinRow(row.Id);
+    }
+
+    /// <summary>重載圖釘清單後把選取還原到同一個圖釘（§418：連續按旋轉鈕不必每次重選）。</summary>
+    private void SelectPinRow(int id)
+    {
+        var match = MapPinList.Items.OfType<MapPinRow>().FirstOrDefault(r => r.Id == id);
+        if (match is not null)
+        {
+            MapPinList.SelectedItem = match;
+        }
+    }
 
     private void OnMapPinCanvasClick(object sender, MouseButtonEventArgs e)
     {

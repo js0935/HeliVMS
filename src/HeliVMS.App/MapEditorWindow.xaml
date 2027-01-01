@@ -150,6 +150,10 @@
                             <TextBox x:Name="MapPinAngleBox" AutomationProperties.AutomationId="MapPinAngleBox" Width="56"
                                      Margin="8,0,0,0" Padding="6,3" ToolTip=""
                                      Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                            <Button x:Name="MapRotatePinButton" AutomationProperties.AutomationId="MapRotatePinButton"
+                                    Content="↻" Click="OnMapRotatePinClicked" ToolTip=""
+                                    Width="30" Padding="0,1" Margin="6,0,0,0" FontSize="14"
+                                    Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Text="FOV" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
