@@ -38,6 +38,15 @@
                 <Button x:Name="MapZoneOpenButton" Content="" Click="OnZoneOpenClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
                         Foreground="White" Background="#2A5C8A" BorderThickness="0" IsEnabled="False"
                         AutomationProperties.AutomationId="MapZoneOpenButton"/>
+                <TextBox x:Name="MapSearchBox" AutomationProperties.AutomationId="MapSearchBox" Width="150" Margin="10,0,0,0"
+                         Foreground="White" Background="#14243F" BorderBrush="#2A4A73" Padding="6,3"
+                         TextChanged="OnMapSearchTextChanged" KeyDown="OnMapSearchKeyDown"/>
+                <ComboBox x:Name="MapSearchCombo" AutomationProperties.AutomationId="MapSearchCombo" Width="170" Margin="4,0,0,0"
+                          Foreground="White" Background="#14243F" BorderBrush="#2A4A73" Padding="4,3"
+                          SelectionChanged="OnMapSearchSelectionChanged"/>
+                <Button x:Name="MapLegendToggleButton" Content="" Click="OnMapLegendToggleClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
+                        Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                        AutomationProperties.AutomationId="MapLegendToggleButton"/>
                 <TextBlock x:Name="MapScaleText" AutomationProperties.AutomationId="MapScaleText"
                            VerticalAlignment="Center" Margin="16,0,0,0"
                            Foreground="{StaticResource Brand.TextDim}" FontSize="12" />
@@ -51,17 +60,32 @@
                     AutomationProperties.AutomationId="MapCloseButton"/>
         </Grid>
 
-        <Border Grid.Row="1" Background="#080F1A" BorderBrush="#1F3A5F" BorderThickness="1">
-            <ScrollViewer x:Name="MapScroll" AutomationProperties.AutomationId="MapScroll"
-                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                          PreviewMouseWheel="OnScrollWheel" PanningMode="None">
-                <Border x:Name="MapHost" Background="#080F1A">
-                    <Canvas x:Name="MapCanvas" AutomationProperties.AutomationId="MapCanvas">
-                        <Image x:Name="MapImage" Stretch="Fill" />
-                    </Canvas>
-                </Border>
-            </ScrollViewer>
-        </Border>
+        <Grid Grid.Row="1">
+            <Border Background="#080F1A" BorderBrush="#1F3A5F" BorderThickness="1">
+                <ScrollViewer x:Name="MapScroll" AutomationProperties.AutomationId="MapScroll"
+                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              PreviewMouseWheel="OnScrollWheel" PanningMode="None">
+                    <Border x:Name="MapHost" Background="#080F1A">
+                        <Canvas x:Name="MapCanvas" AutomationProperties.AutomationId="MapCanvas">
+                            <Image x:Name="MapImage" Stretch="Fill" />
+                        </Canvas>
+                    </Border>
+                </ScrollViewer>
+            </Border>
+
+            <Border x:Name="MapLegendPanel" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"
+                    Padding="10,8" Background="#0E1A28" BorderBrush="#1E3350" BorderThickness="1" CornerRadius="4"
+                    AutomationProperties.AutomationId="MapLegendPanel">
+                <StackPanel>
+                    <TextBlock x:Name="MapLegendTitle" Foreground="White" FontSize="12" FontWeight="Bold" Text=""/>
+                    <TextBlock x:Name="MapLegendDoor" Foreground="#9FB8D8" FontSize="11" Margin="0,4,0,0" Text=""/>
+                    <TextBlock x:Name="MapLegendDi" Foreground="#9FB8D8" FontSize="11" Margin="0,2,0,0" Text=""/>
+                    <TextBlock x:Name="MapLegendDo" Foreground="#9FB8D8" FontSize="11" Margin="0,2,0,0" Text=""/>
+                    <TextBlock x:Name="MapLegendCamera" Foreground="#9FB8D8" FontSize="11" Margin="0,2,0,0" Text=""/>
+                    <TextBlock x:Name="MapLegendLink" Foreground="#9FB8D8" FontSize="11" Margin="0,2,0,0" Text=""/>
+                </StackPanel>
+            </Border>
+        </Grid>
 
         <Border x:Name="MapInfoCard" Grid.Row="2" Margin="0,8,0,0" Padding="10,8" Visibility="Collapsed"
                 Background="#0E1A28" BorderBrush="#1E3350" BorderThickness="1" CornerRadius="4"

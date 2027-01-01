@@ -91,6 +91,15 @@ public partial class MapWindow : Window
     /// <summary>§447 脈衝顏色：DI 觸發橘、DO 寫出藍（刷卡沿用既有白框閃爍）。</summary>
     private Color _flashColor = ColorOrange;
 
+    /// <summary>§448 圖例面板開關設定鍵（"0" 收合，其餘視為展開）。</summary>
+    public const string MapLegendVisibleSettingKey = "map.legend.visible";
+
+    /// <summary>§448 圖例面板是否展開（<see cref="MapLegendVisibleSettingKey"/>）。</summary>
+    private bool _legendVisible = true;
+
+    /// <summary>§448 搜尋建議對應的圖釘（與 MapSearchCombo 索引一一對應）。</summary>
+    private readonly List<PinView> _searchMatches = new();
+
     private bool _marqueeSelecting;
     private Point _marqueeStart;
     private Rectangle? _marquee;
@@ -255,6 +264,16 @@ public partial class MapWindow : Window
             _zonesVisible = true;
         }
 
+        // §448：圖例面板預設展開，只有設定明確為 "0" 才收合。
+        try
+        {
+            _legendVisible = new SettingsRepository(store).Get(MapLegendVisibleSettingKey) is not "0";
+        }
+        catch (Exception)
+        {
+            _legendVisible = true;
+        }
+
         _locateChannelId = locateChannelId;
         _locateType = locateDeviceType;
 
@@ -355,6 +374,16 @@ public partial class MapWindow : Window
         MapZoneOpenButton.ToolTip = Localizer.T("Map.ZoneOpenTip");
         MapTimelineHeading.Text = Localizer.T("Map.TimelineHeading");
         MapTimelinePauseButton.Content = Localizer.T(_timelinePaused ? "Map.TimelineResume" : "Map.TimelinePause");
+        MapSearchBox.ToolTip = Localizer.T("Map.SearchTip");
+        MapLegendToggleButton.Content = Localizer.T(_legendVisible ? "Map.LegendOn" : "Map.LegendOff");
+        MapLegendToggleButton.ToolTip = Localizer.T("Map.LegendTip");
+        MapLegendTitle.Text = Localizer.T("Map.LegendTitle");
+        MapLegendDoor.Text = Localizer.T("Map.LegendDoor");
+        MapLegendDi.Text = Localizer.T("Map.LegendDi");
+        MapLegendDo.Text = Localizer.T("Map.LegendDo");
+        MapLegendCamera.Text = Localizer.T("Map.LegendCamera");
+        MapLegendLink.Text = Localizer.T("Map.LegendLink");
+        ApplyLegendVisibility();
         MapHintText.Text = Localizer.T("Map.Hint");
     }
 
@@ -2954,6 +2983,195 @@ public partial class MapWindow : Window
         {
             RefreshTimeline();
         }
+    }
+
+    /// <summary>§448 圖例面板展開／收合（依 <see cref="_legendVisible"/>）。</summary>
+    private void ApplyLegendVisibility()
+    {
+        if (MapLegendPanel is not null)
+        {
+            MapLegendPanel.Visibility = _legendVisible ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>§448 圖例面板開關：切換並寫回 <see cref="MapLegendVisibleSettingKey"/>。</summary>
+    private void OnMapLegendToggleClicked(object sender, RoutedEventArgs e)
+    {
+        _legendVisible = !_legendVisible;
+        if (_store is not null)
+        {
+            try
+            {
+                new SettingsRepository(_store).Set(MapLegendVisibleSettingKey, _legendVisible ? "1" : "0");
+            }
+            catch (Exception)
+            {
+                // 記不住設定不該讓圖例切換失效。
+            }
+        }
+
+        if (MapLegendToggleButton is not null)
+        {
+            MapLegendToggleButton.Content = Localizer.T(_legendVisible ? "Map.LegendOn" : "Map.LegendOff");
+        }
+
+        ApplyLegendVisibility();
+    }
+
+    /// <summary>
+    /// §448 搜尋框輸入：以圖釘名稱（門／IO／攝影機，不分大小寫）即時篩選，最多 8 筆建議放進下拉。
+    /// </summary>
+    private void OnMapSearchTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (MapSearchCombo is null)
+        {
+            return;
+        }
+
+        var keyword = MapSearchBox?.Text?.Trim() ?? string.Empty;
+        _searchMatches.Clear();
+        MapSearchCombo.Items.Clear();
+        if (keyword.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var pin in _pins)
+        {
+            var name = PinDisplayName(pin);
+            if (name.Length == 0 || !name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            _searchMatches.Add(pin);
+            MapSearchCombo.Items.Add(name);
+            if (_searchMatches.Count >= 8)
+            {
+                break;
+            }
+        }
+
+        if (_searchMatches.Count > 0)
+        {
+            MapSearchCombo.SelectedIndex = 0;
+        }
+        else
+        {
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.SearchNoMatch"), keyword);
+        }
+    }
+
+    /// <summary>§448 Enter：選取第一筆建議並縮放至該圖釘（Esc 清空搜尋）。</summary>
+    private void OnMapSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (MapSearchBox is not null)
+            {
+                MapSearchBox.Text = string.Empty;
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key != Key.Enter || _searchMatches.Count == 0)
+        {
+            return;
+        }
+
+        var index = MapSearchCombo?.SelectedIndex ?? 0;
+        if (index < 0 || index >= _searchMatches.Count)
+        {
+            index = 0;
+        }
+
+        ZoomToPin(_searchMatches[index]);
+        e.Handled = true;
+    }
+
+    /// <summary>§448 下拉建議被選取：縮放至對應圖釘。</summary>
+    private void OnMapSearchSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var index = MapSearchCombo?.SelectedIndex ?? -1;
+        if (index >= 0 && index < _searchMatches.Count && MapSearchBox is { IsKeyboardFocusWithin: true })
+        {
+            ZoomToPin(_searchMatches[index]);
+        }
+    }
+
+    /// <summary>§448 圖釘顯示名稱（門／IO／攝影機）。</summary>
+    private string PinDisplayName(PinView pin)
+    {
+        if (pin.Root.Tag is not string tag)
+        {
+            return string.Empty;
+        }
+
+        if (tag.StartsWith("door:", StringComparison.Ordinal)
+            && int.TryParse(tag.AsSpan("door:".Length), out var doorId))
+        {
+            return _doorNames.GetValueOrDefault(doorId) ?? string.Empty;
+        }
+
+        if (tag.StartsWith("camera:", StringComparison.Ordinal)
+            && int.TryParse(tag.AsSpan("camera:".Length), out var cameraId))
+        {
+            return _cameraNames.GetValueOrDefault(cameraId) ?? string.Empty;
+        }
+
+        if (tag.StartsWith("io:", StringComparison.Ordinal)
+            && int.TryParse(tag.AsSpan("io:".Length), out var ioChannelId))
+        {
+            return _ioNames.TryGetValue(ioChannelId, out var io) ? io.Name : string.Empty;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// §448 縮放至圖釘：<c>_zoom</c> 設 2.5（夾在整張圖與 8 倍之間）、置中該點、選取並閃爍、更新資訊卡。
+    /// </summary>
+    private void ZoomToPin(PinView pin)
+    {
+        var minZoom = FitScale();
+        _zoom = Math.Clamp(2.5, Math.Min(minZoom, 8.0), 8.0);
+        _fitToWindow = false;
+        ApplyZoom();
+
+        var cx = pin.X * MapCanvas.Width;
+        var cy = pin.Y * MapCanvas.Height;
+        MapScroll.UpdateLayout();
+        MapScroll.ScrollToHorizontalOffset(cx - MapScroll.ViewportWidth / 2);
+        MapScroll.ScrollToVerticalOffset(cy - MapScroll.ViewportHeight / 2);
+
+        if (pin.Type == "door" && DoorIdOf(pin) is int doorId)
+        {
+            _selectedDoorIds.Clear();
+            _selectedDoorIds.Add(doorId);
+            UpdateDoorSelectionVisuals();
+            ApplyLinkHighlight();
+            _flashColor = ColorOrange;
+            FlashDoorPin(pin);
+        }
+        else if (pin.Root.Tag is string tag && tag.StartsWith("camera:", StringComparison.Ordinal)
+                 && int.TryParse(tag.AsSpan("camera:".Length), out var cameraId))
+        {
+            _flashColor = ColorOrange;
+            FlashPinFor(cameraId, "camera");
+        }
+        else if (pin.Root.Tag is string ioTag && ioTag.StartsWith("io:", StringComparison.Ordinal)
+                 && int.TryParse(ioTag.AsSpan("io:".Length), out var ioChannelId))
+        {
+            _flashColor = ColorOrange;
+            FlashPinFor(ioChannelId, "io");
+        }
+
+        ShowInfoCard(pin, zoneId: null);
+        MapStatusText.Text = string.Format(
+            CultureInfo.InvariantCulture, Localizer.T("Map.ZoomedTo"), PinDisplayName(pin));
     }
 
     private void OnScrollWheel(object sender, MouseWheelEventArgs e)
