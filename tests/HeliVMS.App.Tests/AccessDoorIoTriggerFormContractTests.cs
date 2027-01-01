@@ -151,7 +151,7 @@ public sealed class AccessDoorIoTriggerFormContractTests
             Assert.Contains("§450", doc);
         }
         Assert.Contains("### 12.51 門禁 IO 對應與觸發器表單（§450）", redesign);
-        Assert.Contains("| 測試 | .NET **7,912**（App 1,423）＋ vitest **115 檔 783** | §452 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,912**（App 1,423）＋ vitest **115 檔 783** | §453 |", redesign);
         Assert.Contains("§450 門禁 IO 對應與觸發器表單", architecture);
         Assert.Contains("## 450. 門禁 IO 對應與觸發器表單（schema 維持 v94，2027-01-02）", qcv);
         Assert.Contains("門禁 IO 對應與觸發器表單（§450）", readme);
