@@ -28,6 +28,26 @@ public static class MapDoorSwipe
     /// <summary>開關設定值是否開啟（只認 "1"）。</summary>
     public static bool LiveEnabled(string? value) => string.Equals(value?.Trim(), "1", StringComparison.Ordinal);
 
+    /// <summary>§429 每顆卡機圖釘的覆寫鍵（map_devices.Id）；null 代表全域鍵。</summary>
+    public static string LiveOnSwipeKey(int? mapDeviceId)
+        => mapDeviceId is int id ? $"{LiveOnSwipeSettingKey}.pin{id}" : LiveOnSwipeSettingKey;
+
+    /// <summary>§429 每顆卡機圖釘的秒數覆寫鍵（map_devices.Id）；null 代表全域鍵。</summary>
+    public static string LiveSecondsKey(int? mapDeviceId)
+        => mapDeviceId is int id ? $"{LiveSecondsSettingKey}.pin{id}" : LiveSecondsSettingKey;
+
+    /// <summary>§429 圖釘覆寫值（非空白）優先，否則用全域值。</summary>
+    public static string? PickValue(string? pinValue, string? globalValue)
+        => string.IsNullOrWhiteSpace(pinValue) ? globalValue : pinValue;
+
+    /// <summary>§429 開關：圖釘有設定就用圖釘的，沒設定跟隨全域。</summary>
+    public static bool LiveEnabled(string? pinValue, string? globalValue)
+        => LiveEnabled(PickValue(pinValue, globalValue));
+
+    /// <summary>§429 秒數：圖釘有設定就用圖釘的，沒設定跟隨全域。</summary>
+    public static int LiveSeconds(string? pinValue, string? globalValue)
+        => LiveSeconds(PickValue(pinValue, globalValue));
+
     /// <summary>把設定字串解析成顯示秒數；空白／壞值／越界一律夾回 1–60，解析不到用預設 5。</summary>
     public static int LiveSeconds(string? value)
     {

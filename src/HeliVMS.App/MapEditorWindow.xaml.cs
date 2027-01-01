@@ -38,6 +38,8 @@ public partial class MapEditorWindow : Window
     private bool _showCameras = true;
     private bool _showIo = true;
     private double _zoom = 1.0;
+    private int? _selectedPinDeviceId;
+    private bool _loadingPinDoorLive;
 
     public MapEditorWindow(SqliteStore store, string mapsRoot, IoRepository io)
     {
@@ -78,6 +80,11 @@ public partial class MapEditorWindow : Window
         MapDoorLiveCheck.Content = Localizer.T("MapEditor.DoorLiveEnable");
         MapDoorLiveSecondsLabel.Text = Localizer.T("MapEditor.DoorLiveSeconds");
         MapDoorLiveApplyButton.Content = Localizer.T("MapEditor.DoorLiveApply");
+        MapPinDoorLiveHeading.Text = Localizer.T("MapEditor.PinDoorLiveHeading");
+        MapPinDoorLiveFollowCheck.Content = Localizer.T("MapEditor.PinDoorLiveFollow");
+        MapPinDoorLiveCheck.Content = Localizer.T("MapEditor.DoorLiveEnable");
+        MapPinDoorLiveSecondsLabel.Text = Localizer.T("MapEditor.DoorLiveSeconds");
+        MapPinDoorLiveApplyButton.Content = Localizer.T("MapEditor.DoorLiveApply");
         MapPinHeading.Text = Localizer.T("MapEditor.AddPin");
         MapPinKindLabel.Text = Localizer.T("MapEditor.Kind");
         ApplyPinKindItemTexts();
@@ -216,6 +223,8 @@ public partial class MapEditorWindow : Window
         ClearEditorDots();
 
         if (MapPinList != null) MapPinList.ItemsSource = null;
+        _selectedPinDeviceId = null;
+        ResetPinDoorLiveSettings();
         var map = SelectedMap;
         if (map is null)
         {
@@ -819,6 +828,127 @@ public partial class MapEditorWindow : Window
         MapPinAngleBox.Text = dev.Angle.ToString("0.###", CultureInfo.InvariantCulture);
         MapPinFovBox.Text = dev.FovDeg.ToString("0.###", CultureInfo.InvariantCulture);
         MapPinDepthBox.Text = dev.FovDepth.ToString("0.###", CultureInfo.InvariantCulture);
+        _selectedPinDeviceId = row.Id;
+        LoadPinDoorLiveSettings(row);
+    }
+
+    /// <summary>§429 沒有選取卡機圖釘時，右欄的卡機專屬設定整區停用並回到跟隨全域。</summary>
+    private void ResetPinDoorLiveSettings()
+    {
+        if (MapPinDoorLiveFollowCheck is null)
+        {
+            return;
+        }
+
+        _loadingPinDoorLive = true;
+        try
+        {
+            MapPinDoorLiveFollowCheck.IsChecked = true;
+            MapPinDoorLiveCheck.IsChecked = false;
+            MapPinDoorLiveSecondsBox.Text = MapDoorSwipe.DefaultLiveSeconds.ToString(CultureInfo.InvariantCulture);
+            MapPinDoorLiveFollowCheck.IsEnabled = false;
+            MapPinDoorLiveCheck.IsEnabled = false;
+            MapPinDoorLiveSecondsBox.IsEnabled = false;
+            MapPinDoorLiveApplyButton.IsEnabled = false;
+        }
+        finally
+        {
+            _loadingPinDoorLive = false;
+        }
+    }
+
+    /// <summary>§429 載入選取卡機圖釘的覆寫設定：沒有覆寫值時勾「跟隨全域設定」。</summary>
+    private void LoadPinDoorLiveSettings(MapPinRow row)
+    {
+        if (MapPinDoorLiveFollowCheck is null)
+        {
+            return;
+        }
+
+        var isDoor = string.Equals(row.DeviceType, "door", StringComparison.OrdinalIgnoreCase);
+        _loadingPinDoorLive = true;
+        try
+        {
+            MapPinDoorLiveFollowCheck.IsEnabled = isDoor;
+            MapPinDoorLiveCheck.IsEnabled = isDoor;
+            MapPinDoorLiveSecondsBox.IsEnabled = isDoor;
+            MapPinDoorLiveApplyButton.IsEnabled = isDoor;
+            if (!isDoor)
+            {
+                MapPinDoorLiveFollowCheck.IsChecked = true;
+                MapPinDoorLiveCheck.IsChecked = false;
+                MapPinDoorLiveSecondsBox.Text = MapDoorSwipe.DefaultLiveSeconds.ToString(CultureInfo.InvariantCulture);
+                return;
+            }
+
+            var settings = new SettingsRepository(_store);
+            var pinEnabled = settings.Get(MapDoorSwipe.LiveOnSwipeKey(row.Id));
+            var pinSeconds = settings.Get(MapDoorSwipe.LiveSecondsKey(row.Id));
+            var follow = string.IsNullOrWhiteSpace(pinEnabled);
+            MapPinDoorLiveFollowCheck.IsChecked = follow;
+            MapPinDoorLiveCheck.IsChecked = MapDoorSwipe.LiveEnabled(pinEnabled);
+            MapPinDoorLiveSecondsBox.Text = MapDoorSwipe.LiveSeconds(pinSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex)
+        {
+            Report(ex.Message);
+        }
+        finally
+        {
+            _loadingPinDoorLive = false;
+        }
+    }
+
+    private void OnPinDoorLiveChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingPinDoorLive || MapPinDoorLiveFollowCheck is null || MapPinDoorLiveCheck is null || MapPinDoorLiveSecondsBox is null)
+        {
+            return;
+        }
+
+        var follow = MapPinDoorLiveFollowCheck.IsChecked == true;
+        MapPinDoorLiveCheck.IsEnabled = !follow && MapPinDoorLiveApplyButton.IsEnabled;
+        MapPinDoorLiveSecondsBox.IsEnabled = !follow && MapPinDoorLiveApplyButton.IsEnabled;
+        SavePinDoorLiveSettings();
+    }
+
+    private void OnPinDoorLiveApplyClicked(object sender, RoutedEventArgs e) => SavePinDoorLiveSettings();
+
+    /// <summary>§429 寫回這顆卡機圖釘的覆寫設定；跟隨全域時清空覆寫值（空白＝沒有覆寫）。</summary>
+    private void SavePinDoorLiveSettings()
+    {
+        if (_selectedPinDeviceId is not int pinId)
+        {
+            Report(Localizer.T("Settings.SelectPinFirst"));
+            return;
+        }
+
+        try
+        {
+            var settings = new SettingsRepository(_store);
+            if (MapPinDoorLiveFollowCheck.IsChecked == true)
+            {
+                settings.Set(MapDoorSwipe.LiveOnSwipeKey(pinId), string.Empty);
+                settings.Set(MapDoorSwipe.LiveSecondsKey(pinId), string.Empty);
+                Report(Localizer.T("MapEditor.PinDoorLiveFollowSaved"));
+                return;
+            }
+
+            var enabled = MapPinDoorLiveCheck.IsChecked == true;
+            var seconds = MapDoorSwipe.LiveSeconds(MapPinDoorLiveSecondsBox.Text);
+            settings.Set(MapDoorSwipe.LiveOnSwipeKey(pinId), enabled ? "1" : "0");
+            settings.Set(MapDoorSwipe.LiveSecondsKey(pinId), seconds.ToString(CultureInfo.InvariantCulture));
+            MapPinDoorLiveSecondsBox.Text = seconds.ToString(CultureInfo.InvariantCulture);
+            Report(string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("MapEditor.PinDoorLiveSaved"),
+                Localizer.T(enabled ? "MapEditor.DoorLiveOn" : "MapEditor.DoorLiveOff"),
+                seconds));
+        }
+        catch (Exception ex)
+        {
+            Report(ex.Message);
+        }
     }
 
     private void OnMapApplyGeometryClicked(object sender, RoutedEventArgs e)

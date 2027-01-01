@@ -190,6 +190,23 @@
                                     AutomationProperties.AutomationId="MapDeletePinButton"/>
                         </StackPanel>
 
+                        <TextBlock x:Name="MapPinDoorLiveHeading" Text="" FontSize="13" FontWeight="Bold" Margin="0,6,0,6"/>
+                        <CheckBox x:Name="MapPinDoorLiveFollowCheck" AutomationProperties.AutomationId="MapPinDoorLiveFollowCheck"
+                                  Content="" Checked="OnPinDoorLiveChanged" Unchecked="OnPinDoorLiveChanged"
+                                  Foreground="White" Margin="0,2,0,2"/>
+                        <CheckBox x:Name="MapPinDoorLiveCheck" AutomationProperties.AutomationId="MapPinDoorLiveCheck"
+                                  Content="" Checked="OnPinDoorLiveChanged" Unchecked="OnPinDoorLiveChanged"
+                                  Foreground="White" Margin="0,2,0,2"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
+                            <TextBlock x:Name="MapPinDoorLiveSecondsLabel" Text="" Foreground="{StaticResource Brand.TextDim}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="MapPinDoorLiveSecondsBox" AutomationProperties.AutomationId="MapPinDoorLiveSecondsBox" Width="56"
+                                     Margin="8,0,0,0" Padding="6,3" ToolTip=""
+                                     Foreground="White" Background="#1A2C49" BorderBrush="#2A4A73"/>
+                            <Button x:Name="MapPinDoorLiveApplyButton" AutomationProperties.AutomationId="MapPinDoorLiveApplyButton" ToolTip=""
+                                    Content="" Click="OnPinDoorLiveApplyClicked" Margin="8,0,0,0" Padding="8,4"
+                                    Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
+                        </StackPanel>
+
                         <TextBlock x:Name="MapPinListHeading" Text="" FontSize="13" FontWeight="Bold" Margin="0,8,0,6"/>
                         <ListView x:Name="MapPinList" AutomationProperties.AutomationId="MapPinList" SelectionMode="Single"
                                   Height="240" SelectionChanged="OnMapPinSelectionChanged"

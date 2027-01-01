@@ -67,6 +67,7 @@ public partial class MapWindow : Window
     /// <param name="BadgeText">徽章文字（卡機名稱／最後刷卡時間／卡號）。</param>
     /// <param name="OfflineMark">卡機離線標記（§414，⚠）；其他圖釘為 null。</param>
     /// <param name="SelectRing">卡機被選取時的橘色外框（§415）；其他圖釘為 null。</param>
+    /// <param name="MapDeviceId">圖釘在 map_devices 的 id（§429：讀每顆卡機的刷卡即時畫面覆寫設定）。</param>
     private sealed record PinView(
         FrameworkElement Root,
         Shape Shape,
@@ -81,7 +82,8 @@ public partial class MapWindow : Window
         Border? Badge = null,
         TextBlock? BadgeText = null,
         TextBlock? OfflineMark = null,
-        Border? SelectRing = null);
+        Border? SelectRing = null,
+        int? MapDeviceId = null);
 
     private readonly List<PinView> _pins = new();
 
@@ -689,7 +691,8 @@ public partial class MapWindow : Window
 
         return new PinView(
             root, box, "door", null, d.X, d.Y,
-            Badge: badge, BadgeText: badgeText, OfflineMark: offlineMark, SelectRing: selectRing);
+            Badge: badge, BadgeText: badgeText, OfflineMark: offlineMark, SelectRing: selectRing,
+            MapDeviceId: d.Id);
     }
 
     private void OnDoorPinClick(object sender, MouseButtonEventArgs e)
@@ -1253,7 +1256,7 @@ public partial class MapWindow : Window
                     if (_doorLastSeenUtc.TryGetValue(doorId, out var previous) && latest.OccurredAtUtc > previous)
                     {
                         FlashDoorPin(pin);
-                        ShowSwipeLiveIfEnabled(doorId, name);
+                        ShowSwipeLiveIfEnabled(doorId, name, pin.MapDeviceId);
                     }
                     _doorLastSeenUtc[doorId] = latest.OccurredAtUtc;
                 }
@@ -1269,7 +1272,7 @@ public partial class MapWindow : Window
     /// §428 刷卡即時畫面：地圖編輯器開啟「刷卡時顯示即時畫面」時，偵測到新刷卡就開綁定攝影機的
     /// 即時畫面，顯示設定的秒數後自動關閉。失敗只影響這個輔助畫面，不影響圖釘更新。
     /// </summary>
-    private void ShowSwipeLiveIfEnabled(int doorId, string name)
+    private void ShowSwipeLiveIfEnabled(int doorId, string name, int? mapDeviceId)
     {
         if (_store is null)
         {
@@ -1279,7 +1282,10 @@ public partial class MapWindow : Window
         try
         {
             var settings = new SettingsRepository(_store);
-            if (!MapDoorSwipe.LiveEnabled(settings.Get(MapDoorSwipe.LiveOnSwipeSettingKey)))
+            // §429：這顆卡機圖釘有自己的設定就用它，沒設定才跟隨全域（地圖編輯器左欄）。
+            var pinEnabled = mapDeviceId is int pid ? settings.Get(MapDoorSwipe.LiveOnSwipeKey(pid)) : null;
+            var pinSeconds = mapDeviceId is int pid2 ? settings.Get(MapDoorSwipe.LiveSecondsKey(pid2)) : null;
+            if (!MapDoorSwipe.LiveEnabled(pinEnabled, settings.Get(MapDoorSwipe.LiveOnSwipeSettingKey)))
             {
                 return;
             }
@@ -1289,7 +1295,7 @@ public partial class MapWindow : Window
                 return;
             }
 
-            var seconds = MapDoorSwipe.LiveSeconds(settings.Get(MapDoorSwipe.LiveSecondsSettingKey));
+            var seconds = MapDoorSwipe.LiveSeconds(pinSeconds, settings.Get(MapDoorSwipe.LiveSecondsSettingKey));
             LiveWindow.ShowForSeconds(_store, channelId, seconds, _manager, this, _playbackFinalizer);
             MapStatusText.Text = string.Format(
                 CultureInfo.InvariantCulture, Localizer.T("Map.DoorLiveAutoOpened"), name, seconds);
