@@ -14331,3 +14331,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - 首次量測 `HeliVMS.Recording.Tests` 有 1 條 `SegmentRecorderTests.正常結束時會把暫存檔改名寫入索引並回報完成` 偶發紅，單獨重跑 1/1 綠、Recording 全量重跑（含覆蓋率）662 全綠；其餘 10 專案首次即全綠。
 - 測試計數維持 §453：.NET **7,912**（Alarms 718／Api 632／App 1,423／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 840／Storage 2,084；乾淨 clone 7,907）＋ vitest **115 檔 783**。
 - §438–§454 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 455. UIAutomation 實機驗收（schema 維持 v94，2027-01-02）
+
+### 455.1 為什麼要做（為什麼挑這件）
+- （§455）§438–§454 的門禁×IO×地圖整合只有契約測試與涵蓋率數字，沒有對真正執行中的 App 做操作層驗收；本節以 UIAutomation 驗收 `AccessWindow` 的門禁 IO 角色／觸發器表單與 `MapWindow` 的圖層／分區／資訊卡／時間軸／搜尋縮放／DO 圖釘點擊。
+
+### 455.2 變更
+- 無程式碼與測試變更；只更新文件：`docs/ACCESS-IO-MAP.md` 進度表、`docs/ACCESS-REDESIGN.md` §12.56、`docs/ARCHITECTURE.md` §21.1、`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`。
+
+### 455.3 實機驗收結果（本節實測）
+- UIAutomation 實機驗收（Windows PowerShell 5.1＋`UIAutomationClient`，對執行中的 App PID 12924、Responding=True）：設定中心側欄選「門禁」→ `AccessWindow` 逐一切 26 頁（HeadingText 與按鈕文字 26/26 一致）；「卡機管理」頁的門禁 IO 角色與觸發器 21 個控制項全部存在且 offscreen=0，選第一扇門後 `DoorIoLockBox` 帶入 `DO DO 1（#71）`、`DoorIoPulseBox=2`、`DoorTriggerList` 1 筆且選取後 `DoorTriggerNameBox=UIA驗收觸發器`；`DoorIoApplyButton`／`DoorTriggerUpdateButton` 觸發後狀態列顯示「已儲存門 #1 的 IO 角色」／「已儲存觸發器 #2」，無例外；`MapWindow` 12 個控制項齊全，`MapLinkToggleButton`／`MapZoneToggleButton`／`MapLegendToggleButton` 各切兩次並還原（圖例面板可見性 True→False→True），分區標籤「UIA驗收分區」在畫布上渲染、時間軸 8 筆；搜尋框輸入 `DI`＋Enter 縮放並更新資訊卡（「已縮放至 ADAM-6250 · DI 1」／「IO：ADAM-6250 · DI 1」）；DO 圖釘點擊（`PostMessage` WM_LBUTTONDOWN/UP）後狀態列顯示「DO ADAM-6250 · DO 3 切換失敗：IO 模組未啟動、停用或離線」（無硬體，預期）且無例外；關窗後程序存活、`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48 無新增；驗收用暫存資料（分區／關聯線／觸發器／IO 角色各 1 筆）已於驗收後刪除還原。
+
+### 455.4 環境備註
+- 環境備註：設定中心與 `MapWindow` 是主視窗的 owned window，不會列在 UIA 根層，改用 `EnumWindows`＋`FromHandle` 取得；本機 App 視窗不在可見桌面（前景為瀏覽器），座標點擊會打到別的視窗，因此 DO 圖釘改用 `PostMessage` 送 WM_LBUTTONDOWN/UP（客戶區座標由畫布置中換算），其餘按鈕一律走 UIA InvokePattern。
+
+### 455.5 門禁線狀態
+- `AccessWindow` 26 頁與門禁 IO 角色／觸發器表單、`MapWindow` 圖層／分區／資訊卡／時間軸／搜尋縮放／DO 圖釘點擊皆經 UIA 實機驗收通過、無例外、crash log 無新增；§438–§455 全部完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。
