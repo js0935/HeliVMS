@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 門禁人員密碼欄位預設 1111（§427）：桌面人員基本資料密碼欄位預設 `1111`（選列無密碼帶 `1111`、空白補 `1111`），Web 人員表單 `employee-password`／`employee-edit-password` 預設 `1111`（選列無密碼帶 `1111`、新增後重設）；`AccessEmployeePasswordDefaultContractTests` +1 → App 1,407、.NET 7,816（乾淨 clone 7,811），覆蓋率沿用 §416 重測。
 - 門禁欄位深色配色與控制器預設帶入（§426）：門禁表單下拉、日期與核取方塊改深色主題（下拉自訂 `ControlTemplate`、`Access.ComboItem`、`Access.DatePicker`、`Access.Check`），不再白底白字；卡機表單欄位有預設值，選擇控制器後自動帶入下一個可用位址、名稱預設與開門秒數／比對旗標／攝影機／時段群組／不管制／自動開門／一進一出／重複讀卡預設（選列帶入時不覆蓋）；`AccessThemeDarkInputsContractTests` +1 → App 1,406、.NET 7,815（乾淨 clone 7,810），覆蓋率沿用 §416 重測。
 - Web 假日月曆年月改用月份選擇器（§425）：Web 門禁假日月曆的年月數字輸入換成單一 `type="month"` 月份選擇器（`access-holiday-month`，預設當月、`change` 立即重載、上下月按鈕沿用），新增 `access.holidayMonthPicker` 三語鍵；`app.accessholidaymonth.test.js` +3 → vitest 111 檔 770，.NET 7,814（App 1,405）不變，覆蓋率沿用 §416 重測。
 - 門禁日期日曆選擇與時間下拉輸入（§424）：門禁視窗日期欄位（假日、人員發卡／啟用／失效、預約起迄）改用 `DatePicker` 日曆選擇，時間欄位（定時切換、時段起迄、自動班別起迄、預約時間）改用可編輯下拉（00:00–23:30 每 30 分鐘，可自訂，預設 08:00／18:00）；新增 `AccessDateTimeInputContractTests` +1 → App 1,405、.NET 7,814（乾淨 clone 7,809），覆蓋率沿用 §416 重測。

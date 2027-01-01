@@ -13541,3 +13541,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,146,304 bytes／2027/1/1 23:17:13）。
 - `HeliVMS.App.Tests` 全量 1,406 全綠；UIAutomation：開設定中心→側欄「門禁」→`AccessWindow` 切「卡機管理」，`DoorDeviceBox` 已選取（1 項）、`DoorAddressBox` 帶入下一個可用位址（3，既有 01／02）、`DoorCameraBox` 存在，無例外；App PID 15040、Responding=True。
 - 修正：`Access.DatePicker` 以 `Setter Property="Resources"` 造成 `XamlParseException`（Setter.Property 不能設 CLR 屬性），改為全域 `DatePickerTextBox` 樣式；修正後開啟 `AccessWindow` 未再新增 crash log。
+
+## 427. 門禁人員密碼欄位預設 1111（schema 維持 v92，2027-01-01）
+
+### 427.1 為什麼要做（為什麼挑這件）
+- （§427）門禁人員基本資料的密碼欄位預設 `1111`，新增人員時不用每次手動輸入。
+
+### 427.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml`：`EmpPasswordBox` 預設 `Text="1111"`。
+- `src/HeliVMS.App/AccessWindow.xaml.cs`：選取員工時無密碼帶 `1111`；`ReloadEmployeeExtras` 空白時補 `1111`。
+- `src/HeliVMS.Web/index.html`：`employee-password`／`employee-edit-password` 預設 `value="1111"`。
+- `src/HeliVMS.Web/app.js`：新增 `EMPLOYEE_DEFAULT_PASSWORD = '1111'`，選取員工無密碼帶 `1111`，新增成功後重設 `1111`。
+- **測試**：新增 `AccessEmployeePasswordDefaultContractTests` 1 條（`門禁人員密碼欄位預設為1111`）。
+
+### 427.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,407 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,816**（App 1,407、Shared 803、Storage 2,072；乾淨 clone 7,811）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 427.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `AccessWindow.xaml` 拿掉 `Text="1111"` → App「門禁人員密碼欄位預設為1111」紅。
+2. `app.js` 拿掉 `const EMPLOYEE_DEFAULT_PASSWORD = '1111';` → 同一測試紅。
+3. `index.html` 拿掉 `employee-password` 的 `value="1111"` → 同一測試紅。
+還原後全綠。
+
+### 427.5 門禁線狀態
+- 桌面與 Web 人員密碼欄位預設 1111；G1–G13 仍 `pending-hardware`。
+
+### 427.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,146,304 bytes／2027/1/1 23:37:07）。
+- `HeliVMS.App.Tests` 全量 1,407 全綠；vitest 111 檔 770 全過；App 重啟後 PID 18148、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（§426 修正前舊紀錄，未再新增）。
