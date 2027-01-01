@@ -505,8 +505,6 @@ public partial class SettingsWindow : Window
             WindowState = WindowState.Normal;
         }
 
-        Show();
-        Activate();
         PageGeneral.Visibility = Visibility.Collapsed;
         PageDevices.Visibility = Visibility.Collapsed;
         PageStorage.Visibility = Visibility.Collapsed;
@@ -525,8 +523,16 @@ public partial class SettingsWindow : Window
             SettingsNav.SelectedItem = null;
         }
 
-        ShowAccessSubPage(0);
+        // §410：進階設定主要用來調卡機（攝影機綁定／開門秒數），直接開「卡機」子頁；
+        // 切頁後把捲軸拉回頂端，並在內容就緒後再取前景（Topmost 暫時切換避免被主視窗蓋住）。
+        ShowAccessSubPage(1);
+        SettingsContentScroll?.ScrollToVerticalOffset(0);
         _accessLiveTimer.Start();
+        Show();
+        Topmost = true;
+        Activate();
+        Topmost = false;
+        Focus();
     }
 
     /// <summary>填入「關於」頁的版本與儲存路徑資訊。</summary>

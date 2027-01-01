@@ -453,8 +453,9 @@ public partial class AccessWindow : Window
         }
 
         // 先關掉新版視窗再請設定中心顯示舊版進階頁，否則 owner 會被這扇 owned window 擋在後面。
+        // §410：等視窗真正關閉後再切頁並帶到前景，避免 Close() 與 Activate() 搶同一個前景。
         Close();
-        open();
+        Dispatcher.BeginInvoke(new Action(open), DispatcherPriority.ApplicationIdle);
     }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
