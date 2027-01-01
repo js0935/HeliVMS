@@ -13833,3 +13833,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 436.6 建置與實機
 - `npm test -- --run` → vitest 113 檔 776 全過；`HeliVMS.App.Tests` 全量 1,414 全綠（.NET 7,823 不變，本節未改 .NET 程式）。
 - Web SPA 由原始碼目錄供應，`styles.css` 改完重新整理瀏覽器即生效；App 仍為 PID 9684、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+
+## 437. Web 門禁文字輸入最小寬度（schema 維持 v92，2027-01-02）
+
+### 437.1 為什麼要做（為什麼挑這件）
+- （§437）`#panel-access` 的無 `type` 文字輸入（96 個）繼承 `form input { flex: 1 }` 與 `.row-form input { min-width: 0 }`，窄欄位被壓成 0 寬；比照 §435／§436 給最小寬度。
+
+### 437.2 變更
+- `src/HeliVMS.Web/styles.css`：新增 `#panel-access input:not([type])`、`[type="text"]`／`password`／`search`／`email`／`tel`／`url` 與 `.row-form` 同型規則：`flex: 0 0 auto; min-width: 8ch; max-width: 100%;`（排在 §436 規則之後）。
+- **測試**：新增 `src/HeliVMS.Web/app.accessinputwidth.test.js` 3 條。
+
+### 437.3 測試與基線（本節實測）
+- `src/HeliVMS.Web`：`npm test -- --run` → vitest **114 檔 779 全過**（+1 檔 +3 條）。
+- .NET 不變：`HeliVMS.App.Tests` 1,414、`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 → .NET **7,823**（乾淨 clone 7,818）。
+- 合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 437.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 文字輸入 `min-width: 8ch` 改 `0` → vitest「gives access and row-form text inputs an 8ch floor without flex shrink」紅。
+2. 拿掉 `#panel-access input:not([type]),` 選擇器 → vitest 同一測試與順序測試紅。
+3. `flex: 0 0 auto` 改 `flex: 0 1 auto` → vitest 同一測試紅。
+還原後全綠。
+
+### 437.5 門禁線狀態
+- Web 門禁文字輸入最小寬度 8ch（禁止 flex 壓縮，checkbox／radio 不受影響）；G1–G13 仍 `pending-hardware`。
+
+### 437.6 建置與實機
+- `npm test -- --run` → vitest 114 檔 779 全過；`HeliVMS.App.Tests` 全量 1,414 全綠（.NET 7,823 不變，本節未改 .NET 程式）。
+- Web SPA 由原始碼目錄供應，`styles.css` 改完重新整理瀏覽器即生效；App 仍為 PID 9684、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
