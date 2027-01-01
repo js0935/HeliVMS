@@ -72,6 +72,9 @@ public partial class MapWindow : Window
     /// <summary>§445 目前選取的分區 id（區域全開用）。</summary>
     private int? _selectedZoneId;
 
+    /// <summary>§446 DO 脈衝到期時刻（channelId → 到期 UTC）：徽章顯示剩餘秒數用。</summary>
+    private readonly Dictionary<int, DateTime> _doPulseUntil = new();
+
     private bool _marqueeSelecting;
     private Point _marqueeStart;
     private Rectangle? _marquee;
@@ -556,6 +559,11 @@ public partial class MapWindow : Window
         _pins.Clear();
         _selectedDoorIds.Clear();
         _doorOffline.Clear();
+        // §446：換樓層／重載後清掉資訊卡（選取對象已不存在）。
+        if (MapInfoCard is not null)
+        {
+            MapInfoCard.Visibility = Visibility.Collapsed;
+        }
         _flashTimer.Stop();
         _flashPin = null;
 
@@ -664,6 +672,26 @@ public partial class MapWindow : Window
             StrokeThickness = 2,
         };
 
+        // §446 統一徽章：DI／DO 圖釘右下角顯示狀態（OFF 灰／ON 綠／觸發橘），
+        // 由 RefreshIoBadges 依即時狀態更新；載入與定位沿用既有 Badge 機制。
+        var badgeText = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = Brushes.White,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        var badge = new Border
+        {
+            Background = new SolidColorBrush(ColorGray),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 2, 5, 2),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            Child = badgeText,
+            Tag = $"io-badge:{d.ChannelId}",
+        };
+        Canvas.SetZIndex(badge, 40000);
+
         var root = new Grid { Width = PinSize, Height = PinSize };
         root.ToolTip = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.IoTip"), name);
         if (ioKind == "do")
@@ -676,7 +704,9 @@ public partial class MapWindow : Window
         root.MouseRightButtonUp += OnPinPlaybackClick;
         root.Children.Add(box);
 
-        return new PinView(root, box, "io", cameraId, d.X, d.Y, IoKind: ioKind);
+        return new PinView(
+            root, box, "io", cameraId, d.X, d.Y,
+            Badge: badge, BadgeText: badgeText, IoKind: ioKind);
     }
 
     /// <summary>
@@ -770,6 +800,303 @@ public partial class MapWindow : Window
             MapDeviceId: d.Id);
     }
 
+    /// <summary>
+    /// §446 統一 IO 徽章：DI 顯示「觸發」（橘）／「OFF」（灰），DO 顯示「ON」（綠，脈衝中帶剩餘秒）／「OFF」（灰）。
+    /// 狀態來源：DO 用 <see cref="_doOn"/>（最近一次成功寫出），DI 用 <c>IoMonitorHost.States</c> 的 Active。
+    /// </summary>
+    private void RefreshIoBadges()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var pin in _pins)
+        {
+            if (pin.Type != "io" || pin.Badge is null || pin.BadgeText is null
+                || pin.Root.Tag is not string tag
+                || !tag.StartsWith("io:", StringComparison.Ordinal)
+                || !int.TryParse(tag.AsSpan("io:".Length), out var channelId))
+            {
+                continue;
+            }
+
+            if (string.Equals(pin.IoKind, "do", StringComparison.OrdinalIgnoreCase))
+            {
+                var on = _doOn.TryGetValue(channelId, out var written) && written;
+                pin.BadgeText.Text = on
+                    ? (DoPulseRemainingSeconds(channelId, now) is int remaining and > 0
+                        ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.BadgeDoRemaining"), remaining)
+                        : Localizer.T("Map.BadgeDoOn"))
+                    : Localizer.T("Map.BadgeDoOff");
+                pin.Badge.Background = new SolidColorBrush(on ? ColorGreen : ColorGray);
+            }
+            else
+            {
+                var active = CurrentDiState(channelId);
+                pin.BadgeText.Text = Localizer.T(active ? "Map.BadgeDiTriggered" : "Map.BadgeDiOff");
+                pin.Badge.Background = new SolidColorBrush(active ? ColorOrange : ColorGray);
+            }
+
+            pin.Badge.Visibility = Visibility.Visible;
+        }
+    }
+
+    private int? DoPulseRemainingSeconds(int channelId, DateTime nowUtc) =>
+        _doPulseUntil.TryGetValue(channelId, out var until) && until > nowUtc
+            ? (int)Math.Ceiling((until - nowUtc).TotalSeconds)
+            : null;
+
+    /// <summary>§446 DI 目前狀態：由 <c>IoMonitorHost.States</c> 讀（無宿主時視為未觸發）。</summary>
+    private bool CurrentDiState(int channelId)
+    {
+        if (_ioHost is null || _io?.GetChannel(channelId) is not { } channel)
+        {
+            return false;
+        }
+
+        return _ioHost.States(channel.DeviceId).FirstOrDefault(s => s.ChannelId == channelId)?.Active == true;
+    }
+
+    /// <summary>
+    /// §446 選取資訊卡：點任何圖釘或分區都更新。標題（類型＋名稱）、即時狀態、可點擊操作鈕
+    /// （開門／DO ON／DO OFF／看即時／回放／區域全開）、最近 5 筆相關事件（door_events／IO 事件）。
+    /// </summary>
+    private void ShowInfoCard(PinView? pin, int? zoneId)
+    {
+        if (MapInfoCard is null || MapInfoTitle is null || MapInfoStatus is null
+            || MapInfoActions is null || MapInfoEvents is null)
+        {
+            return;
+        }
+
+        MapInfoActions.Children.Clear();
+        if (zoneId is int zid)
+        {
+            ShowZoneInfo(zid);
+            MapInfoCard.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (pin is null)
+        {
+            MapInfoCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        MapInfoCard.Visibility = Visibility.Visible;
+        if (pin.Type == "door" && DoorIdOf(pin) is int doorId)
+        {
+            ShowDoorInfo(doorId);
+        }
+        else if (pin.Type == "camera")
+        {
+            var channelId = pin.Root.Tag is string camTag && camTag.StartsWith("camera:", StringComparison.Ordinal)
+                && int.TryParse(camTag.AsSpan("camera:".Length), out var parsed)
+                ? parsed
+                : pin.LookupChannel ?? 0;
+            ShowCameraInfo(channelId);
+        }
+        else if (pin.Type == "io")
+        {
+            ShowIoInfo(pin);
+        }
+    }
+
+    private Button AddInfoAction(string label, Action onClick)
+    {
+        var button = new Button
+        {
+            Content = label,
+            Margin = new Thickness(0, 0, 6, 0),
+            Padding = new Thickness(8, 2, 8, 2),
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x5C, 0x8A)),
+            BorderThickness = new Thickness(0),
+        };
+        button.Click += (_, _) => onClick();
+        MapInfoActions.Children.Add(button);
+        return button;
+    }
+
+    private void ShowDoorInfo(int doorId)
+    {
+        var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+        MapInfoTitle.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.InfoDoorTitle"), name);
+
+        var recent = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 5));
+        var latest = recent.FirstOrDefault();
+        MapInfoStatus.Text = latest is null
+            ? Localizer.T("Map.InfoDoorNoEvent")
+            : string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.InfoDoorStatus"),
+                latest.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied"),
+                latest.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
+              + " ／ " + (latest.Granted ? latest.CardId : latest.CardId);
+
+        var door = _accessDoors.Get(doorId);
+        AddInfoAction(Localizer.T("Map.InfoActionOpenDoor"), () => _ = OpenDoorFromMapAsync(doorId));
+        if (door?.CameraChannelId is int cameraChannel)
+        {
+            AddInfoAction(Localizer.T("Map.InfoActionLive"), () =>
+            {
+                try { LiveWindow.ShowFor(_store, cameraChannel, _manager, this, _playbackFinalizer); }
+                catch (Exception ex) { MapStatusText.Text = ex.Message; }
+            });
+        }
+
+        AddInfoAction(Localizer.T("Map.InfoActionReplay"), () => ReplayLatestDoorEvent(doorId));
+        MapInfoEvents.Text = recent.Count == 0
+            ? Localizer.T("Map.InfoNoEvents")
+            : string.Join("\n", recent.Select(e => string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.InfoEventLine"),
+                e.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                e.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied"),
+                e.CardId)));
+    }
+
+    private void ShowCameraInfo(int channelId)
+    {
+        var name = _cameraNames.GetValueOrDefault(channelId) ?? string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.ChannelFallback"), channelId);
+        MapInfoTitle.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.InfoCameraTitle"), name);
+
+        var recent = _events.ListByRange(channelId, DateTime.UtcNow.AddMinutes(-30), DateTime.UtcNow);
+        MapInfoStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Map.InfoCameraStatus"),
+            Localizer.T(recent.Count > 0 ? "Map.InfoCameraHasEvent" : "Map.InfoCameraNoEvent"));
+
+        AddInfoAction(Localizer.T("Map.InfoActionLive"), () =>
+        {
+            try { LiveWindow.ShowFor(_store, channelId, _manager, this, _playbackFinalizer); }
+            catch (Exception ex) { MapStatusText.Text = ex.Message; }
+        });
+        AddInfoAction(Localizer.T("Map.InfoActionReplay"), () => OpenPlayback(channelId));
+
+        var latest = _events.ListByRange(channelId, DateTime.UtcNow.AddHours(-24), DateTime.UtcNow)
+            .OrderByDescending(e => e.StartUtc)
+            .Take(5)
+            .ToList();
+        MapInfoEvents.Text = latest.Count == 0
+            ? Localizer.T("Map.InfoNoEvents")
+            : string.Join("\n", latest.Select(e => string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.InfoEventLine"),
+                e.StartUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                e.EventType,
+                e.Detail ?? string.Empty)));
+    }
+
+    private void ShowIoInfo(PinView pin)
+    {
+        if (pin.Root.Tag is not string tag || !tag.StartsWith("io:", StringComparison.Ordinal)
+            || !int.TryParse(tag.AsSpan("io:".Length), out var channelId))
+        {
+            return;
+        }
+
+        var name = _ioNames.TryGetValue(channelId, out var io) && !string.IsNullOrEmpty(io.Name)
+            ? io.Name
+            : $"IO #{channelId}";
+        MapInfoTitle.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.InfoIoTitle"), name);
+
+        if (string.Equals(pin.IoKind, "do", StringComparison.OrdinalIgnoreCase))
+        {
+            var on = _doOn.TryGetValue(channelId, out var written) && written;
+            MapInfoStatus.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.InfoDoStatus"), Localizer.T(on ? "Map.InfoOn" : "Map.InfoOff"));
+            AddInfoAction(Localizer.T("Map.InfoActionDoOn"), () => _ = WriteDoAsync(channelId, true));
+            AddInfoAction(Localizer.T("Map.InfoActionDoOff"), () => _ = WriteDoAsync(channelId, false));
+        }
+        else
+        {
+            var active = CurrentDiState(channelId);
+            MapInfoStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.InfoDiStatus"),
+                Localizer.T(active ? "Map.InfoTriggered" : "Map.InfoIdle"));
+        }
+
+        if (_ioNames.TryGetValue(channelId, out var ioInfo) && ioInfo.CameraId is int cameraChannel)
+        {
+            AddInfoAction(Localizer.T("Map.InfoActionLive"), () =>
+            {
+                try { LiveWindow.ShowFor(_store, cameraChannel, _manager, this, _playbackFinalizer); }
+                catch (Exception ex) { MapStatusText.Text = ex.Message; }
+            });
+        }
+
+        MapInfoEvents.Text = Localizer.T("Map.InfoNoEvents");
+    }
+
+    private void ShowZoneInfo(int zoneId)
+    {
+        var entry = _zoneVisuals.FirstOrDefault(v => v.Zone.Id == zoneId);
+        if (entry.Zone is null)
+        {
+            MapInfoCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        MapInfoTitle.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.InfoZoneTitle"), entry.Zone.Name);
+        var doorCount = ParseZoneIdList(entry.Zone.DoorIdsJson).Count;
+        var doCount = ParseZoneIdList(entry.Zone.IoPortIdsJson).Count;
+        MapInfoStatus.Text = string.Format(
+            CultureInfo.InvariantCulture, Localizer.T("Map.InfoZoneStatus"), doorCount, doCount);
+        AddInfoAction(Localizer.T("Map.InfoActionZoneOpen"), () => _ = OpenZoneAllAsync(zoneId));
+
+        var doorIds = ParseZoneIdList(entry.Zone.DoorIdsJson).Select(static id => (int)id).ToHashSet();
+        var events = new List<DoorEvent>();
+        foreach (var doorId in doorIds)
+        {
+            events.AddRange(_doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 5)));
+        }
+
+        var latest = events.OrderByDescending(e => e.OccurredAtUtc).Take(5).ToList();
+        MapInfoEvents.Text = latest.Count == 0
+            ? Localizer.T("Map.InfoNoEvents")
+            : string.Join("\n", latest.Select(e => string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.InfoEventLine"),
+                e.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                e.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied"),
+                e.CardId)));
+    }
+
+    /// <summary>§446 DO 寫出（資訊卡 ON／OFF 鈕用）：成功才更新 <see cref="_doOn"/> 與徽章。</summary>
+    private async Task WriteDoAsync(int channelId, bool on, int pulseSeconds = 0)
+    {
+        if (_ioHost is null)
+        {
+            MapStatusText.Text = Localizer.T("Map.DoNoHost");
+            return;
+        }
+
+        try
+        {
+            var ok = await _ioHost.WriteOutputByIoChannelAsync(channelId, on);
+            if (!ok)
+            {
+                MapStatusText.Text = Localizer.T("Map.DoWriteFailed");
+                return;
+            }
+
+            _doOn[channelId] = on;
+            if (on && pulseSeconds > 0)
+            {
+                _doPulseUntil[channelId] = DateTime.UtcNow.AddSeconds(pulseSeconds);
+            }
+            else if (!on)
+            {
+                _doPulseUntil.Remove(channelId);
+            }
+
+            RefreshIoBadges();
+        }
+        catch (Exception ex)
+        {
+            MapStatusText.Text = ex.Message;
+        }
+    }
+
     private void OnDoorPinClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not string tag
@@ -795,6 +1122,8 @@ public partial class MapWindow : Window
 
         var door = _accessDoors.Get(doorId);
         var name = door?.Name ?? _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+        // §446：點卡機圖釘同時更新選取資訊卡。
+        ShowInfoCard(_pins.FirstOrDefault(p => ReferenceEquals(p.Root, fe)), zoneId: null);
         if (door?.CameraChannelId is int channelId)
         {
             try
@@ -1459,6 +1788,7 @@ public partial class MapWindow : Window
     /// <summary>依最近一次刷卡事件更新每顆卡機圖釘顏色與徽章（放行綠／拒絕紅／無紀錄藍）。</summary>
     private void RefreshDoorPins()
     {
+        RefreshIoBadges();
         foreach (var pin in _pins)
         {
             if (pin.Type != "door" || pin.Root.Tag is not string tag
@@ -1901,6 +2231,8 @@ public partial class MapWindow : Window
 
         UpdateDoorSelectionVisuals();
         UpdateZoneOpenButton();
+        // §446：選取分區時資訊卡顯示區名、門數與最近事件。
+        ShowInfoCard(pin: null, zoneId);
         MapStatusText.Text = string.Format(
             CultureInfo.InvariantCulture, Localizer.T("Map.ZoneSelected"), entry.Zone.Name, _selectedDoorIds.Count);
     }
@@ -2120,6 +2452,8 @@ public partial class MapWindow : Window
         if (tag.StartsWith("camera:", StringComparison.Ordinal))
         {
             var channelId = int.Parse(tag.AsSpan("camera:".Length));
+            // §446：點攝影機圖釘同時更新選取資訊卡。
+            ShowInfoCard(_pins.FirstOrDefault(p => ReferenceEquals(p.Root, fe)), zoneId: null);
             try
             {
                 LiveWindow.ShowFor(_store, channelId, _manager, this, _playbackFinalizer);
@@ -2170,6 +2504,7 @@ public partial class MapWindow : Window
         }
 
         e.Handled = true;
+        ShowInfoCard(_pins.FirstOrDefault(p => ReferenceEquals(p.Root, fe)), zoneId: null);
         var name = _ioNames.TryGetValue(channelId, out var io) && !string.IsNullOrEmpty(io.Name)
             ? io.Name
             : $"DO #{channelId}";
@@ -2200,6 +2535,7 @@ public partial class MapWindow : Window
 
             MapStatusText.Text = string.Format(
                 CultureInfo.InvariantCulture, Localizer.T("Map.DoToggled"), name, next ? "ON" : "OFF");
+            RefreshIoBadges();
         }
         catch (Exception ex)
         {

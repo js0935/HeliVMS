@@ -10,6 +10,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" Margin="0,0,0,8">
@@ -61,7 +62,18 @@
             </ScrollViewer>
         </Border>
 
-        <TextBlock x:Name="MapHintText" Grid.Row="2" Margin="0,8,0,0" TextWrapping="Wrap"
+        <Border x:Name="MapInfoCard" Grid.Row="2" Margin="0,8,0,0" Padding="10,8" Visibility="Collapsed"
+                Background="#0E1A28" BorderBrush="#1E3350" BorderThickness="1" CornerRadius="4"
+                AutomationProperties.AutomationId="MapInfoCard">
+            <StackPanel>
+                <TextBlock x:Name="MapInfoTitle" Foreground="White" FontSize="13" FontWeight="Bold" Text=""/>
+                <TextBlock x:Name="MapInfoStatus" Foreground="#9FB8D8" FontSize="12" Margin="0,4,0,0" Text=""/>
+                <WrapPanel x:Name="MapInfoActions" Orientation="Horizontal" Margin="0,6,0,0"/>
+                <TextBlock x:Name="MapInfoEvents" Foreground="#9FB8D8" FontSize="11" Margin="0,6,0,0" Text=""/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="MapHintText" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap"
                    Foreground="{StaticResource Brand.TextDim}" FontSize="11"
                    Text="" />
     </Grid>
