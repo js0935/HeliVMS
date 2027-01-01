@@ -13152,3 +13152,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 413.5 門禁線狀態
 - 地圖卡機右鍵「最近 10 筆進出紀錄」可依卡號／放行拒絕／日期範圍篩選、匯出含 BOM 與可選首行註解的 CSV，雙擊一列可開綁定攝影機即時畫面（2 分鐘內）或該時間點回放；G1–G13 仍 `pending-hardware`。
+
+## 414. 卡機離線／心跳標記（schema 維持 v92，2027-01-01）
+
+### 414.1 為什麼要做（為什麼挑這件）
+- （§414）地圖卡機圖釘目前不顯示心跳狀態，操作員看不出哪台卡機離線；改用 `AccessHeartbeatRepository` 的門心跳判斷，離線時顯示灰色半透明＋⚠ 標記，tooltip 與狀態列帶出最後心跳；沒有心跳資料（null）時視為未知、不誤判離線。
+
+### 414.2 變更
+- `src/HeliVMS.App/MapWindow.xaml.cs`
+  - 新增 `_accessHeartbeats = new AccessHeartbeatRepository(store)`、`_doorOffline`（HashSet）與 `PinView.OfflineMark`。
+  - `CreateDoorPin` 建立 ⚠ `TextBlock`（初始 `Collapsed`）。
+  - `RefreshDoorPins` 以 `AccessHeartbeatKind.Door` 查心跳，`heartbeat is { Online: false }` 才離線：`pin.Root.Opacity = offline ? 0.45 : 1.0`、顯示 ⚠、邊框改 `ColorGray`；tooltip 追加 `Map.DoorOfflineTip`；首次離線時 `MapStatusText` 顯示 `Map.DoorOfflineStatus`；無心跳資料維持正常樣式。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `Map.DoorOfflineTip`／`Map.DoorOfflineStatus` 三語。
+- **測試**：`MapDoorPinContractTests` +1（`卡機圖釘依心跳顯示離線樣式與資訊`），共 9 條。
+
+### 414.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,396 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,805**（App 1,396、Shared 803、Storage 2,072；乾淨 clone 7,800）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 414.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 離線判斷改 `heartbeat is not null`（無心跳也誤判離線）→ App「卡機圖釘依心跳顯示離線樣式與資訊」紅。
+2. 移除 ⚠ 標記（`Text = "⚠"` 改 `""`）→ 同一測試紅。
+3. 狀態列訊息改用 `Map.DoorNoCamera` → 同一測試紅。
+還原後 1/1 綠。
+
+### 414.5 門禁線狀態
+- 地圖卡機圖釘在心跳 `Online=false` 時顯示灰色半透明＋⚠ 標記，tooltip 與狀態列顯示離線與最後心跳時間；無心跳資料維持正常樣式不誤判；G1–G13 仍 `pending-hardware`。
