@@ -38,6 +38,10 @@ public partial class MapWindow : Window
     private readonly Dictionary<int, string> _doorNames = new();
     private readonly Dictionary<int, DateTime> _doorLastSeenUtc = new();
     private readonly HashSet<int> _doorOffline = new();
+    private readonly HashSet<int> _selectedDoorIds = new();
+    private bool _marqueeSelecting;
+    private Point _marqueeStart;
+    private Rectangle? _marquee;
     private readonly Dictionary<int, string> _cameraNames = new();
     private readonly Dictionary<int, (int? CameraId, string Name)> _ioNames = new();
 
@@ -62,6 +66,7 @@ public partial class MapWindow : Window
     /// <param name="Badge">卡機圖釘旁的資訊徽章（§412）；其他圖釘為 null。</param>
     /// <param name="BadgeText">徽章文字（卡機名稱／最後刷卡時間／卡號）。</param>
     /// <param name="OfflineMark">卡機離線標記（§414，⚠）；其他圖釘為 null。</param>
+    /// <param name="SelectRing">卡機被選取時的橘色外框（§415）；其他圖釘為 null。</param>
     private sealed record PinView(
         FrameworkElement Root,
         Shape Shape,
@@ -75,7 +80,8 @@ public partial class MapWindow : Window
         double RadiusPx = 0,
         Border? Badge = null,
         TextBlock? BadgeText = null,
-        TextBlock? OfflineMark = null);
+        TextBlock? OfflineMark = null,
+        Border? SelectRing = null);
 
     private readonly List<PinView> _pins = new();
 
@@ -239,7 +245,7 @@ public partial class MapWindow : Window
 
         MapScroll.PreviewMouseLeftButtonDown += OnPanStart;
         MapScroll.PreviewMouseMove += OnPanMove;
-        MapScroll.PreviewMouseLeftButtonUp += (_, _) => _panning = false;
+        MapScroll.PreviewMouseLeftButtonUp += OnPanEnd;
 
         // 視窗大小一變就要重算「整張圖」的比例：這是需求的重點——平面圖不該需要操作員
         // 自己拉捲軸才看得到全貌。視窗剛開、版面還沒量好時 ViewportWidth 是 0，
@@ -256,6 +262,8 @@ public partial class MapWindow : Window
         MapFloorLabel.Text = Localizer.T("Map.Floor");
         MapRefreshButton.Content = Localizer.T("Map.Refresh");
         MapRefreshButton.ToolTip = Localizer.T("Map.RefreshTip");
+        MapRegionOpenButton.Content = Localizer.T("Map.RegionOpen");
+        MapRegionOpenButton.ToolTip = Localizer.T("Map.RegionOpenTip");
         MapHintText.Text = Localizer.T("Map.Hint");
     }
 
@@ -478,6 +486,8 @@ public partial class MapWindow : Window
         }
 
         _pins.Clear();
+        _selectedDoorIds.Clear();
+        _doorOffline.Clear();
         _flashTimer.Stop();
         _flashPin = null;
 
@@ -524,6 +534,7 @@ public partial class MapWindow : Window
 
         // 圖釘一律由 LayoutPins 定位：建立與縮放共用同一段座標換算，才不會兩邊各算一次而漂移。
         LayoutPins();
+        UpdateDoorSelectionVisuals();
 
         RefreshHotspots(mapId);
     }
@@ -638,6 +649,19 @@ public partial class MapWindow : Window
         };
         Canvas.SetZIndex(badge, 40000);
 
+        var selectRing = new Border
+        {
+            Width = PinSize + 4,
+            Height = PinSize + 4,
+            BorderBrush = new SolidColorBrush(ColorOrange),
+            BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(4),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
         var offlineMark = new TextBlock
         {
             Text = "⚠",
@@ -660,11 +684,12 @@ public partial class MapWindow : Window
         {
             root.Children.Add(glyph);
         }
+        root.Children.Add(selectRing);
         root.Children.Add(offlineMark);
 
         return new PinView(
             root, box, "door", null, d.X, d.Y,
-            Badge: badge, BadgeText: badgeText, OfflineMark: offlineMark);
+            Badge: badge, BadgeText: badgeText, OfflineMark: offlineMark, SelectRing: selectRing);
     }
 
     private void OnDoorPinClick(object sender, MouseButtonEventArgs e)
@@ -673,6 +698,20 @@ public partial class MapWindow : Window
             || !tag.StartsWith("door:", StringComparison.Ordinal)
             || !int.TryParse(tag.AsSpan("door:".Length), out var doorId))
         {
+            return;
+        }
+
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            // §415：Ctrl+點選切換卡機選取，不開即時畫面。
+            if (!_selectedDoorIds.Add(doorId))
+            {
+                _selectedDoorIds.Remove(doorId);
+            }
+            UpdateDoorSelectionVisuals();
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.RegionSelected"), _selectedDoorIds.Count);
+            e.Handled = true;
             return;
         }
 
@@ -725,8 +764,131 @@ public partial class MapWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>卡機圖釘對應的門 id（§415）；非卡機或 Tag 不合法回 null。</summary>
+    private static int? DoorIdOf(PinView pin)
+    {
+        if (pin.Type != "door" || pin.Root.Tag is not string tag
+            || !tag.StartsWith("door:", StringComparison.Ordinal)
+            || !int.TryParse(tag.AsSpan("door:".Length), out var doorId))
+        {
+            return null;
+        }
+        return doorId;
+    }
+
+    /// <summary>更新所有卡機圖釘的選取外框與「開啟選取卡機」按鈕狀態（§415）。</summary>
+    private void UpdateDoorSelectionVisuals()
+    {
+        foreach (var pin in _pins)
+        {
+            if (pin.SelectRing is null)
+            {
+                continue;
+            }
+            var id = DoorIdOf(pin);
+            pin.SelectRing.Visibility = id is int doorId && _selectedDoorIds.Contains(doorId)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        if (MapRegionOpenButton is not null)
+        {
+            MapRegionOpenButton.IsEnabled = _selectedDoorIds.Count > 0;
+            MapRegionOpenButton.Content = _selectedDoorIds.Count > 0
+                ? $"{Localizer.T("Map.RegionOpen")} ({_selectedDoorIds.Count})"
+                : Localizer.T("Map.RegionOpen");
+        }
+    }
+
     /// <summary>
-    /// 卡機右鍵「看最近一次刷卡回放」（§409）：查該卡機最新一筆 <c>door_events</c>，
+    /// 框選卡機（§415）：矩形內（以圖釘中心為準）的所有卡機圖釘加入選取。
+    /// </summary>
+    private void SelectDoorsInMarquee(Point a, Point b)
+    {
+        var x1 = Math.Min(a.X, b.X);
+        var y1 = Math.Min(a.Y, b.Y);
+        var x2 = Math.Max(a.X, b.X);
+        var y2 = Math.Max(a.Y, b.Y);
+        _selectedDoorIds.Clear();
+        foreach (var pin in _pins)
+        {
+            if (DoorIdOf(pin) is not int doorId)
+            {
+                continue;
+            }
+            var cx = pin.X * MapCanvas.Width;
+            var cy = pin.Y * MapCanvas.Height;
+            if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2)
+            {
+                _selectedDoorIds.Add(doorId);
+            }
+        }
+        UpdateDoorSelectionVisuals();
+        if (_selectedDoorIds.Count > 0)
+        {
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.RegionSelected"), _selectedDoorIds.Count);
+        }
+    }
+
+    /// <summary>
+    /// 區域全開（§415）：二次確認後逐台呼叫 <see cref="PongeeAccessHost.OpenDoorAsync"/>，
+    /// 最後在狀態列顯示成功／失敗台數與失敗原因。
+    /// </summary>
+    private async void OnRegionOpenClicked(object sender, RoutedEventArgs e)
+    {
+        if (_selectedDoorIds.Count == 0)
+        {
+            MapStatusText.Text = Localizer.T("Map.RegionNone");
+            return;
+        }
+
+        var ids = _selectedDoorIds.OrderBy(id => id).ToList();
+        var names = ids.Select(id => _doorNames.GetValueOrDefault(id) ?? $"#{id}");
+        var confirm = MessageBox.Show(
+            this,
+            string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.RegionConfirm"), ids.Count, string.Join("、", names)),
+            Title,
+            MessageBoxButton.YesNo);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var host = new PongeeAccessHost(_store);
+        var success = 0;
+        var failures = new List<string>();
+        foreach (var id in ids)
+        {
+            var name = _doorNames.GetValueOrDefault(id) ?? $"#{id}";
+            try
+            {
+                var result = await host.OpenDoorAsync(id);
+                if (result.Opened)
+                {
+                    success++;
+                }
+                else
+                {
+                    failures.Add(string.Format(
+                        CultureInfo.InvariantCulture, Localizer.T("Map.RegionFailureLine"), name, result.Message));
+                }
+            }
+            catch (Exception ex)
+            {
+                failures.Add(string.Format(
+                    CultureInfo.InvariantCulture, Localizer.T("Map.RegionFailureLine"), name, ex.Message));
+            }
+        }
+
+        var detail = failures.Count == 0 ? string.Empty : "（" + string.Join("；", failures) + "）";
+        MapStatusText.Text = string.Format(
+            CultureInfo.InvariantCulture, Localizer.T("Map.RegionResult"), success, failures.Count, detail);
+        RefreshDoorPins();
+    }
+
+    /// <summary>
+    /// 卡機右鍵「看最近一次刷卡回放」：查該卡機最新一筆 <c>door_events</c>，
     /// 用它的 <c>occurred_at_utc</c> 開綁定攝影機的 <see cref="PlaybackWindow"/>；
     /// 沒紀錄、沒綁攝影機或開窗失敗時在狀態列說明。
     /// </summary>
@@ -1552,6 +1714,26 @@ public partial class MapWindow : Window
             return;
         }
 
+        // §415：Shift 或 Ctrl 拖曳空白處＝框選卡機，不放行平移。
+        if ((Keyboard.Modifiers & (ModifierKeys.Shift | ModifierKeys.Control)) != 0)
+        {
+            _marqueeSelecting = true;
+            _marqueeStart = e.GetPosition(MapCanvas);
+            _marquee = new Rectangle
+            {
+                Stroke = new SolidColorBrush(ColorOrange),
+                Fill = new SolidColorBrush(Color.FromArgb(40, 0xF5, 0x9E, 0x0B)),
+                StrokeThickness = 1,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(_marquee, _marqueeStart.X);
+            Canvas.SetTop(_marquee, _marqueeStart.Y);
+            MapCanvas.Children.Add(_marquee);
+            MapScroll.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
         _panning = true;
         _panStart = e.GetPosition(this);
         _panH = MapScroll.HorizontalOffset;
@@ -1575,15 +1757,50 @@ public partial class MapWindow : Window
 
     private void OnPanMove(object sender, MouseEventArgs e)
     {
+        if (_marqueeSelecting && _marquee is not null)
+        {
+            var p = e.GetPosition(MapCanvas);
+            var x = Math.Min(_marqueeStart.X, p.X);
+            var y = Math.Min(_marqueeStart.Y, p.Y);
+            Canvas.SetLeft(_marquee, x);
+            Canvas.SetTop(_marquee, y);
+            _marquee.Width = Math.Abs(p.X - _marqueeStart.X);
+            _marquee.Height = Math.Abs(p.Y - _marqueeStart.Y);
+            e.Handled = true;
+            return;
+        }
+
         if (!_panning)
         {
             return;
         }
 
-        var p = e.GetPosition(this);
-        MapScroll.ScrollToHorizontalOffset(_panH - (p.X - _panStart.X));
-        MapScroll.ScrollToVerticalOffset(_panV - (p.Y - _panStart.Y));
+        var p2 = e.GetPosition(this);
+        MapScroll.ScrollToHorizontalOffset(_panH - (p2.X - _panStart.X));
+        MapScroll.ScrollToVerticalOffset(_panV - (p2.Y - _panStart.Y));
         e.Handled = true;
+    }
+
+    private void OnPanEnd(object sender, MouseButtonEventArgs e)
+    {
+        if (_marqueeSelecting)
+        {
+            _marqueeSelecting = false;
+            if (_marquee is not null)
+            {
+                MapCanvas.Children.Remove(_marquee);
+                _marquee = null;
+            }
+            if (MapScroll.IsMouseCaptured)
+            {
+                MapScroll.ReleaseMouseCapture();
+            }
+            SelectDoorsInMarquee(_marqueeStart, e.GetPosition(MapCanvas));
+            e.Handled = true;
+            return;
+        }
+
+        _panning = false;
     }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();

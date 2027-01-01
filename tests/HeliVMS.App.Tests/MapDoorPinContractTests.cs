@@ -269,6 +269,59 @@ public sealed class MapDoorPinContractTests
     }
 
     [Fact]
+    public void 地圖可框選或Ctrl點選卡機並批次開門()
+    {
+        var xaml = SourceContract.Read("src/HeliVMS.App/MapWindow.xaml");
+        Assert.Contains("x:Name=\"MapRegionOpenButton\"", xaml);
+        Assert.Contains("Click=\"OnRegionOpenClicked\"", xaml);
+
+        var source = SourceContract.Read(MapCode);
+        foreach (var needle in new[]
+                 {
+                     "_selectedDoorIds", "SelectRing", "OnRegionOpenClicked",
+                     "SelectDoorsInMarquee", "_marqueeSelecting", "Map.RegionConfirm",
+                     "Map.RegionResult", "Map.RegionFailureLine", "PongeeAccessHost",
+                     "OpenDoorAsync", "MessageBox.Show",
+                 })
+        {
+            Assert.Contains(needle, source);
+        }
+
+        var click = SourceContract.BodyOf(source, "OnDoorPinClick");
+        Assert.Contains("Keyboard.Modifiers & ModifierKeys.Control", click);
+        Assert.Contains("_selectedDoorIds.Add(doorId)", click);
+        Assert.Contains("UpdateDoorSelectionVisuals()", click);
+
+        var region = SourceContract.BodyOf(source, "OnRegionOpenClicked");
+        Assert.Contains("MessageBox.Show", region);
+        Assert.Contains("new PongeeAccessHost(_store)", region);
+        Assert.Contains("await host.OpenDoorAsync(id)", region);
+        Assert.Contains("Map.RegionFailureLine", region);
+        Assert.Contains("Map.RegionResult", region);
+        Assert.Contains("RefreshDoorPins()", region);
+
+        var marquee = SourceContract.BodyOf(source, "SelectDoorsInMarquee");
+        Assert.Contains("cx >= x1", marquee);
+        Assert.Contains("_selectedDoorIds.Add(doorId)", marquee);
+
+        var pan = SourceContract.BodyOf(source, "OnPanStart");
+        Assert.Contains("_marqueeSelecting = true", pan);
+        Assert.Contains("ModifierKeys.Shift | ModifierKeys.Control", pan);
+
+        var i18n = SourceContract.Read(I18n);
+        foreach (var key in new[]
+                 {
+                     "Map.RegionOpen", "Map.RegionOpenTip", "Map.RegionNone",
+                     "Map.RegionConfirm", "Map.RegionSelected", "Map.RegionResult",
+                     "Map.RegionFailureLine",
+                 })
+        {
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(
+                i18n, "\"" + System.Text.RegularExpressions.Regex.Escape(key) + "\"").Count);
+        }
+    }
+
+    [Fact]
     public void 卡機相關語系鍵三語齊全()
     {
         var source = SourceContract.Read(I18n);
