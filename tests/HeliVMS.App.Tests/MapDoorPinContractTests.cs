@@ -234,6 +234,41 @@ public sealed class MapDoorPinContractTests
     }
 
     [Fact]
+    public void 卡機圖釘依心跳顯示離線樣式與資訊()
+    {
+        var source = SourceContract.Read(MapCode);
+        foreach (var needle in new[]
+                 {
+                     "_accessHeartbeats", "AccessHeartbeatKind.Door",
+                     "heartbeat is { Online: false }", "Map.DoorOfflineTip",
+                     "Map.DoorOfflineStatus", "OfflineMark",
+                     "pin.Root.Opacity = offline ? 0.45 : 1.0", "_doorOffline",
+                 })
+        {
+            Assert.Contains(needle, source);
+        }
+
+        var create = SourceContract.BodyOf(source, "CreateDoorPin");
+        Assert.Contains("offlineMark", create);
+        Assert.Contains("Text = \"⚠\"", create);
+        Assert.Contains("OfflineMark: offlineMark", create);
+
+        var refresh = SourceContract.BodyOf(source, "RefreshDoorPins");
+        Assert.Contains("AccessHeartbeatKind.Door", refresh);
+        Assert.Contains("heartbeat is { Online: false }", refresh);
+        Assert.Contains("Map.DoorOfflineTip", refresh);
+        Assert.Contains("Map.DoorOfflineStatus", refresh);
+        Assert.Contains("_doorOffline.Add(doorId)", refresh);
+
+        var i18n = SourceContract.Read(I18n);
+        foreach (var key in new[] { "Map.DoorOfflineTip", "Map.DoorOfflineStatus" })
+        {
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(
+                i18n, "\"" + System.Text.RegularExpressions.Regex.Escape(key) + "\"").Count);
+        }
+    }
+
+    [Fact]
     public void 卡機相關語系鍵三語齊全()
     {
         var source = SourceContract.Read(I18n);

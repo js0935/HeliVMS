@@ -34,8 +34,10 @@ public partial class MapWindow : Window
     private readonly AlarmEventRepository _events;
     private readonly DoorEventRepository _doorEvents;
     private readonly AccessDoorRepository _accessDoors;
+    private readonly AccessHeartbeatRepository _accessHeartbeats;
     private readonly Dictionary<int, string> _doorNames = new();
     private readonly Dictionary<int, DateTime> _doorLastSeenUtc = new();
+    private readonly HashSet<int> _doorOffline = new();
     private readonly Dictionary<int, string> _cameraNames = new();
     private readonly Dictionary<int, (int? CameraId, string Name)> _ioNames = new();
 
@@ -59,6 +61,7 @@ public partial class MapWindow : Window
     /// <param name="RadiusPx">扇形半徑（原始圖片像素）。顯示時要再乘上縮放比例。</param>
     /// <param name="Badge">卡機圖釘旁的資訊徽章（§412）；其他圖釘為 null。</param>
     /// <param name="BadgeText">徽章文字（卡機名稱／最後刷卡時間／卡號）。</param>
+    /// <param name="OfflineMark">卡機離線標記（§414，⚠）；其他圖釘為 null。</param>
     private sealed record PinView(
         FrameworkElement Root,
         Shape Shape,
@@ -71,7 +74,8 @@ public partial class MapWindow : Window
         double FovDeg = 0,
         double RadiusPx = 0,
         Border? Badge = null,
-        TextBlock? BadgeText = null);
+        TextBlock? BadgeText = null,
+        TextBlock? OfflineMark = null);
 
     private readonly List<PinView> _pins = new();
 
@@ -163,6 +167,7 @@ public partial class MapWindow : Window
         _events = new AlarmEventRepository(store);
         _doorEvents = new DoorEventRepository(store);
         _accessDoors = new AccessDoorRepository(store);
+        _accessHeartbeats = new AccessHeartbeatRepository(store);
         _locateChannelId = locateChannelId;
         _locateType = locateDeviceType;
 
@@ -633,6 +638,18 @@ public partial class MapWindow : Window
         };
         Canvas.SetZIndex(badge, 40000);
 
+        var offlineMark = new TextBlock
+        {
+            Text = "⚠",
+            FontSize = 13,
+            Foreground = new SolidColorBrush(ColorOrange),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(-2, -2, 0, 0),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        };
+
         var root = new Grid { Width = PinSize, Height = PinSize };
         root.ToolTip = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorTip"), name);
         root.Tag = $"door:{d.ChannelId}";
@@ -643,8 +660,11 @@ public partial class MapWindow : Window
         {
             root.Children.Add(glyph);
         }
+        root.Children.Add(offlineMark);
 
-        return new PinView(root, box, "door", null, d.X, d.Y, Badge: badge, BadgeText: badgeText);
+        return new PinView(
+            root, box, "door", null, d.X, d.Y,
+            Badge: badge, BadgeText: badgeText, OfflineMark: offlineMark);
     }
 
     private void OnDoorPinClick(object sender, MouseButtonEventArgs e)
@@ -992,6 +1012,7 @@ public partial class MapWindow : Window
                 continue;
             }
 
+            var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
             var latest = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 1)).FirstOrDefault();
             var color = latest is null
                 ? ColorDoorIdle
@@ -1000,7 +1021,37 @@ public partial class MapWindow : Window
                 ? "door_normal"
                 : (latest.Granted ? "door_granted" : "door_denied"));
             pin.Shape.Fill = icon ?? new SolidColorBrush(color);
-            var stroke = new SolidColorBrush(color);
+
+            // §414：心跳明確標記離線才顯示離線樣式；沒有心跳資料（null）視為未知，不誤判離線。
+            var heartbeat = _accessHeartbeats.Get(AccessHeartbeatKind.Door, doorId);
+            var offline = heartbeat is { Online: false };
+            var heartbeatAt = heartbeat?.LastAttemptUtc ?? heartbeat?.LastOkUtc;
+            var heartbeatText = heartbeatAt is { } at
+                ? at.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                : "—";
+            pin.Root.Opacity = offline ? 0.45 : 1.0;
+            if (pin.OfflineMark is not null)
+            {
+                pin.OfflineMark.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
+            }
+            var baseTip = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorTip"), name);
+            pin.Root.ToolTip = offline
+                ? baseTip + "\n" + string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorOfflineTip"), heartbeatText)
+                : baseTip;
+            if (offline)
+            {
+                if (_doorOffline.Add(doorId))
+                {
+                    MapStatusText.Text = string.Format(
+                        CultureInfo.InvariantCulture, Localizer.T("Map.DoorOfflineStatus"), name, heartbeatText);
+                }
+            }
+            else
+            {
+                _doorOffline.Remove(doorId);
+            }
+
+            var stroke = new SolidColorBrush(offline ? ColorGray : color);
             if (ReferenceEquals(pin, _doorFlashPin) && _doorFlashOn)
             {
                 _doorFlashBaseStroke = stroke;
@@ -1019,7 +1070,6 @@ public partial class MapWindow : Window
                 }
                 else
                 {
-                    var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
                     if (pin.BadgeText is not null)
                     {
                         pin.BadgeText.Text = string.Format(
