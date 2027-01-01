@@ -99,7 +99,7 @@ public sealed class MapLinkLayerContractTests
             Assert.Contains("§444", doc);
         }
         Assert.Contains("### 12.45 地圖關聯線投影與圖層（§444）", redesign);
-        Assert.Contains("| 測試 | .NET **7,916**（App 1,423）＋ vitest **115 檔 783** | §457 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,919**（App 1,423）＋ vitest **115 檔 783** | §458 |", redesign);
         Assert.Contains("§444 地圖關聯線投影與圖層", architecture);
         Assert.Contains("## 444. 地圖關聯線投影與圖層（schema 維持 v94，2027-01-02）", qcv);
         Assert.Contains("地圖關聯線投影與圖層（§444）", readme);
