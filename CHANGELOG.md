@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 門禁下拉欄位預設選取（Web）（§423）：Web 門禁 26 頁 34 個靜態下拉的第一選項補上 `selected`（tcp／rs232／3750／card_only／0／online／In／off／clock／day／overwrite／全部／不指定／自動／預設 0）；`fillAccessSelect` 無目前值且第一項非 placeholder 時選第一項，新增 `ensureAccessSelectDefaults()` 補選；`app.accessselectdefaults.test.js` +3 → vitest 110 檔 767，.NET 7,813（App 1,404）不變，覆蓋率沿用 §416 重測。
 - 門禁下拉欄位預設選取（§422）：門禁視窗所有具名下拉在頁面載入時先選好預設值（部門／控制器／門／讀卡機門／模式控制器／時區／卡片／門／連動／電梯門／放行篩選／出勤格式／排程／工具門；連線方式 tcp、鮑率 9600、介面 rs232、讀卡機 card_only／0／online／型號 14 項；並修正讀卡機頁先填門下拉選第一扇門再載入參數）；`AccessComboDefaultsContractTests` +1 → App 1,404、.NET 7,813（乾淨 clone 7,808），覆蓋率沿用 §416 重測。
 - 移除舊版門禁頁與進階設定入口（§421）：`SettingsWindow` 的舊版 `PageAccess`（11 個子面板）與 `ShowLegacyAccessPage` 及專用處理常式全部移除，`AccessWindow` 拿掉「進階設定」按鈕與不再使用的 `Access.AdvancedSettings*` 三語字串；舊版契約測試改為斷言舊入口不存在，新增 `AccessLegacyRemoval` 共用斷言與 1 條契約測試 → App 1,403、.NET 7,812（乾淨 clone 7,807），覆蓋率沿用 §416 重測。
 - 舊版進階設定剩餘缺項補齊（§420）：§12.20 對照表 34 個舊版區塊全部「已涵蓋」：新版讀卡機頁補完整讀卡機參數與門密碼 Pin1–Pin8，人員頁補部門 CRUD 與進階欄位，訪客頁補匯出／自動巡檢／可通行門清單，卡片權限頁補卡片樓層權限，維護頁補自動備份排程／快照刪除／差異比對，總覽頁補統計長條圖；`AccessLegacyIntegrationContractTests` +1（共 2 條）→ App 1,402、.NET 7,811（乾淨 clone 7,806），覆蓋率沿用 §416 重測。

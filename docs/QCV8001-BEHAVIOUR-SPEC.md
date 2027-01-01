@@ -13432,3 +13432,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 422.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,141,184 bytes／2027/1/1 21:46:43）。
 - `HeliVMS.App.Tests` 全量 1,404 全綠；App 重啟後 PID 2804、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
+
+## 423. 門禁下拉欄位預設選取（Web）（schema 維持 v92，2027-01-01）
+
+### 423.1 為什麼要做（為什麼挑這件）
+- （§423）比照 §422，Web 門禁 26 頁的下拉選單也要先選好預設值，避免靜態下拉靠瀏覽器預設、動態下拉偶爾留空。
+
+### 423.2 變更
+- `src/HeliVMS.Web/index.html`：`#panel-access` 34 個靜態下拉的第一個選項補上 `selected`（tcp／rs232／3750／card_only／0／online／In／off／clock／day／overwrite／全部／不指定／自動／預設 0 等）。
+- `src/HeliVMS.Web/app.js`：`fillAccessSelect` 在沒有目前值且第一項非 placeholder 時設 `select.selectedIndex = 0`；新增 `ensureAccessSelectDefaults()`（掃描 `#panel-access select`，`selectedIndex < 0` 且有選項就選第一項）並於 `populateAccessSelects()` 結尾呼叫。
+- **測試**：新增 `src/HeliVMS.Web/app.accessselectdefaults.test.js` 3 條；更新 `app.accessexportscope.test.js`。
+
+### 423.3 測試與基線（本節實測）
+- vitest **110 檔 767** 全過（+1 檔 +3）；.NET **7,813**（App 1,404）不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 423.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 移除 `access-device-transport` 的 `selected` → vitest「門禁面板靜態下拉都明確標記預設選取」紅。
+2. 拿掉 `fillAccessSelect` 的 `select.selectedIndex = 0;` → 「門禁下拉填入時沒有目前值會選第一項」紅。
+3. 拿掉 `populateAccessSelects()` 的 `ensureAccessSelectDefaults();` 呼叫 → 同一測試紅。
+還原後全綠。
+
+### 423.5 門禁線狀態
+- 桌面（§422）與 Web（§423）門禁下拉欄位都有預設選取；G1–G13 仍 `pending-hardware`。
