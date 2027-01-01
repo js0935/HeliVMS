@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using HeliVMS.Alarms;
 using HeliVMS.Storage;
 
 namespace HeliVMS.App;
@@ -98,6 +99,71 @@ public partial class AccessWindow : Window
         DeviceAddButton.Content = Localizer.T("Access.Add");
         DeviceUpdateButton.Content = Localizer.T("Access.Update");
         DeviceDeleteButton.Content = Localizer.T("Access.Delete");
+        DeviceTransportLabel.Text = Localizer.T("Settings.AccessDeviceTransportLabel");
+        DeviceSerialPortLabel.Text = Localizer.T("Settings.AccessDeviceSerialPortLabel");
+        DeviceBaudLabel.Text = Localizer.T("Settings.AccessDeviceBaudLabel");
+        DeviceInterfaceLabel.Text = Localizer.T("Settings.AccessDeviceInterfaceLabel");
+        DeviceStationLabel.Text = Localizer.T("Settings.AccessDeviceStationLabel");
+        foreach (var item in DeviceTransportBox.Items.OfType<ComboBoxItem>())
+        {
+            item.Content = (item.Tag as string) == "serial"
+                ? Localizer.T("Settings.AccessTransportSerial")
+                : Localizer.T("Settings.AccessTransportTcp");
+        }
+        DevParserLabel.Text = Localizer.T("Settings.AccessParserLabel");
+        foreach (var item in DevParserBox.Items.OfType<ComboBoxItem>())
+        {
+            item.Content = (item.Tag as string) == "structured"
+                ? Localizer.T("Settings.AccessParserStructured")
+                : Localizer.T("Settings.AccessParserRaw");
+        }
+        DevHeartbeatMissedLabel.Text = Localizer.T("Settings.AccessHeartbeatMissedLabel");
+        DevHeartbeatMissedHint.Text = Localizer.T("Settings.AccessHeartbeatMissedHint");
+        DevHeartbeatMissedApplyButton.Content = Localizer.T("Settings.Apply");
+        DevHeartbeatMissedApplyButton.ToolTip = Localizer.T("Settings.ApplyAccessHeartbeatMissedTip");
+        DevCommandDispatchCheck.Content = Localizer.T("Settings.AccessCommandDispatchLabel");
+        DevCommandDispatchApplyButton.Content = Localizer.T("Settings.Apply");
+        DevCommandDispatchApplyButton.ToolTip = Localizer.T("Settings.ApplyAccessCommandDispatchTip");
+        DevCommandDeviceLabel.Text = Localizer.T("Settings.AccessCommandDeviceLabel");
+        DevCommandKindLabel.Text = Localizer.T("Settings.AccessCommandKindLabel");
+        var commandKindKeys = new[]
+        {
+            "Settings.AccessCommandKindClock",
+            "Settings.AccessCommandKindHoliday",
+            "Settings.AccessCommandKindHolidayAll",
+            "Settings.AccessCommandKindFunction",
+            "Settings.AccessCommandKindDuty",
+            "Settings.AccessCommandKindCounter",
+            "Settings.AccessCommandKindInquiry",
+            "Settings.AccessCommandKindTimezone",
+            "Settings.AccessCommandKindInquiryTimezone",
+            "Settings.AccessCommandKindFloor",
+            "Settings.AccessCommandKindPm",
+            "Settings.AccessCommandKindPmOver",
+            "Settings.AccessCommandKindBroadcast",
+            "Settings.AccessCommandKindDateAdjust",
+        };
+        for (var i = 0; i < commandKindKeys.Length && i < DevCommandKindBox.Items.Count; i++)
+        {
+            if (DevCommandKindBox.Items[i] is ComboBoxItem item)
+            {
+                item.Content = Localizer.T(commandKindKeys[i]);
+            }
+        }
+        DevCommandAddressLabel.Text = Localizer.T("Settings.AccessCommandAddressLabel");
+        DevCommandValueLabel.Text = Localizer.T("Settings.AccessCommandValueLabel");
+        DevCommandFirstLabel.Text = Localizer.T("Settings.AccessCommandFirstLabel");
+        DevCommandSecondLabel.Text = Localizer.T("Settings.AccessCommandSecondLabel");
+        DevCommandSendButton.Content = Localizer.T("Settings.AccessCommandSend");
+        ToolTestDoorLabel.Text = Localizer.T("Settings.AccessTestDoorLabel");
+        ToolTestReasonLabel.Text = Localizer.T("Settings.AccessTestReasonLabel");
+        ToolTestOpenButton.Content = Localizer.T("Settings.AccessTestOpen");
+        ToolTestStatus.Text = Localizer.T("Settings.AccessTestIdle");
+        ToolInquiryDeviceLabel.Text = Localizer.T("Settings.InquiryDevice");
+        ToolInquiryTimeGroupLabel.Text = Localizer.T("Settings.InquiryTimeGroup");
+        ToolInquiryCardLabel.Text = Localizer.T("Settings.InquiryCardNo");
+        ToolInquiryQueryButton.Content = Localizer.T("Settings.InquiryQuery");
+        RecLoginRefreshButton.Content = Localizer.T("Settings.RefreshAccessLoginRecords");
         DoorDeviceLabel.Text = Localizer.T("AccessColDevice");
         DoorAddressLabel.Text = Localizer.T("AccessColAddress");
         DoorNameLabel.Text = Localizer.T("AccessColName");
@@ -635,6 +701,11 @@ public partial class AccessWindow : Window
         CardEditor.Visibility = id == "cards" ? Visibility.Visible : Visibility.Collapsed;
         EmployeeEditor.Visibility = id == "employees" ? Visibility.Visible : Visibility.Collapsed;
         DeviceEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
+        DeviceExtraEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "devices" && _store is not null)
+        {
+            ReloadDeviceExtras();
+        }
         DoorEditor.Visibility = id == "doors" ? Visibility.Visible : Visibility.Collapsed;
         TimeEditor.Visibility = id == "time" ? Visibility.Visible : Visibility.Collapsed;
         PermissionGroupEditor.Visibility = id == "permission-groups" ? Visibility.Visible : Visibility.Collapsed;
@@ -799,6 +870,11 @@ public partial class AccessWindow : Window
 
         // §379 記錄查詢／異常偵測／備份表單
         RecordsEditor.Visibility = id == "records-query" ? Visibility.Visible : Visibility.Collapsed;
+        RecordsLoginEditor.Visibility = id == "records-query" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "records-query" && _store is not null)
+        {
+            ReloadLoginRecords();
+        }
         AnomalyEditor.Visibility = id == "anomaly" ? Visibility.Visible : Visibility.Collapsed;
         MaintenanceEditor.Visibility = id == "maintenance" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "records-query" && _store is not null)
@@ -843,6 +919,11 @@ public partial class AccessWindow : Window
 
         // §382 模擬判定與解碼器表單
         ToolsEditor.Visibility = id == "tools" ? Visibility.Visible : Visibility.Collapsed;
+        ToolsExtraEditor.Visibility = id == "tools" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "tools" && _store is not null)
+        {
+            ReloadToolExtras();
+        }
 
         // §383 即時監看（輪詢本機 door_events）表單
         MonitorEditor.Visibility = id == "monitor" ? Visibility.Visible : Visibility.Collapsed;
@@ -896,6 +977,16 @@ public partial class AccessWindow : Window
             DeviceHostBox.Text = cells[3]?.ToString() ?? string.Empty;
             DevicePortBox.Text = cells[4]?.ToString() ?? string.Empty;
             DeviceEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+            if (_store is not null
+                && long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedDeviceId)
+                && new AccessDeviceRepository(_store).Get(selectedDeviceId) is { } selectedDevice)
+            {
+                SelectComboTag(DeviceTransportBox, selectedDevice.Transport);
+                DeviceSerialPortBox.Text = selectedDevice.SerialPort ?? string.Empty;
+                SelectComboTag(DeviceBaudBox, selectedDevice.BaudRate.ToString(CultureInfo.InvariantCulture));
+                SelectComboTag(DeviceInterfaceBox, selectedDevice.InterfaceMode);
+                DeviceStationBox.Text = selectedDevice.StationAddress.ToString(CultureInfo.InvariantCulture);
+            }
         }
         else if (_currentPage == "elevator" && cells.Length >= 3 && _store is not null)
         {
@@ -1490,12 +1581,24 @@ public partial class AccessWindow : Window
         }
         try
         {
+            var transport = string.Equals(ComboTag(DeviceTransportBox), AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+                ? AccessDeviceRepository.TransportSerial
+                : AccessDeviceRepository.TransportTcp;
+            var serialPort = string.IsNullOrWhiteSpace(DeviceSerialPortBox.Text) ? null : DeviceSerialPortBox.Text.Trim();
+            var baudRate = ParseInt(ComboTag(DeviceBaudBox), AccessDeviceRepository.DefaultBaudRate);
+            var interfaceMode = ComboTag(DeviceInterfaceBox) ?? AccessDeviceRepository.InterfaceRs232;
+            var stationAddress = ParseInt(DeviceStationBox.Text, 0);
             var id = new AccessDeviceRepository(_store).Add(
                 DeviceNameBox.Text.Trim(),
                 DeviceHostBox.Text.Trim(),
                 ParseInt(DevicePortBox.Text, 4001),
                 string.IsNullOrWhiteSpace(DeviceProtocolBox.Text) ? "pongee_tcp" : DeviceProtocolBox.Text.Trim(),
-                enabled: DeviceEnabledBox.IsChecked == true);
+                enabled: DeviceEnabledBox.IsChecked == true,
+                transport: transport,
+                serialPort: serialPort,
+                baudRate: baudRate,
+                interfaceMode: interfaceMode,
+                stationAddress: stationAddress);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
         }
@@ -1530,14 +1633,16 @@ public partial class AccessWindow : Window
                 existing?.TimeoutMs ?? 2000,
 
                 DeviceEnabledBox.IsChecked == true,
-                existing?.Transport ?? AccessDeviceRepository.TransportTcp,
-                existing?.SerialPort,
-                existing?.BaudRate ?? AccessDeviceRepository.DefaultBaudRate,
+                string.Equals(ComboTag(DeviceTransportBox), AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+                    ? AccessDeviceRepository.TransportSerial
+                    : AccessDeviceRepository.TransportTcp,
+                string.IsNullOrWhiteSpace(DeviceSerialPortBox.Text) ? existing?.SerialPort : DeviceSerialPortBox.Text.Trim(),
+                ParseInt(ComboTag(DeviceBaudBox), existing?.BaudRate ?? AccessDeviceRepository.DefaultBaudRate),
                 existing?.DataBits ?? AccessDeviceRepository.DefaultDataBits,
                 existing?.Parity ?? AccessDeviceRepository.DefaultParity,
                 existing?.StopBits ?? AccessDeviceRepository.DefaultStopBits,
-                existing?.InterfaceMode ?? AccessDeviceRepository.InterfaceRs232,
-                existing?.StationAddress ?? 0);
+                ComboTag(DeviceInterfaceBox) ?? existing?.InterfaceMode ?? AccessDeviceRepository.InterfaceRs232,
+                ParseInt(DeviceStationBox.Text, existing?.StationAddress ?? 0));
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
         }
@@ -2799,6 +2904,329 @@ public partial class AccessWindow : Window
             ToolResultText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
         }
     }
+
+    private static string? ComboTag(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag as string;
+
+    private static void SelectComboTag(ComboBox box, string? tag)
+    {
+        for (var i = 0; i < box.Items.Count; i++)
+        {
+            if (box.Items[i] is ComboBoxItem item
+                && string.Equals(item.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
+            {
+                box.SelectedIndex = i;
+                return;
+            }
+        }
+    }
+
+    /// <summary>控制器頁補充（§419）：parser、心跳失聯門檻、命令下發開關與命令面板。</summary>
+    private void ReloadDeviceExtras()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        var settings = new SettingsRepository(_store);
+        SelectComboTag(
+            DevParserBox,
+            AccessRecordParserSetting.IsStructured(settings.Get(AccessRecordParserSetting.Key))
+                ? AccessRecordParserSetting.Structured
+                : AccessRecordParserSetting.Raw);
+        DevHeartbeatMissedBox.Items.Clear();
+        foreach (var value in new[] { "1", "2", "3", "5", "10", "20" })
+        {
+            DevHeartbeatMissedBox.Items.Add(value);
+        }
+        DevHeartbeatMissedBox.Text = AccessHeartbeatPolicy.ReadMissedThreshold(_store)
+            .ToString(CultureInfo.InvariantCulture);
+        DevCommandDispatchCheck.IsChecked = AccessCommandDispatchPolicy.IsEnabled(_store);
+
+        var current = DevCommandDeviceBox.SelectedValue;
+        var devices = new AccessDeviceRepository(_store).List();
+        DevCommandDeviceBox.ItemsSource = devices;
+        DevCommandDeviceBox.DisplayMemberPath = "Name";
+        DevCommandDeviceBox.SelectedValuePath = "Id";
+        if (current is long id && devices.Any(d => d.Id == id))
+        {
+            DevCommandDeviceBox.SelectedValue = id;
+        }
+        else if (devices.Count > 0)
+        {
+            DevCommandDeviceBox.SelectedIndex = 0;
+        }
+    }
+
+    /// <summary>工具頁補充（§419）：測試開門與可通行卡查詢的下拉清單。</summary>
+    private void ReloadToolExtras()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        var doors = new AccessDoorRepository(_store).List();
+        ToolTestDoorBox.ItemsSource = doors;
+        ToolTestDoorBox.DisplayMemberPath = "Name";
+        ToolTestDoorBox.SelectedValuePath = "Id";
+        if (doors.Count > 0 && ToolTestDoorBox.SelectedIndex < 0)
+        {
+            ToolTestDoorBox.SelectedIndex = 0;
+        }
+
+        var deviceChoices = new List<AccessDoorChoice> { new(0, Localizer.T("Settings.InquiryAll")) };
+        deviceChoices.AddRange(new AccessDeviceRepository(_store).List().Select(d => new AccessDoorChoice(d.Id, d.Name)));
+        ToolInquiryDeviceBox.ItemsSource = deviceChoices;
+        ToolInquiryDeviceBox.DisplayMemberPath = nameof(AccessDoorChoice.Label);
+        ToolInquiryDeviceBox.SelectedValuePath = nameof(AccessDoorChoice.Id);
+        ToolInquiryDeviceBox.SelectedValue = deviceChoices.Any(c => c.Id == (ToolInquiryDeviceBox.SelectedValue as long? ?? 0))
+            ? ToolInquiryDeviceBox.SelectedValue
+            : 0L;
+
+        var groupChoices = new List<AccessDoorChoice> { new(0, Localizer.T("Settings.InquiryAll")) };
+        groupChoices.AddRange(new AccessTimeRepository(_store).ListGroups().Select(g => new AccessDoorChoice(g.Id, g.Name)));
+        ToolInquiryTimeGroupBox.ItemsSource = groupChoices;
+        ToolInquiryTimeGroupBox.DisplayMemberPath = nameof(AccessDoorChoice.Label);
+        ToolInquiryTimeGroupBox.SelectedValuePath = nameof(AccessDoorChoice.Id);
+        ToolInquiryTimeGroupBox.SelectedValue = groupChoices.Any(c => c.Id == (ToolInquiryTimeGroupBox.SelectedValue as long? ?? 0))
+            ? ToolInquiryTimeGroupBox.SelectedValue
+            : 0L;
+    }
+
+    /// <summary>登入記錄（§419）：載入最近 50 筆 access_login_records。</summary>
+    private void ReloadLoginRecords()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        var rows = new AccessDownloadJobRepository(_store).ListLoginRecords(null, 50)
+            .Select(r => string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}  {1}  {2}  {3}",
+                r.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                r.CardNo,
+                r.Direction,
+                r.DoorNo is { } door ? door.ToString(CultureInfo.InvariantCulture) : "-"))
+            .ToList();
+        RecLoginList.ItemsSource = rows;
+        RecLoginStatus.Text = rows.Count == 0
+            ? Localizer.T("Settings.AccessLoginRecordsEmpty")
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessLoginRecordsCount"), rows.Count);
+    }
+
+    private void OnDevParserChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_store is null || !IsLoaded)
+        {
+            return;
+        }
+
+        var structured = string.Equals(ComboTag(DevParserBox), AccessRecordParserSetting.Structured, StringComparison.OrdinalIgnoreCase);
+        new SettingsRepository(_store).Set(
+            AccessRecordParserSetting.Key,
+            structured ? AccessRecordParserSetting.Structured : AccessRecordParserSetting.Raw);
+        StatusText.Text = structured
+            ? Localizer.T("Settings.AccessParserStructured")
+            : Localizer.T("Settings.AccessParserRaw");
+    }
+
+    private void OnDevHeartbeatMissedApplyClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        if (!int.TryParse(DevHeartbeatMissedBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var missed)
+            || !AccessHeartbeatPolicy.IsValidMissedThreshold(missed))
+        {
+            DevHeartbeatMissedStatus.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        new SettingsRepository(_store).Set(AccessHeartbeatPolicy.MissedSettingKey, missed.ToString(CultureInfo.InvariantCulture));
+        DevHeartbeatMissedStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Settings.AccessHeartbeatMissedApplied"),
+            missed);
+    }
+
+    private void OnDevCommandDispatchApplyClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        new SettingsRepository(_store).Set(
+            AccessCommandDispatchPolicy.SettingKey,
+            DevCommandDispatchCheck.IsChecked == true ? "1" : "0");
+        DevCommandDispatchStatus.Text = Localizer.T("Settings.AccessCommandDispatchApplied");
+    }
+
+    /// <summary>控制器管理命令面板（§419，沿用 §260）：以 PongeeControllerCommands 送出命令。</summary>
+    private async void OnDevCommandSendClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        if (DevCommandDeviceBox.SelectedValue is not long deviceId)
+        {
+            DevCommandStatus.Text = Localizer.T("Settings.AccessCommandNeedDevice");
+            return;
+        }
+
+        if (!HeliVMS.Devices.Pongee.PongeeControllerCommands.TryParse(ComboTag(DevCommandKindBox), out var command))
+        {
+            DevCommandStatus.Text = Localizer.T("Settings.AccessCommandInvalid");
+            return;
+        }
+
+        int? address = int.TryParse(DevCommandAddressBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var addr)
+            ? addr
+            : null;
+        var value = string.IsNullOrWhiteSpace(DevCommandValueBox.Text) ? null : DevCommandValueBox.Text.Trim();
+        var first = byte.TryParse(DevCommandFirstBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) ? f : (byte)0;
+        var second = byte.TryParse(DevCommandSecondBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? s : (byte)0;
+        var devices = new AccessDeviceRepository(_store);
+        var service = new HeliVMS.Devices.Pongee.PongeeControllerCommandService(
+            id =>
+            {
+                var device = devices.Get(id);
+                return device is null
+                    ? null
+                    : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(
+                        device.Id,
+                        device.Name,
+                        device.Enabled,
+                        device.Host,
+                        device.Port,
+                        device.TimeoutMs,
+                        device.Transport,
+                        device.SerialPort,
+                        device.BaudRate,
+                        device.DataBits,
+                        device.Parity,
+                        device.StopBits,
+                        device.InterfaceMode,
+                        device.StationAddress);
+            },
+            endpoint => string.Equals(endpoint.Transport, AccessDeviceRepository.TransportSerial, StringComparison.OrdinalIgnoreCase)
+                ? new HeliVMS.Devices.Pongee.PongeeSerialTransport(new HeliVMS.Devices.Pongee.PongeeSerialSettings(
+                    endpoint.SerialPort ?? endpoint.Host,
+                    endpoint.BaudRate,
+                    endpoint.DataBits,
+                    endpoint.Parity,
+                    endpoint.StopBits,
+                    endpoint.InterfaceMode,
+                    endpoint.StationAddress))
+                : new HeliVMS.Devices.Pongee.PongeeTcpTransport(endpoint.Host, endpoint.Port));
+        try
+        {
+            DevCommandStatus.Text = Localizer.T("Settings.AccessTestBusy");
+            var result = await service.SendAsync(deviceId, command, address, value, first, second);
+            new AuditLogRepository(_store).Record(
+                null,
+                "access.controller.command",
+                AuditCategories.Access,
+                "access_device",
+                deviceId,
+                $"command={command} address={address ?? 0:00} outcome={result.Outcome} raw={result.RawResponse ?? "-"}");
+            DevCommandStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessCommandResult"),
+                result.Outcome,
+                result.Message,
+                result.RawResponse ?? "-");
+        }
+        catch (Exception ex)
+        {
+            DevCommandStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>測試開門（§419，沿用 §189）：選門＋選填原因，送出開門命令並寫稽核。</summary>
+    private async void OnToolTestOpenClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        if (ToolTestDoorBox.SelectedValue is not long doorId)
+        {
+            ToolTestStatus.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        var reason = ToolTestReasonBox.Text.Trim();
+        if (reason.Length > 200)
+        {
+            ToolTestStatus.Text = Localizer.T("Settings.AccessInvalid");
+            return;
+        }
+
+        ToolTestStatus.Text = Localizer.T("Settings.AccessTestBusy");
+        var doors = new AccessDoorRepository(_store);
+        var devices = new AccessDeviceRepository(_store);
+        var service = new HeliVMS.Devices.Pongee.PongeeDoorCommandService(
+            id =>
+            {
+                var door = doors.Get(id);
+                return door is null
+                    ? null
+                    : new HeliVMS.Devices.Pongee.PongeeDoorTarget(door.Id, door.Name, door.Enabled, door.DeviceId, door.Address, door.OpenSeconds);
+            },
+            id =>
+            {
+                var device = devices.Get(id);
+                return device is null
+                    ? null
+                    : new HeliVMS.Devices.Pongee.PongeeDeviceEndpoint(device.Id, device.Name, device.Enabled, device.Host, device.Port, device.TimeoutMs);
+            },
+            (host, port) => new HeliVMS.Devices.Pongee.PongeeTcpTransport(host, port));
+        try
+        {
+            var result = await service.OpenDoorAsync(doorId);
+            var detail = reason.Length > 0
+                ? $"{result.Outcome}: {result.Message}；原因：{reason}"
+                : $"{result.Outcome}: {result.Message}";
+            new AuditLogRepository(_store).Record(null, "access.door.open", AuditCategories.Access, "access_door", doorId, detail);
+            ToolTestStatus.Text = result.Opened
+                ? $"{result.Outcome}: {result.Message}{string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessOpenReverts"), result.OpenSeconds)}"
+                : $"{result.Outcome}: {result.Message}";
+        }
+        catch (Exception ex)
+        {
+            ToolTestStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>可通行卡查詢（§419，沿用 §246）：唯讀反查控制器／時間區群組下的人員卡號。</summary>
+    private void OnToolInquiryQueryClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        long? deviceId = ToolInquiryDeviceBox.SelectedValue is long d && d > 0 ? d : null;
+        long? timeGroupId = ToolInquiryTimeGroupBox.SelectedValue is long g && g > 0 ? g : null;
+        var result = new AccessReaderInquiryRepository(_store).Search(deviceId, timeGroupId, ToolInquiryCardBox.Text, 200);
+        ToolInquiryList.ItemsSource = result.Rows
+            .Select(r => $"{r.CardNo} | {r.EmployeeName ?? "—"} | {r.Mode} | {r.DoorName} (#{r.DoorAddress}) | {r.DeviceName}")
+            .ToList();
+        ToolInquiryStatus.Text = result.Truncated
+            ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.InquiryTruncated"), result.Rows.Count)
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.InquiryLoaded"), result.Rows.Count);
+    }
+
+    private void OnRecLoginRefreshClicked(object sender, RoutedEventArgs e) => ReloadLoginRecords();
 
     /// <summary>展延選取卡片（§381）：有效迄日往後加 N 天（沒有迄日時從今天算）。</summary>
     private void OnCardExtendClicked(object sender, RoutedEventArgs e)

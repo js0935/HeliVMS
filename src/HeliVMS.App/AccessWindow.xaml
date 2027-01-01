@@ -176,6 +176,41 @@
                             <TextBlock x:Name="DeviceProtocolLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
                             <TextBox x:Name="DeviceProtocolBox" AutomationProperties.AutomationId="DeviceProtocolBox" Style="{StaticResource Access.Input}" Width="100" Text="pongee_tcp"/>
                         </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceTransportLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DeviceTransportBox" AutomationProperties.AutomationId="DeviceTransportBox" Style="{StaticResource Access.Combo}" Width="110">
+                                <ComboBoxItem Content="" Tag="tcp"/>
+                                <ComboBoxItem Content="" Tag="serial"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceSerialPortLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DeviceSerialPortBox" AutomationProperties.AutomationId="DeviceSerialPortBox" Style="{StaticResource Access.Input}" Width="70"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceBaudLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DeviceBaudBox" AutomationProperties.AutomationId="DeviceBaudBox" Style="{StaticResource Access.Combo}" Width="80">
+                                <ComboBoxItem Content="2400" Tag="2400"/>
+                                <ComboBoxItem Content="4800" Tag="4800"/>
+                                <ComboBoxItem Content="9600" Tag="9600"/>
+                                <ComboBoxItem Content="19200" Tag="19200"/>
+                                <ComboBoxItem Content="38400" Tag="38400"/>
+                                <ComboBoxItem Content="57600" Tag="57600"/>
+                                <ComboBoxItem Content="115200" Tag="115200"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceInterfaceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DeviceInterfaceBox" AutomationProperties.AutomationId="DeviceInterfaceBox" Style="{StaticResource Access.Combo}" Width="90">
+                                <ComboBoxItem Content="RS-232" Tag="rs232"/>
+                                <ComboBoxItem Content="RS-422" Tag="rs422"/>
+                                <ComboBoxItem Content="RS-485" Tag="rs485"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DeviceStationLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DeviceStationBox" AutomationProperties.AutomationId="DeviceStationBox" Style="{StaticResource Access.Input}" Width="50"/>
+                        </StackPanel>
                         <CheckBox x:Name="DeviceEnabledBox" AutomationProperties.AutomationId="DeviceEnabledBox" Style="{StaticResource Access.Check}" Margin="0,0,14,8" IsChecked="True"/>
                         <Button x:Name="DeviceAddButton" AutomationProperties.AutomationId="DeviceAddButton" Click="OnDeviceAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="DeviceUpdateButton" AutomationProperties.AutomationId="DeviceUpdateButton" Click="OnDeviceUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
@@ -836,6 +871,104 @@
                         </StackPanel>
                         <Button x:Name="MonitorApplyButton" AutomationProperties.AutomationId="MonitorApplyButton" Click="OnMonitorApplyClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <TextBlock x:Name="MonitorStatusText" AutomationProperties.AutomationId="MonitorStatusText" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="DeviceExtraEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevParserLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DevParserBox" AutomationProperties.AutomationId="DevParserBox" Style="{StaticResource Access.Combo}" Width="190" SelectionChanged="OnDevParserChanged">
+                                <ComboBoxItem Content="" Tag="raw"/>
+                                <ComboBoxItem Content="" Tag="structured"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevHeartbeatMissedLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DevHeartbeatMissedBox" AutomationProperties.AutomationId="DevHeartbeatMissedBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="70"/>
+                        </StackPanel>
+                        <Button x:Name="DevHeartbeatMissedApplyButton" AutomationProperties.AutomationId="DevHeartbeatMissedApplyButton" Click="OnDevHeartbeatMissedApplyClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <TextBlock x:Name="DevHeartbeatMissedStatus" AutomationProperties.AutomationId="DevHeartbeatMissedStatus" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                        <CheckBox x:Name="DevCommandDispatchCheck" AutomationProperties.AutomationId="DevCommandDispatchCheck" Style="{StaticResource Access.Check}" Margin="0,0,14,8"/>
+                        <Button x:Name="DevCommandDispatchApplyButton" AutomationProperties.AutomationId="DevCommandDispatchApplyButton" Click="OnDevCommandDispatchApplyClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <TextBlock x:Name="DevCommandDispatchStatus" AutomationProperties.AutomationId="DevCommandDispatchStatus" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                        <TextBlock x:Name="DevHeartbeatMissedHint" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" TextWrapping="Wrap"/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevCommandDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DevCommandDeviceBox" AutomationProperties.AutomationId="DevCommandDeviceBox" Style="{StaticResource Access.Combo}" Width="160"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevCommandKindLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="DevCommandKindBox" AutomationProperties.AutomationId="DevCommandKindBox" Style="{StaticResource Access.Combo}" Width="190" SelectedIndex="0">
+                                <ComboBoxItem Content="" Tag="clock"/>
+                                <ComboBoxItem Content="" Tag="setholiday"/>
+                                <ComboBoxItem Content="" Tag="setholidayall"/>
+                                <ComboBoxItem Content="" Tag="functioncode"/>
+                                <ComboBoxItem Content="" Tag="dutycode"/>
+                                <ComboBoxItem Content="" Tag="buffercounter"/>
+                                <ComboBoxItem Content="" Tag="inquiry"/>
+                                <ComboBoxItem Content="" Tag="timezone"/>
+                                <ComboBoxItem Content="" Tag="inquirytimezone"/>
+                                <ComboBoxItem Content="" Tag="floor"/>
+                                <ComboBoxItem Content="" Tag="pmcommand"/>
+                                <ComboBoxItem Content="" Tag="pmcommandover"/>
+                                <ComboBoxItem Content="" Tag="broadcast"/>
+                                <ComboBoxItem Content="" Tag="dateadjust"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevCommandAddressLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DevCommandAddressBox" AutomationProperties.AutomationId="DevCommandAddressBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevCommandValueLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DevCommandValueBox" AutomationProperties.AutomationId="DevCommandValueBox" Style="{StaticResource Access.Input}" Width="120"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevCommandFirstLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DevCommandFirstBox" AutomationProperties.AutomationId="DevCommandFirstBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="DevCommandSecondLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="DevCommandSecondBox" AutomationProperties.AutomationId="DevCommandSecondBox" Style="{StaticResource Access.Input}" Width="60"/>
+                        </StackPanel>
+                        <Button x:Name="DevCommandSendButton" AutomationProperties.AutomationId="DevCommandSendButton" Click="OnDevCommandSendClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <TextBlock x:Name="DevCommandStatus" AutomationProperties.AutomationId="DevCommandStatus" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="ToolsExtraEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolTestDoorLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ToolTestDoorBox" AutomationProperties.AutomationId="ToolTestDoorBox" Style="{StaticResource Access.Combo}" Width="200"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolTestReasonLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ToolTestReasonBox" AutomationProperties.AutomationId="ToolTestReasonBox" Style="{StaticResource Access.Input}" Width="160"/>
+                        </StackPanel>
+                        <Button x:Name="ToolTestOpenButton" AutomationProperties.AutomationId="ToolTestOpenButton" Click="OnToolTestOpenClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <TextBlock x:Name="ToolTestStatus" AutomationProperties.AutomationId="ToolTestStatus" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolInquiryDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ToolInquiryDeviceBox" AutomationProperties.AutomationId="ToolInquiryDeviceBox" Style="{StaticResource Access.Combo}" Width="150"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolInquiryTimeGroupLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <ComboBox x:Name="ToolInquiryTimeGroupBox" AutomationProperties.AutomationId="ToolInquiryTimeGroupBox" Style="{StaticResource Access.Combo}" Width="150"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource Access.Field}">
+                            <TextBlock x:Name="ToolInquiryCardLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
+                            <TextBox x:Name="ToolInquiryCardBox" AutomationProperties.AutomationId="ToolInquiryCardBox" Style="{StaticResource Access.Input}" Width="110"/>
+                        </StackPanel>
+                        <Button x:Name="ToolInquiryQueryButton" AutomationProperties.AutomationId="ToolInquiryQueryButton" Click="OnToolInquiryQueryClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <TextBlock x:Name="ToolInquiryStatus" AutomationProperties.AutomationId="ToolInquiryStatus" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                        <ListBox x:Name="ToolInquiryList" AutomationProperties.AutomationId="ToolInquiryList" Height="130" Width="520" Foreground="White" Background="#0E1D33" BorderBrush="#1F3A5F" Margin="0,0,14,8"/>
+                    </WrapPanel>
+                </Border>
+                <Border x:Name="RecordsLoginEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
+                    <WrapPanel>
+                        <Button x:Name="RecLoginRefreshButton" AutomationProperties.AutomationId="RecLoginRefreshButton" Click="OnRecLoginRefreshClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <TextBlock x:Name="RecLoginStatus" AutomationProperties.AutomationId="RecLoginStatus" VerticalAlignment="Center" Foreground="{StaticResource Access.TextDim}" FontSize="12" Margin="0,0,14,8" Text=""/>
+                        <ListBox x:Name="RecLoginList" AutomationProperties.AutomationId="RecLoginList" Height="130" Width="520" Foreground="White" Background="#0E1D33" BorderBrush="#1F3A5F" Margin="0,0,14,8"/>
                     </WrapPanel>
                 </Border>
                             </StackPanel>
