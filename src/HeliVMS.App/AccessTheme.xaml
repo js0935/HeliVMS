@@ -155,9 +155,9 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <ContentPresenter x:Name="ContentSite" Grid.Column="0" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" IsHitTestVisible="False"
+                                <ContentPresenter x:Name="ContentSite" Grid.Column="0" Margin="4,0,2,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                                   Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
-                                <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Margin="4,0,2,0" VerticalAlignment="Center"
                                          Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0" CaretBrush="{TemplateBinding Foreground}"
                                          Visibility="Collapsed" IsReadOnly="{TemplateBinding IsReadOnly}"/>
                                 <ToggleButton Grid.Column="1" Width="20" Focusable="False" ClickMode="Press" Background="Transparent" BorderThickness="0"
