@@ -4,6 +4,7 @@
         AutomationProperties.AutomationId="AccessWindow"
         Title=""
         Width="1280" Height="820" MinWidth="1080" MinHeight="640"
+        WindowStyle="None" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Access.Bg}" Foreground="{DynamicResource Access.Text}"
         PreviewKeyDown="OnWindowKeyDown">
@@ -56,6 +57,8 @@
                         <TextBlock x:Name="PageSubtitleText" Style="{StaticResource Access.PageSubtitle}" Text=""/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="FullScreenButton" AutomationProperties.AutomationId="AccessFullScreenButton" Click="OnFullScreenClicked" Content="" ToolTip="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="AdvancedSettingsButton" AutomationProperties.AutomationId="AccessAdvancedSettingsButton" Click="OnAdvancedSettingsClicked" Content="" ToolTip="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="AccessRefreshButton" AutomationProperties.AutomationId="AccessRefreshButton" Click="OnRefreshClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="AccessExportButton" AutomationProperties.AutomationId="AccessExportButton" Click="OnExportClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="CloseButton" AutomationProperties.AutomationId="AccessCloseButton" Content="&#x2715;" Click="OnCloseClicked" ToolTip="" Style="{StaticResource Access.CloseButton}"/>

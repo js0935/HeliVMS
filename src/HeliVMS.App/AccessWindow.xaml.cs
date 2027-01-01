@@ -29,6 +29,13 @@ public partial class AccessWindow : Window
     private bool _monitorRunning;
     private string _currentPage = AccessPageCatalog.Pages[0].Id;
 
+    /// <summary>§417 是否處於全螢幕（預設開啟即滿版、無邊框、蓋住工作列）。</summary>
+    private bool _isFullScreen;
+
+    private WindowStyle _restoreWindowStyle = WindowStyle.SingleBorderWindow;
+
+    private ResizeMode _restoreResizeMode = ResizeMode.CanResize;
+
     /// <summary>門禁卡機表單下拉選項（§411）：0 代表不綁定／無。</summary>
     private sealed record AccessDoorChoice(long Id, string Label);
 
@@ -40,6 +47,7 @@ public partial class AccessWindow : Window
         _store = store;
         InitializeComponent();
         WindowFit.ClampToWorkArea(this);
+        SetFullScreen(true);
         ApplyI18n();
         BuildNav();
         ShowPage(_currentPage);
@@ -49,9 +57,19 @@ public partial class AccessWindow : Window
     /// <summary>目前選取的頁面識別碼（測試與除錯用）。</summary>
     public string CurrentPage => _currentPage;
 
+    /// <summary>
+    /// §401／§417 舊版 Pongee 進階設定入口：此視窗是設定中心側欄「門禁」的預設 UI，
+    /// 舊 <c>PageAccess</c> 的進階欄位（解析器／心跳／攝影機綁定等）由這裡轉入，
+    /// 不再直接出現在側欄。由 <see cref="SettingsWindow.OpenAccessWindow"/> 指派。
+    /// </summary>
+    public Action? OpenAdvancedSettings { get; set; }
+
     private void ApplyI18n()
     {
         Title = Localizer.T("Access.Title");
+        AdvancedSettingsButton.Content = Localizer.T("Access.AdvancedSettings");
+        AdvancedSettingsButton.ToolTip = Localizer.T("Access.AdvancedSettingsTip");
+        UpdateFullScreenButton();
         AccessRefreshButton.Content = Localizer.T("Access.Refresh");
         AccessExportButton.Content = Localizer.T("Access.Export");
         CloseButton.ToolTip = Localizer.T("Access.Close");
@@ -450,6 +468,74 @@ public partial class AccessWindow : Window
     }
 
     private void OnRefreshClicked(object sender, RoutedEventArgs e) => ShowPage(_currentPage);
+
+    private void OnFullScreenClicked(object sender, RoutedEventArgs e) => SetFullScreen(!_isFullScreen);
+
+    /// <summary>
+    /// §417 全螢幕 ↔ 可調整大小的視窗。全螢幕＝<see cref="WindowStyle.None"/> ＋
+    /// <see cref="ResizeMode.NoResize"/> ＋ <see cref="WindowState.Maximized"/>：只設 Maximized
+    /// 會留著標題列、工作列也露出來，看起來是「最大化」不是「全畫面」。先設 Normal 再設
+    /// Maximized，否則有些情況下直接切 Maximized 不會覆蓋整個螢幕；離開全螢幕時還原成一般視窗，
+    /// 尺寸與位置沿用 §404 <c>WindowFit.ClampToWorkArea</c> 夾好的工作區範圍。
+    /// </summary>
+    private void SetFullScreen(bool fullScreen)
+    {
+        if (_isFullScreen == fullScreen)
+        {
+            return;
+        }
+
+        _isFullScreen = fullScreen;
+        if (fullScreen)
+        {
+            if (WindowStyle != WindowStyle.None)
+            {
+                _restoreWindowStyle = WindowStyle;
+            }
+
+            if (ResizeMode != ResizeMode.NoResize)
+            {
+                _restoreResizeMode = ResizeMode;
+            }
+
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Normal;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowStyle = _restoreWindowStyle;
+            ResizeMode = _restoreResizeMode;
+            WindowState = WindowState.Normal;
+        }
+
+        UpdateFullScreenButton();
+    }
+
+    private void UpdateFullScreenButton()
+    {
+        FullScreenButton.Content = _isFullScreen
+            ? Localizer.T("Main.ExitFullScreen")
+            : Localizer.T("Main.FullScreen");
+        FullScreenButton.ToolTip = _isFullScreen
+            ? Localizer.T("Main.ExitFullScreenTip")
+            : Localizer.T("Main.FullScreenTip");
+    }
+
+    private void OnAdvancedSettingsClicked(object sender, RoutedEventArgs e)
+    {
+        var open = OpenAdvancedSettings;
+        if (open is null)
+        {
+            return;
+        }
+
+        // 先關掉新版視窗再請設定中心顯示舊版進階頁，否則 owner 會被這扇 owned window 擋在後面。
+        // §410：等視窗真正關閉後再切頁並帶到前景，避免 Close() 與 Activate() 搶同一個前景。
+        Close();
+        Dispatcher.BeginInvoke(new Action(open), DispatcherPriority.ApplicationIdle);
+    }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
 
