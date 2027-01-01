@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -58,6 +59,18 @@ public partial class MapWindow : Window
 
     /// <summary>§444 滑鼠停在線上的鍵（高亮用）。</summary>
     private string? _hoveredLinkKey;
+
+    /// <summary>§445 地圖分區圖層開關設定鍵（"0" 關閉，其餘視為開啟）。</summary>
+    public const string MapZonesVisibleSettingKey = "map.zones.visible";
+
+    /// <summary>§445 畫在畫布上的分區（分區、頂點、形狀、標籤）。</summary>
+    private readonly List<(MapZone Zone, IReadOnlyList<MapZonePoint> Points, Path Shape, TextBlock Label)> _zoneVisuals = new();
+
+    /// <summary>§445 分區圖層是否顯示（<see cref="MapZonesVisibleSettingKey"/>）。</summary>
+    private bool _zonesVisible = true;
+
+    /// <summary>§445 目前選取的分區 id（區域全開用）。</summary>
+    private int? _selectedZoneId;
 
     private bool _marqueeSelecting;
     private Point _marqueeStart;
@@ -213,6 +226,16 @@ public partial class MapWindow : Window
             _linksVisible = true;
         }
 
+        // §445：分區圖層預設開啟，只有設定明確為 "0" 才關閉。
+        try
+        {
+            _zonesVisible = new SettingsRepository(store).Get(MapZonesVisibleSettingKey) is not "0";
+        }
+        catch (Exception)
+        {
+            _zonesVisible = true;
+        }
+
         _locateChannelId = locateChannelId;
         _locateType = locateDeviceType;
 
@@ -305,6 +328,10 @@ public partial class MapWindow : Window
         MapRegionOpenButton.ToolTip = Localizer.T("Map.RegionOpenTip");
         MapLinkToggleButton.Content = Localizer.T(_linksVisible ? "Map.LinksOn" : "Map.LinksOff");
         MapLinkToggleButton.ToolTip = Localizer.T("Map.LinksTip");
+        MapZoneToggleButton.Content = Localizer.T(_zonesVisible ? "Map.ZonesOn" : "Map.ZonesOff");
+        MapZoneToggleButton.ToolTip = Localizer.T("Map.ZonesTip");
+        MapZoneOpenButton.Content = Localizer.T("Map.ZoneOpen");
+        MapZoneOpenButton.ToolTip = Localizer.T("Map.ZoneOpenTip");
         MapHintText.Text = Localizer.T("Map.Hint");
     }
 
@@ -577,6 +604,8 @@ public partial class MapWindow : Window
         LayoutPins();
         // §444：圖釘就位後才投影關聯線（需要節點座標）。
         RefreshMapLinks();
+        // §445：分區多邊形（畫在圖釘與關聯線下方）。
+        RefreshMapZones();
         UpdateDoorSelectionVisuals();
 
         RefreshHotspots(mapId);
@@ -1659,6 +1688,412 @@ public partial class MapWindow : Window
 
         // §444：圖釘移動後關聯線也跟著重算。
         LayoutMapLinks();
+        // §445：分區多邊形與標籤也依畫布尺寸重算。
+        LayoutMapZones();
+    }
+
+    /// <summary>
+    /// §445 分區圖層：讀 <c>map_zones</c> 畫多邊形（填色＋描邊＋標籤），點分區可選取區內圖釘，
+    /// 右鍵／工具列「區域全開（含 DO）」。
+    /// </summary>
+    private void RefreshMapZones()
+    {
+        foreach (var (_, _, shape, label) in _zoneVisuals)
+        {
+            try
+            {
+                MapCanvas.Children.Remove(shape);
+                MapCanvas.Children.Remove(label);
+            }
+            catch
+            {
+                // 畫布已換圖時個別移除失敗不影響後續重建。
+            }
+        }
+
+        _zoneVisuals.Clear();
+        _selectedZoneId = null;
+        UpdateZoneOpenButton();
+        if (!_zonesVisible || _store is null || _currentMapId <= 0)
+        {
+            return;
+        }
+
+        var zones = new MapZoneRepository(_store).List(_currentMapId).Where(static z => z.Enabled);
+        foreach (var zone in zones)
+        {
+            var points = MapZonePolygon.Parse(zone.PolygonJson);
+            if (points.Count < 3)
+            {
+                continue;
+            }
+
+            var color = ParseZoneColor(zone.Color);
+            var shape = new Path
+            {
+                Fill = new SolidColorBrush(color) { Opacity = Math.Clamp(zone.Opacity, 0, 1) },
+                Stroke = new SolidColorBrush(color),
+                StrokeThickness = 1.5,
+                IsHitTestVisible = true,
+                Tag = $"zone:{zone.Id}",
+                ToolTip = zone.Name,
+            };
+            Canvas.SetZIndex(shape, 0);
+            shape.MouseLeftButtonUp += OnZoneShapeClick;
+            shape.MouseRightButtonUp += OnZoneShapeRightClick;
+
+            var label = new TextBlock
+            {
+                Text = zone.Name,
+                Foreground = Brushes.White,
+                FontSize = 11,
+                IsHitTestVisible = false,
+                Tag = $"zone-label:{zone.Id}",
+            };
+            Canvas.SetZIndex(label, 2);
+
+            _zoneVisuals.Add((zone, points, shape, label));
+            MapCanvas.Children.Add(shape);
+            MapCanvas.Children.Add(label);
+        }
+
+        LayoutMapZones();
+    }
+
+    /// <summary>§445 依畫布尺寸重算分區多邊形與標籤位置（縮放／視窗改變時呼叫）。</summary>
+    private void LayoutMapZones()
+    {
+        if (_zoneVisuals.Count == 0)
+        {
+            return;
+        }
+
+        var w = MapCanvas.Width;
+        var h = MapCanvas.Height;
+        if (w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < _zoneVisuals.Count; i++)
+        {
+            var (zone, points, shape, label) = _zoneVisuals[i];
+            var figure = new PathFigure { StartPoint = new Point(points[0].X * w, points[0].Y * h), IsClosed = true, IsFilled = true };
+            for (var p = 1; p < points.Count; p++)
+            {
+                figure.Segments.Add(new LineSegment(new Point(points[p].X * w, points[p].Y * h), isStroked: true));
+            }
+
+            shape.Data = new PathGeometry(new[] { figure });
+
+            var center = MapZonePolygon.LabelPosition(points);
+            Canvas.SetLeft(label, center.X * w + 4);
+            Canvas.SetTop(label, center.Y * h - 8);
+        }
+    }
+
+    private static Color ParseZoneColor(string? hex)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(hex) && ColorConverter.ConvertFromString(hex) is Color color)
+            {
+                return color;
+            }
+        }
+        catch (FormatException)
+        {
+            // 顏色字串壞掉就用預設色，不要讓整個分區圖層消失。
+        }
+
+        return Color.FromRgb(0x2A, 0x5C, 0x8A);
+    }
+
+    /// <summary>§445 解析分區的 id 陣列 JSON（<c>door_ids_json</c>／<c>io_port_ids_json</c>）；壞格式回空。</summary>
+    private static IReadOnlyList<long> ParseZoneIdList(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return Array.Empty<long>();
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return Array.Empty<long>();
+            }
+
+            var ids = new List<long>();
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt64(out var id) && id > 0)
+                {
+                    ids.Add(id);
+                }
+            }
+
+            return ids;
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<long>();
+        }
+    }
+
+    private void OnZoneShapeClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && TryParseZoneId(tag, out var zoneId))
+        {
+            SelectZone(zoneId);
+            e.Handled = true;
+        }
+    }
+
+    private void OnZoneShapeRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || !TryParseZoneId(tag, out var zoneId))
+        {
+            return;
+        }
+
+        var menu = new ContextMenu();
+        var openItem = new MenuItem { Header = Localizer.T("Map.ZoneOpen") };
+        openItem.Click += async (_, _) => await OpenZoneAllAsync(zoneId);
+        menu.Items.Add(openItem);
+        menu.PlacementTarget = (FrameworkElement)sender;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private static bool TryParseZoneId(string tag, out int zoneId)
+    {
+        zoneId = 0;
+        return tag.StartsWith("zone:", StringComparison.Ordinal)
+               && int.TryParse(tag.AsSpan("zone:".Length), out zoneId);
+    }
+
+    /// <summary>§445 選取分區：把分區多邊形內的卡機圖釘（與分區設定的門）加入選取。</summary>
+    private void SelectZone(int zoneId)
+    {
+        var entry = _zoneVisuals.FirstOrDefault(v => v.Zone.Id == zoneId);
+        if (entry.Zone is null)
+        {
+            return;
+        }
+
+        _selectedZoneId = zoneId;
+        _selectedDoorIds.Clear();
+        foreach (var pin in _pins)
+        {
+            if (pin.Type == "door" && DoorIdOf(pin) is int doorId
+                && MapZonePolygon.Contains(entry.Points, pin.X, pin.Y))
+            {
+                _selectedDoorIds.Add(doorId);
+            }
+        }
+
+        foreach (var id in ParseZoneIdList(entry.Zone.DoorIdsJson))
+        {
+            _selectedDoorIds.Add((int)id);
+        }
+
+        UpdateDoorSelectionVisuals();
+        UpdateZoneOpenButton();
+        MapStatusText.Text = string.Format(
+            CultureInfo.InvariantCulture, Localizer.T("Map.ZoneSelected"), entry.Zone.Name, _selectedDoorIds.Count);
+    }
+
+    private void UpdateZoneOpenButton()
+    {
+        if (MapZoneOpenButton is not null)
+        {
+            MapZoneOpenButton.IsEnabled = _selectedZoneId is not null;
+        }
+    }
+
+    /// <summary>§445 分區圖層開關：切換並寫回 <see cref="MapZonesVisibleSettingKey"/>。</summary>
+    private void OnMapZoneToggleClicked(object sender, RoutedEventArgs e)
+    {
+        _zonesVisible = !_zonesVisible;
+        if (_store is not null)
+        {
+            try
+            {
+                new SettingsRepository(_store).Set(MapZonesVisibleSettingKey, _zonesVisible ? "1" : "0");
+            }
+            catch (Exception)
+            {
+                // 記不住設定不該讓圖層切換失效。
+            }
+        }
+
+        if (MapZoneToggleButton is not null)
+        {
+            MapZoneToggleButton.Content = Localizer.T(_zonesVisible ? "Map.ZonesOn" : "Map.ZonesOff");
+        }
+
+        RefreshMapZones();
+    }
+
+    /// <summary>§445 工具列「區域全開（含 DO）」：對目前選取的分區執行。</summary>
+    private async void OnZoneOpenClicked(object sender, RoutedEventArgs e)
+    {
+        if (_selectedZoneId is not int zoneId)
+        {
+            MapStatusText.Text = Localizer.T("Map.RegionNone");
+            return;
+        }
+
+        await OpenZoneAllAsync(zoneId);
+    }
+
+    /// <summary>
+    /// §445 區域全開（含 DO）：沿用 §415 的二次確認，逐台 <c>OpenDoorAsync</c>，並對分區的 DO 接點與
+    /// 各門的 <c>lock_relay</c> 接點寫 ON（有 <c>pulse_seconds</c> 的排程寫回 OFF），狀態列顯示成功／失敗摘要。
+    /// </summary>
+    private async Task OpenZoneAllAsync(int zoneId)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        var zone = new MapZoneRepository(_store).Get(zoneId);
+        if (zone is null)
+        {
+            return;
+        }
+
+        var points = MapZonePolygon.Parse(zone.PolygonJson);
+        var doorIds = new SortedSet<int>(ParseZoneIdList(zone.DoorIdsJson).Select(static id => (int)id));
+        if (points.Count >= 3)
+        {
+            foreach (var pin in _pins)
+            {
+                if (pin.Type == "door" && DoorIdOf(pin) is int doorId
+                    && MapZonePolygon.Contains(points, pin.X, pin.Y))
+                {
+                    doorIds.Add(doorId);
+                }
+            }
+        }
+
+        var ports = new IoPortRepository(_store);
+        var doTargets = new List<(int ChannelId, int PulseSeconds)>();
+        foreach (var portId in ParseZoneIdList(zone.IoPortIdsJson))
+        {
+            if (ports.Get(portId)?.IoChannelId is int channel)
+            {
+                doTargets.Add((channel, 0));
+            }
+        }
+
+        var doorIos = new AccessDoorIoRepository(_store);
+        foreach (var doorId in doorIds)
+        {
+            if (doorIos.Get(doorId, "lock_relay") is not { } link)
+            {
+                continue;
+            }
+
+            var channel = link.IoChannelId ?? (link.IoPortId is int portId ? ports.Get(portId)?.IoChannelId : null);
+            if (channel is int lockChannel)
+            {
+                doTargets.Add((lockChannel, link.PulseSeconds));
+            }
+        }
+
+        if (doorIds.Count == 0 && doTargets.Count == 0)
+        {
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.ZoneOpenNothing"), zone.Name);
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            this,
+            string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.ZoneOpenConfirm"), zone.Name, doorIds.Count, doTargets.Count),
+            Title,
+            MessageBoxButton.YesNo);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var host = new PongeeAccessHost(_store);
+        var success = 0;
+        var failures = new List<string>();
+        foreach (var id in doorIds)
+        {
+            var name = _doorNames.GetValueOrDefault(id) ?? $"#{id}";
+            try
+            {
+                var result = await host.OpenDoorAsync(id);
+                if (result.Opened)
+                {
+                    success++;
+                }
+                else
+                {
+                    failures.Add(string.Format(
+                        CultureInfo.InvariantCulture, Localizer.T("Map.RegionFailureLine"), name, result.Message));
+                }
+            }
+            catch (Exception ex)
+            {
+                failures.Add(string.Format(
+                    CultureInfo.InvariantCulture, Localizer.T("Map.RegionFailureLine"), name, ex.Message));
+            }
+        }
+
+        var doTriggered = 0;
+        foreach (var (channelId, pulseSeconds) in doTargets)
+        {
+            try
+            {
+                if (_ioHost is not null && await _ioHost.WriteOutputByIoChannelAsync(channelId, true))
+                {
+                    doTriggered++;
+                    if (pulseSeconds > 0)
+                    {
+                        _ = PulseZoneDoOffAsync(channelId, pulseSeconds);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // 個別 DO 寫出失敗不影響其他門／DO，也不中斷摘要。
+            }
+        }
+
+        var detail = failures.Count == 0 ? string.Empty : "（" + string.Join("；", failures) + "）";
+        MapStatusText.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            Localizer.T("Map.ZoneOpenResult"),
+            zone.Name,
+            success,
+            failures.Count,
+            doTriggered) + detail;
+        RefreshDoorPins();
+    }
+
+    private async Task PulseZoneDoOffAsync(int channelId, int pulseSeconds)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, pulseSeconds)));
+            if (_ioHost is not null)
+            {
+                await _ioHost.WriteOutputByIoChannelAsync(channelId, false);
+            }
+        }
+        catch (Exception)
+        {
+            // 脈衝寫回失敗只留下 ON 狀態，下一次同區全開會再寫一次。
+        }
     }
 
     /// <summary>

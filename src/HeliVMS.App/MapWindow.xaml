@@ -30,6 +30,12 @@
                 <Button x:Name="MapLinkToggleButton" Content="" Click="OnMapLinkToggleClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
                         Foreground="White" Background="#3A5A7A" BorderThickness="0"
                         AutomationProperties.AutomationId="MapLinkToggleButton"/>
+                <Button x:Name="MapZoneToggleButton" Content="" Click="OnMapZoneToggleClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
+                        Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                        AutomationProperties.AutomationId="MapZoneToggleButton"/>
+                <Button x:Name="MapZoneOpenButton" Content="" Click="OnZoneOpenClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
+                        Foreground="White" Background="#2A5C8A" BorderThickness="0" IsEnabled="False"
+                        AutomationProperties.AutomationId="MapZoneOpenButton"/>
                 <TextBlock x:Name="MapScaleText" AutomationProperties.AutomationId="MapScaleText"
                            VerticalAlignment="Center" Margin="16,0,0,0"
                            Foreground="{StaticResource Brand.TextDim}" FontSize="12" />
