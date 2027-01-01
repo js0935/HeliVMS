@@ -14171,3 +14171,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 448.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,201,088 bytes／2027/1/2 04:29:35）。
 - `HeliVMS.App.Tests` 1,421 全綠；App 重啟後 PID 21780、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.0 GB。
+
+## 449. 地圖編輯器關聯線與分區編輯（schema 維持 v94，2027-01-02）
+
+### 449.1 為什麼要做（為什麼挑這件）
+- （§449）`map_links`／`map_zones` 在 §439 建表、地圖已能顯示，但編輯器還不能建立／修改；本節在 `MapEditorWindow` 右欄補關聯線與分區編輯與寫入前驗證。
+
+### 449.2 變更
+- `src/HeliVMS.App/MapEditorWindow.xaml`：右欄新增關聯線區塊（`MapLinkSourceCombo`／`TargetCombo`／`TypeCombo`／`AddButton`／`List`／`ToggleButton`／`DeleteButton`）與分區區塊（`MapZoneDrawButton`／`FinishButton`／`CancelButton`／`NameBox`／`ColorBox`／`DoorIdsBox`／`IoPortIdsBox`／`List`／`AddButton`／`UpdateButton`／`DeleteButton`）。
+- `src/HeliVMS.App/MapEditorWindow.xaml.cs`：`LinkNodeOption`／`_editorLinks`／`_editorZones`／`_zoneDrawing`／`_zoneVertices`／`_editingZoneId`；`ReloadMapLinks`／`OnMapLinkAddClicked`／`OnMapLinkToggleClicked`／`OnMapLinkDeleteClicked`／`ReloadMapZones`／`OnMapZoneDrawClicked`／`OnMapZoneCancelClicked`／`OnMapZoneFinishClicked`／`OnMapZoneAddClicked`／`OnMapZoneUpdateClicked`／`OnMapZoneDeleteClicked`／`OnMapZoneSelectionChanged`／`DrawZonePreview`；`OnMapPinCanvasClick` 加繪製分支。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `MapEditor.Link*` 12 鍵與 `MapEditor.Zone*` 22 鍵（三語）。
+- **測試**：新增 `MapEditorLinkZoneContractTests` 1 條。
+
+### 449.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,422 全綠（+1）；`HeliVMS.Shared.Tests` 840、`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,902**（App 1,422、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,897）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 449.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `OnMapLinkAddClicked` 的 `Add(..., linkType)` 改 `LinkTypes[0]` → App 契約測試紅。
+2. `OnMapZoneFinishClicked` 的 `_zoneVertices.Count < 3` 改 `< 2` → 同一測試紅。
+3. `DrawZonePreview` 的 `Tag = "zone-preview:shape"` 改 `"preview"` → 同一測試紅。
+還原後全綠。
+
+### 449.5 門禁線狀態
+- 地圖編輯器可編輯關聯線與分區（含驗證）；下一輪 §450 做門↔IO 角色與刷卡觸發器表單。
+
+### 449.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,215,936 bytes／2027/1/2 04:38:45）。
+- `HeliVMS.App.Tests` 1,422 全綠；App 重啟後 PID 20012、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.8 GB。
