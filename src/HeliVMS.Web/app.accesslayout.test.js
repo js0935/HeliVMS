@@ -14,7 +14,7 @@ describe('access page structure: shared header toolbar and card grid (§397)', (
     expect(html).toContain('<h2 class="access-page-heading" id="access-page-heading"></h2>');
     expect(html).toContain('<span class="access-page-meta" id="access-page-meta" aria-live="polite"></span>');
     expect(html).toContain('<div class="access-page-grid" id="access-page-grid">');
-    expect(html.split('class="access-block"').length - 1).toBe(65);
+    expect(html.split('class="access-block"').length - 1).toBe(71);
     const headerAt = html.indexOf('id="access-page-header"');
     const gridAt = html.indexOf('id="access-page-grid"');
     const firstBlockAt = html.indexOf('class="access-block"');

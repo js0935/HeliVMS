@@ -279,6 +279,7 @@
           <button type="button" class="access-nav-btn" data-access-target="rules" aria-pressed="false" data-i18n="access.rulesNav">連動與互鎖</button>
           <button type="button" class="access-nav-btn" data-access-target="elevator" aria-pressed="false" data-i18n="access.elevatorNav">電梯／樓層控制</button>
           <button type="button" class="access-nav-btn" data-access-target="auto" aria-pressed="false" data-i18n="access.autoAlarmNav">自動班別與告警時區</button>
+          <button type="button" class="access-nav-btn" data-access-target="map" aria-pressed="false" data-i18n="access.mapNav">地圖卡機</button>
         </div>
         <div class="access-nav-group">
           <div class="access-nav-title" role="button" tabindex="0" aria-expanded="true" data-nav-group="events-maintenance" data-i18n="access.groupEventsMaintenance">事件與維護</div>
@@ -1072,6 +1073,68 @@
         <button type="submit" data-i18n="access.saveDoorSettings">儲存設定</button>
       </form>
 
+        <section class="access-block" data-access-page="doors" hidden>
+      <h3 data-i18n="access.doorIoTitle">門禁 IO 角色</h3>
+      <form id="access-door-io-form" class="row-form">
+        <label class="field"><span data-i18n="access.ioRoleSensor">門磁（door_sensor）</span>
+          <select id="door-io-sensor" aria-label="Door sensor" data-i18n-attr="aria-label:access.ioRoleSensor"></select>
+        </label>
+        <label class="field"><span data-i18n="access.ioRoleExit">出口按鈕（exit_button）</span>
+          <select id="door-io-exit" aria-label="Exit button" data-i18n-attr="aria-label:access.ioRoleExit"></select>
+        </label>
+        <label class="field"><span data-i18n="access.ioRoleLock">電鎖（lock_relay）</span>
+          <select id="door-io-lock" aria-label="Lock relay" data-i18n-attr="aria-label:access.ioRoleLock"></select>
+        </label>
+        <label class="field"><span data-i18n="access.ioRoleAlarm">警報（alarm_relay）</span>
+          <select id="door-io-alarm" aria-label="Alarm relay" data-i18n-attr="aria-label:access.ioRoleAlarm"></select>
+        </label>
+        <label class="field"><span data-i18n="access.ioRoleBeep">蜂鳴（reader_beep）</span>
+          <select id="door-io-beep" aria-label="Reader beep" data-i18n-attr="aria-label:access.ioRoleBeep"></select>
+        </label>
+        <label><input type="checkbox" id="door-io-active-low" /> <span data-i18n="access.ioRoleActiveLow">低電位動作（active_low）</span></label>
+        <label class="field"><span data-i18n="access.ioRolePulse">脈衝秒數</span>
+          <input id="door-io-pulse" type="number" min="0" step="1" aria-label="Pulse seconds" data-i18n-attr="aria-label:access.ioRolePulse" />
+        </label>
+        <button type="submit" data-i18n="access.ioRoleApply">套用 IO 角色</button>
+        <button type="button" id="door-io-clear" data-i18n="access.ioRoleClear">清除 IO 角色</button>
+        <span id="door-io-msg" class="muted" aria-live="polite"></span>
+      </form>
+        </section>
+        <section class="access-block" data-access-page="doors" hidden>
+      <h3 data-i18n="access.triggerTitle">門禁觸發器</h3>
+      <form id="access-door-trigger-form" class="row-form">
+        <label class="field"><span data-i18n="access.triggerName">名稱</span>
+          <input id="door-trigger-name" aria-label="Trigger name" data-i18n-attr="aria-label:access.triggerName" />
+        </label>
+        <label class="field"><span data-i18n="access.triggerEvent">事件類型</span>
+          <select id="door-trigger-event" aria-label="Event type" data-i18n-attr="aria-label:access.triggerEvent"></select>
+        </label>
+        <label class="field"><span data-i18n="access.triggerAction">DO 動作</span>
+          <select id="door-trigger-action" aria-label="DO action" data-i18n-attr="aria-label:access.triggerAction"></select>
+        </label>
+        <label class="field"><span data-i18n="access.triggerChannel">IO 通道</span>
+          <select id="door-trigger-channel" aria-label="IO channel" data-i18n-attr="aria-label:access.triggerChannel"></select>
+        </label>
+        <label class="field"><span data-i18n="access.triggerPulse">脈衝秒數</span>
+          <input id="door-trigger-pulse" type="number" min="0" step="1" aria-label="Pulse seconds" data-i18n-attr="aria-label:access.triggerPulse" />
+        </label>
+        <label class="field"><span data-i18n="access.triggerDelay">延遲毫秒</span>
+          <input id="door-trigger-delay" type="number" min="0" step="1" aria-label="Delay ms" data-i18n-attr="aria-label:access.triggerDelay" />
+        </label>
+        <label class="field"><span data-i18n="access.triggerCooldown">冷卻秒數</span>
+          <input id="door-trigger-cooldown" type="number" min="0" step="1" aria-label="Cooldown seconds" data-i18n-attr="aria-label:access.triggerCooldown" />
+        </label>
+        <label><input type="checkbox" id="door-trigger-enabled" checked /> <span data-i18n="access.triggerEnabled">啟用</span></label>
+        <button type="submit" data-i18n="access.triggerAdd">新增觸發器</button>
+        <button type="button" id="door-trigger-update" data-i18n="access.triggerUpdate">更新觸發器</button>
+        <button type="button" id="door-trigger-delete" data-i18n="access.triggerDelete">刪除觸發器</button>
+        <button type="button" id="door-trigger-test" data-i18n="access.triggerTest">試運行</button>
+        <span id="door-trigger-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-door-triggers">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.triggerName">名稱</th><th scope="col" data-i18n="access.triggerEvent">事件類型</th><th scope="col" data-i18n="access.triggerAction">DO 動作</th><th scope="col" data-i18n="access.triggerChannel">IO 通道</th><th scope="col" data-i18n="access.triggerPulse">脈衝秒數</th><th scope="col" data-i18n="access.triggerDelay">延遲毫秒</th><th scope="col" data-i18n="access.triggerCooldown">冷卻秒數</th><th scope="col" data-i18n="access.triggerEnabled">啟用</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
         </section>
         <section class="access-block" data-access-page="reader" hidden>
       <h3 data-i18n="readerParams.title">讀卡機參數（Pongee Door 控制器屬性）</h3>
@@ -2358,6 +2421,108 @@
       <span id="access-audit-msg" class="muted" aria-live="polite"></span>
       <table id="access-audit">
         <thead><tr><th scope="col" data-i18n="access.auditTime">時間</th><th scope="col" data-i18n="access.auditAction">動作</th><th scope="col" data-i18n="access.auditTarget">對象</th><th scope="col" data-i18n="access.auditDetail">詳情</th></tr></thead>
+        <tbody></tbody>
+      </table>
+        <section class="access-block" data-access-page="map" hidden>
+      <h2 data-i18n="access.mapTitle">地圖卡機整合</h2>
+      <form id="access-map-form" class="row-form">
+        <label class="field"><span data-i18n="access.mapSelect">地圖</span>
+          <select id="access-map-select" aria-label="Map" data-i18n-attr="aria-label:access.mapSelect"></select>
+        </label>
+        <button type="submit" data-i18n="access.mapRefresh">重新載入</button>
+        <span id="access-map-msg" class="muted" aria-live="polite"></span>
+      </form>
+        </section>
+        <section class="access-block" data-access-page="map" hidden>
+      <h3 data-i18n="access.mapLinksTitle">關聯線</h3>
+      <form id="access-map-link-form" class="row-form">
+        <label class="field"><span data-i18n="access.mapLinkSourceKind">來源類型</span>
+          <select id="map-link-source-kind" aria-label="Source kind" data-i18n-attr="aria-label:access.mapLinkSourceKind">
+            <option value="door" selected data-i18n="access.mapKindDoor">門</option>
+            <option value="io_port" data-i18n="access.mapKindIoPort">IO 埠</option>
+            <option value="map_device" data-i18n="access.mapKindDevice">地圖圖釘</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.mapLinkSourceId">來源 ID</span>
+          <input id="map-link-source-id" type="number" min="1" step="1" aria-label="Source ID" data-i18n-attr="aria-label:access.mapLinkSourceId" />
+        </label>
+        <label class="field"><span data-i18n="access.mapLinkTargetKind">目標類型</span>
+          <select id="map-link-target-kind" aria-label="Target kind" data-i18n-attr="aria-label:access.mapLinkTargetKind">
+            <option value="io_port" selected data-i18n="access.mapKindIoPort">IO 埠</option>
+            <option value="door" data-i18n="access.mapKindDoor">門</option>
+            <option value="map_device" data-i18n="access.mapKindDevice">地圖圖釘</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.mapLinkTargetId">目標 ID</span>
+          <input id="map-link-target-id" type="number" min="1" step="1" aria-label="Target ID" data-i18n-attr="aria-label:access.mapLinkTargetId" />
+        </label>
+        <label class="field"><span data-i18n="access.mapLinkType">關聯線類型</span>
+          <select id="map-link-type" aria-label="Link type" data-i18n-attr="aria-label:access.mapLinkType">
+            <option value="door_io" selected data-i18n="access.mapLinkTypeDoorIo">門→IO</option>
+            <option value="door_camera" data-i18n="access.mapLinkTypeDoorCamera">門→攝影機</option>
+            <option value="io_io" data-i18n="access.mapLinkTypeIoIo">IO→IO</option>
+            <option value="trigger" data-i18n="access.mapLinkTypeTrigger">觸發器</option>
+            <option value="interlock" data-i18n="access.mapLinkTypeInterlock">互鎖</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.mapLinkLabel">標籤</span>
+          <input id="map-link-label" aria-label="Label" data-i18n-attr="aria-label:access.mapLinkLabel" />
+        </label>
+        <button type="submit" data-i18n="access.mapLinkAdd">新增關聯線</button>
+        <span id="access-map-link-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-map-links">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.mapLinkSourceKind">來源類型</th><th scope="col" data-i18n="access.mapLinkSourceId">來源 ID</th><th scope="col" data-i18n="access.mapLinkTargetKind">目標類型</th><th scope="col" data-i18n="access.mapLinkTargetId">目標 ID</th><th scope="col" data-i18n="access.mapLinkType">關聯線類型</th><th scope="col" data-i18n="access.mapLinkLabel">標籤</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+        </section>
+        <section class="access-block" data-access-page="map" hidden>
+      <h3 data-i18n="access.mapZonesTitle">分區</h3>
+      <form id="access-map-zone-form" class="row-form">
+        <label class="field"><span data-i18n="access.mapZoneName">分區名稱</span>
+          <input id="map-zone-name" aria-label="Zone name" data-i18n-attr="aria-label:access.mapZoneName" />
+        </label>
+        <label class="field"><span data-i18n="access.mapZoneKind">分區類型</span>
+          <select id="map-zone-kind" aria-label="Zone kind" data-i18n-attr="aria-label:access.mapZoneKind">
+            <option value="area" selected data-i18n="access.mapZoneKindArea">區域</option>
+            <option value="floor" data-i18n="access.mapZoneKindFloor">樓層</option>
+            <option value="restricted" data-i18n="access.mapZoneKindRestricted">管制區</option>
+            <option value="evacuation" data-i18n="access.mapZoneKindEvacuation">疏散區</option>
+          </select>
+        </label>
+        <label class="field"><span data-i18n="access.mapZoneColor">顏色</span>
+          <input id="map-zone-color" aria-label="Color" data-i18n-attr="aria-label:access.mapZoneColor" />
+        </label>
+        <label class="field"><span data-i18n="access.mapZoneOpacity">不透明度</span>
+          <input id="map-zone-opacity" type="number" min="0" max="1" step="0.05" aria-label="Opacity" data-i18n-attr="aria-label:access.mapZoneOpacity" />
+        </label>
+        <label class="field"><span data-i18n="access.mapZonePolygon">多邊形（JSON）</span>
+          <input id="map-zone-polygon" aria-label="Polygon JSON" data-i18n-attr="aria-label:access.mapZonePolygon" />
+        </label>
+        <label class="field"><span data-i18n="access.mapZoneDoorIds">門 IDs（JSON）</span>
+          <input id="map-zone-door-ids" aria-label="Door IDs JSON" data-i18n-attr="aria-label:access.mapZoneDoorIds" />
+        </label>
+        <label class="field"><span data-i18n="access.mapZoneIoPortIds">IO 埠 IDs（JSON）</span>
+          <input id="map-zone-io-port-ids" aria-label="IO port IDs JSON" data-i18n-attr="aria-label:access.mapZoneIoPortIds" />
+        </label>
+        <button type="submit" data-i18n="access.mapZoneAdd">新增分區</button>
+        <button type="button" id="map-zone-update" data-i18n="access.mapZoneUpdate">更新分區</button>
+        <button type="button" id="map-zone-clear" data-i18n="access.mapZoneDelete">刪除分區</button>
+        <span id="access-map-zone-msg" class="muted" aria-live="polite"></span>
+      </form>
+      <table id="access-map-zones">
+        <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="access.mapZoneName">分區名稱</th><th scope="col" data-i18n="access.mapZoneKind">分區類型</th><th scope="col" data-i18n="access.mapZoneColor">顏色</th><th scope="col" data-i18n="access.mapZonePolygon">多邊形（JSON）</th><th scope="col" data-i18n="col.action">動作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+        </section>
+        <section class="access-block" data-access-page="map" hidden>
+      <h3 data-i18n="access.mapTimelineTitle">事件時間軸</h3>
+      <label class="field"><span data-i18n="access.mapTimelineLimit">筆數</span>
+        <input id="map-timeline-limit" type="number" min="1" max="200" step="1" value="50" aria-label="Limit" data-i18n-attr="aria-label:access.mapTimelineLimit" />
+      </label>
+      <span id="access-map-timeline-msg" class="muted" aria-live="polite"></span>
+      <table id="access-map-timeline">
+        <thead><tr><th scope="col" data-i18n="access.mapTimelineTime">時間</th><th scope="col" data-i18n="access.mapTimelineKind">類型</th><th scope="col" data-i18n="access.mapTimelineRef">對象</th><th scope="col" data-i18n="access.mapTimelineStatus">狀態</th><th scope="col" data-i18n="access.mapTimelineDetail">詳情</th></tr></thead>
         <tbody></tbody>
       </table>
         </section>

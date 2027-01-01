@@ -144,6 +144,7 @@ public static class WebApiHost
         builder.Services.AddSingleton(static sp => new AccessDoorPinsRepository(sp.GetRequiredService<SqliteStore>()));
         // §451 門禁×IO×地圖整合端點用倉儲。
         builder.Services.AddSingleton(static sp => new AccessDoorIoRepository(sp.GetRequiredService<SqliteStore>()));
+        builder.Services.AddSingleton(static sp => new IoRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new AccessIoTriggerRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new MapRepository(sp.GetRequiredService<SqliteStore>()));
         builder.Services.AddSingleton(static sp => new MapLinkRepository(sp.GetRequiredService<SqliteStore>()));

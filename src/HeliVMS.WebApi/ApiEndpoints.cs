@@ -7337,6 +7337,13 @@ public sealed record RecordingCapacityDrive(
                 .ToList();
             return Results.Ok(new { mapId, count = merged.Count, items = merged });
         });
+
+        // ── §452 Web 表單選項來源：IO 通道清單與地圖清單 ────────────────────
+        api.MapGet("/io/channels", static (IoRepository io) =>
+            Results.Ok(io.ListChannels().Select(static c => new IoChannelOptionBody(c.Id, c.DeviceId, c.Direction, c.IoIndex, c.Name, c.Enabled))));
+
+        api.MapGet("/maps", static (MapRepository maps) =>
+            Results.Ok(maps.ListMaps().Select(static m => new MapSummaryBody(m.Id, m.Name, m.Type, m.Width, m.Height, m.Enabled, m.SortOrder))));
     }
 
     private static DoorIoLinksBody ToDoorIoLinksBody(long doorId, IReadOnlyList<AccessDoorIoLink> links) => new(
@@ -7396,6 +7403,9 @@ public sealed record RecordingCapacityDrive(
     public sealed record MapZoneRequest(string Name, string PolygonJson, string? Kind = null, string? Color = null, double Opacity = 0.18, string? DoorIdsJson = null, string? IoPortIdsJson = null, bool Enabled = true, int SortOrder = 0);
 
     public sealed record MapTimelineItem(string Kind, long Id, DateTime AtUtc, int RefId, string Name, string Status, string Detail);
+
+    public sealed record IoChannelOptionBody(int Id, int DeviceId, string Direction, int IoIndex, string Name, bool Enabled);
+    public sealed record MapSummaryBody(int Id, string Name, string Type, int Width, int Height, bool Enabled, int SortOrder);
 
     private sealed record DeviceItem(int Id, string Name, string Ip, int Port, string Vendor, bool Enabled);
     private sealed record DeviceUpsert(string Name, string Ip, int Port, string? Username, string? Password, string? Vendor, bool Enabled, string? Actor);

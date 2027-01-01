@@ -58,6 +58,20 @@ public sealed class AccessIoMapApiTests : IClassFixture<ApiFactory>, IDisposable
         System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, long>>(json)!;
 
     [Fact]
+    public async Task 表單選項端點回傳IO通道與地圖清單()
+    {
+        using var client = Client();
+        var channel = SeedIoChannel("DI");
+        var mapId = SeedMap();
+
+        var channels = await client.GetFromJsonAsync<List<ApiEndpoints.IoChannelOptionBody>>("/api/io/channels");
+        Assert.Contains(channels!, c => c.Id == channel && c.Direction == "DI");
+
+        var maps = await client.GetFromJsonAsync<List<ApiEndpoints.MapSummaryBody>>("/api/maps");
+        Assert.Contains(maps!, m => m.Id == mapId && m.Name == "一樓");
+    }
+
+    [Fact]
     public async Task 門IO角色未設定時回空清單且找不到門回404()
     {
         using var client = Client();

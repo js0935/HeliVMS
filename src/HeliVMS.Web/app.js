@@ -201,6 +201,8 @@ function showTab(name) {
     fire(refreshAccessAutoClasses());
     fire(refreshAccessZones());
     fire(refreshAccessDoors());
+    fire(loadAccessIoChannels());
+    fire(loadAccessMaps());
     fire(refreshAccessLinks());
     fire(refreshAccessInterlockGroups());
     fire(refreshAccessEmergencyActive());
@@ -4546,6 +4548,37 @@ function wire() {
   });
   $('access-door-pins-form').addEventListener('submit', saveDoorPins);
   $('door-pins-clear').addEventListener('click', () => fire(clearDoorPins()));
+  $('access-door-io-form').addEventListener('submit', saveDoorIoLinks);
+  $('door-io-clear').addEventListener('click', () => fire(clearDoorIoLinks()));
+  $('access-door-trigger-form').addEventListener('submit', addDoorTrigger);
+  $('door-trigger-update').addEventListener('click', () => fire(updateDoorTrigger()));
+  $('door-trigger-delete').addEventListener('click', () => fire(deleteDoorTrigger()));
+  $('door-trigger-test').addEventListener('click', () => fire(testDoorTrigger()));
+  $('access-door-triggers').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-door-trigger-edit]');
+    if (edit) fillDoorTriggerForm(Number(edit.dataset.doorTriggerEdit));
+    const del = e.target.closest('[data-door-trigger-del]');
+    if (del) fire(deleteDoorTrigger(Number(del.dataset.doorTriggerDel)));
+  });
+  $('access-map-form').addEventListener('submit', (e) => { e.preventDefault(); fire(loadAccessMaps()); });
+  $('access-map-select').addEventListener('change', () => {
+    accessMapId = Number($('access-map-select').value || 0) || null;
+    fire(loadAccessMapData());
+  });
+  $('access-map-link-form').addEventListener('submit', addMapLink);
+  $('access-map-links').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-map-link-del]');
+    if (btn) fire(deleteMapLink(Number(btn.dataset.mapLinkDel)));
+  });
+  $('access-map-zone-form').addEventListener('submit', addMapZone);
+  $('map-zone-update').addEventListener('click', () => fire(updateMapZone()));
+  $('map-zone-clear').addEventListener('click', () => fire(deleteMapZone()));
+  $('access-map-zones').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-map-zone-edit]');
+    if (edit) fillMapZoneForm(Number(edit.dataset.mapZoneEdit));
+    const del = e.target.closest('[data-map-zone-del]');
+    if (del) fire(deleteMapZone(Number(del.dataset.mapZoneDel)));
+  });
   $('access-device-form').addEventListener('submit', addAccessDevice);
   $('access-devices').addEventListener('click', (e) => {
     const del = e.target.closest('[data-access-device-del]');
@@ -6886,6 +6919,580 @@ async function clearDoorPins() {
   msg.textContent = t('doorPins.cleared');
 }
 
+/** §452：門禁 IO 角色（五種）與欄位 id 對應。 */
+const DOOR_IO_ROLES = [
+  ['door-io-sensor', 'door_sensor'],
+  ['door-io-exit', 'exit_button'],
+  ['door-io-lock', 'lock_relay'],
+  ['door-io-alarm', 'alarm_relay'],
+  ['door-io-beep', 'reader_beep'],
+];
+
+let accessIoChannels = [];
+let accessDoorTriggers = [];
+let accessTriggerId = null;
+let accessMaps = [];
+let accessMapId = null;
+let accessMapLinks = [];
+let accessMapZones = [];
+let accessMapZoneId = null;
+let accessMapTimelineTimer = null;
+const ACCESS_MAP_TIMELINE_INTERVAL_MS = 15000;
+
+/** §452：把 /api/io/channels 的清單填進五個角色下拉與觸發器通道下拉（第一項 0＝無）。 */
+async function loadAccessIoChannels() {
+  const resp = await apiRaw('/api/io/channels').catch(() => null);
+  if (!resp || !resp.ok) return;
+  const rows = await resp.json().catch(() => null);
+  if (!Array.isArray(rows)) return;
+  accessIoChannels = rows;
+  const options = [{ value: '0', label: t('access.ioNone') }];
+  for (const c of rows) {
+    options.push({ value: String(c.id), label: `${c.direction} ${c.name} (#${c.id})` });
+  }
+  for (const [id] of DOOR_IO_ROLES) fillAccessSelect($(id), options);
+  fillAccessSelect($('door-trigger-channel'), options);
+}
+
+/** §452：讀取目前門的 IO 角色（GET io-links）並帶入表單。 */
+async function loadDoorIoLinks() {
+  const msg = $('door-io-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('access.ioNeedDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/io-links`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.ioFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const data = await resp.json().catch(() => null);
+  if (!data) return;
+  const links = Array.isArray(data.links) ? data.links : [];
+  const byRole = new Map(links.map((l) => [l.role, l]));
+  for (const [id, role] of DOOR_IO_ROLES) {
+    const link = byRole.get(role);
+    const value = link && link.ioChannelId !== null && link.ioChannelId !== undefined ? String(link.ioChannelId) : '0';
+    ensureAccessSelectValue($(id), value);
+    $(id).value = value;
+  }
+  const sensor = byRole.get('door_sensor');
+  const exit = byRole.get('exit_button');
+  const lock = byRole.get('lock_relay');
+  $('door-io-active-low').checked = Boolean((sensor && sensor.activeLow) || (exit && exit.activeLow));
+  $('door-io-pulse').value = String(lock?.pulseSeconds ?? 0);
+  msg.textContent = t('access.ioLoaded', { count: links.length });
+}
+
+/** §452：收集五個角色下拉，寫成 PUT io-links 的 links 陣列（未選通道＝不送＝清除）。 */
+function doorIoLinksPayload() {
+  const activeLow = $('door-io-active-low').checked;
+  const pulseSeconds = Math.max(0, Number($('door-io-pulse').value || 0) || 0);
+  const links = [];
+  for (const [id, role] of DOOR_IO_ROLES) {
+    const channelId = Number($(id).value || 0);
+    if (channelId > 0) {
+      links.push({ role, ioChannelId: channelId, activeLow, pulseSeconds });
+    }
+  }
+  return { links };
+}
+
+async function saveDoorIoLinks(event) {
+  event.preventDefault();
+  const msg = $('door-io-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('access.ioNeedDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/io-links`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(doorIoLinksPayload()),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.ioFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const saved = await resp.json().catch(() => null);
+  msg.textContent = t('access.ioSaved', { count: Array.isArray(saved?.links) ? saved.links.length : 0 });
+}
+
+async function clearDoorIoLinks() {
+  const msg = $('door-io-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('access.ioNeedDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/doors/${encodeURIComponent(accessDoorId)}/io-links`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ links: [] }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.ioFailed', { reason: await failureText(resp) });
+    return;
+  }
+  for (const [id] of DOOR_IO_ROLES) $(id).value = '0';
+  $('door-io-active-low').checked = false;
+  $('door-io-pulse').value = '0';
+  msg.textContent = t('access.ioCleared');
+}
+
+/** §452：讀取目前門的觸發器清單（GET /api/access/io-triggers?doorId=）。 */
+async function loadDoorTriggers() {
+  const msg = $('door-trigger-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('access.triggerNeedDoor');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/io-triggers?doorId=${encodeURIComponent(accessDoorId)}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.triggerFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  accessDoorTriggers = Array.isArray(rows) ? rows : [];
+  renderDoorTriggers();
+  msg.textContent = t('access.triggerLoaded', { count: accessDoorTriggers.length });
+}
+
+function renderDoorTriggers() {
+  const tbody = $('access-door-triggers')?.querySelector('tbody');
+  if (!tbody) return;
+  tbody.innerHTML = accessDoorTriggers.map((tr) => `<tr><td>${esc(tr.id)}</td><td>${esc(tr.name)}</td><td>${esc(tr.eventType)}</td><td>${esc(tr.action)}</td><td>${esc(tr.ioChannelId ?? '')}</td><td>${esc(tr.pulseSeconds)}</td><td>${esc(tr.delayMs)}</td><td>${esc(tr.cooldownSec)}</td><td>${esc(tr.enabled ? t('common.enabled') : t('common.disabled'))}</td><td><button type="button" data-door-trigger-edit="${esc(tr.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-door-trigger-del="${esc(tr.id)}">${tx('access.delete')}</button></td></tr>`).join('');
+}
+
+function fillDoorTriggerForm(id) {
+  const tr = accessDoorTriggers.find((x) => x.id === id);
+  if (!tr) return;
+  accessTriggerId = tr.id;
+  $('door-trigger-name').value = tr.name ?? '';
+  ensureAccessSelectValue($('door-trigger-event'), tr.eventType);
+  $('door-trigger-event').value = tr.eventType ?? '';
+  ensureAccessSelectValue($('door-trigger-action'), tr.action);
+  $('door-trigger-action').value = tr.action ?? '';
+  ensureAccessSelectValue($('door-trigger-channel'), tr.ioChannelId === null || tr.ioChannelId === undefined ? '0' : String(tr.ioChannelId));
+  $('door-trigger-channel').value = tr.ioChannelId === null || tr.ioChannelId === undefined ? '0' : String(tr.ioChannelId);
+  $('door-trigger-pulse').value = String(tr.pulseSeconds ?? 0);
+  $('door-trigger-delay').value = String(tr.delayMs ?? 0);
+  $('door-trigger-cooldown').value = String(tr.cooldownSec ?? 0);
+  $('door-trigger-enabled').checked = Boolean(tr.enabled);
+}
+
+/** §452：觸發器表單 → POST/PUT 的請求內容。 */
+function doorTriggerPayload() {
+  const channelId = Number($('door-trigger-channel').value || 0);
+  return {
+    name: ($('door-trigger-name').value || '').trim(),
+    doorId: accessDoorId,
+    eventType: $('door-trigger-event').value,
+    action: $('door-trigger-action').value,
+    ioChannelId: channelId > 0 ? channelId : null,
+    pulseSeconds: Math.max(0, Number($('door-trigger-pulse').value || 0) || 0),
+    delayMs: Math.max(0, Number($('door-trigger-delay').value || 0) || 0),
+    cooldownSec: Math.max(0, Number($('door-trigger-cooldown').value || 0) || 0),
+    enabled: $('door-trigger-enabled').checked,
+  };
+}
+
+async function addDoorTrigger(event) {
+  event.preventDefault();
+  const msg = $('door-trigger-msg');
+  if (accessDoorId === null) {
+    msg.textContent = t('access.triggerNeedDoor');
+    return;
+  }
+  const resp = await apiRaw('/api/access/io-triggers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(doorTriggerPayload()),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.triggerFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const saved = await resp.json().catch(() => null);
+  await loadDoorTriggers();
+  msg.textContent = t('access.triggerSaved', { id: saved?.id ?? '?' });
+}
+
+async function updateDoorTrigger() {
+  const msg = $('door-trigger-msg');
+  if (accessTriggerId === null) {
+    msg.textContent = t('access.triggerPick');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/io-triggers/${encodeURIComponent(accessTriggerId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(doorTriggerPayload()),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.triggerFailed', { reason: await failureText(resp) });
+    return;
+  }
+  await loadDoorTriggers();
+  msg.textContent = t('access.triggerSaved', { id: accessTriggerId });
+}
+
+async function deleteDoorTrigger(id) {
+  const msg = $('door-trigger-msg');
+  const target = id ?? accessTriggerId;
+  if (target === null || target === undefined) {
+    msg.textContent = t('access.triggerPick');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/io-triggers/${encodeURIComponent(target)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.triggerFailed', { reason: await failureText(resp) });
+    return;
+  }
+  if (accessTriggerId === target) accessTriggerId = null;
+  await loadDoorTriggers();
+  msg.textContent = t('access.triggerDeleted', { id: target });
+}
+
+/** §452：乾跑匹配（POST /api/access/io-triggers/{id}/test），不真的寫 DO。 */
+async function testDoorTrigger() {
+  const msg = $('door-trigger-msg');
+  if (accessTriggerId === null) {
+    msg.textContent = t('access.triggerPick');
+    return;
+  }
+  const resp = await apiRaw(`/api/access/io-triggers/${encodeURIComponent(accessTriggerId)}/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ doorId: accessDoorId }),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.triggerFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const result = await resp.json().catch(() => null);
+  const outcome = result?.matched ? t('access.triggerMatched') : t('access.triggerNotMatched');
+  msg.textContent = t('access.triggerTestResult', {
+    id: accessTriggerId,
+    outcome,
+    skip: result?.skip ?? '',
+  });
+}
+
+/** §452：地圖清單（GET /api/maps）→ 地圖下拉，選定後載入關聯線／分區／時間軸。 */
+async function loadAccessMaps() {
+  const msg = $('access-map-msg');
+  const resp = await apiRaw('/api/maps').catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  accessMaps = Array.isArray(rows) ? rows : [];
+  const select = $('access-map-select');
+  if (select) {
+    fillAccessSelect(select, accessMaps.map((m) => ({ value: String(m.id), label: `${m.name} (#${m.id})` })));
+    if (accessMaps.length > 0) {
+      if (!accessMaps.some((m) => m.id === accessMapId)) accessMapId = accessMaps[0].id;
+      select.value = String(accessMapId);
+    } else {
+      accessMapId = null;
+    }
+  }
+  msg.textContent = t('access.mapLoaded', { count: accessMaps.length });
+  await loadAccessMapData();
+}
+
+async function loadAccessMapData() {
+  if (accessMapId === null) {
+    $('access-map-link-msg').textContent = t('access.mapNeedMap');
+    $('access-map-zone-msg').textContent = t('access.mapNeedMap');
+    $('access-map-timeline-msg').textContent = t('access.mapNeedMap');
+    return;
+  }
+  await Promise.all([loadAccessMapLinks(), loadAccessMapZones(), loadAccessMapTimeline()]);
+}
+
+async function loadAccessMapLinks() {
+  const msg = $('access-map-link-msg');
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/links`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapLinkFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  accessMapLinks = Array.isArray(rows) ? rows : [];
+  const tbody = $('access-map-links')?.querySelector('tbody');
+  if (tbody) {
+    tbody.innerHTML = accessMapLinks.map((l) => `<tr><td>${esc(l.id)}</td><td>${esc(l.sourceKind)}</td><td>${esc(l.sourceId)}</td><td>${esc(l.targetKind)}</td><td>${esc(l.targetId)}</td><td>${esc(l.linkType)}</td><td>${esc(l.label)}</td><td><button type="button" data-map-link-del="${esc(l.id)}">${tx('access.delete')}</button></td></tr>`).join('');
+  }
+  msg.textContent = t('access.mapLinkLoaded', { count: accessMapLinks.length });
+}
+
+async function addMapLink(event) {
+  event.preventDefault();
+  const msg = $('access-map-link-msg');
+  if (accessMapId === null) {
+    msg.textContent = t('access.mapNeedMap');
+    return;
+  }
+  const body = {
+    sourceKind: $('map-link-source-kind').value,
+    sourceId: Number($('map-link-source-id').value || 0),
+    targetKind: $('map-link-target-kind').value,
+    targetId: Number($('map-link-target-id').value || 0),
+    linkType: $('map-link-type').value,
+    label: ($('map-link-label').value || '').trim(),
+  };
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/links`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapLinkFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const saved = await resp.json().catch(() => null);
+  await loadAccessMapLinks();
+  msg.textContent = t('access.mapLinkSaved', { id: saved?.id ?? '?' });
+}
+
+async function deleteMapLink(id) {
+  const msg = $('access-map-link-msg');
+  if (accessMapId === null) {
+    msg.textContent = t('access.mapNeedMap');
+    return;
+  }
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/links/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapLinkFailed', { reason: await failureText(resp) });
+    return;
+  }
+  await loadAccessMapLinks();
+  msg.textContent = t('access.mapLinkDeleted', { id });
+}
+
+async function loadAccessMapZones() {
+  const msg = $('access-map-zone-msg');
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/zones`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapZoneFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const rows = await resp.json().catch(() => null);
+  accessMapZones = Array.isArray(rows) ? rows : [];
+  const tbody = $('access-map-zones')?.querySelector('tbody');
+  if (tbody) {
+    tbody.innerHTML = accessMapZones.map((z) => `<tr><td>${esc(z.id)}</td><td>${esc(z.name)}</td><td>${esc(z.kind)}</td><td>${esc(z.color)}</td><td>${esc(z.polygonJson)}</td><td><button type="button" data-map-zone-edit="${esc(z.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-map-zone-del="${esc(z.id)}">${tx('access.delete')}</button></td></tr>`).join('');
+  }
+  msg.textContent = t('access.mapZoneLoaded', { count: accessMapZones.length });
+}
+
+function fillMapZoneForm(id) {
+  const zone = accessMapZones.find((z) => z.id === id);
+  if (!zone) return;
+  accessMapZoneId = zone.id;
+  $('map-zone-name').value = zone.name ?? '';
+  ensureAccessSelectValue($('map-zone-kind'), zone.kind);
+  $('map-zone-kind').value = zone.kind ?? 'area';
+  $('map-zone-color').value = zone.color ?? '';
+  $('map-zone-opacity').value = String(zone.opacity ?? 0);
+  $('map-zone-polygon').value = zone.polygonJson ?? '';
+  $('map-zone-door-ids').value = zone.doorIdsJson ?? '';
+  $('map-zone-io-port-ids').value = zone.ioPortIdsJson ?? '';
+  $('access-map-zone-msg').textContent = t('access.mapZoneEdit');
+}
+
+function mapZonePayload() {
+  return {
+    name: ($('map-zone-name').value || '').trim(),
+    kind: $('map-zone-kind').value,
+    color: ($('map-zone-color').value || '').trim(),
+    opacity: Number($('map-zone-opacity').value || 0) || 0,
+    polygonJson: ($('map-zone-polygon').value || '').trim(),
+    doorIdsJson: ($('map-zone-door-ids').value || '').trim(),
+    ioPortIdsJson: ($('map-zone-io-port-ids').value || '').trim(),
+  };
+}
+
+async function addMapZone(event) {
+  event.preventDefault();
+  const msg = $('access-map-zone-msg');
+  if (accessMapId === null) {
+    msg.textContent = t('access.mapNeedMap');
+    return;
+  }
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/zones`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(mapZonePayload()),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapZoneFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const saved = await resp.json().catch(() => null);
+  await loadAccessMapZones();
+  msg.textContent = t('access.mapZoneSaved', { id: saved?.id ?? '?' });
+}
+
+async function updateMapZone() {
+  const msg = $('access-map-zone-msg');
+  if (accessMapId === null) {
+    msg.textContent = t('access.mapNeedMap');
+    return;
+  }
+  if (accessMapZoneId === null) {
+    msg.textContent = t('access.mapZoneNeedPick');
+    return;
+  }
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/zones/${encodeURIComponent(accessMapZoneId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(mapZonePayload()),
+  }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapZoneFailed', { reason: await failureText(resp) });
+    return;
+  }
+  await loadAccessMapZones();
+  msg.textContent = t('access.mapZoneSaved', { id: accessMapZoneId });
+}
+
+async function deleteMapZone(id) {
+  const msg = $('access-map-zone-msg');
+  if (accessMapId === null) {
+    msg.textContent = t('access.mapNeedMap');
+    return;
+  }
+  const target = id ?? accessMapZoneId;
+  if (target === null || target === undefined) {
+    msg.textContent = t('access.mapZoneNeedPick');
+    return;
+  }
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/zones/${encodeURIComponent(target)}`, { method: 'DELETE' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapZoneFailed', { reason: await failureText(resp) });
+    return;
+  }
+  if (accessMapZoneId === target) accessMapZoneId = null;
+  await loadAccessMapZones();
+  msg.textContent = t('access.mapZoneDeleted', { id: target });
+}
+
+async function loadAccessMapTimeline() {
+  const msg = $('access-map-timeline-msg');
+  if (accessMapId === null) {
+    msg.textContent = t('access.mapNeedMap');
+    return;
+  }
+  const limit = Math.min(200, Math.max(1, Number($('map-timeline-limit')?.value || 50) || 50));
+  const resp = await apiRaw(`/api/maps/${encodeURIComponent(accessMapId)}/timeline?limit=${limit}`).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('access.mapTimelineFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const data = await resp.json().catch(() => null);
+  const items = Array.isArray(data?.items) ? data.items : [];
+  const tbody = $('access-map-timeline')?.querySelector('tbody');
+  if (tbody) {
+    tbody.innerHTML = items.map((it) => {
+      const kind = it.kind === 'alarm' ? t('access.mapTimelineKindAlarm') : t('access.mapTimelineKindDoor');
+      return `<tr><td>${esc(formatTimestamp(it.atUtc))}</td><td>${esc(kind)}</td><td>${esc(it.name)}</td><td>${esc(it.status)}</td><td>${esc(it.detail)}</td></tr>`;
+    }).join('');
+  }
+  msg.textContent = t('access.mapTimelineLoaded', { count: items.length });
+}
+
+function scheduleAccessMapTimelinePolling() {
+  stopAccessMapTimelinePolling();
+  accessMapTimelineTimer = setTimeout(() => {
+    accessMapTimelineTimer = null;
+    if (currentAccessPageId !== 'map') return;
+    fire(loadAccessMapTimeline());
+    scheduleAccessMapTimelinePolling();
+  }, ACCESS_MAP_TIMELINE_INTERVAL_MS);
+}
+
+function startAccessMapTimelinePolling() {
+  scheduleAccessMapTimelinePolling();
+}
+
+function stopAccessMapTimelinePolling() {
+  if (accessMapTimelineTimer !== null) {
+    clearTimeout(accessMapTimelineTimer);
+    accessMapTimelineTimer = null;
+  }
+}
+
 async function loadAdvancedSettings() {
   const msg = $('advanced-msg');
   if (accessDoorId === null) {
@@ -7156,6 +7763,7 @@ async function refreshAccessDoors() {
   accessDoors = await resp.json();
   await refreshAccessHeartbeats();
   renderAccessDoors();
+  fire(loadAccessIoChannels());
   renderAccessLinks();
   renderAccessInterlockGroups();
   msg.textContent = t('access.doorsLoaded', { count: accessDoors.length });
@@ -7182,6 +7790,8 @@ function selectAccessDoor(id) {
   fire(loadReaderParams());
   fire(loadAdvancedSettings());
   fire(loadDoorPins());
+  fire(loadDoorIoLinks());
+  fire(loadDoorTriggers());
   $('access-door-current').textContent = `${door.name} (#${door.id})`;
   $('access-door-msg').textContent = door.name;
 }
@@ -7684,6 +8294,9 @@ function showAccessPage(pageId, options = {}) {
     const auto = $('access-monitor-login-auto');
     if (auto) auto.checked = false;
   }
+  if (target !== 'map') {
+    stopAccessMapTimelinePolling();
+  }
   panel.querySelectorAll('[data-access-page]').forEach((block) => {
     block.hidden = block.dataset.accessPage !== target;
   });
@@ -7741,6 +8354,9 @@ function showAccessPage(pageId, options = {}) {
     fire(loadAccessDeviceCommands());
   } else if (target === 'maintenance') {
     fire(loadAccessHealth());
+  } else if (target === 'map') {
+    fire(loadAccessMaps());
+    startAccessMapTimelinePolling();
   }
   if (options.push) {
     focusAccessPageHeading(target);
