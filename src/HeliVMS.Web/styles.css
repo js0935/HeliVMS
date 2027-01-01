@@ -445,6 +445,30 @@ input[type="password"] { min-width: 10ch; }
   min-width: 8ch;
   max-width: 100%;
 }
+/*
+ * §437 門禁表單的一般文字輸入也要有最小寬度：沒有 type 的 <input>（卡號、姓名、代號等）
+ * 與 type="text"／password／search／email／tel／url 會繼承 `.row-form input { min-width: 0 }`
+ * 與 `form input { flex: 1 }`，在窄欄位被壓成 0 寬。比照 §435／§436 用 ch 當下限並禁止 flex 壓縮；
+ * checkbox／radio 自帶 type，不會被這組選擇器選到。
+ */
+#panel-access input:not([type]),
+#panel-access input[type="text"],
+#panel-access input[type="password"],
+#panel-access input[type="search"],
+#panel-access input[type="email"],
+#panel-access input[type="tel"],
+#panel-access input[type="url"],
+.row-form input:not([type]),
+.row-form input[type="text"],
+.row-form input[type="password"],
+.row-form input[type="search"],
+.row-form input[type="email"],
+.row-form input[type="tel"],
+.row-form input[type="url"] {
+  flex: 0 0 auto;
+  min-width: 8ch;
+  max-width: 100%;
+}
 
 button {
   background: var(--accent);

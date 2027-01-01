@@ -86,7 +86,7 @@ public sealed class AccessLegacyIntegrationContractTests
         }
         Assert.Contains("### 12.20 舊版進階設定盤點與缺項補進 26 頁（§419；舊版已於 §421 移除）", redesign);
         Assert.Contains("| AccessCommandHeading |", redesign);
-        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **113 檔 776** | §436 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **114 檔 779** | §437 |", redesign);
         Assert.Contains("§419 舊版進階設定盤點與缺項補進", architecture);
         Assert.Contains("## 419. 舊版進階設定盤點與缺項補進 26 頁（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("舊版進階設定盤點與缺項補進（§419）", readme);
@@ -172,7 +172,7 @@ public sealed class AccessLegacyIntegrationContractTests
             Assert.Contains("§420", doc);
         }
         Assert.Contains("### 12.21 舊版進階設定剩餘缺項補齊（§420）", redesign);
-        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **113 檔 776** | §436 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **114 檔 779** | §437 |", redesign);
         Assert.Contains("§420 舊版進階設定剩餘缺項補齊", architecture);
         Assert.Contains("## 420. 舊版進階設定剩餘缺項補齊（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("舊版進階設定剩餘缺項補齊（§420）", readme);
@@ -200,13 +200,13 @@ public sealed class AccessLegacyIntegrationContractTests
         }
         Assert.Contains("### 12.22 移除舊版門禁頁與進階設定入口（§421）", redesign);
         Assert.Contains("### 12.20 舊版進階設定盤點與缺項補進 26 頁（§419；舊版已於 §421 移除）", redesign);
-        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **113 檔 776** | §436 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,823**（App 1,414）＋ vitest **114 檔 779** | §437 |", redesign);
         Assert.Contains("§421 移除舊版門禁頁與進階設定入口", architecture);
         Assert.Contains("## 421. 移除舊版門禁頁與進階設定入口（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("移除舊版門禁頁與進階設定入口（§421）", readme);
         Assert.Contains("移除舊版門禁頁與進階設定入口（§421）", changelog);
         Assert.Contains("移除舊版門禁頁與進階設定入口（§421）", remaining);
-        Assert.Contains("**.NET 測試方法 7,823 ＋ vitest 776 條**", architecture);
+        Assert.Contains("**.NET 測試方法 7,823 ＋ vitest 779 條**", architecture);
 
         // §12.20 對照表 34 個舊版區塊全部「已涵蓋」。
         var start = redesign.IndexOf("### 12.20 ", StringComparison.Ordinal);
