@@ -13302,3 +13302,40 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - Release 建置 0 警告／0 錯誤（`HeliVMS.App.dll` 2,345,472 bytes／2027/1/1 19:01:12）。
 - UIAutomation：設定中心→地圖頁→`MapOpenEditorButton` 開編輯器，選第 1 張地圖（3 個圖釘）與第 1 個圖釘（camera #116）；`MapPinAngleBox` 0 → 按 `MapRotatePinButton` 45 → 再按 90，狀態列「已更新幾何：camera #116 角度 90°／FOV 90°／深度 3 m（南）」；再按 6 次還原 0°（東）。
 - `%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增；App PID 23156、Responding=True。
+
+## 419. 舊版進階設定盤點與缺項補進 26 頁（schema 維持 v92，2027-01-01）
+
+### 419.1 為什麼要做（為什麼挑這件）
+- （§419）使用者要求把「進階設定」（`SettingsWindow` 的舊版 `PageAccess`）整合進新版 `AccessWindow` 的 26 頁，之後 26 頁就涵蓋全部門禁功能。第一階段先盤點 34 個 `Access*Heading` 區塊、寫成對照表，並把不需硬體的缺項補進對應頁；舊 `PageAccess` 本輪保留，待確認全部涵蓋後下一輪移除。
+
+### 419.2 變更
+- 文件：`docs/ACCESS-REDESIGN.md` 新增 §12.20「舊版區塊 → 26 頁 → 狀態」34 列對照表。
+- `src/HeliVMS.App/AccessWindow.xaml`
+  - `DeviceEditor` 補 `DeviceTransportBox`／`DeviceSerialPortBox`／`DeviceBaudBox`／`DeviceInterfaceBox`／`DeviceStationBox`。
+  - 新增 `DeviceExtraEditor`（devices 頁）：`DevParserBox`、`DevHeartbeatMissedBox`＋`DevHeartbeatMissedApplyButton`、`DevCommandDispatchCheck`＋`DevCommandDispatchApplyButton`、`DevCommandDeviceBox`／`DevCommandKindBox`（14 種命令）／`DevCommandAddressBox`／`DevCommandValueBox`／`DevCommandFirstBox`／`DevCommandSecondBox`／`DevCommandSendButton`／`DevCommandStatus`。
+  - 新增 `ToolsExtraEditor`（tools 頁）：`ToolTestDoorBox`／`ToolTestReasonBox`／`ToolTestOpenButton`／`ToolTestStatus`；`ToolInquiryDeviceBox`／`ToolInquiryTimeGroupBox`／`ToolInquiryCardBox`／`ToolInquiryQueryButton`／`ToolInquiryStatus`／`ToolInquiryList`。
+  - 新增 `RecordsLoginEditor`（records-query 頁）：`RecLoginRefreshButton`／`RecLoginStatus`／`RecLoginList`。
+- `src/HeliVMS.App/AccessWindow.xaml.cs`
+  - `ApplyI18n` 套用上述控制項的三語文字；`UpdateEditors` 切換三個新編輯區可見性並呼叫 `ReloadDeviceExtras`／`ReloadToolExtras`／`ReloadLoginRecords`。
+  - 新增 `ComboTag`／`SelectComboTag`；`OnGridSelectionChanged` devices 分支帶入序列埠等現值；`OnDeviceAddClicked`／`OnDeviceUpdateClicked` 寫入連線方式／序列埠／鮑率／介面／站號。
+  - 新增 `OnDevParserChanged`（`AccessRecordParserSetting.Key`）、`OnDevHeartbeatMissedApplyClicked`（`AccessHeartbeatPolicy.MissedSettingKey`）、`OnDevCommandDispatchApplyClicked`（`AccessCommandDispatchPolicy.SettingKey`）、`OnDevCommandSendClicked`（`PongeeControllerCommands.TryParse`＋`PongeeControllerCommandService.SendAsync`＋稽核 `access.controller.command`）、`OnToolTestOpenClicked`（`PongeeDoorCommandService.OpenDoorAsync`＋稽核 `access.door.open`）、`OnToolInquiryQueryClicked`（`AccessReaderInquiryRepository.Search`）、`OnRecLoginRefreshClicked`。
+- **測試**：新增 `AccessLegacyIntegrationContractTests` 1 條（`舊版進階設定缺項已補進新版門禁視窗二十六頁`）。
+
+### 419.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,401 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,810**（App 1,401、Shared 803、Storage 2,072；乾淨 clone 7,805）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 419.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `OnDevParserChanged` 寫入固定 `AccessRecordParserSetting.Raw` → App「舊版進階設定缺項已補進新版門禁視窗二十六頁」紅。
+2. `RecordsLoginEditor.Visibility` 的頁面判斷改 `"events"` → 同一測試紅。
+3. `AccessWindow.xaml` 拿掉 `DevCommandSendButton` → 同一測試紅。
+還原後全綠。
+
+### 419.5 門禁線狀態
+- 34 個舊版區塊已逐項對照 26 頁；本節補齊命令面板、心跳失聯門檻、parser、序列埠欄位、測試開門、可通行卡查詢與登入記錄；其餘缺項（讀卡機完整參數、門密碼 8 欄、部門 CRUD、訪客自動巡檢、卡→樓層群組、自動備份排程、快照刪除／差異比對、overview 圖表）列在 §12.20 表內，下一輪補完後再移除舊 `PageAccess`；G1–G13 仍 `pending-hardware`。
+
+### 419.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,362,880 bytes／2027/1/1 20:20:09）。
+- UIAutomation：開設定中心→「門禁」→`AccessWindow` 切「控制器」頁，`DevParserBox`／`DevHeartbeatMissedBox`／`DevCommandDispatchCheck` 等新控制項出現、無例外。
+- `%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增；App 重啟後 PID 8728、Responding=True。
