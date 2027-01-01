@@ -68,6 +68,7 @@ public partial class MapWindow : Window
     /// <param name="OfflineMark">卡機離線標記（§414，⚠）；其他圖釘為 null。</param>
     /// <param name="SelectRing">卡機被選取時的橘色外框（§415）；其他圖釘為 null。</param>
     /// <param name="MapDeviceId">圖釘在 map_devices 的 id（§429：讀每顆卡機的刷卡即時畫面覆寫設定）。</param>
+    /// <param name="IoKind">IO 圖釘的種類（<c>di</c> 或 <c>do</c>，§430：事件刷新時要還原對應的 EMap 圖示）。</param>
     private sealed record PinView(
         FrameworkElement Root,
         Shape Shape,
@@ -83,7 +84,8 @@ public partial class MapWindow : Window
         TextBlock? BadgeText = null,
         TextBlock? OfflineMark = null,
         Border? SelectRing = null,
-        int? MapDeviceId = null);
+        int? MapDeviceId = null,
+        string? IoKind = null);
 
     private readonly List<PinView> _pins = new();
 
@@ -601,7 +603,7 @@ public partial class MapWindow : Window
         root.MouseRightButtonUp += OnPinPlaybackClick;
         root.Children.Add(box);
 
-        return new PinView(root, box, "io", cameraId, d.X, d.Y);
+        return new PinView(root, box, "io", cameraId, d.X, d.Y, IoKind: ioKind);
     }
 
     /// <summary>
@@ -1639,7 +1641,14 @@ public partial class MapWindow : Window
             var color = pin.Type == "camera"
                 ? (active ? ColorOrange : ColorGreen)
                 : (active ? ColorOrange : ColorGray);
-            pin.Shape.Fill = new SolidColorBrush(color);
+            // §430：事件刷新只換 EMap 圖示的變體（警報／正常）與外框顏色，不要用純色色塊把圖示蓋掉——
+            // 原本每 15 秒刷新一次就讓攝影機圖釘變成綠色圓點、IO 圖釘變成方塊。
+            var icon = MapPinIcons.Brush(pin.Type == "camera"
+                ? (active ? "camera_alarm" : "camera_normal")
+                : (string.Equals(pin.IoKind, "do", StringComparison.OrdinalIgnoreCase) ? "do_normal" : "di_normal"));
+            pin.Shape.Fill = icon ?? new SolidColorBrush(color);
+            pin.Shape.Stroke = new SolidColorBrush(active ? ColorOrange : Colors.White);
+            pin.Shape.StrokeThickness = active ? 3 : 2;
         }
     }
 
@@ -1683,7 +1692,9 @@ public partial class MapWindow : Window
         }
 
         _flashOn = !_flashOn;
-        _flashPin.Shape.Fill = new SolidColorBrush(_flashOn ? Colors.White : ColorOrange);
+        // §430：閃爍改閃外框，閃完 RefreshEventColors 會把圖示與外框還原，不再把圖示蓋成白色色塊。
+        _flashPin.Shape.Stroke = new SolidColorBrush(_flashOn ? Colors.White : ColorOrange);
+        _flashPin.Shape.StrokeThickness = _flashOn ? 4 : 2;
     }
 
     private void OnScrollWheel(object sender, MouseWheelEventArgs e)

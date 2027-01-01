@@ -93,7 +93,7 @@ public sealed class MapDoorSwipeReplayLiveContractTests
             Assert.Contains("§428", doc);
         }
         Assert.Contains("### 12.29 地圖刷卡回放前 3 秒與刷卡即時畫面（§428）", redesign);
-        Assert.Contains("| 測試 | .NET **7,818**（App 1,409）＋ vitest **111 檔 770** | §429 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,819**（App 1,410）＋ vitest **111 檔 770** | §430 |", redesign);
         Assert.Contains("§428 地圖刷卡回放前 3 秒與刷卡即時畫面", architecture);
         Assert.Contains("## 428. 地圖刷卡回放前 3 秒與刷卡即時畫面（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("地圖刷卡回放前 3 秒與刷卡即時畫面（§428）", readme);
@@ -121,7 +121,7 @@ public sealed class MapDoorSwipeReplayLiveContractTests
         }
 
         var map = SourceContract.Read("src/HeliVMS.App/MapWindow.xaml.cs");
-        Assert.Contains("int? MapDeviceId = null);", map);
+        Assert.Contains("int? MapDeviceId = null,", map);
         Assert.Contains("MapDeviceId: d.Id);", map);
         Assert.Contains("ShowSwipeLiveIfEnabled(doorId, name, pin.MapDeviceId);", map);
         Assert.Contains("private void ShowSwipeLiveIfEnabled(int doorId, string name, int? mapDeviceId)", map);
@@ -184,7 +184,7 @@ public sealed class MapDoorSwipeReplayLiveContractTests
             Assert.Contains("§429", doc);
         }
         Assert.Contains("### 12.30 卡機圖釘可覆寫刷卡即時畫面設定（§429）", redesign);
-        Assert.Contains("| 測試 | .NET **7,818**（App 1,409）＋ vitest **111 檔 770** | §429 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,819**（App 1,410）＋ vitest **111 檔 770** | §430 |", redesign);
         Assert.Contains("§429 卡機圖釘可覆寫刷卡即時畫面設定", architecture);
         Assert.Contains("## 429. 卡機圖釘可覆寫刷卡即時畫面設定（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("卡機圖釘可覆寫刷卡即時畫面設定（§429）", readme);
