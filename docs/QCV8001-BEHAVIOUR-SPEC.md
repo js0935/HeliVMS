@@ -14084,3 +14084,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 445.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,179,584 bytes／2027/1/2 04:00:23）。
 - `HeliVMS.Shared.Tests` 840 全綠、`HeliVMS.App.Tests` 1,418 全綠；App 重啟後 PID 5520、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.3 GB。
+
+## 446. 地圖選取資訊卡與統一狀態徽章（schema 維持 v94，2027-01-02）
+
+### 446.1 為什麼要做（為什麼挑這件）
+- （§446）地圖上點圖釘只有即時畫面或回放，看不到「這個點位現在狀態與最近事件」；DI／DO 圖釘也沒有徽章。本節加選取資訊卡（標題／狀態／操作／最近 5 筆事件）與統一 IO 徽章。
+
+### 446.2 變更
+- `src/HeliVMS.App/MapWindow.xaml`：新增第 2 列 `MapInfoCard`（`MapInfoTitle`／`MapInfoStatus`／`MapInfoActions`／`MapInfoEvents`），提示列移到第 3 列。
+- `src/HeliVMS.App/MapWindow.xaml.cs`：`ShowInfoCard`／`ShowDoorInfo`／`ShowCameraInfo`／`ShowIoInfo`／`ShowZoneInfo`／`AddInfoAction`／`WriteDoAsync`／`RefreshIoBadges`／`CurrentDiState`／`DoPulseRemainingSeconds`／`_doPulseUntil`；`CreateIoPin` 建 IO 徽章；點卡機／DO／攝影機圖釘與選取分區都會更新資訊卡；換樓層收合。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `Map.Info*` 24 鍵與 `Map.Badge*` 5 鍵（三語）。
+- **測試**：新增 `MapInfoCardContractTests` 1 條。
+
+### 446.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,419 全綠（+1）；`HeliVMS.Shared.Tests` 840、`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,899**（App 1,419、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,894）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 446.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `RefreshIoBadges` 拿掉 DO 分支 → App 契約測試紅。
+2. `ShowInfoCard` 拿掉 `ShowZoneInfo(zid);` → 同一測試紅。
+3. `WriteDoAsync` 拿掉 `RefreshIoBadges();` → 同一測試紅。
+還原後全綠。
+
+### 446.5 門禁線狀態
+- 地圖有選取資訊卡與 DI／DO 徽章；下一輪 §447 做事件脈衝與底部時間軸。
+
+### 446.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,190,336 bytes／2027/1/2 04:11:08）。
+- `HeliVMS.App.Tests` 1,419 全綠；App 重啟後 PID 26292、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.1 GB。

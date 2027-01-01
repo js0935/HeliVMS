@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）、§440 連動邏輯核心、§441 接線層（門禁→IO）、§442 IO→門禁接線、§443 App 接線、§444 地圖關聯線圖層與 §445 分區多邊形／區域全開含 DO 已完成，§446 起續做。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）、§440 連動邏輯核心、§441 接線層（門禁→IO）、§442 IO→門禁接線、§443 App 接線、§444 地圖關聯線圖層、§445 分區多邊形／區域全開含 DO 與 §446 選取資訊卡／統一徽章已完成，§447 起續做。
 > 系列節次：§438–§452（見 §8 分輪施工表）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -375,4 +375,5 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §443 | 完成 | App 接線：`MainWindow` 建立共用 `DoorEventBus` 傳給 `PongeeAccessHost` 與 `AccessIoTriggerEngine`（寫出接 `IoMonitorHost.WriteOutputByIoChannelAsync`）；`AccessDoorIoMonitor`（出口按鈕 → `PongeeAccessHost.OpenDoorAsync` → `PongeeDoorCommandService.OpenDoorAsync`、火警 DI → `AccessEmergencyService`）；`DispatcherTimer` 每 500ms 把 `IoMonitorHost.States` 經 `io_ports` 對應成 DI 餵 `PollAsync` 再 `DrainDueAsync`；開關 `access.io_map.enabled`（"0" 停用）＋ `_accessIoMapStatus`（off／disabled／ok:N／error）＋例外只記日誌；收尾停計時器、Dispose 引擎與監看器、清匯流排；`AccessIoMapWiringContractTests` +1；.NET 7,878（App 1,416、Shared 822、Storage 2,084、Alarms 718；乾淨 clone 7,873） |
 | §444 | 完成 | `HeliVMS.Shared` 新增 `MapLinkProjection`（`MapLinkKind` 五種、`MapLinkNode`／`MapLinkEdge`、五組輸入記錄、去重、互鎖兩兩成對、狀態色一般／活動／警報且警報優先、`ControlPoint` 貝茲控制點、`TouchesDoor`）；`MapWindow` 新增關聯線圖層：`MapLinksVisibleSettingKey`（`map.links.visible`）、`MapLinkToggleButton`、`RefreshMapLinks`／`BuildMapLinkEdges`／`LayoutMapLinks`／`ApplyLinkHighlight`／`OnMapLinkToggleClicked`，狀態色線、hover 與選取門相鄰線加粗高亮、縮放重算；`MapLinkProjectionTests` +9、`MapLinkLayerContractTests` +1；.NET 7,888（App 1,417、Shared 831、Storage 2,084、Alarms 718；乾淨 clone 7,883） |
 | §445 | 完成 | `HeliVMS.Shared` 新增 `MapZonePolygon`（`Parse`、`Contains` 含邊界、`IsOnBoundary`、`Centroid`／`LabelPosition`、`DistanceToSegment`）；`MapWindow` 新增分區圖層（`map.zones.visible`、`MapZoneToggleButton`、填色／描邊／標籤、`RefreshMapZones`／`LayoutMapZones`、點分區 `SelectZone` 選取區內圖釘）；`MapZoneOpenButton`／分區右鍵「區域全開（含 DO）」（二次確認、逐台 `OpenDoorAsync`、分區 DO 與各門 `lock_relay` 寫 ON／脈衝寫回 OFF、狀態列摘要）；`MapZonePolygonTests` +9、`MapZoneLayerContractTests` +1；.NET 7,898（App 1,418、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,893） |
-| §446–§452 | 待做 | 見 §8 施工表 |
+| §446 | 完成 | `MapWindow` 新增選取資訊卡（`MapInfoCard`／`MapInfoTitle`／`MapInfoStatus`／`MapInfoActions`／`MapInfoEvents`）：點卡機／攝影機／IO／分區都更新，顯示標題、即時狀態、操作鈕（開門／看即時／回放／DO ON／DO OFF／區域全開）與最近 5 筆相關事件；`CreateIoPin` 建 IO 徽章、`RefreshIoBadges` 依即時狀態上色（DI 觸發橘／OFF 灰，DO ON 綠含脈衝剩餘秒／OFF 灰）；`WriteDoAsync` 統一 DO 寫出；`Map.Info*`／`Map.Badge*` 三語鍵；`MapInfoCardContractTests` +1；.NET 7,899（App 1,419、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,894） |
+| §447–§452 | 待做 | 見 §8 施工表 |

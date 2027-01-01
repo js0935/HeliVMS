@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 地圖選取資訊卡與統一狀態徽章（§446）：點卡機／攝影機／IO／分區顯示右側下方資訊卡（標題、即時狀態、開門／看即時／回放／DO ON／DO OFF／區域全開鈕、最近 5 筆相關事件）；DI／DO 圖釘新增狀態徽章（觸發橘／ON 綠含剩餘秒／OFF 灰）；`MapInfoCardContractTests` +1 → App 1,419、.NET 7,899（乾淨 clone 7,894）。
 - 地圖分區多邊形與區域全開含 DO（§445）：新增 `MapZonePolygon`（多邊形解析／內外判定含邊界／重心與標籤位置）；`MapWindow` 顯示 `map_zones` 分區（`map.zones.visible`、填色描邊標籤）、點分區選取區內圖釘、右鍵／工具列「區域全開（含 DO）」二次確認後逐台開門並觸發分區 DO 與各門 `lock_relay`；`MapZonePolygonTests` +9、`MapZoneLayerContractTests` +1 → App 1,418、Shared 840、.NET 7,898（乾淨 clone 7,893）。
 - 地圖關聯線投影與圖層（§444）：新增 `MapLinkProjection`（門↔攝影機／門↔接點／DI→DO／事件→DO／互鎖五種線、狀態色、貝茲控制點）；`MapWindow` 畫關聯線並有 `map.links.visible` 圖層開關與 hover／選取高亮；`MapLinkProjectionTests` +9、`MapLinkLayerContractTests` +1 → App 1,417、Shared 831、.NET 7,888（乾淨 clone 7,883）。
 - 門禁×IO×地圖 App 接線（§443）：桌面 `MainWindow` 建共用 `DoorEventBus`、`AccessIoTriggerEngine`（寫出接 `IoMonitorHost`）與 `AccessDoorIoMonitor`（出口按鈕開門、火警 DI 緊急全開），500ms 計時器輪詢 `IoMonitorHost.States` 餵 DI 再 `DrainDueAsync`；開關 `access.io_map.enabled`、狀態診斷、例外安全降級；`AccessIoMapWiringContractTests` +1 → App 1,416、.NET 7,878（乾淨 clone 7,873）。
