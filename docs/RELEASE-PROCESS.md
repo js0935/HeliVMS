@@ -121,16 +121,16 @@ dotnet publish src\HeliVMS.Agent\HeliVMS.Agent.csproj -c Release -r win-x64 --se
 2. 設定資料庫路徑（`HELIVMS_DB`）與 WebApi 金鑰（依 `src/HeliVMS.WebApi` 既有設定；測試預設 dev key 不應用於正式環境）。
 3. 匯入授權檔（設定中心→授權，或 WebApi 授權設定）。
 4. 啟動 Agent 服務與桌面程式；桌面設定中心→儲存設定選擇錄影磁碟與保留空間。
-5. 首次啟動會自動建立／遷移 SQLite schema 至 **v92**（舊庫沿用，`user_version` 自動升級；`EnsureAdditiveColumns` 補欄）。
+5. 首次啟動會自動建立／遷移 SQLite schema 至 **v94**（舊庫沿用，`user_version` 自動升級；`EnsureAdditiveColumns` 補欄）。
 6. 以 Web 門禁頁（3 導覽群組）與桌面門禁頁確認可登入；硬體命令一律 pending-hardware 佔位。
 
 ## 6. 升級路徑
 
 1. 停止 Agent 服務與桌面程式（避免寫入中升級）。
 2. 備份資料：`helivms.db`（含 `-wal`／`-shm`）與 `backup/`、`snapshots/`；可用桌面「設定備份與維護」或直接複製檔案。
-3. 記下目前版本（`Directory.Build.props` 或發佈資料夾版本）與 DB schema 版本（`PRAGMA user_version`，v92）。
+3. 記下目前版本（`Directory.Build.props` 或發佈資料夾版本）與 DB schema 版本（`PRAGMA user_version`，v94）。
 4. 以新發佈資料夾覆蓋程式檔（保留資料目錄與設定）。
-5. 啟動程式：schema 由舊版自動遷移到 v92（新增表／欄皆為 additive；備份表清單同步新增 §331–§335 的表）。
+5. 啟動程式：schema 由舊版自動遷移到 v94（新增表／欄皆為 additive；備份表清單同步新增 §331–§335 的表，§439 的 `access_door_io_links`／`access_io_triggers` 尚未納入備份白名單）。
 6. 檢查 `docs/ACCESS-REDESIGN.md` §11 與 `CHANGELOG.md` 的 Notes：需實機封包項目仍為 pending-hardware。
 7. 驗證：跑桌面與 Web 門禁頁、檢查稽核記錄、確認排程與自動備份設定仍生效。
 
@@ -144,5 +144,5 @@ dotnet publish src\HeliVMS.Agent\HeliVMS.Agent.csproj -c Release -r win-x64 --se
 
 ## 8. 版本歷史對照
 
-- 目前版本：**0.1.0**（2026-12-30），涵蓋 §303–§343（門禁重設計 P1–P6、總收尾與佔位、全量回歸、效能基準、發布流程）。
+- 目前版本：**0.1.0**（2026-12-30），涵蓋 §303–§455（門禁重設計 P1–P6、總收尾與佔位、全量回歸、效能基準、發布流程、門禁×IO×地圖整合 §438–§452 與收尾 §453–§455）；目前基線 .NET 7,912（App 1,423）＋ vitest 115 檔 783、合併覆蓋率 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）、schema v94。
 - 詳細條目見 `CHANGELOG.md`。

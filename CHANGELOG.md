@@ -32,9 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- **文件一致性巡檢（§456）**：逐項核對 9 份文件的基線數字與節次（.NET 7,912／App 1,423／vitest 115 檔 783、覆蓋率 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）、schema v94、§417–§455）；修正 README／CHANGELOG／REMAINING-WORK 共 94 處字面 `\n` 分隔符、REMAINING-WORK 基線列覆蓋率改 §454、ACCESS-REDESIGN／RELEASE-PROCESS／CHANGELOG 的 schema v92→v94、ACCESS-IO-MAP 進度表排序與重複字、PERFORMANCE-BASELINE 補 §455／§456 註記；`AccessConfigBackupRepository.Tables` 未含 §439 四表記為後續可補項；無程式碼與測試變更（§456）
 - **UIAutomation 實機驗收（§455）**：對執行中的 App 以 UIA 驗收 `AccessWindow` 26 頁切換（26/26）與門禁 IO 角色／觸發器 21 個控制項（選門帶入 `DO DO 1（#71）`、觸發器清單 1 筆、套用與更新寫入狀態列），以及 `MapWindow` 的關聯線／分區／圖例切換、分區標籤渲染、時間軸 8 筆、搜尋＋Enter 縮放與資訊卡、DO 圖釘點擊（`PostMessage`，無硬體顯示切換失敗屬預期）皆通過、無例外；crash log 57,641 bytes 無新增、暫存資料已還原；無程式碼變更（§455）。
 - **合併覆蓋率重測（§454）**：以 §416 方式（coverlet `XPlat Code Coverage` 跑 11 個 .NET 測試專案、合併 12 份 cobertura）重測，合併覆蓋率 **96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）**（§416 為 96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）；§400 為 96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））；新程式碼：AccessIoMapRepository 96.3% 行／74.2% 分支、AccessIoTriggerMatcher 99.1%／95.8%、MapZonePolygon 100%／100%、MapLinkProjection 94.6%／88.9%、AccessIoTriggerEngine 95.1%／76.7%、AccessDoorIoMonitor 90.1%／80.0%、DoorEventBus 86.5%／75.0%、MapDoorSwipe 0%／0%（僅 WPF 使用）；首次量測 Recording 一條 `SegmentRecorderTests` 偶發紅，重跑全綠；無程式碼變更（§454）。
-- 全量回歸（§453）：11 個 .NET 測試專案＋ Web vitest 全部通過（Alarms 718／Api 632／App 1,423／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 840／Storage 2,084 → .NET 7,912（乾淨 clone 7,907）＋ vitest 115 檔 783）；首次全量僅 `RecordingCapacityApiTests` 一條已知偶發紅，重跑全綠；無程式碼變更、覆蓋率沿用 §416。\n- 門禁 IO 角色與地圖表單（Web，§452）：卡機管理頁新增門禁 IO 角色表單（五角色下拉、`active_low`、`pulse_seconds`，接 `/api/access/doors/{id}/io-links`）與觸發器表單（清單、新增、更新、刪除、試運行，接 `/api/access/io-triggers`）；新增「地圖卡機」頁（地圖選單、關聯線、分區、事件時間軸定時刷新，接 `/api/maps`）；WebApi 補 `GET /api/io/channels` 與 `GET /api/maps`；`i18n.js` 新增 97 個雙語鍵；`app.accessiomap.test.js` +4、`AccessIoMapApiTests` +1 → Api 632、.NET 7,912（乾淨 clone 7,907）、vitest 115 檔 783。\n- 門禁×IO×地圖 WebApi 端點（§451）：新增 `/api/access/doors/{doorId}/io-links`（GET／PUT）、`/api/access/io-triggers`（GET／POST／PUT／DELETE＋`/{id}/test` 乾跑）、`/api/maps/{mapId}/links`（GET／POST／DELETE，唯一鍵 409）、`/api/maps/{mapId}/zones`（GET／POST／PUT／DELETE）、`/api/maps/{mapId}/timeline`（door_events＋alarm_events 合併）；`AccessIoMapApiTests` +8 → Api 631、.NET 7,911（乾淨 clone 7,906）。
+- 全量回歸（§453）：11 個 .NET 測試專案＋ Web vitest 全部通過（Alarms 718／Api 632／App 1,423／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 840／Storage 2,084 → .NET 7,912（乾淨 clone 7,907）＋ vitest 115 檔 783）；首次全量僅 `RecordingCapacityApiTests` 一條已知偶發紅，重跑全綠；無程式碼變更、覆蓋率沿用 §416。
+- 門禁 IO 角色與地圖表單（Web，§452）：卡機管理頁新增門禁 IO 角色表單（五角色下拉、`active_low`、`pulse_seconds`，接 `/api/access/doors/{id}/io-links`）與觸發器表單（清單、新增、更新、刪除、試運行，接 `/api/access/io-triggers`）；新增「地圖卡機」頁（地圖選單、關聯線、分區、事件時間軸定時刷新，接 `/api/maps`）；WebApi 補 `GET /api/io/channels` 與 `GET /api/maps`；`i18n.js` 新增 97 個雙語鍵；`app.accessiomap.test.js` +4、`AccessIoMapApiTests` +1 → Api 632、.NET 7,912（乾淨 clone 7,907）、vitest 115 檔 783。
+- 門禁×IO×地圖 WebApi 端點（§451）：新增 `/api/access/doors/{doorId}/io-links`（GET／PUT）、`/api/access/io-triggers`（GET／POST／PUT／DELETE＋`/{id}/test` 乾跑）、`/api/maps/{mapId}/links`（GET／POST／DELETE，唯一鍵 409）、`/api/maps/{mapId}/zones`（GET／POST／PUT／DELETE）、`/api/maps/{mapId}/timeline`（door_events＋alarm_events 合併）；`AccessIoMapApiTests` +8 → Api 631、.NET 7,911（乾淨 clone 7,906）。
 - 門禁 IO 對應與觸發器表單（§450）：卡機管理抽屜新增五種 IO 角色設定（門磁／出口按鈕／電鎖／警報／蜂鳴的通道、`active_low`、`pulse_seconds`，套用／清除寫入 `access_door_io_links`）與刷卡觸發器表單（事件／動作／通道／脈衝／延遲／冷卻／啟用，新增／更新／刪除）；選取門自動帶入；`AccessDoorIoTriggerFormContractTests` +1 → App 1,423、.NET 7,903（乾淨 clone 7,898）。
 - 地圖編輯器關聯線與分區編輯（§449）：`MapEditorWindow` 右欄新增關聯線區塊（來源／目標／類型下拉、新增／停用啟用／刪除，唯一鍵衝突提示）與分區區塊（畫布點擊繪製多邊形頂點、完成／取消、名稱／顏色／門與 DO 清單、新增／更新／刪除；寫入前驗證至少 3 點與座標 0–1）；`MapEditorLinkZoneContractTests` +1 → App 1,422、.NET 7,902（乾淨 clone 7,897）。
 - 地圖搜尋與圖例（§448）：工具列新增搜尋框（門／IO／攝影機名稱不分大小寫篩選、下拉建議、Enter 縮放至圖釘 `_zoom=2.5` 並更新資訊卡）；圖例面板（門禁／DI／DO／攝影機／關聯線狀態色語意）可用 `map.legend.visible` 收合；`MapSearchLegendContractTests` +1 → App 1,421、.NET 7,901（乾淨 clone 7,896）。
@@ -84,7 +87,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 門禁視窗開啟修正（§402）：`AccessWindow.xaml` 根元素改用 `{DynamicResource Access.Bg}`／`{DynamicResource Access.Text}`（原本 `{StaticResource}` 在 `<Window.Resources>` 合併 `AccessTheme.xaml` 前就解析，`new AccessWindow()` 丟 `XamlParseException` 被全域例外處理吞掉，現場症狀是設定中心點「門禁」沒反應）；`AccessWindowContractTests` +1（共 38 條），.NET 7,780（App 1,382）／vitest 109 檔 764，覆蓋率沿用 §400。
 - 門禁入口修正（§401）：設定中心側欄「門禁」直接開啟新版 `AccessWindow`（26 頁／3 分組），舊 `PageAccess` 降為「進階設定」入口並保留心跳／解析器／攝影機綁定等設定；`AccessWindowContractTests` +3（共 37 條），.NET 7,779（App 1,381）／vitest 109 檔 764，覆蓋率沿用 §400。
 - 門禁覆蓋率補強（§400）：8 個 Access*／Pongee* 檔補 19 條不需硬體的測試，.NET 7,776／vitest 109 檔 764，合併覆蓋率 96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823），門禁範圍 98.8%／91.8%。
-- 門禁收尾重測（§399）：11 專案全綠（.NET 7,756／vitest 109 檔 764）、合併覆蓋率 96.2% 行／87.8% 分支、`bin` 輸出確認跟得上原始碼。\n- Web 門禁頁首 i18n 與單塊整列（§398）：頁首群組名改走 `t()`、語言切換重繪、單一可見區塊跨整列。\n- Web 門禁頁面結構收尾（§397）：共用頁首工具列（群組名＋頁碼）與卡片網格包住 65 個 `.access-block`、區段標題與 `.row-form` 工具列統一樣式。\n- Web 門禁視覺重設計（§396）：`styles.css` 新增 `#panel-access` 深色主題（Brand 色票）、導覽 active／摺疊／焦點框、卡片與表格 hover、輸入框樣式。\n- 門禁建置輸出驗證（§395）：Release 建置更新正式 bin、確認 baml 與主題資源、STA harness 實建 AccessWindow（26 頁／3 組／摺疊可切換）。\n- 門禁收尾全量回歸＋覆蓋率重測（§394）：11 專案全綠、合併覆蓋率 96.2% 行／87.7% 分支、成果摘要數字更新。\n- 門禁 Web／桌面操作對等表（§393）：`docs/ACCESS-REDESIGN.md` §12.2 十列對照表與契約測試守門。\n- 門禁導覽摺疊代號跨端一致（§392）：Web／桌面共用同一組群組代號與對應儲存鍵（§12.1 記明）、桌面鍵盤提示補 tooltip、跨端一致性契約測試。\n- 門禁導覽摺疊持久化與可聚焦標題（§391）：桌面群組摺疊存 `app_settings`（access.navCollapsed）、群組標題改可聚焦按鈕（Enter／Space 切換）。\n- 門禁導覽群組摺疊與跨組方向鍵（§390）：Web 導覽標題可摺疊（aria-expanded＋localStorage）與左右鍵跨組；WPF 導覽標題可點擊摺疊、加鍵盤提示列與左右鍵跨組。\n- 門禁導覽方向鍵（§389）：Web 左側欄 roving tabindex＋ArrowUp／ArrowDown／Home／End 環狀移動；WPF `AccessWindow` 導覽鈕支援 Up／Down／Home／End。
+- 門禁收尾重測（§399）：11 專案全綠（.NET 7,756／vitest 109 檔 764）、合併覆蓋率 96.2% 行／87.8% 分支、`bin` 輸出確認跟得上原始碼。
+- Web 門禁頁首 i18n 與單塊整列（§398）：頁首群組名改走 `t()`、語言切換重繪、單一可見區塊跨整列。
+- Web 門禁頁面結構收尾（§397）：共用頁首工具列（群組名＋頁碼）與卡片網格包住 65 個 `.access-block`、區段標題與 `.row-form` 工具列統一樣式。
+- Web 門禁視覺重設計（§396）：`styles.css` 新增 `#panel-access` 深色主題（Brand 色票）、導覽 active／摺疊／焦點框、卡片與表格 hover、輸入框樣式。
+- 門禁建置輸出驗證（§395）：Release 建置更新正式 bin、確認 baml 與主題資源、STA harness 實建 AccessWindow（26 頁／3 組／摺疊可切換）。
+- 門禁收尾全量回歸＋覆蓋率重測（§394）：11 專案全綠、合併覆蓋率 96.2% 行／87.7% 分支、成果摘要數字更新。
+- 門禁 Web／桌面操作對等表（§393）：`docs/ACCESS-REDESIGN.md` §12.2 十列對照表與契約測試守門。
+- 門禁導覽摺疊代號跨端一致（§392）：Web／桌面共用同一組群組代號與對應儲存鍵（§12.1 記明）、桌面鍵盤提示補 tooltip、跨端一致性契約測試。
+- 門禁導覽摺疊持久化與可聚焦標題（§391）：桌面群組摺疊存 `app_settings`（access.navCollapsed）、群組標題改可聚焦按鈕（Enter／Space 切換）。
+- 門禁導覽群組摺疊與跨組方向鍵（§390）：Web 導覽標題可摺疊（aria-expanded＋localStorage）與左右鍵跨組；WPF 導覽標題可點擊摺疊、加鍵盤提示列與左右鍵跨組。
+- 門禁導覽方向鍵（§389）：Web 左側欄 roving tabindex＋ArrowUp／ArrowDown／Home／End 環狀移動；WPF `AccessWindow` 導覽鈕支援 Up／Down／Home／End。
 - Web 門禁鍵盤與無障礙對齊（§388）：切頁後焦點移到頁面標題、Esc 收合深連結面板、匯出鈕加 `aria-keyshortcuts`、刷卡記錄表加 `aria-label`；門禁鍵雙語缺鍵檢查。
 - 門禁階段總結（§387）：`docs/ACCESS-REDESIGN.md` 加階段成果摘要表、`docs/REMAINING-WORK.md` 門禁條目收斂成只剩 pending-hardware。
 - 門禁最後收尾（§386）：時間區多段時段編輯、卡片 CSV 匯入略過已存在卡號；全量回歸與覆蓋率重測。
@@ -128,7 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `AccessConfigBackup.Tables` 同步納入 §331–§335 新增表（權限群組三表、`access_device_modes`、`access_parameter_drafts`、`access_download_jobs`、`access_download_job_items`、`access_login_records`、`access_record_formats`、`access_record_schedules`）。
-- 資料庫 schema 由 v88 逐版遷移至 **v92**（舊資料沿用，舊 API 不刪只加新端點／新頁面）。
+- 資料庫 schema 由 v88 逐版遷移至 **v94**（P1–P6 至 v92，§439 門禁×IO×地圖整合四表升 v94；舊資料沿用，舊 API 不刪只加新端點／新頁面）。
 - Web 導覽維持 3 個 `.access-nav-group` 群組與 `#access/<page>` 深連結；所有 HTML 插值經 `esc()`；i18n 僅 zh-TW／en 兩語系。
 - `docs/ACCESS-REDESIGN.md` 補 P1–P6 總表、剩餘缺口 G1–G13 與 §338–§340 佔位紀錄；`docs/ARCHITECTURE.md` §21.1 計數與覆蓋率表持續校正。
 - 發布檢查清單新增效能基準門檻步驟（`--quick`＋`scripts/bench-compare.ps1`，首次以 `-UpdateBaseline` 建立基線）。

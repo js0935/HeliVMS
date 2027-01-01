@@ -125,6 +125,7 @@ powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1
 - 效能基準數字沿用 §371 重測（10 條基準、門檻表不變）；本次未重跑 BenchmarkDotNet。
 - 合併覆蓋率重測（非效能基準口徑）：**96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）**（§416 為 96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）；§400 為 96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））；量測口徑同 §400／§416（coverlet `XPlat Code Coverage` 11 專案合併 cobertura，App／Web JS 不計）。
 - 測試計數維持 §453：.NET 7,912（Alarms 718／Api 632／App 1,423／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 840／Storage 2,084；乾淨 clone 7,907）＋ vitest 115 檔 783。
+- §455 為 UIAutomation 實機驗收（無程式碼與效能變更）、§456 為文件一致性巡檢（無程式碼變更）；效能基準與合併覆蓋率數字沿用本節與 §454。
 
 ## 已知限制
 

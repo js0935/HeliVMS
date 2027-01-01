@@ -14348,3 +14348,18 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 455.5 門禁線狀態
 - `AccessWindow` 26 頁與門禁 IO 角色／觸發器表單、`MapWindow` 圖層／分區／資訊卡／時間軸／搜尋縮放／DO 圖釘點擊皆經 UIA 實機驗收通過、無例外、crash log 無新增；§438–§455 全部完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 456. 文件一致性巡檢（schema 維持 v94，2027-01-02）
+
+### 456.1 為什麼要做（為什麼挑這件）
+- （§456）§438–§455 連續多輪追加文件內容後，需逐項核對 9 份文件的基線數字（測試數、覆蓋率、schema 版本）與節次是否一致，修正累積的格式與數字漂移。
+
+### 456.2 變更
+- 無程式碼與測試變更；只更新文件：`README.md`、`CHANGELOG.md`、`docs/ARCHITECTURE.md` §21.1、`docs/ACCESS-REDESIGN.md`（摘要表、§1、§12.39、§12.57）、`docs/ACCESS-IO-MAP.md`（系列節次、進度表排序與 §456 列）、`docs/QCV8001-BEHAVIOUR-SPEC.md`（本節）、`docs/REMAINING-WORK.md`、`docs/PERFORMANCE-BASELINE.md`、`docs/RELEASE-PROCESS.md`。
+
+### 456.3 巡檢結果（本節實測）
+- 逐項核對 9 份文件（`README.md`、`CHANGELOG.md`、`docs/ARCHITECTURE.md` §21.1、`docs/ACCESS-REDESIGN.md`、`docs/ACCESS-IO-MAP.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/REMAINING-WORK.md`、`docs/PERFORMANCE-BASELINE.md`、`docs/RELEASE-PROCESS.md`）的基線數字與節次，基線一致為 .NET 7,912（App 1,423、Shared 840、Storage 2,084、Alarms 718、Api 632；乾淨 clone 7,907）＋ vitest 115 檔 783、合併覆蓋率 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）、schema v94、§417–§455；修正 6 類不一致：(1) `README.md` 40 處、`CHANGELOG.md` 12 處、`docs/REMAINING-WORK.md` 42 處字面 `\n` 分隔符改回真正換行（條目不再黏在同一行）；(2) `docs/REMAINING-WORK.md` 目前基線列的覆蓋率由 §416 舊值改為 §454 新值並補 schema v94；(3) `docs/ACCESS-REDESIGN.md` 摘要表 schema 列 v92→v94（註明 §439 升版）、§1 資料層「schema 目前 v92」→v94、§12.39 補 §453–§455 收尾指引；(4) `CHANGELOG.md` 的 Changed「schema 由 v88 遷移至 v92」改 v94（保留 P1–P6 至 v92 說明）；(5) `docs/RELEASE-PROCESS.md` 3 處 schema v92→v94、版本歷史列更新為涵蓋 §303–§455 與目前基線、§439 四表註明尚未納入備份白名單；(6) `docs/ACCESS-IO-MAP.md` 系列節次補 §453–§456、進度表列依節次排序（§452→§453→§454→§455）並修掉 §455 列重複字；另 `docs/PERFORMANCE-BASELINE.md` 補 §455／§456 無效能變更註記。
+- 巡檢發現（未改程式，記為後續可補項）：`AccessConfigBackupRepository.Tables` 未納入 §439 的 `access_door_io_links`／`access_io_triggers`（也未含地圖 `map_links`／`map_zones`），現行文件未宣稱已納入，僅在 `docs/RELEASE-PROCESS.md` 與 `docs/REMAINING-WORK.md` 註明。
+
+### 456.4 門禁線狀態
+- 9 份文件基線一致：.NET 7,912（App 1,423、Shared 840、Storage 2,084、Alarms 718、Api 632；乾淨 clone 7,907）＋ vitest 115 檔 783、合併覆蓋率 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）、schema v94、§417–§456 節次齊備；`HeliVMS.App.Tests` 1,423 全綠。
