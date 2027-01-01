@@ -13080,3 +13080,21 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 410.5 門禁線狀態
 - 點「進階設定」會關閉新版視窗、把設定中心帶到前景並直接顯示門禁「卡機」子頁（含「對應攝影機」下拉）；G1–G13 仍 `pending-hardware`。
+
+## 411. 移除舊版門禁介面並補齊卡機表單（schema 維持 v92，2027-01-01）
+
+### 411.1 為什麼要做（為什麼挑這件）
+- （§411）使用者指出舊版門禁頁（SettingsWindow 的 PageAccess）可以移除了；門禁主 UI 已是新版 `AccessWindow`（26 頁）。移除舊入口前，需把舊版卡機頁獨有的攝影機綁定、開門秒數、比對旗標、時段／不管制／自動開門群組、一進一出與重複讀卡間隔搬進新版卡機管理。
+
+### 411.2 變更
+- `AccessWindow.xaml`：移除「進階設定」按鈕（`AdvancedSettingsButton`）。
+- `AccessWindow.xaml.cs`：移除 `OpenAdvancedSettings`、`OnAdvancedSettingsClicked` 與 `Access.AdvancedSettings` 套用；卡機表單新增 `DoorCameraBox`、`DoorOpenSecondsBox`、`DoorCompareCardCheck`、`DoorCompareTimezoneCheck`、`DoorCompareValidityCheck`、`DoorTimeGroupBox`、`DoorFreeAccessBox`、`DoorAutoOpenBox`、`DoorAntiPassbackBox`、`DoorRepeatCardBox`，新增／更新與選取列都讀寫對應 `AccessDoor` 欄位。
+- `SettingsWindow.xaml.cs`：`OpenAccessWindow()` 不再設定舊版回呼；移除 `ShowLegacyAccessPage()`；舊 `PageAccess` 已無入口。
+- **測試**：`AccessWindowContractTests` 更新 3 條測試（含改名為 `新版門禁視窗不再轉入舊版介面且卡機表單保留攝影機與進階設定`），無新增測試。
+
+### 411.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,393 全綠；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,802**（App 1,393、Shared 803、Storage 2,072；乾淨 clone 7,797）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 411.4 門禁線狀態
+- 門禁只從新版 `AccessWindow` 進入；卡機管理表單已可直接綁定攝影機與調整進階門設定，不再需要舊版門禁頁；G1–G13 仍 `pending-hardware`。
