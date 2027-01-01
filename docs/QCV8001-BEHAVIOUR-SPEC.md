@@ -13603,3 +13603,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,149,376 bytes／2027/1/2 00:14:47）。
 - `HeliVMS.App.Tests` 全量 1,408 全綠；App 重啟後 PID 17632、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
 - 資料庫 `C:\HeliVMSData\index.db` 的 `door_events` 目前 0 筆（尚無實機刷卡）：原本按「看最近一次刷卡回放」只更新狀態列，看起來像沒反應；本節改以 `MessageBox` 明確提示。
+
+## 429. 卡機圖釘可覆寫刷卡即時畫面設定（schema 維持 v92，2027-01-01）
+
+### 429.1 為什麼要做（為什麼挑這件）
+- （§429）§428 的刷卡即時畫面開關與秒數只有全域一份；不同卡機（門）需要的秒數不同，改成每顆卡機圖釘可各自覆寫，沒設定時跟隨全域。
+
+### 429.2 變更
+- `src/HeliVMS.Shared/MapDoorSwipe.cs`：新增 `LiveOnSwipeKey(int?)`／`LiveSecondsKey(int?)`（`.pin{map_devices.Id}` 後綴）、`PickValue`、雙參數 `LiveEnabled`／`LiveSeconds`。
+- `src/HeliVMS.App/MapWindow.xaml.cs`：`PinView` 新增 `MapDeviceId`；`ShowSwipeLiveIfEnabled(int doorId, string name, int? mapDeviceId)` 先讀圖釘覆寫再退回全域。
+- `src/HeliVMS.App/MapEditorWindow.xaml(.cs)`：右欄新增 `MapPinDoorLiveFollowCheck`／`MapPinDoorLiveCheck`／`MapPinDoorLiveSecondsBox`／`MapPinDoorLiveApplyButton` 與 `LoadPinDoorLiveSettings`／`SavePinDoorLiveSettings`／`ResetPinDoorLiveSettings`／`OnPinDoorLiveChanged`／`OnPinDoorLiveApplyClicked`。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `MapEditor.PinDoorLiveHeading`／`PinDoorLiveFollow`／`PinDoorLiveSaved`／`PinDoorLiveFollowSaved`（三語）。
+- **測試**：`MapDoorSwipeReplayLiveContractTests` +1（`卡機圖釘可覆寫刷卡即時畫面設定且未設定時跟隨全域`）。
+
+### 429.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,409 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,818**（App 1,409、Shared 803、Storage 2,072；乾淨 clone 7,813）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 429.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `MapWindow.xaml.cs` 的 `ShowSwipeLiveIfEnabled` 拿掉圖釘覆寫（只讀全域鍵）→ App「卡機圖釘可覆寫刷卡即時畫面設定且未設定時跟隨全域」紅。
+2. `MapEditorWindow.xaml.cs` 的 `SavePinDoorLiveSettings` 拿掉清空覆寫的 `settings.Set(MapDoorSwipe.LiveOnSwipeKey(pinId), string.Empty);` → 同一測試紅。
+3. `MapDoorSwipe.cs` 的 `PickValue` 改成永遠回全域值 → 同一測試紅。
+還原後全綠。
+
+### 429.5 門禁線狀態
+- 每顆卡機圖釘可各自設定刷卡即時畫面開關與秒數，未設定時跟隨地圖編輯器左欄的全域設定；G1–G13 仍 `pending-hardware`。
+
+### 429.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,152,960 bytes／2027/1/2 01:03:42）。
+- `HeliVMS.App.Tests` 全量 1,409 全綠；App 重啟後 PID 26424、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
