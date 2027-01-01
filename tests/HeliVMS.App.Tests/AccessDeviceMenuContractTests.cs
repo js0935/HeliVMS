@@ -19,82 +19,13 @@ public sealed class AccessDeviceMenuContractTests
     [Fact]
     public void 卡機清單右鍵選單的控制項與命令標籤齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        Assert.Contains("PreviewMouseRightButtonDown=\"OnAccessDeviceListPreviewMouseRightButtonDown\"", xaml);
-        Assert.Contains("x:Name=\"AccessDeviceMenu\"", xaml);
-
-        foreach (var name in new[]
-                 {
-                     "AccessMenuAddDevice", "AccessMenuDeleteDevice", "AccessMenuDetails",
-                     "AccessMenuResetOffline", "AccessMenuSetTime", "AccessMenuQueryTime",
-                     "AccessMenuSyncTime", "AccessMenuFetchRecords", "AccessMenuSetParameters",
-                     "AccessMenuQueryParameters", "AccessMenuSetFloorParams", "AccessMenuSetPersonAccess",
-                     "AccessMenuSetGroupParams", "AccessMenuSetHolidays", "AccessMenuUploadTimezones",
-                     "AccessMenuUploadAutoSwitchTimezones", "AccessMenuUploadFreeTimezones",
-                     "AccessMenuRemoteOpen", "AccessMenuClear", "AccessMenuClearBufferCount",
-                     "AccessMenuClearPersonRecords", "AccessMenuClearTimezones",
-                     "AccessMenuClearPermissionGroups", "AccessMenuClearHolidays",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        foreach (var tag in new[]
-                 {
-                     "reset_offline", "set_time", "query_time", "sync_time", "fetch_records",
-                     "set_parameters", "query_parameters", "set_floor_params", "set_person_access",
-                     "set_group_params", "set_holidays", "upload_timezones",
-                     "upload_auto_switch_timezones", "upload_free_timezones", "remote_open",
-                     "clear_buffer_count", "clear_person_records", "clear_timezones",
-                     "clear_permission_groups", "clear_holidays",
-                 })
-        {
-            Assert.Contains($"Tag=\"{tag}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessDeviceCommandMenuClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessDeviceMenuDetailsClicked\"", xaml);
-
-        foreach (var name in new[]
-                 {
-                     "AccessDeviceMenuStatus", "AccessLoginRecordsHeading", "AccessLoginRecordList",
-                     "AccessLoginColTime", "AccessLoginColCard", "AccessLoginColDirection",
-                     "AccessLoginColDoor", "RefreshAccessLoginRecordsButton", "AccessLoginRecordsStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnRefreshAccessLoginRecordsClicked\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 右鍵選單接上命令下發與參數草稿並寫稽核()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("_accessJobs = new AccessDownloadJobRepository(store);", code);
-        Assert.Contains("_accessDrafts = new AccessParameterDraftRepository(store);", code);
-        Assert.Contains("void OnAccessDeviceListPreviewMouseRightButtonDown(", code);
-        Assert.Contains("ContainerFromElement(AccessDeviceList", code);
-        Assert.Contains("void OnAccessDeviceMenuDetailsClicked(", code);
-        Assert.Contains("void OnAccessDeviceCommandMenuClicked(", code);
-        Assert.Contains("AccessCommandTypes.SetParameters", code);
-        Assert.Contains("AccessParameterCategories.Device", code);
-        Assert.Contains("_accessDrafts.Save(", code);
-        Assert.Contains("_accessJobs.CreateJob(", code);
-        Assert.Contains("\"access.device.command\"", code);
-        Assert.Contains("Settings.AccessDeviceMenuPendingHardware", code);
-        Assert.Contains("Settings.AccessDeviceMenuJobResult", code);
-        Assert.Contains("Settings.AccessDeviceMenuDetailsFormat", code);
-        Assert.Contains("Settings.AccessCommandNeedDevice", code);
-        Assert.Contains("void ReloadAccessLoginRecords()", code);
-        Assert.Contains("_accessJobs.ListLoginRecords(null, 50)", code);
-        Assert.Contains("AccessLoginRecordList.ItemsSource", code);
-        Assert.Contains("void OnRefreshAccessLoginRecordsClicked(", code);
-        Assert.Contains("ReloadAccessLoginRecords();", code);
-        Assert.Contains("AccessLoginRecordRow(", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

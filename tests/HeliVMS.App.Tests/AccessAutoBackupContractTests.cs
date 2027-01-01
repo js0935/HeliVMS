@@ -13,34 +13,7 @@ public sealed class AccessAutoBackupContractTests
     [Fact]
     public void 自動備份控制項與事件齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessAutoBackupHeading", "AccessAutoBackupHint", "AccessAutoBackupEnabledCheck",
-                     "AccessAutoBackupIntervalLabel", "AccessAutoBackupIntervalBox",
-                     "AccessAutoBackupDailyLabel", "AccessAutoBackupDailyBox",
-                     "AccessAutoBackupKeepLabel", "AccessAutoBackupKeepBox",
-                     "AccessAutoBackupSaveButton", "AccessAutoBackupRunButton", "AccessAutoBackupStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessAutoBackupSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessAutoBackupRunClicked\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("AccessConfigAutoBackupPolicy.ReadSettings(_settings)", code);
-        Assert.Contains("AccessConfigAutoBackupPolicy.IsValidIntervalHours(hours)", code);
-        Assert.Contains("AccessConfigAutoBackupPolicy.IsValidKeepCount(keep)", code);
-        Assert.Contains("AccessConfigAutoBackupPolicy.IsValidDailyTime(", code);
-        Assert.Contains("AccessConfigAutoBackupPolicy.NormalizeDailyTime(", code);
-        Assert.Contains("new HeliVMS.Alarms.AccessConfigAutoBackupMonitor(_store, _accessBackupSnapshots.Directory)", code);
-        Assert.Contains("monitor.RunNow()", code);
-        Assert.Contains("ReloadAccessAutoBackup();", code);
-        Assert.Contains("Settings.AccessAutoBackupSaved", code);
-        Assert.Contains("Settings.AccessAutoBackupRan", code);
-        Assert.Contains("Settings.AccessAutoBackupInvalid", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

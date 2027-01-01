@@ -20,60 +20,13 @@ public sealed class EmployeeContractTests
     [Fact]
     public void 人員與部門表單的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessEmployeeHeading", "AccessEmployeeHint", "AccessEmployeeList",
-                     "AccessDepartmentNameLabel", "AccessDepartmentNameBox",
-                     "AccessDepartmentAddButton", "AccessDepartmentDeleteButton", "AccessDepartmentStatus",
-                     "AccessDepartmentList",
-                     "AccessEmployeeCardNoLabel", "AccessEmployeeCardNoBox",
-                     "AccessEmployeePasswordLabel", "AccessEmployeePasswordBox",
-                     "AccessEmployeeEmpIdLabel", "AccessEmployeeEmpIdBox",
-                     "AccessEmployeeNameLabel", "AccessEmployeeNameBox",
-                     "AccessEmployeeDepartmentLabel", "AccessEmployeeDepartmentCombo",
-                     "AccessEmployeeTimeGroupLabel", "AccessEmployeeTimeGroupCombo",
-                     "AccessEmployeeIssueDateLabel", "AccessEmployeeIssueDateBox",
-                     "AccessEmployeeEnableDateLabel", "AccessEmployeeEnableDateBox",
-                     "AccessEmployeeDisableDateLabel", "AccessEmployeeDisableDateBox",
-                     "AccessEmployeePhotoLabel", "AccessEmployeePhotoBox",
-                     "AccessEmployeeEsdLabel", "AccessEmployeeEsdBox",
-                     "AccessEmployeeSaveButton", "AccessEmployeeDeleteButton", "AccessEmployeeStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessDepartmentAddClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessDepartmentDeleteClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessEmployeeSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessEmployeeDeleteClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessEmployeeSelectionChanged\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 人員與部門走倉儲且驗證失敗顯示在狀態列()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessEmployeeRepository(store)", code);
-        Assert.Contains("_accessEmployees.AddDepartment(", code);
-        Assert.Contains("_accessEmployees.DeleteDepartment(", code);
-        Assert.Contains("_accessEmployees.Add(", code);
-        Assert.Contains("_accessEmployees.Update(", code);
-        Assert.Contains("_accessEmployees.Delete(", code);
-        Assert.Contains("void OnAccessDepartmentAddClicked(", code);
-        Assert.Contains("void OnAccessDepartmentDeleteClicked(", code);
-        Assert.Contains("void OnAccessEmployeeSaveClicked(", code);
-        Assert.Contains("void OnAccessEmployeeDeleteClicked(", code);
-        Assert.Contains("catch (ArgumentException ex)", code);
-        Assert.Contains("AccessEmployeeStatus.Text = ex.Message;", code);
-        Assert.Contains("AccessDepartmentStatus.Text = ex.Message;", code);
-        Assert.Contains("ReloadAccessEmployees();", code);
-        // 不下發：這一頁不應呼叫任何上傳人員資料的服務。
-        Assert.DoesNotContain("UploadEmployee", code);
-        Assert.DoesNotContain("EncodeAll(", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

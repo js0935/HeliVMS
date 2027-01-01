@@ -15,63 +15,19 @@ public sealed class AccessReportBackupContractTests
     [Fact]
     public void 報表自訂控制項與事件齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessReportHeading", "AccessReportHint", "AccessReportFromLabel", "AccessReportFromBox",
-                     "AccessReportToLabel", "AccessReportToBox", "AccessReportExportButton", "AccessReportDailyButton",
-                     "AccessReportColTimeCheck", "AccessReportColCardCheck", "AccessReportColResultCheck",
-                     "AccessReportColReasonCheck", "AccessReportColDoorCheck", "AccessReportColDeviceCheck",
-                     "AccessReportColEmpIdCheck", "AccessReportColEmployeeCheck", "AccessReportColDepartmentCheck",
-                     "AccessReportStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessReportExportClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessReportDailyClicked\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 報表自訂走合併查詢與欄位勾選並輸出每日日期檔()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("AccessReportColumns BuildReportColumns()", code);
-        Assert.Contains("_accessInquiry.SearchReport(", code);
-        Assert.Contains("AccessEventInquiryRepository.ReportMaxLimit", code);
-        Assert.Contains("AccessReportCsv.Render(rows, BuildReportColumns())", code);
-        Assert.Contains("AccessDailyReport.Build(rows, BuildReportColumns(),", code);
-        Assert.Contains("void OnAccessReportExportClicked(", code);
-        Assert.Contains("void OnAccessReportDailyClicked(", code);
-        Assert.Contains("Path.Combine(_dataRoot, \"reports\")", code);
-        Assert.Contains("Settings.AccessReportEmpty", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 備份控制項與匯出匯入稽核齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessBackupHeading", "AccessBackupHint", "AccessBackupExportButton",
-                     "AccessBackupDryRunCheck", "AccessBackupImportButton", "AccessBackupStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessBackupExportClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessBackupImportClicked\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("_accessBackup.Export()", code);
-        Assert.Contains("_accessBackup.Import(json, dryRun, mode)", code);
-        Assert.Contains("\"access.config.import\"", code);
-        Assert.Contains("Settings.AccessBackupDryRunOk", code);
-        Assert.Contains("Settings.AccessBackupImported", code);
-        Assert.Contains("Settings.AccessBackupInvalid", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

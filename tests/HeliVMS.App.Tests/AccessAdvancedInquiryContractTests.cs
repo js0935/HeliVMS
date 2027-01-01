@@ -15,77 +15,19 @@ public sealed class AccessAdvancedInquiryContractTests
     [Fact]
     public void 進階設定六項控制項與事件齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessAdvancedHeading", "AccessAdvancedHint", "AccessAdvancedDoorLabel",
-                     "AccessAdvancedDoorCombo", "AccessAdvancedSaveButton", "AccessAdvancedStatus",
-                     "AccessAdvancedKeypadLabel", "AccessAdvancedKeypadCombo",
-                     "AccessAdvancedKeypadOffItem", "AccessAdvancedKeypadOnItem",
-                     "AccessAdvancedCustomMessageLabel", "AccessAdvancedCustomMessageCombo",
-                     "AccessAdvancedMessageOriginalItem", "AccessAdvancedMessageCustomItem",
-                     "AccessAdvancedAutoClearHoursLabel", "AccessAdvancedAutoClearHoursBox",
-                     "AccessAdvancedAntiPassbackClearCheck", "AccessAdvancedLcdShowEmpIdCheck",
-                     "AccessAdvancedTimeSignalCheck",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessAdvancedSaveClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessAdvancedDoorChanged\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 進階設定存回讀卡機參數並寫稽核()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("void OnAccessAdvancedSaveClicked(", code);
-        Assert.Contains("_accessReaderParams.Save(doorId, next)", code);
-        Assert.Contains("KeypadLock = ComboTag(AccessAdvancedKeypadCombo)", code);
-        Assert.Contains("CustomMessage = ComboTag(AccessAdvancedCustomMessageCombo)", code);
-        Assert.Contains("AntiPassbackClear = AccessAdvancedAntiPassbackClearCheck.IsChecked", code);
-        Assert.Contains("AutoClearHours = hours", code);
-        Assert.Contains("LcdShowEmpId = AccessAdvancedLcdShowEmpIdCheck.IsChecked", code);
-        Assert.Contains("AdvancedTimeSignal = AccessAdvancedTimeSignalCheck.IsChecked", code);
-        Assert.Contains("\"access.door.params\"", code);
-        Assert.Contains("advanced keypad=", code);
-        Assert.Contains("ReloadAccessAdvancedDoors();", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 合併查詢控制項與查詢匯出接線齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessInquiryHeading", "AccessInquiryHint", "AccessInquiryDepartmentCombo",
-                     "AccessInquiryEmployeeBox", "AccessInquiryEmpIdBox", "AccessInquiryCardNoBox",
-                     "AccessInquiryFromBox", "AccessInquiryToBox", "AccessInquiryDeviceCombo",
-                     "AccessInquiryGrantedCombo", "AccessInquiryDirectionCombo", "AccessInquiryLimitBox",
-                     "AccessInquiryQueryButton", "AccessInquiryExportButton", "AccessInquiryStatus",
-                     "AccessInquiryList",
-                     "AccessColEventInquiryTime", "AccessColEventInquiryCard", "AccessColEventInquiryDirection",
-                     "AccessColEventInquiryResult", "AccessColEventInquiryReason", "AccessColEventInquiryDoor",
-                     "AccessColEventInquiryDevice", "AccessColEventInquiryEmpId", "AccessColEventInquiryEmployee",
-                     "AccessColEventInquiryDepartment",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessInquiryQueryClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessInquiryExportClicked\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("_accessInquiry.Search(query)", code);
-        Assert.Contains("AccessInquiryCsv.Render(result.Rows)", code);
-        Assert.Contains("ReloadAccessInquirySelects();", code);
-        Assert.Contains("AccessEventInquiryRepository.MaxLimit", code);
-        Assert.Contains("Settings.AccessInquiryTruncated", code);
-        Assert.Contains("Settings.AccessInquiryEmpty", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

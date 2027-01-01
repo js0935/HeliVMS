@@ -1,9 +1,9 @@
 namespace HeliVMS.App.Tests;
 
 /// <summary>
-/// §419 舊版「進階設定」（SettingsWindow 的 PageAccess）盤點與缺項補進新版 AccessWindow 26 頁：
+/// §419／§420 舊版「進階設定」（SettingsWindow 的 PageAccess）盤點與缺項補進新版 AccessWindow 26 頁：
 /// 命令面板、心跳失聯門檻、parser 設定、控制器序列埠欄位、測試開門、可通行卡查詢與登入記錄。
-/// 本輪只補缺，舊 PageAccess 保留。
+/// §421 已將舊 PageAccess 與「進階設定」入口完全移除。
 /// </summary>
 public sealed class AccessLegacyIntegrationContractTests
 {
@@ -68,9 +68,9 @@ public sealed class AccessLegacyIntegrationContractTests
         var login = SourceContract.BodyOf(code, "ReloadLoginRecords");
         Assert.Contains("ListLoginRecords(null, 50)", login);
 
-        // 本輪只補缺，舊版 PageAccess 保留（下一輪確認全部涵蓋後才移除）。
+        // §421：舊版 PageAccess 已完全移除。
         var settings = SourceContract.Read(SettingsXaml);
-        Assert.Contains("x:Name=\"PageAccess\"", settings);
+        Assert.DoesNotContain("x:Name=\"PageAccess\"", settings);
 
         var redesign = SourceContract.Read("docs/ACCESS-REDESIGN.md");
         var architecture = SourceContract.Read("docs/ARCHITECTURE.md");
@@ -84,9 +84,9 @@ public sealed class AccessLegacyIntegrationContractTests
             Assert.Contains("App 1,401", doc);
             Assert.Contains("§419", doc);
         }
-        Assert.Contains("### 12.20 舊版進階設定盤點與缺項補進 26 頁（§419）", redesign);
+        Assert.Contains("### 12.20 舊版進階設定盤點與缺項補進 26 頁（§419；舊版已於 §421 移除）", redesign);
         Assert.Contains("| AccessCommandHeading |", redesign);
-        Assert.Contains("| 測試 | .NET **7,811**（App 1,402）＋ vitest **109 檔 764** | §420 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,812**（App 1,403）＋ vitest **109 檔 764** | §421 |", redesign);
         Assert.Contains("§419 舊版進階設定盤點與缺項補進", architecture);
         Assert.Contains("## 419. 舊版進階設定盤點與缺項補進 26 頁（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("舊版進階設定盤點與缺項補進（§419）", readme);
@@ -172,11 +172,50 @@ public sealed class AccessLegacyIntegrationContractTests
             Assert.Contains("§420", doc);
         }
         Assert.Contains("### 12.21 舊版進階設定剩餘缺項補齊（§420）", redesign);
-        Assert.Contains("| 測試 | .NET **7,811**（App 1,402）＋ vitest **109 檔 764** | §420 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,812**（App 1,403）＋ vitest **109 檔 764** | §421 |", redesign);
         Assert.Contains("§420 舊版進階設定剩餘缺項補齊", architecture);
         Assert.Contains("## 420. 舊版進階設定剩餘缺項補齊（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("舊版進階設定剩餘缺項補齊（§420）", readme);
         Assert.Contains("舊版進階設定剩餘缺項補齊（§420）", changelog);
         Assert.Contains("舊版進階設定剩餘缺項補齊（§420）", remaining);
+    }
+
+    [Fact]
+    public void 舊版門禁頁與進階設定入口已完全移除且二十六頁清單齊全()
+    {
+        AccessLegacyRemoval.AssertLegacyRemoved();
+        AccessLegacyRemoval.AssertAccessWindow26PagesIntact();
+
+        var redesign = SourceContract.Read("docs/ACCESS-REDESIGN.md");
+        var architecture = SourceContract.Read("docs/ARCHITECTURE.md");
+        var readme = SourceContract.Read("README.md");
+        var changelog = SourceContract.Read("CHANGELOG.md");
+        var qcv = SourceContract.Read("docs/QCV8001-BEHAVIOUR-SPEC.md");
+        var remaining = SourceContract.Read("docs/REMAINING-WORK.md");
+        foreach (var doc in new[] { redesign, architecture, readme, changelog, qcv, remaining })
+        {
+            Assert.Contains("7,812", doc);
+            Assert.Contains("App 1,403", doc);
+            Assert.Contains("§421", doc);
+        }
+        Assert.Contains("### 12.22 移除舊版門禁頁與進階設定入口（§421）", redesign);
+        Assert.Contains("### 12.20 舊版進階設定盤點與缺項補進 26 頁（§419；舊版已於 §421 移除）", redesign);
+        Assert.Contains("| 測試 | .NET **7,812**（App 1,403）＋ vitest **109 檔 764** | §421 |", redesign);
+        Assert.Contains("§421 移除舊版門禁頁與進階設定入口", architecture);
+        Assert.Contains("## 421. 移除舊版門禁頁與進階設定入口（schema 維持 v92，2027-01-01）", qcv);
+        Assert.Contains("移除舊版門禁頁與進階設定入口（§421）", readme);
+        Assert.Contains("移除舊版門禁頁與進階設定入口（§421）", changelog);
+        Assert.Contains("移除舊版門禁頁與進階設定入口（§421）", remaining);
+        Assert.Contains("**.NET 測試方法 7,812 ＋ vitest 764 條**", architecture);
+
+        // §12.20 對照表 34 個舊版區塊全部「已涵蓋」。
+        var start = redesign.IndexOf("### 12.20 ", StringComparison.Ordinal);
+        var end = redesign.IndexOf("### 12.21 ", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "找不到 §12.20 對照表");
+        var table = redesign[start..end];
+        Assert.DoesNotContain("缺（下一輪）", table);
+        Assert.DoesNotContain("部分涵蓋", table);
+        var covered = System.Text.RegularExpressions.Regex.Matches(table, @"\| Access\w+Heading \|").Count;
+        Assert.Equal(34, covered);
     }
 }

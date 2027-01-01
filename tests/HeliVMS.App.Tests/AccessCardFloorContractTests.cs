@@ -13,50 +13,13 @@ public sealed class AccessCardFloorContractTests
     [Fact]
     public void 樓層權限控制項與事件齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessCardFloorHeading", "AccessCardFloorHint", "AccessCardFloorCardLabel",
-                     "AccessCardFloorCardCombo", "AccessCardFloorRelayList",
-                     "AccessCardFloorSaveButton", "AccessCardFloorClearButton", "AccessCardFloorStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("SelectionChanged=\"OnAccessCardFloorCardChanged\"", xaml);
-        Assert.Contains("Click=\"OnAccessCardFloorSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessCardFloorClearClicked\"", xaml);
-        Assert.Contains("SelectionMode=\"Multiple\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("private readonly AccessCardFloorRepository _accessCardFloors;", code);
-        Assert.Contains("_accessCardFloors = new AccessCardFloorRepository(store);", code);
-        Assert.Contains("void ReloadAccessCardFloors()", code);
-        Assert.Contains("_accessCardFloors.List()", code);
-        Assert.Contains("_accessCardFloors.ReplaceForCard(card, relays)", code);
-        Assert.Contains("_accessCardFloors.ClearCard(card)", code);
-        Assert.Contains("AccessCardFloorPolicy.AllowedRelays(", code);
-        Assert.Contains("void OnAccessCardFloorCardChanged(", code);
-        Assert.Contains("void OnAccessCardFloorSaveClicked(", code);
-        Assert.Contains("void OnAccessCardFloorClearClicked(", code);
-        Assert.Contains("\"access.card_floor.replace\"", code);
-        Assert.Contains("\"access.card_floor.clear\"", code);
-        Assert.Contains("Settings.CardFloorSaved", code);
-        Assert.Contains("Settings.CardFloorCleared", code);
-        Assert.Contains("Settings.CardFloorNeedCard", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 重新載入門禁頁會刷新樓層權限()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        var pageStart = code.IndexOf("private void ReloadAccessPage()", StringComparison.Ordinal);
-        Assert.True(pageStart > 0);
-        var pageBody = code.Substring(pageStart, Math.Min(900, code.Length - pageStart));
-        Assert.Contains("ReloadAccessCardFloors();", pageBody);
-        Assert.Contains("AccessCardFloorSaveButton.Content = Localizer.T(\"Settings.CardFloorSave\");", code);
-        Assert.Contains("AccessCardFloorHeading.Text = Localizer.T(\"Settings.CardFloorHeading\");", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

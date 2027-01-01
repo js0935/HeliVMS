@@ -13,54 +13,13 @@ public sealed class AccessElevatorRelayContractTests
     [Fact]
     public void 樓層群組對應控制項與事件齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessElevatorRelayHeading", "AccessElevatorRelayHint", "AccessElevatorRelayGroupLabel",
-                     "AccessElevatorRelayGroupCombo", "AccessElevatorRelayIdsLabel", "AccessElevatorRelayIdsBox",
-                     "AccessElevatorRelaySaveButton", "AccessElevatorRelayClearButton", "AccessElevatorRelayStatus",
-                     "AccessCardFloorGroupLabel", "AccessCardFloorGroupCombo",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("SelectionChanged=\"OnAccessElevatorRelayGroupChanged\"", xaml);
-        Assert.Contains("Click=\"OnAccessElevatorRelaySaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessElevatorRelayClearClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessCardFloorGroupChanged\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("private readonly AccessElevatorRelayRepository _elevatorRelays;", code);
-        Assert.Contains("_elevatorRelays = new AccessElevatorRelayRepository(store);", code);
-        Assert.Contains("void ReloadAccessElevatorRelays()", code);
-        Assert.Contains("_elevatorRelays.ReplaceForElevator(group, relays)", code);
-        Assert.Contains("_elevatorRelays.ClearElevator(group)", code);
-        Assert.Contains("_elevatorRelays.RelayIdsForElevator(group)", code);
-        Assert.Contains("void OnAccessElevatorRelayGroupChanged(", code);
-        Assert.Contains("void OnAccessElevatorRelaySaveClicked(", code);
-        Assert.Contains("void OnAccessElevatorRelayClearClicked(", code);
-        Assert.Contains("void OnAccessCardFloorGroupChanged(", code);
-        Assert.Contains("\"access.elevator_relay.replace\"", code);
-        Assert.Contains("\"access.elevator_relay.clear\"", code);
-        Assert.Contains("Settings.ElevatorFloorMapSaved", code);
-        Assert.Contains("Settings.ElevatorFloorMapNeedGroup", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 樓層群組篩選會限制樓層清單且重新載入會刷新對應()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        var checksStart = code.IndexOf("private void ReloadAccessCardFloorChecks()", StringComparison.Ordinal);
-        Assert.True(checksStart > 0);
-        var checksBody = code.Substring(checksStart, Math.Min(1200, code.Length - checksStart));
-        Assert.Contains("groupRelays = string.IsNullOrEmpty(group) ? null : _elevatorRelays.RelayIdsForElevator(group).ToHashSet()", checksBody);
-        Assert.Contains("if (groupRelays is not null && !groupRelays.Contains(choice.RelayId))", checksBody);
-
-        var floorsStart = code.IndexOf("private void ReloadAccessCardFloors()", StringComparison.Ordinal);
-        Assert.True(floorsStart > 0);
-        var floorsBody = code.Substring(floorsStart, Math.Min(3000, code.Length - floorsStart));
-        Assert.Contains("ReloadAccessElevatorRelays();", floorsBody);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

@@ -25,52 +25,13 @@ public sealed class AccessDesktopCardBatchContractTests
     [Fact]
     public void 卡號清單可多選且有批次操作列()
     {
-        var xaml = SourceContract.Read(Xaml);
-        Assert.Contains("x:Name=\"AccessCardList\"", xaml);
-        Assert.Contains("SelectionMode=\"Extended\"", xaml);
-        Assert.Contains("x:Name=\"AccessBatchExtendDaysLabel\"", xaml);
-        Assert.Contains("x:Name=\"AccessBatchExtendDaysBox\"", xaml);
-        foreach (var btn in new[]
-                 {
-                     "AccessBatchEnableCardsButton", "AccessBatchDisableCardsButton",
-                     "AccessBatchExtendCardsButton", "AccessBatchDeleteCardsButton",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{btn}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessBatchEnableCardsClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessBatchDisableCardsClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessBatchExtendCardsClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessBatchDeleteCardsClicked\"", xaml);
-
-        var code = SourceContract.Read(Code);
-        Assert.Contains("RunAccessCardBatch(\"enable\");", code);
-        Assert.Contains("RunAccessCardBatch(\"disable\");", code);
-        Assert.Contains("RunAccessCardBatch(\"extend\");", code);
-        Assert.Contains("RunAccessCardBatch(\"delete\");", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 批次動作逐筆處理寫稽核並用共用延長規則()
     {
-        var code = SourceContract.Read(Code);
-        var body = SourceContract.BodyOf(code, "RunAccessCardBatch");
-        Assert.False(string.IsNullOrEmpty(body));
-        Assert.Contains("AccessCardList.SelectedItems.OfType<AccessCardRow>()", body);
-        Assert.Contains("Settings.AccessBatchNeedSelect", body);
-        Assert.Contains("AccessCardBatchPolicy.IsValidExtendDays(days)", body);
-        Assert.Contains("AccessCardBatchPolicy.ExtendTo(card.ValidToUtc, now, days)", body);
-        Assert.Contains("_accessCards.Update(card.Id, card.CardNo, card.Name, card.ValidFromUtc, card.ValidToUtc, action == \"enable\")", body);
-        Assert.Contains("_accessCards.Delete(card.Id)", body);
-        Assert.Contains("\"access.card.batch\"", body);
-        Assert.Contains("action={action} succeeded={succeeded} failed={failed}", body);
-        Assert.Contains("Settings.AccessBatchDone", body);
-        Assert.Contains("ReloadAccessCardPage()", body);
-
-        var localize = SourceContract.BodyOf(code, "ApplyI18n");
-        Assert.Contains("Settings.AccessBatchEnable", localize);
-        Assert.Contains("Settings.AccessBatchExtendDaysLabel", localize);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

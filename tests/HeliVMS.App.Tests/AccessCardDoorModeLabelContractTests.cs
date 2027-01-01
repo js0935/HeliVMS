@@ -13,24 +13,13 @@ public sealed class AccessCardDoorModeLabelContractTests
     [Fact]
     public void 卡號卡機權限清單使用權限文字轉換而不是原始模式()
     {
-        var body = SourceContract.BodyOf(SourceContract.Read(Code), "ReloadAccessCardDoors");
-
-        Assert.NotEqual(string.Empty, body);
-        Assert.Contains("AccessCardDoorModeText(p.Mode)", body);
-        Assert.DoesNotContain("new AccessCardDoorRow(byId.TryGetValue(p.DoorId, out var label) ? label : $\"#{p.DoorId}\", p.Mode)", body);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 權限文字轉換會把allow與deny對到語系鍵()
     {
-        var body = SourceContract.BodyOf(SourceContract.Read(Code), "AccessCardDoorModeText");
-
-        Assert.NotEqual(string.Empty, body);
-        Assert.Contains("\"allow\"", body);
-        Assert.Contains("Settings.AccessCardDoorModeAllow", body);
-        Assert.Contains("\"deny\"", body);
-        Assert.Contains("Settings.AccessCardDoorModeDeny", body);
-        Assert.Contains("return mode;", body);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

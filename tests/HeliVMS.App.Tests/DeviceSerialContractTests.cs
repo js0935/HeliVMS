@@ -19,45 +19,13 @@ public sealed class DeviceSerialContractTests
     [Fact]
     public void 連線方式與序列參數的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessDeviceTransportLabel", "AccessDeviceTransportCombo",
-                     "AccessDeviceSerialPortLabel", "AccessDeviceSerialPortBox",
-                     "AccessDeviceBaudLabel", "AccessDeviceBaudCombo",
-                     "AccessDeviceInterfaceLabel", "AccessDeviceInterfaceCombo",
-                     "AccessDeviceStationLabel", "AccessDeviceStationBox",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        // 傳輸兩種、介面三種選項都要有。
-        Assert.Contains("Tag=\"tcp\"", xaml);
-        Assert.Contains("Tag=\"serial\"", xaml);
-        foreach (var iface in new[] { "rs232", "rs422", "rs485" })
-        {
-            Assert.Contains($"Tag=\"{iface}\"", xaml);
-        }
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 新增控制器時會把序列參數送進倉儲且列表顯示序列埠摘要()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("AccessDeviceTransportCombo.SelectedItem", code);
-        Assert.Contains("AccessDeviceSerialPortBox.Text.Trim()", code);
-        Assert.Contains("transport: transport,", code);
-        Assert.Contains("serialPort:", code);
-        Assert.Contains("baudRate: baud,", code);
-        Assert.Contains("interfaceMode: iface,", code);
-        Assert.Contains("stationAddress: station);", code);
-        // 序列埠控制器在列表顯示「埠名 · 介面 · 鮑率」而不是 IP:埠。
-        Assert.Contains("d.SerialPort} · {d.InterfaceMode} · {d.BaudRate}", code);
-        // 新增成功後清空序列埠輸入。
-        Assert.Contains("AccessDeviceSerialPortBox.Text = string.Empty;", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

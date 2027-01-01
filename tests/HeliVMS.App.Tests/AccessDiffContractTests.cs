@@ -13,32 +13,7 @@ public sealed class AccessDiffContractTests
     [Fact]
     public void 差異比對與通知門檻控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessAutoBackupNotifyLabel", "AccessAutoBackupNotifyBox",
-                     "AccessDiffFromLabel", "AccessDiffFromCombo", "AccessDiffToLabel", "AccessDiffToCombo",
-                     "AccessDiffRunButton", "AccessDiffStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessDiffRunClicked\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("private sealed record AccessDiffChoice(string Name, string Label);", code);
-        Assert.Contains("void ReloadAccessBackupDiffChoices()", code);
-        Assert.Contains("_accessBackupSnapshots.List().Select(s => new AccessDiffChoice(s.Name, s.Name))", code);
-        Assert.Contains("new AccessConfigBackupDiff(_store).Compare(fromJson, toJson, fromName, toName)", code);
-        Assert.Contains("void OnAccessDiffRunClicked(", code);
-        Assert.Contains("Settings.AccessDiffSummary", code);
-        Assert.Contains("Settings.AccessDiffNoChanges", code);
-        Assert.Contains("Settings.AccessDiffFailed", code);
-        Assert.Contains("Settings.AccessDiffMissing", code);
-        Assert.Contains("AccessConfigAutoBackupPolicy.IsValidFailNotifyThreshold(notifyAfter)", code);
-        Assert.Contains("AccessConfigAutoBackupPolicy.FailNotifyThresholdSettingKey", code);
-        Assert.Contains("ReloadAccessBackupDiffChoices();", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

@@ -20,46 +20,13 @@ public sealed class PersonDoorContractTests
     [Fact]
     public void 個人門禁對應表單的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessPersonDoorHeading", "AccessPersonDoorHint", "AccessPersonDoorList",
-                     "AccessPersonDoorCardNoLabel", "AccessPersonDoorCardNoBox",
-                     "AccessPersonDoorDoorNoLabel", "AccessPersonDoorDoorNoBox",
-                     "AccessPersonDoorModeLabel", "AccessPersonDoorModeBox",
-                     "AccessPersonDoorSaveButton", "AccessPersonDoorDeleteButton",
-                     "AccessPersonDoorClearAllButton", "AccessPersonDoorStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessPersonDoorSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessPersonDoorDeleteClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessPersonDoorClearAllClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessPersonDoorSelectionChanged\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 個人門禁對應走倉儲且全部清除只清本機()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessPersonDoorRepository(store)", code);
-        Assert.Contains("_accessPersonDoors.Add(", code);
-        Assert.Contains("_accessPersonDoors.Update(", code);
-        Assert.Contains("_accessPersonDoors.Delete(", code);
-        Assert.Contains("_accessPersonDoors.ClearAll()", code);
-        Assert.Contains("void OnAccessPersonDoorSaveClicked(", code);
-        Assert.Contains("void OnAccessPersonDoorDeleteClicked(", code);
-        Assert.Contains("void OnAccessPersonDoorClearAllClicked(", code);
-        Assert.Contains("catch (ArgumentException ex)", code);
-        Assert.Contains("AccessPersonDoorStatus.Text = ex.Message;", code);
-        Assert.Contains("ReloadAccessPersonDoors();", code);
-        // 不下發：這一頁不應呼叫任何 DelPAM／Encode 命令。
-        Assert.DoesNotContain("DelPAM(", code);
-        Assert.DoesNotContain("EncodeAll(", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

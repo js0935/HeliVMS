@@ -29,14 +29,26 @@ public sealed class SettingsNavContractTests
         foreach (var name in NavNames)
         {
             Assert.Contains($"x:Name=\"Nav{name}\"", xaml);
-            Assert.Contains($"x:Name=\"Page{name}\"", xaml);
             Assert.True(navContent.ContainsKey(name), $"Nav{name} 沒有 Content 指派");
+            if (name == "Access")
+            {
+                // §421：側欄「門禁」直接開新版 AccessWindow，沒有 SettingsWindow 的 PageAccess。
+                Assert.DoesNotContain("x:Name=\"PageAccess\"", xaml);
+                Assert.Contains("if (visible == Localizer.T(\"Settings.NavAccess\"))", SourceContract.BodyOf(code, "OnNavChanged"));
+                Assert.Contains("OpenAccessWindow();", SourceContract.BodyOf(code, "OnNavChanged"));
+                continue;
+            }
+            Assert.Contains($"x:Name=\"Page{name}\"", xaml);
             Assert.True(pageShown.ContainsKey(name), $"Page{name} 沒有在 OnNavChanged 裡切換");
         }
 
         // 導覽文字與頁面判斷必須同字串（三語都要一致），否則點選後該頁不會出現。
         foreach (var name in NavNames)
         {
+            if (name == "Access")
+            {
+                continue;
+            }
             foreach (var lang in I18n.Languages)
             {
                 Assert.Equal(
@@ -59,6 +71,7 @@ public sealed class SettingsNavContractTests
         var pageShown = Assignments(code, @"Page(\w+)\.Visibility = visible == Localizer\.T\(""(Settings\.[\w]+)""\)");
 
         Assert.NotEmpty(xamlPages);
+        Assert.DoesNotContain("PageAccess", xamlPages);
         foreach (var page in xamlPages)
         {
             var suffix = page["Page".Length..];

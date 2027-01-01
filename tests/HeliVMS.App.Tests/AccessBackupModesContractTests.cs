@@ -13,41 +13,13 @@ public sealed class AccessBackupModesContractTests
     [Fact]
     public void 衝突策略下拉與回滾按鈕齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessBackupModeLabel", "AccessBackupModeCombo",
-                     "AccessBackupModeOverwriteItem", "AccessBackupModeSkipItem", "AccessBackupModeAddOnlyItem",
-                     "AccessBackupRollbackButton",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        foreach (var tag in new[] { "overwrite", "skip", "addonly" })
-        {
-            Assert.Contains($"Tag=\"{tag}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessBackupRollbackClicked\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 匯入會依策略呼叫並在匯入前存快照且可回滾()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("_accessBackupSnapshots = new AccessConfigSnapshotStore(", code);
-        Assert.Contains("AccessConfigImportModes.TryParse(ComboTag(AccessBackupModeCombo)", code);
-        Assert.Contains("_accessBackupSnapshots.Save(_accessBackup.Export())", code);
-        Assert.Contains("_accessBackup.Import(json, dryRun, mode)", code);
-        Assert.Contains("void OnAccessBackupRollbackClicked(", code);
-        Assert.Contains("_accessBackupSnapshots.Latest()", code);
-        Assert.Contains("_accessBackupSnapshots.Read(latest)", code);
-        Assert.Contains("AccessConfigImportMode.Overwrite", code);
-        Assert.Contains("\"access.config.rollback\"", code);
-        Assert.Contains("Settings.AccessBackupRolledBack", code);
-        Assert.Contains("Settings.AccessBackupRollbackNone", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

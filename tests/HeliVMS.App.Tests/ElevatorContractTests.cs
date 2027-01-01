@@ -20,55 +20,13 @@ public sealed class ElevatorContractTests
     [Fact]
     public void 電梯樓層表單的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessElevatorHeading", "AccessElevatorHint", "AccessElevatorList",
-                     "AccessElevatorNoLabel", "AccessElevatorNoBox",
-                     "AccessElevatorNameLabel", "AccessElevatorNameBox",
-                     "AccessElevatorAccessLabel", "AccessElevatorAccessBox",
-                     "AccessElevatorUploadCodeLabel", "AccessElevatorUploadCodeBox",
-                     "AccessElevatorSaveButton", "AccessElevatorDeleteButton", "AccessElevatorStatus",
-                     "AccessFloorRelayIdLabel", "AccessFloorRelayIdBox",
-                     "AccessFloorRelayNameLabel", "AccessFloorRelayNameBox",
-                     "AccessFloorRelaySaveButton", "AccessFloorRelayStatus",
-                     "AccessDoorElevatorDoorLabel", "AccessDoorElevatorDoorCombo",
-                     "AccessDoorElevatorElevatorLabel", "AccessDoorElevatorElevatorCombo",
-                     "AccessDoorElevatorBindButton", "AccessDoorElevatorStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessElevatorSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessElevatorDeleteClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessFloorRelaySaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessDoorElevatorBindClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessElevatorSelectionChanged\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 電梯樓層走倉儲且不下發()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessElevatorRepository(store)", code);
-        Assert.Contains("_accessElevators.AddElevator(", code);
-        Assert.Contains("_accessElevators.UpdateElevator(", code);
-        Assert.Contains("_accessElevators.DeleteElevator(", code);
-        Assert.Contains("_accessElevators.SetRelayName(", code);
-        Assert.Contains("_accessElevators.SetDoorElevator(", code);
-        Assert.Contains("void OnAccessElevatorSaveClicked(", code);
-        Assert.Contains("void OnAccessElevatorDeleteClicked(", code);
-        Assert.Contains("void OnAccessFloorRelaySaveClicked(", code);
-        Assert.Contains("void OnAccessDoorElevatorBindClicked(", code);
-        Assert.Contains("catch (ArgumentException ex)", code);
-        Assert.Contains("AccessElevatorStatus.Text = ex.Message;", code);
-        Assert.Contains("AccessFloorRelayStatus.Text = ex.Message;", code);
-        Assert.Contains("AccessDoorElevatorStatus.Text = ex.Message;", code);
-        // 不下發：這一頁不應呼叫 UploadElevator／VM 命令。
-        Assert.DoesNotContain("UploadElevator(", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

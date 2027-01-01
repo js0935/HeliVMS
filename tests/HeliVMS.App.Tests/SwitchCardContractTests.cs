@@ -20,54 +20,13 @@ public sealed class SwitchCardContractTests
     [Fact]
     public void 定時切換讀卡模式表單的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessSwitchCardHeading", "AccessSwitchCardHint", "AccessSwitchCardList",
-                     "AccessSwitchCardTimeLabel", "AccessSwitchCardTimeBox",
-                     "AccessSwitchCardModeLabel", "AccessSwitchCardModeCombo",
-                     "AccessSwitchCardEnabledCheck", "AccessSwitchCardSaveButton",
-                     "AccessSwitchCardDeleteButton", "AccessSwitchCardStatus",
-                     "AccessSwitchCardHolidayCheck",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        for (var d = 0; d <= 6; d++)
-        {
-            Assert.Contains($"x:Name=\"AccessSwitchCardDay{d}Check\"", xaml);
-        }
-
-        foreach (var mode in new[] { "card_only", "card_password", "card_or_pin", "pin_only" })
-        {
-            Assert.Contains($"Tag=\"{mode}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessSwitchCardSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessSwitchCardDeleteClicked\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 排程走倉儲新增更新與刪除且驗證失敗顯示在狀態列()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessSwitchCardRepository(store)", code);
-        Assert.Contains("_accessSwitchCards.Add(time, mode, mask, enabled)", code);
-        Assert.Contains("_accessSwitchCards.Update(row.Id, time, mode, mask, enabled)", code);
-        Assert.Contains("_accessSwitchCards.Delete(row.Id)", code);
-        Assert.Contains("AccessSwitchCardRules.HolidayBit", code);
-        Assert.Contains("AccessSwitchCardRules.WeekdayTextZh(", code);
-        Assert.Contains("void OnAccessSwitchCardSaveClicked(", code);
-        Assert.Contains("void OnAccessSwitchCardDeleteClicked(", code);
-        Assert.Contains("catch (ArgumentException ex)", code);
-        Assert.Contains("AccessSwitchCardStatus.Text = ex.Message;", code);
-        Assert.Contains("ReloadAccessSwitchCards();", code);
-        // 不下發：這一頁不應呼叫任何上傳切換排程的服務。
-        Assert.DoesNotContain("UploadSwitchCard", code);
-        Assert.DoesNotContain("F4=3803", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

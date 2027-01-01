@@ -20,49 +20,13 @@ public sealed class DoorPinsContractTests
     [Fact]
     public void 門密碼表單的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessDoorPinsHeading", "AccessDoorPinsHint", "AccessDoorPinsDoorCombo",
-                     "AccessDoorPinsSaveButton", "AccessDoorPinsClearButton", "AccessDoorPinsStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        for (var i = 1; i <= 8; i++)
-        {
-            Assert.Contains($"x:Name=\"AccessDoorPin{i}Label\"", xaml);
-            Assert.Contains($"x:Name=\"AccessDoorPin{i}Box\"", xaml);
-        }
-
-        // 每組最多 4 位數字（varchar(4)）。
-        Assert.Contains("AccessDoorPin1Box\" AutomationProperties.AutomationId=\"AccessDoorPin1Box\" IsEditable=\"True\" Width=\"70\"", xaml);
-        // 全部清除鈕與儲存鈕綁到 handlers。
-        Assert.Contains("Click=\"OnAccessDoorPinsSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessDoorPinsClearClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessDoorPinsDoorChanged\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 門密碼走倉儲儲存與清除且驗證失敗顯示在狀態列()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessDoorPinsRepository(store)", code);
-        Assert.Contains("_accessDoorPins.Save(doorId, next)", code);
-        Assert.Contains("_accessDoorPins.Clear(doorId)", code);
-        Assert.Contains("AccessDoorPins.FromPins(", code);
-        Assert.Contains("void OnAccessDoorPinsSaveClicked(", code);
-        Assert.Contains("void OnAccessDoorPinsClearClicked(", code);
-        Assert.Contains("catch (ArgumentException ex)", code);
-        Assert.Contains("AccessDoorPinsStatus.Text = ex.Message;", code);
-        Assert.Contains("ReloadAccessDoorPins();", code);
-        Assert.Contains("LoadAccessDoorPins();", code);
-        // 不下發：這一頁不應呼叫任何上傳門密碼的服務。
-        Assert.DoesNotContain("UploadPin", code);
-        Assert.DoesNotContain("ClearPin(", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

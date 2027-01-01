@@ -20,33 +20,13 @@ public sealed class WeekdayMaskPresentationContractTests
     [Fact]
     public void 門禁時段的清單顯示壓縮文字而數字只在工具提示()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        Assert.Contains("WeekdayMask.Text(", code);
-        Assert.Contains("WeekdayBitOrder.MondayFirstIso", code);
-        Assert.Contains("FormatAccessDays(w.DaysMask)", code);
-        Assert.Contains("Settings.AccessSegmentDaysTip", code);
-        Assert.DoesNotContain("w.DaysMask.ToString(CultureInfo.InvariantCulture)", code);
-        // 工具提示綁在清單列上。
-        Assert.Contains("Property=\"ToolTip\" Value=\"{Binding DaysMaskTip}\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 門禁時段的預設鈕用ISO的工作日數字()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var (name, tag) in new[]
-                 {
-                     ("AccessSegmentWorkdaysButton", "31"),
-                     ("AccessSegmentWeekendButton", "96"),
-                     ("AccessSegmentEverydayButton", "127"),
-                     ("AccessSegmentCustomButton", "0"),
-                 })
-        {
-            var m = Regex.Match(xaml, $@"x:Name=""{name}""[\s\S]{{0,220}}?Tag=""{tag}""");
-            Assert.True(m.Success, $"{name} 的 Tag 必須是 {tag}");
-        }
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

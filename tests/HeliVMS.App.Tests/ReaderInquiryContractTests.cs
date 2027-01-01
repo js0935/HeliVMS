@@ -19,36 +19,13 @@ public sealed class ReaderInquiryContractTests
     [Fact]
     public void 查詢卡機可通行卡畫面的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessReaderInquiryHeading", "AccessReaderInquiryHint",
-                     "AccessReaderInquiryDeviceLabel", "AccessReaderInquiryDeviceCombo",
-                     "AccessReaderInquiryTimeGroupLabel", "AccessReaderInquiryTimeGroupCombo",
-                     "AccessReaderInquiryCardLabel", "AccessReaderInquiryCardBox",
-                     "AccessReaderInquiryQueryButton", "AccessReaderInquiryStatus",
-                     "AccessReaderInquiryList",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessReaderInquiryQueryClicked\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 查詢走唯讀倉儲且不下發()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessReaderInquiryRepository(store)", code);
-        Assert.Contains("_accessReaderInquiry.Search(deviceId, timeGroupId, AccessReaderInquiryCardBox.Text, 200)", code);
-        Assert.Contains("void OnAccessReaderInquiryQueryClicked(", code);
-        Assert.Contains("ReloadAccessReaderInquirySelects();", code);
-        Assert.Contains("result.Truncated", code);
-        // 唯讀：這個畫面不寫入任何資料、也不呼叫下發。
-        Assert.DoesNotContain("UploadReaderInquiry", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

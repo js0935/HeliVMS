@@ -20,54 +20,13 @@ public sealed class AccessCommandPanelContractTests
     [Fact]
     public void 控制器命令面板與下發開關的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessCommandDispatchCheck", "ApplyAccessCommandDispatchButton",
-                     "AccessCommandDispatchStatusText", "AccessCommandDispatchHintText",
-                     "AccessCommandHeading", "AccessCommandHint",
-                     "AccessCommandDeviceCombo", "AccessCommandKindCombo",
-                     "AccessCommandAddressLabel", "AccessCommandAddressBox",
-                     "AccessCommandValueLabel", "AccessCommandValueBox",
-                     "AccessCommandFirstLabel", "AccessCommandFirstBox",
-                     "AccessCommandSecondLabel", "AccessCommandSecondBox",
-                     "AccessCommandSendButton", "AccessCommandStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnApplyAccessCommandDispatchClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessCommandSendClicked\"", xaml);
-        foreach (var tag in new[]
-                 {
-                     "clock", "setholiday", "setholidayall", "functioncode", "dutycode", "buffercounter", "inquiry",
-                     "timezone", "inquirytimezone", "floor", "pmcommand", "pmcommandover", "broadcast", "dateadjust",
-                 })
-        {
-            Assert.Contains($"Tag=\"{tag}\"", xaml);
-        }
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 送出命令走命令服務並寫稽核且開關讀寫設定鍵()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("void OnAccessCommandSendClicked(", code);
-        Assert.Contains("HeliVMS.Devices.Pongee.PongeeControllerCommandService", code);
-        Assert.Contains("HeliVMS.Devices.Pongee.PongeeControllerCommands.TryParse(ComboTag(AccessCommandKindCombo)", code);
-        Assert.Contains("await service.SendAsync(deviceId, command, address, value, first, second)", code);
-        Assert.Contains("\"access.controller.command\"", code);
-        Assert.Contains("Settings.AccessCommandNeedDevice", code);
-        Assert.Contains("Settings.AccessCommandResult", code);
-
-        Assert.Contains("AccessCommandDispatchPolicy.IsEnabled(_store)", code);
-        Assert.Contains("AccessCommandDispatchPolicy.SettingKey", code);
-        Assert.Contains("void OnApplyAccessCommandDispatchClicked(", code);
-        Assert.Contains("ReloadAccessCommandDevices();", code);
-        Assert.Contains("ReloadAccessCommandDispatch();", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

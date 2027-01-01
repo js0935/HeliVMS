@@ -13,34 +13,7 @@ public sealed class AccessAnomalyScheduleContractTests
     [Fact]
     public void 異常偵測排程控制項與事件齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessAnomalyAutoCheck", "AccessAnomalyAutoIntervalLabel", "AccessAnomalyAutoIntervalBox",
-                     "AccessAnomalyAutoThresholdLabel", "AccessAnomalyAutoThresholdBox",
-                     "AccessAnomalyAutoSaveButton", "AccessAnomalyAutoRunButton",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessAnomalyAutoSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessAnomalyAutoRunClicked\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("void ReloadAccessAnomalySchedule()", code);
-        Assert.Contains("AccessAnomalySchedulePolicy.ReadSettings(_settings)", code);
-        Assert.Contains("AccessAnomalySchedulePolicy.IsValidIntervalHours(hours)", code);
-        Assert.Contains("AccessAnomalySchedulePolicy.IsValidNotifyThreshold(threshold)", code);
-        Assert.Contains("AccessAnomalySchedulePolicy.IsValidDays(days)", code);
-        Assert.Contains("AccessAnomalySchedulePolicy.EnabledSettingKey", code);
-        Assert.Contains("void OnAccessAnomalyAutoSaveClicked(", code);
-        Assert.Contains("new HeliVMS.Alarms.AccessAnomalyMonitor(_store)", code);
-        Assert.Contains("monitor.RunNow()", code);
-        Assert.Contains("void OnAccessAnomalyAutoRunClicked(", code);
-        Assert.Contains("Settings.AnomalyAutoSaved", code);
-        Assert.Contains("Settings.AnomalyAutoInvalid", code);
-        Assert.Contains("ReloadAccessAnomalySchedule();", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

@@ -20,44 +20,13 @@ public sealed class AlarmTzContractTests
     [Fact]
     public void 告警時區表單的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessAlarmTzHeading", "AccessAlarmTzHint", "AccessAlarmTzList",
-                     "AccessAlarmTzNoLabel", "AccessAlarmTzNoBox",
-                     "AccessAlarmTzData1Label", "AccessAlarmTzData1Box",
-                     "AccessAlarmTzData2Label", "AccessAlarmTzData2Box",
-                     "AccessAlarmTzDurationLabel", "AccessAlarmTzDurationBox",
-                     "AccessAlarmTzSaveButton", "AccessAlarmTzDeleteButton", "AccessAlarmTzStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessAlarmTzSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessAlarmTzDeleteClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessAlarmTzSelectionChanged\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 告警時區走倉儲且驗證失敗顯示在狀態列()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessAlarmTimezoneRepository(store)", code);
-        Assert.Contains("_accessAlarmTimezones.Add(", code);
-        Assert.Contains("_accessAlarmTimezones.Update(", code);
-        Assert.Contains("_accessAlarmTimezones.Delete(", code);
-        Assert.Contains("AccessAlarmTimezoneRules.MinTzNo", code);
-        Assert.Contains("void OnAccessAlarmTzSaveClicked(", code);
-        Assert.Contains("void OnAccessAlarmTzDeleteClicked(", code);
-        Assert.Contains("catch (ArgumentException ex)", code);
-        Assert.Contains("AccessAlarmTzStatus.Text = ex.Message;", code);
-        Assert.Contains("ReloadAccessAlarmTimezones();", code);
-        // 不下發：這一頁不應呼叫任何上傳告警時區的服務。
-        Assert.DoesNotContain("UploadAlarmTz", code);
-        Assert.DoesNotContain("alarmtz", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

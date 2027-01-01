@@ -13,31 +13,7 @@ public sealed class AccessVisitorScheduleContractTests
     [Fact]
     public void 訪客巡檢排程控制項與事件齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-        foreach (var name in new[]
-                 {
-                     "AccessVisitorAutoCheck", "AccessVisitorWarnHoursLabel", "AccessVisitorWarnHoursBox",
-                     "AccessVisitorAutoSaveButton", "AccessVisitorAutoRunButton",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessVisitorAutoSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessVisitorAutoRunClicked\"", xaml);
-
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-        Assert.Contains("void ReloadAccessVisitorSchedule()", code);
-        Assert.Contains("AccessVisitorSchedulePolicy.ReadSettings(_settings)", code);
-        Assert.Contains("AccessVisitorSchedulePolicy.IsValidWarnHours(hours)", code);
-        Assert.Contains("AccessVisitorSchedulePolicy.EnabledSettingKey", code);
-        Assert.Contains("void OnAccessVisitorAutoSaveClicked(", code);
-        Assert.Contains("new HeliVMS.Alarms.AccessVisitorMonitor(_store)", code);
-        Assert.Contains("monitor.RunNow()", code);
-        Assert.Contains("void OnAccessVisitorAutoRunClicked(", code);
-        Assert.Contains("Settings.VisitorAutoSaved", code);
-        Assert.Contains("Settings.VisitorAutoInvalid", code);
-        Assert.Contains("ReloadAccessVisitorSchedule();", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]

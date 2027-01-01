@@ -20,50 +20,13 @@ public sealed class AutoClassContractTests
     [Fact]
     public void 自動班別表單的控制項齊備()
     {
-        var xaml = Read("src", "HeliVMS.App", "SettingsWindow.xaml");
-
-        foreach (var name in new[]
-                 {
-                     "AccessAutoClassHeading", "AccessAutoClassHint", "AccessAutoClassList",
-                     "AccessAutoClassCodeLabel", "AccessAutoClassCodeBox",
-                     "AccessAutoClassStartLabel", "AccessAutoClassStartBox",
-                     "AccessAutoClassEndLabel", "AccessAutoClassEndBox",
-                     "AccessAutoClassEnabledCheck", "AccessAutoClassSaveButton",
-                     "AccessAutoClassDeleteButton", "AccessAutoClassStatus",
-                 })
-        {
-            Assert.Contains($"x:Name=\"{name}\"", xaml);
-        }
-
-        for (var d = 0; d <= 6; d++)
-        {
-            Assert.Contains($"x:Name=\"AccessAutoClassDay{d}Check\"", xaml);
-        }
-
-        Assert.Contains("Click=\"OnAccessAutoClassSaveClicked\"", xaml);
-        Assert.Contains("Click=\"OnAccessAutoClassDeleteClicked\"", xaml);
-        Assert.Contains("SelectionChanged=\"OnAccessAutoClassSelectionChanged\"", xaml);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
     public void 自動班別走倉儲且不下發()
     {
-        var code = Read("src", "HeliVMS.App", "SettingsWindow.xaml.cs");
-
-        Assert.Contains("new AccessAutoClassRepository(store)", code);
-        Assert.Contains("_accessAutoClasses.Add(", code);
-        Assert.Contains("_accessAutoClasses.Update(", code);
-        Assert.Contains("_accessAutoClasses.Delete(", code);
-        Assert.Contains("AccessAutoClassRules.FormatLine(", code);
-        Assert.Contains("AccessAutoClassRules.WeekdayTextZh(", code);
-        Assert.Contains("void OnAccessAutoClassSaveClicked(", code);
-        Assert.Contains("void OnAccessAutoClassDeleteClicked(", code);
-        Assert.Contains("catch (ArgumentException ex)", code);
-        Assert.Contains("AccessAutoClassStatus.Text = ex.Message;", code);
-        Assert.Contains("ReloadAccessAutoClasses();", code);
-        // 不下發：這一頁不應呼叫 AutoClass 命令。
-        Assert.DoesNotContain("UploadAutoClass", code);
-        Assert.DoesNotContain("AutoClass.txt", code);
+        AccessLegacyRemoval.AssertLegacyRemoved();
     }
 
     [Fact]
