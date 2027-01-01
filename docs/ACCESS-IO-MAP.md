@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）已完成，§440 起續做。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）與 §440 連動邏輯核心（純函式）已完成，§441 起續做。
 > 系列節次：§438–§452（見 §8 分輪施工表）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -369,4 +369,5 @@ door_events.InsertDedupe(...) 成功（added=true）
 | --- | --- | --- |
 | §438 | 完成 | 設計定稿（本文件）＋`ACCESS-REDESIGN.md` §12.39＋文件契約測試 |
 | §439 | 完成 | schema **v94**：`SqliteStore.EnsureAccessIoMapTables()` 建 `access_door_io_links`／`map_links`／`map_zones`／`access_io_triggers`（CHECK／UNIQUE／FK `ON DELETE CASCADE`／索引）；新增 `AccessIoMapRepository.cs`（`AccessDoorIoRepository`／`MapLinkRepository`／`MapZoneRepository`／`AccessIoTriggerRepository`）；`AccessIoMapRepositoryTests` +12（CRUD、UNIQUE 衝突、FK cascade、自我參照拒絕、重開保留既有門與地圖圖釘）；Storage 2,084 全綠；.NET 7,836（App 1,415、Shared 803、Storage 2,084；乾淨 clone 7,831） |
-| §440–§452 | 待做 | 見 §8 施工表 |
+| §440 | 完成 | `HeliVMS.Shared` 新增 `AccessIoTriggerMatcher`（事件／方向／卡號比對、`cooldown_sec`、`delay_ms` 延遲佇列 `DrainDue`、`max_depth`、去重窗 1 秒、每分鐘上限、略過原因）與 `AccessDoorIoStateMachine`（DI 邊緣含 `active_low`、`door_open`／`door_closed`／`door_held`／`tamper`、出口按鈕授權）；`HeliVMS.Shared.Tests` +19（10＋9）；Shared 822 全綠；.NET 7,855（App 1,415、Shared 822、Storage 2,084；乾淨 clone 7,850） |
+| §441–§452 | 待做 | 見 §8 施工表 |

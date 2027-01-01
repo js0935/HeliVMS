@@ -13917,3 +13917,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 439.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:07:23）。
 - `HeliVMS.Storage.Tests` 2,084 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 24272、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.9 GB。
+
+## 440. 門禁×IO×地圖連動邏輯核心（schema 維持 v94，2027-01-02）
+
+### 440.1 為什麼要做（為什麼挑這件）
+- （§440）§439 建好四張表後，下一步要能回答「這個門禁事件該排哪些 DO 動作、什麼時候到期、怎麼防迴圈」與「門磁／出口按鈕 DI 變化代表門開了還是門未關」；這兩塊是純邏輯，先放 `HeliVMS.Shared` 並用單元測試釘住行為。
+
+### 440.2 變更
+- `src/HeliVMS.Shared/AccessIoTriggerMatcher.cs`（新增）：`AccessIoTriggerRule`／`AccessIoDoorEvent`／`AccessIoScheduledAction`／`AccessIoTriggerSkip`／`AccessIoTriggerMatcher`（比對、冷卻、延遲佇列 `DrainDue`、深度上限、去重窗、每分鐘上限、`Reset`）。
+- `src/HeliVMS.Shared/AccessDoorIoStateMachine.cs`（新增）：`DoorIoEventType`／`DoorIoEvent`／`AccessDoorIoStateMachine`（DI 邊緣含 `active_low`、`door_open`／`door_closed`／`door_held`／`tamper`、出口按鈕授權、門未關門檻）。
+- **測試**：新增 `AccessIoTriggerMatcherTests` 10 條＋`AccessDoorIoStateMachineTests` 9 條（共 19 條）。
+
+### 440.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Shared.Tests` 全量 **822 全綠**（+19）；`HeliVMS.App.Tests` 1,415、`HeliVMS.Storage.Tests` 2,084 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,855**（App 1,415、Shared 822、Storage 2,084；乾淨 clone 7,850）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 440.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `AccessIoTriggerMatcher` 冷卻檢查改 `false &&` → 冷卻測試紅。
+2. 深度上限檢查改 `MaxDepth + 100` → 深度上限測試紅。
+3. `AccessDoorIoStateMachine` 的 `activeLow` 反相拿掉 → activeLow 測試紅。
+還原後全綠。
+
+### 440.5 門禁線狀態
+- 連動邏輯核心（觸發器比對＋門狀態機）完成並有 19 條單元測試；下一輪 §441 接線（`AccessIoTriggerEngine`＋`DoorEventBus`＋`IoMonitorHost` 脈衝寫出）。
+
+### 440.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:14:11）。
+- `HeliVMS.Shared.Tests` 822 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 6340、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.8 GB。
