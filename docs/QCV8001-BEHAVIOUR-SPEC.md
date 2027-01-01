@@ -13633,3 +13633,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 429.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,152,960 bytes／2027/1/2 01:03:42）。
 - `HeliVMS.App.Tests` 全量 1,409 全綠；App 重啟後 PID 26424、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+
+## 430. 地圖事件刷新後圖釘維持 EMap 圖示（schema 維持 v92，2027-01-02）
+
+### 430.1 為什麼要做（為什麼挑這件）
+- （§430）地圖上的攝影機圖釘原本是 EMap 攝影機符號，做其他操作（事件刷新每 15 秒）後變成綠色圓點、IO 圖釘變藍色方塊；原因是 `RefreshEventColors` 把 `Fill` 換成純色色塊，`OnFlashTick` 也把 `Fill` 閃成白色。
+
+### 430.2 變更
+- `src/HeliVMS.App/MapWindow.xaml.cs`：
+  - `RefreshEventColors` 以 `MapPinIcons.Brush` 換圖示變體（`camera_alarm`／`camera_normal`／`do_normal`／`di_normal`），缺檔才退回純色；事件狀態改用 `Stroke`（橘 3／白 2）。
+  - `PinView` 新增 `IoKind`，`CreateIoPin` 帶入 `ioKind`。
+  - `OnFlashTick` 改閃 `Stroke`，不再覆蓋 `Fill`。
+- **測試**：新增 `MapPinIconPersistenceContractTests` 1 條（`地圖事件刷新後攝影機與IO圖釘仍顯示圖示而不是純色色塊`）。
+
+### 430.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,410 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,819**（App 1,410、Shared 803、Storage 2,072；乾淨 clone 7,814）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 430.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `RefreshEventColors` 改回 `pin.Shape.Fill = new SolidColorBrush(color);` → App「地圖事件刷新後攝影機與IO圖釘仍顯示圖示而不是純色色塊」紅。
+2. `OnFlashTick` 改回閃 `Fill` → 同一測試紅。
+3. `CreateIoPin` 拿掉 `IoKind: ioKind` → 同一測試紅。
+還原後全綠。
+
+### 430.5 門禁線狀態
+- 地圖攝影機／IO 圖釘的事件刷新與閃爍都保留 EMap 圖示；G1–G13 仍 `pending-hardware`。
+
+### 430.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,153,472 bytes／2027/1/2 01:10:49）。
+- `HeliVMS.App.Tests` 全量 1,410 全綠；App 重啟後 PID 15732、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
