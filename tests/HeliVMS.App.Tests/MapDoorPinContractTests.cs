@@ -129,6 +129,49 @@ public sealed class MapDoorPinContractTests
     }
 
     [Fact]
+    public void 地圖卡機圖釘收到新事件會閃爍並顯示徽章()
+    {
+        var source = SourceContract.Read(MapCode);
+        foreach (var needle in new[]
+                 {
+                     "_doorFlashTimer", "FlashDoorPin", "OnDoorFlashTick", "StopDoorFlash",
+                     "Map.DoorBadge", "latest.CardId", "latest.OccurredAtUtc > previous",
+                 })
+        {
+            Assert.Contains(needle, source);
+        }
+
+        var create = SourceContract.BodyOf(source, "CreateDoorPin");
+        Assert.Contains("new Border", create);
+        Assert.Contains("BadgeText", create);
+        Assert.Contains("Visibility = Visibility.Collapsed", create);
+
+        var refresh = SourceContract.BodyOf(source, "RefreshDoorPins");
+        Assert.Contains("FlashDoorPin(pin)", refresh);
+        Assert.Contains("latest.OccurredAtUtc > previous", refresh);
+        Assert.Contains("Map.DoorBadge", refresh);
+        Assert.Contains("latest.CardId", refresh);
+        Assert.Contains("pin.Badge.Visibility = Visibility.Visible", refresh);
+        Assert.Contains("pin.Badge.Visibility = Visibility.Collapsed", refresh);
+
+        var layout = SourceContract.BodyOf(source, "LayoutPins");
+        Assert.Contains("p.Badge", layout);
+        Assert.Contains("Canvas.SetLeft(badge", layout);
+
+        var load = SourceContract.BodyOf(source, "LoadPins");
+        Assert.Contains("p.Badge", load);
+        Assert.Contains("MapCanvas.Children.Add(pin.Badge)", load);
+
+        var tick = SourceContract.BodyOf(source, "OnDoorFlashTick");
+        Assert.Contains("Brushes.White", tick);
+        Assert.Contains("ScaleTransform(1.35, 1.35)", tick);
+
+        var i18n = SourceContract.Read(I18n);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(
+            i18n, "\"" + System.Text.RegularExpressions.Regex.Escape("Map.DoorBadge") + "\"").Count);
+    }
+
+    [Fact]
     public void 卡機相關語系鍵三語齊全()
     {
         var source = SourceContract.Read(I18n);

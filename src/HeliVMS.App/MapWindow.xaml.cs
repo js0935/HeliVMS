@@ -56,6 +56,8 @@ public partial class MapWindow : Window
     /// <param name="Angle">攝影機方位角（度）。</param>
     /// <param name="FovDeg">水平視野角（度）。</param>
     /// <param name="RadiusPx">扇形半徑（原始圖片像素）。顯示時要再乘上縮放比例。</param>
+    /// <param name="Badge">卡機圖釘旁的資訊徽章（§412）；其他圖釘為 null。</param>
+    /// <param name="BadgeText">徽章文字（卡機名稱／最後刷卡時間／卡號）。</param>
     private sealed record PinView(
         FrameworkElement Root,
         Shape Shape,
@@ -66,7 +68,9 @@ public partial class MapWindow : Window
         Path? Sector = null,
         double Angle = 0,
         double FovDeg = 0,
-        double RadiusPx = 0);
+        double RadiusPx = 0,
+        Border? Badge = null,
+        TextBlock? BadgeText = null);
 
     private readonly List<PinView> _pins = new();
 
@@ -92,6 +96,13 @@ public partial class MapWindow : Window
     private int _flashTicks;
     private PinView? _flashPin;
     private bool _flashOn;
+
+    private readonly DispatcherTimer _doorFlashTimer;
+    private int _doorFlashTicks;
+    private PinView? _doorFlashPin;
+    private bool _doorFlashOn;
+    private Brush? _doorFlashBaseStroke;
+    private double _doorFlashBaseThickness = 2;
 
     private readonly DispatcherTimer _eventTimer;
     private readonly DispatcherTimer _doorTimer;
@@ -182,6 +193,10 @@ public partial class MapWindow : Window
         _flashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
         _flashTimer.Tick += OnFlashTick;
 
+        // §412：卡機圖釘收到新刷卡事件時白框＋放大閃一下，與攝影機定位閃爍分開計時。
+        _doorFlashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        _doorFlashTimer.Tick += OnDoorFlashTick;
+
         _eventTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _eventTimer.Tick += (_, _) =>
         {
@@ -208,6 +223,7 @@ public partial class MapWindow : Window
         {
             _eventTimer.Stop();
             _flashTimer.Stop();
+            _doorFlashTimer.Stop();
             _pulseTimer.Stop();
             _doorTimer.Stop();
         };
@@ -446,6 +462,10 @@ public partial class MapWindow : Window
         foreach (var p in _pins)
         {
             MapCanvas.Children.Remove(p.Root);
+            if (p.Badge is not null)
+            {
+                MapCanvas.Children.Remove(p.Badge);
+            }
         }
 
         _pins.Clear();
@@ -487,6 +507,10 @@ public partial class MapWindow : Window
 
             _pins.Add(pin);
             try { MapCanvas.Children.Add(pin.Root); } catch { }
+            if (pin.Badge is not null)
+            {
+                try { MapCanvas.Children.Add(pin.Badge); } catch { }
+            }
         }
 
         // 圖釘一律由 LayoutPins 定位：建立與縮放共用同一段座標換算，才不會兩邊各算一次而漂移。
@@ -587,6 +611,24 @@ public partial class MapWindow : Window
             IsHitTestVisible = false,
         };
 
+        var badgeText = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = Brushes.White,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        var badge = new Border
+        {
+            Background = new SolidColorBrush(ColorDoorIdle),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 2, 5, 2),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            Child = badgeText,
+            Tag = $"door-badge:{d.ChannelId}",
+        };
+        Canvas.SetZIndex(badge, 40000);
+
         var root = new Grid { Width = PinSize, Height = PinSize };
         root.ToolTip = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoorTip"), name);
         root.Tag = $"door:{d.ChannelId}";
@@ -598,7 +640,7 @@ public partial class MapWindow : Window
             root.Children.Add(glyph);
         }
 
-        return new PinView(root, box, "door", null, d.X, d.Y);
+        return new PinView(root, box, "door", null, d.X, d.Y, Badge: badge, BadgeText: badgeText);
     }
 
     private void OnDoorPinClick(object sender, MouseButtonEventArgs e)
@@ -754,7 +796,7 @@ public partial class MapWindow : Window
         win.ShowDialog();
     }
 
-    /// <summary>依最近一次刷卡事件更新每顆卡機圖釘顏色（放行綠／拒絕紅／無紀錄藍）。</summary>
+    /// <summary>依最近一次刷卡事件更新每顆卡機圖釘顏色與徽章（放行綠／拒絕紅／無紀錄藍）。</summary>
     private void RefreshDoorPins()
     {
         foreach (var pin in _pins)
@@ -774,12 +816,104 @@ public partial class MapWindow : Window
                 ? "door_normal"
                 : (latest.Granted ? "door_granted" : "door_denied"));
             pin.Shape.Fill = icon ?? new SolidColorBrush(color);
-            pin.Shape.Stroke = new SolidColorBrush(color);
-            if (latest is not null)
+            var stroke = new SolidColorBrush(color);
+            if (ReferenceEquals(pin, _doorFlashPin) && _doorFlashOn)
+            {
+                _doorFlashBaseStroke = stroke;
+            }
+            else
+            {
+                pin.Shape.Stroke = stroke;
+            }
+
+            if (pin.Badge is not null)
+            {
+                if (latest is null)
+                {
+                    pin.Badge.Visibility = Visibility.Collapsed;
+                    _doorLastSeenUtc.Remove(doorId);
+                }
+                else
+                {
+                    var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+                    if (pin.BadgeText is not null)
+                    {
+                        pin.BadgeText.Text = string.Format(
+                            CultureInfo.InvariantCulture,
+                            Localizer.T("Map.DoorBadge"),
+                            name,
+                            latest.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                            latest.CardId);
+                    }
+                    pin.Badge.Background = new SolidColorBrush(latest.Granted ? ColorDoorGranted : ColorDoorDenied);
+                    pin.Badge.Visibility = Visibility.Visible;
+
+                    // §412：比上次看到的時間新就是新事件，白框＋放大閃一下。
+                    if (_doorLastSeenUtc.TryGetValue(doorId, out var previous) && latest.OccurredAtUtc > previous)
+                    {
+                        FlashDoorPin(pin);
+                    }
+                    _doorLastSeenUtc[doorId] = latest.OccurredAtUtc;
+                }
+            }
+            else if (latest is not null)
             {
                 _doorLastSeenUtc[doorId] = latest.OccurredAtUtc;
             }
         }
+    }
+
+    /// <summary>卡機圖釘收到新事件時閃爍（§412）：白框＋放大，比照攝影機 _flashTimer。</summary>
+    private void FlashDoorPin(PinView pin)
+    {
+        if (_doorFlashPin is not null)
+        {
+            StopDoorFlash();
+        }
+
+        _doorFlashPin = pin;
+        _doorFlashTicks = 0;
+        _doorFlashOn = false;
+        _doorFlashBaseStroke = pin.Shape.Stroke;
+        _doorFlashBaseThickness = pin.Shape.StrokeThickness;
+        _doorFlashTimer.Start();
+    }
+
+    private void OnDoorFlashTick(object? sender, EventArgs e)
+    {
+        _doorFlashTicks++;
+        if (_doorFlashTicks > 10)
+        {
+            StopDoorFlash();
+            return;
+        }
+
+        if (_doorFlashPin is null)
+        {
+            return;
+        }
+
+        _doorFlashOn = !_doorFlashOn;
+        _doorFlashPin.Shape.Stroke = _doorFlashOn ? Brushes.White : (_doorFlashBaseStroke ?? Brushes.White);
+        _doorFlashPin.Shape.StrokeThickness = _doorFlashOn ? 4 : _doorFlashBaseThickness;
+        _doorFlashPin.Root.RenderTransformOrigin = new Point(0.5, 0.5);
+        _doorFlashPin.Root.RenderTransform = _doorFlashOn
+            ? new ScaleTransform(1.35, 1.35)
+            : Transform.Identity;
+    }
+
+    private void StopDoorFlash()
+    {
+        _doorFlashTimer.Stop();
+        if (_doorFlashPin is not null)
+        {
+            _doorFlashPin.Shape.Stroke = _doorFlashBaseStroke ?? Brushes.White;
+            _doorFlashPin.Shape.StrokeThickness = _doorFlashBaseThickness;
+            _doorFlashPin.Root.RenderTransform = Transform.Identity;
+        }
+
+        _doorFlashPin = null;
+        _doorFlashOn = false;
     }
 
     /// <summary>
@@ -814,6 +948,12 @@ public partial class MapWindow : Window
                     p.Angle,
                     p.FovDeg,
                     p.RadiusPx * _zoom);
+            }
+
+            if (p.Badge is { } badge)
+            {
+                Canvas.SetLeft(badge, cx + PinCenter + 4);
+                Canvas.SetTop(badge, cy - PinCenter - 2);
             }
         }
     }
