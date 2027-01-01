@@ -13861,3 +13861,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 437.6 建置與實機
 - `npm test -- --run` → vitest 114 檔 779 全過；`HeliVMS.App.Tests` 全量 1,414 全綠（.NET 7,823 不變，本節未改 .NET 程式）。
 - Web SPA 由原始碼目錄供應，`styles.css` 改完重新整理瀏覽器即生效；App 仍為 PID 9684、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+
+## 438. 門禁×IO×地圖整合設計定稿（schema 草案 v93，2027-01-02）
+
+### 438.1 為什麼要做（為什麼挑這件）
+- （§438）門禁、IO、地圖三塊各自獨立，門與實體接點（門磁／出口按鈕／電鎖／警報／蜂鳴）沒有對應、地圖看不到關聯與即時狀態；本節先定稿設計（只寫文件，不改程式）。
+
+### 438.2 產出
+- 新增 `docs/ACCESS-IO-MAP.md`：現況盤點（地圖／IO／門禁能力與缺口）、資料模型（`access_door_io_links`、`map_links`、`map_zones`、`access_io_triggers`＋設定鍵）、相互連動規則（門禁→IO、IO→門禁、攝影機↔門↔IO、防迴圈、區域全開含 DO）、地圖 UI 規格、API 清單、測試策略、§438–§452 分輪施工表、風險與對策。
+- `docs/ACCESS-REDESIGN.md` 新增 §12.39 摘要指向 `docs/ACCESS-IO-MAP.md`；`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`／`docs/ARCHITECTURE.md` 記 §438。
+- **測試**：新增 `AccessIoMapDesignContractTests` 1 條（`門禁IO地圖整合設計文件涵蓋資料模型連動規則施工表`）。
+
+### 438.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,415 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,824**（App 1,415、Shared 803、Storage 2,072；乾淨 clone 7,819）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 438.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `docs/ACCESS-IO-MAP.md` 拿掉 `access_io_triggers` 表名 → App「門禁IO地圖整合設計文件涵蓋資料模型連動規則施工表」紅。
+2. 拿掉 `| §452 |` 施工列 → 同一測試紅。
+3. `docs/ACCESS-REDESIGN.md` 拿掉 §12.39 指向 `docs/ACCESS-IO-MAP.md` 的連結 → 同一測試紅。
+還原後全綠。
+
+### 438.5 門禁線狀態
+- 門禁×IO×地圖整合設計定稿（`docs/ACCESS-IO-MAP.md`），施工自 §439 開始；G1–G13 仍 `pending-hardware`。
+
+### 438.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 02:44:35）。
+- `HeliVMS.App.Tests` 全量 1,415 全綠；App 重啟後 PID 25288、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 82.1 GB。

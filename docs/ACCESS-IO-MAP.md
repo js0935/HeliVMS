@@ -1,0 +1,364 @@
+# 門禁 × IO × 地圖整合設計（§438 定稿）
+
+> 狀態：**設計定稿（§438，2027-01-02）**，本輪只寫文件、不改程式。
+> 系列節次：§438–§452（見 §8 分輪施工表）。G1–G13 實機封包維持 `pending-hardware`。
+> 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
+
+## 1. 範圍與目標
+
+把三塊目前各自獨立的功能接成一張圖：
+
+| 區塊 | 目前 | 目標 |
+| --- | --- | --- |
+| 電子地圖（`MapWindow`／`MapEditorWindow`） | 攝影機、IO（DI／DO）、卡機圖釘各自顯示；DO 圖釘可點擊切換 ON／OFF（§432） | 圖釘之間有「關聯線」，狀態即時反映（門開／關、DI 觸發、DO 輸出、刷卡） |
+| IO（`io_ports`／`io_rules`／`IoMonitorHost`） | DI 事件 → 規則動作（Alarm／ToggleDo／RouteAlarm／…／AccessEmergency） | 多一類觸發來源「門禁事件」，與 DO 動作帶脈衝／延遲／冷卻 |
+| 門禁（`AccessDoor`／`door_events`／`PongeeAccessHost`／`PongeeDoorCommandService`） | 刷卡事件、開門命令、互鎖、門連動、緊急全開 | 門的實體接點（門磁／出口按鈕／電鎖繼電器／警報繼電器／讀卡機蜂鳴）明確對應到 IO 接點，且在地圖上可視 |
+
+**不做**：不改既有表語意、不動 `door_events` 寫入格式、不重寫 `IoRuleEngine`／`PongeeDoorCommandService`；硬體實測（G1–G13）維持跳過，改以模擬器驗證（§9）。
+
+## 2. 現況盤點（實際能力與缺口）
+
+### 2.1 地圖
+
+- **資料表**：`maps`（平面圖）、`map_devices`（圖釘：`device_type` ∈ `camera`／`io`／`di`／`do`／`door`，`channel_id`、`x`、`y`、`angle`、`fov_deg`、`fov_depth`、`enabled`）。`SqliteStore.EnsureMapDevicesSchema` 已把舊 CHECK 升級成允許 `di`／`do`／`door`（§407）。
+- **`MapWindow`**：圖層切換、攝影機扇形、事件上色（`RefreshEventColors`，§430 後改換 EMap 圖示變體）、卡機圖釘（刷卡閃爍＋徽章 §412、離線標記 §414、Ctrl 框選與區域全開 §415、右鍵「看最近一次刷卡回放」§428、刷卡即時畫面 §428／§429）、DO 圖釘點擊切換 ON／OFF（§432）、IO 圖釘左鍵開綁定攝影機即時畫面。
+- **`MapEditorWindow`**：地圖 CRUD、比例尺、DXF 匯入、圖釘放置／拖曳／旋轉（§418）／幾何、圖層過濾、刷卡即時畫面全域設定（§428）與每顆卡機覆寫（§429）、圖釘清單「刷卡畫面」欄（§431）。
+- **缺口**：圖釘之間沒有關聯（攝影機↔門↔DI↔DO 只能靠名稱猜）；沒有分區／樓層概念（只有多張 map）；沒有事件時間軸；沒有「選取後看這個點位現在所有狀態」的資訊卡；沒有搜尋／圖例／縮放至選取。
+
+### 2.2 IO
+
+- **`IoRepository`**：`io_devices`（Modbus TCP／RTU 模組：host／port／unit／poll_ms／protocol／username／password_encrypted／model）、`io_channels`（DI／DO 通道：`direction`、`name`、`enabled`）。
+- **`IoPortRepository`**：`io_ports`（`channel_id`、`kind` DI／DO、`number`、`name`、`polarity` NO／NC、`debounce_ms`、`enabled`、`terminal_token`、`io_channel_id`、`comment`）。攝影機端子（ONVIF）與 Modbus 通道統一登記在此，規則只認這張表。
+- **`IoRuleRepository`／`IoRuleEngine`**：`io_rules`（`input_port_id`、`trigger_mode` Edge／Level、`retrigger_sec`、`enabled`）＋動作鏈；`IoActionKind`：`Alarm`、`ToggleDo`、`RouteAlarm`、`BringToWall`、`Snapshot`、`Sound`、`MapFocus`、`ResetLayout`、`PtzPreset`、`Notify`、`Sop`、`AcknowledgeAlarms`、`AccessEmergency`（`all` 或 `group:N`）。`IoRuleEngine.OnInput(portId, physicalOn, utcNow)` 是純函式，冷卻用 `retrigger_sec`。
+- **`IoRuleExecutor`／`IoRuleHost`／`IoMonitorHost`**：`IoMonitorHost.WriteOutputByIoChannelAsync(ioChannelId, on)`、`WriteOutputAsync(deviceId, channelId, on)`、`States(deviceId)`、`DiagnoseOutputFailure`；`IIoOutputWriter` 依接點來源路由（`RoutingIoOutputWriter`：Modbus 線圈／攝影機繼電器／門禁開門 `access-door:{id}`）。
+- **缺口**：觸發只有 DI；沒有「門禁事件」當觸發源；沒有 DO 動作的脈衝秒數／延遲／冷卻（目前 `ToggleDo` 只反相、無時限）；沒有把接點對應到「門的實體角色」（門磁／出口按鈕／電鎖／警報／蜂鳴）。
+
+### 2.3 門禁
+
+- **`AccessDoor`／`AccessDoorRepository`**：`id`、`device_id`、`address`、`name`、`default_direction`、`enabled`、`camera_channel_id`、`open_seconds`、`time_group_id`、`free_access_group_id`、`auto_open_group_id`、`anti_passback_mode`、`repeat_card_seconds`、`compare_*` 等。
+- **`DoorEventRepository`**：`door_events`（`device_id`、`door_id`、`card_id`、`direction`、`granted`、`reason`、`occurred_at_utc`、`raw`）；`Insert`／`InsertDedupe`／`Query`／`ListAfterId`／`MaxId`。
+- **`PongeeDoorMonitor`**：輪詢控制器、解析刷卡記錄、寫 `door_events`、`EventInserted` 事件、心跳。
+- **`PongeeAccessHost`**：開門（`OpenDoorAsync`）、門→攝影機連動（`AccessDoorEventLinker`：事件→截圖／書籤／備註）、樓層權限拒絕寫事件。
+- **`PongeeDoorCommandService`**：`OpenDoorAsync(doorId)` → `PongeeDoorOpenResult`（含互鎖拒絕 `PongeeInterlockBlock`、`OpenSeconds`）。
+- **`AccessDoorLinkRepository`**：`access_door_links`（`source_door_id`、`target_door_id`、`mode`＝unlock…、`enabled`）；`AccessDoorLinkResolver.Resolve` 由來源門推目標門命令。
+- **`AccessInterlock`**：`access_interlock_groups`＋成員門、`access_door_openings`（`RecordOpening`／`GetOpening`）；`AccessInterlockPolicy.FindBlock` 同組他門仍開 → 阻擋並回剩餘秒數。
+- **`AccessEmergencyService`**：消防／緊急全開（對全部或指定互鎖門組送開門命令），`IoActionKind.AccessEmergency` 已能從 IO 規則呼叫。
+- **`AccessFloorPlanService`／`AccessFloorPlan`**：樓層參數草稿與 `set_floor_params` 工作（部分 pending-hardware）。
+- **缺口**：門與實體接點沒有對應（誰是門磁、誰是出口按鈕、誰是電鎖）；沒有「門未關」事件；沒有「出口按鈕 DI → 開門」與「火警 DI → 緊急全開」的現成規則（只能手動接 IO 規則）；沒有「刷卡 → DO 脈衝」；地圖不知道門與 IO 的關係。
+
+## 3. 資料模型（新表，schema 草案 v93）
+
+原則：只加表、不改舊表欄位語意；所有新表都有 `created_at_utc`／`updated_at_utc`；刪門／刪通道時由服務層級聯清理（外鍵 `ON DELETE CASCADE`）。
+
+### 3.1 `access_door_io_links`（門 ↔ IO 接點角色）
+
+```sql
+CREATE TABLE access_door_io_links (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    door_id       INTEGER NOT NULL,
+    role          TEXT    NOT NULL
+                  CHECK (role IN ('door_sensor','exit_button','lock_relay','alarm_relay','reader_beep')),
+    io_port_id    INTEGER,          -- 對應 io_ports.id（DI 或 DO）
+    io_channel_id INTEGER,          -- 對應 io_channels.id（Modbus 通道）
+    active_low    INTEGER NOT NULL DEFAULT 0,  -- 1＝低電位動作（門磁 NC 常見）
+    pulse_seconds INTEGER NOT NULL DEFAULT 0,  -- DO 角色用：脈衝秒數，0＝持續
+    enabled       INTEGER NOT NULL DEFAULT 1,
+    comment       TEXT    NOT NULL DEFAULT '',
+    created_at_utc TEXT   NOT NULL,
+    updated_at_utc TEXT   NOT NULL,
+    UNIQUE (door_id, role)
+);
+CREATE INDEX ix_access_door_io_links_port ON access_door_io_links (io_port_id);
+```
+
+- `role` 語意：
+  - `door_sensor`：門磁（DI）。`active_low=1` 表示 NC 迴路（斷開＝門開）。
+  - `exit_button`：出口按鈕（DI）。上升沿 → 對該門送開門命令（見 §4.2）。
+  - `lock_relay`：電鎖繼電器（DO）。開門時脈衝 `pulse_seconds`（預設 `AccessDoor.OpenSeconds`）。
+  - `alarm_relay`：警報繼電器（DO）。門未關超時／強制開門時 pulse。
+  - `reader_beep`：讀卡機蜂鳴（DO）。放行／拒絕各一聲（脈衝 0.3 秒，寫死為 1 拍，`pulse_seconds` 僅作倍數）。
+- 一扇門每個角色最多一顆接點（`UNIQUE(door_id, role)`）；一顆接點可被多扇門引用（少見，允許）。
+- 相容：`io_ports` 已有 `io_channel_id`／`terminal_token`，本表存 `io_port_id` 為主、`io_channel_id` 為快取（方便直接查通道狀態）。
+
+### 3.2 `map_links`（地圖節點關聯線）
+
+```sql
+CREATE TABLE map_links (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    map_id         INTEGER NOT NULL,          -- maps.id
+    source_kind    TEXT    NOT NULL CHECK (source_kind IN ('map_device','door','io_port')),
+    source_id      INTEGER NOT NULL,          -- 依 source_kind 指向 map_devices.id／access_doors.id／io_ports.id
+    target_kind    TEXT    NOT NULL CHECK (target_kind IN ('map_device','door','io_port')),
+    target_id      INTEGER NOT NULL,
+    link_type      TEXT    NOT NULL
+                   CHECK (link_type IN ('door_camera','door_io','io_io','trigger','interlock')),
+    label          TEXT    NOT NULL DEFAULT '',
+    enabled        INTEGER NOT NULL DEFAULT 1,
+    created_at_utc TEXT    NOT NULL,
+    updated_at_utc TEXT    NOT NULL,
+    UNIQUE (map_id, source_kind, source_id, target_kind, target_id, link_type)
+);
+CREATE INDEX ix_map_links_source ON map_links (map_id, source_kind, source_id);
+CREATE INDEX ix_map_links_target ON map_links (map_id, target_kind, target_id);
+```
+
+- `link_type` 決定畫線樣式與是否帶方向箭頭：
+  - `door_camera`：門 ↔ 攝影機（可由 `AccessDoor.CameraChannelId` 自動生成，唯讀提示）。
+  - `door_io`：門 ↔ 接點（由 `access_door_io_links` 推導，唯讀）。
+  - `io_io`：規則中的 DI → DO（由 `io_rules` 推導，唯讀）。
+  - `trigger`：門禁事件 → DO 動作（由 `access_io_triggers` 推導，唯讀）。
+  - `interlock`：互鎖門組成員之間（由 `access_interlock_groups` 推導，唯讀）。
+- 自動推導線（唯讀）與手動線（`label` 非空或由編輯器建立）分開顯示；刪除自動推導線時改為「隱藏」旗標（`enabled=0`）。
+
+### 3.3 `map_zones`（分區多邊形）
+
+```sql
+CREATE TABLE map_zones (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    map_id         INTEGER NOT NULL,
+    name           TEXT    NOT NULL,
+    kind           TEXT    NOT NULL DEFAULT 'area'
+                   CHECK (kind IN ('area','floor','restricted','evacuation')),
+    polygon_json   TEXT    NOT NULL,   -- [[x,y],...] 比例座標 0..1（與 map_devices 同一座標系）
+    color          TEXT    NOT NULL DEFAULT '#2A5C8A',
+    opacity        REAL    NOT NULL DEFAULT 0.18,
+    door_ids_json  TEXT    NOT NULL DEFAULT '[]',   -- 此區所含門（區域全開用）
+    io_port_ids_json TEXT  NOT NULL DEFAULT '[]',   -- 此區所含 DO（區域全開可含 DO）
+    enabled        INTEGER NOT NULL DEFAULT 1,
+    sort_order     INTEGER NOT NULL DEFAULT 0,
+    created_at_utc TEXT    NOT NULL,
+    updated_at_utc TEXT    NOT NULL
+);
+CREATE INDEX ix_map_zones_map ON map_zones (map_id, sort_order);
+```
+
+- 多邊形用比例座標（0..1）與 `map_devices.x/y` 一致，縮放時只乘畫布尺寸（沿用 `LayoutPins` 同一套換算）。
+- `door_ids_json`／`io_port_ids_json` 讓「區域全開」可同時開門與驅動 DO（§4.5）；空的區域只做視覺分區。
+
+### 3.4 `access_io_triggers`（門禁事件 → DO 動作）
+
+```sql
+CREATE TABLE access_io_triggers (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL,
+    door_id       INTEGER,            -- NULL＝任何門
+    event_type    TEXT    NOT NULL CHECK (event_type IN
+                  ('granted','denied','door_open','door_closed','door_held','tamper','emergency')),
+    direction     TEXT    NOT NULL DEFAULT '' CHECK (direction IN ('','In','Out')),
+    card_match    TEXT    NOT NULL DEFAULT '',   -- 空＝任何卡；可用前綴比對
+    action        TEXT    NOT NULL CHECK (action IN ('pulse','on','off','toggle')),
+    io_port_id    INTEGER,            -- 目標 DO 接點（io_ports.id）
+    io_channel_id INTEGER,            -- 目標 Modbus 通道（io_channels.id）
+    pulse_seconds INTEGER NOT NULL DEFAULT 0,   -- action=pulse 用，0＝用 cooldown_sec 當寬度
+    delay_ms      INTEGER NOT NULL DEFAULT 0,   -- 觸發後延遲多久才動作（0–60000）
+    cooldown_sec  INTEGER NOT NULL DEFAULT 0,   -- 同門同事件的重複觸發抑制（0＝不抑制）
+    enabled       INTEGER NOT NULL DEFAULT 1,
+    comment       TEXT    NOT NULL DEFAULT '',
+    created_at_utc TEXT   NOT NULL,
+    updated_at_utc TEXT   NOT NULL
+);
+CREATE INDEX ix_access_io_triggers_door ON access_io_triggers (door_id, event_type, enabled);
+CREATE INDEX ix_access_io_triggers_port ON access_io_triggers (io_port_id);
+```
+
+- 事件來源：`door_events`（`granted`／`denied`）、門磁推導的 `door_open`／`door_closed`／`door_held`（§4.2）、`tamper`（控制器防拆或 `access_coercion`）、`emergency`（§4.3）。
+- 一個事件可命中多條 trigger（依 `id` 排序執行，全部隔離在 try／catch）。
+- 冷卻：同一 `(trigger_id, door_id)` 在 `cooldown_sec` 內只觸發一次（記憶體字典＋`door_events` 時間戳雙保險）。
+
+### 3.5 需要的設定鍵（`app_settings`）
+
+| 鍵 | 預設 | 說明 |
+| --- | --- | --- |
+| `map.links.visible` | `1` | 地圖顯示關聯線 |
+| `map.zones.visible` | `1` | 地圖顯示分區 |
+| `map.legend.visible` | `1` | 顯示圖例 |
+| `access.door_held_seconds` | `60` | 門磁連續開啟超過 N 秒 → `door_held` 事件＋`alarm_relay` 脈衝 |
+| `access.exit_button_hold_ms` | `300` | 出口按鈕去抖（沿用 `io_ports.debounce_ms` 為上限） |
+| `access.trigger.max_depth` | `4` | 防迴圈：連鎖深度上限 |
+| `access.trigger.max_per_minute` | `60` | 防迴圈：每分鐘總動作上限 |
+
+## 4. 相互連動規則
+
+### 4.1 門禁 → IO（刷卡事件驅動 DO）
+
+```
+door_events.InsertDedupe(...) 成功（added=true）
+  → DoorEventBus.Publish(doorEvent)               // 既有 PongeeDoorMonitor.EventInserted 已有，改成集中發佈
+  → AccessIoTriggerEngine.OnDoorEvent(doorEvent)  // 新（純函式決策 + 執行器）
+      ├─ 找 access_io_triggers 命中（door_id、event_type、direction、card_match、enabled）
+      ├─ 冷卻檢查（cooldown_sec）
+      ├─ delay_ms > 0 → 排程（CancellationToken，地圖／設定關閉時取消）
+      └─ action：
+           pulse  → IoMonitorHost.WriteOutputByIoChannelAsync(ch, true)
+                    → Task.Delay(pulse_seconds 或 cooldown_sec) → WriteOutputByIoChannelAsync(ch, false)
+           on/off → 直接寫 true／false（持續到下次指令）
+           toggle → 讀 States(deviceId) 後反相
+```
+
+- 典型設定：放行 → `lock_relay` 脈衝（`AccessDoor.OpenSeconds`）；拒絕 → `reader_beep` 1 拍；強制開門 → `alarm_relay` 脈衝 5 秒。
+- 寫出沿用 `IoMonitorHost.DiagnoseOutputFailure` 的診斷字串，寫進 `alarm_events`（`access_io_trigger_failed`）與狀態列。
+- 與既有 `IoRuleEngine` 的關係：**門禁觸發器不進 `io_rules`**（避免規則表被兩種觸發語意混在一起）；共用 `IIoOutputWriter` 與 `IoMonitorHost`。
+
+### 4.2 IO → 門禁
+
+| 來源 | 目標 | 規則 |
+| --- | --- | --- |
+| `exit_button`（DI 上升沿） | 開門 | `AccessDoorIoService.ExitButtonPressed(doorId)` → `PongeeDoorCommandService.OpenDoorAsync(doorId)`（仍受互鎖／啟用檢查）；結果寫 `alarm_events`（`access_exit_button`） |
+| `door_sensor`（DI 變化） | 門狀態 | 上升沿（門開）→ 記憶 `DoorOpenedAtUtc`、發 `door_open`；下降沿 → 發 `door_closed` 並結算「開啟秒數」；持續超過 `access.door_held_seconds` → 發 `door_held`（只發一次）＋ `alarm_relay` 脈衝 |
+| `door_sensor`＋`lock_relay` | 強制開門 | 未經放行／按鈕而門磁在 N 秒內變開 → `tamper` 事件 |
+| 火警 DI（`role` 無、以 `io_rules` 或新 trigger `event_type=emergency`） | 緊急全開 | 既有 `IoActionKind.AccessEmergency`（`all`／`group:N`）→ `AccessEmergencyService`；本系列補「由 DI 直接觸發」的預設規則模板 |
+| 出口按鈕 / 門磁 | 互鎖 | 沿用 `AccessInterlockRepository.RecordOpening`／`FindBlock`；門磁開啟時也寫 `RecordOpening`（讓互鎖對「實際開著的門」生效，不只靠命令） |
+
+- 去抖：`io_ports.debounce_ms`（預設 50–200ms），`IoDeviceMonitor` 已做去抖；門狀態機只吃去抖後結果。
+- 順序保證：`exit_button` 與 `door_sensor` 走同一序列（`AccessDoorIoStateMachine` 單執行緒佇列），避免「按鈕 → 開門 → 門磁 → 又觸發按鈕」的亂序。
+
+### 4.3 攝影機 ↔ 門 ↔ IO 關聯
+
+- 門 → 攝影機：沿用 `AccessDoor.CameraChannelId`（刷卡事件連動截圖／書籤 §157、地圖右鍵回放 §409／§428）。
+- 攝影機 → 門：反向索引由 `AccessDoorRepository.List()` 建（`camera_channel_id → door_ids`），地圖選攝影機圖釘時資訊卡列出「相關門」。
+- IO → 攝影機：`io_channels.camera_id`（既有 `IoRepository` 綁定）；DI 事件截圖沿用 `IoRuleActionKind.Snapshot`。
+- 地圖上的線：`door_camera`／`door_io`／`io_io`／`trigger`／`interlock` 五種（§3.2），線寬 1.5、hover 加粗、選取節點時高亮相鄰線。
+
+### 4.4 防迴圈
+
+1. **來源分離**：門禁觸發器只由 `door_events`／門狀態機驅動，DO 寫出不回饋成門禁事件。
+2. **DI → 規則 → DO →（若 DO 接到門）**：`IoRuleEngine` 的冷卻（`retrigger_sec`）＋ `access.trigger.max_depth`（同一條因果鏈最多 4 層）；超過即丟棄並記 `alarm_events`（`io_chain_depth_exceeded`）。
+3. **冷卻與速率**：`access_io_triggers.cooldown_sec`（單條）＋ `access.trigger.max_per_minute`（全域）。
+4. **去重**：`door_events.InsertDedupe` 的 `_dedupeWindow` 已防重複刷卡；門磁狀態機只在邊緣動作（不隨輪詢次數重複）。
+5. **自我參照**：`trigger` 的目標 DO 若與門的 `exit_button`／`door_sensor` 是同一個 `io_port_id`，儲存時拒絕（避免自己觸發自己）。
+
+### 4.5 區域全開（含 DO）
+
+- 沿用 §415 的區域全開（Ctrl 選取／框選多門 → 二次確認 → 逐台 `PongeeAccessHost.OpenDoorAsync`），擴充兩點：
+  1. 選取來源可以是 `map_zones`（點分區 → 「開啟此區全部門」）；
+  2. 分區的 `io_port_ids_json` 若有 DO，對每顆 DO 呼叫 `IoMonitorHost.WriteOutputByIoChannelAsync(ch, true)`，並在 `pulse_seconds` 後寫回 false（若 `io_ports` 有 pulse 設定）或維持 ON（`lock_relay` 類型）。
+- 二次確認對話框列出「N 扇門、M 顆 DO」，結果狀態列顯示成功／失敗數與失敗原因（沿用 §415 的 `Map.RegionResult` 文案）。
+
+## 5. 地圖 UI 規格
+
+### 5.1 圖層與顯示
+
+- 圖層開關（左側工具列或地圖工具列）：攝影機、IO（DI／DO）、卡機、**關聯線**、**分區**、**圖例**。狀態存 `map.links.visible`／`map.zones.visible`／`map.legend.visible`。
+- 縮放：`LayoutPins` 同一套比例座標；關聯線與分區用 `ScaleTransform` 或重算點座標（建議重算，避免線寬跟著放大）。
+
+### 5.2 統一圖釘狀態色與徽章
+
+| 圖釘 | 正常 | 活動／事件 | 離線／異常 |
+| --- | --- | --- | --- |
+| camera | `camera_normal` 綠框 | `camera_alarm` 橘框粗 3（§430） | 灰階＋⚠ |
+| door | `door_normal` 藍框 | 放行 `door_granted` 綠框／拒絕 `door_denied` 紅框（§412） | 灰階半透明＋⚠（§414） |
+| DI | `di_normal` 白框 | 觸發中橘框粗 3 | 模組離線灰階 |
+| DO | `do_normal` 白框 | ON 綠框粗 3（§432）／脈衝中閃爍 | 寫出失敗紅框 |
+
+- 徽章（右下角小字）：door 顯示最後刷卡時間／卡號（§412）；DI 顯示「觸發 N 秒前」；DO 顯示「ON／脈衝中」；camera 不變。
+- 滑鼠 hover：tooltip 顯示名稱＋最後更新時間＋來源（IO 模組／控制器）。
+
+### 5.3 選取資訊卡（右下角或右側抽屜）
+
+點圖釘或關聯線後顯示：
+- 標題：種類圖示＋名稱＋（門：互鎖組／時段群組；DI／DO：模組＋通道；camera：頻道）。
+- 狀態列：即時值（門開／關、DI 0／1、DO ON／OFF／脈衝剩餘秒）。
+- 關聯：攝影機、門、IO 接點清單（可點擊跳選並高亮）。
+- 動作按鈕：門「開門／回放／刷卡紀錄」；DO「ON／OFF」；camera「即時畫面／回放」；DI「看規則」。
+- 事件：最近 5 筆相關事件（時間軸樣式，見 §5.4）。
+
+### 5.4 事件脈衝與時間軸
+
+- 新事件（刷卡、DI 觸發、DO 寫出、門開／關）在圖釘上產生 1 圈脈衝（600ms，沿用 `_pulseTimer` 380ms 節拍改成可設定），顏色依事件種類（放行綠／拒絕紅／DI 橘／DO 藍）。
+- 底部時間軸（可收合）：最近 50 筆事件，格式 `HH:mm:ss 種類 名稱 摘要`，點一列 → 選取對應圖釘並閃爍；支援暫停（`Pause` 時不再自動捲動）。
+- 資料來源：`door_events`（門禁）＋`alarm_events`（IO）＋記憶體中的 DO 寫出紀錄；重新開啟地圖時載入最近 50 筆。
+
+### 5.5 分區與樓層
+
+- 分區：半透明多邊形＋名稱標籤（`map_zones.color`／`opacity`），點擊分區選取並顯示資訊卡（含「開啟此區全部門」）。
+- 樓層：沿用 `maps` 多張圖（一張＝一層）；地圖切換下拉顯示「樓層／名稱」，可用 `map_zones.kind='floor'` 標記單層範圍。
+- 分區編輯（編輯器）：多邊形頂點拖拉、新增／刪除頂點、設定名稱／顏色／透明度／所含門與 DO。
+
+### 5.6 搜尋／圖例／縮放至選取
+
+- 搜尋框：輸入名稱關鍵字 → 下拉清單（圖釘、門、IO、攝影機），Enter 選取並縮放至該點（`_zoom` 設 2.5、置中）。
+- 圖例：小面板列出圖示與顏色語意（可收合，狀態存設定）。
+- 縮放至選取：工具列按鈕或雙擊圖釘，還原「整張圖」用既有雙擊空白處。
+
+### 5.7 編輯器（`MapEditorWindow`）
+
+- 圖釘放置沿用現有流程（§418／§431）。
+- 新增「關聯」頁籤或右欄區塊：
+  - 顯示自動推導線清單（門↔攝影機、門↔IO、DI↔DO、trigger、interlock），可勾選顯示／隱藏。
+  - 手動關聯線：選來源圖釘 → 選目標圖釘 → 選 `link_type` → 加 `label`。
+  - 分區：畫多邊形（點擊加點、雙擊閉合）、設定名稱／顏色／透明度、勾選所含門與 DO。
+  - 門 ↔ IO 角色設定（`access_door_io_links`）：每扇門五個角色各一個下拉（選 `io_ports`），可設 `active_low`／`pulse_seconds`。
+  - 刷卡觸發器（`access_io_triggers`）：清單＋新增／編輯／刪除，欄位同 §3.4。
+- 所有新表單沿用 `Access.TimeCombo` 等既有樣式；深色配色（§426）。
+
+## 6. API 清單（只加不刪）
+
+| 方法 | 路徑 | 說明 |
+| --- | --- | --- |
+| GET | `/api/access/doors/{doorId}/io-links` | 取門的五個角色接點 |
+| PUT | `/api/access/doors/{doorId}/io-links` | 設定／清除角色（body：role、ioPortId、activeLow、pulseSeconds） |
+| GET | `/api/access/io-triggers` | 列出刷卡觸發器（可帶 `doorId`） |
+| POST | `/api/access/io-triggers` | 新增觸發器 |
+| PUT | `/api/access/io-triggers/{id}` | 更新觸發器（含 enable） |
+| DELETE | `/api/access/io-triggers/{id}` | 刪除觸發器 |
+| POST | `/api/access/io-triggers/{id}/test` | 以模擬事件試跑（不改狀態、回傳會命中哪些動作） |
+| GET | `/api/maps/{mapId}/links` | 關聯線（含自動推導＋手動，回傳座標） |
+| POST | `/api/maps/{mapId}/links` | 新增手動關聯線 |
+| DELETE | `/api/maps/{mapId}/links/{id}` | 刪除／隱藏關聯線 |
+| GET | `/api/maps/{mapId}/zones` | 分區清單 |
+| POST | `/api/maps/{mapId}/zones` | 新增分區 |
+| PUT | `/api/maps/{mapId}/zones/{id}` | 更新分區（多邊形／顏色／所含門與 DO） |
+| DELETE | `/api/maps/{mapId}/zones/{id}` | 刪除分區 |
+| POST | `/api/maps/{mapId}/zones/{id}/open-all` | 區域全開（門＋DO，二次確認在 UI） |
+| GET | `/api/maps/{mapId}/timeline` | 最近 N 筆事件（door_events＋alarm_events） |
+| GET | `/api/maps/{mapId}/legend` | 圖例（前端可內建，端點供一致性） |
+| WS | `/ws/map/{mapId}` | 即時事件推播（門禁／IO／DO 狀態），沿用既有 WebSocket 機制 |
+
+- 既有端點不動；`/api/io/...` 維持原樣。
+- 所有寫入端點寫稽核（`AuditCategories.Config`／`Access`）。
+
+## 7. 測試與驗收策略
+
+- **純函式優先**：`AccessIoTriggerMatcher`（事件→命中清單）、`AccessDoorIoStateMachine`（DI 邊緣→門狀態事件）、`MapLinkProjection`（自動推導線）、`MapZonePolygon`（比例座標命中測試）全部寫成 `HeliVMS.Shared` 純函式，先補單元測試（Shared +N）。
+- **Storage**：新表 CRUD、唯一鍵、級聯清理、`EnsureSchema` 升級（v92→v93）保留既有資料；Storage +N。
+- **App 契約**：`MapWindow` 圖層／資訊卡／時間軸／搜尋字串與 `MapEditorWindow` 新表單控制項名稱；App 契約測試 +N。
+- **模擬（Modbus 不可用時）**：`FakeIoMonitorHost`（記錄寫出呼叫序列）＋`FakeDoorEventBus`（注入事件），驗證脈衝、延遲、冷卻、防迴圈深度；不需要實機。
+- **實機（G1–G13）**：僅在文件標記 pending-hardware；模擬通過即可合併。
+
+## 8. 分輪施工表（§438–§452）
+
+| 節次 | 主題 | 產出 | 依賴 |
+| --- | --- | --- | --- |
+| §438 | 設計定稿 | 本文件＋`ACCESS-REDESIGN.md` §12.39 摘要＋文件契約測試 | — |
+| §439 | schema v93：`access_door_io_links`＋`AccessDoorIoRepository` | Storage 表＋CRUD＋測試；`EnsureSchema` 升級 | §438 |
+| §440 | schema v93：`access_io_triggers`＋`AccessIoTriggerRepository` | Storage 表＋CRUD＋驗證（自我參照拒絕） | §439 |
+| §441 | schema v93：`map_links`＋`map_zones`＋`MapLinkRepository`／`MapZoneRepository` | Storage 表＋CRUD；多邊形驗證 | §439 |
+| §442 | 純函式：`AccessIoTriggerMatcher`＋`AccessDoorIoStateMachine` | Shared 純函式＋單元測試（冷卻／延遲／深度） | §440 |
+| §443 | 執行器：`AccessIoTriggerEngine`＋`DoorEventBus` 接線 | Alarms 服務＋`IoMonitorHost` 脈衝寫出＋診斷 | §442 |
+| §444 | IO→門禁：出口按鈕／門磁／門未關／強制開門 | Alarms 服務＋`PongeeDoorCommandService` 接線＋事件 | §443 |
+| §445 | 地圖關聯線投影＋顯示（唯讀） | `MapWindow` 畫線、圖層開關、hover 高亮 | §441 |
+| §446 | 地圖分區顯示＋區域全開含 DO | `MapWindow` 多邊形、選取、二次確認、狀態列 | §445 |
+| §447 | 選取資訊卡＋統一狀態色／徽章 | `MapWindow` 資訊卡抽屜、DO／DI 徽章 | §445 |
+| §448 | 事件脈衝＋時間軸 | `MapWindow` 底部時間軸、`/api/maps/{id}/timeline` | §447 |
+| §449 | 搜尋／圖例／縮放至選取 | `MapWindow` 工具列與搜尋框 | §447 |
+| §450 | 編輯器：關聯線＋分區編輯 | `MapEditorWindow` 新區塊＋Storage 寫入 | §446 |
+| §451 | 編輯器：門↔IO 角色＋刷卡觸發器表單 | `MapEditorWindow`／`AccessWindow` 新表單＋三語字串 | §450 |
+| §452 | Web 端對應（API＋Web 門禁頁新分頁）＋全量回歸 | WebApi 端點、Web 頁面、全量回歸與覆蓋率重測 | §451 |
+
+## 9. 風險與對策
+
+| 風險 | 影響 | 對策 |
+| --- | --- | --- |
+| Modbus 實機不可用（G1–G13 pending） | 脈衝／延遲行為無法實測 | 以 `FakeIoMonitorHost`＋事件注入做模擬驗證；實機項目標 pending-hardware |
+| 觸發鏈迴圈（DO → 門 → 事件 → DO） | CPU／裝置抖動 | 來源分離（§4.4）＋冷卻＋深度上限＋每分鐘上限 |
+| 門磁 NC／NO 接線差異 | 門狀態相反 | `active_low` 欄位＋設定頁即時預覽（DI 目前值） |
+| 地圖關聯線太多造成畫面雜亂 | 可讀性 | 圖層開關＋只顯示選取節點相鄰線＋線寬細／半透明 |
+| 多邊形比例座標縮放誤差 | 分區錯位 | 沿用 `LayoutPins` 同一比例換算，縮放時重算而非 `RenderTransform` |
+| 時間軸查詢拖慢地圖 | 開啟變慢 | `LIMIT 50`＋索引（`door_events(door_id, occurred_at_utc)` 既有；`alarm_events` 依時間） |
+| schema 升級失敗 | 舊庫打不開 | 沿用 `EnsureMapDevicesSchema` 的交易式升級模式，先備份表再重建 |
+| 觸發器設定錯誤（大量脈衝） | 誤動作 | 儲存前驗證、測試按鈕試跑（`/test` 不改狀態）、稽核紀錄 |
+
+## 10. 節次紀錄（§438）
+
+- 本文件建立：盤點 §2（地圖／IO／門禁現況與缺口）、資料模型 §3（4 張新表＋設定鍵）、連動規則 §4（門禁→IO、IO→門禁、攝影機↔門↔IO、防迴圈、區域全開含 DO）、地圖 UI §5、API §6、測試策略 §7、分輪施工表 §8（§438–§452）、風險 §9。
+- 本輪不改程式；`docs/ACCESS-REDESIGN.md` §12.39 摘要指向本文件；新增文件契約測試 1 條。
