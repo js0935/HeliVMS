@@ -4325,6 +4325,11 @@ function wire() {
       fire(uploadAccessTimezone(Number(btn.dataset.accessTzUpload)));
     }
   });
+  $('access-holiday-month').addEventListener('change', () => {
+    if ($('access-holiday-month').value) {
+      fire(loadAccessHolidayCalendar());
+    }
+  });
   $('access-holiday-prev').addEventListener('click', () => {
     shiftHolidayMonth(-1);
   });
@@ -8039,10 +8044,10 @@ async function loadAccessTimeCalendar() {
     select.value = current;
   }
   renderAccessTimezoneWindows();
-  if (!$('access-holiday-year').value || !$('access-holiday-month').value) {
+  const holidayMonth = $('access-holiday-month');
+  if (holidayMonth && !holidayMonth.value) {
     const now = new Date();
-    $('access-holiday-year').value = String(now.getFullYear());
-    $('access-holiday-month').value = String(now.getMonth() + 1);
+    setHolidayMonth(now.getFullYear(), now.getMonth() + 1);
   }
   await loadAccessHolidayCalendar();
 }
@@ -8147,9 +8152,26 @@ async function saveAccessTimezoneWindows() {
   await loadAccessTimeCalendar();
 }
 
+/** §425：假日月曆的「年月」改用 type="month"（YYYY-MM）單一輸入。 */
+function holidayMonthValue() {
+  const value = $('access-holiday-month')?.value ?? '';
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  if (match) {
+    return { year: Number(match[1]), month: Number(match[2]) };
+  }
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1 };
+}
+
+function setHolidayMonth(year, month) {
+  const el = $('access-holiday-month');
+  if (el) {
+    el.value = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+  }
+}
+
 async function loadAccessHolidayCalendar() {
-  const year = Number($('access-holiday-year').value);
-  const month = Number($('access-holiday-month').value);
+  const { year, month } = holidayMonthValue();
   const msg = $('access-holiday-cal-msg');
   const resp = await apiRaw(`/api/access/holidays/calendar?year=${year}&month=${month}`).catch(() => null);
   if (!resp) {
@@ -8186,12 +8208,11 @@ async function loadAccessHolidayCalendar() {
 }
 
 function shiftHolidayMonth(delta) {
-  let year = Number($('access-holiday-year').value);
-  let month = Number($('access-holiday-month').value) + delta;
+  let { year, month } = holidayMonthValue();
+  month += delta;
   if (month < 1) { month = 12; year--; }
   if (month > 12) { month = 1; year++; }
-  $('access-holiday-year').value = String(year);
-  $('access-holiday-month').value = String(month);
+  setHolidayMonth(year, month);
   fire(loadAccessHolidayCalendar());
 }
 
