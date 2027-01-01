@@ -13511,3 +13511,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 425.5 門禁線狀態
 - Web 假日月曆可用月份選擇器切換年月（預設當月、上下月按鈕仍可用）；G1–G13 仍 `pending-hardware`。
+
+## 426. 門禁欄位深色配色與控制器預設帶入（schema 維持 v92，2027-01-01）
+
+### 426.1 為什麼要做（為什麼挑這件）
+- （§426）卡機管理表單的下拉欄位白底白字看不清（WPF 預設 ComboBox 樣式未套色），且選擇控制器後沒有帶入位址等預設值；改為深色樣式並自動帶入預設。
+
+### 426.2 變更
+- `src/HeliVMS.App/AccessTheme.xaml`：`Access.Combo` 自訂 `ControlTemplate`（深色底、下拉箭頭、`PART_EditableTextBox`、`PART_Popup` 深色）、新增 `Access.ComboItem`、`Access.DatePicker`（`DatePickerTextBox` 深色）、`Access.Check` 深色核取方塊。
+- `src/HeliVMS.App/AccessWindow.xaml`：6 個 `DatePicker` 套 `Access.DatePicker`；`DoorDeviceBox` 加 `SelectionChanged="OnDoorDeviceChanged"`。
+- `src/HeliVMS.App/AccessWindow.xaml.cs`：新增 `_suppressDoorDefaults` 與 `OnDoorDeviceChanged`（選控制器帶入下一個可用位址、名稱預設、開門秒數、比對旗標、攝影機／時段群組／不管制／自動開門／一進一出／重複讀卡預設）；`OnGridSelectionChanged` 選門列時暫停帶入並填實際值。
+- **測試**：新增 `AccessThemeDarkInputsContractTests` 1 條。
+
+### 426.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,406 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,815**（App 1,406、Shared 803、Storage 2,072；乾淨 clone 7,810）；vitest **111 檔 770** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 426.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `Access.Combo` 拿掉自訂 `ControlTemplate` → App「門禁下拉與日期欄位使用深色樣式且選擇控制器帶入預設值」紅。
+2. `OnDoorDeviceChanged` 拿掉 `DoorAddressBox.Text = nextAddress...` → 同一測試紅。
+3. `OnGridSelectionChanged` 拿掉 `_suppressDoorDefaults = true;` → 同一測試紅。
+還原後全綠。
+
+### 426.5 門禁線狀態
+- 門禁表單下拉／日期／核取方塊為深色樣式、欄位有預設值，選擇控制器帶入下一個可用位址與預設；G1–G13 仍 `pending-hardware`。
+
+### 426.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,146,304 bytes／2027/1/1 23:17:13）。
+- `HeliVMS.App.Tests` 全量 1,406 全綠；UIAutomation：開設定中心→側欄「門禁」→`AccessWindow` 切「卡機管理」，`DoorDeviceBox` 已選取（1 項）、`DoorAddressBox` 帶入下一個可用位址（3，既有 01／02）、`DoorCameraBox` 存在，無例外；App PID 15040、Responding=True。
+- 修正：`Access.DatePicker` 以 `Setter Property="Resources"` 造成 `XamlParseException`（Setter.Property 不能設 CLR 屬性），改為全域 `DatePickerTextBox` 樣式；修正後開啟 `AccessWindow` 未再新增 crash log。
