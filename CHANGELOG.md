@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 門禁 IO 對應與觸發器表單（§450）：卡機管理抽屜新增五種 IO 角色設定（門磁／出口按鈕／電鎖／警報／蜂鳴的通道、`active_low`、`pulse_seconds`，套用／清除寫入 `access_door_io_links`）與刷卡觸發器表單（事件／動作／通道／脈衝／延遲／冷卻／啟用，新增／更新／刪除）；選取門自動帶入；`AccessDoorIoTriggerFormContractTests` +1 → App 1,423、.NET 7,903（乾淨 clone 7,898）。
 - 地圖編輯器關聯線與分區編輯（§449）：`MapEditorWindow` 右欄新增關聯線區塊（來源／目標／類型下拉、新增／停用啟用／刪除，唯一鍵衝突提示）與分區區塊（畫布點擊繪製多邊形頂點、完成／取消、名稱／顏色／門與 DO 清單、新增／更新／刪除；寫入前驗證至少 3 點與座標 0–1）；`MapEditorLinkZoneContractTests` +1 → App 1,422、.NET 7,902（乾淨 clone 7,897）。
 - 地圖搜尋與圖例（§448）：工具列新增搜尋框（門／IO／攝影機名稱不分大小寫篩選、下拉建議、Enter 縮放至圖釘 `_zoom=2.5` 並更新資訊卡）；圖例面板（門禁／DI／DO／攝影機／關聯線狀態色語意）可用 `map.legend.visible` 收合；`MapSearchLegendContractTests` +1 → App 1,421、.NET 7,901（乾淨 clone 7,896）。
 - 地圖事件脈衝與時間軸（§447）：DI 觸發／DO 寫出時對圖釘脈衝一次（橘／藍）；地圖底部新增事件時間軸（最近 50 筆刷卡＋IO 事件，`HH:mm:ss 種類 名稱 狀態`），點一列選取圖釘、高亮關聯線並更新資訊卡，可暫停；`MapTimelineContractTests` +1 → App 1,420、.NET 7,900（乾淨 clone 7,895）。

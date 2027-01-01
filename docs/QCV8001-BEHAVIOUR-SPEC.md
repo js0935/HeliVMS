@@ -14200,3 +14200,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 449.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,215,936 bytes／2027/1/2 04:38:45）。
 - `HeliVMS.App.Tests` 1,422 全綠；App 重啟後 PID 20012、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.8 GB。
+
+## 450. 門禁 IO 對應與觸發器表單（schema 維持 v94，2027-01-02）
+
+### 450.1 為什麼要做（為什麼挑這件）
+- （§450）`access_door_io_links` 與 `access_io_triggers` 已在 §439 建表、引擎也接好，但桌面沒有表單可設定；本節在卡機管理抽屜補 IO 角色與觸發器編輯。
+
+### 450.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml`：`DoorEditor` 內新增五個角色下拉、`DoorIoActiveLowCheck`、`DoorIoPulseBox`、套用／清除鈕與觸發器欄位（名稱／事件／動作／通道／脈衝／延遲／冷卻／啟用、新增／更新／刪除鈕、`DoorTriggerList`）。
+- `src/HeliVMS.App/AccessWindow.xaml.cs`：`_doorTriggers`、`ReloadDoorIoExtras`／`LoadDoorIoSelection`／`SelectIoChannel`／`SelectedIoChannel`／`OnDoorIoApplyClicked`／`OnDoorIoClearClicked`／`ReloadDoorTriggerList`／`OnDoorTriggerAddClicked`／`OnDoorTriggerUpdateClicked`／`OnDoorTriggerDeleteClicked`／`OnDoorTriggerSelectionChanged`；`ShowPage` 與 `OnGridSelectionChanged` 接上。
+- `src/HeliVMS.Storage/I18n.cs`：新增 28 個 `Access.IoRole*`／`Access.IoNone`／`Access.Trigger*` 三語鍵。
+- **測試**：新增 `AccessDoorIoTriggerFormContractTests` 1 條。
+
+### 450.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,423 全綠（+1）；`HeliVMS.Shared.Tests` 840、`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,903**（App 1,423、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,898）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 450.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `OnDoorIoApplyClicked` 的 `activeLow: activeLow` 改 `false` → App 契約測試紅。
+2. `OnDoorTriggerAddClicked` 的 `delayMs: ParseInt(DoorTriggerDelayBox.Text, 0)` 改 `0` → 同一測試紅。
+3. `ReloadDoorIoExtras` 的「（無）」項目拿掉 `Localizer.T("Access.IoNone")` → 同一測試紅。
+還原後全綠。
+
+### 450.5 門禁線狀態
+- 卡機抽屜可設五種 IO 角色與刷卡觸發器；下一輪 §451 做 Web 對應（API＋Web 門禁頁新分頁）。
+
+### 450.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,228,224 bytes／2027/1/2 04:50:18）。
+- `HeliVMS.App.Tests` 1,423 全綠；App 重啟後 PID 8048、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.7 GB。
