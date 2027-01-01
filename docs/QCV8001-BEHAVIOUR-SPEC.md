@@ -14257,3 +14257,34 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 451.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,228,224 bytes／2027/1/2 05:03:41）。
 - `HeliVMS.Api.Tests` 631 全綠、`HeliVMS.App.Tests` 1,423 全綠；App 重啟後 PID 15484、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.5 GB。
+
+## 452. 門禁 IO 角色與地圖表單（Web，schema 維持 v94，2027-01-02）
+
+### 452.1 為什麼要做（為什麼挑這件）
+- （§452）§451 的端點已可用，但 Web 門禁頁沒有表單可設定門↔IO 角色、刷卡觸發器與地圖關聯線／分區／時間軸；本節把 Web 端對應補齊，收尾「門禁×IO×地圖整合」系列。
+
+### 452.2 變更
+- `src/HeliVMS.Web/index.html`：卡機管理頁新增「門禁 IO 角色」與「門禁觸發器」兩個區塊；新增「地圖卡機」導覽鍵與四個地圖區塊（地圖選單、關聯線、分區、事件時間軸）。
+- `src/HeliVMS.Web/app.js`：新增 `DOOR_IO_ROLES`、`loadAccessIoChannels`／`loadDoorIoLinks`／`saveDoorIoLinks`／`clearDoorIoLinks`／`loadDoorTriggers`／`addDoorTrigger`／`updateDoorTrigger`／`deleteDoorTrigger`／`testDoorTrigger`、`loadAccessMaps`／`loadAccessMapData`／`loadAccessMapLinks`／`addMapLink`／`deleteMapLink`／`loadAccessMapZones`／`addMapZone`／`updateMapZone`／`deleteMapZone`／`loadAccessMapTimeline`／`startAccessMapTimelinePolling`／`stopAccessMapTimelinePolling`；`selectAccessDoor`、`refreshAccessDoors`、`showAccessPage` 接線。
+- `src/HeliVMS.Web/i18n.js`：新增 97 個雙語鍵。
+- `src/HeliVMS.WebApi/ApiEndpoints.cs`：`MapAccessIoMapEndpoints` 補 `GET /api/io/channels` 與 `GET /api/maps`（記錄 `IoChannelOptionBody`／`MapSummaryBody`）；`WebApiHost.cs` 註冊 `IoRepository`。
+- **測試**：新增 `app.accessiomap.test.js` 4 條、`AccessIoMapApiTests` +1；`app.accesslayout.test.js` 區塊計數更新為 71。
+
+### 452.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Api.Tests` 632 全綠（+1）、`HeliVMS.App.Tests` 1,423 全綠；vitest 115 檔 783 全綠（+4）。
+- 合計 .NET **7,912**（App 1,423、Shared 840、Storage 2,084、Alarms 718、Api 632；乾淨 clone 7,907）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 452.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. `saveDoorIoLinks` 的 `method: 'PUT'` 改 `POST` → 契約測試紅。
+2. `loadAccessMapTimeline` 拿掉 `?limit=` → 契約測試紅。
+3. `door-io-msg` 拿掉 `aria-live="polite"` → 契約測試紅。
+4. `doorTriggerPayload` 的 `enabled` 固定 `true` → 契約測試紅。
+還原後全綠。
+
+### 452.5 門禁線狀態
+- Web 端對應完成（門禁 IO 角色、觸發器、地圖關聯線／分區／時間軸）；§438–§452 系列全部完成，後續只剩 G1–G13 實機封包（`pending-hardware`）。
+
+### 452.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,228,224 bytes／2027/1/2 05:19:40）。
+- `HeliVMS.Api.Tests` 632 全綠（首次全量 2 條 `AccessApiRemainingBranchTests` 偶發紅，單獨與第二次全量皆全綠）、`HeliVMS.App.Tests` 1,423 全綠、vitest 115 檔 783 全綠；App 重啟後 PID 19740、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.4 GB。
