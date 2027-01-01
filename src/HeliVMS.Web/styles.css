@@ -433,6 +433,18 @@ input[type="password"] { min-width: 10ch; }
 .row-form input[type="time"] {
   min-width: 7ch;
 }
+/*
+ * §436 門禁表單的下拉選單也要有最小寬度：`#panel-access select`／`.row-form select`
+ * 原本繼承 `.row-form input, .row-form select { min-width: 0 }`，選項文字（例如
+ * 「不自動開門」）會被壓到只看到幾個字。與 §435 的日期／時間規則一致用 ch 當下限
+ * （跟著字級放大，200% 縮放仍可讀），並禁止 flex 壓縮。
+ */
+#panel-access select,
+.row-form select {
+  flex: 0 0 auto;
+  min-width: 8ch;
+  max-width: 100%;
+}
 
 button {
   background: var(--accent);
