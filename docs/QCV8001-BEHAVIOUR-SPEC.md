@@ -14028,3 +14028,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 443.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,161,664 bytes／2027/1/2 03:41:03）。
 - `HeliVMS.App.Tests` 1,416 全綠；App 重啟後 PID 18676、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.5 GB。
+
+## 444. 地圖關聯線投影與圖層（schema 維持 v94，2027-01-02）
+
+### 444.1 為什麼要做（為什麼挑這件）
+- （§444）門禁、IO、互鎖之間的關係目前只能靠人工對照；本節把關係投影成地圖上的線（五種）並加上圖層開關、狀態色與 hover／選取高亮。
+
+### 444.2 變更
+- `src/HeliVMS.Shared/MapLinkProjection.cs`（新增）：`MapLinkKind`／`MapLinkNode`／`MapLinkEdge`／五組輸入記錄／`Project`（去重、互鎖成對、狀態色警報優先）／`ControlPoint`／`TouchesDoor`／`BaseHex`／`KindLabel`。
+- `src/HeliVMS.App/MapWindow.xaml(.cs)`：`MapLinkToggleButton`、`MapLinksVisibleSettingKey`（`map.links.visible`）、`RefreshMapLinks`／`BuildMapLinkEdges`／`LayoutMapLinks`／`ApplyLinkHighlight`／`OnMapLinkToggleClicked`；`Map.LinksOn`／`Map.LinksOff`／`Map.LinksTip` 三語。
+- **測試**：`MapLinkProjectionTests` 9 條（Shared）＋`MapLinkLayerContractTests` 1 條（App）。
+
+### 444.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Shared.Tests` 831 全綠（+9）、`HeliVMS.App.Tests` 1,417 全綠（+1）；`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,888**（App 1,417、Shared 831、Storage 2,084、Alarms 718；乾淨 clone 7,883）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 444.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `ColorKeyFor` 拿掉警報優先 → Shared 狀態色測試紅。
+2. `RefreshMapLinks` 拿掉 `!_linksVisible` 判斷 → App 契約測試紅。
+3. `OnMapLinkToggleClicked` 拿掉寫回設定的 `Set(...)` → App 契約測試紅。
+還原後全綠。
+
+### 444.5 門禁線狀態
+- 地圖關聯線（門↔攝影機／門↔接點／DI→DO／事件→DO／互鎖）以唯讀投影畫出，可切換圖層、狀態色、hover／選取高亮；下一輪 §445 做分區多邊形與區域全開含 DO。
+
+### 444.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,168,320 bytes／2027/1/2 03:50:23）。
+- `HeliVMS.Shared.Tests` 831 全綠、`HeliVMS.App.Tests` 1,417 全綠；App 重啟後 PID 24416、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.4 GB。

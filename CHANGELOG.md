@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 地圖關聯線投影與圖層（§444）：新增 `MapLinkProjection`（門↔攝影機／門↔接點／DI→DO／事件→DO／互鎖五種線、狀態色、貝茲控制點）；`MapWindow` 畫關聯線並有 `map.links.visible` 圖層開關與 hover／選取高亮；`MapLinkProjectionTests` +9、`MapLinkLayerContractTests` +1 → App 1,417、Shared 831、.NET 7,888（乾淨 clone 7,883）。
 - 門禁×IO×地圖 App 接線（§443）：桌面 `MainWindow` 建共用 `DoorEventBus`、`AccessIoTriggerEngine`（寫出接 `IoMonitorHost`）與 `AccessDoorIoMonitor`（出口按鈕開門、火警 DI 緊急全開），500ms 計時器輪詢 `IoMonitorHost.States` 餵 DI 再 `DrainDueAsync`；開關 `access.io_map.enabled`、狀態診斷、例外安全降級；`AccessIoMapWiringContractTests` +1 → App 1,416、.NET 7,878（乾淨 clone 7,873）。
 - IO→門禁接線（§442）：`PongeeDoorMonitor` 寫入刷卡事件後同時發佈 `DoorEventBus`；新增 `AccessDoorIoMonitor`（DI 狀態注入 → 門狀態機 → 觸發引擎；出口按鈕上升沿開門；火警 DI 上升沿緊急全開；`active_low`／`group:N` 範圍）；`AccessDoorIoMonitorTests` +9 → Alarms 718、.NET 7,877（App 1,415；乾淨 clone 7,872）。
 - 門禁×IO×地圖接線層（§441）：`HeliVMS.Alarms` 新增 `DoorEventBus` 與 `AccessIoTriggerEngine`（`door_events` → 觸發器評估 → 注入寫出器執行脈衝／延遲／冷卻／toggle，脈衝到期寫回關閉、新脈衝世代蓋過舊排程）；`AccessIoTriggerEngineTests` +13 → Alarms 709、.NET 7,868（App 1,415；乾淨 clone 7,863）。
