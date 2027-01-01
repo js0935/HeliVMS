@@ -14386,3 +14386,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 457.5 門禁線狀態
 - 設定備份／差異／快照涵蓋門禁×IO×地圖整合四表；還原到新庫時缺父表的列略過計入 `SkippedRows`；§438–§457 完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 458. API 端點層備份測試（schema 維持 v94，2027-01-02）
+
+### 458.1 為什麼要做（為什麼挑這件）
+- （§458）§457 只在 Storage 層驗證四張新表可備份／還原；本節在 API 端點層補測試，確認 `/api/access/config-backup`（匯出、匯入、快照、回滾）與 `/api/access/config-backup/diff` 透過 HTTP 也能完整往返新表。
+
+### 458.2 變更
+- 無產品程式碼變更（端點沿用 `AccessConfigBackupRepository` 白名單，§457 已涵蓋四表）；新增 `tests/HeliVMS.Api.Tests/AccessConfigIoMapBackupApiTests.cs` 3 條。
+- 文件：`docs/ACCESS-IO-MAP.md`（API 清單補備份／匯入／回滾／差異四列、進度表 §458）、`docs/ACCESS-REDESIGN.md`（§12.59、§12.39、摘要表測試列）、`docs/ARCHITECTURE.md` §21.1、`docs/QCV8001-BEHAVIOUR-SPEC.md`（本節）、`docs/PERFORMANCE-BASELINE.md`、`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`、`docs/RELEASE-PROCESS.md`。
+
+### 458.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Api.Tests` **635 全綠**（+3）；Storage 2,088、App 1,423 不變；vitest 115 檔 783 不變。
+- 合計 .NET **7,919**（App 1,423、Shared 840、Storage 2,088、Alarms 718、Api 635；乾淨 clone 7,914）；覆蓋率沿用 §454：**96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）**。
+
+### 458.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. `/access/config-backup` 匯出改回空 JSON → 匯出匯入測試紅。
+2. `/access/config-backup/import` 固定 `dryRun: true` → 匯出匯入測試紅。
+3. `/access/config-backup/diff` 的 `Compare` 來源與目標對調 → 差異報表測試紅。
+4. `/access/config-backup/rollback` 固定 `dryRun: true` → 快照回滾測試紅。
+還原後 3/3 綠。
+
+### 458.5 門禁線狀態
+- 門禁×IO×地圖整合四表在 Storage 層（§457）與 API 層（§458）皆可備份／還原／差異比對；§438–§458 完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。

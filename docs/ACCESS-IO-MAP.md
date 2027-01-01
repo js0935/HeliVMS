@@ -1,7 +1,7 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439–§457 已完成（門禁×IO×地圖整合系列收尾）；§457 設定備份納入四張新表完成。
-> 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439–§458 已完成（門禁×IO×地圖整合系列收尾）；§458 API 端點層備份測試完成。
+> 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
 ## 1. 範圍與目標
@@ -313,6 +313,10 @@ door_events.InsertDedupe(...) 成功（added=true）
 | GET | `/api/maps/{mapId}/timeline` | 最近 N 筆事件（door_events＋alarm_events） |
 | GET | `/api/maps/{mapId}/legend` | 圖例（前端可內建，端點供一致性） |
 | WS | `/ws/map/{mapId}` | 即時事件推播（門禁／IO／DO 狀態），沿用既有 WebSocket 機制 |
+| GET | `/api/access/config-backup` | 匯出整組門禁設定 JSON（§457 起含 `access_door_io_links`／`access_io_triggers`／`map_links`／`map_zones`） |
+| POST | `/api/access/config-backup/import` | 匯入（body：`json`／`dryRun`／`mode`；缺父表的參照列略過並計入 `skipped`） |
+| POST | `/api/access/config-backup/rollback` | 回滾到指定或最新快照（含四張新表） |
+| GET | `/api/access/config-backup/diff` | 差異報表（`?from=&to=`；含四張新表） |
 
 - 既有端點不動；`/api/io/...` 維持原樣。
 - 所有寫入端點寫稽核（`AuditCategories.Config`／`Access`）。
@@ -387,3 +391,4 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §455 | 完成 | UIAutomation 實機驗收（Windows PowerShell 5.1＋`UIAutomationClient`，對執行中的 App PID 12924、Responding=True）：設定中心側欄選「門禁」→ `AccessWindow` 逐一切 26 頁（HeadingText 與按鈕文字 26/26 一致）；「卡機管理」頁的門禁 IO 角色與觸發器 21 個控制項全部存在且 offscreen=0，選第一扇門後 `DoorIoLockBox` 帶入 `DO DO 1（#71）`、`DoorIoPulseBox=2`、`DoorTriggerList` 1 筆且選取後 `DoorTriggerNameBox=UIA驗收觸發器`；`DoorIoApplyButton`／`DoorTriggerUpdateButton` 觸發後狀態列顯示「已儲存門 #1 的 IO 角色」／「已儲存觸發器 #2」，無例外；`MapWindow` 12 個控制項齊全，`MapLinkToggleButton`／`MapZoneToggleButton`／`MapLegendToggleButton` 各切兩次並還原（圖例面板可見性 True→False→True），分區標籤「UIA驗收分區」在畫布上渲染、時間軸 8 筆；搜尋框輸入 `DI`＋Enter 縮放並更新資訊卡（「已縮放至 ADAM-6250 · DI 1」／「IO：ADAM-6250 · DI 1」）；DO 圖釘點擊（`PostMessage` WM_LBUTTONDOWN/UP）後狀態列顯示「DO ADAM-6250 · DO 3 切換失敗：IO 模組未啟動、停用或離線」（無硬體，預期）且無例外；關窗後程序存活、`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48 無新增；驗收用暫存資料（分區／關聯線／觸發器／IO 角色各 1 筆）已於驗收後刪除還原；無程式碼變更、測試計數維持 .NET 7,912（乾淨 clone 7,907）＋ vitest 115 檔 783 |
 | §456 | 完成 | 文件一致性巡檢：9 份文件基線統一為 .NET 7,912（App 1,423）＋ vitest 115 檔 783、覆蓋率 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）、schema v94、§417–§455；修掉 README／CHANGELOG／REMAINING-WORK 共 94 處字面 `\n` 分隔符、REMAINING-WORK 基線列覆蓋率改 §454、schema v92→v94（ACCESS-REDESIGN／RELEASE-PROCESS／CHANGELOG）、本文件進度表排序與重複字、PERFORMANCE-BASELINE 補 §455／§456 註記；`AccessConfigBackupRepository.Tables` 未含 §439 四表記為後續可補項；無程式碼與測試變更 |
 | §457 | 完成 | 設定備份納入新表：`AccessConfigBackupRepository.Tables` 新增 `access_door_io_links`／`access_io_triggers`／`map_links`／`map_zones`（快照與差異比對沿用同一白名單），`InsertRow` 對外鍵失敗（`io_channels`／`io_ports`／`maps` 父列不存在）改為略過並計入 `SkippedRows`；新增 `AccessConfigIoMapBackupTests` 4 條，突變 3 處（拿掉 IO 兩表、拿掉地圖兩表、外鍵失敗改回不略過）皆紅→還原→綠；Storage 2,088、.NET 7,916（App 1,423；乾淨 clone 7,911）＋ vitest 115 檔 783 不變 |
+| §458 | 完成 | API 端點層備份測試：新增 `AccessConfigIoMapBackupApiTests` 3 條——`GET /api/access/config-backup` 匯出 JSON 含四表 → `POST /import` overwrite 還原；`POST /auto/run` 快照 → 清空四表 → `POST /rollback` 還原；`GET /diff?from=快照&to=current` 報表顯示 `map_links` 修改 1、`access_io_triggers` 新增 1、`map_zones` 刪除 1。端點沿用 §457 白名單、無需改端點；突變 4 處（匯出回空 JSON、匯入固定乾跑、diff 來源目標對調、回滾固定乾跑）皆紅→還原→綠；Api 635、.NET 7,919（乾淨 clone 7,914） |
