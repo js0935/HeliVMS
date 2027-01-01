@@ -13663,3 +13663,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 430.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,153,472 bytes／2027/1/2 01:10:49）。
 - `HeliVMS.App.Tests` 全量 1,410 全綠；App 重啟後 PID 15732、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+
+## 431. 圖釘清單顯示刷卡即時畫面狀態（schema 維持 v92，2027-01-02）
+
+### 431.1 為什麼要做（為什麼挑這件）
+- （§431）§429 讓每顆卡機圖釘可各自覆寫刷卡即時畫面設定，但圖釘清單看不出哪顆卡機有專屬設定；清單加一欄顯示跟隨全域／開啟 N 秒／關閉。
+
+### 431.2 變更
+- `src/HeliVMS.App/MapEditorWindow.xaml`：圖釘清單新增 `MapPinColDoorLive`（「刷卡畫面」，`{Binding DoorLiveLabel}`）。
+- `src/HeliVMS.App/MapEditorWindow.xaml.cs`：`MapPinRow` 新增 `DoorLiveLabel`；新增 `PinDoorLiveLabel(settings, pinId)`（跟隨全域／開啟 N 秒／關閉，非卡機為「—」）；`SavePinDoorLiveSettings` 存完呼叫 `RefreshPinListKeepingSelection(pinId)`（`ReloadMapPins` + `SelectPinRow`）。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `MapEditor.ColDoorLive`／`PinDoorLiveFollowLabel`／`PinDoorLiveOnLabel`／`PinDoorLiveOffLabel`（三語）。
+- **測試**：`MapDoorSwipeReplayLiveContractTests` +1（`圖釘清單顯示每顆卡機的刷卡即時畫面設定狀態`）。
+
+### 431.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,411 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,820**（App 1,411、Shared 803、Storage 2,072；乾淨 clone 7,815）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 431.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `ReloadMapPins` 的 `DoorLiveLabel` 改回固定 `"—"` → App「圖釘清單顯示每顆卡機的刷卡即時畫面設定狀態」紅。
+2. `PinDoorLiveLabel` 拿掉「開啟 N 秒」分支 → 同一測試紅。
+3. `SavePinDoorLiveSettings` 拿掉 `RefreshPinListKeepingSelection(pinId);` → 同一測試紅。
+還原後全綠。
+
+### 431.5 門禁線狀態
+- 地圖編輯器圖釘清單顯示每顆卡機的刷卡即時畫面狀態；G1–G13 仍 `pending-hardware`。
+
+### 431.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,154,496 bytes／2027/1/2 01:49:40）。
+- `HeliVMS.App.Tests` 全量 1,411 全綠；App 重啟後 PID 12348、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。

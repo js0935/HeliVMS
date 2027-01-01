@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 圖釘清單顯示刷卡即時畫面狀態（§431）：地圖編輯器的圖釘清單新增「刷卡畫面」欄，卡機圖釘顯示跟隨全域／開啟 N 秒／關閉，非卡機顯示「—」；存完設定會重畫清單並保留選取；`MapDoorSwipeReplayLiveContractTests` +1 → App 1,411、.NET 7,820（乾淨 clone 7,815），覆蓋率沿用 §416 重測。
 - 地圖事件刷新後圖釘維持 EMap 圖示（§430）：地圖攝影機／IO 圖釘的事件刷新改換 EMap 圖示變體（`camera_alarm`／`camera_normal`／`do_normal`／`di_normal`），事件狀態用外框橘色表示，不再把圖示蓋成綠色圓點／藍色方塊；`OnFlashTick` 改閃外框；`MapPinIconPersistenceContractTests` +1 → App 1,410、.NET 7,819（乾淨 clone 7,814），覆蓋率沿用 §416 重測。
 - 卡機圖釘可覆寫刷卡即時畫面設定（§429）：每顆卡機圖釘可在選取後各自設定刷卡即時畫面開關與秒數（`map.door_live_on_swipe.pin{圖釘 id}`／`map.door_live_on_swipe_seconds.pin{圖釘 id}`），沒設定時跟隨全域（`MapDoorSwipe.PickValue`）；地圖編輯器右欄新增「此卡機刷卡即時畫面」區塊（跟隨全域設定／開關／秒數／套用）；`MapDoorSwipeReplayLiveContractTests` +1 → App 1,409、.NET 7,818（乾淨 clone 7,813），覆蓋率沿用 §416 重測。
 - 地圖刷卡回放前 3 秒與刷卡即時畫面（§428）：地圖卡機右鍵「看最近一次刷卡回放」改從刷卡前 3 秒開始（`MapDoorSwipe.ReplayFocusUtc`，無紀錄時 `MessageBox` 提示）；刷卡時可自動顯示綁定攝影機即時畫面（預設 5 秒後自動關閉，`LiveWindow.ShowForSeconds`），開關與秒數在地圖編輯器左欄「刷卡即時畫面」設定（`map.door_live_on_swipe`／`map.door_live_on_swipe_seconds`）；`MapDoorSwipeReplayLiveContractTests` +1 → App 1,408、.NET 7,817（乾淨 clone 7,812），覆蓋率沿用 §416 重測。
