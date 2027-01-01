@@ -92,6 +92,43 @@ public sealed class MapDoorPinContractTests
     }
 
     [Fact]
+    public void 地圖卡機圖釘左鍵開綁定攝影機且右鍵可回放最近刷卡()
+    {
+        var source = SourceContract.Read(MapCode);
+
+        var click = SourceContract.BodyOf(source, "OnDoorPinClick");
+        Assert.Contains("_accessDoors.Get(doorId)", click);
+        Assert.Contains("CameraChannelId", click);
+        Assert.Contains("LiveWindow.ShowFor", click);
+        Assert.Contains("Map.DoorLiveOpened", click);
+        Assert.Contains("Map.DoorNoCamera", click);
+
+        var menu = SourceContract.BodyOf(source, "OnDoorPinRightClick");
+        Assert.Contains("Map.DoorReplayRecent", menu);
+        Assert.Contains("ReplayLatestDoorEvent", menu);
+
+        var replay = SourceContract.BodyOf(source, "ReplayLatestDoorEvent");
+        Assert.Contains("DoorEventQuery(DoorId: doorId, Limit: 1)", replay);
+        Assert.Contains("latest.OccurredAtUtc", replay);
+        Assert.Contains("new PlaybackWindow(", replay);
+        Assert.Contains("Map.DoorReplayNoRecord", replay);
+        Assert.Contains("Map.DoorReplayNoCamera", replay);
+        Assert.Contains("Map.DoorReplayOpened", replay);
+
+        var i18n = SourceContract.Read(I18n);
+        foreach (var key in new[]
+                 {
+                     "Map.DoorLiveOpened", "Map.DoorLiveFailed", "Map.DoorNoCamera",
+                     "Map.DoorReplayRecent", "Map.DoorReplayOpened", "Map.DoorReplayNoRecord",
+                     "Map.DoorReplayNoCamera", "Map.DoorReplayFailed",
+                 })
+        {
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(
+                i18n, "\"" + System.Text.RegularExpressions.Regex.Escape(key) + "\"").Count);
+        }
+    }
+
+    [Fact]
     public void 卡機相關語系鍵三語齊全()
     {
         var source = SourceContract.Read(I18n);

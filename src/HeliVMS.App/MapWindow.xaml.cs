@@ -603,11 +603,36 @@ public partial class MapWindow : Window
 
     private void OnDoorPinClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement fe)
+        if (sender is not FrameworkElement fe || fe.Tag is not string tag
+            || !tag.StartsWith("door:", StringComparison.Ordinal)
+            || !int.TryParse(tag.AsSpan("door:".Length), out var doorId))
         {
-            MapStatusText.Text = fe.ToolTip as string ?? fe.Tag as string ?? string.Empty;
-            e.Handled = true;
+            return;
         }
+
+        var door = _accessDoors.Get(doorId);
+        var name = door?.Name ?? _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+        if (door?.CameraChannelId is int channelId)
+        {
+            try
+            {
+                LiveWindow.ShowFor(_store, channelId, _manager, this, _playbackFinalizer);
+                MapStatusText.Text = string.Format(
+                    CultureInfo.InvariantCulture, Localizer.T("Map.DoorLiveOpened"), name);
+            }
+            catch (Exception ex)
+            {
+                MapStatusText.Text = string.Format(
+                    CultureInfo.InvariantCulture, Localizer.T("Map.DoorLiveFailed"), name, ex.Message);
+            }
+        }
+        else
+        {
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.DoorNoCamera"), name);
+        }
+
+        e.Handled = true;
     }
 
     private void OnDoorPinRightClick(object sender, MouseButtonEventArgs e)
@@ -622,13 +647,62 @@ public partial class MapWindow : Window
         var menu = new ContextMenu();
         var openItem = new MenuItem { Header = Localizer.T("Map.DoorOpen") };
         openItem.Click += async (_, _) => await OpenDoorFromMapAsync(doorId);
+        var replayItem = new MenuItem { Header = Localizer.T("Map.DoorReplayRecent") };
+        replayItem.Click += (_, _) => ReplayLatestDoorEvent(doorId);
         var recordsItem = new MenuItem { Header = Localizer.T("Map.DoorRecentRecords") };
         recordsItem.Click += (_, _) => ShowDoorRecords(doorId);
         menu.Items.Add(openItem);
+        menu.Items.Add(replayItem);
         menu.Items.Add(recordsItem);
         menu.PlacementTarget = fe;
         menu.IsOpen = true;
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// 卡機右鍵「看最近一次刷卡回放」（§409）：查該卡機最新一筆 <c>door_events</c>，
+    /// 用它的 <c>occurred_at_utc</c> 開綁定攝影機的 <see cref="PlaybackWindow"/>；
+    /// 沒紀錄、沒綁攝影機或開窗失敗時在狀態列說明。
+    /// </summary>
+    private void ReplayLatestDoorEvent(int doorId)
+    {
+        var name = _doorNames.GetValueOrDefault(doorId) ?? $"#{doorId}";
+        var latest = _doorEvents.Query(new DoorEventQuery(DoorId: doorId, Limit: 1)).FirstOrDefault();
+        if (latest is null)
+        {
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.DoorReplayNoRecord"), name);
+            return;
+        }
+
+        var door = _accessDoors.Get(doorId);
+        if (door?.CameraChannelId is not int channelId)
+        {
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.DoorReplayNoCamera"), name);
+            return;
+        }
+
+        try
+        {
+            var playback = new PlaybackWindow(
+                _store,
+                channelId,
+                latest.OccurredAtUtc,
+                autoPlayLatest: false,
+                playbackFinalizer: _playbackFinalizer) { Owner = this };
+            playback.Show();
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.DoorReplayOpened"),
+                name,
+                latest.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex)
+        {
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.DoorReplayFailed"), name, ex.Message);
+        }
     }
 
     private async Task OpenDoorFromMapAsync(int doorId)
