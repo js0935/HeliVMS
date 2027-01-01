@@ -13945,3 +13945,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 440.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:14:11）。
 - `HeliVMS.Shared.Tests` 822 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 6340、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.8 GB。
+
+## 441. 門禁×IO×地圖接線層（schema 維持 v94，2027-01-02）
+
+### 441.1 為什麼要做（為什麼挑這件）
+- （§441）§440 的比對與狀態機是純函式；本節把它接到真實事件與 IO 寫出：`door_events` → `DoorEventBus` → `AccessIoTriggerEngine` → 注入的寫出器（正式為 `IoMonitorHost.WriteOutputByIoChannelAsync`），Modbus 不可用時以假寫出器完整驗證。
+
+### 441.2 變更
+- `src/HeliVMS.Alarms/DoorEventBus.cs`（新增）：`Subscribe`／`Publish`／`Clear`／`HandlerCount`，訂閱者例外隔離。
+- `src/HeliVMS.Alarms/AccessIoTriggerEngine.cs`（新增）：`HandleDoorEventAsync`／`HandleDoorIoEventAsync`／`DrainDueAsync`／`Reload`／`PendingCount`／`EventTypeOf`；脈衝（含世代覆蓋）、on／off／toggle、延遲、冷卻、深度、去重、接點→通道解析、日誌。
+- **測試**：新增 `AccessIoTriggerEngineTests` 13 條（假寫出器模擬 Modbus）。
+
+### 441.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Alarms.Tests` 全量 **709 全綠**（+13）；`HeliVMS.App.Tests` 1,415、`HeliVMS.Shared.Tests` 822、`HeliVMS.Storage.Tests` 2,084 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,868**（App 1,415、Shared 822、Storage 2,084、Alarms 709；乾淨 clone 7,863）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 441.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 脈衝世代檢查改 `false &&` → 新脈衝蓋過舊關閉測試紅。
+2. 拿掉 `DrainPulseOffsAsync` 呼叫 → 5 條脈衝相關測試紅。
+3. `EventTypeOf` 拿掉脅迫映射 → 脅迫→tamper 測試紅。
+還原後全綠。
+
+### 441.5 門禁線狀態
+- 門禁事件→DO 觸發引擎（脈衝／延遲／冷卻／深度／toggle）接線完成並以假寫出器模擬驗證；下一輪 §442 把門磁／出口按鈕狀態機（`AccessDoorIoStateMachine`）接上 DI 事件與開門命令。
+
+### 441.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 03:23:48）。
+- `HeliVMS.Alarms.Tests` 709 全綠、`HeliVMS.App.Tests` 1,415 全綠；App 重啟後 PID 7160、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.7 GB。
