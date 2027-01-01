@@ -13455,3 +13455,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 423.5 門禁線狀態
 - 桌面（§422）與 Web（§423）門禁下拉欄位都有預設選取；G1–G13 仍 `pending-hardware`。
+
+## 424. 門禁日期日曆選擇與時間下拉輸入（schema 維持 v92，2027-01-01）
+
+### 424.1 為什麼要做（為什麼挑這件）
+- （§424）門禁表單原本用純文字輸入日期（yyyy-MM-dd）與時間（HH:mm），容易打錯格式；日期改用日曆選擇，時間改用可編輯下拉。
+
+### 424.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml`
+  - 日期改 `DatePicker`：`TimeHolidayBox`、`EmpIssueDateBox`、`EmpEnableDateBox`、`EmpDisableDateBox`、`ResFromBox`、`ResToBox`。
+  - 時間改可編輯 `ComboBox`：`SwitchTimeBox`、`CalStartBox`、`CalEndBox`、`AutoStartBox`、`AutoEndBox`，新增 `ResFromTimeBox`、`ResToTimeBox`。
+- `src/HeliVMS.App/AccessWindow.xaml.cs`
+  - 新增 `FillTimeCombo(ComboBox, string)`（00:00–23:30 每 30 分鐘選項，預設 08:00／18:00）、`PickerDate(DatePicker)`、`TryResolveReservationTime(DatePicker, ComboBox, out DateTime)`。
+  - `UpdateEditors` 設定時間下拉預設與日期預設（假日今天、預約今天／明天）；`OnGridSelectionChanged` 以 `SelectedDate` 帶入人員日期與預約日期時間；`OnTimeAddHolidayClicked` 先讀 `SelectedDate`；`OnEmployeeAdvancedSaveClicked` 改 `PickerDate`；`OnResAddClicked` 改 `TryResolveReservationTime`。
+- **測試**：新增 `AccessDateTimeInputContractTests` 1 條（`門禁日期欄位使用日曆選擇且時間欄位使用下拉輸入`）。
+
+### 424.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,405 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,814**（App 1,405、Shared 803、Storage 2,072；乾淨 clone 7,809）；vitest **110 檔 767** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 424.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `TimeHolidayBox` 改回 `TextBox` → App「門禁日期欄位使用日曆選擇且時間欄位使用下拉輸入」紅。
+2. `FillTimeCombo` 拿掉 `box.Text = defaultText;` → 同一測試紅。
+3. `OnResAddClicked` 改回 `TryParseLocalTime(ResFromBox.Text, ...)` → 同一測試紅。
+還原後全綠。
+
+### 424.5 門禁線狀態
+- 門禁日期欄位可用日曆選擇、時間欄位可用 30 分鐘下拉（可自訂）；G1–G13 仍 `pending-hardware`。
+
+### 424.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,142,720 bytes／2027/1/1 22:35:50）。
+- `HeliVMS.App.Tests` 全量 1,405 全綠；App 重啟後 PID 25776、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
