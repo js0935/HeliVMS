@@ -14142,3 +14142,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 447.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,196,992 bytes／2027/1/2 04:20:41）。
 - `HeliVMS.App.Tests` 1,420 全綠；App 重啟後 PID 12584、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.1 GB。
+
+## 448. 地圖搜尋與圖例（schema 維持 v94，2027-01-02）
+
+### 448.1 為什麼要做（為什麼挑這件）
+- （§448）地圖圖釘一多就難找、狀態色語意也沒地方查；本節加搜尋框（即時篩選＋縮放至圖釘）與可收合的圖例面板。
+
+### 448.2 變更
+- `src/HeliVMS.App/MapWindow.xaml`：工具列新增 `MapSearchBox`／`MapSearchCombo`／`MapLegendToggleButton`；第 1 列改 Grid 並疊上 `MapLegendPanel`（`MapLegendTitle`／`Door`／`Di`／`Do`／`Camera`／`Link`）。
+- `src/HeliVMS.App/MapWindow.xaml.cs`：`MapLegendVisibleSettingKey`／`_legendVisible`／`_searchMatches`；`OnMapSearchTextChanged`／`OnMapSearchKeyDown`／`OnMapSearchSelectionChanged`／`PinDisplayName`／`ZoomToPin`／`ApplyLegendVisibility`／`OnMapLegendToggleClicked`。
+- `src/HeliVMS.Storage/I18n.cs`：新增 12 個 `Map.Search*`／`Map.ZoomedTo`／`Map.Legend*` 三語鍵。
+- **測試**：新增 `MapSearchLegendContractTests` 1 條。
+
+### 448.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,421 全綠（+1）；`HeliVMS.Shared.Tests` 840、`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,901**（App 1,421、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,896）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 448.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `ZoomToPin` 的 `_zoom = Math.Clamp(2.5, …)` 改 `1.0` → App 契約測試紅。
+2. `OnMapSearchTextChanged` 的 `OrdinalIgnoreCase` 改 `Ordinal` → 同一測試紅。
+3. `ApplyLegendVisibility` 的 `Visibility` 改恆 `Visible` → 同一測試紅。
+還原後全綠。
+
+### 448.5 門禁線狀態
+- 地圖有搜尋框（縮放至圖釘）與可收合圖例；下一輪 §449 做編輯器關聯線與分區編輯。
+
+### 448.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,201,088 bytes／2027/1/2 04:29:35）。
+- `HeliVMS.App.Tests` 1,421 全綠；App 重啟後 PID 21780、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.0 GB。

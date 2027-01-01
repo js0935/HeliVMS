@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）、§440 連動邏輯核心、§441 接線層（門禁→IO）、§442 IO→門禁接線、§443 App 接線、§444 地圖關聯線圖層、§445 分區多邊形／區域全開含 DO、§446 選取資訊卡／統一徽章與 §447 事件脈衝／時間軸已完成，§448 起續做。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439 資料層（schema v94）、§440 連動邏輯核心、§441 接線層（門禁→IO）、§442 IO→門禁接線、§443 App 接線、§444 地圖關聯線圖層、§445 分區多邊形／區域全開含 DO、§446 選取資訊卡／統一徽章、§447 事件脈衝／時間軸與 §448 搜尋／圖例已完成，§449 起續做。
 > 系列節次：§438–§452（見 §8 分輪施工表）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -377,4 +377,5 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §445 | 完成 | `HeliVMS.Shared` 新增 `MapZonePolygon`（`Parse`、`Contains` 含邊界、`IsOnBoundary`、`Centroid`／`LabelPosition`、`DistanceToSegment`）；`MapWindow` 新增分區圖層（`map.zones.visible`、`MapZoneToggleButton`、填色／描邊／標籤、`RefreshMapZones`／`LayoutMapZones`、點分區 `SelectZone` 選取區內圖釘）；`MapZoneOpenButton`／分區右鍵「區域全開（含 DO）」（二次確認、逐台 `OpenDoorAsync`、分區 DO 與各門 `lock_relay` 寫 ON／脈衝寫回 OFF、狀態列摘要）；`MapZonePolygonTests` +9、`MapZoneLayerContractTests` +1；.NET 7,898（App 1,418、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,893） |
 | §446 | 完成 | `MapWindow` 新增選取資訊卡（`MapInfoCard`／`MapInfoTitle`／`MapInfoStatus`／`MapInfoActions`／`MapInfoEvents`）：點卡機／攝影機／IO／分區都更新，顯示標題、即時狀態、操作鈕（開門／看即時／回放／DO ON／DO OFF／區域全開）與最近 5 筆相關事件；`CreateIoPin` 建 IO 徽章、`RefreshIoBadges` 依即時狀態上色（DI 觸發橘／OFF 灰，DO ON 綠含脈衝剩餘秒／OFF 灰）；`WriteDoAsync` 統一 DO 寫出；`Map.Info*`／`Map.Badge*` 三語鍵；`MapInfoCardContractTests` +1；.NET 7,899（App 1,419、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,894） |
 | §447 | 完成 | `MapWindow` 事件脈衝（DI 觸發橘、DO 寫出藍，`_flashColor` 與 `_lastDiActive`／`_lastDoOn` 邊緣偵測）＋底部時間軸（`MapTimelinePanel`／`MapTimelineList`／`MapTimelinePauseButton`，最近 50 筆 `door_events`＋`alarm_events`，`HH:mm:ss 種類 名稱 狀態`，點列選取圖釘、高亮關聯線、脈衝並更新資訊卡；可暫停）；`Map.Timeline*` 7 個三語鍵；`MapTimelineContractTests` +1；.NET 7,900（App 1,420、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,895） |
-| §448–§452 | 待做 | 見 §8 施工表 |
+| §448 | 完成 | `MapWindow` 工具列新增搜尋框 `MapSearchBox`＋建議下拉 `MapSearchCombo`（不分大小寫篩選門／IO／攝影機名稱、最多 8 筆、Enter 選取、Esc 清空）與 `ZoomToPin`（`_zoom=2.5` 夾在整張圖與 8 倍、置中、選取、脈衝、更新資訊卡）；圖例面板 `MapLegendPanel`（標題／門禁／DI／DO／攝影機／關聯線六行語意）與 `MapLegendToggleButton`、`map.legend.visible` 開關（存 `app_settings`）；`Map.Search*`／`Map.ZoomedTo`／`Map.Legend*` 12 個三語鍵；`MapSearchLegendContractTests` +1；.NET 7,901（App 1,421、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,896） |
+| §449–§452 | 待做 | 見 §8 施工表 |
