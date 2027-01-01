@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 
 namespace HeliVMS.Storage;
 
@@ -27,7 +28,8 @@ public sealed record AccessConfigBackupImportReport(
 /// <summary>
 /// 門禁設定整組匯出／匯入（§267）：把控制器、門、卡號、時段、群組、假日、權限、互鎖、緊急全開、
 /// 樓層、樓層名稱、門密碼、切換卡、自動班別、告警時區、個人對應、區段卡號、人員、部門、
-/// 讀卡機參數表一次打包成 JSON（含版本與驗證、匯入上限與乾跑）。
+/// 讀卡機參數表、門禁×IO×地圖整合（門↔IO 角色、刷卡觸發器、地圖關聯線、分區，§457）
+/// 一次打包成 JSON（含版本與驗證、匯入上限與乾跑）。
 ///
 /// <para>
 /// 匯出是唯讀；匯入只接受白名單資料表與既有欄位（用 <c>PRAGMA table_info</c> 對帳），
@@ -77,6 +79,8 @@ public sealed class AccessConfigBackupRepository
         "access_emergency_releases",
         "access_door_params",
         "access_door_pins",
+        "access_door_io_links",
+        "access_io_triggers",
         "access_switch_cards",
         "access_auto_classes",
         "access_alarm_timezones",
@@ -96,6 +100,8 @@ public sealed class AccessConfigBackupRepository
         "access_login_records",
         "access_record_formats",
         "access_record_schedules",
+        "map_links",
+        "map_zones",
     ];
 
     private static readonly HashSet<string> TableSet = new(Tables, StringComparer.Ordinal);
@@ -362,13 +368,24 @@ public sealed class AccessConfigBackupRepository
         var columns = row.Keys.ToList();
         var verb = ignoreConflicts ? "INSERT OR IGNORE" : "INSERT";
         var sql = $"{verb} INTO {table} ({string.Join(", ", columns.Select(c => "\"" + c + "\""))}) VALUES ({string.Join(", ", columns.Select((_, i) => "$p" + i))});";
-        _store.Execute(sql, cmd =>
+        try
         {
-            for (var i = 0; i < columns.Count; i++)
+            _store.Execute(sql, cmd =>
             {
-                cmd.Parameters.AddWithValue("$p" + i, row[columns[i]] ?? DBNull.Value);
-            }
-        });
+                for (var i = 0; i < columns.Count; i++)
+                {
+                    cmd.Parameters.AddWithValue("$p" + i, row[columns[i]] ?? DBNull.Value);
+                }
+            });
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19
+            && ex.Message.Contains("FOREIGN KEY", StringComparison.OrdinalIgnoreCase))
+        {
+            // §457：白名單不含 io_channels／io_ports／maps 等父表，還原到新庫時父列不存在；
+            // 參照它們的列（門↔IO 角色、觸發器、地圖關聯線、分區）略過並計入 SkippedRows，不讓整批匯入失敗。
+            return false;
+        }
+
         return _store.Query("SELECT changes();", static r => r.Read() && r.GetInt64(0) > 0);
     }
 

@@ -82,7 +82,7 @@ public sealed class MapDoToggleContractTests
             Assert.Contains("§432", doc);
         }
         Assert.Contains("### 12.33 地圖 DO 圖釘點擊切換 ON／OFF（§432）", redesign);
-        Assert.Contains("| 測試 | .NET **7,912**（App 1,423）＋ vitest **115 檔 783** | §453 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,916**（App 1,423）＋ vitest **115 檔 783** | §457 |", redesign);
         Assert.Contains("§432 地圖 DO 圖釘點擊切換 ON／OFF", architecture);
         Assert.Contains("## 432. 地圖 DO 圖釘點擊切換 ON／OFF（schema 維持 v92，2027-01-02）", qcv);
         Assert.Contains("地圖 DO 圖釘點擊切換 ON／OFF（§432）", readme);

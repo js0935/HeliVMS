@@ -64,7 +64,7 @@ public sealed class MapPinRotateContractTests
             Assert.Contains("§418", doc);
         }
         Assert.Contains("### 12.19 地圖編輯器旋轉圖示按鈕（§418）", redesign);
-        Assert.Contains("| 測試 | .NET **7,912**（App 1,423）＋ vitest **115 檔 783** | §453 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,916**（App 1,423）＋ vitest **115 檔 783** | §457 |", redesign);
         Assert.Contains("§418 地圖編輯器旋轉圖示按鈕", architecture);
         Assert.Contains("## 418. 地圖編輯器旋轉圖示按鈕（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("地圖編輯器旋轉圖示按鈕（§418）", readme);
