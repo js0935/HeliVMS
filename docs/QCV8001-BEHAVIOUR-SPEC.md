@@ -14056,3 +14056,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 444.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,168,320 bytes／2027/1/2 03:50:23）。
 - `HeliVMS.Shared.Tests` 831 全綠、`HeliVMS.App.Tests` 1,417 全綠；App 重啟後 PID 24416、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.4 GB。
+
+## 445. 地圖分區多邊形與區域全開含 DO（schema 維持 v94，2027-01-02）
+
+### 445.1 為什麼要做（為什麼挑這件）
+- （§445）`map_zones` 在 §439 已建表，但地圖還看不到分區、也不能對分區一次開門＋觸發 DO；本節補上多邊形判定（Shared）、地圖顯示與區域全開流程。
+
+### 445.2 變更
+- `src/HeliVMS.Shared/MapZonePolygon.cs`（新增）：`Parse`／`Contains`／`IsOnBoundary`／`Centroid`／`LabelPosition`／`DistanceToSegment`。
+- `src/HeliVMS.App/MapWindow.xaml(.cs)`：`MapZoneToggleButton`、`MapZonesVisibleSettingKey`（`map.zones.visible`）、`MapZoneOpenButton`、`RefreshMapZones`／`LayoutMapZones`／`SelectZone`／`OnZoneShapeClick`／`OnZoneShapeRightClick`／`OnZoneOpenClicked`／`OpenZoneAllAsync`／`PulseZoneDoOffAsync`／`ParseZoneIdList`／`ParseZoneColor`；9 個 `Map.Zone*` 三語鍵。
+- **測試**：`MapZonePolygonTests` 9 條（Shared）＋`MapZoneLayerContractTests` 1 條（App）。
+
+### 445.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Shared.Tests` 840 全綠（+9）、`HeliVMS.App.Tests` 1,418 全綠（+1）；`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,898**（App 1,418、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,893）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 445.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `MapZonePolygon.Contains` 拿掉邊界判定 → Shared 邊界測試紅。
+2. `RefreshMapZones` 拿掉 `!_zonesVisible` 判斷 → App 契約測試紅。
+3. `OpenZoneAllAsync` 拿掉 `lock_relay` 的 DO 收集 → App 契約測試紅。
+還原後全綠。
+
+### 445.5 門禁線狀態
+- 地圖分區可顯示／選取／區域全開含 DO；下一輪 §446 做選取資訊卡與統一圖釘狀態色／徽章。
+
+### 445.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,179,584 bytes／2027/1/2 04:00:23）。
+- `HeliVMS.Shared.Tests` 840 全綠、`HeliVMS.App.Tests` 1,418 全綠；App 重啟後 PID 5520、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 81.3 GB。
