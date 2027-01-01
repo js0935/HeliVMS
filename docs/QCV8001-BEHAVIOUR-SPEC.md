@@ -13777,3 +13777,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 434.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 02:26:14）。
 - `HeliVMS.App.Tests` 全量 1,414 全綠；App 重啟後 PID 9684、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 88.4 GB。
+
+## 435. Web 門禁日期／時間輸入寬度（schema 維持 v92，2027-01-02）
+
+### 435.1 為什麼要做（為什麼挑這件）
+- （§435）Web 門禁表單的 `input[type="time"]`／`type="date"`／`type="month"` 在 `.row-form` 內被 `min-width: 0` 與 `flex: 1` 壓縮，`HH:mm` 與年月日被截掉；統一最小寬度。
+
+### 435.2 變更
+- `src/HeliVMS.Web/styles.css`：新增 `#panel-access input[type="date"]`／`[type="month"]`／`[type="time"]` 與 `.row-form` 同型選擇器規則（`flex: 0 0 auto; min-width: 10ch;`），以及時間欄位 `min-width: 7ch;`。
+- **測試**：新增 `src/HeliVMS.Web/app.accesstimewidth.test.js` 3 條。
+
+### 435.3 測試與基線（本節實測）
+- `src/HeliVMS.Web`：`npm test -- --run` → vitest **112 檔 773 全過**（+1 檔 +3 條）。
+- .NET 不變：`HeliVMS.App.Tests` 1,414、`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 → .NET **7,823**（乾淨 clone 7,818）。
+- 合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 435.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 日期欄位 `min-width: 10ch` 改 `0` → vitest「keeps access date and month inputs wide enough for the full date」紅。
+2. 時間欄位 `min-width: 7ch` 改 `3ch` → vitest「gives time inputs a 7ch floor and overrides the row-form min-width reset」紅。
+3. 拿掉 `#panel-access input[type="month"]` 選擇器 → 同一測試紅。
+還原後全綠。
+
+### 435.5 門禁線狀態
+- Web 門禁表單日期／時間輸入有最小寬度（日期 10ch、時間 7ch）；G1–G13 仍 `pending-hardware`。
+
+### 435.6 建置與實機
+- `npm test -- --run` → vitest 112 檔 773 全過；`HeliVMS.App.Tests` 全量 1,414 全綠（.NET 7,823 不變，本節未改 .NET 程式）。
+- Web SPA 由 `WebApiHost.FindWebRoot` 直接從原始碼目錄供應（`styles.css` 改完重新整理瀏覽器即生效，不必重建 App）；App 仍為 PID 9684、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 82.3 GB。
