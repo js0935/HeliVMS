@@ -217,6 +217,7 @@
                                     <GridViewColumn x:Name="MapPinColName" Header="" Width="98" DisplayMemberBinding="{Binding Name}"/>
                                     <GridViewColumn x:Name="MapPinColPosition" Header="" Width="76" DisplayMemberBinding="{Binding PositionLabel}"/>
                                     <GridViewColumn x:Name="MapPinColEnabled" Header="" Width="34" DisplayMemberBinding="{Binding EnabledLabel}"/>
+                                    <GridViewColumn x:Name="MapPinColDoorLive" Header="" Width="76" DisplayMemberBinding="{Binding DoorLiveLabel}"/>
                                 </GridView>
                             </ListView.View>
                         </ListView>

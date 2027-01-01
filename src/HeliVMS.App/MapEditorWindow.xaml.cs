@@ -29,7 +29,7 @@ public partial class MapEditorWindow : Window
     private readonly IoRepository _io;
 
     private sealed record MapRow(int Id, string Name, string SizeLabel, string EnabledLabel);
-    private sealed record MapPinRow(int Id, string DeviceType, string TypeLabel, int ChannelId, string PositionLabel, string EnabledLabel, string Name);
+    private sealed record MapPinRow(int Id, string DeviceType, string TypeLabel, int ChannelId, string PositionLabel, string EnabledLabel, string Name, string DoorLiveLabel);
 
     private double _mapPinImageW;
     private double _mapPinImageH;
@@ -104,6 +104,7 @@ public partial class MapEditorWindow : Window
         MapPinColName.Header = Localizer.T("MapEditor.ColName");
         MapPinColPosition.Header = Localizer.T("MapEditor.ColPosition");
         MapPinColEnabled.Header = Localizer.T("MapEditor.ColEnabled");
+        MapPinColDoorLive.Header = Localizer.T("MapEditor.ColDoorLive");
         MapEditorHint.Text = Localizer.T("MapEditor.Hint");
         CloseButton.ToolTip = Localizer.T("MapEditor.CloseTip");
         MapLeftSplitter.ToolTip = Localizer.T("MapEditor.SplitterTip");
@@ -263,6 +264,7 @@ public partial class MapEditorWindow : Window
         var cameras = new ChannelRepository(_store).List().ToDictionary(c => c.Id, c => c.Name);
         var ios = _io.ListChannels().ToDictionary(c => c.Id, c => c.Name);
         var doors = new AccessDoorRepository(_store).List().ToDictionary(d => (int)d.Id, d => d.Name);
+        var settings = new SettingsRepository(_store);
 
         MapPinList!.ItemsSource = _maps.ListDevices(map.Id)
             .Select(p =>
@@ -291,7 +293,9 @@ public partial class MapEditorWindow : Window
                             ? doorName
                             : string.Format(Localizer.T("Settings.MapDoorFallback"), p.ChannelId),
                         _ => ios.TryGetValue(p.ChannelId, out var ioName) ? ioName : $"IO #{p.ChannelId}",
-                    });
+                    },
+                    // §431：清單直接看得出這顆卡機是跟隨全域還是自己一組（開啟 N 秒／關閉）。
+                    dt == "door" ? PinDoorLiveLabel(settings, p.Id) : "—");
             })
             .ToList();
 
@@ -832,6 +836,23 @@ public partial class MapEditorWindow : Window
         LoadPinDoorLiveSettings(row);
     }
 
+    /// <summary>§431 圖釘清單的「刷卡畫面」欄：卡機圖釘顯示跟隨全域／開啟 N 秒／關閉。</summary>
+    private string PinDoorLiveLabel(SettingsRepository settings, int pinId)
+    {
+        var pinEnabled = settings.Get(MapDoorSwipe.LiveOnSwipeKey(pinId));
+        if (string.IsNullOrWhiteSpace(pinEnabled))
+        {
+            return Localizer.T("MapEditor.PinDoorLiveFollowLabel");
+        }
+
+        return MapDoorSwipe.LiveEnabled(pinEnabled)
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("MapEditor.PinDoorLiveOnLabel"),
+                MapDoorSwipe.LiveSeconds(settings.Get(MapDoorSwipe.LiveSecondsKey(pinId))))
+            : Localizer.T("MapEditor.PinDoorLiveOffLabel");
+    }
+
     /// <summary>§429 沒有選取卡機圖釘時，右欄的卡機專屬設定整區停用並回到跟隨全域。</summary>
     private void ResetPinDoorLiveSettings()
     {
@@ -931,6 +952,7 @@ public partial class MapEditorWindow : Window
                 settings.Set(MapDoorSwipe.LiveOnSwipeKey(pinId), string.Empty);
                 settings.Set(MapDoorSwipe.LiveSecondsKey(pinId), string.Empty);
                 Report(Localizer.T("MapEditor.PinDoorLiveFollowSaved"));
+                RefreshPinListKeepingSelection(pinId);
                 return;
             }
 
@@ -944,10 +966,25 @@ public partial class MapEditorWindow : Window
                 Localizer.T("MapEditor.PinDoorLiveSaved"),
                 Localizer.T(enabled ? "MapEditor.DoorLiveOn" : "MapEditor.DoorLiveOff"),
                 seconds));
+            RefreshPinListKeepingSelection(pinId);
         }
         catch (Exception ex)
         {
             Report(ex.Message);
+        }
+    }
+
+    /// <summary>§431 存完卡機專屬設定後重畫清單（更新「刷卡畫面」欄），並把選取還原到同一顆圖釘。</summary>
+    private void RefreshPinListKeepingSelection(int pinId)
+    {
+        try
+        {
+            ReloadMapPins();
+            SelectPinRow(pinId);
+        }
+        catch
+        {
+            // 清單重畫失敗不影響已寫入的設定。
         }
     }
 
