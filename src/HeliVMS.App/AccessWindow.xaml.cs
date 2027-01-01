@@ -29,6 +29,12 @@ public partial class AccessWindow : Window
     private bool _monitorRunning;
     private string _currentPage = AccessPageCatalog.Pages[0].Id;
 
+    /// <summary>門禁卡機表單下拉選項（§411）：0 代表不綁定／無。</summary>
+    private sealed record AccessDoorChoice(long Id, string Label);
+
+    /// <summary>一進一出模式下拉選項（§411）。</summary>
+    private sealed record AccessDoorModeChoice(string Value, string Label);
+
     public AccessWindow(SqliteStore? store = null)
     {
         _store = store;
@@ -43,18 +49,9 @@ public partial class AccessWindow : Window
     /// <summary>目前選取的頁面識別碼（測試與除錯用）。</summary>
     public string CurrentPage => _currentPage;
 
-    /// <summary>
-    /// §401 舊版 Pongee 進階設定入口：此視窗是設定中心側欄「門禁」的預設 UI，
-    /// 舊 <c>PageAccess</c> 的進階欄位（解析器／心跳／攝影機綁定等）由這裡轉入，
-    /// 不再直接出現在側欄。由 <see cref="SettingsWindow.OpenAccessWindow"/> 指派。
-    /// </summary>
-    public Action? OpenAdvancedSettings { get; set; }
-
     private void ApplyI18n()
     {
         Title = Localizer.T("Access.Title");
-        AdvancedSettingsButton.Content = Localizer.T("Access.AdvancedSettings");
-        AdvancedSettingsButton.ToolTip = Localizer.T("Access.AdvancedSettingsTip");
         AccessRefreshButton.Content = Localizer.T("Access.Refresh");
         AccessExportButton.Content = Localizer.T("Access.Export");
         CloseButton.ToolTip = Localizer.T("Access.Close");
@@ -88,6 +85,16 @@ public partial class AccessWindow : Window
         DoorNameLabel.Text = Localizer.T("AccessColName");
         DoorDirectionLabel.Text = Localizer.T("AccessColDirection");
         DoorEnabledBox.Content = Localizer.T("AccessColEnabled");
+        DoorCameraLabel.Text = Localizer.T("Settings.AccessDoorCameraLabel");
+        DoorOpenSecondsLabel.Text = Localizer.T("Settings.AccessDoorOpenSecondsLabel");
+        DoorCompareCardCheck.Content = Localizer.T("Settings.AccessDoorCompareCard");
+        DoorCompareTimezoneCheck.Content = Localizer.T("Settings.AccessDoorCompareTimezone");
+        DoorCompareValidityCheck.Content = Localizer.T("Settings.AccessDoorCompareValidity");
+        DoorTimeGroupLabel.Text = Localizer.T("Settings.AccessDoorTimeGroupLabel");
+        DoorFreeAccessLabel.Text = Localizer.T("Settings.AccessDoorFreeAccessLabel");
+        DoorAutoOpenLabel.Text = Localizer.T("Settings.AccessDoorAutoOpenLabel");
+        DoorAntiPassbackLabel.Text = Localizer.T("Settings.AccessDoorAntiPassbackLabel");
+        DoorRepeatCardLabel.Text = Localizer.T("Settings.AccessDoorRepeatCardLabel");
         DoorAddButton.Content = Localizer.T("Access.Add");
         DoorUpdateButton.Content = Localizer.T("Access.Update");
         DoorDeleteButton.Content = Localizer.T("Access.Delete");
@@ -444,20 +451,6 @@ public partial class AccessWindow : Window
 
     private void OnRefreshClicked(object sender, RoutedEventArgs e) => ShowPage(_currentPage);
 
-    private void OnAdvancedSettingsClicked(object sender, RoutedEventArgs e)
-    {
-        var open = OpenAdvancedSettings;
-        if (open is null)
-        {
-            return;
-        }
-
-        // 先關掉新版視窗再請設定中心顯示舊版進階頁，否則 owner 會被這扇 owned window 擋在後面。
-        // §410：等視窗真正關閉後再切頁並帶到前景，避免 Close() 與 Activate() 搶同一個前景。
-        Close();
-        Dispatcher.BeginInvoke(new Action(open), DispatcherPriority.ApplicationIdle);
-    }
-
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
 
     private void ShowPage(string id)
@@ -596,6 +589,63 @@ public partial class AccessWindow : Window
             DoorDeviceBox.ItemsSource = new AccessDeviceRepository(_store).List();
             DoorDeviceBox.DisplayMemberPath = "Name";
             DoorDeviceBox.SelectedValuePath = "Id";
+
+            var cameraChoices = new List<AccessDoorChoice>
+            {
+                new(0, Localizer.T("Settings.AccessDoorCameraNone")),
+            };
+            cameraChoices.AddRange(new ChannelRepository(_store).List()
+                .Select(c => new AccessDoorChoice(c.Id, c.Name)));
+            DoorCameraBox.ItemsSource = cameraChoices;
+            DoorCameraBox.DisplayMemberPath = nameof(AccessDoorChoice.Label);
+            DoorCameraBox.SelectedValuePath = nameof(AccessDoorChoice.Id);
+            DoorCameraBox.SelectedValue = 0L;
+
+            var timeGroups = new AccessTimeRepository(_store).ListGroups();
+            var timeChoices = new List<AccessDoorChoice>
+            {
+                new(0, Localizer.T("Settings.AccessDoorFreeAccessNone")),
+            };
+            timeChoices.AddRange(timeGroups.Select(g => new AccessDoorChoice(g.Id, g.Name)));
+            DoorTimeGroupBox.ItemsSource = timeChoices.ToList();
+            DoorTimeGroupBox.DisplayMemberPath = nameof(AccessDoorChoice.Label);
+            DoorTimeGroupBox.SelectedValuePath = nameof(AccessDoorChoice.Id);
+            DoorTimeGroupBox.SelectedValue = 0L;
+
+            var freeChoices = new List<AccessDoorChoice>
+            {
+                new(0, Localizer.T("Settings.AccessDoorFreeAccessNone")),
+            };
+            freeChoices.AddRange(timeGroups.Select(g => new AccessDoorChoice(g.Id, g.Name)));
+            DoorFreeAccessBox.ItemsSource = freeChoices;
+            DoorFreeAccessBox.DisplayMemberPath = nameof(AccessDoorChoice.Label);
+            DoorFreeAccessBox.SelectedValuePath = nameof(AccessDoorChoice.Id);
+            DoorFreeAccessBox.SelectedValue = 0L;
+
+            var autoChoices = new List<AccessDoorChoice>
+            {
+                new(0, Localizer.T("Settings.AccessDoorAutoOpenNone")),
+            };
+            autoChoices.AddRange(timeGroups.Select(g => new AccessDoorChoice(g.Id, g.Name)));
+            DoorAutoOpenBox.ItemsSource = autoChoices;
+            DoorAutoOpenBox.DisplayMemberPath = nameof(AccessDoorChoice.Label);
+            DoorAutoOpenBox.SelectedValuePath = nameof(AccessDoorChoice.Id);
+            DoorAutoOpenBox.SelectedValue = 0L;
+
+            DoorAntiPassbackBox.ItemsSource = new[]
+            {
+                new AccessDoorModeChoice("off", Localizer.T("Settings.AccessDoorAntiPassbackOff")),
+                new AccessDoorModeChoice("single", Localizer.T("Settings.AccessDoorAntiPassbackSingle")),
+                new AccessDoorModeChoice("multi", Localizer.T("Settings.AccessDoorAntiPassbackMulti")),
+            };
+            DoorAntiPassbackBox.DisplayMemberPath = nameof(AccessDoorModeChoice.Label);
+            DoorAntiPassbackBox.SelectedValuePath = nameof(AccessDoorModeChoice.Value);
+            DoorAntiPassbackBox.SelectedValue = "off";
+            DoorOpenSecondsBox.Text = AccessDoorRepository.DefaultOpenSeconds.ToString(CultureInfo.InvariantCulture);
+            DoorRepeatCardBox.Text = "0";
+            DoorCompareCardCheck.IsChecked = false;
+            DoorCompareTimezoneCheck.IsChecked = false;
+            DoorCompareValidityCheck.IsChecked = false;
         }
         if (id == "doors")
         {
@@ -903,6 +953,21 @@ public partial class AccessWindow : Window
             DoorNameBox.Text = cells[3]?.ToString() ?? string.Empty;
             DoorDirectionBox.SelectedItem = cells[4]?.ToString();
             DoorEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+            if (_store is not null
+                && long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var doorId)
+                && new AccessDoorRepository(_store).Get(doorId) is { } door)
+            {
+                DoorCameraBox.SelectedValue = door.CameraChannelId is { } cameraId ? (long)cameraId : 0L;
+                DoorOpenSecondsBox.Text = door.OpenSeconds.ToString(CultureInfo.InvariantCulture);
+                DoorCompareCardCheck.IsChecked = door.CompareCard;
+                DoorCompareTimezoneCheck.IsChecked = door.CompareTimezone;
+                DoorCompareValidityCheck.IsChecked = door.CompareValidity;
+                DoorTimeGroupBox.SelectedValue = door.TimeGroupId ?? 0L;
+                DoorFreeAccessBox.SelectedValue = door.FreeAccessGroupId ?? 0L;
+                DoorAutoOpenBox.SelectedValue = door.AutoOpenGroupId ?? 0L;
+                DoorAntiPassbackBox.SelectedValue = door.AntiPassbackMode;
+                DoorRepeatCardBox.Text = door.RepeatCardSeconds.ToString(CultureInfo.InvariantCulture);
+            }
         }
     }
 
@@ -1441,7 +1506,17 @@ public partial class AccessWindow : Window
                 ParseInt(DoorAddressBox.Text, 0),
                 DoorNameBox.Text.Trim(),
                 DoorDirectionBox.SelectedItem as string ?? "In",
-                DoorEnabledBox.IsChecked == true);
+                DoorEnabledBox.IsChecked == true,
+                DoorCompareCardCheck.IsChecked == true,
+                DoorCompareTimezoneCheck.IsChecked == true,
+                DoorCompareValidityCheck.IsChecked == true,
+                SelectedDoorGroupId(DoorTimeGroupBox),
+                SelectedDoorGroupId(DoorFreeAccessBox),
+                ParseInt(DoorOpenSecondsBox.Text, AccessDoorRepository.DefaultOpenSeconds),
+                SelectedDoorCameraId(),
+                SelectedDoorGroupId(DoorAutoOpenBox),
+                DoorAntiPassbackBox.SelectedValue as string ?? "off",
+                ParseInt(DoorRepeatCardBox.Text, 0));
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
         }
@@ -1450,6 +1525,14 @@ public partial class AccessWindow : Window
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
         }
     }
+
+    /// <summary>卡機表單目前選的攝影機頻道（§411）；0＝不綁定。</summary>
+    private int? SelectedDoorCameraId()
+        => DoorCameraBox.SelectedValue is long cameraId && cameraId > 0 ? (int)cameraId : null;
+
+    /// <summary>卡機表單目前選的時段群組（§411）；0＝不綁定。</summary>
+    private static long? SelectedDoorGroupId(ComboBox box)
+        => box.SelectedValue is long groupId && groupId > 0 ? groupId : null;
 
     private void OnDoorUpdateClicked(object sender, RoutedEventArgs e)
     {
@@ -1472,17 +1555,17 @@ public partial class AccessWindow : Window
                 DoorNameBox.Text.Trim(),
                 DoorDirectionBox.SelectedItem as string ?? existing?.DefaultDirection ?? "In",
                 DoorEnabledBox.IsChecked == true,
-                existing?.CompareCard ?? false,
-                existing?.CompareTimezone ?? false,
-                existing?.CompareValidity ?? false,
-                existing?.TimeGroupId,
-                existing?.FreeAccessGroupId,
-                existing?.OpenSeconds ?? AccessDoorRepository.DefaultOpenSeconds,
-                existing?.CameraChannelId,
+                DoorCompareCardCheck.IsChecked == true,
+                DoorCompareTimezoneCheck.IsChecked == true,
+                DoorCompareValidityCheck.IsChecked == true,
+                SelectedDoorGroupId(DoorTimeGroupBox),
+                SelectedDoorGroupId(DoorFreeAccessBox),
+                ParseInt(DoorOpenSecondsBox.Text, existing?.OpenSeconds ?? AccessDoorRepository.DefaultOpenSeconds),
+                SelectedDoorCameraId(),
                 existing?.ClockOffsetSeconds ?? 0,
-                existing?.AutoOpenGroupId,
-                existing?.AntiPassbackMode ?? "off",
-                existing?.RepeatCardSeconds ?? 0);
+                SelectedDoorGroupId(DoorAutoOpenBox),
+                DoorAntiPassbackBox.SelectedValue as string ?? existing?.AntiPassbackMode ?? "off",
+                ParseInt(DoorRepeatCardBox.Text, existing?.RepeatCardSeconds ?? 0));
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
         }
