@@ -220,7 +220,7 @@
                     <WrapPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="DoorDeviceLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <ComboBox x:Name="DoorDeviceBox" AutomationProperties.AutomationId="DoorDeviceBox" Style="{StaticResource Access.Combo}" Width="140"/>
+                            <ComboBox x:Name="DoorDeviceBox" AutomationProperties.AutomationId="DoorDeviceBox" Style="{StaticResource Access.Combo}" Width="140" SelectionChanged="OnDoorDeviceChanged"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="DoorAddressLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
@@ -349,7 +349,7 @@
                         <Button x:Name="TimeDeleteTimezoneButton" AutomationProperties.AutomationId="TimeDeleteTimezoneButton" Click="OnTimeDeleteTimezoneClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="TimeHolidayLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <DatePicker x:Name="TimeHolidayBox" AutomationProperties.AutomationId="TimeHolidayBox" Width="130"/>
+                            <DatePicker x:Name="TimeHolidayBox" AutomationProperties.AutomationId="TimeHolidayBox" Style="{StaticResource Access.DatePicker}" Width="130"/>
                         </StackPanel>
                         <Button x:Name="TimeAddHolidayButton" AutomationProperties.AutomationId="TimeAddHolidayButton" Click="OnTimeAddHolidayClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="TimeDeleteHolidayButton" AutomationProperties.AutomationId="TimeDeleteHolidayButton" Click="OnTimeDeleteHolidayClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
@@ -676,14 +676,14 @@
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="ResFromLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
                             <StackPanel Orientation="Horizontal">
-                                <DatePicker x:Name="ResFromBox" AutomationProperties.AutomationId="ResFromBox" Width="120"/>
+                                <DatePicker x:Name="ResFromBox" AutomationProperties.AutomationId="ResFromBox" Style="{StaticResource Access.DatePicker}" Width="120"/>
                                 <ComboBox x:Name="ResFromTimeBox" AutomationProperties.AutomationId="ResFromTimeBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="80" Margin="6,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="ResToLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
                             <StackPanel Orientation="Horizontal">
-                                <DatePicker x:Name="ResToBox" AutomationProperties.AutomationId="ResToBox" Width="120"/>
+                                <DatePicker x:Name="ResToBox" AutomationProperties.AutomationId="ResToBox" Style="{StaticResource Access.DatePicker}" Width="120"/>
                                 <ComboBox x:Name="ResToTimeBox" AutomationProperties.AutomationId="ResToTimeBox" Style="{StaticResource Access.Combo}" IsEditable="True" Width="80" Margin="6,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
@@ -1154,15 +1154,15 @@
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpIssueDateLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <DatePicker x:Name="EmpIssueDateBox" AutomationProperties.AutomationId="EmpIssueDateBox" Width="120"/>
+                            <DatePicker x:Name="EmpIssueDateBox" AutomationProperties.AutomationId="EmpIssueDateBox" Style="{StaticResource Access.DatePicker}" Width="120"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpEnableDateLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <DatePicker x:Name="EmpEnableDateBox" AutomationProperties.AutomationId="EmpEnableDateBox" Width="120"/>
+                            <DatePicker x:Name="EmpEnableDateBox" AutomationProperties.AutomationId="EmpEnableDateBox" Style="{StaticResource Access.DatePicker}" Width="120"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpDisableDateLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>
-                            <DatePicker x:Name="EmpDisableDateBox" AutomationProperties.AutomationId="EmpDisableDateBox" Width="120"/>
+                            <DatePicker x:Name="EmpDisableDateBox" AutomationProperties.AutomationId="EmpDisableDateBox" Style="{StaticResource Access.DatePicker}" Width="120"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource Access.Field}">
                             <TextBlock x:Name="EmpPhotoLabel" Style="{StaticResource Access.FieldLabel}" Text=""/>

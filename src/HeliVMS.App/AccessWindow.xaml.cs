@@ -30,6 +30,9 @@ public partial class AccessWindow : Window
     private bool _monitorRunning;
     private string _currentPage = AccessPageCatalog.Pages[0].Id;
 
+    /// <summary>§426 選取卡機列帶入欄位時，暫停控制器下拉的預設帶入。</summary>
+    private bool _suppressDoorDefaults;
+
     /// <summary>§417 是否處於全螢幕（預設開啟即滿版、無邊框、蓋住工作列）。</summary>
     private bool _isFullScreen;
 
@@ -1096,6 +1099,37 @@ public partial class AccessWindow : Window
         DrawerTitleText.Text = page is null ? Localizer.T("Access.DrawerTitle") : Localizer.T(page.TitleKey);
     }
 
+    /// <summary>§426 選擇控制器後帶入卡機表單預設：下一個可用位址與其餘欄位預設值。</summary>
+    private void OnDoorDeviceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _store is null || _suppressDoorDefaults || _currentPage != "doors")
+        {
+            return;
+        }
+        if (DoorDeviceBox.SelectedItem is not AccessDevice device)
+        {
+            return;
+        }
+        var doors = new AccessDoorRepository(_store).List().Where(d => d.DeviceId == device.Id).ToList();
+        var nextAddress = doors.Count == 0 ? 1 : Math.Min(99, doors.Max(d => d.Address) + 1);
+        DoorAddressBox.Text = nextAddress.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(DoorNameBox.Text))
+        {
+            DoorNameBox.Text = $"{device.Name}-{nextAddress:00}";
+        }
+        DoorDirectionBox.SelectedIndex = 0;
+        DoorOpenSecondsBox.Text = AccessDoorRepository.DefaultOpenSeconds.ToString(CultureInfo.InvariantCulture);
+        DoorCompareCardCheck.IsChecked = false;
+        DoorCompareTimezoneCheck.IsChecked = false;
+        DoorCompareValidityCheck.IsChecked = false;
+        DoorCameraBox.SelectedValue = 0L;
+        DoorTimeGroupBox.SelectedValue = 0L;
+        DoorFreeAccessBox.SelectedValue = 0L;
+        DoorAutoOpenBox.SelectedValue = 0L;
+        DoorAntiPassbackBox.SelectedValue = "off";
+        DoorRepeatCardBox.Text = "0";
+    }
+
     /// <summary>選取表格列時把值帶進編輯表單（§363），讓「更新／刪除」有目標。</summary>
     private void OnGridSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -1285,28 +1319,36 @@ public partial class AccessWindow : Window
         }
         else if (_currentPage == "doors" && cells.Length >= 6)
         {
-            if (long.TryParse(cells[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var deviceId))
+            _suppressDoorDefaults = true;
+            try
             {
-                DoorDeviceBox.SelectedValue = deviceId;
+                if (long.TryParse(cells[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var deviceId))
+                {
+                    DoorDeviceBox.SelectedValue = deviceId;
+                }
+                DoorAddressBox.Text = cells[2]?.ToString() ?? string.Empty;
+                DoorNameBox.Text = cells[3]?.ToString() ?? string.Empty;
+                DoorDirectionBox.SelectedItem = cells[4]?.ToString();
+                DoorEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
+                if (_store is not null
+                    && long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var doorId)
+                    && new AccessDoorRepository(_store).Get(doorId) is { } door)
+                {
+                    DoorCameraBox.SelectedValue = door.CameraChannelId is { } cameraId ? (long)cameraId : 0L;
+                    DoorOpenSecondsBox.Text = door.OpenSeconds.ToString(CultureInfo.InvariantCulture);
+                    DoorCompareCardCheck.IsChecked = door.CompareCard;
+                    DoorCompareTimezoneCheck.IsChecked = door.CompareTimezone;
+                    DoorCompareValidityCheck.IsChecked = door.CompareValidity;
+                    DoorTimeGroupBox.SelectedValue = door.TimeGroupId ?? 0L;
+                    DoorFreeAccessBox.SelectedValue = door.FreeAccessGroupId ?? 0L;
+                    DoorAutoOpenBox.SelectedValue = door.AutoOpenGroupId ?? 0L;
+                    DoorAntiPassbackBox.SelectedValue = door.AntiPassbackMode;
+                    DoorRepeatCardBox.Text = door.RepeatCardSeconds.ToString(CultureInfo.InvariantCulture);
+                }
             }
-            DoorAddressBox.Text = cells[2]?.ToString() ?? string.Empty;
-            DoorNameBox.Text = cells[3]?.ToString() ?? string.Empty;
-            DoorDirectionBox.SelectedItem = cells[4]?.ToString();
-            DoorEnabledBox.IsChecked = string.Equals(cells[5]?.ToString(), Localizer.T("Access.Yes"), StringComparison.Ordinal);
-            if (_store is not null
-                && long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var doorId)
-                && new AccessDoorRepository(_store).Get(doorId) is { } door)
+            finally
             {
-                DoorCameraBox.SelectedValue = door.CameraChannelId is { } cameraId ? (long)cameraId : 0L;
-                DoorOpenSecondsBox.Text = door.OpenSeconds.ToString(CultureInfo.InvariantCulture);
-                DoorCompareCardCheck.IsChecked = door.CompareCard;
-                DoorCompareTimezoneCheck.IsChecked = door.CompareTimezone;
-                DoorCompareValidityCheck.IsChecked = door.CompareValidity;
-                DoorTimeGroupBox.SelectedValue = door.TimeGroupId ?? 0L;
-                DoorFreeAccessBox.SelectedValue = door.FreeAccessGroupId ?? 0L;
-                DoorAutoOpenBox.SelectedValue = door.AutoOpenGroupId ?? 0L;
-                DoorAntiPassbackBox.SelectedValue = door.AntiPassbackMode;
-                DoorRepeatCardBox.Text = door.RepeatCardSeconds.ToString(CultureInfo.InvariantCulture);
+                _suppressDoorDefaults = false;
             }
         }
     }
