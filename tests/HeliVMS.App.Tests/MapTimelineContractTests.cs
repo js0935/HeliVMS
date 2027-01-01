@@ -118,7 +118,7 @@ public sealed class MapTimelineContractTests
             Assert.Contains("§447", doc);
         }
         Assert.Contains("### 12.48 地圖事件脈衝與時間軸（§447）", redesign);
-        Assert.Contains("| 測試 | .NET **7,903**（App 1,423）＋ vitest **114 檔 779** | §450 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,911**（App 1,423）＋ vitest **114 檔 779** | §451 |", redesign);
         Assert.Contains("§447 地圖事件脈衝與時間軸", architecture);
         Assert.Contains("## 447. 地圖事件脈衝與時間軸（schema 維持 v94，2027-01-02）", qcv);
         Assert.Contains("地圖事件脈衝與時間軸（§447）", readme);

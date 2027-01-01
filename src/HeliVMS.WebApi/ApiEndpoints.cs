@@ -6951,7 +6951,451 @@ public sealed record RecordingCapacityDrive(
             devices.Delete(id);
             return Results.Ok(new { ok = true });
         });
+
+        // §451 門禁×IO×地圖整合 API（設計見 docs/ACCESS-IO-MAP.md §6）。
+        MapAccessIoMapEndpoints(api);
     }
+
+    /// <summary>
+    /// §451 門禁×IO×地圖整合端點：門↔IO 角色、刷卡觸發器（含乾跑 /test）、地圖關聯線、分區與時間軸。
+    /// 只加不刪；所有寫入都寫稽核。
+    /// </summary>
+    private static void MapAccessIoMapEndpoints(RouteGroupBuilder api)
+    {
+        // ── 門 ↔ IO 角色（access_door_io_links）──────────────────────────────
+        api.MapGet("/access/doors/{doorId:long}/io-links", static (long doorId, AccessDoorRepository doors, AccessDoorIoRepository links) =>
+        {
+            if (doors.Get(doorId) is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            return Results.Ok(ToDoorIoLinksBody(doorId, links.ListByDoor(doorId)));
+        });
+
+        api.MapPut("/access/doors/{doorId:long}/io-links", static (long doorId, AccessDoorIoLinksRequest body, AccessDoorRepository doors, AccessDoorIoRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (doors.Get(doorId) is null)
+            {
+                return Results.NotFound(new { error = "找不到門" });
+            }
+
+            var byRole = new Dictionary<string, AccessDoorIoLinkRequest>(StringComparer.Ordinal);
+            foreach (var item in body.Links ?? new List<AccessDoorIoLinkRequest>())
+            {
+                var role = (item.Role ?? string.Empty).Trim().ToLowerInvariant();
+                if (!AccessDoorIoRepository.Roles.Contains(role, StringComparer.Ordinal))
+                {
+                    return Results.BadRequest(new { error = $"未知的門↔IO 角色：{item.Role}" });
+                }
+
+                byRole[role] = item;
+            }
+
+            try
+            {
+                foreach (var role in AccessDoorIoRepository.Roles)
+                {
+                    if (!byRole.TryGetValue(role, out var item)
+                        || (item.IoPortId is null && item.IoChannelId is null))
+                    {
+                        links.Delete(doorId, role);
+                        continue;
+                    }
+
+                    links.Set(
+                        doorId,
+                        role,
+                        item.IoPortId,
+                        item.IoChannelId,
+                        item.ActiveLow,
+                        item.PulseSeconds,
+                        item.Enabled,
+                        item.Comment ?? string.Empty);
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.door.io_links",
+                AuditCategories.Access,
+                "access_door",
+                doorId,
+                $"roles={byRole.Count}");
+            return Results.Ok(ToDoorIoLinksBody(doorId, links.ListByDoor(doorId)));
+        });
+
+        // ── 刷卡觸發器（access_io_triggers）────────────────────────────────
+        api.MapGet("/access/io-triggers", static (long? doorId, AccessIoTriggerRepository triggers) =>
+            Results.Ok(triggers.ListByDoor(doorId).Select(ToIoTriggerBody)));
+
+        api.MapPost("/access/io-triggers", static (AccessIoTriggerRequest body, AccessIoTriggerRepository triggers, AuditLogRepository audit, HttpContext context) =>
+        {
+            try
+            {
+                var id = triggers.Add(
+                    body.Name,
+                    body.DoorId,
+                    body.EventType,
+                    body.Action,
+                    body.IoPortId,
+                    body.IoChannelId,
+                    body.Direction ?? string.Empty,
+                    body.CardMatch ?? string.Empty,
+                    body.PulseSeconds,
+                    body.DelayMs,
+                    body.CooldownSec,
+                    body.Enabled,
+                    body.Comment ?? string.Empty);
+                audit.Record(
+                    ActorOf(context),
+                    "access.io_trigger.create",
+                    AuditCategories.Access,
+                    "access_io_trigger",
+                    id,
+                    $"{body.Name} door={body.DoorId} {body.EventType}->{body.Action} ch={body.IoChannelId}");
+                return Results.Created($"/api/access/io-triggers/{id}", ToIoTriggerBody(triggers.Get(id)!));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPut("/access/io-triggers/{id:long}", static (long id, AccessIoTriggerRequest body, AccessIoTriggerRepository triggers, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (triggers.Get(id) is null)
+            {
+                return Results.NotFound(new { error = "找不到觸發器" });
+            }
+
+            try
+            {
+                triggers.Update(
+                    id,
+                    body.Name,
+                    body.DoorId,
+                    body.EventType,
+                    body.Action,
+                    body.IoPortId,
+                    body.IoChannelId,
+                    body.Direction ?? string.Empty,
+                    body.CardMatch ?? string.Empty,
+                    body.PulseSeconds,
+                    body.DelayMs,
+                    body.CooldownSec,
+                    body.Enabled,
+                    body.Comment ?? string.Empty);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "access.io_trigger.update",
+                AuditCategories.Access,
+                "access_io_trigger",
+                id,
+                $"{body.Name} door={body.DoorId} {body.EventType}->{body.Action} ch={body.IoChannelId}");
+            return Results.Ok(ToIoTriggerBody(triggers.Get(id)!));
+        });
+
+        api.MapDelete("/access/io-triggers/{id:long}", static (long id, AccessIoTriggerRepository triggers, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (!triggers.Delete(id))
+            {
+                return Results.NotFound(new { error = "找不到觸發器" });
+            }
+
+            audit.Record(ActorOf(context), "access.io_trigger.delete", AuditCategories.Access, "access_io_trigger", id);
+            return Results.Ok(new { ok = true });
+        });
+
+        // 乾跑匹配（設計 §6）：用 AccessIoTriggerMatcher 算會不會命中、會被哪種原因略過，不真的寫 DO。
+        api.MapPost("/access/io-triggers/{id:long}/test", static (long id, AccessIoTriggerTestRequest body, AccessIoTriggerRepository triggers) =>
+        {
+            var trigger = triggers.Get(id);
+            if (trigger is null)
+            {
+                return Results.NotFound(new { error = "找不到觸發器" });
+            }
+
+            var now = DateTime.UtcNow;
+            var rule = ToTriggerRule(trigger);
+            var doorEvent = new AccessIoDoorEvent(
+                body.DoorId ?? trigger.DoorId ?? 0,
+                trigger.EventType,
+                body.Direction ?? string.Empty,
+                body.CardId ?? string.Empty,
+                now);
+            var skips = new Dictionary<long, AccessIoTriggerSkip>();
+            var matcher = new AccessIoTriggerMatcher();
+            var scheduled = matcher.Evaluate(doorEvent, new[] { rule }, now, skips);
+            var skip = skips.TryGetValue(trigger.Id, out var reason) ? reason.ToString() : AccessIoTriggerSkip.None.ToString();
+            return Results.Ok(new
+            {
+                triggerId = trigger.Id,
+                matched = scheduled.Count > 0,
+                skip,
+                action = trigger.Action,
+                ioChannelId = trigger.IoChannelId,
+                delayMs = trigger.DelayMs,
+                pulseSeconds = trigger.PulseSeconds,
+                dryRun = true,
+            });
+        });
+
+        // ── 地圖關聯線（map_links）────────────────────────────────────────
+        api.MapGet("/maps/{mapId:int}/links", static (int mapId, MapRepository maps, MapLinkRepository links) =>
+            maps.GetMap(mapId) is null
+                ? Results.NotFound(new { error = "找不到地圖" })
+                : Results.Ok(links.List(mapId).Select(ToMapLinkBody)));
+
+        api.MapPost("/maps/{mapId:int}/links", static (int mapId, MapLinkRequest body, MapRepository maps, MapLinkRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (maps.GetMap(mapId) is null)
+            {
+                return Results.NotFound(new { error = "找不到地圖" });
+            }
+
+            try
+            {
+                var id = links.Add(
+                    mapId,
+                    body.SourceKind,
+                    body.SourceId,
+                    body.TargetKind,
+                    body.TargetId,
+                    body.LinkType,
+                    body.Label ?? string.Empty,
+                    body.Enabled);
+                audit.Record(
+                    ActorOf(context),
+                    "map.link.create",
+                    AuditCategories.Config,
+                    "map_link",
+                    id,
+                    $"map={mapId} {body.SourceKind}:{body.SourceId}->{body.TargetKind}:{body.TargetId} {body.LinkType}");
+                return Results.Created($"/api/maps/{mapId}/links/{id}", ToMapLinkBody(links.Get(id)!));
+            }
+            catch (SqliteException)
+            {
+                return Results.Conflict(new { error = "關聯線已存在（同一組節點與類型）" });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapDelete("/maps/{mapId:int}/links/{id:long}", static (int mapId, long id, MapLinkRepository links, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (links.Get(id) is not { } link || link.MapId != mapId)
+            {
+                return Results.NotFound(new { error = "找不到關聯線" });
+            }
+
+            links.Delete(id);
+            audit.Record(ActorOf(context), "map.link.delete", AuditCategories.Config, "map_link", id, $"map={mapId}");
+            return Results.Ok(new { ok = true });
+        });
+
+        // ── 地圖分區（map_zones）──────────────────────────────────────────
+        api.MapGet("/maps/{mapId:int}/zones", static (int mapId, MapRepository maps, MapZoneRepository zones) =>
+            maps.GetMap(mapId) is null
+                ? Results.NotFound(new { error = "找不到地圖" })
+                : Results.Ok(zones.List(mapId).Select(ToMapZoneBody)));
+
+        api.MapPost("/maps/{mapId:int}/zones", static (int mapId, MapZoneRequest body, MapRepository maps, MapZoneRepository zones, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (maps.GetMap(mapId) is null)
+            {
+                return Results.NotFound(new { error = "找不到地圖" });
+            }
+
+            try
+            {
+                var id = zones.Add(
+                    mapId,
+                    body.Name,
+                    body.PolygonJson,
+                    body.Kind ?? "area",
+                    body.Color ?? "#2A5C8A",
+                    body.Opacity,
+                    body.DoorIdsJson ?? "[]",
+                    body.IoPortIdsJson ?? "[]",
+                    body.Enabled,
+                    body.SortOrder);
+                audit.Record(
+                    ActorOf(context),
+                    "map.zone.create",
+                    AuditCategories.Config,
+                    "map_zone",
+                    id,
+                    $"map={mapId} name={body.Name} kind={body.Kind ?? "area"}");
+                return Results.Created($"/api/maps/{mapId}/zones/{id}", ToMapZoneBody(zones.Get(id)!));
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        api.MapPut("/maps/{mapId:int}/zones/{id:long}", static (int mapId, long id, MapZoneRequest body, MapZoneRepository zones, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (zones.Get(id) is not { } zone || zone.MapId != mapId)
+            {
+                return Results.NotFound(new { error = "找不到分區" });
+            }
+
+            try
+            {
+                zones.Update(
+                    id,
+                    body.Name,
+                    body.PolygonJson,
+                    body.Kind ?? "area",
+                    body.Color ?? "#2A5C8A",
+                    body.Opacity,
+                    body.DoorIdsJson ?? "[]",
+                    body.IoPortIdsJson ?? "[]",
+                    body.SortOrder);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
+            audit.Record(
+                ActorOf(context),
+                "map.zone.update",
+                AuditCategories.Config,
+                "map_zone",
+                id,
+                $"map={mapId} name={body.Name}");
+            return Results.Ok(ToMapZoneBody(zones.Get(id)!));
+        });
+
+        api.MapDelete("/maps/{mapId:int}/zones/{id:long}", static (int mapId, long id, MapZoneRepository zones, AuditLogRepository audit, HttpContext context) =>
+        {
+            if (zones.Get(id) is not { } zone || zone.MapId != mapId)
+            {
+                return Results.NotFound(new { error = "找不到分區" });
+            }
+
+            zones.Delete(id);
+            audit.Record(ActorOf(context), "map.zone.delete", AuditCategories.Config, "map_zone", id, $"map={mapId}");
+            return Results.Ok(new { ok = true });
+        });
+
+        // ── 地圖時間軸（door_events ＋ alarm_events 合併）──────────────────
+        api.MapGet("/maps/{mapId:int}/timeline", static (int mapId, DateTime? since, int? limit, MapRepository maps, DoorEventRepository doorEvents, AlarmEventRepository alarmEvents, AccessDoorRepository doors, ChannelRepository channels) =>
+        {
+            if (maps.GetMap(mapId) is null)
+            {
+                return Results.NotFound(new { error = "找不到地圖" });
+            }
+
+            var take = Math.Clamp(limit ?? 50, 1, 200);
+            var from = since ?? DateTime.UtcNow.AddDays(-1);
+            var now = DateTime.UtcNow;
+            var items = new List<MapTimelineItem>();
+            foreach (var evt in doorEvents.Query(new DoorEventQuery(FromUtc: from, Limit: take)))
+            {
+                items.Add(new MapTimelineItem(
+                    "door",
+                    evt.Id,
+                    evt.OccurredAtUtc,
+                    evt.DoorId,
+                    doors.Get(evt.DoorId)?.Name ?? $"#{evt.DoorId}",
+                    evt.Granted ? "granted" : "denied",
+                    evt.CardId));
+            }
+
+            foreach (var alarm in alarmEvents.ListByRange(null, from, now).Take(take))
+            {
+                items.Add(new MapTimelineItem(
+                    "alarm",
+                    alarm.Id,
+                    alarm.StartUtc,
+                    alarm.ChannelId,
+                    channels.Get(alarm.ChannelId)?.Name ?? $"#{alarm.ChannelId}",
+                    alarm.EventType,
+                    alarm.Detail ?? string.Empty));
+            }
+
+            var merged = items
+                .OrderByDescending(i => i.AtUtc)
+                .ThenByDescending(i => i.Id)
+                .Take(take)
+                .ToList();
+            return Results.Ok(new { mapId, count = merged.Count, items = merged });
+        });
+    }
+
+    private static DoorIoLinksBody ToDoorIoLinksBody(long doorId, IReadOnlyList<AccessDoorIoLink> links) => new(
+        doorId,
+        links.Select(l => new DoorIoLinkBody(l.Role, l.IoPortId, l.IoChannelId, l.ActiveLow, l.PulseSeconds, l.Enabled, l.Comment)).ToList());
+
+    private static IoTriggerBody ToIoTriggerBody(AccessIoTrigger t) => new(
+        t.Id,
+        t.Name,
+        t.DoorId,
+        t.EventType,
+        t.Action,
+        t.IoPortId,
+        t.IoChannelId,
+        t.Direction,
+        t.CardMatch,
+        t.PulseSeconds,
+        t.DelayMs,
+        t.CooldownSec,
+        t.Enabled,
+        t.Comment);
+
+    private static AccessIoTriggerRule ToTriggerRule(AccessIoTrigger t) => new(
+        t.Id,
+        t.Name,
+        t.DoorId,
+        t.EventType,
+        t.Direction,
+        t.CardMatch,
+        t.Action,
+        t.IoPortId,
+        t.IoChannelId,
+        t.PulseSeconds,
+        t.DelayMs,
+        t.CooldownSec,
+        t.Enabled);
+
+    private static MapLinkBody ToMapLinkBody(MapLink l) => new(
+        l.Id, l.MapId, l.SourceKind, l.SourceId, l.TargetKind, l.TargetId, l.LinkType, l.Label, l.Enabled);
+
+    private static MapZoneBody ToMapZoneBody(MapZone z) => new(
+        z.Id, z.MapId, z.Name, z.Kind, z.PolygonJson, z.Color, z.Opacity, z.DoorIdsJson, z.IoPortIdsJson, z.Enabled, z.SortOrder);
+
+    public sealed record DoorIoLinkBody(string Role, int? IoPortId, int? IoChannelId, bool ActiveLow, int PulseSeconds, bool Enabled, string Comment);
+    public sealed record DoorIoLinksBody(long DoorId, IReadOnlyList<DoorIoLinkBody> Links);
+    public sealed record AccessDoorIoLinkRequest(string Role, int? IoPortId = null, int? IoChannelId = null, bool ActiveLow = false, int PulseSeconds = 0, bool Enabled = true, string? Comment = null);
+    public sealed record AccessDoorIoLinksRequest(List<AccessDoorIoLinkRequest>? Links);
+
+    public sealed record IoTriggerBody(long Id, string Name, long? DoorId, string EventType, string Action, int? IoPortId, int? IoChannelId, string Direction, string CardMatch, int PulseSeconds, int DelayMs, int CooldownSec, bool Enabled, string Comment);
+    public sealed record AccessIoTriggerRequest(string Name, long? DoorId, string EventType, string Action, int? IoPortId = null, int? IoChannelId = null, string? Direction = null, string? CardMatch = null, int PulseSeconds = 0, int DelayMs = 0, int CooldownSec = 0, bool Enabled = true, string? Comment = null);
+    public sealed record AccessIoTriggerTestRequest(long? DoorId = null, string? CardId = null, string? Direction = null);
+
+    public sealed record MapLinkBody(long Id, int MapId, string SourceKind, long SourceId, string TargetKind, long TargetId, string LinkType, string Label, bool Enabled);
+    public sealed record MapLinkRequest(string SourceKind, long SourceId, string TargetKind, long TargetId, string LinkType, string? Label = null, bool Enabled = true);
+
+    public sealed record MapZoneBody(long Id, int MapId, string Name, string Kind, string PolygonJson, string Color, double Opacity, string DoorIdsJson, string IoPortIdsJson, bool Enabled, int SortOrder);
+    public sealed record MapZoneRequest(string Name, string PolygonJson, string? Kind = null, string? Color = null, double Opacity = 0.18, string? DoorIdsJson = null, string? IoPortIdsJson = null, bool Enabled = true, int SortOrder = 0);
+
+    public sealed record MapTimelineItem(string Kind, long Id, DateTime AtUtc, int RefId, string Name, string Status, string Detail);
 
     private sealed record DeviceItem(int Id, string Name, string Ip, int Port, string Vendor, bool Enabled);
     private sealed record DeviceUpsert(string Name, string Ip, int Port, string? Username, string? Password, string? Vendor, bool Enabled, string? Actor);
