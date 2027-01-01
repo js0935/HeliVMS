@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- Web 門禁下拉選單最小寬度（§436）：Web 門禁表單的 `select` 加上 `min-width: 8ch` 與 `flex: 0 0 auto`，不再被 `.row-form` 壓到選項文字只看得到幾個字；`app.accessselectwidth.test.js` +3 → vitest 113 檔 776。
 - Web 門禁日期／時間輸入寬度（§435）：Web 門禁表單的 `type="date"`／`type="month"`／`type="time"` 欄位加上最小寬度（日期與月份 10ch、時間 7ch、`flex: 0 0 auto`），不再被 `.row-form` 壓到看不到 HH:mm 與年月日；`app.accesstimewidth.test.js` +3 → vitest 112 檔 773。
 - 門禁時間欄位樣式統一與窄欄位加寬（§434）：新增 `Access.TimeCombo` 樣式（最小寬 110px）並套用到 7 個可編輯時間下拉（不再各處寫死寬度）；`Access.DatePicker` 最小寬 120px；時段群組與區段卡號起訖欄位加寬；`AccessTimeFieldWidthContractTests` +1 → App 1,414、.NET 7,823（乾淨 clone 7,818），覆蓋率沿用 §416 重測。
 - 門禁時間欄位加寬（§433）：門禁視窗 7 個可編輯時間下拉由 80px 加寬到 110px，下拉內文字邊距縮小為 4,0,2,0，「08:30」可完整顯示；`AccessTimeFieldWidthContractTests` +1 → App 1,413、.NET 7,822（乾淨 clone 7,817），覆蓋率沿用 §416 重測。
