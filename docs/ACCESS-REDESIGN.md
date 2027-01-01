@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留；§408 地圖圖釘圖示：沿用 QCV8001 EMap 的 camera／door／DI／DO 圖示（正常／警報），複製到 `Assets/Map` 以 `ImageBrush` 套在圖釘上，缺檔退回原本色塊；§409 地圖卡機圖釘與攝影機連動：左鍵開卡機綁定的攝影機即時畫面（`AccessDoor.CameraChannelId` → `LiveWindow.ShowFor`，未綁定在狀態列說明），右鍵新增「看最近一次刷卡回放」（最新 `door_events.occurred_at_utc` → `PlaybackWindow`，無紀錄／未綁攝影機顯示提示）；§410 進階設定修正：等新版視窗關閉後再切換舊版門禁頁、直接開「卡機」子頁並拉回頂端、暫時 Topmost 確保設定中心到前景；§411 移除舊版門禁入口：AccessWindow 拿掉「進階設定」按鈕與 `OpenAdvancedSettings`／`ShowLegacyAccessPage`，舊 PageAccess 不再可達；新版「卡機管理」抽屜補上攝影機綁定、開門秒數、比對旗標、時段／不管制／自動開門群組、一進一出與重複讀卡間隔）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留；§408 地圖圖釘圖示：沿用 QCV8001 EMap 的 camera／door／DI／DO 圖示（正常／警報），複製到 `Assets/Map` 以 `ImageBrush` 套在圖釘上，缺檔退回原本色塊；§409 地圖卡機圖釘與攝影機連動：左鍵開卡機綁定的攝影機即時畫面（`AccessDoor.CameraChannelId` → `LiveWindow.ShowFor`，未綁定在狀態列說明），右鍵新增「看最近一次刷卡回放」（最新 `door_events.occurred_at_utc` → `PlaybackWindow`，無紀錄／未綁攝影機顯示提示）；§410 進階設定修正：等新版視窗關閉後再切換舊版門禁頁、直接開「卡機」子頁並拉回頂端、暫時 Topmost 確保設定中心到前景；§411 移除舊版門禁入口：AccessWindow 拿掉「進階設定」按鈕與 `OpenAdvancedSettings`／`ShowLegacyAccessPage`，舊 PageAccess 不再可達；新版「卡機管理」抽屜補上攝影機綁定、開門秒數、比對旗標、時段／不管制／自動開門群組、一進一出與重複讀卡間隔；§412 卡機圖釘刷卡閃爍與徽章：收到新 `door_events` 時白框＋放大閃一下，圖釘旁顯示卡機名稱／最後刷卡時間／最後卡號徽章（放行綠／拒絕紅，無紀錄隱藏））——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,802**（App 1,393）＋ vitest **109 檔 764** | §411 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407、§408、§409、§410、§411 沿用） | §400、§401、§402、§403、§404、§407、§408、§409、§410、§411 |
+| 測試 | .NET **7,803**（App 1,394）＋ vitest **109 檔 764** | §412 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407、§408、§409、§410、§411、§412 沿用） | §400、§401、§402、§403、§404、§407、§408、§409、§410、§411、§412 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -360,3 +360,12 @@
 - **守門**：`AccessWindowContractTests` 更新 `設定中心有門禁入口並開啟門禁視窗`、`門禁側欄入口修正與文件一致`，並把 `新版門禁視窗可轉入舊版進階設定頁且保留原有控制器設定` 改為 `新版門禁視窗不再轉入舊版介面且卡機表單保留攝影機與進階設定`，檢查舊按鈕與舊方法不存在、新卡機欄位齊備且 `Add/Update` 有接上。
 - **驗證**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,393 全綠（無新增測試）；舊 `AccessSettingsContractTests` 仍守住 SettingsWindow 內保留的舊 PageAccess XAML／程式（目前無入口）。
 - **基線**：本節無新增測試，.NET **7,802**（App 1,393、Shared 803、Storage 2,072；乾淨 clone 7,797）＋ vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
+
+### 12.13 地圖卡機圖釘刷卡閃爍與資訊徽章（§412）
+
+- **閃爍**：`MapWindow` 新增 `_doorFlashTimer`／`OnDoorFlashTick`／`FlashDoorPin`／`StopDoorFlash`；`RefreshDoorPins()` 比對 `latest.OccurredAtUtc > previous`，有新事件時白框（`Brushes.White`）＋放大（`ScaleTransform(1.35, 1.35)`）閃約 10 個 tick，結束還原邊框與比例。
+- **徽章**：`CreateDoorPin` 建立 `Border`＋`TextBlock` 徽章（初始 `Collapsed`）；`LoadPins` 加入／移除畫布、`LayoutPins` 定位在圖釘右側；`RefreshDoorPins` 有紀錄時顯示並以 `Map.DoorBadge` 格式顯示卡機名稱／最後刷卡時間（`MM-dd HH:mm:ss`）／卡號，背景放行綠／拒絕紅；無紀錄時 `Collapsed`。
+- **三語**：`Map.DoorBadge` 新增 zh-TW／zh-CN／en 三語。
+- **守門**：`MapDoorPinContractTests` +1（共 7 條，`地圖卡機圖釘收到新事件會閃爍並顯示徽章`）：檢查閃爍計時器與白框／放大、徽章建立／定位／顯示隱藏、新事件比較、`latest.CardId`、`Map.DoorBadge` 三語。
+- **驗證**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,394 全綠（+1）；突變 3 處（移除 `FlashDoorPin(pin)`、徽章保持 Collapsed、閃爍不再白框與放大）皆紅→還原→綠。
+- **基線**：§411 收尾 .NET 7,802（App 1,393）；本節 App +1 → .NET **7,803**（App 1,394、Shared 803、Storage 2,072；乾淨 clone 7,798），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。

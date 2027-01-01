@@ -13098,3 +13098,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 411.4 門禁線狀態
 - 門禁只從新版 `AccessWindow` 進入；卡機管理表單已可直接綁定攝影機與調整進階門設定，不再需要舊版門禁頁；G1–G13 仍 `pending-hardware`。
+
+## 412. 地圖卡機圖釘刷卡閃爍與資訊徽章（schema 維持 v92，2027-01-01）
+
+### 412.1 為什麼要做（為什麼挑這件）
+- （§412）地圖卡機圖釘目前只有顏色與圖示會隨刷卡狀態變化，操作員不容易注意到「剛剛又刷了一筆」，也看不到最後刷卡時間與卡號；比照攝影機事件閃爍加上白框＋放大動畫與圖釘旁徽章。
+
+### 412.2 變更
+- `src/HeliVMS.App/MapWindow.xaml.cs`
+  - 新增 `_doorFlashTimer`、`_doorFlashTicks`、`_doorFlashPin`、`_doorFlashOn`、`_doorFlashBaseStroke`、`_doorFlashBaseThickness`；`FlashDoorPin`／`OnDoorFlashTick`／`StopDoorFlash` 以白框＋`ScaleTransform(1.35, 1.35)` 閃爍，`Closed` 停掉計時器。
+  - `PinView` 增加 `Badge`／`BadgeText`；`CreateDoorPin` 建立 `Border`＋`TextBlock` 徽章（初始 `Collapsed`）；`LoadPins` 加入／移除畫布、`LayoutPins` 定位在圖釘右側。
+  - `RefreshDoorPins`：有最新事件時顯示徽章、以 `Map.DoorBadge` 顯示卡機名稱／時間／`latest.CardId`、背景放行綠／拒絕紅；`latest.OccurredAtUtc > previous` 時呼叫 `FlashDoorPin(pin)`；無紀錄時 `Collapsed`。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `Map.DoorBadge` 三語（`{0}\n{1} · 卡號 {2}`／`卡号`／`card`）。
+- **測試**：`MapDoorPinContractTests` +1（`地圖卡機圖釘收到新事件會閃爍並顯示徽章`），共 7 條。
+
+### 412.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,394 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,803**（App 1,394、Shared 803、Storage 2,072；乾淨 clone 7,798）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 412.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `RefreshDoorPins` 移除 `FlashDoorPin(pin)` → App「地圖卡機圖釘收到新事件會閃爍並顯示徽章」紅。
+2. 徽章保持 `Collapsed`（不顯示）→ 同一測試紅。
+3. `OnDoorFlashTick` 不再白框與放大（移除 `Brushes.White`／`ScaleTransform(1.35, 1.35)`）→ 同一測試紅。
+還原後 1/1 綠。
+
+### 412.5 門禁線狀態
+- 地圖卡機圖釘收到新刷卡事件會白框＋放大閃一下，圖釘旁顯示卡機名稱／最後刷卡時間／最後卡號徽章（放行綠／拒絕紅，無紀錄隱藏）；G1–G13 仍 `pending-hardware`。
