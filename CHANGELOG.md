@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web 事件即時串流強化（§349）：沿用 `/api/access/events/ws`，事件進來時即時更新即時監看表格與明細（免輪詢）。
 - 效能基準擴充（§350）：`HealthDiagnosticsBenchmarks`、`AccessEventStreamBenchmarks`、`WebApiEndpointBenchmarks.GetHealth`；更新 `docs/PERFORMANCE-BASELINE.md`。
 - 效能基準回歸門檻與比較工具（§351）：`--quick` 快速模式、`scripts/bench-compare.ps1`（OK／WARN／REGRESSION／NEW、超門檻 exit 1）、回歸門檻表。
+- 舊版進階設定剩餘缺項補齊（§420）：§12.20 對照表 34 個舊版區塊全部「已涵蓋」：新版讀卡機頁補完整讀卡機參數與門密碼 Pin1–Pin8，人員頁補部門 CRUD 與進階欄位，訪客頁補匯出／自動巡檢／可通行門清單，卡片權限頁補卡片樓層權限，維護頁補自動備份排程／快照刪除／差異比對，總覽頁補統計長條圖；`AccessLegacyIntegrationContractTests` +1（共 2 條）→ App 1,402、.NET 7,811（乾淨 clone 7,806），覆蓋率沿用 §416 重測。
 - 舊版進階設定盤點與缺項補進（§419）：`SettingsWindow` 舊版 `PageAccess` 34 個區塊逐項對照 26 頁（`docs/ACCESS-REDESIGN.md` §12.20）；新版控制器頁補序列埠欄位、parser、心跳失聯門檻、命令下發開關與命令面板，工具頁補測試開門與可通行卡查詢，記錄查詢頁補登入記錄；`AccessLegacyIntegrationContractTests` +1 → App 1,401、.NET 7,810（乾淨 clone 7,805），舊 `PageAccess` 本輪保留，覆蓋率沿用 §416 重測。
 - 地圖編輯器旋轉圖示按鈕（§418）：地圖編輯器右欄角度欄旁新增 `MapRotatePinButton`（↻），選取圖釘後每按一次順時針旋轉 45 度，角度寫回 `map_devices` 並把圖釘圖示以 `RotateTransform` 轉到該角度；`I18n` 新增 `MapEditor.Rotate45` 三語；`MapPinRotateContractTests` +1 → App 1,400、.NET 7,809（乾淨 clone 7,804），覆蓋率沿用 §416 重測。
 - 門禁視窗預設全畫面與進階設定復原（§417）：`AccessWindow` 改無邊框全螢幕（`WindowStyle="None"`＋`ResizeMode="NoResize"`＋`WindowState.Maximized`），右上角新增全螢幕／視窗模式切換鈕；設定中心改單一實例，重複點「門禁」只把既有視窗帶到前景；復原「進階設定」按鈕與 `ShowLegacyAccessPage` 轉入舊版門禁「卡機」子頁；`AccessWindowContractTests` +1（共 43 條）→ App 1,399、.NET 7,808（乾淨 clone 7,803），覆蓋率沿用 §416 重測。

@@ -13339,3 +13339,36 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,362,880 bytes／2027/1/1 20:20:09）。
 - UIAutomation：開設定中心→「門禁」→`AccessWindow` 切「控制器」頁，`DevParserBox`／`DevHeartbeatMissedBox`／`DevCommandDispatchCheck` 等新控制項出現、無例外。
 - `%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增；App 重啟後 PID 8728、Responding=True。
+
+## 420. 舊版進階設定剩餘缺項補齊（schema 維持 v92，2027-01-01）
+
+### 420.1 為什麼要做（為什麼挑這件）
+- （§420）§419 對照表仍有 9 個舊版區塊是「部分涵蓋／缺」；本節全部補進 26 頁（不需硬體），讓 34 個舊版區塊全部「已涵蓋」，下一輪即可移除舊 `PageAccess`。
+
+### 420.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml`／`AccessWindow.xaml.cs`
+  - `reader` 頁 `ReaderExtraEditor`：完整讀卡機參數（`Rp*` 14 數值＋4 下拉＋18 旗標）與門密碼 `Pin1Box`–`Pin8Box`；`ReaderDoorBox` 加 `SelectionChanged="OnReaderDoorChanged"`；新增 `ReloadReaderExtras`／`OnReaderDoorChanged`／`OnReaderParamsSaveClicked`／`OnReaderPinsSaveClicked`／`OnReaderPinsClearClicked`。
+  - `employees` 頁 `EmployeeExtraEditor`：部門 CRUD（`Dept*`）＋人員進階欄位（密碼／時間群組／日期／照片／ESD）；`OnGridSelectionChanged` 選列帶入；新增 `ReloadEmployeeExtras`／`OnDeptAddClicked`／`OnDeptDeleteClicked`／`OnEmployeeAdvancedSaveClicked`。
+  - `visitors` 頁 `VisitorExtraEditor`：匯出、自動巡檢設定（`AccessVisitorSchedulePolicy`＋`AccessVisitorMonitor`）、可通行門清單（`VisitorDoorsList`；`OnVisitorIssueClicked` 帶入 `doorIds`）。
+  - `cards-permissions` 頁 `CardFloorEditor`：卡／樓層群組／繼電器多選＋儲存／清除（`AccessCardFloorRepository`＋稽核 `access.card_floor.*`）。
+  - `maintenance` 頁 `MaintExtraEditor`：自動備份排程（`AccessConfigAutoBackupPolicy`＋`AccessConfigAutoBackupMonitor`）、快照清單／刪除（`AccessConfigSnapshotStore`）、差異比對（`AccessConfigBackupDiff`）。
+  - `overview` 頁 `OverviewEditor`：日／時桶統計長條圖（`AccessStatsRepository.Query`＋自繪 `OvCanvas`）。
+- **測試**：`AccessLegacyIntegrationContractTests` +1（共 2 條）；`AccessWindowContractTests` 的 `Access.DrawerCard` 計數 30→36。
+
+### 420.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,402 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,811**（App 1,402、Shared 803、Storage 2,072；乾淨 clone 7,806）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 420.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `OnReaderPinsSaveClicked` 改用只填 Pin1 → App「舊版進階設定剩餘缺項已補進新版門禁視窗二十六頁」紅。
+2. `OnVisitorIssueClicked` 拿掉 `doorIds:` → 同一測試紅。
+3. `AccessWindow.xaml` 拿掉 `CardFloorSaveButton` → 同一測試紅。
+還原後全綠。
+
+### 420.5 門禁線狀態
+- §12.20 對照表 34 個舊版區塊全部「已涵蓋」；下一輪可移除舊 `PageAccess` 與 `ShowLegacyAccessPage` 入口；G1–G13 仍 `pending-hardware`。
+
+### 420.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,401,280 bytes／2027/1/1 20:43:24）。
+- App 重啟後 PID 25448、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
