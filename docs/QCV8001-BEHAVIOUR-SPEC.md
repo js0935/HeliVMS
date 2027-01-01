@@ -13749,3 +13749,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 433.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 02:16:20）。
 - `HeliVMS.App.Tests` 全量 1,413 全綠；App 重啟後 PID 13264、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+
+## 434. 門禁時間欄位樣式統一與窄欄位加寬（schema 維持 v92，2027-01-02）
+
+### 434.1 為什麼要做（為什麼挑這件）
+- （§434）§433 只是把 7 個時間下拉各自改寬度，之後還要一處一處改；改成共用 `Access.TimeCombo` 樣式，並把其他偏窄欄位（時段群組、區段卡號起訖）一併加寬。
+
+### 434.2 變更
+- `src/HeliVMS.App/AccessTheme.xaml`：新增 `Access.TimeCombo`（`BasedOn` `Access.Combo`、`MinWidth=110`）；`Access.DatePicker` 加 `MinWidth=120`。
+- `src/HeliVMS.App/AccessWindow.xaml`：7 個可編輯時間下拉改套 `Access.TimeCombo` 並移除 `Width`；`EmpTimeGroupBox` 70→90、`BlockStartBox`／`BlockEndBox` 100→120。
+- **測試**：`AccessTimeFieldWidthContractTests` +1（`門禁時間欄位統一使用TimeCombo樣式且窄欄位已加寬`），§433 斷言改為檢查 `Access.TimeCombo`。
+
+### 434.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,414 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,823**（App 1,414、Shared 803、Storage 2,072；乾淨 clone 7,818）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 434.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `AccessTheme.xaml` 拿掉 `Access.TimeCombo` 的 `MinWidth` 110 → App「門禁時間欄位統一使用TimeCombo樣式且窄欄位已加寬」紅。
+2. `SwitchTimeBox` 改回 `Access.Combo` → 同一測試紅。
+3. `BlockEndBox` 改回 `Width="100"` → 同一測試紅。
+還原後全綠。
+
+### 434.5 門禁線狀態
+- 門禁時間欄位統一 `Access.TimeCombo`（最小 110px）、日期欄位最小 120px，窄欄位已加寬；G1–G13 仍 `pending-hardware`。
+
+### 434.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 02:26:14）。
+- `HeliVMS.App.Tests` 全量 1,414 全綠；App 重啟後 PID 9684、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 88.4 GB。
