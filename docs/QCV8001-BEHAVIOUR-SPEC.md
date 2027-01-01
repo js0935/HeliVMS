@@ -14305,3 +14305,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 453.4 門禁線狀態
 - §438–§453 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 454. 合併覆蓋率重測（schema 維持 v94，2027-01-02）
+
+### 454.1 為什麼要做（為什麼挑這件）
+- （§454）「門禁×IO×地圖整合」§438–§452 與 §453 全量回歸後，以 §416 的方式重測 11 個 .NET 測試專案的合併覆蓋率，確認 §417–§453 新增程式碼（門禁 IO／地圖／IO 檔案）的覆蓋狀況並更新各文件基線。
+
+### 454.2 變更
+- 無程式碼與測試變更；只更新文件：`docs/ACCESS-REDESIGN.md`（摘要表覆蓋率列、§12.55）、`docs/ARCHITECTURE.md` §21.1、`docs/PERFORMANCE-BASELINE.md`（新增 §454 狀態）、`docs/ACCESS-IO-MAP.md` 進度表、`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`，以及 `AccessWindowContractTests` 內對摘要表覆蓋率列的 exact 字串（同步改為 §454 字串）。
+
+### 454.3 量測方法
+- `coverlet.collector` 6.0.4，對 11 個 .NET 測試專案逐一 `dotnet test <proj>.csproj -c Release --no-build --collect:"XPlat Code Coverage" --results-directory <dir>`，合併 12 份 `coverage.cobertura.xml`（`HeliVMS.Recording.Tests` 重跑一次）。
+- 合併鍵為「組件＋正規化檔名＋行號」，同一鍵取最大命中數；分支取每行 `condition-coverage` 的最大已覆蓋與最大分母。
+- 範圍與 §416 相同：11 個被測試專案參考的組件；`HeliVMS.App`（WPF）、`HeliVMS.Agent`、`HeliVMS.Web`（JS）不在 .NET 覆蓋口徑。
+
+### 454.4 合併結果與各組件（本節實測）
+- 合併覆蓋率：**96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）**（§416 為 96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）；§400 為 96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。行 96.3% 持平（65,507/68,040 → 67,713/70,320），分支 87.9% → 87.7%（20,973/23,867 → 21,600/24,634）。
+- 各組件：Alarms 5,828/6,147（94.8%）／2,656/3,021（87.9%）、Core 98/108（90.7%）／13/18（72.2%）、Devices 3,060/3,322（92.1%）／1,648/1,900（86.7%）、Licensing 389/412（94.4%）／172/192（89.6%）、Media 1,023/1,090（93.9%）／421/464（90.7%）、Qctek 3,462/3,611（95.9%）／2,045/2,237（91.4%）、Recording 4,007/4,294（93.3%）／1,778/1,996（89.1%）、Rtc 1,001/1,058（94.6%）／436/486（89.7%）、Shared 3,617/3,883（93.1%）／2,502/2,846（87.9%）、Storage 36,166/37,031（97.7%）／7,734/8,926（86.6%）、WebApi 9,062/9,364（96.8%）／2,195/2,548（86.1%）。
+
+### 454.5 門禁／地圖／IO 相關檔覆蓋率（含 §417–§453 新程式碼）
+- `I18n.cs` 13,991/13,992（100.0%）／10/12（83.3%）、`SqliteStore.cs` 2,027/2,051（98.8%）／174/188（92.6%）、`MapRepository.cs` 207/207（100.0%）／24/28（85.7%）、`AccessIoMapRepository.cs` 577/599（96.3%）／196/264（74.2%）、`AccessIoTriggerMatcher.cs` 112/113（99.1%）／46/48（95.8%）、`AccessDoorIoStateMachine.cs` 79/81（97.5%）／36/38（94.7%）、`MapLinkProjection.cs` 105/111（94.6%）／48/54（88.9%）、`MapZonePolygon.cs` 69/69（100.0%）／52/52（100.0%）、`DoorEventBus.cs` 32/37（86.5%）／3/4（75.0%）、`AccessIoTriggerEngine.cs` 155/163（95.1%）／69/90（76.7%）、`AccessDoorIoMonitor.cs` 154/171（90.1%）／76/95（80.0%）、`IoRepository.cs` 252/260（96.9%）／66/90（73.3%）、`ApiEndpoints.cs` 7,424/7,526（98.6%）／1,606/1,857（86.5%）、`WebApiHost.cs` 306/313（97.8%）／29/38（76.3%）、`PongeeAccessHost.cs` 253/253（100.0%）／53/58（91.4%）、`PongeeDoorMonitor.cs` 176/193（91.2%）／73/86（84.9%）、`AccessHeartbeat.cs` 112/112（100.0%）／60/64（93.8%）、`MapDoorSwipe.cs` 0/11（0.0%）／0/12（0.0%，僅 WPF 使用、App 契約測試為原始碼字串守門）。
+- 低覆蓋點：`AccessIoMapRepository.cs` 分支 74.2%、`IoRepository.cs` 分支 73.3%、`DoorEventBus.cs` 75.0%、`AccessIoTriggerEngine.cs` 76.7%、`AccessDoorIoMonitor.cs` 80.0%、`MapDoorSwipe.cs` 0%（僅 WPF 使用，`MapDoorSwipeReplayLiveContractTests` 為原始碼字串守門）。
+
+### 454.6 偶發與狀態
+- 首次量測 `HeliVMS.Recording.Tests` 有 1 條 `SegmentRecorderTests.正常結束時會把暫存檔改名寫入索引並回報完成` 偶發紅，單獨重跑 1/1 綠、Recording 全量重跑（含覆蓋率）662 全綠；其餘 10 專案首次即全綠。
+- 測試計數維持 §453：.NET **7,912**（Alarms 718／Api 632／App 1,423／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 840／Storage 2,084；乾淨 clone 7,907）＋ vitest **115 檔 783**。
+- §438–§454 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。
