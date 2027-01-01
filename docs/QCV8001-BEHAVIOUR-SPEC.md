@@ -14229,3 +14229,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 450.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,228,224 bytes／2027/1/2 04:50:18）。
 - `HeliVMS.App.Tests` 1,423 全綠；App 重啟後 PID 8048、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.7 GB。
+
+## 451. 門禁×IO×地圖 WebApi 端點（schema 維持 v94，2027-01-02）
+
+### 451.1 為什麼要做（為什麼挑這件）
+- （§451）§439 的四張表與 §449／§450 的桌面表單已可用，但 Web／外部整合還缺 API；本節補齊門↔IO 角色、觸發器（含乾跑）、地圖關聯線／分區／時間軸端點。
+
+### 451.2 變更
+- `src/HeliVMS.WebApi/ApiEndpoints.cs`：新增 `MapAccessIoMapEndpoints` 與相關 request／body 記錄（`DoorIoLinkBody`／`DoorIoLinksBody`／`AccessDoorIoLinkRequest`／`AccessDoorIoLinksRequest`／`IoTriggerBody`／`AccessIoTriggerRequest`／`AccessIoTriggerTestRequest`／`MapLinkBody`／`MapLinkRequest`／`MapZoneBody`／`MapZoneRequest`／`MapTimelineItem`），由 `MapAll` 呼叫。
+- `src/HeliVMS.WebApi/WebApiHost.cs`：註冊 `AccessDoorIoRepository`／`AccessIoTriggerRepository`／`MapRepository`／`MapLinkRepository`／`MapZoneRepository`。
+- **測試**：新增 `AccessIoMapApiTests` 8 條。
+
+### 451.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Api.Tests` 新增 8 條全綠（`AccessIoMapApiTests`）；`HeliVMS.App.Tests` 1,423、`HeliVMS.Shared.Tests` 840、`HeliVMS.Storage.Tests` 2,084、`HeliVMS.Alarms.Tests` 718 不變；vitest 114 檔 779 不變。
+- 合計 .NET **7,911**（App 1,423、Shared 840、Storage 2,084、Alarms 718、Api 631；乾淨 clone 7,906）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 451.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 未知角色檢查改 `false &&` → 未知角色 400 測試紅。
+2. 關聯線唯一鍵衝突改回 400 → 409 測試紅。
+3. 時間軸排序改 `OrderBy` → 排序測試紅。
+還原後全綠。
+
+### 451.5 門禁線狀態
+- WebApi 端點完成（門 IO 角色、觸發器含乾跑、地圖關聯線／分區／時間軸）；下一輪 §452 做 Web UI 與全量回歸。
+
+### 451.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,228,224 bytes／2027/1/2 05:03:41）。
+- `HeliVMS.Api.Tests` 631 全綠、`HeliVMS.App.Tests` 1,423 全綠；App 重啟後 PID 15484、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.5 GB。

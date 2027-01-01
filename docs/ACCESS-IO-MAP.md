@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439–§449 已完成；§450 門禁 IO 對應與觸發器表單完成，§451 起續做。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439–§450 已完成；§451 WebApi 端點完成（Web UI 下一輪），§452 起續做。
 > 系列節次：§438–§452（見 §8 分輪施工表）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -380,4 +380,5 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §448 | 完成 | `MapWindow` 工具列新增搜尋框 `MapSearchBox`＋建議下拉 `MapSearchCombo`（不分大小寫篩選門／IO／攝影機名稱、最多 8 筆、Enter 選取、Esc 清空）與 `ZoomToPin`（`_zoom=2.5` 夾在整張圖與 8 倍、置中、選取、脈衝、更新資訊卡）；圖例面板 `MapLegendPanel`（標題／門禁／DI／DO／攝影機／關聯線六行語意）與 `MapLegendToggleButton`、`map.legend.visible` 開關（存 `app_settings`）；`Map.Search*`／`Map.ZoomedTo`／`Map.Legend*` 12 個三語鍵；`MapSearchLegendContractTests` +1；.NET 7,901（App 1,421、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,896） |
 | §449 | 完成 | `MapEditorWindow` 右欄新增「關聯線」區塊（`MapLinkSourceCombo`／`MapLinkTargetCombo`／`MapLinkTypeCombo`／`MapLinkAddButton`／`MapLinkList`／`MapLinkToggleButton`／`MapLinkDeleteButton`；唯一鍵衝突 `SqliteException` → `MapEditor.LinkDuplicate` 提示）與「分區」區塊（`MapZoneDrawButton`／`MapZoneFinishButton`／`MapZoneCancelButton`、畫布點擊加頂點 `_zoneVertices`＋`DrawZonePreview`、`MapZoneNameBox`／`ColorBox`／`DoorIdsBox`／`IoPortIdsBox`／`MapZoneList`／新增／更新／刪除；寫入前驗證至少 3 點、座標 0–1、`ArgumentException` 提示）；`MapEditor.Link*`／`MapEditor.Zone*` 三語鍵；`MapEditorLinkZoneContractTests` +1；.NET 7,902（App 1,422、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,897） |
 | §450 | 完成 | `AccessWindow` 卡機抽屜（`DoorEditor`）新增門禁 IO 角色欄位（`DoorIoSensorBox`／`ExitBox`／`LockBox`／`AlarmBox`／`BeepBox`、`DoorIoActiveLowCheck`、`DoorIoPulseBox`、套用／清除鈕 → `AccessDoorIoRepository.Set`／`Delete`）與刷卡觸發器表單（`DoorTriggerNameBox`／`EventBox`／`ActionBox`／`ChannelBox`／`PulseBox`／`DelayBox`／`CooldownBox`／`EnabledCheck`／新增更新刪除鈕／`DoorTriggerList` → `AccessIoTriggerRepository` CRUD）；選取門帶入角色與觸發器清單；`Access.IoRole*`／`Access.Trigger*`／`Access.IoNone` 三語鍵；`AccessDoorIoTriggerFormContractTests` +1；.NET 7,903（App 1,423、Shared 840、Storage 2,084、Alarms 718；乾淨 clone 7,898） |
-| §451–§452 | 待做 | 見 §8 施工表 |
+| §451 | 完成 | `WebApi` 新增 `MapAccessIoMapEndpoints`：`/api/access/doors/{doorId}/io-links` GET／PUT（五角色、`active_low`、`pulse_seconds`，PUT 一次替換並清除未給角色，稽核 `access.door.io_links`）、`/api/access/io-triggers` GET（`?doorId`）／POST／PUT／DELETE 與 `/{id}/test`（`AccessIoTriggerMatcher` 乾跑，回 `matched`／`skip`／`dryRun`，不寫 DO）、`/api/maps/{mapId}/links` GET／POST（唯一鍵 409）／DELETE、`/api/maps/{mapId}/zones` GET／POST／PUT／DELETE、`/api/maps/{mapId}/timeline?since=&limit=`（`door_events`＋`alarm_events` 合併新到舊、limit 夾 1–200）；`WebApiHost` 註冊 5 個新倉儲；`AccessIoMapApiTests` +8；.NET 7,911（App 1,423、Shared 840、Storage 2,084、Alarms 718、Api 631；乾淨 clone 7,906） |
+| §452 | 待做 | 見 §8 施工表 |
