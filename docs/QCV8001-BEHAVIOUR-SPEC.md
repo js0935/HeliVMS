@@ -13571,3 +13571,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 427.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,146,304 bytes／2027/1/1 23:37:07）。
 - `HeliVMS.App.Tests` 全量 1,407 全綠；vitest 111 檔 770 全過；App 重啟後 PID 18148、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（§426 修正前舊紀錄，未再新增）。
+
+## 428. 地圖刷卡回放前 3 秒與刷卡即時畫面（schema 維持 v92，2027-01-01）
+
+### 428.1 為什麼要做（為什麼挑這件）
+- （§428）地圖右鍵「看最近一次刷卡回放」點下去沒反應（無紀錄時只有狀態列改變），且回放要從刷卡前 3 秒開始；另外要能在刷卡時自動顯示綁定攝影機的即時畫面 5 秒，開關與秒數在地圖編輯器設定。
+
+### 428.2 變更
+- `src/HeliVMS.Shared/MapDoorSwipe.cs`（新增）：`ReplayLeadSeconds = 3`、`ReplayFocusUtc(occurredUtc)`、`LiveOnSwipeSettingKey`／`LiveSecondsSettingKey`、`DefaultLiveSeconds = 5`（夾 1–60）、`LiveEnabled`／`LiveSeconds`。
+- `src/HeliVMS.App/MapWindow.xaml.cs`：`ReplayLatestDoorEvent` 改用 `MapDoorSwipe.ReplayFocusUtc(latest.OccurredAtUtc)` 並在無紀錄時 `MessageBox` 提示；`RefreshDoorPins` 新事件時呼叫 `ShowSwipeLiveIfEnabled(doorId, name)`，依設定呼叫 `LiveWindow.ShowForSeconds`。
+- `src/HeliVMS.App/LiveWindow.xaml.cs`：新增 `ShowForSeconds`、`ScheduleAutoClose`（自動關閉計時器），`OnClosed` 停止計時器。
+- `src/HeliVMS.App/MapEditorWindow.xaml(.cs)`：左欄新增 `MapDoorLiveHeading`／`MapDoorLiveCheck`／`MapDoorLiveSecondsBox`／`MapDoorLiveApplyButton`；新增 `LoadDoorLiveSettings`／`SaveDoorLiveSettings`／`OnDoorLiveSettingChanged`／`OnDoorLiveApplyClicked`。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `MapEditor.DoorLive*` 7 鍵與 `Map.DoorLiveAutoOpened`（三語）。
+- **測試**：新增 `MapDoorSwipeReplayLiveContractTests` 1 條。
+
+### 428.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,408 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,817**（App 1,408、Shared 803、Storage 2,072；乾淨 clone 7,812）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 428.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `MapWindow.xaml.cs` 回放起點改回 `latest.OccurredAtUtc`（拿掉 `MapDoorSwipe.ReplayFocusUtc`）→ App「地圖刷卡回放從刷卡前3秒開始且刷卡即時畫面可在地圖編輯器設定」紅。
+2. `MapWindow.xaml.cs` 拿掉 `ShowSwipeLiveIfEnabled(doorId, name);` 呼叫 → 同一測試紅。
+3. `MapEditorWindow.xaml.cs` 拿掉 `settings.Set(MapDoorSwipe.LiveOnSwipeSettingKey, ...)` → 同一測試紅。
+還原後全綠。
+
+### 428.5 門禁線狀態
+- 地圖卡機右鍵回放從刷卡前 3 秒開始；刷卡即時畫面開關與秒數（預設 5 秒）在地圖編輯器設定；G1–G13 仍 `pending-hardware`。
+
+### 428.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,149,376 bytes／2027/1/2 00:14:47）。
+- `HeliVMS.App.Tests` 全量 1,408 全綠；App 重啟後 PID 17632、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+- 資料庫 `C:\HeliVMSData\index.db` 的 `door_events` 目前 0 筆（尚無實機刷卡）：原本按「看最近一次刷卡回放」只更新狀態列，看起來像沒反應；本節改以 `MessageBox` 明確提示。
