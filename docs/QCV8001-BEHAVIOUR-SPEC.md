@@ -14288,3 +14288,20 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 452.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,228,224 bytes／2027/1/2 05:19:40）。
 - `HeliVMS.Api.Tests` 632 全綠（首次全量 2 條 `AccessApiRemainingBranchTests` 偶發紅，單獨與第二次全量皆全綠）、`HeliVMS.App.Tests` 1,423 全綠、vitest 115 檔 783 全綠；App 重啟後 PID 19740、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）；D 槽剩餘 80.4 GB。
+
+## 453. 全量回歸（schema 維持 v94，2027-01-02）
+
+### 453.1 為什麼要做（為什麼挑這件）
+- （§453）「門禁×IO×地圖整合」§438–§452 系列收尾後做一次全量回歸，確認 11 個 .NET 測試專案與 Web vitest 全部通過並校正文件基線。
+
+### 453.2 變更
+- 無程式碼變更；只更新 `docs/ARCHITECTURE.md` §21.1、`docs/ACCESS-REDESIGN.md` §12.54、`docs/ACCESS-IO-MAP.md` 進度表與各文件基線字串（測試內對應的 exact 字串同步改 §453）。
+
+### 453.3 測試與基線（本節實測）
+- `dotnet test HeliVMS.slnx -c Release`：11 個專案全綠，' + counts + '。
+- 首次全量僅 `HeliVMS.Api.Tests` 的 `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數` 偶發紅（§370 已記錄），單獨重跑 2/2 綠、Api 全量重跑 632 全綠。
+- `npx vitest run`：115 檔 783 全綠。
+- 合併覆蓋率未重測，沿用 §416：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 453.4 門禁線狀態
+- §438–§453 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。
