@@ -405,6 +405,27 @@ public partial class MainWindow : Window, IWallDisplayOptions
     private CameraDiHost? _cameraDiHost;
     private EventDoPulser? _eventDoPulser;
 
+    /// <summary>§443 門禁×IO×地圖整合開關（app_settings）："0" 關閉，其餘（含未設定）視為開啟。</summary>
+    public const string AccessIoMapSettingKey = "access.io_map.enabled";
+
+    /// <summary>§443 門禁×IO×地圖輪詢週期（毫秒）：餵 DI 狀態給門狀態機，再讓觸發引擎寫出到期動作。</summary>
+    public const int AccessIoMapIntervalMs = 500;
+
+    /// <summary>§443 共用門禁事件匯流排（PongeeDoorMonitor 發佈，IO 觸發器引擎訂閱）。</summary>
+    private DoorEventBus? _doorEventBus;
+
+    /// <summary>§443 門禁事件→DO 觸發引擎（寫出接 IoMonitorHost）。</summary>
+    private AccessIoTriggerEngine? _accessIoTriggerEngine;
+
+    /// <summary>§443 IO→門禁監看器（DI 狀態餵門狀態機、出口按鈕開門、火警 DI 緊急全開）。</summary>
+    private AccessDoorIoMonitor? _accessDoorIoMonitor;
+
+    /// <summary>§443 門禁×IO×地圖輪詢計時器。</summary>
+    private DispatcherTimer? _accessIoMapTimer;
+
+    /// <summary>§443 最近一次輪詢的診斷狀態（off／disabled／ok:N／error，供狀態列與契約測試）。</summary>
+    private string _accessIoMapStatus = "off";
+
     /// <summary>事件規則的動作群組（§21）：同一條規則同時只跑一輪，避免含延遲的群組疊上去。</summary>
     private readonly SopGroupRunGuard _eventSopRuns = new();
     private ShareHost? _shareHost;
@@ -1308,7 +1329,9 @@ public partial class MainWindow : Window, IWallDisplayOptions
             new SettingsRepository(_store).Get(AccessRecordParserSetting.Key))
             ? new HeliVMS.Devices.Pongee.PongeeRecordParser()
             : null;
-        _accessHost = new PongeeAccessHost(_store, recordParser: accessParser, notifications: _notify) { Log = OnIoRuleActionLog };
+        // §443：門禁×IO×地圖共用事件匯流排（PongeeDoorMonitor 寫入 door_events 後發佈）。
+        _doorEventBus = new DoorEventBus();
+        _accessHost = new PongeeAccessHost(_store, recordParser: accessParser, notifications: _notify, bus: _doorEventBus) { Log = OnIoRuleActionLog };
         // §157：刷卡事件→攝影機連動（門綁定頻道時觸發事件錄影、截圖與回放書籤）。
         _accessHost.DoorEventInserted += (_, doorEvent) => OnAccessDoorEvent(doorEvent);
         // 刷卡被拒通知（§172）：同一個新增事件也交給拒絕通知器（開關 access.denied_notify、同卡同門 60 秒節流）。
@@ -1357,6 +1380,22 @@ public partial class MainWindow : Window, IWallDisplayOptions
             async (doorId, ct) => (await accessHostForAutoOpen.EmergencyOpenDoorAsync(doorId, ct)).Opened,
             _notify.Enqueue,
             log: OnIoRuleActionLog);
+
+        // §443 門禁×IO×地圖接線：觸發引擎（寫出接 IoMonitorHost，Modbus 不可用時回 false 只記日誌）
+        // ＋ IO→門禁監看器（出口按鈕開門走 PongeeAccessHost.OpenDoorAsync → PongeeDoorCommandService.OpenDoorAsync，
+        // 火警 DI 走 AccessEmergencyService），並以計時器週期把 IoMonitorHost.States 的 DI 餵進來。
+        _accessIoTriggerEngine = new AccessIoTriggerEngine(
+            _store,
+            (channelId, on) => _ioHost?.WriteOutputByIoChannelAsync(channelId, on) ?? Task.FromResult(false),
+            _doorEventBus,
+            log: OnIoRuleActionLog);
+        _accessDoorIoMonitor = new AccessDoorIoMonitor(
+            _store,
+            async (doorId, ct) => (await accessHostForAutoOpen.OpenDoorAsync(doorId, ct)).Opened,
+            _accessIoTriggerEngine,
+            _accessEmergency,
+            OnIoRuleActionLog);
+        StartAccessIoMapTimer();
 
         // 攝影機內建乾接點（ONVIF PullPoint）：與 Modbus 模組並存的另一條實體路徑。
         // 沒有這段，攝影機的 DI 永遠不會進系統——規則與警報只能靠人工模擬觸發。
@@ -6977,6 +7016,85 @@ public partial class MainWindow : Window, IWallDisplayOptions
 
     private void OnMapClicked(object sender, RoutedEventArgs e) => OpenMapWindow();
 
+    /// <summary>
+    /// §443 啟動門禁×IO×地圖輪詢計時器（每 <see cref="AccessIoMapIntervalMs"/> 毫秒一次）。
+    /// </summary>
+    private void StartAccessIoMapTimer()
+    {
+        _accessIoMapTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(AccessIoMapIntervalMs) };
+        _accessIoMapTimer.Tick += async (_, _) => await TickAccessIoMapAsync();
+        _accessIoMapTimer.Start();
+    }
+
+    /// <summary>§443 門禁×IO×地圖整合開關（<see cref="AccessIoMapSettingKey"/>；未設定視為開啟）。</summary>
+    private bool IsAccessIoMapEnabled()
+    {
+        if (_store is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return new SettingsRepository(_store).Get(AccessIoMapSettingKey) is not "0";
+        }
+        catch (Exception)
+        {
+            // 讀設定失敗時安全降級：這一輪不跑，不要讓計時器把例外拋到 UI 執行緒。
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// §443 輪詢一次：把 <c>IoMonitorHost.States</c> 的 DI 值經 <c>io_ports</c> 對應成接點後餵給
+    /// <see cref="AccessDoorIoMonitor.PollAsync"/>（門磁／出口按鈕／火警 DI），再
+    /// <see cref="AccessIoTriggerEngine.DrainDueAsync"/> 寫出到期動作（脈衝到期寫回關閉）。
+    /// 沒有 IO 模組或沒有接點時 diStates 為空，仍會跑門未關檢查；任何例外只記日誌不中斷計時器。
+    /// </summary>
+    private async Task TickAccessIoMapAsync()
+    {
+        if (_store is null || _accessDoorIoMonitor is null || _accessIoTriggerEngine is null)
+        {
+            _accessIoMapStatus = "off";
+            return;
+        }
+
+        if (!IsAccessIoMapEnabled())
+        {
+            _accessIoMapStatus = "disabled";
+            return;
+        }
+
+        try
+        {
+            var diStates = new Dictionary<int, bool>();
+            if (_ioHost is { } ioHost)
+            {
+                var ports = new IoPortRepository(_store);
+                foreach (var device in new IoRepository(_store).ListDevices())
+                {
+                    foreach (var state in ioHost.States((int)device.Id))
+                    {
+                        if (ports.FindByIoChannel((int)state.ChannelId) is { Kind: IoPortKind.Di } port)
+                        {
+                            diStates[(int)port.Id] = state.Active;
+                        }
+                    }
+                }
+            }
+
+            var now = DateTime.UtcNow;
+            await _accessDoorIoMonitor.PollAsync(diStates, now);
+            await _accessIoTriggerEngine.DrainDueAsync(now);
+            _accessIoMapStatus = $"ok:{diStates.Count}";
+        }
+        catch (Exception ex)
+        {
+            _accessIoMapStatus = "error";
+            OnIoRuleActionLog($"門禁×IO×地圖輪詢失敗：{ex.Message}");
+        }
+    }
+
     /// <summary>開啟電子地圖視窗。gis 旗標限定（M209）。</summary>
     /// <param name="locateChannelId">開啟後要定位並閃爍的頻道（IO 規則的地圖動作帶入）。</param>
     private void OpenMapWindow(int? locateChannelId = null)
@@ -8138,6 +8256,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
         var configAutoBackup = _accessConfigAutoBackup;
         var anomalyMonitor = _accessAnomalyMonitor;
         var visitorMonitor = _accessVisitorMonitor;
+        var accessIoMapTimer = _accessIoMapTimer;
+        var accessDoorIoMonitor = _accessDoorIoMonitor;
+        var accessIoTriggerEngine = _accessIoTriggerEngine;
+        var doorEventBus = _doorEventBus;
         var shareHost = _shareHost;
         var notify = _notify;
         var detWriter = _detWriter;
@@ -8162,6 +8284,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
         _accessConfigAutoBackup = null;
         _accessAnomalyMonitor = null;
         _accessVisitorMonitor = null;
+        _accessIoMapTimer = null;
+        _accessDoorIoMonitor = null;
+        _accessIoTriggerEngine = null;
+        _doorEventBus = null;
         _accessDeniedNotifier = null;
         _shareHost = null;
         _notify = null;
@@ -8211,6 +8337,10 @@ public partial class MainWindow : Window, IWallDisplayOptions
         RunShutdownStep("關閉自動備份門禁設定", () => DisposeSync(configAutoBackup), QuickStepTimeout);
         RunShutdownStep("關閉異常偵測", () => DisposeSync(anomalyMonitor), QuickStepTimeout);
         RunShutdownStep("關閉訪客巡檢", () => DisposeSync(visitorMonitor), QuickStepTimeout);
+        accessIoMapTimer?.Stop();
+        RunShutdownStep("關閉門禁IO地圖監看", () => DisposeSync(accessDoorIoMonitor), QuickStepTimeout);
+        RunShutdownStep("關閉門禁觸發引擎", () => DisposeSync(accessIoTriggerEngine), QuickStepTimeout);
+        doorEventBus?.Clear();
         RunShutdownStep("關閉分享主機", () => DisposeSync(shareHost), QuickStepTimeout);
         RunShutdownStep("關閉網頁主機", () => DisposeSync(webHost), QuickStepTimeout);
         RunShutdownStep("關閉 QCTek 相容服務", () => DisposeSync(qctekHost), QuickStepTimeout);
