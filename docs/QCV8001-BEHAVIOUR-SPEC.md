@@ -13487,3 +13487,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 424.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,142,720 bytes／2027/1/1 22:35:50）。
 - `HeliVMS.App.Tests` 全量 1,405 全綠；App 重啟後 PID 25776、Responding=True；`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
+
+## 425. Web 假日月曆年月改用月份選擇器（schema 維持 v92，2027-01-01）
+
+### 425.1 為什麼要做（為什麼挑這件）
+- （§425）Web 門禁假日月曆的「年」與「月」是兩個數字輸入，改為單一 `type="month"` 月份選擇器，與桌面日曆體驗一致。
+
+### 425.2 變更
+- `src/HeliVMS.Web/index.html`：移除 `access-holiday-year` 與數字版 `access-holiday-month`，改為 `<input id="access-holiday-month" type="month" min="2000-01" max="2100-12" />`；標籤改用 `access.holidayMonthPicker`。
+- `src/HeliVMS.Web/i18n.js`：新增 `access.holidayMonthPicker`（zh-TW「年月」／en「Month」）。
+- `src/HeliVMS.Web/app.js`：新增 `holidayMonthValue()`／`setHolidayMonth()`；`loadAccessTimeCalendar` 預設當月；`loadAccessHolidayCalendar`／`shiftHolidayMonth` 改讀寫 YYYY-MM；`access-holiday-month` 加 `change` 監聽立即重載月曆。
+- **測試**：新增 `app.accessholidaymonth.test.js` 3 條。
+
+### 425.3 測試與基線（本節實測）
+- vitest **111 檔 770** 全過（+1 檔 +3）；.NET **7,814**（App 1,405）不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 425.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `type="month"` 改回 `type="number"` → vitest「假日月曆年月改用月份選擇器」紅。
+2. 拿掉預設當月 `setHolidayMonth(now.getFullYear(), now.getMonth() + 1);` → 「月份選擇器預設當月並可前後切月」紅。
+3. `change` 事件改 `click` → 同一測試紅。
+還原後全綠。
+
+### 425.5 門禁線狀態
+- Web 假日月曆可用月份選擇器切換年月（預設當月、上下月按鈕仍可用）；G1–G13 仍 `pending-hardware`。
