@@ -164,6 +164,96 @@ public partial class AccessWindow : Window
         ToolInquiryCardLabel.Text = Localizer.T("Settings.InquiryCardNo");
         ToolInquiryQueryButton.Content = Localizer.T("Settings.InquiryQuery");
         RecLoginRefreshButton.Content = Localizer.T("Settings.RefreshAccessLoginRecords");
+        RpHeading.Text = Localizer.T("Settings.ReaderParamsHeading");
+        RpOpenSecLabel.Text = Localizer.T("Settings.ReaderParam.OpenSecCode");
+        RpRepeatCardTimeLabel.Text = Localizer.T("Settings.ReaderParam.RepeatCardTime");
+        RpTrialErrorLabel.Text = Localizer.T("Settings.ReaderParam.TrialError");
+        RpAntiCollisionLabel.Text = Localizer.T("Settings.ReaderParam.AntiCollision");
+        RpWatchSecondsLabel.Text = Localizer.T("Settings.ReaderParam.WatchSeconds");
+        RpCardDigitsLabel.Text = Localizer.T("Settings.ReaderParam.CardDigits");
+        RpChannelLabel.Text = Localizer.T("Settings.ReaderParam.Channel");
+        RpUploadTimeoutMsLabel.Text = Localizer.T("Settings.ReaderParam.UploadTimeoutMs");
+        RpRevTimeoutMsLabel.Text = Localizer.T("Settings.ReaderParam.RevTimeoutMs");
+        RpAutoClearHoursLabel.Text = Localizer.T("Settings.ReaderParam.AutoClearHours");
+        RpCardFormatLabel.Text = Localizer.T("Settings.ReaderParam.CardFormat");
+        RpCardSwitchTimezoneLabel.Text = Localizer.T("Settings.ReaderParam.CardSwitchTimezone");
+        RpIpPhoneLabel.Text = Localizer.T("Settings.ReaderParam.IpPhone");
+        RpIpAddressLabel.Text = Localizer.T("Settings.ReaderParam.IpAddress");
+        RpOpCardLabel.Text = Localizer.T("Settings.ReaderParam.OpCard");
+        RpPollingLabel.Text = Localizer.T("Settings.ReaderParam.Polling");
+        RpConnectModeLabel.Text = Localizer.T("Settings.ReaderParam.ConnectMode");
+        RpReaderTypeLabel.Text = Localizer.T("Settings.ReaderParam.ReaderType");
+        RpWatchCheck.Content = Localizer.T("Settings.ReaderParam.Watch");
+        RpSafetyCheck.Content = Localizer.T("Settings.ReaderParam.Safety");
+        RpSupport24GCheck.Content = Localizer.T("Settings.ReaderParam.Support24G");
+        RpPersonModeCheck.Content = Localizer.T("Settings.ReaderParam.PersonMode");
+        RpDuressPersonCheck.Content = Localizer.T("Settings.ReaderParam.DuressPerson");
+        RpDuressDoorCheck.Content = Localizer.T("Settings.ReaderParam.DuressDoor");
+        RpNoAutoClear8700Check.Content = Localizer.T("Settings.ReaderParam.NoAutoClear8700");
+        RpErrorSaveCheck.Content = Localizer.T("Settings.ReaderParam.ErrorSave");
+        RpAutoTimeSignalCheck.Content = Localizer.T("Settings.ReaderParam.AutoTimeSignal");
+        RpSavePushButtonCheck.Content = Localizer.T("Settings.ReaderParam.SavePushButton");
+        RpShowNameCheck.Content = Localizer.T("Settings.ReaderParam.ShowName");
+        RpMultiControllerCheck.Content = Localizer.T("Settings.ReaderParam.MultiController");
+        RpKeypadLockCheck.Content = Localizer.T("Settings.ReaderParam.KeypadLock");
+        RpCustomMessageCheck.Content = Localizer.T("Settings.ReaderParam.CustomMessage");
+        RpAntiPassbackClearCheck.Content = Localizer.T("Settings.ReaderParam.AntiPassbackClear");
+        RpLcdShowEmpIdCheck.Content = Localizer.T("Settings.ReaderParam.LcdShowEmpId");
+        RpAdvancedTimeSignalCheck.Content = Localizer.T("Settings.ReaderParam.AdvancedTimeSignal");
+        RpSaveButton.Content = Localizer.T("Settings.ReaderParamsSave");
+        PinsHeading.Text = Localizer.T("Settings.DoorPinsHeading");
+        Pin1Label.Text = Localizer.T("Settings.DoorPin.Pin1");
+        Pin2Label.Text = Localizer.T("Settings.DoorPin.Pin2");
+        Pin3Label.Text = Localizer.T("Settings.DoorPin.Pin3");
+        Pin4Label.Text = Localizer.T("Settings.DoorPin.Pin4");
+        Pin5Label.Text = Localizer.T("Settings.DoorPin.Pin5");
+        Pin6Label.Text = Localizer.T("Settings.DoorPin.Pin6");
+        Pin7Label.Text = Localizer.T("Settings.DoorPin.Pin7");
+        Pin8Label.Text = Localizer.T("Settings.DoorPin.Pin8");
+        PinsSaveButton.Content = Localizer.T("Settings.DoorPinsSave");
+        PinsClearButton.Content = Localizer.T("Settings.DoorPinsClear");
+        DeptNameLabel.Text = Localizer.T("Settings.DepartmentName");
+        DeptAddButton.Content = Localizer.T("Settings.DepartmentAdd");
+        DeptDeleteButton.Content = Localizer.T("Settings.DepartmentDelete");
+        EmpPasswordLabel.Text = Localizer.T("Settings.EmployeePassword");
+        EmpTimeGroupLabel.Text = Localizer.T("Settings.EmployeeTimeGroup");
+        EmpIssueDateLabel.Text = Localizer.T("Settings.EmployeeIssueDate");
+        EmpEnableDateLabel.Text = Localizer.T("Settings.EmployeeEnableDate");
+        EmpDisableDateLabel.Text = Localizer.T("Settings.EmployeeDisableDate");
+        EmpPhotoLabel.Text = Localizer.T("Settings.EmployeePhoto");
+        EmpEsdLabel.Text = Localizer.T("Settings.EmployeeEsd");
+        EmpAdvancedSaveButton.Content = Localizer.T("Settings.EmployeeSave");
+        VisitorExportButton.Content = Localizer.T("Settings.VisitorExport");
+        VisitorAutoCheck.Content = Localizer.T("Settings.VisitorAutoEnabled");
+        VisitorWarnHoursLabel.Text = Localizer.T("Settings.VisitorWarnHours");
+        VisitorRetainDaysLabel.Text = Localizer.T("Settings.VisitorRetainDays");
+        VisitorAutoSaveButton.Content = Localizer.T("Settings.VisitorAutoSave");
+        VisitorAutoRunButton.Content = Localizer.T("Settings.VisitorAutoRun");
+        VisitorDoorsLabel.Text = Localizer.T("Settings.VisitorDoors");
+        CardFloorCardLabel.Text = Localizer.T("Settings.CardFloorCard");
+        CardFloorGroupLabel.Text = Localizer.T("Settings.CardFloorGroup");
+        CardFloorSaveButton.Content = Localizer.T("Settings.CardFloorSave");
+        CardFloorClearButton.Content = Localizer.T("Settings.CardFloorClear");
+        MaintAutoEnabledCheck.Content = Localizer.T("Settings.AccessAutoBackupEnabled");
+        MaintAutoIntervalLabel.Text = Localizer.T("Settings.AccessAutoBackupInterval");
+        MaintAutoDailyLabel.Text = Localizer.T("Settings.AccessAutoBackupDaily");
+        MaintAutoKeepLabel.Text = Localizer.T("Settings.AccessAutoBackupKeep");
+        MaintAutoNotifyLabel.Text = Localizer.T("Settings.AccessAutoBackupNotify");
+        MaintAutoKeepDaysLabel.Text = Localizer.T("Settings.AccessAutoBackupKeepDays");
+        MaintAutoSaveButton.Content = Localizer.T("Settings.AccessAutoBackupSave");
+        MaintAutoRunButton.Content = Localizer.T("Settings.AccessAutoBackupRun");
+        MaintSnapshotDeleteButton.Content = Localizer.T("Settings.AccessSnapshotDelete");
+        MaintDiffFromLabel.Text = Localizer.T("Settings.AccessDiffFrom");
+        MaintDiffToLabel.Text = Localizer.T("Settings.AccessDiffTo");
+        MaintDiffRunButton.Content = Localizer.T("Settings.AccessDiffRun");
+        OvBucketLabel.Text = Localizer.T("Settings.AccessStatsBucketLabel");
+        OvQueryButton.Content = Localizer.T("Settings.AccessStatsQuery");
+        foreach (var item in OvBucketBox.Items.OfType<ComboBoxItem>())
+        {
+            item.Content = (item.Tag as string) == "hour"
+                ? Localizer.T("Settings.AccessStatsBucketHour")
+                : Localizer.T("Settings.AccessStatsBucketDay");
+        }
         DoorDeviceLabel.Text = Localizer.T("AccessColDevice");
         DoorAddressLabel.Text = Localizer.T("AccessColAddress");
         DoorNameLabel.Text = Localizer.T("AccessColName");
@@ -699,7 +789,17 @@ public partial class AccessWindow : Window
     {
         var page = AccessPageCatalog.Pages.FirstOrDefault(p => p.Id == id);
         CardEditor.Visibility = id == "cards" ? Visibility.Visible : Visibility.Collapsed;
+        OverviewEditor.Visibility = id == "overview" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "overview" && _store is not null)
+        {
+            ReloadOverviewStats();
+        }
         EmployeeEditor.Visibility = id == "employees" ? Visibility.Visible : Visibility.Collapsed;
+        EmployeeExtraEditor.Visibility = id == "employees" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "employees" && _store is not null)
+        {
+            ReloadEmployeeExtras();
+        }
         DeviceEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
         DeviceExtraEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "devices" && _store is not null)
@@ -715,6 +815,11 @@ public partial class AccessWindow : Window
         PeopleAdvancedEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
         PersonDoorEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
         VisitorEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
+        VisitorExtraEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "visitors" && _store is not null)
+        {
+            ReloadVisitorExtras();
+        }
         ReservationEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
         EmergencyEditor.Visibility = id == "emergency" ? Visibility.Visible : Visibility.Collapsed;
         EventsEditor.Visibility = id == "events" ? Visibility.Visible : Visibility.Collapsed;
@@ -818,10 +923,20 @@ public partial class AccessWindow : Window
 
         // §378 補齊的 5 頁表單
         ReaderEditor.Visibility = id == "reader" ? Visibility.Visible : Visibility.Collapsed;
+        ReaderExtraEditor.Visibility = id == "reader" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "reader" && _store is not null)
+        {
+            ReloadReaderExtras();
+        }
         SwitchCardEditor.Visibility = id == "switchcard" ? Visibility.Visible : Visibility.Collapsed;
         ModesEditor.Visibility = id == "access-modes" ? Visibility.Visible : Visibility.Collapsed;
         TimeCalendarEditor.Visibility = id == "time-calendar" ? Visibility.Visible : Visibility.Collapsed;
         CardsPermissionsEditor.Visibility = id == "cards-permissions" ? Visibility.Visible : Visibility.Collapsed;
+        CardFloorEditor.Visibility = id == "cards-permissions" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "cards-permissions" && _store is not null)
+        {
+            ReloadCardFloor();
+        }
         if (id == "reader" && _store is not null)
         {
             ReaderDoorBox.ItemsSource = new AccessDoorRepository(_store).List();
@@ -877,6 +992,11 @@ public partial class AccessWindow : Window
         }
         AnomalyEditor.Visibility = id == "anomaly" ? Visibility.Visible : Visibility.Collapsed;
         MaintenanceEditor.Visibility = id == "maintenance" ? Visibility.Visible : Visibility.Collapsed;
+        MaintExtraEditor.Visibility = id == "maintenance" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "maintenance" && _store is not null)
+        {
+            ReloadMaintExtras();
+        }
         if (id == "records-query" && _store is not null)
         {
             RecDaysBox.Text = AccessPageCatalog.ReadRecordsDays(_store).ToString(CultureInfo.InvariantCulture);
@@ -969,6 +1089,18 @@ public partial class AccessWindow : Window
             EmployeeEmpIdBox.Text = cells[2]?.ToString() ?? string.Empty;
             EmployeeNameBox.Text = cells[3]?.ToString() ?? string.Empty;
             EmployeeDeptBox.SelectedValue = cells[4]?.ToString();
+            if (_store is not null
+                && long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedEmployeeId)
+                && new AccessEmployeeRepository(_store).Get(selectedEmployeeId) is { } employee)
+            {
+                EmpPasswordBox.Text = employee.Password ?? string.Empty;
+                EmpTimeGroupBox.Text = (employee.TimeGroupId ?? 0).ToString(CultureInfo.InvariantCulture);
+                EmpIssueDateBox.Text = employee.IssueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+                EmpEnableDateBox.Text = employee.EnableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+                EmpDisableDateBox.Text = employee.DisableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+                EmpPhotoBox.Text = employee.PhotoPath ?? string.Empty;
+                EmpEsdBox.Text = employee.EsdMode ?? string.Empty;
+            }
         }
         else if (_currentPage == "devices" && cells.Length >= 6)
         {
@@ -2151,7 +2283,8 @@ public partial class AccessWindow : Window
                 NullIfEmpty(VisitorCardBox.Text),
                 DateTime.UtcNow,
                 DateTime.UtcNow.AddDays(1),
-                createCard: true);
+                createCard: true,
+                doorIds: VisitorDoorsList.SelectedItems.OfType<AccessDoorChoice>().Select(static c => c.Id).ToList());
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), issued.Id);
         }
@@ -3227,6 +3360,807 @@ public partial class AccessWindow : Window
     }
 
     private void OnRecLoginRefreshClicked(object sender, RoutedEventArgs e) => ReloadLoginRecords();
+
+    private sealed record AccessFloorRelayChoice(int RelayId, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private sealed record AccessCardFloorChoice(string CardNo, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private string SnapshotsDir() => Path.Combine(
+        Path.GetDirectoryName(_store!.DatabasePath) ?? Path.GetTempPath(),
+        Path.GetFileNameWithoutExtension(_store.DatabasePath) + "-snapshots");
+
+    private static DateOnly? ParseOptionalDate(string? text)
+    {
+        var value = text?.Trim() ?? string.Empty;
+        return value.Length == 0
+            ? null
+            : DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+                ? parsed
+                : null;
+    }
+
+    /// <summary>讀卡機頁補充（§420）：完整讀卡機參數與門密碼 1–8 載入。</summary>
+    private void ReloadReaderExtras()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        var doorId = ReaderDoorBox.SelectedValue is long id ? id : 0;
+        if (doorId == 0)
+        {
+            RpStatus.Text = Localizer.T("Settings.ReaderParamsNeedDoor");
+            PinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+            return;
+        }
+
+        var p = new AccessReaderParamsRepository(_store).Get(doorId);
+        if (p is null)
+        {
+            RpStatus.Text = Localizer.T("Settings.ReaderParamsNeedDoor");
+        }
+        else
+        {
+            RpOpenSecBox.Text = p.OpenSecCode.ToString(CultureInfo.InvariantCulture);
+            RpRepeatCardTimeBox.Text = p.RepeatCardTime.ToString(CultureInfo.InvariantCulture);
+            RpTrialErrorBox.Text = p.TrialError.ToString(CultureInfo.InvariantCulture);
+            RpAntiCollisionBox.Text = p.AntiCollision.ToString(CultureInfo.InvariantCulture);
+            RpWatchSecondsBox.Text = p.WatchSeconds.ToString(CultureInfo.InvariantCulture);
+            RpCardDigitsBox.Text = p.CardDigits.ToString(CultureInfo.InvariantCulture);
+            RpChannelBox.Text = p.Channel.ToString(CultureInfo.InvariantCulture);
+            RpUploadTimeoutMsBox.Text = p.UploadTimeoutMs.ToString(CultureInfo.InvariantCulture);
+            RpRevTimeoutMsBox.Text = p.RevTimeoutMs.ToString(CultureInfo.InvariantCulture);
+            RpAutoClearHoursBox.Text = p.AutoClearHours.ToString(CultureInfo.InvariantCulture);
+            RpCardFormatBox.Text = p.CardFormat ?? string.Empty;
+            RpCardSwitchTimezoneBox.Text = p.CardSwitchTimezone ?? string.Empty;
+            RpIpPhoneBox.Text = p.IpPhone ?? string.Empty;
+            RpIpAddressBox.Text = p.IpAddress ?? string.Empty;
+            SelectComboTag(RpOpCardBox, p.OpCard);
+            SelectComboTag(RpPollingBox, p.Polling.ToString(CultureInfo.InvariantCulture));
+            SelectComboTag(RpConnectModeBox, p.ConnectMode);
+            RpReaderTypeBox.Text = p.ReaderType ?? string.Empty;
+            RpWatchCheck.IsChecked = p.Watch != 0;
+            RpSafetyCheck.IsChecked = p.Safety != 0;
+            RpSupport24GCheck.IsChecked = p.Support24G != 0;
+            RpPersonModeCheck.IsChecked = p.PersonMode != 0;
+            RpDuressPersonCheck.IsChecked = p.DuressPerson != 0;
+            RpDuressDoorCheck.IsChecked = p.DuressDoor != 0;
+            RpNoAutoClear8700Check.IsChecked = p.NoAutoClear8700 != 0;
+            RpErrorSaveCheck.IsChecked = p.ErrorSave != 0;
+            RpAutoTimeSignalCheck.IsChecked = p.AutoTimeSignal != 0;
+            RpSavePushButtonCheck.IsChecked = p.SavePushButton != 0;
+            RpShowNameCheck.IsChecked = p.ShowName != 0;
+            RpMultiControllerCheck.IsChecked = p.MultiController != 0;
+            RpKeypadLockCheck.IsChecked = p.KeypadLock != 0;
+            RpCustomMessageCheck.IsChecked = p.CustomMessage != 0;
+            RpAntiPassbackClearCheck.IsChecked = p.AntiPassbackClear != 0;
+            RpLcdShowEmpIdCheck.IsChecked = p.LcdShowEmpId != 0;
+            RpAdvancedTimeSignalCheck.IsChecked = p.AdvancedTimeSignal != 0;
+            RpStatus.Text = string.Empty;
+        }
+
+        var pins = new AccessDoorPinsRepository(_store).Get(doorId);
+        var boxes = new[] { Pin1Box, Pin2Box, Pin3Box, Pin4Box, Pin5Box, Pin6Box, Pin7Box, Pin8Box };
+        if (pins is null)
+        {
+            PinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+        }
+        else
+        {
+            for (var i = 0; i < boxes.Length; i++)
+            {
+                boxes[i].Text = pins.Pins[i] ?? string.Empty;
+            }
+            PinsStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.DoorPinsCount"), pins.Count);
+        }
+    }
+
+    private void OnReaderDoorChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _store is null)
+        {
+            return;
+        }
+        ReloadReaderExtras();
+    }
+
+    /// <summary>讀卡機完整參數儲存（§420，沿用 §238）。</summary>
+    private void OnReaderParamsSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ReaderDoorBox.SelectedValue is not long doorId)
+        {
+            RpStatus.Text = Localizer.T("Settings.ReaderParamsNeedDoor");
+            return;
+        }
+        try
+        {
+            var repo = new AccessReaderParamsRepository(_store);
+            var current = repo.Get(doorId) ?? new AccessReaderParams();
+            repo.Save(doorId, current with
+            {
+                OpenSecCode = ParseInt(RpOpenSecBox.Text, current.OpenSecCode),
+                RepeatCardTime = ParseInt(RpRepeatCardTimeBox.Text, current.RepeatCardTime),
+                TrialError = ParseInt(RpTrialErrorBox.Text, current.TrialError),
+                AntiCollision = ParseInt(RpAntiCollisionBox.Text, current.AntiCollision),
+                WatchSeconds = ParseInt(RpWatchSecondsBox.Text, current.WatchSeconds),
+                CardDigits = ParseInt(RpCardDigitsBox.Text, current.CardDigits),
+                Channel = ParseInt(RpChannelBox.Text, current.Channel),
+                UploadTimeoutMs = ParseInt(RpUploadTimeoutMsBox.Text, current.UploadTimeoutMs),
+                RevTimeoutMs = ParseInt(RpRevTimeoutMsBox.Text, current.RevTimeoutMs),
+                AutoClearHours = ParseInt(RpAutoClearHoursBox.Text, current.AutoClearHours),
+                CardFormat = NullIfEmpty(RpCardFormatBox.Text),
+                CardSwitchTimezone = NullIfEmpty(RpCardSwitchTimezoneBox.Text),
+                IpPhone = NullIfEmpty(RpIpPhoneBox.Text),
+                IpAddress = NullIfEmpty(RpIpAddressBox.Text),
+                Watch = RpWatchCheck.IsChecked == true ? 1 : 0,
+                Safety = RpSafetyCheck.IsChecked == true ? 1 : 0,
+                Support24G = RpSupport24GCheck.IsChecked == true ? 1 : 0,
+                PersonMode = RpPersonModeCheck.IsChecked == true ? 1 : 0,
+                DuressPerson = RpDuressPersonCheck.IsChecked == true ? 1 : 0,
+                DuressDoor = RpDuressDoorCheck.IsChecked == true ? 1 : 0,
+                NoAutoClear8700 = RpNoAutoClear8700Check.IsChecked == true ? 1 : 0,
+                ErrorSave = RpErrorSaveCheck.IsChecked == true ? 1 : 0,
+                AutoTimeSignal = RpAutoTimeSignalCheck.IsChecked == true ? 1 : 0,
+                SavePushButton = RpSavePushButtonCheck.IsChecked == true ? 1 : 0,
+                ShowName = RpShowNameCheck.IsChecked == true ? 1 : 0,
+                MultiController = RpMultiControllerCheck.IsChecked == true ? 1 : 0,
+                KeypadLock = RpKeypadLockCheck.IsChecked == true ? 1 : 0,
+                CustomMessage = RpCustomMessageCheck.IsChecked == true ? 1 : 0,
+                AntiPassbackClear = RpAntiPassbackClearCheck.IsChecked == true ? 1 : 0,
+                LcdShowEmpId = RpLcdShowEmpIdCheck.IsChecked == true ? 1 : 0,
+                AdvancedTimeSignal = RpAdvancedTimeSignalCheck.IsChecked == true ? 1 : 0,
+                OpCard = ComboTag(RpOpCardBox) is { Length: > 0 } opCard ? opCard : current.OpCard,
+                Polling = int.TryParse(ComboTag(RpPollingBox), NumberStyles.Integer, CultureInfo.InvariantCulture, out var polling) ? polling : current.Polling,
+                ConnectMode = ComboTag(RpConnectModeBox) is { Length: > 0 } connect ? connect : current.ConnectMode,
+                ReaderType = NullIfEmpty(RpReaderTypeBox.Text),
+            });
+            RpStatus.Text = Localizer.T("Settings.ReaderParamsSaved");
+            ReloadReaderExtras();
+        }
+        catch (ArgumentException ex)
+        {
+            RpStatus.Text = ex.Message;
+        }
+    }
+
+    private void OnReaderPinsSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ReaderDoorBox.SelectedValue is not long doorId)
+        {
+            PinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+            return;
+        }
+        try
+        {
+            var next = AccessDoorPins.FromPins(new[]
+            {
+                Pin1Box.Text, Pin2Box.Text, Pin3Box.Text, Pin4Box.Text,
+                Pin5Box.Text, Pin6Box.Text, Pin7Box.Text, Pin8Box.Text,
+            });
+            new AccessDoorPinsRepository(_store).Save(doorId, next);
+            PinsStatus.Text = Localizer.T("Settings.DoorPinsSaved");
+            ReloadReaderExtras();
+        }
+        catch (ArgumentException ex)
+        {
+            PinsStatus.Text = ex.Message;
+        }
+    }
+
+    private void OnReaderPinsClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (ReaderDoorBox.SelectedValue is not long doorId)
+        {
+            PinsStatus.Text = Localizer.T("Settings.DoorPinsNeedDoor");
+            return;
+        }
+        new AccessDoorPinsRepository(_store).Clear(doorId);
+        ReloadReaderExtras();
+        PinsStatus.Text = Localizer.T("Settings.DoorPinsCleared");
+    }
+
+    /// <summary>人員頁補充（§420）：部門清單載入。</summary>
+    private void ReloadEmployeeExtras()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        DeptList.ItemsSource = new AccessEmployeeRepository(_store).ListDepartments().ToList();
+        DeptList.DisplayMemberPath = "Name";
+    }
+
+    private void OnDeptAddClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            new AccessEmployeeRepository(_store).AddDepartment(DeptNameBox.Text);
+            DeptNameBox.Text = string.Empty;
+            ReloadEmployeeExtras();
+            ShowPage(_currentPage);
+            DeptStatus.Text = Localizer.T("Settings.DepartmentAdded");
+        }
+        catch (ArgumentException ex)
+        {
+            DeptStatus.Text = ex.Message;
+        }
+    }
+
+    private void OnDeptDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (DeptList.SelectedItem is not AccessDepartment department)
+        {
+            DeptStatus.Text = Localizer.T("Settings.EmployeeNeedSelect");
+            return;
+        }
+        if (new AccessEmployeeRepository(_store).DeleteDepartment(department.Id))
+        {
+            ReloadEmployeeExtras();
+            ShowPage(_currentPage);
+            DeptStatus.Text = Localizer.T("Settings.DepartmentDeleted");
+        }
+    }
+
+    /// <summary>人員進階欄位儲存（§420，沿用 §242）：密碼／時間群組／日期／照片／ESD。</summary>
+    private void OnEmployeeAdvancedSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (SelectedId() is not { } id)
+        {
+            EmpAdvancedStatus.Text = Localizer.T("Settings.EmployeeNeedSelect");
+            return;
+        }
+        try
+        {
+            var repo = new AccessEmployeeRepository(_store);
+            var existing = repo.Get(id);
+            if (existing is null)
+            {
+                EmpAdvancedStatus.Text = Localizer.T("Settings.EmployeeNeedSelect");
+                return;
+            }
+            var timeGroupId = ParseInt(EmpTimeGroupBox.Text, 0);
+            if (!repo.Update(
+                    id,
+                    existing.CardNo,
+                    existing.Name,
+                    NullIfEmpty(EmpPasswordBox.Text),
+                    existing.EmpId,
+                    existing.DepartmentId,
+                    ParseOptionalDate(EmpIssueDateBox.Text),
+                    ParseOptionalDate(EmpEnableDateBox.Text),
+                    ParseOptionalDate(EmpDisableDateBox.Text),
+                    timeGroupId > 0 ? timeGroupId : null,
+                    NullIfEmpty(EmpPhotoBox.Text),
+                    NullIfEmpty(EmpEsdBox.Text)))
+            {
+                EmpAdvancedStatus.Text = Localizer.T("Settings.EmployeeNeedSelect");
+                return;
+            }
+            ShowPage(_currentPage);
+            EmpAdvancedStatus.Text = Localizer.T("Settings.EmployeeUpdated");
+        }
+        catch (ArgumentException ex)
+        {
+            EmpAdvancedStatus.Text = ex.Message;
+        }
+    }
+
+    /// <summary>訪客頁補充（§420）：可通行門清單與自動巡檢設定。</summary>
+    private void ReloadVisitorExtras()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var selected = VisitorDoorsList.SelectedItems.OfType<AccessDoorChoice>().Select(static c => c.Id).ToHashSet();
+        var doors = new AccessDoorRepository(_store).List().Select(d => new AccessDoorChoice(d.Id, d.Name)).ToList();
+        VisitorDoorsList.ItemsSource = doors;
+        VisitorDoorsList.SelectedItems.Clear();
+        foreach (var door in doors.Where(d => selected.Contains(d.Id)))
+        {
+            VisitorDoorsList.SelectedItems.Add(door);
+        }
+        var schedule = AccessVisitorSchedulePolicy.ReadSettings(new SettingsRepository(_store));
+        VisitorAutoCheck.IsChecked = schedule.Enabled;
+        VisitorWarnHoursBox.Text = schedule.WarnHours.ToString(CultureInfo.InvariantCulture);
+        VisitorRetainDaysBox.Text = schedule.RetainDays.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void OnVisitorExportClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var dir = Path.Combine(Path.GetDirectoryName(_store.DatabasePath) ?? Path.GetTempPath(), "reports");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"access-visitors-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+            File.WriteAllText(path, AccessVisitorCardCsv.Render(new AccessVisitorCardRepository(_store).List()), new UTF8Encoding(true));
+            VisitorExtraStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.VisitorExported"), path);
+        }
+        catch (Exception ex)
+        {
+            VisitorExtraStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.VisitorFailed"), ex.Message);
+        }
+    }
+
+    private void OnVisitorAutoSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (!int.TryParse(VisitorWarnHoursBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            || !AccessVisitorSchedulePolicy.IsValidWarnHours(hours)
+            || !int.TryParse(VisitorRetainDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var retainDays)
+            || !AccessVisitorSchedulePolicy.IsValidRetainDays(retainDays))
+        {
+            VisitorExtraStatus.Text = Localizer.T("Settings.VisitorAutoInvalid");
+            return;
+        }
+        var settings = new SettingsRepository(_store);
+        settings.Set(AccessVisitorSchedulePolicy.EnabledSettingKey, VisitorAutoCheck.IsChecked == true ? "1" : "0");
+        settings.Set(AccessVisitorSchedulePolicy.WarnHoursSettingKey, hours.ToString(CultureInfo.InvariantCulture));
+        settings.Set(AccessVisitorSchedulePolicy.RetainDaysSettingKey, retainDays.ToString(CultureInfo.InvariantCulture));
+        ReloadVisitorExtras();
+        VisitorExtraStatus.Text = Localizer.T("Settings.VisitorAutoSaved");
+    }
+
+    private void OnVisitorAutoRunClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            using var monitor = new HeliVMS.Alarms.AccessVisitorMonitor(_store);
+            var result = monitor.RunNow();
+            ShowPage(_currentPage);
+            VisitorExtraStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.VisitorAutoRan"),
+                result.Expiring,
+                result.Expired,
+                result.EventsWritten,
+                result.Purged);
+        }
+        catch (Exception ex)
+        {
+            VisitorExtraStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.VisitorAutoFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>卡片樓層權限（§420，沿用 §274）：卡號＋樓層群組＋繼電器多選。</summary>
+    private void ReloadCardFloor()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var previousCard = CardFloorCardBox.SelectedValue as string;
+        var cards = new AccessCardRepository(_store).List()
+            .Select(c => new AccessCardFloorChoice(c.CardNo, string.IsNullOrWhiteSpace(c.Name) ? c.CardNo : $"{c.CardNo} ({c.Name})"))
+            .ToList();
+        CardFloorCardBox.ItemsSource = cards;
+        CardFloorCardBox.DisplayMemberPath = nameof(AccessCardFloorChoice.Label);
+        CardFloorCardBox.SelectedValuePath = nameof(AccessCardFloorChoice.CardNo);
+        CardFloorCardBox.SelectedValue = cards.Any(c => c.CardNo == previousCard) ? previousCard : cards.FirstOrDefault()?.CardNo;
+
+        var previousGroup = CardFloorGroupBox.SelectedValue as string;
+        var groups = new List<AccessCardFloorChoice> { new(string.Empty, Localizer.T("Settings.CardFloorGroupAll")) };
+        groups.AddRange(new AccessElevatorRepository(_store).ListElevators()
+            .Select(e => new AccessCardFloorChoice(e.ElevatorNo, string.IsNullOrWhiteSpace(e.Name) ? e.ElevatorNo : $"{e.ElevatorNo} ({e.Name})")));
+        CardFloorGroupBox.ItemsSource = groups;
+        CardFloorGroupBox.DisplayMemberPath = nameof(AccessCardFloorChoice.Label);
+        CardFloorGroupBox.SelectedValuePath = nameof(AccessCardFloorChoice.CardNo);
+        CardFloorGroupBox.SelectedValue = groups.Any(g => g.CardNo == previousGroup) ? previousGroup : string.Empty;
+
+        CardFloorRelayList.ItemsSource = new AccessElevatorRepository(_store).ListRelays()
+            .OrderBy(static r => r.RelayId)
+            .Select(r => new AccessFloorRelayChoice(r.RelayId, string.IsNullOrWhiteSpace(r.Name) ? r.RelayId.ToString(CultureInfo.InvariantCulture) : $"{r.RelayId} {r.Name}"))
+            .ToList();
+        ReloadCardFloorChecks();
+    }
+
+    private void ReloadCardFloorChecks()
+    {
+        if (_store is null || CardFloorRelayList.ItemsSource is not IEnumerable<AccessFloorRelayChoice> choices)
+        {
+            return;
+        }
+        var card = CardFloorCardBox.SelectedValue as string;
+        var allowed = card is null ? [] : AccessCardFloorPolicy.AllowedRelays(new AccessCardFloorRepository(_store).List(), card);
+        var group = CardFloorGroupBox?.SelectedValue as string;
+        var groupRelays = string.IsNullOrEmpty(group) ? null : new AccessElevatorRelayRepository(_store).RelayIdsForElevator(group).ToHashSet();
+        CardFloorRelayList.SelectedItems.Clear();
+        foreach (var choice in choices)
+        {
+            if (groupRelays is not null && !groupRelays.Contains(choice.RelayId))
+            {
+                continue;
+            }
+            if (allowed.Contains(choice.RelayId))
+            {
+                CardFloorRelayList.SelectedItems.Add(choice);
+            }
+        }
+    }
+
+    private void OnCardFloorCardChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded)
+        {
+            ReloadCardFloorChecks();
+        }
+    }
+
+    private void OnCardFloorGroupChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded)
+        {
+            ReloadCardFloorChecks();
+        }
+    }
+
+    private void OnCardFloorSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (CardFloorCardBox.SelectedValue is not string card)
+        {
+            CardFloorStatus.Text = Localizer.T("Settings.CardFloorNeedCard");
+            return;
+        }
+        try
+        {
+            var relays = CardFloorRelayList.SelectedItems.OfType<AccessFloorRelayChoice>().Select(static c => c.RelayId).ToList();
+            var count = new AccessCardFloorRepository(_store).ReplaceForCard(card, relays);
+            new AuditLogRepository(_store).Record(
+                null,
+                "access.card_floor.replace",
+                AuditCategories.Access,
+                "access_card_floor",
+                null,
+                $"cardNo={card};count={count};relays={string.Join(",", relays)}");
+            ReloadCardFloor();
+            CardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorSaved"), card, count);
+        }
+        catch (ArgumentException ex)
+        {
+            CardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorFailed"), ex.Message);
+        }
+    }
+
+    private void OnCardFloorClearClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (CardFloorCardBox.SelectedValue is not string card)
+        {
+            CardFloorStatus.Text = Localizer.T("Settings.CardFloorNeedCard");
+            return;
+        }
+        var deleted = new AccessCardFloorRepository(_store).ClearCard(card);
+        if (deleted > 0)
+        {
+            new AuditLogRepository(_store).Record(
+                null,
+                "access.card_floor.clear",
+                AuditCategories.Access,
+                "access_card_floor",
+                null,
+                $"cardNo={card};deleted={deleted}");
+            ReloadCardFloor();
+        }
+        CardFloorStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.CardFloorCleared"), card);
+    }
+
+    /// <summary>維護頁補充（§420）：自動備份排程、快照清單／刪除與差異比對。</summary>
+    private void ReloadMaintExtras()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var settings = new SettingsRepository(_store);
+        var auto = AccessConfigAutoBackupPolicy.ReadSettings(settings);
+        MaintAutoEnabledCheck.IsChecked = auto.Enabled;
+        MaintAutoIntervalBox.Text = auto.IntervalHours.ToString(CultureInfo.InvariantCulture);
+        MaintAutoDailyBox.Text = auto.DailyTime;
+        MaintAutoKeepBox.Text = auto.KeepCount.ToString(CultureInfo.InvariantCulture);
+        MaintAutoNotifyBox.Text = auto.NotifyAfterFailures.ToString(CultureInfo.InvariantCulture);
+        MaintAutoKeepDaysBox.Text = auto.KeepDays.ToString(CultureInfo.InvariantCulture);
+        var snapshots = new AccessConfigSnapshotStore(SnapshotsDir());
+        var count = snapshots.List().Count;
+        MaintAutoStatus.Text = AccessConfigAutoBackupPolicy.ReadLastRunUtc(settings) is { } at
+            ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessAutoBackupLastRun"), SqliteStore.Iso(at), AccessConfigAutoBackupPolicy.ReadLastFile(settings), count)
+            : string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessAutoBackupNever"), count);
+        ReloadMaintSnapshots(snapshots);
+    }
+
+    private void ReloadMaintSnapshots(AccessConfigSnapshotStore snapshots)
+    {
+        var selected = MaintSnapshotList.SelectedItem as string;
+        var rows = snapshots.ListDetailed()
+            .Select(s => string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessSnapshotRow"),
+                s.Name,
+                s.SizeBytes,
+                SqliteStore.Iso(s.CreatedAtUtc),
+                s.RowCount))
+            .ToList();
+        MaintSnapshotList.ItemsSource = rows;
+        if (selected is not null)
+        {
+            MaintSnapshotList.SelectedItem = rows.FirstOrDefault(r => r.StartsWith(selected, StringComparison.Ordinal));
+        }
+        var choices = new List<AccessDoorChoice> { new(0, Localizer.T("Settings.AccessDiffCurrent")) };
+        var snapshotNames = snapshots.List().Select(s => s.Name).ToList();
+        choices.AddRange(snapshotNames.Select((name, i) => new AccessDoorChoice(i + 1, name)));
+        foreach (var combo in new[] { MaintDiffFromBox, MaintDiffToBox })
+        {
+            combo.ItemsSource = choices;
+            combo.DisplayMemberPath = nameof(AccessDoorChoice.Label);
+            combo.SelectedValuePath = nameof(AccessDoorChoice.Id);
+        }
+        MaintDiffFromBox.SelectedValue = 0L;
+        MaintDiffToBox.SelectedValue = choices.Count > 1 ? choices[^1].Id : 0L;
+    }
+
+    private void OnMaintAutoSaveClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (!int.TryParse(MaintAutoIntervalBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            || !AccessConfigAutoBackupPolicy.IsValidIntervalHours(hours)
+            || !int.TryParse(MaintAutoKeepBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var keep)
+            || !AccessConfigAutoBackupPolicy.IsValidKeepCount(keep)
+            || !int.TryParse(MaintAutoNotifyBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var notifyAfter)
+            || !AccessConfigAutoBackupPolicy.IsValidFailNotifyThreshold(notifyAfter)
+            || !int.TryParse(MaintAutoKeepDaysBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var keepDays)
+            || !AccessConfigAutoBackupPolicy.IsValidKeepDays(keepDays)
+            || !AccessConfigAutoBackupPolicy.IsValidDailyTime(MaintAutoDailyBox.Text.Trim()))
+        {
+            MaintAutoStatus.Text = Localizer.T("Settings.AccessAutoBackupInvalid");
+            return;
+        }
+        var settings = new SettingsRepository(_store);
+        settings.Set(AccessConfigAutoBackupPolicy.EnabledSettingKey, MaintAutoEnabledCheck.IsChecked == true ? "1" : "0");
+        settings.Set(AccessConfigAutoBackupPolicy.IntervalHoursSettingKey, hours.ToString(CultureInfo.InvariantCulture));
+        settings.Set(AccessConfigAutoBackupPolicy.DailyTimeSettingKey, AccessConfigAutoBackupPolicy.NormalizeDailyTime(MaintAutoDailyBox.Text.Trim()));
+        settings.Set(AccessConfigAutoBackupPolicy.KeepCountSettingKey, keep.ToString(CultureInfo.InvariantCulture));
+        settings.Set(AccessConfigAutoBackupPolicy.FailNotifyThresholdSettingKey, notifyAfter.ToString(CultureInfo.InvariantCulture));
+        settings.Set(AccessConfigAutoBackupPolicy.KeepDaysSettingKey, keepDays.ToString(CultureInfo.InvariantCulture));
+        ReloadMaintExtras();
+        MaintAutoStatus.Text = Localizer.T("Settings.AccessAutoBackupSaved");
+    }
+
+    private void OnMaintAutoRunClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            using var monitor = new HeliVMS.Alarms.AccessConfigAutoBackupMonitor(_store, SnapshotsDir());
+            var result = monitor.RunNow();
+            ReloadMaintExtras();
+            MaintAutoStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessAutoBackupRan"),
+                result.FileName ?? "—",
+                result.SnapshotCount);
+        }
+        catch (Exception ex)
+        {
+            MaintAutoStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), ex.Message);
+        }
+    }
+
+    private void OnMaintSnapshotDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        if (MaintSnapshotList.SelectedItem is not string row)
+        {
+            MaintSnapshotStatus.Text = Localizer.T("Settings.AccessSnapshotDeleteNone");
+            return;
+        }
+        var snapshots = new AccessConfigSnapshotStore(SnapshotsDir());
+        var name = snapshots.List().Select(s => s.Name).FirstOrDefault(n => row.StartsWith(n, StringComparison.Ordinal));
+        if (name is null)
+        {
+            MaintSnapshotStatus.Text = Localizer.T("Settings.AccessSnapshotDeleteNone");
+            return;
+        }
+        if (!snapshots.Delete(name))
+        {
+            MaintSnapshotStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessBackupFailed"), name);
+            return;
+        }
+        new AuditLogRepository(_store).Record(
+            null,
+            "access.config.snapshot_delete",
+            AuditCategories.Access,
+            "access_config",
+            null,
+            $"snapshot={name};manual=1");
+        ReloadMaintExtras();
+        MaintSnapshotStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessSnapshotDeleted"), name);
+    }
+
+    private void OnMaintDiffRunClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        try
+        {
+            var snapshots = new AccessConfigSnapshotStore(SnapshotsDir());
+            var backup = new AccessConfigBackupRepository(_store);
+            var fromName = (MaintDiffFromBox.SelectedItem as AccessDoorChoice) is { Id: > 0 } fromChoice ? fromChoice.Label : "current";
+            var toName = (MaintDiffToBox.SelectedItem as AccessDoorChoice) is { Id: > 0 } toChoice ? toChoice.Label : "current";
+            var fromJson = fromName == "current" ? backup.Export() : snapshots.Read(fromName);
+            var toJson = toName == "current" ? backup.Export() : snapshots.Read(toName);
+            if (fromJson is null || toJson is null)
+            {
+                MaintDiffStatus.Text = Localizer.T("Settings.AccessDiffMissing");
+                return;
+            }
+            var report = new AccessConfigBackupDiff(_store).Compare(fromJson, toJson, fromName, toName);
+            if (!report.HasChanges)
+            {
+                MaintDiffStatus.Text = Localizer.T("Settings.AccessDiffNoChanges");
+                return;
+            }
+            var lines = report.Tables.Select(t => $"{t.Table}: +{t.Added.Count} -{t.Removed.Count} ~{t.Modified.Count}");
+            MaintDiffStatus.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Settings.AccessDiffSummary"),
+                report.TotalAdded,
+                report.TotalModified,
+                report.TotalRemoved)
+                + " " + string.Join("; ", lines);
+        }
+        catch (Exception ex)
+        {
+            MaintDiffStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessDiffFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>總覽統計圖表（§420，沿用 §197）：日桶 14 天／時桶 24 小時，自繪堆疊長條。</summary>
+    private void ReloadOverviewStats()
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        var hourly = (OvBucketBox.SelectedItem as ComboBoxItem)?.Tag as string == "hour";
+        var now = DateTime.UtcNow;
+        DateTime fromUtc;
+        DateTime toUtc;
+        if (hourly)
+        {
+            fromUtc = now.AddHours(-24);
+            toUtc = now.AddHours(1);
+        }
+        else
+        {
+            var todayLocal = DateTime.Now.Date;
+            fromUtc = DateTime.SpecifyKind(todayLocal.AddDays(-13), DateTimeKind.Local).ToUniversalTime();
+            toUtc = DateTime.SpecifyKind(todayLocal.AddDays(1), DateTimeKind.Local).ToUniversalTime();
+        }
+        try
+        {
+            var stats = new AccessStatsRepository(_store).Query(fromUtc, toUtc, hourly, top: 0);
+            OvLegendText.Text = stats.Total > 0
+                ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessStatsLegend"), stats.Total, stats.Granted, stats.Denied)
+                : Localizer.T("Settings.AccessStatsEmpty");
+            DrawOverviewBars(stats.Buckets);
+            OvStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessStatsLoaded"), stats.Buckets.Count);
+        }
+        catch (Exception ex)
+        {
+            OvCanvas.Children.Clear();
+            OvStatus.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Settings.AccessStatsFailed"), ex.Message);
+        }
+    }
+
+    private void DrawOverviewBars(IReadOnlyList<AccessStatsBucket> buckets)
+    {
+        OvCanvas.Children.Clear();
+        var recent = buckets.Count > 24 ? buckets.Skip(buckets.Count - 24).ToList() : buckets.ToList();
+        if (recent.Count == 0)
+        {
+            return;
+        }
+        const double canvasWidth = 560;
+        const double canvasHeight = 140;
+        const double topPad = 6;
+        var max = Math.Max(1, recent.Max(b => b.Total));
+        var slot = (canvasWidth - 16) / recent.Count;
+        var barWidth = Math.Min(20, Math.Max(4, slot - 2));
+        var grantedBrush = new SolidColorBrush(Color.FromRgb(0x3C, 0xC8, 0x78));
+        var deniedBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0x50, 0x50));
+        for (var i = 0; i < recent.Count; i++)
+        {
+            var bucket = recent[i];
+            var totalHeight = (canvasHeight - topPad) * bucket.Total / max;
+            var deniedHeight = bucket.Total > 0 ? totalHeight * bucket.Denied / bucket.Total : 0;
+            var grantedHeight = totalHeight - deniedHeight;
+            var left = 8 + (i * slot) + ((slot - barWidth) / 2);
+            var grantedRect = new System.Windows.Shapes.Rectangle
+            {
+                Width = barWidth,
+                Height = grantedHeight,
+                Fill = grantedBrush,
+                ToolTip = $"{bucket.Key}  {bucket.Total}",
+            };
+            Canvas.SetLeft(grantedRect, left);
+            Canvas.SetTop(grantedRect, canvasHeight - grantedHeight);
+            OvCanvas.Children.Add(grantedRect);
+            if (deniedHeight > 0)
+            {
+                var deniedRect = new System.Windows.Shapes.Rectangle
+                {
+                    Width = barWidth,
+                    Height = deniedHeight,
+                    Fill = deniedBrush,
+                    ToolTip = $"{bucket.Key}  {bucket.Total}",
+                };
+                Canvas.SetLeft(deniedRect, left);
+                Canvas.SetTop(deniedRect, canvasHeight - totalHeight);
+                OvCanvas.Children.Add(deniedRect);
+            }
+        }
+    }
+
+    private void OnOvQueryClicked(object sender, RoutedEventArgs e) => ReloadOverviewStats();
 
     /// <summary>展延選取卡片（§381）：有效迄日往後加 N 天（沒有迄日時從今天算）。</summary>
     private void OnCardExtendClicked(object sender, RoutedEventArgs e)
