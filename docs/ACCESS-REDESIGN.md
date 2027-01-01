@@ -1,6 +1,6 @@
 # 門禁功能重設計（Web＋桌面）— 架構與分頁規劃
 
-> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留；§408 地圖圖釘圖示：沿用 QCV8001 EMap 的 camera／door／DI／DO 圖示（正常／警報），複製到 `Assets/Map` 以 `ImageBrush` 套在圖釘上，缺檔退回原本色塊；§409 地圖卡機圖釘與攝影機連動：左鍵開卡機綁定的攝影機即時畫面（`AccessDoor.CameraChannelId` → `LiveWindow.ShowFor`，未綁定在狀態列說明），右鍵新增「看最近一次刷卡回放」（最新 `door_events.occurred_at_utc` → `PlaybackWindow`，無紀錄／未綁攝影機顯示提示））——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
+> 狀態：**階段完成（§387 收尾）**（§401 桌面入口修正：設定中心側欄「門禁」改開新版 `AccessWindow`，舊 `PageAccess` 收為「進階設定」；§402 根元素資源載入修正：`AccessWindow.xaml` 根元素改用 `DynamicResource`，修正點側欄「門禁」因 `XamlParseException` 被吞而沒反應；§404 視窗尺寸夾入工作區：`AccessWindow` 開窗時以 `WindowFit.ClampToWorkArea` 依 `SystemParameters.WorkArea` 夾尺寸／最小尺寸並置中，修正高 DPI 小螢幕超出畫面、標題列移不回來；§403 UIAutomation 實機操作驗證：對執行中的 App 從設定中心側欄開新版 `AccessWindow`，逐一切 26 頁、抽屜開關、Esc／Enter、群組摺疊、導覽方向鍵；修正群組摺疊時方向鍵卡住（只巡覽可見按鈕）與表格 Enter 被視窗快捷鍵搶走（先排除焦點在表格內），補 2 條契約測試（共 41 條）；§407 地圖卡機圖釘資料庫約束升級：舊 `map_devices` 的 CHECK 只允許 `camera`／`io`，`Initialize` 無條件檢查並重建表以容納 `di`／`do`／`door` 卡機圖釘，既有圖釘保留；§408 地圖圖釘圖示：沿用 QCV8001 EMap 的 camera／door／DI／DO 圖示（正常／警報），複製到 `Assets/Map` 以 `ImageBrush` 套在圖釘上，缺檔退回原本色塊；§409 地圖卡機圖釘與攝影機連動：左鍵開卡機綁定的攝影機即時畫面（`AccessDoor.CameraChannelId` → `LiveWindow.ShowFor`，未綁定在狀態列說明），右鍵新增「看最近一次刷卡回放」（最新 `door_events.occurred_at_utc` → `PlaybackWindow`，無紀錄／未綁攝影機顯示提示）；§410 進階設定修正：等新版視窗關閉後再切換舊版門禁頁、直接開「卡機」子頁並拉回頂端、暫時 Topmost 確保設定中心到前景）——P1–P6（§330–§337）與桌面 AccessWindow 對齊（§362–§386）全部完成；只剩需實機／現場的缺口（§11 G1–G13，一律 `pending-hardware`）。
 > 原則：**舊資料直接沿用、舊 API 不刪、只加新端點／新頁面**；既有契約字串、三語系、CSV 匯出開關、深連結（`#access/<page>`）維持。
 
 ### 階段成果摘要（§387）
@@ -12,8 +12,8 @@
 | Web 門禁 26 頁 | 全部可看可寫（3 導覽群組、`#access/<page>` 深連結、CSV 匯出＋首行註解＋快速鍵、深色主題＋共用頁首＋卡片網格） | §303–§337、§355–§361、§371–§373、§396–§398 |
 | 桌面 `AccessWindow` | 26 頁全部可看、24 頁有寫入表單（右側抽屜、鍵盤操作、CSV 匯出、導覽摺疊持久化） | §362–§386、§388–§393 |
 | 桌面 vs Web 對照 | 逐頁對照表見 §12、操作對等表見 §12.2；未對齊只剩「即時監看是輪詢非 WebSocket」 | §384、§386、§393 |
-| 測試 | .NET **7,802**（App 1,393）＋ vitest **109 檔 764** | §409 |
-| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407、§408、§409 沿用） | §400、§401、§402、§403、§404、§407、§408、§409 |
+| 測試 | .NET **7,802**（App 1,393）＋ vitest **109 檔 764** | §410 |
+| 合併覆蓋率 | **96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**（§400 量測，§401、§402、§403、§404、§407、§408、§409、§410 沿用） | §400、§401、§402、§403、§404、§407、§408、§409、§410 |
 | 實機項目 | G1–G13 全部 `pending-hardware`（見 §11） | §338 |
 
 ## 1. 目標
@@ -344,3 +344,11 @@
 - **基線**：§408 收尾 .NET 7,801（App 1,392）；本節 App +1 → .NET **7,802**（App 1,393、Shared 803、Storage 2,072；乾淨 clone 7,797），vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。
 - **建置與測試**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,393 全綠（`MapDoorPinContractTests` 6 條）。
 - **突變驗證**（3 處，皆紅→還原→綠）：`OnDoorPinClick` 拿掉 `LiveWindow.ShowFor` 呼叫 → App「地圖卡機圖釘左鍵開綁定攝影機且右鍵可回放最近刷卡」紅；右鍵選單把 `Map.DoorReplayRecent` 換成 `Map.DoorRecentRecords` → 同一測試紅；`ReplayLatestDoorEvent` 把 `latest.OccurredAtUtc` 換成 `DateTime.UtcNow` → 同一測試紅；還原後 1/1 綠。
+
+### 12.11 進階設定按鈕修正（§410）
+
+- **症狀**：使用者回報門禁視窗右上角點「進階設定」沒反應；實測發現舊版門禁頁雖切到 PageAccess，但停在「控制器」子頁，看不到「卡機」清單與「對應攝影機」下拉；且 Close() 後立即 Activate() 有前景競態。
+- **修正**：`AccessWindow.OnAdvancedSettingsClicked` 先 `Close()`，再以 `Dispatcher.BeginInvoke(new Action(open), DispatcherPriority.ApplicationIdle)` 等視窗關閉後才切頁；`SettingsWindow.ShowLegacyAccessPage` 改直接開「卡機」子頁（`ShowAccessSubPage(1)`）、把 `SettingsContentScroll` 拉回頂端，最後才 `Show()`／暫時 `Topmost`／`Activate()`／`Focus()` 確保設定中心到前景。
+- **守門**：`AccessWindowContractTests.新版門禁視窗可轉入舊版進階設定頁且保留原有控制器設定` 更新斷言：`Dispatcher.BeginInvoke(new Action(open), DispatcherPriority.ApplicationIdle);`、`ShowAccessSubPage(1)`、`SettingsContentScroll?.ScrollToVerticalOffset(0);`、`Topmost = true;`；其餘計數不變。
+- **驗證**：`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；UIAutomation 實測點「進階設定」後 AccessWindow 關閉、`AccessDoorCameraCombo` 與 `AccessDoorList` 立即可見（off=False）；突變 3 處（改回同步 `open()`、改回 `ShowAccessSubPage(0)`、移除捲回頂端）皆紅→還原→綠；`HeliVMS.App.Tests` 全量 1,393 全綠。
+- **基線**：本節無新增測試，.NET **7,802**（App 1,393、Shared 803、Storage 2,072；乾淨 clone 7,797）＋ vitest **109 檔 764** 不變；覆蓋率沿用 §400（96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。

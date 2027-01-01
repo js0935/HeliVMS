@@ -13055,3 +13055,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 409.5 門禁線狀態
 - 地圖卡機圖釘左鍵可開綁定攝影機即時畫面（未綁定有狀態列說明），右鍵可看最近一次刷卡回放（無紀錄有提示）；G1–G13 仍 `pending-hardware`。
+
+## 410. 進階設定按鈕修正（schema 維持 v92，2027-01-01）
+
+### 410.1 為什麼要做（為什麼挑這件）
+- （§410）使用者回報新版門禁視窗右上角點「進階設定」沒反應。實測舊版頁雖顯示，但停在「控制器」子頁，卡機清單與「對應攝影機」下拉不在畫面；且 `Close()` 後立即 `Activate()` 有前景競態，使用者可能看不到設定中心。
+
+### 410.2 變更
+- `AccessWindow.OnAdvancedSettingsClicked`：`Close()` 後改用 `Dispatcher.BeginInvoke(new Action(open), DispatcherPriority.ApplicationIdle)`，等 owned window 真正關閉再切舊版頁。
+- `SettingsWindow.ShowLegacyAccessPage`：先切換頁面與 `ShowAccessSubPage(1)`（卡機子頁）、`SettingsContentScroll?.ScrollToVerticalOffset(0)`，再 `Show()`、暫時 `Topmost = true`／`Activate()`／`Topmost = false`／`Focus()`。
+- **測試**：`AccessWindowContractTests.新版門禁視窗可轉入舊版進階設定頁且保留原有控制器設定` 更新 4 條原始碼斷言；無新增測試。
+
+### 410.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；UIAutomation 實測點「進階設定」後 AccessWindow 關閉，`AccessDoorCameraCombo`／`AccessDoorList` 立即可見（off=False）。
+- `HeliVMS.App.Tests` 全量 1,393 全綠；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,802**（App 1,393、Shared 803、Storage 2,072；乾淨 clone 7,797）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §400：**96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823）**。
+
+### 410.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `OnAdvancedSettingsClicked` 改回同步 `open();` → App「新版門禁視窗可轉入舊版進階設定頁且保留原有控制器設定」紅。
+2. `ShowLegacyAccessPage` 改回 `ShowAccessSubPage(0)` → 同一測試紅。
+3. 移除 `SettingsContentScroll?.ScrollToVerticalOffset(0);` → 同一測試紅。
+還原後 1/1 綠。
+
+### 410.5 門禁線狀態
+- 點「進階設定」會關閉新版視窗、把設定中心帶到前景並直接顯示門禁「卡機」子頁（含「對應攝影機」下拉）；G1–G13 仍 `pending-hardware`。
