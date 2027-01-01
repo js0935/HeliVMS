@@ -13692,3 +13692,32 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 431.6 建置與實機
 - `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,154,496 bytes／2027/1/2 01:49:40）。
 - `HeliVMS.App.Tests` 全量 1,411 全綠；App 重啟後 PID 12348、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
+
+## 432. 地圖 DO 圖釘點擊切換 ON／OFF（schema 維持 v92，2027-01-02）
+
+### 432.1 為什麼要做（為什麼挑這件）
+- （§432）地圖上的 DO（數位輸出）圖釘點一下只能開攝影機即時畫面，不能直接切換輸出；改成左鍵切換 ON／OFF、右鍵仍回放。
+
+### 432.2 變更
+- `src/HeliVMS.App/MapWindow.xaml.cs`：建構子新增 `IoMonitorHost? ioHost = null`；`CreateIoPin` 對 `do` 改掛 `OnDoPinClick`、tooltip 追加 `Map.DoTip`；新增 `OnDoPinClick`（`_ioHost.WriteOutputByIoChannelAsync(channelId, next)`、更新 `_doOn` 與外框綠框、狀態列 `Map.DoToggled`／`Map.DoFailed`）、`CurrentDoState`、`TryDoChannelId`；`RefreshEventColors` 保留 DO ON 的綠框。
+- `src/HeliVMS.App/MainWindow.xaml.cs`：`OpenMapWindow` 傳入 `ioHost: _ioHost`。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `Map.DoTip`／`Map.DoToggled`／`Map.DoFailed`／`Map.DoNoHost`／`Map.DoWriteFailed`（三語）。
+- **測試**：新增 `MapDoToggleContractTests` 1 條（`地圖DO圖釘點擊可切換ON與OFF`）。
+
+### 432.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,412 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變；vitest 111 檔 770 不變。
+- 合計 .NET **7,821**（App 1,412、Shared 803、Storage 2,072；乾淨 clone 7,816）；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 432.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `CreateIoPin` 把 DO 圖釘改回 `OnPinLiveClick` → App「地圖DO圖釘點擊可切換ON與OFF」紅。
+2. `OnDoPinClick` 拿掉 `_ioHost.WriteOutputByIoChannelAsync(channelId, next)` → 同一測試紅。
+3. `MainWindow` 拿掉 `ioHost: _ioHost` → 同一測試紅。
+還原後全綠。
+
+### 432.5 門禁線狀態
+- 地圖 DO 圖釘左鍵切換 ON／OFF（狀態列回報、圖釘綠框表示 ON）；G1–G13 仍 `pending-hardware`。
+
+### 432.6 建置與實機
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤（`HeliVMS.App.dll` 2,157,056 bytes／2027/1/2 01:59:05）。
+- `HeliVMS.App.Tests` 全量 1,412 全綠；App 重啟後 PID 10788、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48（未再新增）。
