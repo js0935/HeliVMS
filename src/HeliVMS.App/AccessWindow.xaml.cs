@@ -800,10 +800,19 @@ public partial class AccessWindow : Window
         }
         DoorEditor.Visibility = id == "doors" ? Visibility.Visible : Visibility.Collapsed;
         TimeEditor.Visibility = id == "time" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "time")
+        {
+            TimeHolidayBox.SelectedDate ??= DateTime.Today;
+        }
         PermissionGroupEditor.Visibility = id == "permission-groups" ? Visibility.Visible : Visibility.Collapsed;
         RulesEditor.Visibility = id == "rules" ? Visibility.Visible : Visibility.Collapsed;
         ElevatorEditor.Visibility = id == "elevator" ? Visibility.Visible : Visibility.Collapsed;
         AutoEditor.Visibility = id == "auto" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "auto")
+        {
+            FillTimeCombo(AutoStartBox, "08:00");
+            FillTimeCombo(AutoEndBox, "18:00");
+        }
         PeopleAdvancedEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
         PersonDoorEditor.Visibility = id == "people-advanced" ? Visibility.Visible : Visibility.Collapsed;
         VisitorEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
@@ -813,6 +822,13 @@ public partial class AccessWindow : Window
             ReloadVisitorExtras();
         }
         ReservationEditor.Visibility = id == "visitors" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "visitors")
+        {
+            FillTimeCombo(ResFromTimeBox, "08:00");
+            FillTimeCombo(ResToTimeBox, "18:00");
+            ResFromBox.SelectedDate ??= DateTime.Today;
+            ResToBox.SelectedDate ??= DateTime.Today.AddDays(1);
+        }
         EmergencyEditor.Visibility = id == "emergency" ? Visibility.Visible : Visibility.Collapsed;
         EventsEditor.Visibility = id == "events" ? Visibility.Visible : Visibility.Collapsed;
         if (id == "events" && _store is not null)
@@ -922,6 +938,10 @@ public partial class AccessWindow : Window
         ReaderEditor.Visibility = id == "reader" ? Visibility.Visible : Visibility.Collapsed;
         ReaderExtraEditor.Visibility = id == "reader" ? Visibility.Visible : Visibility.Collapsed;
         SwitchCardEditor.Visibility = id == "switchcard" ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "switchcard")
+        {
+            FillTimeCombo(SwitchTimeBox, "08:00");
+        }
         ModesEditor.Visibility = id == "access-modes" ? Visibility.Visible : Visibility.Collapsed;
         TimeCalendarEditor.Visibility = id == "time-calendar" ? Visibility.Visible : Visibility.Collapsed;
         CardsPermissionsEditor.Visibility = id == "cards-permissions" ? Visibility.Visible : Visibility.Collapsed;
@@ -965,6 +985,8 @@ public partial class AccessWindow : Window
         {
             CalHolidayKindBox.ItemsSource = AccessHolidayKinds.All;
             CalHolidayKindBox.SelectedItem = AccessHolidayKinds.Holiday;
+            FillTimeCombo(CalStartBox, "08:00");
+            FillTimeCombo(CalEndBox, "18:00");
         }
         if (id == "reports" && _store is not null)
         {
@@ -1100,9 +1122,9 @@ public partial class AccessWindow : Window
             {
                 EmpPasswordBox.Text = employee.Password ?? string.Empty;
                 EmpTimeGroupBox.Text = (employee.TimeGroupId ?? 0).ToString(CultureInfo.InvariantCulture);
-                EmpIssueDateBox.Text = employee.IssueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
-                EmpEnableDateBox.Text = employee.EnableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
-                EmpDisableDateBox.Text = employee.DisableDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+                EmpIssueDateBox.SelectedDate = employee.IssueDate?.ToDateTime(TimeOnly.MinValue);
+                EmpEnableDateBox.SelectedDate = employee.EnableDate?.ToDateTime(TimeOnly.MinValue);
+                EmpDisableDateBox.SelectedDate = employee.DisableDate?.ToDateTime(TimeOnly.MinValue);
                 EmpPhotoBox.Text = employee.PhotoPath ?? string.Empty;
                 EmpEsdBox.Text = employee.EsdMode ?? string.Empty;
             }
@@ -1215,8 +1237,12 @@ public partial class AccessWindow : Window
                     && new AccessVisitorReservationRepository(_store).Get(reservationId) is { } reservation)
                 {
                     ResIdNumberBox.Text = reservation.IdNumber;
-                    ResFromBox.Text = reservation.ScheduledFromUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-                    ResToBox.Text = reservation.ScheduledToUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                    var resFromLocal = reservation.ScheduledFromUtc.ToLocalTime();
+                    var resToLocal = reservation.ScheduledToUtc.ToLocalTime();
+                    ResFromBox.SelectedDate = resFromLocal.Date;
+                    ResFromTimeBox.Text = resFromLocal.ToString("HH:mm", CultureInfo.InvariantCulture);
+                    ResToBox.SelectedDate = resToLocal.Date;
+                    ResToTimeBox.Text = resToLocal.ToString("HH:mm", CultureInfo.InvariantCulture);
                 }
             }
             else
@@ -1408,7 +1434,8 @@ public partial class AccessWindow : Window
         {
             return;
         }
-        if (!TryParseLocalTime(ResFromBox.Text, out var from) || !TryParseLocalTime(ResToBox.Text, out var to))
+        if (!TryResolveReservationTime(ResFromBox, ResFromTimeBox, out var from)
+            || !TryResolveReservationTime(ResToBox, ResToTimeBox, out var to))
         {
             StatusText.Text = Localizer.T("Access.BadTime");
             return;
@@ -2018,7 +2045,12 @@ public partial class AccessWindow : Window
         {
             return;
         }
-        if (!DateOnly.TryParse(TimeHolidayBox.Text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        DateOnly day;
+        if (TimeHolidayBox.SelectedDate is { } pickedDate)
+        {
+            day = DateOnly.FromDateTime(pickedDate);
+        }
+        else if (!DateOnly.TryParse(TimeHolidayBox.Text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out day))
         {
             StatusText.Text = Localizer.T("Access.BadHoliday");
             return;
@@ -3067,6 +3099,37 @@ public partial class AccessWindow : Window
         }
     }
 
+    /// <summary>§424 時間下拉：填入 00:00–23:30 每 30 分鐘選項（可編輯保留自訂輸入）。</summary>
+    private static void FillTimeCombo(ComboBox box, string defaultText)
+    {
+        if (box.Items.Count == 0)
+        {
+            for (var minute = 0; minute < 24 * 60; minute += 30)
+            {
+                box.Items.Add($"{minute / 60:00}:{minute % 60:00}");
+            }
+        }
+        if (string.IsNullOrWhiteSpace(box.Text))
+        {
+            box.Text = defaultText;
+        }
+    }
+
+    private static DateOnly? PickerDate(DatePicker box)
+        => box.SelectedDate is { } d ? DateOnly.FromDateTime(d) : null;
+
+    private static bool TryResolveReservationTime(DatePicker datePicker, ComboBox timeBox, out DateTime utc)
+    {
+        utc = default;
+        if (datePicker.SelectedDate is not { } date || !TryParseClock(timeBox.Text, out var minuteOfDay))
+        {
+            return false;
+        }
+        var local = date.Date.AddMinutes(minuteOfDay);
+        utc = DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime();
+        return true;
+    }
+
     /// <summary>控制器頁補充（§419）：parser、心跳失聯門檻、命令下發開關與命令面板。</summary>
     private void ReloadDeviceExtras()
     {
@@ -3689,9 +3752,9 @@ public partial class AccessWindow : Window
                     NullIfEmpty(EmpPasswordBox.Text),
                     existing.EmpId,
                     existing.DepartmentId,
-                    ParseOptionalDate(EmpIssueDateBox.Text),
-                    ParseOptionalDate(EmpEnableDateBox.Text),
-                    ParseOptionalDate(EmpDisableDateBox.Text),
+                    PickerDate(EmpIssueDateBox),
+                    PickerDate(EmpEnableDateBox),
+                    PickerDate(EmpDisableDateBox),
                     timeGroupId > 0 ? timeGroupId : null,
                     NullIfEmpty(EmpPhotoBox.Text),
                     NullIfEmpty(EmpEsdBox.Text)))

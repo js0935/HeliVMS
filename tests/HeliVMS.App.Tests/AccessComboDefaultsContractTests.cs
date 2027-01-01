@@ -43,6 +43,7 @@ public sealed class AccessComboDefaultsContractTests
                 || tag.Contains("SelectedItem=", StringComparison.Ordinal);
             var codeDefault = compact.Contains($"EnsureComboSelection({name})", StringComparison.Ordinal)
                 || compact.Contains($"SelectComboTag({name},", StringComparison.Ordinal)
+                || compact.Contains($"FillTimeCombo({name},", StringComparison.Ordinal)
                 || compact.Contains($"{name}.SelectedIndex", StringComparison.Ordinal)
                 || compact.Contains($"{name}.SelectedValue=", StringComparison.Ordinal)
                 || compact.Contains($"{name}.SelectedItem=", StringComparison.Ordinal)
@@ -86,7 +87,7 @@ public sealed class AccessComboDefaultsContractTests
             Assert.Contains("§422", doc);
         }
         Assert.Contains("### 12.23 門禁下拉欄位預設選取（§422）", redesign);
-        Assert.Contains("| 測試 | .NET **7,813**（App 1,404）＋ vitest **110 檔 767** | §423 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,814**（App 1,405）＋ vitest **110 檔 767** | §424 |", redesign);
         Assert.Contains("§422 門禁下拉欄位預設選取", architecture);
         Assert.Contains("## 422. 門禁下拉欄位預設選取（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("門禁下拉欄位預設選取（§422）", readme);
