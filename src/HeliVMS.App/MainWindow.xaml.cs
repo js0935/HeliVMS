@@ -6986,7 +6986,7 @@ public partial class MainWindow : Window, IWallDisplayOptions
             return;
         }
 
-        var window = new MapWindow(_store!, locateChannelId, "camera", manager: _manager, playbackFinalizer: _playbackFinalizer);
+        var window = new MapWindow(_store!, locateChannelId, "camera", manager: _manager, playbackFinalizer: _playbackFinalizer, ioHost: _ioHost);
         ApplyAssignedScreen(window, ScreenAssignment.EMapKey);
         OpenChild(window);
     }

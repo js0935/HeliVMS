@@ -29,6 +29,13 @@ public partial class MapWindow : Window
     /// 回放前收檔的服務；由主視窗一路傳進來。null 時回放照舊只看索引現況。
     /// </summary>
     private readonly IPlaybackRecordingFinalizer? _playbackFinalizer;
+
+    /// <summary>§432 地圖 DO 圖釘點擊切換 ON／OFF 用的 IO 監視宿主（主視窗傳入；由事件中心開啟時可為 null）。</summary>
+    private readonly IoMonitorHost? _ioHost;
+
+    /// <summary>§432 每顆 DO 圖釘最近一次成功寫出的狀態（channelId → ON），用來決定下一次要切 ON 還是 OFF。</summary>
+    private readonly Dictionary<int, bool> _doOn = new();
+
     private readonly MapRepository _maps;
     private readonly IoRepository _io;
     private readonly AlarmEventRepository _events;
@@ -162,16 +169,21 @@ public partial class MapWindow : Window
     /// 回放前「把正在錄的那一段收檔」的服務，一路傳給本視窗開的即時畫面與回放。
     /// null 時回放只看索引現況（清單裡會少掉正在寫的最後一段）。
     /// </param>
+    /// <param name="ioHost">
+    /// §432 DO 圖釘點擊切換 ON／OFF 的 IO 監視宿主（主視窗傳入）；null 時點 DO 圖釘只在狀態列說明無法切換。
+    /// </param>
     public MapWindow(
         SqliteStore store,
         int? locateChannelId = null,
         string locateDeviceType = "camera",
         ChannelManager? manager = null,
-        IPlaybackRecordingFinalizer? playbackFinalizer = null)
+        IPlaybackRecordingFinalizer? playbackFinalizer = null,
+        IoMonitorHost? ioHost = null)
     {
         _store = store;
         _manager = manager;
         _playbackFinalizer = playbackFinalizer;
+        _ioHost = ioHost;
         _maps = new MapRepository(store);
         _io = new IoRepository(store);
         _events = new AlarmEventRepository(store);
@@ -598,8 +610,13 @@ public partial class MapWindow : Window
 
         var root = new Grid { Width = PinSize, Height = PinSize };
         root.ToolTip = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.IoTip"), name);
+        if (ioKind == "do")
+        {
+            // §432 DO 圖釘左鍵切換 ON／OFF，右鍵仍開綁定攝影機的回放。
+            root.ToolTip = root.ToolTip + "\n" + Localizer.T("Map.DoTip");
+        }
         root.Tag = $"io:{d.ChannelId}";
-        root.MouseLeftButtonUp += OnPinLiveClick;
+        root.MouseLeftButtonUp += ioKind == "do" ? OnDoPinClick : OnPinLiveClick;
         root.MouseRightButtonUp += OnPinPlaybackClick;
         root.Children.Add(box);
 
@@ -1448,6 +1465,72 @@ public partial class MapWindow : Window
     /// <summary>
     /// 圖釘右鍵：開此點位的錄影回放。IO 圖釘會回放它綁定的攝影機（未綁定時僅顯示名稱）。
     /// </summary>
+    /// <summary>§432 從圖釘 Tag（<c>io:{channelId}</c>）取出 IO 通道 id。</summary>
+    private static bool TryDoChannelId(FrameworkElement root, out int channelId)
+    {
+        channelId = 0;
+        return root.Tag is string tag
+               && tag.StartsWith("io:", StringComparison.Ordinal)
+               && int.TryParse(tag.AsSpan("io:".Length), out channelId);
+    }
+
+    /// <summary>§432 目前 DO 狀態：優先用剛剛寫出的值，否則讀監視器的通道狀態（讀不到視為 OFF）。</summary>
+    private bool CurrentDoState(int channelId)
+    {
+        if (_ioHost is null || _io.GetChannel(channelId) is not { } channel)
+        {
+            return false;
+        }
+
+        return _ioHost.States(channel.DeviceId).FirstOrDefault(s => s.ChannelId == channelId)?.Active == true;
+    }
+
+    /// <summary>§432 DO 圖釘左鍵：切換該輸出 ON／OFF（走 IoMonitorHost 的 Modbus 寫出），狀態列回報結果。</summary>
+    private async void OnDoPinClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || !TryDoChannelId(fe, out var channelId))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var name = _ioNames.TryGetValue(channelId, out var io) && !string.IsNullOrEmpty(io.Name)
+            ? io.Name
+            : $"DO #{channelId}";
+        if (_ioHost is null)
+        {
+            MapStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoNoHost"), name);
+            return;
+        }
+
+        var next = !(_doOn.TryGetValue(channelId, out var cached) ? cached : CurrentDoState(channelId));
+        try
+        {
+            var ok = await _ioHost.WriteOutputByIoChannelAsync(channelId, next);
+            if (!ok)
+            {
+                MapStatusText.Text = string.Format(
+                    CultureInfo.InvariantCulture, Localizer.T("Map.DoFailed"), name, Localizer.T("Map.DoWriteFailed"));
+                return;
+            }
+
+            _doOn[channelId] = next;
+            var pin = _pins.FirstOrDefault(p => ReferenceEquals(p.Root, fe));
+            if (pin is not null)
+            {
+                pin.Shape.Stroke = new SolidColorBrush(next ? ColorGreen : Colors.White);
+                pin.Shape.StrokeThickness = next ? 3 : 2;
+            }
+
+            MapStatusText.Text = string.Format(
+                CultureInfo.InvariantCulture, Localizer.T("Map.DoToggled"), name, next ? "ON" : "OFF");
+        }
+        catch (Exception ex)
+        {
+            MapStatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.DoFailed"), name, ex.Message);
+        }
+    }
+
     private void OnPinPlaybackClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement fe)
@@ -1649,6 +1732,15 @@ public partial class MapWindow : Window
             pin.Shape.Fill = icon ?? new SolidColorBrush(color);
             pin.Shape.Stroke = new SolidColorBrush(active ? ColorOrange : Colors.White);
             pin.Shape.StrokeThickness = active ? 3 : 2;
+
+            // §432：DO 圖釘被手動切 ON 時固定亮綠框，不要被事件刷新蓋回白框。
+            if (string.Equals(pin.IoKind, "do", StringComparison.OrdinalIgnoreCase)
+                && TryDoChannelId(pin.Root, out var doChannelId)
+                && _doOn.TryGetValue(doChannelId, out var doOn))
+            {
+                pin.Shape.Stroke = new SolidColorBrush(doOn ? ColorGreen : Colors.White);
+                pin.Shape.StrokeThickness = doOn ? 3 : 2;
+            }
         }
     }
 
