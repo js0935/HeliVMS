@@ -113,6 +113,12 @@ powershell -ExecutionPolicy Bypass -File scripts\bench-compare.ps1
 - 全部十項都在門檻內（最大變動是 `ListAfterId_Backlog100` 的 +12.4%，未達 25%）；門檻值與放寬項目（Media／WebApi 50%）未調整。
 - 注意：`--quick` 的 `InProcessEmitToolchain` job 數字與 `ShortRun` 差異大（例如 GetHealth 3.33 ms vs 9.63 ms、GetAccessModels 2.22 ms vs 2.22 ms），比較時務必固定同一 job（`bench-compare.ps1` 只取 `ShortRun`）。
 
+## §416 全量回歸與覆蓋率重測狀態（2027-01-01）
+
+- §416 為門禁地圖卡機 §406–§415 收尾，變更集中在 WPF `MapWindow`／`MapEditorWindow`、`Assets/Map` 圖示與 `map_devices` CHECK 升級，未更動本基準專案量測的 Storage 查詢／錄影段寫入／Media 探測／WebApi 端點／健康診斷／事件串流路徑。
+- 效能基準數字沿用 §371 重測（10 條基準、門檻表不變）；本次未重跑 BenchmarkDotNet。
+- 全量回歸與覆蓋率（非效能基準口徑）：11 專案全綠、.NET 7,806（App 1,397；乾淨 clone 7,801）＋ vitest 109 檔 764；合併覆蓋率重測 96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）；本節契約測試 +1 後 App 1,398、.NET 7,807（乾淨 clone 7,802）。
+
 ## 已知限制
 
 - 僅量測不需硬體的軟體路徑；序列埠、實機封包、真實 RTSP 串流與 WPF 視窗不在範圍。

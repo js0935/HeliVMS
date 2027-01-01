@@ -13206,3 +13206,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 415.5 門禁線狀態
 - 地圖可 Ctrl+點選或 Shift+拖曳框選多台卡機，按「開啟選取卡機」二次確認後逐台送出開門命令，狀態列顯示成功／失敗台數與失敗原因；G1–G13 仍 `pending-hardware`。
+
+## 416. 全量回歸與覆蓋率重測（schema 維持 v92，2027-01-01）
+
+### 416.1 為什麼要做（為什麼挑這件）
+- （§416）§406–§415 地圖卡機工作全部完成後收尾：重跑 11 專案全量回歸與合併覆蓋率、校正 `ARCHITECTURE.md` §21.1／`ACCESS-REDESIGN.md`／`PERFORMANCE-BASELINE.md` 數字、補上 §406–§415 地圖卡機成果摘要，並確認 App Release 輸出與重啟。
+
+### 416.2 變更
+- 文件：
+  - `docs/ACCESS-REDESIGN.md`：摘要表更新為 §416 計數與覆蓋率（96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）），新增 §12.17（全量回歸、覆蓋率重測與 §406–§415 地圖卡機成果摘要表）。
+  - `docs/ARCHITECTURE.md` §21.1：測試計數更新為 `**.NET 測試方法 7,807 ＋ vitest 764 條**`，並追加 §416 全量回歸與覆蓋率紀錄。
+  - `docs/PERFORMANCE-BASELINE.md`：新增 §416 狀態（§406–§415 未更動基準路徑，基準沿用 §371 的 10 條基準）。
+  - `README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`：新增 §416 條目。
+- 測試：`AccessWindowContractTests` +1（`門禁全量回歸與覆蓋率重測數字一致`），共 42 條。
+- 原始碼：無變更（schema 維持 v92）。
+
+### 416.3 測試與基線（本節實測）
+- 11 專案全量回歸全綠、0 紅：Alarms 696／Api 623／App 1,397／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 803／Storage 2,072 → .NET **7,806**（乾淨 clone 7,801）；vitest **109 檔 764** 全過。
+- 合併覆蓋率重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**（§400 為 96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））；量測口徑同 §400（coverlet `XPlat Code Coverage` 11 專案合併 cobertura，App／Web JS 不計）。
+- 加入本節契約測試後 App 1,398、.NET **7,807**（乾淨 clone 7,802）；`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤。
+- App Release 輸出確認：`src\HeliVMS.App\bin\Release\net10.0-windows\HeliVMS.App.dll`（2,342,400 bytes／2027/1/1 16:52:37）跟得上原始碼；重啟 `HeliVMS.App`（PID 13032，Responding=True），`%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增。
+
+### 416.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `docs/ACCESS-REDESIGN.md` 摘要表測試列 `7,807` 改 `7,808` → App「門禁全量回歸與覆蓋率重測數字一致」紅。
+2. `docs/QCV8001-BEHAVIOUR-SPEC.md` `## 416.` 標題改號 → 同一測試紅。
+3. `docs/ARCHITECTURE.md` 的 `**.NET 測試方法 7,807 ＋ vitest 764 條**` 改回 `7,806` → 同一測試紅。
+還原後全綠。
+
+### 416.5 門禁線狀態
+- 門禁重設計與地圖卡機（§406–§415）全部收尾，11 專案全量回歸全綠、合併覆蓋率重測完成；G1–G13 仍 `pending-hardware`。
