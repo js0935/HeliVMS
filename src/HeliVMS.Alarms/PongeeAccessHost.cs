@@ -29,6 +29,7 @@ public sealed class PongeeAccessHost : IDisposable
     private readonly Func<string, int, IPongeeTransport> _transportFactory;
     private readonly Func<PongeeSerialSettings, IPongeeTransport> _serialTransportFactory;
     private readonly IPongeeRecordParser? _recordParser;
+    private readonly DoorEventBus? _bus;
     private readonly Dictionary<long, PongeeDoorMonitor> _monitors = [];
     private readonly object _gate = new();
     private bool _disposed;
@@ -39,11 +40,13 @@ public sealed class PongeeAccessHost : IDisposable
         Func<string, int, IPongeeTransport>? transportFactory = null,
         IPongeeRecordParser? recordParser = null,
         NotificationService? notifications = null,
-        Func<PongeeSerialSettings, IPongeeTransport>? serialTransportFactory = null)
+        Func<PongeeSerialSettings, IPongeeTransport>? serialTransportFactory = null,
+        DoorEventBus? bus = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
         _recordParser = recordParser;
+        _bus = bus;
         _devices = new AccessDeviceRepository(store);
         _doors = new AccessDoorRepository(store);
         _events = new DoorEventRepository(store);
@@ -113,7 +116,8 @@ public sealed class PongeeAccessHost : IDisposable
                     audit: _audit,
                     missedThreshold: missedThreshold,
                     alarmEvents: _alarmEvents,
-                    notify: _notify);
+                    notify: _notify,
+                    bus: _bus);
                 monitor.EventInserted += (_, doorEvent) => OnDoorEventInserted(doorEvent);
                 monitor.Start();
                 _monitors[device.Id] = monitor;

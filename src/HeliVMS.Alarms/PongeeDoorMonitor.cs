@@ -37,6 +37,7 @@ public sealed class PongeeDoorMonitor : IDisposable
     private readonly Func<DateTime> _clock;
     private readonly AlarmEventRepository? _alarmEvents;
     private readonly Action<AlarmEventRecord>? _notify;
+    private readonly DoorEventBus? _bus;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private System.Threading.Timer? _timer;
     private int _consecutiveFailures;
@@ -56,7 +57,8 @@ public sealed class PongeeDoorMonitor : IDisposable
         int missedThreshold = AccessHeartbeatPolicy.DefaultMissedThreshold,
         Func<DateTime>? clock = null,
         AlarmEventRepository? alarmEvents = null,
-        Action<AlarmEventRecord>? notify = null)
+        Action<AlarmEventRecord>? notify = null,
+        DoorEventBus? bus = null)
     {
         _device = device;
         _doors = doors;
@@ -72,6 +74,7 @@ public sealed class PongeeDoorMonitor : IDisposable
         _clock = clock ?? (static () => DateTime.UtcNow);
         _alarmEvents = alarmEvents;
         _notify = notify;
+        _bus = bus;
     }
 
     /// <summary>開始依 <c>poll_ms</c> 週期輪詢（重複呼叫不會多開計時器）。</summary>
@@ -213,8 +216,7 @@ public sealed class PongeeDoorMonitor : IDisposable
                     if (added)
                     {
                         inserted++;
-                        // §157：刷卡事件新增時通知宿主（門→攝影機頻道連動錄影／截圖／書籤）。
-                        EventInserted?.Invoke(this, new DoorEvent(
+                        var doorEvent = new DoorEvent(
                             eventId,
                             (int)_device.Id,
                             (int)door.Id,
@@ -223,7 +225,11 @@ public sealed class PongeeDoorMonitor : IDisposable
                             record.Granted,
                             record.Reason,
                             occurredAt,
-                            record.Raw));
+                            record.Raw);
+                        // §157：刷卡事件新增時通知宿主（門→攝影機頻道連動錄影／截圖／書籤）。
+                        EventInserted?.Invoke(this, doorEvent);
+                        // §442：同一個事件也發佈到事件匯流排（IO 觸發器引擎／地圖即時事件訂閱）。
+                        _bus?.Publish(doorEvent);
                     }
                 }
 
