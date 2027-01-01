@@ -13236,3 +13236,35 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 416.5 門禁線狀態
 - 門禁重設計與地圖卡機（§406–§415）全部收尾，11 專案全量回歸全綠、合併覆蓋率重測完成；G1–G13 仍 `pending-hardware`。
+
+## 417. 門禁視窗預設全畫面、單一實例與進階設定復原（schema 維持 v92，2027-01-01）
+
+### 417.1 為什麼要做（為什麼挑這件）
+- （§417）使用者回報三點：門禁視窗要預設全畫面、多次點「門禁」會開出多個門禁視窗、「進階設定」不見了（§411 移除入口）。本節把 `AccessWindow` 改為預設無邊框全螢幕並可切回視窗模式、設定中心改單一實例，並復原「進階設定」轉入舊版頁。
+
+### 417.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml`：根元素加 `WindowStyle="None"`、`ResizeMode="NoResize"`；頂列新增 `FullScreenButton`（`AccessFullScreenButton`、`OnFullScreenClicked`）並復原 `AdvancedSettingsButton`（`AccessAdvancedSettingsButton`、`OnAdvancedSettingsClicked`）。
+- `src/HeliVMS.App/AccessWindow.xaml.cs`
+  - 建構子在 `WindowFit.ClampToWorkArea(this)` 後呼叫 `SetFullScreen(true)`；新增 `_isFullScreen`／`_restoreWindowStyle`／`_restoreResizeMode`、`OnFullScreenClicked`、`SetFullScreen(bool)`（`WindowStyle.None`＋`ResizeMode.NoResize`＋先 `Normal` 再 `Maximized`；離開時還原 `SingleBorderWindow`／`CanResize`）、`UpdateFullScreenButton()`（沿用 `Main.ExitFullScreen`／`Main.FullScreen` 三語鍵）。
+  - 復原 `OpenAdvancedSettings` 屬性、`OnAdvancedSettingsClicked`（`Close()` 後 `Dispatcher.BeginInvoke(new Action(open), DispatcherPriority.ApplicationIdle)`）與 `ApplyI18n` 的 `Access.AdvancedSettings`／`Access.AdvancedSettingsTip`。
+- `src/HeliVMS.App/SettingsWindow.xaml.cs`：新增 `_accessWindow` 欄位；`OpenAccessWindow()` 已有視窗時只還原最小化、`Activate()`、`Focus()` 後返回，`window.Closed` 清欄位；復原 `ShowLegacyAccessPage()`（§410 版：開卡機子頁、捲回頂端、Topmost 暫切帶前景）並在 `OpenAccessWindow()` 指派 `OpenAdvancedSettings = ShowLegacyAccessPage`。
+- **測試**：`AccessWindowContractTests` +1（`門禁視窗預設全畫面且重複點擊只開一個視窗`，共 43 條），並更新三條既有斷言。
+
+### 417.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 全量 1,399 全綠（+1）；`HeliVMS.Shared.Tests` 803、`HeliVMS.Storage.Tests` 2,072 不變。
+- 合計 .NET **7,808**（App 1,399、Shared 803、Storage 2,072；乾淨 clone 7,803）；vitest **109 檔 764** 不變；合併覆蓋率沿用 §416 重測：**96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）**。
+
+### 417.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 移除 `SetFullScreen(true);` 呼叫 → App「門禁視窗預設全畫面且重複點擊只開一個視窗」紅。
+2. `OpenAccessWindow()` 拿掉 `_accessWindow is not null` 早退（改回每次新建）→ 同一測試紅。
+3. `AccessWindow.xaml` 拿掉 `AdvancedSettingsButton` → 同一測試與「新版門禁視窗保留進階設定轉入與卡機表單攝影機欄位」紅。
+還原後全綠。
+
+### 417.5 門禁線狀態
+- 門禁視窗預設全畫面、單一實例、進階設定可轉入舊版 PageAccess 卡機子頁；G1–G13 仍 `pending-hardware`。
+
+### 417.6 實機驗證
+- Release 建置 0 警告／0 錯誤（`HeliVMS.App.dll` 2,344,448 bytes／2027/1/1 18:45:57）。
+- UIAutomation 對執行中的 App：開設定中心連點「門禁」3 次，`AccessWindow` 數量維持 1；視窗矩形 `0,0,2256x1504` 與螢幕相同（滿版含工作列）；按全螢幕鈕切回視窗模式為 `0,0,2256x1408`（工作區）、再按回 `0,0,2256x1504`；按「進階設定」後 `AccessWindow` 數量 0，舊版 `AccessDoorCameraCombo`／`AccessDoorList` 存在且 `IsOffscreen=False`。
+- `%TEMP%\helivms-crash.log` 維持 52,441 bytes／2027-01-01 02:10:30 無新增；App 重啟後 PID 8448、Responding=True。
