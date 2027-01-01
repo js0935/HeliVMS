@@ -75,6 +75,22 @@ public partial class MapWindow : Window
     /// <summary>§446 DO 脈衝到期時刻（channelId → 到期 UTC）：徽章顯示剩餘秒數用。</summary>
     private readonly Dictionary<int, DateTime> _doPulseUntil = new();
 
+    /// <summary>§447 事件時間軸的一列（顯示字串＋可定位的圖釘 Tag 與門／頻道）。</summary>
+    private sealed record TimelineRow(string Display, string PinTag, int? DoorId, int? ChannelId, bool IsDoor);
+
+    /// <summary>§447 目前時間軸資料（與 MapTimelineList 的索引一一對應）。</summary>
+    private readonly List<TimelineRow> _timelineRows = new();
+
+    /// <summary>§447 時間軸暫停旗標（暫停時不重新整理清單，保留操作員正在看的內容）。</summary>
+    private bool _timelinePaused;
+
+    /// <summary>§447 上一次的 DI／DO 狀態（用來偵測邊緣並觸發脈衝）。</summary>
+    private readonly Dictionary<int, bool> _lastDiActive = new();
+    private readonly Dictionary<int, bool> _lastDoOn = new();
+
+    /// <summary>§447 脈衝顏色：DI 觸發橘、DO 寫出藍（刷卡沿用既有白框閃爍）。</summary>
+    private Color _flashColor = ColorOrange;
+
     private bool _marqueeSelecting;
     private Point _marqueeStart;
     private Rectangle? _marquee;
@@ -281,6 +297,8 @@ public partial class MapWindow : Window
         _eventTimer.Tick += (_, _) =>
         {
             RefreshEventColors();
+            // §447：時間軸也跟著 15 秒刷新（暫停時 RefreshTimeline 會自己跳過）。
+            RefreshTimeline();
             if (_currentMapId > 0)
             {
                 RefreshHotspots(_currentMapId);
@@ -335,6 +353,8 @@ public partial class MapWindow : Window
         MapZoneToggleButton.ToolTip = Localizer.T("Map.ZonesTip");
         MapZoneOpenButton.Content = Localizer.T("Map.ZoneOpen");
         MapZoneOpenButton.ToolTip = Localizer.T("Map.ZoneOpenTip");
+        MapTimelineHeading.Text = Localizer.T("Map.TimelineHeading");
+        MapTimelinePauseButton.Content = Localizer.T(_timelinePaused ? "Map.TimelineResume" : "Map.TimelinePause");
         MapHintText.Text = Localizer.T("Map.Hint");
     }
 
@@ -614,6 +634,8 @@ public partial class MapWindow : Window
         RefreshMapLinks();
         // §445：分區多邊形（畫在圖釘與關聯線下方）。
         RefreshMapZones();
+        // §447：事件時間軸（最近 50 筆刷卡＋IO 事件）。
+        RefreshTimeline();
         UpdateDoorSelectionVisuals();
 
         RefreshHotspots(mapId);
@@ -820,6 +842,14 @@ public partial class MapWindow : Window
             if (string.Equals(pin.IoKind, "do", StringComparison.OrdinalIgnoreCase))
             {
                 var on = _doOn.TryGetValue(channelId, out var written) && written;
+                // §447：DO 由關變開（寫出）時對這顆圖釘脈衝一次（藍）。
+                if (on && (!_lastDoOn.TryGetValue(channelId, out var prevDo) || !prevDo))
+                {
+                    _flashColor = Color.FromRgb(0x60, 0xA5, 0xFA);
+                    FlashPinFor(channelId, "io");
+                }
+
+                _lastDoOn[channelId] = on;
                 pin.BadgeText.Text = on
                     ? (DoPulseRemainingSeconds(channelId, now) is int remaining and > 0
                         ? string.Format(CultureInfo.InvariantCulture, Localizer.T("Map.BadgeDoRemaining"), remaining)
@@ -830,6 +860,14 @@ public partial class MapWindow : Window
             else
             {
                 var active = CurrentDiState(channelId);
+                // §447：DI 由未觸發變觸發時對這顆圖釘脈衝一次（橘）。
+                if (active && (!_lastDiActive.TryGetValue(channelId, out var prevDi) || !prevDi))
+                {
+                    _flashColor = ColorOrange;
+                    FlashPinFor(channelId, "io");
+                }
+
+                _lastDiActive[channelId] = active;
                 pin.BadgeText.Text = Localizer.T(active ? "Map.BadgeDiTriggered" : "Map.BadgeDiOff");
                 pin.Badge.Background = new SolidColorBrush(active ? ColorOrange : ColorGray);
             }
@@ -2797,8 +2835,125 @@ public partial class MapWindow : Window
 
         _flashOn = !_flashOn;
         // §430：閃爍改閃外框，閃完 RefreshEventColors 會把圖示與外框還原，不再把圖示蓋成白色色塊。
-        _flashPin.Shape.Stroke = new SolidColorBrush(_flashOn ? Colors.White : ColorOrange);
+        // §447：脈衝顏色依事件種類（刷卡橘、DI 觸發橘、DO 寫出藍），白框交錯閃爍。
+        _flashPin.Shape.Stroke = new SolidColorBrush(_flashOn ? Colors.White : _flashColor);
         _flashPin.Shape.StrokeThickness = _flashOn ? 4 : 2;
+    }
+
+    /// <summary>
+    /// §447 底部事件時間軸：合併最近 50 筆 <c>door_events</c> 與 <c>alarm_events</c>（新到舊），
+    /// 每列「HH:mm:ss 種類 名稱 狀態」；暫停中不重畫（保留操作員正在看的內容）。
+    /// </summary>
+    private void RefreshTimeline()
+    {
+        if (MapTimelineList is null || MapTimelineHeading is null)
+        {
+            return;
+        }
+
+        if (_timelinePaused)
+        {
+            return;
+        }
+
+        if (_store is null)
+        {
+            _timelineRows.Clear();
+            MapTimelineList.ItemsSource = null;
+            return;
+        }
+
+        var rows = new List<(DateTime AtUtc, TimelineRow Row)>();
+        foreach (var evt in _doorEvents.Query(new DoorEventQuery(Limit: 50)))
+        {
+            var name = _doorNames.GetValueOrDefault(evt.DoorId) ?? $"#{evt.DoorId}";
+            var status = evt.Granted ? Localizer.T("Map.DoorGranted") : Localizer.T("Map.DoorDenied");
+            var display = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.TimelineLine"),
+                evt.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                Localizer.T("Map.TimelineKindDoor"),
+                name,
+                status);
+            rows.Add((evt.OccurredAtUtc, new TimelineRow(display, $"door:{evt.DoorId}", evt.DoorId, null, IsDoor: true)));
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var alarm in _events.ListByRange(null, now.AddDays(-1), now).Take(50))
+        {
+            var name = _cameraNames.GetValueOrDefault(alarm.ChannelId)
+                ?? (_ioNames.TryGetValue(alarm.ChannelId, out var ioName) && !string.IsNullOrEmpty(ioName.Name)
+                    ? ioName.Name
+                    : null)
+                ?? $"#{alarm.ChannelId}";
+            var display = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Map.TimelineLine"),
+                alarm.StartUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                Localizer.T("Map.TimelineKindIo"),
+                name,
+                alarm.EventType);
+            rows.Add((alarm.StartUtc, new TimelineRow(display, $"camera:{alarm.ChannelId}", null, alarm.ChannelId, IsDoor: false)));
+        }
+
+        _timelineRows.Clear();
+        _timelineRows.AddRange(rows
+            .OrderByDescending(r => r.AtUtc)
+            .Take(50)
+            .Select(r => r.Row));
+        MapTimelineList.ItemsSource = _timelineRows.Select(r => r.Display).ToList();
+        MapTimelineHeading.Text = string.Format(
+            CultureInfo.InvariantCulture, Localizer.T("Map.TimelineHeadingCount"), _timelineRows.Count);
+    }
+
+    /// <summary>§447 點時間軸一列：選取對應圖釘（卡機加入選取並高亮關聯線）、脈衝一次並更新資訊卡。</summary>
+    private void OnTimelineSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MapTimelineList is null || MapTimelineList.SelectedIndex < 0
+            || MapTimelineList.SelectedIndex >= _timelineRows.Count)
+        {
+            return;
+        }
+
+        var row = _timelineRows[MapTimelineList.SelectedIndex];
+        var pin = _pins.FirstOrDefault(p => p.Root.Tag is string tag && tag == row.PinTag);
+        if (pin is null)
+        {
+            MapStatusText.Text = Localizer.T("Map.NotOnMap");
+            return;
+        }
+
+        if (row.IsDoor && row.DoorId is int doorId)
+        {
+            _selectedDoorIds.Clear();
+            _selectedDoorIds.Add(doorId);
+            UpdateDoorSelectionVisuals();
+            ApplyLinkHighlight();
+            _flashColor = ColorOrange;
+            FlashDoorPin(pin);
+        }
+        else if (row.ChannelId is int channelId)
+        {
+            _flashColor = ColorOrange;
+            FlashPinFor(channelId, "camera");
+        }
+
+        ShowInfoCard(pin, zoneId: null);
+    }
+
+    /// <summary>§447 時間軸暫停／繼續：暫停時保留目前清單，繼續時立刻重讀。</summary>
+    private void OnTimelinePauseClicked(object sender, RoutedEventArgs e)
+    {
+        _timelinePaused = !_timelinePaused;
+        if (MapTimelinePauseButton is not null)
+        {
+            MapTimelinePauseButton.Content = Localizer.T(_timelinePaused ? "Map.TimelineResume" : "Map.TimelinePause");
+        }
+
+        if (!_timelinePaused)
+        {
+            RefreshTimeline();
+        }
     }
 
     private void OnScrollWheel(object sender, MouseWheelEventArgs e)

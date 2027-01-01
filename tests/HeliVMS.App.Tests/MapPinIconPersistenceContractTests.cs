@@ -29,7 +29,7 @@ public sealed class MapPinIconPersistenceContractTests
 
         var flash = SourceContract.BodyOf(map, "OnFlashTick");
         Assert.False(string.IsNullOrWhiteSpace(flash), "找不到 OnFlashTick");
-        Assert.Contains("_flashPin.Shape.Stroke = new SolidColorBrush(_flashOn ? Colors.White : ColorOrange);", flash);
+        Assert.Contains("_flashPin.Shape.Stroke = new SolidColorBrush(_flashOn ? Colors.White : _flashColor);", flash);
         Assert.DoesNotContain("_flashPin.Shape.Fill = new SolidColorBrush(", flash);
 
         Assert.Contains("string? IoKind = null);", map);
@@ -49,7 +49,7 @@ public sealed class MapPinIconPersistenceContractTests
             Assert.Contains("§430", doc);
         }
         Assert.Contains("### 12.31 地圖事件刷新後圖釘維持 EMap 圖示（§430）", redesign);
-        Assert.Contains("| 測試 | .NET **7,899**（App 1,419）＋ vitest **114 檔 779** | §446 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,900**（App 1,420）＋ vitest **114 檔 779** | §447 |", redesign);
         Assert.Contains("§430 地圖事件刷新後圖釘維持 EMap 圖示", architecture);
         Assert.Contains("## 430. 地圖事件刷新後圖釘維持 EMap 圖示（schema 維持 v92，2027-01-02）", qcv);
         Assert.Contains("地圖事件刷新後圖釘維持 EMap 圖示（§430）", readme);

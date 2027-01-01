@@ -11,6 +11,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" Margin="0,0,0,8">
@@ -73,7 +74,24 @@
             </StackPanel>
         </Border>
 
-        <TextBlock x:Name="MapHintText" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap"
+        <Border x:Name="MapTimelinePanel" Grid.Row="3" Margin="0,8,0,0" Padding="8,6"
+                Background="#0E1A28" BorderBrush="#1E3350" BorderThickness="1" CornerRadius="4"
+                AutomationProperties.AutomationId="MapTimelinePanel">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock x:Name="MapTimelineHeading" DockPanel.Dock="Left" Foreground="White" FontSize="12"
+                               FontWeight="Bold" VerticalAlignment="Center" Text=""/>
+                    <Button x:Name="MapTimelinePauseButton" DockPanel.Dock="Right" Content="" Click="OnTimelinePauseClicked"
+                            Padding="8,2" Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                            AutomationProperties.AutomationId="MapTimelinePauseButton"/>
+                </DockPanel>
+                <ListBox x:Name="MapTimelineList" AutomationProperties.AutomationId="MapTimelineList" Height="120"
+                         Margin="0,4,0,0" Background="#0B1626" Foreground="White" BorderBrush="#1E3350"
+                         SelectionChanged="OnTimelineSelectionChanged"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="MapHintText" Grid.Row="4" Margin="0,8,0,0" TextWrapping="Wrap"
                    Foreground="{StaticResource Brand.TextDim}" FontSize="11"
                    Text="" />
     </Grid>
