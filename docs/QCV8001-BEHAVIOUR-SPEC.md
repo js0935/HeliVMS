@@ -14363,3 +14363,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 456.4 門禁線狀態
 - 9 份文件基線一致：.NET 7,912（App 1,423、Shared 840、Storage 2,084、Alarms 718、Api 632；乾淨 clone 7,907）＋ vitest 115 檔 783、合併覆蓋率 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）、schema v94、§417–§456 節次齊備；`HeliVMS.App.Tests` 1,423 全綠。
+
+## 457. 設定備份納入門禁×IO×地圖新表（schema 維持 v94，2027-01-02）
+
+### 457.1 為什麼要做（為什麼挑這件）
+- （§457）§456 巡檢發現 `AccessConfigBackupRepository.Tables` 未納入 §439 的 `access_door_io_links`／`access_io_triggers`（也未含 `map_links`／`map_zones`），設定備份、差異比對與快照回滾都不含門禁×IO×地圖整合的設定；本節把四表納入白名單並補 round-trip 測試。
+
+### 457.2 變更
+- `src/HeliVMS.Storage/AccessConfigBackup.cs`：`Tables` 新增 `access_door_io_links`、`access_io_triggers`（接在 `access_door_pins` 後）、`map_links`、`map_zones`（接在 `access_record_schedules` 後）；`InsertRow` 新增外鍵失敗（`SqliteErrorCode == 19` 且訊息含 `FOREIGN KEY`）時回傳 `false`（計入 `SkippedRows`），避免還原到缺少 `io_channels`／`io_ports`／`maps` 的新庫時整批匯入失敗。
+- **測試**：新增 `tests/HeliVMS.Storage.Tests/AccessConfigIoMapBackupTests.cs` 4 條（匯出→匯入還原、快照建立／回滾、新庫缺父表略過 4 列、差異比對含新表）。
+
+### 457.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Storage.Tests` **2,088 全綠**（+4）；Api 備份／差異／快照 5 類別 20 條全綠；`HeliVMS.App.Tests` 1,423 全綠；vitest 115 檔 783 不變。
+- 合計 .NET **7,916**（App 1,423、Shared 840、Storage 2,088、Alarms 718、Api 632；乾淨 clone 7,911）；覆蓋率沿用 §454：**96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）**。
+
+### 457.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. 拿掉 `access_door_io_links`／`access_io_triggers` → 4 條紅。
+2. 拿掉 `map_links`／`map_zones` → 4 條紅。
+3. 外鍵略過條件改 `when (false && ...)` → 新庫缺父表測試紅。
+還原後 4/4 綠。
+
+### 457.5 門禁線狀態
+- 設定備份／差異／快照涵蓋門禁×IO×地圖整合四表；還原到新庫時缺父表的列略過計入 `SkippedRows`；§438–§457 完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。
