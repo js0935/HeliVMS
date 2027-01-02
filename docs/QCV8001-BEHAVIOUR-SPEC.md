@@ -14812,3 +14812,25 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 474.5 狀態
 - 人員基本資料的發卡日期／啟用日期預設當日、失效日期預設 2199/12/31（桌面與 Web 一致）；§438–§474 完成。
+
+## 475. 門禁人員清單選列部門轉型修正（schema 維持 v94，2027-01-03）
+
+### 475.1 為什麼要做（為什麼挑這件）
+- （§475）點選門禁人員清單中部門空白的人員時，`OnGridSelectionChanged` 拋 `FormatException`（crash log 新增一筆），選列帶值中斷。
+
+### 475.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml.cs`：`EmployeeDeptBox.SelectedValue` 改由名稱在 `Items` 找回 `AccessDepartment` 後選 `Id`（原本直接塞 `cells[4]?.ToString()`）。
+- **測試**：新增 `AccessEmployeeSelectionContractTests` 1 條。
+
+### 475.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；App 1,432 全綠。
+- 合計 .NET **7,950**（App 1,432、Shared 840、Storage 2,095、Alarms 722、Api 635、Devices 512；乾淨 clone 7,945）＋ vitest **117 檔 788**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 475.4 突變驗證
+2 處突變皆紅→還原→綠：
+1. 改回直接塞 `cells[4]?.ToString()` → 契約測試紅。
+2. 改成塞部門名稱字串 → 同一測試紅。
+還原後 1/1 綠。
+
+### 475.5 狀態
+- 選取任何人員列（含部門空白者）都不再拋例外；§438–§475 完成。

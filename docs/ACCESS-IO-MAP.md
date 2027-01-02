@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）；§464 地圖事件時間軸按鈕化完成；§465 設定中心可編輯下拉空白修正完成；§466 IO 連動規則欄位顯示異常修正完成；§467 設定中心可編輯下拉建議選項補回完成；§468 設定中心事件類型下拉在地化完成；§469 事件中心類型與說明欄在地化完成；§470 事件中心說明欄剩餘英文補完；§471 設定中心角色欄在地化完成；§472 警報管理器類型欄與全域殘餘代碼在地化完成；§473 人員基本資料匯入匯出（相容原廠格式）完成；§474 人員基本資料日期預設完成。
+> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）；§464 地圖事件時間軸按鈕化完成；§465 設定中心可編輯下拉空白修正完成；§466 IO 連動規則欄位顯示異常修正完成；§467 設定中心可編輯下拉建議選項補回完成；§468 設定中心事件類型下拉在地化完成；§469 事件中心類型與說明欄在地化完成；§470 事件中心說明欄剩餘英文補完；§471 設定中心角色欄在地化完成；§472 警報管理器類型欄與全域殘餘代碼在地化完成；§473 人員基本資料匯入匯出（相容原廠格式）完成；§474 人員基本資料日期預設完成；§475 門禁人員清單選列部門轉型修正完成。
 > 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試、§459 Web 設定備份頁接新表、§460 全量回歸、§461 合併覆蓋率重測、§462 系列收尾、§463 G10 序列埠軟體面（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -408,3 +408,4 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §472 | 完成 | 警報管理器類型欄與全域殘餘代碼在地化巡檢：`AlarmManagerWindow`／`AuditLogWindow`／`FailoverWindow`／`ExportCenterWindow`／`MapWindow`／`PlaybackWindow`／`SmartwallWindow`／`SearchWindow`／`SystemHealthWindow`／`EventCenterWindow`（CSV 類型）改走 `EventTypeText.Label`／`IdentifierText`／`EventDetailText`／`AlarmStatus.*`／`AlarmPriority.*`；`IdentifierText` 補 queued／running／cancelled／pending；新增 `LocalizationSweepContractTests` 1 條、突變 4 處皆紅→還原→綠；App 1,429、.NET 7,943（乾淨 clone 7,938） |
 | §473 | 完成 | 人員基本資料匯入匯出（相容原廠 Pongee 格式）：新增 `AccessEmployeeCsv`（Big5／UTF-8 自動判斷、原廠尾逗號表頭、依表頭名稱對應欄位、日期 yyyy/M/d、逐列錯誤）；`AccessWindow` 人員區新增 `EmployeeImportButton`／`EmployeeExportButton`（同卡號更新、部門自動建立、ClassID 對時間區群組）；`I18n` 新增 6 個三語鍵；Storage +4、App +1；突變 4 處皆紅→還原→綠；App 1,430、Storage 2,095、.NET 7,948（乾淨 clone 7,943） |
 | §474 | 完成 | 人員基本資料日期預設：發卡／啟用預設當日、失效預設 2199/12/31；桌面 `ApplyEmployeeDateDefaults`（切頁／載入／選列套用）與 `OnEmployeeAddClicked` 帶入三個日期；Web `applyEmployeeDateDefaults`（載入／選取／重設後套用）；新增 App 1 條＋vitest 2 條；突變 4 處皆紅→還原→綠；App 1,431、.NET 7,949（乾淨 clone 7,944）、vitest 117 檔 788 |
+| §475 | 完成 | 門禁人員清單選列部門轉型修正：`EmployeeDeptBox.SelectedValue` 不再直接塞表格的部門名稱字串（會把空字串轉 long 拋 `FormatException`），改依名稱找回 `AccessDepartment` 後選 `Id`；新增 `AccessEmployeeSelectionContractTests` 1 條、突變 2 處皆紅→還原→綠；App 1,432、.NET 7,950（乾淨 clone 7,945） |
