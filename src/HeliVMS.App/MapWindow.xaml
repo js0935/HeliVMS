@@ -47,6 +47,9 @@
                 <Button x:Name="MapLegendToggleButton" Content="" Click="OnMapLegendToggleClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
                         Foreground="White" Background="#3A5A7A" BorderThickness="0"
                         AutomationProperties.AutomationId="MapLegendToggleButton"/>
+                <Button x:Name="MapTimelineToggleButton" Content="" Click="OnMapTimelineToggleClicked" ToolTip="" Padding="10,4" Margin="8,0,0,0"
+                        Foreground="White" Background="#3A5A7A" BorderThickness="0"
+                        AutomationProperties.AutomationId="MapTimelineToggleButton"/>
                 <TextBlock x:Name="MapScaleText" AutomationProperties.AutomationId="MapScaleText"
                            VerticalAlignment="Center" Margin="16,0,0,0"
                            Foreground="{StaticResource Brand.TextDim}" FontSize="12" />
@@ -98,7 +101,7 @@
             </StackPanel>
         </Border>
 
-        <Border x:Name="MapTimelinePanel" Grid.Row="3" Margin="0,8,0,0" Padding="8,6"
+        <Border x:Name="MapTimelinePanel" Grid.Row="3" Margin="0,8,0,0" Padding="8,6" Visibility="Collapsed"
                 Background="#0E1A28" BorderBrush="#1E3350" BorderThickness="1" CornerRadius="4"
                 AutomationProperties.AutomationId="MapTimelinePanel">
             <StackPanel>

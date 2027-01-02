@@ -84,6 +84,12 @@ public partial class MapWindow : Window
     /// <summary>§447 時間軸暫停旗標（暫停時不重新整理清單，保留操作員正在看的內容）。</summary>
     private bool _timelinePaused;
 
+    /// <summary>§464 事件時間軸開關設定鍵（"1" 展開，其餘視為收合）。</summary>
+    public const string MapTimelineVisibleSettingKey = "map.timeline.visible";
+
+    /// <summary>§464 事件時間軸面板是否展開（預設 false＝有按才顯示）。</summary>
+    private bool _timelineVisible;
+
     /// <summary>§447 上一次的 DI／DO 狀態（用來偵測邊緣並觸發脈衝）。</summary>
     private readonly Dictionary<int, bool> _lastDiActive = new();
     private readonly Dictionary<int, bool> _lastDoOn = new();
@@ -274,6 +280,16 @@ public partial class MapWindow : Window
             _legendVisible = true;
         }
 
+        // §464：事件時間軸預設收合，只有設定明確為 "1" 才展開（有按才顯示）。
+        try
+        {
+            _timelineVisible = new SettingsRepository(store).Get(MapTimelineVisibleSettingKey) == "1";
+        }
+        catch (Exception)
+        {
+            _timelineVisible = false;
+        }
+
         _locateChannelId = locateChannelId;
         _locateType = locateDeviceType;
 
@@ -374,6 +390,8 @@ public partial class MapWindow : Window
         MapZoneOpenButton.ToolTip = Localizer.T("Map.ZoneOpenTip");
         MapTimelineHeading.Text = Localizer.T("Map.TimelineHeading");
         MapTimelinePauseButton.Content = Localizer.T(_timelinePaused ? "Map.TimelineResume" : "Map.TimelinePause");
+        MapTimelineToggleButton.Content = Localizer.T(_timelineVisible ? "Map.TimelineOn" : "Map.TimelineOff");
+        MapTimelineToggleButton.ToolTip = Localizer.T("Map.TimelineTip");
         MapSearchBox.ToolTip = Localizer.T("Map.SearchTip");
         MapLegendToggleButton.Content = Localizer.T(_legendVisible ? "Map.LegendOn" : "Map.LegendOff");
         MapLegendToggleButton.ToolTip = Localizer.T("Map.LegendTip");
@@ -384,6 +402,7 @@ public partial class MapWindow : Window
         MapLegendCamera.Text = Localizer.T("Map.LegendCamera");
         MapLegendLink.Text = Localizer.T("Map.LegendLink");
         ApplyLegendVisibility();
+        ApplyTimelineVisibility();
         MapHintText.Text = Localizer.T("Map.Hint");
     }
 
@@ -2880,7 +2899,7 @@ public partial class MapWindow : Window
             return;
         }
 
-        if (_timelinePaused)
+        if (_timelinePaused || !_timelineVisible)
         {
             return;
         }
@@ -3016,6 +3035,43 @@ public partial class MapWindow : Window
         }
 
         ApplyLegendVisibility();
+    }
+
+    /// <summary>§464 事件時間軸面板展開／收合（依 <see cref="_timelineVisible"/>；有按才顯示）。</summary>
+    private void ApplyTimelineVisibility()
+    {
+        if (MapTimelinePanel is not null)
+        {
+            MapTimelinePanel.Visibility = _timelineVisible ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>§464 事件時間軸開關：切換並寫回 <see cref="MapTimelineVisibleSettingKey"/>，展開時立即重讀資料。</summary>
+    private void OnMapTimelineToggleClicked(object sender, RoutedEventArgs e)
+    {
+        _timelineVisible = !_timelineVisible;
+        if (_store is not null)
+        {
+            try
+            {
+                new SettingsRepository(_store).Set(MapTimelineVisibleSettingKey, _timelineVisible ? "1" : "0");
+            }
+            catch (Exception)
+            {
+                // 記不住設定不該讓時間軸切換失效。
+            }
+        }
+
+        if (MapTimelineToggleButton is not null)
+        {
+            MapTimelineToggleButton.Content = Localizer.T(_timelineVisible ? "Map.TimelineOn" : "Map.TimelineOff");
+        }
+
+        ApplyTimelineVisibility();
+        if (_timelineVisible)
+        {
+            RefreshTimeline();
+        }
     }
 
     /// <summary>

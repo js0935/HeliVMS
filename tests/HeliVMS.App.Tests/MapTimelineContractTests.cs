@@ -12,7 +12,9 @@ public sealed class MapTimelineContractTests
         var xaml = SourceContract.Read("src/HeliVMS.App/MapWindow.xaml");
         foreach (var needle in new[]
                  {
-                     "x:Name=\"MapTimelinePanel\"",
+                     "x:Name=\"MapTimelinePanel\" Grid.Row=\"3\" Margin=\"0,8,0,0\" Padding=\"8,6\" Visibility=\"Collapsed\"",
+                     "x:Name=\"MapTimelineToggleButton\"",
+                     "Click=\"OnMapTimelineToggleClicked\"",
                      "x:Name=\"MapTimelineHeading\"",
                      "x:Name=\"MapTimelinePauseButton\"",
                      "Click=\"OnTimelinePauseClicked\"",
@@ -30,6 +32,14 @@ public sealed class MapTimelineContractTests
                      "private sealed record TimelineRow(string Display, string PinTag, int? DoorId, int? ChannelId, bool IsDoor);",
                      "private readonly List<TimelineRow> _timelineRows = new();",
                      "private bool _timelinePaused;",
+                     "public const string MapTimelineVisibleSettingKey = \"map.timeline.visible\";",
+                     "private bool _timelineVisible;",
+                     "new SettingsRepository(store).Get(MapTimelineVisibleSettingKey) == \"1\"",
+                     "private void ApplyTimelineVisibility()",
+                     "private void OnMapTimelineToggleClicked(object sender, RoutedEventArgs e)",
+                     "MapTimelineToggleButton.Content = Localizer.T(_timelineVisible ? \"Map.TimelineOn\" : \"Map.TimelineOff\");",
+                     "MapTimelineToggleButton.ToolTip = Localizer.T(\"Map.TimelineTip\");",
+                     "ApplyTimelineVisibility();",
                      "private Color _flashColor = ColorOrange;",
                      "MapTimelineHeading.Text = Localizer.T(\"Map.TimelineHeading\");",
                      "private void RefreshTimeline()",
@@ -56,7 +66,7 @@ public sealed class MapTimelineContractTests
         Assert.False(string.IsNullOrWhiteSpace(timeline), "找不到 RefreshTimeline");
         foreach (var needle in new[]
                  {
-                     "if (_timelinePaused)",
+                     "if (_timelinePaused || !_timelineVisible)",
                      "new DoorEventQuery(Limit: 50)",
                      "_events.ListByRange(null, now.AddDays(-1), now).Take(50)",
                      "Localizer.T(\"Map.TimelineKindDoor\")",
@@ -88,6 +98,23 @@ public sealed class MapTimelineContractTests
             Assert.Contains(needle, selection);
         }
 
+        var toggle = SourceContract.BodyOf(map, "OnMapTimelineToggleClicked");
+        Assert.False(string.IsNullOrWhiteSpace(toggle), "找不到 OnMapTimelineToggleClicked");
+        foreach (var needle in new[]
+                 {
+                     "_timelineVisible = !_timelineVisible;",
+                     "new SettingsRepository(_store).Set(MapTimelineVisibleSettingKey, _timelineVisible ? \"1\" : \"0\");",
+                     "ApplyTimelineVisibility();",
+                     "RefreshTimeline();",
+                 })
+        {
+            Assert.Contains(needle, toggle);
+        }
+
+        var visibility = SourceContract.BodyOf(map, "ApplyTimelineVisibility");
+        Assert.False(string.IsNullOrWhiteSpace(visibility), "找不到 ApplyTimelineVisibility");
+        Assert.Contains("MapTimelinePanel.Visibility = _timelineVisible ? Visibility.Visible : Visibility.Collapsed;", visibility);
+
         var pause = SourceContract.BodyOf(map, "OnTimelinePauseClicked");
         Assert.False(string.IsNullOrWhiteSpace(pause), "找不到 OnTimelinePauseClicked");
         Assert.Contains("_timelinePaused = !_timelinePaused;", pause);
@@ -99,6 +126,7 @@ public sealed class MapTimelineContractTests
                  {
                      "Map.TimelineHeading", "Map.TimelineHeadingCount", "Map.TimelinePause",
                      "Map.TimelineResume", "Map.TimelineKindDoor", "Map.TimelineKindIo", "Map.TimelineLine",
+                     "Map.TimelineOn", "Map.TimelineOff", "Map.TimelineTip",
                  })
         {
             var literal = i18n.Split($"\"{key}\"").Length - 1;
