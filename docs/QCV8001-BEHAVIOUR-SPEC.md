@@ -14436,3 +14436,24 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 459.5 門禁線狀態
 - Web 設定備份頁可匯出／匯入（overwrite／skip／addonly，顯示寫入與略過筆數）、手動建立快照、回滾與差異比對（新表顯示雙語名稱）；§438–§459 完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 460. 全量回歸（schema 維持 v94，2027-01-02）
+
+### 460.1 為什麼要做（為什麼挑這件）
+- （§460）§457–§459 連續三節改動設定備份白名單、API 測試與 Web 備份頁後做一次全量回歸，確認 11 個 .NET 專案與 Web vitest 全部通過，並處理全量下的偶發紅。
+
+### 460.2 變更
+- 產品程式碼：無變更。
+- 測試：`tests/HeliVMS.Api.Tests/RecordingCapacityApiTests.cs` 的 `有寫入樣本時回已知並帶出可錄秒數` 修正時序容忍度（`BasisMinutes` 上限改 `30.0 + 實測請求耗時 + 0.1`，`BytesPerHour` 與回報 `BasisMinutes` 互驗 ±2%）。
+- 文件：`docs/ACCESS-IO-MAP.md`、`docs/ACCESS-REDESIGN.md`（§12.61、§12.39、摘要表測試列改 §460）、`docs/ARCHITECTURE.md` §21.1、`docs/QCV8001-BEHAVIOUR-SPEC.md`（本節）、`docs/PERFORMANCE-BASELINE.md`、`docs/RELEASE-PROCESS.md`、`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`。
+
+### 460.3 測試與基線（本節實測）
+- `dotnet test HeliVMS.slnx -c Release`：11 個專案全綠，Alarms 718、Api 635、App 1,423、Devices 501、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 840、Storage 2,088 → .NET 7,919（乾淨 clone 7,914）＋ vitest 116 檔 786。
+- `npx vitest run`：116 檔 786 全綠。
+- 覆蓋率未重測，沿用 §454：**96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）**。
+
+### 460.4 偶發與修正
+- 首次全量有 4 條偶發紅：Media `RtspClientTests.Start_WhenFfmpegFloodsStderr_StillDeliversFrames`、Recording `PlaybackCapacity16xTests.段中間跳轉後首幀快速到達`、Storage `MqttClientTests.Hub_Run_LoopsUntilCancelled_DeliveringMessages`、Api `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數`；前三條單獨重跑與該專案全量重跑皆綠（Media 230、Recording 662、Storage 2,088 全綠）；第四條在 Api 全量連三次重現，實際失敗為 `BasisMinutes` 30.1318 超過原上限 30.1（高負載下請求等待約 8 秒），屬測試時序容忍度太緊而非產品缺陷，已修測試：上限改為 `30.0 + 本次請求實測耗時 + 0.1` 分鐘，速率改與回報的 `BasisMinutes` 互相驗證（±2%）；修正後 Api 全量重跑 635 全綠。
+
+### 460.5 門禁線狀態
+- §438–§460 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。

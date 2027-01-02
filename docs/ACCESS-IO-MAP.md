@@ -1,7 +1,7 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439–§459 已完成（門禁×IO×地圖整合系列收尾）；§459 Web 設定備份頁接新表完成。
-> 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試、§459 Web 設定備份頁接新表（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
+> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439–§460 已完成（門禁×IO×地圖整合系列收尾）；§460 全量回歸 11 專案全綠。
+> 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試、§459 Web 設定備份頁接新表、§460 全量回歸（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
 ## 1. 範圍與目標
@@ -393,3 +393,4 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §457 | 完成 | 設定備份納入新表：`AccessConfigBackupRepository.Tables` 新增 `access_door_io_links`／`access_io_triggers`／`map_links`／`map_zones`（快照與差異比對沿用同一白名單），`InsertRow` 對外鍵失敗（`io_channels`／`io_ports`／`maps` 父列不存在）改為略過並計入 `SkippedRows`；新增 `AccessConfigIoMapBackupTests` 4 條，突變 3 處（拿掉 IO 兩表、拿掉地圖兩表、外鍵失敗改回不略過）皆紅→還原→綠；Storage 2,088、.NET 7,916（App 1,423；乾淨 clone 7,911）＋ vitest 115 檔 783 不變 |
 | §458 | 完成 | API 端點層備份測試：新增 `AccessConfigIoMapBackupApiTests` 3 條——`GET /api/access/config-backup` 匯出 JSON 含四表 → `POST /import` overwrite 還原；`POST /auto/run` 快照 → 清空四表 → `POST /rollback` 還原；`GET /diff?from=快照&to=current` 報表顯示 `map_links` 修改 1、`access_io_triggers` 新增 1、`map_zones` 刪除 1。端點沿用 §457 白名單、無需改端點；突變 4 處（匯出回空 JSON、匯入固定乾跑、diff 來源目標對調、回滾固定乾跑）皆紅→還原→綠；Api 635、.NET 7,919（乾淨 clone 7,914） |
 | §459 | 完成 | Web 設定備份與維護頁接新表：備份區塊新增 `access-backup-snapshot`（`createAccessBackupSnapshot` → POST `/api/access/config-backup/auto/run`）；差異報表以 `ACCESS_DIFF_TABLE_LABELS` 顯示四張新表雙語名稱；`i18n.js` 新增 `backup.snapshot*`／`diff.table*` 7 鍵並更新 `backup.hint`／`diff.hint`；新增 `app.accessbackupiomap.test.js` 3 條，突變 4 處（差異不用新表名稱、建立快照打錯端點、表名鍵拿掉原始表名、備份說明拿掉新表）皆紅→還原→綠；vitest 116 檔 786（+1 檔 +3）、.NET 7,919 不變 |
+| §460 | 完成 | 全量回歸（`dotnet test HeliVMS.slnx -c Release` ＋ Web vitest）：11 個 .NET 測試專案與 116 檔 786 條 vitest 全部通過；各專案 Alarms 718、Api 635、App 1,423、Devices 501、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 840、Storage 2,088 → .NET 7,919（乾淨 clone 7,914）＋ vitest 116 檔 786；§457–§459 新程式碼（`AccessConfigBackup` 表清單、`AccessConfigIoMapBackupApiTests`、Web 備份表單與差異表名）全綠；首次全量 4 條偶發紅（Media／Recording／Storage／Api 各 1，皆為已知時序類），其中 `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數` 因 `BasisMinutes` 容忍度 0.1 分鐘太緊（全量連三次紅、單獨 2/2 綠），已放寬為依實測請求耗時並讓速率與 `BasisMinutes` 互驗；修正後 Api 635 全綠；無產品程式碼變更、覆蓋率沿用 §454 |
