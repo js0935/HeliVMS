@@ -14410,3 +14410,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 458.5 門禁線狀態
 - 門禁×IO×地圖整合四表在 Storage 層（§457）與 API 層（§458）皆可備份／還原／差異比對；§438–§458 完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 459. Web 設定備份與維護頁接新表（schema 維持 v94，2027-01-02）
+
+### 459.1 為什麼要做（為什麼挑這件）
+- （§459）§457／§458 已把門禁×IO×地圖整合四表納入備份與 API，但 Web 維護頁沒有手動快照入口、差異報表只顯示原始英文表名，說明文字也未提到新表；本節補上可讀性與操作入口。
+
+### 459.2 變更
+- `src/HeliVMS.Web/index.html`：備份區塊新增 `access-backup-snapshot`（`data-i18n="backup.snapshot"`）按鈕。
+- `src/HeliVMS.Web/app.js`：新增 `createAccessBackupSnapshot()`（POST `/api/access/config-backup/auto/run`，重載快照與自動備份狀態）與 `ACCESS_DIFF_TABLE_LABELS`，`runAccessConfigDiff` 改用雙語表名。
+- `src/HeliVMS.Web/i18n.js`：新增 7 鍵（zh-TW／en）並更新 `backup.hint`／`diff.hint`；`styles.css` 未改動。
+- **測試**：新增 `src/HeliVMS.Web/app.accessbackupiomap.test.js` 3 條。
+
+### 459.3 測試與基線（本節實測）
+- vitest **116 檔 786 全綠**（+1 檔 +3）；.NET 維持 7,919（App 1,423、Shared 840、Storage 2,088、Alarms 718、Api 635；乾淨 clone 7,914）；`dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤。
+- 覆蓋率沿用 §454：**96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）**。
+
+### 459.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. 差異報表改回 `table.table` → 差異表名測試紅。
+2. `createAccessBackupSnapshot` 端點改成 `/api/access/config-backup/auto` → 備份頁測試紅。
+3. `diff.tableMapZones` 拿掉原始表名 → 雙語鍵測試紅。
+4. `backup.hint` 拿掉新表說明 → 雙語鍵測試紅。
+還原後 3/3 綠。
+
+### 459.5 門禁線狀態
+- Web 設定備份頁可匯出／匯入（overwrite／skip／addonly，顯示寫入與略過筆數）、手動建立快照、回滾與差異比對（新表顯示雙語名稱）；§438–§459 完成，剩餘只有 G1–G13 實機封包（`pending-hardware`）。
