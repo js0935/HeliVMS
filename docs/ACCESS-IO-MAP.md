@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**施工中**：§439–§461 已完成（門禁×IO×地圖整合系列收尾）；§461 合併覆蓋率重測完成。
+> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§462 系列收尾完成。
 > 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試、§459 Web 設定備份頁接新表、§460 全量回歸（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -395,3 +395,4 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §459 | 完成 | Web 設定備份與維護頁接新表：備份區塊新增 `access-backup-snapshot`（`createAccessBackupSnapshot` → POST `/api/access/config-backup/auto/run`）；差異報表以 `ACCESS_DIFF_TABLE_LABELS` 顯示四張新表雙語名稱；`i18n.js` 新增 `backup.snapshot*`／`diff.table*` 7 鍵並更新 `backup.hint`／`diff.hint`；新增 `app.accessbackupiomap.test.js` 3 條，突變 4 處（差異不用新表名稱、建立快照打錯端點、表名鍵拿掉原始表名、備份說明拿掉新表）皆紅→還原→綠；vitest 116 檔 786（+1 檔 +3）、.NET 7,919 不變 |
 | §460 | 完成 | 全量回歸（`dotnet test HeliVMS.slnx -c Release` ＋ Web vitest）：11 個 .NET 測試專案與 116 檔 786 條 vitest 全部通過；各專案 Alarms 718、Api 635、App 1,423、Devices 501、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 840、Storage 2,088 → .NET 7,919（乾淨 clone 7,914）＋ vitest 116 檔 786；§457–§459 新程式碼（`AccessConfigBackup` 表清單、`AccessConfigIoMapBackupApiTests`、Web 備份表單與差異表名）全綠；首次全量 4 條偶發紅（Media／Recording／Storage／Api 各 1，皆為已知時序類），其中 `RecordingCapacityApiTests.有寫入樣本時回已知並帶出可錄秒數` 因 `BasisMinutes` 容忍度 0.1 分鐘太緊（全量連三次紅、單獨 2/2 綠），已放寬為依實測請求耗時並讓速率與 `BasisMinutes` 互驗；修正後 Api 635 全綠；無產品程式碼變更、覆蓋率沿用 §454 |
 | §461 | 完成 | 合併覆蓋率重測（同 §454 方式、11 專案合併 11 份 cobertura）：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**（§454 為 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634））；§457–§459 新程式碼 `AccessConfigBackup.cs` 237/246（96.3%）／84/97（86.6%）、`AccessConfigSnapshots.cs` 92.5%／98.6%、`AccessConfigDiff.cs` 96.0%／91.5%、`ApiEndpoints.cs` 98.6%／86.5%、`WebApiHost.cs` 97.8%／76.3%；Web 備份表單為 JS 由 vitest 守門；無程式碼變更 |
+| §462 | 完成 | 系列收尾：重建 App Release（0 警告／0 錯誤，`HeliVMS.App.dll` 2,228,224 bytes／2027-01-02 09:17:31）並重啟（PID 1920、Responding=True、crash log 57,641 bytes 無新增）；工作樹僅未追蹤 `QctekBackupSystemApiTests.cs`、`main`＝`origin/main`（`f3801c76`）、D 槽 77.7 GB；基線：.NET 7,919（Alarms 718、Api 635、App 1,423、Devices 501、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 840、Storage 2,088；乾淨 clone 7,914）＋ vitest 116 檔 786、合併覆蓋率 96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）、schema v94；待決策 G10（實機序列埠／WMI）與 G12（正式 WPF 視窗人工驗收）維持 pending-hardware |

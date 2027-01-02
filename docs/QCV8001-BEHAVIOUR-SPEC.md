@@ -14480,3 +14480,23 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 ### 461.6 狀態
 - 測試計數維持 §460：.NET **7,919**（Alarms 718／Api 635／App 1,423／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 840／Storage 2,088；乾淨 clone 7,914）＋ vitest **116 檔 786**。
 - §438–§461 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 462. 系列收尾（schema 維持 v94，2027-01-02）
+
+### 462.1 為什麼要做（為什麼挑這件）
+- （§462）§438–§461「門禁×IO×地圖整合」與其收尾線全部完成後做最終收尾：重建並重啟 App、確認版本控制與磁碟狀態、彙整最終基線、成果摘要與待決策事項。
+
+### 462.2 變更
+- 無程式碼與測試變更；只更新文件：`docs/ACCESS-IO-MAP.md`（狀態改已完成、進度表 §462）、`docs/ACCESS-REDESIGN.md`（狀態行、§12.39、新增 §12.63）、`docs/ARCHITECTURE.md` §21.1、`docs/QCV8001-BEHAVIOUR-SPEC.md`（本節）、`docs/PERFORMANCE-BASELINE.md`、`docs/RELEASE-PROCESS.md`、`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`。
+
+### 462.3 收尾檢查（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.dll` 2,228,224 bytes／2027-01-02 09:17:31；App 重啟 PID 1920、Responding=True；`%TEMP%\helivms-crash.log` 維持 57,641 bytes／2027-01-01 23:14:48 無新增。
+- `git status --short` 僅剩未追蹤 `tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs`；`HEAD`＝`origin/main`＝`f3801c76`；D 槽剩餘 77.7 GB。
+- 最終基線：基線：.NET 7,919（Alarms 718、Api 635、App 1,423、Devices 501、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 840、Storage 2,088；乾淨 clone 7,914）＋ vitest 116 檔 786、合併覆蓋率 96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）、schema v94。
+
+### 462.4 待決策事項
+- `tests/HeliVMS.Api.Tests/QctekBackupSystemApiTests.cs` 維持未追蹤、不進版控。
+- G10（實機序列埠／WMI）與 G12（正式 WPF 視窗人工驗收）維持 `pending-hardware`／需人工。
+
+### 462.5 門禁線狀態
+- §438–§462 全部完成並收尾；門禁×IO×地圖整合、設定備份新表、Web 表單、API／Storage／App 測試與覆蓋率基線皆已對齊；剩餘只有需實機或人工的項目（G1–G13，一律 `pending-hardware`）。
