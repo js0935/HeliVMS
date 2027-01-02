@@ -14551,3 +14551,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 464.5 門禁線狀態
 - 地圖事件時間軸改由工具列按鈕控制（預設隱藏、有按才顯示、記住開關）；§438–§464 完成，剩餘只有 G1–G13 實機／人工項目（`pending-hardware`）。
+
+## 465. 設定中心可編輯下拉空白修正（schema 維持 v94，2027-01-02）
+
+### 465.1 為什麼要做（為什麼挑這件）
+- （§465）設定中心「網路」頁的連接埠下拉顯示空白（Web／API 服務與 QCTek CMS 相容兩處），值其實存在但看不到也改不了；追查是隱式 `ComboBox` 範本缺 `PART_EditableTextBox`。
+
+### 465.2 變更
+- `src/HeliVMS.App/SettingsTheme.xaml`：ComboBox 範本 `ContentPresenter` 命名 `ContentSite`，新增 `PART_EditableTextBox`（透明底、`Set.Text` 前景、`Margin="12,0,30,0"`）與 `IsEditable=True` 觸發器（顯示文字框、隱藏 `ContentSite`）。
+- `src/HeliVMS.App/App.xaml`：同一隱式 ComboBox 範本補 `PART_EditableTextBox`（`Foreground`／`CaretBrush` 綁 `Foreground`、`Margin="6,0,24,0"`）與 `IsEditable=True` 觸發器。
+- **測試**：新增 `tests/HeliVMS.App.Tests/SettingsEditableComboTemplateContractTests.cs` 1 條。
+
+### 465.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` **1,424 全綠**（+1）；其他專案未動。
+- 合計 .NET **7,931**（App 1,424、Shared 840、Storage 2,088、Alarms 718、Api 635、Devices 512；乾淨 clone 7,926）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 465.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `SettingsTheme.xaml` 拿掉 `PART_EditableTextBox` → 契約測試紅。
+2. `SettingsTheme.xaml` 拿掉 `IsEditable` 觸發器 → 同一測試紅。
+3. `App.xaml` 拿掉 `PART_EditableTextBox` → 同一測試紅。
+還原後 1/1 綠。
+
+### 465.5 狀態
+- 設定中心所有 `IsEditable="True"` 下拉（連接埠、通知埠、分享埠、IO 埠等）恢復顯示與可編輯；§438–§465 完成。
