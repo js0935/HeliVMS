@@ -14730,3 +14730,33 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 471.5 狀態
 - 設定中心角色欄與角色下拉顯示繁體中文（存檔與權限判斷仍用 `admin`／`viewer` 代碼）；§438–§471 完成。
+
+## 472. 警報管理器類型欄與全域殘餘代碼在地化（schema 維持 v94，2027-01-03）
+
+### 472.1 為什麼要做（為什麼挑這件）
+- （§472）警報管理器「類型」欄顯示 `online`／`offline`；要求完成後檢查所有代碼，未中文化的全部繁體中文化。
+
+### 472.2 變更
+- `AlarmManagerWindow`：`TypeLabel = EventTypeText.Label(r.EventType)`。
+- `AuditLogWindow`：新增 `CategoryLabel`／`ActionLabel`／`TargetLabel`／`DetailLabel`，類別／動作／目標／詳情全部在地化。
+- `FailoverWindow`：`RoleLabel(FailoverRole)`（I18n 新增 `Failover.RoleNone|Leader|Standby`）。
+- `ExportCenterWindow`：`JobStatusLabel`（`IdentifierText`）＋ `ExportCenter.JobSha`／`JobError`。
+- `MapWindow`／`PlaybackWindow`／`SmartwallWindow`／`SearchWindow`／`SystemHealthWindow`：事件類型、優先序、狀態、詳情改走 `EventTypeText.Label`／`AlarmPriority.*`／`AlarmStatus.*`／`EventDetailText.Format`。
+- `EventCenterWindow`：匯出 CSV 類型欄稽核列也改在地化。
+- `IdentifierText`：補 `queued`／`running`／`cancelled`／`canceled`／`pending`。
+- **測試**：新增 `LocalizationSweepContractTests` 1 條。
+
+### 472.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；App 1,429 全綠、Storage `IdentifierTextTests`／`I18n` 12 條全綠。
+- 合計 .NET **7,943**（App 1,429、Shared 840、Storage 2,091、Alarms 722、Api 635、Devices 512；乾淨 clone 7,938）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 472.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. 警報管理器類型欄改回 `r.EventType` → 契約測試紅。
+2. 稽核日誌動作欄改回 `e.Action` → 同一測試紅。
+3. 地圖時間軸改回 `alarm.EventType` → 同一測試紅。
+4. `IdentifierText` 拿掉 `queued` 詞條 → 同一測試紅。
+還原後 1/1 綠。
+
+### 472.5 狀態
+- 警報管理器類型欄、稽核日誌、容錯、匯出中心、地圖、回放事件、智慧牆看板、法證檢索、系統健康的事件類型／狀態／角色／動作代碼都顯示繁體中文；§438–§472 完成。
