@@ -1190,7 +1190,12 @@ public partial class AccessWindow : Window
             EmployeeCardNoBox.Text = cells[1]?.ToString() ?? string.Empty;
             EmployeeEmpIdBox.Text = cells[2]?.ToString() ?? string.Empty;
             EmployeeNameBox.Text = cells[3]?.ToString() ?? string.Empty;
-            EmployeeDeptBox.SelectedValue = cells[4]?.ToString();
+            // §475 部門欄是名稱不是 id：直接塞進 SelectedValue（SelectedValuePath=Id，long）會把 "" 轉 long 失敗
+            // （FormatException，選到沒有部門的人員就整個事件處理爆掉）；改依名稱找回部門後再選 id。
+            var deptName = cells[4]?.ToString() ?? string.Empty;
+            var selectedDept = EmployeeDeptBox.Items.OfType<AccessDepartment>()
+                .FirstOrDefault(d => string.Equals(d.Name, deptName, StringComparison.OrdinalIgnoreCase));
+            EmployeeDeptBox.SelectedValue = selectedDept?.Id;
             if (_store is not null
                 && long.TryParse(cells[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var selectedEmployeeId)
                 && new AccessEmployeeRepository(_store).Get(selectedEmployeeId) is { } employee)

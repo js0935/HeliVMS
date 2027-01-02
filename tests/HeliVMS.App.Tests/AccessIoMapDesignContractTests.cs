@@ -49,7 +49,7 @@ public sealed class AccessIoMapDesignContractTests
             Assert.Contains("ACCESS-IO-MAP.md", doc);
         }
         Assert.Contains("### 12.39 門禁×IO×地圖整合設計（§438）", redesign);
-        Assert.Contains("| 測試 | .NET **7,949**（App 1,431）＋ vitest **117 檔 788** | §474 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,950**（App 1,432）＋ vitest **117 檔 788** | §475 |", redesign);
         Assert.Contains("§438 門禁×IO×地圖整合設計定稿", architecture);
         Assert.Contains("## 438. 門禁×IO×地圖整合設計定稿（schema 草案 v93，2027-01-02）", qcv);
         Assert.Contains("門禁×IO×地圖整合設計定稿（§438）", readme);
