@@ -14760,3 +14760,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 472.5 狀態
 - 警報管理器類型欄、稽核日誌、容錯、匯出中心、地圖、回放事件、智慧牆看板、法證檢索、系統健康的事件類型／狀態／角色／動作代碼都顯示繁體中文；§438–§472 完成。
+
+## 473. 人員基本資料匯入匯出（相容原廠格式，schema 維持 v94，2027-01-03）
+
+### 473.1 為什麼要做（為什麼挑這件）
+- （§473）門禁「人員基本資料」原本只能逐筆新增／更新，不能匯出匯入；要求可匯出匯入並相容原廠（Pongee）匯出的檔案（`123.txt`：Big5、尾逗號表頭、`yyyy/M/d`）。
+
+### 473.2 變更
+- `src/HeliVMS.Storage/AccessEmployeeCsv.cs`（新增）：`VendorHeader`、`DecodeBytes`（UTF-8→Big5 退回）、`EncodeBytes`（Big5）、`Parse`（表頭名稱對應／固定欄序、引號欄位、日期多格式、逐列錯誤）、`Format`、`ParseFile`、`WriteFile`。
+- `src/HeliVMS.App/AccessWindow.xaml`：人員編輯區新增 `EmployeeImportButton`／`EmployeeExportButton`。
+- `src/HeliVMS.App/AccessWindow.xaml.cs`：`OnEmployeeImportClicked`（同卡號更新、部門自動建立、ClassID 對時間區群組）、`OnEmployeeExportClicked`、`ApplyI18n` 按鈕文字與提示。
+- `src/HeliVMS.Storage/I18n.cs`：新增 6 個三語鍵。
+- **測試**：Storage `AccessEmployeeCsvTests` 4 條、App `AccessEmployeeCsvContractTests` 1 條。
+
+### 473.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；App 1,430 全綠、Storage 2,095 全綠（全量首次 `NtpClientTests` 一條偶發紅，單獨重跑 10/10、全量重跑 2,095 全綠）。
+- 合計 .NET **7,948**（App 1,430、Shared 840、Storage 2,095、Alarms 722、Api 635、Devices 512；乾淨 clone 7,943）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 473.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. 原廠表頭去掉尾逗號 → Storage 測試紅。
+2. Big5 退回改成 UTF-8 → 原廠 Big5 解析測試紅。
+3. 表頭欄位對應拿掉 → Storage 測試紅。
+4. 匯入改直接 `File.ReadAllText`（失去 Big5 偵測）→ App 契約測試紅。
+還原後 Storage 4/4 綠。
+
+### 473.5 狀態
+- 門禁人員基本資料可匯入原廠 CSV（Big5／UTF-8）與匯出成原廠相容 CSV；§438–§473 完成。
