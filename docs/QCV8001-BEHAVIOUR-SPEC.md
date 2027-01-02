@@ -14625,3 +14625,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 467.5 狀態
 - 設定中心所有可編輯下拉恢復建議選項清單，仍可自行輸入；§438–§467 完成。
+
+## 468. 設定中心事件類型下拉在地化（schema 維持 v94，2027-01-02）
+
+### 468.1 為什麼要做（為什麼挑這件）
+- （§468）告警規則「事件類型」下拉顯示 `motion`／`sensor`／`tripwire` 等英文代號，使用者要求繁體中文化。
+
+### 468.2 變更
+- `src/HeliVMS.App/SettingsWindow.xaml.cs`：移除英文 `eventTypes` 陣列；`RuleEventTypeBox`／`IoRuleEventTypeBox` 改 `FillEventTypeCombo`（`ComboBoxItem { Content = EventTypeText.Label(type), Tag = type }`）；新增 `EventTypeKeyOf`；`OnAddRuleClicked` 與 IO 動作讀值改 `EventTypeKeyOf(...)`；IO 動作載入與預設值改 `EventTypeText.Label(...)`。
+- **測試**：新增 `SettingsEventTypeLocalizationContractTests` 1 條；`SettingsComboSuggestionsContractTests`、`SettingsRoundTripContractTests` 同步。
+
+### 468.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` **1,426 全綠**（+1）；其他專案未動。
+- 合計 .NET **7,933**（App 1,426、Shared 840、Storage 2,088、Alarms 718、Api 635、Devices 512；乾淨 clone 7,928）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 468.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. 下拉選項改回原始英文代號 → 契約測試紅。
+2. 保留輸入值不轉回顯示名稱 → 同一測試紅。
+3. 告警規則改存顯示文字而非代號 → 同一測試紅。
+4. IO 規則預設值改回代號 → 同一測試紅。
+還原後 1/1 綠。
+
+### 468.5 狀態
+- 設定中心告警規則與 IO 連動規則的事件類型下拉顯示繁體中文名稱，存檔仍寫原始事件類型代號；§438–§468 完成。
