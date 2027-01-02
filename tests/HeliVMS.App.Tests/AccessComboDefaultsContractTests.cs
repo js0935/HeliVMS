@@ -88,7 +88,7 @@ public sealed class AccessComboDefaultsContractTests
             Assert.Contains("§422", doc);
         }
         Assert.Contains("### 12.23 門禁下拉欄位預設選取（§422）", redesign);
-        Assert.Contains("| 測試 | .NET **7,941**（App 1,427）＋ vitest **116 檔 786** | §470 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,942**（App 1,428）＋ vitest **116 檔 786** | §471 |", redesign);
         Assert.Contains("§422 門禁下拉欄位預設選取", architecture);
         Assert.Contains("## 422. 門禁下拉欄位預設選取（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("門禁下拉欄位預設選取（§422）", readme);

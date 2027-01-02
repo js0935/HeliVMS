@@ -49,7 +49,7 @@ public sealed class MapPinIconPersistenceContractTests
             Assert.Contains("§430", doc);
         }
         Assert.Contains("### 12.31 地圖事件刷新後圖釘維持 EMap 圖示（§430）", redesign);
-        Assert.Contains("| 測試 | .NET **7,941**（App 1,427）＋ vitest **116 檔 786** | §470 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,942**（App 1,428）＋ vitest **116 檔 786** | §471 |", redesign);
         Assert.Contains("§430 地圖事件刷新後圖釘維持 EMap 圖示", architecture);
         Assert.Contains("## 430. 地圖事件刷新後圖釘維持 EMap 圖示（schema 維持 v92，2027-01-02）", qcv);
         Assert.Contains("地圖事件刷新後圖釘維持 EMap 圖示（§430）", readme);

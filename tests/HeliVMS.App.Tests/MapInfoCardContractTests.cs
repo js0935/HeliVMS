@@ -149,7 +149,7 @@ public sealed class MapInfoCardContractTests
             Assert.Contains("§446", doc);
         }
         Assert.Contains("### 12.47 地圖選取資訊卡與統一狀態徽章（§446）", redesign);
-        Assert.Contains("| 測試 | .NET **7,941**（App 1,427）＋ vitest **116 檔 786** | §470 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,942**（App 1,428）＋ vitest **116 檔 786** | §471 |", redesign);
         Assert.Contains("§446 地圖選取資訊卡與統一狀態徽章", architecture);
         Assert.Contains("## 446. 地圖選取資訊卡與統一狀態徽章（schema 維持 v94，2027-01-02）", qcv);
         Assert.Contains("地圖選取資訊卡與統一狀態徽章（§446）", readme);

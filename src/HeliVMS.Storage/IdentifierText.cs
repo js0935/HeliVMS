@@ -238,6 +238,8 @@ public static class IdentifierText
         ["width"] = ("寬度", "宽度", "Width"),
         ["zone"] = ("區域", "区域", "Zone"),
         ["active"] = ("活動", "活动", "Active"),
+        ["admin"] = ("管理員", "管理员", "Admin"),
+        ["viewer"] = ("監看者", "监看者", "Viewer"),
         ["address"] = ("位址", "位址", "Address"),
         ["advance"] = ("提前", "提前", "Advance"),
         ["after"] = ("之後", "之后", "After"),

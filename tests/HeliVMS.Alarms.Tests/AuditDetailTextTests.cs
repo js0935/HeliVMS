@@ -62,6 +62,9 @@ public sealed class AuditDetailTextTests
         Assert.Equal(
             "檔案 backup.db；版本 v12；345 筆",
             EventDetailText.Format("zh-Hant", "backup.db; v12; 345 rows"));
+        Assert.Equal(
+            "角色：管理員",
+            EventDetailText.Format("zh-Hant", "role=admin"));
 
         // 多行（recording.stalled）：只翻第一行，ffmpeg 錯誤原文保留。
         var multiline = EventDetailText.Format(

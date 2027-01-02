@@ -598,6 +598,26 @@ public partial class SettingsWindow : Window
         return value;
     }
 
+    /// <summary>§471 角色代碼（admin／viewer）的在地化顯示名；未列者原樣回傳。</summary>
+    private static string RoleLabel(string role) => role switch
+    {
+        "admin" => Localizer.T("Settings.RoleAdmin"),
+        "viewer" => Localizer.T("Settings.RoleViewer"),
+        _ => role,
+    };
+
+    /// <summary>§471 角色下拉的選項文字依語系改寫（Tag 保留原始角色代碼，存檔／查詢不受影響）。</summary>
+    private static void LocalizeRoleCombo(ComboBox combo)
+    {
+        foreach (var item in combo.Items)
+        {
+            if (item is ComboBoxItem { Tag: string role } ci)
+            {
+                ci.Content = RoleLabel(role);
+            }
+        }
+    }
+
     /// <summary>設定中心自由欄位格式提示（§301）：主機／URL／路徑與 Web 設定中心同步。</summary>
     private void ApplyFormatHints()
     {
@@ -1257,11 +1277,13 @@ public partial class SettingsWindow : Window
         UserNameLabel.Text = Localizer.T("Settings.UserNameLabel");
         UserPasswordLabel.Text = Localizer.T("Settings.UserPasswordLabel");
         UserRoleLabel.Text = Localizer.T("Settings.UserRoleLabel");
+        LocalizeRoleCombo(UserAddRoleCombo);
         EntNameLabel.Text = Localizer.T("Settings.EntNameLabel");
         EntKindLabel.Text = Localizer.T("Settings.EntKindLabel");
         EntIssuerLabel.Text = Localizer.T("Settings.EntIssuerLabel");
         EntAudienceLabel.Text = Localizer.T("Settings.EntAudienceLabel");
         EntDefaultRoleLabel.Text = Localizer.T("Settings.EntDefaultRoleLabel");
+        LocalizeRoleCombo(EntDefaultRoleCombo);
         AuthEnabledBox.Content = Localizer.T("Settings.AuthEnabled");
         AuthThresholdLabel.Text = Localizer.T("Settings.AuthThresholdLabel");
         AuthLockLabel.Text = Localizer.T("Settings.AuthLockLabel");
@@ -6839,7 +6861,7 @@ public partial class SettingsWindow : Window
         UserList.ItemsSource = _users.ListUsers().Select(u => new UserRow(
             u.Id,
             u.Username,
-            u.Role,
+            RoleLabel(u.Role),
             u.Enabled ? Localizer.T("Settings.Enabled") : Localizer.T("Settings.Disabled"),
             u.FailedLogins > 0 ? $"{u.FailedLogins}{(u.LockedUntil is { Length: > 0 } ? Localizer.T("Settings.LockedSuffix") : string.Empty)}" : "0",
             u.LastLogin is { Length: > 0 } ll
@@ -6892,7 +6914,7 @@ public partial class SettingsWindow : Window
         var audience = EntAudienceBox.Text.Trim();
         var adminGroups = EntAdminGroupsBox.Text
             .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var defaultRole = (EntDefaultRoleCombo.SelectedItem as ComboBoxItem)?.Content as string ?? "viewer";
+        var defaultRole = (EntDefaultRoleCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "viewer";
 
         string configJson;
         if (kind == AuthProviderRepository.KindOidc)
@@ -7036,11 +7058,11 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var role = (UserAddRoleCombo.SelectedItem as ComboBoxItem)?.Content as string ?? "viewer";
+        var role = (UserAddRoleCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "viewer";
         try
         {
             _users.CreateUser(name, PasswordHasher.Hash(password), role);
-            UserReportText.Text = string.Format(Localizer.T("Settings.UserAdded"), name, role);
+            UserReportText.Text = string.Format(Localizer.T("Settings.UserAdded"), name, RoleLabel(role));
         }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
