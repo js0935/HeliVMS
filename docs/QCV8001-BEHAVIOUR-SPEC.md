@@ -14500,3 +14500,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 462.5 門禁線狀態
 - §438–§462 全部完成並收尾；門禁×IO×地圖整合、設定備份新表、Web 表單、API／Storage／App 測試與覆蓋率基線皆已對齊；剩餘只有需實機或人工的項目（G1–G13，一律 `pending-hardware`）。
+
+## 463. G10 軟體面：序列埠抽象與假序列埠測試（schema 維持 v94，2027-01-02）
+
+### 463.1 為什麼要做（為什麼挑這件）
+- （§463）G10 的實機序列埠／WMI 路徑需要現場硬體，但軟體面的抽象邊界與失敗路徑可以先在無硬體下驗證；本節檢查 `PongeeSerialTransport`／`Win32SerialPort` 的抽象並補假序列埠測試。
+
+### 463.2 變更
+- 產品程式碼：無變更（`IPongeeSerialPort` 抽象與 `Func<IPongeeSerialPort>` 注入在 §239 已存在）。
+- 測試：新增 `tests/HeliVMS.Devices.Tests/PongeeSerialPortContractTests.cs` 11 條（`RecordingSerialPort` 假埠＋3 條 `Win32SerialPort` 實測）。
+- 文件：`docs/ACCESS-IO-MAP.md`、`docs/ACCESS-REDESIGN.md`（§12.64、§12.39、G10 對照列、摘要表測試列）、`docs/ARCHITECTURE.md` §21.1、`docs/QCV8001-BEHAVIOUR-SPEC.md`（本節）、`docs/PERFORMANCE-BASELINE.md`、`docs/RELEASE-PROCESS.md`、`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`。
+
+### 463.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.Devices.Tests` **512 全綠**（+11）；`HeliVMS.App.Tests` 1,423 全綠（文件基線字串同步）；其他專案未動。
+- 合計 .NET **7,930**（App 1,423、Shared 840、Storage 2,088、Alarms 718、Api 635、Devices 512；乾淨 clone 7,925）；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 463.4 突變驗證
+3 處突變皆紅→還原→綠：
+1. `PongeeSerialTransport` 的 RS-485 `try/finally` 改直線 → 寫入失敗方向測試紅。
+2. 逾時分支拿掉 `Reset()` → 半截回應逾時關埠測試紅。
+3. `EnsureOpen` 的 `_port is { IsOpen: true }` 改 `_port is not null` → 傳輸中斷線自動重開測試紅。
+還原後 11/11 綠。
+
+### 463.5 門禁線狀態
+- G10 軟體面（抽象邊界、失敗／逾時／斷線／分段／RS-485 時序／封包 round-trip）已由假序列埠測試覆蓋；實機序列埠與 WMI 成功路徑仍 `pending-hardware`（需現場硬體）；§438–§463 完成。
