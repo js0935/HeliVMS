@@ -14524,3 +14524,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 463.5 門禁線狀態
 - G10 軟體面（抽象邊界、失敗／逾時／斷線／分段／RS-485 時序／封包 round-trip）已由假序列埠測試覆蓋；實機序列埠與 WMI 成功路徑仍 `pending-hardware`（需現場硬體）；§438–§463 完成。
+
+## 464. 地圖事件時間軸改成按鈕控制（schema 維持 v94，2027-01-02）
+
+### 464.1 為什麼要做（為什麼挑這件）
+- （§464）地圖底部的事件時間軸一直佔用版面；改為工具列按鈕（`MapTimelineToggleButton`），有按才顯示，預設收合，記住上次開關。
+
+### 464.2 變更
+- `src/HeliVMS.App/MapWindow.xaml`：工具列新增 `MapTimelineToggleButton`（`Click="OnMapTimelineToggleClicked"`）；`MapTimelinePanel` 加 `Visibility="Collapsed"`。
+- `src/HeliVMS.App/MapWindow.xaml.cs`：`MapTimelineVisibleSettingKey = "map.timeline.visible"`、`_timelineVisible`（預設 false、設定讀取 `== "1"`）、`ApplyTimelineVisibility()`、`OnMapTimelineToggleClicked`（切換＋寫回設定＋展開時 `RefreshTimeline()`）、`ApplyI18n` 套按鈕文字與可見性、`RefreshTimeline` 收合時跳過。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `Map.TimelineOn`／`Map.TimelineOff`／`Map.TimelineTip`（三語）。
+- **測試**：`MapTimelineContractTests` 原方法補斷言（測試數不變）。
+
+### 464.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 1,423 全綠；`HeliVMS.Storage.Tests` 的 I18n 測試 9 條全綠；其他專案未動。
+- 合計 .NET **7,930**（App 1,423、Shared 840、Storage 2,088、Alarms 718、Api 635、Devices 512；乾淨 clone 7,925）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+
+### 464.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. `MapWindow.xaml` 拿掉 `MapTimelinePanel` 的 `Visibility="Collapsed"` → 契約測試紅。
+2. 建構子改 `_timelineVisible = true` → 同一測試紅。
+3. `OnMapTimelineToggleClicked` 改 `_timelineVisible = true`（不切換）→ 同一測試紅。
+4. `ApplyTimelineVisibility` 改永遠 `Visibility.Visible` → 同一測試紅。
+還原後 1/1 綠。
+
+### 464.5 門禁線狀態
+- 地圖事件時間軸改由工具列按鈕控制（預設隱藏、有按才顯示、記住開關）；§438–§464 完成，剩餘只有 G1–G13 實機／人工項目（`pending-hardware`）。

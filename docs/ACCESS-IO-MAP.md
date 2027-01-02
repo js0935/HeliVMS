@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）。
+> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）；§464 地圖事件時間軸按鈕化完成。
 > 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試、§459 Web 設定備份頁接新表、§460 全量回歸、§461 合併覆蓋率重測、§462 系列收尾、§463 G10 序列埠軟體面（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -397,3 +397,4 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §461 | 完成 | 合併覆蓋率重測（同 §454 方式、11 專案合併 11 份 cobertura）：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**（§454 為 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634））；§457–§459 新程式碼 `AccessConfigBackup.cs` 237/246（96.3%）／84/97（86.6%）、`AccessConfigSnapshots.cs` 92.5%／98.6%、`AccessConfigDiff.cs` 96.0%／91.5%、`ApiEndpoints.cs` 98.6%／86.5%、`WebApiHost.cs` 97.8%／76.3%；Web 備份表單為 JS 由 vitest 守門；無程式碼變更 |
 | §462 | 完成 | 系列收尾：重建 App Release（0 警告／0 錯誤，`HeliVMS.App.dll` 2,228,224 bytes／2027-01-02 09:17:31）並重啟（PID 1920、Responding=True、crash log 57,641 bytes 無新增）；工作樹僅未追蹤 `QctekBackupSystemApiTests.cs`、`main`＝`origin/main`（`f3801c76`）、D 槽 77.7 GB；基線：.NET 7,919（Alarms 718、Api 635、App 1,423、Devices 501、Licensing 82、Media 230、Qctek 553、Recording 662、Rtc 187、Shared 840、Storage 2,088；乾淨 clone 7,914）＋ vitest 116 檔 786、合併覆蓋率 96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）、schema v94；待決策 G10（實機序列埠／WMI）與 G12（正式 WPF 視窗人工驗收）維持 pending-hardware |
 | §463 | 完成 | G10 軟體面（序列埠抽象與假序列埠測試）：`IPongeeSerialPort` 抽象已存在（§239），補 `PongeeSerialPortContractTests` 11 條——埠不存在開埠失敗與重試恢復、傳輸中斷線自動重開、寫入斷線關埠並切回接收方向、位元組一位元組分段到達、半截回應逾時關埠、RS-485 方向切換時序（送前發送／送後接收／寫入失敗仍切回）、`PongeeFrame`→傳輸→`PongeeResponse` round-trip、RS-422 開通道封包、`Win32SerialPort` 未開埠防護／COM256 開埠例外／方向 hook 只在變化時觸發；突變 3 處皆紅→還原→綠；Devices 512、.NET 7,930（乾淨 clone 7,925）；無產品程式碼變更、實機序列埠／WMI 仍 pending-hardware |
+| §464 | 完成 | 地圖事件時間軸改成按鈕控制：`MapWindow` 工具列新增 `MapTimelineToggleButton`（`OnMapTimelineToggleClicked`），`MapTimelinePanel` 預設 `Visibility="Collapsed"`，設定鍵 `map.timeline.visible`（只有 "1" 展開）、`_timelineVisible` 預設 false、`ApplyTimelineVisibility`／`RefreshTimeline` 收合時跳過、展開時立即重讀；`I18n` 新增 `Map.TimelineOn`／`Off`／`Tip` 三語；`MapTimelineContractTests` 補斷言；突變 4 處皆紅→還原→綠；測試數不變（App 1,423、.NET 7,930） |
