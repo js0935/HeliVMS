@@ -145,10 +145,21 @@
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
-                        <ContentPresenter IsHitTestVisible="False"
+                        <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           Margin="12,0,30,0" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                        <!-- §465：IsEditable="True" 的下拉（連接埠等）必須有 PART_EditableTextBox 才會顯示文字；
+                             先前範本只有 ContentPresenter，可編輯下拉的文字看不到（畫面空白）。 -->
+                        <TextBox x:Name="PART_EditableTextBox"
+                                 Visibility="Collapsed"
+                                 Background="Transparent"
+                                 Foreground="{StaticResource Set.Text}"
+                                 BorderThickness="0"
+                                 Padding="0"
+                                 Margin="12,0,30,0"
+                                 VerticalContentAlignment="Center"
+                                 CaretBrush="{StaticResource Set.Text}" />
                         <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
                                AllowsTransparency="True" Focusable="False">
                             <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
@@ -160,6 +171,12 @@
                             </Border>
                         </Popup>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
