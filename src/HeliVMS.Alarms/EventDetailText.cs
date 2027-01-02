@@ -27,6 +27,22 @@ public static class EventDetailText
             return I18n.Get(lang, "EventCenter.DetailNone");
         }
 
+        // §470 多行 detail（例如 recording.stalled 第一行是 key=value、其後是 ffmpeg 原始錯誤）：
+        // 只在地化第一行，其餘原樣附在後面，錯誤原文不能丟。
+        var newline = detail.IndexOf('\n');
+        if (newline > 0)
+        {
+            var head = detail[..newline].TrimEnd('\r');
+            var rest = detail[(newline + 1)..].TrimStart('\r', '\n');
+            var localizedHead = FormatSingleLine(lang, head);
+            return rest.Length == 0 ? localizedHead : localizedHead + "\n" + rest;
+        }
+
+        return FormatSingleLine(lang, detail);
+    }
+
+    private static string FormatSingleLine(string lang, string detail)
+    {
         if (DetectionDetail.TryParse(detail, out var det))
         {
             return Build(
@@ -306,26 +322,40 @@ public static class EventDetailText
             return Build(lang, "EventCenter.DetailSettingKey", settingLabel, detail);
         }
 
-        // 其餘 key=value 稽核詳情（action=delete…）：鍵與值都認得才逐段在地化，任一不認得就原樣顯示。
-        if (Regex.IsMatch(detail, @"^[A-Za-z][A-Za-z0-9_]*=\S+(?: [A-Za-z][A-Za-z0-9_]*=\S+)*$"))
+        // 設定備份檔案摘要（settings.export／settings.snapshot）：{檔名}; v{版本}; {N} rows
+        var backupSummary = Regex.Match(detail, @"^(?<file>[^;]+); v(?<ver>\d+); (?<rows>\d+) rows$");
+        if (backupSummary.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailBackupFile",
+                backupSummary.Groups["file"].Value.Trim(),
+                backupSummary.Groups["ver"].Value,
+                backupSummary.Groups["rows"].Value);
+        }
+
+        // 其餘 key=value 稽核詳情（action=delete／channel=118 verdict=Corrupt path=…／failures=3 url=…）：
+        // 鍵與值都認得才逐段在地化，任一不認得就原樣顯示；值可含空白（路徑、錯誤訊息）。
+        if (Regex.IsMatch(detail, @"^[A-Za-z][A-Za-z0-9_]*=(?:.*?)(?: [A-Za-z][A-Za-z0-9_]*=.*)*$"))
         {
             var pairs = new List<string>();
             var allKnown = true;
-            foreach (var pair in detail.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            var matched = 0;
+            foreach (Match pair in Regex.Matches(detail, @"(?<k>[A-Za-z][A-Za-z0-9_]*)=(?<v>.*?)(?= [A-Za-z][A-Za-z0-9_]*=|$)"))
             {
-                var eq = pair.IndexOf('=');
-                if (eq <= 0 || !IdentifierText.TryTokenLabel(lang, pair[..eq], out var keyLabel))
+                matched++;
+                if (!IdentifierText.TryTokenLabel(lang, pair.Groups["k"].Value, out var keyLabel))
                 {
                     allKnown = false;
                     break;
                 }
 
-                var rawValue = pair[(eq + 1)..];
+                var rawValue = pair.Groups["v"].Value.Trim();
                 var valueLabel = IdentifierText.TryLabel(lang, rawValue, out var translated) ? translated : rawValue;
                 pairs.Add(Build(lang, "EventCenter.DetailKeyValue", keyLabel, valueLabel));
             }
 
-            if (allKnown && pairs.Count > 0)
+            if (allKnown && matched > 0 && pairs.Count == matched)
             {
                 return string.Join(I18n.Get(lang, "EventCenter.DetailPairSeparator"), pairs);
             }

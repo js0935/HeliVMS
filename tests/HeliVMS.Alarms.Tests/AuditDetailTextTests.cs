@@ -43,4 +43,31 @@ public sealed class AuditDetailTextTests
         Assert.Equal("something=weird", EventDetailText.Format("zh-Hant", "something=weird"));
         Assert.Equal("custom.key", EventDetailText.Format("zh-Hant", "custom.key"));
     }
+
+    [Fact]
+    public void 設定鍵與其餘稽核詳情與多行錯誤訊息會在地化()
+    {
+        Assert.Equal(
+            "設定鍵：地圖關聯顯示（map.links.visible）",
+            EventDetailText.Format("zh-Hant", "map.links.visible"));
+        Assert.Equal(
+            "設定鍵：地圖區域顯示（map.zones.visible）",
+            EventDetailText.Format("zh-Hant", "map.zones.visible"));
+        Assert.Equal(
+            "頻道：118；判定：損壞；路徑：D:\\rec\\ch118\\seg-1.mp4",
+            EventDetailText.Format("zh-Hant", "channel=118 verdict=Corrupt path=D:\\rec\\ch118\\seg-1.mp4"));
+        Assert.Equal(
+            "失敗次數：3；網址：rtsp://220.130.2.10/live",
+            EventDetailText.Format("zh-Hant", "failures=3 url=rtsp://220.130.2.10/live"));
+        Assert.Equal(
+            "檔案 backup.db；版本 v12；345 筆",
+            EventDetailText.Format("zh-Hant", "backup.db; v12; 345 rows"));
+
+        // 多行（recording.stalled）：只翻第一行，ffmpeg 錯誤原文保留。
+        var multiline = EventDetailText.Format(
+            "zh-Hant",
+            "failures=3 url=rtsp://220.130.2.10/live\n[in#0 @ 0000027c] Error opening input file");
+        Assert.StartsWith("失敗次數：3；網址：rtsp://220.130.2.10/live\n", multiline, StringComparison.Ordinal);
+        Assert.Contains("[in#0 @ 0000027c] Error opening input file", multiline, StringComparison.Ordinal);
+    }
 }

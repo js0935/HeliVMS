@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using HeliVMS.Storage;
 
 namespace HeliVMS.Storage.Tests;
@@ -36,5 +37,52 @@ public sealed class IdentifierTextTests
         Assert.False(IdentifierText.TryTokenLabel("zh-Hant", "something", out _));
         Assert.Equal("something", IdentifierText.Label("zh-Hant", "something"));
         Assert.Equal(string.Empty, IdentifierText.Label("zh-Hant", null));
+    }
+
+    [Fact]
+    public void 原始碼裡的設定鍵與稽核詳情鍵名都能逐段翻譯()
+    {
+        // §470：settings.set 的 detail 是設定鍵（map.links.visible、recording.integrity.batch…），
+        // 事件中心「說明」欄會顯示它；每個設定鍵都要能被 IdentifierText 翻譯，新增設定鍵忘了加詞條就紅。
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        var keyPattern = new Regex("(?:const string|static readonly string)\\s+\\w*Key\\w*\\s*=\\s*\"([a-z][a-z0-9_.]+)\"");
+        var callPattern = new Regex("\\.(?:Get|Set|GetInt|GetBool|GetDouble|GetLong)\\(\\s*\"([a-z][a-z0-9_.]+)\"");
+        var missing = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            {
+                continue;
+            }
+
+            var text = File.ReadAllText(file);
+            foreach (var pattern in new[] { keyPattern, callPattern })
+            {
+                foreach (Match match in pattern.Matches(text))
+                {
+                    var key = match.Groups[1].Value;
+                    if (!seen.Add(key))
+                    {
+                        continue;
+                    }
+
+                    if (!IdentifierText.TryLabel("zh-Hant", key, out _))
+                    {
+                        missing.Add(key);
+                    }
+                }
+            }
+        }
+
+        Assert.True(seen.Count >= 100, $"只掃到 {seen.Count} 個設定鍵，掃描規則可能失效");
+        Assert.True(missing.Count == 0, "以下設定鍵翻不出來：" + string.Join("、", missing));
     }
 }
