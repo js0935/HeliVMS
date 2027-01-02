@@ -81,15 +81,18 @@ public sealed class RecordingCapacityApiTests : IDisposable
         try
         {
             using var client = Client();
+            var before = DateTime.UtcNow;
             var body = await ReadAsync<CapacityBody>(await client.GetAsync("/api/recording/capacity"));
+            var elapsedMinutes = (DateTime.UtcNow - before).TotalMinutes;
 
             Assert.Equal("known", body.State);
             Assert.True(body.RemainingSeconds > 0, "有樣本又有可用空間時一定要有可錄秒數");
 
-            // 基準是「最早段起點到現在」，而現在比段起點晚了幾毫秒，所以速率略低於 2 GB/小時
-            // ——用區間而不是等號，否則這個斷言會隨執行時間抖動。
-            Assert.InRange(body.BytesPerHour, 2d * GiB * 0.98, 2d * GiB * 1.02);
-            Assert.InRange(body.Drives[0].BasisMinutes, 29.9, 30.1);
+            // 基準是「最早段起點到現在」＝ 30 分鐘 ＋ 這次請求在高負載下的等待時間（並行全量時可能好幾秒），
+            // 所以上限跟著實際經過時間放寬；速率則與回報的基準分鐘數互相驗證（1 GiB／基準時數）。
+            Assert.InRange(body.Drives[0].BasisMinutes, 29.9, 30.0 + elapsedMinutes + 0.1);
+            var expectedPerHour = GiB / (body.Drives[0].BasisMinutes / 60d);
+            Assert.InRange(body.BytesPerHour, expectedPerHour * 0.98, expectedPerHour * 1.02);
         }
         finally
         {
