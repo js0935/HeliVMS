@@ -136,7 +136,7 @@ public sealed class MapSearchLegendContractTests
             Assert.Contains("§448", doc);
         }
         Assert.Contains("### 12.49 地圖搜尋與圖例（§448）", redesign);
-        Assert.Contains("| 測試 | .NET **7,919**（App 1,423）＋ vitest **115 檔 783** | §458 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,919**（App 1,423）＋ vitest **116 檔 786** | §459 |", redesign);
         Assert.Contains("§448 地圖搜尋與圖例", architecture);
         Assert.Contains("## 448. 地圖搜尋與圖例（schema 維持 v94，2027-01-02）", qcv);
         Assert.Contains("地圖搜尋與圖例（§448）", readme);

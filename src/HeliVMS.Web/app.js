@@ -4529,6 +4529,7 @@ function wire() {
   $('access-anomaly-schedule-form').addEventListener('submit', saveAccessAnomalySchedule);
   $('access-anomaly-auto-run').addEventListener('click', () => fire(runAccessAnomalySchedule()));
   $('access-backup-export').addEventListener('click', () => fire(exportAccessConfigBackup()));
+  $('access-backup-snapshot').addEventListener('click', () => fire(createAccessBackupSnapshot()));
   $('access-backup-form').addEventListener('submit', importAccessConfigBackup);
   $('access-auto-backup-form').addEventListener('submit', saveAccessAutoBackup);
   $('access-auto-backup-run').addEventListener('click', () => fire(runAccessAutoBackup()));
@@ -5678,6 +5679,24 @@ async function exportAccessConfigBackup() {
   msg.textContent = t('backup.exported', { size: text.length });
 }
 
+/** §459：手動建立一份門禁設定快照（與自動備份同資料夾，走 /api/access/config-backup/auto/run）。 */
+async function createAccessBackupSnapshot() {
+  const msg = $('access-backup-msg');
+  const resp = await apiRaw('/api/access/config-backup/auto/run', { method: 'POST' }).catch(() => null);
+  if (!resp) {
+    msg.textContent = t('state.disconnected');
+    return;
+  }
+  if (!resp.ok) {
+    msg.textContent = t('backup.snapshotFailed', { reason: await failureText(resp) });
+    return;
+  }
+  const body = await resp.json().catch(() => null);
+  await loadAccessBackupSnapshots();
+  await loadAccessAutoBackup();
+  msg.textContent = t('backup.snapshotCreated', { file: body?.fileName ?? '—', count: body?.snapshotCount ?? 0 });
+}
+
 async function importAccessConfigBackup(event) {
   event.preventDefault();
   const msg = $('access-backup-msg');
@@ -5778,6 +5797,14 @@ async function runAccessAutoBackup() {
   msg.textContent = t('autoBackup.ran', { file: body?.fileName ?? '—', snapshots: body?.snapshotCount ?? 0 });
 }
 
+/** §459：差異報表的新表顯示名稱（未列出的表沿用原始表名）。 */
+const ACCESS_DIFF_TABLE_LABELS = {
+  access_door_io_links: 'diff.tableDoorIoLinks',
+  access_io_triggers: 'diff.tableIoTriggers',
+  map_links: 'diff.tableMapLinks',
+  map_zones: 'diff.tableMapZones',
+};
+
 function fillAccessDiffSelects(snapshots) {
   const names = ['current', ...snapshots.map((s) => s.name)];
   for (const [id, fallback] of [['access-diff-from', 'current'], ['access-diff-to', '']]) {
@@ -5839,7 +5866,9 @@ async function runAccessConfigDiff(event) {
     const added = (table.added ?? []).join(', ');
     const removed = (table.removed ?? []).join(', ');
     const modified = (table.modified ?? []).map((m) => `${m.key}(${(m.changedColumns ?? []).join('/')})`).join(', ');
-    line.textContent = `${table.table}: +${(table.added ?? []).length} -${(table.removed ?? []).length} ~${(table.modified ?? []).length}`
+    const labelKey = ACCESS_DIFF_TABLE_LABELS[table.table];
+    const label = labelKey ? t(labelKey) : table.table;
+    line.textContent = `${label}: +${(table.added ?? []).length} -${(table.removed ?? []).length} ~${(table.modified ?? []).length}`
       + (added ? ` [+${added}]` : '')
       + (modified ? ` [~${modified}]` : '')
       + (removed ? ` [-${removed}]` : '');
