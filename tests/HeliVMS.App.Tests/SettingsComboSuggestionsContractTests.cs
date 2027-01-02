@@ -14,9 +14,9 @@ public sealed class SettingsComboSuggestionsContractTests
         "PlanChannelsBox", "PlanMbpsBox", "PlanDaysBox", "PlanDiskSizeBox", "PlanExistingDisksBox",
         "SharePortBox", "NotifySmtpPortBox", "NotifyMqttPortBox", "NotifySnmpPortBox",
         "NotifyQuietStartBox", "NotifyQuietEndBox",
-        "RuleEventTypeBox", "RuleFrameMinutesBox", "RuleMinEventsBox",
+        "RuleFrameMinutesBox", "RuleMinEventsBox",
         "IoDebounceBox", "IoAddDebounceBox", "IoPortBox", "IoPollBox", "IoDiCountBox", "IoDoCountBox",
-        "IoRuleEventTypeBox", "IoRuleRetriggerBox", "IoRuleDelayBox", "IoRuleParamBox",
+        "IoRuleRetriggerBox", "IoRuleDelayBox", "IoRuleParamBox",
         "IoRuleOutputSecBox", "IoRuleResetBox",
         "AuthThresholdBox", "AuthMinutesBox", "BackupIntervalBox", "OffsiteIntervalBox", "WebPortBox", "QctekPortBox",
     ];
@@ -37,7 +37,7 @@ public sealed class SettingsComboSuggestionsContractTests
 
         Assert.Contains("private static void FillAccessCombo(ComboBox combo, IEnumerable<string> items)", code);
         Assert.Contains("combo.Items.Add(item);", code);
-        Assert.Contains("\"io_input\"", body);
-        Assert.Contains("FillAccessCombo(IoRuleEventTypeBox, eventTypes);", body);
+        Assert.Contains("FillEventTypeCombo(RuleEventTypeBox);", body);
+        Assert.Contains("FillEventTypeCombo(IoRuleEventTypeBox);", body);
     }
 }

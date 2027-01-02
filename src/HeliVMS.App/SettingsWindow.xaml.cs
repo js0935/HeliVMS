@@ -508,15 +508,6 @@ public partial class SettingsWindow : Window
         var times = Enumerable.Range(0, 48)
             .Select(static i => $"{i / 2:00}:{(i % 2 == 0 ? "00" : "30")}")
             .ToArray();
-        var eventTypes = new[]
-        {
-            "motion", "sensor", "tripwire", "perimeter", "smart_motion", "shelter",
-            "offline", "online", "manual", "schedule", "system", "access_denied",
-            "access_coercion", "access_clock_drift", "access_config_backup_failed",
-            "access_floor_denied", "access_anomaly_detected",
-            "io_input", "ai_person", "ai_vehicle", "tamper", "line_cross",
-        };
-
         FillAccessCombo(BandwidthBudgetTextBox, ["0", "10", "20", "50", "100", "200", "500", "1000"]);
         FillAccessCombo(SegmentSecondsTextBox, ["30", "60", "120", "300", "600", "900", "1800", "3600"]);
         FillAccessCombo(ReserveTextBox, ["0", "1", "2", "5", "10", "20", "50", "100", "200", "500"]);
@@ -535,7 +526,7 @@ public partial class SettingsWindow : Window
         FillAccessCombo(NotifySnmpPortBox, ["161", "162"]);
         FillAccessCombo(NotifyQuietStartBox, times);
         FillAccessCombo(NotifyQuietEndBox, times);
-        FillAccessCombo(RuleEventTypeBox, eventTypes);
+        FillEventTypeCombo(RuleEventTypeBox);
         FillAccessCombo(RuleFrameMinutesBox, ["0", "1", "5", "10", "30", "60", "360", "1440"]);
         FillAccessCombo(RuleMinEventsBox, ["1", "2", "3", "5", "10", "20", "50", "100"]);
         FillAccessCombo(IoDebounceBox, ["0", "50", "100", "200", "500", "1000", "2000"]);
@@ -544,7 +535,7 @@ public partial class SettingsWindow : Window
         FillAccessCombo(IoPollBox, ["100", "250", "500", "1000", "2000", "5000"]);
         FillAccessCombo(IoDiCountBox, ["1", "2", "4", "8", "16", "32"]);
         FillAccessCombo(IoDoCountBox, ["1", "2", "4", "8", "16", "32"]);
-        FillAccessCombo(IoRuleEventTypeBox, eventTypes);
+        FillEventTypeCombo(IoRuleEventTypeBox);
         FillAccessCombo(IoRuleRetriggerBox, ["0", "5", "10", "30", "60", "300"]);
         FillAccessCombo(IoRuleDelayBox, ["0", "50", "100", "200", "500", "1000", "2000", "5000"]);
         FillAccessCombo(IoRuleParamBox, ["0", "1", "2", "3", "4", "5", "10", "20", "50", "100"]);
@@ -571,6 +562,40 @@ public partial class SettingsWindow : Window
         {
             combo.Text = current;
         }
+    }
+
+    /// <summary>§468 事件類型下拉：顯示在地化名稱（<see cref="EventTypeText.Label"/>），Tag 保留原始事件類型代號。</summary>
+    private static void FillEventTypeCombo(ComboBox combo)
+    {
+        var currentKey = EventTypeKeyOf(combo.Text);
+        combo.Items.Clear();
+        foreach (var type in EventTypeText.KnownTypes)
+        {
+            combo.Items.Add(new ComboBoxItem { Content = EventTypeText.Label(type), Tag = type });
+        }
+        if (!string.IsNullOrEmpty(currentKey))
+        {
+            combo.Text = EventTypeText.Label(currentKey);
+        }
+    }
+
+    /// <summary>§468 把事件類型下拉的顯示文字（在地化名稱或原始代號）還原成事件類型代號；不認識的字串原樣保留。</summary>
+    private static string EventTypeKeyOf(string? text)
+    {
+        var value = (text ?? string.Empty).Trim();
+        if (value.Length == 0)
+        {
+            return value;
+        }
+        foreach (var type in EventTypeText.KnownTypes)
+        {
+            if (string.Equals(type, value, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(EventTypeText.Label(type), value, StringComparison.OrdinalIgnoreCase))
+            {
+                return type;
+            }
+        }
+        return value;
     }
 
     /// <summary>設定中心自由欄位格式提示（§301）：主機／URL／路徑與 Web 設定中心同步。</summary>
@@ -3864,7 +3889,7 @@ public partial class SettingsWindow : Window
 
         var output = kind == IoActionKind.ToggleDo ? SelectedPortId(IoRuleOutputCombo) : null;
         var eventType = kind is IoActionKind.Alarm or IoActionKind.RouteAlarm
-            ? NullIfEmpty(IoRuleEventTypeBox.Text)
+            ? NullIfEmpty(EventTypeKeyOf(IoRuleEventTypeBox.Text))
             : null;
         var targetChannel = (IoRuleLinkCombo.SelectedItem as ComboBoxItem)?.Tag as int?;
         var fullscreen = IoRuleFullscreenBox.IsChecked == true;
@@ -4018,7 +4043,9 @@ public partial class SettingsWindow : Window
         {
             SelectIoActionKind(action.ActionKind);
             SelectComboByTag(IoRuleOutputCombo, action.OutputPortId);
-            IoRuleEventTypeBox.Text = action.EventType ?? string.Empty;
+            IoRuleEventTypeBox.Text = string.IsNullOrEmpty(action.EventType)
+                ? string.Empty
+                : EventTypeText.Label(action.EventType);
             SelectComboByTag(IoRuleLinkCombo, action.TargetChannelId);
             IoRuleFullscreenBox.IsChecked = action.LinkFullscreen;
             IoRuleSnapshotBox.IsChecked = action.LinkSnapshot;
@@ -4048,7 +4075,7 @@ public partial class SettingsWindow : Window
         IoRuleRetriggerBox.Text = "30";
         IoRuleEnabledBox.IsChecked = true;
         IoRuleOutputCombo.SelectedIndex = IoRuleOutputCombo.Items.Count > 0 ? 0 : -1;
-        IoRuleEventTypeBox.Text = "io_input";
+        IoRuleEventTypeBox.Text = EventTypeText.Label("io_input");
         IoRuleLinkCombo.SelectedIndex = IoRuleLinkCombo.Items.Count > 0 ? 0 : -1;
         IoRuleFullscreenBox.IsChecked = false;
         IoRuleSnapshotBox.IsChecked = false;
@@ -5366,7 +5393,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var eventType = RuleEventTypeBox.Text.Trim();
+        var eventType = EventTypeKeyOf(RuleEventTypeBox.Text);
         int? channelId = RuleChannelCombo.SelectedItem is ComboBoxItem { Tag: int cid } ? cid : null;
         var keyword = RuleKeywordBox.Text.Trim();
         var channels = BuildRuleChannels();

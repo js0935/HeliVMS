@@ -22,7 +22,7 @@ public sealed class SettingsRoundTripContractTests
 
         var addRule = Body("OnAddRuleClicked");
         Assert.Contains("RuleNameBox.Text.Trim()", addRule);
-        Assert.Contains("RuleEventTypeBox.Text.Trim()", addRule);
+        Assert.Contains("EventTypeKeyOf(RuleEventTypeBox.Text)", addRule);
         Assert.Contains("RuleFrameMinutesBox.Text.Trim()", addRule);
         Assert.Contains("RuleMinEventsBox.Text.Trim()", addRule);
         Assert.Contains("_rules.Add(", addRule);
