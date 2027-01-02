@@ -14677,3 +14677,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 469.5 狀態
 - 事件中心類型與說明欄顯示繁體中文（原始代碼保留在資料庫與篩選 `Tag`）；§438–§469 完成。
+
+## 470. 事件中心說明欄剩餘英文補完（schema 維持 v94，2027-01-03）
+
+### 470.1 為什麼要做（為什麼挑這件）
+- （§470）§469 之後事件中心仍有英文：`map.links.visible` 等設定鍵、`channel=118 verdict=Corrupt path=…`、`failures=3 url=…`、`backup.db; v12; 345 rows`、多行 `recording.stalled`。
+
+### 470.2 變更
+- `src/HeliVMS.Storage/IdentifierText.cs`：詞條表補 141 個（設定鍵詞彙與詳情鍵名，含 `visible`／`verdict`／`corrupt`／`failures`／`path`／`channel`／`pid`／`used`／`free`／`total`／`old`／`new`／`deleted`／`freed`／`rows`／`sha256`）。
+- `src/HeliVMS.Alarms/EventDetailText.cs`：`key=value` 解析改容許值含空白且值也翻譯；新增備份檔案摘要；多行 detail 只在地化第一行、其餘原文保留。
+- `src/HeliVMS.Storage/I18n.cs`：新增 `EventCenter.DetailBackupFile`（三語）。
+- **測試**：Storage `IdentifierTextTests` +1（掃描全部設定鍵）、Alarms `AuditDetailTextTests` +1。
+
+### 470.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；App 1,427／Storage 2,091／Alarms 722 全綠（全量首次數條計時型偶發紅，單獨重跑與全量重跑皆綠）。
+- 合計 .NET **7,941**（App 1,427、Shared 840、Storage 2,091、Alarms 722、Api 635、Devices 512；乾淨 clone 7,936）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 470.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. 拿掉 `visible` 詞條 → Storage 測試紅。
+2. 備份摘要 key 改壞 → Alarms 測試紅。
+3. 多行處理拿掉 → Alarms 測試紅。
+4. `key=value` 的值不翻譯 → Alarms 測試紅。
+還原後 Alarms 契約測試 4/4 綠。
+
+### 470.5 狀態
+- 事件中心說明欄的設定鍵、損壞／停滯詳情、備份摘要與多行錯誤首行都顯示繁體中文（ffmpeg 原始錯誤行保留原文）；§438–§470 完成。
