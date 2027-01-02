@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）；§464 地圖事件時間軸按鈕化完成；§465 設定中心可編輯下拉空白修正完成；§466 IO 連動規則欄位顯示異常修正完成；§467 設定中心可編輯下拉建議選項補回完成；§468 設定中心事件類型下拉在地化完成。
+> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）；§464 地圖事件時間軸按鈕化完成；§465 設定中心可編輯下拉空白修正完成；§466 IO 連動規則欄位顯示異常修正完成；§467 設定中心可編輯下拉建議選項補回完成；§468 設定中心事件類型下拉在地化完成；§469 事件中心類型與說明欄在地化完成。
 > 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試、§459 Web 設定備份頁接新表、§460 全量回歸、§461 合併覆蓋率重測、§462 系列收尾、§463 G10 序列埠軟體面（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -402,3 +402,4 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §466 | 完成 | IO 連動規則表單欄位顯示異常修正：`SettingsTheme.xaml` 可編輯文字框留白 12/30 → 10/26；`SettingsWindow.xaml` 秒數下拉 `IoRuleRetriggerBox`／`IoRuleOutputSecBox`／`IoRuleResetBox` 46 → 64、`IoRuleDelayBox` 60 → 64、移除 7 處 `Foreground="Black"`；`SettingsEditableComboTemplateContractTests` 補斷言、突變 5 處皆紅→還原→綠；測試數不變（App 1,424、.NET 7,931） |
 | §467 | 完成 | 設定中心可編輯下拉建議選項補回：`SettingsWindow.PopulateSettingsSuggestionCombos` 被清成空方法，補回 38 個 `FillAccessCombo` 建議清單與實作、`eventTypes` 補 `io_input` 等 5 種；新增 `SettingsComboSuggestionsContractTests` 1 條、突變 4 處皆紅→還原→綠；App 1,425、.NET 7,932（乾淨 clone 7,927） |
 | §468 | 完成 | 設定中心事件類型下拉在地化：`RuleEventTypeBox`／`IoRuleEventTypeBox` 改走 `EventTypeText.KnownTypes`＋`Label`（繁中名稱、`Tag` 保留代號），新增 `FillEventTypeCombo`／`EventTypeKeyOf`、讀值包 `EventTypeKeyOf`、寫值轉 `Label`；新增 `SettingsEventTypeLocalizationContractTests` 1 條、突變 4 處皆紅→還原→綠；App 1,426、.NET 7,933（乾淨 clone 7,928） |
+| §469 | 完成 | 事件中心類型與說明欄在地化：新增 `IdentifierText`（識別碼逐段三語翻譯、認不出原樣回傳）、`EventTypeText.Label` 接稽核動作代碼、`TypeLabel`／`RefreshTypes` 改顯示在地化名稱；`EventDetailText` 新增錄影閘門／卡片到期檢查／設定鍵／key=value 四種格式；`I18n` 新增 18 個三語鍵並改 `EventCenter.ListHeading`；新增 Storage 2 條、Alarms 3 條、App 1 條（含稽核動作代碼全掃）；突變 4 處皆紅→還原→綠；App 1,427、Storage 2,090、Alarms 721、.NET 7,939 |

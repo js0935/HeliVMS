@@ -14649,3 +14649,31 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 468.5 狀態
 - 設定中心告警規則與 IO 連動規則的事件類型下拉顯示繁體中文名稱，存檔仍寫原始事件類型代號；§438–§468 完成。
+
+## 469. 事件中心類型與說明欄在地化（schema 維持 v94，2027-01-02）
+
+### 469.1 為什麼要做（為什麼挑這件）
+- （§469）事件中心的「類型」欄顯示 `recording.start`／`settings.set`／`access.card.expiry_check` 等原始代碼，「說明」欄顯示 `source=always mode=Always stream=…`、`ntp.request_utc`、`warnDays=7 expiring=0 expired=0`，要求改繁體中文。
+
+### 469.2 變更
+- `src/HeliVMS.Storage/IdentifierText.cs`（新增）：識別碼逐段三語翻譯（`.`／`_`／`/`／`-`／空白與駝峰界線），任一段不認得整串原樣回傳。
+- `src/HeliVMS.App/Services/AlertText.cs`：`EventTypeText.Label` 查不到警報事件時改走 `IdentifierText.TryLabel`。
+- `src/HeliVMS.App/EventCenterWindow.xaml.cs`：`TypeLabel` 一律 `EventTypeText.Label(EventType)`；`RefreshTypes` 下拉改顯示在地化名稱（`Tag` 仍原始代碼）。
+- `src/HeliVMS.Alarms/EventDetailText.cs`：新增錄影閘門、卡片到期檢查、設定鍵、一般 `key=value` 四種在地化格式（含來源／模式／串流值對照）。
+- `src/HeliVMS.Storage/I18n.cs`：新增 18 個三語鍵，`EventCenter.ListHeading` 範例改中文。
+- **測試**：新增 Storage `IdentifierTextTests` 2 條、Alarms `AuditDetailTextTests` 3 條、App `EventCenterLocalizationContractTests` 1 條。
+
+### 469.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；App 1,427／Storage 2,090／Alarms 721 全綠（Alarms 首次全量一條 `PongeeEndToEndTests` 偶發紅，單獨重跑 4/4、全量重跑 721 全綠）。
+- 合計 .NET **7,939**（App 1,427、Shared 840、Storage 2,090、Alarms 721、Api 635、Devices 512；乾淨 clone 7,934）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 469.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. `EventTypeText` 拿掉稽核動作代碼翻譯 → App 契約測試紅。
+2. `TypeLabel` 改回稽核列顯示原始代碼 → 同一測試紅。
+3. `EventDetailText` 卡片到期檢查 key 改壞 → Alarms 測試紅。
+4. `IdentifierText` 拿掉 `recording` 詞條 → Storage 測試紅。
+還原後 App 契約測試 1/1 綠。
+
+### 469.5 狀態
+- 事件中心類型與說明欄顯示繁體中文（原始代碼保留在資料庫與篩選 `Tag`）；§438–§469 完成。
