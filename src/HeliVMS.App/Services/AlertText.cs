@@ -31,7 +31,15 @@ public static class EventTypeText
         "access_visitor_reservation_expired",
     ];
 
-    public static string Label(string eventType) => eventType switch
+    /// <summary>
+    /// §469 事件類型顯示名：先查警報事件對照表；查不到再當成稽核動作代碼逐段翻譯
+    /// （<c>recording.start</c>→「錄影開始」、<c>settings.set</c>→「設定變更」）；都不認得才原樣顯示。
+    /// </summary>
+    public static string Label(string eventType)
+        => KnownLabel(eventType)
+           ?? (IdentifierText.TryLabel(Localizer.Lang, eventType, out var translated) ? translated : eventType);
+
+    private static string? KnownLabel(string eventType) => eventType switch
     {
         "motion" => Localizer.T("EventCenter.TypeMotion"),
         "ai_person" => Localizer.T("EventCenter.TypeAiPerson"),
@@ -66,7 +74,7 @@ public static class EventTypeText
         "access_visitor_checkin" => Localizer.T("EventCenter.TypeAccessVisitorCheckIn"),
         "access_visitor_checkout" => Localizer.T("EventCenter.TypeAccessVisitorCheckOut"),
         "access_visitor_reservation_expired" => Localizer.T("EventCenter.TypeAccessVisitorReservationExpired"),
-        _ => eventType,
+        _ => null,
     };
 }
 

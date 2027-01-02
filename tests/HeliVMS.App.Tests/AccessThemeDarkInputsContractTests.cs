@@ -73,7 +73,7 @@ public sealed class AccessThemeDarkInputsContractTests
             Assert.Contains("§426", doc);
         }
         Assert.Contains("### 12.27 門禁欄位深色配色與控制器預設帶入（§426）", redesign);
-        Assert.Contains("| 測試 | .NET **7,933**（App 1,426）＋ vitest **116 檔 786** | §468 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,939**（App 1,427）＋ vitest **116 檔 786** | §469 |", redesign);
         Assert.Contains("§426 門禁欄位深色配色與控制器預設帶入", architecture);
         Assert.Contains("## 426. 門禁欄位深色配色與控制器預設帶入（schema 維持 v92，2027-01-01）", qcv);
         Assert.Contains("門禁欄位深色配色與控制器預設帶入（§426）", readme);

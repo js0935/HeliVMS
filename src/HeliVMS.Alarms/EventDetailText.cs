@@ -264,6 +264,73 @@ public static class EventDetailText
             return Build(lang, "EventCenter.DetailOfflineDuration", offlineDur.Groups["d"].Value);
         }
 
+        // 卡片到期檢查稽核摘要（access.card.expiry_check）：warnDays=7 expiring=0 expired=0
+        var expiryCheck = Regex.Match(detail, @"^warnDays=(?<w>\d+) expiring=(?<e>\d+) expired=(?<x>\d+)$");
+        if (expiryCheck.Success)
+        {
+            return Build(
+                lang,
+                "EventCenter.DetailCardExpiryCheck",
+                expiryCheck.Groups["w"].Value,
+                expiryCheck.Groups["e"].Value,
+                expiryCheck.Groups["x"].Value);
+        }
+
+        // 錄影開始／停止稽核（recording.start／recording.stop）：source=always mode=Always [stream=main url=…]
+        var recordingGate = Regex.Match(
+            detail,
+            @"^source=(?<src>\w+)(?: mode=(?<mode>\w+))?(?: stream=(?<stream>\w+))?(?: url=(?<url>.+))?$");
+        if (recordingGate.Success)
+        {
+            var sourceLabel = RecordingSourceLabel(lang, recordingGate.Groups["src"].Value);
+            if (recordingGate.Groups["mode"].Success && recordingGate.Groups["stream"].Success)
+            {
+                return Build(
+                    lang,
+                    "EventCenter.DetailRecordingStart",
+                    sourceLabel,
+                    RecordingModeLabel(lang, recordingGate.Groups["mode"].Value),
+                    RecordingStreamLabel(lang, recordingGate.Groups["stream"].Value),
+                    recordingGate.Groups["url"].Success ? recordingGate.Groups["url"].Value : string.Empty);
+            }
+
+            return recordingGate.Groups["mode"].Success
+                ? Build(lang, "EventCenter.DetailRecordingStop", sourceLabel, RecordingModeLabel(lang, recordingGate.Groups["mode"].Value))
+                : Build(lang, "EventCenter.DetailRecordingStopUnknown", sourceLabel);
+        }
+
+        // 設定鍵（settings.set 的 detail，例如 ntp.request_utc）：逐段翻成看得懂的設定名稱，括號附原始鍵。
+        if (Regex.IsMatch(detail, @"^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+$")
+            && IdentifierText.TryLabel(lang, detail, out var settingLabel))
+        {
+            return Build(lang, "EventCenter.DetailSettingKey", settingLabel, detail);
+        }
+
+        // 其餘 key=value 稽核詳情（action=delete…）：鍵與值都認得才逐段在地化，任一不認得就原樣顯示。
+        if (Regex.IsMatch(detail, @"^[A-Za-z][A-Za-z0-9_]*=\S+(?: [A-Za-z][A-Za-z0-9_]*=\S+)*$"))
+        {
+            var pairs = new List<string>();
+            var allKnown = true;
+            foreach (var pair in detail.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = pair.IndexOf('=');
+                if (eq <= 0 || !IdentifierText.TryTokenLabel(lang, pair[..eq], out var keyLabel))
+                {
+                    allKnown = false;
+                    break;
+                }
+
+                var rawValue = pair[(eq + 1)..];
+                var valueLabel = IdentifierText.TryLabel(lang, rawValue, out var translated) ? translated : rawValue;
+                pairs.Add(Build(lang, "EventCenter.DetailKeyValue", keyLabel, valueLabel));
+            }
+
+            if (allKnown && pairs.Count > 0)
+            {
+                return string.Join(I18n.Get(lang, "EventCenter.DetailPairSeparator"), pairs);
+            }
+        }
+
         return detail;
     }
 
@@ -295,6 +362,34 @@ public static class EventDetailText
         "whiteout" => I18n.Get(lang, "EventCenter.KindWhiteout"),
         "covered" => I18n.Get(lang, "EventCenter.KindCovered"),
         _ => kind,
+    };
+
+    /// <summary>錄影閘門來源（<c>RecordingGateSources</c>）的顯示名；未列者原樣回傳。</summary>
+    private static string RecordingSourceLabel(string lang, string source) => source switch
+    {
+        "always" => I18n.Get(lang, "EventCenter.RecordingSourceAlways"),
+        "schedule" => I18n.Get(lang, "EventCenter.RecordingSourceSchedule"),
+        "manual" => I18n.Get(lang, "EventCenter.RecordingSourceManual"),
+        "unknown" => I18n.Get(lang, "EventCenter.RecordingSourceUnknown"),
+        _ => source,
+    };
+
+    /// <summary>錄影模式（<c>RecordingMode</c>）的顯示名；未列者原樣回傳。</summary>
+    private static string RecordingModeLabel(string lang, string mode) => mode switch
+    {
+        "Always" => I18n.Get(lang, "EventCenter.RecordingModeAlways"),
+        "Scheduled" => I18n.Get(lang, "EventCenter.RecordingModeScheduled"),
+        "Event" => I18n.Get(lang, "EventCenter.RecordingModeEvent"),
+        "Manual" => I18n.Get(lang, "EventCenter.RecordingModeManual"),
+        _ => mode,
+    };
+
+    /// <summary>錄影串流（main／sub）的顯示名；未列者原樣回傳。</summary>
+    private static string RecordingStreamLabel(string lang, string stream) => stream switch
+    {
+        "main" => I18n.Get(lang, "EventCenter.RecordingStreamMain"),
+        "sub" => I18n.Get(lang, "EventCenter.RecordingStreamSub"),
+        _ => stream,
     };
 
     /// <summary>

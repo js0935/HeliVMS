@@ -155,10 +155,11 @@ public partial class EventCenterWindow : Window
         public string BucketLabel => Localizer.T(EventTaxonomy.BucketLabelKey(Bucket));
 
         /// <summary>
-        /// 類型欄：警報事件走 <see cref="EventTypeText"/> 的對照表；稽核列顯示原始動作代碼
-        /// （例如 <c>settings.set</c>）——那是維運人員拿來對照設定的名字，翻譯它反而對不上。
+        /// 類型欄：警報事件與稽核動作代碼都走 <see cref="EventTypeText.Label"/>——先查警報事件對照表，
+        /// 再逐段翻譯稽核動作（<c>recording.start</c>→「錄影開始」、<c>settings.set</c>→「設定變更」），
+        /// 都不認得才原樣顯示（§469）。
         /// </summary>
-        public string TypeLabel => IsAudit ? EventType : EventTypeText.Label(EventType);
+        public string TypeLabel => EventTypeText.Label(EventType);
 
         public string AssignedLabel => string.IsNullOrWhiteSpace(AssignedTo) ? "" : AssignedTo!;
 
@@ -352,7 +353,8 @@ public partial class EventCenterWindow : Window
         });
         foreach (var t in _eventLog.ListAlarmTypes())
         {
-            TypeCombo.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = t, Tag = t });
+            // §469：類型篩選下拉也顯示在地化名稱（Tag 仍是原始 event_type，查詢不受影響）。
+            TypeCombo.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = EventTypeText.Label(t), Tag = t });
         }
 
         TypeCombo.SelectedIndex = 0;
