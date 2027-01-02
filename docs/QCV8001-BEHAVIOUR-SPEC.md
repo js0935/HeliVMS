@@ -14457,3 +14457,26 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 460.5 門禁線狀態
 - §438–§460 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。
+
+## 461. 合併覆蓋率重測（schema 維持 v94，2027-01-02）
+
+### 461.1 為什麼要做（為什麼挑這件）
+- （§461）§457–§459 把四張新表納入設定備份、補 API 層測試與 Web 備份表單後，以 §454 方式重測 11 個 .NET 專案的合併覆蓋率，確認新程式碼（`AccessConfigBackup` 白名單與外鍵容錯分支等）的覆蓋狀況並更新基線。
+
+### 461.2 變更
+- 無程式碼與測試變更；只更新文件：`docs/ACCESS-REDESIGN.md`（摘要表覆蓋率列、§12.39、§12.62）、`docs/ARCHITECTURE.md` §21.1、`docs/PERFORMANCE-BASELINE.md`、`docs/ACCESS-IO-MAP.md` 進度表、`README.md`／`CHANGELOG.md`／`docs/REMAINING-WORK.md`／`docs/RELEASE-PROCESS.md`，以及 `AccessWindowContractTests` 內摘要表覆蓋率列的 exact 字串。
+
+### 461.3 量測方法
+- 同 §454：`coverlet.collector` 6.0.4，11 個 .NET 測試專案逐一 `dotnet test <proj>.csproj -c Release --no-build --collect:"XPlat Code Coverage" --results-directory D:\cov461\<proj>`，合併 11 份 `coverage.cobertura.xml`（「組件＋正規化檔名＋行號」取最大命中數、分支取每行最大已覆蓋與最大分母）；App（WPF）與 Web（JS）不在 .NET 覆蓋口徑。
+
+### 461.4 合併結果與各組件（本節實測）
+- 合併覆蓋率：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**（§454 為 96.3% 行（67,713/70,320）／87.7% 分支（21,600/24,634）；§416 為 96.3% 行（65,507/68,040）／87.9% 分支（20,973/23,867）；§400 為 96.3% 行（65,288/67,814）／87.9% 分支（20,935/23,823））。行 96.3% 持平（+6 行已覆蓋），分支 87.7% 持平（-2 條屬執行差異）。
+- 各組件：Alarms 5,828/6,147（94.8%）／2,656/3,021（87.9%）、Core 98/108（90.7%）／13/18（72.2%）、Devices 3,060/3,322（92.1%）／1,648/1,900（86.7%）、Licensing 389/412（94.4%）／172/192（89.6%）、Media 1,020/1,090（93.6%）／418/464（90.1%）、Qctek 3,464/3,611（95.9%）／2,045/2,237（91.4%）、Recording 4,006/4,294（93.3%）／1,777/1,996（89.0%）、Rtc 999/1,058（94.4%）／436/486（89.7%）、Shared 3,617/3,883（93.1%）／2,502/2,846（87.9%）、Storage 36,176/37,040（97.7%）／7,736/8,926（86.7%）、WebApi 9,062/9,364（96.8%）／2,195/2,548（86.1%）。
+
+### 461.5 §457–§459 新程式碼覆蓋率
+- `AccessConfigBackup.cs` 237/246（96.3%）／84/97（86.6%）、`AccessConfigSnapshots.cs` 99/107（92.5%）／71/72（98.6%）、`AccessConfigDiff.cs` 119/124（96.0%）／75/82（91.5%）、`ApiEndpoints.cs` 7,424/7,526（98.6%）／1,606/1,857（86.5%）、`WebApiHost.cs` 306/313（97.8%）／29/38（76.3%）、`SqliteStore.cs` 2,027/2,051（98.8%）／174/188（92.6%）、`I18n.cs` 13,991/13,992（100.0%）／10/12（83.3%）、`AccessIoMapRepository.cs` 577/599（96.3%）／197/264（74.6%）、`AccessIoTriggerMatcher.cs` 112/113（99.1%）／46/48（95.8%）、`AccessDoorIoStateMachine.cs` 79/81（97.5%）／36/38（94.7%）、`MapLinkProjection.cs` 105/111（94.6%）／48/54（88.9%）、`MapZonePolygon.cs` 69/69（100.0%）／52/52（100.0%）、`DoorEventBus.cs` 32/37（86.5%）／3/4（75.0%）、`AccessIoTriggerEngine.cs` 155/163（95.1%）／69/90（76.7%）、`AccessDoorIoMonitor.cs` 154/171（90.1%）／76/95（80.0%）、`IoRepository.cs` 252/260（96.9%）／66/90（73.3%）、`MapRepository.cs` 207/207（100.0%）／24/28（85.7%）、`MapDoorSwipe.cs` 0/11（0.0%）／0/12（0.0%，僅 WPF 使用）。
+- Web 備份表單（`app.js`／`i18n.js`／`index.html`）不在 .NET 覆蓋口徑，由 vitest 116 檔 786 守門。
+
+### 461.6 狀態
+- 測試計數維持 §460：.NET **7,919**（Alarms 718／Api 635／App 1,423／Devices 501／Licensing 82／Media 230／Qctek 553／Recording 662／Rtc 187／Shared 840／Storage 2,088；乾淨 clone 7,914）＋ vitest **116 檔 786**。
+- §438–§461 全部完成；剩餘只有 G1–G13 實機封包（`pending-hardware`）。
