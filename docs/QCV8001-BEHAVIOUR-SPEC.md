@@ -14787,3 +14787,28 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 473.5 狀態
 - 門禁人員基本資料可匯入原廠 CSV（Big5／UTF-8）與匯出成原廠相容 CSV；§438–§473 完成。
+
+## 474. 人員基本資料日期預設（schema 維持 v94，2027-01-03）
+
+### 474.1 為什麼要做（為什麼挑這件）
+- （§474）門禁人員基本資料的發卡日期／啟用日期／失效日期三個 DatePicker 原本顯示「選取日期」空白；要求發卡與啟用預設當日、失效預設 2199/12/31。
+
+### 474.2 變更
+- `src/HeliVMS.App/AccessWindow.xaml.cs`：新增 `ApplyEmployeeDateDefaults()`（`SelectedDate ??=` 當日／當日／2199-12-31），在 `UpdateEditors`（切到人員頁）、`ReloadEmployeeExtras`、`OnGridSelectionChanged`（選取員工後）呼叫；`OnEmployeeAddClicked` 帶入三個日期。
+- `src/HeliVMS.Web/app.js`：新增 `EMPLOYEE_DEFAULT_DISABLE_DATE`、`employeeTodayIso()`、`applyEmployeeDateDefaults(prefix)`，於 `refreshAccessEmployees`／`selectAccessEmployee`／`addAccessEmployee` 重設後套用。
+- **測試**：App `AccessEmployeeDateDefaultsContractTests` 1 條、Web `app.employeedatedefaults.test.js` 2 條。
+
+### 474.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；App 1,431 全綠、vitest 117 檔 788 全綠。
+- 合計 .NET **7,949**（App 1,431、Shared 840、Storage 2,095、Alarms 722、Api 635、Devices 512；乾淨 clone 7,944）＋ vitest **117 檔 788**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 474.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. 失效日期預設改成當日 → App 契約測試紅。
+2. `ReloadEmployeeExtras` 不再套日期預設 → 同一測試紅。
+3. Web 失效日期預設改 2099-12-31 → 同一測試紅。
+4. 新增人員不再帶失效日期 → 同一測試紅。
+還原後 1/1 綠。
+
+### 474.5 狀態
+- 人員基本資料的發卡日期／啟用日期預設當日、失效日期預設 2199/12/31（桌面與 Web 一致）；§438–§474 完成。
