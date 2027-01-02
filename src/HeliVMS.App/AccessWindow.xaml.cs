@@ -86,6 +86,10 @@ public partial class AccessWindow : Window
         EmployeeAddButton.Content = Localizer.T("Access.Add");
         EmployeeUpdateButton.Content = Localizer.T("Access.Update");
         EmployeeDeleteButton.Content = Localizer.T("Access.Delete");
+        EmployeeImportButton.Content = Localizer.T("Access.EmployeeCsvImport");
+        EmployeeImportButton.ToolTip = Localizer.T("Access.EmployeeCsvImportTip");
+        EmployeeExportButton.Content = Localizer.T("Access.EmployeeCsvExport");
+        EmployeeExportButton.ToolTip = Localizer.T("Access.EmployeeCsvExportTip");
 
         // §364 控制器／門／時段表單
         DeviceNameLabel.Text = Localizer.T("AccessColName");
@@ -1778,6 +1782,151 @@ public partial class AccessWindow : Window
                 existing?.EsdMode);
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// §473 匯入人員基本資料 CSV（相容原廠 Pongee 匯出格式：Big5 或 UTF-8、Name,ID,Password,EmpID,Department,
+    /// PhotoPath,CarNo,CarPosition,Address,Startdate,EnableDate,DisableDate,ClassID）。
+    /// 同卡號已存在就更新（空白欄位保留原值），部門不存在自動建立，ClassID 對不到時間區群組就留未指定。
+    /// </summary>
+    private void OnEmployeeImportClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "CSV (*.csv)|*.csv|所有檔案 (*.*)|*.*" };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var parsed = AccessEmployeeCsv.ParseFile(dialog.FileName);
+            var repo = new AccessEmployeeRepository(_store);
+            var departments = repo.ListDepartments()
+                .GroupBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+            var groupIds = new AccessTimeRepository(_store).ListGroups().Select(g => g.Id).ToHashSet();
+            var existingByCard = repo.List()
+                .GroupBy(e => e.CardNo, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            var added = 0;
+            var updated = 0;
+            var skipped = 0;
+            var errors = parsed.Errors.Count;
+            foreach (var row in parsed.Rows)
+            {
+                try
+                {
+                    long? departmentId = null;
+                    if (row.Department.Length > 0)
+                    {
+                        if (!departments.TryGetValue(row.Department, out var depId))
+                        {
+                            depId = repo.AddDepartment(row.Department);
+                            departments[row.Department] = depId;
+                        }
+
+                        departmentId = depId;
+                    }
+
+                    long? timeGroupId = row.ClassId is { } classId && groupIds.Contains(classId) ? classId : null;
+                    if (existingByCard.TryGetValue(row.CardNo, out var existing))
+                    {
+                        repo.Update(
+                            existing.Id,
+                            row.CardNo,
+                            row.Name,
+                            row.Password ?? existing.Password,
+                            row.EmpId.Length > 0 ? row.EmpId : existing.EmpId,
+                            departmentId ?? existing.DepartmentId,
+                            row.IssueDate ?? existing.IssueDate,
+                            row.EnableDate ?? existing.EnableDate,
+                            row.DisableDate ?? existing.DisableDate,
+                            timeGroupId ?? existing.TimeGroupId,
+                            row.PhotoPath ?? existing.PhotoPath,
+                            existing.EsdMode);
+                        updated++;
+                    }
+                    else
+                    {
+                        var id = repo.Add(
+                            row.CardNo,
+                            row.Name,
+                            row.Password,
+                            row.EmpId,
+                            departmentId,
+                            row.IssueDate,
+                            row.EnableDate,
+                            row.DisableDate,
+                            timeGroupId,
+                            row.PhotoPath);
+                        existingByCard[row.CardNo] = repo.Get(id)!;
+                        added++;
+                    }
+                }
+                catch (ArgumentException)
+                {
+                    errors++;
+                }
+            }
+
+            if (parsed.TooMany)
+            {
+                // 超過列數上限：已匯入的前 MaxRows 列仍保留，其餘沒匯入，計一筆錯誤提醒。
+                errors++;
+            }
+
+            ShowPage(_currentPage);
+            StatusText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Access.EmployeeCsvImported"),
+                added,
+                updated,
+                skipped,
+                errors);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.SaveFailed"), ex.Message);
+        }
+    }
+
+    /// <summary>§473 匯出人員基本資料成原廠相容 CSV（Big5、CRLF、原廠表頭與日期 yyyy/M/d）。</summary>
+    private void OnEmployeeExportClicked(object sender, RoutedEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "CSV (*.csv)|*.csv",
+            FileName = $"employees_{DateTime.Now:yyyyMMdd}.csv",
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var count = AccessEmployeeCsv.WriteFile(dialog.FileName, new AccessEmployeeRepository(_store).List());
+            StatusText.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                Localizer.T("Access.EmployeeCsvExported"),
+                count,
+                dialog.FileName);
         }
         catch (Exception ex)
         {

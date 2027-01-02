@@ -96,7 +96,7 @@ public sealed class AccessIoMapWiringContractTests
             Assert.Contains("§443", doc);
         }
         Assert.Contains("### 12.44 門禁×IO×地圖 App 接線（§443）", redesign);
-        Assert.Contains("| 測試 | .NET **7,943**（App 1,429）＋ vitest **116 檔 786** | §472 |", redesign);
+        Assert.Contains("| 測試 | .NET **7,948**（App 1,430）＋ vitest **116 檔 786** | §473 |", redesign);
         Assert.Contains("§443 門禁×IO×地圖 App 接線", architecture);
         Assert.Contains("## 443. 門禁×IO×地圖 App 接線（schema 維持 v94，2027-01-02）", qcv);
         Assert.Contains("門禁×IO×地圖 App 接線（§443）", readme);

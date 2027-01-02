@@ -155,6 +155,8 @@
                         <Button x:Name="EmployeeAddButton" AutomationProperties.AutomationId="EmployeeAddButton" Click="OnEmployeeAddClicked" Content="" Style="{StaticResource Access.SuccessButton}"/>
                         <Button x:Name="EmployeeUpdateButton" AutomationProperties.AutomationId="EmployeeUpdateButton" Click="OnEmployeeUpdateClicked" Content="" Style="{StaticResource Access.PrimaryButton}"/>
                         <Button x:Name="EmployeeDeleteButton" AutomationProperties.AutomationId="EmployeeDeleteButton" Click="OnEmployeeDeleteClicked" Content="" Style="{StaticResource Access.DangerButton}"/>
+                        <Button x:Name="EmployeeImportButton" AutomationProperties.AutomationId="EmployeeImportButton" Click="OnEmployeeImportClicked" Content="" ToolTip="" Style="{StaticResource Access.PrimaryButton}"/>
+                        <Button x:Name="EmployeeExportButton" AutomationProperties.AutomationId="EmployeeExportButton" Click="OnEmployeeExportClicked" Content="" ToolTip="" Style="{StaticResource Access.PrimaryButton}"/>
                     </WrapPanel>
                 </Border>
                 <Border x:Name="DeviceEditor" Style="{StaticResource Access.DrawerCard}" Visibility="Collapsed">
