@@ -18,6 +18,7 @@ public sealed class SettingsEditableComboTemplateContractTests
                      "<Trigger Property=\"IsEditable\" Value=\"True\">",
                      "<Setter TargetName=\"PART_EditableTextBox\" Property=\"Visibility\" Value=\"Visible\" />",
                      "<Setter TargetName=\"ContentSite\" Property=\"Visibility\" Value=\"Collapsed\" />",
+                     "Margin=\"10,0,26,0\"",
                  })
         {
             Assert.Contains(needle, settingsTheme);
@@ -37,5 +38,27 @@ public sealed class SettingsEditableComboTemplateContractTests
         var window = SourceContract.Read("src/HeliVMS.App/SettingsWindow.xaml");
         Assert.Contains("x:Name=\"WebPortBox\" IsEditable=\"True\"", window);
         Assert.Contains("x:Name=\"QctekPortBox\" IsEditable=\"True\"", window);
+
+        // §466：IO 連動規則的秒數可編輯下拉原本 Width=46（扣掉左右留白只剩 8px，文字被裁成殘影），改 64 並移除誤留的黑色前景。
+        Assert.DoesNotContain("Width=\"46\"", window);
+        string ElementOf(string name)
+        {
+            var open = window.IndexOf($"x:Name=\"{name}\" IsEditable=\"True\"", StringComparison.Ordinal);
+            Assert.True(open >= 0, $"找不到 {name}");
+            var start = window.LastIndexOf("<ComboBox", open, StringComparison.Ordinal);
+            var end = window.IndexOf("/>", open, StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > open, $"找不到 {name} 的元素結尾");
+            return window[start..(end + 2)];
+        }
+        foreach (var name in new[] { "IoRuleRetriggerBox", "IoRuleOutputSecBox", "IoRuleResetBox", "IoRuleDelayBox" })
+        {
+            var element = ElementOf(name);
+            Assert.Contains("Width=\"64\"", element);
+            Assert.DoesNotContain("Foreground=\"Black\"", element);
+        }
+        foreach (var name in new[] { "IoRuleEventTypeBox", "IoRuleParamBox" })
+        {
+            Assert.DoesNotContain("Foreground=\"Black\"", ElementOf(name));
+        }
     }
 }

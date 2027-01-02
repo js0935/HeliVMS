@@ -1970,18 +1970,18 @@
                                             <ComboBox x:Name="IoRuleOutputCombo" AutomationProperties.AutomationId="IoRuleOutputCombo"
                                                       Width="200" Margin="8,0,0,0" Visibility="Collapsed"/>
                                             <ComboBox x:Name="IoRuleEventTypeBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleEventTypeBox"
-                                                     Width="140" Margin="8,0,0,0" Visibility="Visible" Foreground="Black"/>
+                                                     Width="140" Margin="8,0,0,0" Visibility="Visible"/>
                                             <TextBlock x:Name="IoRuleRetriggerLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleRetriggerBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleRetriggerBox"
-                                                     Width="46" Margin="6,0,0,0" Text="30" Foreground="Black" ToolTip=""/>
+                                                     Width="64" Margin="6,0,0,0" Text="30" ToolTip=""/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <TextBlock x:Name="IoRuleDelayLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleDelayBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleDelayBox"
-                                                     Width="60" Margin="8,0,0,0" Text="0" Foreground="Black" ToolTip=""/>
+                                                     Width="64" Margin="8,0,0,0" Text="0" ToolTip=""/>
                                             <TextBlock x:Name="IoRuleParamLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleParamBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleParamBox"
-                                                     Width="180" Margin="8,0,0,0" Foreground="Black"/>
+                                                     Width="180" Margin="8,0,0,0"/>
                                             <TextBlock x:Name="IoRuleSopLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleSopCombo" AutomationProperties.AutomationId="IoRuleSopCombo"
                                                       Width="180" Margin="8,0,0,0"/>
@@ -1993,10 +1993,10 @@
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <TextBlock x:Name="IoRuleOutputSecLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleOutputSecBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleOutputSecBox"
-                                                     Width="46" Margin="6,0,0,0" Text="0" Foreground="Black" ToolTip=""/>
+                                                     Width="64" Margin="6,0,0,0" Text="0" ToolTip=""/>
                                             <TextBlock x:Name="IoRuleResetLabel" Text="" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <ComboBox x:Name="IoRuleResetBox" IsEditable="True" AutomationProperties.AutomationId="IoRuleResetBox"
-                                                     Width="46" Margin="6,0,0,0" Text="0" Foreground="Black" ToolTip=""/>
+                                                     Width="64" Margin="6,0,0,0" Text="0" ToolTip=""/>
                                         </StackPanel>
 
                                         <!-- Section 4: linkage (camera / fullscreen / snapshot / map / sound). -->
@@ -2013,7 +2013,7 @@
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <TextBlock x:Name="IoRuleSoundLabel" Text="" VerticalAlignment="Center" Foreground="{StaticResource Brand.TextDim}" FontSize="11"/>
                                             <TextBox x:Name="IoRuleSoundBox" AutomationProperties.AutomationId="IoRuleSoundBox"
-                                                     Width="240" Margin="8,0,0,0" Foreground="Black"/>
+                                                     Width="240" Margin="8,0,0,0"/>
                                             <Button x:Name="IoRuleSoundBrowseButton" Content="" Click="OnIoRuleSoundBrowseClicked"
                                                     Margin="6,0,0,0" Padding="8,3"
                                                     Foreground="White" Background="#3A5A7A" BorderThickness="0"/>
