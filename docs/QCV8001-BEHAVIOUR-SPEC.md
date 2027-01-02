@@ -14703,3 +14703,30 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 470.5 狀態
 - 事件中心說明欄的設定鍵、損壞／停滯詳情、備份摘要與多行錯誤首行都顯示繁體中文（ffmpeg 原始錯誤行保留原文）；§438–§470 完成。
+
+## 471. 設定中心角色欄在地化（schema 維持 v94，2027-01-03）
+
+### 471.1 為什麼要做（為什麼挑這件）
+- （§471）設定中心「身份與權限」的使用者清單「角色」欄、新增使用者角色下拉與企業身份預設角色下拉顯示 `admin`／`viewer` 代碼。
+
+### 471.2 變更
+- `src/HeliVMS.Storage/I18n.cs`：新增 `Settings.RoleAdmin`／`Settings.RoleViewer`（三語）。
+- `src/HeliVMS.App/SettingsWindow.xaml`：`UserAddRoleCombo`／`EntDefaultRoleCombo` 的選項改 `Content=""`＋`Tag="admin|viewer"`。
+- `src/HeliVMS.App/SettingsWindow.xaml.cs`：新增 `RoleLabel`／`LocalizeRoleCombo`；`ApplyI18n` 套用兩顆下拉；`ReloadUsers` 角色欄與新增成功訊息改 `RoleLabel`；`OnUserAddClicked` 與企業身份預設角色改讀 `Tag`。
+- `src/HeliVMS.Storage/IdentifierText.cs`：補 `admin`／`viewer` 詞條。
+- **測試**：新增 `SettingsRoleLocalizationContractTests` 1 條；Alarms `AuditDetailTextTests` 補 `role=admin` 斷言。
+
+### 471.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；App 1,428 全綠、Alarms 722 全綠、Storage `IdentifierTextTests`／`I18n` 12 條全綠。
+- 合計 .NET **7,942**（App 1,428、Shared 840、Storage 2,091、Alarms 722、Api 635、Devices 512；乾淨 clone 7,937）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 471.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. `RoleLabel` 的 admin 對照拿掉 → App 契約測試紅。
+2. 下拉選項改回英文 `Content="admin"` → 同一測試紅。
+3. 新增使用者改讀 `Content` 而非 `Tag` → 同一測試紅。
+4. `IdentifierText` 拿掉 `admin` 詞條 → 同一測試紅。
+還原後 1/1 綠。
+
+### 471.5 狀態
+- 設定中心角色欄與角色下拉顯示繁體中文（存檔與權限判斷仍用 `admin`／`viewer` 代碼）；§438–§471 完成。
