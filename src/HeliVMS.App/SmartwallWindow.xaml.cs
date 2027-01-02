@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using HeliVMS.Alarms;
+using HeliVMS.App.Services;
 using HeliVMS.Shared.Models;
 using HeliVMS.Storage;
 
@@ -312,6 +313,10 @@ public partial class SmartwallWindow : Window
         ApplyBoardHighlight();
     }
 
+    /// <summary>§472 優先序代碼（low／normal／high／critical）在地化。</summary>
+    private static string PriorityLabel(string priority)
+        => AlarmPriority.IsValid(priority) ? Localizer.T("AlarmPriority." + priority) : priority;
+
     private void RefreshBoard()
     {
         var now = DateTime.UtcNow;
@@ -329,8 +334,8 @@ public partial class SmartwallWindow : Window
             {
                 c.Rank,
                 Channel = channels.TryGetValue(c.ChannelId, out var n) ? n : $"ch {c.ChannelId}",
-                c.EventType,
-                c.Priority,
+                EventType = EventTypeText.Label(c.EventType),
+                Priority = PriorityLabel(c.Priority),
                 Age = $"{c.Age.TotalSeconds:0}",
             })
             .ToList();

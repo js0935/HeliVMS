@@ -157,7 +157,7 @@ public partial class AlarmManagerWindow : Window
             Priority = r.Priority,
             StartLabel = r.StartUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             ChannelLabel = _channelNames.TryGetValue(r.ChannelId, out var name) ? name : $"#{r.ChannelId}",
-            TypeLabel = r.EventType,
+            TypeLabel = EventTypeText.Label(r.EventType),
             StatusLabel = LocalizedStatus(r.Status),
             PriorityLabel = LocalizedPriority(r.Priority),
             OwnerLabel = r.Owner ?? r.AssignedTo ?? string.Empty,

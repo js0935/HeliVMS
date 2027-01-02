@@ -112,6 +112,10 @@ public partial class ExportCenterWindow : Window
             Close();
         }
     }
+    /// <summary>§472 匯出工作狀態代碼（queued／running／done／failed／cancelled）在地化。</summary>
+    private static string JobStatusLabel(string status)
+        => IdentifierText.TryLabel(Localizer.Lang, status, out var label) ? label : status;
+
     private void Reload()
     {
         try
@@ -121,12 +125,12 @@ public partial class ExportCenterWindow : Window
             {
                 var suffix = j.Status switch
                 {
-                    "done" when j.Sha256 is not null => $"  sha={j.Sha256[..8]}",
-                    "failed" => $"  err={j.Error}",
+                    "done" when j.Sha256 is not null => $"{Localizer.T("ExportCenter.JobSha")}{j.Sha256[..8]}",
+                    "failed" => $"{Localizer.T("ExportCenter.JobError")}{j.Error}",
                     _ => string.Empty,
                 };
                 return new JobItem(
-                    $"#{j.Id} ch{j.ChannelId} {j.StartUtc:yyyy-MM-dd HH:mm}~{j.EndUtc:HH:mm} [{j.Status}]{suffix}",
+                    $"#{j.Id} ch{j.ChannelId} {j.StartUtc:yyyy-MM-dd HH:mm}~{j.EndUtc:HH:mm} [{JobStatusLabel(j.Status)}]{suffix}",
                     j);
             }).ToList();
         }

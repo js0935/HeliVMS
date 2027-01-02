@@ -49,6 +49,12 @@ public partial class SearchWindow : Window
 
     private sealed record SearchRow(string Source, string Time, string Text, string Status);
 
+    /// <summary>§472 法證檢索的處置狀態（pending／acknowledged…）在地化；非警報來源（null）留空。</summary>
+    private static string StatusLabel(string? status)
+        => string.IsNullOrEmpty(status)
+            ? string.Empty
+            : AlarmEventStatus.IsValid(status) ? Localizer.T("AlarmStatus." + status) : IdentifierText.Label(Localizer.Lang, status);
+
     private void OnSearchClicked(object sender, RoutedEventArgs e)
     {
         var query = SearchQueryBox.Text.Trim();
@@ -74,7 +80,7 @@ public partial class SearchWindow : Window
                 SourceLabel(h.Source),
                 h.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 h.Text,
-                h.Status ?? string.Empty)).ToList();
+                StatusLabel(h.Status))).ToList();
 
             SearchStatusText.Text = hits.Count == 0
                 ? Localizer.T("Search.NoHits")

@@ -1067,8 +1067,8 @@ public partial class MapWindow : Window
                 CultureInfo.InvariantCulture,
                 Localizer.T("Map.InfoEventLine"),
                 e.StartUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
-                e.EventType,
-                e.Detail ?? string.Empty)));
+                EventTypeText.Label(e.EventType),
+                string.IsNullOrEmpty(e.Detail) ? string.Empty : EventDetailText.Format(Localizer.Lang, e.Detail))));
     }
 
     private void ShowIoInfo(PinView pin)
@@ -2940,7 +2940,7 @@ public partial class MapWindow : Window
                 alarm.StartUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
                 Localizer.T("Map.TimelineKindIo"),
                 name,
-                alarm.EventType);
+                EventTypeText.Label(alarm.EventType));
             rows.Add((alarm.StartUtc, new TimelineRow(display, $"camera:{alarm.ChannelId}", null, alarm.ChannelId, IsDoor: false)));
         }
 

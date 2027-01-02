@@ -3,6 +3,8 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using HeliVMS.Alarms;
+using HeliVMS.App.Services;
 using HeliVMS.Storage;
 
 namespace HeliVMS.App;
@@ -168,13 +170,44 @@ public partial class AuditLogWindow : Window
 
     private static AuditRow ToRow(AuditLogEntry e) => new(
         e.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-        e.Category,
-        e.Action,
+        CategoryLabel(e.Category),
+        ActionLabel(e.Action),
         e.Actor,
-        e.TargetType is { Length: > 0 } tt
-            ? e.TargetId is { } id ? $"{tt}#{id}" : tt
-            : string.Empty,
-        e.Detail ?? string.Empty);
+        TargetLabel(e.TargetType, e.TargetId),
+        DetailLabel(e.Detail));
+
+    /// <summary>§472 稽核類別代碼（auth／config／access…）→ 現況語言標籤；未列者逐段翻譯，再不行原樣。</summary>
+    private static string CategoryLabel(string category)
+    {
+        foreach (var (labelKey, value) in Categories)
+        {
+            if (value is not null && string.Equals(value, category, StringComparison.OrdinalIgnoreCase))
+            {
+                return Localizer.T(labelKey);
+            }
+        }
+
+        return IdentifierText.Label(Localizer.Lang, category);
+    }
+
+    /// <summary>§472 稽核動作代碼（recording.start／settings.set…）逐段翻譯，認不出原樣顯示。</summary>
+    private static string ActionLabel(string action) => IdentifierText.Label(Localizer.Lang, action);
+
+    /// <summary>§472 目標類型（channel／device／access_card…）逐段翻譯並保留 #id。</summary>
+    private static string TargetLabel(string? targetType, long? targetId)
+    {
+        if (string.IsNullOrEmpty(targetType))
+        {
+            return string.Empty;
+        }
+
+        var label = IdentifierText.Label(Localizer.Lang, targetType);
+        return targetId is { } id ? $"{label}#{id}" : label;
+    }
+
+    /// <summary>§472 稽核詳情走事件中心的詳情在地化（錄影閘門／設定鍵／key=value…），認不出原樣顯示。</summary>
+    private static string DetailLabel(string? detail)
+        => string.IsNullOrEmpty(detail) ? string.Empty : EventDetailText.Format(Localizer.Lang, detail);
 
     private string? SelectedCategory() =>
         AuditCategoryCombo.SelectedItem is ComboBoxItem { Tag: string value } && value.Length > 0 ? value : null;

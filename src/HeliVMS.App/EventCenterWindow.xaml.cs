@@ -665,7 +665,7 @@ public partial class EventCenterWindow : Window
             var duration = ev.DurationSeconds is double sec
                 ? sec.ToString("0.#", CultureInfo.InvariantCulture)
                 : "";
-            var type = ev.IsAudit ? ev.Code : EventTypeText.Label(ev.Code);
+            var type = EventTypeText.Label(ev.Code);
             sb.AppendLine(string.Join(",",
                 Csv(ev.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
                 Csv(Localizer.T(EventTaxonomy.BucketLabelKey(ev.Bucket))),

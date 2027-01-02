@@ -1864,7 +1864,7 @@ public partial class PlaybackWindow : Window
         });
         foreach (var type in types)
         {
-            EventTypeFilterCombo.Items.Add(new ComboBoxItem { Content = type, Tag = type });
+            EventTypeFilterCombo.Items.Add(new ComboBoxItem { Content = EventTypeText.Label(type), Tag = type });
         }
 
         var index = 0;
@@ -1912,7 +1912,7 @@ public partial class PlaybackWindow : Window
                 return new EventItem(
                     e.Id,
                     local.ToString("HH:mm:ss"),
-                    e.EventType,
+                    EventTypeText.Label(e.EventType),
                     camNames.TryGetValue(e.ChannelId, out var cn) ? cn : $"ch {e.ChannelId}");
             })
             .ToList();

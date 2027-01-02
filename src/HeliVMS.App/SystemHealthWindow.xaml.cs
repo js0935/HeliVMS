@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using HeliVMS.Alarms;
+using HeliVMS.App.Services;
 using HeliVMS.Storage;
 
 namespace HeliVMS.App;
@@ -109,6 +111,10 @@ public partial class SystemHealthWindow : Window
     /// 健康診斷（§348）：與 Web /api/health 一致，顯示 DB 大小、磁碟剩餘、錄影保留與最近錯誤事件。
     /// 未注入 SqliteStore 時（例如測試直接 new）顯示未提供連線的提示，不影響既有量測。
     /// </summary>
+    /// <summary>§472 優先序代碼（low／normal／high／critical）在地化。</summary>
+    private static string PriorityLabel(string priority)
+        => AlarmPriority.IsValid(priority) ? Localizer.T("AlarmPriority." + priority) : priority;
+
     private void RefreshDiagnostics()
     {
         if (_diagnostics is null)
@@ -143,9 +149,9 @@ public partial class SystemHealthWindow : Window
                     CultureInfo.InvariantCulture,
                     Localizer.T("Health.DiagnosticsError"),
                     e.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-                    e.EventType,
-                    string.IsNullOrWhiteSpace(e.Priority) ? "-" : e.Priority,
-                    e.Detail));
+                    EventTypeText.Label(e.EventType),
+                    string.IsNullOrWhiteSpace(e.Priority) ? "-" : PriorityLabel(e.Priority),
+                    string.IsNullOrEmpty(e.Detail) ? string.Empty : EventDetailText.Format(Localizer.Lang, e.Detail)));
             HealthDiagnosticsText.Text = summary + "\n" + string.Join("\n", lines);
         }
         catch (Exception ex)

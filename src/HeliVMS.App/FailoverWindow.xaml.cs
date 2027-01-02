@@ -84,12 +84,20 @@ public partial class FailoverWindow : Window
 
     private void OnRefreshClicked(object sender, RoutedEventArgs e) => RefreshStatus();
 
+    /// <summary>§472 容錯角色（None／Leader／Standby）的在地化顯示名。</summary>
+    private static string RoleLabel(FailoverRole role) => role switch
+    {
+        FailoverRole.Leader => Localizer.T("Failover.RoleLeader"),
+        FailoverRole.Standby => Localizer.T("Failover.RoleStandby"),
+        _ => Localizer.T("Failover.RoleNone"),
+    };
+
     private void RefreshStatus()
     {
         var status = Coordinator().GetStatus(DateTime.UtcNow);
         FailoverStatusText.Text = string.Format(
             Localizer.T("Failover.StatusFormat"),
-            status.Role,
+            RoleLabel(status.Role),
             status.LeaderId ?? "-",
             status.ServerId,
             status.LeaseRemaining.TotalSeconds,
