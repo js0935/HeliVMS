@@ -10741,6 +10741,24 @@ let accessDepartments = [];
 let accessEmployees = [];
 let accessEmployeeId = null;
 const EMPLOYEE_DEFAULT_PASSWORD = '1111';
+/** §474 人員日期預設：發卡／啟用預設當日、失效預設 2199-12-31。 */
+const EMPLOYEE_DEFAULT_DISABLE_DATE = '2199-12-31';
+
+function employeeTodayIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** 尚未填值時補上人員日期預設（prefix 是 'employee-' 或 'employee-edit-'）。 */
+function applyEmployeeDateDefaults(prefix) {
+  const issue = $(`${prefix}issue-date`);
+  const enable = $(`${prefix}enable-date`);
+  const disable = $(`${prefix}disable-date`);
+  const today = employeeTodayIso();
+  if (issue && !issue.value) issue.value = today;
+  if (enable && !enable.value) enable.value = today;
+  if (disable && !disable.value) disable.value = EMPLOYEE_DEFAULT_DISABLE_DATE;
+}
 
 function fillEmployeeSelects() {
   for (const id of ['employee-department', 'employee-edit-department', 'access-inquiry-department']) {
@@ -10864,6 +10882,7 @@ async function refreshAccessEmployees() {
   const rows = await resp.json().catch(() => null);
   if (!Array.isArray(rows)) return;
   accessEmployees = rows;
+  applyEmployeeDateDefaults('employee-');
   $('access-employees').querySelector('tbody').innerHTML = rows
     .map((e) => `<tr><td>${esc(e.id)}</td><td>${esc(e.cardNo)}</td><td>${esc(e.empId)}</td><td>${esc(e.name)}</td><td>${esc(e.departmentName ?? '—')}</td><td>${esc(e.issueDate ?? '—')}</td><td>${esc(e.enableDate ?? '—')}</td><td>${esc(e.disableDate ?? '—')}</td><td>${esc(e.timeGroupName ?? '—')}</td><td>${esc(e.photoPath ?? '—')}</td><td>${esc(e.esdMode ?? '—')}</td><td><button type="button" data-access-employee-edit="${esc(e.id)}">${tx('access.zoneSelect')}</button> <button type="button" data-access-employee-del="${esc(e.id)}">${tx('access.delete')}</button></td></tr>`)
     .join('');
@@ -10881,6 +10900,7 @@ function selectAccessEmployee(id) {
   }
   $('employee-edit-department').value = emp.departmentId ? String(emp.departmentId) : '';
   $('employee-edit-timegroup').value = emp.timeGroupId ? String(emp.timeGroupId) : '';
+  applyEmployeeDateDefaults('employee-edit-');
   $('employee-current').textContent = `#${emp.id}`;
 }
 
@@ -10905,6 +10925,7 @@ async function addAccessEmployee(event) {
   }
   for (const [id] of EMPLOYEE_TEXT_FIELDS) $(id).value = '';
   $('employee-password').value = EMPLOYEE_DEFAULT_PASSWORD;
+  applyEmployeeDateDefaults('employee-');
   await refreshAccessEmployees();
   msg.textContent = t('employees.added');
 }

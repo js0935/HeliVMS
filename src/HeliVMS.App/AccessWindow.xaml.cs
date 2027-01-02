@@ -806,6 +806,7 @@ public partial class AccessWindow : Window
         if (id == "employees" && _store is not null)
         {
             ReloadEmployeeExtras();
+            ApplyEmployeeDateDefaults();
         }
         DeviceEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
         DeviceExtraEditor.Visibility = id == "devices" ? Visibility.Visible : Visibility.Collapsed;
@@ -1201,6 +1202,7 @@ public partial class AccessWindow : Window
                 EmpDisableDateBox.SelectedDate = employee.DisableDate?.ToDateTime(TimeOnly.MinValue);
                 EmpPhotoBox.Text = employee.PhotoPath ?? string.Empty;
                 EmpEsdBox.Text = employee.EsdMode ?? string.Empty;
+                ApplyEmployeeDateDefaults();
             }
         }
         else if (_currentPage == "devices" && cells.Length >= 6)
@@ -1742,7 +1744,10 @@ public partial class AccessWindow : Window
                 EmployeeNameBox.Text.Trim(),
                 null,
                 NullIfEmpty(EmployeeEmpIdBox.Text),
-                EmployeeDeptBox.SelectedValue as long?);
+                EmployeeDeptBox.SelectedValue as long?,
+                PickerDate(EmpIssueDateBox),
+                PickerDate(EmpEnableDateBox),
+                PickerDate(EmpDisableDateBox));
             ShowPage(_currentPage);
             StatusText.Text = string.Format(CultureInfo.InvariantCulture, Localizer.T("Access.Saved"), id);
         }
@@ -4221,6 +4226,18 @@ public partial class AccessWindow : Window
         {
             EmpPasswordBox.Text = "1111";
         }
+        ApplyEmployeeDateDefaults();
+    }
+
+    /// <summary>
+    /// §474 人員日期預設：發卡日期與啟用日期預設當日、失效日期預設 2199/12/31（尚未選值時才填，
+    /// 選取既有員工時有值就保留原值）。
+    /// </summary>
+    private void ApplyEmployeeDateDefaults()
+    {
+        EmpIssueDateBox.SelectedDate ??= DateTime.Today;
+        EmpEnableDateBox.SelectedDate ??= DateTime.Today;
+        EmpDisableDateBox.SelectedDate ??= new DateTime(2199, 12, 31);
     }
 
     private void OnDeptAddClicked(object sender, RoutedEventArgs e)
