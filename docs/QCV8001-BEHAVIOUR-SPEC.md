@@ -14575,3 +14575,29 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 465.5 狀態
 - 設定中心所有 `IsEditable="True"` 下拉（連接埠、通知埠、分享埠、IO 埠等）恢復顯示與可編輯；§438–§465 完成。
+
+## 466. IO 連動規則表單欄位顯示異常修正（schema 維持 v94，2027-01-02）
+
+### 466.1 為什麼要做（為什麼挑這件）
+- （§466）§465 修好連接埠下拉後，IO 連動規則表單還有欄位顯示不完整：「冷卻秒」「輸出秒數」「復歸秒數」下拉只露出半個字元，其他欄位像空的。
+
+### 466.2 變更
+- `src/HeliVMS.App/SettingsTheme.xaml`：`PART_EditableTextBox` 的 `Margin` 由 `12,0,30,0` 改為 `10,0,26,0`（右側仍避開下拉箭頭，多 6 px 文字寬度）。
+- `src/HeliVMS.App/SettingsWindow.xaml`：`IoRuleRetriggerBox`／`IoRuleOutputSecBox`／`IoRuleResetBox` 寬度 46 → 64；`IoRuleDelayBox` 60 → 64；移除 `IoRuleEventTypeBox`／`IoRuleRetriggerBox`／`IoRuleDelayBox`／`IoRuleParamBox`／`IoRuleOutputSecBox`／`IoRuleResetBox`／`IoRuleSoundBox` 的 `Foreground="Black"`。
+- **測試**：`SettingsEditableComboTemplateContractTests` 原方法補斷言（測試數不變）。
+
+### 466.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` 1,424 全綠；其他專案未動。
+- 合計 .NET **7,931**（App 1,424、Shared 840、Storage 2,088、Alarms 718、Api 635、Devices 512；乾淨 clone 7,926）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 466.4 突變驗證
+5 處突變皆紅→還原→綠：
+1. `SettingsTheme.xaml` 留白改回 `12,0,30,0` → 契約測試紅。
+2. 秒數下拉寬度改回 `46` → 同一測試紅。
+3. `IoRuleDelayBox` 寬度改回 `60` → 同一測試紅。
+4. `IoRuleRetriggerBox` 加回 `Foreground="Black"` → 同一測試紅。
+5. `IoRuleParamBox` 加回 `Foreground="Black"` → 同一測試紅。
+還原後 1/1 綠。
+
+### 466.5 狀態
+- IO 連動規則表單的秒數下拉恢復完整顯示，黑色前景遺留清除；§438–§466 完成。

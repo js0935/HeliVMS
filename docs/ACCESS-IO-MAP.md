@@ -1,6 +1,6 @@
 # 門禁 × IO × 地圖整合設計（§438 定稿）
 
-> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）；§464 地圖事件時間軸按鈕化完成；§465 設定中心可編輯下拉空白修正完成。
+> 狀態：**設計定稿（§438，2027-01-02）**；**已完成**：§438–§462 系列收尾（門禁×IO×地圖整合 §438–§452 ＋ 收尾 §453–§462）；§463 G10 序列埠軟體面完成（實機序列埠仍 pending-hardware）；§464 地圖事件時間軸按鈕化完成；§465 設定中心可編輯下拉空白修正完成；§466 IO 連動規則欄位顯示異常修正完成。
 > 系列節次：§438–§452（見 §8 分輪施工表）＋收尾 §453 全量回歸、§454 合併覆蓋率重測、§455 UIAutomation 實機驗收、§456 文件一致性巡檢、§457 設定備份納入新表、§458 API 端點層備份測試、§459 Web 設定備份頁接新表、§460 全量回歸、§461 合併覆蓋率重測、§462 系列收尾、§463 G10 序列埠軟體面（見 §11 進度）。G1–G13 實機封包維持 `pending-hardware`。
 > 相關文件：`docs/ACCESS-REDESIGN.md`（§12.39 摘要）、`docs/ARCHITECTURE.md`、`docs/QCV8001-BEHAVIOUR-SPEC.md`、`docs/PONGEE-COMMAND-REVERSE-ENGINEERING.md`。
 
@@ -399,3 +399,4 @@ door_events.InsertDedupe(...) 成功（added=true）
 | §463 | 完成 | G10 軟體面（序列埠抽象與假序列埠測試）：`IPongeeSerialPort` 抽象已存在（§239），補 `PongeeSerialPortContractTests` 11 條——埠不存在開埠失敗與重試恢復、傳輸中斷線自動重開、寫入斷線關埠並切回接收方向、位元組一位元組分段到達、半截回應逾時關埠、RS-485 方向切換時序（送前發送／送後接收／寫入失敗仍切回）、`PongeeFrame`→傳輸→`PongeeResponse` round-trip、RS-422 開通道封包、`Win32SerialPort` 未開埠防護／COM256 開埠例外／方向 hook 只在變化時觸發；突變 3 處皆紅→還原→綠；Devices 512、.NET 7,930（乾淨 clone 7,925）；無產品程式碼變更、實機序列埠／WMI 仍 pending-hardware |
 | §464 | 完成 | 地圖事件時間軸改成按鈕控制：`MapWindow` 工具列新增 `MapTimelineToggleButton`（`OnMapTimelineToggleClicked`），`MapTimelinePanel` 預設 `Visibility="Collapsed"`，設定鍵 `map.timeline.visible`（只有 "1" 展開）、`_timelineVisible` 預設 false、`ApplyTimelineVisibility`／`RefreshTimeline` 收合時跳過、展開時立即重讀；`I18n` 新增 `Map.TimelineOn`／`Off`／`Tip` 三語；`MapTimelineContractTests` 補斷言；突變 4 處皆紅→還原→綠；測試數不變（App 1,423、.NET 7,930） |
 | §465 | 完成 | 設定中心可編輯下拉空白修正：SettingsTheme.xaml／App.xaml 隱式 ComboBox 範本補 PART_EditableTextBox 與 IsEditable 觸發器（WebPortBox／QctekPortBox／SharePortBox／NotifySmtpPortBox／IoPortBox 等先前顯示空白）；新增 SettingsEditableComboTemplateContractTests 1 條、突變 3 處皆紅→還原→綠；App 1,424、.NET 7,931 |
+| §466 | 完成 | IO 連動規則表單欄位顯示異常修正：`SettingsTheme.xaml` 可編輯文字框留白 12/30 → 10/26；`SettingsWindow.xaml` 秒數下拉 `IoRuleRetriggerBox`／`IoRuleOutputSecBox`／`IoRuleResetBox` 46 → 64、`IoRuleDelayBox` 60 → 64、移除 7 處 `Foreground="Black"`；`SettingsEditableComboTemplateContractTests` 補斷言、突變 5 處皆紅→還原→綠；測試數不變（App 1,424、.NET 7,931） |
