@@ -14601,3 +14601,27 @@ QCTek 線的下一步是 **P0 實機驗證**（需重啟 QCC 並先降記憶體�
 
 ### 466.5 狀態
 - IO 連動規則表單的秒數下拉恢復完整顯示，黑色前景遺留清除；§438–§466 完成。
+
+## 467. 設定中心可編輯下拉建議選項補回（schema 維持 v94，2027-01-02）
+
+### 467.1 為什麼要做（為什麼挑這件）
+- （§467）設定中心的可編輯下拉（連接埠、保留天數、IO 規則冷卻秒／延遲／輸出秒數／復歸秒數等）點開都是空白清單，使用者不知怎麼填；追查是 `PopulateSettingsSuggestionCombos()` 只剩空殼。
+
+### 467.2 變更
+- `src/HeliVMS.App/SettingsWindow.xaml.cs`：`PopulateSettingsSuggestionCombos()` 補回 38 個 `FillAccessCombo` 呼叫與 `FillAccessCombo(ComboBox, IEnumerable<string>)` 實作（保留目前 `Text`）；`eventTypes` 補 `io_input`／`ai_person`／`ai_vehicle`／`tamper`／`line_cross`；`IoRuleDelayBox` 清單改毫秒級。
+- **測試**：新增 `tests/HeliVMS.App.Tests/SettingsComboSuggestionsContractTests.cs` 1 條。
+
+### 467.3 測試與基線（本節實測）
+- `dotnet build HeliVMS.slnx -c Release` 0 警告／0 錯誤；`HeliVMS.App.Tests` **1,425 全綠**（+1）；其他專案未動。
+- 合計 .NET **7,932**（App 1,425、Shared 840、Storage 2,088、Alarms 718、Api 635、Devices 512；乾淨 clone 7,927）＋ vitest **116 檔 786**；覆蓋率沿用 §461：**96.3% 行（67,719/70,329）／87.7% 分支（21,598/24,634）**。
+
+### 467.4 突變驗證
+4 處突變皆紅→還原→綠：
+1. 拿掉 `FillAccessCombo(IoRuleRetriggerBox, ...)` → 契約測試紅。
+2. `eventTypes` 拿掉 `"io_input"` → 同一測試紅。
+3. 拿掉 `FillAccessCombo(IoRuleEventTypeBox, eventTypes);` → 同一測試紅。
+4. 拿掉 `FillAccessCombo(WebPortBox, ...)` → 同一測試紅。
+還原後 1/1 綠。
+
+### 467.5 狀態
+- 設定中心所有可編輯下拉恢復建議選項清單，仍可自行輸入；§438–§467 完成。
